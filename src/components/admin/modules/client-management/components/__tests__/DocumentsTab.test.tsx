@@ -9,8 +9,8 @@
  * fails CI.
  *
  * Notes:
- *   • react-quill-new is stubbed — it only renders inside closed dialogs here,
- *     but the real Quill touches DOM APIs jsdom doesn't fully implement.
+ *   • react-quill-new is stubbed with a controlled textarea because
+ *     Quill uses DOM APIs jsdom doesn't fully implement.
  *   • useAuth is mocked (no AuthProvider needed).
  *   • The centralized `api` client is mocked (Phase 6a routed the component's
  *     raw, anon-key fetches through it); we assert it fetches the client's
@@ -23,10 +23,12 @@
  *   • The category filter is a Radix Select (unreliable under jsdom pointer
  *     events), so filtering is exercised via the plain search input instead.
  */
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render as rtlRender, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
-import type { ReactElement } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
+import { toast } from 'sonner';
+import type { UploadDocumentDialog } from '../UploadDocumentDialog';
 
 function Location() {
   return <output data-testid="search">{useLocation().search}</output>;
@@ -41,7 +43,42 @@ function render(ui: ReactElement, url = '/') {
 }
 
 vi.mock('react-quill-new', () => ({
-  default: () => <textarea data-testid="react-quill-stub" />,
+  default: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
+    <textarea aria-label="Message" value={value} onChange={(e) => onChange(e.target.value)} />
+  ),
+}));
+
+vi.mock('sonner', () => ({
+  toast: { loading: vi.fn(), dismiss: vi.fn(), error: vi.fn(), success: vi.fn() },
+}));
+
+vi.mock('../UploadDocumentDialog', () => ({
+  UploadDocumentDialog: ({
+    open,
+    onOpenChange,
+    onUploaded,
+    onLinkAdded,
+  }: ComponentProps<typeof UploadDocumentDialog>) =>
+    open && (
+      <>
+        <button
+          onClick={() => {
+            onUploaded([makeDoc({ id: 'recent', title: 'New file' })], ['recent']);
+            onOpenChange(false);
+          }}
+        >
+          Finish upload
+        </button>
+        <button
+          onClick={() => {
+            onLinkAdded(makeDoc({ type: 'link', title: 'New link', id: 'url' }));
+            onOpenChange(false);
+          }}
+        >
+          Finish link
+        </button>
+      </>
+    ),
 }));
 
 vi.mock('@/components/auth/AuthContext', () => ({
@@ -102,8 +139,6 @@ function mockDocuments(documents: DocumentItem[]) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // clearAllMocks drops implementations too, so re-establish the default:
-  // an empty document list and an empty timeline.
   mockDocuments([]);
 });
 
@@ -221,4 +256,186 @@ describe('DocumentsTab', () => {
     expect(await screen.findByText("Couldn't load documents", {}, { timeout: 8000 })).toBeTruthy();
     expect(screen.queryByText(/No documents yet/i)).toBeNull();
   }, 15000);
+});
+
+describe('client document actions', () => {
+  const link = makeDoc({
+    id: 'link',
+    title: 'Client portal',
+    type: 'link',
+    url: 'https://client.example.test',
+  });
+  const identity = { email: 'recipient@example.test', idNumber: 'client-reference' };
+  const client = { ...selectedClient, email: '', profile: { personalInformation: identity } };
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const action = (title: string) => fireEvent.click(screen.getByTitle(title));
+  const send = 'Email documents to client';
+  const pack = [
+    makeDoc({ id: 'terms', title: 'Terms', packId: 'pack', packTitle: 'Welcome' }),
+    makeDoc({
+      id: 'cover',
+      title: 'Cover',
+      packId: 'pack',
+      packTitle: 'Welcome',
+      subcategory: 'Benefits',
+    }),
+  ];
+  const cc = () => fireEvent.click(screen.getByLabelText(/CC info/));
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('opens links directly and marks a new file viewed only after downloading it', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    mockDocuments([link, makeDoc({ status: 'new' })]);
+    render(<DocumentsTab selectedClient={client} />);
+    await screen.findByText('New');
+    action('Open Link');
+    expect(open).toHaveBeenCalledWith(link.url, '_blank');
+    expect(api.patch).not.toHaveBeenCalled();
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('expired'));
+    action('Download');
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to download document'));
+    expect(api.patch).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(1);
+    const url = 'https://download.example.test/signed';
+    vi.mocked(api.get).mockResolvedValueOnce({ url }).mockResolvedValueOnce({ url });
+    vi.mocked(api.patch).mockResolvedValueOnce({ success: true });
+    action('Download');
+    await waitFor(() => expect(screen.queryByText('New')).toBeNull());
+    expect(api.get).toHaveBeenCalledWith('/documents/client-1/doc-1/download');
+    expect(open).toHaveBeenCalledWith(url, '_blank');
+    expect(api.patch).toHaveBeenCalledWith('/documents/client-1/doc-1', { status: 'viewed' });
+    action('Download');
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(3));
+    expect(api.patch).toHaveBeenCalledOnce();
+  });
+
+  it('keeps an unsuccessful email editable, excludes links and resets the selection after success', async () => {
+    mockDocuments([makeDoc(), link]);
+    render(<DocumentsTab selectedClient={client} />);
+    await screen.findByText('Policy Schedule');
+    click('Add document or link');
+    click('Finish upload');
+    click('Yes, Notify Client');
+    expect(screen.queryByLabelText(/Client portal/)).toBeNull();
+    expect(screen.getByLabelText(/New file/).getAttribute('aria-checked')).toBe('true');
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Please review' } });
+    cc();
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('Retry delivery'));
+    click('Send email');
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Retry delivery'));
+    expect(screen.getByDisplayValue('Please review')).toBeTruthy();
+    click('Send email');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.post).toHaveBeenLastCalledWith('/documents/client-1/email', {
+      ...identity,
+      documentIds: ['recent'],
+      customMessage: 'Please review',
+      ccAdmin: true,
+      isHtml: true,
+    });
+    click(send);
+    expect(screen.getByText(/0 selected/)).toBeTruthy();
+    expect(screen.getByLabelText(/CC info/).getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('offers no email for links alone and clears newly uploaded attachments when skipped', async () => {
+    render(<DocumentsTab selectedClient={client} />);
+    await screen.findByText('No documents yet');
+    click('Add First Item');
+    click('Finish link');
+    expect(screen.getByText('New link')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: send }).disabled).toBe(true);
+    click('Add document or link');
+    click('Finish upload');
+    click('Skip');
+    click(send);
+    expect(screen.getByText(/0 selected/)).toBeTruthy();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('blocks both new and repeat deliveries without the ID required for encryption', async () => {
+    mockDocuments(pack);
+    render(<DocumentsTab selectedClient={selectedClient} />);
+    await screen.findByText('Welcome');
+    action('Resend Pack');
+    click('Send Email');
+    expect(toast.error).toHaveBeenCalledWith(
+      'Client ID number is missing (required for encryption)',
+    );
+    click('Cancel');
+    click(send);
+    fireEvent.click(screen.getByLabelText(/Terms/));
+    click('Send email');
+    expect(toast.error).toHaveBeenCalledTimes(2);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('resends only the selected pack after a failed attempt', async () => {
+    mockDocuments([makeDoc(), ...pack]);
+    render(
+      <DocumentsTab
+        selectedClient={{ ...selectedClient, email: '', personalInformation: identity }}
+      />,
+    );
+    await screen.findByText('Welcome');
+    action('Resend Pack');
+    cc();
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('offline'));
+    click('Send Email');
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to resend document pack'));
+    click('Send Email');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.post).toHaveBeenLastCalledWith('/documents/client-1/email', {
+      ...identity,
+      emailType: 'resend',
+      documentIds: ['cover', 'terms'],
+      ccAdmin: true,
+      isHtml: true,
+      customMessage: 'Please find attached the documents you requested.',
+    });
+  });
+
+  it('removes only the confirmed document on a successful retry', async () => {
+    mockDocuments(pack);
+    render(<DocumentsTab selectedClient={client} />);
+    fireEvent.click(await screen.findByText('Welcome'));
+    expect(screen.getByText('Other Documents')).toBeTruthy();
+    fireEvent.click(screen.getAllByTitle('Delete')[0]);
+    expect(api.delete).not.toHaveBeenCalled();
+    vi.mocked(api.delete).mockRejectedValueOnce(new Error('Cannot delete'));
+    click('Delete');
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Cannot delete'));
+    expect(screen.getByText('Cover')).toBeTruthy();
+    click('Delete');
+    await waitFor(() => expect(screen.queryByText('Cover')).toBeNull());
+    expect(api.delete).toHaveBeenLastCalledWith('/documents/client-1/cover');
+    expect(screen.getByText('Terms')).toBeTruthy();
+  });
+
+  it('refreshes after partial deletion and removes only the remaining pack members on retry', async () => {
+    const single = makeDoc();
+    mockDocuments([single, ...pack]);
+    render(<DocumentsTab selectedClient={client} />);
+    fireEvent.click(await screen.findByText('Welcome'));
+    action('Delete Entire Pack');
+    expect(api.delete).not.toHaveBeenCalled();
+    mockDocuments([single, pack[0]]);
+    vi.mocked(api.delete).mockRejectedValueOnce(new Error('busy'));
+    click('Delete Pack');
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Failed to delete some documents in the pack'),
+    );
+    await waitFor(() => {
+      expect(screen.queryByText('Cover')).toBeNull();
+      expect(screen.getByText('Terms')).toBeTruthy();
+    });
+    click('Delete Pack');
+    await waitFor(() => expect(screen.queryByText('Welcome')).toBeNull());
+    expect(api.delete).toHaveBeenCalledTimes(3);
+    expect(api.delete).toHaveBeenCalledWith('/documents/client-1/cover');
+    expect(api.delete).toHaveBeenLastCalledWith('/documents/client-1/terms');
+    expect(screen.getByText(single.title)).toBeTruthy();
+  });
 });
