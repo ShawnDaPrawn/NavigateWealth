@@ -105,7 +105,9 @@ A task made from a client's note, or from a client's Ask Vasco request, is
 linked to that client when it is made, and a copy keeps the client of the task
 it copies. If the link fails the task is still
 made, and the failure is logged. Otherwise, save the task, then choose
-**Link client**. Search by name or client number.
+**Link client**. Search by name or client number. Anyone on the client list can
+be linked, also before their application is approved, except someone who is
+closed, suspended or declined.
 Open the linked name in a new tab to keep any task draft. On a client record,
 the Notes tab lists the 50 most recently linked, non-archived tasks. Select a
 task to return to its full page.
