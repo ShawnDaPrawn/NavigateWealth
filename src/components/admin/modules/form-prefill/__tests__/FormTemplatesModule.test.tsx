@@ -1,0 +1,209 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router';
+import { toast } from 'sonner';
+import { fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
+import type { PrefillResolveResponse } from '@/shared/form-prefill/types';
+import { FormTemplatesModule } from '../FormTemplatesModule';
+import { PrefillReviewModal } from '../PrefillReviewModal';
+
+const forms = vi.hoisted(() => ({
+  listFormTemplates: vi.fn(),
+  uploadFormTemplate: vi.fn(),
+  updateTemplateMappings: vi.fn(),
+  previewTemplatePrefill: vi.fn(),
+  fillFormTemplate: vi.fn(),
+}));
+const directory = vi.hoisted(() => vi.fn());
+vi.mock('@/services/form-prefill-api', () => forms);
+vi.mock('@/utils/api', () => ({ api: { get: directory } }));
+vi.mock('@/components/shared/ClientPicker', () => ({
+  ClientPicker: ({ onSelect }: { onSelect: (client: { id: string }) => void }) => (
+    <button onClick={() => onSelect({ id: 'c2' })}>Select client</button>
+  ),
+}));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), message: vi.fn() } }));
+
+const template = {
+  id: 't1',
+  name: 'Intake',
+  status: 'ready',
+  fields: [
+    {
+      id: 'first',
+      label: 'First',
+      name: 'first',
+      type: 'text',
+      canonicalKey: 'profile_first_name',
+    },
+  ],
+};
+const clientId = 'c/1';
+const profile = { personalInformation: { firstName: 'Sam', lastName: 'West' } };
+const preview: PrefillResolveResponse = {
+  clientId,
+  formId: 'retirement-fna-step1',
+  resolverVersion: '2',
+  unmatchedFormFields: ['start date'],
+  proposedValues: { retired: false, age: 65 },
+  matches: [
+    {
+      label: 'Retired',
+      formField: 'retired',
+      source: 'profile',
+      canonicalKey: 'retired',
+      confidence: 'exact',
+      conflict: false,
+      proposedValue: false,
+    },
+    {
+      label: 'Age',
+      formField: 'age',
+      source: 'derived',
+      canonicalKey: 'age',
+      confidence: 'derived',
+      conflict: true,
+      currentFormValue: 64,
+      proposedValue: 65,
+    },
+  ],
+};
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const click = (name: string) => fireEvent.click(button(name));
+const open = (id?: string) =>
+  renderWithQueryClient(
+    <MemoryRouter>
+      <FormTemplatesModule selectedClientId={id} selectedTemplateId="t1" />
+    </MemoryRouter>,
+  );
+beforeEach(() => {
+  vi.resetAllMocks();
+  forms.listFormTemplates.mockResolvedValue([template]);
+  directory.mockResolvedValue({ users: [{ id: 'unrelated' }, { id: clientId, profile }] });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+it('requires a name and PDF, preserves the upload on failure, then opens the new template', async () => {
+  forms.listFormTemplates.mockResolvedValue([]);
+  open();
+  await screen.findByText('No templates uploaded yet.');
+  const name = screen.getByLabelText<HTMLInputElement>('Template name');
+  fireEvent.change(name, { target: { value: '  Intake  ' } });
+  click('Upload template');
+  expect(forms.uploadFormTemplate).not.toHaveBeenCalled();
+  expect(toast.error).toHaveBeenCalledWith('Provide a template name and PDF file');
+  const file = new File(['%PDF'], 'provider.pdf');
+  Object.defineProperty(file, 'arrayBuffer', {
+    value: async () => Uint8Array.of(37, 80, 68, 70).buffer,
+  });
+  fireEvent.change(screen.getByLabelText('PDF file'), { target: { files: [file] } });
+  forms.uploadFormTemplate.mockRejectedValueOnce(new Error('Bad PDF')).mockResolvedValue(template);
+  click('Upload template');
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Bad PDF'));
+  expect(name.value).toBe('  Intake  ');
+  forms.listFormTemplates.mockResolvedValue([template]);
+  click('Upload template');
+  await screen.findByText('1/1 mapped');
+  expect(forms.uploadFormTemplate).toHaveBeenLastCalledWith({
+    name: 'Intake',
+    fileName: 'provider.pdf',
+    mimeType: 'application/pdf',
+    base64Content: 'JVBERg==',
+  });
+  expect(name.value).toBe('');
+  expect(toast.success).toHaveBeenCalledWith('Template uploaded - auto-assigned 1 of 1 field(s)');
+  click('Auto-assign unmapped');
+  expect(toast.message).toHaveBeenCalledWith('No additional field matches found');
+  expect(forms.updateTemplateMappings).not.toHaveBeenCalled();
+});
+
+it('retries a linked client preview without filling, downloading or applying changes', async () => {
+  forms.previewTemplatePrefill
+    .mockRejectedValueOnce(new Error('Offline'))
+    .mockResolvedValue(preview);
+  open(clientId);
+  await screen.findByText('Sam West');
+  expect(screen.getByRole('link', { name: 'Open client record' }).getAttribute('href')).toContain(
+    'clientId=c%2F1',
+  );
+  click('Preview client fill');
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Offline'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  click('Preview client fill');
+  await screen.findByText('Needs your decision');
+  expect(forms.previewTemplatePrefill).toHaveBeenLastCalledWith('t1', clientId);
+  for (const text of ['No', '64', '65', 'Calculated', '1 field couldn’t be matched'])
+    expect(screen.getByText(text)).toBeTruthy();
+  expect(screen.queryByText(/Apply selected/)).toBeNull();
+  fireEvent.click(screen.getByText('Close', { selector: 'button' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(forms.fillFormTemplate).not.toHaveBeenCalled();
+});
+
+it('downloads only for the selected client and respects the attachment choice on retry', async () => {
+  const downloads: string[][] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    downloads.push([this.download, this.href]);
+  });
+  const pdf = { fileName: 'Intake.pdf', filledBase64: 'JVBERg==', filledFields: ['first'] };
+  forms.fillFormTemplate
+    .mockResolvedValueOnce({ ...pdf, attachedDocument: { id: 'd' } })
+    .mockRejectedValueOnce(new Error('Fill unavailable'))
+    .mockResolvedValue(pdf);
+  open();
+  await screen.findByText('1/1 mapped');
+  const download = 'Download filled PDF';
+  expect(screen.queryByText(download)).toBeNull();
+  click('Select client');
+  click(download);
+  await waitFor(() =>
+    expect(toast.success).toHaveBeenCalledWith(
+      'Filled 1 field(s) and attached to client documents',
+    ),
+  );
+  expect(forms.fillFormTemplate).toHaveBeenCalledWith('t1', 'c2', { attachToDocuments: true });
+  expect(downloads).toEqual([['Intake.pdf', 'data:application/pdf;base64,JVBERg==']]);
+  fireEvent.click(screen.getByRole('checkbox'));
+  click(download);
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Fill unavailable'));
+  expect(downloads).toHaveLength(1);
+  click(download);
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Filled 1 field(s)'));
+  expect(forms.fillFormTemplate).toHaveBeenLastCalledWith('t1', 'c2', { attachToDocuments: false });
+  expect(downloads).toHaveLength(2);
+});
+
+it.each([false, true])(
+  'overwrites a conflicting value only when selected (overwrite %s)',
+  (overwrite) => {
+    const onApply = vi.fn(),
+      onOpenChange = vi.fn(),
+      onRefresh = vi.fn();
+    renderWithQueryClient(
+      <MemoryRouter>
+        <PrefillReviewModal
+          open
+          result={preview}
+          onOpenChange={onOpenChange}
+          onApply={onApply}
+          onRefresh={onRefresh}
+        />
+      </MemoryRouter>,
+    );
+    click('Refresh matches');
+    expect(onRefresh).toHaveBeenCalledOnce();
+    click('Clear all');
+    expect(button('Apply selected (0)').disabled).toBe(true);
+    click('Select all');
+    const conflict = screen.getByRole('checkbox', { name: /Age/ });
+    expect(conflict.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(conflict);
+    if (!overwrite) fireEvent.click(conflict);
+    click(overwrite ? 'Apply selected (2)' : 'Apply selected (1)');
+    expect(onApply).toHaveBeenCalledWith(overwrite ? ['retired', 'age'] : ['retired'], overwrite);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  },
+);

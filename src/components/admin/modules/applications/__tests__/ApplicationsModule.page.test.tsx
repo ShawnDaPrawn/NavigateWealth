@@ -3,7 +3,7 @@
  * ⋯ per row, the review / complete-on-behalf / preview pages in the address,
  * and the approve confirmation that says what approval does.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -264,5 +264,164 @@ describe('Applications page', () => {
     api.getApplicationDetail.mockRejectedValue(new Error('Network down'));
     renderAt('/admin?module=applications&application=0190');
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't open the application"));
+  });
+});
+
+describe('Applications table actions', () => {
+  beforeEach(setup);
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  async function choose(first: string, name: string) {
+    const menu = await screen.findByRole('button', {
+      name: 'More actions for ' + first + ' Hendricks',
+    });
+    fireEvent.pointerDown(menu, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name }));
+  }
+
+  it('requires a reason, preserves it on failure and refreshes counts after a successful rejection', async () => {
+    api.declineApplication.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce({});
+    renderAt();
+    await choose('Nadia', 'Reject');
+    const reason = screen.getByLabelText<HTMLTextAreaElement>(/Reason/);
+    fireEvent.change(reason, { target: { value: '  ' } });
+    click('Reject application');
+    expect(screen.getByText('Please provide a reason for rejection')).toBeTruthy();
+    expect(document.activeElement).toBe(reason);
+    expect(api.declineApplication).not.toHaveBeenCalled();
+    fireEvent.change(reason, { target: { value: 'Missing proof of address' } });
+    click('Reject application');
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Offline'));
+    expect(reason.value).toBe('Missing proof of address');
+    expect(api.getStats).toHaveBeenCalledOnce();
+    click('Reject application');
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Application rejected'));
+    expect(api.declineApplication).toHaveBeenLastCalledWith('0190', 'Missing proof of address');
+    expect(api.getStats).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps the approval confirmation open for retry after an API failure', async () => {
+    api.approveApplication.mockRejectedValueOnce(new Error('Offline'));
+    renderAt();
+    await choose('Nadia', 'Approve');
+    click('Confirm approval');
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith("Couldn't approve the application. Try again."),
+    );
+    expect(toastSuccess).not.toHaveBeenCalled();
+    click('Confirm approval');
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Application approved'));
+    expect(api.approveApplication).toHaveBeenLastCalledWith('0190');
+    expect(api.getApplications).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows resending an invitation after both a service refusal and a lost connection', async () => {
+    api.getApplications.mockResolvedValue([app('invite', 'invited', 'Sam')]);
+    api.resendInvite
+      .mockResolvedValueOnce({ success: false, error: 'Expired' })
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValueOnce({ success: true });
+    renderAt('/admin?module=applications&status=invited');
+    for (const error of ['Expired', 'Offline']) {
+      await choose('Sam', 'Resend invite');
+      await waitFor(() => expect(toastError).toHaveBeenLastCalledWith(error));
+      expect(toastSuccess).not.toHaveBeenCalled();
+    }
+    await choose('Sam', 'Resend invite');
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Invitation re-sent'));
+    expect(api.resendInvite).toHaveBeenLastCalledWith('invite');
+  });
+
+  it('blocks a reminder when neither email field is populated', async () => {
+    const incomplete = app('r2', 'in_progress', 'Alex');
+    incomplete.user_email = '';
+    incomplete.application_data.emailAddress = '';
+    api.getApplications.mockResolvedValue([incomplete]);
+    renderAt('/admin?module=applications&status=incomplete');
+    await choose('Alex', 'Send reminder');
+    expect(toastError).toHaveBeenCalledWith('No email address on this application');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(sendDirectMessage).not.toHaveBeenCalled();
+  });
+
+  it('treats a rejected delivery as a failed reminder even when the request succeeded', async () => {
+    sendDirectMessage.mockResolvedValueOnce({
+      success: true,
+      status: 'rejected',
+      failureReason: 'Undeliverable',
+    });
+    renderAt('/admin?module=applications&status=incomplete');
+    await choose('Lindiwe', 'Send reminder');
+    const confirmation = await screen.findByRole('alertdialog');
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Send reminder' }));
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith('Failed to send the reminder. Please try again.'),
+    );
+    expect(toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it('returns to the approved list after review and opens the linked client', async () => {
+    renderAt('/admin?module=applications&status=approved');
+    await choose('Riaan', 'View application');
+    await screen.findByRole('heading', { name: 'Riaan Hendricks' });
+    click('Back to approved');
+    fireEvent.click(await screen.findByRole('button', { name: 'Open client' }));
+    const params = new URLSearchParams(screen.getByTestId('search').textContent ?? '');
+    expect(params.get('clientId')).toBe('u-0191');
+    expect(params.has('application')).toBe(false);
+  });
+
+  it('opens a submitted application for completion from its row menu', async () => {
+    renderAt();
+    await choose('Nadia', 'Complete on behalf');
+    await screen.findByRole('heading', { name: 'Complete application for Nadia' });
+    await waitFor(() => expect(screen.getByTestId('search').textContent).toContain('behalf=0190'));
+  });
+
+  it('falls back to the rejected row if detail is unavailable and reports export failure', async () => {
+    const rejected = { ...app('r1', 'declined', 'Kai'), review_notes: 'Missing documentation' };
+    api.getApplications.mockResolvedValue([rejected]);
+    api.getApplicationDetail.mockRejectedValueOnce(new Error('Offline'));
+    downloadPdf.mockRejectedValueOnce(new Error('Export failed'));
+    renderAt('/admin?module=applications&status=rejected');
+    await choose('Kai', 'Download PDF');
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Failed to generate PDF'));
+    expect(downloadPdf).toHaveBeenCalledWith(rejected);
+    expect(toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it('pages through results, searches across pages by number and handles a failed row load', async () => {
+    api.getApplications.mockResolvedValue(
+      Array.from({ length: 26 }, (_, i) => app(String(i), 'submitted', 'Client' + i)),
+    );
+    api.getApplicationDetail.mockRejectedValueOnce(new Error('Offline'));
+    renderAt();
+    await screen.findByText('Client0 Hendricks');
+    expect(screen.queryByText('Client25 Hendricks')).toBeNull();
+    fireEvent.click(screen.getByText('Next'));
+    expect(screen.getByText('Showing 26–26 of 26')).toBeTruthy();
+    fireEvent.click(screen.getByText('Previous'));
+    expect(screen.getByText('Showing 1–25 of 26')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Search applications'), {
+      target: { value: 'app-2026-25' },
+    });
+    expect(screen.getByText('Showing 1–1 of 1')).toBeTruthy();
+    fireEvent.click(screen.getByText('Client25 Hendricks'));
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith('Failed to load application details'),
+    );
+    expect(api.getApplicationDetail).toHaveBeenCalledWith('25');
+  });
+
+  it('retries a failed list and reloads both the rows and counts', async () => {
+    api.getApplications.mockRejectedValueOnce(new Error('Network down'));
+    api.getStats.mockRejectedValueOnce(new Error('Network down'));
+    renderAt();
+    await screen.findByText('Unable to load applications');
+    expect(toastError).toHaveBeenCalledWith("Couldn't load the application counts");
+    click('Try again');
+    await screen.findByText('Nadia Hendricks');
+    expect(screen.getByRole('tab', { name: /Pending review/ }).textContent).toContain('183');
+    expect(screen.queryByText('Unable to load applications')).toBeNull();
   });
 });
