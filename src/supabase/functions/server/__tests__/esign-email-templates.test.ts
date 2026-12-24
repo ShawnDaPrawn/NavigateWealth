@@ -3,14 +3,16 @@
  * Until 2026-12-24 five staff notices were hand-built HTML outside the layout,
  * and the signature request ignored the admin's template.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const store = vi.hoisted(() => new Map<string, unknown>());
 vi.hoisted(() => {
-  (globalThis as unknown as { Deno: unknown }).Deno = { env: { get: () => undefined } };
+  (globalThis as unknown as { Deno: unknown }).Deno = {
+    env: { get: (name: string) => (name === 'SENDGRID_API_KEY' ? 'test-key' : undefined) },
+  };
 });
 vi.mock('../kv_store.tsx', () => ({
   get: vi.fn(async (key: string) => store.get(key) ?? null),
@@ -18,6 +20,7 @@ vi.mock('../kv_store.tsx', () => ({
 }));
 
 import * as emails from '../esign-email-templates.ts';
+import { sendRecallNotification, sendSigningReminder } from '../email-senders-esign.ts';
 
 const EVIL = '<img src=x onerror=alert(1)>';
 const AT = '2026-12-24T12:05:00.000Z';
@@ -100,6 +103,7 @@ const build = (name: string) => ({
 });
 
 beforeEach(() => store.clear());
+afterEach(() => vi.unstubAllGlobals());
 
 describe('e-sign emails', () => {
   it.each(Object.keys(build('')) as Array<keyof ReturnType<typeof build>>)(
@@ -131,6 +135,22 @@ describe('e-sign emails', () => {
 
   it('gives times in South African time', async () => {
     expect((await build('A').signerComplete()).text).toContain('14:05');
+  });
+
+  it('sends reminders and recalls, and reports a refusal', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: { body: string }) => new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    const to = { signerEmail: 'signer@example.com', signerName: 'Ann', envelopeTitle: 'Consent' };
+    expect(await sendSigningReminder({ ...to, signingUrl: 'https://example.com/sign' })).toBe(true);
+    expect(await sendRecallNotification({ ...to, reason: 'internal only' })).toBe(true);
+    const [reminder, recall] = fetchMock.mock.calls.map(([, init]) => init.body);
+    expect(reminder).toContain('Reminder: Signature Request for Consent');
+    expect(reminder).toContain('https://example.com/sign');
+    expect(recall).toContain('Signature Request Recalled: Consent');
+    expect(recall).not.toContain('internal only');
+
+    fetchMock.mockResolvedValueOnce(new Response('no', { status: 400 }));
+    expect(await sendRecallNotification(to)).toBe(false);
   });
 
   it('are the only place e-sign code holds email markup', () => {
