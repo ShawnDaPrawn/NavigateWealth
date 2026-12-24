@@ -149,12 +149,13 @@ stated prerequisite has already caused a production outage once.
   then. A suggested procedure is published through the manual's own editor and keeps the
   procedure's sharing; the agent never chooses who it reaches. See the
   [manual runbook](runbooks/password-manager.md#publish-a-procedure-for-staff-and-selected-agents).
-  A To-Do card can be given to a connected agent by anyone who may edit tasks. The agent
+  A To-Do card can be given to an agent by anyone who may edit tasks. A connected agent
   reads the card and its files, ticks its steps, leaves notes, adds files, asks for help and
   sends it to Review over MCP; a person answers and approves
   ([agent tasks](runbooks/agent-tasks.md)). A card that moves to Review, from an agent or a
-  colleague, emails its reviewer (`task_review`, one email per send). Super admins can also ask Vasco for an
-  [internal draft](runbooks/password-manager.md#ask-vasco-for-a-draft) from a linked task.
+  colleague, emails its reviewer (`task_review`, one email per send). The same list offers
+  [Vasco](runbooks/agent-tasks.md#vasco-on-a-card), which works inside Navigate Wealth: it starts at
+  once, only writes a draft, and the card moves to Review.
   The `reports` function, deployed after `calculators`, makes the policy
   summary PDF (Policy details → "Download report") from the policies on
   record. Each one is kept in the client's documents (§25.4) and audited as
@@ -177,7 +178,13 @@ stated prerequisite has already caused a production outage once.
   Tools tab both read it. A new tool goes on it with a switch that starts off.
   Agents connected before 2026-12-22 have no `tasks` value; that means on. No
   `clients` value means off: only an agent switched on for it reads the client
-  linked to a card it is working on ([what it is given](runbooks/agent-tasks.md#what-the-agent-is-given)).
+  linked to a card it is working on ([what it is given](runbooks/agent-tasks.md#what-an-outside-agent-is-given)).
+  Nothing here starts an outside agent: its schedule is in Claude, ChatGPT or its
+  own tool, and `runs` on the connection is a super admin's note of it for staff
+  ([starting an agent](runbooks/agent-tasks.md#connecting-and-starting-an-outside-agent)).
+  A call notes `lastUsed` and `tasksCheckedAt` through `touch_agent`, which changes
+  only those times. Rewriting the whole connection there could put back a switch,
+  or a pause, saved at the same moment.
   `npm run typecheck:deno` checks all eight functions.
 
 - **The knowledge index rebuilds in steps; do not make it one request again.**

@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { act, fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
 import { tasksKeys } from '@/utils/queryKeys';
 import type { TaskComment } from '../types';
-import type { BoardAgent } from '../../../../../shared/task-agents';
+import type { BoardAgent, TaskAgentChoice, TaskAgentWork } from '../../../../../shared/task-agents';
 import { TaskManagementModule } from '../TaskManagementModule';
 
 const { api, permissions } = vi.hoisted(() => ({
@@ -50,49 +50,37 @@ const steps = [
 let task: typeof initial & { last_update_at?: string; agent?: BoardAgent } = initial;
 let comments: TaskComment[];
 let details = { checklist: steps, attachments: [] };
-let assigned = false;
-let agents: { id: string; name: string; open: number }[];
+let agents: TaskAgentChoice[];
+let work: TaskAgentWork | null;
+const claude: TaskAgentChoice = {
+  id: 'claude',
+  name: 'Claude',
+  open: 0,
+  tool: 'claude',
+  runs: null,
+  checkedAt: null,
+};
 beforeEach(() => {
   vi.resetAllMocks();
   permissions.edit = true;
   task = initial;
   comments = [];
-  assigned = false;
   agents = [];
+  work = null;
   details = { checklist: steps, attachments: [] };
   api.get.mockImplementation(async (path: string) => {
     if (path === '/tasks/people') return { selfId: 'staff', people: [] };
     if (path === '/task-comments/t') return { comments };
     if (path === '/tasks/all') return [task];
     if (path === '/tasks/stats') return { [task.status]: 1 };
-    if (path === endpoint + '/agent') return { agents, work: null };
-    if (path === endpoint)
-      return {
-        open: true,
-        canManage: true,
-        link: assigned
-          ? { id: 'l', version: 1, skill: { title: 'Reports', steps: ['Make a draft'] } }
-          : null,
-      };
-    if (path === endpoint + '/runs')
-      return {
-        vasco: true,
-        run: {
-          id: 'job',
-          state: 'working',
-          linkId: 'l',
-          agentName: 'Vasco',
-          brief: 'Prepare an internal summary',
-          valid: true,
-          events: [],
-        },
-      };
+    if (path === endpoint + '/agent') return { agents, work };
+    if (path === endpoint) return { open: true, canManage: true, link: null };
     return details;
   });
   api.post.mockImplementation(
     async (path: string, body: typeof details & { comment: { text: string } }) => {
       if (path === endpoint + '/start') {
-        if (!assigned) task = active;
+        task = active;
         return task;
       }
       if (path === '/task-checklists/t') return { success: true, checklist: body.checklist };
@@ -292,10 +280,8 @@ describe('Start and resume work', () => {
     'keeps an unchanged %s task untouched when opened by URL',
     async (status) => {
       task = { ...initial, status };
-      assigned = status === 'new';
       renderPage(true);
       const title = (await screen.findByLabelText(/Title/)) as HTMLInputElement;
-      if (assigned) await screen.findByText('Draft by Vasco');
       const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
       expect(save.disabled).toBe(true);
       fireEvent.submit(title.form!);
@@ -308,7 +294,7 @@ describe('Start and resume work', () => {
     },
   );
   it('gives an agent only what is saved on the card', async () => {
-    agents = [{ id: 'claude', name: 'Claude', open: 0 }];
+    agents = [claude];
     renderPage(true);
     await click('Give to an agent');
     fireEvent.change(screen.getByLabelText('Instructions for Claude'), {
@@ -320,26 +306,51 @@ describe('Start and resume work', () => {
     expect(screen.getByText(/Save your changes first/)).toBeTruthy();
     expect(give.disabled).toBe(true);
   });
-  it('directs the user to an existing draft without changing the task or creating another run', async () => {
-    assigned = true;
-    renderPage();
-    await click('Start');
-    await screen.findByText('Vasco is already drafting this.');
-    expect(screen.getByText('Task · To do · Not started')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
-    const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
-    const title = screen.getByLabelText(/Title/) as HTMLInputElement;
-    expect(save.disabled).toBe(true);
-    fireEvent.submit(title.form!);
-    fireEvent.change(title, { target: { value: 'A different title' } });
-    expect(save.disabled).toBe(false);
-    fireEvent.change(title, { target: { value: initial.title } });
-    expect(save.disabled).toBe(true);
-    const heading = await screen.findByText('Draft by Vasco');
-    await click('See the draft');
-    expect(document.activeElement).toBe(heading);
-    expect(api.post).toHaveBeenCalledTimes(1);
-    expect(api.patch).not.toHaveBeenCalled();
+  it('says how each agent runs before it is given the card', async () => {
+    agents = [
+      { ...claude, runs: 'Every hour on weekdays', checkedAt: '2026-12-23T10:05:00' },
+      { ...claude, id: 'gpt', name: 'ChatGPT', tool: 'chatgpt' },
+    ];
+    renderPage(true);
+    await click('Give to an agent');
+    expect(
+      screen.getByText(
+        'Claude runs on a schedule: Every hour on weekdays. It last checked its tasks on 23 Dec, 10:05.',
+      ),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Agent'), { target: { value: 'gpt' } });
+    expect(
+      screen.getByText(
+        'ChatGPT has no schedule, so it will not start by itself. Ask it in ChatGPT to check its tasks. No task check recorded yet.',
+      ),
+    ).toBeTruthy();
+  });
+  it('says that a card waits for an agent with no schedule, until the agent reads it', async () => {
+    agents = [claude];
+    work = {
+      id: 'w',
+      agentId: 'claude',
+      agentName: 'Claude',
+      instructions: 'Download it.',
+      givenBy: 'staff',
+      givenAt: '2026-12-23T10:00:00',
+      openedAt: null,
+      sentBackAt: null,
+      question: null,
+      askedAt: null,
+      answeredAt: null,
+      changedAt: '2026-12-23T10:00:00',
+      state: 'given',
+      connected: true,
+    };
+    const { unmount } = renderPage(true);
+    await screen.findByText('Given on 23 Dec, 10:00. Claude starts when it next checks its tasks.');
+    expect(screen.getByText(/Ask it in Claude to check its tasks/)).toBeTruthy();
+    unmount();
+    work = { ...work, openedAt: '2026-12-23T10:05:00' };
+    renderPage(true);
+    await screen.findByText(/Read the card on 23 Dec, 10:05/);
+    expect(screen.queryByText(/Ask it in Claude/)).toBeNull();
   });
   it.each(['view', 'template'])('hides Start from the board and page for %s', async (mode) => {
     permissions.edit = mode !== 'view';

@@ -1,4 +1,15 @@
-/** A To-Do card given to a connected agent (Agent Hub → Agents). */
+/** A To-Do card given to an agent: one connected under Agent Hub → Agents, or Vasco. */
+
+import type { ConnectionTool } from './password-manager.ts';
+
+/**
+ * Vasco works inside Navigate Wealth and is no connection, so its id is fixed:
+ * the same one as `vasco_agent()` in the database.
+ */
+export const VASCO_AGENT_ID = '7a5c0000-0000-4000-8000-000000000001';
+
+/** A draft takes less than a minute. After this a run has stopped, and another may start. */
+export const VASCO_RUN_MS = 5 * 60_000;
 
 export interface TaskAgentWork {
   id: string;
@@ -21,8 +32,18 @@ export interface TaskAgentWork {
   connected: boolean;
 }
 
+/** An agent a card can be given to, and how it runs (`VaultConnection`). */
+export interface TaskAgentChoice {
+  id: string;
+  name: string;
+  open: number;
+  tool: ConnectionTool | null;
+  runs: string | null;
+  checkedAt: string | null;
+}
+
 export interface TaskAgentView {
-  agents: { id: string; name: string; open: number }[];
+  agents: TaskAgentChoice[];
   work: TaskAgentWork | null;
 }
 

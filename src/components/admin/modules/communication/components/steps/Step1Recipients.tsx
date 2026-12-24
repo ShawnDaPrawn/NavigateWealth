@@ -5,6 +5,7 @@ import { Input } from '../../../../../ui/input';
 import { Button } from '../../../../../ui/button';
 import { Tabs } from '../../../../../ui/tabs';
 import { SegmentedList, SegmentedTrigger } from '../../../../layout/page';
+import { matchesClientSearch } from '../../clientSearch';
 import { Checkbox } from '../../../../../ui/checkbox';
 import { Badge } from '../../../../../ui/badge';
 import { CommunicationDraft, Client, ClientGroup, RecipientType } from '../../types';
@@ -88,20 +89,7 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
       setFilteredClients(clients);
       return;
     }
-    const lower = searchTerm.toLowerCase();
-    setFilteredClients(
-      clients.filter((c) => {
-        const firstName = c.firstName || '';
-        const lastName = c.surname || c.lastName || '';
-        const email = c.email || '';
-
-        return (
-          firstName.toLowerCase().includes(lower) ||
-          lastName.toLowerCase().includes(lower) ||
-          email.toLowerCase().includes(lower)
-        );
-      }),
-    );
+    setFilteredClients(clients.filter((c) => matchesClientSearch(c, searchTerm)));
   }, [searchTerm, clients]);
 
   // Handlers

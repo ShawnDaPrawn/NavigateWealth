@@ -1,7 +1,8 @@
 # Agent tasks: a To-Do card worked by an agent
 
-**What this is.** A person gives a To-Do card to an agent connected under
-**Agent Hub → Agents** (Claude, ChatGPT). The agent reads the card over MCP,
+**What this is.** A person gives a To-Do card to an agent: one connected under
+**Agent Hub → Agents** (Claude, ChatGPT), or [Vasco](#vasco-on-a-card), which
+works inside Navigate Wealth and only writes drafts. A connected agent reads the card over MCP,
 does the work with the firm's skills, ticks the steps, leaves notes, asks when
 it is stuck and sends the card for review. A person approves it or sends it
 back. An agent never completes a task.
@@ -26,14 +27,15 @@ back. An agent never completes a task.
 
 1. Open the card in **To-Do** and choose **Give to an agent**. It offers the
    agents that are connected and have **Tasks** switched on (**Agent Hub →
-   Agents → Change**). The card must be in To do, not waiting and not a
-   template. Anyone who may edit tasks can do this. One worker at a time: a
-   card Vasco is drafting cannot be given, and Vasco cannot be asked while an
-   agent has it.
+   Agents → Change**), and Vasco. The card must be in To do, not waiting and
+   not a template. Anyone who may edit tasks can do this. One agent at a time:
+   take the card back before you give it to another.
 2. Pick the agent and write the instructions: what to do, and when to stop and
    say so. The form refuses passwords and codes; an agent asks for a login
    through the vault when it needs one.
-3. The agent picks the card up on its next run. **Working** means it has read it.
+3. The form says how often that agent runs and when it last checked its tasks. If
+   it has no schedule, ask it to check its tasks; it will not start by itself.
+   **Working** means it has read the card.
    On the board the card says **With Claude**, then **Claude working · since
    11:05**. A step it ticks shows its name and the time.
 4. **Claude needs help** means it has asked a question and stopped. Open the card,
@@ -49,6 +51,39 @@ back. An agent never completes a task.
    back** stops the agent at once. Completing, archiving or deleting the card,
    or sending it for review yourself, also ends the agent's part. If a completed
    card is reopened, it no longer names the agent.
+
+## Vasco on a card
+
+Vasco needs no connection and no schedule. The server runs it (`vasco-tasks.ts`)
+when a card is given to it, when its question is answered, and when a card is
+sent back with a note. It takes less than a minute.
+
+- **It writes one draft**, saved as an update on the card. The card then moves
+  to Review with a line on what to check. The review panel shows the draft, with
+  **Copy draft**. It is always reviewed by a person.
+- **It reads what is written on the card**: the title, description,
+  instructions, due date, labels, checklist, newest 50 notes, the names of the
+  files, and the linked skill if it is shared with team Vasco. Identity, tax and
+  bank account numbers are taken out first, and a text that looks like it holds
+  a password or code is left out whole. It does not read the files or the
+  linked client's record, so put the facts the draft needs in the instructions
+  or a note. It writes [to confirm] where one is missing.
+- **It cannot do anything else.** It has no tools: it cannot sign in, look
+  something up, tick a step, contact anyone or change a record. It says which
+  steps are left for a person.
+- **It asks on the card** when it cannot write a useful draft, when the linked
+  skill is not shared with it or has changed since it was linked, and when the
+  model failed. Answer the question and it goes on.
+- **Not started** or **Stopped** on the card: save an update that says what to
+  do and Vasco starts, or take the card back. A run is taken to have stopped
+  after five minutes, for example because a deployment cut it off.
+- Each run counts towards the AI usage limit of the person who set it off. A
+  card cannot be given to Vasco over the limit; a card sent back waits until
+  someone saves an update. **Pause all** in the Agent Hub pauses Vasco on
+  cards too.
+
+What is on the card goes to OpenAI, which does not store it (`store: false`).
+To see why a draft failed, look for `vasco-tasks` in the function logs.
 
 ## The review email
 
@@ -67,20 +102,39 @@ move. To check one, look for **To-Do: task ready for review** in the email
 history (Communication → History); a failed send says why. The card is also under
 the reviewer's **Alerts** in To-Do.
 
-## Connecting and starting an agent
+## Connecting and starting an outside agent
 
 Connecting an agent is in [`password-manager.md`](password-manager.md#connecting-an-agent).
-Nothing starts an agent by itself yet: ask it to check its tasks, or set up a
-routine in Claude or a scheduled task in ChatGPT that does.
 
-## What the agent is given
+Navigate Wealth cannot start an outside agent. It checks its tasks when someone
+asks it to, or on a schedule set in Claude, ChatGPT or its own tool. **Agent Hub →
+Agents → Set up schedule** has the steps for that tool and the instructions to
+paste (`ROUTINE` in `src/shared/agent-runs.ts`). Write there how often it runs:
+staff see it when they give the agent a card. It is only a note, so change it when
+you change the schedule itself.
+
+- **A Claude schedule is best created from a chat** with every connector but the
+  Agent Hub turned off. A scheduled run can use whatever connectors were on in
+  that chat, and does not ask first
+  ([Claude's page](https://claude.com/docs/cowork/scheduled-tasks), read
+  2026-12-23).
+- **ChatGPT may stop a run** to ask before an app changes something, such as
+  sending a card for review. OpenAI's pages do not say when a scheduled run is
+  exempt, so run it once while you watch.
+- **A schedule that has stopped** shows as an old "Checked its tasks" time in the
+  agent list. The hub notes the time itself each time the agent calls `my_tasks`
+  (`touch_agent`), so the agent cannot claim it. Checks before this was added in
+  December 2026 are only in Activity.
+
+## What an outside agent is given
 
 `get_task` returns the title, description, instructions, checklist, the newest
 50 notes, its files (name, size and who added each), and the linked skill in full if a super admin has shared
 that skill with the agent. If the skill was published again after it was
 linked, the agent is told to stop and ask for help instead, as staff are told
 to stop. Identity, tax and bank account numbers are taken out of every text
-first (`agent-text.ts`, GUIDELINES §24.2). The linked client's record is not
+first, and a text that looks like it holds a password or code is left out whole
+(`agent-text.ts`, GUIDELINES §24.2). The linked client's record is not
 included; an agent that may read it is told that a client is linked.
 
 `read_file` gives the text of one file on the card: a PDF, `.txt`, `.md` or
@@ -164,10 +218,10 @@ address, so allow `*.supabase.co` if it runs with a restricted network.
 - `scripts/ops/check-task-agent-work.sql` runs every rule above against
   synthetic records and rolls back. Run it as one transaction after a change to
   the functions in the `task_agent_work` or `task_agent_steps` migrations.
-- "Why has the agent not picked it up?" Check in this order: the connection is
+- "Why has the agent not picked it up?" For an outside agent, check in this order: the connection is
   active and not expired, with **Tasks** on (**Agent Hub → Agents**), all agents are not paused,
-  the card is not waiting, and the agent's routine has run (its last active
-  time).
+  the card is not waiting, and the agent has checked its tasks since it was
+  given the card ("Checked its tasks" in the agent list).
 
 ```sql
 select agent_name, state, given_at, opened_at, asked_at, answered_at, sent_back_at, changed_at

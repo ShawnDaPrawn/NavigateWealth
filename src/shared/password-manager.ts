@@ -279,7 +279,18 @@ export interface VaultConnection extends Omit<ConnectionInput, 'expiresInDays'> 
   createdAt: string;
   expiresAt: string;
   lastUsed: string | null;
+  /**
+   * How often it runs, in a super admin's words. Empty or absent: it has no
+   * schedule and works only when someone asks it to. The schedule itself is in
+   * Claude, ChatGPT or the agent's own tool; nothing here starts an agent.
+   */
+  runs?: string;
+  /** When it last asked for its tasks (`my_tasks`), as the hub recorded it. */
+  tasksCheckedAt?: string | null;
 }
+
+/** The longest `runs`, as the database also cuts it for the card. */
+export const RUNS_LIMIT = 120;
 
 export interface IssuedConnection {
   connection: VaultConnection;
@@ -292,7 +303,7 @@ export interface IssuedConnection {
 export type ConnectionPatch = Partial<
   Pick<
     VaultConnection,
-    'name' | 'serviceIds' | 'passwords' | 'status' | 'tasks' | 'clients' | 'writesSkills'
+    'name' | 'serviceIds' | 'passwords' | 'status' | 'tasks' | 'clients' | 'writesSkills' | 'runs'
   >
 >;
 

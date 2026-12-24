@@ -8,7 +8,7 @@
  */
 import { hubSwitches } from '../../../shared/agent-hub-tools.ts';
 import type { AgentTask } from '../../../shared/task-agents.ts';
-import type { StoredConnection } from './repositories/vault-store.ts';
+import { touchAgent, type StoredConnection } from './repositories/vault-store.ts';
 import {
   addAgentNote,
   agentTasks,
@@ -19,10 +19,10 @@ import {
   taskAgentView,
   tickStep,
 } from './repositories/task-agents.ts';
-import { tasks } from './repositories/tasks-repository.ts';
-import { carriesSecret, withoutNumbers } from './agent-text.ts';
+import { cardText, carriesSecret } from './agent-text.ts';
 import { getTaskDirectory } from './task-directory.ts';
 import { emailReviewer } from './task-review-email.ts';
+import { reviewerFor } from './task-reviewer.ts';
 import { recordEvent } from './vault-events.ts';
 import { getSkill, SkillChangedError, SkillLookupError } from './vault-skill-library.ts';
 
@@ -57,11 +57,11 @@ function standing({ opened, asked, answered_at, sent_back_at }: AgentTask) {
 
 /** `my_tasks`: the cards waiting for this agent, oldest first. */
 export async function myTasks(conn: StoredConnection) {
-  const cards = await agentTasks(conn.id);
+  const [cards] = await Promise.all([agentTasks(conn.id), touchAgent(conn.id, true)]);
   return {
     tasks: cards.map((card) => ({
       id: card.id,
-      title: withoutNumbers(card.title),
+      title: cardText(card.title),
       priority: card.priority,
       due: card.due,
       given_at: card.given_at,
@@ -95,20 +95,20 @@ export async function getTask(conn: StoredConnection, taskId: string) {
   await event(conn, 'Read a task', 'task ' + taskId);
   return {
     id: card.task.id,
-    title: withoutNumbers(card.task.title),
-    description: withoutNumbers(card.task.description ?? ''),
-    instructions: withoutNumbers(card.instructions),
+    title: cardText(card.task.title),
+    description: cardText(card.task.description ?? ''),
+    instructions: cardText(card.instructions),
     given_by: people.find((person) => person.id === card.givenBy)?.name ?? 'A member of staff',
     given_at: card.givenAt,
     ...(card.sentBackAt ? { sent_back_at: card.sentBackAt } : {}),
     ...(card.answeredAt ? { answered_at: card.answeredAt } : {}),
-    ...(card.question ? { waiting_for_an_answer_to: withoutNumbers(card.question) } : {}),
+    ...(card.question ? { waiting_for_an_answer_to: cardText(card.question) } : {}),
     priority: card.task.priority,
     due: card.task.due,
-    labels: card.task.tags.map(withoutNumbers),
-    checklist: card.checklist.map((step) => ({ ...step, text: withoutNumbers(step.text) })),
-    notes: card.notes.map((note) => ({ ...note, text: withoutNumbers(note.text) })),
-    files: card.files.map((file) => ({ ...file, name: withoutNumbers(file.name) })),
+    labels: card.task.tags.map(cardText),
+    checklist: card.checklist.map((step) => ({ ...step, text: cardText(step.text) })),
+    notes: card.notes.map((note) => ({ ...note, text: cardText(note.text) })),
+    files: card.files.map((file) => ({ ...file, name: cardText(file.name) })),
     ...(client
       ? { client: 'A client is linked. Read what the work needs with get_task_client.' }
       : {}),
@@ -165,15 +165,6 @@ export async function askForHelp(
     asked: true,
     next: 'Leave this card now. my_tasks says when a person has answered.',
   };
-}
-
-/** The saved reviewer, else whoever gave the card, if they may approve tasks. */
-async function reviewerFor(taskId: string, givenBy: string) {
-  const saved = (await tasks.get(taskId))?.reviewer_id;
-  const { people } = await getTaskDirectory(givenBy);
-  const reviews = (id: unknown) =>
-    people.find((person) => person.id === id && person.canReview !== false);
-  return reviews(saved) ?? reviews(givenBy) ?? null;
 }
 
 export async function sendForReview(

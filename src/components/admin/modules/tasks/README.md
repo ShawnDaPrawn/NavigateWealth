@@ -224,13 +224,11 @@ boundaries, including a task switch during a slow read and a pending save.
 Start opens the work area from the board or a saved task. The To-Do edit
 permission is checked on the server. The start operation locks the current
 task and checks its creation and update timestamps before moving it into
-progress. It leaves a live draft by Vasco alone because its access is tied
-to the saved task timestamp. Opening a started card resumes the work without
-writing.
+progress. Opening a started card resumes the work without writing.
 Neither action performs a procedure or delegates it to an agent.
 
 After a release, run `scripts/ops/check-start-task-work.sql` in one transaction.
-It exercises stale cards, repeated starts, agent work and closed tasks with
+It exercises stale cards, repeated starts and closed tasks with
 disposable rows and rolls back.
 
 ## The board
@@ -297,18 +295,16 @@ or archiving unfinished work, clears the completion time, so a task once
 completed cannot return to Completed later without a new review. Only the
 server records a completion time.
 
-Waiting and review pause Start and stop a draft by Vasco from finishing the
-task. Resuming does not renew an old draft. Check it before asking again. The
-rollback check in `scripts/ops/check-start-task-work.sql` covers all four
-waiting states with an existing draft.
-
 ## Give a card to an agent
 
-[TaskAgent](components/TaskAgent.tsx) gives an open card to one connected agent,
-shows how far it is and takes it back. The owner of the task stays its owner:
-the agent's part is its own row (`task_agent_work`), and database triggers keep
-it in step with the card, whichever screen changes it. What the agent can read
-and write, and how to check it, is in the
+[TaskAgent](components/TaskAgent.tsx) gives an open card to one agent, a
+connected one or Vasco, shows how far it is and takes it back. It says how often each agent runs and when
+it last checked its tasks, from `task_agent_card()`. Vasco has a fixed id
+(`VASCO_AGENT_ID`) and no schedule: the server starts it when the card is given,
+answered or sent back with a note, and its draft arrives as an update. The owner of the task stays
+its owner: the agent's part is its own row (`task_agent_work`), and database
+triggers keep it in step with the card, whichever screen changes it. What the
+agent can read and write, and how to check it, is in the
 [agent tasks runbook](../../../../../docs/runbooks/agent-tasks.md).
 
 ## Renewals

@@ -12,9 +12,7 @@ import {
   startTaskWork,
 } from '../server/repositories/operating-manual.ts';
 import { body, query, validateBody, validateQuery } from '../server/validate.ts';
-import { runChange } from '../server/task-run-validation.ts';
 import { agentChange, changeAgent, viewAgent } from './agents.ts';
-import { changeRun, viewRuns } from './runs.ts';
 import { options, validateSharing } from './service.ts';
 import { changeTaskSkill, list, startWork, write } from './validation.ts';
 
@@ -62,11 +60,9 @@ export function createManualApp() {
       ? c.json(task)
       : c.json({ error: 'This task changed or closed. Refresh the board before continuing.' }, 409);
   });
-  // The outside agent working on the card. Anyone who may edit tasks can give it one.
+  // The agent working on the card. Anyone who may edit tasks can give it one.
   app.get(taskPath + '/agent', viewAgent);
   app.post(taskPath + '/agent', validateBody(agentChange), changeAgent);
-  app.get(taskPath + '/runs', (c) => viewRuns(c, manager(c)));
-  app.post(taskPath + '/runs', requireSuperAdmin, validateBody(runChange), changeRun);
   const view = async (c: Context, taskId: string) => {
     const current = await getTaskSkill(taskId, manager(c));
     return current ? c.json(current) : c.json({ error: 'Task not found' }, 404);

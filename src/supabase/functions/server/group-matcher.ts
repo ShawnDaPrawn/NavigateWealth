@@ -41,6 +41,7 @@ interface MatcherGroup {
   type?: string;
   filterConfig?: GroupFilterConfig;
   clientIds?: string[];
+  externalContacts?: unknown[];
   clientCount?: number;
   [key: string]: unknown;
 }
@@ -246,7 +247,7 @@ export function recalculateGroupMembership(
     return {
       ...group,
       clientIds: matchingClientIds,
-      clientCount: matchingClientIds.length,
+      clientCount: matchingClientIds.length + (group.externalContacts?.length ?? 0),
       updatedAt: new Date().toISOString(),
     };
   });
@@ -270,7 +271,7 @@ export function recalculateSingleGroupMembership(
   return {
     ...group,
     clientIds: matchingClientIds,
-    clientCount: matchingClientIds.length,
+    clientCount: matchingClientIds.length + (group.externalContacts?.length ?? 0),
     updatedAt: new Date().toISOString(),
   };
 }

@@ -78,6 +78,23 @@ test('what an agent can do is saved and fits on a small phone', async ({ page, s
   await dialog.getByRole('group', { name: 'Tasks' }).getByRole('button', { name: 'Off' }).click();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(can.getByRole('listitem').first()).toHaveText('No tasks');
+
+  // How it runs: the steps and the instructions to copy fit a small phone.
+  await expect(page.getByText('No schedule: it works only when someone asks it to')).toBeVisible();
+  await page.getByRole('button', { name: 'Set up schedule for Example agent' }).click();
+  const schedule = page.getByRole('dialog', { name: 'How Example agent runs' });
+  await expect(schedule.getByText('Its tasks are off.')).toBeVisible();
+  await schedule.getByRole('button', { name: 'Cancel' }).click();
+  Object.assign(agent, { tasks: 'work', tasksCheckedAt: '2026-12-23T08:05:00Z' });
+  await page.reload();
+  await expect(page.getByText(/^Checked its tasks 23 Dec/)).toBeVisible();
+  await page.getByRole('button', { name: 'Set up schedule for Example agent' }).click();
+  expect(await schedule.evaluate((d) => d.scrollWidth - d.clientWidth)).toBe(0);
+  const runs = 'Every hour, 07:00–18:00 on weekdays';
+  await schedule.getByLabel('How often it runs').fill(runs);
+  await schedule.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Runs in ChatGPT: ' + runs)).toBeVisible();
+
   const access = {
     name: 'Example agent',
     serviceIds: ['s1'],
@@ -87,5 +104,6 @@ test('what an agent can do is saved and fits on a small phone', async ({ page, s
   expect(saved).toEqual([
     { ...access, tasks: 'work', clients: 'task' },
     { ...access, tasks: 'off', clients: 'off' },
+    { runs },
   ]);
 });

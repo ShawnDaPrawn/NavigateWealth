@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
+  cardText,
   carriesSecret,
   recordWithoutNumbers,
   tableWithoutNumbers,
@@ -149,4 +150,13 @@ it('empties a field that is named as such a number, whatever the number looks li
     idType: 'Passport',
     id: 7,
   });
+});
+
+it.each([
+  ['Call the client about ID 8001015009087', 'Call the client about ID [number removed]'],
+  ['Reset their password for them', 'Reset their password for them'],
+  ['Portal\nPassword: hunter2', '[left out: it may hold a password or code]'],
+  ['Password:\nhunter2', '[left out: it may hold a password or code]'],
+])('reads %j on a card as %j', (text, shown) => {
+  expect(cardText(text)).toBe(shown);
 });

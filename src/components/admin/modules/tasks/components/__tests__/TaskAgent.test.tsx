@@ -6,7 +6,11 @@ const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('@/utils/api/client', () => ({ api: { get, post } }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-import type { TaskAgentWork } from '../../../../../../shared/task-agents';
+import {
+  VASCO_AGENT_ID,
+  type TaskAgentChoice,
+  type TaskAgentWork,
+} from '../../../../../../shared/task-agents';
 import { tasksKeys } from '../../../../../../utils/queryKeys';
 import type { Task } from '../../types';
 import { TaskAgent } from '../TaskAgent';
@@ -35,10 +39,11 @@ const work: TaskAgentWork = {
   state: 'given',
   connected: true,
 };
-const agents = [
-  { id: 'chatgpt', name: 'ChatGPT', open: 0 },
-  { id: 'claude', name: 'Claude', open: 2 },
+const agents: TaskAgentChoice[] = [
+  { id: 'chatgpt', name: 'ChatGPT', open: 0, tool: 'chatgpt', runs: null, checkedAt: null },
+  { id: 'claude', name: 'Claude', open: 2, tool: 'claude', runs: 'Every hour', checkedAt: null },
 ];
+const vasco = { ...agents[0], id: VASCO_AGENT_ID, name: 'Vasco', tool: null };
 const ENDPOINT = '/operating-manual/tasks/t-1/agent';
 let saves: (next: TaskAgentWork | null) => void;
 
@@ -108,6 +113,15 @@ describe('giving a card to an agent', () => {
     expect(button('Give to ChatGPT').disabled).toBe(true);
   });
 
+  it('says that Vasco starts at once and only writes drafts', async () => {
+    show(null, { choices: [...agents, vasco] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Give to an agent' }));
+    fireEvent.change(screen.getByLabelText('Agent'), { target: { value: VASCO_AGENT_ID } });
+    expect(screen.getByText(/starts at once\. It only writes drafts/)).toBeTruthy();
+    expect(screen.queryByText(/has no schedule/)).toBeNull();
+    expect(screen.getByText(/moves to Review.*Only a person can complete it/)).toBeTruthy();
+  });
+
   it.each([
     ['nobody is connected', { choices: [] }],
     ['the viewer cannot edit', { editable: false }],
@@ -122,19 +136,53 @@ describe('giving a card to an agent', () => {
 
 describe('while an agent has the card', () => {
   it.each([
-    [{}, 'Not started', /picks it up on its next run/],
+    [{}, 'Not started', /Claude starts when it next checks its tasks/],
     [{ openedAt: '2026-12-22T08:02:00Z' }, 'Working', /Read the card on/],
-    [{ sentBackAt: '2026-12-22T09:00:00Z' }, 'Not started', /reads your note on its next run/],
+    [
+      { sentBackAt: '2026-12-22T09:00:00Z' },
+      'Not started',
+      /reads your note when it next checks its tasks/,
+    ],
     [
       { sentBackAt: '2026-12-22T09:00:00Z', answeredAt: '2026-12-22T09:30:00Z' },
       'Not started',
-      /Answered on .* reads it on its next run/,
+      /Answered on .* reads it when it next checks its tasks/,
     ],
   ])('says how far it is', async (held, pill, progress) => {
     show(held);
     expect(await screen.findByText(pill)).toBeTruthy();
     expect(screen.getByText(progress)).toBeTruthy();
     expect(screen.getByText('Download the Q4 statement.')).toBeTruthy();
+  });
+
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  it.each([
+    ['Working', /less than a minute, then the card moves to Review/, ago(1)],
+    ['Stopped', /did not finish\. Save an update to start it again/, ago(6)],
+    ['Not started', /Save an update that says what to do and Vasco starts/, null],
+  ])('says how far Vasco is: %s', async (pill, progress, openedAt) => {
+    show(
+      { agentId: VASCO_AGENT_ID, agentName: 'Vasco', openedAt },
+      { choices: [...agents, vasco] },
+    );
+    expect(await screen.findByText(pill)).toBeTruthy();
+    expect(screen.getByText(progress)).toBeTruthy();
+    expect(screen.queryByText(/checks its tasks|has no schedule/)).toBeNull();
+    expect(button('Take it back')).toBeTruthy();
+  });
+
+  it('looks again soon while Vasco has the card', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      show({ agentId: VASCO_AGENT_ID, agentName: 'Vasco', openedAt: ago(0) });
+      expect(await screen.findByText('Working')).toBeTruthy();
+      const reads = () => get.mock.calls.filter(([path]) => path === ENDPOINT).length;
+      const before = reads();
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      expect(reads()).toBe(before + 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says it is on hold, and when the agent has lost its connection', async () => {

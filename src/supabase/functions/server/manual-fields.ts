@@ -5,7 +5,16 @@
  * always be published as it stands.
  */
 import { z } from 'npm:zod@4.6.5';
-import { field } from './task-run-validation.ts';
+
+// Catches common pastes. Whoever writes a procedure must still leave client information out.
+const sensitive =
+  /\b(?:password|passcode|otp|pin|username|secret|api[ _-]?key)\s*[:=]\s*\S|\b(?:nwvc_|sk-|sb_secret_|eyJ)[\w.-]{12,}|\b\d{10,16}\b|[^\s@]{1,64}@[^\s@.]+\.[^\s@]+|https?:\/\/[^/\s]+@/i;
+const field = (size: number) =>
+  z
+    .string()
+    .trim()
+    .max(size)
+    .refine((s) => !sensitive.test(s), 'Remove login details, codes and personal data.');
 
 export const procedureFields = {
   title: field(140).min(1),

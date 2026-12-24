@@ -23,6 +23,8 @@ const cards = vi.hoisted(() => ({
   taskAgentView: vi.fn(),
 }));
 vi.mock('../repositories/task-agents.ts', () => cards);
+const rpcCall = vi.hoisted(() => vi.fn());
+vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: () => ({ rpc: rpcCall }) }));
 
 import type { AgentCard } from '../../../../shared/task-agents.ts';
 import mcp from '../password-vault-mcp.ts';
@@ -84,6 +86,7 @@ beforeEach(async () => {
   vi.stubGlobal('Deno', { env: { get: () => undefined } });
   manual.readManualEntry.mockResolvedValue(null);
   cards.openCard.mockResolvedValue(card);
+  rpcCall.mockResolvedValue({ data: null, error: null });
   const staff = (id: string, firstName: string, capabilities: string[]) => {
     kvStore.set('personnel:profile:' + id, { id, firstName, lastName: 'Person', status: 'active' });
     kvStore.set('permissions:' + id, {
@@ -146,6 +149,16 @@ it('lists only the cards the database gives this connection', async () => {
   ]);
 });
 
+it('notes when an agent last checked its tasks, and carries on if it cannot', async () => {
+  cards.agentTasks.mockResolvedValue([]);
+  await tool('search_logins');
+  expect(rpcCall).not.toHaveBeenCalled();
+  expect(await tool('my_tasks')).toEqual({ tasks: [] });
+  expect(rpcCall.mock.calls).toEqual([['touch_agent', { p_agent: agentId, p_tasks: true }]]);
+  rpcCall.mockResolvedValue({ data: null, error: { message: 'unavailable' } });
+  expect(await tool('my_tasks')).toEqual({ tasks: [] });
+});
+
 it('shows the whole card without identity or bank numbers, and records the read', async () => {
   const read = await tool('get_task', { task_id: taskId });
   expect(cards.openCard).toHaveBeenCalledWith(agentId, taskId);
@@ -158,6 +171,14 @@ it('shows the whole card without identity or bank numbers, and records the read'
     notes: [{ text: 'Bank account [number removed]' }],
     files: [{ name: 'ID [number removed].pdf' }],
   });
+  // A password someone typed on the card goes no further.
+  cards.openCard.mockResolvedValueOnce({
+    ...card,
+    notes: [{ at: 'x', by: 'Example Person', text: 'Password:\nhunter2' }],
+  });
+  const kept = await tool('get_task', { task_id: taskId });
+  expect(JSON.stringify(kept)).not.toContain('hunter2');
+  expect(kept.notes[0]).toMatchObject({ text: expect.stringContaining('left out') });
   // The linked skill is not shared with this agent, so only that is said.
   expect(read.skill).toContain('not shared with you');
   expect(await activity()).toContain('Read a task');

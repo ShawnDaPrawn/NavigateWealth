@@ -30,6 +30,9 @@ vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
   createClient: () => ({ rpc, from: () => ({ insert }) }),
 }));
 
+const wakeVasco = vi.hoisted(() => vi.fn());
+vi.mock('../vasco-tasks.ts', () => ({ wakeVasco }));
+
 import * as store from '../kv_store.tsx';
 import comments from '../task-comments-routes.ts';
 import checklists from '../tasks-checklist-routes.ts';
@@ -195,6 +198,7 @@ describe('task comments', () => {
       kind: 'assignment',
     });
     expect(await response.json()).toEqual({ success: true, comment: entry });
+    expect(wakeVasco).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'a');
     expect(rpc).toHaveBeenCalledWith('post_task_update', {
       p_task: 'a',
       p_created: expectedCreatedAt,

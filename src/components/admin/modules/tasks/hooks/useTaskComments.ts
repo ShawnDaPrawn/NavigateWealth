@@ -37,6 +37,8 @@ export function useTaskComments(taskId: string, task: Task | null | undefined, e
       );
       void client.invalidateQueries({ queryKey: key });
       void client.invalidateQueries({ queryKey: tasksKeys.lists() });
+      // Vasco starts on a card that was waiting for a note.
+      void client.invalidateQueries({ queryKey: tasksKeys.agent(taskId) });
       toast.success('Update saved');
     },
   });

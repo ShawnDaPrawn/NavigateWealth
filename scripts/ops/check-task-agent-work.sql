@@ -20,6 +20,7 @@ declare
   sid uuid:=gen_random_uuid();
   lid uuid;
   held uuid;
+  vasco uuid;
 begin
   if has_table_privilege('anon','public.task_agent_work','SELECT')
     or has_table_privilege('authenticated','public.task_agent_work','SELECT')
@@ -34,6 +35,11 @@ begin
     or has_function_privilege('authenticated','public.agent_task_file(uuid,uuid,text)','EXECUTE')
     or has_function_privilege('anon','public.agent_task_client(uuid,uuid)','EXECUTE')
     or has_function_privilege('authenticated','public.agent_task_client(uuid,uuid)','EXECUTE')
+    or has_function_privilege('anon','public.touch_agent(uuid,boolean)','EXECUTE')
+    or has_function_privilege('authenticated','public.touch_agent(uuid,boolean)','EXECUTE')
+    or has_function_privilege('anon','public.claim_vasco_task(uuid)','EXECUTE')
+    or has_function_privilege('authenticated','public.claim_vasco_task(uuid)','EXECUTE')
+    or has_function_privilege('authenticated','public.finish_vasco_task(uuid,timestamptz,text,text,uuid)','EXECUTE')
     or has_table_privilege('authenticated','public.task_agent_uploads','SELECT')
     then raise exception 'grants'; end if;
   conn:=jsonb_build_object('status','active','expiresAt',now()+interval '1 day','tokenHash','PRIVATE','secretHash','PRIVATE');
@@ -63,6 +69,24 @@ begin
   if public.task_agent_card(tid)#>>'{work,connected}'<>'false' then raise exception 'switched off while it has a card'; end if;
   update public.kv_store_91ed8379 set value=value-'tasks' where key='pvault-connection:'||claude;
   if public.task_agent_card(tid)#>>'{work,connected}'<>'true' then raise exception 'connected before the switch'; end if;
+
+  -- How an agent runs, and when it last looked, beside its name
+  update public.kv_store_91ed8379 set value=value||'{"tool":"claude","runs":"Every hour","passwords":"ask"}' where key='pvault-connection:'||claude;
+  perform public.touch_agent(claude,false);
+  select value into conn from public.kv_store_91ed8379 where key='pvault-connection:'||claude;
+  if conn->>'lastUsed' !~ '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$' or abs(extract(epoch from (conn->>'lastUsed')::timestamptz-now()))>60
+    or conn ? 'tasksCheckedAt' or conn->>'passwords'<>'ask' or conn->>'tokenHash'<>'PRIVATE' then raise exception 'touched %',conn; end if;
+  perform public.touch_agent(claude,true);
+  select a into card from jsonb_array_elements(public.task_agent_card(tid)->'agents') a where a->>'id'=claude::text;
+  if card->>'tool'<>'claude' or card->>'runs'<>'Every hour' or (card->>'checkedAt')::timestamptz is null
+    or card ? 'passwords' or card::text like '%PRIVATE%' then raise exception 'how it runs %',card; end if;
+  select a into card from jsonb_array_elements(public.task_agent_card(tid)->'agents') a where a->>'id'=other::text;
+  if card->>'runs' is not null or card->>'checkedAt' is not null then raise exception 'no schedule %',card; end if;
+  update public.kv_store_91ed8379 set value=value||'{"status":"revoked","lastUsed":null}' where key='pvault-connection:'||other;
+  perform public.touch_agent(other,true);
+  if (select value->>'lastUsed' is not null or value ? 'tasksCheckedAt' from public.kv_store_91ed8379 where key='pvault-connection:'||other)
+    then raise exception 'touched a disconnected agent'; end if;
+  update public.kv_store_91ed8379 set value=value||'{"status":"active"}' where key='pvault-connection:'||other;
 
   -- Only its own agent reaches it
   if public.agent_tasks(other)<>'[]'::jsonb or public.open_agent_task(other,tid) is not null
@@ -256,6 +280,54 @@ begin
   end loop;
   card:=public.agent_tasks(other);
   if jsonb_array_length(card)<>1 or card#>>'{0,id}'<>held::text then raise exception 'cards on hold hide newer ones'; end if;
+
+  -- Vasco: in the same list, unless all AI is paused. One claim, one result, always to Review.
+  vasco:=public.vasco_agent();
+  tid:=gen_random_uuid();
+  task_key:='task:'||tid;
+  insert into public.kv_store_91ed8379(key,value) values
+    (task_key,jsonb_build_object('id',tid,'created_at',born,'updated_at',born,'title','Draft a reply','status','new'));
+  delete from public.kv_store_91ed8379 where key='pvault-settings:global';
+  insert into public.kv_store_91ed8379(key,value) values('pvault-settings:global','{"aiPaused":true}');
+  if public.give_task_to_agent(tid,born,vasco,'Draft it',staff)<>'agent' then raise exception 'Vasco while AI is paused'; end if;
+  update public.kv_store_91ed8379 set value='{"aiPaused":false}' where key='pvault-settings:global';
+  select a into card from jsonb_array_elements(public.task_agent_card(tid)->'agents') a where a->>'id'=vasco::text;
+  if card->>'name' is distinct from 'Vasco' or card->>'open' is distinct from '0' then raise exception 'Vasco in the list %',card; end if;
+  if public.claim_vasco_task(tid) is not null then raise exception 'claimed before it was given'; end if;
+  if public.give_task_to_agent(tid,born,vasco,'Draft it',staff)<>'ok' then raise exception 'give to Vasco'; end if;
+  if public.give_task_to_agent(tid,born,other,'Do it',staff)<>'busy' then raise exception 'an agent joined Vasco''s card'; end if;
+  card:=public.claim_vasco_task(tid);
+  if card->>'instructions' is distinct from 'Draft it' or card#>>'{task,title}' is distinct from 'Draft a reply'
+    or card->>'openedAt' is null then raise exception 'claim %',card; end if;
+  if public.claim_vasco_task(tid) is not null then raise exception 'claimed twice'; end if;
+  if public.task_agent_card(tid)#>>'{work,openedAt}' is distinct from card->>'openedAt' then raise exception 'working'; end if;
+  -- Taken back and given again: the first draft is late, and is dropped.
+  if not public.stop_agent_task(tid,(public.task_agent_card(tid)#>>'{work,id}')::uuid,staff) then raise exception 'take it back from Vasco'; end if;
+  if public.finish_vasco_task(tid,(card->>'openedAt')::timestamptz,'Late','Check it',boss) then raise exception 'finished after it was taken back'; end if;
+  perform public.give_task_to_agent(tid,born,vasco,'Draft it shorter',staff);
+  list:=public.claim_vasco_task(tid);
+  if public.finish_vasco_task(tid,(card->>'openedAt')::timestamptz,'Late','Check it',boss) then raise exception 'an old draft on new work'; end if;
+  -- It asks, and goes on once someone answers.
+  if not public.finish_vasco_task(tid,(list->>'openedAt')::timestamptz,null,'Which fund?',boss) then raise exception 'Vasco asks'; end if;
+  card:=public.task_agent_card(tid);
+  if card#>>'{work,question}' is distinct from 'Which fund?' or public.claim_vasco_task(tid) is not null then raise exception 'waiting for an answer'; end if;
+  perform public.answer_agent_task(tid,(card#>>'{work,id}')::uuid,(card#>>'{work,askedAt}')::timestamptz,'The first',staff,'Example Person');
+  card:=public.claim_vasco_task(tid);
+  if card#>>'{notes,0,text}' is distinct from 'Answer for Vasco: The first' then raise exception 'goes on after the answer %',card; end if;
+  -- A run that never came back can be taken over after five minutes.
+  update public.task_agent_work set opened_at=clock_timestamp()-interval '6 minutes' where task_id=tid and state='given';
+  list:=public.claim_vasco_task(tid);
+  if list is null or public.finish_vasco_task(tid,(card->>'openedAt')::timestamptz,'Late','Check it',boss) then raise exception 'taken over'; end if;
+  if exists(select 1 from public.task_activity where task_id=tid::text and body='Late') then raise exception 'a late draft was kept'; end if;
+  if not public.finish_vasco_task(tid,(list->>'openedAt')::timestamptz,'Dear client','Check the date',boss) then raise exception 'draft'; end if;
+  select value into card from public.kv_store_91ed8379 where key=task_key;
+  if card->>'status'<>'awaiting_approval' or card->>'reviewer_id'<>boss::text or card->>'waiting_reason'<>'Check the date'
+    then raise exception 'Vasco''s card in review %',card; end if;
+  if (select count(*) from jsonb_array_elements(public.task_history_page(tid::text,born,null)) h
+    where h->>'authorName'='Vasco (agent)' and (h->>'kind'='status' or h->>'text'='Dear client'))<>2 then raise exception 'history names Vasco'; end if;
+  -- Sent back, it is Vasco's again.
+  update public.kv_store_91ed8379 set value=value||'{"status":"in_progress"}' where key=task_key;
+  if public.claim_vasco_task(tid)->>'sentBackAt' is null then raise exception 'sent back to Vasco'; end if;
 end;
 $test$;
 rollback;
