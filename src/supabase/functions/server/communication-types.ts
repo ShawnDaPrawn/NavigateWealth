@@ -5,45 +5,14 @@
  * - campaign-types.ts (advanced campaign & group types)
  * - types.ts (message & template types)
  */
+import type { GroupFilterConfig } from '../../../shared/communication/groupRules.ts';
 import type { CampaignSchedule } from '../../../shared/communication/schedule.ts';
 
 // ============================================================================
 // GROUP TYPES
 // ============================================================================
 
-export interface GroupFilterConfig {
-  productFilters?: {
-    provider?: string;
-    type?: string;
-  }[];
-  netWorthFilters?: {
-    min?: number;
-    max?: number;
-  }[];
-  ageFilters?: {
-    min?: number;
-    max?: number;
-  }[];
-  maritalStatusFilters?: string[];
-  employmentStatusFilters?: string[];
-  genderFilters?: string[];
-  countryFilters?: string[];
-  incomeFilters?: {
-    min?: number;
-    max?: number;
-  }[];
-  occupationFilters?: string[];
-  dependantCountFilters?: {
-    min?: number;
-    max?: number;
-  }[];
-  retirementAgeFilters?: {
-    min?: number;
-    max?: number;
-  }[];
-  hasAssetsFilter?: boolean;
-  hasLiabilitiesFilter?: boolean;
-}
+export type { GroupFilterConfig } from '../../../shared/communication/groupRules.ts';
 
 /**
  * External contact — a non-client subscriber (e.g. newsletter sign-up).
@@ -62,7 +31,8 @@ export interface Group {
   description: string;
   color?: string;
   type: 'system' | 'custom';
-  clientIds: string[]; // Manual members (existing clients)
+  clientIds: string[]; // Effective audience, including rule matches.
+  manualClientIds?: string[]; // Explicit picks in a group with rules.
   externalContacts?: ExternalContact[]; // Non-client members (newsletter subscribers etc.)
   filterConfig?: GroupFilterConfig; // Dynamic rules
   clientCount: number; // Total calculated count (clients + external)
@@ -80,6 +50,7 @@ export interface GroupCreate {
   color?: string;
   type?: 'system' | 'custom';
   clientIds?: string[];
+  manualClientIds?: string[];
   externalContacts?: ExternalContact[];
   filterConfig?: GroupFilterConfig;
   createdBy?: string;

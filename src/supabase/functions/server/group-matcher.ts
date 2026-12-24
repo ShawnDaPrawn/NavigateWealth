@@ -9,10 +9,11 @@
  * - Product filters use { provider?, type? } objects matched against client product data
  */
 
-import { createModuleLogger } from './stderr-logger.ts';
+import {
+  hasDynamicFilters,
+  normalizeGroupFilters,
+} from '../../../shared/communication/groupRules.ts';
 import type { GroupFilterConfig } from './communication-types.ts';
-
-const _log = createModuleLogger('group-matcher');
 
 export interface MatcherClient {
   id: string;
@@ -41,45 +42,24 @@ interface MatcherGroup {
   type?: string;
   filterConfig?: GroupFilterConfig;
   clientIds?: string[];
+  manualClientIds?: string[];
   externalContacts?: unknown[];
   clientCount?: number;
   [key: string]: unknown;
 }
 
-/**
- * Checks whether any active filters exist in the config.
- * Empty arrays and undefined values are not considered active.
- */
-function hasActiveFilters(filterConfig: GroupFilterConfig): boolean {
-  if (!filterConfig) return false;
-
-  const {
-    productFilters,
-    netWorthFilters,
-    ageFilters,
-    incomeFilters,
-    dependantCountFilters,
-    retirementAgeFilters,
-    genderFilters,
-    countryFilters,
-    maritalStatusFilters,
-    employmentStatusFilters,
-    occupationFilters,
-  } = filterConfig;
-
-  if (genderFilters?.length) return true;
-  if (countryFilters?.length) return true;
-  if (maritalStatusFilters?.length) return true;
-  if (employmentStatusFilters?.length) return true;
-  if (occupationFilters?.length) return true;
-  if (productFilters?.length) return true;
-  if (netWorthFilters?.length) return true;
-  if (ageFilters?.length) return true;
-  if (incomeFilters?.length) return true;
-  if (dependantCountFilters?.length) return true;
-  if (retirementAgeFilters?.length) return true;
-
-  return false;
+// Birth dates are civil dates. At midnight in South Africa it is still the
+// previous day in UTC, and elapsed years depend on the number of leap days.
+export function ageOnDate(birth: string | undefined, today: string): number | undefined {
+  if (!birth) return undefined;
+  // Preserve the given local day when a profile also stores a time/offset.
+  const civil = /^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec(birth)?.[1];
+  const parsed = new Date(civil ?? birth);
+  if (Number.isNaN(parsed.getTime())) return undefined;
+  const date = parsed.toISOString().slice(0, 10);
+  if ((civil && civil !== date) || date > today) return undefined;
+  const years = Number(today.slice(0, 4)) - Number(date.slice(0, 4));
+  return today.slice(5) < date.slice(5) ? years - 1 : years;
 }
 
 /**
@@ -94,6 +74,8 @@ function matchesRangeFilter(
   if (value === undefined || value === null) return false;
 
   return ranges.some((range) => {
+    // Persisted groups can still contain blank rows from older editors.
+    if (range.min == null && range.max == null) return false;
     const min = range.min ?? -Infinity;
     const max = range.max ?? Infinity;
     return value >= min && value <= max;
@@ -109,7 +91,7 @@ export function clientMatchesFilters(
   client: MatcherClient,
   filterConfig: GroupFilterConfig,
 ): boolean {
-  if (!filterConfig || !hasActiveFilters(filterConfig)) {
+  if (!hasDynamicFilters(filterConfig)) {
     return false; // No active filters = manual group, don't auto-assign
   }
 
@@ -199,6 +181,7 @@ export function clientMatchesFilters(
     if (!client.products || client.products.length === 0) return false;
 
     const matchesAnyProductRule = filterConfig.productFilters.some((rule) => {
+      if (!rule.provider && !rule.type) return false;
       return client.products!.some((product) => {
         // If a provider is specified in the rule, the product must match it
         if (rule.provider && product.provider) {
@@ -233,24 +216,7 @@ export function recalculateGroupMembership(
   groups: MatcherGroup[],
   clients: MatcherClient[],
 ): MatcherGroup[] {
-  return groups.map((group) => {
-    // Skip manual groups (no filters or no active filters)
-    if (!group.filterConfig || !hasActiveFilters(group.filterConfig)) {
-      return group; // Keep existing clientIds for manual groups
-    }
-
-    // For dynamic groups, recalculate members based on filters
-    const matchingClientIds = clients
-      .filter((client) => clientMatchesFilters(client, group.filterConfig!))
-      .map((client) => client.id);
-
-    return {
-      ...group,
-      clientIds: matchingClientIds,
-      clientCount: matchingClientIds.length + (group.externalContacts?.length ?? 0),
-      updatedAt: new Date().toISOString(),
-    };
-  });
+  return groups.map((group) => recalculateSingleGroupMembership(group, clients));
 }
 
 /**
@@ -260,12 +226,15 @@ export function recalculateSingleGroupMembership(
   group: MatcherGroup,
   clients: MatcherClient[],
 ): MatcherGroup {
-  if (!group.filterConfig || !hasActiveFilters(group.filterConfig)) {
-    return group;
-  }
+  // Classify before cleaning: a legacy group with only blank rows must
+  // recalculate to no rule matches, never keep the old wildcard audience.
+  if (!group.filterConfig || !hasDynamicFilters(group.filterConfig)) return group;
+  const rules = normalizeGroupFilters(group.filterConfig);
 
+  // Only active clients may join either way, and an overlap counts once.
+  const manual = new Set(group.manualClientIds);
   const matchingClientIds = clients
-    .filter((client) => clientMatchesFilters(client, group.filterConfig!))
+    .filter((client) => manual.has(client.id) || clientMatchesFilters(client, rules))
     .map((client) => client.id);
 
   return {

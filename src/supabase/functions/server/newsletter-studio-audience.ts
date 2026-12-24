@@ -10,7 +10,10 @@
  */
 
 import { ValidationError } from './error.middleware.ts';
-import { getGroupById, getGroups } from './communication-repo.ts';
+import { fetchMatcherClients, getGroupById, getGroups } from './communication-repo.ts';
+import { hasDynamicFilters, needsGroupPolicies } from '../../../shared/communication/groupRules.ts';
+import { recalculateSingleGroupMembership } from './group-matcher.ts';
+import type { Group } from './communication-types.ts';
 import { getAllClients } from './communication-messaging.ts';
 import { listSubscribers } from './newsletter-service.ts';
 import type { NewsletterAudienceItem, NewsletterListView } from './newsletter-studio-types.ts';
@@ -43,15 +46,35 @@ function firstNameOf(name: string | undefined, email: string): string {
   return first || email.split('@')[0] || '';
 }
 
-/** Validate list ids and snapshot their display names. */
-export async function resolveListNames(listIds: string[]): Promise<string[]> {
+/** A deleted list must not silently turn a multi-list campaign into a partial send. */
+async function selectedGroups(listIds: string[]) {
   const groups = await Promise.all(listIds.map((id) => getGroupById(id)));
   // The subscriber list is virtual: valid even before its group record exists.
   const missing = listIds.filter((id, i) => !groups[i] && id !== SUBSCRIBER_LIST_ID);
   if (missing.length > 0) {
     throw new ValidationError(`Unknown audience list(s): ${missing.join(', ')}`);
   }
-  return listIds.map((id, i) => (groups[i]?.name as string | undefined) ?? SUBSCRIBER_LIST_NAME);
+  return groups;
+}
+
+/** Validate list ids and snapshot their display names. */
+export async function resolveListNames(listIds: string[]): Promise<string[]> {
+  const groups = await selectedGroups(listIds);
+  return groups.map((group) => group?.name ?? SUBSCRIBER_LIST_NAME);
+}
+
+/** One live read across all dynamic lists. Never write an audience back to its group. */
+async function currentGroups(groups: Group[]): Promise<Group[]> {
+  const dynamic = groups.filter((group) => hasDynamicFilters(group.filterConfig));
+  if (!dynamic.length) return groups;
+  const clients = await fetchMatcherClients(
+    dynamic.some((group) => needsGroupPolicies(group.filterConfig)),
+  );
+  return groups.map((group) => {
+    if (!hasDynamicFilters(group.filterConfig)) return group;
+    const current = recalculateSingleGroupMembership(group, clients);
+    return { ...group, clientIds: current.clientIds ?? [], clientCount: current.clientCount ?? 0 };
+  });
 }
 
 export interface ResolvedAudience {
@@ -67,9 +90,8 @@ export interface ResolvedAudience {
  * newsletter opt-outs are removed last, whatever group they sit in.
  */
 export async function resolveAudience(listIds: string[]): Promise<ResolvedAudience> {
-  const groups = (await Promise.all(listIds.map((gid) => getGroupById(gid)))).filter(
-    (g): g is NonNullable<typeof g> => Boolean(g),
-  );
+  const selected = await selectedGroups(listIds);
+  const groups = await currentGroups(selected.filter((group): group is Group => Boolean(group)));
 
   const needsClients = groups.some((g) => (g.clientIds || []).length > 0);
   const clientById = new Map<string, { email: string; name: string }>();
@@ -135,10 +157,11 @@ export async function resolveAudience(listIds: string[]): Promise<ResolvedAudien
 export async function listAudienceLists(): Promise<NewsletterListView[]> {
   // getGroups paginates in memory over the full namespace; 1000 is the
   // repository's own MAX_PAGE_SIZE and far above any realistic group count.
-  const [{ data: groups }, subscribers] = await Promise.all([
+  const [{ data: stored }, subscribers] = await Promise.all([
     getGroups({ limit: 1000 }),
     listSubscribers().catch(() => [] as SubscriberRecord[]),
   ]);
+  const groups = await currentGroups(stored);
   const eligibleEmails = new Set(
     eligibleSubscribers(subscribers).map((s) => s.email.toLowerCase()),
   );

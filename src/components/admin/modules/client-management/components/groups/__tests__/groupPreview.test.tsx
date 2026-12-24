@@ -25,7 +25,7 @@ vi.mock('../../../../communication', () => ({
 }));
 
 import { GroupEditorPage } from '../GroupEditorPage';
-import { matchCountLabel } from '../groupModel';
+import { filterAndSortGroups, groupKind, matchCountLabel } from '../groupModel';
 
 afterEach(() => {
   cleanup();
@@ -51,6 +51,53 @@ function renderEditor(group: ClientGroup | null) {
     </QueryClientProvider>,
   );
 }
+
+describe('group editor manual selection', () => {
+  it.each([
+    { saved: undefined, expected: [] },
+    { saved: ['b'], expected: ['b'] },
+  ])(
+    'reopens with only the explicit picks %j, excluding rule matches',
+    async ({ saved, expected }) => {
+      api.previewGroup.mockResolvedValue({ count: 1, clients: [] });
+      renderEditor({
+        ...dynamicGroup,
+        clientIds: ['a', 'b'],
+        manualClientIds: saved,
+      });
+      expect(
+        screen.getByRole('tab', { name: `Manual selection · ${expected.length}` }),
+      ).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Save group' }));
+      await waitFor(() =>
+        expect(api.updateGroup).toHaveBeenCalledWith(
+          dynamicGroup.id,
+          expect.objectContaining({ manualClientIds: expected, clientIds: expected }),
+        ),
+      );
+    },
+  );
+
+  it('shows every group labelled Manual, including contacts-only and empty filter lists', () => {
+    const groups: ClientGroup[] = [
+      { ...dynamicGroup, name: 'A', id: 'a', clientIds: ['a'], filterConfig: { ageFilters: [] } },
+      {
+        ...dynamicGroup,
+        name: 'B',
+        id: 'b',
+        filterConfig: {},
+        externalContacts: [
+          { email: 'guest@example.com', source: 'manual', subscribedAt: '2026-01-01' },
+        ],
+      },
+      dynamicGroup,
+      { ...dynamicGroup, name: 'System', id: 'sys_all', type: 'system', filterConfig: {} },
+    ];
+    expect(groups.map(groupKind)).toEqual(['manual', 'manual', 'dynamic', 'system']);
+    const filtered = filterAndSortGroups(groups, { type: 'manual-only', sort: 'name', search: '' });
+    expect(filtered.map((group) => group.id)).toEqual(['a', 'b']);
+  });
+});
 
 describe('group editor live count', () => {
   it('counts who the rules match and lists them under Preview list', async () => {

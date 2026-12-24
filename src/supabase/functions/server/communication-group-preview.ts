@@ -6,6 +6,7 @@
  * (`fetchMatcherClients`: active, not deleted or suspended).
  */
 
+import { normalizeGroupFilters } from '../../../shared/communication/groupRules.ts';
 import { fetchMatcherClients } from './communication-repo.ts';
 import { clientMatchesFilters } from './group-matcher.ts';
 import type { GroupFilterConfig } from './communication-types.ts';
@@ -19,8 +20,9 @@ export interface GroupPreview {
 }
 
 export async function previewGroupMembers(filterConfig: GroupFilterConfig): Promise<GroupPreview> {
-  const clients = await fetchMatcherClients();
-  const matched = clients.filter((client) => clientMatchesFilters(client, filterConfig));
+  const rules = normalizeGroupFilters(filterConfig);
+  const clients = await fetchMatcherClients(!!rules.productFilters?.length);
+  const matched = clients.filter((client) => clientMatchesFilters(client, rules));
   return {
     count: matched.length,
     clients: matched.slice(0, GROUP_PREVIEW_LIMIT).map((client) => ({

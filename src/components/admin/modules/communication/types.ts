@@ -1,4 +1,5 @@
 // Domain Types
+import type { GroupFilterConfig } from '../../../../shared/communication/groupRules';
 import type { BaseClient } from '../../../../shared/types';
 import type { CampaignSchedule, RepeatFrequency } from '../../../../shared/communication/schedule';
 
@@ -67,39 +68,7 @@ export interface Client extends BaseClient {
 }
 
 // Group Types
-export interface GroupFilterConfig {
-  productFilters?: {
-    provider?: string;
-    type?: string;
-  }[];
-  netWorthFilters?: {
-    min?: number;
-    max?: number;
-  }[];
-  ageFilters?: {
-    min?: number;
-    max?: number;
-  }[];
-  maritalStatusFilters?: string[];
-  employmentStatusFilters?: string[];
-  genderFilters?: string[];
-  countryFilters?: string[];
-  incomeFilters?: {
-    min?: number;
-    max?: number;
-  }[];
-  occupationFilters?: string[];
-  dependantCountFilters?: {
-    min?: number;
-    max?: number;
-  }[];
-  retirementAgeFilters?: {
-    min?: number;
-    max?: number;
-  }[];
-  hasAssetsFilter?: boolean;
-  hasLiabilitiesFilter?: boolean;
-}
+export type { GroupFilterConfig } from '../../../../shared/communication/groupRules';
 
 export interface ExternalContact {
   email: string;
@@ -114,7 +83,8 @@ export interface ClientGroup {
   description: string;
   color?: string;
   type: GroupType;
-  clientIds: string[];
+  clientIds: string[]; // Effective audience, including rule matches.
+  manualClientIds?: string[]; // Explicit picks in a group with rules.
   externalContacts?: ExternalContact[];
   filterConfig?: GroupFilterConfig;
   clientCount: number;

@@ -8,6 +8,8 @@
 import { createModuleLogger } from './stderr-logger.ts';
 import { ValidationError, NotFoundError } from './error.middleware.ts';
 import * as repo from './communication-repo.ts';
+import { recalculateSingleGroupMembership } from './group-matcher.ts';
+import { hasDynamicFilters, needsGroupPolicies } from '../../../shared/communication/groupRules.ts';
 import type {
   Campaign,
   CampaignCreate,
@@ -279,33 +281,23 @@ async function resolveGroupMembersForSend(
     throw new ValidationError('Group not found');
   }
 
-  const hasFilters =
-    group.filterConfig &&
-    Object.values(group.filterConfig).some((v) =>
-      Array.isArray(v) ? v.length > 0 : v !== undefined,
-    );
-
-  if (hasFilters) {
+  let clientIds = group.clientIds ?? [];
+  if (hasDynamicFilters(group.filterConfig)) {
     try {
-      log.info('Recalculating dynamic group before campaign send', { groupId: group.id });
-      const { fetchMatcherClients } = await import('./communication-repo.ts');
-      const { recalculateSingleGroupMembership } = await import('./group-matcher.ts');
-      const matcherClients = await fetchMatcherClients();
-      const recalculated = recalculateSingleGroupMembership(group, matcherClients);
-      group.clientIds = (recalculated.clientIds || []) as string[];
-      group.clientCount = group.clientIds.length + (group.externalContacts?.length || 0);
-      await repo.saveGroup(group);
-      log.success('Dynamic group recalculated for send', {
-        groupId: group.id,
-        memberCount: group.clientCount,
-      });
+      // Do not write the snapshot back here. A send must not overwrite an
+      // edit made while reading profiles, nor fall back to last week's list.
+      const matcherClients = await repo.fetchMatcherClients(needsGroupPolicies(group.filterConfig));
+      clientIds = recalculateSingleGroupMembership(group, matcherClients).clientIds ?? [];
     } catch (err) {
-      log.error('Failed to recalculate group before send — using stale membership', err as Error);
+      log.error('Failed to confirm group membership before send', err as Error, { groupId });
+      throw new ValidationError(
+        'Could not confirm current group membership. Nothing was sent. Please try again.',
+      );
     }
   }
 
   return {
-    clientIds: group.clientIds || [],
+    clientIds,
     externalContacts: (group.externalContacts || []).filter((c) => c.email),
   };
 }

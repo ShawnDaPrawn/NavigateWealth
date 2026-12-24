@@ -9,6 +9,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import * as kv from './kv_store.tsx';
 import { ValidationError } from './error.middleware.ts';
 import * as repo from './communication-repo.ts';
+import { hasDynamicFilters } from '../../../shared/communication/groupRules.ts';
 import type { Group, GroupCreate } from './communication-types.ts';
 import { splitFullName } from './communication-service-helpers.ts';
 import { getAllClients } from './communication-messaging.ts';
@@ -21,12 +22,7 @@ export async function getAllGroups(): Promise<Group[]> {
   // ── Auto-maintenance: recalc stale dynamic groups + sync provider groups ──
   const RECALC_STALE_MS = 5 * 60 * 1000; // 5 minutes
   const now = Date.now();
-  const dynamicGroups = customGroups.filter((g) => {
-    if (!g.filterConfig) return false;
-    return Object.values(g.filterConfig).some((v) =>
-      Array.isArray(v) ? v.length > 0 : v !== undefined,
-    );
-  });
+  const dynamicGroups = customGroups.filter((g) => hasDynamicFilters(g.filterConfig));
 
   const needsRecalc =
     dynamicGroups.length > 0 &&

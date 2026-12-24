@@ -14,7 +14,17 @@ import type {
   CachedRecipient,
 } from './communication-types.ts';
 import * as kv from './kv_store.tsx';
-import { recalculateGroupMembership, recalculateSingleGroupMembership } from './group-matcher.ts';
+import {
+  ageOnDate,
+  recalculateGroupMembership,
+  recalculateSingleGroupMembership,
+} from './group-matcher.ts';
+import {
+  hasDynamicFilters,
+  handPickedClients,
+  needsGroupPolicies,
+} from '../../../shared/communication/groupRules.ts';
+import { mgetBatched } from './kv-batch.ts';
 import type { MatcherClient } from './group-matcher.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
@@ -99,7 +109,7 @@ export async function deleteGroupMembersCache(groupId: string): Promise<void> {
  * This is used by both createGroup/updateGroup recalculation and the
  * bulk recalculateAllGroupMemberships.
  */
-export async function fetchMatcherClients(): Promise<MatcherClient[]> {
+export async function fetchMatcherClients(includeProducts = true): Promise<MatcherClient[]> {
   const { ClientsService } = await import('./client-management-service.ts');
   const service = new ClientsService();
   const allClients = await service.getAllClients();
@@ -116,16 +126,11 @@ export async function fetchMatcherClients(): Promise<MatcherClient[]> {
   // Policies are stored as arrays under `policies:client:{clientId}` (§5.4, integrations-types.ts).
   // The old code used `kv.getByPrefix('policy:')` which doesn't match `policies:client:*`.
   const clientIds = activeClients.map((c) => c.id);
-  const policyKeys = clientIds.map((id) => `policies:client:${id}`);
-
-  let policyResults: unknown[] = [];
-  try {
-    if (policyKeys.length > 0) {
-      policyResults = await kv.mget(policyKeys);
-    }
-  } catch (e) {
-    log.error('Error fetching policies for matcher', e as Error);
-  }
+  // A failed read is not an empty portfolio. Let the caller abort before it
+  // can save an incomplete group, retire a provider group or send a message.
+  const policyResults = includeProducts
+    ? await mgetBatched<unknown>(clientIds.map((id) => `policies:client:${id}`))
+    : [];
 
   // Build a map: clientId -> [{ provider, type }]
   const clientProductsMap = new Map<string, Array<{ provider?: string; type?: string }>>();
@@ -174,6 +179,8 @@ export async function fetchMatcherClients(): Promise<MatcherClient[]> {
         : [],
   });
 
+  // South African civil date (UTC+2 year-round), once for the whole audience.
+  const today = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString().slice(0, 10);
   return activeClients.map((c) => {
     const profile = (c.profile as Record<string, unknown>) || {};
 
@@ -212,11 +219,7 @@ export async function fetchMatcherClients(): Promise<MatcherClient[]> {
       netWorth,
       dependants,
       retirementAge,
-      age: dateOfBirth
-        ? Math.floor(
-            (Date.now() - new Date(dateOfBirth).getTime()) / (365.25 * 24 * 60 * 60 * 1000),
-          )
-        : undefined,
+      age: ageOnDate(dateOfBirth, today),
       products: clientProductsMap.get(c.id as string) || [],
     };
   });
@@ -226,10 +229,27 @@ export async function fetchMatcherClients(): Promise<MatcherClient[]> {
 // GROUP CREATE / UPDATE (with auto-recalculation)
 // ============================================================================
 
+/** Recalculate before the write. A lookup error must leave the previous group intact. */
+async function saveMembership(group: Group, picks: string[]): Promise<Group> {
+  const manual = [...new Set(picks)];
+  if (hasDynamicFilters(group.filterConfig)) {
+    group.manualClientIds = manual;
+    const clients = await fetchMatcherClients(needsGroupPolicies(group.filterConfig));
+    const calculated = recalculateSingleGroupMembership(group, clients);
+    group.clientIds = calculated.clientIds ?? [];
+  } else {
+    delete group.manualClientIds;
+    group.clientIds = manual;
+  }
+  group.clientCount = group.clientIds.length + (group.externalContacts?.length ?? 0);
+  await saveGroup(group);
+  return group;
+}
+
 export async function createGroup(data: GroupCreate): Promise<Group> {
   const groupId = crypto.randomUUID();
   const externalContacts = data.externalContacts || [];
-  const clientIds = data.clientIds || [];
+  const clientIds = data.manualClientIds ?? data.clientIds ?? [];
 
   const group: Group = {
     id: groupId,
@@ -246,83 +266,33 @@ export async function createGroup(data: GroupCreate): Promise<Group> {
     updatedAt: new Date().toISOString(),
   };
 
-  // If the group has filter rules, auto-populate members now
-  const hasFilters =
-    group.filterConfig &&
-    Object.values(group.filterConfig).some((v) =>
-      Array.isArray(v) ? v.length > 0 : v !== undefined,
-    );
-
-  if (hasFilters) {
-    try {
-      log.info('Group has filters — recalculating membership on create', {
-        groupId,
-        groupName: group.name,
-      });
-      const matcherClients = await fetchMatcherClients();
-      const recalculated = recalculateSingleGroupMembership(group, matcherClients);
-      group.clientIds = recalculated.clientIds || [];
-      group.clientCount = (recalculated.clientIds?.length || 0) + externalContacts.length;
-      log.success('Group membership calculated', { groupId, memberCount: group.clientCount });
-    } catch (err) {
-      log.error('Failed to recalculate group on create', err as Error);
-      // Save with empty membership — user can manually recalculate later
-    }
-  }
-
-  await saveGroup(group);
-  return group;
+  return await saveMembership(group, clientIds);
 }
 
 export async function updateGroup(groupId: string, updates: Partial<Group>): Promise<Group> {
   const group = await getGroup(groupId);
-  if (!group) {
-    throw new Error('Group not found');
+  if (!group) throw new Error('Group not found');
+
+  const updated: Group = { ...group, ...updates, updatedAt: new Date().toISOString() };
+  if (
+    updates.filterConfig === undefined &&
+    updates.manualClientIds === undefined &&
+    updates.clientIds === undefined
+  ) {
+    // A rename or contact-only edit does not need the profile service.
+    updated.clientCount = (group.clientIds?.length ?? 0) + (updated.externalContacts?.length ?? 0);
+    await saveGroup(updated);
+    return updated;
   }
 
-  const clientIds = updates.clientIds !== undefined ? updates.clientIds : group.clientIds || [];
-  const externalContacts =
-    updates.externalContacts !== undefined
-      ? updates.externalContacts
-      : group.externalContacts || [];
-  const filterConfig =
-    updates.filterConfig !== undefined ? updates.filterConfig : group.filterConfig || {};
-
-  const updatedData = {
-    ...updates,
-    type: updates.type || group.type || 'custom',
-    clientIds,
-    externalContacts,
-    filterConfig,
-    clientCount: clientIds.length + externalContacts.length,
-    updatedAt: new Date().toISOString(),
-  };
-
-  Object.assign(group, updatedData);
-
-  // If filters changed, recalculate membership
-  const hasFilters =
-    filterConfig &&
-    Object.values(filterConfig).some((v) => (Array.isArray(v) ? v.length > 0 : v !== undefined));
-
-  if (hasFilters && updates.filterConfig !== undefined) {
-    try {
-      log.info('Group filters updated — recalculating membership', {
-        groupId,
-        groupName: group.name,
-      });
-      const matcherClients = await fetchMatcherClients();
-      const recalculated = recalculateSingleGroupMembership(group, matcherClients);
-      group.clientIds = recalculated.clientIds || [];
-      group.clientCount = (recalculated.clientIds?.length || 0) + externalContacts.length;
-      log.success('Group membership recalculated', { groupId, memberCount: group.clientCount });
-    } catch (err) {
-      log.error('Failed to recalculate group on update', err as Error);
-    }
-  }
-
-  await saveGroup(group);
-  return group;
+  // An older editor can send yesterday's entire audience as clientIds.
+  // Only an explicit manualClientIds field can change a dynamic group's picks.
+  const picks =
+    updates.manualClientIds ??
+    (hasDynamicFilters(group.filterConfig)
+      ? handPickedClients(group)
+      : (updates.clientIds ?? handPickedClients(group)));
+  return await saveMembership(updated, picks);
 }
 
 // ============================================================================

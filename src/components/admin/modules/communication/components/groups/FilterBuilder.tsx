@@ -40,7 +40,7 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
   // --- Product Filters ---
   const updateProductFilter = (index: number, field: 'provider' | 'type', value: string) => {
     const newFilters = [...(filterConfig.productFilters || [])];
-    if (!newFilters[index]) newFilters[index] = {};
+    newFilters[index] = { ...newFilters[index] };
 
     if (value === 'all') delete newFilters[index][field];
     else newFilters[index][field] = value;
@@ -67,9 +67,7 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
   // --- Net Worth Filters ---
   const updateNetWorthFilter = (index: number, field: 'min' | 'max', value: number | undefined) => {
     const newFilters = [...(filterConfig.netWorthFilters || [])];
-    if (!newFilters[index]) newFilters[index] = {};
-
-    newFilters[index][field] = value;
+    newFilters[index] = { ...newFilters[index], [field]: value };
 
     if (newFilters[index].min === undefined && newFilters[index].max === undefined) {
       newFilters.splice(index, 1);
@@ -93,9 +91,7 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
   // --- Age Filters ---
   const updateAgeFilter = (index: number, field: 'min' | 'max', value: number | undefined) => {
     const newFilters = [...(filterConfig.ageFilters || [])];
-    if (!newFilters[index]) newFilters[index] = {};
-
-    newFilters[index][field] = value;
+    newFilters[index] = { ...newFilters[index], [field]: value };
 
     if (newFilters[index].min === undefined && newFilters[index].max === undefined) {
       newFilters.splice(index, 1);
@@ -119,9 +115,7 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
   // --- Income Filters ---
   const updateIncomeFilter = (index: number, field: 'min' | 'max', value: number | undefined) => {
     const newFilters = [...(filterConfig.incomeFilters || [])];
-    if (!newFilters[index]) newFilters[index] = {};
-
-    newFilters[index][field] = value;
+    newFilters[index] = { ...newFilters[index], [field]: value };
 
     if (newFilters[index].min === undefined && newFilters[index].max === undefined) {
       newFilters.splice(index, 1);
@@ -149,9 +143,7 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
     value: number | undefined,
   ) => {
     const newFilters = [...(filterConfig.dependantCountFilters || [])];
-    if (!newFilters[index]) newFilters[index] = {};
-
-    newFilters[index][field] = value;
+    newFilters[index] = { ...newFilters[index], [field]: value };
 
     if (newFilters[index].min === undefined && newFilters[index].max === undefined) {
       newFilters.splice(index, 1);
@@ -179,9 +171,7 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
     value: number | undefined,
   ) => {
     const newFilters = [...(filterConfig.retirementAgeFilters || [])];
-    if (!newFilters[index]) newFilters[index] = {};
-
-    newFilters[index][field] = value;
+    newFilters[index] = { ...newFilters[index], [field]: value };
 
     if (newFilters[index].min === undefined && newFilters[index].max === undefined) {
       newFilters.splice(index, 1);

@@ -1,3 +1,4 @@
+import { groupKind, hasDynamicFilters } from '../../../../../shared/communication/groupRules';
 import { useState, useEffect } from 'react';
 import {
   Plus,
@@ -92,21 +93,9 @@ export function CustomGroupManager({ onClose, onSelectGroup }: CustomGroupManage
 
     // Type filter
     if (filterType === 'with-filters') {
-      result = result.filter(
-        (g) =>
-          g.filterConfig &&
-          Object.keys(g.filterConfig).some((key) => {
-            const value = g.filterConfig?.[key as keyof typeof g.filterConfig];
-            return Array.isArray(value) && value.length > 0;
-          }),
-      );
+      result = result.filter((g) => hasDynamicFilters(g.filterConfig));
     } else if (filterType === 'manual-only') {
-      result = result.filter(
-        (g) =>
-          g.clientIds &&
-          g.clientIds.length > 0 &&
-          (!g.filterConfig || Object.keys(g.filterConfig).length === 0),
-      );
+      result = result.filter((g) => groupKind(g) === 'manual');
     }
 
     // Sort

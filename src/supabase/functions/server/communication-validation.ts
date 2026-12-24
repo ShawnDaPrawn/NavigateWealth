@@ -1,4 +1,5 @@
 import { z } from 'npm:zod@4.6.5';
+import { normalizeGroupFilters } from '../../../shared/communication/groupRules.ts';
 import { REPEAT_FREQUENCIES } from '../../../shared/communication/schedule.ts';
 
 // --- Send Message Schema ---
@@ -26,6 +27,11 @@ export const SendMessageSchema = z
 
 // --- Group Schemas ---
 
+// An extra blank row in the editor must never behave as an unrestricted range.
+const ranges = z
+  .array(z.object({ min: z.number().optional(), max: z.number().optional() }))
+  .optional();
+
 export const GroupFilterConfigSchema = z
   .object({
     productFilters: z
@@ -36,46 +42,11 @@ export const GroupFilterConfigSchema = z
         }),
       )
       .optional(),
-    netWorthFilters: z
-      .array(
-        z.object({
-          min: z.number().optional(),
-          max: z.number().optional(),
-        }),
-      )
-      .optional(),
-    ageFilters: z
-      .array(
-        z.object({
-          min: z.number().optional(),
-          max: z.number().optional(),
-        }),
-      )
-      .optional(),
-    incomeFilters: z
-      .array(
-        z.object({
-          min: z.number().optional(),
-          max: z.number().optional(),
-        }),
-      )
-      .optional(),
-    dependantCountFilters: z
-      .array(
-        z.object({
-          min: z.number().optional(),
-          max: z.number().optional(),
-        }),
-      )
-      .optional(),
-    retirementAgeFilters: z
-      .array(
-        z.object({
-          min: z.number().optional(),
-          max: z.number().optional(),
-        }),
-      )
-      .optional(),
+    netWorthFilters: ranges,
+    ageFilters: ranges,
+    incomeFilters: ranges,
+    dependantCountFilters: ranges,
+    retirementAgeFilters: ranges,
     maritalStatusFilters: z.array(z.string()).optional(),
     employmentStatusFilters: z.array(z.string()).optional(),
     genderFilters: z.array(z.string()).optional(),
@@ -84,7 +55,8 @@ export const GroupFilterConfigSchema = z
     hasAssetsFilter: z.boolean().optional(),
     hasLiabilitiesFilter: z.boolean().optional(),
   })
-  .passthrough();
+  .passthrough()
+  .transform(normalizeGroupFilters);
 
 // Defaults belong to creating only. `.partial()` keeps them, so an update schema
 // built from one with defaults blanks every field the request leaves out.
@@ -94,6 +66,7 @@ const GroupSchema = z
     description: z.string(),
     color: z.string(),
     clientIds: z.array(z.string()),
+    manualClientIds: z.array(z.string()).optional(),
     externalContacts: z.array(
       z.object({
         email: z.string().email(),

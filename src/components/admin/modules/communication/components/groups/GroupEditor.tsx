@@ -1,3 +1,4 @@
+import { handPickedClients } from '../../../../../../shared/communication/groupRules';
 import { useState } from 'react';
 import { ArrowLeft, Save, Loader2, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../../../../../ui/button';
@@ -30,7 +31,9 @@ export function GroupEditor({
   const isNewsletterSystemGroup = group?.id === 'sys_newsletter_contacts';
   const [name, setName] = useState(group?.name || '');
   const [description, setDescription] = useState(group?.description || '');
-  const [selectedClientIds, setSelectedClientIds] = useState<string[]>(group?.clientIds || []);
+  const [selectedClientIds, setSelectedClientIds] = useState<string[]>(() =>
+    handPickedClients(group),
+  );
   const [filterConfig, setFilterConfig] = useState<GroupFilterConfig>(group?.filterConfig || {});
   const [externalContacts, setExternalContacts] = useState<ExternalContact[]>(
     group?.externalContacts || [],
@@ -68,6 +71,7 @@ export function GroupEditor({
       description,
       type: group?.type || 'custom',
       clientIds: selectedClientIds,
+      manualClientIds: selectedClientIds,
       filterConfig,
       externalContacts: normalizedExternalContacts,
       clientCount: selectedClientIds.length + normalizedExternalContacts.length,

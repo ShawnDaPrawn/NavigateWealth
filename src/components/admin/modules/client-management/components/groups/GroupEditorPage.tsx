@@ -1,3 +1,4 @@
+import { handPickedClients } from '../../../../../../shared/communication/groupRules';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ChevronLeft, Loader2, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
@@ -74,7 +75,9 @@ export function GroupEditorPage({ group, onClose, onChanged }: GroupEditorPagePr
   );
   const [name, setName] = useState(group?.name ?? '');
   const [description, setDescription] = useState(group?.description ?? '');
-  const [selectedClientIds, setSelectedClientIds] = useState<string[]>(group?.clientIds ?? []);
+  const [selectedClientIds, setSelectedClientIds] = useState<string[]>(() =>
+    handPickedClients(group),
+  );
   const [filterConfig, setFilterConfig] = useState<GroupFilterConfig>(group?.filterConfig ?? {});
   const [externalContacts, setExternalContacts] = useState<ExternalContact[]>(
     group?.externalContacts ?? [],
@@ -170,6 +173,7 @@ export function GroupEditorPage({ group, onClose, onChanged }: GroupEditorPagePr
           description,
           type: group?.type || 'custom',
           clientIds: selectedClientIds,
+          manualClientIds: selectedClientIds,
           filterConfig,
           externalContacts: contacts,
           clientCount: selectedClientIds.length + contacts.length,
