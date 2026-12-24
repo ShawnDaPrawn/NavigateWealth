@@ -448,7 +448,7 @@ async function materialisePacketStep(
     const first = sorted[0];
     if (first) {
       const signingUrl = `https://www.navigatewealth.co/sign?token=${first.access_token}`;
-      const emailContent = createSigningInviteEmail({
+      const emailContent = await createSigningInviteEmail({
         signerName: first.name,
         envelopeTitle: title,
         senderName: plan.senderEmail || 'Navigate Wealth',
@@ -458,7 +458,7 @@ async function materialisePacketStep(
       const sent = await sendEmail({
         kind: 'esign_invitation',
         to: first.email,
-        subject: `Signature Request: ${title}`,
+        subject: emailContent.subject,
         html: emailContent.html,
         text: emailContent.text,
       });

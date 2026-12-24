@@ -19,6 +19,7 @@ import * as kv from './kv_store.tsx';
 import { EsignKeys } from './esign-keys.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { sendEmail } from './email-service.ts';
+import { createStuckEnvelopeEmail } from './esign-email-templates.ts';
 import { createClient } from './supabase-sdk.ts';
 import { shouldDeliverSenderEvent } from './esign-notification-prefs.ts';
 import { emitWebhookEvent } from './webhook-service.ts';
@@ -86,50 +87,6 @@ async function resolveSender(
   }
 }
 
-function renderEmail(params: {
-  senderName: string;
-  envelopeTitle: string;
-  days: number;
-  signerCount: number;
-  dashboardLink: string;
-}): { html: string; text: string; subject: string } {
-  const { senderName, envelopeTitle, days, signerCount, dashboardLink } = params;
-  const subject = `Reminder: "${envelopeTitle}" has been sitting unopened`;
-  const text = [
-    `Hi ${senderName},`,
-    '',
-    `You sent "${envelopeTitle}" ${days} day${days === 1 ? '' : 's'} ago and none of the ${signerCount} recipient${signerCount === 1 ? '' : 's'} have opened it yet.`,
-    '',
-    'Consider sending a reminder, checking the recipient email, or voiding the envelope if it is no longer needed.',
-    '',
-    `Open in Navigate Wealth: ${dashboardLink}`,
-  ].join('\n');
-  const html = `
-    <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#111;max-width:560px;margin:0 auto;">
-      <h2 style="margin:0 0 12px;">Envelope still unopened</h2>
-      <p>Hi ${senderName},</p>
-      <p>
-        You sent <strong>"${envelopeTitle}"</strong>
-        ${days} day${days === 1 ? '' : 's'} ago and none of the
-        ${signerCount} recipient${signerCount === 1 ? '' : 's'} have
-        opened it yet.
-      </p>
-      <p>
-        Common next steps: resend the invite, verify the recipient's
-        email address, or void the envelope if it is no longer
-        relevant.
-      </p>
-      <p style="margin-top:24px;">
-        <a href="${dashboardLink}"
-           style="display:inline-block;background:#6d28d9;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;">
-          Open in Navigate Wealth
-        </a>
-      </p>
-    </div>
-  `;
-  return { html, text, subject };
-}
-
 /**
  * Run the stuck-envelope sweep. Returns summary counts. Best-effort:
  * a single failure does not abort the sweep.
@@ -176,19 +133,19 @@ export async function runStuckAlertSweep(): Promise<StuckSweepResult> {
       const days = Math.floor(age / (24 * 60 * 60 * 1000));
       const senderId = envelope.created_by_user_id;
       const sender = await resolveSender(senderId);
-      const dashboardLink = `https://www.navigatewealth.co/admin?module=esign&envelope=${envelope.id}`;
 
       // Email (respecting notification preferences).
       if (sender && senderId) {
         const pref = await shouldDeliverSenderEvent(senderId, 'envelope.stuck');
         if (pref.mode !== 'off' && pref.mode !== 'digest') {
-          const { html, text, subject } = renderEmail({
+          const { html, text } = await createStuckEnvelopeEmail({
             senderName: sender.name,
+            envelopeId: envelope.id,
             envelopeTitle: envelope.title,
             days,
             signerCount: signers.length,
-            dashboardLink,
           });
+          const subject = `Reminder: "${envelope.title}" has been sitting unopened`;
           await sendEmail({ to: sender.email, subject, html, text, kind: 'esign_stuck_alert' });
         }
       }
