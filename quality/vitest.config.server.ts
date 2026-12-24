@@ -339,7 +339,7 @@ export default defineConfig({
         },
         // Global coverage includes the quote renderers and all route handlers.
         statements: 71.5,
-        branches: 66.5,
+        branches: 68,
         functions: 74.5,
         lines: 72.5,
       },
