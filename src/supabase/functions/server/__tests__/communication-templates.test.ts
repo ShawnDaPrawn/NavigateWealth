@@ -26,8 +26,14 @@ describe('email templates', () => {
   });
 
   it('switches an email off and leaves its wording alone', async () => {
-    await updateTemplate(ID, { enabled: false });
-    expect(await getEmailTemplate(ID)).toEqual({ ...DEFAULT_TEMPLATES[ID], enabled: false });
+    const id = 'client_birthday';
+    await updateTemplate(id, { enabled: false });
+    expect(await getEmailTemplate(id)).toEqual({ ...DEFAULT_TEMPLATES[id], enabled: false });
+  });
+
+  it('will not switch off the signature request, which carries the signing link', async () => {
+    await expect(updateTemplate(ID, { enabled: false })).rejects.toThrow('cannot be switched off');
+    expect((await getEmailTemplate(ID)).enabled).toBe(true);
   });
 
   it('sends the wording that was saved', async () => {

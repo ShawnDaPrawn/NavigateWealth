@@ -172,7 +172,7 @@ app.post(
       const envelopeTitle = envelope ? envelope.title : 'Document';
 
       // Send OTP via email
-      const emailContent = createOTPEmail({
+      const emailContent = await createOTPEmail({
         signerName: signer.name,
         otp,
         envelopeTitle,
