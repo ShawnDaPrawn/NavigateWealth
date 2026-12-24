@@ -1,4 +1,5 @@
 /** Who reviews a card an agent worked on. */
+import { agentReviewer } from '../../../shared/task-agents.ts';
 import { tasks } from './repositories/tasks-repository.ts';
 import { getTaskDirectory } from './task-directory.ts';
 
@@ -6,7 +7,5 @@ import { getTaskDirectory } from './task-directory.ts';
 export async function reviewerFor(taskId: string, givenBy: string) {
   const saved = (await tasks.get(taskId))?.reviewer_id;
   const { people } = await getTaskDirectory(givenBy);
-  const reviews = (id: unknown) =>
-    people.find((person) => person.id === id && person.canReview !== false);
-  return reviews(saved) ?? reviews(givenBy) ?? null;
+  return agentReviewer(people, saved, givenBy);
 }

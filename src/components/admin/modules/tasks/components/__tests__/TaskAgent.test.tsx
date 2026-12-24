@@ -113,6 +113,77 @@ describe('giving a card to an agent', () => {
     expect(button('Give to ChatGPT').disabled).toBe(true);
   });
 
+  it.each([0, 1])(
+    'keeps a refused handoff addressed to the chosen agent with %s alternatives',
+    async (length) => {
+      show(null, { choices: [...agents, vasco] });
+      fireEvent.click(await screen.findByRole('button', { name: 'Give to an agent' }));
+      fireEvent.change(screen.getByLabelText('Agent'), { target: { value: VASCO_AGENT_ID } });
+      fireEvent.change(screen.getByLabelText('Instructions for Vasco'), {
+        target: { value: 'Draft a note' },
+      });
+      post.mockRejectedValueOnce(new Error('Cannot give to Vasco.'));
+      get.mockResolvedValue({ agents: agents.slice(0, length), work: null });
+      fireEvent.click(button('Give to Vasco'));
+      expect(await screen.findByText(/selected agent is unavailable/i)).toBeTruthy();
+      expect(screen.getByDisplayValue('Draft a note')).toBeTruthy();
+      expect(screen.getByLabelText<HTMLSelectElement>('Agent').value).toBe('');
+      expect(button('Give to an agent').disabled).toBe(true);
+      fireEvent.click(button('Give to an agent'));
+      expect(post).toHaveBeenCalledTimes(1);
+      if (length) {
+        fireEvent.change(screen.getByLabelText('Agent'), { target: { value: 'chatgpt' } });
+        saves({ ...work, agentId: 'chatgpt', agentName: 'ChatGPT' });
+        fireEvent.click(button('Give to ChatGPT'));
+        await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+        expect(post.mock.calls[1][1]).toMatchObject({
+          agentId: 'chatgpt',
+          instructions: 'Draft a note',
+        });
+      } else {
+        get.mockResolvedValue({ agents: [vasco], work: null });
+        fireEvent.click(button('Refresh agents'));
+        expect(await screen.findByLabelText('Instructions for Vasco')).toHaveProperty(
+          'value',
+          'Draft a note',
+        );
+      }
+    },
+  );
+
+  it.each([
+    [null, 'you'],
+    ['viewer', 'you'],
+    ['other', 'Other'],
+  ])(
+    'previews the eligible reviewer for an agent handoff with saved reviewer %s',
+    async (reviewer_id, expected) => {
+      get.mockImplementation(async (path: string) =>
+        path === ENDPOINT
+          ? { agents: [vasco], work: null }
+          : {
+              selfId: 'me',
+              people: [
+                { id: 'me', name: 'Me' },
+                { id: 'assigner', name: 'Assigner' },
+                { id: 'other', name: 'Other' },
+                { id: 'viewer', name: 'Viewer', canReview: false },
+              ],
+            },
+      );
+      render(
+        <TaskAgent
+          task={{ ...task, assigned_by: 'assigner', reviewer_id }}
+          editable
+          busy={false}
+          issue={null}
+        />,
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Give to an agent' }));
+      expect(await screen.findByText(new RegExp('moves to Review for ' + expected))).toBeTruthy();
+    },
+  );
+
   it('says that Vasco starts at once and only writes drafts', async () => {
     show(null, { choices: [...agents, vasco] });
     fireEvent.click(await screen.findByRole('button', { name: 'Give to an agent' }));
@@ -211,6 +282,37 @@ describe('while an agent has the card', () => {
     question: 'Which account?',
     askedAt: '2026-12-22T09:30:00.123456+00:00',
   };
+  it('recovers from an initial failure without closing the card', async () => {
+    get.mockImplementation(async (path: string) => {
+      if (path === ENDPOINT) throw new Error('Unavailable');
+      return { selfId: 'me', people: [] };
+    });
+    render(<TaskAgent task={task} editable busy={false} issue={null} />);
+    expect(await screen.findByText('Could not check the agent status.')).toBeTruthy();
+    get.mockResolvedValue({ agents, work: { ...work, ...asked } });
+    fireEvent.click(button('Retry status'));
+    expect(await screen.findByText('Which account?')).toBeTruthy();
+  });
+
+  it('marks a failed poll as stale and automatically brings back the next question', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const current = { ...work, agentId: VASCO_AGENT_ID, agentName: 'Vasco', openedAt: ago(0) };
+      show(current);
+      await screen.findByText('Working');
+      get.mockRejectedValueOnce(new Error('Unavailable'));
+      await act(() => vi.advanceTimersByTimeAsync(5100));
+      expect(screen.getByText('Agent status may be out of date.')).toBeTruthy();
+      expect(screen.queryByText('Working')).toBeNull();
+      get.mockResolvedValue({ agents: [vasco], work: { ...current, ...asked } });
+      await act(() => vi.advanceTimersByTimeAsync(15100));
+      expect(screen.getByText('Which account?')).toBeTruthy();
+      expect(screen.queryByText('Agent status may be out of date.')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows its question and sends the answer to that question', async () => {
     show(asked);
     expect(await screen.findByText('Needs help')).toBeTruthy();

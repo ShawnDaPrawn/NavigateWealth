@@ -11,6 +11,17 @@ export const VASCO_AGENT_ID = '7a5c0000-0000-4000-8000-000000000001';
 /** A draft takes less than a minute. After this a run has stopped, and another may start. */
 export const VASCO_RUN_MS = 5 * 60_000;
 
+/** Agent handoffs go to an eligible saved reviewer, otherwise to the person giving the card. */
+export function agentReviewer<T extends { id: string; canReview?: boolean }>(
+  people: readonly T[],
+  saved: unknown,
+  givenBy: string,
+): T | null {
+  const eligible = (id: unknown) =>
+    people.find((person) => person.id === id && person.canReview !== false);
+  return eligible(saved) ?? eligible(givenBy) ?? null;
+}
+
 export interface TaskAgentWork {
   id: string;
   agentId: string;

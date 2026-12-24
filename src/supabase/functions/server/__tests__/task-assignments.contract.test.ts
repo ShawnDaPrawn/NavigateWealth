@@ -487,6 +487,19 @@ describe('Task follow-ups', () => {
     });
   });
 
+  it('refuses approval if a new revision reached review since the draft was displayed', async () => {
+    const revised = { ...pending, updated_at: '2026-12-24T08:00:00.123457+00:00' };
+    kvStore.set(key, revised);
+    expect(
+      (await patch({ ...complete, expected_updated_at: '2026-12-24T08:00:00.123456+00:00' }))
+        .status,
+    ).toBe(409);
+    expect(kvStore.get(key)).toEqual(revised);
+    expect((await patch({ ...complete, expected_updated_at: revised.updated_at })).status).toBe(
+      200,
+    );
+  });
+
   it('locks the reviewer and restricts approval to a separate, authenticated decision', async () => {
     kvStore.set(key, { ...pending, reviewer_id: 'peer' });
     expect((await patch(complete)).status).toBe(403);

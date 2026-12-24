@@ -365,7 +365,8 @@ function TaskEditor({
           task={task}
           checklist={checklist.checklistItems}
           files={files.attachments.length}
-          comments={activity.comments}
+          comments={activity.reviewComments}
+          refreshing={activity.refreshing}
           editable={editable}
           busy={busy || isSaving}
           approvalIssue={approvalIssue}

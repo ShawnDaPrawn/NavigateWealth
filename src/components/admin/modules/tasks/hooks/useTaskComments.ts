@@ -12,7 +12,12 @@ export function useTaskComments(taskId: string, task: Task | null | undefined, e
   const key = [...tasksKeys.comments(taskId), created];
   const query = useQuery({
     // Refresh history on board changes without replacing a draft in the same editor.
-    queryKey: [...key, task?.updated_at, task?.last_update_at],
+    queryKey: [
+      ...key,
+      task?.updated_at,
+      task?.last_update_at,
+      task?.agent?.state === 'review' ? task.agent.since : undefined,
+    ],
     queryFn: () => TasksAPI.getComments(taskId),
     enabled: !!task,
     placeholderData: keepPreviousData,
@@ -49,6 +54,10 @@ export function useTaskComments(taskId: string, task: Task | null | undefined, e
   return {
     saved: !!created,
     comments: query.data ?? [],
+    // The history list can keep its previous rows. A review cannot use those rows as evidence.
+    reviewComments:
+      query.isSuccess && !query.isPlaceholderData && !query.isFetching ? query.data : undefined,
+    refreshing: query.isFetching,
     draft,
     setDraft,
     disabled,

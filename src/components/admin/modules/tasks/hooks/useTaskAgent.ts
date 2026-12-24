@@ -21,7 +21,9 @@ export function useTaskAgent(taskId: string) {
     meta: { persist: false },
     refetchInterval: ({ state }) => {
       const work = state.data?.work;
-      if (state.status === 'error' || work?.state !== 'given') return false;
+      // Keep checking after an outage, even if the first read failed.
+      if (state.status === 'error') return POLL_MS;
+      if (work?.state !== 'given') return false;
       return work.agentId === VASCO_AGENT_ID ? VASCO_POLL_MS : POLL_MS;
     },
   });
@@ -35,7 +37,8 @@ export function useTaskAgent(taskId: string) {
     if (!stamp || seen.current === stamp) return;
     const first = !seen.current;
     seen.current = stamp;
-    if (first) return;
+    // The first successful read may already be in Review after a failed load.
+    if (first && work?.state !== 'review') return;
     for (const key of [
       taskKeys.lists(),
       taskKeys.stats(),
@@ -44,7 +47,7 @@ export function useTaskAgent(taskId: string) {
       tasksKeys.files(taskId),
     ])
       void client.invalidateQueries({ queryKey: key });
-  }, [client, stamp, taskId]);
+  }, [client, stamp, taskId, work?.state]);
 
   // Each poll may follow a new note.
   const polled = view.dataUpdatedAt;

@@ -11,6 +11,9 @@ vi.mock('@/components/auth/AuthContext', () => ({ useAuth: () => ({ user: {} }) 
 const copyToClipboard = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/clipboard', () => ({ copyToClipboard }));
 vi.mock('../../../communication', () => ({ communicationApi: {} }));
+vi.mock('../../../personnel', () => ({
+  useCurrentUserPermissions: () => ({ isSuperAdmin: false }),
+}));
 
 const people = ['Ava', 'Ben', 'Kim', 'Luz'].map((name) => ({
   id: name.toLowerCase(),
@@ -280,6 +283,175 @@ describe('Task follow-ups', () => {
     rerender(page(review));
     await waitFor(() => expect(panel.queryByText('Draft by Vasco')).toBeNull());
   });
+  const current = {
+    ...waiting,
+    reviewer_id: 'ava',
+    created_at: '2026-01-01',
+    updated_at: '2026-02-03T08:00:00.123456+00:00',
+    agent: { name: 'Vasco', state: 'review' as const, since: '2026-02-03T08:00:00.123456+00:00' },
+  };
+  const prior = {
+    taskId: 'task',
+    kind: 'update',
+    createdAt: '2026-01-02T08:00:00Z',
+    id: '1',
+    authorId: VASCO_AGENT_ID,
+    text: 'Draft A',
+  };
+  // finish_vasco_task writes the draft, timestamps the review, then records the status.
+  const revision = [
+    {
+      ...prior,
+      kind: 'status',
+      id: '3',
+      createdAt: '2026-02-03T08:00:00.125777+00:00',
+      text: 'Moved to review',
+    },
+    { ...prior, id: '2', createdAt: '2026-02-03T08:00:00.121123+00:00', text: 'Draft B' },
+    prior,
+  ];
+  const history = (read: () => Promise<unknown>) =>
+    api.get.mockImplementation(async (path: string) => {
+      if (path === '/tasks/people') return { selfId: 'ava', people };
+      if (path === '/task-comments/task') return { comments: await read() };
+      return { checklist: [], attachments: [] };
+    });
+
+  it('waits for the reviewed revision before copying or approving a Vasco draft', async () => {
+    history(async () => [prior]);
+    copyToClipboard.mockResolvedValue(undefined);
+    const { rerender } = render(
+      page({ ...task, created_at: current.created_at, status: 'in_progress' }),
+    );
+    await screen.findByText('Draft A');
+    let finish!: (items: typeof revision) => void;
+    const pending = new Promise<typeof revision>((resolve) => {
+      finish = resolve;
+    });
+    history(() => pending);
+    rerender(page(current));
+    const panel = within(await screen.findByRole('region', { name: 'In review' }));
+    expect(panel.queryByText('Draft A')).toBeNull();
+    expect(panel.queryByText('Copy draft')).toBeNull();
+    expect(locked('Approve and complete')).toBe(true);
+    click('Approve and complete');
+    expect(api.patch).not.toHaveBeenCalled();
+    finish(revision);
+    await panel.findByText('Draft B');
+    click('Copy draft');
+    expect(copyToClipboard).toHaveBeenCalledWith('Draft B');
+    click('Approve and complete');
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith('/tasks/task', {
+        expected_updated_at: current.updated_at,
+        status: 'completed',
+      }),
+    );
+  });
+
+  it.each(['failed', 'outdated', 'empty'])(
+    'requires the current draft when history is %s, with a way to retry',
+    async (problem) => {
+      history(async () => {
+        if (problem === 'failed') throw new Error('Unavailable');
+        return problem === 'empty' ? [] : [prior];
+      });
+      render(page(current));
+      await screen.findByText('Waiting for you');
+      const panel = within(await screen.findByRole('region', { name: 'In review' }));
+      const retry = await panel.findByRole('button', { name: 'Retry draft' });
+      expect(panel.queryByText('Copy draft')).toBeNull();
+      expect(locked('Approve and complete')).toBe(true);
+      history(async () => revision);
+      fireEvent.click(retry);
+      await panel.findByText('Draft B');
+      expect(locked('Approve and complete')).toBe(false);
+    },
+  );
+
+  it.each(['failed history', 'Vasco update only', 'Vasco status'])(
+    'keeps approval locked when the agent lookup is missing (%s)',
+    async (problem) => {
+      history(async () => {
+        if (problem === 'failed history') throw new Error('Unavailable');
+        return problem === 'Vasco status' ? revision : [prior];
+      });
+      const { rerender } = render(page({ ...current, agent: undefined }));
+      const panel = within(await screen.findByRole('region', { name: 'In review' }));
+      await panel.findByText('Waiting for you');
+      await panel.findByRole('button', { name: /Retry (draft|review)/ });
+      expect(panel.queryByText('Copy draft')).toBeNull();
+      expect(locked('Approve and complete')).toBe(true);
+      history(async () => revision);
+      rerender(page(current));
+      await panel.findByText('Draft B');
+      expect(locked('Approve and complete')).toBe(false);
+    },
+  );
+
+  it('waits if the agent and task reads disagree on whether the draft is in review', async () => {
+    history(async () => []);
+    const { rerender } = render(
+      page({ ...current, agent: { ...current.agent, state: 'working' } }),
+    );
+    const panel = within(await screen.findByRole('region', { name: 'In review' }));
+    await panel.findByText('Waiting for you');
+    await panel.findByRole('button', { name: 'Retry draft' });
+    expect(locked('Approve and complete')).toBe(true);
+    history(async () => revision);
+    rerender(page(current));
+    await panel.findByText('Draft B');
+    expect(locked('Approve and complete')).toBe(false);
+  });
+
+  const external = {
+    ...revision[0],
+    authorId: '43405150-6450-48fa-a213-4b9682872e62',
+    authorName: 'Vasco (agent)',
+  };
+  it('uses the status actor when a connected agent is also called Vasco', async () => {
+    history(async () => [external, prior]);
+    render(page(current));
+    await screen.findByText('Waiting for you');
+    await waitFor(() => expect(locked('Approve and complete')).toBe(false));
+    expect(screen.queryByText('Copy draft')).toBeNull();
+    click('Approve and complete');
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith('/tasks/task', {
+        expected_updated_at: current.updated_at,
+        status: 'completed',
+      }),
+    );
+  });
+
+  it.each([
+    { ...external, kind: 'update' },
+    { ...external, authorId: undefined },
+    { ...external, createdAt: undefined },
+    { ...external, createdAt: '2026-02-03T08:00:00.123455+00:00' },
+  ])(
+    'blocks approval without a confirmed status for this agent revision ($kind, $createdAt, $authorId)',
+    async (entry) => {
+      history(async () => [entry, prior]);
+      render(page({ ...current, agent: { ...current.agent, name: 'Connected agent' } }));
+      await screen.findByText('Waiting for you');
+      const panel = within(await screen.findByRole('region', { name: 'In review' }));
+      await panel.findByRole('button', { name: /Retry/ });
+      expect(locked('Approve and complete')).toBe(true);
+      expect(panel.queryByText('Copy draft')).toBeNull();
+      click('Approve and complete');
+      expect(api.patch).not.toHaveBeenCalled();
+    },
+  );
+
+  it('allows the latest human review to supersede an old Vasco update', async () => {
+    history(async () => [{ ...revision[0], authorId: 'ben' }, ...revision]);
+    render(page({ ...current, agent: undefined }));
+    await screen.findByText('Waiting for you');
+    await waitFor(() => expect(locked('Approve and complete')).toBe(false));
+    expect(screen.queryByText('Copy draft')).toBeNull();
+  });
+
   it('sends a task back to To do with what still needs doing, saved as an update', async () => {
     api.post.mockImplementation(async (path: string) =>
       path === '/task-comments/task' ? { comment: { id: 'c1', taskId: 'task' } } : task,

@@ -5,8 +5,9 @@
  * or waiting; Review holds `awaiting_approval`; Completed holds `completed`.
  * Who approves mirrors `task-transitions.ts` on the server.
  */
+import { VASCO_AGENT_ID } from '../../../../shared/task-agents';
 import { STATUS_DISPLAY_LABELS } from './constants';
-import type { Task, TaskPerson, TaskStatus } from './types';
+import type { Task, TaskComment, TaskPerson, TaskStatus } from './types';
 
 export const BOARD_COLUMNS = ['todo', 'review', 'completed'] as const;
 export type BoardColumn = (typeof BOARD_COLUMNS)[number];
@@ -49,6 +50,62 @@ export function reviewerFor(
   const assigner = people.find((person) => person.id === task.assigned_by);
   if (assigner && assigner.canReview !== false) return assigner.id;
   return selfId;
+}
+
+// PostgreSQL records microseconds. Date.parse alone can put an older status
+// and the current review in the same millisecond.
+function activityTime(stamp: string) {
+  if (typeof stamp !== 'string') return Number.NaN;
+  const fraction = stamp.match(/\.(\d+)/)?.[1] ?? '';
+  return Date.parse(stamp) * 1000 + Number(fraction.padEnd(6, '0').slice(3, 6));
+}
+
+/**
+ * send_agent_task records the agent ID on the status event. A connection can
+ * have any display name, including Vasco. Only the built-in ID writes a draft
+ * in the same transaction, just before agent.since and the status event.
+ */
+export function reviewEvidence(
+  { agent, updated_at }: Pick<Task, 'agent' | 'updated_at'>,
+  comments: readonly TaskComment[] | undefined,
+): { draft?: string; issue?: 'draft' | 'review' } {
+  if (!comments) return { issue: agent ? 'draft' : 'review' };
+  const index = comments.findIndex((row) => row.kind === 'status');
+  const status = comments[index];
+  if (!agent) {
+    // A missing board lookup should never turn a Vasco submission into a human one.
+    const byVasco = status
+      ? status.authorId === VASCO_AGENT_ID
+      : comments.some((row) => row.authorId === VASCO_AGENT_ID);
+    return byVasco ? { issue: 'draft' } : {};
+  }
+
+  const blocked = { issue: 'draft' } as const;
+  if (!updated_at || agent.state !== 'review') return blocked;
+  const since = activityTime(agent.since);
+  if (!Number.isFinite(since)) return blocked;
+  if (status) {
+    // Reject older history and history that has already moved on to another review.
+    if (
+      typeof status.authorId !== 'string' ||
+      !status.authorId.trim() ||
+      !(activityTime(status.createdAt) >= since) ||
+      comments.some(
+        (row, i) => i > index && row.kind === 'status' && activityTime(row.createdAt) >= since,
+      )
+    )
+      return blocked;
+    if (status.authorId !== VASCO_AGENT_ID) return {};
+  }
+
+  const draft = status
+    ? comments[index + 1]
+    : comments.find((row) => row.kind === 'update' && row.authorId === VASCO_AGENT_ID);
+  if (draft?.kind !== 'update' || draft.authorId !== VASCO_AGENT_ID || !draft.text.trim())
+    return blocked;
+  // Without the status event only an exact revision match can identify the draft.
+  const matches = status ? activityTime(draft.createdAt) <= since : draft.createdAt === agent.since;
+  return matches ? { draft: draft.text } : blocked;
 }
 
 /** The reviewer, or any super admin, approves or sends back a task in review. */

@@ -4,9 +4,10 @@ import { Textarea } from '../../../../ui/textarea';
 import { DsButton, DsMeta, DsPill, Notice, useConfirm } from '../../../layout/page';
 import { useTaskPeople } from '../hooks/useTaskQueries';
 import { useTaskAgent } from '../hooks/useTaskAgent';
-import { canSendForReview, reviewerFor } from '../taskReview';
+import { canSendForReview } from '../taskReview';
 import { askItToCheck } from '../../../../../shared/agent-runs';
 import {
+  agentReviewer,
   VASCO_AGENT_ID,
   VASCO_RUN_MS,
   type TaskAgentChoice,
@@ -100,7 +101,25 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
   const open = canSendForReview(task);
   const selfId = directory.data?.selfId;
 
-  if (work?.state === 'given' && open) {
+  if (!open) return null;
+
+  // Keep the local reply or instructions, but do not act on stale agent data.
+  if (view.isError)
+    return (
+      <Notice
+        kind="attention"
+        title={view.data ? 'Agent status may be out of date.' : 'Could not check the agent status.'}
+        action={
+          <DsButton type="button" disabled={view.isFetching} onClick={() => void view.refetch()}>
+            Retry status
+          </DsButton>
+        }
+      >
+        We’ll check again automatically.
+      </Notice>
+    );
+
+  if (work?.state === 'given') {
     const { agentName } = work;
     const stop = async () => {
       const ok = await confirm({
@@ -189,7 +208,7 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
 
   const givable =
     editable && !task.is_template && (task.status === 'new' || task.status === 'in_progress');
-  if (!givable || !agents.length) return null;
+  if (!givable || (!draft && !agents.length)) return null;
 
   if (!draft)
     return (
@@ -204,17 +223,19 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
       </div>
     );
 
-  const agent = agents.find((a) => a.id === draft.agentId) ?? agents[0];
+  const agent = agents.find((a) => a.id === draft.agentId);
   const instructions = draft.instructions.trim();
-  const people = directory.data?.people ?? [];
-  const reviewer = selfId && reviewerFor(task, selfId, people);
-  const reviewerName =
-    reviewer === selfId ? 'you' : people.find((person) => person.id === reviewer)?.name;
-  const give = () =>
+  const reviewer = selfId
+    ? agentReviewer(directory.data?.people ?? [], task.reviewer_id, selfId)
+    : null;
+  const reviewerName = reviewer && (reviewer.id === selfId ? 'you' : reviewer.name);
+  const give = () => {
+    if (!agent || view.isFetching) return;
     change.mutate(
       { action: 'give', createdAt: task.created_at, agentId: agent.id, instructions },
       { onSuccess: () => setDraft(undefined) },
     );
+  };
   return (
     <section
       aria-labelledby="task-agent-give"
@@ -228,9 +249,18 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
           Agent
           <select
             className="w-full min-w-0 rounded border bg-white p-2 font-normal"
-            value={agent.id}
-            onChange={(event) => setDraft({ ...draft, agentId: event.target.value })}
+            value={agent?.id ?? ''}
+            disabled={!agents.length}
+            onChange={(event) => {
+              setDraft({ ...draft, agentId: event.target.value });
+              change.reset();
+            }}
           >
+            {!agent && (
+              <option value="" disabled>
+                {agents.length ? 'Choose another agent' : 'No agents available'}
+              </option>
+            )}
             {agents.map(({ id, name, open: count }) => (
               <option key={id} value={id}>
                 {name} · {count} open
@@ -238,9 +268,29 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
             ))}
           </select>
         </label>
-        <DsMeta aria-live="polite">{howItRuns(agent)}</DsMeta>
+        {agent ? (
+          <DsMeta aria-live="polite">{howItRuns(agent)}</DsMeta>
+        ) : (
+          <Notice
+            kind="attention"
+            title="The selected agent is unavailable."
+            action={
+              <DsButton
+                type="button"
+                disabled={view.isFetching}
+                onClick={() => void view.refetch()}
+              >
+                Refresh agents
+              </DsButton>
+            }
+          >
+            {agents.length
+              ? 'Choose another agent or check again.'
+              : 'Your instructions are still here.'}
+          </Notice>
+        )}
         <label className="grid min-w-0 gap-1.5 text-sm font-medium text-nw-ink">
-          Instructions for {agent.name}
+          {agent ? 'Instructions for ' + agent.name : 'Instructions'}
           <Textarea
             autoFocus
             maxLength={4000}
@@ -251,8 +301,9 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
           />
         </label>
         <DsMeta>
-          {agent.name} also gets the whole card: description, checklist, updates, file names and the
-          linked skill. ID, tax and bank account numbers are taken out. Never write a password here.
+          {agent?.name ?? 'The agent'} also gets the whole card: description, checklist, updates,
+          file names and the linked skill. ID, tax and bank account numbers are taken out. Never
+          write a password here.
         </DsMeta>
         <DsMeta>
           When it is done the card moves to Review
@@ -264,10 +315,10 @@ export function TaskAgent({ task, editable, busy, issue }: Props) {
           <DsButton
             type="button"
             variant="primary"
-            disabled={!instructions || !!issue}
+            disabled={!agent || view.isFetching || !instructions || !!issue}
             onClick={give}
           >
-            Give to {agent.name}
+            Give to {agent?.name ?? 'an agent'}
           </DsButton>
           <DsButton type="button" onClick={() => setDraft(undefined)}>
             Cancel
