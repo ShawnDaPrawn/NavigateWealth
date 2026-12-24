@@ -510,7 +510,7 @@ async function loadPdfJs(): Promise<unknown> {
   // Dynamic CDN import keeps the bundle out of cold paths and avoids
   // top-level pdfjs initialisation in environments without a worker.
   // deno-lint-ignore no-explicit-any
-  return (await import('npm:pdfjs-dist@4.10.38/legacy/build/pdf.mjs')) as any;
+  return (await import('npm:pdfjs-dist@4.8.69/legacy/build/pdf.mjs')) as any;
 }
 
 interface PdfJsPageProxy {
