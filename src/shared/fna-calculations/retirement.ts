@@ -180,8 +180,8 @@ function finite(value: number): number {
   return Number.isFinite(value) ? value : 0;
 }
 
-/** FV factor of a monthly payment escalating at g, growing at r, over n months. */
-function growingAnnuityFactor(r: number, g: number, months: number): number {
+/** Future value of end-of-month payments starting at 1. Growth r and escalation g are monthly rates. */
+export function growingAnnuityFactor(r: number, g: number, months: number): number {
   if (months <= 0) return 0;
   if (Math.abs(r - g) < 0.000001) return months * Math.pow(1 + r, months - 1);
   return (Math.pow(1 + r, months) - Math.pow(1 + g, months)) / (r - g);

@@ -1,10 +1,10 @@
 /**
  * Starting to save now against starting some years later, to the same date.
  */
+import { growingAnnuityFactor } from '../../fna-calculations/retirement.ts';
 import type { CalculatorDefinition, CalculatorTable } from '../types.ts';
 import {
   escalationProblem,
-  futureValueOfMonthlyPayments,
   inflationProblem,
   isNumber,
   monthlyEffectiveRate,
@@ -82,28 +82,23 @@ export const costOfDelayCalculator: CalculatorDefinition<CostOfDelayValues> = {
   compute(v) {
     const years = Math.round(v.years);
     const delay = Math.round(v.delayYears);
-    const monthly = monthlyEffectiveRate(rate(v.annualReturn - v.annualFees));
+    const monthly = monthlyEffectiveRate(rate(v.annualReturn) - rate(v.annualFees));
     const escalation = rate(v.contributionEscalation);
+    const monthlyEscalation = monthlyEffectiveRate(escalation);
     const inflation = rate(v.inflation);
     const real = (amount: number) => presentValue(amount, inflation, years);
 
-    const now = futureValueOfMonthlyPayments(
-      v.monthlyContribution,
-      monthly,
-      years * 12,
-      escalation,
-    );
-    // The later saver starts at what the saving would have risen to by then.
-    const laterStart = v.monthlyContribution * Math.pow(1 + escalation, delay);
-    const later = futureValueOfMonthlyPayments(
-      laterStart,
-      monthly,
-      (years - delay) * 12,
-      escalation,
-    );
+    // Keep the retirement planner's monthly increases, including during the
+    // wait. Starting later drops the missed payments from the same schedule.
+    const paymentAfter = (wait: number) => v.monthlyContribution * Math.pow(1 + escalation, wait);
+    const valueAfter = (wait: number) =>
+      paymentAfter(wait) * growingAnnuityFactor(monthly, monthlyEscalation, (years - wait) * 12);
+    const now = valueAfter(0);
+    const laterStart = paymentAfter(delay);
+    const later = valueAfter(delay);
     const cost = now - later;
     const catchUp = later > 0 ? laterStart * (now / later) : 0;
-    const skipped = futureValueOfMonthlyPayments(v.monthlyContribution, 0, delay * 12, escalation);
+    const skipped = v.monthlyContribution * growingAnnuityFactor(0, monthlyEscalation, delay * 12);
 
     const table: CalculatorTable = {
       title: 'The cost of each year of delay',
@@ -116,9 +111,8 @@ export const costOfDelayCalculator: CalculatorDefinition<CostOfDelayValues> = {
       rows: [],
     };
     for (let wait = 0; wait < years && wait <= Math.max(delay, 10); wait++) {
-      const start = v.monthlyContribution * Math.pow(1 + escalation, wait);
-      const value = futureValueOfMonthlyPayments(start, monthly, (years - wait) * 12, escalation);
-      table.rows.push([wait, real(value), real(now - value), start * (now / value)]);
+      const value = valueAfter(wait);
+      table.rows.push([wait, real(value), real(now - value), paymentAfter(wait) * (now / value)]);
     }
 
     return {
@@ -148,9 +142,9 @@ export const costOfDelayCalculator: CalculatorDefinition<CostOfDelayValues> = {
       tables: [table],
       notes: [
         "Values at the end are in today's money.",
-        `Savings earn ${percentText(v.annualReturn)} less ${percentText(v.annualFees)} in fees a year, the saving rises ${percentText(v.contributionEscalation)} a year and inflation is ${percentText(v.inflation)}.`,
-        `Whoever starts later begins at the amount the saving would have risen to by then, ${rands(laterStart)} a month after ${delay} ${delay === 1 ? 'year' : 'years'}, so the two differ only by the years missed.`,
-        'The money saved first has the longest to grow, which is why the cost of waiting is far more than the saving skipped.',
+        `Savings earn ${percentText(v.annualReturn)} less ${percentText(v.annualFees)} in fees a year. Inflation is ${percentText(v.inflation)}.`,
+        `Each month the payment changes by the monthly equivalent of ${percentText(v.contributionEscalation)} a year. Starting later skips the first ${delay * 12} payments and starts with ${rands(laterStart)}.`,
+        'The cost of waiting includes what the skipped payments would have earned. The skipped payments themselves are shown at their original amounts.',
       ],
     };
   },

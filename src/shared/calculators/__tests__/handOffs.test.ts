@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { findCalculator } from '../catalogue';
-import type { CalculatorValues } from '../types';
+import { figureValue, openingInputs, type CalculatorValues } from '../types';
+import { readScreen } from '../screen';
 
 function carry(from: string, to: string, changes: CalculatorValues = {}) {
   const calculator = findCalculator(from);
@@ -168,6 +169,38 @@ describe('hand-offs', () => {
     });
     expect(carry('retirement', 'cost-of-delay', { monthlyContribution: 0 })).toBeNull();
     expect(carry('retirement', 'cost-of-delay', { currentAge: 64, retirementAge: 65 })).toBeNull();
+  });
+
+  it.each([
+    { salaryEscalation: 7, annualFees: 0, inflation: 6 },
+    { salaryEscalation: 8.5, annualFees: 1.5, inflation: 0 },
+    { salaryEscalation: 0, annualFees: 1, inflation: 5 },
+  ])('projects the same contributions before and after the delay hand-off with %o', (rates) => {
+    const planner = findCalculator('retirement')!;
+    const delay = findCalculator('cost-of-delay')!;
+    const values = {
+      ...rates,
+      currentAge: 40,
+      retirementAge: 65,
+      grossMonthlyIncome: 50_000,
+      currentRetirementSavings: 0,
+      monthlyContribution: 7_500,
+      preRetirementReturn: 10,
+    };
+    const plan = readScreen(planner, openingInputs(planner, values)).result!;
+    const inputs = openingInputs(delay, {
+      ...carry('retirement', 'cost-of-delay', values),
+      delayYears: 5,
+    });
+    const comparison = readScreen(delay, inputs).result!;
+    const deflator = (1 + rates.inflation / 100) ** 25;
+    const now = figureValue(plan, 'Capital at retirement')! / deflator;
+    // Only the first five years of payments are lost, with their growth to age 65.
+    const yearFive = Number(plan.tables[0].rows[4][4]);
+    const lost = (yearFive * (1 + (10 - rates.annualFees) / 100) ** 20) / deflator;
+    expect(figureValue(comparison, 'Starting now')).toBeCloseTo(now, 2);
+    expect(figureValue(comparison, 'Starting later')).toBeCloseTo(now - lost, 2);
+    expect(comparison.tables[0].rows[5][2]).toBeCloseTo(lost, 2);
   });
 
   it('takes the age and years to retirement from a withdrawal into the retirement check', () => {

@@ -365,6 +365,25 @@ describe('education funding', () => {
     const result = education.compute({ ...university, savedAlready: 110_000 });
     expect(figure(result, 'Saving a month')).toBe(0);
     expect(result.headline).toContain('no further saving is needed');
+    expect(result.notes.join(' ')).toContain('R0 left after the final fee');
+    const surplus = education.compute({ ...university, savedAlready: 130_000 });
+    expect(surplus.notes.join(' ')).toContain('R20,000 left after the final fee');
+  });
+
+  it('reports the balance left when a large early fee sets the minimum saving', () => {
+    const result = education.compute({
+      ...university,
+      childAge: 16,
+      schoolStartAge: 17,
+      schoolYears: 1,
+      schoolCostToday: 120_000,
+      universityCostToday: 30_000,
+      educationInflation: 0,
+    });
+    expect(figure(result, 'Saving a month')).toBeCloseTo(10_000, 2);
+    expect(result.tables[0].rows.at(-1)![3]).toBeCloseTo(90_000, 0);
+    expect(result.notes.join(' ')).toContain('R90,000 left after the final fee');
+    expect(result.headline).not.toContain('rising each year');
   });
 
   it('sets a fee already due apart from the saving for the rest', () => {

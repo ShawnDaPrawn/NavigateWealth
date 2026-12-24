@@ -86,6 +86,30 @@ describe('retirement planner', () => {
     expect(figure(withRental, 'Capital needed').value).toBeLessThan(
       figure(base, 'Capital needed').value,
     );
+    expect(figure(withRental, 'Income the capital sustains').value).toEqual(
+      figure(base, 'Income the capital sustains').value,
+    );
+    const rentalOnly = { ...withRental, currentRetirementSavings: 0, monthlyContribution: 0 };
+    expect(figure(rentalOnly, 'Income the capital sustains').value).toBe(0);
+    expect(figure(rentalOnly, 'Other monthly income').value).toBe(10_000);
+    expect(rows(rentalOnly).at(-1)![2]).toBe(0);
+  });
+
+  it('distinguishes an impossible drawdown from a plan that needs no withdrawal', () => {
+    const empty = { ...base, currentRetirementSavings: 0, monthlyContribution: 0 };
+    expect(planner.compute(empty).figures.some((f) => f.label === 'First-year drawdown')).toBe(
+      false,
+    );
+    const unfunded = figure(empty, 'Unfunded monthly income');
+    expect(unfunded.value).toBeCloseTo(figure(empty, 'Target monthly income').value, 2);
+    expect(unfunded.meta).toContain('First-year drawdown unavailable');
+    expect(unfunded.tone).toBe('bad');
+    const covered = { ...empty, otherMonthlyRetirementIncome: 100_000 };
+    expect(figure(covered, 'First-year drawdown')).toMatchObject({
+      value: 0,
+      format: 'percent',
+      tone: 'ok',
+    });
   });
 
   it('takes fees off the returns', () => {

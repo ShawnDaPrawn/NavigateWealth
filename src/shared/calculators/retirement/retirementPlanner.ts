@@ -319,6 +319,7 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
     const factor =
       Math.abs(realPost) < 0.000001 ? yearsIn : (1 - Math.pow(1 + realPost, -yearsIn)) / realPost;
     const sustainableMonthlyToday = r.projectedCapital / factor / 12 / deflator;
+    const otherMonthlyToday = Math.max(0, v.otherMonthlyRetirementIncome);
 
     const shortfall = r.capitalShortfall;
     // Within a rand of the capital needed is on track, not a shortfall.
@@ -375,22 +376,40 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
         },
         {
           label: 'Income the capital sustains',
-          value: sustainableMonthlyToday + Math.max(0, v.otherMonthlyRetirementIncome),
+          value: sustainableMonthlyToday,
           format: 'currency',
           meta: `A month in today's money, for ${durationText(yearsIn * 12)}`,
         },
-        {
-          label: 'First-year drawdown',
-          value: drawdown === null ? 0 : drawdown * 100,
-          format: 'percent',
-          meta: `Above ${percentText(RETIREMENT_DRAWDOWN.SUSTAINABLE_MAX * 100)} is at high risk of running out`,
-          tone:
-            r.drawdownStatus === 'sustainable' || r.drawdownStatus === 'not-required'
-              ? 'ok'
-              : r.drawdownStatus === 'high'
-                ? 'warn'
-                : 'bad',
-        },
+        ...(otherMonthlyToday > 0
+          ? [
+              {
+                label: 'Other monthly income in retirement',
+                value: otherMonthlyToday,
+                format: 'currency' as const,
+                meta: `Including income from capital, ${rands(sustainableMonthlyToday + otherMonthlyToday)} a month in total in today's money`,
+              },
+            ]
+          : []),
+        drawdown === null
+          ? {
+              label: 'Unfunded monthly income',
+              value: annualFromCapital / 12 / deflator,
+              format: 'currency',
+              meta: "In today's money. First-year drawdown unavailable because no capital is projected.",
+              tone: 'bad',
+            }
+          : {
+              label: 'First-year drawdown',
+              value: drawdown * 100,
+              format: 'percent',
+              meta: `Above ${percentText(RETIREMENT_DRAWDOWN.SUSTAINABLE_MAX * 100)} is at high risk of running out`,
+              tone:
+                r.drawdownStatus === 'sustainable' || r.drawdownStatus === 'not-required'
+                  ? 'ok'
+                  : r.drawdownStatus === 'high'
+                    ? 'warn'
+                    : 'bad',
+            },
         {
           label: 'Capital lasts to age',
           value: lastsToAge,
@@ -407,7 +426,7 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
               `Fees of ${percentText(v.annualFees)} a year are taken off both returns before they are used.`,
             ]
           : ['Returns are taken as after fees.']),
-        'Contributions are paid at the end of each month. Retirement income is drawn at the end of each year and rises with inflation.',
+        'Contributions are paid at the end of each month and adjusted monthly for salary growth. Retirement income is drawn at the end of each year and rises with inflation.',
         'Returns are not guaranteed. Tax on the retirement income and on any lump sum is not deducted.',
       ],
     };
