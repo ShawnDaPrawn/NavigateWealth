@@ -4,7 +4,7 @@
  * Every FNA, every calculator and the public service pages read the tables
  * from here, so the Budget is applied once. After a Budget:
  *
- *  1. Change the figures below and `label` / `endsOn`.
+ *  1. Change the figures below, `label` and `TAX_YEAR_END` in taxPeriod.ts.
  *  2. Run the suite. `taxYear.test.ts` checks the table against itself (each
  *     bracket's base is the tax on the bracket below it) and against the two
  *     copies that cannot import this file because they ship inside the Edge
@@ -17,9 +17,11 @@
  * Guide 2026 and the SARS rate pages (sars.gov.za/tax-rates), which agree with
  * the Rates and Monetary Amounts Bill [B34-2026]. Each block names its page.
  *
- * Pure data: no imports, no clock. Nothing under `src/supabase/functions`
+ * Uses only the fixed tax period, never the system clock. Nothing under `src/supabase/functions`
  * imports this module.
  */
+
+import { TAX_YEAR_END } from './taxPeriod.ts';
 
 export interface TaxBracket {
   /** Taxable income at which the bracket starts. */
@@ -34,7 +36,12 @@ export const TAX_YEAR = {
   /** Year of assessment 1 March 2026 to 28 February 2027. */
   label: '2026/27',
   /** Ages for rebates and exemptions are taken on this day. */
-  endsOn: '28 February 2027',
+  endsOn: new Date(TAX_YEAR_END).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }),
 
   /** sars.gov.za/tax-rates/income-tax/rates-of-tax-for-individuals */
   incomeTax: {

@@ -178,14 +178,13 @@ describe('form-prefill-resolver', () => {
     ).toBe(2);
   });
 
-  it('resolves one shared client key to the same value in every FNA', async () => {
+  it('shares the current age across FNAs asking for it and gives Tax the year-end age', async () => {
     loadClientDataSources.mockResolvedValue(flatProfileFixture);
 
     const ageFields: Record<string, string> = {
       'risk-fna-step1': 'currentAge',
       'medical-fna-step1': 'currentAge',
       'retirement-fna-step1': 'currentAge',
-      'tax-fna-step1': 'age',
       'estate-fna-step1': 'familyInfo.age',
       'investment-ina-step1': 'currentAge',
     };
@@ -200,6 +199,12 @@ describe('form-prefill-resolver', () => {
     );
     expect(new Set(ages).size).toBe(1);
     expect(ages[0]).toBeGreaterThan(0);
+    const tax = await resolveFormPrefill(clientId, 'tax-fna-step1');
+    expect(tax.matches.find((m) => m.formField === 'age')).toMatchObject({
+      canonicalKey: 'derived:age_at_tax_year_end',
+      label: 'Age at the end of the tax year',
+      proposedValue: 41,
+    });
   });
 
   it('shapes marital status to each form from the one profile key', async () => {

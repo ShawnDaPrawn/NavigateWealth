@@ -466,8 +466,6 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
         const n = number(value);
         if (n !== undefined && n > 0) out[key] = n;
       };
-      // The date of birth on the profile is the better source: the auto-populate
-      // falls back to an assumed age when it has none.
       set('currentAge', data.ageFromDateOfBirth ?? data.currentAge);
       set('retirementAge', data.intendedRetirementAge);
       set('grossMonthlyIncome', data.grossMonthlyIncome);

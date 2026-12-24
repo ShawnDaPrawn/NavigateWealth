@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { bondRepaymentCalculator } from '@/shared/calculators/debt/bondRepayment';
 import { debtPayoffCalculator } from '@/shared/calculators/debt/debtPayoff';
 import { inflationCalculator } from '@/shared/calculators/utilities/inflation';
+import { incomeTaxCalculator } from '@/shared/calculators/tax/incomeTax';
 import { retirementPlannerCalculator } from '@/shared/calculators/retirement/retirementPlanner';
 import {
   restoreCalculatorValues,
@@ -273,6 +274,29 @@ describe("filling from a client's profile", () => {
       </QueryClientProvider>,
     );
   };
+
+  it('uses the tax year end for the local date of birth fallback and leaves unconfirmed membership empty', async () => {
+    api.post.mockResolvedValue({ data: { employmentIncome: 600_000 } });
+    const client = {
+      id: 'client-1',
+      firstName: 'Thandi',
+      lastName: 'Mokoena',
+      email: 't@x.co',
+      profile: { personalInformation: { dateOfBirth: '1962-02-28' } },
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CalculatorWorkspace
+          calculator={incomeTaxCalculator as unknown as CalculatorDefinition<CalculatorValues>}
+          carried={{ values: {}, subject: { kind: 'client', client }, fromTitle: '' }}
+          onBack={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Filled from the client's profile:");
+    expect(screen.getByLabelText('Age at the end of the tax year')).toHaveProperty('value', '65');
+    expect(screen.getByLabelText('People on the medical scheme')).toHaveProperty('value', '');
+  });
 
   it('fills the inputs the profile has and says which', async () => {
     api.get.mockImplementation((url: string) =>

@@ -118,7 +118,9 @@ describe('Step 1 sections: a refused "Run calculation"', () => {
 
   it('Tax opens Client profile and names it, where it used to only toast', async () => {
     const onNext = vi.fn();
-    render(<TaxStep1 initialData={{ age: 0 }} onNext={onNext} />);
+    render(<TaxStep1 initialData={{}} onNext={onNext} />);
+    expect(screen.getByLabelText(/^Age on /)).toHaveProperty('value', '');
+    expect(screen.getByLabelText('Medical Scheme Members')).toHaveProperty('value', '0');
     openTab('Financial data');
     await expectRefused('Client profile', 'Client profile: Enter a valid age', onNext);
   });

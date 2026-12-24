@@ -2,6 +2,7 @@
  * Shared Form Prefill Resolver — consolidates profile, keys, policies, and intake sources.
  */
 
+import { TAX_YEAR_END } from '../../../shared/tax/taxPeriod.ts';
 import { getFormFieldMappings } from '../../../shared/form-prefill/form-field-registry.ts';
 import type {
   FormPrefillId,
@@ -72,9 +73,13 @@ function resolveCanonicalKey(
   if (canonicalKey.startsWith('derived:')) {
     const transform = canonicalKey.replace('derived:', '');
     switch (transform) {
+      case 'age_at_tax_year_end':
       case 'age_from_dob': {
         const dob = profile.dateOfBirth || profile.date_of_birth;
-        const age = calculateAge(dob);
+        const age = calculateAge(
+          dob,
+          transform === 'age_at_tax_year_end' ? TAX_YEAR_END : undefined,
+        );
         return age > 0
           ? { value: age, source: 'derived', confidence: 'derived', sourceDetail: `DOB: ${dob}` }
           : null;
@@ -161,12 +166,16 @@ function resolveCanonicalKey(
             }
           : null;
       }
-      case 'medical_scheme_members':
-        return {
-          value: Math.max(1, dependantCount(profile) + 1),
-          source: 'derived',
-          confidence: 'derived',
-        };
+      case 'medical_scheme_members': {
+        const members = sources.policyValues?.[canonicalKey];
+        if (members !== undefined)
+          return { value: members, source: 'policies', confidence: 'derived' };
+        const recorded = pickProfile(sources, ['medicalSchemeMembers']);
+        if (!recorded) return null;
+        if (typeof recorded.value !== 'number' && typeof recorded.value !== 'string') return null;
+        const count = Number(recorded.value);
+        return Number.isSafeInteger(count) && count >= 0 ? { ...recorded, value: count } : null;
+      }
       case 'investment_monthly_contribution':
         return {
           value: aggregateInvestmentContribution(sources),
@@ -180,6 +189,11 @@ function resolveCanonicalKey(
 
   if (!isEmptyValue(intakeInputs[canonicalKey])) {
     return { value: intakeInputs[canonicalKey], source: 'intake', confidence: 'exact' };
+  }
+
+  const policyValue = sources.policyValues?.[canonicalKey];
+  if (typeof policyValue === 'number') {
+    return { value: policyValue, source: 'policies', confidence: 'derived' };
   }
 
   if (!isEmptyValue(clientKeys[canonicalKey])) {
@@ -305,7 +319,10 @@ export async function resolveCanonicalValueForClient(
   canonicalKey: string,
   intakeInputs?: Record<string, unknown>,
 ): Promise<{ value: unknown; source: PrefillDataSource } | null> {
-  const sources = await loadClientDataSources(clientId, { intakeInputs });
+  const sources = await loadClientDataSources(clientId, {
+    intakeInputs,
+    requested: [canonicalKey],
+  });
   const resolved = resolveCanonicalKey(canonicalKey, sources);
   if (!resolved || isEmptyValue(resolved.value)) return null;
   return { value: resolved.value, source: resolved.source };
@@ -362,11 +379,11 @@ export async function resolveFormPrefill(
   formId: FormPrefillId,
   options: ResolveOptions = {},
 ): Promise<PrefillResolveResponse> {
+  const mappings = getFormFieldMappings(formId);
   const sources = await loadClientDataSources(clientId, {
     intakeInputs: options.intakeInputs,
+    requested: mappings.map((mapping) => mapping.canonicalKey),
   });
-
-  const mappings = getFormFieldMappings(formId);
   const currentFormValues = options.currentFormValues ?? {};
   const matches: PrefillMatch[] = [];
   const proposedValues: Record<string, unknown> = {};
@@ -444,7 +461,9 @@ export async function resolveTemplatePrefill(
   templateId: string,
   fields: Array<{ id: string; name: string; label: string; canonicalKey?: string }>,
 ): Promise<TemplatePrefillResolveResponse> {
-  const sources = await loadClientDataSources(clientId);
+  const sources = await loadClientDataSources(clientId, {
+    requested: fields.flatMap((field) => (field.canonicalKey ? [field.canonicalKey] : [])),
+  });
   const matches: PrefillMatch[] = [];
   const matchedFields = new Set<string>();
 

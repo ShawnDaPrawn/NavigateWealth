@@ -64,10 +64,10 @@ export function Step1InputForm({
   const [prefillStarted, setPrefillStarted] = useState(false);
 
   const [formData, setFormData] = React.useState<TaxPlanningInputs>({
-    age: 45,
+    age: 0,
     maritalStatus: 'married_out_community',
     taxResidency: 'resident',
-    numberOfDependants: 2,
+    numberOfDependants: 0,
     employmentIncome: 0,
     variableIncome: 0,
     businessIncome: 0,
@@ -78,7 +78,7 @@ export function Step1InputForm({
     capitalGainsRealised: 0,
     raContributions: 0,
     tfsaContributionsLifetime: 0,
-    medicalSchemeMembers: 3,
+    medicalSchemeMembers: 0,
     employerFundContributions: 0,
     rentalExpenses: 0,
     businessExpenses: 0,
@@ -89,10 +89,18 @@ export function Step1InputForm({
     ...initialData,
   });
 
+  // Unanswered fields should accept verified facts without an overwrite prompt.
+  // An explicit zero for scheme membership, however, is a valid answer.
+  const [membersEntered, setMembersEntered] = useState(initialData.medicalSchemeMembers != null);
+  const { age, medicalSchemeMembers, ...otherValues } = formData;
   const { PrefillUI, startPrefill } = useFormPrefill({
     clientId,
     formId: 'tax-fna-step1',
-    currentValues: formData as unknown as Record<string, unknown>,
+    currentValues: {
+      ...otherValues,
+      ...(age ? { age } : {}),
+      ...(membersEntered || medicalSchemeMembers ? { medicalSchemeMembers } : {}),
+    },
     autoOpenReview: !intakeMode,
     onApplyValues: (values) => {
       setFormData((prev) => ({ ...prev, ...(values as Partial<TaxPlanningInputs>) }));
@@ -173,9 +181,10 @@ export function Step1InputForm({
             </CardHeader>
             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6">
               <div className="space-y-2">
-                <Label>Age on {TAX_YEAR.endsOn}</Label>
+                <Label htmlFor="tax-assessment-age">Age on {TAX_YEAR.endsOn}</Label>
                 <NumberInputField
-                  value={formData.age}
+                  id="tax-assessment-age"
+                  value={formData.age || undefined}
                   onValueChange={(v) => handleChange('age', v ?? 0)}
                 />
                 <p className="text-xs text-muted-foreground">
@@ -220,11 +229,18 @@ export function Step1InputForm({
               </div>
 
               <div className="space-y-2">
-                <Label>Medical Scheme Members</Label>
+                <Label htmlFor="tax-medical-members">Medical Scheme Members</Label>
                 <NumberInputField
+                  id="tax-medical-members"
                   value={formData.medicalSchemeMembers}
-                  onValueChange={(v) => handleChange('medicalSchemeMembers', v ?? 0)}
+                  onValueChange={(v) => {
+                    setMembersEntered(v !== undefined);
+                    handleChange('medicalSchemeMembers', v ?? 0);
+                  }}
                 />
+                <p className="text-xs text-muted-foreground">
+                  Include the main member and covered dependants. Enter 0 for no scheme.
+                </p>
               </div>
             </CardContent>
           </Card>

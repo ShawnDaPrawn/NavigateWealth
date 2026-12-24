@@ -3,12 +3,16 @@
  */
 
 import * as kv from './kv_store.tsx';
+import { ageOnDate } from '../../../shared/client-profile/age.ts';
+import { saToday } from '../../../shared/compliance/calendar.ts';
+import { policyRows, prefillPolicyValues } from './form-prefill-policies.ts';
 
 export interface ClientDataSources {
   profile: Record<string, unknown>;
   clientKeys: Record<string, unknown>;
   policiesLegacy: Record<string, unknown>;
   policiesClient: unknown[];
+  policyValues?: Record<string, number>;
   intakeInputs: Record<string, unknown>;
 }
 
@@ -25,22 +29,13 @@ function flattenProfile(raw: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-export function calculateAge(dob: unknown): number {
-  if (!dob || typeof dob !== 'string') return 0;
-  const birthDate = new Date(dob);
-  if (Number.isNaN(birthDate.getTime())) return 0;
-  const today = new Date();
-  let age = today.getFullYear() - birthDate.getFullYear();
-  const monthDiff = today.getMonth() - birthDate.getMonth();
-  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-    age--;
-  }
-  return age;
+export function calculateAge(dob: unknown, asOf = saToday()): number {
+  return ageOnDate(typeof dob === 'string' ? dob : undefined, asOf) ?? 0;
 }
 
 export async function loadClientDataSources(
   clientId: string,
-  options?: { intakeInputs?: Record<string, unknown> },
+  options?: { intakeInputs?: Record<string, unknown>; requested?: string[] },
 ): Promise<ClientDataSources> {
   const [personalInfo, clientKeys, policiesLegacy, policiesClientRaw] = await Promise.all([
     kv.get(`user_profile:${clientId}:personal_info`),
@@ -51,11 +46,13 @@ export async function loadClientDataSources(
 
   const profile = flattenProfile((personalInfo as Record<string, unknown>) || {});
 
+  const policiesClient = policyRows(policiesClientRaw);
   return {
     profile,
     clientKeys: (clientKeys as Record<string, unknown>) || {},
     policiesLegacy: (policiesLegacy as Record<string, unknown>) || {},
-    policiesClient: Array.isArray(policiesClientRaw) ? policiesClientRaw : [],
+    policiesClient,
+    policyValues: await prefillPolicyValues(policiesClient, options?.requested ?? []),
     intakeInputs: options?.intakeInputs || {},
   };
 }
@@ -66,11 +63,26 @@ export function sumPolicyInvestments(
   field: 'currentValue' | 'contribution' | 'monthlyContribution',
 ): number {
   return investments.reduce((sum: number, item) => {
+    if (!item || typeof item !== 'object') return sum;
     const inv = item as Record<string, unknown>;
-    if (!predicate(inv)) return sum;
-    const raw = inv[field] ?? inv.monthlyContribution ?? inv.contribution ?? 0;
+    if (inv.archived || !predicate(inv)) return sum;
+    const raw =
+      field === 'currentValue'
+        ? inv.currentValue
+        : (inv[field] ?? inv.monthlyContribution ?? inv.contribution);
     return sum + (parseFloat(String(raw)) || 0);
   }, 0);
+}
+
+/** Read the same set of legacy funds for capital and recurring contributions. */
+function isRetirementInvestment(inv: Record<string, unknown>): boolean {
+  const category = String(inv.category || inv.productCategory || '');
+  const name = String(inv.name || inv.productName || '');
+  return (
+    /retirement|pension|provident|\bra\b/i.test(category) ||
+    /retirement/i.test(name) ||
+    inv.isDiscretionary === false
+  );
 }
 
 export function aggregateRetirementCapital(sources: ClientDataSources): number {
@@ -79,22 +91,7 @@ export function aggregateRetirementCapital(sources: ClientDataSources): number {
     ? sources.policiesLegacy.investments
     : [];
 
-  const aggregated = sumPolicyInvestments(
-    investments,
-    (inv) => {
-      const name = String(inv.name || inv.productName || '').toLowerCase();
-      const category = String(inv.category || inv.productCategory || '').toLowerCase();
-      return (
-        category.includes('retirement') ||
-        category.includes('pension') ||
-        category.includes('provident') ||
-        category.includes('ra') ||
-        name.includes('retirement') ||
-        inv.isDiscretionary === false
-      );
-    },
-    'currentValue',
-  );
+  const aggregated = sumPolicyInvestments(investments, isRetirementInvestment, 'currentValue');
 
   return (
     Number(merged.retirement_fund_value_total) ||
@@ -113,10 +110,7 @@ export function aggregateRetirementContribution(sources: ClientDataSources): num
 
   const aggregated = sumPolicyInvestments(
     investments,
-    (inv) => {
-      const category = String(inv.category || inv.productCategory || '').toLowerCase();
-      return category.includes('retirement') || inv.isDiscretionary === false;
-    },
+    isRetirementInvestment,
     'monthlyContribution',
   );
 

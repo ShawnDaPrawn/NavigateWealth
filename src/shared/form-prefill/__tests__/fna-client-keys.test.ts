@@ -62,12 +62,12 @@ describe('FNA client keys', () => {
     expect(reusedButNotShared).toEqual([]);
   });
 
-  it('reads the client’s age in every analysis', () => {
+  it('reads current age in five analyses and tax year-end age for tax rebates', () => {
     for (const formId of FNA_FORMS) {
+      const age =
+        formId === 'tax-fna-step1' ? FNA_CLIENT_KEYS.ageAtTaxYearEnd : FNA_CLIENT_KEYS.age;
       expect(
-        FORM_FIELD_REGISTRY[formId].some(
-          (m) => m.canonicalKey === FNA_CLIENT_KEYS.age.canonicalKey,
-        ),
+        FORM_FIELD_REGISTRY[formId].some((m) => m.canonicalKey === age.canonicalKey),
         formId,
       ).toBe(true);
     }

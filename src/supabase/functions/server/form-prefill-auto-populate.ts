@@ -54,8 +54,8 @@ export async function retirementAutoPopulateFromResolver(
 ): Promise<Record<string, unknown>> {
   const proposed = await resolveAutoPopulateValues(clientId, 'retirement-fna-step1');
   return {
-    currentAge: proposed.currentAge ?? 30,
-    intendedRetirementAge: proposed.retirementAge ?? 65,
+    currentAge: proposed.currentAge,
+    intendedRetirementAge: proposed.retirementAge,
     // The retirement form field is `currentGrossMonthlyIncome`.
     grossMonthlyIncome: proposed.currentGrossMonthlyIncome ?? proposed.grossMonthlyIncome ?? 0,
     netMonthlyIncome: proposed.currentMonthlyIncome ?? 0,
@@ -127,13 +127,12 @@ export async function medicalStep1AutoPopulateFromResolver(
   };
 }
 
-/** Overlay RA/TFSA/medical members from domain FNA sessions (not in unified resolver). */
+/** Overlay RA and TFSA figures from domain FNA sessions. Scheme membership comes from the resolver. */
 export async function enrichTaxFromDomainSessions(
   clientId: string,
   inputs: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   const enriched = { ...inputs };
-  const dependantsCount = Number(inputs.numberOfDependants) || 0;
 
   try {
     const retirementFNAs = await kv.getByPrefix(`retirement-fna:${clientId}:`);
@@ -150,23 +149,6 @@ export async function enrichTaxFromDomainSessions(
   } catch {
     // non-fatal
   }
-
-  let medicalMembers = Math.max(1, dependantsCount + 1);
-  try {
-    const medicalFNAs = await kv.getByPrefix(`medical-fna:${clientId}:`);
-    if (medicalFNAs?.length) {
-      const latest = medicalFNAs.sort(
-        (a: VersionedSession, b: VersionedSession) => (b.version || 0) - (a.version || 0),
-      )[0];
-      if (latest?.inputs?.numberOfDependants != null) {
-        const depCount = parseInt(String(latest.inputs.numberOfDependants), 10);
-        if (!isNaN(depCount) && depCount >= 0) medicalMembers = depCount + 1;
-      }
-    }
-  } catch {
-    // non-fatal
-  }
-  enriched.medicalSchemeMembers = medicalMembers;
 
   try {
     const investmentINAs = await kv.getByPrefix(`investment-ina:client:${clientId}:`);
@@ -190,7 +172,6 @@ export async function taxAutoPopulateFromResolver(
   clientId: string,
 ): Promise<Record<string, unknown>> {
   const defaults: Record<string, unknown> = {
-    age: 45,
     maritalStatus: 'single',
     taxResidency: 'resident',
     numberOfDependants: 0,
@@ -204,7 +185,6 @@ export async function taxAutoPopulateFromResolver(
     capitalGainsRealised: 0,
     raContributions: 0,
     tfsaContributionsLifetime: 0,
-    medicalSchemeMembers: 1,
     grossMonthlyIncome: 0,
     taxNumber: '',
   };

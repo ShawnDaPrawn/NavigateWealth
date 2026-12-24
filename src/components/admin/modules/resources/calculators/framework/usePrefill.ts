@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { ageOnDate } from '@/shared/client-profile/age';
+import { saToday } from '@/shared/compliance/calendar';
+import { TAX_YEAR_END } from '@/shared/tax/taxPeriod';
 import { useQuery } from '@tanstack/react-query';
 import type {
   CalculatorDefinition,
@@ -10,15 +13,8 @@ import type { CalculatorClient } from './subject';
 
 /** Whole years since a date of birth, or undefined when it cannot be read. */
 export function ageFromDateOfBirth(value: unknown, today: Date): number | undefined {
-  if (typeof value !== 'string' || !value) return undefined;
-  const born = new Date(value);
-  if (Number.isNaN(born.getTime())) return undefined;
-  let age = today.getFullYear() - born.getFullYear();
-  const beforeBirthday =
-    today.getMonth() < born.getMonth() ||
-    (today.getMonth() === born.getMonth() && today.getDate() < born.getDate());
-  if (beforeBirthday) age -= 1;
-  return age > 0 && age < 120 ? age : undefined;
+  const age = ageOnDate(typeof value === 'string' ? value : undefined, saToday(today));
+  return age && age < 120 ? age : undefined;
 }
 
 export type PrefillState =
@@ -67,9 +63,13 @@ export function usePrefill(
     if (!prefill || !client || !query.data || appliedFor.current === client.id) return;
     appliedFor.current = client.id;
     const personal = (client.profile?.personalInformation ?? {}) as Record<string, unknown>;
+    const birth = client.profile?.dateOfBirth ?? personal.dateOfBirth;
     const mapped = prefill.map({
       ...query.data,
-      ageFromDateOfBirth: ageFromDateOfBirth(personal.dateOfBirth, new Date()),
+      ageFromDateOfBirth:
+        prefill.source === 'tax' && typeof birth === 'string'
+          ? ageOnDate(birth, TAX_YEAR_END)
+          : ageFromDateOfBirth(birth, new Date()),
     });
     const taken = applyRef.current(mapped as Partial<CalculatorValues>);
     setFilled({

@@ -25,10 +25,9 @@ export interface IncomeTaxValues {
 }
 
 function number(value: unknown): number | undefined {
+  if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return undefined;
   const n = Number(value);
-  return value !== null && value !== undefined && value !== '' && Number.isFinite(n)
-    ? n
-    : undefined;
+  return Number.isFinite(n) ? n : undefined;
 }
 
 /** One row per bracket the income reaches. */
@@ -284,7 +283,8 @@ export const incomeTaxCalculator: CalculatorDefinition<IncomeTaxValues> = {
       const ra = number(data.raContributions);
       if (ra !== undefined && ra > 0) out.monthlyRetirementContribution = ra / 12;
       const members = number(data.medicalSchemeMembers);
-      if (members !== undefined && members > 0) out.medicalMembers = members;
+      if (members !== undefined && Number.isInteger(members) && members >= 0)
+        out.medicalMembers = members;
       return out;
     },
   },

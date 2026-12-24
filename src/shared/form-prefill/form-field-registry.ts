@@ -22,6 +22,11 @@ type SharedClientKey = Omit<FormFieldMapping, 'formField'>;
 /** Client keys shared by the FNA wizards. */
 export const FNA_CLIENT_KEYS = {
   age: { canonicalKey: 'derived:age_from_dob', label: 'Current age', group: 'Profile' },
+  ageAtTaxYearEnd: {
+    canonicalKey: 'derived:age_at_tax_year_end',
+    label: 'Age at the end of the tax year',
+    group: 'Profile',
+  },
   dateOfBirth: { canonicalKey: 'profile_date_of_birth', label: 'Date of birth', group: 'Profile' },
   fullName: { canonicalKey: 'derived:full_name', label: 'Full name', group: 'Profile' },
   maritalStatus: {
@@ -197,7 +202,7 @@ export const FORM_FIELD_REGISTRY: Record<FormPrefillId, FormFieldMapping[]> = {
     },
   ],
   'tax-fna-step1': [
-    clientKey('age', 'age'),
+    clientKey('ageAtTaxYearEnd', 'age'),
     clientKey('maritalStatus', 'maritalStatus'),
     clientKey('dependantCount', 'numberOfDependants'),
     {
