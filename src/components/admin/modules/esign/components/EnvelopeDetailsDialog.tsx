@@ -290,12 +290,12 @@ export function EnvelopeDetailsDialog({
     }
   }, [envelope, auditLoaded, auditLoading]);
 
-  // Trigger load when switching to activity tab
+  // A failed request stays on Try Again. Loading changes recreate the callback.
   useEffect(() => {
-    if (activeTab === 'activity') {
+    if (open && activeTab === 'activity' && !auditError) {
       loadAuditEvents();
     }
-  }, [activeTab, loadAuditEvents]);
+  }, [open, activeTab, auditError, loadAuditEvents]);
 
   if (!envelope) return null;
 

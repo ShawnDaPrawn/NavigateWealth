@@ -1,0 +1,323 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
+import { EnvelopeDetailsDialog } from '../components/EnvelopeDetailsDialog';
+import { EnvelopeInspector } from '../components/EnvelopeInspector';
+import type { EsignEnvelope, EsignSigner } from '../types';
+
+const api = vi.hoisted(() => ({
+  getEnvelope: vi.fn(),
+  getAuditTrail: vi.fn(),
+  getDocumentUrl: vi.fn(),
+  getCertificateUrl: vi.fn(),
+  downloadEvidencePack: vi.fn(),
+  downloadAuditTrailCsv: vi.fn(),
+}));
+vi.mock('../api', () => ({ esignApi: api }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock('../components/ReminderSettingsPanel', () => ({
+  ReminderConfigPanel: () => <div>Reminder settings</div>,
+  SigningModeSelector: () => <div>Change signing mode</div>,
+}));
+
+const now = '2026-06-15T12:00:00';
+const base: EsignEnvelope = {
+  id: 'envelope-123',
+  client_id: 'c',
+  title: 'Mandate',
+  status: 'sent',
+  created_at: now,
+  updated_at: now,
+};
+const signer = (id: string, order: number, status: EsignSigner['status']) =>
+  ({ id, order, status, email: id + '@example.test' }) as EsignSigner;
+const signers = [
+  { ...signer('b', 2, 'viewed'), name: 'Bea', role: 'Witness', otp_required: true },
+  { ...signer('a', 1, 'signed'), name: 'Alex', signed_at: now },
+];
+const props = {
+  open: true,
+  onOpenChange: vi.fn(),
+  onVoidEnvelope: vi.fn(),
+  onSendReminder: vi.fn(),
+  onDeleteEnvelope: vi.fn(),
+  onDownloadDocument: vi.fn(),
+  onResumePrepare: vi.fn(),
+};
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
+const click = (name: string | RegExp) => fireEvent.click(button(name));
+const tab = (name: string | RegExp) =>
+  fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
+const menu = () => fireEvent.keyDown(button('More envelope actions'), { key: 'ArrowDown' });
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(now));
+  api.getEnvelope.mockResolvedValue(null);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('envelope details dialog', () => {
+  it('keeps administration out of the client view and shows signer order and verification', () => {
+    const envelope = {
+      ...base,
+      signers,
+      signing_mode: 'sequential',
+      expires_at: '2026-06-17T12:00:00',
+      message: 'Check address',
+    } as const;
+    render(<EnvelopeDetailsDialog {...props} envelope={envelope} readOnly />);
+    expect(screen.getByText('(2 days)')).toBeTruthy();
+    expect(screen.getByText('Check address')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Send Reminder|Void/ })).toBeNull();
+    expect(screen.queryByText('Reminder settings')).toBeNull();
+    tab(/Signers/);
+    expect(screen.getByText('Witness')).toBeTruthy();
+    expect(screen.getByText('#2')).toBeTruthy();
+    expect(screen.getByText('OTP')).toBeTruthy();
+    expect(screen.getByText('15 Jun 2026')).toBeTruthy();
+  });
+
+  it('targets the selected envelope for reminders and requires a reason to void it', async () => {
+    render(<EnvelopeDetailsDialog {...props} envelope={base} />);
+    expect(screen.getByText('No expiry set')).toBeTruthy();
+    expect(screen.getByText('Change signing mode')).toBeTruthy();
+    click('Send Reminder');
+    expect(props.onSendReminder).toHaveBeenCalledWith(base.id);
+    click('Void');
+    expect(button('Void Envelope').disabled).toBe(true);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Wrong terms' } });
+    click('Void Envelope');
+    await waitFor(() => expect(props.onOpenChange).toHaveBeenCalledWith(false));
+    expect(props.onVoidEnvelope).toHaveBeenCalledWith(base.id, 'Wrong terms');
+  });
+
+  it('leaves a failed activity request at Try Again until the user retries', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    api.getAuditTrail
+      .mockRejectedValueOnce(new Error('temporarily offline'))
+      .mockResolvedValue({ events: [] });
+    render(<EnvelopeDetailsDialog {...props} envelope={base} />);
+    await act(async () => {
+      tab('Activity');
+    });
+    expect(api.getAuditTrail).toHaveBeenCalledOnce();
+    expect(screen.getByText(/Unable to load activity/)).toBeTruthy();
+    click('Try Again');
+    await screen.findByText('No activity recorded yet');
+    expect(api.getAuditTrail).toHaveBeenCalledTimes(2);
+    expect(api.getAuditTrail).toHaveBeenLastCalledWith(base.id);
+  });
+
+  it('loads activity on demand, preserves newest-first order and caches a successful fetch', async () => {
+    const events = [
+      { action: 'envelope_sent', at: '2026-06-10T12:00:00Z' },
+      {
+        id: 'e',
+        action: 'custom_update',
+        at: now,
+        email: 'a@example.test',
+        ip: '192.0.2.1',
+        metadata: { signer_name: 'Alex', reason: 'Revision' },
+      },
+      {},
+    ];
+    api.getAuditTrail.mockResolvedValue({ events });
+    render(<EnvelopeDetailsDialog {...props} envelope={base} />);
+    tab(/Signers/);
+    expect(screen.getByText('No signers configured')).toBeTruthy();
+    expect(api.getAuditTrail).not.toHaveBeenCalled();
+    tab('Activity');
+    await screen.findByText('Custom Update');
+    expect(
+      screen.getAllByText(/^(Custom Update|Envelope Sent|Unknown)$/).map((el) => el.textContent),
+    ).toEqual(['Custom Update', 'Envelope Sent', 'Unknown']);
+    expect(screen.getByText('“Revision”')).toBeTruthy();
+    expect(screen.getByText('192.0.2.1')).toBeTruthy();
+    tab('Overview');
+    tab('Activity');
+    expect(api.getAuditTrail).toHaveBeenCalledOnce();
+  });
+
+  it('distinguishes unavailable links and pending certificates, then opens valid links safely', async () => {
+    const envelope = {
+      ...base,
+      status: 'completed',
+      completed_at: now,
+      signing_mode: 'parallel',
+      expires_at: '2026-06-12',
+    } as const;
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    const url = 'https://example.test/mandate.pdf';
+    const cert = 'https://example.test/certificate.pdf';
+    api.getDocumentUrl.mockResolvedValueOnce({}).mockResolvedValue({ url });
+    api.getCertificateUrl.mockRejectedValueOnce({ status: 404 }).mockResolvedValue({ url: cert });
+    render(<EnvelopeDetailsDialog {...props} envelope={envelope} />);
+    expect(screen.getByText('(Expired)')).toBeTruthy();
+    click('Download PDF');
+    expect(props.onDownloadDocument).toHaveBeenCalledWith(base.id);
+    click('Preview Document');
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Document URL not available'));
+    click('Certificate');
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('not been generated')),
+    );
+    expect(open).not.toHaveBeenCalled();
+    click('Preview Document');
+    click('Certificate');
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+    for (const link of [url, cert])
+      expect(open).toHaveBeenCalledWith(link, '_blank', 'noopener,noreferrer');
+  });
+});
+
+describe('envelope inspector', () => {
+  it('surfaces delivery failures and identity checks after an activity refresh and reports CSV errors', async () => {
+    const history = [
+      'envelope_created',
+      'document_uploaded',
+      'fields_updated',
+      'field_deleted',
+      'status_changed',
+      'invite_sent',
+      'invite_send_failed',
+      'otp_sent',
+      'otp_resent',
+      'otp_verified',
+      'signer_status_changed',
+      'signed',
+      'email_failed',
+      'reminder_queued',
+    ].map((action) => ({ action }));
+    const events = [
+      ...history,
+      { action: 'document_uploaded', at: '2026-06-03', metadata: { fileCount: 2 } },
+      { action: 'invite_sent', at: '2026-06-12', metadata: { signerName: 'Bea' }, ip: 'unknown' },
+      { action: 'otp_sent', at: '2026-06-15T10:00:00', metadata: { note: 'Sent by SMS' } },
+      { action: 'signed', at: '2026-06-15T11:55:00', metadata: { signerName: 'Alex' } },
+      {
+        id: 'f',
+        action: 'invite_send_failed',
+        at: now,
+        ip: '192.0.2.2',
+        email: 'b@example.test',
+        metadata: { signerName: 'Bea' },
+      },
+    ];
+    api.getAuditTrail.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ events });
+    api.downloadAuditTrailCsv.mockRejectedValue(new Error('offline'));
+    render(<EnvelopeInspector {...props} envelope={base} />);
+    click('Activity');
+    await screen.findByText('No activity recorded');
+    click('Overview');
+    click('Activity');
+    await screen.findByText('Signing invitation to Bea could not be sent');
+    expect(screen.getByText('2 documents merged and uploaded')).toBeTruthy();
+    expect(screen.getByText('Signer identity verified via OTP')).toBeTruthy();
+    expect(screen.getByText('Sent by SMS')).toBeTruthy();
+    expect(screen.getByText('Reminder Queued')).toBeTruthy();
+    const times = screen.getAllByText(/^(Just now|5m ago|2h ago)$/);
+    expect(times.map((t) => t.textContent)).toEqual(['Just now', '5m ago', '2h ago']);
+    expect(screen.queryByText('unknown')).toBeNull();
+    expect(screen.getByText('192.0.2.2')).toBeTruthy();
+    click('Export CSV');
+    expect(api.downloadAuditTrailCsv).toHaveBeenCalledWith(base.id);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to export audit trail'));
+  });
+
+  it('orders recipients and disables both reminder buttons while the request is pending', async () => {
+    const pending = Promise.withResolvers<void>();
+    props.onSendReminder.mockReturnValue(pending.promise);
+    const recipients = [
+      ...signers,
+      signer('c', 3, 'pending'),
+      { ...signer('d', 4, 'declined'), rejection_reason: 'Wrong fee' },
+    ];
+    api.getEnvelope.mockResolvedValue({ ...base, signers: recipients });
+    render(<EnvelopeInspector {...props} envelope={base} />);
+    fireEvent.click(await screen.findByText('Signers · 4'));
+    const addresses = screen
+      .getAllByText(/@example.test/)
+      .map((el) => el.textContent?.split(' ')[0]);
+    expect(addresses).toEqual(['a', 'b', 'c', 'd'].map((id) => id + '@example.test'));
+    expect(screen.getByText(/Waiting for their signature/)).toBeTruthy();
+    expect(screen.getByText(/Not their turn yet/)).toBeTruthy();
+    expect(screen.getByText(/Declined: “Wrong fee”/)).toBeTruthy();
+    click('Remind');
+    expect(button('Sending').disabled).toBe(true);
+    expect(button('Remind').disabled).toBe(true);
+    expect(props.onSendReminder).toHaveBeenCalledWith(base.id);
+    expect(toast.success).not.toHaveBeenCalled();
+    await act(async () => pending.resolve());
+    expect(button('Send reminder').disabled).toBe(false);
+  });
+
+  it('uses the refreshed completed state for actions even if the list still shows sent', async () => {
+    api.getEnvelope.mockResolvedValue({
+      ...base,
+      status: 'completed',
+      signing_mode: 'parallel',
+      document: { filename: 'signed.pdf', page_count: 2 },
+    });
+    api.downloadEvidencePack.mockRejectedValue(new Error('Evidence unavailable'));
+    render(<EnvelopeInspector {...props} envelope={base} />);
+    await screen.findByText('signed.pdf · 2 pages');
+    expect(screen.queryByText('Send reminder')).toBeNull();
+    click('Download');
+    expect(props.onDownloadDocument).toHaveBeenCalledWith(base.id);
+    click(/Signers/);
+    expect(screen.getByText(/at the same time/)).toBeTruthy();
+    menu();
+    fireEvent.click(await screen.findByText(/Download evidence pack/));
+    expect(api.downloadEvidencePack).toHaveBeenCalledWith(base.id, base.title);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Evidence unavailable'));
+  });
+
+  it('keeps the reason after a failed void and prevents discarding a signed envelope', async () => {
+    const envelope = { ...base, signedCount: 1, status: 'partially_signed' } as const;
+    props.onVoidEnvelope.mockRejectedValueOnce(new Error('offline'));
+    render(<EnvelopeInspector {...props} envelope={envelope} />);
+    menu();
+    const action = await screen.findByRole('menuitem', { name: 'Void' });
+    expect(screen.queryByText('Discard envelope')).toBeNull();
+    fireEvent.click(action);
+    const reason = await screen.findByRole<HTMLTextAreaElement>('textbox');
+    fireEvent.change(reason, { target: { value: 'Replace terms' } });
+    await act(async () => {
+      click('Void Envelope');
+    });
+    expect(props.onOpenChange).not.toHaveBeenCalled();
+    expect(reason.value).toBe('Replace terms');
+    click('Void Envelope');
+    await waitFor(() => expect(props.onOpenChange).toHaveBeenCalledWith(false));
+    expect(props.onVoidEnvelope).toHaveBeenCalledTimes(2);
+    expect(props.onVoidEnvelope).toHaveBeenLastCalledWith(base.id, 'Replace terms');
+  });
+
+  it('falls back to the draft on refresh failure and confirms discard before removal', async () => {
+    api.getEnvelope.mockRejectedValue(new Error('offline'));
+    const draft: EsignEnvelope = {
+      ...base,
+      status: 'draft',
+      created_at: 'invalid',
+      message: 'Check',
+    };
+    const { rerender } = render(<EnvelopeInspector {...props} envelope={draft} />);
+    click('Continue editing');
+    expect(props.onResumePrepare).toHaveBeenCalledWith(draft);
+    rerender(<EnvelopeInspector {...props} envelope={draft} resumingEnvelopeId={draft.id} />);
+    expect(button('Loading').disabled).toBe(true);
+    click(/Signers/);
+    expect(screen.getByText('No signers added yet.')).toBeTruthy();
+    menu();
+    fireEvent.click(await screen.findByText('Discard draft'));
+    await screen.findByRole('alertdialog');
+    expect(props.onDeleteEnvelope).not.toHaveBeenCalled();
+    click('Discard Envelope');
+    await waitFor(() => expect(props.onDeleteEnvelope).toHaveBeenCalledWith(draft.id));
+  });
+});
