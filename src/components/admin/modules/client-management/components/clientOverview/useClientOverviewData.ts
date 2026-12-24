@@ -123,24 +123,12 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   // last copy and refetches on every open, and every policy write invalidates.
   const policiesQuery = useQuery(clientPoliciesQueryOptions(client.id));
   const schemasQuery = useQuery(policySchemasQueryOptions());
-  // Stored policy data is keyed by field ID (`rp_2`); only the schemas say
-  // which field is the life cover. So the schemas are needed only when there
-  // are policies to read, and without them those figures cannot be read.
-  const needsSchemas = (policiesQuery.data?.length ?? 0) > 0;
-  // A schemas read that failed with nothing cached is an error, not loading.
-  // In React Query v5 a refetch of a query that has never held data puts it
-  // back to `pending`, and the screens under this hook open their own
-  // observer of the schemas (PortfolioCard), which retries a failed query when
-  // it mounts. Gating on `isPending` alone flipped the page between the loader
-  // and the content about once a second, re-requesting everything each time.
-  const schemasUnavailable = needsSchemas && schemasQuery.isError && !schemasQuery.data;
-  const loadingPolicies = policiesQuery.isPending || (needsSchemas && schemasQuery.isPending);
 
   // Normalise each policy's data using its category's schema and group by
   // overview bucket (client-side filtering replaces 7 server calls). A failed
   // fetch reads as no policies, as it always has; a failed schema fetch with
-  // policies on record is a load error (`loadError` below), since without it
-  // every figure would read as zero.
+  // policies on record is a load error (`schemasError` below), since without
+  // it every figure would read as zero.
   const { allPolicies, policiesByCategory } = useMemo(() => {
     const rawPolicies = (policiesQuery.data ?? []) as unknown as Policy[];
     const schemaMap = (schemasQuery.data ?? {}) as unknown as Record<string, SchemaField[]>;
@@ -164,6 +152,12 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
 
     return { allPolicies: flat, policiesByCategory: byCategory };
   }, [policiesQuery.data, schemasQuery.data]);
+
+  // Stored policy data is keyed by field ID (`rp_2`); only the schemas say
+  // which field is the life cover. So the schemas are needed only when there
+  // are policies to read, and a schemas read that failed with nothing cached
+  // is then an error, not loading (`loadingPolicies` and `loadError` below).
+  const schemasError = allPolicies.length && !schemasQuery.data ? schemasQuery.error : null;
 
   // ── Phase 2 state ───────────────────────────────────────────────────
   // FNA statuses via React Query hook — replaces manual useState/useCallback/useEffect
@@ -901,15 +895,9 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
     documentChecklist,
   ]);
 
-  // Primary data for the Overview: if it failed, say so instead of showing zeros.
-  const loadError: unknown =
-    policiesQuery.error ??
-    (schemasUnavailable ? schemasQuery.error : null) ??
-    profileLoadError ??
-    null;
-
   return {
-    loadError,
+    // Primary data for the Overview: if it failed, say so instead of showing zeros.
+    loadError: policiesQuery.error ?? schemasError ?? profileLoadError ?? null,
     actionDistribution,
     actionItems,
     activityExpanded,
@@ -939,7 +927,12 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
     investmentCurrentValue,
     kpiValues,
     loadingActivity,
-    loadingPolicies,
+    // Not `schemasQuery.isPending` alone: in React Query v5 a refetch of a query
+    // that has never held data puts it back to `pending`, and the screens under
+    // this hook open their own observer of the schemas (PortfolioCard), which
+    // retries a failed query when it mounts. That flipped the page between the
+    // loader and the content about once a second, re-requesting everything.
+    loadingPolicies: policiesQuery.isPending || (allPolicies.length > 0 && schemasQuery.isPending),
     loadingProfile,
     netWorth,
     p,
