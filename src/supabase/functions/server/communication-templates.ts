@@ -73,6 +73,12 @@ export async function updateTemplate(
 ): Promise<Template> {
   if (!Object.hasOwn(DEFAULT_TEMPLATES, id)) throw new NotFoundError('Template not found');
 
+  if (enabled === false && id === 'signature_request') {
+    throw new ValidationError(
+      'This email cannot be switched off: it carries the link a signer needs to sign.',
+    );
+  }
+
   const changes: Record<string, unknown> = {};
   if (enabled !== undefined) changes.enabled = enabled;
   if (content !== undefined) changes.bodyHtml = checkedWording(id, content);
