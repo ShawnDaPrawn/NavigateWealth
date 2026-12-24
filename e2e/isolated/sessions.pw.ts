@@ -21,7 +21,8 @@ async function login(page: Page, service: LocalService, person: Identity) {
 /**
  * The client's Home has loaded: its "Your plan" table, which every client sees
  * (PlanTable, with or without a published needs analysis). The Home waits for
- * policies and schemas, so the local service answers both (auth.ts).
+ * policies, and for the schemas when there are policies to read, so the local
+ * service answers both (auth.ts).
  */
 const homeLoaded = (page: Page) => page.getByRole('heading', { level: 2, name: 'Your plan' });
 
