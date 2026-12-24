@@ -688,7 +688,7 @@ documentsRoutes.post(
       for (const targetSigner of signersToInvite) {
         const signingUrl = `https://www.navigatewealth.co/sign?token=${targetSigner.access_token}`;
 
-        const emailContent = createSigningInviteEmail({
+        const emailContent = await createSigningInviteEmail({
           signerName: targetSigner.name,
           envelopeTitle: envelope.title,
           senderName: user.email || 'Navigate Wealth',
@@ -699,7 +699,7 @@ documentsRoutes.post(
         const emailSent = await sendEmail({
           kind: 'esign_invitation',
           to: targetSigner.email,
-          subject: `Signature Request: ${envelope.title}`,
+          subject: emailContent.subject,
           html: emailContent.html,
           text: emailContent.text,
         });
