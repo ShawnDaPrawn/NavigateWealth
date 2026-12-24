@@ -78,6 +78,21 @@ describe('holding text', () => {
     expect(holdingPremiumText(holding('a', 'investment', 400_000, 0))).toBe('None');
   });
 
+  it('labels recurring protection and keeps it out of lump-sum cover', () => {
+    const income = { ...holding('ip', 'life', 0, 450), monthlyIncomeCover: 15_000 };
+    expect(holdingValueText(income)).toMatch(/15.000 pm$/);
+    expect(buildPoliciesView([income]).totals.life.value).toBe(0);
+  });
+
+  it('shows guaranteed capital only when no current valuation is available', () => {
+    const fixed = { ...holding('deposit', 'investment', 0, 0), guaranteedCapital: 250_000 };
+    expect(holdingValueText(fixed)).toMatch(/250.000 guaranteed/);
+    expect(buildPoliciesView([fixed]).totals.investments.value).toBe(250_000);
+    const valued = { ...fixed, value: 260_000 };
+    expect(holdingValueText(valued)).not.toContain('guaranteed');
+    expect(buildPoliciesView([valued]).totals.investments.value).toBe(260_000);
+  });
+
   it('finds the area a holding belongs to', () => {
     expect(moduleForHolding(holding('a', 'medicalAid', 0, 0))?.id).toBe('medical-aid');
     expect(moduleForHolding(holding('a', 'shortTerm', 0, 0))).toBeNull();

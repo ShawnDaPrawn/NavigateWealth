@@ -21,15 +21,12 @@ import { policyRegisterList } from './policy-register.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { readNeedsAnalyses } from './repositories/needs-analysis-repository.ts';
 import {
-  extractProductHoldings,
+  portfolioHoldings,
   num,
   type PolicyRecord,
   type ProductHolding,
 } from './client-portal-holdings.ts';
-import {
-  derivePolicyBudgetExpenses,
-  type KnownBudgetExpense,
-} from '../../../shared/budget/knownBudgetExpenses.ts';
+import type { KnownBudgetExpense } from '../../../shared/budget/knownBudgetExpenses.ts';
 
 const log = createModuleLogger('client-portal');
 
@@ -655,8 +652,7 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
   // ── Product Holdings ────────────────────────────────
   const policiesArray = policyRegisterList<PolicyRecord>(policies);
 
-  const productHoldings: ProductHolding[] = extractProductHoldings(policiesArray);
-  const policyBudgetExpenses = derivePolicyBudgetExpenses(policiesArray);
+  const { productHoldings, policyBudgetExpenses } = await portfolioHoldings(policiesArray);
 
   // ── Adviser Details ────────────────────────────────
   const adviserDetails: AdviserDetails = await resolveAdviserDetails(profile, clientId);

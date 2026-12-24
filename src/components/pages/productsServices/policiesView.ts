@@ -118,14 +118,20 @@ export function buildPoliciesView(holdings: readonly ProductHolding[]): Policies
       premiums: sum(live, (h) => h.premium),
       life: { value: sum(life, (h) => h.value), count: life.length },
       retirement: { value: sum(retirement, (h) => h.value), count: retirement.length },
-      investments: { value: sum(investments, (h) => h.value), count: investments.length },
+      investments: {
+        value: sum(investments, (h) => h.value || h.guaranteedCapital || 0),
+        count: investments.length,
+      },
     },
   };
 }
 
 /** The cover or value of one holding, or "On file" when none is recorded. */
 export function holdingValueText(holding: ProductHolding): string {
-  return holding.value > 0 ? rand(holding.value) : 'On file';
+  if (holding.value > 0) return rand(holding.value);
+  if (holding.monthlyIncomeCover) return `${rand(holding.monthlyIncomeCover)} pm`;
+  if (holding.guaranteedCapital) return `${rand(holding.guaranteedCapital)} guaranteed`;
+  return 'On file';
 }
 
 /** The monthly premium or contribution, or "None" when nothing is paid. */

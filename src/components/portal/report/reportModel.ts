@@ -7,6 +7,8 @@
  * the report cannot disagree with them. A need, a gap or a verdict appears
  * only against an analysis the adviser published. `reportPdf.ts` draws it.
  */
+import { profileBudget } from '@/shared/budget/budgetSplit';
+import { derivePolicyBudgetExpenses } from '@/shared/budget/knownBudgetExpenses';
 import { format } from 'date-fns';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
 import { extractRiskFinalNeeds } from '../../admin/modules/client-management';
@@ -219,7 +221,16 @@ export function buildReport(input: ReportInput): Report {
     protectionPage(overview, schedule, plan),
     retirementPage(overview, schedule, plan),
     balancePage(overview.profile),
-    moneyPage(overview.profile, overview.totalAllPremiums),
+    moneyPage(
+      overview.profile,
+      overview.budget ??
+        profileBudget(
+          overview.profile,
+          derivePolicyBudgetExpenses(
+            Object.values(overview.policiesByCategory).flatMap((rows) => rows ?? []),
+          ),
+        ),
+    ),
     familyPage(input),
     holdingsPage(schedule),
     fundsPage(overview, input.holdings, input.funds ?? null),

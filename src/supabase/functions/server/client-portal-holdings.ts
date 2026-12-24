@@ -5,6 +5,15 @@
  * changed. Split out of client-portal-service.ts, which reads it through
  * `getPortfolioSummary`.
  */
+import {
+  currentInvestmentValue,
+  derivePolicyBudgetExpenses,
+  monthlyPolicyPayment,
+  toAmount,
+} from '../../../shared/budget/knownBudgetExpenses.ts';
+import { policyAmounts } from '../../../shared/budget/policyAmounts.ts';
+import { productSchemas } from './repositories/vasco-record-repository.ts';
+import type { SchemaField } from './integrations-types.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
 const log = createModuleLogger('client-portal');
@@ -17,6 +26,10 @@ export interface ProductHolding {
   product: string;
   policyNumber: string;
   value: number;
+  /** Fallback for the schedule and Policies, never a current asset valuation. */
+  guaranteedCapital?: number;
+  /** Monthly protection benefit, kept out of capital totals. */
+  monthlyIncomeCover?: number;
   premium: number;
   status: string;
   /** When the practice last changed the policy record (ISO), if known. */
@@ -77,8 +90,92 @@ function recordDate(p: PolicyRecord): string | undefined {
   return typeof value === 'string' && value ? value : undefined;
 }
 
+/** Fetch only product definitions in use, in one bounded read. No policy is rewritten. */
+export async function portfolioHoldings(policies: PolicyRecord[]) {
+  const categories = new Set([
+    'risk_planning',
+    'medical_aid',
+    'investments',
+    'investments_voluntary',
+    'investments_guaranteed',
+    'estate_planning',
+    'employee_benefits_risk',
+  ]);
+  const ids = [
+    ...new Set(
+      policies.flatMap((p) =>
+        !p?.archived && p?.categoryId && categories.has(p.categoryId) ? [p.categoryId] : [],
+      ),
+    ),
+  ];
+  const schemas = new Map<string, SchemaField[]>();
+  if (ids.length) {
+    try {
+      const stored = await productSchemas.getMany(ids);
+      ids.forEach((id, i) => {
+        const fields = stored[i]?.fields;
+        if (Array.isArray(fields)) schemas.set(id, fields);
+      });
+    } catch (error) {
+      // eb_risk_5 can mean either disability cover or monthly contribution.
+      // Only trust explicitly keyed amounts when that layout cannot be read.
+      schemas.set('employee_benefits_risk', []);
+      log.error('Could not load policy field definitions', error as Error);
+    }
+  }
+  const mapped = policies.map((p) => {
+    const category = p?.categoryId;
+    if (
+      !category ||
+      category === 'employee_benefits_risk' ||
+      !p.data ||
+      typeof p.data !== 'object' ||
+      Array.isArray(p.data)
+    )
+      return p;
+    return {
+      ...p,
+      data: policyAmounts(category, p.data as Record<string, unknown>, schemas.get(category)),
+    };
+  });
+  return {
+    productHoldings: extractProductHoldings(mapped, schemas.get('employee_benefits_risk')),
+    policyBudgetExpenses: derivePolicyBudgetExpenses(mapped),
+  };
+}
+
+function groupRisk(data: Record<string, unknown>, fields?: SchemaField[]) {
+  function read(key: string, name: RegExp, defaultId: string) {
+    const field =
+      fields?.find((f) => f.keyId === key) ??
+      fields?.find((f) => !f.keyId && name.test(f.name?.trim()));
+    const id = fields ? field?.id : defaultId;
+    return toAmount((id && data[id]) ?? data[key]);
+  }
+  // The older scheme uses one generic amount and a benefit-type selector.
+  const generic = fields?.find((f) => !f.keyId && /^cover amount$/i.test(f.name?.trim()));
+  const genericCover = generic ? toAmount(data[generic.id]) : 0;
+  const benefit = String(data.eb_risk_3 ?? data.risk_product_type ?? '').trim();
+  const monthly = /^(group )?income protection$/i.test(benefit);
+  return {
+    cover:
+      read('eb_group_life_cover', /^life cover$/i, 'eb_risk_4') ||
+      read('eb_group_disability', /^disability cover$/i, 'eb_risk_5') ||
+      (monthly ? 0 : genericCover),
+    income:
+      read('eb_group_ip_monthly', /^income protection$/i, 'eb_risk_6') ||
+      (monthly ? genericCover : 0),
+    premium:
+      read('eb_risk_monthly_premium', /^(monthly )?(premium|contribution)$/i, 'eb_risk_7') ||
+      toAmount(data.eb_monthly_premium ?? data.eb_5),
+  };
+}
+
 /** Build ProductHolding[] from the policies:client:{id} KV entry */
-export function extractProductHoldings(policies: PolicyRecord[]): ProductHolding[] {
+export function extractProductHoldings(
+  policies: PolicyRecord[],
+  employeeFields?: SchemaField[],
+): ProductHolding[] {
   if (!policies || !Array.isArray(policies)) return [];
 
   let skippedCount = 0;
@@ -124,6 +221,8 @@ export function extractProductHoldings(policies: PolicyRecord[]): ProductHolding
       let productName = '';
       let value = 0;
       let premium = 0;
+      let monthlyIncomeCover = 0;
+      let guaranteedCapital = 0;
 
       if (bucket === 'retirement') {
         value = num(
@@ -135,7 +234,15 @@ export function extractProductHoldings(policies: PolicyRecord[]): ProductHolding
             data.ret_post_3,
         );
       } else if (bucket === 'investment') {
-        value = num(data.invest_current_value ?? data.inv_3 ?? data.inv_vol_3);
+        value = currentInvestmentValue(data);
+        guaranteedCapital = toAmount(data.inv_gua_3 ?? data.invest_guaranteed_capital);
+      } else if (bucket === 'life') {
+        value =
+          toAmount(data.rp_2 ?? data.risk_life_cover) ||
+          toAmount(data.rp_3 ?? data.risk_severe_illness) ||
+          toAmount(data.rp_4 ?? data.risk_disability);
+        monthlyIncomeCover =
+          toAmount(data.rp_5 ?? data.risk_temporary_icb) + toAmount(data.risk_permanent_icb);
       }
 
       for (const [key, val] of allEntries) {
@@ -172,6 +279,7 @@ export function extractProductHoldings(policies: PolicyRecord[]): ProductHolding
             lk.includes('capital') ||
             lk.includes('sum_assured') ||
             lk.includes('amount')) &&
+          !lk.includes('income') &&
           !lk.includes('maturity') &&
           !lk.includes('projected') &&
           n > 0 &&
@@ -187,10 +295,7 @@ export function extractProductHoldings(policies: PolicyRecord[]): ProductHolding
         }
       }
 
-      // Also try numbered field ID patterns from default schemas
-      // rp_2=Life Cover, rp_6=Premium; ret_3/ret_pre_3=Current Value, ret_6/ret_pre_6=Premium
-      // inv_3=Current Value, inv_6=Premium; ma_6=Premium; eb_4=Cover, eb_5=Contribution
-      // tax_4=Amount Due/Refundable; est_5=Premium
+      // Preserve the older numbered fields for categories without budget rules.
       for (const [key, val] of allEntries) {
         // Skip non-primitive values
         if (val !== null && typeof val === 'object') continue;
@@ -201,43 +306,11 @@ export function extractProductHoldings(policies: PolicyRecord[]): ProductHolding
         if (
           bucket !== 'retirement' &&
           bucket !== 'investment' &&
-          [
-            'rp_2',
-            'rp_3',
-            'rp_4',
-            'rp_5',
-            'ret_3',
-            'ret_pre_3',
-            'ret_post_3',
-            'inv_3',
-            'inv_vol_3',
-            'inv_gua_3',
-            'eb_4',
-            'eb_risk_4',
-            'eb_ret_4',
-            'tax_4',
-          ].includes(key)
+          ['eb_4', 'eb_ret_4', 'tax_4'].includes(key)
         ) {
           if (value === 0) value = n;
         }
-        // Premium fields
-        if (
-          [
-            'rp_6',
-            'ret_6',
-            'ret_pre_6',
-            // Not ret_post_6: a living annuity's "Income Amount" is paid out.
-            'inv_6',
-            'inv_vol_6',
-            'ma_6',
-            'eb_5',
-            'eb_risk_5',
-            'eb_ret_5',
-            'est_5',
-          ].includes(key)
-        ) {
-          if (premium === 0) premium = n;
-        }
+        if ((key === 'eb_5' || key === 'eb_ret_5') && premium === 0) premium = n;
         // Product type from numbered fields
         if (
           [
@@ -278,6 +351,14 @@ export function extractProductHoldings(policies: PolicyRecord[]): ProductHolding
         }
       }
 
+      if (catId === 'employee_benefits_risk') {
+        const group = groupRisk(data, employeeFields);
+        value = group.cover;
+        monthlyIncomeCover = group.income;
+        premium = group.premium;
+      } else if (catId && bucket !== 'employeeBenefits' && bucket !== 'other' && bucket !== 'tax') {
+        premium = monthlyPolicyPayment(catId, data);
+      }
       return {
         id: (p.id as string | undefined) || `ph-${Math.random().toString(36).substring(2, 8)}`,
         category: bucket,
@@ -285,6 +366,8 @@ export function extractProductHoldings(policies: PolicyRecord[]): ProductHolding
         product: productName || catId?.replace(/_/g, ' ') || 'Product',
         policyNumber: policyNumber || '-',
         value,
+        ...(guaranteedCapital > 0 && { guaranteedCapital }),
+        ...(monthlyIncomeCover > 0 && { monthlyIncomeCover }),
         premium,
         status: p.archived ? 'Archived' : 'Active',
         updatedAt: recordDate(p),

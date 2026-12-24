@@ -7,6 +7,7 @@
  * figure the adviser has not: estate duty and the cash an estate needs appear
  * only as the published analysis gives them.
  */
+import type { BudgetSplit } from '@/shared/budget/budgetSplit';
 import { differenceInYears } from 'date-fns';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
 import { formatDay } from '../home/homePlan';
@@ -149,22 +150,19 @@ export function balancePage(profile: ReportProfile | null | undefined): ReportPa
 
 // ── Your money each month ───────────────────────────────────────────────────
 
-/** The 50/30/20 guide the budget in the profile uses. */
-const BUDGET: Array<['needs' | 'wants' | 'savings', string, number]> = [
-  ['needs', 'Needs', 50],
-  ['wants', 'Wants', 30],
-  ['savings', 'Savings', 20],
-];
-
 export function moneyPage(
   profile: ReportProfile | null | undefined,
-  premiums: number,
+  budget: BudgetSplit,
 ): ReportPage | null {
   const gross = amount(profile?.grossMonthlyIncome) || amount(profile?.grossIncome);
-  const net = amount(profile?.netMonthlyIncome) || amount(profile?.netIncome);
-  const repayments = (profile?.liabilities ?? []).reduce((s, l) => s + amount(l.monthlyPayment), 0);
-  const expenses = (profile?.budgetExpenses ?? []).filter((e) => amount(e.amount) > 0);
-  if (!gross && !net && expenses.length === 0) return null;
+  const { takeHome: net, groups, total: spent, left } = budget;
+  if (!gross && !net && !groups.some((g) => g.own.some((line) => amount(line.amount) > 0)))
+    return null;
+  const known = groups.flatMap((group) => group.known);
+  const totalFor = (source: 'policy' | 'liability') =>
+    known.reduce((sum, line) => sum + (line.source === source ? line.amount : 0), 0);
+  const premiums = totalFor('policy');
+  const repayments = totalFor('liability');
 
   const stats: Stat[] = [];
   if (gross) stats.push({ label: 'Income before tax', value: `${money(gross)} pm` });
@@ -173,8 +171,7 @@ export function moneyPage(
   stats.push({ label: 'Debt repayments', value: `${money(repayments)} pm` });
   const blocks: Block[] = [{ kind: 'stats', stats }];
 
-  if (expenses.length > 0) {
-    const spent = expenses.reduce((s, e) => s + amount(e.amount), 0);
+  if (spent > 0) {
     const share = (n: number) => (net > 0 ? `${Math.round((n / net) * 100)}%` : '–');
     blocks.push({
       kind: 'table',
@@ -188,10 +185,7 @@ export function moneyPage(
           { label: 'Share', width: 0.18, align: 'right' },
           { label: 'Guide', width: 0.24, align: 'right' },
         ],
-        rows: BUDGET.map(([key, label, guide]) => {
-          const total = expenses
-            .filter((e) => e.category === key)
-            .reduce((s, e) => s + amount(e.amount), 0);
+        rows: groups.map(({ label, guide, total }) => {
           return [
             { text: label },
             { text: money(total) },
@@ -203,14 +197,13 @@ export function moneyPage(
       },
     });
     if (net > 0) {
-      const left = net - spent;
       blocks.push({
         kind: 'notes',
         notes: [
           left >= 0
             ? `Your budget leaves ${money(left)} a month of your take-home pay unallocated.`
             : `Your budget is ${money(-left)} a month more than your take-home pay.`,
-          'The guide is the 50/30/20 split your budget in the portal uses: a rule of thumb, not advice.',
+          'The totals include policy payments and debt repayments from your take-home pay. The 50/30/20 guide is a rule of thumb.',
         ],
       });
     }

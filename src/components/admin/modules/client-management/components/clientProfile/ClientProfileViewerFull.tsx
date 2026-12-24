@@ -41,6 +41,8 @@ import { Client, ProfileData } from '../../types';
 import { useClientProfile } from './clientProfileHook';
 import { copyToClipboard } from '../../../../../../utils/clipboard';
 import { api } from '../../../../../../utils/api';
+import { fetchPolicySchemas } from '@/shared/api/clientPolicies';
+
 import {
   UnsavedChangesDialog,
   useUnsavedChangesGuard,
@@ -167,6 +169,7 @@ export function ClientProfileViewerFull({
     },
     [activeSection, unsavedChangesGuard, setActiveSection],
   );
+  const [policyBudgetExpenses, setPolicyBudgetExpenses] = useState<KnownBudgetExpense[]>([]);
   const [policyRecords, setPolicyRecords] = useState<PolicyAssetSourceRecord[]>([]);
   const [policyAssetsLoading, setPolicyAssetsLoading] = useState(false);
   const [policyAssetsError, setPolicyAssetsError] = useState<string | null>(null);
@@ -183,12 +186,16 @@ export function ClientProfileViewerFull({
           `/integrations/policies?clientId=${encodeURIComponent(clientData.id)}`,
         );
 
+        const rows = Array.isArray(response.policies) ? response.policies : [];
+        const schemas = rows.length ? await fetchPolicySchemas().catch(() => undefined) : undefined;
         if (!cancelled) {
-          setPolicyRecords(Array.isArray(response.policies) ? response.policies : []);
+          setPolicyRecords(rows);
+          setPolicyBudgetExpenses(derivePolicyBudgetExpenses(rows, schemas));
         }
       } catch (_error) {
         if (!cancelled) {
           setPolicyRecords([]);
+          setPolicyBudgetExpenses([]);
           setPolicyAssetsError('Linked policy assets could not be loaded right now.');
         }
       } finally {
@@ -207,13 +214,6 @@ export function ClientProfileViewerFull({
 
   const derivedPolicyAssets = useMemo<DerivedPolicyAsset[]>(
     () => derivePolicyAssetsFromPolicies(policyRecords),
-    [policyRecords],
-  );
-
-  // Premiums and contributions already on the client's policies, so the
-  // budget doesn't ask for them again.
-  const policyBudgetExpenses = useMemo<KnownBudgetExpense[]>(
-    () => derivePolicyBudgetExpenses(policyRecords),
     [policyRecords],
   );
 

@@ -78,6 +78,19 @@ describe('derivePolicyBudgetExpenses', () => {
     ]);
   });
 
+  it('prefers edited amount fields over stale aliases saved alongside them', () => {
+    const rows = derivePolicyBudgetExpenses([
+      { categoryId: 'risk_planning', data: { rp_6: 2000, risk_monthly_premium: 1000 } },
+      { categoryId: 'medical_aid', data: { ma_6: 1600, medical_aid_monthly_premium: 800 } },
+      { categoryId: 'estate_planning', data: { est_5: 12000, estate_annual_fee: 6000 } },
+      {
+        categoryId: 'investments_voluntary',
+        data: { inv_vol_3: 100000, inv_vol_6: 100000, invest_monthly_contribution: 1500 },
+      },
+    ]);
+    expect(rows.map((r) => r.amount)).toEqual([2000, 1600, 1000]);
+  });
+
   it('finds a premium on a custom schema, but not its escalation', () => {
     expect(
       derivePolicyBudgetExpenses([

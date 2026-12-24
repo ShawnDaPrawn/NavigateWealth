@@ -6,6 +6,7 @@
  * hooks, no I/O.
  */
 
+import { recurringInvestmentContribution } from '@/shared/budget/knownBudgetExpenses';
 import { isBusinessPurpose, isPurposeField, RISK_POLICY_PURPOSE_KEY } from '@/shared/policyPurpose';
 
 // ── Shared types (relocated from ClientOverviewTab) ──────────────────────
@@ -49,29 +50,17 @@ export const strVal = (policy: Policy, key: string): string | undefined => {
 export const sumField = (pols: Policy[], keyId: string): number =>
   pols.reduce((s, p) => s + numVal(p, keyId), 0);
 
-/**
- * Sum investment monthly contributions, excluding lump-sum policies.
- *
- * When an investment policy's "Premium" field (invest_monthly_contribution)
- * equals its "Current Value" field (invest_current_value), the premium
- * represents the initial lump-sum investment — not a recurring monthly
- * contribution. This commonly happens when the AI extraction maps the
- * total investment amount to the schema's "Premium" field.
- *
- * Guard: skip the contribution when it matches the current value.
- */
+/** Exclude opening deposits just as the schedule and client budget do. */
 export const sumInvestmentPremiums = (pols: Policy[]): number =>
-  pols.reduce((s, p) => {
-    const contribution = numVal(p, 'invest_monthly_contribution');
-    if (contribution <= 0) return s;
-    const currentValue = numVal(p, 'invest_current_value');
-    // If the "premium" is >= the current portfolio value, it's almost
-    // certainly a lump-sum initial investment, not a recurring monthly
-    // contribution.  A genuine monthly contribution accumulates over time,
-    // so the portfolio value will always exceed a single month's payment.
-    if (currentValue > 0 && contribution >= currentValue) return s;
-    return s + contribution;
-  }, 0);
+  pols.reduce(
+    (sum, policy) =>
+      sum +
+      recurringInvestmentContribution(
+        numVal(policy, 'invest_monthly_contribution'),
+        numVal(policy, 'invest_current_value') || numVal(policy, 'invest_guaranteed_capital'),
+      ),
+    0,
+  );
 
 /** Sum the first non-zero value from a list of candidate keyIds per policy
  *  (avoids double-counting when e.g. retirement_fund_value and retirement_current_value

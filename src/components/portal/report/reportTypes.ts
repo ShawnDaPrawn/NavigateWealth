@@ -2,6 +2,7 @@
  * The client report's shape: what `reportModel.ts` builds and `reportPdf.ts`
  * draws. A page is a list of blocks, so a new page needs no new drawing code.
  */
+import type { BudgetSplit } from '@/shared/budget/budgetSplit';
 import type { Fund } from '@/shared/funds/fund';
 import type { OverviewPolicy as Policy } from '../../admin/modules/client-management';
 import type { ProductHolding } from '../../pages/portfolio/api';
@@ -95,6 +96,8 @@ export interface OverviewForReport {
   totalAssets: number;
   totalLiabilities: number;
   totalAllPremiums: number;
+  /** Home's split excludes policies already deducted from take-home pay. */
+  budget?: BudgetSplit;
   /** The client's profile as last saved; null while it loads or if it failed. */
   profile?: ReportProfile | null;
 }

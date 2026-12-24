@@ -8,12 +8,14 @@
  * Policy details and are changed there (the same rule as linked policy
  * assets in utils/derivedPolicyAssets).
  *
- * Shared by the browser and the Edge Function, so it imports nothing. The
+ * Shared by the browser and the Edge Function. The
  * admin client profile holds the policy register and derives in the browser;
  * a client's own profile does not, so the portfolio summary derives the same
  * rows on the server (`client-portal-service.ts`) and sends them down. One
  * set of rules, so the adviser and the client see the same budget.
  */
+
+import { policyAmounts, type AmountField } from './policyAmounts.ts';
 
 /** A row of the `policies:client:{id}` register, as far as the rules read it. */
 export interface PolicyExpenseSourceRecord {
@@ -63,19 +65,19 @@ const POLICY_EXPENSE_RULES: Record<string, PolicyExpenseRule> = {
   risk_planning: {
     label: 'Life cover premium',
     category: 'needs',
-    keys: ['rp_6'],
+    keys: ['rp_6', 'risk_monthly_premium'],
     numberKeys: ['rp_1'],
   },
   medical_aid: {
     label: 'Medical aid premium',
     category: 'needs',
-    keys: ['ma_6'],
+    keys: ['ma_6', 'medical_aid_monthly_premium'],
     numberKeys: ['ma_1'],
   },
   estate_planning: {
     label: 'Estate plan premium',
     category: 'needs',
-    keys: ['est_5'],
+    keys: ['estate_monthly_premium', 'monthly_premium'],
     numberKeys: ['est_1'],
   },
   short_term: {
@@ -99,13 +101,13 @@ const POLICY_EXPENSE_RULES: Record<string, PolicyExpenseRule> = {
   investments: {
     label: 'Investment contribution',
     category: 'savings',
-    keys: ['invest_monthly_contribution', 'inv_6', 'inv_vol_6'],
+    keys: ['inv_6', 'invest_monthly_contribution', 'inv_vol_6'],
     numberKeys: ['inv_1', 'inv_vol_1'],
   },
   investments_voluntary: {
     label: 'Investment contribution',
     category: 'savings',
-    keys: ['invest_monthly_contribution', 'inv_vol_6', 'inv_6'],
+    keys: ['inv_vol_6', 'invest_monthly_contribution', 'inv_6'],
     numberKeys: ['inv_vol_1', 'inv_1'],
   },
 };
@@ -114,7 +116,7 @@ const POLICY_EXPENSE_RULES: Record<string, PolicyExpenseRule> = {
 const PREMIUM_KEY = /premium|contribution/i;
 const NOT_AN_AMOUNT = /escalat|increase|percent|pct|date|frequency|term|notes?$/i;
 
-function toAmount(value: unknown): number {
+export function toAmount(value: unknown): number {
   if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : 0;
   if (typeof value === 'string' && value.trim()) {
     const n = Number(value.replace(/[^0-9.-]/g, ''));
@@ -133,8 +135,10 @@ function firstText(data: Record<string, unknown>, keys: string[]): string {
 
 function premiumOf(data: Record<string, unknown>, keys: string[]): number {
   for (const key of keys) {
+    // A cleared premium must not be resurrected from an older reporting key.
+    if (data[key] === undefined) continue;
     const amount = toAmount(data[key]);
-    if (amount > 0) return amount;
+    if (amount > 0 || /^(rp|ma|inv|inv_vol)_6$/.test(key)) return amount;
   }
   // Custom schemas name their own fields: take the first one that is plainly
   // a premium or contribution amount.
@@ -147,9 +151,37 @@ function premiumOf(data: Record<string, unknown>, keys: string[]): number {
   return 0;
 }
 
+/** A deposit at least as large as the investment is its opening lump sum. */
+export function recurringInvestmentContribution(contribution: number, value: number): number {
+  return contribution > 0 && (value <= 0 || contribution < value) ? contribution : 0;
+}
+
+/** Keep current valuations separate from guaranteed capital and maturity payouts. */
+export function currentInvestmentValue(data: Record<string, unknown>): number {
+  return toAmount(data.inv_vol_3 ?? data.inv_3 ?? data.invest_current_value);
+}
+
+/** The same outflow feeds the policy row and the client's budget. */
+export function monthlyPolicyPayment(category: string, data: Record<string, unknown>): number {
+  const rule = POLICY_EXPENSE_RULES[category];
+  if (!rule) return 0;
+  if (category === 'estate_planning') {
+    // The standard field labelled "Premium" maps to Annual Fee. A custom
+    // monthly premium is already in rands per month.
+    if (data.estate_monthly_premium !== undefined) return toAmount(data.estate_monthly_premium);
+    const annual = toAmount(data.est_5 ?? data.estate_annual_fee);
+    if (annual > 0) return annual / 12;
+  }
+  const payment = premiumOf(data, rule.keys);
+  return category === 'investments' || category === 'investments_voluntary'
+    ? recurringInvestmentContribution(payment, currentInvestmentValue(data))
+    : payment;
+}
+
 /** Premiums and contributions on the client's active policies. */
 export function derivePolicyBudgetExpenses(
   policies: readonly PolicyExpenseSourceRecord[] | null | undefined,
+  schemas?: Record<string, readonly AmountField[]>,
 ): KnownBudgetExpense[] {
   if (!Array.isArray(policies)) return [];
 
@@ -161,8 +193,12 @@ export function derivePolicyBudgetExpenses(
     const rule = POLICY_EXPENSE_RULES[categoryId];
     if (!rule) return;
 
-    const data = policy.data as Record<string, unknown>;
-    const amount = premiumOf(data, rule.keys);
+    const data = policyAmounts(
+      categoryId,
+      policy.data as Record<string, unknown>,
+      schemas?.[categoryId],
+    );
+    const amount = monthlyPolicyPayment(categoryId, data);
     if (amount <= 0) return;
 
     const provider =

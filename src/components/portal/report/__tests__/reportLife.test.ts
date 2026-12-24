@@ -4,6 +4,8 @@
  * the profile's or the published estate analysis's, never worked out here.
  */
 import { describe, expect, it } from 'vitest';
+import { profileBudget } from '@/shared/budget/budgetSplit';
+import { derivePolicyBudgetExpenses } from '@/shared/budget/knownBudgetExpenses';
 import type { HomePlan, PlanArea } from '@/components/portal/home/homePlan';
 import { balancePage, familyPage, moneyPage } from '../reportLife';
 import { buildReport } from '../reportModel';
@@ -80,7 +82,13 @@ const input = (o: OverviewForReport): ReportInput => ({
   now: new Date('2026-12-16T08:00:00'),
   overview: o,
   holdings: [],
-  plan: {} as HomePlan,
+  plan: {
+    areas: [],
+    reviewedCount: 0,
+    state: 'none',
+    retirement: { reviewed: false, saved: 0, monthlyIn: 0 },
+    lifeCover: 0,
+  },
 });
 
 describe('What you own and owe', () => {
@@ -114,7 +122,8 @@ describe('What you own and owe', () => {
 
 describe('Your money each month', () => {
   it('splits the budget against take-home pay and the 50/30/20 guide', () => {
-    const page = moneyPage(profile, 9_480)!;
+    const ownOnly = { ...profile, liabilities: [] };
+    const page = moneyPage(ownOnly, profileBudget(ownOnly))!;
     expect(cells(tables(page.blocks)[0])).toEqual([
       ['Needs', 'R24,000', '53%', '50%'],
       ['Wants', 'R9,000', '20%', '30%'],
@@ -124,14 +133,45 @@ describe('Your money each month', () => {
   });
 
   it('says when the budget is more than take-home pay', () => {
-    const page = moneyPage({ ...profile, netMonthlyIncome: 30_000 }, 0)!;
+    const overspent = { ...profile, netMonthlyIncome: 30_000, liabilities: [] };
+    const page = moneyPage(overspent, profileBudget(overspent))!;
     expect(texts(page.blocks)).toContain(
       'Your budget is R9,000 a month more than your take-home pay.',
     );
   });
 
+  it('counts the same repayments and policy expenses as Home, without payroll deductions', () => {
+    const saved = {
+      netIncome: 20_000,
+      netMonthlyIncome: 24_000,
+      budgetExpenses: [{ amount: 12_000, category: 'needs' }],
+      liabilities: [{ monthlyPayment: 7_000 }],
+    };
+    const policies = derivePolicyBudgetExpenses([
+      { categoryId: 'risk_planning', data: { rp_6: 2_000 } },
+      { categoryId: 'employee_benefits_risk', data: { eb_risk_7: 350 } },
+    ]);
+    const budget = profileBudget(saved, policies);
+    const report = buildReport(
+      input(overview({ profile: saved, budget, totalAllPremiums: 2_350 })),
+    );
+    const page = report.sections.find((s) => s.title === 'Your money each month')!;
+    expect(cells(tables(page.blocks)[0])[0]).toEqual(['Needs', 'R21,000', '105%', '50%']);
+    expect(texts(page.blocks)).toContain('Your budget is R1,000 a month more');
+  });
+
+  it('counts known expenses even before a client adds any lines', () => {
+    const saved = { netIncome: 10_000, liabilities: [{ monthlyPayment: 1_000 }] };
+    const policies = derivePolicyBudgetExpenses([
+      { categoryId: 'retirement_pre', data: { ret_pre_6: 2_000 } },
+    ]);
+    const page = moneyPage(saved, profileBudget(saved, policies))!;
+    expect(cells(tables(page.blocks)[0])[2]).toEqual(['Savings', 'R2,000', '20%', '20%']);
+    expect(texts(page.blocks)).toContain('Your budget leaves R7,000');
+  });
+
   it('shows income without a budget, and invites one', () => {
-    const page = moneyPage({ grossMonthlyIncome: 62_000 }, 9_480)!;
+    const page = moneyPage({ grossMonthlyIncome: 62_000 }, profileBudget(null))!;
     expect(tables(page.blocks)).toEqual([]);
     expect(texts(page.blocks)).toContain('You have not set up a budget');
     const stats = page.blocks.find((b) => b.kind === 'stats');
@@ -143,7 +183,8 @@ describe('Your money each month', () => {
   });
 
   it('is left out with no income and no budget', () => {
-    expect(moneyPage({ liabilities: profile.liabilities }, 9_480)).toBeNull();
+    const noIncome = { liabilities: profile.liabilities };
+    expect(moneyPage(noIncome, profileBudget(noIncome))).toBeNull();
   });
 });
 

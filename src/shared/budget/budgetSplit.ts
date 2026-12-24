@@ -8,7 +8,11 @@
  * are derived each time and never saved. Both count towards the totals, as on
  * the adviser's view of the same budget.
  */
-import type { BudgetCategory, KnownBudgetExpense } from './knownBudgetExpenses';
+import {
+  deriveLiabilityBudgetExpenses,
+  type BudgetCategory,
+  type KnownBudgetExpense,
+} from './knownBudgetExpenses';
 
 export interface OwnBudgetLine {
   id: string;
@@ -81,6 +85,26 @@ export function budgetSplit(
   });
   const total = groups.reduce((sum, group) => sum + group.total, 0);
   return { takeHome, groups, total, left: takeHome - total };
+}
+
+/** Home and the downloadable report use the same income and known expenses. */
+export function profileBudget(
+  profile:
+    | {
+        netIncome?: unknown;
+        netMonthlyIncome?: unknown;
+        budgetExpenses?: unknown;
+        liabilities?: unknown;
+      }
+    | null
+    | undefined,
+  policies: readonly KnownBudgetExpense[] = [],
+): BudgetSplit {
+  return budgetSplit(
+    profile?.netIncome ?? profile?.netMonthlyIncome,
+    ownBudgetLines(profile?.budgetExpenses),
+    [...deriveLiabilityBudgetExpenses(profile?.liabilities), ...policies],
+  );
 }
 
 /** "From your policies" or "From your debts", for a line the platform knows. */

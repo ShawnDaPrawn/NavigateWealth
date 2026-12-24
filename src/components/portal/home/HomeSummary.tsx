@@ -46,8 +46,7 @@ import {
 import type { WaitingItem } from './WaitingCard';
 import { ReportDownload } from '../report/ReportDownload';
 import { H1, LBL, LEDE } from '../ui/nw';
-import { budgetSplit, ownBudgetLines } from '@/shared/budget/budgetSplit';
-import { deriveLiabilityBudgetExpenses } from '@/shared/budget/knownBudgetExpenses';
+import { profileBudget } from '@/shared/budget/budgetSplit';
 
 /** The adviser the portfolio summary names when none is assigned. */
 const UNASSIGNED_ADVISER = 'Your Navigate Wealth Adviser';
@@ -129,12 +128,7 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
 
   // The budget the client keeps on their profile, with the premiums and
   // repayments the platform knows, as Profile → Budget adds it up.
-  const profile = overview.profile as
-    { netIncome?: unknown; budgetExpenses?: unknown; liabilities?: unknown } | null | undefined;
-  const budget = budgetSplit(profile?.netIncome, ownBudgetLines(profile?.budgetExpenses), [
-    ...deriveLiabilityBudgetExpenses(profile?.liabilities),
-    ...(portfolio?.policyBudgetExpenses ?? []),
-  ]);
+  const budget = profileBudget(overview.profile, portfolio?.policyBudgetExpenses);
 
   const now = new Date();
   const openBooking = () => setBookingOpen(true);
@@ -192,7 +186,7 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
           clientName={clientName}
           holdings={portfolio?.productHoldings ?? []}
           plan={plan}
-          overview={{ ...overview, fnaFailed }}
+          overview={{ ...overview, fnaFailed, budget }}
           adviser={assigned ? adviser?.name : undefined}
           waiting={waiting}
           ready={!!portfolio}

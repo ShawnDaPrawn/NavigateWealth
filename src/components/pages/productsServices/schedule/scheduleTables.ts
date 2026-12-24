@@ -3,6 +3,7 @@
  * policies the overview holds. Split out of `scheduleModel.ts`, which decides
  * which tables appear and on which page.
  */
+import { recurringInvestmentContribution } from '@/shared/budget/knownBudgetExpenses';
 import { format } from 'date-fns';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
 import type {
@@ -318,11 +319,8 @@ export function retirementTable(
 
 export function investmentTable(pols: Policy[], byId: Map<string, ProductHolding>): Built {
   const value = (p: Policy) => amount(p, 'invest_current_value', 'invest_guaranteed_capital');
-  // A "contribution" as large as the value is the lump sum that opened it (policyFields).
-  const monthly = (p: Policy) => {
-    const c = amount(p, 'invest_monthly_contribution');
-    return c > 0 && (value(p) === 0 || c < value(p)) ? c : 0;
-  };
+  const monthly = (p: Policy) =>
+    recurringInvestmentContribution(amount(p, 'invest_monthly_contribution'), value(p));
   const totals = {
     value: pols.reduce((s, p) => s + value(p), 0),
     premium: pols.reduce((s, p) => s + monthly(p), 0),

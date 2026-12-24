@@ -126,6 +126,10 @@ export interface ProductHolding {
   product: string;
   policyNumber: string;
   value: number;
+  /** Fallback for the schedule and Policies, never a current asset valuation. */
+  guaranteedCapital?: number;
+  /** Monthly protection benefit, kept out of capital totals. */
+  monthlyIncomeCover?: number;
   premium: number;
   status: string;
   /** When the practice last changed the policy record (ISO), if known. */
