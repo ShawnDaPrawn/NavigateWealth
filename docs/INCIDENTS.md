@@ -12,13 +12,14 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
-### 2026-12-24 - Two Merged Changes Would Not Deploy: A PDF Library Brought In A Drawing Library For Eleven Platforms
+### 2026-12-24 - Deploys Were Refused 31 Times In 33: A PDF Library Brought In A Drawing Library For Eleven Platforms
 
 - **Symptom:** after #904 the `Deploy Supabase Edge Function` run answered
   `500 {"message":"Function deploy failed due to an internal error"}` 16 times
   and then went through on the 17th attempt. #907 (`7c5ec5e`), merged later the
-  same day, was refused on all 12 attempts, so its server part was not live.
-  Production stayed healthy on `7ea354c`.
+  same day, was refused on all 12 attempts, so its server part was not live for
+  49 minutes, until the deploy of #908 (tests only, the same server files) went
+  through on its fourth attempt. Production stayed healthy on `7ea354c`.
 - **What was compared.** The revision before #904 deployed on its first
   attempt. #907 added no file and no package to the main function's upload;
   its three new files and every changed package came with #904. One change
@@ -26,13 +27,15 @@ that changes behaviour next time. An entry without a lesson is just a story.
   `@napi-rs/canvas`, which comes as eleven compiled builds, 293 MB unpacked.
   Downloading the library the way Deno does takes 99 MB against 43 MB. The
   server reads text and positions from PDFs and never draws one.
-- **What is not proven:** Supabase gives no reason with its 500, so the weight
-  of these packages is the likely cause, not a confirmed one. The deploy of the
-  fix is the test. If it is refused too, look next at the other packages #904
+- **What is not proven:** Supabase gives no reason with its 500, and the same
+  files were refused 15 times and accepted once. That fits a limit the packages
+  push the deploy up against, but the weight is the likely cause, not a
+  confirmed one. The deploys after the fix are the test: they should go through
+  on the first attempt again. If they do not, look next at the other packages #904
   changed (`hono`, `zod`, `node-forge`, `supabase-js`).
 - **Why it was not caught:** the payload guard measures our own source, not the
   packages Supabase installs for it, and nothing before the merge does a real
-  deploy. The 16 refusals after #904 ended in a green run, which hid them.
+  deploy. Both times a green run in the end hid the refusals before it.
 - **Fix:** `pdfjs-dist` 4.8.69 on the server: no compiled builds, 41 MB, and no
   known advisory. Going back to 4.7.76 was not an option: `npm audit` reports
   four, through the install helper of its own drawing library. 4.8.69 reads the

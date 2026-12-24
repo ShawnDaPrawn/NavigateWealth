@@ -84,7 +84,7 @@ it('keeps import syntax and literal whitespace in the disposable deploy copy', (
  * Supabase installs every npm package the function names, and answers a deploy
  * that is too heavy with only "Function deploy failed due to an internal error".
  * On 2026-12-24 a PDF library upgrade brought in a drawing library built for
- * eleven platforms (293 MB unpacked). Nothing here noticed, and 28 of the next 29
+ * eleven platforms (293 MB unpacked). Nothing here noticed, and 31 of the next 33
  * attempts to deploy were refused (docs/INCIDENTS.md).
  *
  * IF THIS FAILS: a package brings in compiled files for named platforms, which
