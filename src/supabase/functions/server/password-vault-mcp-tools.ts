@@ -25,6 +25,7 @@ const suggestion = {
   instructions: z.string().max(20000),
 };
 const taskId = z.uuid();
+const mailId = z.string().regex(/^\S{8,500}$/);
 const dryRun = z.boolean().default(false);
 export const tools: Tool[] = [
   {
@@ -123,6 +124,26 @@ export const tools: Tool[] = [
       .object({
         task_id: taskId,
         summary: z.string().trim().min(1).max(500),
+        dry_run: dryRun,
+      })
+      .strict(),
+  },
+  {
+    name: 'create_task',
+    description:
+      'Add a new card to the office’s To-Do list, for an email that needs something done or because the person you work for asked for one. Give it a short title that starts with what to do, a description that says who asked, when and what for, and steps when there is more than one thing to do. For an email, send its message_id, and its conversation_id if you have it, exactly as your email tool gives them: one email makes one card, so put everything it asks for on that card. If the conversation already has a card you are told so, and none is made; send separate=true only when this email asks for something that card does not cover. Never a password, code or token. dry_run checks it without saving.',
+    schema: z
+      .object({
+        title: z.string().trim().min(1).max(200),
+        description: z.string().trim().max(4000).optional(),
+        due: z.iso.date().optional(),
+        priority: z.enum(['low', 'medium', 'high']).default('medium'),
+        steps: z.array(z.string().trim().min(1).max(500)).max(30).default([]),
+        email: z
+          .object({ message_id: mailId, conversation_id: mailId.optional() })
+          .strict()
+          .optional(),
+        separate: z.boolean().default(false),
         dry_run: dryRun,
       })
       .strict(),

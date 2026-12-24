@@ -256,6 +256,11 @@ export interface ConnectionInput {
    */
   tasks?: 'off' | 'work';
   /**
+   * Whether it may add new cards to To-Do (create_task). It needs no `tasks`.
+   * Connections stored before this existed have no value, which means off.
+   */
+  makesTasks?: boolean;
+  /**
    * Whether it may read the client linked to a card it is working on
    * (get_task_client). It needs `tasks` as well.
    * Connections stored before this existed have no value, which means off.
@@ -303,7 +308,15 @@ export interface IssuedConnection {
 export type ConnectionPatch = Partial<
   Pick<
     VaultConnection,
-    'name' | 'serviceIds' | 'passwords' | 'status' | 'tasks' | 'clients' | 'writesSkills' | 'runs'
+    | 'name'
+    | 'serviceIds'
+    | 'passwords'
+    | 'status'
+    | 'tasks'
+    | 'makesTasks'
+    | 'clients'
+    | 'writesSkills'
+    | 'runs'
   >
 >;
 

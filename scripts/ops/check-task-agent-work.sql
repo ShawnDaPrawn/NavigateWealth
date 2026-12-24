@@ -15,6 +15,7 @@ declare
   born text:='2026-12-22T08:00:00.000Z';
   conn jsonb;
   card jsonb;
+  made jsonb;
   list jsonb;
   work uuid;
   sid uuid:=gen_random_uuid();
@@ -40,6 +41,10 @@ begin
     or has_function_privilege('authenticated','public.touch_agent(uuid,boolean)','EXECUTE')
     or has_function_privilege('anon','public.claim_vasco_task(uuid)','EXECUTE')
     or has_function_privilege('authenticated','public.agent_workload()','EXECUTE')
+    or has_function_privilege('anon','public.check_new_card(uuid,text,text)','EXECUTE')
+    or has_function_privilege('authenticated','public.check_new_card(uuid,text,text)','EXECUTE')
+    or has_function_privilege('anon','public.create_agent_card(uuid,jsonb,jsonb,boolean,integer,boolean)','EXECUTE')
+    or has_function_privilege('authenticated','public.create_agent_card(uuid,jsonb,jsonb,boolean,integer,boolean)','EXECUTE')
     or has_function_privilege('authenticated','public.claim_vasco_task(uuid)','EXECUTE')
     or has_function_privilege('authenticated','public.finish_vasco_task(uuid,timestamptz,text,text,uuid)','EXECUTE')
     or has_table_privilege('authenticated','public.task_agent_uploads','SELECT')
@@ -343,6 +348,41 @@ begin
   -- Sent back, it is Vasco's again.
   update public.kv_store_91ed8379 set value=value||'{"status":"in_progress"}' where key=task_key;
   if public.claim_vasco_task(tid)->>'sentBackAt' is null then raise exception 'sent back to Vasco'; end if;
+
+  -- Cards made from an email, by create_task and by the routine before it
+  insert into public.kv_store_91ed8379(key,value) values
+    ('task:made-'||tid,jsonb_build_object('id','made','sort_order',7,'title','Send the form','status','completed','created_by',claude,'tags','[]'::jsonb,
+      'created_at',to_char(now() at time zone 'utc','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'source',jsonb_build_object('kind','email','ref','mail-1-'||tid,'thread','talk-'||tid))),
+    ('task:before-'||tid,jsonb_build_object('id','before','sort_order',-3,'title','Call back','created_by','','created_at','2026-12-01T06:00:00.000Z','tags',jsonb_build_array('email','outlook:talk-'||tid))),
+    ('task:old-'||tid,jsonb_build_object('id','old','sort_order','last','title','Old one','status','new','created_by',claude,'created_at','2026-12-01T06:00:00.000Z')),
+    ('task:note-'||tid,jsonb_build_object('id','note','title','A note','status','new','created_by',other,'created_at',born,'source',jsonb_build_object('kind','note','ref','mail-1-'||tid)));
+  card:=public.check_new_card(claude,'mail-1-'||tid,'talk-'||tid);
+  if card->>'today'<>'1' or card->>'top'<>'-3' or jsonb_array_length(card->'cards')<>2
+    or card#>>'{cards,0,title}'<>'Send the form' or card#>>'{cards,0,same}'<>'true' or card#>>'{cards,0,status}'<>'completed'
+    or card#>>'{cards,1,title}'<>'Call back' or card#>>'{cards,1,same}'<>'false' or card#>>'{cards,1,status}'<>'new'
+    then raise exception 'cards of an email %',card; end if;
+  if public.check_new_card(other,'talk-'||tid,null)#>>'{cards,0,same}'<>'true' then raise exception 'an email in an old tag'; end if;
+  if public.check_new_card(claude,null,null)<>'{"today":1,"top":-3,"cards":[]}'::jsonb then raise exception 'a card with no email'; end if;
+
+  -- Making one: looked up and saved in one step.
+  made:=jsonb_build_object('id','new-'||tid,'title','Send the certificate','status','new','created_by',claude,'created_at',born,'sort_order',0,
+    'source',jsonb_build_object('kind','email','ref','mail-2-'||tid,'thread','talk-'||tid));
+  if public.create_agent_card(claude,made,'[]',true,50,true)->>'why'<>'checked' then raise exception 'a dry run'; end if;
+  if public.create_agent_card(claude,made,'[]',true,1,false)->>'why'<>'limit' then raise exception 'the daily limit'; end if;
+  card:=public.create_agent_card(claude,made,'[]',false,50,false);
+  if card->>'why'<>'conversation' or jsonb_array_length(card->'cards')<>2 then raise exception 'another card in the conversation %',card; end if;
+  if exists(select 1 from public.kv_store_91ed8379 where key='task:new-'||tid) then raise exception 'saved too soon'; end if;
+  if public.create_agent_card(claude,made,'[{"id":"a","text":"Find it","completed":false}]',true,50,false)<>'{"made":true}'::jsonb then raise exception 'not made'; end if;
+  if (select value from public.kv_store_91ed8379 where key='task:new-'||tid)<>made||'{"sort_order":-4}'
+    or (select value#>>'{0,text}' from public.kv_store_91ed8379 where key='task_checklist:new-'||tid)<>'Find it' then raise exception 'the saved card'; end if;
+  -- The same email again, under another ID and from another agent; then a card with no email.
+  card:=public.create_agent_card(other,made||'{"id":"again"}','[]',true,50,false);
+  if card->>'why'<>'same' or card#>>'{cards,0,title}'<>'Send the certificate' then raise exception 'the same email twice %',card; end if;
+  made:=(made-'source')||jsonb_build_object('source',jsonb_build_object('kind','agent'));
+  if public.create_agent_card(claude,made,'[]',false,50,false)->>'why'<>'same' then raise exception 'the same card twice'; end if;
+  made:=made||jsonb_build_object('id','plain-'||tid);
+  if public.create_agent_card(claude,made,'[]',false,50,false)<>'{"made":true}'::jsonb
+    or exists(select 1 from public.kv_store_91ed8379 where key='task_checklist:plain-'||tid) then raise exception 'a card with no steps'; end if;
 end;
 $test$;
 rollback;

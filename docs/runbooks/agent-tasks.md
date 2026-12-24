@@ -218,6 +218,39 @@ shows the file under **Attachments** with the agent's name; anyone who may edit
 tasks can delete it there. The agent's own machine must be able to reach the
 address, so allow `*.supabase.co` if it runs with a restricted network.
 
+## A new card made by an agent
+
+`create_task` adds a card to To do, for an email that needs something done or
+because someone asked the agent for one. It has its own switch, **Make tasks**
+(**Agent Hub → Agents → Change**), off for every agent until a super admin
+switches it on. It does not need **Tasks**: an agent can make cards without
+being given any.
+
+- The card goes to the top of To do with no owner and no client. The board says
+  "From an email" or "Made by Claude", the task page and its history name the
+  agent, and Activity shows "Made a task". The agent cannot read or change the
+  card afterwards, unless a person gives it to it.
+- **One email makes one card.** The agent sends the email's `message_id`, and
+  the card's own ID is worked out from it. The database looks for an earlier
+  card and saves the new one in a single step, one call at a time, so two runs at
+  once cannot make two.
+  Cards made by the email routine before December 2026 are found by their
+  `outlook:` tag. An email that asks for several things makes one card with a
+  checklist.
+- **A later email in the same conversation** makes no card by itself. The agent
+  is shown the title and column of the conversation's cards, open or done, and
+  must send `separate: true` if the email asks for something they do not cover.
+- **Without an email**, the same title from the same agent makes one card a day.
+- It is refused if the text carries a password, code or token, and after 50
+  cards by one agent in 24 hours (`CARDS_PER_DAY`), which means a run has gone
+  wrong. `dry_run: true` checks it and saves nothing.
+
+The agent chooses the title, description, steps, due date and priority (low,
+medium or high). It cannot choose an owner, a reviewer or a column. What it
+writes comes from an email someone outside the firm may have sent, so read it as
+you would read the email. The code is `vault-task-create.ts` and the
+database function `create_agent_card`.
+
 ## Checking it
 
 - `scripts/ops/check-task-agent-work.sql` runs every rule above against

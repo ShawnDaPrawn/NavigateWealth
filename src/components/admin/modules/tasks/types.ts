@@ -139,11 +139,13 @@ export interface TaskAssignmentEvent {
 }
 
 export type TaskSourceKind =
-  'manual' | 'copy' | 'note' | 'ask_vasco' | 'compliance' | 'issue' | 'email';
+  'manual' | 'copy' | 'note' | 'ask_vasco' | 'compliance' | 'issue' | 'email' | 'agent';
 
 export interface TaskSource {
   kind: TaskSourceKind;
   ref?: string;
+  /** The connected agent that made the task, by the name it had then. */
+  agent?: string;
 }
 
 /**

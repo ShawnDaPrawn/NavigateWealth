@@ -24,7 +24,9 @@ see the saved version.
 The line under a task's title says who made it, from what and when, such as
 "Created by Alex Brown from a note on 18 Dec 2026". Each path that creates a
 task records its [source](../../../../supabase/functions/server/task-source.ts):
-manual, a copy, a note, Ask Vasco, a compliance alert or the issue manager.
+manual, a copy, a note, Ask Vasco, a compliance alert, the issue manager, or a
+[connected agent](../../../../../docs/runbooks/agent-tasks.md#a-new-card-made-by-an-agent),
+with the agent's name and the email it made the task from.
 Nobody can set or change it through the API. History names the automatic
 authors (Ask Vasco, Compliance alerts, Issue manager). The email routine writes tasks
 straight into storage without one, so they, and every task saved before the
