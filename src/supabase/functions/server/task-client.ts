@@ -7,10 +7,12 @@ import { isOnTheBook } from './book-insights-core.ts';
 import { canAccessClientAs, type ClientAccessCaller } from './client-access.ts';
 import { ClientsService } from './client-management-service.ts';
 import type { Client } from './client-management-types.ts';
+import { normalizeEmail } from './client-email-identity.ts';
 import { isRejectedClientStatus } from './client-management-visibility.ts';
 import { NotFoundError } from './error.middleware.ts';
 import { PermissionsService } from './personnel-permissions-service.ts';
 import { personnelProfiles } from './repositories/client-adviser-repository.ts';
+import { profileText } from './vasco-client-record.ts';
 
 const directory = new ClientsService();
 
@@ -56,4 +58,25 @@ export async function openClient(caller: ClientAccessCaller, id: string): Promis
     if (error instanceof NotFoundError) return null;
     throw error;
   }
+}
+
+/**
+ * The client an email address belongs to. A family can share a mailbox: the one
+ * who signs in with it comes first, and when that settles nothing, neither do we.
+ */
+export async function clientByEmail(address: string): Promise<Client | null> {
+  const wanted = normalizeEmail(address);
+  if (!wanted) return null;
+  const book = (await directory.getAllClients()).filter(eligible);
+  const only = (clients: Client[]) => (clients.length === 1 ? clients[0] : null);
+  return (
+    only(book.filter(({ signInEmail }) => signInEmail === wanted)) ??
+    only(
+      book.filter(
+        ({ email, profile }) =>
+          email === wanted ||
+          normalizeEmail(profileText({ ...profile }, 'secondaryEmail')) === wanted,
+      ),
+    )
+  );
 }

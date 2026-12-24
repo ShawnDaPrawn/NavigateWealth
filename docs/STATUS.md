@@ -157,7 +157,8 @@ stated prerequisite has already caused a production outage once.
   [Vasco](runbooks/agent-tasks.md#vasco-on-a-card), which works inside Navigate Wealth: it starts at
   once, only writes a draft, and the card moves to Review. Agent Hub → Agents shows how many cards
   each agent has open, Vasco's too. An agent with **Make tasks** on can add new cards
-  (`create_task`), at most one for an email ([how](runbooks/agent-tasks.md#a-new-card-made-by-an-agent)).
+  (`create_task`), at most one for an email, linked to the client who sent it and
+  given to their adviser ([how](runbooks/agent-tasks.md#a-new-card-made-by-an-agent)).
   The daily email routine ("To-Do List Automation") still writes its cards straight into storage.
   The `reports` function, deployed after `calculators`, makes the policy
   summary PDF (Policy details → "Download report") from the policies on
