@@ -51,6 +51,16 @@ function makeInvestment(overrides: Partial<DiscretionaryInvestment> = {}): Discr
 }
 
 describe('validateGoal', () => {
+  it.each(['', '2027-02-29', 'no date'])(
+    'requires a calendar date on every expected payment (%s)',
+    (expectedDate) => {
+      const errors = validateGoal(
+        makeGoal({ expectedLumpSums: [{ id: 'one', amount: 120000, expectedDate }] }),
+      );
+      expect(errors.join(' ')).toMatch(/date/i);
+    },
+  );
+
   it('accepts a complete goal', () => {
     expect(validateGoal(makeGoal())).toEqual([]);
   });

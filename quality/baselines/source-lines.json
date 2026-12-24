@@ -101,7 +101,7 @@
   "src/shared/compliance/__tests__/entities.test.ts": 691,
   "src/shared/compliance/registers.ts": 649,
   "src/shared/compliance/screening.ts": 705,
-  "src/shared/fna-calculations/investment.ts": 814,
+  "src/shared/fna-calculations/investment.ts": 750,
   "src/shared/fna-calculations/riskPlanning.ts": 671,
   "src/shared/quality/issueLabels.ts": 693,
   "src/shared/wills/__tests__/assess.test.ts": 649,

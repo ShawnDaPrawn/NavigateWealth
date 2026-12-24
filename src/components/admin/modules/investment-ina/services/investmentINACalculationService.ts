@@ -7,6 +7,7 @@
  * calculate the stored results, so a figure shown here matches the INA.
  */
 
+import { validPaymentDate } from '@/shared/fna-calculations/investmentDates';
 import type {
   InvestmentINAInputs,
   InvestmentGoal,
@@ -90,6 +91,10 @@ export function validateGoal(goal: InvestmentGoal): string[] {
 
   if (!goal.goalAmountToday || goal.goalAmountToday <= 0) {
     errors.push('Goal amount must be greater than 0');
+  }
+
+  if (goal.expectedLumpSums?.some((lump) => !validPaymentDate(lump.expectedDate))) {
+    errors.push('Enter a valid expected date for every lump sum');
   }
 
   if (!goal.targetDate) {

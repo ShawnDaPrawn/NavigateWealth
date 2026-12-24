@@ -457,7 +457,10 @@ function GoalResultCard({ goal }: { goal: GoalCalculationResult }) {
                 This goal needs {formatCurrency(goal.requiredContributions.recommendedTotalMonthly)}
                 /month, which does not fit within the affordable budget after higher-priority goals.
                 Consider a later target date, a smaller goal amount, or a lump sum of{' '}
-                {formatCurrency(goal.requiredContributions.alternativeLumpSumToday)} today.
+                {formatCurrency(goal.requiredContributions.alternativeLumpSumToday)} today
+                {goal.requiredContributions.alternativeMonthlyContribution !== undefined &&
+                  ` with ${formatCurrency(goal.requiredContributions.alternativeMonthlyContribution)} a month`}
+                .
               </>
             ) : (
               <>

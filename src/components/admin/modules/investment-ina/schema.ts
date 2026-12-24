@@ -3,6 +3,7 @@
  * Zod schemas for form validation and type inference
  */
 
+import { validPaymentDate } from '@/shared/fna-calculations/investmentDates';
 import { z } from 'zod';
 
 // ==================== SUB-SCHEMAS ====================
@@ -12,7 +13,7 @@ const riskProfileEnum = z.enum(['conservative', 'moderate', 'balanced', 'growth'
 export const LumpSumContributionSchema = z.object({
   id: z.string().min(1),
   amount: z.number().min(0, 'Amount cannot be negative'),
-  expectedDate: z.string().min(1, 'Expected date is required'),
+  expectedDate: z.string().refine(validPaymentDate, 'Enter a valid expected date'),
   description: z.string().optional(),
 });
 

@@ -185,7 +185,8 @@ export interface RequiredContributions {
   currentMonthlyContribution: number;
   requiredAdditionalMonthly: number; // Extra monthly needed to close gap
   recommendedTotalMonthly: number; // Total monthly needed
-  alternativeLumpSumToday: number; // One-time lump sum needed if no additional monthly
+  alternativeLumpSumToday: number;
+  alternativeMonthlyContribution?: number;
   canMeetGoal: boolean; // false if the horizon has passed or the budget cannot fund it
   canMeetGoalReason?: 'horizon' | 'affordability';
 }

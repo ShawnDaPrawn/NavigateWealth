@@ -68,6 +68,33 @@ describe('s11F — one limit for RA, pension and provident contributions', () =>
     expect(r.notes?.some((n) => n.includes('carry forward'))).toBe(true);
   });
 
+  it('limits the recommended top-up to income available for a deduction, even after a loss', () => {
+    const inputs = makeInputs({
+      employmentIncome: 900_000,
+      businessIncome: 100_000,
+      businessExpenses: 850_000,
+    });
+    const plan = Tax.calculate(inputs);
+    expect(plan.raGap).toBe(150_000);
+    expect(Tax.generateRecommendations(plan).find((r) => r.id === 'rec_ra')?.description).toContain(
+      '150,000',
+    );
+    const filled = Tax.calculate({ ...inputs, raContributions: plan.raGap });
+    expect(filled.actualRADeduction).toBe(plan.raGap);
+    expect(filled.nonDeductibleRetirementContributions).toBe(0);
+    expect(filled.raGap).toBe(0);
+    expect(filled.totalTaxLiability).toBe(plan.totalTaxLiability - plan.raTaxSavingPotential);
+    const partial = Tax.calculate({
+      ...inputs,
+      employerFundContributions: 50_000,
+      raContributions: 25_000,
+    });
+    expect(partial.raGap).toBe(75_000);
+    const excess = Tax.calculate({ ...inputs, raContributions: 247_500 });
+    expect(excess.raGap).toBe(0);
+    expect(excess.nonDeductibleRetirementContributions).toBe(97_500);
+  });
+
   it('uses the greater of remuneration or taxable income as the base', () => {
     // Remuneration 200,000; taxable income before s11F 200,000 + (400,000 − 100,000).
     const r = Tax.calculate(

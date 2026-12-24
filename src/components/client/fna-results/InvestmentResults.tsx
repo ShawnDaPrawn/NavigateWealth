@@ -55,6 +55,7 @@ interface GoalResult {
     canMeetGoalReason?: 'horizon' | 'affordability';
     requiredAdditionalMonthly: number;
     alternativeLumpSumToday: number;
+    alternativeMonthlyContribution?: number;
   };
 }
 
@@ -364,8 +365,12 @@ export function InvestmentResults({ fna }: InvestmentResultsProps) {
                       </p>
                       {goal.requiredContributions.alternativeLumpSumToday > 0 && (
                         <p className="text-xs text-gray-600 mt-1">
-                          Alternative: Lump sum of{' '}
+                          A lump sum of{' '}
                           {formatCurrency(goal.requiredContributions.alternativeLumpSumToday)} today
+                          {goal.requiredContributions.alternativeMonthlyContribution !==
+                            undefined &&
+                            ` with ${formatCurrency(goal.requiredContributions.alternativeMonthlyContribution)} a month`}
+                          .
                         </p>
                       )}
                     </div>

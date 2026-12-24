@@ -131,6 +131,29 @@ describe('a single goal, monthly compounding', () => {
     expect(Number.isFinite(result.requiredContributions.alternativeLumpSumToday)).toBe(true);
   });
 
+  it('compares the payment date with the deadline before rounding to whole months', () => {
+    const payments = ['2036-11-23', '2036-11-24', '2036-11-25', '2036-12-01'];
+    const g = goal({
+      expectedLumpSums: payments.map((expectedDate) => ({ expectedDate, amount: 120_000 })),
+    });
+    const result = calculateINA(inputs({ goals: [g] }), NOW).goalResults[0];
+    expect(result.projectedCapital.lumpSums.map((l) => l.arrivesAfterGoal)).toEqual([
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(result.projectedCapital.totalLumpSumFutureValue).toBe(240_000);
+  });
+
+  it.each(['', 'invalid', '2030-02-29'])(
+    'does not grow a payment with an invalid date (%s) from today',
+    (expectedDate) => {
+      const g = goal({ expectedLumpSums: [{ amount: 120_000, expectedDate }] });
+      expect(() => calculateINA(inputs({ goals: [g] }), NOW)).toThrow(INACalculationError);
+    },
+  );
+
   it('ignores a lump sum that arrives after the target date', () => {
     const result = calculateINA(
       inputs({
@@ -270,6 +293,54 @@ describe('affordability and funding priority', () => {
         targetDate: '2028-11-24',
       }),
     ],
+  });
+
+  it('quotes a lump sum that closes the gap with the affordable monthly amount', () => {
+    const g = goal({
+      goalAmountToday: 120_000,
+      targetDate: '2027-11-24',
+      currentContributionToGoal: 5_000,
+    });
+    const plan = inputs({
+      goals: [g],
+      grossMonthlyIncome: 10_000,
+      expectedRealReturns: { balanced: 0.02 },
+    });
+    const results = calculateINA(plan, NOW);
+    const rc = results.goalResults[0].requiredContributions;
+    expect(rc.alternativeMonthlyContribution).toBe(3000);
+    expect(rc.alternativeLumpSumToday).toBeCloseTo(82030.57, 2);
+    expect(results.recommendations.find((r) => r.goalId === g.id)?.action).toContain(
+      'lump sum of R82,031',
+    );
+    const funded = calculateINA(
+      {
+        ...plan,
+        goals: [
+          {
+            ...g,
+            currentContributionToGoal: 3000,
+            expectedLumpSums: [{ amount: rc.alternativeLumpSumToday, expectedDate: '2026-11-24' }],
+          },
+        ],
+      },
+      NOW,
+    );
+    expect(funded.goalResults[0].fundingGap.gapAmount).toBeCloseTo(0, 6);
+  });
+
+  it('keeps the higher priority allocation and counts only the remaining budget for the second goal', () => {
+    const result = calculateINA(twoGoals, NOW);
+    const rc = result.goalResults.find((g) => g.goalId === 'low')!.requiredContributions;
+    expect(rc.alternativeMonthlyContribution).toBe(500);
+    expect(rc.alternativeLumpSumToday).toBe(36_000);
+    const reduced = calculateINA({ ...twoGoals, grossMonthlyIncome: 8_000 }, NOW);
+    expect(
+      reduced.goalResults.find((g) => g.goalId === 'low')!.requiredContributions,
+    ).toMatchObject({
+      alternativeMonthlyContribution: 0,
+      alternativeLumpSumToday: 48_000,
+    });
   });
 
   it('checks the total against 30% of gross income', () => {

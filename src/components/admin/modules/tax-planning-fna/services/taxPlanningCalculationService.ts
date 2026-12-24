@@ -61,18 +61,17 @@ export class TaxPlanningCalculationService {
     const remuneration = inputs.employmentIncome + inputs.variableIncome;
     const taxableIncomeBeforeS11F = grossIncome - allowableExpenses - interestExemption;
     const retirementDeductionBase = Math.max(remuneration, taxableIncomeBeforeS11F);
-    const maxAllowedRADeduction = retirementDeductionLimit(remuneration, taxableIncomeBeforeS11F);
+    // A loss can put taxable income below the remuneration-based ceiling.
+    // Apply both limits once, including when calculating the top-up available this year.
+    const maxAllowedRADeduction = Math.min(
+      retirementDeductionLimit(remuneration, taxableIncomeBeforeS11F),
+      Math.max(0, taxableIncomeBeforeS11F),
+    );
 
     const totalRetirementContributions =
       amount(inputs.raContributions) + amount(inputs.employerFundContributions);
 
-    // The deduction also cannot exceed taxable income before s11F (excluding
-    // the taxable capital gain).
-    const actualRADeduction = Math.min(
-      maxAllowedRADeduction,
-      totalRetirementContributions,
-      Math.max(0, taxableIncomeBeforeS11F),
-    );
+    const actualRADeduction = Math.min(maxAllowedRADeduction, totalRetirementContributions);
     const nonDeductibleRetirementContributions = Math.max(
       0,
       totalRetirementContributions - actualRADeduction,
@@ -157,13 +156,9 @@ export class TaxPlanningCalculationService {
           medicalTaxCredits -
           this.calculateAdditionalMedicalCredit(inputs, medicalTaxCredits, income),
       );
-    const raExtraDeduction = Math.min(
-      raGap,
-      Math.max(0, taxableIncomeBeforeS11F - actualRADeduction),
-    );
     const raTaxSavingPotential = Math.max(
       0,
-      netIncomeTax - netTaxAt(Math.max(0, taxableIncome - raExtraDeduction)),
+      netIncomeTax - netTaxAt(Math.max(0, taxableIncome - raGap)),
     );
     const interestTaxLeakage = Math.max(
       0,

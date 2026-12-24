@@ -4,7 +4,7 @@
  * The Edge Function's `/investment-ina/client/:clientId/calculate` route
  * produces the STORED, published results with this file, and the adviser
  * wizard's display helpers use the same primitives, so the two cannot drift.
- * It is pure: no imports, no I/O. The clock is passed in (`now`).
+ * The calculation and date helpers are pure. The clock is passed in (`now`).
  *
  * Method, per goal, all in REAL terms (today's rands):
  *  1. Horizon in whole months to the target date (or whole years to the
@@ -29,6 +29,16 @@
  * priority-ordered funding view of what the affordable budget can fully fund,
  * and a capital-weighted portfolio health.
  */
+
+import {
+  goalHorizonMonths,
+  parseDate,
+  paymentTiming,
+  validPaymentDate,
+} from './investmentDates.ts';
+import { buildRecommendations, formatRands } from './investmentRecommendations.ts';
+export { formatRands } from './investmentRecommendations.ts';
+export { goalHorizonMonths, wholeMonthsBetween } from './investmentDates.ts';
 
 // ==================== CONSTANTS ====================
 
@@ -171,6 +181,8 @@ export interface INARequiredContributions {
   requiredAdditionalMonthly: number;
   recommendedTotalMonthly: number;
   alternativeLumpSumToday: number;
+  /** Monthly amount assumed alongside the lump sum when the budget limits funding. */
+  alternativeMonthlyContribution?: number;
   canMeetGoal: boolean;
   canMeetGoalReason?: INACanMeetGoalReason;
 }
@@ -354,30 +366,6 @@ export function presentValueOfLumpSum(futureValue: number, annualRate: number, y
   return futureValue / Math.pow(1 + annualRate, Math.max(0, years));
 }
 
-// ==================== DATES ====================
-
-function parseDate(value: string | undefined): Date | null {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-/** Whole months from `from` to `to` (negative when `to` is earlier). */
-export function wholeMonthsBetween(from: Date, to: Date): number {
-  const months =
-    (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + (to.getUTCMonth() - from.getUTCMonth());
-  if (months > 0 && to.getUTCDate() < from.getUTCDate()) return months - 1;
-  if (months < 0 && to.getUTCDate() > from.getUTCDate()) return months + 1;
-  return months;
-}
-
-/** Months to the goal: to the target date when held, else to the target year. */
-export function goalHorizonMonths(goal: INAGoalInput, now: Date): number {
-  const targetDate = parseDate(goal.targetDate);
-  if (targetDate) return wholeMonthsBetween(now, targetDate);
-  return (Number(goal.targetYear) - now.getUTCFullYear()) * 12;
-}
-
 const roundTo = (value: number, places: number) => {
   const factor = Math.pow(10, places);
   return Math.round(value * factor) / factor;
@@ -511,6 +499,9 @@ export function validateINAInputs(inputs: INAInputs): string[] {
   for (const goal of inputs.goals ?? []) {
     const resolved = resolveGoalRiskProfile(goal, inputs);
     if (!resolved.ok) problems.push(resolved.problem);
+    if (goal.expectedLumpSums?.some((lump) => !validPaymentDate(lump.expectedDate))) {
+      problems.push(`Enter a valid date for every lump sum for "${goal.goalName || goal.id}".`);
+    }
   }
   return problems;
 }
@@ -599,12 +590,12 @@ function calculateGoal(
   // Lump sums — grown from when they arrive (not before today); excluded if
   // they arrive after the target date.
   const lumpSums: INALumpSumResult[] = (goal.expectedLumpSums ?? []).map((lumpSum) => {
-    const arrives = parseDate(lumpSum.expectedDate);
-    const start = arrives && arrives.getTime() > now.getTime() ? arrives : now;
-    const monthsFromLumpToGoal = targetDate
-      ? wholeMonthsBetween(start, targetDate)
-      : (targetYear - start.getUTCFullYear()) * 12;
-    const arrivesAfterGoal = monthsFromLumpToGoal < 0;
+    const { arrivesAfterGoal, monthsFromLumpToGoal } = paymentTiming(
+      lumpSum.expectedDate,
+      targetDate,
+      targetYear,
+      now,
+    );
     const amount = Number(lumpSum.amount) || 0;
     return {
       lumpSumId: lumpSum.id ?? '',
@@ -892,6 +883,18 @@ export function calculateINA(inputs: INAInputs, now: Date): INAResults {
     if (goal && goal.requiredContributions.canMeetGoal) {
       goal.requiredContributions.canMeetGoal = false;
       goal.requiredContributions.canMeetGoalReason = 'affordability';
+      // Replace the current payments with the allocation. The original gap
+      // may assume more (or less) than the client can put into this goal.
+      const monthly = goal.projectedCapital.monthlyContributions;
+      const gapAtBudget =
+        goal.fundingGap.gapAmount +
+        (monthly.monthlyContributionReal - row.allocatedMonthly) * monthly.annuityFactor;
+      goal.requiredContributions.alternativeMonthlyContribution = row.allocatedMonthly;
+      goal.requiredContributions.alternativeLumpSumToday = presentValueOfLumpSum(
+        Math.max(0, gapAtBudget),
+        goal.applicableRealReturn,
+        monthly.monthsToGoal / 12,
+      );
     }
   }
 
@@ -924,7 +927,7 @@ export function calculateINA(inputs: INAInputs, now: Date): INAResults {
   return {
     portfolioSummary,
     goalResults,
-    recommendations: buildRecommendations(goalResults, affordability, priorityFunding),
+    recommendations: buildRecommendations(goalResults, affordability),
     economicAssumptions: {
       inflationRate: inputs.longTermInflationRate,
       realReturnsByProfile: inputs.expectedRealReturns,
@@ -933,87 +936,4 @@ export function calculateINA(inputs: INAInputs, now: Date): INAResults {
     assumptions: inaAssumptionNotes(),
     calculatedAt: now.toISOString(),
   };
-}
-
-// ==================== RECOMMENDATIONS ====================
-
-function buildRecommendations(
-  goalResults: INAGoalResult[],
-  affordability: INAAffordability,
-  priorityFunding: INAPriorityFundingRow[],
-): INARecommendation[] {
-  const recommendations: INARecommendation[] = [];
-
-  if (!affordability.isAffordable && affordability.affordableMonthly !== null) {
-    recommendations.push({
-      goalId: 'portfolio',
-      goalName: 'All goals',
-      action: `${affordability.warningMessage} Fund the goals in priority order and revisit target dates or amounts for the rest.`,
-      priority: 'high',
-      impact: 'Keeps the savings plan sustainable for the client.',
-      type: 'affordability',
-    });
-  }
-
-  for (const goal of goalResults) {
-    const rc = goal.requiredContributions;
-    const priority = goal.priorityLevel ?? 'medium';
-
-    if (goal.fundingGap.hasShortfall || rc.canMeetGoalReason) {
-      let action: string;
-      let type: INARecommendationType = 'funding';
-      if (rc.canMeetGoalReason === 'horizon') {
-        type = 'timeline';
-        action =
-          'The target date has passed or falls this month. Set a new target date, or fund the ' +
-          `shortfall of R${formatRands(goal.fundingGap.gapAmount)} as a lump sum.`;
-      } else if (rc.canMeetGoalReason === 'affordability') {
-        type = 'affordability';
-        const row = priorityFunding.find((r) => r.goalId === goal.goalId);
-        action =
-          `Within the affordable budget this goal can receive R${formatRands(
-            row?.allocatedMonthly ?? 0,
-          )} of the R${formatRands(rc.recommendedTotalMonthly)} a month it needs. ` +
-          'Consider extending the target date, reducing the goal amount' +
-          (rc.alternativeLumpSumToday > 0
-            ? `, or a lump sum of R${formatRands(rc.alternativeLumpSumToday)} today.`
-            : '.');
-      } else {
-        action = `Increase monthly contribution by R${formatRands(rc.requiredAdditionalMonthly)} to meet this goal, or invest a lump sum of R${formatRands(rc.alternativeLumpSumToday)} today.`;
-      }
-      recommendations.push({
-        goalId: goal.goalId,
-        goalName: goal.goalName,
-        action,
-        priority,
-        impact: goal.fundingGap.hasShortfall
-          ? `This will help close the R${formatRands(goal.fundingGap.gapAmount)} funding gap`
-          : 'Keeps the goal on track within the client’s budget',
-        type,
-      });
-    }
-
-    if (goal.suitabilityWarning) {
-      recommendations.push({
-        goalId: goal.goalId,
-        goalName: goal.goalName,
-        action: goal.suitabilityWarning,
-        priority,
-        impact: 'Reduces the risk of a market fall shortly before the money is needed.',
-        type: 'suitability',
-      });
-    }
-  }
-
-  return recommendations;
-}
-
-/**
- * A whole-rand amount with comma thousands, without the "R" (callers add it):
- * 2000000 → "2,000,000". Formatted by hand because en-ZA gives spaces in Deno.
- */
-export function formatRands(amount: number): string {
-  return Math.round(amount)
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
