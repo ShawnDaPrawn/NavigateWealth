@@ -22,6 +22,10 @@
  * is the same route `computeClientTotals` takes for a single client.
  */
 
+import { ageOnDate } from '../../../shared/client-profile/age.ts';
+import { saToday } from '../../../shared/compliance/calendar.ts';
+import { recurringInvestmentContribution } from '../../../shared/budget/knownBudgetExpenses.ts';
+import { isBusinessCover } from '../../../shared/policyPurpose.ts';
 import type { KvPolicy, SchemaField } from './integrations-types.ts';
 
 // ============================================================================
@@ -174,20 +178,39 @@ export function measuresFromPolicies(
   policies: readonly KvPolicy[],
   fieldsByCategory: ReadonlyMap<string, readonly SchemaField[]>,
 ): Record<BookMeasure, number> {
+  return summarisePolicies(policies, fieldsByCategory).measures;
+}
+
+/** Preserve the whole book for reporting. Family screens use only personal and group benefits. */
+function summarisePolicies(
+  policies: readonly KvPolicy[],
+  fieldsByCategory: ReadonlyMap<string, readonly SchemaField[]>,
+) {
   const measures = emptyMeasures();
+  const personalCover = { lifeCover: 0, disabilityCover: 0, incomeProtection: 0 };
+  let hasRetirementFund = false;
 
   for (const policy of policies) {
     if (!policy || policy.archived) continue;
-    const amounts = policyAmountsByKey(policy, fieldsByCategory.get(policy.categoryId) ?? []);
+    const fields = fieldsByCategory.get(policy.categoryId) ?? [];
+    const amounts = policyAmountsByKey(policy, fields);
 
     if (RISK.has(policy.categoryId)) {
-      measures.lifeCover += amounts.risk_life_cover ?? 0;
-      measures.disabilityCover += amounts.risk_disability ?? 0;
+      const life = amounts.risk_life_cover ?? 0;
+      const disability = amounts.risk_disability ?? 0;
+      const income = (amounts.risk_temporary_icb ?? 0) + (amounts.risk_permanent_icb ?? 0);
+      measures.lifeCover += life;
+      measures.disabilityCover += disability;
       measures.severeIllnessCover += amounts.risk_severe_illness ?? 0;
-      measures.incomeProtection +=
-        (amounts.risk_temporary_icb ?? 0) + (amounts.risk_permanent_icb ?? 0);
+      measures.incomeProtection += income;
+      if (!isBusinessCover(policy, fields)) {
+        personalCover.lifeCover += life;
+        personalCover.disabilityCover += disability;
+        personalCover.incomeProtection += income;
+      }
       measures.monthlyPremiums += amounts.risk_monthly_premium ?? 0;
     } else if (RETIREMENT.has(policy.categoryId)) {
+      hasRetirementFund = true;
       measures.retirementAssets += firstOf(amounts, [
         'retirement_fund_value',
         'retirement_current_value',
@@ -195,11 +218,12 @@ export function measuresFromPolicies(
       ]);
       measures.monthlyContributions += amounts.retirement_monthly_contribution ?? 0;
     } else if (INVESTMENT.has(policy.categoryId)) {
-      measures.investmentAssets += firstOf(amounts, [
-        'invest_current_value',
-        'invest_guaranteed_capital',
-      ]);
-      measures.monthlyContributions += amounts.invest_monthly_contribution ?? 0;
+      const value = firstOf(amounts, ['invest_current_value', 'invest_guaranteed_capital']);
+      measures.investmentAssets += value;
+      measures.monthlyContributions += recurringInvestmentContribution(
+        amounts.invest_monthly_contribution ?? 0,
+        value,
+      );
     } else if (EMPLOYEE_BENEFITS.has(policy.categoryId)) {
       // Cover and a fund held through an employer are still the client's cover
       // and the client's retirement money. Leaving them out would report a
@@ -207,19 +231,32 @@ export function measuresFromPolicies(
       measures.lifeCover += amounts.eb_group_life_cover ?? 0;
       measures.disabilityCover += amounts.eb_group_disability ?? 0;
       measures.incomeProtection += amounts.eb_group_ip_monthly ?? 0;
-      measures.retirementAssets += amounts.eb_pension_fund_value ?? 0;
-      measures.monthlyPremiums +=
-        (amounts.eb_monthly_premium ?? 0) + (amounts.eb_risk_monthly_premium ?? 0);
-      measures.monthlyContributions +=
+      personalCover.lifeCover += amounts.eb_group_life_cover ?? 0;
+      personalCover.disabilityCover += amounts.eb_group_disability ?? 0;
+      personalCover.incomeProtection += amounts.eb_group_ip_monthly ?? 0;
+      const fundValue =
+        (amounts.eb_pension_fund_value ?? 0) + (amounts.eb_provident_fund_value ?? 0);
+      const contributions =
         (amounts.eb_retirement_contribution_employee ?? 0) +
         (amounts.eb_retirement_contribution_employer ?? 0);
+      // Fund value is optional. A group risk policy on its own says nothing about a pension.
+      if (
+        policy.categoryId === 'employee_benefits_retirement' ||
+        fundValue > 0 ||
+        contributions > 0
+      )
+        hasRetirementFund = true;
+      measures.retirementAssets += fundValue;
+      measures.monthlyPremiums +=
+        (amounts.eb_monthly_premium ?? 0) + (amounts.eb_risk_monthly_premium ?? 0);
+      measures.monthlyContributions += contributions;
     } else if (policy.categoryId === 'medical_aid') {
       measures.monthlyPremiums += amounts.medical_aid_monthly_premium ?? 0;
     }
   }
 
   measures.assetsUnderManagement = measures.retirementAssets + measures.investmentAssets;
-  return measures;
+  return { measures, personalCover, hasRetirementFund };
 }
 
 // ============================================================================
@@ -342,15 +379,8 @@ export function incomeBand(monthly: number): string {
 
 /** Whole years between a date of birth and `now`, or null when unusable. */
 export function ageFromDateOfBirth(value: string, now: Date): number | null {
-  if (!value) return null;
-  const born = new Date(value);
-  if (!Number.isFinite(born.getTime())) return null;
-  let age = now.getUTCFullYear() - born.getUTCFullYear();
-  const beforeBirthday =
-    now.getUTCMonth() < born.getUTCMonth() ||
-    (now.getUTCMonth() === born.getUTCMonth() && now.getUTCDate() < born.getUTCDate());
-  if (beforeBirthday) age -= 1;
-  return age >= 0 && age <= 120 ? age : null;
+  const age = ageOnDate(value, saToday(now));
+  return age !== undefined && age <= 120 ? age : null;
 }
 
 function monthlyIncome(profile: Profile): number {
@@ -384,6 +414,10 @@ export interface BookFact {
   dimensions: Record<BookDimension, string>;
   measures: Record<BookMeasure, number>;
   policyCount: number;
+  /** Additional evidence for opportunities, separate from the book's totals. */
+  personalCover?: Pick<BookFact['measures'], 'lifeCover' | 'disabilityCover' | 'incomeProtection'>;
+  hasRetirementFund?: boolean;
+  applicationStarted?: boolean;
 }
 
 /** False for accounts that are no longer on the book at all. */
@@ -399,6 +433,25 @@ function relationshipOf(person: BookPerson): string {
   return application === 'approved' || account === 'approved' || account === 'active'
     ? 'Client'
     : 'Applicant';
+}
+
+// An account alone (including an invitation) does not establish that the application started.
+const OPEN_APPLICATIONS = new Set([
+  'draft',
+  'in_progress',
+  'incomplete',
+  'pending',
+  'submitted',
+  'application_in_progress',
+  'submitted_for_review',
+  'under_review',
+]);
+function hasStartedApplication(person: BookPerson): boolean {
+  const status = text(person.applicationStatus || person.profile?.applicationStatus).toLowerCase();
+  if (OPEN_APPLICATIONS.has(status)) return true;
+  if (status && status !== 'none' && status !== 'unknown') return false;
+  const account = text(person.accountStatus || person.profile?.accountStatus).toLowerCase();
+  return account === 'application_in_progress' || account === 'submitted_for_review';
 }
 
 export interface BuildFactOptions {
@@ -433,7 +486,8 @@ export function buildBookFact(
       relationship: relationshipOf(person),
       adviser: adviserId ? (options.adviserNames?.get(adviserId) ?? 'Unassigned') : 'Unassigned',
     },
-    measures: measuresFromPolicies(live, fieldsByCategory),
+    ...summarisePolicies(live, fieldsByCategory),
+    applicationStarted: hasStartedApplication(person),
     policyCount: live.length,
   };
 }

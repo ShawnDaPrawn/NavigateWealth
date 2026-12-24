@@ -169,7 +169,15 @@ export async function loadBookDirectory(): Promise<BookDirectoryEntry[]> {
 }
 
 async function loadBook(options: { fresh?: boolean } = {}): Promise<NonNullable<typeof cache>> {
-  if (!options.fresh && cache && Date.now() - cache.loadedAt < CACHE_TTL_MS) return cache;
+  // A short-lived cache can still straddle a birthday in Johannesburg.
+  const nowMs = Date.now();
+  if (
+    !options.fresh &&
+    cache &&
+    nowMs - cache.loadedAt < CACHE_TTL_MS &&
+    southAfricanDate(new Date(cache.loadedAt)) === southAfricanDate(new Date(nowMs))
+  )
+    return cache;
 
   const people = (await loadPeople()).filter(isOnTheBook);
   const [policiesByClient, adviserNames] = await Promise.all([
@@ -195,7 +203,7 @@ async function loadBook(options: { fresh?: boolean } = {}): Promise<NonNullable<
     relationship: facts[index].dimensions.relationship,
   }));
 
-  cache = { facts, directory, loadedAt: Date.now() };
+  cache = { facts, directory, loadedAt: now.getTime() };
   return cache;
 }
 

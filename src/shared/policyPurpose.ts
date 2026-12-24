@@ -44,3 +44,17 @@ export function isPurposeField(field: { keyId?: unknown; name?: string; label?: 
   if (field.keyId === RISK_POLICY_PURPOSE_KEY) return true;
   return /^(policy )?purpose$/i.test(String(field.label || field.name || '').trim());
 }
+
+/** Whether a risk policy is business cover, by its purpose field. */
+export function isBusinessCover(
+  policy: { data?: Record<string, unknown> },
+  fields: readonly { id: string; keyId?: unknown; name?: string; label?: string }[],
+): boolean {
+  const purposeField = fields.find((field) => isPurposeField(field));
+  if (!purposeField) return false;
+  const data = policy.data || {};
+  // A policy captured under the default field id is read the same way the
+  // schedule reads it: by its key.
+  const value = data[purposeField.id] ?? data.rp_purpose ?? data[RISK_POLICY_PURPOSE_KEY];
+  return isBusinessPurpose(value);
+}

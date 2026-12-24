@@ -99,6 +99,23 @@ beforeEach(() => {
 });
 
 describe('loading the book', () => {
+  it('expires cached ages at midnight in Johannesburg even inside the five minute cache', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      clients.list = [
+        { id: 'c1', applicationStatus: 'approved', profile: { dateOfBirth: '1962-01-01' } },
+      ];
+      vi.setSystemTime(new Date('2026-12-31T21:59:55Z'));
+      expect((await loadBookFacts())[0].age).toBe(64);
+      vi.setSystemTime(new Date('2026-12-31T22:00:01Z'));
+      expect((await loadBookFacts())[0].age).toBe(65);
+      expect(clients.calls).toBe(2);
+    } finally {
+      vi.useRealTimers();
+      resetBookInsightsCache();
+    }
+  });
+
   it('reduces everyone still on the book to dimensions and measures', async () => {
     const facts = await loadBookFacts();
 
