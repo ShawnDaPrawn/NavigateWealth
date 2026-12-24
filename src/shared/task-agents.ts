@@ -42,6 +42,12 @@ export interface TaskAgentChoice {
   checkedAt: string | null;
 }
 
+/**
+ * Each agent's cards by its id, for Agent Hub → Agents. `open` counts those it
+ * has now, as in the list on a card; an agent that never had one is not here.
+ */
+export type AgentWorkload = Record<string, { open: number; startedAt: string | null }>;
+
 export interface TaskAgentView {
   agents: TaskAgentChoice[];
   work: TaskAgentWork | null;

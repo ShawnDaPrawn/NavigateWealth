@@ -147,3 +147,17 @@ it('saves how often an agent runs, and says so in Activity', async () => {
   expect((await admin('/connections/' + id, 'PUT', { runs: 'x'.repeat(121) })).status).toBe(400);
   expect((await admin('/connections/' + id, 'PUT', { runs: '' })).json.runs).toBe('');
 });
+
+it('lists the agents with how many cards each has open, and still lists them without', async () => {
+  const { id } = await connect(null);
+  const work = { [id]: { open: 2, startedAt: null } };
+  keyRpc.mockImplementation(async (name: string) =>
+    name === 'agent_workload' ? { data: work } : { data: null },
+  );
+  const listed = await admin('/connections');
+  expect(listed.json).toMatchObject({ items: [{ id }], aiPaused: false, work });
+  keyRpc.mockResolvedValue({ data: null, error: { message: 'unavailable' } });
+  const without = await admin('/connections');
+  expect(without.status).toBe(200);
+  expect(without.json).toMatchObject({ items: [{ id }], work: null });
+});

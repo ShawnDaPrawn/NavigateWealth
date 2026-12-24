@@ -7,6 +7,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
 import type {
   AgentCard,
   AgentTask,
+  AgentWorkload,
   BoardAgent,
   TaskAgentChange,
   TaskAgentView,
@@ -68,6 +69,8 @@ export async function boardAgents() {
   );
   return new Map(rows.map(({ task, ...row }) => [task, row]));
 }
+
+export const agentWorkload = () => rpc<AgentWorkload>('agent_workload', {});
 
 // ── The agent. `agentId` is always the connection the MCP authenticated. ────
 

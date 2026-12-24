@@ -30,6 +30,7 @@ import type {
   VaultEventActor,
   VaultSummary,
 } from '../../../../shared/password-manager';
+import type { AgentWorkload } from '../../../../shared/task-agents';
 
 const base = '/password-vault';
 /** Secrets are never cached and a failed write is never retried behind the person's back. */
@@ -117,7 +118,10 @@ export const vaultApi = {
 
   // AI agents
   agents: () =>
-    api.get<{ items: VaultConnection[]; aiPaused: boolean }>(base + '/connections', opts),
+    api.get<{ items: VaultConnection[]; aiPaused: boolean; work: AgentWorkload | null }>(
+      base + '/connections',
+      opts,
+    ),
   addAgent: (input: ConnectionInput) =>
     api.post<IssuedConnection>(base + '/connections', input, opts),
   editAgent: (id: string, patch: ConnectionPatch) =>

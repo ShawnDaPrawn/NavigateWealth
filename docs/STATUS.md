@@ -155,7 +155,8 @@ stated prerequisite has already caused a production outage once.
   ([agent tasks](runbooks/agent-tasks.md)). A card that moves to Review, from an agent or a
   colleague, emails its reviewer (`task_review`, one email per send). The same list offers
   [Vasco](runbooks/agent-tasks.md#vasco-on-a-card), which works inside Navigate Wealth: it starts at
-  once, only writes a draft, and the card moves to Review.
+  once, only writes a draft, and the card moves to Review. Agent Hub → Agents shows how many cards
+  each agent has open, Vasco's too.
   The `reports` function, deployed after `calculators`, makes the policy
   summary PDF (Policy details → "Download report") from the policies on
   record. Each one is kept in the client's documents (§25.4) and audited as
