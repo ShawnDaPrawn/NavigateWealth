@@ -40,6 +40,8 @@ begin
     or has_function_privilege('authenticated','public.touch_agent(uuid,boolean)','EXECUTE')
     or has_function_privilege('anon','public.claim_vasco_task(uuid)','EXECUTE')
     or has_function_privilege('authenticated','public.agent_workload()','EXECUTE')
+    or has_function_privilege('anon','public.check_new_card(uuid,text,text)','EXECUTE')
+    or has_function_privilege('authenticated','public.check_new_card(uuid,text,text)','EXECUTE')
     or has_function_privilege('authenticated','public.claim_vasco_task(uuid)','EXECUTE')
     or has_function_privilege('authenticated','public.finish_vasco_task(uuid,timestamptz,text,text,uuid)','EXECUTE')
     or has_table_privilege('authenticated','public.task_agent_uploads','SELECT')
@@ -343,6 +345,21 @@ begin
   -- Sent back, it is Vasco's again.
   update public.kv_store_91ed8379 set value=value||'{"status":"in_progress"}' where key=task_key;
   if public.claim_vasco_task(tid)->>'sentBackAt' is null then raise exception 'sent back to Vasco'; end if;
+
+  -- Cards made from an email, by create_task and by the routine before it
+  insert into public.kv_store_91ed8379(key,value) values
+    ('task:made-'||tid,jsonb_build_object('id','made','sort_order',7,'title','Send the form','status','completed','created_by',claude,'tags','[]'::jsonb,
+      'created_at',to_char(now() at time zone 'utc','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'source',jsonb_build_object('kind','email','ref','mail-1-'||tid,'thread','talk-'||tid))),
+    ('task:before-'||tid,jsonb_build_object('id','before','sort_order',-3,'title','Call back','created_by','','created_at','2026-12-01T06:00:00.000Z','tags',jsonb_build_array('email','outlook:talk-'||tid))),
+    ('task:old-'||tid,jsonb_build_object('id','old','sort_order','last','title','Old one','status','new','created_by',claude,'created_at','2026-12-01T06:00:00.000Z')),
+    ('task:note-'||tid,jsonb_build_object('id','note','title','A note','status','new','created_by',other,'created_at',born,'source',jsonb_build_object('kind','note','ref','mail-1-'||tid)));
+  card:=public.check_new_card(claude,'mail-1-'||tid,'talk-'||tid);
+  if card->>'today'<>'1' or card->>'top'<>'-3' or jsonb_array_length(card->'cards')<>2
+    or card#>>'{cards,0,title}'<>'Send the form' or card#>>'{cards,0,same}'<>'true' or card#>>'{cards,0,status}'<>'completed'
+    or card#>>'{cards,1,title}'<>'Call back' or card#>>'{cards,1,same}'<>'false' or card#>>'{cards,1,status}'<>'new'
+    then raise exception 'cards of an email %',card; end if;
+  if public.check_new_card(other,'talk-'||tid,null)#>>'{cards,0,same}'<>'true' then raise exception 'an email in an old tag'; end if;
+  if public.check_new_card(claude,null,null)<>'{"today":1,"top":-3,"cards":[]}'::jsonb then raise exception 'a card with no email'; end if;
 end;
 $test$;
 rollback;

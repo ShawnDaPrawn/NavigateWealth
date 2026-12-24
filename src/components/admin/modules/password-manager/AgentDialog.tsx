@@ -43,6 +43,7 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
   const [tasks, setTasks] = useState<'off' | 'work'>(
     agent && !hubSwitches.tasks.isOn(agent) ? 'off' : 'work',
   );
+  const [makes, setMakes] = useState<'off' | 'on'>(agent?.makesTasks ? 'on' : 'off');
   const [clients, setClients] = useState<'off' | 'task'>(
     agent && hubSwitches.clients.isOn(agent) ? 'task' : 'off',
   );
@@ -59,6 +60,7 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
       serviceIds: reach === 'all' ? null : chosen,
       passwords,
       tasks,
+      makesTasks: makes === 'on',
       // It reads the client of a card it works on, so with no cards it reads none.
       clients: tasks === 'off' ? 'off' : clients,
       writesSkills: skills === 'suggest',
@@ -161,6 +163,19 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
                   value: 'work',
                   label: 'Do work',
                   help: 'Collect the To-Do cards given to it, tick steps, add notes and files, and send for review.',
+                },
+              ]}
+            />
+            <AccessRow
+              label="Make tasks"
+              value={makes}
+              onChange={setMakes}
+              options={[
+                { value: 'off', label: 'Off', help: 'It cannot add a card to To-Do.' },
+                {
+                  value: 'on',
+                  label: 'On',
+                  help: 'Add new cards to To-Do, for example from the practice inbox. The same email never makes two.',
                 },
               ]}
             />

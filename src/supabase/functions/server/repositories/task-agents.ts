@@ -72,6 +72,17 @@ export async function boardAgents() {
 
 export const agentWorkload = () => rpc<AgentWorkload>('agent_workload', {});
 
+/**
+ * What stands in the way of a new card: those the email or its conversation has
+ * already, and how many this agent made in 24 hours. `top` is To do's first place.
+ */
+export const checkNewCard = (agentId: string, message: string | null, thread: string | null) =>
+  rpc<{
+    today: number;
+    top: number;
+    cards: { title: string; status: string; created: string; same: boolean }[];
+  }>('check_new_card', { p_agent: agentId, p_message: message, p_thread: thread });
+
 // ── The agent. `agentId` is always the connection the MCP authenticated. ────
 
 export const agentTasks = (agentId: string) =>

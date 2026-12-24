@@ -14,13 +14,18 @@ export const taskSourceKinds = [
   'compliance',
   'issue',
   'email',
+  'agent',
 ] as const;
 export type TaskSourceKind = (typeof taskSourceKinds)[number];
 
-/** `ref` is the ID of the record the task came from, where it has one. */
 export interface TaskSource {
   kind: TaskSourceKind;
+  /** The ID of the record the task came from, where it has one. */
   ref?: string;
+  /** The conversation an email belongs to. Stored to find its other cards, never sent to a screen. */
+  thread?: string;
+  /** The connected agent that made the task, by the name it had then. */
+  agent?: string;
 }
 
 // The automatic authors. Pinned against each module's own constant in tests.
@@ -40,9 +45,9 @@ const isKind = (value: unknown): value is TaskSourceKind =>
 export function taskSource(raw: Record<string, unknown>): TaskSource {
   const stored = raw.source as Partial<TaskSource> | null | undefined;
   if (stored && typeof stored === 'object' && isKind(stored.kind)) {
-    return typeof stored.ref === 'string' && stored.ref
-      ? { kind: stored.kind, ref: stored.ref }
-      : { kind: stored.kind };
+    const text = (field: 'ref' | 'agent') =>
+      typeof stored[field] === 'string' && stored[field] ? { [field]: stored[field] } : {};
+    return { kind: stored.kind, ...text('ref'), ...text('agent') };
   }
   const author = String(raw.created_by ?? raw.createdBy ?? '');
   if (Object.hasOwn(AUTHORS, author)) return { kind: AUTHORS[author].kind };

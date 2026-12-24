@@ -156,7 +156,9 @@ stated prerequisite has already caused a production outage once.
   colleague, emails its reviewer (`task_review`, one email per send). The same list offers
   [Vasco](runbooks/agent-tasks.md#vasco-on-a-card), which works inside Navigate Wealth: it starts at
   once, only writes a draft, and the card moves to Review. Agent Hub → Agents shows how many cards
-  each agent has open, Vasco's too.
+  each agent has open, Vasco's too. An agent with **Make tasks** on can add new cards
+  (`create_task`), at most one for an email ([how](runbooks/agent-tasks.md#a-new-card-made-by-an-agent)).
+  The daily email routine ("To-Do List Automation") still writes its cards straight into storage.
   The `reports` function, deployed after `calculators`, makes the policy
   summary PDF (Policy details → "Download report") from the policies on
   record. Each one is kept in the client's documents (§25.4) and audited as
@@ -173,12 +175,12 @@ stated prerequisite has already caused a production outage once.
   OAuth server. The older addresses on the main function and the website stay
   for connectors added with them and pass each call on to the hub
   (`agent-hub-forward.ts`), so there is one MCP server. What each agent may do
-  is set under Agent Hub → Agents → Change (tasks, clients, skills, passwords and
-  services), and the server offers it only the tools those switches turn on.
+  is set under Agent Hub → Agents → Change (tasks, making tasks, clients,
+  skills, passwords and services), and the server offers it only the tools those switches turn on.
   `src/shared/agent-hub-tools.ts` is the one list of tools: the server and the
   Tools tab both read it. A new tool goes on it with a switch that starts off.
   Agents connected before 2026-12-22 have no `tasks` value; that means on. No
-  `clients` value means off: only an agent switched on for it reads the client
+  `makesTasks` value means off, and so does no `clients` value: only an agent switched on for it reads the client
   linked to a card it is working on ([what it is given](runbooks/agent-tasks.md#what-an-outside-agent-is-given)).
   Nothing here starts an outside agent: its schedule is in Claude, ChatGPT or its
   own tool, and `runs` on the connection is a super admin's note of it for staff

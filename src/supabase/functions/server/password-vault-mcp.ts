@@ -10,7 +10,8 @@
  * add_note, ask_for_help and send_for_review (`vault-task-tools.ts`), and its
  * files with read_file and attach_file (`vault-task-files.ts`). An agent switched
  * on for it reads the card's client with get_task_client
- * (`vault-task-client.ts`). For a job that needs a login:
+ * (`vault-task-client.ts`), or adds a new card with create_task
+ * (`vault-task-create.ts`). For a job that needs a login:
  *
  *   1. search_skills for the procedure and the sign-in skills (one list, as in
  *      Agent Hub → Skills), then search_logins (or list_services) if the job
@@ -72,6 +73,7 @@ import {
   tickCardStep,
 } from './vault-task-tools.ts';
 import { getTaskClient } from './vault-task-client.ts';
+import { createTask, type CreateTaskArgs } from './vault-task-create.ts';
 import { attachFile, readFile } from './vault-task-files.ts';
 import { totp } from './vault-totp.ts';
 
@@ -353,6 +355,8 @@ async function call(conn: StoredConnection, name: string, args: Record<string, u
       return askForHelp(conn, args as Parameters<typeof askForHelp>[1]);
     case 'send_for_review':
       return sendForReview(conn, args as Parameters<typeof sendForReview>[1]);
+    case 'create_task':
+      return createTask(conn, args as unknown as CreateTaskArgs);
     case 'get_skills': {
       const { item } = await visible(conn, String(args.login_id));
       const [byId, skills] = await Promise.all([servicesById(), allSkills()]);
@@ -461,6 +465,9 @@ app.post('/', async (c) => {
       instructions:
         (hubSwitches.tasks.isOn(conn) ? TASK_INSTRUCTIONS : NO_TASK_INSTRUCTIONS) +
         INSTRUCTIONS +
+        (hubSwitches.makes.isOn(conn)
+          ? ' When you are asked to put something on the to-do list, use create_task. The card is for the office: do not start on it unless a person gives it to you.'
+          : '') +
         (hubSwitches.suggests.isOn(conn)
           ? ' When you work out how to do something with a login that its skills do not cover, suggest it with suggest_skill; when a procedure could be better, or one is missing, suggest it with suggest_procedure. A super admin reviews each suggestion, and no one follows it until they publish it.'
           : ''),

@@ -35,6 +35,11 @@ describe('where a task came from', () => {
       ref: 'n1',
     });
     expect(taskSource({ source: { kind: 'copy', ref: '' } })).toEqual({ kind: 'copy' });
+    // The agent that made it is shown; the conversation stays on the server.
+    expect(
+      taskSource({ source: { kind: 'email', ref: 'mail', thread: 'talk', agent: 'Claude' } }),
+    ).toEqual({ kind: 'email', ref: 'mail', agent: 'Claude' });
+    expect(taskSource({ source: { kind: 'agent', agent: 7 } })).toEqual({ kind: 'agent' });
   });
 
   it('reads older tasks from the author each automatic path writes', () => {
