@@ -79,3 +79,34 @@ it('keeps import syntax and literal whitespace in the disposable deploy copy', (
     rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+/**
+ * Supabase installs every npm package the function names, and answers a deploy
+ * that is too heavy with only "Function deploy failed due to an internal error".
+ * On 2026-12-24 a PDF library upgrade brought in a drawing library built for
+ * eleven platforms (293 MB unpacked). Nothing here noticed, and 28 of the next 29
+ * attempts to deploy were refused (docs/INCIDENTS.md).
+ *
+ * IF THIS FAILS: a package brings in compiled files for named platforms, which
+ * the server never uses. Pin a version without them, or another package.
+ */
+describe('Edge Function packages', () => {
+  const lock = JSON.parse(readFileSync('src/supabase/functions/server/deno.lock', 'utf8')) as {
+    specifiers: Record<string, string>;
+    npm: Record<string, { os?: string[]; cpu?: string[] }>;
+  };
+
+  it('brings in nothing compiled for a platform', () => {
+    const compiled = Object.entries(lock.npm).filter(([, { os, cpu }]) => os || cpu);
+    expect(compiled.map(([name]) => name)).toEqual([]);
+  });
+
+  it('locks the PDF library the server loads', () => {
+    const server = 'src/supabase/functions/server/';
+    const used = ['pdf-text.ts', 'pdf-password.ts', 'esign-pdf-analysis.ts'].map(
+      (file) => readFileSync(server + file, 'utf8').match(/npm:pdfjs-dist@[\d.]+/)?.[0],
+    );
+    const locked = Object.keys(lock.specifiers).filter((name) => name.includes('pdfjs-dist'));
+    expect(locked).toEqual([...new Set(used)]);
+  });
+});

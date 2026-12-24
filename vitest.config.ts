@@ -61,7 +61,7 @@ export default defineConfig({
         replacement: '@signpdf/placeholder-pdf-lib',
       },
       {
-        find: 'npm:pdfjs-dist@4.10.38/legacy/build/pdf.mjs',
+        find: 'npm:pdfjs-dist@4.8.69/legacy/build/pdf.mjs',
         replacement: 'pdfjs-dist/legacy/build/pdf.mjs',
       },
       // The Edge SDK uses JSR in Deno. Vitest uses npm and server tests
