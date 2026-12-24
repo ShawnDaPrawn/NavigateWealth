@@ -15,13 +15,13 @@ bookmarks and the consent redirect (`layout/pendingConsent.ts`) still work.
 
 `pages.ts` keeps the tab and the open page in the address.
 
-| Tab      | What it holds                                              | Data                                  |
-| -------- | ---------------------------------------------------------- | ------------------------------------- |
-| Agents   | MCP connections: Claude, ChatGPT, others (the default tab) | `/password-vault/connections`         |
-| Skills   | One list: procedures and sign-in skills                    | see below                             |
-| Logins   | Saved sign-ins, grouped by service                         | `/password-vault`, `/services`        |
-| Tools    | What agents can do here, and who has each switch on        | `src/shared/agent-hub-tools.ts`       |
-| Activity | Password requests waiting for a person, and the log        | `/password-vault/approvals`, `events` |
+| Tab      | What it holds                                               | Data                                  |
+| -------- | ----------------------------------------------------------- | ------------------------------------- |
+| Agents   | MCP connections, Vasco, and each one's open tasks (default) | `/password-vault/connections`         |
+| Skills   | One list: procedures and sign-in skills                     | see below                             |
+| Logins   | Saved sign-ins, grouped by service                          | `/password-vault`, `/services`        |
+| Tools    | What agents can do here, and who has each switch on         | `src/shared/agent-hub-tools.ts`       |
+| Activity | Password requests waiting for a person, and the log         | `/password-vault/approvals`, `events` |
 
 ## What an agent may do
 

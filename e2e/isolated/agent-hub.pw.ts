@@ -20,7 +20,11 @@ test('what an agent can do is saved and fits on a small phone', async ({ page, s
   const answers: Record<string, unknown> = {
     '/personnel/permissions/me': { data: { isSuperAdmin: true, modules: {} } },
     '/password-vault/services': { items: [{ id: 's1', name: 'Example provider', logins: 0 }] },
-    '/password-vault/connections': { items: [agent], aiPaused: false },
+    '/password-vault/connections': {
+      items: [agent],
+      aiPaused: false,
+      work: { c1: { open: 2, startedAt: null } },
+    },
     '/password-vault/approvals': { items: [] },
     '/password-vault/suggestions': { items: [], more: false },
     '/password-vault/procedure-suggestions': { items: [], more: false },
@@ -57,6 +61,8 @@ test('what an agent can do is saved and fits on a small phone', async ({ page, s
     'Skills: read and suggest',
     'Passwords: ask me',
   ]);
+  await expect(page.getByText('2 tasks open')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'What Vasco can do' })).toBeVisible();
   const change = (await page.getByRole('button', { name: 'Change' }).boundingBox())!;
   for (const label of await can.getByRole('listitem').all()) {
     const box = (await label.boundingBox())!;

@@ -80,6 +80,8 @@ To make it work by itself, choose **Set up schedule** under its name: [starting 
 
 Agents connected before 22 December 2026, when the Tasks switch was added, have their tasks on. **Clients** is off for every agent, old or new, until you switch it on.
 
+The agent list also shows how many To-Do cards each agent has open, and Vasco, which is built in: it only writes drafts on a card, and nothing about it is set here except **Pause all**. See [Vasco on a card](agent-tasks.md#vasco-on-a-card).
+
 **Tools** lists every tool in plain words, whether it reads, writes or asks you, and which agents have it. The list is `src/shared/agent-hub-tools.ts`. The MCP server offers an agent only what is on that list and switched on for it, so the tab cannot say less than an agent can do. A new tool needs a line there and a switch that starts off.
 
 To check a switch: turn **Tasks** off for an agent, refresh its connector's tools, and the task tools are gone. An old list does not help it: the hub refuses the call.

@@ -82,6 +82,11 @@ sent back with a note. It takes less than a minute.
   someone saves an update. **Pause all** in the Agent Hub pauses Vasco on
   cards too.
 
+**Agent Hub → Agents** lists Vasco below the connected agents, with how many
+tasks each has open: the cards it has now, one waiting for an answer included,
+not those already in Review (`agent_workload`). It also says when Vasco last
+started a card.
+
 What is on the card goes to OpenAI, which does not store it (`store: false`).
 To see why a draft failed, look for `vasco-tasks` in the function logs.
 
