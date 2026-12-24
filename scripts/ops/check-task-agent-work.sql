@@ -17,6 +17,8 @@ declare
   card jsonb;
   list jsonb;
   work uuid;
+  sid uuid:=gen_random_uuid();
+  lid uuid;
   held uuid;
   vasco uuid;
   n_open bigint;
@@ -255,6 +257,20 @@ begin
     then raise exception 'revoked'; end if;
   delete from public.kv_store_91ed8379 where key=task_key;
   if exists(select 1 from public.task_agent_work where task_id=tid and state in ('given','review')) then raise exception 'deleted'; end if;
+
+  -- One worker at a time: an outside agent or Vasco, whichever came first.
+  tid:=gen_random_uuid();
+  insert into public.kv_store_91ed8379(key,value) values
+    ('task:'||tid,jsonb_build_object('id',tid,'created_at',born,'updated_at',born,'title','Draft it','status','new'));
+  insert into public.operating_manual_revisions values(sid,1,'published','{"title":"Procedure","serviceId":null,"agentIds":[],"vasco":true}',staff,now());
+  if public.set_task_skill(tid,born,sid,1,null,false,staff)<>'ok' then raise exception 'link a skill'; end if;
+  lid:=(public.get_task_skill(tid)#>>'{link,id}')::uuid;
+  if public.give_task_to_agent(tid,born,other,'Do it',staff)<>'ok' then raise exception 'give a linked card'; end if;
+  if public.start_task_agent(tid,lid,born,null,'Draft it',true,staff) is not null then raise exception 'Vasco joined an agent'; end if;
+  work:=(public.task_agent_card(tid)#>>'{work,id}')::uuid;
+  if not public.stop_agent_task(tid,work,staff) then raise exception 'take it back'; end if;
+  if public.start_task_agent(tid,lid,born,null,'Draft it',true,staff) is null then raise exception 'Vasco alone'; end if;
+  if public.give_task_to_agent(tid,born,other,'Do it',staff)<>'busy' then raise exception 'an agent joined Vasco'; end if;
 
   -- Fifty older cards on hold do not hide the one the agent can work on.
   for n in 1..51 loop
