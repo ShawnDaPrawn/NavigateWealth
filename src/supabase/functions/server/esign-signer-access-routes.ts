@@ -143,7 +143,7 @@ async function autoSendSignerOtp(
       return;
     }
 
-    const emailContent = createOTPEmail({
+    const emailContent = await createOTPEmail({
       signerName: signer.name,
       otp,
       envelopeTitle: envelope.title,
