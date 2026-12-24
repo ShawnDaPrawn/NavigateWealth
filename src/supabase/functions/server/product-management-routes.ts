@@ -29,6 +29,12 @@ const app = new Hono();
 const log = createModuleLogger('product-management');
 const service = new ProductManagementService();
 
+// Catalog records and provider filters use provider_id. Prefer the validated
+// request field, and preserve the existing link on an unrelated partial edit.
+function catalogFields({ providerId, ...fields }: { providerId?: string; [key: string]: unknown }) {
+  return providerId === undefined ? fields : { ...fields, provider_id: providerId };
+}
+
 // ============================================================================
 // PROVIDERS
 // ============================================================================
@@ -216,7 +222,7 @@ app.post(
 
     log.info('Creating product', { adminUserId, productName: parsed.data.name });
 
-    const product = await service.createProduct(parsed.data as unknown as Partial<Product>);
+    const product = await service.createProduct(catalogFields(parsed.data) as Partial<Product>);
 
     log.success('Product created', { productId: product.id });
 
@@ -252,7 +258,7 @@ app.put(
 
     const product = await service.updateProduct(
       productId,
-      parsed.data as unknown as Partial<Product>,
+      catalogFields(parsed.data) as Partial<Product>,
     );
 
     AdminAuditService.record({
@@ -333,7 +339,7 @@ app.post(
     log.info('Creating integration', { adminUserId });
 
     const integration = await service.createIntegration(
-      parsed.data as unknown as Partial<Integration>,
+      catalogFields(parsed.data) as Partial<Integration>,
     );
 
     log.success('Integration created', { integrationId: integration.id });
