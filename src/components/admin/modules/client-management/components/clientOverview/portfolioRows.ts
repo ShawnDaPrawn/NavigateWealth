@@ -52,6 +52,8 @@ const VALUE_KEYS = [
   'invest_current_value',
   'invest_guaranteed_capital',
   'estate_trust_value',
+  'eb_pension_fund_value',
+  'eb_provident_fund_value',
 ];
 
 /** Every monthly amount on an employee benefits policy, added up as the totals do. */
@@ -69,10 +71,11 @@ const RISK_COVER_KEYS = [
   'risk_disability',
   'eb_life_cover',
   'eb_group_life_cover',
+  'eb_group_disability',
 ];
 
 /** Income protection pays a monthly benefit, temporary or permanent. */
-const INCOME_COVER_KEYS = ['risk_temporary_icb', 'risk_permanent_icb'];
+const INCOME_COVER_KEYS = ['risk_temporary_icb', 'risk_permanent_icb', 'eb_group_ip_monthly'];
 
 /** Whole rands, with "R" held to its amount by a no-break space. */
 const money = (n: number) => fmt(Math.round(n)).replace('R ', 'R\u00a0');

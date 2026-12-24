@@ -89,13 +89,13 @@ const POLICY_EXPENSE_RULES: Record<string, PolicyExpenseRule> = {
   retirement_planning: {
     label: 'Retirement contribution',
     category: 'savings',
-    keys: ['retirement_monthly_contribution', 'ret_6', 'ret_pre_6'],
+    keys: ['ret_6', 'ret_pre_6', 'retirement_monthly_contribution'],
     numberKeys: ['ret_1', 'ret_pre_1'],
   },
   retirement_pre: {
     label: 'Retirement contribution',
     category: 'savings',
-    keys: ['retirement_monthly_contribution', 'ret_pre_6', 'ret_6'],
+    keys: ['ret_pre_6', 'ret_6', 'retirement_monthly_contribution'],
     numberKeys: ['ret_pre_1', 'ret_1'],
   },
   investments: {
@@ -138,7 +138,12 @@ function premiumOf(data: Record<string, unknown>, keys: string[]): number {
     // A cleared premium must not be resurrected from an older reporting key.
     if (data[key] === undefined) continue;
     const amount = toAmount(data[key]);
-    if (amount > 0 || /^(rp|ma|inv|inv_vol)_6$/.test(key)) return amount;
+    if (
+      amount > 0 ||
+      /^(rp|ma|inv|inv_vol|ret|ret_pre)_6$/.test(key) ||
+      key === 'retirement_monthly_contribution'
+    )
+      return amount;
   }
   // Custom schemas name their own fields: take the first one that is plainly
   // a premium or contribution amount.
@@ -154,6 +159,24 @@ function premiumOf(data: Record<string, unknown>, keys: string[]): number {
 /** A deposit at least as large as the investment is its opening lump sum. */
 export function recurringInvestmentContribution(contribution: number, value: number): number {
   return contribution > 0 && (value <= 0 || contribution < value) ? contribution : 0;
+}
+
+/** Current balances only. A fixed annuity pays income and has no owned capital. */
+export function currentRetirementValue(category: string, data: Record<string, unknown>): number {
+  if (category === 'retirement_post_fixed') return 0;
+  const column =
+    category === 'retirement_post'
+      ? 'ret_post_3'
+      : category === 'retirement_pre'
+        ? 'ret_pre_3'
+        : 'ret_3';
+  if (data[column] !== undefined) return toAmount(data[column]);
+  return (
+    toAmount(data.ret_3 ?? data.ret_pre_3 ?? data.ret_post_3) ||
+    toAmount(data.retirement_fund_value) ||
+    toAmount(data.retirement_current_value) ||
+    toAmount(data.post_retirement_capital_value)
+  );
 }
 
 /** Keep current valuations separate from guaranteed capital and maturity payouts. */

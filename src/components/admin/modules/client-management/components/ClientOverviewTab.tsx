@@ -182,7 +182,7 @@ export function ClientOverviewTab({
   // Hand the actions up only once the figures the PDF is built from have
   // loaded: a Download PDF clicked from another tab waits for them, instead
   // of exporting an empty profile and zero balances.
-  const pdfDataReady = !loadingProfile && !loadingPolicies;
+  const pdfDataReady = !loadingProfile && !loadingPolicies && !loadError;
   useEffect(() => {
     if (!onRegisterActions) return;
     if (!pdfDataReady) {

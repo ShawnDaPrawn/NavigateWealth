@@ -137,7 +137,7 @@ export function balancePage(profile: ReportProfile | null | undefined): ReportPa
   blocks.push({
     kind: 'notes',
     notes: [
-      'As you or your adviser last entered them in your profile. Your policies are on the pages that follow, not in these tables.',
+      'Assets include current values from linked retirement and investment policies. The policy tables give the detail.',
       'To correct a value, update your profile or tell your adviser.',
     ],
   });

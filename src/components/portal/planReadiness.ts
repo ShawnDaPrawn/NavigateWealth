@@ -3,10 +3,11 @@
  * portfolio schedule on Policies, the report on Home.
  */
 
-/** What `planReadiness` reads: the overview's needs analyses. */
+/** A failed financial input is never an authoritative zero. */
 export interface PlanLoadState {
   fnaStatuses: ReadonlyArray<{ loading?: boolean; status?: string }>;
   fnaFailed?: boolean;
+  loadError?: unknown;
 }
 
 /**
@@ -17,7 +18,11 @@ export interface PlanLoadState {
 export function planReadiness(overview: PlanLoadState): 'ready' | 'loading' | 'failed' {
   // The batch answers one analysis it could not read as `status: 'error'`
   // inside a successful response, so the query itself does not fail.
-  if (overview.fnaFailed || overview.fnaStatuses.some((f) => f.status === 'error')) {
+  if (
+    overview.loadError ||
+    overview.fnaFailed ||
+    overview.fnaStatuses.some((f) => f.status === 'error')
+  ) {
     return 'failed';
   }
   return overview.fnaStatuses.some((f) => f.loading) ? 'loading' : 'ready';

@@ -13,10 +13,11 @@ interface Props {
   holdings: ProductHolding[];
   plan: HomePlan | null;
   overview: OverviewForSchedule | null;
+  onRetry?: () => void;
 }
 
-export function ScheduleDownload({ clientName, holdings, plan, overview }: Props) {
-  const readiness = plan && overview ? planReadiness(overview) : 'loading';
+export function ScheduleDownload({ clientName, holdings, plan, overview, onRetry }: Props) {
+  const readiness = overview ? planReadiness(overview) : 'loading';
   const make =
     readiness === 'ready' && plan && overview
       ? async () => {
@@ -32,6 +33,7 @@ export function ScheduleDownload({ clientName, holdings, plan, overview }: Props
       noun="Your schedule"
       make={make}
       failed={readiness === 'failed'}
+      onRetry={onRetry}
     />
   );
 }

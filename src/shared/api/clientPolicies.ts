@@ -42,7 +42,10 @@ export async function fetchClientPolicies(
   archived = false,
 ): Promise<ClientPolicyRow[]> {
   const query = `clientId=${encodeURIComponent(clientId)}${archived ? '&includeArchived=true' : ''}`;
-  const data = await api.get<{ policies?: ClientPolicyRow[] }>(`/integrations/policies?${query}`);
+  const data = await api.get<{ policies?: ClientPolicyRow[]; lookupFailed?: boolean }>(
+    `/integrations/policies?${query}`,
+  );
+  if (data?.lookupFailed) throw new Error('The policies could not be loaded. Please try again.');
   return data?.policies ?? [];
 }
 
@@ -111,9 +114,12 @@ export interface PolicySchemaFieldRow {
  * per-category route). Categories with no fields are left out.
  */
 export async function fetchPolicySchemas(): Promise<Record<string, PolicySchemaFieldRow[]>> {
-  const data = await api.get<{ schemas?: Record<string, { fields?: PolicySchemaFieldRow[] }> }>(
-    '/integrations/schemas/batch',
-  );
+  const data = await api.get<{
+    schemas?: Record<string, { fields?: PolicySchemaFieldRow[] }>;
+    lookupFailed?: boolean;
+  }>('/integrations/schemas/batch');
+  if (data?.lookupFailed)
+    throw new Error('The policy fields could not be loaded. Please try again.');
   const result: Record<string, PolicySchemaFieldRow[]> = {};
   for (const [categoryId, schema] of Object.entries(data?.schemas ?? {})) {
     if (Array.isArray(schema?.fields) && schema.fields.length > 0) {

@@ -167,3 +167,17 @@ describe('invalidation', () => {
     expect(queryClient.getQueryState(policySchemaKeys.batch())?.isInvalidated).toBe(true);
   });
 });
+
+it('rejects fallback data from a failed read and accepts the retry', async () => {
+  mockGet
+    .mockResolvedValueOnce({ policies: [], lookupFailed: true })
+    .mockResolvedValueOnce({ policies: [] });
+  await expect(fetchClientPolicies('c1')).rejects.toThrow(/policies could not be loaded/);
+  await expect(fetchClientPolicies('c1')).resolves.toEqual([]);
+  const schemas = { risk_planning: { fields: [{ id: 'rp_2' }] } };
+  mockGet.mockResolvedValueOnce({ schemas, lookupFailed: true }).mockResolvedValueOnce({ schemas });
+  await expect(fetchPolicySchemas()).rejects.toThrow(/policy fields could not be loaded/);
+  await expect(fetchPolicySchemas()).resolves.toEqual({
+    risk_planning: schemas.risk_planning.fields,
+  });
+});

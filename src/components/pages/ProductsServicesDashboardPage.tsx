@@ -46,7 +46,8 @@ const hasDiscovery = (module: ServiceModule) => !!quoteServiceIdToFnaDomain(modu
 
 function PoliciesPage({ user }: { user: AppUser }) {
   const client = useMemo(() => clientFromUser(user), [user]);
-  const { plan, overview } = useClientPlanAndOverview(client);
+  const { plan: loadedPlan, overview } = useClientPlanAndOverview(client);
+  const plan = overview?.loadError ? null : loadedPlan;
   const { data: portfolio, isLoading, isError, refetch } = usePortfolioSummary(user.id);
   const { data: requests } = useQuery({
     queryKey: changeRequestKeys.mine,
@@ -71,7 +72,10 @@ function PoliciesPage({ user }: { user: AppUser }) {
     user.email;
 
   // The plan's rows, in the client's words: the same Home draws.
-  const planRows = useMemo(() => (overview ? planRowsFor(overview, 'client') : []), [overview]);
+  const planRows = useMemo(
+    () => (overview && !overview.loadError ? planRowsFor(overview, 'client') : []),
+    [overview],
+  );
   const measuredFor = (module: ServiceModule | null) => {
     const needs = module ? PLAN_NEEDS_FOR_SERVICE[module.id] : undefined;
     return needs
@@ -105,12 +109,13 @@ function PoliciesPage({ user }: { user: AppUser }) {
             </p>
           </div>
           <div className="flex flex-wrap items-start gap-3">
-            {totals.count > 0 && (
+            {!isError && totals.count > 0 && (
               <ScheduleDownload
                 clientName={clientName}
                 holdings={holdings}
                 plan={plan}
                 overview={overview}
+                onRetry={overview?.refreshAll}
               />
             )}
             {canInstruct && (
@@ -121,7 +126,7 @@ function PoliciesPage({ user }: { user: AppUser }) {
           </div>
         </header>
 
-        {totals.count > 0 && (
+        {!isError && totals.count > 0 && (
           <PoliciesHero
             totals={totals}
             lifeCover={plan ? plan.lifeCover : null}

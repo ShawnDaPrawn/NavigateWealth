@@ -19,9 +19,17 @@ interface Props {
   make: (() => Promise<{ doc: jsPDF; fileName: string }>) | null;
   /** The client's plan could not be loaded, so the file cannot be made. */
   failed?: boolean;
+  onRetry?: () => void;
 }
 
-export function DownloadPdfButton({ label, busyLabel, noun, make, failed = false }: Props) {
+export function DownloadPdfButton({
+  label,
+  busyLabel,
+  noun,
+  make,
+  failed = false,
+  onRetry,
+}: Props) {
   const [state, setState] = useState<'idle' | 'working' | 'failed'>('idle');
 
   async function download() {
@@ -48,10 +56,17 @@ export function DownloadPdfButton({ label, busyLabel, noun, make, failed = false
         {state === 'working' ? busyLabel : !make && !failed ? 'Loading your plan' : label}
       </button>
       {failed && (
-        <p role="alert" className="text-[12px] text-[#b91c1c]">
-          Your plan could not be loaded, so {noun.toLowerCase()} cannot be made yet. Try again
-          later.
-        </p>
+        <div className="flex max-w-xs flex-col items-start gap-1 sm:items-end">
+          <p role="alert" className="text-[12px] text-[#b91c1c]">
+            Your plan could not be loaded, so {noun.toLowerCase()} cannot be made yet.
+            {!onRetry && ' Try again later.'}
+          </p>
+          {onRetry && (
+            <button className={BTN_S} type="button" onClick={onRetry}>
+              Try again
+            </button>
+          )}
+        </div>
       )}
       {state === 'failed' && (
         <p role="alert" className="text-[12px] text-[#b91c1c]">

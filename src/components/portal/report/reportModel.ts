@@ -220,7 +220,10 @@ export function buildReport(input: ReportInput): Report {
   const sections = [
     protectionPage(overview, schedule, plan),
     retirementPage(overview, schedule, plan),
-    balancePage(overview.profile),
+    balancePage({
+      ...overview.profile,
+      assets: overview.balanceAssets ?? overview.profile?.assets,
+    }),
     moneyPage(
       overview.profile,
       overview.budget ??

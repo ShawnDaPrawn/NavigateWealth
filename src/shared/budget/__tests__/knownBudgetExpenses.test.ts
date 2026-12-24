@@ -115,3 +115,20 @@ describe('derivePolicyBudgetExpenses', () => {
     expect(derivePolicyBudgetExpenses(undefined)).toEqual([]);
   });
 });
+
+it('uses the edited retirement amount and respects an explicit zero or cleared field', () => {
+  const data = { retirement_monthly_contribution: 500, ret_pre_6: 2000 };
+  const policies = [data, { ...data, ret_pre_6: 0 }, { ...data, ret_pre_6: '' }].map((data) => ({
+    categoryId: 'retirement_pre',
+    data,
+  }));
+  expect(derivePolicyBudgetExpenses(policies).map((row) => row.amount)).toEqual([2000]);
+  const fields = [{ id: 'custom_payment', keyId: 'retirement_monthly_contribution' }];
+  const custom = [3500, 0, ''].map((custom_payment) => ({
+    categoryId: 'retirement_pre',
+    data: { ...data, custom_payment },
+  }));
+  expect(
+    derivePolicyBudgetExpenses(custom, { retirement_pre: fields }).map((row) => row.amount),
+  ).toEqual([3500]);
+});

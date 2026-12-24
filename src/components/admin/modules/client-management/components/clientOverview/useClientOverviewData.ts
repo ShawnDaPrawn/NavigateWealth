@@ -16,6 +16,7 @@
  * values are now private to it.
  */
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { overviewBalance } from './overviewBalance';
 import type { DashboardMode } from '../clientOverviewConstants';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -126,9 +127,8 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   const loadingPolicies = policiesQuery.isPending || schemasQuery.isPending;
 
   // Normalise each policy's data using its category's schema and group by
-  // overview bucket (client-side filtering replaces 7 server calls). A failed
-  // fetch reads as no policies, as it always has; a failed schema fetch only
-  // skips normalisation.
+  // overview bucket. A failed read of either input blocks the overview and
+  // downloads. Undefined columns cannot be treated as zero amounts.
   const { allPolicies, policiesByCategory } = useMemo(() => {
     const rawPolicies = (policiesQuery.data ?? []) as unknown as Policy[];
     const schemaMap = (schemasQuery.data ?? {}) as unknown as Record<string, SchemaField[]>;
@@ -340,7 +340,21 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
 
   // ── Derived data ──────────────────────────────────────────────────────
 
-  const p = profile;
+  const {
+    assets: balanceAssets,
+    totalAssets,
+    totalLiabilities,
+    totalMonthlyDebt,
+    netWorth,
+  } = useMemo(
+    () => overviewBalance(profile, allPolicies, schemasQuery.data),
+    [profile, allPolicies, schemasQuery.data],
+  );
+  // The read-only profile used by cards, snapshots and adviser exports.
+  const p = useMemo(
+    () => (profile ? { ...profile, assets: balanceAssets } : null),
+    [profile, balanceAssets],
+  );
 
   const age = useMemo(() => calcAge(p?.dateOfBirth), [p?.dateOfBirth]);
 
@@ -399,29 +413,6 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
     'invest_current_value',
     'invest_guaranteed_capital',
   );
-
-  const totalAssets = useMemo(
-    () =>
-      (p?.assets || []).reduce((s: number, a: { value?: number }) => s + (Number(a.value) || 0), 0),
-    [p?.assets],
-  );
-  const totalLiabilities = useMemo(
-    () =>
-      (p?.liabilities || []).reduce(
-        (s: number, l: { outstandingBalance?: number }) => s + (Number(l.outstandingBalance) || 0),
-        0,
-      ),
-    [p?.liabilities],
-  );
-  const totalMonthlyDebt = useMemo(
-    () =>
-      (p?.liabilities || []).reduce(
-        (s: number, l: { monthlyPayment?: number }) => s + (Number(l.monthlyPayment) || 0),
-        0,
-      ),
-    [p?.liabilities],
-  );
-  const netWorth = totalAssets - totalLiabilities;
 
   const premiumToIncomeRatio = grossMonthly > 0 ? (totalAllPremiums / grossMonthly) * 100 : 0;
   const retirementSavingsRate =
@@ -649,15 +640,16 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
 
   // ── Phase 2: Chart Data ───────────────────────────────────────────────
 
-  const profileAssets = p?.assets;
+  // Policy rows are already in the balance sheet. The chart must not add
+  // the headline investment and retirement figures a second time.
   const assetAllocationData = useMemo<AssetAllocationData>(
     () =>
       deriveAssetAllocation({
-        assets: profileAssets,
-        retirementCurrentValue,
-        investmentCurrentValue,
+        assets: balanceAssets,
+        retirementCurrentValue: 0,
+        investmentCurrentValue: 0,
       }),
-    [profileAssets, retirementCurrentValue, investmentCurrentValue],
+    [balanceAssets],
   );
 
   const insuranceCoverageItems = useMemo<InsuranceCoverageItem[]>(
@@ -890,10 +882,11 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   ]);
 
   // Primary data for the Overview: if it failed, say so instead of showing zeros.
-  const loadError: unknown = policiesQuery.error ?? profileLoadError ?? null;
+  const loadError: unknown = policiesQuery.error ?? schemasQuery.error ?? profileLoadError ?? null;
 
   return {
     loadError,
+    balanceAssets,
     actionDistribution,
     actionItems,
     activityExpanded,

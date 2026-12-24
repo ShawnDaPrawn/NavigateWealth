@@ -7,6 +7,7 @@
  */
 import {
   currentInvestmentValue,
+  currentRetirementValue,
   derivePolicyBudgetExpenses,
   monthlyPolicyPayment,
   toAmount,
@@ -94,6 +95,9 @@ function recordDate(p: PolicyRecord): string | undefined {
 export async function portfolioHoldings(policies: PolicyRecord[]) {
   const categories = new Set([
     'risk_planning',
+    'retirement_planning',
+    'retirement_pre',
+    'retirement_post',
     'medical_aid',
     'investments',
     'investments_voluntary',
@@ -225,14 +229,7 @@ export function extractProductHoldings(
       let guaranteedCapital = 0;
 
       if (bucket === 'retirement') {
-        value = num(
-          data.retirement_fund_value ??
-            data.retirement_current_value ??
-            data.post_retirement_capital_value ??
-            data.ret_3 ??
-            data.ret_pre_3 ??
-            data.ret_post_3,
-        );
+        value = currentRetirementValue(catId ?? '', data);
       } else if (bucket === 'investment') {
         value = currentInvestmentValue(data);
         guaranteedCapital = toAmount(data.inv_gua_3 ?? data.invest_guaranteed_capital);

@@ -1,3 +1,9 @@
+import {
+  currentInvestmentValue,
+  currentRetirementValue,
+} from '@/shared/budget/knownBudgetExpenses';
+import { policyAmounts, type AmountField } from '@/shared/budget/policyAmounts';
+
 export interface PolicyAssetSourceRecord {
   id: string;
   categoryId?: string;
@@ -66,14 +72,6 @@ function asPositiveNumber(value: unknown): number {
   return 0;
 }
 
-function firstPositiveValue(record: Record<string, unknown>, keys: string[]): number {
-  for (const key of keys) {
-    const value = asPositiveNumber(record[key]);
-    if (value > 0) return value;
-  }
-  return 0;
-}
-
 function firstNonEmptyString(record: Record<string, unknown>, keys: string[]): string {
   for (const key of keys) {
     const value = record[key];
@@ -107,6 +105,7 @@ function valuesAreClose(left: number, right: number): boolean {
 
 export function derivePolicyAssetsFromPolicies(
   policies: PolicyAssetSourceRecord[],
+  schemas?: Record<string, readonly AmountField[]>,
 ): DerivedPolicyAsset[] {
   if (!Array.isArray(policies) || policies.length === 0) return [];
 
@@ -116,17 +115,14 @@ export function derivePolicyAssetsFromPolicies(
     )
     .map((policy) => {
       const categoryId = String(policy.categoryId || policy.category || '').trim();
-      const data = policy.data as Record<string, unknown>;
+      const data = policyAmounts(
+        categoryId,
+        policy.data as Record<string, unknown>,
+        schemas?.[categoryId],
+      );
 
       if (RETIREMENT_CATEGORY_IDS.has(categoryId)) {
-        const value = firstPositiveValue(data, [
-          'retirement_fund_value',
-          'retirement_current_value',
-          'post_retirement_capital_value',
-          'ret_3',
-          'ret_pre_3',
-          'ret_post_3',
-        ]);
+        const value = currentRetirementValue(categoryId, data);
 
         if (value <= 0) return null;
 
@@ -151,7 +147,7 @@ export function derivePolicyAssetsFromPolicies(
       }
 
       if (INVESTMENT_CATEGORY_IDS.has(categoryId)) {
-        const value = firstPositiveValue(data, ['invest_current_value', 'inv_3', 'inv_vol_3']);
+        const value = currentInvestmentValue(data);
 
         if (value <= 0) return null;
 

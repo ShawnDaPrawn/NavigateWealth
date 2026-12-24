@@ -68,3 +68,49 @@ describe('ScheduleDownload', () => {
     expect(button().textContent).toBe('Download schedule');
   });
 });
+
+it('does not issue a zero schedule if the summary arrives but another required read fails', () => {
+  let retries = 0;
+  const props = {
+    clientName: 'Client',
+    holdings: [
+      {
+        id: 'L1',
+        category: 'life',
+        provider: 'Provider',
+        product: 'Life',
+        policyNumber: 'L1',
+        value: 1500000,
+        premium: 800,
+        status: 'Active',
+      },
+    ],
+    onRetry: () => {
+      retries++;
+    },
+  };
+  const { rerender } = render(
+    <ScheduleDownload
+      {...props}
+      plan={null}
+      overview={overview({ loadError: new Error('Policies unavailable') })}
+    />,
+  );
+  const download = () =>
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Download schedule' });
+  expect(download().disabled).toBe(true);
+  expect(screen.getByRole('alert').textContent).toContain('your schedule cannot be made');
+  screen.getByRole('button', { name: 'Try again' }).click();
+  expect(retries).toBe(1);
+  rerender(
+    <ScheduleDownload
+      {...props}
+      plan={plan}
+      overview={overview({ loadError: new Error('Schemas unavailable') })}
+    />,
+  );
+  expect(download().disabled).toBe(true);
+  rerender(<ScheduleDownload {...props} plan={plan} overview={overview()} />);
+  expect(download().disabled).toBe(false);
+  expect(screen.queryByRole('alert')).toBeNull();
+});

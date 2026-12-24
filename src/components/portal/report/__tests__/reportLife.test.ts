@@ -317,3 +317,28 @@ describe('in the report', () => {
     ]);
   });
 });
+
+it('shows the same net worth and linked holdings on the cover, summary and balance sheet', () => {
+  const o = overview({
+    profile: {
+      assets: [{ name: 'Cash', value: 20000 }],
+      liabilities: [{ name: 'Loan', outstandingBalance: 70000 }],
+    },
+    balanceAssets: [
+      { name: 'Cash', value: 20000 },
+      { name: 'Linked unit trust', value: 250000 },
+    ],
+    totalAssets: 270000,
+    totalLiabilities: 70000,
+    netWorth: 200000,
+  });
+  const report = buildReport(input(o));
+  expect(report.cover[0]).toMatchObject({ value: 'R200,000' });
+  expect(report.glance.points[0].lead).toContain('R200,000');
+  const balance = report.sections.find((s) => s.title === 'What you own and owe')!;
+  const stats = balance.blocks.find((b) => b.kind === 'stats');
+  expect(stats?.stats.find((s) => s.label === 'Net worth')?.value).toBe('R200,000');
+  const own = tables(balance.blocks)[0];
+  expect(own.rows.map((r) => r[0].text)).toEqual(['Linked unit trust', 'Cash']);
+  expect(own.foot[0][2].text).toBe('R270,000');
+});

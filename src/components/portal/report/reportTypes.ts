@@ -92,6 +92,10 @@ export interface OverviewForReport {
   }>;
   /** The needs analyses could not be loaded. */
   fnaFailed?: boolean;
+  /** The profile, policies or product definitions could not be loaded. */
+  loadError?: unknown;
+  /** The read-only balance sheet, including linked policy values. */
+  balanceAssets?: ReportProfile['assets'];
   netWorth: number;
   totalAssets: number;
   totalLiabilities: number;

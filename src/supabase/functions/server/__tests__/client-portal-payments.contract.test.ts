@@ -135,3 +135,74 @@ describe('policy payment periods and benefits', () => {
     ]);
   });
 });
+
+describe('retirement columns on Policies and in the budget', () => {
+  it('reads edited values ahead of older reporting copies, including a cleared amount', async () => {
+    const stale = { retirement_fund_value: 100_000, retirement_monthly_contribution: 500 };
+    kvStore.set(`policies:client:${CLIENT}`, [
+      { categoryId: 'retirement_pre', data: { ...stale, ret_pre_3: 300_000, ret_pre_6: 2000 } },
+      { categoryId: 'retirement_pre', data: { ...stale, ret_pre_3: 0, ret_pre_6: '' } },
+      { categoryId: 'retirement_planning', data: { ret_3: 'R 125 000.50', ret_6: 750 } },
+    ]);
+    const { productHoldings, policyBudgetExpenses } = await getPortfolioSummary(CLIENT);
+    expect(productHoldings).toMatchObject([
+      { value: 300_000, premium: 2000 },
+      { value: 0, premium: 0 },
+      { value: 125_000.5, premium: 750 },
+    ]);
+    expect(policyBudgetExpenses.map((p) => p.amount)).toEqual([2000, 750]);
+  });
+  it('never counts one remapped field as both monthly contributions and capital', async () => {
+    kvStore.set('config:schema:retirement_pre', {
+      fields: [
+        { id: 'ret_pre_3', keyId: 'retirement_monthly_contribution' },
+        { id: 'ret_pre_6', keyId: 'retirement_fund_value' },
+      ],
+    });
+    kvStore.set(`policies:client:${CLIENT}`, [
+      { categoryId: 'retirement_pre', data: { ret_pre_3: 2000 } },
+      { categoryId: 'retirement_pre', data: { ret_pre_6: 300_000 } },
+    ]);
+    const { productHoldings, policyBudgetExpenses } = await getPortfolioSummary(CLIENT);
+    expect(productHoldings).toMatchObject([
+      { value: 0, premium: 2000 },
+      { value: 300_000, premium: 0 },
+    ]);
+    expect(policyBudgetExpenses.map((p) => p.amount)).toEqual([2000]);
+  });
+  it('uses configured retirement fields, including when numbered fields have new meanings', async () => {
+    kvStore.set('config:schema:retirement_pre', {
+      fields: [
+        { id: 'field_901', keyId: 'retirement_fund_value' },
+        { id: 'field_902', keyId: 'retirement_monthly_contribution' },
+        { id: 'ret_pre_3', keyId: 'retirement_estimated_maturity_value' },
+        { id: 'ret_pre_6', keyId: 'retirement_age' },
+      ],
+    });
+    kvStore.set('config:schema:retirement_post', {
+      fields: [{ id: 'field_903', keyId: 'post_retirement_capital_value' }],
+    });
+    kvStore.set(`policies:client:${CLIENT}`, [
+      {
+        categoryId: 'retirement_pre',
+        data: {
+          field_901: 300_000,
+          field_902: 2000,
+          ret_pre_3: 900_000,
+          ret_pre_6: 65,
+          retirement_fund_value: 100_000,
+          retirement_monthly_contribution: 500,
+        },
+      },
+      { categoryId: 'retirement_post', data: { field_903: 750_000, ret_post_6: 5000 } },
+      { categoryId: 'retirement_pre', data: { ret_pre_3: 900_000, ret_pre_6: 65 } },
+    ]);
+    const { productHoldings, policyBudgetExpenses } = await getPortfolioSummary(CLIENT);
+    expect(productHoldings).toMatchObject([
+      { value: 300_000, premium: 2000 },
+      { value: 750_000, premium: 0 },
+      { value: 0, premium: 0 },
+    ]);
+    expect(policyBudgetExpenses.map((p) => p.amount)).toEqual([2000]);
+  });
+});

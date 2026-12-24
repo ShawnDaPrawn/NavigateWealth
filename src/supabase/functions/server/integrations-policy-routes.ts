@@ -125,7 +125,9 @@ app.get('/policies', requireAuth, async (c) => {
       clientId: c.req.query('clientId'),
       categoryId: c.req.query('categoryId'),
     });
-    return c.json({ policies: [] });
+    // Older callers still read the empty list. Financial outputs must
+    // distinguish an unavailable register from a confirmed empty one.
+    return c.json({ policies: [], lookupFailed: true });
   }
 });
 

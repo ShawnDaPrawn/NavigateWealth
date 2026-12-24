@@ -70,13 +70,14 @@ function useAreaPlan(user: AppUser | null, serviceId: QuoteServiceId) {
   const { plan, overview } = useClientPlanAndOverview(client);
   const measured = useMemo(() => {
     const needs = PLAN_NEEDS_FOR_SERVICE[serviceId];
-    if (!overview || !needs) return [];
+    if (!overview || overview.loadError || !needs) return [];
     return planRowsFor(overview, 'client').filter(
       (row) => needs.includes(row.need) && row.status !== 'unmeasured',
     );
   }, [overview, serviceId]);
   const areaId = PLAN_AREA_FOR_SERVICE[serviceId];
-  const planArea = areaId ? plan?.areas.find((a) => a.id === areaId) : undefined;
+  const planArea =
+    areaId && !overview?.loadError ? plan?.areas.find((a) => a.id === areaId) : undefined;
   return { measured, planArea };
 }
 

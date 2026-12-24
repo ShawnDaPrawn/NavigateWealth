@@ -236,3 +236,30 @@ describe('findPossiblePolicyAssetMatches', () => {
     expect(findPossiblePolicyAssetMatches([manual], [policyAsset])).toEqual({});
   });
 });
+
+it('uses current configured values when the saved row also has older aliases', () => {
+  const rows = derivePolicyAssetsFromPolicies(
+    [
+      {
+        id: 'p1',
+        categoryId: 'retirement_pre',
+        data: { field_901: 300_000, retirement_fund_value: 100_000, ret_pre_3: 90_000 },
+      },
+      {
+        id: 'p2',
+        categoryId: 'retirement_pre',
+        data: { field_901: 0, retirement_fund_value: 100_000, ret_pre_3: 90_000 },
+      },
+      {
+        id: 'p3',
+        categoryId: 'investments_voluntary',
+        data: { inv_vol_3: 250_000, invest_current_value: 100_000 },
+      },
+    ],
+    { retirement_pre: [{ id: 'field_901', keyId: 'retirement_fund_value' }] },
+  );
+  expect(rows.map((a) => [a.policyId, a.value])).toEqual([
+    ['p3', 250_000],
+    ['p1', 300_000],
+  ]);
+});

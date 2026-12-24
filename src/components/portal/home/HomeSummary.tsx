@@ -69,7 +69,7 @@ export interface HomeSummaryProps {
 
 export function HomeSummary({ overview, clientId, firstName, email }: HomeSummaryProps) {
   const [bookingOpen, setBookingOpen] = useState(false);
-  const { data: portfolio } = usePortfolioSummary(clientId);
+  const { data: portfolio, error: portfolioError } = usePortfolioSummary(clientId);
   // The overview's own needs-analysis query (same key): whether it failed, so
   // the report can say why it cannot be made.
   const fnaFailed = useFnaBatchStatus(clientId).isError;
@@ -186,7 +186,12 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
           clientName={clientName}
           holdings={portfolio?.productHoldings ?? []}
           plan={plan}
-          overview={{ ...overview, fnaFailed, budget }}
+          overview={{
+            ...overview,
+            loadError: overview.loadError ?? portfolioError,
+            fnaFailed,
+            budget,
+          }}
           adviser={assigned ? adviser?.name : undefined}
           waiting={waiting}
           ready={!!portfolio}

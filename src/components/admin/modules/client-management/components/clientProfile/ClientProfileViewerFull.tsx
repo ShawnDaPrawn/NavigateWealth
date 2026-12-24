@@ -6,7 +6,7 @@
  * including CRUD operations, validations, file uploads, risk assessment, and more.
  */
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Button } from '../../../../../ui/button';
 import { Alert, AlertDescription, AlertTitle } from '../../../../../ui/alert';
 import { formatCurrency } from '../../../../../../utils/currencyFormatter';
@@ -40,8 +40,7 @@ import { IdentitySection } from '../../../../profile-sections/IdentitySection';
 import { Client, ProfileData } from '../../types';
 import { useClientProfile } from './clientProfileHook';
 import { copyToClipboard } from '../../../../../../utils/clipboard';
-import { api } from '../../../../../../utils/api';
-import { fetchPolicySchemas } from '@/shared/api/clientPolicies';
+import { fetchClientPolicies, fetchPolicySchemas } from '@/shared/api/clientPolicies';
 
 import {
   UnsavedChangesDialog,
@@ -51,7 +50,6 @@ import {
 import {
   derivePolicyAssetsFromPolicies,
   type DerivedPolicyAsset,
-  type PolicyAssetSourceRecord,
 } from '../../../../../../utils/derivedPolicyAssets';
 import {
   derivePolicyBudgetExpenses,
@@ -170,7 +168,7 @@ export function ClientProfileViewerFull({
     [activeSection, unsavedChangesGuard, setActiveSection],
   );
   const [policyBudgetExpenses, setPolicyBudgetExpenses] = useState<KnownBudgetExpense[]>([]);
-  const [policyRecords, setPolicyRecords] = useState<PolicyAssetSourceRecord[]>([]);
+  const [derivedPolicyAssets, setPolicyAssets] = useState<DerivedPolicyAsset[]>([]);
   const [policyAssetsLoading, setPolicyAssetsLoading] = useState(false);
   const [policyAssetsError, setPolicyAssetsError] = useState<string | null>(null);
 
@@ -182,19 +180,15 @@ export function ClientProfileViewerFull({
       setPolicyAssetsError(null);
 
       try {
-        const response = await api.get<{ policies?: PolicyAssetSourceRecord[] }>(
-          `/integrations/policies?clientId=${encodeURIComponent(clientData.id)}`,
-        );
-
-        const rows = Array.isArray(response.policies) ? response.policies : [];
-        const schemas = rows.length ? await fetchPolicySchemas().catch(() => undefined) : undefined;
+        const rows = await fetchClientPolicies(clientData.id);
+        const schemas = rows.length ? await fetchPolicySchemas() : undefined;
         if (!cancelled) {
-          setPolicyRecords(rows);
+          setPolicyAssets(derivePolicyAssetsFromPolicies(rows, schemas));
           setPolicyBudgetExpenses(derivePolicyBudgetExpenses(rows, schemas));
         }
       } catch (_error) {
         if (!cancelled) {
-          setPolicyRecords([]);
+          setPolicyAssets([]);
           setPolicyBudgetExpenses([]);
           setPolicyAssetsError('Linked policy assets could not be loaded right now.');
         }
@@ -211,11 +205,6 @@ export function ClientProfileViewerFull({
       cancelled = true;
     };
   }, [clientData.id]);
-
-  const derivedPolicyAssets = useMemo<DerivedPolicyAsset[]>(
-    () => derivePolicyAssetsFromPolicies(policyRecords),
-    [policyRecords],
-  );
 
   const sections = [
     { id: 'personal', label: 'Personal info', icon: User },

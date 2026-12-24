@@ -96,3 +96,38 @@ describe('portfolioRows', () => {
     expect(rows.find((r) => r.id === 'temp')?.coverOrValue).toMatch(/^R\u00a020\D000 pm$/);
   });
 });
+
+it('keeps employee fund balances, disability cover and monthly group benefits in their own units', () => {
+  const rows = portfolioRows(
+    [
+      policy({
+        id: 'pension',
+        categoryId: 'employee_benefits_retirement',
+        data: { eb_pension_fund_value: 300_000 },
+      }),
+      policy({
+        id: 'provident',
+        categoryId: 'employee_benefits_retirement',
+        data: { eb_provident_fund_value: 500_000 },
+      }),
+      policy({
+        id: 'ip',
+        categoryId: 'employee_benefits_risk',
+        data: { eb_group_ip_monthly: 15_000, eb_risk_monthly_premium: 420 },
+      }),
+      policy({
+        id: 'disability',
+        categoryId: 'employee_benefits_risk',
+        data: { eb_group_disability: 200_000 },
+      }),
+    ],
+    {},
+  );
+  expect(rows.map((row) => row.coverOrValue.replace(/\s/g, ''))).toEqual([
+    'R300000',
+    'R500000',
+    'R15000pm',
+    'R200000',
+  ]);
+  expect(rows[2].premium).toBe(420);
+});

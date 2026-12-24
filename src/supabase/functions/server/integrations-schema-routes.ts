@@ -91,7 +91,8 @@ app.get('/schemas/batch', requireAuth, async (c) => {
     return c.json({ schemas: allSchemas });
   } catch (e) {
     log.error('Error fetching batch schemas, returning defaults:', e as Error);
-    return c.json({ schemas: DEFAULT_SCHEMAS });
+    // Flag the fallback. A client's amounts may live in custom columns.
+    return c.json({ schemas: DEFAULT_SCHEMAS, lookupFailed: true });
   }
 });
 

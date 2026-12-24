@@ -95,3 +95,17 @@ describe('ReportDownload', () => {
     expect(button().textContent).toBe('Download my report');
   });
 });
+
+it('blocks a report when a primary financial input failed even though holdings are available', () => {
+  render(
+    <ReportDownload
+      clientName="Client"
+      holdings={[]}
+      plan={plan}
+      overview={overview({ loadError: new Error('Definitions unavailable') })}
+      ready
+    />,
+  );
+  expect(button().disabled).toBe(true);
+  expect(screen.getByRole('alert').textContent).toContain('your report cannot be made');
+});
