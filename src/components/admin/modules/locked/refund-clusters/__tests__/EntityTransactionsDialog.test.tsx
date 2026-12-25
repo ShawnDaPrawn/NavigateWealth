@@ -4,14 +4,16 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 const mockUseEntityTransactions = vi.fn();
+const create = vi.fn(),
+  update = vi.fn();
 
 vi.mock('../hooks/useRefundClusters', () => ({
   useEntityTransactions: () => mockUseEntityTransactions(),
-  useCreateTransaction: () => ({ mutate: vi.fn(), isPending: false }),
-  useUpdateTransaction: () => ({ mutate: vi.fn(), isPending: false }),
+  useCreateTransaction: () => ({ mutate: create, isPending: false }),
+  useUpdateTransaction: () => ({ mutate: update, isPending: false }),
   useDeleteTransaction: () => ({ mutate: vi.fn(), isPending: false }),
   useUploadTransactionInvoice: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteTransactionInvoice: () => ({ mutate: vi.fn(), isPending: false }),
@@ -122,4 +124,56 @@ describe('EntityTransactionsDialog', () => {
     render(<EntityTransactionsDialog open onOpenChange={() => {}} entity={entity} vatPeriod="C" />);
     expect(screen.getByText(/VAT period:/i)).toBeDefined();
   });
+});
+
+const change = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const liveVat = () => screen.getByText('VAT on this transaction').nextElementSibling?.textContent;
+
+it('prevents a zero-value transaction and calculates VAT from the inclusive amount before saving', () => {
+  create.mockImplementationOnce((_, { onSuccess }) => onSuccess());
+  render(<EntityTransactionsDialog open onOpenChange={vi.fn()} entity={entity} vatPeriod="" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add Transaction' }));
+  const form = screen.getByRole('form', { name: 'Add transaction' });
+  fireEvent.submit(form);
+  expect(create).not.toHaveBeenCalled();
+  change('Date', '2026-03-12');
+  change('Description', '  Delivery  ');
+  change('Amount (incl. VAT)', '2300');
+  expect(liveVat()).toMatch(/\b300\b/);
+  fireEvent.submit(form);
+  const txn = {
+    date: '2026-03-12',
+    description: 'Delivery',
+    direction: 'expense',
+    vatTreatment: 'standard',
+    amount: 2300,
+    vatAmount: undefined,
+  };
+  expect(create).toHaveBeenCalledExactlyOnceWith(
+    { clusterId: 'c1', entityId: 'e1', txn },
+    expect.anything(),
+  );
+  expect(screen.queryByRole('form')).toBeNull();
+});
+
+it('keeps the original transaction identity and distinguishes explicit zero VAT from automatic VAT', () => {
+  mockUseEntityTransactions.mockReturnValue({
+    data: [tx({ vatOverridden: true, vatAmount: 125 })],
+  });
+  render(<EntityTransactionsDialog open onOpenChange={vi.fn()} entity={entity} vatPeriod="" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit transaction' }));
+  expect(liveVat()).toMatch(/\b125\b/);
+  change('VAT Amount (override)', '0');
+  fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  expect(update).toHaveBeenCalledExactlyOnceWith(
+    {
+      clusterId: 'c1',
+      entityId: 'e1',
+      txnId: 't1',
+      txn: expect.objectContaining({ description: 'Supplier invoice', amount: 1150, vatAmount: 0 }),
+    },
+    expect.anything(),
+  );
+  expect(create).not.toHaveBeenCalled();
 });
