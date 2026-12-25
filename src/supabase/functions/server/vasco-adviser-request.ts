@@ -41,6 +41,7 @@ import {
   isEmailConfigured,
   sendEmail,
 } from './email-service.ts';
+import { officeDateTime, workingDaysAfter } from './office-time.ts';
 import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
 import { linkNewTask } from './repositories/task-activity.ts';
 import { tasks } from './repositories/tasks-repository.ts';
@@ -66,9 +67,6 @@ const STORED_QUESTION_MAX = 500;
 const EMAIL_QUESTION_MAX = 300;
 /** Working days the adviser has before the task shows as overdue. */
 const WORKING_DAYS_TO_REPLY = 2;
-const DAY_MS = 86_400_000;
-/** South Africa keeps UTC+2 all year. */
-const SAST_OFFSET_MS = 2 * 3_600_000;
 
 const SHORTENED = '\n[…shortened: the full answer is in their record]';
 
@@ -107,31 +105,6 @@ const initials = (name: string) =>
     .slice(0, 2)
     .map((part) => part[0]!.toUpperCase())
     .join('') || null;
-
-/** YYYY-MM-DD, in South African time, `days` working days after `from`. */
-export function workingDaysAfter(from: Date, days: number): string {
-  let at = from.getTime() + SAST_OFFSET_MS;
-  let left = days;
-  while (left > 0) {
-    at += DAY_MS;
-    const weekday = new Date(at).getUTCDay();
-    if (weekday !== 0 && weekday !== 6) left -= 1;
-  }
-  return new Date(at).toISOString().slice(0, 10);
-}
-
-/** "5 December 2026 at 14:32", in South African time. */
-function sastDateTime(at: Date): string {
-  const local = new Date(at.getTime() + SAST_OFFSET_MS);
-  const date = local.toLocaleDateString('en-ZA', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-  const time = local.toISOString().slice(11, 16);
-  return `${date} at ${time}`;
-}
 
 export const clientRecordUrl = (clientId: string) =>
   `${SITE_ORIGIN}/admin?${new URLSearchParams({ module: 'clients', clientId }).toString()}`;
@@ -184,7 +157,7 @@ export function describeRequest(input: {
   assigned: boolean;
 }): string {
   const head = [
-    `${input.clientName} pressed "Ask my adviser to look at this" on one of Vasco's answers in the client portal, on ${sastDateTime(input.at)}. They have been told a person will come back to them.`,
+    `${input.clientName} pressed "Ask my adviser to look at this" on one of Vasco's answers in the client portal, on ${officeDateTime(input.at)}. They have been told a person will come back to them.`,
     ...(input.assigned
       ? []
       : ['No adviser is assigned to this client, so this task is unassigned.']),

@@ -58,6 +58,7 @@ import {
   getAnalyticsSummary,
 } from './vasco-analytics-service.ts';
 import { corsResponseHeaders } from './cors-origin.ts';
+import { checkPublicFormRateLimit } from './public-form-rate-limit.ts';
 import { extractClientIp } from '../../../shared/submissions/blockedIpAddresses.ts';
 
 const app = new Hono();
@@ -176,13 +177,19 @@ app.post('/handoff', asyncHandler(async (c) => {
   const body = await c.req.json();
   const { sessionId, name, email, phone, topic, conversationSummary } = body;
 
-  if (!name || !email || !topic) {
+  if (![name, email, topic].every((value) => typeof value === 'string' && value.trim())) {
     return c.json({ error: 'name, email, and topic are required' }, 400);
   }
 
   // Basic email validation
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return c.json({ error: 'Please provide a valid email address' }, 400);
+  }
+
+  // Each one puts a card on the To-Do board and sends two emails.
+  const limit = await checkPublicFormRateLimit('vasco-handoff', email, (n) => c.req.header(n));
+  if (!limit.allowed) {
+    return c.json({ error: 'You have asked several times already. Please try again later.' }, 429);
   }
 
   const handoff = await createHandoff({

@@ -14,6 +14,7 @@
 
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
+import { makeOwnTask } from './submission-tasks.ts';
 import { submissionsService } from './submissions-service.ts';
 import {
   sendContactFormAdminNotification,
@@ -395,12 +396,12 @@ export async function createHandoff(params: {
       clientType: 'Ask Vasco',
     };
 
-    // Create submissions manager entry so the admin board can see the enquiry.
+    // File it in Submissions, where it makes its own task.
     // Non-fatal: if this fails, we still proceed with email sending.
     try {
-      await submissionsService.create({
+      const submission = await submissionsService.create({
         type: 'contact',
-        sourceChannel: 'website_form',
+        sourceChannel: 'ask_vasco',
         payload: {
           service: params.topic,
           message: params.conversationSummary || '',
@@ -411,6 +412,7 @@ export async function createHandoff(params: {
         submitterName: `${firstName} ${lastName}`.trim(),
         submitterEmail: params.email,
       });
+      await makeOwnTask(submission);
     } catch (subErr) {
       log.error('Failed to create submissions entry for Vasco handoff (non-fatal)', subErr);
     }

@@ -23,6 +23,7 @@ import {
 } from '../../../../ui/dropdown-menu';
 import type { Submission, SubmissionStatus, SubmissionType } from '../types';
 import { SUBMISSION_TYPE_CONFIG } from '../constants';
+import { statusLine } from '../../tasks/shell';
 
 interface SubmissionCardProps {
   submission: Submission;
@@ -176,12 +177,14 @@ export function SubmissionCard({
 }: SubmissionCardProps) {
   const typeCfg = SUBMISSION_TYPE_CONFIG[submission.type];
   const preview = extractPreview(submission);
+  // A submission with a task moves when its task does, never by hand.
+  const { task } = submission;
 
   // Track whether a drag occurred so we can suppress the click that fires on mouseup
   const wasDragged = React.useRef(false);
 
   return (
-    <Draggable draggableId={submission.id} index={index}>
+    <Draggable draggableId={submission.id} index={index} isDragDisabled={!!task}>
       {(provided, snapshot) => {
         // Mark as dragged whenever the snapshot shows dragging
         if (snapshot.isDragging) {
@@ -194,7 +197,8 @@ export function SubmissionCard({
             {...provided.draggableProps}
             {...provided.dragHandleProps}
             className={cn(
-              'ds-kcard group mb-2 cursor-grab active:cursor-grabbing',
+              'ds-kcard group mb-2',
+              task ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing',
               snapshot.isDragging && 'sel z-50',
             )}
             onClick={(e) => {
@@ -235,6 +239,7 @@ export function SubmissionCard({
                 .filter(Boolean)
                 .join(' · ')}
             </span>
+            {task && <span className="ds-meta">Task: {statusLine(task.status)}</span>}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -256,7 +261,7 @@ export function SubmissionCard({
                   View
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                {submission.status !== 'new' && (
+                {!task && submission.status !== 'new' && (
                   <DropdownMenuItem
                     onClick={(e) => {
                       e.stopPropagation();
@@ -266,7 +271,7 @@ export function SubmissionCard({
                     Move to New
                   </DropdownMenuItem>
                 )}
-                {submission.status !== 'pending' && (
+                {!task && submission.status !== 'pending' && (
                   <DropdownMenuItem
                     onClick={(e) => {
                       e.stopPropagation();
@@ -276,7 +281,7 @@ export function SubmissionCard({
                     Move to Pending
                   </DropdownMenuItem>
                 )}
-                {submission.status !== 'completed' && (
+                {!task && submission.status !== 'completed' && (
                   <DropdownMenuItem
                     onClick={(e) => {
                       e.stopPropagation();
@@ -286,16 +291,20 @@ export function SubmissionCard({
                     Move to Completed
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onStatusChange(submission.id, 'archived');
-                  }}
-                >
-                  <Archive className="mr-2 h-4 w-4" />
-                  Archive
-                </DropdownMenuItem>
+                {!task && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStatusChange(submission.id, 'archived');
+                      }}
+                    >
+                      <Archive className="mr-2 h-4 w-4" />
+                      Archive
+                    </DropdownMenuItem>
+                  </>
+                )}
                 {onDelete && (
                   <DropdownMenuItem
                     onClick={(e) => {

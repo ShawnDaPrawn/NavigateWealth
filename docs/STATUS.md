@@ -160,6 +160,9 @@ stated prerequisite has already caused a production outage once.
   (`create_task`), at most one for an email, linked to the client who sent it and
   given to their adviser ([how](runbooks/agent-tasks.md#a-new-card-made-by-an-agent)).
   The daily email routine ("To-Do List Automation") still writes its cards straight into storage.
+  A submission has at most one task ([how](../src/components/admin/modules/tasks/README.md#a-task-made-from-a-submission)),
+  and from then on the task decides the submission's status. Change requests from the portal and
+  Ask Vasco hand-offs on the website make theirs when they arrive; the rest wait for **Make a task**.
   The `reports` function, deployed after `calculators`, makes the policy
   summary PDF (Policy details → "Download report") from the policies on
   record. Each one is kept in the client's documents (§25.4) and audited as
@@ -1126,10 +1129,11 @@ IDs: [`archive/2026-06-security-audit.md`](archive/2026-06-security-audit.md).
   policies and allows 10 an hour; the public route refuses a
   `change_request` or a `client_portal` channel. The admin Submissions inbox
   shows it as before. The client sees their requests under "Your requests" on
-  Products & Services (`GET /client-portal/change-requests`, newest 20), with
-  the status the practice sets in Submissions: new reads Received, pending In
-  progress, completed Done, archived Closed. Staff notes and who handles a
-  request are not sent. Submissions are keyed by id alone, so a per-client
+  Products & Services (`GET /client-portal/change-requests`, newest 20). Each
+  one makes its own To-Do task (since 2026-12-25), and the status follows that
+  task: Received until someone starts it, then In progress, Done once it is
+  completed, Closed if it is archived unfinished. Staff notes, the task and who
+  handles a request are not sent. Submissions are keyed by id alone, so a per-client
   index (`client_change_request:<clientId>:<inverted time>:<submissionId>`) is
   written when a request is filed. Keyed by inverted time, a client's newest
   requests come first in the store's ascending read, which returns at most

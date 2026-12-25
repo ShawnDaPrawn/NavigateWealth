@@ -14,15 +14,13 @@
  */
 import { SITE_ORIGIN } from '../../../utils/siteOrigin.ts';
 import { cardText } from './agent-text.ts';
-import { recipientFor } from './client-adviser-recipient.ts';
 import { linkNewTask } from './repositories/task-activity.ts';
 import { createAgentCard } from './repositories/task-agents.ts';
 import type { StoredConnection } from './repositories/vault-store.ts';
-import { sha256Hex } from './sha256.ts';
+import { stableUuid } from './stable-uuid.ts';
 import { createModuleLogger } from './stderr-logger.ts';
-import { unassigned } from './task-assignments.ts';
+import { adviserOwner, unassigned } from './task-assignments.ts';
 import { clientByEmail } from './task-client.ts';
-import { getTaskDirectory } from './task-directory.ts';
 import type { KvTask } from './tasks-types.ts';
 import { checked, event, TaskToolError } from './vault-task-tools.ts';
 
@@ -40,19 +38,6 @@ export interface CreateTaskArgs {
   email?: { message_id: string; conversation_id?: string; from?: string };
   separate: boolean;
   dry_run: boolean;
-}
-
-/** The same words always give the same ID, in the shape of any other task's. */
-async function idFor(words: string) {
-  const hex = await sha256Hex('create_task:' + words);
-  const variant = ((parseInt(hex[16], 16) & 3) | 8).toString(16);
-  return [
-    hex.slice(0, 8),
-    hex.slice(8, 12),
-    '5' + hex.slice(13, 16),
-    variant + hex.slice(17, 20),
-    hex.slice(20, 32),
-  ].join('-');
 }
 
 /** South Africa is UTC+2 all year. */
@@ -74,9 +59,7 @@ async function senderOf(address: string | undefined) {
   try {
     const client = await clientByEmail(address);
     if (!client) return nobody;
-    const { id } = await recipientFor(client.id);
-    const { people } = id ? await getTaskDirectory(id) : { people: [] };
-    return { clientId: client.id, owner: people.find((person) => person.id === id) ?? null };
+    return { clientId: client.id, owner: await adviserOwner(client.id) };
   } catch (error) {
     log.warn('Could not look up who sent an email', {
       error: error instanceof Error ? error.message : String(error),
@@ -91,10 +74,11 @@ export async function createTask(conn: StoredConnection, args: CreateTaskArgs) {
 
   const now = new Date();
   const at = now.toISOString();
-  const id = await idFor(
-    email
-      ? 'email:' + email.message_id
-      : [conn.id, officeDay(now), title.toLowerCase().replace(/\s+/g, ' ')].join(':'),
+  const id = await stableUuid(
+    'create_task:' +
+      (email
+        ? 'email:' + email.message_id
+        : [conn.id, officeDay(now), title.toLowerCase().replace(/\s+/g, ' ')].join(':')),
   );
   const { clientId, owner } = await senderOf(args.dry_run ? undefined : email?.from);
   const task: KvTask = {

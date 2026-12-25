@@ -15,6 +15,7 @@ export const taskSourceKinds = [
   'issue',
   'email',
   'agent',
+  'submission',
 ] as const;
 export type TaskSourceKind = (typeof taskSourceKinds)[number];
 
@@ -33,6 +34,7 @@ const AUTHORS: Record<string, { kind: TaskSourceKind; name: string }> = {
   'ask-vasco': { kind: 'ask_vasco', name: 'Ask Vasco' },
   'compliance-automation': { kind: 'compliance', name: 'Compliance alerts' },
   'issue-manager-automation': { kind: 'issue', name: 'Issue manager' },
+  submissions: { kind: 'submission', name: 'Submissions' },
 };
 
 /** The name task history shows for an automatic author. */

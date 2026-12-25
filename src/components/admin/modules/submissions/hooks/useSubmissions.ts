@@ -26,6 +26,8 @@ export function useSubmissions(filters?: SubmissionsFilters) {
     queryKey: submissionsKeys.list(filters as Record<string, unknown>),
     queryFn: () => submissionsApi.list(filters),
     staleTime: 2 * 60 * 1000,
+    // Finishing a task in To-Do moves its submission, so coming back asks again.
+    refetchOnMount: 'always',
   });
 
   const updateMutation = useMutation({

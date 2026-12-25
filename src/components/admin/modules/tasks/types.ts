@@ -139,7 +139,15 @@ export interface TaskAssignmentEvent {
 }
 
 export type TaskSourceKind =
-  'manual' | 'copy' | 'note' | 'ask_vasco' | 'compliance' | 'issue' | 'email' | 'agent';
+  | 'manual'
+  | 'copy'
+  | 'note'
+  | 'ask_vasco'
+  | 'compliance'
+  | 'issue'
+  | 'email'
+  | 'agent'
+  | 'submission';
 
 export interface TaskSource {
   kind: TaskSourceKind;

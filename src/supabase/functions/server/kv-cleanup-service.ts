@@ -7,7 +7,7 @@
  * Handles five categories of ephemeral/transient KV data:
  *
  * 1. **Rate-limit entries** (`rate_limit:contact:*`, `rate_limit:quote:*`, `rate_limit:submission:*`, `rate_limit:consultation:*`, `rate_limit:csp-report:*`,
- *    `rate_limit:newsletter-unsubscribe:*`)
+ *    `rate_limit:newsletter-unsubscribe:*`, `rate_limit:vasco-handoff:*`)
  *    — timestamps older than 1 hour are stale by definition.
  *
  * 2. **Expired newsletter tokens** (`newsletter:*`)
@@ -135,6 +135,7 @@ async function cleanRateLimits(dryRun: boolean): Promise<CategoryResult> {
     ...(await fetchKeyValuesByPrefix('rate_limit:csp-report:')),
     ...(await fetchKeyValuesByPrefix('rate_limit:runtime-client:')),
     ...(await fetchKeyValuesByPrefix('rate_limit:newsletter-unsubscribe:')),
+    ...(await fetchKeyValuesByPrefix('rate_limit:vasco-handoff:')),
   ];
 
   const now = Date.now();
