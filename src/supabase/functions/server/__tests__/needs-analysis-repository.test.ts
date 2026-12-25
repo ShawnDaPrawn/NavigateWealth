@@ -28,6 +28,23 @@ beforeEach(() => {
 });
 
 describe('readNeedsAnalyses', () => {
+  it('recovers the newest remaining risk publication for the right client across batches', async () => {
+    const ids = Array.from({ length: 102 }, (_, i) => 'r' + i);
+    kvStore.set(`risk_planning_fna:${CLIENT}:list`, ids);
+    for (const [id, status, clientId, version] of [
+      ['r0', 'published', CLIENT, 1],
+      ['r4', 'draft', CLIENT, 4],
+      ['r5', 'published', 'someone-else', 5],
+      ['r6', 'archived', CLIENT, 6],
+      ['r101', 'published', CLIENT, 2],
+    ])
+      kvStore.set(`risk_planning_fna:${id}`, { id, status, clientId, version });
+    expect((await readNeedsAnalyses(CLIENT)).risk).toMatchObject({
+      saved: 102,
+      published: { id: 'r101' },
+    });
+  });
+
   it('answers every area, empty when nothing is saved', async () => {
     const analyses = await readNeedsAnalyses(CLIENT);
     expect(Object.keys(analyses)).toEqual([...NEEDS_ANALYSIS_AREAS]);

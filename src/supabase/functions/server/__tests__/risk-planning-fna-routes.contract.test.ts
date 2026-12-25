@@ -438,6 +438,25 @@ describe('PUT /update/:fnaId', () => {
 // ============================================================================
 
 describe('publish / unpublish', () => {
+  it.each(['unpublish', 'archive', 'hard-delete'])(
+    'keeps an earlier publication available after %s',
+    async (action) => {
+      const first = await create();
+      const next = await create();
+      for (const { id } of [first, next]) {
+        expect((await req(`/publish/${id}`, { method: 'POST' })).status).toBe(200);
+      }
+      const path = `/client/${CLIENT_A}/latest`;
+      expect(await json(await req(path))).toMatchObject({ data: { id: next.id } });
+      const method = action === 'unpublish' ? 'POST' : 'DELETE';
+      expect((await req(`/${action}/${next.id}`, { method })).status).toBe(200);
+      expect(await json(await req(path))).toMatchObject({
+        data: { id: first.id, status: 'published' },
+      });
+      expect(latest(CLIENT_A)).toBeUndefined();
+    },
+  );
+
   it('publishing stamps the record and points :latest at it', async () => {
     const fna = await create();
     const res = await req(`/publish/${fna.id}`, { method: 'POST' });

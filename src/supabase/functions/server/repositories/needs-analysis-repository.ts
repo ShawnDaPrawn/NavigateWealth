@@ -81,13 +81,39 @@ export function latestPublished(rows: readonly unknown[]): Row | null {
   })[0];
 }
 
+// Withdrawal, archive and deletion clear the pointer. Older publications
+// can still be current, including for clients whose pointer was cleared
+// before this reader existed. Never restore a withdrawn snapshot on read.
+export async function previousRiskPublication(
+  clientId: string,
+  ids?: string[],
+): Promise<Row | null> {
+  const list = ids ?? (await riskPlanning.get(`${clientId}:list`));
+  if (!Array.isArray(list)) return null;
+  const keys = list.filter((id) => typeof id === 'string' && id.length > 0);
+  let newest: Row | null = null;
+  // mget encodes IDs in the request URL.
+  for (let i = 0; i < keys.length; i += 100) {
+    const batch = keys.slice(i, i + 100);
+    const rows = await riskPlanning.getMany(batch);
+    const owned = rows.filter(
+      (row, j) => isRow(row) && row.clientId === clientId && row.id === batch[j],
+    );
+    newest = latestPublished([newest, ...owned]);
+  }
+  return newest;
+}
+
 async function pointerArea(
   area: NeedsAnalysisArea,
   repo: typeof riskPlanning,
   clientId: string,
 ): Promise<AreaAnalyses> {
   const [latest, list] = await repo.getMany([`${clientId}:latest`, `${clientId}:list`]);
-  const published = isRow(latest) && latest.status === 'published' ? latest : null;
+  let published = isRow(latest) && latest.status === 'published' ? latest : null;
+  if (area === 'risk' && !latest && Array.isArray(list)) {
+    published = await previousRiskPublication(clientId, list);
+  }
   const saved = Array.isArray(list) ? list.length : published ? 1 : 0;
   return { area, published, saved };
 }

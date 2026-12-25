@@ -7,6 +7,7 @@
 
 import { Hono } from 'npm:hono';
 import * as kv from './kv_store.tsx';
+import { previousRiskPublication } from './repositories/needs-analysis-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
 import { assertClientAccess, assertRecordClientAccess } from './client-access.ts';
@@ -120,14 +121,7 @@ riskPlanningFnaRoutes.get('/client/:clientId/latest', async (c) => {
     await assertClientAccess(user, clientId, 'risk-planning-fna:latest');
 
     const latestKey = `risk_planning_fna:${clientId}:latest`;
-    const latest = await kv.get(latestKey);
-
-    if (!latest) {
-      return c.json({
-        success: true,
-        data: null,
-      });
-    }
+    const latest = (await kv.get(latestKey)) ?? (await previousRiskPublication(clientId));
 
     return c.json({
       success: true,

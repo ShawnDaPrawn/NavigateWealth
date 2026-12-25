@@ -46,6 +46,14 @@ beforeEach(() => {
   fnaAssignments.set(client, 'adviser');
 });
 
+it('reports the remaining published risk analysis when the latest one was withdrawn', async () => {
+  const published = { id: 'r1', status: 'published', clientId: client };
+  kvStore.set('risk_planning_fna:' + client + ':list', ['r1', 'r2']);
+  kvStore.set('risk_planning_fna:r1', published);
+  kvStore.set('risk_planning_fna:r2', { id: 'r2', status: 'draft', clientId: client });
+  expect(await statuses()).toContainEqual({ key: 'risk', status: 'published', data: published });
+});
+
 async function statuses() {
   const res = await request(batch, path);
   expect(res.status).toBe(200);

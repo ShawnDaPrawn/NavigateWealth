@@ -6,6 +6,7 @@
 
 import { Hono } from 'npm:hono';
 import * as kv from './kv_store.tsx';
+import { previousRiskPublication } from './repositories/needs-analysis-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
 import { assertClientAccess } from './client-access.ts';
@@ -228,7 +229,7 @@ fnaBatchStatusRoutes.get('/client/:clientId', async (c) => {
       clientId,
       'risk',
       'risk',
-      riskLatestPtr as FnaRecord | null,
+      (riskLatestPtr ?? (await previousRiskPublication(clientId))) as FnaRecord | null,
     );
     const retirementResult = await resolvePointerModule(
       clientId,
