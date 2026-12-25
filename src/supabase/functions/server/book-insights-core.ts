@@ -398,6 +398,7 @@ function monthlyIncome(profile: Profile): number {
 export interface BookPerson {
   id: string;
   applicationStatus?: string;
+  application?: Record<string, unknown> | null;
   accountStatus?: string;
   suspended?: boolean;
   deleted?: boolean;
@@ -437,7 +438,6 @@ function relationshipOf(person: BookPerson): string {
 
 // An account alone (including an invitation) does not establish that the application started.
 const OPEN_APPLICATIONS = new Set([
-  'draft',
   'in_progress',
   'incomplete',
   'pending',
@@ -448,8 +448,18 @@ const OPEN_APPLICATIONS = new Set([
 ]);
 function hasStartedApplication(person: BookPerson): boolean {
   const status = text(person.applicationStatus || person.profile?.applicationStatus).toLowerCase();
-  if (OPEN_APPLICATIONS.has(status)) return true;
-  if (status && status !== 'none' && status !== 'unknown') return false;
+  // Signup itself writes a draft with prefilled contact details and currentStep 1.
+  // Only an actual step or an independent progress signal establishes activity.
+  if (status === 'draft') {
+    const app = person.application;
+    const steps = app?.stepsCompleted ?? app?.steps_completed;
+    if (
+      (Array.isArray(steps) && steps.length > 0) ||
+      Number(app?.currentStep ?? app?.current_step) > 1
+    )
+      return true;
+  } else if (OPEN_APPLICATIONS.has(status)) return true;
+  else if (status && status !== 'none' && status !== 'unknown') return false;
   const account = text(person.accountStatus || person.profile?.accountStatus).toLowerCase();
   return account === 'application_in_progress' || account === 'submitted_for_review';
 }

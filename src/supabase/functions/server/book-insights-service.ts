@@ -146,6 +146,7 @@ async function loadPeople(): Promise<LoadedPerson[]> {
   return clients.map((client) => ({
     id: client.id,
     applicationStatus: client.applicationStatus,
+    application: client.application,
     accountStatus: client.accountStatus,
     suspended: client.suspended,
     deleted: client.deleted,

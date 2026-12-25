@@ -99,6 +99,28 @@ beforeEach(() => {
 });
 
 describe('loading the book', () => {
+  it('only counts drafts with evidence of progress, even when signup prefills personal details', async () => {
+    const signup = { id: 'new', accountStatus: 'no_application', applicationStatus: 'draft' };
+    const draft = {
+      status: 'draft',
+      currentStep: 1,
+      stepsCompleted: [],
+      application_data: { firstName: 'Mira' },
+    };
+    clients.list = [
+      { ...signup, application: draft },
+      { ...signup, id: 'saved', application: { ...draft, stepsCompleted: [1] } },
+      { ...signup, id: 'older', application: { current_step: 2 } },
+      { ...signup, id: 'submitted', applicationStatus: 'submitted' },
+    ];
+    expect((await loadBookFacts()).map((f) => [f.clientId, f.applicationStarted])).toEqual([
+      ['new', false],
+      ['saved', true],
+      ['older', true],
+      ['submitted', true],
+    ]);
+  });
+
   it('expires cached ages at midnight in Johannesburg even inside the five minute cache', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {

@@ -37,7 +37,7 @@ describe('open applications', () => {
       );
     },
   );
-  it.each(['draft', 'in_progress', 'incomplete', 'submitted', 'pending'])(
+  it.each(['in_progress', 'incomplete', 'submitted', 'pending'])(
     'counts the application at %s even if the account still says no application',
     (applicationStatus) => {
       expect(ids([], { id: 'new', accountStatus: 'no_application', applicationStatus })).toEqual([
