@@ -6,7 +6,6 @@ import type { Task, CreateTaskInput, TaskStatus, TaskPriority, ReminderFrequency
 import { useCreateTask, useUpdateTask, useDeleteTask, useDuplicateTask } from '../hooks';
 import { PRIORITY_LABELS } from '../constants';
 import { canSendForReview, COLUMN_LABELS, statusLine } from '../taskReview';
-import { originLine } from '../taskOrigin';
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
 import { Textarea } from '../../../../ui/textarea';
@@ -39,6 +38,7 @@ import { TaskFollowUp, type FollowUpDraft } from './TaskFollowUp';
 import { TaskAssignments } from './TaskAssignments';
 import { assignments, roleChanges, type AssignmentEdit } from './taskRoles';
 import { TaskClient } from './TaskClient';
+import { TaskOrigin } from './TaskOrigin';
 import { TaskAttachmentsSection } from './TaskAttachmentsSection';
 import { SendForReview } from './SendForReview';
 import { TaskReview } from './TaskReview';
@@ -277,7 +277,7 @@ function TaskEditor({
           </p>
           {task && (
             <p className="mt-0.5 text-sm text-nw-text-3">
-              {originLine(task, names.get(task.created_by))}
+              <TaskOrigin task={task} name={names.get(task.created_by)} />
             </p>
           )}
         </div>

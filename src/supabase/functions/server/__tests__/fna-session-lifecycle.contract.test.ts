@@ -255,3 +255,26 @@ describe('Medical FNA created from a client intake', () => {
     expect(stored()).toBeDefined();
   });
 });
+
+it('shows estate drafts in version order but shares only the latest publication for this client', async () => {
+  const client = '/client/' + CLIENT_A;
+  const latest = () => req(estate, 'GET', client + '/latest-published');
+  const put = (clientId: string, version: number, status: string) =>
+    kvStore.set('estate-planning-fna:client:' + clientId + ':v' + version, {
+      id: 'v' + version,
+      clientId,
+      version,
+      status,
+    });
+  put(CLIENT_B, 5, 'published');
+  put(CLIENT_A, 3, 'draft');
+  expect(await (await latest()).json()).toEqual({ success: true, data: null });
+  put(CLIENT_A, 1, 'published');
+  put(CLIENT_A, 2, 'published');
+  const list = await req(estate, 'GET', client + '/sessions');
+  expect(await list.json()).toMatchObject({ data: [{ id: 'v3' }, { id: 'v2' }, { id: 'v1' }] });
+  expect(await (await latest()).json()).toMatchObject({ data: { id: 'v2', clientId: CLIENT_A } });
+  for (const suffix of ['/sessions', '/latest-published']) {
+    expect((await req(estate, 'GET', client + suffix, 'adviserB')).status).toBe(403);
+  }
+});

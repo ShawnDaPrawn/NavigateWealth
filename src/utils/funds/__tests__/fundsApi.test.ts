@@ -5,11 +5,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const token = vi.hoisted(() => ({ value: 'token' as string | null }));
 vi.mock('../../api/client', () => ({
-  api: { getAccessToken: () => Promise.resolve('token') },
+  api: { getAccessToken: () => Promise.resolve(token.value) },
 }));
 
-import { fundsApi } from '../fundsApi';
+import { fundsApi, FUNDS_BASE_URL } from '../fundsApi';
 
 const fetchMock = vi.fn();
 
@@ -18,6 +19,7 @@ function idFor(n: number) {
 }
 
 beforeEach(() => {
+  token.value = 'token';
   fetchMock.mockReset().mockImplementation((url: string) => {
     const ids = new URL(url).searchParams.get('ids')!.split(',');
     const funds = ids.map((id) => ({ id, name: `Fund ${id.slice(-3)}` }));
@@ -47,5 +49,77 @@ describe('fundsApi.byIds', () => {
     }
     expect(result.funds.map((fund) => fund.id)).toEqual(ids);
     expect(result.truncated).toBe(false);
+  });
+});
+
+describe('fund library', () => {
+  const input = {
+    name: 'Example Fund',
+    manager: null,
+    asisaCategory: null,
+    mix: { equity: 60, bonds: 40, cash: 0, property: 0, other: 0 },
+    annualCost: null,
+    offshore: null,
+    factSheetDate: null,
+    factSheetUrl: null,
+    returns: { y1: null, y3: null, y5: null, y10: null },
+  };
+  it('requests archived funds only when selected and encodes the full search phrase', async () => {
+    const page = { funds: [], truncated: true };
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json(page)));
+    await fundsApi.list();
+    expect(fetchMock.mock.calls[0][0]).toBe(FUNDS_BASE_URL + '/library');
+    expect(await fundsApi.list({ q: 'Income & Growth', includeArchived: true })).toEqual(page);
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
+      q: 'Income & Growth',
+      archived: '1',
+    });
+    expect(init).toEqual({ method: 'GET', headers: { Authorization: 'Bearer token' } });
+  });
+
+  it('sends authenticated JSON and clears the archive flag by default on update', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(Response.json({ fund: input })));
+    await fundsApi.create(input);
+    await fundsApi.update('fund/a', input, true);
+    await fundsApi.update('fund/a', input);
+    const headers = { Authorization: 'Bearer token', 'Content-Type': 'application/json' };
+    expect(fetchMock.mock.calls[0]).toEqual([
+      FUNDS_BASE_URL + '/library',
+      { method: 'POST', headers, body: JSON.stringify(input) },
+    ]);
+    for (const [index, archived] of [true, false].entries()) {
+      expect(fetchMock.mock.calls[index + 1]).toEqual([
+        FUNDS_BASE_URL + '/library/fund%2Fa',
+        { method: 'PUT', headers, body: JSON.stringify({ ...input, archived }) },
+      ]);
+    }
+  });
+
+  it('retains field errors from a rejected write and reports a non-JSON failure by status', async () => {
+    const fields = { name: 'Name required' };
+    fetchMock
+      .mockResolvedValueOnce(
+        Response.json({ error: 'Invalid', code: 'VALIDATION_FAILED', fields }, { status: 400 }),
+      )
+      .mockResolvedValueOnce(new Response('Unavailable', { status: 503 }));
+    await expect(fundsApi.create({ ...input, name: '' })).rejects.toMatchObject({
+      name: 'FundsApiError',
+      code: 'VALIDATION_FAILED',
+      message: 'Invalid',
+      fields,
+    });
+    await expect(fundsApi.readFactSheet('abc')).rejects.toMatchObject({
+      message: 'Request failed (503)',
+      code: 'REQUEST_FAILED',
+      status: 503,
+    });
+    expect(fetchMock.mock.calls[1][0]).toBe(FUNDS_BASE_URL + '/library/abc/read-fact-sheet');
+  });
+
+  it('does not request policy counts after a session expires', async () => {
+    token.value = null;
+    await expect(fundsApi.usage()).rejects.toMatchObject({ code: 'AUTH_REQUIRED', status: 401 });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

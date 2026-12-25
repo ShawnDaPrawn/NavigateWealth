@@ -20,7 +20,9 @@ import { getPortfolioSummary } from './client-portal-service.ts';
 import { requireAuth } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { formatZodError } from './shared-validation-utils.ts';
-import { submissionsService, type Submission } from './submissions-service.ts';
+import { submissionRows, type Submission } from './repositories/submissions-repository.ts';
+import { followTasks, makeOwnTask } from './submission-tasks.ts';
+import { submissionsService } from './submissions-service.ts';
 import { ClientChangeRequestSchema } from './submissions-validation.ts';
 import { createKvRepository } from './repositories/kv-repository.ts';
 
@@ -172,7 +174,6 @@ const clientPolicies = createKvRepository<unknown>('policies:client:');
 const clientChangeRequestIndex = createKvRepository<{ submissionId: string; submittedAt: string }>(
   'client_change_request:',
 );
-const submissionRows = createKvRepository<Submission>('submission:');
 
 /** Past any date a request can carry (year 2286), so the inverted time is never negative. */
 const INVERT_FROM = 9_999_999_999_999;
@@ -201,7 +202,7 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 /**
  * POST /change-requests — the signed-in client asks for a change to one of
  * their own policies. It lands in the admin Submissions inbox as a
- * `change_request` from the client portal.
+ * `change_request` from the client portal, and makes its own task.
  *
  * The client and their email come from the session; the name the portal
  * shows is kept for display. The policy
@@ -278,6 +279,8 @@ app.post(
       },
     );
 
+    await makeOwnTask(submission);
+
     log.info('Client change request created', { submissionId: submission.id, clientId: userId });
     return c.json(
       { success: true, data: { id: submission.id, submittedAt: submission.submittedAt } },
@@ -309,23 +312,22 @@ app.get(
       .slice(0, CHANGE_REQUESTS_SHOWN);
     const rows = await submissionRows.getMany(newest.map((entry) => entry.submissionId));
 
-    const data = rows
-      .filter(
-        (row): row is Submission =>
-          !!row && row.type === 'change_request' && row.payload?.clientId === userId,
-      )
-      .map((row) => ({
-        id: row.id,
-        status: row.status,
-        submittedAt: row.submittedAt,
-        updatedAt: row.updatedAt,
-        holdingId: text(row.payload.holdingId),
-        serviceLabel: text(row.payload.serviceLabel),
-        provider: text(row.payload.provider),
-        productName: text(row.payload.productName),
-        policyNumber: text(row.payload.policyNumber),
-        changeTypeLabel: text(row.payload.changeTypeLabel),
-      }));
+    const requests = rows.filter(
+      (row): row is Submission =>
+        !!row && row.type === 'change_request' && row.payload?.clientId === userId,
+    );
+    const data = (await followTasks(requests)).map((row) => ({
+      id: row.id,
+      status: row.status,
+      submittedAt: row.submittedAt,
+      updatedAt: row.updatedAt,
+      holdingId: text(row.payload.holdingId),
+      serviceLabel: text(row.payload.serviceLabel),
+      provider: text(row.payload.provider),
+      productName: text(row.payload.productName),
+      policyNumber: text(row.payload.policyNumber),
+      changeTypeLabel: text(row.payload.changeTypeLabel),
+    }));
 
     return c.json({ success: true, data });
   }),

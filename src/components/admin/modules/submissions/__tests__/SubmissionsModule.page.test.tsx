@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router';
 import type { Submission } from '../types';
 
@@ -79,7 +80,9 @@ function Location() {
 function renderAt(url = '/admin?module=submissions') {
   render(
     <MemoryRouter initialEntries={[url]}>
-      <SubmissionsModule />
+      <QueryClientProvider client={new QueryClient()}>
+        <SubmissionsModule />
+      </QueryClientProvider>
       <Location />
     </MemoryRouter>,
   );

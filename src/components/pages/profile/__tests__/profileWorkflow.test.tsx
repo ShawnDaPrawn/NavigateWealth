@@ -9,7 +9,13 @@ import { TextField } from '../FormField';
 import { FormSection } from '../FormSection';
 import { IdentityDocumentActions } from '../IdentityDocumentActions';
 import { ProfileNavigation } from '../ProfileNavigation';
-import { createAsset, createBankAccount, createLiability } from '../profileHandlers';
+import {
+  createAsset,
+  createBankAccount,
+  createLiability,
+  createChronicCondition,
+  createIdentityDocument,
+} from '../profileHandlers';
 
 const AccountId = createContext('client-1');
 const { get, post, sessionId } = vi.hoisted(() => ({
@@ -444,4 +450,172 @@ it('clears the persisted proof path and filename when the user removes their pre
     proofOfResidenceFileName: '',
     proofOfResidencePath: '',
   });
+});
+
+const passport = {
+  ...createIdentityDocument('passport', 'passport.pdf', 1024),
+  id: 'passport',
+  number: 'P000123',
+  expiryDate: '2035-03-01',
+  isVerified: true,
+};
+
+it('rejects invalid uploads, then saves the ID and its authenticated upload without changing a passport', async () => {
+  const request = vi.fn().mockResolvedValue(Response.json({ path: 'client-1/id.pdf' }));
+  vi.stubGlobal('fetch', request);
+  try {
+    openProfile('identity', { identityDocuments: [passport] });
+    fireEvent.click(await screen.findByTitle('Add National ID'));
+    fireEvent.change(screen.getByPlaceholderText('Enter ID number'), {
+      target: { value: '0012345678901' },
+    });
+    const choose = (file: File) =>
+      fireEvent.change(screen.getByLabelText(/Click to upload national id card/), {
+        target: { files: [file] },
+      });
+    choose(new File(['text'], 'invalid.pdf', { type: 'text/plain' }));
+    const large = new File(['large'], 'large.pdf', { type: 'application/pdf' });
+    Object.defineProperty(large, 'size', { value: 5 * 1024 * 1024 + 1 });
+    choose(large);
+    expect(request).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
+    const file = new File(['test'], 'id.pdf', { type: 'application/pdf' });
+    choose(file);
+    expect(await screen.findByText('id.pdf')).toBeTruthy();
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/\/profile\/upload$/),
+      expect.objectContaining({ method: 'POST', headers: { Authorization: 'Bearer test-token' } }),
+    );
+    const body = request.mock.calls[0][1].body as FormData;
+    expect(body.get('file')).toBe(file);
+    expect(body.get('userId')).toBe('client-1');
+    click('Save');
+    expect(screen.getByTitle('National ID already added').hasAttribute('disabled')).toBe(true);
+    await expectSavedPatch({
+      identityDocuments: [
+        passport,
+        expect.objectContaining({
+          type: 'national-id',
+          number: '0012345678901',
+          fileName: 'id.pdf',
+          fileSize: file.size,
+          fileUrl: 'client-1/id.pdf',
+          isVerified: false,
+          uploadDate: expect.any(String),
+        }),
+      ],
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('replaces a verified passport file and expiry and requires fresh verification', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(Response.json({ path: 'client-1/renewal.png' })),
+  );
+  try {
+    openProfile('identity', { identityDocuments: [passport] });
+    await screen.findByText('Verified');
+    click('Edit');
+    click('Remove');
+    expect(screen.queryByText('passport.pdf')).toBeNull();
+    const expiryDate = '2040-06-01';
+    fireEvent.change(screen.getByDisplayValue(passport.expiryDate), {
+      target: { value: expiryDate },
+    });
+    const file = new File(['new'], 'renewal.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText(/Click to upload passport/), {
+      target: { files: [file] },
+    });
+    await screen.findByText('renewal.png');
+    click('Save');
+    expect(screen.queryByText('Verified')).toBeNull();
+    await expectSavedPatch({
+      identityDocuments: [
+        {
+          ...passport,
+          expiryDate,
+          fileName: file.name,
+          fileSize: file.size,
+          fileUrl: 'client-1/renewal.png',
+          uploadDate: expect.any(String),
+          isVerified: false,
+        },
+      ],
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+function deleteBesideEdit() {
+  const actions = within(screen.getByRole('button', { name: 'Edit' }).parentElement!);
+  fireEvent.click(actions.getByRole('button', { name: '' }));
+}
+
+it('discards empty licence drafts but requires confirmation to delete a saved passport', async () => {
+  openProfile('identity', { identityDocuments: [passport] });
+  fireEvent.click(await screen.findByTitle("Add Driver's License"));
+  expect(screen.getByPlaceholderText('Enter license number')).toBeTruthy();
+  click('Cancel');
+  expect(screen.queryByText("Driver's License")).toBeNull();
+  click('Edit');
+  click('Cancel');
+  expect(screen.getByText('passport.pdf')).toBeTruthy();
+  deleteBesideEdit();
+  expect(screen.getByText('Delete Identity Document')).toBeTruthy();
+  click('Cancel');
+  expect(screen.getByText('ID: P000123')).toBeTruthy();
+  deleteBesideEdit();
+  click('Delete');
+  expect(screen.getByText('Verify Your Identity')).toBeTruthy();
+  await expectSavedPatch({ identityDocuments: [] });
+});
+
+const condition = {
+  ...createChronicCondition(),
+  id: 'condition',
+  conditionName: 'Asthma',
+  monthDiagnosed: 'May',
+  yearDiagnosed: '2019',
+};
+
+it('submits corrected health measurements, diagnosis and treatment for the same condition', async () => {
+  openProfile('health', { hasChronicConditions: true, chronicConditions: [condition] });
+  await screen.findByText('Diagnosed: May 2019');
+  click('Edit');
+  editFields({
+    height: '171.5',
+    weight: '63.25',
+    'condition-year-condition': '2020',
+    'condition-doctor-condition': 'Dr Example',
+  });
+  fireEvent.click(screen.getByRole('switch', { name: 'Currently on Treatment?' }));
+  click('Save');
+  expect(screen.getByText('Diagnosed: May 2020')).toBeTruthy();
+  expect(screen.getByText('Currently on treatment')).toBeTruthy();
+  await expectSavedPatch({
+    height: 171.5,
+    weight: 63.25,
+    chronicConditions: [
+      { ...condition, yearDiagnosed: '2020', treatingDoctor: 'Dr Example', onTreatment: true },
+    ],
+  });
+});
+
+it('preserves a condition on cancellation and removes it only after confirmation', async () => {
+  openProfile('health', { hasChronicConditions: true, chronicConditions: [condition] });
+  await screen.findByText('Asthma');
+  click('Add Condition');
+  click('Cancel');
+  deleteBesideEdit();
+  expect(screen.getByText('Delete Health Condition')).toBeTruthy();
+  click('Cancel');
+  expect(screen.getByText('Asthma')).toBeTruthy();
+  deleteBesideEdit();
+  click('Delete');
+  expect(screen.queryByText('Asthma')).toBeNull();
+  await expectSavedPatch({ chronicConditions: [] });
 });

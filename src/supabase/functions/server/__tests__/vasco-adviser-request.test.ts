@@ -21,12 +21,8 @@ vi.mock('../email-service.ts', () => ({
 }));
 vi.mock('../supabase-sdk.ts', () => ({ createClient: () => ({}) }));
 
-import {
-  clientRecordUrl,
-  describeRequest,
-  taskUrl,
-  workingDaysAfter,
-} from '../vasco-adviser-request.ts';
+import { workingDaysAfter } from '../office-time.ts';
+import { clientRecordUrl, describeRequest, taskUrl } from '../vasco-adviser-request.ts';
 
 describe('when the task falls due', () => {
   it.each([

@@ -25,11 +25,11 @@ see the saved version.
 The line under a task's title says who made it, from what and when, such as
 "Created by Alex Brown from a note on 18 Dec 2026". Each path that creates a
 task records its [source](../../../../supabase/functions/server/task-source.ts):
-manual, a copy, a note, Ask Vasco, a compliance alert, the issue manager, or a
+manual, a copy, a note, a submission, Ask Vasco, a compliance alert, the issue manager, or a
 [connected agent](../../../../../docs/runbooks/agent-tasks.md#a-new-card-made-by-an-agent),
 with the agent's name and the email it made the task from.
 Nobody can set or change it through the API. History names the automatic
-authors (Ask Vasco, Compliance alerts, Issue manager). The email routine writes tasks
+authors (Submissions, Ask Vasco, Compliance alerts, Issue manager). The email routine writes tasks
 straight into storage without one, so they, and every task saved before the
 source was recorded, are read from their author and tags.
 
@@ -40,6 +40,30 @@ or restrict access. The To-Do module permissions control access.
 
 The open board checks for changes every minute while visible. Task alerts
 run inside To-Do. They do not send emails or change the central digest.
+
+## A task made from a submission
+
+**Make a task** on a submission makes one card, given to whoever pressed it and
+linked to the client whose address sent it. A change request from the client portal and an Ask
+Vasco hand-off from the website make their own card, given to the client's
+adviser, or left unassigned when there is none or they have no To-Do access.
+A new sign-up has no button: it is handled in Applications.
+
+The card holds what they sent, because that is all an agent sees. Email
+addresses and phone numbers stay on the submission, which the card links to.
+
+[The task decides](../../../../supabase/functions/server/submission-tasks.ts)
+where its submission is, and nothing is copied back:
+
+| Task                     | Submission | The client reads |
+| ------------------------ | ---------- | ---------------- |
+| Not started              | New        | Received         |
+| Started, waiting, Review | Pending    | In progress      |
+| Completed                | Completed  | Done             |
+| Archived unfinished      | Archived   | Closed           |
+
+While it has a task, a submission's status cannot be set by hand. If the task
+is deleted, the submission waits for one again.
 
 ## Board reads
 

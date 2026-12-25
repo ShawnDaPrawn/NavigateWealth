@@ -68,7 +68,8 @@ export type PublicFormScope =
   | 'csp-report'
   | 'runtime-client'
   | 'newsletter-unsubscribe'
-  | 'form-request';
+  | 'form-request'
+  | 'vasco-handoff';
 
 /** Submissions per email address per window. Matches the previous behaviour. */
 export const EMAIL_LIMIT_PER_HOUR = 5;

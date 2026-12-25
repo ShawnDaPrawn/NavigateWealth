@@ -6,6 +6,7 @@ import {
   MAX_PERSISTED_QUERIES,
   NOOP_STORAGE,
   createQueryCachePersister,
+  createIndexedDbStorage,
   entryKey,
   isPlainData,
   isRestorable,
@@ -482,4 +483,22 @@ describe('createQueryCachePersister', () => {
     await expect(persister.flush()).resolves.toBeUndefined();
     await expect(persister.signOut()).resolves.toBeUndefined();
   });
+});
+
+it('handles missing browser storage and reports a failed database open to pending readers', async () => {
+  const error = new Error('Storage blocked');
+  const request = { error, onerror: vi.fn() };
+  const open = vi.fn(() => request);
+  try {
+    vi.stubGlobal('indexedDB', undefined);
+    expect(createIndexedDbStorage()).toBeNull();
+    vi.stubGlobal('indexedDB', { open });
+    const cache = createIndexedDbStorage()!;
+    const reads = [cache.get(entryKey('one')), cache.keys()];
+    request.onerror();
+    await Promise.all(reads.map((read) => expect(read).rejects.toBe(error)));
+    expect(open).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

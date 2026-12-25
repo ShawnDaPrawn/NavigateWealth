@@ -1,0 +1,132 @@
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { toast } from 'sonner';
+import { WillChatInterface } from '../WillChatInterface';
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn() }));
+const pdf = vi.hoisted(() => vi.fn());
+vi.mock('@/utils/api/client', () => ({ api }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock('../willChat/willTextPdf', () => ({ generateTextPdf: pdf }));
+beforeAll(() => {
+  const original = HTMLElement.prototype.scrollTo;
+  HTMLElement.prototype.scrollTo = vi.fn();
+  return () => {
+    HTMLElement.prototype.scrollTo = original;
+  };
+});
+beforeEach(() => {
+  vi.resetAllMocks();
+});
+
+const path = '/will-chat/sessions/s1';
+const createdAt = '2026-01-01T10:00:00Z';
+const session = { id: 's1', createdAt, willReady: false, status: 'active', messageCount: 2 };
+const outputPack = {
+  willDraft: 'Draft clauses',
+  issueRegister: 'Check address',
+  executionChecklist: 'Arrange witnesses',
+  confirmationSummary: 'Family confirmed',
+};
+const select = (name: string) =>
+  fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const confirm = (name: string) =>
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name }));
+function show(ready = false) {
+  api.get
+    .mockResolvedValueOnce({ configured: true })
+    .mockResolvedValueOnce({ success: true, data: [{ ...session, willReady: ready }] });
+  const saved = vi.fn();
+  render(
+    <WillChatInterface clientId="c1" clientName="Lee" onClose={vi.fn()} onWillSaved={saved} />,
+  );
+  return saved;
+}
+
+it('resumes privately, removes unsent replies and saves a completed interview only after confirmation', async () => {
+  const saved = show();
+  const prompt =
+    'Private details. Are you ready to start helping me with my Last Will & Testament drafting?';
+  const messages = [
+    { role: 'user', content: prompt, timestamp: createdAt },
+    { role: 'assistant', content: 'Choose an executor', timestamp: createdAt },
+  ];
+  api.get.mockResolvedValueOnce({ success: true, data: { ...session, messages } });
+  api.post
+    .mockResolvedValueOnce({ success: false, error: 'Please retry' })
+    .mockResolvedValueOnce({
+      success: true,
+      data: { assistantReply: 'Recorded', willReady: true, outputPack },
+    })
+    .mockResolvedValueOnce({ success: false, error: 'Record locked' })
+    .mockResolvedValueOnce({ success: true, data: { willId: 'w1' } });
+  fireEvent.click(await screen.findByText('Resume'));
+  await screen.findByText('Choose an executor');
+  expect(screen.queryByText(/Private details/)).toBeNull();
+  const input = screen.getByRole('textbox');
+  fireEvent.change(input, { target: { value: 'First choice' } });
+  fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await screen.findByText('Please retry');
+  expect(screen.queryByText('First choice')).toBeNull();
+  fireEvent.change(input, { target: { value: '  Jo Example  ' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await screen.findByText('Will Ready');
+  expect(api.post).toHaveBeenLastCalledWith(path + '/send', {
+    message: 'Jo Example',
+    previousResponseId: null,
+  });
+  select('Will');
+  expect(screen.getByText(outputPack.willDraft)).toBeTruthy();
+  select('Issues');
+  expect(screen.getByText(outputPack.issueRegister)).toBeTruthy();
+  select('Checklist');
+  expect(screen.getByText(outputPack.executionChecklist)).toBeTruthy();
+  expect(screen.getByText(outputPack.confirmationSummary)).toBeTruthy();
+  click('PDF');
+  expect(pdf).toHaveBeenCalledWith(outputPack.willDraft, 'Lee');
+  click('Save Will');
+  confirm('Cancel');
+  expect(api.post).toHaveBeenCalledTimes(2);
+  click('Save Will');
+  confirm('Save Will');
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Record locked'));
+  expect(saved).not.toHaveBeenCalled();
+  click('Save Will');
+  confirm('Save Will');
+  const done = await screen.findByRole<HTMLButtonElement>('button', { name: 'Saved' });
+  expect(done.disabled).toBe(true);
+  expect(api.post).toHaveBeenLastCalledWith(path + '/save');
+  expect(saved).toHaveBeenCalledOnce();
+});
+
+it('returns from a completed will and refreshes the session list only after deletion succeeds', async () => {
+  show(true);
+  const data = { messages: [], willReady: true, outputPack: { willDraft: 'Draft clauses' } };
+  api.get
+    .mockResolvedValueOnce({ success: true, data })
+    .mockResolvedValueOnce({ success: true, data: [session] })
+    .mockResolvedValueOnce({ success: true, data: [] });
+  api.delete
+    .mockResolvedValueOnce({ success: false, error: 'Protected' })
+    .mockResolvedValueOnce({ success: true });
+  fireEvent.click(await screen.findByText('View'));
+  await screen.findByText('Will Ready');
+  select('Issues');
+  expect(screen.getByText('No issues or risks identified.')).toBeTruthy();
+  select('Checklist');
+  expect(screen.queryByText('Client Confirmation Summary')).toBeNull();
+  click('Sessions');
+  await screen.findByText('In Progress');
+  click('');
+  confirm('Delete Session');
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Protected'));
+  expect(screen.getByText('Previous Sessions')).toBeTruthy();
+  click('');
+  confirm('Delete Session');
+  await waitFor(() => expect(screen.queryByText('Previous Sessions')).toBeNull());
+  expect(api.delete).toHaveBeenLastCalledWith(path);
+  expect(api.get).toHaveBeenLastCalledWith('/will-chat/sessions/client/c1');
+});

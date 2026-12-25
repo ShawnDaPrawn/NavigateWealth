@@ -27,6 +27,7 @@ import { Skeleton } from '../../../ui/skeleton';
 import { Inbox, RefreshCw, Send } from 'lucide-react';
 import { cn } from '../../../ui/utils';
 import { toast } from 'sonner';
+import { useMakeTask } from './hooks/useMakeTask';
 import { useSubmissions } from './hooks/useSubmissions';
 import { submissionsApi } from './api';
 import { SubmissionCard } from './components/SubmissionCard';
@@ -270,7 +271,7 @@ export function SubmissionsModule() {
         // Keep the open page in sync
         setSelectedSubmission((prev) => (prev && prev.id === id ? { ...prev, status } : prev));
       } else {
-        toast.error('Failed to update status');
+        toast.error('Failed to update status', { description: result.error });
       }
     },
     [updateSubmission],
@@ -281,6 +282,17 @@ export function SubmissionsModule() {
       return updateSubmission(id, { notes });
     },
     [updateSubmission],
+  );
+
+  // A submission opened from a link may not be in the list, so the page is told too.
+  // By then the reader may have gone back, and it must not open again.
+  const { mutateAsync: makeTask } = useMakeTask((made) =>
+    setSelectedSubmission((open) => (open?.id === made.id ? made : open)),
+  );
+  const handleMakeTask = useCallback(
+    // The toast has already said why it failed.
+    (id: string) => makeTask(id).catch(() => undefined),
+    [makeTask],
   );
 
   const deleteNow = useCallback(
@@ -353,6 +365,7 @@ export function SubmissionsModule() {
         backLabel={current.status === 'archived' ? 'archived submissions' : 'board'}
         onStatusChange={handleStatusChange}
         onNotesChange={handleNotesChange}
+        onMakeTask={handleMakeTask}
         onDelete={(id) => deleteNow(id)}
       />
     );

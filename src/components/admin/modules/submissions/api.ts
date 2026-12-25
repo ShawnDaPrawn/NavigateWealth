@@ -58,6 +58,14 @@ export const submissionsApi = {
   },
 
   /**
+   * Make the task that handles it. Answers with the submission, which now names
+   * its task; `made` is false when it already had one.
+   */
+  async makeTask(id: string): Promise<{ made: boolean; data: Submission }> {
+    return api.post(`/submissions/${id}/task`);
+  },
+
+  /**
    * Fetch the count of 'new' submissions for the nav badge.
    */
   async countNew(): Promise<number> {

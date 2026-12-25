@@ -1,0 +1,88 @@
+import { expect, it, vi, beforeAll } from 'vitest';
+import { fireEvent, render, screen, within } from '@/test/utils';
+import type { TaxPlanningInputs } from '../types';
+import { Step1InputForm } from '../components/Step1InputForm';
+
+vi.mock('../../form-prefill', () => ({
+  useFormPrefill: () => ({ PrefillUI: null, startPrefill: vi.fn() }),
+}));
+
+beforeAll(() => {
+  const original = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = vi.fn();
+  return () => {
+    Element.prototype.scrollIntoView = original;
+  };
+});
+
+function enter(label: string | RegExp, value: string) {
+  const group = screen.getByText(label).parentElement!;
+  fireEvent.change(within(group).getByRole('textbox'), { target: { value } });
+}
+
+async function choose(label: string, name: string) {
+  const group = screen.getByText(label).parentElement!;
+  fireEvent.keyDown(within(group).getByRole('combobox'), { key: 'Enter' });
+  fireEvent.keyDown(await screen.findByRole('option', { name }), { key: 'Enter' });
+}
+
+it('separates income, expenses and deductions in the draft and clears removed amounts on submit', async () => {
+  const save = vi.fn();
+  const next = vi.fn();
+  render(<Step1InputForm intakeMode initialData={{}} onNext={next} onSaveDraft={save} />);
+  enter(/^Age on \d/, '67');
+  enter('Medical Scheme Members', '4');
+  await choose('Tax Residency', 'Dual Residency');
+  await choose('Marital Status', 'Married (In Community)');
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Financial data' }), { button: 0 });
+
+  const amounts = [
+    ['Employment Income', 'employmentIncome', 700000],
+    ['Variable (Bonus/Comm)', 'variableIncome', 80000],
+    ['Business / Director Fees (Gross)', 'businessIncome', 71000],
+    ['Business Expenses (Allowable)', 'businessExpenses', 6500],
+    ['Rental Income (Gross)', 'rentalIncome', 96000],
+    ['Rental Expenses (Allowable)', 'rentalExpenses', 22000],
+    ['Foreign Income', 'foreignIncome', 9000],
+    ['Interest Income (Local)', 'interestIncome', 2300],
+    ['Dividend Income', 'dividendIncome', 3800],
+    ['Capital Gains (Realised)', 'capitalGainsRealised', 41000],
+    ['Retirement Annuity Contributions (Annual)', 'raContributions', 42000],
+    ['Pension / Provident Fund Contributions (Annual)', 'employerFundContributions', 52000],
+    ['TFSA Lifetime Total', 'tfsaContributionsLifetime', 120000],
+    ['TFSA Contributions This Tax Year', 'tfsaContributionsThisYear', 30000],
+    ['Medical Scheme Contributions Paid (Annual)', 'medicalSchemeContributions', 48500],
+    ['Out-of-Pocket Medical Expenses (Annual)', 'outOfPocketMedicalExpenses', 1350.75],
+  ] as const satisfies ReadonlyArray<readonly [string, keyof TaxPlanningInputs, number]>;
+  for (const [label, , amount] of amounts) enter(label, String(amount));
+  fireEvent.click(screen.getByLabelText('Disability in the family'));
+  fireEvent.click(screen.getByText('Save progress'));
+  expect(next).not.toHaveBeenCalled();
+  expect(save.mock.calls[0][0]).toMatchObject({
+    age: 67,
+    taxResidency: 'dual',
+    maritalStatus: 'married_in_community',
+    medicalSchemeMembers: 4,
+    hasDisability: true,
+    ...Object.fromEntries(amounts.map(([, field, value]) => [field, value])),
+  });
+
+  for (const [label] of amounts) enter(label, '');
+  fireEvent.click(screen.getByText('Continue to submit'));
+  expect(next.mock.calls[0][0]).toEqual({
+    ...save.mock.calls[0][0],
+    ...Object.fromEntries(amounts.map(([, field]) => [field, 0])),
+  });
+});
+
+it('returns to the financial section and accepts a corrected negative income', () => {
+  const next = vi.fn();
+  render(<Step1InputForm initialData={{ employmentIncome: -100 }} onNext={next} />);
+  fireEvent.click(screen.getByText('Run calculation'));
+  expect(next).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: /Employment income cannot be negative/ })).toBeTruthy();
+  enter('Employment Income', '240000');
+  expect(screen.queryByText(/Employment income cannot be negative/)).toBeNull();
+  fireEvent.click(screen.getByText('Run calculation'));
+  expect(next).toHaveBeenCalledWith(expect.objectContaining({ employmentIncome: 240000 }));
+});

@@ -8,6 +8,7 @@
  * §9.1 — Strict typing except where flexibility is explicit design intent.
  * §5.2 — Public types only; internal UI types kept local to components.
  */
+import type { TaskStatus } from '../tasks/shell';
 
 // ── Enumerations ──────────────────────────────────────────────────────────────
 
@@ -21,7 +22,7 @@ export type SubmissionType =
   | 'change_request'
   | 'calculator';
 export type SubmissionStatus = 'new' | 'pending' | 'completed' | 'archived';
-export type SubmissionSourceChannel = 'website_form' | 'admin' | 'client_portal';
+export type SubmissionSourceChannel = 'website_form' | 'admin' | 'client_portal' | 'ask_vasco';
 
 // ── Core Entities ─────────────────────────────────────────────────────────────
 
@@ -37,7 +38,10 @@ export type SubmissionSourceChannel = 'website_form' | 'admin' | 'client_portal'
 export interface Submission {
   id: string;
   type: SubmissionType;
+  /** Once it has a task, the server reads this from the task. */
   status: SubmissionStatus;
+  /** The task that handles it, once one is made. */
+  task?: { id: string; status: TaskStatus };
   sourceChannel: SubmissionSourceChannel;
   /**
    * Free-form data from the source form.

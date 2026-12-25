@@ -11,6 +11,7 @@ const FROM: Record<TaskSourceKind, string | null> = {
   issue: 'the issue manager',
   email: 'an email',
   agent: null,
+  submission: 'a submission',
 };
 
 /** The board card's short form, such as "From an email, 7 Dec". None for a task someone typed in. */

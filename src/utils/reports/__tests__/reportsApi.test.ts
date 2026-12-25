@@ -10,7 +10,7 @@ vi.mock('../../api/client', () => ({
   api: { getAccessToken: () => Promise.resolve(token.value) },
 }));
 
-import { REPORTS_BASE_URL, ReportsApiError, reportsApi } from '../reportsApi';
+import { REPORTS_BASE_URL, ReportsApiError, reportsApi, saveFile } from '../reportsApi';
 
 const fetchMock = vi.fn();
 
@@ -72,6 +72,14 @@ describe('reportsApi.makePolicySummary', () => {
 });
 
 describe('reportsApi.proceedsOnDeath', () => {
+  it('stops before requesting a client’s estate when signed out', async () => {
+    token.value = null;
+    await expect(reportsApi.proceedsOnDeath('client')).rejects.toMatchObject({
+      status: 401,
+      code: 'AUTH_REQUIRED',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   it('reads the estate figures for one client', async () => {
     const estate = { proceeds: [], totals: { all: 0 } };
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ estate }), { status: 200 }));
@@ -92,4 +100,53 @@ describe('reportsApi.proceedsOnDeath', () => {
       code: 'FORBIDDEN',
     });
   });
+});
+
+describe('reports without the usual response metadata', () => {
+  it('returns a usable PDF name and no document id when headers are absent', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('%PDF-'));
+    const file = await reportsApi.makePolicySummary('client');
+    expect(file.fileName).toBe('Policy_summary.pdf');
+    expect(file.documentId).toBeNull();
+    expect(await file.blob.text()).toBe('%PDF-');
+  });
+
+  it.each([reportsApi.makePolicySummary, reportsApi.proceedsOnDeath])(
+    'keeps the HTTP status when %s receives an HTML error',
+    async (request) => {
+      fetchMock.mockResolvedValueOnce(new Response('<p>Unavailable</p>', { status: 502 }));
+      await expect(request('client')).rejects.toMatchObject({
+        name: 'ReportsApiError',
+        code: 'REQUEST_FAILED',
+        message: 'Request failed (502)',
+        status: 502,
+      });
+    },
+  );
+
+  it('rejects missing estate figures even on a successful HTTP response', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({}));
+    await expect(reportsApi.proceedsOnDeath('client')).rejects.toBeInstanceOf(ReportsApiError);
+  });
+});
+
+it('downloads the requested file once and releases its temporary URL', () => {
+  const createObjectURL = vi.fn(() => 'blob:report');
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal('URL', { createObjectURL, revokeObjectURL });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  try {
+    const blob = new Blob(['%PDF-']);
+    saveFile(blob, 'Policy_summary.pdf');
+    expect(createObjectURL).toHaveBeenCalledWith(blob);
+    expect(click).toHaveBeenCalledOnce();
+    expect(click.mock.contexts[0]).toMatchObject({
+      href: 'blob:report',
+      download: 'Policy_summary.pdf',
+    });
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:report');
+    expect(click).toHaveBeenCalledBefore(revokeObjectURL);
+  } finally {
+    click.mockRestore();
+  }
 });

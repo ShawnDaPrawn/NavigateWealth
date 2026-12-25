@@ -2,8 +2,9 @@
  * Submissions Routes
  * Navigate Wealth Admin Server
  *
- * Thin dispatcher for the Submissions Manager module.
- * All business logic lives in submissions-service.ts.
+ * Thin dispatcher for the Submissions Manager module. Saving lives in
+ * submissions-service.ts, the task that handles a submission in
+ * submission-tasks.ts.
  *
  * Route prefix: /submissions  (mounted in mount-modules.ts)
  *
@@ -26,7 +27,9 @@
 
 import { Hono } from 'npm:hono';
 import * as kv from './kv_store.tsx';
+import { listSubmissions, makeTask, openSubmission } from './submission-tasks.ts';
 import { submissionsService } from './submissions-service.ts';
+import { requireTaskPermission } from './task-permission.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { sendEmail, createEmailTemplate, getFooterSettings } from './email-service.ts';
@@ -155,7 +158,7 @@ app.get(
       filters = parsed.data;
     }
 
-    const submissions = await submissionsService.list(filters);
+    const submissions = await listSubmissions(filters);
     return c.json({ success: true, data: submissions });
   }),
 );
@@ -167,8 +170,8 @@ app.get(
   '/count/new',
   requireAdmin,
   asyncHandler(async (c) => {
-    const count = await submissionsService.countNew();
-    return c.json({ success: true, count });
+    const waiting = await listSubmissions({ status: 'new' });
+    return c.json({ success: true, count: waiting.length });
   }),
 );
 
@@ -179,11 +182,27 @@ app.get(
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     if (!id) return c.json({ success: false, error: 'Missing id' }, 400);
-    const submission = await submissionsService.getById(id);
+    const submission = await openSubmission(id);
     if (!submission) {
       return c.json({ success: false, error: 'Submission not found' }, 404);
     }
     return c.json({ success: true, data: submission });
+  }),
+);
+
+// ── POST /submissions/:id/task ─────────────────────────────────────────────────
+// Make the task that handles it, or answer with the one it already has
+app.post(
+  '/:id/task',
+  requireAdmin,
+  requireTaskPermission('create'),
+  asyncHandler(async (c) => {
+    const id = c.req.param('id')!;
+    const submission = await submissionsService.getById(id);
+    if (!submission) return c.json({ success: false, error: 'Submission not found' }, 404);
+    const { id: taskId, made } = await makeTask(submission, c.get('userId'));
+    if (made) log.info('Task made from a submission', { id, taskId });
+    return c.json({ success: true, made, data: await openSubmission(id) }, made ? 201 : 200);
   }),
 );
 
@@ -334,15 +353,24 @@ app.patch(
     }
 
     const { status, notes, assignedTo, payload: payloadUpdate, updatedBy } = parsed.data;
+    const current = await openSubmission(id);
+    if (!current) return c.json({ success: false, error: 'Submission not found' }, 404);
+    if (current.task && status && status !== current.status) {
+      return c.json(
+        { success: false, error: 'Its task decides this. Open the task to move it on.' },
+        409,
+      );
+    }
 
-    const updated = await submissionsService.update(
+    await submissionsService.update(
       id,
-      { status, notes, assignedTo, payload: payloadUpdate },
+      // What the task says is not saved over what staff chose before there was one.
+      { status: current.task ? undefined : status, notes, assignedTo, payload: payloadUpdate },
       updatedBy,
     );
 
     log.info('Submission updated', { id, status });
-    return c.json({ success: true, data: updated });
+    return c.json({ success: true, data: await openSubmission(id) });
   }),
 );
 
