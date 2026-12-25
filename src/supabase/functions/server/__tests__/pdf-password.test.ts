@@ -62,3 +62,13 @@ describe('needsPasswordToOpen', () => {
     expect(await needsPasswordToOpen(fixture('password-to-open.pdf'), broken)).toBe(false);
   });
 });
+
+it('keeps a readable document available if the reader fails during cleanup', async () => {
+  const destroy = async () => {
+    throw new Error('reader closed');
+  };
+  const load: PdfJsLoader = async () => ({
+    getDocument: () => ({ promise: Promise.resolve({ destroy }) }),
+  });
+  expect(await needsPasswordToOpen(fixture('plain.pdf'), load)).toBe(false);
+});
