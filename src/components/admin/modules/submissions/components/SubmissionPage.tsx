@@ -4,7 +4,8 @@
  * One submission as a page of its own (design system: records are pages),
  * opened from the board or the archive and kept in the address
  * (?type=<type>&id=<id>). The header carries the status picker beside the
- * title, Archive, a ⋯ menu with Delete and the primary "Mark completed".
+ * title, Archive, a ⋯ menu with Delete, "Mark completed" and "Make a task".
+ * Once it has a task the header says where the task is and opens it instead.
  *
  * Features kept from the old detail dialog:
  * - Phase 2 structured detail rendering with sections & tags
@@ -54,6 +55,7 @@ import {
 import { Phase2DetailRenderer, isPhase2Payload, getPhase2Data } from './Phase2DetailRenderer';
 import { useConfirm } from '../../../layout/page';
 import { BackLink } from '../../../layout/page/FilterControls';
+import { statusLine, taskAddress } from '../../tasks/shell';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -65,6 +67,8 @@ interface SubmissionPageProps {
   backLabel?: string;
   onStatusChange: (id: string, status: SubmissionStatus) => Promise<unknown>;
   onNotesChange: (id: string, notes: string) => Promise<unknown>;
+  /** Makes the task that handles it. */
+  onMakeTask: (id: string) => Promise<unknown>;
   /** Deletes the submission; the page asks first. */
   onDelete: (id: string) => Promise<unknown> | void;
 }
@@ -248,12 +252,14 @@ export function SubmissionPage({
   backLabel = 'board',
   onStatusChange,
   onNotesChange,
+  onMakeTask,
   onDelete,
 }: SubmissionPageProps) {
   const [notes, setNotes] = useState(submission.notes ?? '');
   const [savingNotes, setSavingNotes] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [advancing, setAdvancing] = useState(false);
+  const [making, setMaking] = useState(false);
   const navigate = useNavigate();
   const { confirm, confirmDialog } = useConfirm();
 
@@ -279,6 +285,12 @@ export function SubmissionPage({
     },
     [submission.id, submission.status, onStatusChange],
   );
+
+  const handleMakeTask = useCallback(async () => {
+    setMaking(true);
+    await onMakeTask(submission.id);
+    setMaking(false);
+  }, [submission.id, onMakeTask]);
 
   const handleDownload = useCallback(async () => {
     setDownloading(true);
@@ -309,6 +321,9 @@ export function SubmissionPage({
   const isSignup = submission.type === 'client_signup';
   const isArchived = submission.status === 'archived';
   const isCompleted = submission.status === 'completed';
+  // A task decides where its submission is. A new sign-up is handled in Applications.
+  const { task } = submission;
+  const canSetStatus = !task && !isCompleted && !isArchived;
 
   const isP2 = isPhase2Payload(submission.payload);
   const phase2Data = getPhase2Data(submission.payload);
@@ -343,32 +358,36 @@ export function SubmissionPage({
             <span>
               Submitted {formatDate(submission.submittedAt)} · {shortSubmissionId(submission.id)}
             </span>
-            <Select
-              value={submission.status}
-              onValueChange={(v) => void handleStatusChange(v as SubmissionStatus)}
-              disabled={advancing}
-            >
-              <SelectTrigger aria-label="Status" className="h-8 w-[150px] bg-white text-sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {statusOptions.map((status) => (
-                  <SelectItem key={status} value={status}>
-                    <span className="flex items-center gap-2">
-                      <span
-                        className={cn('h-2 w-2 rounded-full', STATUS_DOT[status])}
-                        aria-hidden="true"
-                      />
-                      {SUBMISSION_STATUS_CONFIG[status].label}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {task ? (
+              <span>Task: {statusLine(task.status)}</span>
+            ) : (
+              <Select
+                value={submission.status}
+                onValueChange={(v) => void handleStatusChange(v as SubmissionStatus)}
+                disabled={advancing}
+              >
+                <SelectTrigger aria-label="Status" className="h-8 w-[150px] bg-white text-sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {statusOptions.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      <span className="flex items-center gap-2">
+                        <span
+                          className={cn('h-2 w-2 rounded-full', STATUS_DOT[status])}
+                          aria-hidden="true"
+                        />
+                        {SUBMISSION_STATUS_CONFIG[status].label}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-          {!isArchived && (
+          {!task && !isArchived && (
             <Button
               variant="outline"
               onClick={() => void handleStatusChange('archived')}
@@ -393,14 +412,28 @@ export function SubmissionPage({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          {!isCompleted && !isArchived && (
-            <Button onClick={() => void handleStatusChange('completed')} disabled={advancing}>
+          {canSetStatus && (
+            <Button
+              variant={isSignup ? 'default' : 'outline'}
+              onClick={() => void handleStatusChange('completed')}
+              disabled={advancing || making}
+            >
               {advancing ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               ) : (
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               )}
               Mark completed
+            </Button>
+          )}
+          {canSetStatus && !isSignup && (
+            <Button onClick={() => void handleMakeTask()} disabled={advancing || making}>
+              {making ? 'Making the task' : 'Make a task'}
+            </Button>
+          )}
+          {task && (
+            <Button onClick={() => navigate('/admin?' + taskAddress(task.id))}>
+              Open the task
             </Button>
           )}
         </div>

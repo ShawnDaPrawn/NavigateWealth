@@ -242,7 +242,7 @@ describe('GET /client-portal/change-requests', () => {
     expect(res.status).toBe(401);
   });
 
-  it("lists the client's own requests, newest first, with the status the practice set", async () => {
+  it("lists the client's own requests, newest first, with how far its task has got", async () => {
     vi.useFakeTimers({ now: new Date('2026-12-01T09:00:00Z'), toFake: ['Date'] });
     try {
       const first = await sent('client-a');
@@ -251,10 +251,11 @@ describe('GET /client-portal/change-requests', () => {
       const row = kvStore.get(`submission:${first}`) as Record<string, unknown>;
       kvStore.set(`submission:${first}`, {
         ...row,
-        status: 'pending',
         notes: 'Waiting on the provider form',
         assignedTo: 'staff-1',
       });
+      const task = `task:${row.taskId}`;
+      kvStore.set(task, { ...(kvStore.get(task) as object), status: 'in_progress' });
 
       const { status, data } = await list('client-a');
       expect(status).toBe(200);

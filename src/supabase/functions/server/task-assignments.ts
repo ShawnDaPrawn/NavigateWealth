@@ -1,3 +1,4 @@
+import { recipientFor } from './client-adviser-recipient.ts';
 import { getTaskDirectory } from './task-directory.ts';
 import type { KvTask } from './tasks-types.ts';
 
@@ -17,6 +18,14 @@ export const unassigned = {
 export async function defaultOwner(actor: string) {
   const { people } = await getTaskDirectory(actor);
   return people.some((person) => person.id === actor) ? actor : null;
+}
+
+/** The client's adviser, when that person can hold tasks. */
+export async function adviserOwner(clientId: string) {
+  const { id } = await recipientFor(clientId);
+  if (!id) return null;
+  const { people } = await getTaskDirectory(id);
+  return people.find((person) => person.id === id) ?? null;
 }
 
 export async function assignmentChange(

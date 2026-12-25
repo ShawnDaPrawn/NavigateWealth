@@ -6,4 +6,6 @@
  */
 export { TasksSkeleton } from './components/TasksSkeleton';
 export { taskAddress } from './taskLink';
+export { statusLine } from './taskReview';
+export type { TaskStatus } from './types';
 export { ClientTasks } from './components/ClientTasks';
