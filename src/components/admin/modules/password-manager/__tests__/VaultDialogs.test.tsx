@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import type { Service } from '../../../../../shared/password-manager';
 import { api } from '../../../../../utils/api/client';
 import { ImportDialog } from '../ImportDialog';
+import { LoginDialog } from '../LoginDialog';
 import { ServiceDialog } from '../ServiceDialog';
 
 vi.mock('../../../../../utils/api/client', () => ({
@@ -242,6 +243,88 @@ describe('ServiceDialog', () => {
     fireEvent.click(button(action));
     expect(onClose).toHaveBeenCalledOnce();
     expect(api.put).not.toHaveBeenCalled();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+});
+
+describe('LoginDialog', () => {
+  const fill = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it('requires a password for new logins and preserves the chosen access policy on retry', async () => {
+    const onSaved = vi.fn();
+    vi.mocked(api.post)
+      .mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValueOnce({ ids: ['new'] });
+    show(<LoginDialog presetServiceId={service.id} onClose={vi.fn()} onSaved={onSaved} />);
+    fill('Website', service.website);
+    fill('Name', '  Statements  ');
+    fill('Username or email', 'example@example.test');
+    expect(button('Add login').disabled).toBe(true);
+    fill('Password', 'test-fixture');
+    expect(screen.getByLabelText('Password').getAttribute('type')).toBe('password');
+    fireEvent.click(screen.getByRole('radio', { name: /Hidden from AI/ }));
+    fireEvent.click(screen.getByText(/More: authenticator/));
+    fill('Notes', 'Synthetic note');
+    fireEvent.click(button('Add login'));
+    expect((await screen.findByRole('alert')).textContent).toBe('Unavailable');
+    expect(onSaved).not.toHaveBeenCalled();
+    const entry = {
+      serviceId: service.id,
+      name: 'Statements',
+      username: 'example@example.test',
+      url: service.website,
+      password: 'test-fixture',
+      notes: 'Synthetic note',
+      aiUse: 'off',
+      rotateMonths: 12,
+    };
+    expect(api.post).toHaveBeenCalledExactlyOnceWith(
+      '/password-vault',
+      { entries: [entry] },
+      privateRequest,
+    );
+    await waitFor(() => expect(button('Add login').disabled).toBe(false));
+    fireEvent.click(button('Add login'));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith('new'));
+    expect(vi.mocked(api.post).mock.calls[1]).toEqual(vi.mocked(api.post).mock.calls[0]);
+  });
+
+  it('clears notes and the authenticator only on request and leaves the password unchanged', async () => {
+    const login = {
+      id: 'sample',
+      revision: 'rev-2',
+      serviceId: service.id,
+      url: service.website,
+      name: 'Reports',
+      username: 'test',
+      collectionId: 'sample',
+      aiUse: 'ask' as const,
+      rotateMonths: 6,
+      passwordChangedAt: null,
+      hasOtp: true,
+      health: { reused: false, stale: false, weak: false, exposed: false },
+      seenByAi: [],
+    };
+    const onSaved = vi.fn();
+    show(<LoginDialog login={login} onClose={vi.fn()} onSaved={onSaved} />);
+    expect(screen.getByLabelText<HTMLInputElement>('Password').value).toBe('');
+    fireEvent.click(screen.getByText(/More: authenticator/));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Remove the saved authenticator key/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Clear the saved notes/ }));
+    expect(screen.getByLabelText('Notes').hasAttribute('disabled')).toBe(true);
+    fireEvent.click(button('Save'));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    const unchanged = { password: '', rotateMonths: 6, aiUse: 'ask' };
+    expect(api.put).toHaveBeenCalledExactlyOnceWith(
+      '/password-vault/sample',
+      {
+        revision: 'rev-2',
+        clearOtp: true,
+        credential: expect.objectContaining({ ...unchanged, notes: '' }),
+      },
+      privateRequest,
+    );
     expect(api.post).not.toHaveBeenCalled();
   });
 });
