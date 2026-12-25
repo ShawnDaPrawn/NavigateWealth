@@ -11,6 +11,7 @@ const { api, toast } = vi.hoisted(() => ({
 }));
 vi.mock('../api', () => ({ submissionsApi: api }));
 vi.mock('sonner', () => ({ toast }));
+vi.mock('../components/SubmissionClient', () => ({ SubmissionClient: () => null }));
 
 import { SubmissionsModule } from '../SubmissionsModule';
 

@@ -10,6 +10,7 @@
  */
 
 import { z } from 'npm:zod@4.6.7';
+import { UUID_REGEX } from './shared-validation-utils.ts';
 
 // ── Valid enum values (mirrors submissions-service.ts types) ────────────────
 
@@ -24,6 +25,10 @@ const SUBMISSION_TYPES = [
   'calculator',
 ] as const;
 const SUBMISSION_STATUSES = ['new', 'pending', 'completed', 'archived'] as const;
+/**
+ * What the public form may say. `ask_vasco` is left out on purpose: a client ID
+ * on that channel means the client was signed in (`signedInClientId`).
+ */
 const SOURCE_CHANNELS = ['website_form', 'admin', 'client_portal'] as const;
 
 // ── Public: Create Submission ───────────────────────────────────────────────
@@ -99,6 +104,11 @@ export const UpdateSubmissionSchema = z.object({
   assignedTo: z.string().max(200).optional(),
   payload: z.record(z.string(), z.unknown()).optional(),
   updatedBy: z.string().max(200).optional(),
+});
+
+/** Which client it is from; null for nobody on the client list. */
+export const SubmissionClientSchema = z.object({
+  clientId: z.string().regex(UUID_REGEX).toLowerCase().nullable(),
 });
 
 // ── Admin: Invite Email ─────────────────────────────────────────────────────

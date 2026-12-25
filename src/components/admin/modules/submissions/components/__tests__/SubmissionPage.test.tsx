@@ -9,6 +9,8 @@ vi.mock('sonner', () => ({
   toast: { success: (m: string) => toastSuccess(m), error: vi.fn() },
 }));
 
+vi.mock('../SubmissionClient', () => ({ SubmissionClient: () => <p>Which client</p> }));
+
 import { SubmissionPage } from '../SubmissionPage';
 
 const submission = {
@@ -98,6 +100,7 @@ describe('SubmissionPage', () => {
 
   it('makes a task for what someone sent, but not for a sign-up', async () => {
     renderPage({ type: 'contact' });
+    expect(screen.getByText('Which client')).toBeTruthy();
     const make = screen.getByRole('button', { name: 'Make a task' });
     fireEvent.click(make);
     fireEvent.click(make);
@@ -106,6 +109,8 @@ describe('SubmissionPage', () => {
     cleanup();
     renderPage();
     expect(screen.queryByRole('button', { name: 'Make a task' })).toBeNull();
+    // A sign-up is its own record, opened from "Open client profile".
+    expect(screen.queryByText('Which client')).toBeNull();
   });
 
   it('says where its task is and opens it, and leaves the status to the task', () => {

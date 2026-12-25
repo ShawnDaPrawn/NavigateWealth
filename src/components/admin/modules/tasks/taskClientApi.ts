@@ -3,6 +3,11 @@ import { ENDPOINTS } from './constants';
 import type { Task } from './types';
 
 export type ClientOption = { id: string; name: string; reference?: string };
+
+/** A client in a few words: their name and client number. */
+export const clientLabel = (client: ClientOption) =>
+  client.reference ? client.name + ' · ' + client.reference : client.name;
+
 type TaskClient = { client: ClientOption | null; unavailable: boolean; revision: string | null };
 type Change = {
   clientId: string | null;

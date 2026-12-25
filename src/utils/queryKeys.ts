@@ -158,6 +158,7 @@ export const submissionsKeys = {
   details: () => [...submissionsKeys.all, 'detail'] as const,
   detail: (id: string) => [...submissionsKeys.details(), id] as const,
   countNew: () => [...submissionsKeys.all, 'count', 'new'] as const,
+  client: (id: string) => [...submissionsKeys.all, 'client', id] as const,
 } as const;
 
 // Legacy requests module compatibility while request-to-submission migration

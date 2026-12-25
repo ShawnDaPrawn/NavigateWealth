@@ -7,16 +7,13 @@ import { isOnTheBook } from './book-insights-core.ts';
 import { canAccessClientAs, type ClientAccessCaller } from './client-access.ts';
 import { ClientsService } from './client-management-service.ts';
 import type { Client } from './client-management-types.ts';
-import { normalizeEmail, splitEmail } from './client-email-identity.ts';
+import { clientAddressOf, hasEmail } from './client-match.ts';
 import { isRejectedClientStatus } from './client-management-visibility.ts';
-import { ADMIN_EMAIL } from './constants.ts';
 import { NotFoundError } from './error.middleware.ts';
 import { PermissionsService } from './personnel-permissions-service.ts';
 import { personnelProfiles } from './repositories/client-adviser-repository.ts';
-import { profileText } from './vasco-client-record.ts';
 
 const directory = new ClientsService();
-const FIRM_DOMAIN = splitEmail(ADMIN_EMAIL)?.domain;
 
 /** The Clients permission, which a super admin always has. */
 export async function mayViewClients({ id, role }: ClientAccessCaller): Promise<boolean> {
@@ -63,27 +60,22 @@ export async function openClient(caller: ClientAccessCaller, id: string): Promis
   }
 }
 
+/** Everyone a task or a submission may be linked to. */
+export async function clientBook(): Promise<Client[]> {
+  return (await directory.getAllClients()).filter(eligible);
+}
+
 /**
  * The client an email address belongs to. A family can share a mailbox: the one
  * who signs in with it comes first, and when that settles nothing, neither do we.
- * The firm's own addresses are colleagues, who write about somebody else.
  */
-export async function clientByEmail(address: string): Promise<Client | null> {
-  const wanted = normalizeEmail(address);
-  if (!wanted || splitEmail(wanted)?.domain === FIRM_DOMAIN) return null;
-  const book = (await directory.getAllClients()).filter(eligible);
+export async function clientByEmail(raw: string): Promise<Client | null> {
+  const address = clientAddressOf(raw);
+  if (!address) return null;
+  const book = await clientBook();
   const only = (clients: Client[]) => (clients.length === 1 ? clients[0] : null);
   return (
-    only(book.filter(({ signInEmail }) => signInEmail === wanted)) ??
-    only(
-      book.filter(({ email, profile }) =>
-        // Staff can change the profile's own email without changing the sign-in.
-        [
-          email,
-          profileText({ ...profile }, 'email'),
-          profileText({ ...profile }, 'secondaryEmail'),
-        ].some((known) => normalizeEmail(known) === wanted),
-      ),
-    )
+    only(book.filter(({ signInEmail }) => signInEmail === address)) ??
+    only(book.filter((client) => hasEmail(client, address)))
   );
 }
