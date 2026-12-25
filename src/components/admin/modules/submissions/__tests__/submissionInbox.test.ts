@@ -31,7 +31,8 @@ const list = [
   sub('untouched', { task: task('new'), submittedAt: at(21) }),
   sub('looked-at', { status: 'pending', submittedAt: at(18) }),
   sub('done', { status: 'completed', task: task('completed', at(21, 8)), submittedAt: at(17) }),
-  sub('by-hand', { status: 'completed', updatedAt: at(22), submittedAt: at(16) }),
+  sub('by-hand', { status: 'completed', completedAt: at(22), submittedAt: at(16) }),
+  sub('noted-later', { status: 'completed', completedAt: at(18), updatedAt: at(25) }),
   sub('last-week', { status: 'completed', task: task('completed', at(20, 23)), updatedAt: at(25) }),
   sub('archived', { status: 'archived', updatedAt: at(25) }),
   sub('signed-up', { type: 'client_signup', status: 'completed', updatedAt: at(25) }),
@@ -48,7 +49,13 @@ describe('the views', () => {
     ]);
   });
   it('leaves sign-ups to All', () => {
-    expect(ids(rowsFor(list, 'handled'))).toEqual(['done', 'by-hand', 'last-week', 'archived']);
+    expect(ids(rowsFor(list, 'handled'))).toEqual([
+      'done',
+      'by-hand',
+      'noted-later',
+      'last-week',
+      'archived',
+    ]);
     expect(rowsFor(list, 'all')).toEqual(list);
   });
 });
@@ -68,7 +75,7 @@ describe('the figures', () => {
       byHand: 1,
     });
   });
-  it('go by the day the task was completed, not the last change', () => {
+  it('go by the day it was completed, not the last change', () => {
     const only = (id: string) =>
       inboxFigures(
         list.filter((s) => s.id === id),
@@ -76,7 +83,9 @@ describe('the figures', () => {
         now,
       ).handled;
     expect(only('last-week')).toBe(0);
+    expect(only('noted-later')).toBe(0);
     expect(only('done')).toBe(1);
+    expect(only('by-hand')).toBe(1);
   });
   it('do without the clients', () => {
     expect(inboxFigures(list, undefined, now).unsure).toBe(0);

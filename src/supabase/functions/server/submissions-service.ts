@@ -94,12 +94,18 @@ export const submissionsService = {
       if (!existing) throw new Error(`Submission not found: ${id}`);
       const changed = await change(existing);
       if (!changed) return null;
+      const now = new Date(
+        Math.max(Date.now(), (Date.parse(existing.updatedAt) || 0) + 1),
+      ).toISOString();
+      const { status = existing.status } = changed;
       const updated: Submission = {
         ...existing,
         ...changed,
-        updatedAt: new Date(
-          Math.max(Date.now(), (Date.parse(existing.updatedAt) || 0) + 1),
-        ).toISOString(),
+        // A note saved later is not a second completion.
+        ...(status !== existing.status && {
+          completedAt: status === 'completed' ? now : undefined,
+        }),
+        updatedAt: now,
         updatedBy,
       };
       if (await submissionRows.putIf(id, updated, 'updatedAt', existing.updatedAt)) return updated;

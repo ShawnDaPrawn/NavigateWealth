@@ -33,7 +33,7 @@ export function inboxFigures(
     (s) =>
       !isSignUp(s) &&
       s.status === 'completed' &&
-      parseISO(s.task?.completedAt ?? s.updatedAt) >= monday,
+      parseISO((s.task ?? s).completedAt ?? '') >= monday,
   );
   return {
     notStarted: notStarted.length,

@@ -21,8 +21,25 @@ vi.mock('../stderr-logger.ts', async () =>
 );
 vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => {
-    const read = { select: () => read, eq: () => read, in: () => read, order: () => linkRows() };
-    return { rpc, from: () => read };
+    // The database answers with at most a page, however many rows there are.
+    const from = () => {
+      let before = Infinity;
+      const read = {
+        select: () => read,
+        eq: () => read,
+        in: () => read,
+        order: () => read,
+        lt: (_: string, seq: number) => ((before = seq), read),
+        limit: async (most: number) => {
+          const { data, error } = await linkRows();
+          const rows = (data ?? []).map((row: object, i: number) => ({ seq: -i, ...row }));
+          const page = rows.filter(({ seq }: { seq: number }) => seq < before);
+          return { data: error ? null : page.slice(0, Math.min(most, 1000)), error };
+        },
+      };
+      return read;
+    };
+    return { rpc, from };
   },
 }));
 vi.mock('../email-service.ts', () => ({}));
@@ -175,6 +192,21 @@ describe('the task of each submission', () => {
   });
 });
 
+it('keeps when it was marked handled by hand, whatever is saved afterwards', async () => {
+  const { id } = await send();
+  const save = async (body: object) => {
+    await call('/' + id, { method: 'PATCH', body });
+    return (await list())[0].completedAt;
+  };
+  expect(await save({ notes: 'Called' })).toBeUndefined();
+  const at = await save({ status: 'completed' });
+  expect(Date.parse(at)).not.toBeNaN();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(await save({ notes: 'Wrong number' })).toBe(at);
+  expect(await save({ status: 'completed' })).toBe(at);
+  expect(await save({ status: 'new' })).toBeUndefined();
+});
+
 it('leaves sign-ups, which wait in Applications, out of the count', async () => {
   await send();
   await send({ type: 'client_signup', sourceChannel: 'client_portal' });
@@ -220,6 +252,16 @@ describe('the client of each submission', () => {
     for (let i = 0; i < 5; i++) await send();
     await clients();
     expect(getAllClients).toHaveBeenCalledTimes(1);
+  });
+
+  it('finds a client behind a long history of links on another task', async () => {
+    const [busy, quiet] = [await send(), await send()];
+    const [busyTask, quietTask] = [await make(busy.id), await make(quiet.id)];
+    const history = Array.from({ length: 2300 }, () => link(busyTask, sipho.id));
+    linkRows.mockResolvedValue({ data: [...history, link(quietTask, thandi.id)] });
+    const found = await clients();
+    expect(found[busy.id].client).toEqual(named(sipho));
+    expect(found[quiet.id].client).toEqual(named(thandi));
   });
 
   it('does not carry a client over from an earlier task under the same ID', async () => {

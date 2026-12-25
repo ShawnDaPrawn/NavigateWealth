@@ -15,6 +15,13 @@ interface Activity {
   createdAt: string;
 }
 
+interface LinkRow {
+  seq: number;
+  task_id: string;
+  task_created: string;
+  client_id: string | null;
+}
+
 function database() {
   return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 }
@@ -73,6 +80,8 @@ export function currentLink(taskId: string) {
   });
 }
 
+const LINKS_AT_ONCE = 500;
+
 /** `currentLink` for a list of tasks: the client each is linked to now, by task ID. */
 export async function currentLinks(tasks: { id?: string; created_at?: unknown }[]) {
   const links = new Map<string, string | null>();
@@ -80,17 +89,25 @@ export async function currentLinks(tasks: { id?: string; created_at?: unknown }[
   const ids = [...made.keys()];
   // Every ID goes into the address of the read.
   for (let i = 0; i < ids.length; i += 100) {
-    const { data, error } = await database()
-      .from('task_activity')
-      .select('task_id, task_created, client_id')
-      .eq('kind', 'client')
-      .in('task_id', ids.slice(i, i + 100))
-      .order('seq', { ascending: false });
-    if (error) throw new Error('Could not access task history');
-    // Newest first. A task made again under the same ID starts with no client.
-    for (const row of data as { task_id: string; task_created: string; client_id: string | null }[])
-      if (!links.has(row.task_id) && made.get(row.task_id) === row.task_created)
-        links.set(row.task_id, row.client_id);
+    let before: number | undefined;
+    // One answer holds only so many rows, and one busy task could fill it.
+    for (;;) {
+      let query = database()
+        .from('task_activity')
+        .select('seq, task_id, task_created, client_id')
+        .eq('kind', 'client')
+        .in('task_id', ids.slice(i, i + 100));
+      if (before !== undefined) query = query.lt('seq', before);
+      const { data, error } = await query.order('seq', { ascending: false }).limit(LINKS_AT_ONCE);
+      if (error) throw new Error('Could not access task history');
+      const page = data as LinkRow[];
+      // Newest first. A task made again under the same ID starts with no client.
+      for (const row of page)
+        if (!links.has(row.task_id) && made.get(row.task_id) === row.task_created)
+          links.set(row.task_id, row.client_id);
+      if (page.length < LINKS_AT_ONCE) break;
+      before = page.at(-1)!.seq;
+    }
   }
   return links;
 }

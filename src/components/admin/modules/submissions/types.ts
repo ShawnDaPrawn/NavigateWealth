@@ -53,6 +53,8 @@ export interface Submission {
   submittedAt: string;
   notes?: string;
   assignedTo?: string;
+  /** When it was marked handled by hand. Its task keeps its own. */
+  completedAt?: string;
   updatedAt: string;
   updatedBy?: string;
 }
