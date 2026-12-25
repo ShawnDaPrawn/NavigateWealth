@@ -49,6 +49,8 @@ export function useRecordInUrl(
   const urlId = searchParams.get(key);
   // The id the page and the address last agreed on.
   const synced = useRef<string | null>(null);
+  // What the address said when the page last wrote to it, until it says something else.
+  const behind = useRef<{ urlId: string | null } | null>(null);
   const openRef = useRef(openFromUrl);
   const closeRef = useRef(closeFromUrl);
   openRef.current = openFromUrl;
@@ -65,7 +67,12 @@ export function useRecordInUrl(
         return params;
       });
 
-    if (urlId !== synced.current) {
+    // A write reaches the address a render later. Until then the address is old,
+    // not changed: following it would reopen a record that was just closed.
+    const waiting = behind.current?.urlId === urlId;
+    if (!waiting || urlId === synced.current) behind.current = null;
+
+    if (urlId !== synced.current && !waiting) {
       // The address changed on its own: follow it.
       if (!urlId) {
         const previousId = synced.current;
@@ -89,6 +96,7 @@ export function useRecordInUrl(
     if (openId !== synced.current) {
       // The page opened or closed a record: write it down.
       synced.current = openId;
+      behind.current = { urlId };
       setParam(openId);
     }
   }, [key, urlId, openId, ready, setSearchParams]);
