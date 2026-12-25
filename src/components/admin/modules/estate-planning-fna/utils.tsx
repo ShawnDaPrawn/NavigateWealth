@@ -206,13 +206,13 @@ function buildDeathBalanceSheet(inputs: EstatePlanningInputs): DeathBalanceSheet
 
     const gain = assetGainOnDeath(asset);
     totalUnrealisedGains += gain;
-    if (asset.type === 'property' && asset.subType === 'primary_residence' && gain > 0) {
-      // The R3m exclusion is shared between co-owners by interest held (para 45(2)).
-      primaryResidenceExclusion += Math.min(
-        gain,
-        ESTATE_PLANNING_CONSTANTS.CGT_PRIMARY_RESIDENCE_EXCLUSION *
-          (asset.ownershipPercentage / 100),
-      );
+    if (asset.type === 'property' && asset.subType === 'primary_residence') {
+      // The owner's share of the exclusion also disregards a loss. Only
+      // the excess loss may offset gains on other assets.
+      const relief = ESTATE_PLANNING_CONSTANTS.CGT_PRIMARY_RESIDENCE_EXCLUSION;
+      const limit = relief * (asset.ownershipPercentage / 100);
+      if (gain < 0) totalUnrealisedGains += Math.min(-gain, limit);
+      else primaryResidenceExclusion += Math.min(gain, limit);
     }
 
     if (asset.type === 'retirement') {

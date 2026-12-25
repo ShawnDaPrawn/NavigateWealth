@@ -20,7 +20,7 @@ import {
   compareWrappers,
   wrapperComparisonCalculator as wrappers,
 } from '../investment/wrapperComparison';
-import type { CalculatorResult } from '../types';
+import { openingInputs, type CalculatorResult } from '../types';
 
 const ONE_PERCENT_A_MONTH = 12.682503;
 
@@ -239,6 +239,8 @@ describe('offshore allowance', () => {
 
 describe('wrapper comparison', () => {
   const oneYear = {
+    contributedToDate: 0,
+    contributedThisYear: 0,
     monthlyContribution: 1000,
     years: 1,
     marginalRate: 40,
@@ -305,6 +307,46 @@ describe('wrapper comparison', () => {
     );
     expect(high.Endowment).toBeGreaterThan(high['Unit trust']);
     expect(low['Unit trust']).toBeGreaterThan(low.Endowment);
+  });
+
+  it.each([
+    [500_000, 0, false],
+    [140_001, 0, false],
+    [140_000, 10_001, false],
+    [140_000, 10_000, true],
+    [0, 0, true],
+  ] as const)(
+    'carries tax-free contributions of %i total and %i this year into the comparison',
+    (contributedToDate, contributedThisYear, fits) => {
+      const values = {
+        ...tfsa.defaults,
+        currentValue: 0,
+        monthlyContribution: 3_000,
+        years: 10,
+        contributedToDate,
+        contributedThisYear,
+      };
+      const carried = tfsa.handOffs
+        ?.find((h) => h.to === 'wrapper-comparison')
+        ?.carry(values, tfsa.compute(values));
+      expect(carried).toMatchObject({ contributedToDate, contributedThisYear });
+      const { values: compared } = openingInputs(wrappers, {
+        ...carried,
+        marginalRate: 18,
+        retirementTaxRate: 30,
+      });
+      expect(wrappers.problem(compared)).toBeNull();
+      const result = wrappers.compute(compared);
+      expect(result.headline.includes('tax-free savings leaves the most')).toBe(fits);
+      expect(result.figures.some((f) => f.label === 'Tax-free savings')).toBe(fits);
+      expect(result.tables[0].rows.some((row) => row[0] === 'Tax-free savings')).toBe(fits);
+      if (!fits) expect(result.notes[0]).toContain('excluded');
+    },
+  );
+
+  it('rejects inconsistent tax-free contribution history', () => {
+    expect(wrappers.problem({ ...oneYear, contributedToDate: -1 })).toContain('zero or more');
+    expect(wrappers.problem({ ...oneYear, contributedThisYear: 100 })).toContain('cannot exceed');
   });
 
   it('names the best and the worst, and flags a saving above the tax-free limit', () => {

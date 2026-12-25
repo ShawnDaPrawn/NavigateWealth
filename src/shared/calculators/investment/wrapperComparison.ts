@@ -24,6 +24,8 @@ import {
 export interface WrapperComparisonValues {
   [key: string]: number;
   monthlyContribution: number;
+  contributedToDate: number;
+  contributedThisYear: number;
   years: number;
   marginalRate: number;
   retirementTaxRate: number;
@@ -84,6 +86,25 @@ export interface WrapperResult {
   afterTax: number;
 }
 
+// The comparison holds the monthly saving constant. Omit a wrapper that
+// cannot take the whole plan, instead of ranking impossible contributions
+// or comparing a partial saving against a full one.
+function taxFreeRestriction(v: WrapperComparisonValues): string | null {
+  const yearly = v.monthlyContribution * 12;
+  const lifetimeRoom = Math.max(0, TFSA.lifetimeLimit - (v.contributedToDate ?? 0));
+  const yearRoom = Math.max(0, TFSA.annualLimit - (v.contributedThisYear ?? 0));
+  if (!lifetimeRoom) return 'The lifetime contribution limit has already been reached.';
+  if (yearly > TFSA.annualLimit) {
+    return `${rands(v.monthlyContribution)} a month is more than the tax-free savings limit of ${rands(TFSA.annualLimit / 12)} a month.`;
+  }
+  if (yearly > yearRoom)
+    return `Only ${rands(yearRoom)} of the annual allowance remains for the first year.`;
+  if (yearly * Math.round(v.years) > lifetimeRoom) {
+    return `At this rate the tax-free savings lifetime limit of ${rands(TFSA.lifetimeLimit)} is reached before the term ends. Only ${rands(lifetimeRoom)} can still be contributed.`;
+  }
+  return null;
+}
+
 export function compareWrappers(v: WrapperComparisonValues): WrapperResult[] {
   const years = Math.round(v.years);
   const gross = rate(v.annualReturn - v.annualFees);
@@ -125,7 +146,9 @@ export function compareWrappers(v: WrapperComparisonValues): WrapperResult[] {
 
   return [
     { label: 'Retirement annuity', invested: raContribution, value: raValue, tax: raTax },
-    { label: 'Tax-free savings', invested: v.monthlyContribution, value: tfsaValue, tax: 0 },
+    ...(taxFreeRestriction(v)
+      ? []
+      : [{ label: 'Tax-free savings', invested: v.monthlyContribution, value: tfsaValue, tax: 0 }]),
     {
       label: 'Endowment',
       invested: v.monthlyContribution,
@@ -165,6 +188,13 @@ export const wrapperComparisonCalculator: CalculatorDefinition<WrapperComparison
       kind: 'currency',
     },
     { key: 'years', label: 'Term', kind: 'number', unit: 'years' },
+    {
+      key: 'contributedToDate',
+      label: 'Paid into tax-free savings over all years',
+      kind: 'currency',
+      help: 'Count contributions across all accounts, including money later withdrawn.',
+    },
+    { key: 'contributedThisYear', label: 'Of which this tax year', kind: 'currency' },
     { key: 'marginalRate', label: 'Marginal tax rate now', kind: 'percent' },
     {
       key: 'retirementTaxRate',
@@ -184,6 +214,8 @@ export const wrapperComparisonCalculator: CalculatorDefinition<WrapperComparison
   ],
   defaults: {
     monthlyContribution: 3000,
+    contributedToDate: 0,
+    contributedThisYear: 0,
     years: 20,
     marginalRate: 39,
     retirementTaxRate: 20,
@@ -195,6 +227,13 @@ export const wrapperComparisonCalculator: CalculatorDefinition<WrapperComparison
     if (!isNumber(v.monthlyContribution) || v.monthlyContribution <= 0) {
       return 'Enter the monthly saving.';
     }
+    // Saved comparisons from before these fields were added assumed a fresh account.
+    const paid = v.contributedToDate ?? 0;
+    const thisYear = v.contributedThisYear ?? 0;
+    if (!isNumber(paid) || paid < 0 || !isNumber(thisYear) || thisYear < 0) {
+      return 'Enter tax-free contributions of zero or more.';
+    }
+    if (thisYear > paid) return 'Tax-free contributions this year cannot exceed the total paid in.';
     if (!isNumber(v.years) || v.years < 1 || v.years > 60) return 'Enter between 1 and 60 years.';
     return (
       percentProblem(v.marginalRate, 'a marginal tax rate', 0, 45) ??
@@ -214,7 +253,7 @@ export const wrapperComparisonCalculator: CalculatorDefinition<WrapperComparison
     const ranked = [...wrappers].sort((a, b) => b.afterTax - a.afterTax);
     const best = ranked[0];
     const worst = ranked[ranked.length - 1];
-    const yearly = v.monthlyContribution * 12;
+    const restriction = taxFreeRestriction(v);
 
     const notes = [
       `Every wrapper holds the same investments, earning ${percentText(v.annualReturn)} less ${percentText(v.annualFees)} in fees a year, of which ${percentText(v.interestShare)} is interest and the rest capital growth. Rates and limits are those of the ${TAX_YEAR.label} tax year, applied through the term.`,
@@ -224,15 +263,8 @@ export const wrapperComparisonCalculator: CalculatorDefinition<WrapperComparison
       `Unit trust: interest is taxed each year at ${percentText(v.marginalRate)} and the growth is subject to capital gains tax when sold, after the ${rands(CG.annualExclusion)} annual exclusion. The yearly interest exemption is ignored, which is fair where the investor's other interest already uses it.`,
       'Dividends tax is the same in the endowment and the unit trust and is left out; a retirement annuity and a tax-free account do not pay it, so both are slightly better than shown.',
     ];
-    if (yearly > TFSA.annualLimit) {
-      notes.push(
-        `${rands(v.monthlyContribution)} a month is more than the tax-free savings limit of ${rands(TFSA.annualLimit / 12)} a month. The tax-free figure assumes the whole amount could go in; in practice the excess needs another home.`,
-      );
-    } else if (yearly * years > TFSA.lifetimeLimit) {
-      notes.push(
-        `At this rate the tax-free savings lifetime limit of ${rands(TFSA.lifetimeLimit)} is reached before the term ends. The tax-free figure assumes contributions carry on.`,
-      );
-    }
+    if (restriction)
+      notes.unshift(`Tax-free savings is excluded from this comparison. ${restriction}`);
 
     if (wrappers[0].invested * 12 > RA.annualCap) {
       notes.push(
@@ -241,7 +273,7 @@ export const wrapperComparisonCalculator: CalculatorDefinition<WrapperComparison
     }
 
     return {
-      headline: `After ${durationText(years * 12)} and after tax, ${best.label.toLowerCase()} leaves the most at ${rands(best.afterTax)} and ${worst.label.toLowerCase()} the least at ${rands(worst.afterTax)}, for the same ${rands(v.monthlyContribution)} a month of take-home pay.`,
+      headline: `After ${durationText(years * 12)} and after tax, ${best.label.toLowerCase()} leaves the most at ${rands(best.afterTax)} and ${worst.label.toLowerCase()} the least at ${rands(worst.afterTax)}, for the same ${rands(v.monthlyContribution)} a month of take-home pay.${restriction ? ' Tax-free savings cannot take the full plan.' : ''}`,
       figures: wrappers.map((wrapper) => ({
         label: wrapper.label,
         value: wrapper.afterTax,

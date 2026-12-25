@@ -251,6 +251,25 @@ describe('CGT on death', () => {
     expect(cgt.estimatedCGT).toBeCloseTo(118_800, 6);
   });
 
+  it('does not set a disregarded home loss against an investment gain', () => {
+    const assets = [
+      { ...residence(2_000_000, -500_000), unrealisedGain: 0 },
+      financial(2_000_000, { purchasePrice: 1_000_000 }),
+    ];
+    const cgt = calc(makeInputs({ assets })).deathBalanceSheet.cgtOnDeath;
+    expect(cgt.taxableGain).toBe(560_000);
+    expect(cgt.estimatedCGT).toBeCloseTo(100_800, 2);
+  });
+
+  it('offsets only the excess loss on a jointly owned home', () => {
+    // 50% of the R4m loss less 50% of the R3m exclusion leaves R500,000.
+    const assets = [
+      residence(2_000_000, -4_000_000, 50),
+      financial(2_000_000, { purchasePrice: 1_000_000 }),
+    ];
+    expect(calc(makeInputs({ assets })).deathBalanceSheet.cgtOnDeath.taxableGain).toBe(60_000);
+  });
+
   it('shares the primary residence exclusion by interest held', () => {
     // 50% of a R4m gain = R2m; exclusion 50% × R3m = R1.5m; 500,000 left − 440,000 = 60,000
     const cgt = calc(makeInputs({ assets: [residence(6_000_000, 4_000_000, 50)] }))

@@ -16,6 +16,11 @@
  * The mapping functions are pure so they can be tested without the store.
  */
 
+import { BENEFICIARY_TABLE_TYPE, parseBeneficiaries } from '../../../shared/beneficiaries.ts';
+import { isBusinessPurpose, isPurposeField } from '../../../shared/policyPurpose.ts';
+import { toAmount } from './book-insights-core.ts';
+import { loadSchemaFields } from './book-insights-service.ts';
+import type { SchemaField } from './integrations-types.ts';
 import { createKvRepository } from './repositories/kv-repository.ts';
 import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
 
@@ -63,8 +68,8 @@ export interface EstateRecordLifePolicy {
   policyType: 'life_cover' | 'group_life' | 'funeral';
   sumAssured: number;
   ownership: 'client';
-  beneficiaryType: 'estate' | 'nominated';
-  beneficiaries: never[];
+  beneficiaryType: 'estate' | 'nominated' | 'spouse';
+  beneficiaries: { name: string; relationship: string; percentage: number }[];
   cededTo: string;
   payableToEstate: boolean;
   isBuyAndSellPolicy: boolean;
@@ -95,10 +100,24 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function firstAmount(data: Row, keys: string[]): number {
-  for (const key of keys) {
-    const n = amount(data[key]);
-    if (n > 0) return n;
+// Prefer a configured field, including a recorded zero. A policy can contain
+// both the current and a legacy field for the same amount. Count it once.
+function policyAmount(
+  data: Row,
+  fields: readonly SchemaField[],
+  keys: string[],
+  legacyIds: string[],
+): number {
+  for (const field of fields) {
+    if (!field.keyId || !keys.includes(field.keyId)) continue;
+    const value = data[field.id];
+    if (value != null && value !== '') return toAmount(value);
+  }
+  for (const key of [...keys, ...legacyIds]) {
+    if (fields.some((field) => field.id === key && field.keyId && !keys.includes(field.keyId)))
+      continue;
+    const value = toAmount(data[key]);
+    if (value > 0) return value;
   }
   return 0;
 }
@@ -257,6 +276,59 @@ function retirementSubType(productType: string): string {
   return 'ra';
 }
 
+function categoryOf(policy: Row): string {
+  return text(policy.categoryId) || text(policy.category);
+}
+
+function lifePolicy(
+  id: string,
+  data: Row,
+  fields: readonly SchemaField[],
+  groupLife: boolean,
+): EstateRecordLifePolicy | null {
+  const sumAssured = groupLife
+    ? policyAmount(data, fields, ['eb_group_life_cover'], ['eb_risk_4'])
+    : policyAmount(data, fields, ['risk_life_cover'], ['rp_2']);
+  if (sumAssured <= 0) return null;
+
+  const beneficiaryField = fields.find((field) => field.type === BENEFICIARY_TABLE_TYPE);
+  const nominations = parseBeneficiaries(
+    (beneficiaryField && data[beneficiaryField.id]) ??
+      data[groupLife ? 'eb_risk_beneficiaries' : 'rp_beneficiaries'],
+  );
+  const { rows } = nominations;
+  const sole = rows.length === 1 && rows[0].share === 100 ? rows[0] : undefined;
+  const estateNamed =
+    /^estate$/i.test(sole?.name ?? nominations.text) || /^estate$/i.test(sole?.relationship ?? '');
+  const purposeField = fields.find(isPurposeField);
+  const purpose =
+    (purposeField && data[purposeField.id]) ?? data.risk_policy_purpose ?? data.rp_purpose;
+  // Business assurance usually pays a business, creditor or partner. There
+  // is no personal benefit to model unless the estate is explicitly named.
+  if (!groupLife && isBusinessPurpose(purpose) && !estateNamed) return null;
+
+  // Keep the historical personal policy default only in the absence of a
+  // nomination. Even a legacy free-text nomination rules out assuming cash.
+  const payableToEstate = !groupLife && (estateNamed || (!rows.length && !nominations.text));
+  const spouse = !groupLife && /^spouse$/i.test(sole?.relationship ?? '');
+  const beneficiaries = rows.flatMap(({ name, relationship, share }) =>
+    name && share != null && share >= 0 && share <= 100
+      ? [{ name, relationship: relationship || 'Not recorded', percentage: share }]
+      : [],
+  );
+  return {
+    id: `policy-life:${id}`,
+    policyType: groupLife ? 'group_life' : 'life_cover',
+    sumAssured,
+    ownership: 'client',
+    beneficiaryType: payableToEstate ? 'estate' : spouse ? 'spouse' : 'nominated',
+    beneficiaries,
+    cededTo: '',
+    payableToEstate,
+    isBuyAndSellPolicy: false,
+  };
+}
+
 /**
  * Retirement funds and investments from the policy register as assets, and
  * risk cover as life policies. A policy with no value or cover is skipped,
@@ -264,6 +336,7 @@ function retirementSubType(productType: string): string {
  */
 export function estateRecordsFromPolicies(
   register: Row[],
+  fieldsByCategory: ReadonlyMap<string, readonly SchemaField[]> = new Map(),
 ): Pick<EstateClientRecords, 'assets' | 'lifePolicies'> {
   const assets: EstateRecordAsset[] = [];
   const lifePolicies: EstateRecordLifePolicy[] = [];
@@ -273,22 +346,27 @@ export function estateRecordsFromPolicies(
     const data = isRow(policy.data) ? policy.data : null;
     if (!data) continue;
     const id = text(policy.id) || `${assets.length + lifePolicies.length + 1}`;
-    const category = text(policy.categoryId) || text(policy.category);
+    const category = categoryOf(policy);
+    const fields = fieldsByCategory.get(category) ?? [];
     const provider = text(policy.providerName);
 
     if (RETIREMENT_CATEGORIES.has(category)) {
       // A fixed (guaranteed life) annuity is not here: it holds no capital.
-      const currentValue = firstAmount(data, [
-        'retirement_fund_value',
-        'retirement_current_value',
-        'post_retirement_capital_value',
-        'ret_3',
-        'ret_pre_3',
-        'ret_post_3',
-        'eb_ret_4',
-      ]);
+      const currentValue = policyAmount(
+        data,
+        fields,
+        [
+          'retirement_fund_value',
+          'retirement_current_value',
+          'post_retirement_capital_value',
+          'eb_pension_fund_value',
+          'eb_provident_fund_value',
+        ],
+        ['ret_3', 'ret_pre_3', 'ret_post_3', 'eb_ret_4'],
+      );
       if (currentValue <= 0) continue;
       const productType = firstText(data, [
+        ...fields.filter((f) => f.keyId === 'retirement_fund_type').map((f) => f.id),
         'retirement_fund_type',
         'ret_2',
         'ret_pre_2',
@@ -314,14 +392,15 @@ export function estateRecordsFromPolicies(
     }
 
     if (INVESTMENT_CATEGORIES.has(category)) {
-      const currentValue = firstAmount(data, [
-        'invest_current_value',
-        'inv_3',
-        'inv_vol_3',
-        'inv_gua_3',
-      ]);
+      const currentValue = policyAmount(
+        data,
+        fields,
+        ['invest_current_value', 'invest_guaranteed_capital'],
+        ['inv_3', 'inv_vol_3', 'inv_gua_3'],
+      );
       if (currentValue <= 0) continue;
       const productType = firstText(data, [
+        ...fields.filter((f) => f.keyId === 'invest_product_type').map((f) => f.id),
         'invest_product_type',
         'inv_2',
         'inv_vol_2',
@@ -344,23 +423,8 @@ export function estateRecordsFromPolicies(
     }
 
     if (category === 'risk_planning' || category === 'employee_benefits_risk') {
-      const groupLife = category === 'employee_benefits_risk';
-      const sumAssured = firstAmount(data, groupLife ? ['eb_risk_4'] : ['rp_2']);
-      if (sumAssured <= 0) continue;
-      // The register does not record who the policy pays. An individual
-      // policy keeps the estate route's long-standing default (payable to
-      // the estate); group life is paid by the fund to its beneficiaries.
-      lifePolicies.push({
-        id: `policy-life:${id}`,
-        policyType: groupLife ? 'group_life' : 'life_cover',
-        sumAssured,
-        ownership: 'client',
-        beneficiaryType: groupLife ? 'nominated' : 'estate',
-        beneficiaries: [],
-        cededTo: '',
-        payableToEstate: !groupLife,
-        isBuyAndSellPolicy: false,
-      });
+      const cover = lifePolicy(id, data, fields, category === 'employee_benefits_risk');
+      if (cover) lifePolicies.push(cover);
     }
   }
 
@@ -383,7 +447,9 @@ export async function loadEstateClientRecords(clientId: string): Promise<EstateC
     clientProfiles.get(clientProfileId(clientId)) as Promise<ProfileBalanceSheet | null>,
     policyRegisters.get(clientId),
   ]);
-  const fromPolicies = estateRecordsFromPolicies(unwrapPolicyRegister(register));
+  const policies = unwrapPolicyRegister(register).filter((policy) => policy.archived !== true);
+  const fields = await loadSchemaFields(policies.map(categoryOf));
+  const fromPolicies = estateRecordsFromPolicies(policies, fields);
   return {
     assets: [...estateAssetsFromProfile(profile?.assets), ...fromPolicies.assets],
     liabilities: estateLiabilitiesFromProfile(profile?.liabilities),

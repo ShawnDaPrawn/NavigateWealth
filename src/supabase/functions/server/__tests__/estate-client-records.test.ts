@@ -125,6 +125,46 @@ describe('estateRecordsFromPolicies', () => {
     { id: 'p6', categoryId: 'medical_aid', data: { ma_6: 3000 } },
   ];
 
+  const cover = (data: Record<string, unknown>, categoryId = 'risk_planning') =>
+    estateRecordsFromPolicies([{ id: 'cover', categoryId, data: { rp_2: 1_000_000, ...data } }])
+      .lifePolicies;
+
+  it('keeps the nominated benefit out of estate cash and carries no ID numbers', () => {
+    const child = { name: 'First child', relationship: 'Child', share: 100, idNumber: 'private' };
+    const [policy] = cover({ rp_purpose: 'Personal', rp_beneficiaries: [child] });
+    expect(policy).toMatchObject({
+      payableToEstate: false,
+      beneficiaryType: 'nominated',
+      sumAssured: 1_000_000,
+    });
+    expect(policy.beneficiaries).toEqual([
+      { name: child.name, relationship: 'Child', percentage: 100 },
+    ]);
+    expect(cover({ rp_beneficiaries: 'Legacy nomination' })[0].payableToEstate).toBe(false);
+    expect(cover({ rp_beneficiaries: 'Partner, Spouse, 100%' })[0].beneficiaryType).toBe('spouse');
+    expect(
+      cover({ rp_beneficiaries: 'Partner, Spouse, 60%; Child, Child, 40%' })[0].beneficiaryType,
+    ).toBe('nominated');
+  });
+
+  it.each(['Key person', 'Buy and sell', 'Contingent liability', 'Other business cover'])(
+    'excludes %s from the personal estate',
+    (rp_purpose) => {
+      expect(cover({ rp_purpose })).toEqual([]);
+    },
+  );
+
+  it('honours an explicit estate payee and keeps group life outside the estate', () => {
+    expect(cover({ rp_beneficiaries: 'Estate', rp_purpose: 'Key person' })[0].payableToEstate).toBe(
+      true,
+    );
+    expect(cover({ eb_risk_4: 50_000 }, 'employee_benefits_risk')[0]).toMatchObject({
+      payableToEstate: false,
+      beneficiaryType: 'nominated',
+      sumAssured: 50_000,
+    });
+  });
+
   it('turns funds into assets and risk cover into life policies', () => {
     const { assets, lifePolicies } = estateRecordsFromPolicies(register);
     expect(assets).toEqual([
@@ -181,6 +221,64 @@ describe('loadEstateClientRecords', () => {
       expect.objectContaining({ type: 'home_loan', outstandingBalance: 800000 }),
     ]);
     expect(records.lifePolicies).toHaveLength(1);
+  });
+
+  it('reads configured amounts exactly once, including zero in place of an older value', async () => {
+    store.set('config:schema:investments_voluntary', {
+      fields: [
+        { id: 'marketValue', keyId: 'invest_current_value' },
+        { id: 'product', keyId: 'invest_product_type' },
+      ],
+    });
+    store.set('config:schema:retirement_pre', {
+      fields: [{ id: 'fund', keyId: 'retirement_fund_value' }],
+    });
+    store.set(`policies:client:${clientId}`, [
+      {
+        id: 'new',
+        categoryId: 'investments_voluntary',
+        data: { marketValue: 'R 2 000 000,50', product: 'Endowment' },
+      },
+      {
+        id: 'dual',
+        categoryId: 'investments_voluntary',
+        data: { marketValue: 200, inv_vol_3: 100 },
+      },
+      {
+        id: 'closed',
+        categoryId: 'investments_voluntary',
+        data: { marketValue: 0, inv_vol_3: 100 },
+      },
+      { id: 'old', categoryId: 'investments_voluntary', data: { inv_vol_3: 100 } },
+      { id: 'ra', categoryId: 'retirement_pre', data: { fund: 300 } },
+    ]);
+    const { assets } = await loadEstateClientRecords(clientId);
+    expect(assets.map((asset) => asset.currentValue)).toEqual([2_000_000.5, 200, 100, 300]);
+    expect(assets[0].subType).toBe('endowment');
+  });
+
+  it('respects custom risk fields, including purpose and beneficiary tables', async () => {
+    store.set('config:schema:risk_planning', {
+      fields: [
+        { id: 'life', keyId: 'risk_life_cover' },
+        { id: 'why', name: 'Policy purpose' },
+        { id: 'payees', type: 'beneficiary_table' },
+      ],
+    });
+    store.set(`policies:client:${clientId}`, [
+      { categoryId: 'risk_planning', data: { life: 500_000, why: 'Key person' } },
+      {
+        categoryId: 'risk_planning',
+        data: { life: 100_000, payees: '[{"name":"Alex","share":100}]' },
+      },
+    ]);
+    const { lifePolicies } = await loadEstateClientRecords(clientId);
+    expect(lifePolicies).toHaveLength(1);
+    expect(lifePolicies[0]).toMatchObject({
+      sumAssured: 100_000,
+      payableToEstate: false,
+      beneficiaries: [{ name: 'Alex', relationship: 'Not recorded', percentage: 100 }],
+    });
   });
 
   it('returns empty lists for a client with no records', async () => {
