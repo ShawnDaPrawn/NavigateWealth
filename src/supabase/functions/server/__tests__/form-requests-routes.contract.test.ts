@@ -143,6 +143,23 @@ describe('POST /form-requests (make a link)', () => {
     expect((await make({}, { ...admin, 'x-test-role': 'client' })).status).toBe(403);
   });
 
+  it('rejects malformed JSON before saving or auditing a request', async () => {
+    const response = await app.request('/', { method: 'POST', headers: admin, body: '{' });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: 'Validation failed' });
+    expect(store.rows.size).toBe(0);
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('keeps a saved request usable when the audit service is unavailable', async () => {
+    audit.record.mockRejectedValueOnce(new Error('audit unavailable'));
+    const response = await make({ resourceId: 'form-1', recipientName: 'Kim' });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ request: { id: ID } });
+    expect(store.rows.get(ID)).toMatchObject({ recipient_name: 'Kim', status: 'sent' });
+    expect(audit.record).toHaveBeenCalledOnce();
+  });
+
   it('copies the form as saved, for a client, closing after the set days', async () => {
     const before = Date.now();
     const res = await make({
