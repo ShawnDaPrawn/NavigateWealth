@@ -41,6 +41,25 @@ export function extractRiskFinalNeeds(
   }));
 }
 
+/**
+ * Compare current personal cover with a published need. Keep the adviser's
+ * figures intact. When the cover no longer supports the published verdict,
+ * ask for review rather than inventing a new recommendation. Older analyses
+ * can specify the shortfall without recording the amount held.
+ */
+export function assessRiskCover(needs: RiskFinalNeed[], held: number, ...types: string[]) {
+  const matched = needs.filter((n) => types.includes(n.riskType));
+  if (!matched.length) return undefined;
+  const grossNeed = matched.reduce((sum, n) => sum + Math.max(0, n.grossNeed), 0);
+  const netShortfall = matched.reduce((sum, n) => sum + Math.max(0, n.netShortfall), 0);
+  const recorded = matched.reduce((sum, n) => sum + n.existingCoverTotal, 0);
+  const needsReview =
+    grossNeed > 0 &&
+    ((netShortfall === 0 && held < grossNeed) ||
+      (netShortfall > 0 && (held >= grossNeed || (recorded > 0 && held !== recorded))));
+  return { grossNeed, netShortfall, needsReview };
+}
+
 export interface RetirementFnaResults {
   hasShortfall: boolean;
   capitalShortfall: number;

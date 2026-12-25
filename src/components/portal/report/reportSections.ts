@@ -6,9 +6,10 @@
  * Nothing here works out a new figure the adviser has not: a need, a gap or
  * an extra contribution is shown only as a published analysis gives it.
  */
+import { targetProgress } from '@/utils/targetProgress';
 import type { LifeCoverCalculation } from '@/shared/fna-calculations/riskPlanning';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
-import { extractRiskFinalNeeds } from '../../admin/modules/client-management';
+import { assessRiskCover, extractRiskFinalNeeds } from '../../admin/modules/client-management';
 import type { Schedule } from '../../pages/productsServices/schedule/scheduleModel';
 import type { ProductHolding } from '../../pages/portfolio/api';
 import { formatDay, type HomePlan } from '../home/homePlan';
@@ -92,22 +93,15 @@ export function protectionPage(
   const needs = riskOn ? extractRiskFinalNeeds(overview.fnaResultsMap.risk) : [];
   // Every need of these types, added together: income protection has a
   // temporary and a permanent need, as the schedule and the overview add them.
-  const need = (...types: string[]) => {
-    const matched = needs.filter((n) => types.includes(n.riskType));
-    if (matched.length === 0) return undefined;
-    return {
-      grossNeed: matched.reduce((sum, n) => sum + Math.max(0, n.grossNeed), 0),
-      netShortfall: matched.reduce((sum, n) => sum + Math.max(0, n.netShortfall), 0),
-    };
-  };
+  const need = (held: number, ...types: string[]) => assessRiskCover(needs, held, ...types);
   const lines: Array<[string, number, ReturnType<typeof need>, boolean]> = [
-    ['Life cover', t.life, need('life'), false],
-    ['Severe illness', t.severe, need('severeIllness'), false],
-    ['Capital disability', t.disability, need('disability'), false],
+    ['Life cover', t.life, need(t.life, 'life'), false],
+    ['Severe illness', t.severe, need(t.severe, 'severeIllness'), false],
+    ['Capital disability', t.disability, need(t.disability, 'disability'), false],
     [
       'Income protection',
       t.income,
-      need('incomeProtectionTemporary', 'incomeProtectionPermanent'),
+      need(t.income, 'incomeProtectionTemporary', 'incomeProtectionPermanent'),
       true,
     ],
   ];
@@ -131,14 +125,24 @@ export function protectionPage(
           n && n.grossNeed > 0 ? { text: fmt(n.grossNeed, monthly) } : DASH,
           !n || n.grossNeed <= 0
             ? DASH
-            : n.netShortfall > 0
-              ? { text: `${fmt(n.netShortfall, monthly)} short`, tone: 'short' }
-              : { text: 'Covered', tone: 'covered' },
+            : n.needsReview
+              ? { text: 'Review cover', tone: 'warn' }
+              : n.netShortfall > 0
+                ? { text: `${fmt(n.netShortfall, monthly)} short`, tone: 'short' }
+                : { text: 'Covered', tone: 'covered' },
         ]),
         foot: [],
       },
     });
-    const life = need('life');
+    if (lines.some(([, , n]) => n?.needsReview)) {
+      blocks.push({
+        kind: 'notes',
+        notes: [
+          'Current cover differs from the published analysis. Ask your adviser to review the marked benefits.',
+        ],
+      });
+    }
+    const life = need(t.life, 'life');
     const breakdown = lifeBreakdown(overview.fnaResultsMap.risk, life?.grossNeed ?? 0);
     if (breakdown) {
       blocks.push({ kind: 'table', table: breakdown.table });
@@ -196,11 +200,12 @@ export function protectionPage(
  * null when no published analysis measured it. A projection of nothing is
  * still measured (0%); a need of nothing is met (100%).
  */
-export function retirementShare(r: HomePlan['retirement']): number | null {
+export function retirementShare(r: HomePlan['retirement']): number | string | null {
   if (!r.reviewed || !Number.isFinite(r.projected) || !Number.isFinite(r.required)) return null;
   const projected = r.projected ?? 0;
   const required = r.required ?? 0;
-  return required > 0 ? Math.round((projected / required) * 100) : 100;
+  if (required <= 0) return 100;
+  return targetProgress((projected / required) * 100);
 }
 
 export function retirementPage(

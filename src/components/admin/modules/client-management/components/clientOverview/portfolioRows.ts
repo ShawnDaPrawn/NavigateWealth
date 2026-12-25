@@ -9,7 +9,7 @@
  * record does not hold reads "—".
  */
 import type { Policy, SchemaField } from './policyFields';
-import { numVal, strVal, sumInvestmentPremiums } from './policyFields';
+import { employeePayment, numVal, strVal, sumInvestmentPremiums } from './policyFields';
 import { CATEGORY_GROUP_MAP } from '../clientOverviewConstants';
 import { fmt } from './format';
 
@@ -56,14 +56,6 @@ const VALUE_KEYS = [
   'eb_provident_fund_value',
 ];
 
-/** Every monthly amount on an employee benefits policy, added up as the totals do. */
-const EB_PREMIUM_KEYS = [
-  'eb_monthly_premium',
-  'eb_risk_monthly_premium',
-  'eb_retirement_contribution_employee',
-  'eb_retirement_contribution_employer',
-];
-
 /** Lump-sum cover, life first. */
 const RISK_COVER_KEYS = [
   'risk_life_cover',
@@ -106,7 +98,7 @@ function premiumOf(policy: Policy, group: string): number | null {
       : group === 'estate'
         ? numVal(policy, 'estate_annual_fee') / 12
         : group === 'employee'
-          ? EB_PREMIUM_KEYS.reduce((sum, key) => sum + numVal(policy, key), 0)
+          ? employeePayment(policy)
           : firstNumber(policy, [
               'risk_monthly_premium',
               'medical_aid_monthly_premium',

@@ -5,11 +5,33 @@
  * extraction from `ClientOverviewTab.tsx`. Pure functions — no React, no
  * hooks, no I/O.
  */
-import { extractRetirementResults, extractRiskFinalNeeds } from './fnaExtract';
+import { assessRiskCover, extractRetirementResults, extractRiskFinalNeeds } from './fnaExtract';
 import { fmt } from './format';
-import type { GapStatus, Policy } from './policyFields';
+import { ownCover, type GapStatus, type Policy } from './policyFields';
 
 // ── Gap analysis derivation ──────────────────────────────────────────────
+
+export const RISK_BENEFITS = [
+  { need: 'Life cover', gapLabel: 'Life Cover', types: ['life'], keys: ['risk_life_cover'] },
+  {
+    need: 'Severe illness',
+    gapLabel: 'Severe Illness Cover',
+    types: ['severeIllness'],
+    keys: ['risk_severe_illness'],
+  },
+  {
+    need: 'Disability',
+    gapLabel: 'Disability Cover',
+    types: ['disability'],
+    keys: ['risk_disability'],
+  },
+  {
+    need: 'Income protection',
+    gapLabel: 'Income Protection',
+    types: ['incomeProtectionTemporary', 'incomeProtectionPermanent'],
+    keys: ['risk_temporary_icb', 'risk_permanent_icb'],
+  },
+];
 
 export interface GapItem {
   label: string;
@@ -17,6 +39,7 @@ export interface GapItem {
   current: string;
   recommended: string;
   detail?: string;
+  needsReview?: boolean;
 }
 
 export interface GapAnalysisInputs {
@@ -25,6 +48,7 @@ export interface GapAnalysisInputs {
   retirementFnaPublished: boolean;
   medicalFnaPublished: boolean;
   estateFnaPublished: boolean;
+  riskPolicies?: Policy[];
   medicalPolicies: Policy[];
   estatePolicies: Policy[];
 }
@@ -49,7 +73,6 @@ export function deriveGapAnalysis(inputs: GapAnalysisInputs): GapItem[] {
   // ── Risk Planning gaps (from published Risk FNA finalNeeds) ──────
   if (riskFnaPublished) {
     const riskNeeds = extractRiskFinalNeeds(fnaResultsMap.risk);
-
     // Life Cover
     const lifeNeed = riskNeeds.find((n) => n.riskType === 'life');
     if (lifeNeed) {
@@ -115,6 +138,21 @@ export function deriveGapAnalysis(inputs: GapAnalysisInputs): GapItem[] {
         recommended: `${fmt(totalIpGross)} (FNA recommended)`,
         detail: totalIpShortfall > 0 ? `Shortfall: ${fmt(totalIpShortfall)}` : undefined,
       });
+    }
+
+    // An analysis read on its own still shows the original assessment.
+    // The Overview checks each benefit against today's policy register.
+    if (inputs.riskPolicies) {
+      for (const { gapLabel, keys, types } of RISK_BENEFITS) {
+        const gap = gaps.find((item) => item.label === gapLabel);
+        if (!gap) continue;
+        const held = ownCover(inputs.riskPolicies, ...keys);
+        if (!assessRiskCover(riskNeeds, held, ...types)?.needsReview) continue;
+        gap.status = 'caution';
+        gap.current = fmt(held);
+        gap.needsReview = true;
+        gap.detail = 'Review the published analysis against current cover.';
+      }
     }
   }
 

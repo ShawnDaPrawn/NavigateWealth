@@ -87,6 +87,22 @@ export const personalRiskCover = <T extends { data: Record<string, unknown> }>(p
 export const ownCover = (pols: Policy[], ...keyIds: string[]): number =>
   sumMultiField(personalRiskCover(pols), keyIds);
 
+/** Payroll contributions paid by the client. The employer's share funds
+ * the pension, but is never deducted from the client's own income. */
+export function employeePayment(policy: Policy): number {
+  return (
+    (numVal(policy, 'eb_risk_monthly_premium') || numVal(policy, 'eb_monthly_premium')) +
+    numVal(policy, 'eb_retirement_contribution_employee')
+  );
+}
+
+/** Count on the scheme, with a distinction between zero and unrecorded. */
+export function medicalDependantCount(policy?: Policy): number | undefined {
+  const raw = policy?.data?.medical_aid_dependents;
+  const count = typeof raw === 'string' && raw.trim() ? Number(raw) : raw;
+  return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? count : undefined;
+}
+
 /** Sum all specified keyIds per policy (for additive fields, e.g. EB premiums) */
 export const sumMultiField = (pols: Policy[], keyIds: string[]): number =>
   pols.reduce((s, p) => s + keyIds.reduce((fs, k) => fs + numVal(p, k), 0), 0);
@@ -125,6 +141,20 @@ export function normalizePolicyData(
     if (field.keyId && data[field.id] !== undefined) {
       out[field.keyId] = data[field.id];
     }
+  }
+  // Older living-annuity schemas have an unkeyed Income Amount column.
+  // An explicitly configured field (even when cleared) always wins.
+  if (
+    data.ret_post_6 !== undefined &&
+    schemaFields.some(
+      (field) =>
+        field.id === 'ret_post_6' &&
+        !field.keyId &&
+        /^income amount$/i.test(field.name?.trim() ?? ''),
+    ) &&
+    !schemaFields.some((field) => field.keyId === 'post_retirement_drawdown_amount')
+  ) {
+    out.post_retirement_drawdown_amount = data.ret_post_6;
   }
   // A field named "Purpose" with no key is still the purpose, as on the
   // Policies tab and the server, so business cover can be told apart.

@@ -104,6 +104,7 @@ export async function portfolioHoldings(policies: PolicyRecord[]) {
     'investments_guaranteed',
     'estate_planning',
     'employee_benefits_risk',
+    'employee_benefits_retirement',
   ]);
   const ids = [
     ...new Set(
@@ -124,6 +125,7 @@ export async function portfolioHoldings(policies: PolicyRecord[]) {
       // eb_risk_5 can mean either disability cover or monthly contribution.
       // Only trust explicitly keyed amounts when that layout cannot be read.
       schemas.set('employee_benefits_risk', []);
+      schemas.set('employee_benefits_retirement', []);
       log.error('Could not load policy field definitions', error as Error);
     }
   }
@@ -143,7 +145,11 @@ export async function portfolioHoldings(policies: PolicyRecord[]) {
     };
   });
   return {
-    productHoldings: extractProductHoldings(mapped, schemas.get('employee_benefits_risk')),
+    productHoldings: extractProductHoldings(
+      mapped,
+      schemas.get('employee_benefits_risk'),
+      schemas.get('employee_benefits_retirement'),
+    ),
     policyBudgetExpenses: derivePolicyBudgetExpenses(mapped),
   };
 }
@@ -179,6 +185,7 @@ function groupRisk(data: Record<string, unknown>, fields?: SchemaField[]) {
 export function extractProductHoldings(
   policies: PolicyRecord[],
   employeeFields?: SchemaField[],
+  pensionFields?: SchemaField[],
 ): ProductHolding[] {
   if (!policies || !Array.isArray(policies)) return [];
 
@@ -287,7 +294,12 @@ export function extractProductHoldings(
         // Premium: monthly premium, contribution. Not "income": an annuity's
         // income is paid TO the client, and an income-protection benefit is
         // cover, so neither is money the client pays.
-        if ((lk.includes('premium') || lk.includes('contribution')) && n > 0 && premium === 0) {
+        if (
+          lk !== 'eb_retirement_contribution_employer' &&
+          (lk.includes('premium') || lk.includes('contribution')) &&
+          n > 0 &&
+          premium === 0
+        ) {
           premium = n;
         }
       }
@@ -353,6 +365,17 @@ export function extractProductHoldings(
         value = group.cover;
         monthlyIncomeCover = group.income;
         premium = group.premium;
+      } else if (catId === 'employee_benefits_retirement') {
+        // A fund can have two contributions. Only the employee's is a cost
+        // to the member, regardless of field names or their order.
+        const key = 'eb_retirement_contribution_employee';
+        const field =
+          pensionFields?.find((f) => f.keyId === key) ??
+          pensionFields?.find(
+            (f) => !f.keyId && /^(monthly|employee) contribution$/i.test(f.name?.trim()),
+          );
+        const id = pensionFields ? field?.id : 'eb_ret_5';
+        premium = toAmount(id && data[id] !== undefined ? data[id] : data[key]);
       } else if (catId && bucket !== 'employeeBenefits' && bucket !== 'other' && bucket !== 'tax') {
         premium = monthlyPolicyPayment(catId, data);
       }

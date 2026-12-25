@@ -5,6 +5,7 @@
  * extraction from `ClientOverviewTab.tsx`. Pure functions — no React, no
  * hooks, no I/O.
  */
+import { targetProgress } from '@/utils/targetProgress';
 import type { KPIValue } from '../overview/KPISummaryTable';
 import {
   calcDTI,
@@ -36,6 +37,7 @@ export interface KpiValuesInputs {
   totalMonthlyDebt: number;
   totalRetirementPremium: number;
   totalInvestmentPremium: number;
+  totalLifeCover?: number;
   riskFnaPublished: boolean;
   riskFnaResult: Record<string, unknown> | null;
   retResults: RetirementFnaResults | null;
@@ -83,7 +85,10 @@ export function deriveKpiValues(inputs: KpiValuesInputs): KPIValue[] {
   const riskNeeds = riskFnaPublished ? extractRiskFinalNeeds(riskFnaResult) : [];
   const lifeNeed = riskNeeds.find((n) => n.riskType === 'life');
   const insuranceRatio = lifeNeed
-    ? calcInsuranceCoverageRatio(lifeNeed.existingCoverTotal, lifeNeed.grossNeed)
+    ? calcInsuranceCoverageRatio(
+        inputs.totalLifeCover ?? lifeNeed.existingCoverTotal,
+        lifeNeed.grossNeed,
+      )
     : null;
   const insuranceStatus = deriveInsuranceCoverageStatus(insuranceRatio);
 
@@ -155,26 +160,26 @@ export function deriveKpiValues(inputs: KpiValuesInputs): KPIValue[] {
     },
     {
       id: 'insurance_coverage',
-      displayValue: insuranceRatio !== null ? `${insuranceRatio.toFixed(0)}%` : '—',
+      displayValue: insuranceRatio !== null ? `${targetProgress(insuranceRatio)}%` : '—',
       rawValue: insuranceRatio,
       status: insuranceStatus,
       detail:
         insuranceRatio !== null
           ? insuranceRatio >= 100
             ? 'Fully covered'
-            : `${(100 - insuranceRatio).toFixed(0)}% gap to close`
+            : `${targetProgress(100 - insuranceRatio)}% gap to close`
           : riskFnaPublished
             ? 'No life cover need identified'
             : 'Needs a Risk FNA first',
     },
     {
       id: 'retirement_progress',
-      displayValue: retProgress !== null ? `${retProgress.toFixed(0)}%` : '—',
+      displayValue: retProgress !== null ? `${targetProgress(retProgress)}%` : '—',
       rawValue: retProgress,
       status: retStatus,
       detail:
         retProgress !== null
-          ? retProgress >= 90
+          ? retProgress >= 100
             ? 'Looking good'
             : `${fmt(retResults?.capitalShortfall)} still needed`
           : 'Needs a Retirement FNA first',

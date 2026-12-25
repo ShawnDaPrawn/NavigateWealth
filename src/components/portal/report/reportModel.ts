@@ -11,7 +11,7 @@ import { profileBudget } from '@/shared/budget/budgetSplit';
 import { derivePolicyBudgetExpenses } from '@/shared/budget/knownBudgetExpenses';
 import { format } from 'date-fns';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
-import { extractRiskFinalNeeds } from '../../admin/modules/client-management';
+import { assessRiskCover, extractRiskFinalNeeds } from '../../admin/modules/client-management';
 import { buildSchedule } from '../../pages/productsServices/schedule/scheduleModel';
 import { PLAN_STATUS_LABEL, type PlanArea, type PlanAreaId } from '../home/homePlan';
 import {
@@ -77,7 +77,18 @@ function onTrackLead(onTrack: number, reviewed: number): string {
   return `${onTrack} of the ${reviewed} plan areas your adviser has reviewed ${onTrack === 1 ? 'is' : 'are'} on track:`;
 }
 
-function glance(input: ReportInput, asAt: string, sections: ReportPage[]): Glance {
+function lifeAssessment(overview: ReportInput['overview'], held: number) {
+  return publishedOn(overview, 'risk')
+    ? assessRiskCover(extractRiskFinalNeeds(overview.fnaResultsMap.risk), held, 'life')
+    : undefined;
+}
+
+function glance(
+  input: ReportInput,
+  asAt: string,
+  sections: ReportPage[],
+  life: ReturnType<typeof lifeAssessment>,
+): Glance {
   const { overview, plan } = input;
   const points: Glance['points'] = [];
 
@@ -101,16 +112,18 @@ function glance(input: ReportInput, asAt: string, sections: ReportPage[]): Glanc
     });
   }
 
-  if (publishedOn(overview, 'risk')) {
-    const life = extractRiskFinalNeeds(overview.fnaResultsMap.risk).find(
-      (n) => n.riskType === 'life',
-    );
-    if (life && life.netShortfall > 0) {
+  if (life) {
+    if (life.needsReview) {
+      points.push({
+        lead: 'Review your life cover.',
+        text: 'Current cover differs from your published analysis.',
+      });
+    } else if (life.netShortfall > 0) {
       points.push({
         lead: `Your life cover is ${money(life.netShortfall)} short`,
         text: 'of what your risk needs analysis says your family would need.',
       });
-    } else if (life && life.grossNeed > 0) {
+    } else if (life.grossNeed > 0) {
       points.push({
         lead: 'Your life cover meets the need',
         text: 'your risk needs analysis sets.',
@@ -173,31 +186,37 @@ function publishedDay(value: string): string {
   return Number.isNaN(d.getTime()) ? '' : format(d, 'd MMMM yyyy');
 }
 
-function cover(input: ReportInput, lifeCover: number): Stat[] {
+function cover(input: ReportInput, life: ReturnType<typeof lifeAssessment>): Stat[] {
   const { overview, plan } = input;
   const stats: Stat[] = [{ label: 'Net worth', value: money(overview.netWorth) }];
 
-  const life = publishedOn(overview, 'risk')
-    ? extractRiskFinalNeeds(overview.fnaResultsMap.risk).find((n) => n.riskType === 'life')
-    : undefined;
   stats.push({
     label: 'Life cover',
-    value: money(lifeCover),
-    ...(life && life.netShortfall > 0
-      ? { sub: `${money(life.netShortfall)} short of your need`, tone: 'short' as Tone }
-      : life && life.grossNeed > 0
-        ? { sub: 'Meets your need', tone: 'covered' as Tone }
-        : { sub: 'Not yet measured against a need' }),
+    value: money(plan.lifeCover),
+    ...(life?.needsReview
+      ? { sub: 'Review with your adviser', tone: 'warn' as Tone }
+      : life && life.netShortfall > 0
+        ? { sub: `${money(life.netShortfall)} short of your need`, tone: 'short' as Tone }
+        : life && life.grossNeed > 0
+          ? { sub: 'Meets your need', tone: 'covered' as Tone }
+          : { sub: 'Not yet measured against a need' }),
   });
 
   const r = plan.retirement;
   const share = retirementShare(r);
   if (share !== null) {
+    const gap = (r.required ?? 0) - (r.projected ?? 0);
     stats.push({
       label: 'Retirement',
-      value: `${share}% on course`,
-      sub: r.extraMonthly ? `${money(r.extraMonthly)} a month closes the gap` : 'On course',
-      tone: share >= 100 ? 'covered' : 'short',
+      // The cover fits a single line. Keep qualified percentages whole.
+      value: typeof share === 'number' ? `${share}% on course` : `${share}%`,
+      sub:
+        gap <= 0
+          ? 'On course'
+          : r.extraMonthly
+            ? `${money(r.extraMonthly)} a month closes the gap`
+            : `${money(gap)} short`,
+      tone: gap > 0 ? 'short' : 'covered',
     });
   } else {
     stats.push({ label: 'Retirement savings', value: money(r.saved), sub: 'Not yet reviewed' });
@@ -216,6 +235,7 @@ export function buildReport(input: ReportInput): Report {
     plan,
   });
   const asAt = format(now, 'd MMM yyyy, HH:mm');
+  const life = lifeAssessment(overview, plan.lifeCover);
 
   const sections = [
     protectionPage(overview, schedule, plan),
@@ -264,8 +284,8 @@ export function buildReport(input: ReportInput): Report {
     day: format(now, 'd MMMM yyyy'),
     adviser: input.adviser,
     lastReviewed: plan.lastReviewedAt ? publishedDay(plan.lastReviewedAt) || undefined : undefined,
-    cover: cover(input, plan.lifeCover),
-    glance: glance(input, asAt, sections),
+    cover: cover(input, life),
+    glance: glance(input, asAt, sections, life),
     sections,
     fileName: `Financial plan report ${format(now, 'yyyy-MM-dd')}`,
   };

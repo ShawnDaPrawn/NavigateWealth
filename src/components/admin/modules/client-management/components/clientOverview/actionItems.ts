@@ -210,7 +210,18 @@ export function deriveActionItems(inputs: ActionItemsInputs): ActionItem[] {
 
   // --- Coverage gap items (friendly, natural language) ---
   gapAnalysis.forEach((gap) => {
-    if (gap.status === 'gap') {
+    if (gap.needsReview) {
+      // A changed policy triggers an analysis review. It cannot be grouped
+      // with the confirmed shortfalls on the client's Home.
+      items.push({
+        id: `review-${gap.label.toLowerCase().replace(/\s+/g, '-')}`,
+        priority: 'attention',
+        category: 'fna',
+        title: `Review ${isClient ? 'your ' : ''}${gap.label.toLowerCase()}`,
+        detail: gap.detail,
+        icon: AlertTriangle,
+      });
+    } else if (gap.status === 'gap') {
       const isCritical = ['Life Cover', 'Disability Cover', 'Income Protection'].includes(
         gap.label,
       );

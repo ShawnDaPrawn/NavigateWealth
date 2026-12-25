@@ -110,7 +110,7 @@ function coverGroup(items: AttentionItem[], audience: Audience): AttentionItem[]
   if (cover.length === 0 || (cover.length < 2 && audience === 'adviser')) return items;
   const words = WORDS[audience];
   const needs = listed(cover.map(needOf));
-  const short = `${cover.length === 1 ? 'is' : 'are'} ${words.short}`;
+  const short = `${cover.length === 1 && needs !== 'retirement savings' ? 'is' : 'are'} ${words.short}`;
   const grouped: AttentionItem = {
     ...cover[0],
     id: `cover-${cover[0].priority}`,

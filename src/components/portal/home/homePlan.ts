@@ -43,8 +43,8 @@ export interface PlanArea {
   /** What the client pays a month for the area; 0 when nothing. */
   monthly: number;
   /**
-   * What is in place as a share of what the analysis says is needed, in whole
-   * percent (capped at 100). Only where both figures exist: life cover and the
+   * What is in place as a share of what the analysis says is needed, as a
+   * percentage (capped at 100). Only where both figures exist: life cover and the
    * retirement projection. No bar is drawn without it.
    */
   progress?: number;
@@ -54,7 +54,7 @@ export interface PlanArea {
 
 function shareOf(have: number, need: number | undefined): number | undefined {
   if (!need || need <= 0) return undefined;
-  return Math.max(0, Math.min(100, Math.round((have / need) * 100)));
+  return have >= need ? 100 : Math.max(0, Math.min(99.9, Math.round((have / need) * 1000) / 10));
 }
 
 interface RetirementOutlook {
@@ -91,7 +91,8 @@ export interface HomePlanFacts {
   /** The life cover the published risk analysis says is needed, if it says. */
   lifeCoverNeeded?: number;
   medicalPlanName?: string;
-  dependantCount: number;
+  /** Covered by the named medical scheme, when recorded. */
+  dependantCount?: number;
   retirementSaved: number;
   investmentValue: number;
   /**
@@ -144,9 +145,11 @@ export function deriveHomePlan(facts: HomePlanFacts): HomePlan {
 
   const retirementResults = isReviewed('retirement') ? facts.retirementResults : null;
   const dependants =
-    facts.dependantCount > 0
-      ? `you and ${plural(facts.dependantCount, 'dependant', 'dependants')}`
-      : 'you';
+    facts.dependantCount === undefined
+      ? ''
+      : facts.dependantCount > 0
+        ? `, you and ${plural(facts.dependantCount, 'dependant', 'dependants')}`
+        : ', you';
 
   const areas: PlanArea[] = [
     {
@@ -176,7 +179,7 @@ export function deriveHomePlan(facts: HomePlanFacts): HomePlan {
       status: statusOf('medical'),
       headline:
         facts.policyCounts.medical > 0
-          ? `${facts.medicalPlanName || 'Medical aid'}, ${dependants}`
+          ? `${facts.medicalPlanName || 'Medical aid'}${dependants}`
           : 'No medical aid on record',
       note: isReviewed('medical') ? undefined : 'Not yet checked against what you need',
       monthly: facts.premiums.medical,

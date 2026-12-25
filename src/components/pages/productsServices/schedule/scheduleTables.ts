@@ -6,9 +6,11 @@
 import { recurringInvestmentContribution } from '@/shared/budget/knownBudgetExpenses';
 import { format } from 'date-fns';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
-import type {
-  extractRiskFinalNeeds,
-  OverviewPolicy as Policy,
+import {
+  assessRiskCover,
+  medicalDependantCount,
+  type extractRiskFinalNeeds,
+  type OverviewPolicy as Policy,
 } from '../../../admin/modules/client-management';
 import type { HomePlan } from '@/components/portal/home/homePlan';
 import type { ProductHolding } from '../../portfolio/api';
@@ -82,7 +84,9 @@ export function riskTable(
     severe: sum(own, (p) => amount(p, 'risk_severe_illness')),
     income: sum(own, ip),
     // Premiums count business cover: the client pays for it.
-    premium: sum([...own, ...business], (p) => amount(p, 'risk_monthly_premium')),
+    premium:
+      sum([...own, ...business], (p) => amount(p, 'risk_monthly_premium')) +
+      sum(group, (p) => amount(p, 'eb_risk_monthly_premium', 'eb_monthly_premium')),
   };
 
   const row = (p: Policy, counted: boolean, note?: string): Cell[] => {
@@ -106,7 +110,9 @@ export function riskTable(
     { ...moneyCell(amount(p, 'eb_group_disability')), tone: 'muted' },
     DASH,
     { ...moneyCell(amount(p, 'eb_group_ip_monthly')), tone: 'muted' },
-    { text: 'Payroll', tone: 'muted' },
+    amount(p, 'eb_risk_monthly_premium', 'eb_monthly_premium') > 0
+      ? moneyCell(amount(p, 'eb_risk_monthly_premium', 'eb_monthly_premium'), 'Payroll')
+      : { text: 'Payroll', tone: 'muted' },
     updated(p),
   ];
 
@@ -125,11 +131,11 @@ export function riskTable(
   if (needs) {
     // Every need of these types, added together: income protection has a
     // temporary and a permanent need, as the overview's gap analysis adds them.
-    const need = (...types: string[]): Cell => {
-      const matched = needs.filter((x) => types.includes(x.riskType));
-      const gross = matched.reduce((s, x) => s + Math.max(0, x.grossNeed), 0);
-      const short = matched.reduce((s, x) => s + Math.max(0, x.netShortfall), 0);
-      if (gross <= 0) return DASH;
+    const need = (held: number, ...types: string[]): Cell => {
+      const result = assessRiskCover(needs, held, ...types);
+      if (!result || result.grossNeed <= 0) return DASH;
+      const { grossNeed: gross, netShortfall: short } = result;
+      if (result.needsReview) return { text: money(gross), sub: 'Review cover', tone: 'warn' };
       return short > 0
         ? { text: money(gross), sub: `${money(short)} short`, tone: 'short' }
         : { text: money(gross), sub: 'Covered', tone: 'covered' };
@@ -137,10 +143,10 @@ export function riskTable(
     foot.push([
       { text: 'Your plan needs', sub: 'Your risk needs analysis' },
       { text: '' },
-      need('life'),
-      need('disability'),
-      need('severeIllness'),
-      need('incomeProtectionTemporary', 'incomeProtectionPermanent'),
+      need(totals.life, 'life'),
+      need(totals.disability, 'disability'),
+      need(totals.severe, 'severeIllness'),
+      need(totals.income, 'incomeProtectionTemporary', 'incomeProtectionPermanent'),
       { text: '' },
       { text: '' },
     ]);
@@ -194,7 +200,7 @@ export function medicalTable(pols: Policy[], byId: Map<string, ProductHolding>):
         { text: day(text(p, 'medical_aid_date_of_inception')) || '–' },
         { text: text(p, 'medical_aid_plan_type') || '–' },
         { text: text(p, 'medical_aid_hospital_tariff') || '–' },
-        { text: text(p, 'medical_aid_dependents') || '–' },
+        { text: String(medicalDependantCount(p) ?? '–') },
         moneyCell(amount(p, 'medical_aid_msa')),
         moneyCell(amount(p, 'medical_aid_monthly_premium')),
         updated(p),
@@ -219,7 +225,9 @@ export function retirementTable(
   const totals = {
     value: pols.reduce((s, p) => s + amount(p, ...RETIREMENT_VALUE), 0),
     projected: pols.reduce((s, p) => s + amount(p, 'retirement_estimated_maturity_value'), 0),
-    premium: pols.reduce((s, p) => s + amount(p, 'retirement_monthly_contribution'), 0),
+    premium:
+      pols.reduce((s, p) => s + amount(p, 'retirement_monthly_contribution'), 0) +
+      group.reduce((s, p) => s + amount(p, 'eb_retirement_contribution_employee'), 0),
   };
   const row = (p: Policy): Cell[] => {
     // An annuity pays the client; that income is not something they pay.
@@ -250,16 +258,20 @@ export function retirementTable(
   };
   const groupRow = (p: Policy): Cell[] => {
     const value = amount(p, 'eb_pension_fund_value') + amount(p, 'eb_provident_fund_value');
-    const pays =
-      amount(p, 'eb_retirement_contribution_employee') +
-      amount(p, 'eb_retirement_contribution_employer');
+    const employee = amount(p, 'eb_retirement_contribution_employee');
+    const employer = amount(p, 'eb_retirement_contribution_employer');
     return [
       policyCell(p, byId, 'Through your employer'),
       { text: day(text(p, 'eb_retirement_date_of_inception')) || '–' },
       { ...moneyCell(value, 'not counted'), tone: 'muted' },
       DASH,
       { text: 'With salary', tone: 'muted' },
-      { text: 'Payroll', sub: pays > 0 ? money(pays) : undefined, tone: 'muted' },
+      employee > 0 || employer > 0
+        ? {
+            text: money(employee),
+            sub: employer > 0 ? `Employer pays ${money(employer)}` : 'Payroll',
+          }
+        : { text: 'Payroll', tone: 'muted' },
       updated(p),
     ];
   };

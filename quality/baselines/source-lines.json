@@ -16,7 +16,7 @@
   "src/components/admin/modules/client-management/components/SingleClientForm.tsx": 949,
   "src/components/admin/modules/client-management/components/UploadDocumentDialog.tsx": 615,
   "src/components/admin/modules/client-management/components/__tests__/clientOverviewDerivations.test.ts": 781,
-  "src/components/admin/modules/client-management/components/clientOverview/useClientOverviewData.ts": 788,
+  "src/components/admin/modules/client-management/components/clientOverview/useClientOverviewData.ts": 787,
   "src/components/admin/modules/client-management/hooks/__tests__/useClientProfile.test.ts": 848,
   "src/components/admin/modules/communication/components/CommunicationHistory.tsx": 860,
   "src/components/admin/modules/compliance/rmcp/EntityPage.tsx": 713,

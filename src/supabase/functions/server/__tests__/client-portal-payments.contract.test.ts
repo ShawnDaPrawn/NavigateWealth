@@ -206,3 +206,30 @@ describe('retirement columns on Policies and in the budget', () => {
     expect(policyBudgetExpenses.map((p) => p.amount)).toEqual([2000]);
   });
 });
+
+it('charges only the employee contribution, including custom schemas and explicit zeroes (NW-123)', async () => {
+  const categoryId = 'employee_benefits_retirement';
+  const pension = (data: Record<string, number>) => ({ categoryId, data });
+  kvStore.set(`policies:client:${CLIENT}`, [
+    pension({ eb_retirement_contribution_employer: 3_000 }),
+    pension({ eb_retirement_contribution_employer: 3_000, eb_ret_5: 750 }),
+    pension({ eb_ret_5: 0, eb_retirement_contribution_employee: 500 }),
+    pension({ eb_retirement_contribution_employee: 1_000 }),
+  ]);
+  const summary = await getPortfolioSummary(CLIENT);
+  expect(summary.productHoldings.map((h) => h.premium)).toEqual([0, 750, 0, 1_000]);
+  expect(summary.policyBudgetExpenses).toEqual([]);
+  kvStore.set('config:schema:employee_benefits_retirement', {
+    fields: [
+      { id: 'eb_ret_5', keyId: 'eb_retirement_contribution_employer' },
+      { id: 'member', keyId: 'eb_retirement_contribution_employee' },
+    ],
+  });
+  kvStore.set(`policies:client:${CLIENT}`, [
+    pension({ eb_ret_5: 3000, member: 1200 }),
+    pension({ eb_ret_5: 3000, member: 0, eb_retirement_contribution_employee: 500 }),
+  ]);
+  expect((await getPortfolioSummary(CLIENT)).productHoldings.map((h) => h.premium)).toEqual([
+    1200, 0,
+  ]);
+});

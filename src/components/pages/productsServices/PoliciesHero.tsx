@@ -4,6 +4,7 @@
  * (against the recommendation where an analysis is published), and what they
  * have saved for retirement and invested.
  */
+import { targetProgress } from '@/utils/targetProgress';
 import type { PlanRow } from '../../admin/modules/client-management';
 import { cn } from '../../ui/utils';
 import { rand } from '../../portal/ui/money';
@@ -74,7 +75,7 @@ export function PoliciesHero({
             <span
               className={cn('ds-meter mt-2.5 block !h-1.5', TONE[life.status])}
               role="img"
-              aria-label={`${Math.round(ratio * 100)}% of the life cover you need`}
+              aria-label={`${targetProgress(ratio * 100)}% of the life cover you need`}
             >
               <i style={{ width: `${Math.min(Math.max(ratio * 100, 2), 100)}%` }} />
             </span>

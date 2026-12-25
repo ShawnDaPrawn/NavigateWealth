@@ -15,10 +15,11 @@ export { useClientOverviewData } from './components/clientOverview/useClientOver
 export type { ClientOverviewData } from './components/clientOverview/useClientOverviewData';
 // Portal Home reads the overview's facts the way the overview does.
 export {
+  assessRiskCover,
   extractRetirementResults,
   extractRiskFinalNeeds,
 } from './components/clientOverview/fnaExtract';
-export { ownCover } from './components/clientOverview/policyFields';
+export { medicalDependantCount, ownCover } from './components/clientOverview/policyFields';
 // The portal Home is the client's view of the adviser's Overview: the same
 // cards, in the client's words.
 export { PositionHero } from './components/overview/PositionHero';

@@ -227,7 +227,13 @@ export const DEFAULT_SCHEMAS: Record<string, unknown> = {
       },
       { id: 'ret_post_4', name: 'Drawdown Percentage', type: 'percentage', required: true },
       { id: 'ret_post_5', name: 'Anniversary Date', type: 'date', required: false },
-      { id: 'ret_post_6', name: 'Income Amount', type: 'currency', required: true },
+      {
+        id: 'ret_post_6',
+        name: 'Income Amount',
+        type: 'currency',
+        required: true,
+        keyId: 'post_retirement_drawdown_amount',
+      },
       {
         id: 'ret_post_beneficiaries',
         name: 'Beneficiaries',

@@ -9,7 +9,14 @@ import type { ElementType } from 'react';
 import { extractRetirementResults, extractRiskFinalNeeds } from './fnaExtract';
 import { fmt, fmtCompact, pct } from './format';
 import type { GapItem } from './gapAnalysis';
-import { type PillarHealth, type Policy, numVal, strVal, worstGapStatus } from './policyFields';
+import {
+  type PillarHealth,
+  type Policy,
+  medicalDependantCount,
+  numVal,
+  strVal,
+  worstGapStatus,
+} from './policyFields';
 
 // ── Pillar cards derivation ──────────────────────────────────────────────
 
@@ -103,7 +110,6 @@ export function derivePillars(inputs: PillarsInputs): PillarData[] {
     totalInvestmentPremium,
     grossMonthly,
     retirementSavingsRate,
-    dependants,
     taxNumber,
     icons,
   } = inputs;
@@ -253,7 +259,7 @@ export function derivePillars(inputs: PillarsInputs): PillarData[] {
       },
       {
         label: 'Dependants',
-        value: `${dependants.length}`,
+        value: String(medicalDependantCount(medicalPolicies[0]) ?? '—'),
       },
     ],
     policyCount: medicalPolicies.length,

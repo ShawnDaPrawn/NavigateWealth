@@ -5,6 +5,7 @@
 import {
   extractRetirementResults,
   extractRiskFinalNeeds,
+  medicalDependantCount,
   ownCover,
   type OverviewPolicy as Policy,
 } from '../../admin/modules/client-management';
@@ -76,8 +77,7 @@ export function deriveHomeFacts(view: OverviewForHome): HomePlanFacts {
       ? extractRiskFinalNeeds(view.fnaResultsMap.risk).find((n) => n.riskType === 'life')?.grossNeed
       : undefined,
     medicalPlanName: medical && medical.policyCount > 0 ? medical.primaryValue : undefined,
-    dependantCount: (view.profile?.familyMembers ?? []).filter((m) => m.isFinanciallyDependent)
-      .length,
+    dependantCount: medicalDependantCount(view.policiesByCategory.medical?.[0]),
     retirementSaved: view.retirementCurrentValue,
     investmentValue: view.investmentCurrentValue,
     investmentGoals: published('investment') ? investmentGoals(view.fnaResultsMap.investment) : [],

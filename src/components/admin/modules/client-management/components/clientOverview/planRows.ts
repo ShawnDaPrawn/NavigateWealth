@@ -11,7 +11,7 @@
 import { format } from 'date-fns';
 import { extractRetirementResults, extractRiskFinalNeeds } from './fnaExtract';
 import { fmt } from './format';
-import type { GapItem } from './gapAnalysis';
+import { RISK_BENEFITS, type GapItem } from './gapAnalysis';
 import { ownCover, type GapStatus, type Policy } from './policyFields';
 import type { ClientOverviewData } from './useClientOverviewData';
 
@@ -158,28 +158,7 @@ function riskRows(input: PlanInputs): PlanRow[] {
   const analysis = analysisLine('risk', input);
   const published = isPublished('risk', input.fnaStatuses);
   const needs = published ? extractRiskFinalNeeds(input.fnaResultsMap.risk) : [];
-  const defs = [
-    { need: 'Life cover', gapLabel: 'Life Cover', types: ['life'], keys: ['risk_life_cover'] },
-    {
-      need: 'Severe illness',
-      gapLabel: 'Severe Illness Cover',
-      types: ['severeIllness'],
-      keys: ['risk_severe_illness'],
-    },
-    {
-      need: 'Disability',
-      gapLabel: 'Disability Cover',
-      types: ['disability'],
-      keys: ['risk_disability'],
-    },
-    {
-      need: 'Income protection',
-      gapLabel: 'Income Protection',
-      types: ['incomeProtectionTemporary', 'incomeProtectionPermanent'],
-      keys: ['risk_temporary_icb', 'risk_permanent_icb'],
-    },
-  ];
-  return defs.map((def) => {
+  return RISK_BENEFITS.map((def) => {
     const matched = needs.filter((n) => def.types.includes(n.riskType));
     if (matched.length === 0) {
       const held = ownCover(input.policies.risk, ...def.keys);
@@ -192,8 +171,21 @@ function riskRows(input: PlanInputs): PlanRow[] {
         analysis,
       };
     }
-    const inPlace = matched.reduce((s, n) => s + n.existingCoverTotal, 0);
     const need = matched.reduce((s, n) => s + n.grossNeed, 0);
+    if (input.gapAnalysis.find((item) => item.label === def.gapLabel)?.needsReview) {
+      const held = ownCover(input.policies.risk, ...def.keys);
+      return {
+        need: def.need,
+        ...measured('review'),
+        inPlace: held > 0 ? money(held) : NONE,
+        coverRatio: ratio(held, need),
+        recommended: money(need),
+        gap: DASH,
+        gapNote: 'Review the analysis against current cover',
+        analysis,
+      };
+    }
+    const inPlace = matched.reduce((s, n) => s + n.existingCoverTotal, 0);
     const shortfall = matched.reduce((s, n) => s + Math.max(0, n.netShortfall), 0);
     // An adviser override is published as the final recommendation. The row
     // keeps the calculated need and gap, which its status is read from, and

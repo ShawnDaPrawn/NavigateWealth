@@ -72,7 +72,7 @@ import {
   ownCover,
   sumFirstNonZero,
   sumInvestmentPremiums,
-  sumMultiField,
+  employeePayment,
 } from '../clientOverview/policyFields';
 import type { KPIValue } from '../overview/KPISummaryTable';
 import type {
@@ -381,12 +381,7 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   const totalMedicalPremium = sumField(medicalPolicies, 'medical_aid_monthly_premium');
   const totalRetirementPremium = sumField(retirementPolicies, 'retirement_monthly_contribution');
   const totalInvestmentPremium = sumInvestmentPremiums(investmentPolicies);
-  const totalEmployeePremium = sumMultiField(employeePolicies, [
-    'eb_monthly_premium',
-    'eb_risk_monthly_premium',
-    'eb_retirement_contribution_employee',
-    'eb_retirement_contribution_employer',
-  ]);
+  const totalEmployeePremium = employeePolicies.reduce((sum, p) => sum + employeePayment(p), 0);
   // Estate fee is annual — convert to monthly equivalent for the premium total
   const totalEstatePremium = sumField(estatePolicies, 'estate_annual_fee') / 12;
   const totalAllPremiums =
@@ -478,6 +473,7 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
         retirementFnaPublished,
         medicalFnaPublished,
         estateFnaPublished,
+        riskPolicies,
         medicalPolicies,
         estatePolicies,
       }),
@@ -487,6 +483,7 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
       retirementFnaPublished,
       medicalFnaPublished,
       estateFnaPublished,
+      riskPolicies,
       medicalPolicies,
       estatePolicies,
     ],
@@ -621,6 +618,7 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
         totalMonthlyDebt,
         totalRetirementPremium,
         totalInvestmentPremium,
+        totalLifeCover,
         riskFnaPublished,
         riskFnaResult: fnaResultsMap.risk,
         retResults: retResultsForSubScore,
@@ -634,6 +632,7 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
       totalMonthlyDebt,
       totalRetirementPremium,
       totalInvestmentPremium,
+      totalLifeCover,
       riskFnaPublished,
       fnaResultsMap,
       retResultsForSubScore,

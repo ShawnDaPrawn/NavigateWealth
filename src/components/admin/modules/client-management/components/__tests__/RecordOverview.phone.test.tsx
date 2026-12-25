@@ -23,6 +23,13 @@ const item = (over: Partial<ActionItem>): ActionItem => ({
 });
 
 describe('record Overview attention card', () => {
+  it('describes the remaining retirement gap when cover is awaiting review', () => {
+    render(<AttentionCard audience="client" items={[item({ id: 'gap-retirement-savings' })]} />);
+    expect(
+      screen.getByText('Your retirement savings are short of what your plan recommends'),
+    ).toBeTruthy();
+  });
+
   it('names the cover shortfalls of a priority once and points to the plan', () => {
     render(
       <AttentionCard

@@ -50,7 +50,14 @@ export function buildSchedule(input: ScheduleInput): Schedule {
   const riskAll = pols('risk');
   const employee = pols('employee');
   const hasGroupRisk = (p: Policy) =>
-    amount(p, 'eb_group_life_cover', 'eb_group_disability', 'eb_group_ip_monthly') > 0;
+    amount(
+      p,
+      'eb_group_life_cover',
+      'eb_group_disability',
+      'eb_group_ip_monthly',
+      'eb_risk_monthly_premium',
+      'eb_monthly_premium',
+    ) > 0;
   const hasGroupRetirement = (p: Policy) =>
     amount(
       p,

@@ -9,6 +9,7 @@
  * do not exist.
  */
 
+import { targetProgress } from '@/utils/targetProgress';
 import { DsButton } from '../../../../layout/page';
 import { cn } from '../../../../../ui/utils';
 import type { PlanRow, PlanStatus } from '../clientOverview/planRows';
@@ -46,7 +47,7 @@ export function MeasuredRow({ row }: { row: PlanRow }) {
             <span
               className={cn('ds-meter block !h-2', TONE[row.status])}
               role="img"
-              aria-label={`${Math.round(row.coverRatio * 100)}% of the recommendation in place`}
+              aria-label={`${targetProgress(row.coverRatio * 100)}% of the recommendation in place`}
             >
               <i style={{ width: `${Math.max(row.coverRatio * 100, 2)}%` }} />
             </span>
@@ -68,9 +69,9 @@ export function MeasuredRow({ row }: { row: PlanRow }) {
               <span className="text-nw-muted">Gap </span>
               <b className="font-semibold text-nw-ink">{row.gap}</b>
             </>
-          ) : (
+          ) : row.gap === 'None' ? (
             <span className="text-nw-muted">No gap</span>
-          )}
+          ) : null}
         </span>
         {row.gapNote && <span className="ds-meta md:text-right">{row.gapNote}</span>}
       </div>
