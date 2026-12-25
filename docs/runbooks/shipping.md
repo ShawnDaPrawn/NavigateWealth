@@ -19,7 +19,7 @@ It runs every gate the `Quality Check` workflow enforces, reads each result the
 way the workflow does, and prints one line per gate:
 
 ```text
-verify: 13 of 13 gates on 1a2b3c4, clean tree (14m 2s)
+verify: 13 of 13 gates on 1a2b3c4, clean tree, compared with main at 9f8e7d6 (14m 2s)
   PASS          format                12s
   PASS          lint                  48s     0 warnings (floor 0)
   PASS          typecheck:deno        1m 5s   0 errors (floor 0)
@@ -30,21 +30,21 @@ RESULT: PASS, all 13 CI gates passed locally.
 Paste that summary into the pull request. Full output for each gate is in
 `tmp/verify/<gate>.log`; only the tail of a failing gate is printed.
 
-| Gate                   | Command                        | How the result is read                                                             |
-| ---------------------- | ------------------------------ | ---------------------------------------------------------------------------------- |
-| `format`               | `npm run format:check`         | Exit code. Fix with `npm run format`, then re-stage.                               |
-| `lint`                 | `npm run lint`                 | Exit code, **and** the warning count against `eslint-warning-baseline`.            |
-| `typecheck`            | `npm run typecheck`            | Exit code. Does not cover the Edge Function.                                       |
-| `typecheck:middleware` | `npm run typecheck:middleware` | Exit code.                                                                         |
-| `test:edge-auth`       | `npm run test:edge-auth`       | Run the Edge SDK with a frozen lock and local transport before type checking.      |
-| `test:database`        | `npm run test:database`        | Apply selected migrations to in-memory PostgreSQL and verify access for each role. |
-| `typecheck:deno`       | `npm run typecheck:deno`       | Error count against `deno-check-baseline`. Only check of `server/`, `wills/`.      |
-| `depcruise`            | `npm run depcruise`            | Exit code, and the violation count against `depcruise-baseline`.                   |
-| `audit`                | `npm audit --json`             | High plus critical count against `npm-audit-baseline`. The exit code is ignored.   |
-| `build`                | `npm run build`                | Exit code, with `SEO_REQUIRE_ARTICLES=false` as in CI.                             |
-| `bundle`               | `npm run bundle:check`         | Exit code; measures the `dist/` the build just produced.                           |
-| `test`                 | `npm test -- --coverage`       | Exit code. The whole suite, with the coverage thresholds in `vitest.config.ts`.    |
-| `test:server`          | `npm run test:coverage:server` | Exit code. A separate config with the backend's per-layer floors.                  |
+| Gate                   | Command                        | How the result is read                                                                                                        |
+| ---------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `format`               | `npm run format:check`         | Exit code. Fix with `npm run format`, then re-stage.                                                                          |
+| `lint`                 | `npm run lint`                 | Exit code, **and** the warning count against `eslint-warning-baseline`.                                                       |
+| `typecheck`            | `npm run typecheck`            | Exit code. Does not cover the Edge Function.                                                                                  |
+| `typecheck:middleware` | `npm run typecheck:middleware` | Exit code.                                                                                                                    |
+| `test:edge-auth`       | `npm run test:edge-auth`       | Run the Edge SDK with a frozen lock and local transport before type checking.                                                 |
+| `test:database`        | `npm run test:database`        | Apply selected migrations to in-memory PostgreSQL and verify access for each role.                                            |
+| `typecheck:deno`       | `npm run typecheck:deno`       | Error count against `deno-check-baseline`. Only check of `server/`, `wills/`.                                                 |
+| `depcruise`            | `npm run depcruise`            | Exit code, and the violation count against `depcruise-baseline`.                                                              |
+| `audit`                | `npm audit --json`             | High plus critical count against `npm-audit-baseline`. The exit code is ignored.                                              |
+| `build`                | `npm run build`                | Exit code, with `SEO_REQUIRE_ARTICLES=false` as in CI.                                                                        |
+| `bundle`               | `npm run bundle:check`         | Exit code; measures the `dist/` the build just produced.                                                                      |
+| `test`                 | `npm test -- --coverage`       | Exit code. The whole suite, with the coverage thresholds in `vitest.config.ts`, and `QUALITY_BASE` set to `main` (see Traps). |
+| `test:server`          | `npm run test:coverage:server` | Exit code. A separate config with the backend's per-layer floors.                                                             |
 
 Each coverage gate also compares the JSON summary with the source files on disk.
 An executable file that disappears from the report or has no covered line
@@ -88,18 +88,25 @@ Each of these passed locally and failed after the push at least once.
 `npm run verify` closes most of them by construction. They are recorded so a
 hand-run subset does not reopen them.
 
-### The engineering inventory compares with HEAD locally
+### The engineering inventory compares with HEAD when run by hand
 
 `src/__tests__/engineering-inventory.test.ts` refuses a file over 600 counted
 lines that grows, and new direct KV access. In Actions it compares with
-`main`, the first parent of the tested merge. Locally it compares with `HEAD`,
-so it sees only uncommitted changes, and a growth already committed passes
-`npm run verify` and fails CI (#793, 2026-12-16: two files grew by 7 and 12
-lines). Before pushing committed work, run the comparison against `main`:
+`main`, the first parent of the tested merge. Run by itself it compares with
+`HEAD`, so it sees only uncommitted changes, and a growth already committed
+passes. That passed `npm run verify` and failed CI twice (#793, 2026-12-16: two
+files grew by 7 and 12 lines; #915, 2026-12-24: one grew by 6).
+
+`npm run verify` now closes it: before the gates run it fetches `main` and sets
+`QUALITY_BASE` to its tip, and its summary line names the base
+(`compared with main at <sha>`). If the fetch fails it uses the last fetched
+`origin/main` and says so; with no `origin/main` at all the `test` gate does
+not run, rather than pass against `HEAD`. A `QUALITY_BASE` you set yourself is
+kept. Running the inventory test by hand still needs it:
 
 ```bash
 git fetch origin main
-QUALITY_BASE=$(git rev-parse origin/main) npm run verify
+QUALITY_BASE=$(git rev-parse origin/main) npx vitest run src/__tests__/engineering-inventory.test.ts
 ```
 
 See `quality/baselines/README.md` for what it measures.
