@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PDFPage } from 'pdf-lib';
 import { readPdfPages } from '@/test/pdfText';
 import type { Submission } from '../../types';
 import { downloadSubmissionAsPdf } from '../submission-pdf-generator';
@@ -143,6 +144,54 @@ describe('submission PDF download', () => {
     expect(text).toContain('Source Website Form');
     expect(text).toContain('No submission fields recorded.');
     expect(text).not.toContain('hidden-id');
+  });
+
+  it('preserves Unicode, distinct lines and unsupported code points in the downloaded text', async () => {
+    const { text } = await download(
+      { message: 'Please call.\r\nSecond line.' },
+      {
+        submitterName: 'Milan Dvořák',
+        notes: 'Policy review ✓\nContact Ḽḓ.\t🚙 Call back.',
+      },
+    );
+    expect(text).toContain('Name Milan Dvořák');
+    expect(text).toContain('Message Please call. Second line.');
+    expect(text).toContain('INTERNAL NOTES Policy review ✓ Contact Ḽḓ. [U+1F699] Call back.');
+  });
+
+  it('flows a long message, a URL and multiline notes across printable pages without clipping', async () => {
+    const drawn = vi.spyOn(PDFPage.prototype, 'drawText');
+    const message =
+      'PLEASE CHECK THE AMOUNT. '.repeat(180) + 'Final instruction: schedule a follow-up.';
+    const notes = Array.from({ length: 110 }, (_, i) => `Note-${i}`);
+    const { text, pages } = await download(
+      { message, url: 'https://example.test/' + 'w'.repeat(700) },
+      {
+        type: 'contact',
+        notes: notes.join('\n'),
+      },
+    );
+    expect(pages.length).toBeGreaterThan(3);
+    expect(text.match(/\b(?:PLEASE|CHECK|THE|AMOUNT\.)/g)?.join(' ')).toBe(
+      'PLEASE CHECK THE AMOUNT. '.repeat(180).trim(),
+    );
+    expect(text.match(/schedule a follow-up\./g)).toHaveLength(1);
+    expect(text.match(/Note-\d+/g)).toEqual(notes);
+    expect(text.replace(/\s/g, '')).toContain('w'.repeat(700));
+    const rows = drawn.mock.calls.filter(([line]) => /PLEASE|follow-up|www|Note-/.test(line));
+    expect(rows.length).toBeGreaterThan(160);
+    for (const [line, style] of rows) {
+      expect(style!.y).toBeGreaterThan(85);
+      expect(style!.x! + style!.font!.widthOfTextAtSize(line, style!.size!)).toBeLessThan(545);
+    }
+  });
+
+  it('keeps Unicode text on the right page even when a single field spans pages', async () => {
+    const notes = Array.from({ length: 101 }, (_, i) => `✓ Review-${i}`);
+    const { pages, text } = await download({}, { notes: notes.join('\n') });
+    expect(pages.length).toBeGreaterThan(2);
+    expect(text.match(/✓ Review-\d+/g)).toEqual(notes);
+    pages.forEach((page, i) => expect(page).toContain(`Page ${i + 1} of ${pages.length}`));
   });
 
   it('wraps long responses and numbers every page without losing or duplicating rows', async () => {

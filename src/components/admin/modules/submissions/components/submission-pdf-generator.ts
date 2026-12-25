@@ -15,6 +15,7 @@
  */
 
 import type { Submission } from '../types';
+import { submissionPdfText } from './submissionPdfText';
 import {
   SUBMISSION_STATUS_CONFIG,
   SUBMISSION_TYPE_CONFIG,
@@ -294,30 +295,7 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
   pages.push(currentPage);
   let y = CONTENT_TOP;
 
-  // ── Text wrapping utility (from system standard) ───────────────────
-  const wrapText = (
-    text: string,
-    fontSize: number,
-    usedFont: typeof font,
-    maxWidth: number,
-  ): string[] => {
-    const words = text.split(' ');
-    const lines: string[] = [];
-    let currentLine = '';
-
-    for (const word of words) {
-      const testLine = currentLine ? `${currentLine} ${word}` : word;
-      const testWidth = usedFont.widthOfTextAtSize(testLine, fontSize);
-      if (testWidth > maxWidth && currentLine) {
-        lines.push(currentLine);
-        currentLine = word;
-      } else {
-        currentLine = testLine;
-      }
-    }
-    if (currentLine) lines.push(currentLine);
-    return lines.length > 0 ? lines : [''];
-  };
+  const { draw, wrap, measure, finish } = await submissionPdfText(pdfDoc, submission, font);
 
   // ── Drawing primitives (from system standard) ──────────────────────
 
@@ -346,7 +324,7 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
         height: LOGO_H,
       });
     } else {
-      page.drawText('Navigate Wealth', {
+      draw(page, 'Navigate Wealth', {
         x: MARGIN,
         y: PAGE_H - 28,
         size: 16,
@@ -355,7 +333,7 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
       });
     }
     // Subtitle — dynamic based on submission type
-    page.drawText(`${typeCfg.label} — Submission Report`, {
+    draw(page, `${typeCfg.label} — Submission Report`, {
       x: MARGIN,
       y: PAGE_H - 48,
       size: 10,
@@ -363,7 +341,7 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
       color: rgb(0.88, 0.88, 0.95),
     });
     // FSP number
-    page.drawText('FSP 54606', {
+    draw(page, 'FSP 54606', {
       x: MARGIN,
       y: PAGE_H - 60,
       size: 7,
@@ -372,8 +350,8 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
     });
     // Date on the right
     const dateStr = formatDate(submission.submittedAt);
-    page.drawText(dateStr, {
-      x: PAGE_W - MARGIN - font.widthOfTextAtSize(dateStr, 8),
+    draw(page, dateStr, {
+      x: PAGE_W - MARGIN - measure(dateStr, 8, font),
       y: PAGE_H - 28,
       size: 8,
       font,
@@ -388,17 +366,21 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
       thickness: 0.5,
       color: LINE_COLOR,
     });
-    page.drawText(
-      'Navigate Wealth  |  FSP 54606  |  info@navigatewealth.co  |  (+27) 12-667-2505',
-      { x: MARGIN, y: FOOTER_TEXT_Y, size: 6.5, font: italicFont, color: MUTED },
-    );
-    page.drawText(
+    draw(page, 'Navigate Wealth  |  FSP 54606  |  info@navigatewealth.co  |  (+27) 12-667-2505', {
+      x: MARGIN,
+      y: FOOTER_TEXT_Y,
+      size: 6.5,
+      font: italicFont,
+      color: MUTED,
+    });
+    draw(
+      page,
       'First Floor, Milestone Place Block A, 25 Sovereign Drive, Route 21 Business Park, Pretoria, 0157',
       { x: MARGIN, y: FOOTER_TEXT_Y - 10, size: 6, font: italicFont, color: MUTED },
     );
     const pageText = `Page ${pageNum} of ${totalPages}`;
-    page.drawText(pageText, {
-      x: PAGE_W - MARGIN - font.widthOfTextAtSize(pageText, 7),
+    draw(page, pageText, {
+      x: PAGE_W - MARGIN - measure(pageText, 7, font),
       y: FOOTER_TEXT_Y,
       size: 7,
       font,
@@ -418,7 +400,7 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
 
   const sectionHeading = (title: string) => {
     const headingH = 26;
-    y = ensureSpace(headingH + 10);
+    y = ensureSpace(headingH + 38);
     y -= 6;
 
     currentPage.drawRectangle({
@@ -430,7 +412,7 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
       borderColor: PURPLE,
       borderWidth: 0,
     });
-    currentPage.drawText(title, {
+    draw(currentPage, title, {
       x: MARGIN + 10,
       y: y - headingH + 16,
       size: 9.5,
@@ -440,71 +422,88 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
     y -= headingH + 4;
   };
 
-  const formRow = (
-    label: string,
-    value: string,
-    options?: { isLast?: boolean; labelWidth?: number; valueBold?: boolean },
-  ) => {
-    const labelW = options?.labelWidth ?? 140;
-    const valueMaxW = CONTENT_W - labelW - 25;
-    const valueFont = options?.valueBold ? boldFont : font;
-    const valueLines = wrapText(value || '\u2014', 8.5, valueFont, valueMaxW);
-    const rowH = Math.max(18, valueLines.length * 12 + 6);
+  // A field may be taller than an entire page. Split by the actual space
+  // left, including the box padding, rather than moving it once and clipping it.
+  function drawSegments(
+    lineCount: number,
+    leading: number,
+    padding: number,
+    render: (start: number, end: number, height: number) => void,
+  ) {
+    let start = 0;
+    while (start < lineCount) {
+      ensureSpace(leading + padding);
+      const count = Math.min(
+        lineCount - start,
+        Math.floor((y - MIN_CONTENT_Y - padding) / leading),
+      );
+      const height = count * leading + padding;
+      render(start, start + count, height);
+      y -= height;
+      start += count;
+    }
+  }
 
-    y = ensureSpace(rowH + 2);
-
-    // Row background
-    currentPage.drawRectangle({
-      x: MARGIN,
-      y: y - rowH + 4,
-      width: CONTENT_W,
-      height: rowH,
-      color: SECTION_BG,
-    });
-
-    // Left & right borders
-    currentPage.drawLine({
-      start: { x: MARGIN, y: y + 4 },
-      end: { x: MARGIN, y: y - rowH + 4 },
-      thickness: 0.5,
-      color: TABLE_BORDER,
-    });
-    currentPage.drawLine({
-      start: { x: MARGIN + CONTENT_W, y: y + 4 },
-      end: { x: MARGIN + CONTENT_W, y: y - rowH + 4 },
-      thickness: 0.5,
-      color: TABLE_BORDER,
-    });
-
-    // Bottom border
-    currentPage.drawLine({
-      start: { x: MARGIN, y: y - rowH + 4 },
-      end: { x: MARGIN + CONTENT_W, y: y - rowH + 4 },
-      thickness: 0.5,
-      color: options?.isLast ? TABLE_BORDER : LINE_COLOR,
-    });
-
-    // Label
-    currentPage.drawText(label, {
-      x: MARGIN + 10,
-      y: y - 6,
-      size: 8,
-      font: boldFont,
-      color: MUTED,
-    });
-
-    // Value (potentially multi-line)
-    valueLines.forEach((line, i) => {
-      currentPage.drawText(line, {
-        x: MARGIN + labelW + 10,
-        y: y - 6 - i * 12,
-        size: 8.5,
-        font: valueFont,
-        color: TEXT_COLOR,
+  const sectionRow = (title: string) => {
+    const lines = wrap(title.toUpperCase(), 7.5, boldFont, CONTENT_W - 20);
+    ensureSpace(40);
+    y -= 2;
+    drawSegments(lines.length, 12, 8, (start, end, height) => {
+      currentPage.drawRectangle({
+        x: MARGIN,
+        y: y - height + 4,
+        width: CONTENT_W,
+        height,
+        color: rgb(0.94, 0.94, 0.96),
+        borderWidth: 0.5,
+        borderColor: TABLE_BORDER,
+      });
+      lines.slice(start, end).forEach((line, i) => {
+        draw(currentPage, line, {
+          x: MARGIN + 10,
+          y: y - 8 - 12 * i,
+          size: 7.5,
+          font: boldFont,
+          color: MUTED,
+        });
       });
     });
+  };
 
-    y -= rowH;
+  const formRow = (label: string, value: string, options?: { valueBold?: boolean }) => {
+    const labelW = 140;
+    const valueFont = options?.valueBold ? boldFont : font;
+    const labels = wrap(label, 8, boldFont, labelW - 10);
+    const values = wrap(value || '\u2014', 8.5, valueFont, CONTENT_W - labelW - 25);
+    drawSegments(Math.max(labels.length, values.length), 12, 6, (start, end, height) => {
+      currentPage.drawRectangle({
+        x: MARGIN,
+        y: y - height + 4,
+        width: CONTENT_W,
+        height,
+        color: SECTION_BG,
+        borderWidth: 0.5,
+        borderColor: TABLE_BORDER,
+      });
+      labels.slice(start, end).forEach((line, i) => {
+        draw(currentPage, line, {
+          x: MARGIN + 10,
+          y: y - 6 - i * 12,
+          size: 8,
+          font: boldFont,
+          color: MUTED,
+        });
+      });
+      values.slice(start, end).forEach((line, i) => {
+        draw(currentPage, line, {
+          x: MARGIN + labelW + 10,
+          y: y - 6 - i * 12,
+          size: 8.5,
+          font: valueFont,
+          color: TEXT_COLOR,
+        });
+      });
+    });
   };
 
   // ── Draw header on first page ──────────────────────────────────────
@@ -512,33 +511,42 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
 
   // ── TITLE ROW — submitter name + status ────────────────────────────
   y = ensureSpace(40);
-  const submitterName = submission.submitterName || 'Unknown';
-  currentPage.drawText(submitterName, {
-    x: MARGIN,
-    y,
-    size: 14,
-    font: boldFont,
-    color: TEXT_COLOR,
-  });
   const statusLabel = `Status: ${statusCfg.label}`;
-  currentPage.drawText(statusLabel, {
-    x: PAGE_W - MARGIN - font.widthOfTextAtSize(statusLabel, 9),
+  const statusWidth = measure(statusLabel, 9, font);
+  const names = wrap(
+    submission.submitterName || 'Unknown',
+    14,
+    boldFont,
+    CONTENT_W - statusWidth - 16,
+  );
+  draw(currentPage, statusLabel, {
+    x: PAGE_W - MARGIN - statusWidth,
     y: y + 2,
     size: 9,
     font,
     color: MUTED,
   });
-  y -= 24;
+  drawSegments(names.length, 18, 6, (start, end) => {
+    names.slice(start, end).forEach((name, i) => {
+      draw(currentPage, name, {
+        x: MARGIN,
+        y: y - i * 18,
+        size: 14,
+        font: boldFont,
+        color: TEXT_COLOR,
+      });
+    });
+  });
 
   // ── CONTACT DETAILS section ────────────────────────────────────────
   sectionHeading('CONTACT DETAILS');
   if (submission.submitterName) formRow('Name', submission.submitterName, { valueBold: true });
   if (submission.submitterEmail) formRow('Email', submission.submitterEmail);
   const phone = submission.payload.phone as string | undefined;
-  if (phone) formRow('Phone', phone);
+  if (phone) formRow('Phone', String(phone));
   formRow('Source', SOURCE_CHANNEL_LABELS[submission.sourceChannel] ?? submission.sourceChannel);
   formRow('Submitted', formatDate(submission.submittedAt));
-  formRow('Submission ID', submission.id, { isLast: true });
+  formRow('Submission ID', submission.id);
 
   y -= 16;
 
@@ -560,68 +568,19 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
 
     const pdfRows = flattenForPdf(phase2Data);
     let currentSection: string | undefined;
-    let isLastInGroup = false;
-
-    pdfRows.forEach((row, idx) => {
+    for (const row of pdfRows) {
       if (row.section && row.section !== currentSection) {
         currentSection = row.section;
-        // Sub-section heading: a muted row with section name
-        y = ensureSpace(22);
-        y -= 2;
-        const subH = 20;
-        currentPage.drawRectangle({
-          x: MARGIN,
-          y: y - subH + 4,
-          width: CONTENT_W,
-          height: subH,
-          color: rgb(0.94, 0.94, 0.96),
-        });
-        currentPage.drawLine({
-          start: { x: MARGIN, y: y + 4 },
-          end: { x: MARGIN + CONTENT_W, y: y + 4 },
-          thickness: 0.5,
-          color: TABLE_BORDER,
-        });
-        currentPage.drawLine({
-          start: { x: MARGIN, y: y - subH + 4 },
-          end: { x: MARGIN + CONTENT_W, y: y - subH + 4 },
-          thickness: 0.5,
-          color: TABLE_BORDER,
-        });
-        currentPage.drawLine({
-          start: { x: MARGIN, y: y + 4 },
-          end: { x: MARGIN, y: y - subH + 4 },
-          thickness: 0.5,
-          color: TABLE_BORDER,
-        });
-        currentPage.drawLine({
-          start: { x: MARGIN + CONTENT_W, y: y + 4 },
-          end: { x: MARGIN + CONTENT_W, y: y - subH + 4 },
-          thickness: 0.5,
-          color: TABLE_BORDER,
-        });
-        currentPage.drawText(row.section.toUpperCase(), {
-          x: MARGIN + 10,
-          y: y - subH + 12,
-          size: 7.5,
-          font: boldFont,
-          color: MUTED,
-        });
-        y -= subH;
+        sectionRow(currentSection);
       }
-
-      // Determine if this is the last row (or last in this section)
-      const nextRow = pdfRows[idx + 1];
-      isLastInGroup = !nextRow || nextRow.section !== currentSection;
-
-      formRow(row.label, row.value, { isLast: isLastInGroup });
-    });
+      formRow(row.label, row.value);
+    }
   } else {
     // Legacy / generic payload
     const topEntries = flattenPayload(payload);
     if (topEntries.length === 0) {
       y = ensureSpace(20);
-      currentPage.drawText('No submission fields recorded.', {
+      draw(currentPage, 'No submission fields recorded.', {
         x: MARGIN,
         y,
         size: 9,
@@ -631,57 +590,13 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
       y -= 18;
     } else {
       let currentGroup: string | undefined;
-      topEntries.forEach((entry, idx) => {
+      for (const entry of topEntries) {
         if (entry.group && entry.group !== currentGroup) {
           currentGroup = entry.group;
-          // Sub-section heading
-          y = ensureSpace(22);
-          y -= 2;
-          const subH = 20;
-          currentPage.drawRectangle({
-            x: MARGIN,
-            y: y - subH + 4,
-            width: CONTENT_W,
-            height: subH,
-            color: rgb(0.94, 0.94, 0.96),
-          });
-          currentPage.drawLine({
-            start: { x: MARGIN, y: y + 4 },
-            end: { x: MARGIN + CONTENT_W, y: y + 4 },
-            thickness: 0.5,
-            color: TABLE_BORDER,
-          });
-          currentPage.drawLine({
-            start: { x: MARGIN, y: y - subH + 4 },
-            end: { x: MARGIN + CONTENT_W, y: y - subH + 4 },
-            thickness: 0.5,
-            color: TABLE_BORDER,
-          });
-          currentPage.drawLine({
-            start: { x: MARGIN, y: y + 4 },
-            end: { x: MARGIN, y: y - subH + 4 },
-            thickness: 0.5,
-            color: TABLE_BORDER,
-          });
-          currentPage.drawLine({
-            start: { x: MARGIN + CONTENT_W, y: y + 4 },
-            end: { x: MARGIN + CONTENT_W, y: y - subH + 4 },
-            thickness: 0.5,
-            color: TABLE_BORDER,
-          });
-          currentPage.drawText(entry.group.toUpperCase(), {
-            x: MARGIN + 10,
-            y: y - subH + 12,
-            size: 7.5,
-            font: boldFont,
-            color: MUTED,
-          });
-          y -= subH;
+          sectionRow(currentGroup);
         }
-        const nextEntry = topEntries[idx + 1];
-        const isLast = !nextEntry || nextEntry.group !== currentGroup;
-        formRow(entry.label, entry.value, { isLast });
-      });
+        formRow(entry.label, entry.value);
+      }
     }
   }
 
@@ -690,55 +605,27 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
     y -= 16;
     sectionHeading('INTERNAL NOTES');
 
-    const noteLines = wrapText(submission.notes, 8.5, font, CONTENT_W - 30);
-    const notesH = noteLines.length * 13 + 14;
-    y = ensureSpace(notesH + 4);
-
-    // Notes box with left accent bar
-    currentPage.drawRectangle({
-      x: MARGIN,
-      y: y - notesH + 4,
-      width: CONTENT_W,
-      height: notesH,
-      color: NOTES_BG,
-    });
-    currentPage.drawRectangle({
-      x: MARGIN,
-      y: y - notesH + 4,
-      width: 3,
-      height: notesH,
-      color: PURPLE,
-    });
-    // Border
-    currentPage.drawLine({
-      start: { x: MARGIN, y: y + 4 },
-      end: { x: MARGIN + CONTENT_W, y: y + 4 },
-      thickness: 0.5,
-      color: TABLE_BORDER,
-    });
-    currentPage.drawLine({
-      start: { x: MARGIN, y: y - notesH + 4 },
-      end: { x: MARGIN + CONTENT_W, y: y - notesH + 4 },
-      thickness: 0.5,
-      color: TABLE_BORDER,
-    });
-    currentPage.drawLine({
-      start: { x: MARGIN + CONTENT_W, y: y + 4 },
-      end: { x: MARGIN + CONTENT_W, y: y - notesH + 4 },
-      thickness: 0.5,
-      color: TABLE_BORDER,
-    });
-
-    noteLines.forEach((line, i) => {
-      currentPage.drawText(line, {
-        x: MARGIN + 14,
-        y: y - 6 - i * 13,
-        size: 8.5,
-        font,
-        color: TEXT_COLOR,
+    const noteLines = wrap(submission.notes, 8.5, font, CONTENT_W - 30);
+    drawSegments(noteLines.length, 13, 14, (start, end, height) => {
+      const box = { x: MARGIN, y: y - height + 4, height };
+      currentPage.drawRectangle({
+        ...box,
+        width: CONTENT_W,
+        color: NOTES_BG,
+        borderColor: TABLE_BORDER,
+        borderWidth: 0.5,
+      });
+      currentPage.drawRectangle({ ...box, width: 3, color: PURPLE });
+      noteLines.slice(start, end).forEach((line, i) => {
+        draw(currentPage, line, {
+          x: MARGIN + 14,
+          y: y - 6 - i * 13,
+          size: 8.5,
+          font,
+          color: TEXT_COLOR,
+        });
       });
     });
-    y -= notesH;
   }
 
   // ── ACTION REQUIRED BANNER ─────────────────────────────────────────
@@ -755,7 +642,7 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
     borderColor: AMBER_BORDER,
     borderWidth: 0.5,
   });
-  currentPage.drawText('Action Required: Please respond to this enquiry within 24 hours.', {
+  draw(currentPage, 'Action Required: Please respond to this enquiry within 24 hours.', {
     x: MARGIN + 14,
     y: y - bannerH + 14,
     size: 8.5,
@@ -770,6 +657,7 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
   });
 
   // ── Save and trigger download ──────────────────────────────────────
+  await finish();
   const pdfBytes = await pdfDoc.save();
   const blob = new Blob([pdfBytes as BlobPart], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);

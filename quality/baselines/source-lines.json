@@ -67,7 +67,6 @@
   "src/components/admin/modules/social-media/LinktreeTab.tsx": 633,
   "src/components/admin/modules/social-media/components/AIArticleRepurposer.tsx": 679,
   "src/components/admin/modules/social-media/components/AIBrandTemplates.tsx": 934,
-  "src/components/admin/modules/submissions/components/submission-pdf-generator.ts": 670,
   "src/components/admin/profile-sections/EmploymentSection.tsx": 622,
   "src/components/admin/profile-sections/IdentitySection.tsx": 689,
   "src/components/admin/profile-sections/PolicyCategoryTab.tsx": 844,

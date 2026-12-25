@@ -1,12 +1,13 @@
 /** One submission as a page: header actions, status picker, notes, delete. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router';
 import type { Submission } from '../../types';
 
+const toastError = vi.hoisted(() => vi.fn());
 const toastSuccess = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({
-  toast: { success: (m: string) => toastSuccess(m), error: vi.fn() },
+  toast: { success: (m: string) => toastSuccess(m), error: toastError },
 }));
 
 import { SubmissionPage } from '../SubmissionPage';
@@ -30,18 +31,27 @@ const onClose = vi.fn();
 
 beforeEach(() => vi.clearAllMocks());
 
-function renderPage() {
-  render(
-    <MemoryRouter>
+function Address() {
+  return <output data-testid="address">{useLocation().search}</output>;
+}
+
+function page(record: Submission) {
+  return (
+    <MemoryRouter initialEntries={['/admin?module=submissions&id=abcd-8f21']}>
+      <Address />
       <SubmissionPage
-        submission={submission}
+        submission={record}
         onClose={onClose}
         onStatusChange={onStatusChange}
         onNotesChange={onNotesChange}
         onDelete={onDelete}
       />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderPage() {
+  return render(page(submission));
 }
 
 describe('SubmissionPage', () => {
@@ -76,6 +86,60 @@ describe('SubmissionPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save notes' }));
     await waitFor(() => expect(onNotesChange).toHaveBeenCalledWith('abcd-8f21', 'Called back'));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Notes saved'));
+  });
+
+  it('retains an edited note across an optimistic update, rollback and retry', async () => {
+    const saved = { ...submission, notes: 'Left voicemail' };
+    const edited = { ...submission, notes: 'Confirmed for Monday' };
+    const pending = Promise.withResolvers<{ success: boolean }>();
+    onNotesChange.mockReturnValueOnce(pending.promise);
+    const { rerender } = render(page(saved));
+    const input = screen.getByLabelText<HTMLTextAreaElement>('Internal notes');
+    fireEvent.change(input, { target: { value: edited.notes } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save notes' }));
+    rerender(page(edited));
+    rerender(page(saved));
+    await act(async () => pending.resolve({ success: false }));
+    expect(toastError).toHaveBeenCalledWith('Failed to save notes');
+    expect(input.value).toBe(edited.notes);
+    fireEvent.click(screen.getByRole('button', { name: 'Save notes' }));
+    expect(onNotesChange).toHaveBeenCalledTimes(2);
+    expect(onNotesChange).toHaveBeenLastCalledWith(submission.id, edited.notes);
+    rerender(page(edited));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Notes saved'));
+    rerender(page({ ...submission, notes: 'Another saved note' }));
+    expect(input.value).toBe('Another saved note');
+  });
+
+  it('keeps text entered during a successful save and enables retry on rejection', async () => {
+    const pending = Promise.withResolvers<{ success: boolean }>();
+    onNotesChange.mockReturnValueOnce(pending.promise).mockRejectedValueOnce(new Error('Offline'));
+    const { rerender } = renderPage();
+    const input = screen.getByLabelText<HTMLTextAreaElement>('Internal notes');
+    fireEvent.change(input, { target: { value: 'First' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save notes' }));
+    fireEvent.change(input, { target: { value: 'Second' } });
+    rerender(page({ ...submission, notes: 'First' }));
+    await act(async () => pending.resolve({ success: true }));
+    expect(input.value).toBe('Second');
+    fireEvent.click(screen.getByRole('button', { name: 'Save notes' }));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Failed to save notes'));
+    expect(input.value).toBe('Second');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save notes' }).disabled).toBe(
+      false,
+    );
+  });
+
+  it.each([
+    [{ applicationId: '0190', applicationStatus: 'draft' }, '&status=incomplete&application=0190'],
+    [{ applicationId: 'link-2', applicationStatus: 'submitted' }, '&application=link-2'],
+    [{ applicationStatus: 'in_progress' }, '&status=incomplete'],
+    [{ applicationId: '../other' }, ''],
+    [{}, ''],
+  ])('opens the linked application and clears submission parameters for %j', (payload, suffix) => {
+    render(page({ ...submission, sourceChannel: 'client_portal', payload }));
+    fireEvent.click(screen.getByRole('button', { name: 'View in Applications' }));
+    expect(screen.getByTestId('address').textContent).toBe('?module=applications' + suffix);
   });
 
   it('confirms before deleting', async () => {

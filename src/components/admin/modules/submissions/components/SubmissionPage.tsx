@@ -52,6 +52,7 @@ import {
   SOURCE_CHANNEL_LABELS,
 } from '../constants';
 import { Phase2DetailRenderer, isPhase2Payload, getPhase2Data } from './Phase2DetailRenderer';
+import { moduleSearchParams } from '../../../layout/moduleSearchParams';
 import { useConfirm } from '../../../layout/page';
 import { BackLink } from '../../../layout/page/FilterControls';
 
@@ -64,7 +65,7 @@ interface SubmissionPageProps {
   /** Where "Back to …" goes, e.g. "board". */
   backLabel?: string;
   onStatusChange: (id: string, status: SubmissionStatus) => Promise<unknown>;
-  onNotesChange: (id: string, notes: string) => Promise<unknown>;
+  onNotesChange: (id: string, notes: string) => Promise<{ success: boolean }>;
   /** Deletes the submission; the page asks first. */
   onDelete: (id: string) => Promise<unknown> | void;
 }
@@ -240,6 +241,19 @@ function shortSubmissionId(id: string): string {
   return `SUB-•••${id.slice(-4)}`;
 }
 
+function signupApplicationUrl(payload: Submission['payload']): string {
+  const query = moduleSearchParams('applications');
+  const { applicationId, applicationStatus } = payload;
+  if (applicationStatus === 'draft' || applicationStatus === 'in_progress') {
+    query.set('status', 'incomplete');
+  }
+  // IDs become path segments in the Applications API. Older submissions may lack one.
+  if (typeof applicationId === 'string' && /^[a-zA-Z0-9_-]+$/.test(applicationId)) {
+    query.set('application', applicationId);
+  }
+  return `/admin?${query}`;
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function SubmissionPage({
@@ -250,25 +264,33 @@ export function SubmissionPage({
   onNotesChange,
   onDelete,
 }: SubmissionPageProps) {
-  const [notes, setNotes] = useState(submission.notes ?? '');
+  // The page is keyed by submission ID. A cache update or rollback must
+  // never replace an edit that has not been acknowledged by the server.
+  const [draft, setDraft] = useState<string>();
+  const persisted = submission.notes ?? '';
+  const notes = draft ?? persisted;
   const [savingNotes, setSavingNotes] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [advancing, setAdvancing] = useState(false);
   const navigate = useNavigate();
   const { confirm, confirmDialog } = useConfirm();
 
-  // Sync local notes with the submission when it changes
-  React.useEffect(() => {
-    setNotes(submission.notes ?? '');
-  }, [submission.id, submission.notes]);
-
-  const handleSaveNotes = useCallback(async () => {
+  const handleSaveNotes = async () => {
     setSavingNotes(true);
-    const result = (await onNotesChange(submission.id, notes)) as { success: boolean };
-    setSavingNotes(false);
-    if (result?.success) toast.success('Notes saved');
-    else toast.error('Failed to save notes');
-  }, [submission.id, notes, onNotesChange]);
+    try {
+      const result = await onNotesChange(submission.id, notes);
+      if (!result.success) {
+        toast.error('Failed to save notes');
+        return;
+      }
+      setDraft((current) => (current === notes ? undefined : current));
+      toast.success('Notes saved');
+    } catch {
+      toast.error('Failed to save notes');
+    } finally {
+      setSavingNotes(false);
+    }
+  };
 
   const handleStatusChange = useCallback(
     async (status: SubmissionStatus) => {
@@ -447,7 +469,7 @@ export function SubmissionPage({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => navigate('/admin?module=applications')}
+                onClick={() => navigate(signupApplicationUrl(submission.payload))}
               >
                 <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
                 View in Applications
@@ -537,7 +559,9 @@ export function SubmissionPage({
           <Textarea
             id="submission-notes"
             value={notes}
-            onChange={(e) => setNotes(e.target.value)}
+            onChange={(e) =>
+              setDraft(!savingNotes && e.target.value === persisted ? undefined : e.target.value)
+            }
             placeholder="Add internal notes visible only to admin staff…"
             className="min-h-[100px] resize-y text-sm"
             rows={4}
@@ -547,7 +571,7 @@ export function SubmissionPage({
               size="sm"
               variant="outline"
               onClick={() => void handleSaveNotes()}
-              disabled={savingNotes || notes === (submission.notes ?? '')}
+              disabled={savingNotes || notes === persisted}
             >
               {savingNotes ? 'Saving' : 'Save notes'}
             </Button>
