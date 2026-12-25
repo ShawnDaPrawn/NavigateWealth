@@ -27,6 +27,8 @@ import {
   getInitialPreferences,
   getMainMemberAge,
   getMemberLabels,
+  healthForMembers,
+  validHealth,
   hasMemberAge,
   loadDraft,
   saveDraft,
@@ -126,14 +128,11 @@ export function ProductQuoteMedical({ contact, parentSubmissionId, onSuccess }: 
     return true;
   }, [history, mainMemberAge]);
 
-  const step4Valid = useMemo(() => {
-    if (health.has_chronic_conditions === null) return false;
-    if (health.has_chronic_conditions) {
-      if (health.selected_conditions.length === 0) return false;
-      if (health.applies_to_members.length === 0) return false;
-    }
-    return true;
-  }, [health]);
+  const step4Valid = validHealth(health);
+  const changeMembers = (next: MembersState) => {
+    setHealth((current) => healthForMembers(current, next, members));
+    setMembers(next);
+  };
 
   const canProceed =
     [true, step1Valid, step2Valid, step3Valid, step4Valid, true][currentStep] ?? false;
@@ -165,7 +164,7 @@ export function ProductQuoteMedical({ contact, parentSubmissionId, onSuccess }: 
       failure={failure}
       onSubmit={submit}
     >
-      {currentStep === 1 ? <MembersStep members={members} onChange={setMembers} /> : null}
+      {currentStep === 1 ? <MembersStep members={members} onChange={changeMembers} /> : null}
       {currentStep === 2 ? (
         <PreferencesStep preferences={preferences} onChange={setPreferences} />
       ) : null}

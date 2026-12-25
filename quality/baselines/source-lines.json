@@ -106,7 +106,7 @@
   "src/site/__tests__/NavigatorSigningPage.test.tsx": 699,
   "src/site/sections/DesignSystemCatalogue.tsx": 797,
   "src/site/sections/ProductQuoteFields.tsx": 603,
-  "src/site/sections/ProductQuoteMedical.tsx": 631,
+  "src/site/sections/ProductQuoteMedical.tsx": 630,
   "src/site/sections/designSystemModel.ts": 768,
   "src/supabase/functions/server/__tests__/advice-engine-roa-routes.contract.test.ts": 651,
   "src/supabase/functions/server/__tests__/auth-routes.contract.test.ts": 690,

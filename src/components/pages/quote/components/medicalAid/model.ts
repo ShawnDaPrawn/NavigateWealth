@@ -236,7 +236,12 @@ export function displayDob(m: MemberEntry): string {
 export function loadDraft(): WizardDraft | null {
   try {
     const raw = sessionStorage.getItem(DRAFT_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const draft: WizardDraft = JSON.parse(raw);
+    const health = healthForMembers(draft.health, draft.members);
+    // A saved review may still name someone removed by an earlier version.
+    if (draft.currentStep === 5 && !validHealth(health)) draft.currentStep = 4;
+    return { ...draft, health };
   } catch {
     return null;
   }
@@ -256,6 +261,31 @@ export function clearDraft() {
   } catch {
     /* non-critical */
   }
+}
+
+// Conditions and notes apply to the group as a whole. On removing an
+// affected member, do not silently attribute them to the remaining people.
+// Removing a child may also reassign the same label to a different child.
+export function healthForMembers(
+  health: HealthState,
+  members: MembersState,
+  previous?: MembersState,
+): HealthState {
+  const labels = getMemberLabels(members);
+  const removedChild = previous && previous.children.length > members.children.length;
+  const stale = health.applies_to_members.some(
+    (label) => !labels.includes(label) || (removedChild && label.startsWith('Child ')),
+  );
+  return stale ? { ...health, applies_to_members: [] } : health;
+}
+
+export function validHealth(health: HealthState): boolean {
+  return (
+    health.has_chronic_conditions === false ||
+    (health.has_chronic_conditions === true &&
+      health.selected_conditions.length > 0 &&
+      health.applies_to_members.length > 0)
+  );
 }
 
 /** Build list of member labels for the "applies to" multi-select in Step 4 */
