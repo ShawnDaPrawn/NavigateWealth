@@ -43,6 +43,18 @@ function str(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
+// The first client is indexed separately. Further clients live in the
+// attendee map or, on older records, in an array of IDs or objects.
+export function involvesClient(
+  row: { client_id?: string | null; attendees?: unknown },
+  id: string,
+): boolean {
+  if (row.client_id === id) return true;
+  const attendees = row.attendees;
+  if (Array.isArray(attendees)) return attendees.some((a) => a === id || a?.id === id);
+  return !!attendees && typeof attendees === 'object' && Object.hasOwn(attendees, id);
+}
+
 /**
  * Derive the primary linked client for a row from its `client_id` and its
  * `attendees` JSONB map (`{ "<client-id>": { name, email, type } }`).

@@ -166,3 +166,43 @@ describe('no events today', () => {
     expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('recurring events on the South African business day', () => {
+  const event = {
+    id: 'review',
+    title: 'Joint review',
+    status: 'scheduled',
+    start_at: '2027-01-04T08:00:00Z',
+    end_at: '2027-01-04T09:00:00Z',
+    recurrence_rule: JSON.stringify({ frequency: 'weekly', interval: 1, endDate: '2027-01-25' }),
+  };
+  it('includes each Monday through the end date once, then stops', async () => {
+    queryResult.data = [event];
+    for (const day of ['01-04', '01-11', '01-18', '01-25', '02-01']) {
+      vi.setSystemTime(new Date('2027-' + day + 'T04:00:00Z'));
+      const { body } = await run();
+      expect(body.event_count).toBe(day === '02-01' ? 0 : 1);
+    }
+    const mail = sendEmail.mock.calls[1][0] as { text: string };
+    expect(mail.text).toMatch(/Joint review.*10:00.*11:00/);
+  });
+  it('uses the local day for monthly repeats and returns to the 31st after February', async () => {
+    queryResult.data = [
+      {
+        ...event,
+        start_at: '2027-01-30T22:30:00Z',
+        end_at: '2027-01-30T23:30:00Z',
+        recurrence_rule: '{"frequency":"monthly"}',
+      },
+    ];
+    for (const [day, count] of [
+      ['02-27', 0],
+      ['02-28', 1],
+      ['03-28', 0],
+      ['03-31', 1],
+    ]) {
+      vi.setSystemTime(new Date('2027-' + day + 'T04:00:00Z'));
+      expect((await run()).body.event_count).toBe(count);
+    }
+  });
+});

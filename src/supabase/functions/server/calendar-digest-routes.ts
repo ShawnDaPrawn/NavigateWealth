@@ -26,6 +26,8 @@ import { createClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireCronAuth } from './cron-auth.ts';
+import { readEventPages } from './calendar-event-pages.ts';
+import { eventOnDay } from './calendar-digest-occurrence.ts';
 import { withLinkedClient } from './calendar-client-link.ts';
 import { getAllClients } from './communication-business-logic.ts';
 import type { CommunicationClient, SupabaseAdminClient } from './communication-types.ts';
@@ -115,20 +117,39 @@ app.post(
     // relationship between 'events' and 'clients'"). `calendar-service.ts`
     // already derives `client` from `attendees` via `withLinkedClient`; this
     // route just hadn't been updated to match.
-    const { data: rawEvents, error } = await getSupabase()
-      .from('events')
-      .select('*')
-      .gte('start_at', dayStartUtc.toISOString())
-      .lt('start_at', dayEndUtc.toISOString())
-      .neq('status', 'cancelled')
-      .order('start_at', { ascending: true });
-
+    const db = getSupabase();
+    const candidates = () =>
+      db
+        .from('events')
+        .select('*', { count: 'exact' })
+        .neq('status', 'cancelled')
+        .order('start_at')
+        .order('id');
+    // Disjoint ranges: an appointment starting today must appear only once.
+    // SQL <> '' excludes both null and empty recurrence rules.
+    const [today, earlier] = await Promise.all([
+      readEventPages(
+        candidates()
+          .gte('start_at', dayStartUtc.toISOString())
+          .lt('start_at', dayEndUtc.toISOString()),
+      ),
+      readEventPages(
+        candidates().lt('start_at', dayStartUtc.toISOString()).neq('recurrence_rule', ''),
+      ),
+    ]);
+    const error = today.error ?? earlier.error;
     if (error) {
       log.error('Failed to query calendar events', error);
       return c.json({ success: false, error: `DB query failed: ${error.message}` }, 500);
     }
 
-    const events = (rawEvents || []).map(withLinkedClient);
+    const byId = new Map(
+      [...(today.data ?? []), ...(earlier.data ?? [])].map((row) => [row.id, row]),
+    );
+    const events = [...byId.values()]
+      .flatMap((row) => eventOnDay(row, dayStartUtc))
+      .sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))
+      .map(withLinkedClient);
 
     const todayFormatted = new Date().toLocaleDateString('en-ZA', {
       weekday: 'long',
@@ -173,13 +194,13 @@ app.post(
 
     // 3. Build event table rows
     const eventRows = events
-      .map((evt: Record<string, unknown>) => {
-        const eventType = (evt.event_type as string) || 'other';
+      .map((evt) => {
+        const eventType = evt.event_type || 'other';
         const typeLabel = EVENT_TYPE_LABELS[eventType] || 'Other';
         const typeColour = EVENT_TYPE_COLOURS[eventType] || EVENT_TYPE_COLOURS.other;
-        const timeStr = `${formatTime(evt.start_at as string)} – ${formatTime(evt.end_at as string)}`;
-        const clientName = (evt.client as Record<string, unknown>)?.full_name || '—';
-        const location = (evt.location as string) || (evt.video_link as string) || '—';
+        const timeStr = `${formatTime(evt.start_at)} – ${formatTime(evt.end_at)}`;
+        const clientName = evt.client?.full_name || '—';
+        const location = evt.location || evt.video_link || '—';
 
         return `
           <tr>
@@ -187,7 +208,7 @@ app.post(
               <div style="font-weight: 600; color: #111827; font-size: 14px; margin-bottom: 3px;">
                 ${evt.title}
               </div>
-              ${evt.description ? `<div style="font-size: 12px; color: #6b7280; margin-top: 2px;">${(evt.description as string).substring(0, 80)}${(evt.description as string).length > 80 ? '…' : ''}</div>` : ''}
+              ${evt.description ? `<div style="font-size: 12px; color: #6b7280; margin-top: 2px;">${evt.description.substring(0, 80)}${evt.description.length > 80 ? '…' : ''}</div>` : ''}
             </td>
             <td style="padding: 12px 10px; border-bottom: 1px solid #f3f4f6; text-align: center; vertical-align: top;">
               <span style="
@@ -216,7 +237,7 @@ app.post(
     // 4. Summary by event type
     const typeCounts: Record<string, number> = {};
     for (const evt of events) {
-      const t = (evt.event_type as string) || 'other';
+      const t = evt.event_type || 'other';
       typeCounts[t] = (typeCounts[t] || 0) + 1;
     }
 
@@ -291,9 +312,9 @@ app.post(
 
     // 7. Plain-text fallback
     const eventLines = events
-      .map((evt: Record<string, unknown>, i: number) => {
-        const timeStr = `${formatTime(evt.start_at as string)} – ${formatTime(evt.end_at as string)}`;
-        const typeLabel = EVENT_TYPE_LABELS[(evt.event_type as string) || 'other'] || 'Other';
+      .map((evt, i: number) => {
+        const timeStr = `${formatTime(evt.start_at)} – ${formatTime(evt.end_at)}`;
+        const typeLabel = EVENT_TYPE_LABELS[evt.event_type || 'other'] || 'Other';
         return `  ${i + 1}. [${typeLabel}] ${evt.title} — ${timeStr}`;
       })
       .join('\n');

@@ -5,12 +5,14 @@
  * Responsible only for Data Access (KV) and Logging.
  */
 
+import { readEventPages } from './calendar-event-pages.ts';
 import { createClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { ValidationError, NotFoundError } from './error.middleware.ts';
 import {
   CLIENT_LINK_ERROR_MESSAGE,
   isClientLinkViolation,
+  involvesClient,
   withLinkedClient,
 } from './calendar-client-link.ts';
 import type {
@@ -72,7 +74,10 @@ export class CalendarService {
   async getEvents(userId: string, filters?: Partial<EventFilters>): Promise<CalendarEvent[]> {
     log.info('Getting events', { userId, filters });
 
-    let query = this.supabase.from('events').select('*').eq('created_by', userId); // Enforce ownership
+    let query = this.supabase
+      .from('events')
+      .select('*', filters?.clientId ? { count: 'exact' } : {})
+      .eq('created_by', userId); // Enforce ownership
 
     // Apply filters
     if (filters?.start) {
@@ -95,18 +100,19 @@ export class CalendarService {
       query = query.in('status', filters.eventStatuses);
     }
 
-    if (filters?.clientId) {
-      query = query.eq('client_id', filters.clientId);
-    }
-
-    const { data, error } = await query;
+    // Filter the owner's rows by membership, after the other SQL filters.
+    // Read past PostgREST's page cap before matching older attendee shapes.
+    const clientId = filters?.clientId;
+    const { data, error } = clientId ? await readEventPages(query.order('id')) : await query;
 
     if (error) {
       log.error('Error fetching events', error);
       throw error;
     }
 
-    return (data || []).map(withLinkedClient);
+    return (data || [])
+      .filter((row) => !clientId || involvesClient(row, clientId))
+      .map(withLinkedClient);
   }
 
   /**
