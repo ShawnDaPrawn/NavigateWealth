@@ -63,9 +63,11 @@ current inventory, renames, itemised changes and regressions. Locally, `head`
 identifies the checkout. The measurements include staged, unstaged and
 non-ignored untracked source files.
 
-The local comparison starts at HEAD. Set `QUALITY_BASE` to a commit SHA to
-compare against its merge base with HEAD. Actions uses the first parent of
-the tested merge or main commit and fails if that parent is missing. Both
+Run by itself, the local comparison starts at HEAD. Set `QUALITY_BASE` to a
+commit SHA to compare against its merge base with HEAD. `npm run verify` does
+that for you: it fetches `main` and sets `QUALITY_BASE` to its tip, so the
+comparison is the one CI makes. Actions uses the first parent of the tested
+merge or main commit and fails if that parent is missing. Both
 trees use the same detectors. A Git rename at 50% similarity retains the
 original file's allowance. Stage moves together so Git can match them.
 A copy receives no allowance.

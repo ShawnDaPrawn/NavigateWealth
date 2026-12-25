@@ -16,6 +16,10 @@
  *   npm run verify -- --bail            stop at the first failure
  *   npm run verify -- --list            print the gates and exit
  *
+ * The engineering inventory in the test gate is compared with `main`, as CI
+ * compares it: verify fetches `main` first and names the base in its summary
+ * (see `comparisonBase` in `verify-gates.mjs`).
+ *
  * Each gate's full output goes to `tmp/verify/<gate>.log` (git-ignored). Only
  * the tail of a failing gate is printed, so a clean run costs a dozen lines.
  *
@@ -28,7 +32,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
-import { COULD_NOT_RUN, FAIL, GATES, PASS, blockedBy, summarise } from './verify-gates.mjs';
+import {
+  COULD_NOT_RUN,
+  FAIL,
+  GATES,
+  PASS,
+  blockedBy,
+  comparisonBase,
+  summarise,
+} from './verify-gates.mjs';
 
 const ROOT = process.cwd();
 const LOG_DIR = path.join(ROOT, 'tmp', 'verify');
@@ -125,9 +137,9 @@ function runCommand(gate) {
   });
 }
 
-async function runGate(gate, resultsSoFar) {
+async function runGate(gate, resultsSoFar, base) {
   const started = Date.now();
-  const blocked = blockedBy(gate, resultsSoFar);
+  const blocked = blockedBy(gate, resultsSoFar, { base });
   if (blocked) return { id: gate.id, status: COULD_NOT_RUN, detail: blocked, ms: 0 };
   if (gate.requires && !hasTool(gate.requires)) {
     return {
@@ -189,6 +201,17 @@ function restoreGenerated(dirtyBefore) {
   }
 }
 
+/** Runs git in the checkout, for `comparisonBase`. A fetch gets a minute. */
+function git(args) {
+  const result = spawnSync('git', args, {
+    cwd: ROOT,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+    timeout: 60_000,
+  });
+  return { status: result.status ?? 1, stdout: result.stdout ?? '' };
+}
+
 function describeTree() {
   const git = (args) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
   const sha = git(['rev-parse', '--short', 'HEAD']);
@@ -219,6 +242,10 @@ async function main() {
 
   const started = Date.now();
   const tree = describeTree();
+  // What the engineering inventory compares with, as CI does: see
+  // `comparisonBase`. Gates inherit it through the environment.
+  const base = gates.some((gate) => gate.needsBase) ? comparisonBase(process.env, git) : null;
+  if (base?.sha) process.env.QUALITY_BASE = base.sha;
   const dirtyBefore = changedFiles();
   // A run stopped half-way (Ctrl-C, a kill, a timeout) must not leave the
   // build's SEO output behind for the next `git add -A`, nor leave the gate it
@@ -240,7 +267,7 @@ async function main() {
   const results = [];
   for (const gate of gates) {
     process.stdout.write(`[verify] ${gate.id} ...\n`);
-    const result = await runGate(gate, results);
+    const result = await runGate(gate, results, base);
     results.push(result);
     if (result.status !== PASS) printFailureTail(result);
     if (options.bail && result.status === FAIL) break;
@@ -252,8 +279,9 @@ async function main() {
   const verdict = summarise(results, { partial: Boolean(options.only) || stopped });
 
   console.log('');
+  const against = base?.sha ? `, compared with ${base.label}` : '';
   console.log(
-    `verify: ${results.length} of ${GATES.length} gates on ${tree} (${formatDuration(Date.now() - started)})`,
+    `verify: ${results.length} of ${GATES.length} gates on ${tree}${against} (${formatDuration(Date.now() - started)})`,
   );
   for (const result of results) {
     const detail = result.detail ? `  ${result.detail}` : '';
