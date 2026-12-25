@@ -9,6 +9,7 @@
 
 import { z } from 'npm:zod@4.6.7';
 import { waitingStatuses } from './tasks-types.ts';
+import { TASK_REMINDER_OPTIONS } from '../../../shared/task-reminders.ts';
 
 // ============================================================================
 // ENUMS
@@ -19,8 +20,9 @@ export const TaskStatusSchema = z.enum([...directStatus.options, ...waitingStatu
 
 export const TaskPrioritySchema = z.enum(['low', 'medium', 'high', 'critical']);
 
+// Keep legacy API intervals valid when an older task is resaved.
 export const ReminderFrequencySchema = z
-  .enum(['daily', 'weekly', 'biweekly', 'monthly'])
+  .enum([...TASK_REMINDER_OPTIONS.map(({ value }) => value), 'biweekly', 'monthly'])
   .nullable()
   .optional();
 

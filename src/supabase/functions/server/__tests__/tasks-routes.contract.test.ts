@@ -237,3 +237,42 @@ describe('tasks-routes: POST / validation comes from CreateTaskSchema', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('task reminders', () => {
+  const write = (path: string, body: object) =>
+    app.request(path, {
+      method: path === '/' ? 'POST' : 'PATCH',
+      headers: AUTH,
+      body: JSON.stringify(body),
+    });
+
+  it('accepts the two-day option on creation and update', async () => {
+    const option = { reminder_frequency: 'every_2_days' };
+    const created = await write('/', { ...VALID_TASK, ...option });
+    expect(created.ok).toBe(true);
+    const task = await created.json();
+    expect(task).toMatchObject(option);
+    const updated = await write('/' + task.id, option);
+    expect(updated.ok).toBe(true);
+    expect(await updated.json()).toMatchObject(option);
+  });
+
+  it('clears a legacy reminder on save and keeps it off when reopened', async () => {
+    store.set('task:legacy', {
+      id: 'legacy',
+      title: 'Review',
+      status: 'new',
+      created_by: 'admin-user',
+      updated_at: '2026-12-01T00:00:00Z',
+      reminderFrequency: 'weekly',
+    });
+    const read = async () => (await app.request('/legacy', { headers: AUTH })).json();
+    expect(await read()).toMatchObject({ reminder_frequency: 'weekly' });
+    const disabled = { reminder_frequency: null };
+    const saved = await write('/legacy', disabled);
+    expect(saved.ok).toBe(true);
+    expect(await saved.json()).toMatchObject(disabled);
+    expect(store.get('task:legacy')).not.toHaveProperty('reminderFrequency');
+    expect(await read()).toMatchObject(disabled);
+  });
+});

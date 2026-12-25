@@ -4,7 +4,7 @@ import { taskSource } from './task-source.ts';
 /** Normalise a task coming out of KV so field names match the frontend contract (snake_case). */
 export function normaliseTask(raw: RawKvTask): KvTask {
   if (!raw || typeof raw !== 'object') return raw as unknown as KvTask;
-  const { _nw_actor: _actor, ...r } = raw as Record<string, unknown>;
+  const { _nw_actor: _actor, reminderFrequency, ...r } = raw as Record<string, unknown>;
   return {
     ...(r as unknown as KvTask),
     // Ensure snake_case fields exist (handle legacy camelCase data)
@@ -19,8 +19,10 @@ export function normaliseTask(raw: RawKvTask): KvTask {
     updated_at: (r.updated_at ?? r.updatedAt ?? new Date().toISOString()) as string,
     completed_at: (r.completed_at ?? r.completedAt ?? null) as string | null | undefined,
     sort_order: (r.sort_order ?? r.sortOrder ?? 0) as number,
-    reminder_frequency: (r.reminder_frequency ?? r.reminderFrequency ?? null) as
-      string | null | undefined,
+    // Null explicitly disables a reminder. Do not put the legacy alias back on the next save.
+    reminder_frequency: (r.reminder_frequency === undefined
+      ? (reminderFrequency ?? null)
+      : r.reminder_frequency) as string | null,
     last_reminder_sent: (r.last_reminder_sent ?? r.lastReminderSent ?? null) as
       string | null | undefined,
     tags: (Array.isArray(r.tags) ? r.tags : []) as string[],

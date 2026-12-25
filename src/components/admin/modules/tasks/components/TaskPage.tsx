@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
 import { tasksKeys } from '../../../../../utils/queryKeys';
+import { TASK_REMINDER_OPTIONS } from '../../../../../shared/task-reminders';
 import { useTaskWork, type StartTask } from '../hooks/useStartTask';
 import type { Task, CreateTaskInput, TaskStatus, TaskPriority, ReminderFrequency } from '../types';
 import { useCreateTask, useUpdateTask, useDeleteTask, useDuplicateTask } from '../hooks';
@@ -499,9 +500,11 @@ function TaskEditor({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">None</SelectItem>
-                <SelectItem value="daily">Daily</SelectItem>
-                <SelectItem value="every_2_days">Every 2 days</SelectItem>
-                <SelectItem value="weekly">Weekly</SelectItem>
+                {TASK_REMINDER_OPTIONS.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <p className="text-xs text-nw-text-3">Reminder interval for the task owner.</p>

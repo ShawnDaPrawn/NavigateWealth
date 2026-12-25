@@ -14,6 +14,7 @@
  */
 
 import type { BoardAgent } from '../../../../shared/task-agents';
+import type { TaskReminderInterval } from '../../../../shared/task-reminders';
 
 // ============================================================================
 // CORE TYPES
@@ -42,7 +43,7 @@ export function isWaiting(status: TaskStatus): status is WaitingStatus {
 /**
  * Reminder frequency options
  */
-export type ReminderFrequency = 'daily' | 'every_2_days' | 'weekly' | 'none';
+export type ReminderFrequency = TaskReminderInterval | 'none';
 
 /**
  * Task priority level
