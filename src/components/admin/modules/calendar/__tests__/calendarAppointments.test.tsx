@@ -82,6 +82,28 @@ afterEach(() => {
 });
 
 describe('Calendar appointments', () => {
+  it('prints cancellations only on request and labels them in the schedule', () => {
+    const events = [{ ...review, status: 'cancelled' as const, recurrence_rule: null }];
+    const props = { open: true, onClose: vi.fn(), events };
+    const { rerender } = render(<CalendarPDFExportModal {...props} />);
+    expect(screen.queryByText('Planning review')).toBeNull();
+    rerender(<CalendarPDFExportModal {...props} showCancelled />);
+    expect(screen.getByText('Planning review').closest('tr')?.textContent).toContain('Cancelled');
+  });
+
+  it('keeps the print dialog open when the day is cleared and enables printing after replacement', () => {
+    render(<CalendarPDFExportModal open onClose={vi.fn()} events={[review]} />);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Day' }), { button: 0, ctrlKey: false });
+    const day = screen.getByLabelText('Day');
+    const print = screen.getByRole('button', { name: /Print/ }) as HTMLButtonElement;
+    fireEvent.change(day, { target: { value: '' } });
+    expect(print.disabled).toBe(true);
+    expect(screen.queryByText('Planning review')).toBeNull();
+    fireEvent.change(day, { target: { value: '2027-01-04' } });
+    expect(print.disabled).toBe(false);
+    expect(screen.getByText('Planning review')).toBeTruthy();
+  });
+
   it('opens a repeat on its own day, then saves the original series without overwriting attendees during a lookup outage', async () => {
     await visit();
     fireEvent.click(await screen.findByRole('button', { name: 'Details' }));

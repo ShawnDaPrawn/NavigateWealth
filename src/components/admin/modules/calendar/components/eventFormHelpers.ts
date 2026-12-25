@@ -10,7 +10,7 @@
  */
 
 import { addMinutes, differenceInMinutes, format, isValid, set, startOfDay } from 'date-fns';
-import type { LocationType } from '../types';
+import type { CalendarEvent, LocationType } from '../types';
 
 // ============================================================================
 // TIME SLOTS & DURATIONS
@@ -107,8 +107,27 @@ export function splitEventTimes(startIso: string, endIso: string): EventTimePart
   if (!isValid(start) || !isValid(end)) {
     return { ...defaultStart(), durationMinutes: 60 };
   }
-  const duration = Math.max(TIME_STEP_MINUTES, differenceInMinutes(end, start));
+  const duration = end > start ? Math.max(1, differenceInMinutes(end, start)) : TIME_STEP_MINUTES;
   return { date: startOfDay(start), time: format(start, 'HH:mm'), durationMinutes: duration };
+}
+
+/** Preserve stored precision (and the original UTC offset during a clock
+ * change) when an edit leaves the minute-resolution controls unchanged. */
+export function eventInterval(
+  parts: EventTimeParts,
+  event?: Pick<CalendarEvent, 'start_at' | 'end_at'> | null,
+) {
+  const startAt = combineDateAndTime(parts.date, parts.time);
+  if (event && Date.parse(event.end_at) > Date.parse(event.start_at)) {
+    const saved = splitEventTimes(event.start_at, event.end_at);
+    if (
+      saved.date.getTime() === startOfDay(parts.date).getTime() &&
+      saved.time === parts.time &&
+      saved.durationMinutes === parts.durationMinutes
+    )
+      return { startAt: new Date(event.start_at), endAt: new Date(event.end_at) };
+  }
+  return { startAt, endAt: computeEndAt(startAt, parts.durationMinutes) };
 }
 
 /** The next quarter-hour from `now`, as the default for a new event. */

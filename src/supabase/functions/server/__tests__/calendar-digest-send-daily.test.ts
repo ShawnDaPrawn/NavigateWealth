@@ -64,7 +64,8 @@ function makeQueryBuilder() {
     lt: vi.fn(() => builder),
     neq: vi.fn(() => builder),
     order: vi.fn(() => builder),
-    then: (resolve: (v: typeof queryResult) => void) => resolve(queryResult),
+    then: (resolve: (v: typeof queryResult & { count: number }) => void) =>
+      resolve({ ...queryResult, count: queryResult.data?.length ?? 0 }),
   };
   return builder;
 }

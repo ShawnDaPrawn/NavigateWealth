@@ -76,6 +76,34 @@ beforeEach(() => {
 });
 
 describe('EventPage', () => {
+  it('warns and offers a retry when the full book could not be read', () => {
+    const retry = vi.fn();
+    render(
+      <EventPage initialMode="edit" onClose={noop} onSubmit={noopSubmit} onRetryClashes={retry} />,
+    );
+    expect(screen.getByText(/check for clashes/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(retry).toHaveBeenCalledOnce();
+    expect(noopSubmit).not.toHaveBeenCalled();
+  });
+
+  it('preserves the exact times of a short appointment when only the title changes', () => {
+    const event = {
+      ...existingEvent,
+      start_at: new Date(2026, 8, 7, 9, 20, 13).toISOString(),
+      end_at: new Date(2026, 8, 7, 9, 30, 13).toISOString(),
+    };
+    const save = vi.fn();
+    render(<EventPage event={event} initialMode="edit" onClose={noop} onSubmit={save} />);
+    fireEvent.change(screen.getByLabelText('Event title'), { target: { value: 'Renamed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(save.mock.calls[0][0]).toMatchObject({
+      title: 'Renamed',
+      start_at: event.start_at,
+      end_at: event.end_at,
+    });
+  });
+
   it('shows a new event as a page with "New event"', () => {
     render(<EventPage initialMode="edit" onClose={noop} onSubmit={noopSubmit} />);
 

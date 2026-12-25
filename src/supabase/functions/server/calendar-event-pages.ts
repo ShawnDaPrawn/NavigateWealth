@@ -13,7 +13,9 @@ interface EventQuery extends PromiseLike<EventPage> {
  * incomplete agenda or make an attendee appear to have no appointments. */
 export async function readEventPages(query: EventQuery): Promise<EventPage> {
   const first = await query;
-  if (first.error || first.count == null || first.data?.length === first.count) return first;
+  if (first.error) return first;
+  if (first.count == null) throw new Error('Missing calendar row count');
+  if ((first.data?.length ?? 0) === first.count) return first;
   const data = [...(first.data ?? [])];
   const size = data.length;
   if (!size) throw new Error('Missing calendar page');
@@ -24,5 +26,7 @@ export async function readEventPages(query: EventQuery): Promise<EventPage> {
       throw new Error('Calendar changed during read');
     data.push(...next.data);
   }
+  if (data.length !== first.count || new Set(data.map((row) => row.id)).size !== first.count)
+    throw new Error('Calendar changed during read');
   return { ...first, data };
 }

@@ -8,6 +8,7 @@ import {
   combineDateAndTime,
   computeEndAt,
   splitEventTimes,
+  eventInterval,
   defaultStart,
   isOutsideBusinessHours,
   findConflict,
@@ -56,6 +57,22 @@ describe('time slots and durations', () => {
 });
 
 describe('combining and splitting', () => {
+  it('offers a short duration without rounding it to a slot and honours deliberate edits', () => {
+    const original = {
+      start_at: new Date(2026, 8, 7, 9, 20).toISOString(),
+      end_at: new Date(2026, 8, 7, 9, 30).toISOString(),
+    };
+    const parts = splitEventTimes(original.start_at, original.end_at);
+    expect(parts.durationMinutes).toBe(10);
+    expect(buildDurationOptions(parts.durationMinutes)).toContain(10);
+    expect(eventInterval({ ...parts, durationMinutes: 30 }, original).endAt).toEqual(
+      new Date(2026, 8, 7, 9, 50),
+    );
+    expect(eventInterval({ ...parts, time: '10:15' }, original).endAt).toEqual(
+      new Date(2026, 8, 7, 10, 25),
+    );
+  });
+
   it('combines a date and a time in local time', () => {
     const d = combineDateAndTime(new Date(2026, 8, 7, 13, 45), '18:30');
     expect(d.getFullYear()).toBe(2026);

@@ -22,18 +22,22 @@ beforeEach(() => {
 // The service awaits list and delete queries directly and uses single() for a row.
 function result(data: unknown, error: unknown = null) {
   const chain = () => vi.fn().mockReturnThis();
-  const query = Object.assign(Promise.resolve({ data, error }), {
-    select: chain(),
-    insert: chain(),
-    update: chain(),
-    delete: chain(),
-    eq: chain(),
-    or: chain(),
-    gte: chain(),
-    lte: chain(),
-    in: chain(),
-    single: chain(),
-  });
+  const query = Object.assign(
+    Promise.resolve({ data, error, count: Array.isArray(data) ? data.length : 0 }),
+    {
+      select: chain(),
+      order: chain(),
+      insert: chain(),
+      update: chain(),
+      delete: chain(),
+      eq: chain(),
+      or: chain(),
+      gte: chain(),
+      lte: chain(),
+      in: chain(),
+      single: chain(),
+    },
+  );
   from.mockReturnValueOnce(query);
   return query;
 }
@@ -52,7 +56,7 @@ const reminder = { title: 'Call back', type: 'follow_up', due_at: end };
 const scope = 'assignee_id.eq.u1,created_by.eq.u1';
 
 it('combines event filters with ownership and resolves only the linked attendee', async () => {
-  const query = result([linked]);
+  const query = result([linked, { ...linked, id: 'unrelated', client_id: 'c2', attendees: {} }]);
   const params = new URLSearchParams({
     start,
     end,
@@ -64,7 +68,11 @@ it('combines event filters with ownership and resolves only the linked attendee'
   const rows = await request('events?' + params);
   expect(from).toHaveBeenCalledWith('events');
   expect(query.eq).toHaveBeenCalledWith('created_by', 'u1');
-  expect(query.eq).toHaveBeenCalledWith('client_id', 'c1');
+  // The primary client column alone would discard clients linked in attendees.
+  expect(query.eq).not.toHaveBeenCalledWith('client_id', 'c1');
+  expect(query.select).toHaveBeenCalledWith('*', { count: 'exact' });
+  expect(query.order).toHaveBeenCalledWith('id');
+  expect(rows).toHaveLength(1);
   expect(query.or).toHaveBeenCalledWith('title.ilike.%Sam%,description.ilike.%Sam%');
   expect(query.gte).toHaveBeenCalledWith('start_at', start);
   expect(query.lte).toHaveBeenCalledWith('start_at', end);

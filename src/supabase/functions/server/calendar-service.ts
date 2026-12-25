@@ -76,7 +76,7 @@ export class CalendarService {
 
     let query = this.supabase
       .from('events')
-      .select('*', filters?.clientId ? { count: 'exact' } : {})
+      .select('*', { count: 'exact' })
       .eq('created_by', userId); // Enforce ownership
 
     // Apply filters
@@ -100,10 +100,10 @@ export class CalendarService {
       query = query.in('status', filters.eventStatuses);
     }
 
-    // Filter the owner's rows by membership, after the other SQL filters.
-    // Read past PostgREST's page cap before matching older attendee shapes.
+    // The clash check uses the unfiltered book. Read all matching pages in
+    // stable order before checking client membership or returning any rows.
     const clientId = filters?.clientId;
-    const { data, error } = clientId ? await readEventPages(query.order('id')) : await query;
+    const { data, error } = await readEventPages(query.order('start_at').order('id'));
 
     if (error) {
       log.error('Error fetching events', error);

@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from '../../../../ui/select';
 import { Download } from 'lucide-react';
-import { format, endOfDay, endOfMonth, endOfYear, startOfMonth, startOfYear } from 'date-fns';
+import { format, isValid, parseISO, endOfDay, endOfMonth, endOfYear } from 'date-fns';
 import { eventsInRange } from '../recurrence';
 import type { CalendarEvent } from '../types';
 import { BasePdfLayout, BASE_PDF_CSS } from '../../../../shared/pdf';
@@ -23,11 +23,17 @@ interface CalendarPDFExportModalProps {
   open: boolean;
   onClose: () => void;
   events: CalendarEvent[];
+  showCancelled?: boolean;
 }
 
 type ExportScope = 'day' | 'month' | 'year';
 
-export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExportModalProps) {
+export function CalendarPDFExportModal({
+  open,
+  onClose,
+  events,
+  showCancelled = false,
+}: CalendarPDFExportModalProps) {
   const [scope, setScope] = useState<ExportScope>('month');
 
   // Date state
@@ -43,9 +49,7 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
   let date: Date;
 
   if (scope === 'day') {
-    // For day scope, use the specific selected date
-    const [sYear, sMonth, sDay] = selectedDate.split('-').map(Number);
-    date = new Date(sYear, sMonth - 1, sDay);
+    date = parseISO(selectedDate);
   } else if (scope === 'month') {
     // For month scope, construct 1st of selected Month/Year
     date = new Date(Number(selectedYear), Number(selectedMonth), 1);
@@ -56,21 +60,25 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
 
   const through =
     scope === 'day' ? endOfDay(date) : scope === 'month' ? endOfMonth(date) : endOfYear(date);
+  const validDate = isValid(date);
   const filteredEvents =
-    open && Number.isFinite(date.getTime()) ? eventsInRange(events, date, through) : [];
-  let docTitle = '';
-  let period = '';
-
-  if (scope === 'day') {
-    docTitle = 'Daily Schedule';
-    period = format(date, 'EEEE, MMMM d, yyyy');
-  } else if (scope === 'month') {
-    docTitle = 'Monthly Schedule';
-    period = format(date, 'MMMM yyyy');
-  } else if (scope === 'year') {
-    docTitle = 'Annual Schedule';
-    period = format(date, 'yyyy');
-  }
+    open && validDate
+      ? eventsInRange(
+          events.filter((event) => showCancelled || event.status !== 'cancelled'),
+          date,
+          through,
+        )
+      : [];
+  const docTitle = { day: 'Daily Schedule', month: 'Monthly Schedule', year: 'Annual Schedule' }[
+    scope
+  ];
+  const periodFormat = { day: 'EEEE, MMMM d, yyyy', month: 'MMMM yyyy', year: 'yyyy' }[scope];
+  const period = validDate ? format(date, periodFormat) : '';
+  const summaryRange = !validDate
+    ? ''
+    : scope === 'day'
+      ? format(date, 'dd MMM yyyy')
+      : `${format(date, 'dd MMM')} - ${format(through, 'dd MMM yyyy')}`;
 
   // Generate Year Options (Current Year + Previous 5 Years)
   const currentYear = new Date().getFullYear();
@@ -110,6 +118,7 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
   const sortedDays = Object.keys(eventsByDay).sort();
 
   const handleExport = () => {
+    if (!validDate) return;
     setIsGenerating(true);
 
     // 1. Create iframe
@@ -260,6 +269,7 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
                 </td>
                 <td className="border border-gray-200 px-2 py-1.5 align-top">
                   <div className="font-bold text-gray-900">{event.title}</div>
+                  {event.status === 'cancelled' && <strong>Cancelled</strong>}
                   {event.description && (
                     <div
                       className="text-gray-600 mt-1 whitespace-pre-wrap"
@@ -309,6 +319,7 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
               <Input
                 id="export-day"
                 type="date"
+                required
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
               />
@@ -372,7 +383,7 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
           </Button>
           <Button
             onClick={handleExport}
-            disabled={isGenerating}
+            disabled={isGenerating || !validDate}
             className="bg-purple-600 hover:bg-purple-700"
           >
             {isGenerating ? (
@@ -440,11 +451,7 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
                         Date Range
                       </div>
                       <div className="font-medium text-gray-900 border-b border-gray-300 pb-1">
-                        {scope === 'day'
-                          ? format(date, 'dd MMM yyyy')
-                          : scope === 'month'
-                            ? `${format(startOfMonth(date), 'dd MMM')} - ${format(endOfMonth(date), 'dd MMM yyyy')}`
-                            : `${format(startOfYear(date), 'dd MMM')} - ${format(endOfYear(date), 'dd MMM yyyy')}`}
+                        {summaryRange}
                       </div>
                     </div>
                     <div className="flex-1">

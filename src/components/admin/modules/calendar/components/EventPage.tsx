@@ -58,8 +58,7 @@ import {
   buildDurationOptions,
   buildRecurrenceRule,
   buildTimeOptions,
-  combineDateAndTime,
-  computeEndAt,
+  eventInterval,
   DEFAULT_RECURRENCE,
   defaultStart,
   findConflict,
@@ -448,10 +447,10 @@ export function EventPage({
   }, [event?.id, open, mode]);
 
   // Derived timing
-  const startAt = useMemo(() => combineDateAndTime(form.date, form.time), [form.date, form.time]);
-  const endAt = useMemo(
-    () => computeEndAt(startAt, form.durationMinutes),
-    [startAt, form.durationMinutes],
+  const { date, time, durationMinutes } = form;
+  const { startAt, endAt } = useMemo(
+    () => eventInterval({ date, time, durationMinutes }, event),
+    [date, time, durationMinutes, event],
   );
   const timeOptions = useMemo(() => buildTimeOptions(form.time), [form.time]);
   const durationOptions = useMemo(
