@@ -135,6 +135,14 @@ it.each<[string, Partial<Submission>, string[]]>([
     { payload: { sentAt: '2026-12-18T07:05:00Z', monthlyIncome: 5, extra: { deep: 'x' } } },
     ['Sent at: 18 Dec 2026 at 07:05', 'Monthly income: 5', 'Deep: x'],
   ],
+  [
+    'a list that mixes answers and plain text, as it was sent',
+    { payload: { children: [{ age: 4 }, 'Unknown'], others: [null, 'x'] } },
+    [
+      'Children: ' + JSON.stringify([{ age: 4 }, 'Unknown'], null, 2),
+      'Others: ' + JSON.stringify([null, 'x'], null, 2),
+    ],
+  ],
 ])('shows %s', (_, submission, lines) => {
   expect(fields(submission)).toEqual(lines);
 });

@@ -85,7 +85,8 @@ function valueOf(key: string, value: unknown): string {
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (Array.isArray(value)) {
     if (value.every((one) => typeof one !== 'object')) return value.join(', ');
-    if (value.every((one) => one && ('dob' in one || 'age' in one)))
+    // The form is public, so a list may hold anything.
+    if (value.every((one) => one && typeof one === 'object' && ('dob' in one || 'age' in one)))
       return value.map(child).join(', ');
     return JSON.stringify(value, null, 2);
   }
