@@ -10,6 +10,8 @@
  *
  *   - a task on the To-Do board, assigned to the client's adviser when they
  *     have one, with the question, Vasco's answer and the client's note;
+ *   - a submission, so Submissions lists everything that came in. It follows
+ *     the task;
  *   - an email to that adviser, or to the practice mailbox when nobody is
  *     assigned, so it is seen without anyone opening the board.
  *
@@ -52,6 +54,7 @@ import {
 import { getErrMsg } from './shared-logger-utils.ts';
 import { escapeHtml } from './shared-validation-utils.ts';
 import { createModuleLogger } from './stderr-logger.ts';
+import { submissionsService } from './submissions-service.ts';
 import type { KvTask } from './tasks-types.ts';
 
 const log = createModuleLogger('vasco-adviser-request');
@@ -365,6 +368,28 @@ export async function requestAdviserLook(
   }
   // The card names the client who asked.
   await linkNewTask(taskId, at, ADVISER_REQUEST_TASK_AUTHOR, input.clientId);
+
+  try {
+    await submissionsService.create({
+      type: 'contact',
+      sourceChannel: 'ask_vasco',
+      payload: {
+        clientId: input.clientId,
+        service: 'A question to Ask Vasco',
+        message: record.question,
+        ...(note && { additionalNotes: note }),
+      },
+      submitterName: clientName,
+      submitterEmail: input.clientEmail?.trim() || undefined,
+      taskId,
+    });
+  } catch (error) {
+    // The task is on the board, so the client is still answered.
+    log.error('An adviser request is missing from Submissions', {
+      requestId: record.id,
+      error: getErrMsg(error),
+    });
+  }
 
   try {
     const emailed = await emailRequest({

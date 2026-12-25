@@ -19,10 +19,10 @@ import { tasks, type StoredTask } from './repositories/tasks-repository.ts';
 import { workingDaysAfter } from './office-time.ts';
 import { stableUuid } from './stable-uuid.ts';
 import { createModuleLogger } from './stderr-logger.ts';
+import { submissionClientId } from './submission-client.ts';
 import { taskText } from './submission-task-text.ts';
 import { submissionsService } from './submissions-service.ts';
 import { adviserOwner, assignmentChange, defaultOwner, unassigned } from './task-assignments.ts';
-import { clientByEmail } from './task-client.ts';
 import type { KvTask } from './tasks-types.ts';
 
 const log = createModuleLogger('submission-tasks');
@@ -38,7 +38,7 @@ const DAYS_TO_REPLY_HAND_OFF = 1;
 const READ_AT_ONCE = 100;
 
 /** A submission as staff see it: where its task is, instead of the ID it is stored with. */
-export interface FollowedSubmission extends Omit<Submission, 'taskId'> {
+export interface FollowedSubmission extends Omit<Submission, 'taskId' | 'clientId'> {
   task?: { id: string; status: string };
 }
 
@@ -60,7 +60,7 @@ export async function followTasks(rows: Submission[]): Promise<FollowedSubmissio
     for (const task of await tasks.getMany(ids.slice(i, i + READ_AT_ONCE)))
       if (task?.id) found.set(task.id, task);
   }
-  return rows.map(({ taskId, ...row }) => {
+  return rows.map(({ taskId, clientId: _chosen, ...row }) => {
     const task = taskId ? found.get(taskId) : undefined;
     if (!task) return row;
     return { ...row, status: statusFrom(task), task: { id: task.id!, status: task.status ?? '' } };
@@ -96,15 +96,6 @@ async function orNull<T>(what: string, find: () => Promise<T | null>): Promise<T
   }
 }
 
-/** The client: known when they were signed in, else whoever the address belongs to. */
-async function clientOf({ sourceChannel, payload, submitterEmail }: Submission) {
-  if (sourceChannel === 'client_portal') {
-    const id = payload.clientId ?? payload.userId;
-    if (typeof id === 'string' && id) return id;
-  }
-  return submitterEmail ? ((await clientByEmail(submitterEmail))?.id ?? null) : null;
-}
-
 /** Whoever makes the task has it. One that makes itself goes to the client's adviser. */
 async function ownerOf(maker: string | undefined, clientId: string | null, at: string) {
   if (maker) {
@@ -130,7 +121,7 @@ export async function makeTask(
   const now = new Date();
   const at = now.toISOString();
   const handOff = submission.sourceChannel === 'ask_vasco';
-  const clientId = await orNull('client', () => clientOf(submission));
+  const clientId = await orNull('client', () => submissionClientId(submission));
   const author = maker ?? SUBMISSION_TASK_AUTHOR;
   const task: KvTask = {
     id,

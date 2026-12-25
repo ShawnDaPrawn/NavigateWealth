@@ -1,0 +1,108 @@
+/**
+ * The client a submission is from. In order:
+ *
+ *  1. they were signed in, so it is known;
+ *  2. it has a task: the task's client is the submission's, and is changed there;
+ *  3. a member of staff said who it is, or that it is nobody on the client list;
+ *  4. what they typed matches one client's record.
+ *
+ * A match that is not certain links nobody: a person is offered who it may be.
+ */
+import type { ClientAccessCaller } from './client-access.ts';
+import { matchClient, type ClientMatch, type Shared } from './client-match.ts';
+import {
+  signedInClientId,
+  submissionRows,
+  type Submission,
+} from './repositories/submissions-repository.ts';
+import { currentLink } from './repositories/task-activity.ts';
+import { tasks } from './repositories/tasks-repository.ts';
+import { submissionsService } from './submissions-service.ts';
+import { clientBook, label, openClient } from './task-client.ts';
+
+type Named = NonNullable<ReturnType<typeof label>>;
+
+export interface SubmissionClient {
+  client: Named | null;
+  /** Someone is linked, but this member of staff may not open their record. */
+  unavailable: boolean;
+  /** Why this client: who said so. */
+  from: 'session' | 'task' | 'staff' | 'match';
+  shared: Shared[];
+  possible: { client: Named; shared: Shared[] }[];
+}
+
+const typed = (payload: Record<string, unknown>, ...names: string[]) =>
+  names.map((name) => payload[name]).find((value) => typeof value === 'string' && value) as
+    string | undefined;
+
+async function match({ submitterName, submitterEmail, payload }: Submission): Promise<ClientMatch> {
+  const sender = {
+    name: submitterName,
+    email: submitterEmail,
+    phone: typed(payload, 'phone', 'cellphone', 'mobile'),
+  };
+  return matchClient(sender, await clientBook());
+}
+
+/** Who a task made from this submission is about, or null when that is not certain. */
+export async function submissionClientId(submission: Submission): Promise<string | null> {
+  const signedIn = signedInClientId(submission);
+  if (signedIn) return signedIn;
+  if (submission.clientId !== undefined) return submission.clientId;
+  return (await match(submission)).client?.id ?? null;
+}
+
+/** The task's client, or undefined when the submission has no task. */
+async function taskClientId({ taskId }: Submission): Promise<string | null | undefined> {
+  if (!taskId || !(await tasks.get(taskId))) return undefined;
+  return (await currentLink(taskId))?.clientId ?? null;
+}
+
+/** The client as this member of staff may see them. */
+export async function readSubmissionClient(
+  submission: Submission,
+  caller: ClientAccessCaller,
+): Promise<SubmissionClient> {
+  const named = async (id: string) => {
+    const client = await openClient(caller, id);
+    return client && label(client, client.profile?.clientNumber);
+  };
+  const known = async (id: string | null, from: SubmissionClient['from']) => {
+    const client = id ? await named(id) : null;
+    return { client, unavailable: !!id && !client, from, shared: [], possible: [] };
+  };
+
+  const signedIn = signedInClientId(submission);
+  if (signedIn) return known(signedIn, 'session');
+  const onTask = await taskClientId(submission);
+  if (onTask !== undefined) return known(onTask, 'task');
+  if (submission.clientId !== undefined) return known(submission.clientId, 'staff');
+
+  const { client, shared, possible } = await match(submission);
+  const choices = await Promise.all(
+    possible.map(async (choice) => ({ ...choice, client: await named(choice.client.id) })),
+  );
+  return {
+    ...(await known(client?.id ?? null, 'match')),
+    shared,
+    possible: choices.flatMap(({ client, shared }) => (client ? [{ client, shared }] : [])),
+  };
+}
+
+export type ClientChoice = 'saved' | 'not-found' | 'signed-in' | 'has-task' | 'unavailable';
+
+/** A member of staff says which client it is, or null for nobody on the client list. */
+export async function chooseSubmissionClient(
+  id: string,
+  clientId: string | null,
+  caller: ClientAccessCaller,
+): Promise<ClientChoice> {
+  const submission = await submissionRows.get(id);
+  if (!submission) return 'not-found';
+  if (signedInClientId(submission)) return 'signed-in';
+  if ((await taskClientId(submission)) !== undefined) return 'has-task';
+  if (clientId && !(await openClient(caller, clientId))) return 'unavailable';
+  await submissionsService.update(id, { clientId }, caller.id);
+  return 'saved';
+}

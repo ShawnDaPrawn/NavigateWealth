@@ -20,6 +20,8 @@ export interface CreateSubmissionInput {
   payload: Record<string, unknown>;
   submitterName?: string;
   submitterEmail?: string;
+  /** The task that was made with it, for a request that makes its own. */
+  taskId?: string;
 }
 
 export interface UpdateSubmissionInput {
@@ -28,6 +30,7 @@ export interface UpdateSubmissionInput {
   assignedTo?: string;
   payload?: Record<string, unknown>;
   taskId?: string;
+  clientId?: string | null;
 }
 
 const generateId = () => `sub_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -52,6 +55,7 @@ export const submissionsService = {
       payload: input.payload,
       submitterName: input.submitterName,
       submitterEmail: input.submitterEmail,
+      ...(input.taskId && { taskId: input.taskId }),
       submittedAt: now,
       updatedAt: now,
       updatedBy: createdBy,

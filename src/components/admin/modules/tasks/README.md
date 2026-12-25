@@ -44,7 +44,7 @@ run inside To-Do. They do not send emails or change the central digest.
 ## A task made from a submission
 
 **Make a task** on a submission makes one card, given to whoever pressed it and
-linked to the client whose address sent it. A change request from the client portal and an Ask
+linked to [the client it is from](#which-client-a-submission-is-from). A change request from the client portal and an Ask
 Vasco hand-off from the website make their own card, given to the client's
 adviser, or left unassigned when there is none or they have no To-Do access.
 A new sign-up has no button: it is handled in Applications.
@@ -64,6 +64,30 @@ where its submission is, and nothing is copied back:
 
 While it has a task, a submission's status cannot be set by hand. If the task
 is deleted, the submission waits for one again.
+
+"Ask my adviser to look at this", in the client portal, makes its card first and
+then a submission that follows it, so Submissions lists everything that came in.
+Vasco's answer stays on the card and in the client's record.
+
+## Which client a submission is from
+
+The first of these that applies
+([submission-client.ts](../../../../supabase/functions/server/submission-client.ts)):
+
+1. They were signed in, so it is known.
+2. It has a card: the card's client is the submission's, and is changed there.
+3. Someone in the office linked a client, or said it is none of them.
+4. What they typed matches one client's record
+   ([client-match.ts](../../../../supabase/functions/server/client-match.ts)).
+
+A match links a client only when one client has that email address, or one client
+has both the phone number and the name. When several share the address, the name
+decides. Anything less is offered as a client it may be, up to five, and links
+nobody until someone presses **Link**. The firm's own addresses match nobody.
+
+The page says what matched, and that the sender was not signed in: anyone can
+type a client's address into a form. Reading it needs the Clients permission.
+Changing it needs To-Do edit rights as well, the same as on a card.
 
 ## Board reads
 

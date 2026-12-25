@@ -5,7 +5,11 @@
  */
 import { SITE_ORIGIN } from '../../../utils/siteOrigin.ts';
 import { officeDateTime } from './office-time.ts';
-import type { Submission, SubmissionType } from './repositories/submissions-repository.ts';
+import {
+  signedInClientId,
+  type Submission,
+  type SubmissionType,
+} from './repositories/submissions-repository.ts';
 
 /** The task's description field holds 5,000 characters. */
 const DESCRIPTION_MAX = 5000;
@@ -69,9 +73,10 @@ export function taskText(submission: Submission): { title: string; description: 
     field('changeTypeLabel') || field('productName') || field('service') || field('calculator');
   const title = `${noun} from ${who}${about ? ': ' + words(flat(about)) : ''}`;
 
+  const signedIn = !!signedInClientId(submission);
   const place = {
     client_portal: 'in the client portal',
-    ask_vasco: 'to Ask Vasco on the website',
+    ask_vasco: signedIn ? 'to Ask Vasco in the client portal' : 'to Ask Vasco on the website',
     website_form: 'on the website',
     // The public form may say this about itself, so it proves nothing about who sent it.
     admin: 'on the website',
@@ -82,7 +87,7 @@ export function taskText(submission: Submission): { title: string; description: 
   ).map(([name, label]) => `${label}: ${cut(words(field(name)), LINE_MAX)}`);
   const head = [
     `Sent ${place} on ${officeDateTime(new Date(submittedAt))}.`,
-    ...(sourceChannel === 'client_portal'
+    ...(signedIn
       ? []
       : [
           'They were not signed in, so check who you are speaking to before you share anything about a client.',

@@ -163,6 +163,9 @@ stated prerequisite has already caused a production outage once.
   A submission has at most one task ([how](../src/components/admin/modules/tasks/README.md#a-task-made-from-a-submission)),
   and from then on the task decides the submission's status. Change requests from the portal and
   Ask Vasco hand-offs on the website make theirs when they arrive; the rest wait for **Make a task**.
+  The submission page says which client it is from and why
+  ([how it is matched](../src/components/admin/modules/tasks/README.md#which-client-a-submission-is-from)).
+  "Ask my adviser to look at this" in the portal is listed in Submissions as well, with its task.
   The `reports` function, deployed after `calculators`, makes the policy
   summary PDF (Policy details → "Download report") from the policies on
   record. Each one is kept in the client's documents (§25.4) and audited as
