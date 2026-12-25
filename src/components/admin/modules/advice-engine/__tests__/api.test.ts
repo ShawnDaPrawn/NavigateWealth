@@ -419,3 +419,85 @@ describe('adviceEngineApi.healthCheck', () => {
     expect(result.roaAvailable).toBe(false);
   });
 });
+
+describe('record of advice document lifecycle', () => {
+  const root = '/advice-engine/roa/drafts/draft-001';
+  const id = MOCK_DRAFT_RAW.id;
+  const draft = MOCK_DRAFT_RAW;
+  const evidence = {
+    moduleId: 'life',
+    requirementId: 'policy',
+    fileName: 'schedule.pdf',
+    bytesBase64: 'AA==',
+  };
+
+  it('sends the evidence to its own draft and preserves the validation findings', async () => {
+    const validation = { errors: ['Signature required'] };
+    mockApiPost
+      .mockResolvedValueOnce({ draft, evidence })
+      .mockResolvedValueOnce({ draft, validation });
+    expect(await roaApi.uploadDraftEvidence(id, evidence)).toEqual({ draft: MOCK_DRAFT, evidence });
+    expect(mockApiPost).toHaveBeenCalledWith(root + '/evidence', evidence);
+    expect(await roaApi.validateDraft(id)).toEqual({ draft: MOCK_DRAFT, validation });
+    expect(mockApiPost).toHaveBeenLastCalledWith(root + '/validate', {});
+  });
+
+  it('keeps generated document identifiers and requests only selected formats', async () => {
+    const compilation = { title: 'Plan' };
+    const document = { id: 'file-1', format: 'pdf' };
+    mockApiPost
+      .mockResolvedValueOnce({ draft, compilation })
+      .mockResolvedValueOnce({ draft, documents: [document] });
+    expect(await roaApi.compileDraft(id)).toEqual({ draft: MOCK_DRAFT, compilation });
+    expect(mockApiPost).toHaveBeenCalledWith(root + '/compile', {});
+    expect(await roaApi.generateDraftDocuments(id, ['pdf'])).toEqual({
+      draft: MOCK_DRAFT,
+      documents: [document],
+    });
+    expect(mockApiPost).toHaveBeenLastCalledWith(root + '/generate', { formats: ['pdf'] });
+    mockApiGet.mockResolvedValueOnce({ document });
+    expect(await roaApi.downloadGeneratedDocument(document.id)).toEqual(document);
+    expect(mockApiGet).toHaveBeenCalledWith('/advice-engine/roa/documents/file-1/download');
+  });
+
+  it('retains the final version and returns a separately editable clone', async () => {
+    mockApiPost
+      .mockResolvedValueOnce({ draft: { ...draft, status: 'finalised' } })
+      .mockResolvedValueOnce({ draft: { ...draft, id: 'copy' } });
+    const final = await roaApi.finaliseDraft(id);
+    const copy = await roaApi.cloneDraftFromFinal(id);
+    expect(mockApiPost).toHaveBeenNthCalledWith(1, root + '/finalise', {});
+    expect(mockApiPost).toHaveBeenNthCalledWith(2, root + '/clone-from-final', {});
+    expect(final.draft).toEqual({ ...MOCK_DRAFT, status: 'finalised' });
+    expect(copy.draft).toEqual({ ...MOCK_DRAFT, id: 'copy' });
+  });
+
+  it('propagates conversation failures without treating an unanswered turn as complete', async () => {
+    const failure = new Error('offline');
+    mockApiPost.mockRejectedValueOnce(failure).mockRejectedValueOnce(failure);
+    mockApiGet.mockRejectedValueOnce(failure).mockRejectedValueOnce(failure);
+    await expect(roaApi.startConversation(id)).rejects.toBe(failure);
+    await expect(roaApi.getConversationProgress(id)).rejects.toBe(failure);
+    await expect(roaApi.getModuleConversation(id, 'life')).rejects.toBe(failure);
+    await expect(roaApi.sendModuleMessage(id, 'life', 'Confirm')).rejects.toBe(failure);
+  });
+});
+
+it('accepts a profile-only identifier without inventing missing personal details', async () => {
+  mockApiGet.mockResolvedValueOnce({ client: { profile: { userId: 'legacy' } } });
+  expect(await clientsApi.getClient('legacy')).toMatchObject({
+    user_id: 'legacy',
+    first_name: '',
+    last_name: '',
+    email: '',
+  });
+});
+
+it('includes archived modules only when requested and treats absent collections as empty', async () => {
+  mockApiGet.mockResolvedValueOnce({}).mockResolvedValueOnce({});
+  expect(await roaApi.getModuleContracts({ includeArchived: true })).toEqual([]);
+  expect(mockApiGet).toHaveBeenCalledWith(
+    '/advice-engine/roa/module-contracts?includeArchived=true',
+  );
+  expect(await roaApi.listDrafts()).toEqual([]);
+});
