@@ -72,6 +72,11 @@ other view, no figure and not in the menu's count. Each row says whose turn it
 is: the reviewer in Review, else the agent that has the card, else its owner. A
 submission that needs no task can be marked handled, or archived, from its menu.
 
+[Its own page](../submissions/components/SubmissionPage.tsx) adds what is on the
+card: the title, due date, checklist count and history, read from To-Do by
+[useTaskGlance](./hooks/useTaskGlance.ts), so only for staff who may open To-Do.
+Everything else about the task comes with the submission.
+
 "Ask my adviser to look at this", in the client portal, makes its card first and
 then a submission that follows it, so Submissions lists everything that came in.
 Vasco's answer stays on the card and in the client's record.
@@ -95,8 +100,9 @@ nobody until someone presses **Link**. The firm's own addresses match nobody.
 [The list](../../../../supabase/functions/server/submission-inbox.ts) follows the
 same order for every submission at once, and a test holds the two to one answer.
 
-The page says what matched, and that the sender was not signed in: anyone can
-type a client's address into a form. Reading it needs the Clients permission.
+The page says what matched, who the client's adviser is, and that the sender was
+not signed in: anyone can type a client's address into a form. Reading it needs
+the Clients permission.
 Changing it needs To-Do edit rights as well, the same as on a card.
 
 ## Board reads

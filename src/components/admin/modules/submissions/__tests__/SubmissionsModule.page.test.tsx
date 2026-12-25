@@ -36,10 +36,10 @@ vi.mock('../../personnel/shell', () => ({
   useCurrentUserPermissions: () => ({ canDo: () => false }),
 }));
 vi.mock('../components/SubmissionPage', () => ({
-  SubmissionPage: (props: { submission: Submission; onClose: () => void; backLabel: string }) => (
+  SubmissionPage: (props: { submission: Submission; onClose: () => void }) => (
     <div>
       <h1>{props.submission.submitterName}</h1>
-      <button onClick={props.onClose}>Back to {props.backLabel}</button>
+      <button onClick={props.onClose}>Back to submissions</button>
     </div>
   ),
 }));

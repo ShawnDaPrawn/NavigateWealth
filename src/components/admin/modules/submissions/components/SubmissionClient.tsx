@@ -7,7 +7,14 @@ import { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Button } from '../../../../ui/button';
 import { Skeleton } from '../../../../ui/skeleton';
-import { clientAddress, clientLabel, ClientSearch, type ClientOption } from '../../tasks/shell';
+import { DsCard, DsCardBody, DsCardHead, DsPill, type DsTone } from '../../../layout/page';
+import {
+  clientAddress,
+  clientLabel,
+  ClientSearch,
+  PersonAvatar,
+  type ClientOption,
+} from '../../tasks/shell';
 import { useSubmissionClient } from '../hooks/useSubmissionClient';
 import type { SharedDetail, Submission, SubmissionClient as Found } from '../types';
 
@@ -37,6 +44,13 @@ function reason({ client, unavailable, from, shared, possible }: Found): string 
   }[from];
 }
 
+function standing({ client, unavailable, from, possible }: Found): [string, DsTone?] {
+  if (client) return [from === 'match' ? 'Matched' : 'Linked', 'ok'];
+  if (unavailable) return ['Linked'];
+  if (possible.length) return ['Check', 'warn'];
+  return [from === 'match' ? 'New lead' : 'Not linked'];
+}
+
 function ClientLink({ client }: { client: ClientOption }) {
   return (
     <a
@@ -64,71 +78,80 @@ export function SubmissionClient({ submission }: { submission: Submission }) {
   };
   const editable = canChange && (found?.from === 'match' || found?.from === 'staff');
   const linked = !!found && (!!found.client || found.unavailable);
+  const [state, tone] = found ? standing(found) : [];
   return (
-    <section className="rounded-xl border border-nw-line bg-white p-4 text-sm">
-      <h2 className="font-semibold text-nw-ink">Client</h2>
-      {view.isError ? (
-        <div role="alert" className="mt-2">
-          Could not load the client.{' '}
-          <Button size="sm" variant="outline" onClick={() => void view.refetch()}>
-            Try again
-          </Button>
-        </div>
-      ) : !found ? (
-        <Skeleton className="mt-2 h-12" aria-label="Loading the client" />
-      ) : (
-        <fieldset className="mt-2 grid min-w-0 gap-3" disabled={busy}>
-          <div>
-            {found.client && <ClientLink client={found.client} />}
-            <p className="text-sm text-nw-text-3">{reason(found)}</p>
+    <DsCard className="text-sm">
+      <DsCardHead title="Client" actions={state && <DsPill tone={tone}>{state}</DsPill>} />
+      <DsCardBody>
+        {view.isError ? (
+          <div role="alert">
+            Could not load the client.{' '}
+            <Button size="sm" variant="outline" onClick={() => void view.refetch()}>
+              Try again
+            </Button>
           </div>
-          {found.possible.map(({ client, shared }) => (
-            <div key={client.id} className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0 flex-1 basis-40">
-                <ClientLink client={client} />
-                <p className="text-sm text-nw-text-3">{same(shared)}</p>
+        ) : !found ? (
+          <Skeleton className="h-12" aria-label="Loading the client" />
+        ) : (
+          <fieldset className="grid min-w-0 gap-3" disabled={busy}>
+            <div className="flex items-start gap-2.5">
+              {found.client && <PersonAvatar name={found.client.name} aria-hidden="true" />}
+              <div className="min-w-0">
+                {found.client && <ClientLink client={found.client} />}
+                <p className="text-sm text-nw-text-3">{reason(found)}</p>
+                {found.adviser && (
+                  <p className="text-sm text-nw-text-3">Adviser: {found.adviser}</p>
+                )}
               </div>
-              {editable && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  aria-label={'Link ' + clientLabel(client)}
-                  onClick={() => link(client.id)}
-                >
-                  Link
-                </Button>
-              )}
             </div>
-          ))}
-          {editable && (
-            <div className="flex flex-wrap gap-2">
-              {linked && (
-                <Button size="sm" variant="outline" onClick={() => link(null)}>
-                  Not this client
-                </Button>
-              )}
-              {!!found.possible.length && (
-                <Button size="sm" variant="outline" onClick={() => link(null)}>
-                  None of these
-                </Button>
-              )}
-              {!linked && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  aria-expanded={searching}
-                  onClick={() => setSearching(!searching)}
-                >
-                  {searching ? 'Close search' : 'Find a client'}
-                </Button>
-              )}
-            </div>
-          )}
-          {editable && searching && !linked && (
-            <ClientSearch viewer={viewer} choose={(client) => link(client.id)} />
-          )}
-        </fieldset>
-      )}
-    </section>
+            {found.possible.map(({ client, shared }) => (
+              <div key={client.id} className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 flex-1 basis-40">
+                  <ClientLink client={client} />
+                  <p className="text-sm text-nw-text-3">{same(shared)}</p>
+                </div>
+                {editable && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={'Link ' + clientLabel(client)}
+                    onClick={() => link(client.id)}
+                  >
+                    Link
+                  </Button>
+                )}
+              </div>
+            ))}
+            {editable && (
+              <div className="flex flex-wrap gap-2">
+                {linked && (
+                  <Button size="sm" variant="outline" onClick={() => link(null)}>
+                    Not this client
+                  </Button>
+                )}
+                {!!found.possible.length && (
+                  <Button size="sm" variant="outline" onClick={() => link(null)}>
+                    None of these
+                  </Button>
+                )}
+                {!linked && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-expanded={searching}
+                    onClick={() => setSearching(!searching)}
+                  >
+                    {searching ? 'Close search' : 'Find a client'}
+                  </Button>
+                )}
+              </div>
+            )}
+            {editable && searching && !linked && (
+              <ClientSearch viewer={viewer} choose={(client) => link(client.id)} />
+            )}
+          </fieldset>
+        )}
+      </DsCardBody>
+    </DsCard>
   );
 }

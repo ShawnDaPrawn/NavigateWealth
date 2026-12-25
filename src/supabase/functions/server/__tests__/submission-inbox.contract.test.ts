@@ -161,6 +161,19 @@ describe('the task of each submission', () => {
     ]);
   });
 
+  it('names them the same way on its own page, when it is made and when it is saved', async () => {
+    staff(STAFF, 'Shawn', 'Example');
+    const { id } = await send();
+    const made = await call(`/${id}/task`, { method: 'POST' }, 201);
+    expect(made.data.task.maker).toBe('Shawn Example');
+    change(made.data.task.id, { assignee_id: STAFF });
+    const task = { maker: 'Shawn Example', owner: 'Shawn Example' };
+    expect((await call('/' + id)).data.task).toMatchObject(task);
+    const saved = await call('/' + id, { method: 'PATCH', body: { notes: 'Called' } });
+    expect(saved.data).toMatchObject({ notes: 'Called', task });
+    await call('/nobody', {}, 404);
+  });
+
   it.each(['submissions', 'ask-vasco'])('says when it made itself (%s)', async (created_by) => {
     const { id } = await send();
     change(await make(id), { created_by });

@@ -56,6 +56,12 @@ export function receivedAt(at: string, now = new Date()): string {
   return format(date, isSameYear(date, now) ? 'd MMM, HH:mm' : 'd MMM yyyy');
 }
 
+/** The same in full, for its own page: "18 Dec 2026 at 09:05". */
+export function receivedOn(at: string): string {
+  const date = parseISO(at);
+  return isValid(date) ? format(date, "d MMM yyyy 'at' HH:mm") : at;
+}
+
 /** How long the oldest has waited: "Since Friday". */
 export function since(at: string, now = new Date()): string {
   const date = parseISO(at);

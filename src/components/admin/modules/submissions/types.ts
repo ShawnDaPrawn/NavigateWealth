@@ -59,7 +59,7 @@ export interface Submission {
   updatedBy?: string;
 }
 
-/** The task that handles a submission. The list names its people; a single read gives their IDs. */
+/** The task that handles a submission. */
 export interface SubmissionTask {
   id: string;
   status: TaskStatus;
@@ -107,6 +107,8 @@ export interface SubmissionClient {
   client: ClientOption | null;
   /** Someone is linked, but you may not open their record. */
   unavailable: boolean;
+  /** Who looks after them. */
+  adviser?: string;
   /** Who says so: they were signed in, its task, a member of staff, or a match. */
   from: 'session' | 'task' | 'staff' | 'match';
   shared: SharedDetail[];
