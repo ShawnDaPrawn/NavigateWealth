@@ -57,6 +57,9 @@ describe('where a card came from, on the board', () => {
     expect(fromLabel({ created_at: at, source: { kind: 'ask_vasco', ref: 'r1' } })).toBe(
       'From Ask Vasco, 18 Dec',
     );
+    expect(fromLabel({ created_at: at, source: { kind: 'submission', ref: 'sub_1' } })).toBe(
+      'From a submission, 18 Dec',
+    );
     expect(fromLabel({ created_at: at, source: { kind: 'copy', ref: 't1' } })).toBe(
       'Copied from another task, 18 Dec',
     );

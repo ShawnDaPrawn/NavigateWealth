@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 
 vi.mock('../hooks/useSubmissions', () => ({
@@ -27,7 +28,9 @@ import { SubmissionsModule } from '../SubmissionsModule';
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <SubmissionsModule />
+      <QueryClientProvider client={new QueryClient()}>
+        <SubmissionsModule />
+      </QueryClientProvider>
     </MemoryRouter>,
   );
 }

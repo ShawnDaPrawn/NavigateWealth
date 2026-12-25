@@ -107,7 +107,7 @@ describe('submissions inbox', () => {
     vi.setSystemTime(Date.now() + 1000);
     const { data: contact } = await post({ ...form, type: 'contact' });
     expect((await call('/')).data).toEqual([contact, quote]);
-    await submissionsService.archive(quote.id, 'staff');
+    await submissionsService.update(quote.id, { status: 'archived' }, 'staff');
     expect((await call('/?type=quote&status=new')).data).toEqual([]);
     expect((await call('/?status=new')).data).toEqual([contact]);
     expect((await call('/?type=quote')).data).toMatchObject([
@@ -134,7 +134,9 @@ describe('submissions inbox', () => {
     expect((await call('/count/new')).count).toBe(0);
     await call(path, 200, { method: 'DELETE' });
     await call(path, 404);
-    await expect(submissionsService.archive(data.id)).rejects.toThrow('Submission not found');
+    await expect(submissionsService.update(data.id, { notes: 'Late' })).rejects.toThrow(
+      'Submission not found',
+    );
     expect(kvStore.has('submission:' + data.id)).toBe(false);
   });
 });

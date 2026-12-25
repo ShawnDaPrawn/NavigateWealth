@@ -101,6 +101,7 @@ describe('rate-limit buckets', () => {
         key: 'rate_limit:newsletter-unsubscribe:9.9.9.9',
         value: { timestamps: [] },
       },
+      { key: 'rate_limit:vasco-handoff:ip:7.7.7.7', value: { timestamps: [NOW - HOUR] } },
       { key: 'rate_limit:quote:b@example.com', value: null },
       { key: 'rate_limit:submission:c@example.com', value: { timestamps: 'nope' } },
       { key: 'rate_limit:consultation:d@example.com', value: {} },
@@ -116,12 +117,13 @@ describe('rate-limit buckets', () => {
       [
         'rate_limit:csp-report:1.1.1.1',
         'rate_limit:newsletter-unsubscribe:9.9.9.9',
+        'rate_limit:vasco-handoff:ip:7.7.7.7',
         'rate_limit:quote:b@example.com',
         'rate_limit:submission:c@example.com',
         'rate_limit:consultation:d@example.com',
       ].sort(),
     );
-    expect(result.categories.rateLimits.keysDeleted).toBe(5);
+    expect(result.categories.rateLimits.keysDeleted).toBe(6);
     expect(state.prefixes).toEqual(
       expect.arrayContaining([
         'rate_limit:contact:%',
@@ -131,6 +133,7 @@ describe('rate-limit buckets', () => {
         'rate_limit:csp-report:%',
         'rate_limit:runtime-client:%',
         'rate_limit:newsletter-unsubscribe:%',
+        'rate_limit:vasco-handoff:%',
       ]),
     );
   });

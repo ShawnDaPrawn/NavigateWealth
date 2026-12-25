@@ -105,6 +105,7 @@ export const SOURCE_CHANNEL_LABELS: Record<string, string> = {
   website_form: 'Website Form',
   admin: 'Admin Created',
   client_portal: 'Client Portal',
+  ask_vasco: 'Ask Vasco',
 };
 
 // ── Board Column Definitions ──────────────────────────────────────────────────

@@ -10,6 +10,13 @@ export function taskAddress(taskId: string): URLSearchParams {
   return params;
 }
 
+/** What a client or visitor sent in, in Submissions, where a task made from it links back. */
+export function submissionAddress(submissionId: string): string {
+  const params = moduleSearchParams('submissions');
+  params.set('id', submissionId);
+  return '?' + params;
+}
+
 /** A client's notes in Client Management, where a task's client link opens. */
 export function clientAddress(clientId: string): string {
   const params = moduleSearchParams('clients');
