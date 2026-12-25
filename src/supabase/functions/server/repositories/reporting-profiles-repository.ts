@@ -164,6 +164,10 @@ export async function readGrowthCounts(period: ReportPeriod) {
 export function personalClientExportRows() {
   return exportRows(prefix, [
     '_applicationMeta',
+    'personalInformation->firstName as signupFirstName',
+    'personalInformation->lastName as signupLastName',
+    'personalInformation->email as signupEmail',
+    'personalInformation->cellphone as signupPhone',
     'employers',
     'familyMembers',
     'identityDocuments',

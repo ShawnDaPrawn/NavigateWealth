@@ -49,6 +49,25 @@ describe('normaliseRowsForXLSX', () => {
     ]);
   });
 
+  it('preserves a South African calendar date through Excel serialisation', async () => {
+    const workbook = await createBrandedReportWorkbook(
+      [
+        { 'Submitted Date': '2026/03/10' },
+        { 'Submitted Date': '2028-02-29' },
+        { 'Submitted Date': '2026/02/29' },
+      ],
+      'Pipeline',
+      { reportName: 'Pipeline' },
+    );
+    const data = await workbook.xlsx.writeBuffer();
+    const sheet = XLSX.read(data, { type: 'array', cellText: true }).Sheets.Pipeline;
+    expect([sheet.A6.w, sheet.A7.w, sheet.A8.v]).toEqual([
+      '10 Mar 2026',
+      '29 Feb 2028',
+      '2026/02/29',
+    ]);
+  }, 30000);
+
   // exceljs workbook generation is heavy under v8 coverage instrumentation
   // (CI runs the suite with --coverage), so this needs more headroom than the
   // 15s global default — it reliably timed out at 15s under coverage.

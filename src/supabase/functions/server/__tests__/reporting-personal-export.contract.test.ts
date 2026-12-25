@@ -21,6 +21,40 @@ beforeEach(() => {
 });
 
 describe('personal client spreadsheet', () => {
+  it('fills missing contact fields from signup without overwriting later profile edits', async () => {
+    const personalInformation = {
+      firstName: 'Mira',
+      lastName: 'Stone',
+      email: 'mira@example.test',
+      cellphone: '+27820000001',
+    };
+    serveExport([
+      { key: key(0), value: { personalInformation } },
+      {
+        key: key(1),
+        value: {
+          personalInformation,
+          firstName: 'Amira',
+          email: 'updated@example.test',
+          phoneNumber: '0210000000',
+        },
+      },
+    ]);
+    const { rows } = await (await get(path)).json();
+    expect(rows[0]).toMatchObject({
+      'First Name': 'Mira',
+      'Last Name': 'Stone',
+      Email: personalInformation.email,
+      Phone: personalInformation.cellphone,
+    });
+    expect(rows[1]).toMatchObject({
+      'First Name': 'Amira',
+      'Last Name': 'Stone',
+      Email: 'updated@example.test',
+      Phone: '0210000000',
+    });
+  });
+
   it.each(exportSizes)('exports all %i personal records in exact key order', async (size) => {
     const calls = serveExport([
       ...profiles(size),

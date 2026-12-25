@@ -85,9 +85,9 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
     rows.push({
       'User ID': userId,
       Title: p.title || '',
-      'First Name': p.firstName || '',
+      'First Name': p.firstName || p.signupFirstName || '',
       'Middle Name': p.middleName || '',
-      'Last Name': p.lastName || '',
+      'Last Name': p.lastName || p.signupLastName || '',
       'Preferred Name': p.preferredName || '',
       'Date of Birth': p.dateOfBirth || '',
       Gender: p.gender || '',
@@ -105,9 +105,9 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
       'ID Verified': idDoc.isVerified ? 'Yes' : 'No',
 
       // Contact
-      Email: p.email || '',
+      Email: p.email || p.signupEmail || '',
       'Secondary Email': p.secondaryEmail || '',
-      Phone: p.phoneNumber || '',
+      Phone: p.phoneNumber || p.signupPhone || '',
       'Alternative Phone': p.alternativePhone || '',
       'Preferred Contact Method': p.preferredContactMethod || '',
 

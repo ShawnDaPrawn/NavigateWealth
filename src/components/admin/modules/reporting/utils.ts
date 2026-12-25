@@ -154,6 +154,18 @@ function toExcelCellValue(
   if (typeof value !== 'string' || !value) return value;
 
   if (isLikelyDateHeader(header)) {
+    // Excel serialises Date as UTC. The South African report date is a
+    // calendar day, so local midnight would move it back in UTC+2.
+    const day = /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/.exec(value);
+    if (day) {
+      const [, year, month, date] = day.map(Number);
+      const utc = new Date(Date.UTC(year, month - 1, date));
+      return utc.getUTCFullYear() === year &&
+        utc.getUTCMonth() === month - 1 &&
+        utc.getUTCDate() === date
+        ? utc
+        : value;
+    }
     const timestamp = Date.parse(value);
     if (!Number.isNaN(timestamp)) return new Date(timestamp);
   }
