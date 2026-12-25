@@ -27,8 +27,10 @@
 
 import { Hono } from 'npm:hono';
 import * as kv from './kv_store.tsx';
+import { chooseSubmissionClient, readSubmissionClient } from './submission-client.ts';
 import { listSubmissions, makeTask, openSubmission } from './submission-tasks.ts';
 import { submissionsService } from './submissions-service.ts';
+import { callerOf, requireClients } from './clients-permission.ts';
 import { requireTaskPermission } from './task-permission.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
@@ -38,6 +40,7 @@ import { formatZodError } from './shared-validation-utils.ts';
 import {
   CreateSubmissionSchema,
   UpdateSubmissionSchema,
+  SubmissionClientSchema,
   InviteEmailSchema,
   SubmissionListQuerySchema,
   SIGNED_IN_ONLY_TYPES,
@@ -203,6 +206,48 @@ app.post(
     const { id: taskId, made } = await makeTask(submission, c.get('userId'));
     if (made) log.info('Task made from a submission', { id, taskId });
     return c.json({ success: true, made, data: await openSubmission(id) }, made ? 201 : 200);
+  }),
+);
+
+// ── /submissions/:id/client ────────────────────────────────────────────────────
+// Which client it is from, and a member of staff saying so
+app.get(
+  '/:id/client',
+  requireAdmin,
+  requireClients,
+  asyncHandler(async (c) => {
+    const submission = await submissionsService.getById(c.req.param('id')!);
+    if (!submission) return c.json({ success: false, error: 'Submission not found' }, 404);
+    return c.json({ success: true, data: await readSubmissionClient(submission, callerOf(c)) });
+  }),
+);
+
+app.post(
+  '/:id/client',
+  requireAdmin,
+  requireTaskPermission('edit'),
+  requireClients,
+  asyncHandler(async (c) => {
+    const parsed = SubmissionClientSchema.safeParse(await c.req.json());
+    if (!parsed.success) {
+      return c.json(
+        { success: false, error: 'Validation failed', ...formatZodError(parsed.error) },
+        400,
+      );
+    }
+    const id = c.req.param('id')!;
+    switch (await chooseSubmissionClient(id, parsed.data.clientId, callerOf(c))) {
+      case 'not-found':
+        return c.json({ success: false, error: 'Submission not found' }, 404);
+      case 'unavailable':
+        return c.json({ success: false, error: 'Client unavailable.' }, 404);
+      case 'signed-in':
+        return c.json({ success: false, error: 'They were signed in when they sent it.' }, 409);
+      case 'has-task':
+        return c.json({ success: false, error: 'It has a task. Change the client there.' }, 409);
+      case 'saved':
+        return c.json({ success: true });
+    }
   }),
 );
 

@@ -52,6 +52,7 @@ import {
   SUBMISSION_TYPE_CONFIG,
   SOURCE_CHANNEL_LABELS,
 } from '../constants';
+import { SubmissionClient } from './SubmissionClient';
 import { Phase2DetailRenderer, isPhase2Payload, getPhase2Data } from './Phase2DetailRenderer';
 import { useConfirm } from '../../../layout/page';
 import { BackLink } from '../../../layout/page/FilterControls';
@@ -131,6 +132,7 @@ const SKIP_KEYS = new Set([
   'contactFormId',
   'consultationId',
   'parentSubmissionId',
+  'clientId',
 ]);
 
 /** Keys to skip in Phase 2 payloads (productDetails is rendered separately) */
@@ -509,6 +511,8 @@ export function SubmissionPage({
             </Button>
           </div>
         </section>
+
+        {!isSignup && <SubmissionClient submission={submission} />}
 
         {/* ── What they sent ── */}
         <section className="space-y-3 rounded-xl border border-nw-line bg-white p-4">

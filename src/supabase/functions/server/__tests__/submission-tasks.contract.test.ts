@@ -9,9 +9,9 @@ import { kvStore, request, type RequestOptions } from './helpers/contract-harnes
 vi.hoisted(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = { env: { get: () => 'test' } };
 });
-const { rpc, clientByEmail, mayDo } = vi.hoisted(() => ({
+const { rpc, clientBook, mayDo } = vi.hoisted(() => ({
   rpc: vi.fn(),
-  clientByEmail: vi.fn(),
+  clientBook: vi.fn(),
   mayDo: vi.fn(),
 }));
 vi.mock('../kv_store.tsx', async () =>
@@ -21,7 +21,7 @@ vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
 vi.mock('../supabase-sdk.ts', () => ({ createClient: () => ({ rpc }) }));
-vi.mock('../task-client.ts', () => ({ clientByEmail }));
+vi.mock('../task-client.ts', () => ({ clientBook }));
 vi.mock('../personnel-permissions-service.ts', () => ({
   PermissionsService: { hasCapability: mayDo },
 }));
@@ -104,7 +104,7 @@ beforeEach(() => {
   kvStore.clear();
   vi.clearAllMocks();
   rpc.mockResolvedValue({ data: true, error: null });
-  clientByEmail.mockResolvedValue(null);
+  clientBook.mockResolvedValue([]);
   mayDo.mockResolvedValue(true);
   person(STAFF, 'Shawn', 'Daly');
 });
@@ -142,16 +142,15 @@ describe('Make a task', () => {
   });
 
   it('links the card to the client whose address it came from', async () => {
-    clientByEmail.mockResolvedValue({ id: CLIENT });
+    clientBook.mockResolvedValue([{ id: CLIENT, signInEmail: 'thandi@example.com' }]);
     await makeTask((await contactForm()).id);
-    expect(clientByEmail).toHaveBeenCalledWith('thandi@example.com');
     expect(links()).toEqual([
       expect.objectContaining({ p_task: taskRows()[0].id, p_client: CLIENT, p_actor: STAFF }),
     ]);
   });
 
   it('still makes the card when the client list cannot be read', async () => {
-    clientByEmail.mockRejectedValue(new Error('down'));
+    clientBook.mockRejectedValue(new Error('down'));
     await makeTask((await contactForm()).id);
     expect(taskRows()).toHaveLength(1);
     expect(links()).toEqual([]);
@@ -275,7 +274,7 @@ describe('a change request from the portal', () => {
     expect(task.description).not.toContain('not signed in');
     expect(task.description).not.toContain(CLIENT);
     expect(links()).toEqual([expect.objectContaining({ p_task: task.id, p_client: CLIENT })]);
-    expect(clientByEmail).not.toHaveBeenCalled();
+    expect(clientBook).not.toHaveBeenCalled();
   });
 
   it('goes to the client’s adviser when they use To-Do', async () => {

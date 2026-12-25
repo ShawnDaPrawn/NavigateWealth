@@ -8,7 +8,7 @@
  * §9.1 — Strict typing except where flexibility is explicit design intent.
  * §5.2 — Public types only; internal UI types kept local to components.
  */
-import type { TaskStatus } from '../tasks/shell';
+import type { ClientOption, TaskStatus } from '../tasks/shell';
 
 // ── Enumerations ──────────────────────────────────────────────────────────────
 
@@ -87,4 +87,20 @@ export interface SubmissionColumn {
   id: SubmissionStatus;
   label: string;
   description: string;
+}
+
+// ── The client it is from ─────────────────────────────────────────────────────
+
+/** What the sender and a client's record have in common. */
+export type SharedDetail = 'email' | 'phone' | 'name';
+
+export interface SubmissionClient {
+  client: ClientOption | null;
+  /** Someone is linked, but you may not open their record. */
+  unavailable: boolean;
+  /** Who says so: they were signed in, its task, a member of staff, or a match. */
+  from: 'session' | 'task' | 'staff' | 'match';
+  shared: SharedDetail[];
+  /** Who it may be, when a match is not certain. */
+  possible: { client: ClientOption; shared: SharedDetail[] }[];
 }
