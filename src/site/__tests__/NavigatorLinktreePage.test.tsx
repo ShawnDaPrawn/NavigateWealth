@@ -166,6 +166,18 @@ describe('Navigator links page', () => {
     expect(screen.getByText(SETTINGS.bio)).toBeTruthy();
   });
 
+  it.each([
+    ['mailto:adviser@example.test', 'adviser@example.test'],
+    ['tel:+27115550123', '+27115550123'],
+  ])('keeps %s actionable while displaying only the contact', async (url, label) => {
+    stubFetch({ links: [{ ...LINKS[0], title: 'Reach an adviser', url }] });
+    await renderLoaded();
+    const link = screen.getByRole('link', { name: /Reach an adviser/ });
+    expect(link.getAttribute('href')).toBe(url);
+    expect(link.textContent).toContain(label);
+    expect(link.textContent).not.toContain(url);
+  });
+
   it('keeps every social profile that has an address, and the firm’s own contacts', async () => {
     stubFetch();
     await renderLoaded();
