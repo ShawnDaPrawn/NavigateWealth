@@ -239,6 +239,9 @@ export const GATES = [
     command:
       'npm test -- --coverage && node scripts/ops/check-file-coverage.mjs frontend coverage/coverage-summary.json',
     ciResults: ['quality-test.exit'],
+    // The engineering inventory in this suite compares the checkout with a
+    // base commit. See `comparisonBase` below.
+    needsBase: true,
     evaluate: exitOnly,
   },
   {
@@ -251,12 +254,52 @@ export const GATES = [
 ];
 
 /**
+ * The commit the engineering inventory compares the checkout with
+ * (`src/test/inventory-source.ts`), as `QUALITY_BASE`.
+ *
+ * In Actions the inventory compares with `main`, the first parent of the
+ * tested merge. Left to itself it compares with `HEAD` locally, so a growth
+ * already committed passed `verify` and failed CI: #793 on 2026-12-16, #915
+ * on 2026-12-24. So verify fetches `main` and hands its tip over; the
+ * inventory then compares with its merge base with `HEAD`, the branch point.
+ *
+ * `git(args)` runs git and returns `{ status, stdout }`. A `QUALITY_BASE`
+ * already set is kept. When the fetch fails (offline), the last fetched
+ * `origin/main` is used and the summary says so. With no `origin/main` at all
+ * there is nothing to compare with, and the test gate does not run rather than
+ * pass against `HEAD`.
+ */
+export function comparisonBase(env, git) {
+  if (env.QUALITY_BASE) {
+    return { sha: env.QUALITY_BASE, label: `QUALITY_BASE ${env.QUALITY_BASE.slice(0, 7)}` };
+  }
+  const fetched = git(['fetch', '--quiet', 'origin', 'main']).status === 0;
+  const ref = git(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main^{commit}']);
+  const sha = ref.status === 0 ? ref.stdout.trim() : '';
+  if (!sha) {
+    return {
+      sha: null,
+      reason:
+        'no origin/main to compare the engineering inventory with: run `git fetch origin main`',
+    };
+  }
+  return {
+    sha,
+    label: fetched
+      ? `main at ${sha.slice(0, 7)}`
+      : `origin/main at ${sha.slice(0, 7)} (could not fetch: as last fetched)`,
+  };
+}
+
+/**
  * Why a gate cannot run given the results so far, or `null` when it can.
  * A gate that names `needsPass` reads what that gate produced, so it runs only
  * when that gate ran in this same run and passed. This covers `--only bundle`
- * as well: without the build, `dist/` is whatever an earlier run left.
+ * as well: without the build, `dist/` is whatever an earlier run left. A gate
+ * that names `needsBase` runs only with a comparison base (`comparisonBase`).
  */
-export function blockedBy(gate, results) {
+export function blockedBy(gate, results, { base } = {}) {
+  if (gate.needsBase && !base?.sha) return base?.reason ?? 'no comparison base';
   if (!gate.needsPass) return null;
   const needed = results.find((result) => result.id === gate.needsPass);
   if (!needed) return `needs the ${gate.needsPass} gate in the same run`;
