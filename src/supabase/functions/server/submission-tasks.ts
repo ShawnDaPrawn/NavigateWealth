@@ -23,6 +23,7 @@ import { submissionClientId } from './submission-client.ts';
 import { taskText } from './submission-task-text.ts';
 import { submissionsService } from './submissions-service.ts';
 import { adviserOwner, assignmentChange, defaultOwner, unassigned } from './task-assignments.ts';
+import { automaticAuthor } from './task-source.ts';
 import type { KvTask } from './tasks-types.ts';
 
 const log = createModuleLogger('submission-tasks');
@@ -37,10 +38,25 @@ const DAYS_TO_REPLY_HAND_OFF = 1;
 /** Every key of a read goes into its address, so a long list is read in parts. */
 const READ_AT_ONCE = 100;
 
-/** A submission as staff see it: where its task is, instead of the ID it is stored with. */
-export interface FollowedSubmission extends Omit<Submission, 'taskId' | 'clientId'> {
-  task?: { id: string; status: string };
+/** Where a submission's task is, and who has it. People are IDs: `submission-inbox.ts` names them. */
+export interface FollowedTask {
+  id: string;
+  status: string;
+  madeAt?: string;
+  /** Left out for a task that made itself. */
+  madeBy?: string;
+  ownerId?: string;
+  reviewerId?: string;
+  completedAt?: string;
 }
+
+/** A submission as staff see it: its task, instead of the ID it is stored with. */
+export interface FollowedSubmission extends Omit<Submission, 'taskId' | 'clientId'> {
+  task?: FollowedTask;
+}
+
+/** A sign-up is stored with the submissions, but it is handled in Applications. */
+export const isSignUp = ({ type }: Pick<Submission, 'type'>) => type === 'client_signup';
 
 /**
  * Where the task has got the submission. A task archived before it was finished
@@ -52,18 +68,39 @@ function statusFrom(task: StoredTask): SubmissionStatus {
   return task.status === 'new' ? 'new' : 'pending';
 }
 
-/** A task that was deleted leaves its submission as it was before, waiting for one. */
-export async function followTasks(rows: Submission[]): Promise<FollowedSubmission[]> {
+const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
+
+function followed(id: string, task: StoredTask): FollowedTask {
+  const maker = text(task.created_by);
+  return {
+    id,
+    status: task.status ?? '',
+    madeAt: text(task.created_at),
+    madeBy: maker && automaticAuthor(maker) ? undefined : maker,
+    ownerId: text(task.assignee_id),
+    reviewerId: text(task.reviewer_id),
+    completedAt: text(task.completed_at),
+  };
+}
+
+/** The tasks these submissions have, by ID. One that was deleted is not here. */
+export async function tasksOf(rows: Submission[]): Promise<Map<string, StoredTask>> {
   const ids = [...new Set(rows.flatMap(({ taskId }) => taskId ?? []))];
   const found = new Map<string, StoredTask>();
   for (let i = 0; i < ids.length; i += READ_AT_ONCE) {
     for (const task of await tasks.getMany(ids.slice(i, i + READ_AT_ONCE)))
       if (task?.id) found.set(task.id, task);
   }
+  return found;
+}
+
+/** A task that was deleted leaves its submission as it was before, waiting for one. */
+export async function followTasks(rows: Submission[]): Promise<FollowedSubmission[]> {
+  const found = await tasksOf(rows);
   return rows.map(({ taskId, clientId: _chosen, ...row }) => {
     const task = taskId ? found.get(taskId) : undefined;
     if (!task) return row;
-    return { ...row, status: statusFrom(task), task: { id: task.id!, status: task.status ?? '' } };
+    return { ...row, status: statusFrom(task), task: followed(taskId!, task) };
   });
 }
 

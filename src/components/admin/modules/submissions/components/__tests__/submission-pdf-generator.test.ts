@@ -90,7 +90,7 @@ describe('submission PDF download', () => {
     expect(filename).toBe('Navigate_Wealth_Quote_Jo___Lee_2026-05-15.pdf');
     expect(text).toContain('Status: Pending');
     expect(text).toContain(
-      'Name Jo / Lee Email jo@example.com Phone 0123456789 Source Client Portal',
+      'Name Jo / Lee Email jo@example.com Phone 0123456789 Source Client portal',
     );
     expect(text).toContain('Submission ID submission-24');
     expect(text).toContain('Service Life insurance Stage Full Quote Request');
@@ -139,8 +139,8 @@ describe('submission PDF download', () => {
     );
     expect(pages).toHaveLength(1);
     expect(filename).toBe('Navigate_Wealth_Contact_Unknown_2026-05-15.pdf');
-    expect(text).toContain('Contact enquiry — Submission Report');
-    expect(text).toContain('Source Website Form');
+    expect(text).toContain('Contact form — Submission Report');
+    expect(text).toContain('Source Website');
     expect(text).toContain('No submission fields recorded.');
     expect(text).not.toContain('hidden-id');
   });
