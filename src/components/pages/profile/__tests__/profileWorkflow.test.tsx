@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { ProfilePage } from '../../ProfilePage';
@@ -71,14 +71,8 @@ it('saves only the edited field and clears the profile change indicator', async 
   openProfile('personal');
   fireEvent.change(await screen.findByDisplayValue('Alex'), { target: { value: 'Alice' } });
   expect(screen.getByText('Unsaved changes')).toBeTruthy();
-  click('Save changes');
-  expect(await screen.findByText('Saved')).toBeTruthy();
+  await expectSavedPatch({ firstName: 'Alice' });
   expect(screen.queryByText('Unsaved changes')).toBeNull();
-  expect(post).toHaveBeenCalledWith('/profile/personal-info', {
-    key: 'user_profile:client-1:personal_info',
-    mode: 'merge',
-    data: { firstName: 'Alice' },
-  });
 });
 
 it('clears the prior account’s unsaved profile immediately on a session switch', async () => {
@@ -238,8 +232,18 @@ function editFields(changes: Record<string, string>) {
 }
 
 async function expectSavedPatch(data: Record<string, unknown>) {
-  click('Save changes');
-  expect(await screen.findByText('Saved')).toBeTruthy();
+  // Exercise the whole notice lifetime before the test window is torn down.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await act(async () => click('Save changes'));
+    expect(screen.getByText('Saved')).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(screen.queryByText('Saved')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
   expect(post).toHaveBeenCalledExactlyOnceWith('/profile/personal-info', {
     key: 'user_profile:client-1:personal_info',
     mode: 'merge',
