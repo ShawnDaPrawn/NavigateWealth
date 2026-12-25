@@ -268,8 +268,10 @@ function coverPage(doc: jsPDF, r: Report, contents: Array<[string, number]>) {
     ['Your adviser', r.adviser ?? 'Not yet assigned', 'Navigate Wealth'],
     [
       'Last review',
-      r.lastReviewed ?? 'Not yet',
-      r.lastReviewed ? 'Newest published needs analysis' : 'No needs analysis published',
+      r.lastReviewed ?? (r.hasPublishedReview ? 'Date unavailable' : 'Not yet'),
+      r.lastReviewed || r.hasPublishedReview
+        ? 'Newest published needs analysis'
+        : 'No needs analysis published',
     ],
   ];
   const fy = 98;

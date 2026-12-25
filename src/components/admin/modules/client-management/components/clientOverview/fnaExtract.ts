@@ -13,6 +13,8 @@ export interface RiskFinalNeed {
   label: string;
   grossNeed: number;
   existingCoverTotal: number;
+  /** Older results can omit the amount, which differs from reporting zero. */
+  coverRecorded?: boolean;
   netShortfall: number;
   /**
    * The additional cover the adviser published: their override, else the
@@ -33,6 +35,10 @@ export function extractRiskFinalNeeds(
     label: (n.label as string) || '',
     grossNeed: Number(n.grossNeed) || 0,
     existingCoverTotal: Number(n.existingCoverTotal) || 0,
+    coverRecorded:
+      (typeof n.existingCoverTotal === 'number' ||
+        (typeof n.existingCoverTotal === 'string' && n.existingCoverTotal.trim() !== '')) &&
+      Number.isFinite(Number(n.existingCoverTotal)),
     netShortfall: Number(n.netShortfall) || 0,
     finalRecommendedCover:
       n.finalRecommendedCover == null
@@ -53,10 +59,11 @@ export function assessRiskCover(needs: RiskFinalNeed[], held: number, ...types: 
   const grossNeed = matched.reduce((sum, n) => sum + Math.max(0, n.grossNeed), 0);
   const netShortfall = matched.reduce((sum, n) => sum + Math.max(0, n.netShortfall), 0);
   const recorded = matched.reduce((sum, n) => sum + n.existingCoverTotal, 0);
+  const known = matched.every((n) => n.coverRecorded ?? n.existingCoverTotal > 0);
   const needsReview =
     grossNeed > 0 &&
     ((netShortfall === 0 && held < grossNeed) ||
-      (netShortfall > 0 && (held >= grossNeed || (recorded > 0 && held !== recorded))));
+      (netShortfall > 0 && (held >= grossNeed || (known && held !== recorded))));
   return { grossNeed, netShortfall, needsReview };
 }
 

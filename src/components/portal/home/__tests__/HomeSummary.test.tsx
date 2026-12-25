@@ -64,7 +64,7 @@ vi.mock('@/shared/api/clientPolicies', async (importActual) => ({
 }));
 vi.mock('../../../modals/ConsultationModal', () => ({ ConsultationModal: () => null }));
 const pdf = vi.hoisted(() => ({ save: vi.fn(), build: vi.fn() }));
-const fnaQuery = vi.hoisted(() => ({ isError: false }));
+const fnaQuery = vi.hoisted(() => ({ isError: false, refetch: vi.fn() }));
 vi.mock('@/shared/fna-intake/hooks/useFnaBatchStatus', () => ({
   useFnaBatchStatus: () => fnaQuery,
 }));
@@ -152,18 +152,13 @@ function overview(published: string[]): ClientOverviewData {
   } as unknown as ClientOverviewData;
 }
 
-function renderHome(published: string[]) {
+function renderHome(published: string[], data = overview(published)) {
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
       <MemoryRouter>
-        <HomeSummary
-          overview={overview(published)}
-          clientId="c1"
-          firstName="Thandi"
-          email="Thandi@Example.com"
-        />
+        <HomeSummary overview={data} clientId="c1" firstName="Thandi" email="Thandi@Example.com" />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -171,6 +166,7 @@ function renderHome(published: string[]) {
 
 beforeEach(() => {
   fnaQuery.isError = false;
+  fnaQuery.refetch.mockClear();
   vi.useFakeTimers({ now: new Date('2026-12-16T08:00:00'), toFake: ['Date'] });
 });
 
@@ -234,6 +230,35 @@ describe('HomeSummary', () => {
         asAt: '16 Dec 2026, 08:00',
       }),
     );
+  });
+
+  it('distinguishes missing reviews from an outage and offers a retry without hiding other tasks', () => {
+    fnaQuery.isError = true;
+    renderHome([]);
+    expect(screen.getByText(/could not load your review status/)).toBeTruthy();
+    expect(screen.queryByText(/has not reviewed your plan yet/)).toBeNull();
+    expect(screen.queryByText('Your plan has not been reviewed yet')).toBeNull();
+    expect(screen.getByText('Review date unavailable')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Review and sign/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry reviews' }));
+    expect(fnaQuery.refetch).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the review summary pending until the readings are complete', () => {
+    const data = overview([]);
+    data.fnaStatuses[0].loading = true;
+    renderHome([], data);
+    expect(screen.getByText(/Loading your review status/)).toBeTruthy();
+    expect(screen.queryByText(/has not reviewed your plan yet/)).toBeNull();
+    expect(screen.queryByText('Retry reviews')).toBeNull();
+  });
+
+  it('allows a retry when just one area is unavailable', () => {
+    const data = overview([]);
+    data.fnaStatuses[0].status = 'error';
+    renderHome([], data);
+    expect(screen.getByRole('button', { name: 'Retry reviews' })).toBeTruthy();
+    expect(screen.queryByText(/has not reviewed your plan yet/)).toBeNull();
   });
 
   // Found opening Home at 360px: the page scrolled sideways, and buttons and

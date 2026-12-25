@@ -56,6 +56,7 @@ afterEach(() => {
 async function load(
   overrides: {
     life?: number;
+    recordedLife?: number;
     employee?: number;
     covered?: string | number;
     projected?: number;
@@ -84,9 +85,9 @@ async function load(
         finalNeeds: [
           {
             riskType: 'life',
-            existingCoverTotal: 3_000_000,
+            existingCoverTotal: overrides.recordedLife ?? 3_000_000,
             grossNeed: 3_000_000,
-            netShortfall: 0,
+            netShortfall: 3_000_000 - (overrides.recordedLife ?? 3_000_000),
           },
         ],
       },
@@ -137,6 +138,24 @@ async function load(
   query.clear();
   return { overview, plan, report: buildReport(input), schedule: buildSchedule(input) };
 }
+
+it('keeps undated publications visible on the report cover and overview', async () => {
+  const { report } = await load();
+  expect(report.lastReviewed).toBeUndefined();
+  expect(report.hasPublishedReview).toBe(true);
+  expect(report.glance.caption).toContain('review date is unavailable');
+  const pdf = (await buildReportPdf(report)).output();
+  expect(pdf).toContain('Date unavailable');
+  expect(pdf).not.toContain('No needs analysis published');
+});
+
+it('flags cover bought after an assessment recorded zero instead of repeating the entire shortfall', async () => {
+  const { plan, report, schedule } = await load({ life: 1_000_000, recordedLife: 0 });
+  expect(plan.areas[0].status).toBe('review');
+  expect(report.cover[1].value).toBe('R1,000,000');
+  expect(report.cover[1].sub).not.toContain('R3,000,000 short');
+  expect(schedule.sections[0].tables[0].foot[1][2].sub).toBe('Review cover');
+});
 
 it('flags a stale life assessment throughout Home, the schedule and the report (NW-122)', async () => {
   const { overview, plan, report, schedule } = await load();

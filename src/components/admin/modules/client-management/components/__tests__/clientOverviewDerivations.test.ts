@@ -518,10 +518,8 @@ describe('normalizePolicyData', () => {
 });
 
 describe('extractRiskFinalNeeds', () => {
-  it('returns [] for nullish input or a missing finalNeeds array', () => {
-    expect(extractRiskFinalNeeds(null)).toEqual([]);
-    expect(extractRiskFinalNeeds(undefined)).toEqual([]);
-    expect(extractRiskFinalNeeds({ finalNeeds: 'nope' })).toEqual([]);
+  it.each([null, undefined, { finalNeeds: 'nope' }])('returns [] for %j', (raw) => {
+    expect(extractRiskFinalNeeds(raw)).toEqual([]);
   });
 
   it('maps needs and coerces numbers, defaulting missing fields', () => {
@@ -542,6 +540,7 @@ describe('extractRiskFinalNeeds', () => {
       label: 'Life',
       grossNeed: 1000000,
       existingCoverTotal: 400000,
+      coverRecorded: true,
       netShortfall: 600000,
       // Without an adviser recommendation, the finalised FNA's rule applies:
       // the override, else the calculated shortfall.
@@ -552,6 +551,7 @@ describe('extractRiskFinalNeeds', () => {
       label: '',
       grossNeed: 0,
       existingCoverTotal: 0,
+      coverRecorded: false,
       netShortfall: 0,
       finalRecommendedCover: 0,
     });

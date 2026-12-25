@@ -4,7 +4,7 @@
  * which tables appear and on which page.
  */
 import { recurringInvestmentContribution } from '@/shared/budget/knownBudgetExpenses';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
 import {
   assessRiskCover,
@@ -34,7 +34,8 @@ export const text = (p: Policy, key: string): string => {
 /** `1 Mar 2019`, or '' for anything that is not a date. */
 export function day(value: unknown): string {
   if (typeof value !== 'string' || !value) return '';
-  const date = new Date(value);
+  // An inception day is a civil date. Only timestamps represent an instant.
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? parseISO(value) : new Date(value);
   return Number.isNaN(date.getTime()) ? '' : format(date, 'd MMM yyyy');
 }
 
@@ -50,7 +51,7 @@ function policyCell(p: Policy, byId: Map<string, ProductHolding>, sub?: string):
     holding?.policyNumber && holding.policyNumber !== '-' ? `Policy ${holding.policyNumber}` : '';
   return {
     text: [p.providerName || holding?.provider || 'Provider', product].filter(Boolean).join(' '),
-    sub: sub ?? (number || undefined),
+    sub: [sub, number].filter(Boolean).join(' · ') || undefined,
   };
 }
 

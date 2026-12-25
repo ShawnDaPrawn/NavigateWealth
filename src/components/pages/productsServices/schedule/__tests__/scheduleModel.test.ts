@@ -163,6 +163,24 @@ const table = (s: ReturnType<typeof build>, title: string): Table => {
 const column = (t: Table, label: string) => t.columns.findIndex((c) => c.label === label);
 
 describe('portfolio schedule', () => {
+  it('keeps policy numbers alongside group and business labels and displays the civil start date', () => {
+    const s = build({
+      holdings: [
+        ...holdings,
+        ...['keyman', 'group'].map((id) => ({
+          ...holdings[0],
+          id,
+          product: 'Product',
+          policyNumber: 'REF-' + id,
+        })),
+      ],
+    });
+    const { rows } = table(s, 'Risk cover');
+    expect(rows[0][1].text).toBe('1 Mar 2019');
+    expect(rows[1][0].sub).toBe('Business cover · Policy REF-keyman');
+    expect(rows[2][0].sub).toBe('Through your employer · Policy REF-group');
+  });
+
   it('gives each kind of product its own table, on pages in the order the summary lists them', () => {
     const s = build();
     expect(s.sections.map((x) => x.title)).toEqual([

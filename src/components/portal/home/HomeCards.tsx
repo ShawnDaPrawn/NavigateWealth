@@ -65,11 +65,13 @@ export function AdviserCard({
   name,
   assigned,
   lastReviewedAt,
+  reviewDateUnknown,
   onBook,
 }: {
   name: string;
   assigned: boolean;
   lastReviewedAt?: string;
+  reviewDateUnknown?: boolean;
   onBook: () => void;
 }) {
   const shown = assigned ? name : 'The Navigate Wealth team';
@@ -100,7 +102,9 @@ export function AdviserCard({
             <span className={META}>
               {lastReviewedAt
                 ? `Last review ${formatDay(lastReviewedAt)}`
-                : 'No review meeting yet'}
+                : reviewDateUnknown
+                  ? 'Review date unavailable'
+                  : 'No review meeting yet'}
             </span>
           </div>
         </div>

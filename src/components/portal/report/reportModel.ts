@@ -176,7 +176,9 @@ function glance(
     ],
     caption: last
       ? `Measured against the needs analyses your adviser published, most recently on ${last}`
-      : 'No needs analysis has been published yet',
+      : reviewed.length
+        ? 'Measured against published needs analyses. The review date is unavailable.'
+        : 'No needs analysis has been published yet',
     areas,
   };
 }
@@ -283,6 +285,7 @@ export function buildReport(input: ReportInput): Report {
     asAt,
     day: format(now, 'd MMMM yyyy'),
     adviser: input.adviser,
+    hasPublishedReview: plan.reviewedCount > 0,
     lastReviewed: plan.lastReviewedAt ? publishedDay(plan.lastReviewedAt) || undefined : undefined,
     cover: cover(input, life),
     glance: glance(input, asAt, sections, life),

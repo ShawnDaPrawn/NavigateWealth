@@ -70,6 +70,8 @@ export interface Report {
   adviser?: string;
   /** "3 September 2026", when the newest published analysis was published. */
   lastReviewed?: string;
+  /** A publication can predate the recording of publication dates. */
+  hasPublishedReview?: boolean;
   /** The headline figures on the cover. */
   cover: Stat[];
   /** Page 2: the summary in a few sentences, then the plan areas. */

@@ -45,7 +45,7 @@ import {
 } from './HomeCards';
 import type { WaitingItem } from './WaitingCard';
 import { ReportDownload } from '../report/ReportDownload';
-import { H1, LBL, LEDE } from '../ui/nw';
+import { BTN_S, H1, LBL, LEDE } from '../ui/nw';
 import { profileBudget } from '@/shared/budget/budgetSplit';
 
 /** The adviser the portfolio summary names when none is assigned. */
@@ -72,7 +72,10 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
   const { data: portfolio, error: portfolioError } = usePortfolioSummary(clientId);
   // The overview's own needs-analysis query (same key): whether it failed, so
   // the report can say why it cannot be made.
-  const fnaFailed = useFnaBatchStatus(clientId).isError;
+  const reviews = useFnaBatchStatus(clientId);
+  const fnaFailed = reviews.isError || overview.fnaStatuses.some((item) => item.status === 'error');
+  const pending = overview.fnaStatuses.some((item) => item.loading);
+  const reviewsReady = !fnaFailed && !pending;
   const { data: envelopes = [] } = useClientEnvelopes(clientId, !!clientId, email);
   const { data: requests = [] } = useQuery({
     queryKey: changeRequestKeys.mine,
@@ -177,10 +180,24 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
             {greeting(now)}, {firstName}
           </h1>
           <p className={LEDE}>
-            {planSummary(plan, adviserFirstName)}
+            {fnaFailed
+              ? 'We could not load your review status.'
+              : pending
+                ? 'Loading your review status…'
+                : planSummary(plan, adviserFirstName)}
             {waiting.length > 0 &&
               ` ${waiting.length === 1 ? 'One thing is' : `${waiting.length} things are`} waiting for you.`}
           </p>
+          {fnaFailed && (
+            <button
+              type="button"
+              className={`${BTN_S} self-start`}
+              disabled={reviews.isFetching}
+              onClick={() => void reviews.refetch()}
+            >
+              {reviews.isFetching ? 'Retrying' : 'Retry reviews'}
+            </button>
+          )}
         </div>
         <ReportDownload
           clientName={clientName}
@@ -203,15 +220,23 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
       <div className="grid grid-cols-1 gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
           <AttentionCard
+            incomplete={!reviewsReady}
             audience="client"
-            items={[...waitingItems, ...overview.actionItems]}
+            items={[
+              ...waitingItems,
+              ...overview.actionItems.filter(
+                (item) => reviewsReady || (item.category !== 'fna' && item.category !== 'coverage'),
+              ),
+            ]}
             actionFor={actionFor}
           />
-          <PlanTable
-            rows={planRowsFor(overview, 'client')}
-            audience="client"
-            onOpen={openBooking}
-          />
+          {reviewsReady && (
+            <PlanTable
+              rows={planRowsFor(overview, 'client')}
+              audience="client"
+              onOpen={openBooking}
+            />
+          )}
           <PortfolioCard
             overview={overview}
             title="Your policies"
@@ -228,6 +253,7 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
             name={adviser?.name ?? ''}
             assigned={assigned}
             lastReviewedAt={plan.lastReviewedAt}
+            reviewDateUnknown={!reviewsReady || plan.reviewedCount > 0}
             onBook={openBooking}
           />
           <AskVascoCard questions={questions} />

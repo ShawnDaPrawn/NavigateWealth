@@ -224,8 +224,10 @@ export function AttentionCard({
   items,
   actionFor,
   audience = 'adviser',
+  incomplete = false,
 }: {
   items: AttentionItem[];
+  incomplete?: boolean;
   actionFor?: ActionFor;
   audience?: Audience;
 }) {
@@ -256,7 +258,13 @@ export function AttentionCard({
         <h2 id="overview-attention-title" className="ds-h2 !text-[15px]">
           {words.title}
         </h2>
-        <span className="ds-meta">{summary.length > 0 ? summary.join(' · ') : words.clear}</span>
+        <span className="ds-meta">
+          {summary.length > 0
+            ? summary.join(' · ')
+            : incomplete
+              ? 'Review status pending'
+              : words.clear}
+        </span>
       </div>
 
       {act.length > 0 ? (
@@ -265,6 +273,10 @@ export function AttentionCard({
             <ActRow key={item.id} item={item} action={actionFor?.(item)} audience={audience} />
           ))}
         </ul>
+      ) : incomplete ? (
+        <p className="ds-meta px-5 py-4">
+          Some actions may be missing until your review status loads.
+        </p>
       ) : (
         <div className="flex items-center gap-3 px-5 py-4">
           <span
