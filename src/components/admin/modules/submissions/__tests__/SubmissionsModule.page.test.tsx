@@ -1,7 +1,6 @@
 /**
- * Submissions: board filters in the address, a submission opens as a page
- * (?id=), unknown ids are dropped, the archive has search and a Type chip,
- * and deletes ask first.
+ * Submissions: the view and the type are in the address, a submission opens as
+ * a page (?id=), unknown ids are dropped, and a delete asks first.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -33,33 +32,8 @@ vi.mock('../hooks/useSubmissions', () => ({
   }),
 }));
 vi.mock('../api', () => ({ submissionsApi: { getById: (id: string) => getById(id) } }));
-vi.mock('@hello-pangea/dnd', () => ({
-  DragDropContext: ({ children }: { children: React.ReactNode }) => children,
-  Droppable: ({
-    children,
-  }: {
-    children: (p: Record<string, unknown>, s: Record<string, unknown>) => React.ReactNode;
-  }) =>
-    children(
-      { innerRef: () => {}, droppableProps: {}, placeholder: null },
-      { isDraggingOver: false },
-    ),
-}));
-vi.mock('../components/SubmissionCard', () => ({
-  SubmissionCard: (props: {
-    submission: Submission;
-    onView: (s: Submission) => void;
-    onDelete: (s: Submission) => void;
-  }) => (
-    <div>
-      <button onClick={() => props.onView(props.submission)}>
-        {props.submission.submitterName}
-      </button>
-      <button onClick={() => props.onDelete(props.submission)}>
-        Delete {props.submission.submitterName}
-      </button>
-    </div>
-  ),
+vi.mock('../../personnel/shell', () => ({
+  useCurrentUserPermissions: () => ({ canDo: () => false }),
 }));
 vi.mock('../components/SubmissionPage', () => ({
   SubmissionPage: (props: { submission: Submission; onClose: () => void; backLabel: string }) => (
@@ -90,6 +64,14 @@ const subs = [
   {
     ...base,
     id: 's-new',
+    type: 'consultation',
+    status: 'new',
+    submitterName: 'Faizel Khan',
+    submittedAt: '2026-11-03T00:00:00Z',
+  },
+  {
+    ...base,
+    id: 's-signup',
     type: 'client_signup',
     status: 'new',
     submitterName: 'Sipho Ndlovu',
@@ -131,41 +113,60 @@ afterEach(() => {
   getById.mockReset();
 });
 
+const name = (who: string) => screen.queryByRole('button', { name: who });
+
 describe('Submissions page', () => {
-  it('shows the header, tab counts and status cards that filter the board', () => {
+  it('shows what is open, and keeps the view in the address', () => {
     data.list = subs;
     renderAt();
     expect(screen.getByRole('heading', { level: 1, name: 'Submissions' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeDefined();
     expect(screen.getByRole('button', { name: /Invite a client/ })).toBeDefined();
-    expect(screen.getByRole('tab', { name: /Board/ }).textContent).toContain('2');
-    expect(screen.getByRole('tab', { name: /Archived/ }).textContent).toContain('2');
+    expect(screen.getByRole('button', { name: 'Open 1' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(name('Faizel Khan')).not.toBeNull();
+    expect(name('Megan Clarke')).toBeNull();
 
-    const active = screen.getByRole('button', { name: /^Active/ });
-    expect(active.getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: /^New/ }));
-    expect(screen.getByTestId('search').textContent).toBe('?module=submissions&status=new');
-    expect(screen.getByText('Sipho Ndlovu')).toBeDefined();
-    expect(screen.queryByText('Megan Clarke')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Filter by type' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Handled' }));
+    expect(screen.getByTestId('search').textContent).toBe('?module=submissions&show=handled');
+    expect(name('Megan Clarke')).not.toBeNull();
+    expect(name('Ruan Venter')).not.toBeNull();
+    expect(name('Faizel Khan')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open 1' }));
+    expect(screen.getByTestId('search').textContent).toBe('?module=submissions');
+  });
+
+  it('lists sign-ups under All only, and sends the reader to Applications', () => {
+    data.list = subs;
+    renderAt();
+    expect(name('Sipho Ndlovu')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Handled' }));
+    expect(name('Sipho Ndlovu')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    expect(name('Sipho Ndlovu')).not.toBeNull();
+    expect(screen.getByRole('link', { name: 'In Applications' }).getAttribute('href')).toBe(
+      '?module=applications',
+    );
+    expect(screen.queryByRole('button', { name: 'Make a task for Sipho Ndlovu' })).toBeNull();
   });
 
   it('opens a submission as a page with its id in the address', async () => {
     data.list = subs;
-    renderAt();
+    renderAt('/admin?module=submissions&show=handled');
     fireEvent.click(screen.getByRole('button', { name: 'Megan Clarke' }));
     await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Megan Clarke' }));
-    expect(screen.getByTestId('search').textContent).toBe('?module=submissions&id=s-done');
-    fireEvent.click(screen.getByRole('button', { name: 'Back to board' }));
+    expect(screen.getByTestId('search').textContent).toContain('&id=s-done');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to submissions' }));
     await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Submissions' }));
-    expect(screen.getByTestId('search').textContent).toBe('?module=submissions');
+    expect(screen.getByTestId('search').textContent).toBe('?module=submissions&show=handled');
   });
 
-  it('opens the old ?type=&id= link, fetching a submission outside the list', async () => {
+  it('opens the ?type=&id= link in an email, fetching one the list does not have', async () => {
     data.list = subs;
-    getById.mockResolvedValue({ ...subs[1], id: 's-other', submitterName: 'Faizel Khan' });
+    getById.mockResolvedValue({ ...subs[1], id: 's-other', submitterName: 'Linked Person' });
     renderAt('/admin?module=submissions&type=quote&id=s-other');
-    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Faizel Khan' }));
+    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Linked Person' }));
     expect(getById).toHaveBeenCalledWith('s-other');
   });
 
@@ -179,27 +180,42 @@ describe('Submissions page', () => {
     );
   });
 
-  it('asks before deleting from the board', async () => {
+  it('tells a failed load of a linked submission apart from a missing one', async () => {
+    data.list = subs;
+    getById.mockRejectedValue(new Error('Network down'));
+    renderAt('/admin?module=submissions&id=s-x');
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't open the submission"));
+  });
+
+  it('asks before deleting', async () => {
     data.list = subs;
     renderAt();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Megan Clarke' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More actions for Faizel Khan' }), {
+      key: 'ArrowDown',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText('Delete submission?')).toBeDefined();
     expect(data.del).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    await waitFor(() => expect(data.del).toHaveBeenCalledWith('s-done'));
+    await waitFor(() => expect(data.del).toHaveBeenCalledWith('s-new'));
   });
 
-  it('lists archived submissions with search and a Type chip', () => {
+  it('filters by type and by search, and clears both at once', () => {
     data.list = subs;
-    renderAt('/admin?module=submissions&tab=archived');
-    expect(screen.getByText('Ruan Venter')).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Filter by type' })).toBeDefined();
-    fireEvent.change(screen.getByLabelText('Search archived submissions'), {
-      target: { value: 'ruan' },
-    });
-    expect(screen.queryByText('Zanele Khumalo')).toBeNull();
-    expect(screen.getByText('1 of 2 archived')).toBeDefined();
+    renderAt('/admin?module=submissions&show=all&type=contact');
+    expect(name('Ruan Venter')).not.toBeNull();
+    expect(name('Megan Clarke')).toBeNull();
+    const search = screen.getByLabelText('Search submissions');
+    fireEvent.change(search, { target: { value: 'RUAN@example' } });
+    expect(name('Ruan Venter')).not.toBeNull();
+    fireEvent.change(search, { target: { value: 'zzz' } });
+    expect(
+      screen.getByRole('heading', { name: 'No submissions match your filters' }),
+    ).toBeDefined();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
+    expect(screen.getByTestId('search').textContent).toBe('?module=submissions&show=all');
+    expect(name('Megan Clarke')).not.toBeNull();
   });
 
   it('shows the empty state and the standard error', () => {
@@ -213,32 +229,9 @@ describe('Submissions page', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
   });
 
-  it('says when nothing on the board matches the filters, with Clear filters', () => {
-    data.list = subs;
+  it('says so when nothing is waiting', () => {
+    data.list = subs.filter(({ status }) => status !== 'new');
     renderAt();
-    fireEvent.change(screen.getByLabelText('Search submissions'), { target: { value: 'zzz' } });
-    expect(screen.getByText('No submissions match your filters.')).toBeDefined();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
-    expect(screen.getByRole('button', { name: 'Sipho Ndlovu' })).toBeDefined();
-  });
-
-  it('tells a failed load of a linked submission apart from a missing one', async () => {
-    data.list = subs;
-    getById.mockRejectedValue(new Error('Network down'));
-    renderAt('/admin?module=submissions&id=s-x');
-    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't open the submission"));
-  });
-
-  it('says when no archived submission matches, with Clear filters', () => {
-    data.list = subs;
-    renderAt('/admin?module=submissions&tab=archived');
-    fireEvent.change(screen.getByLabelText('Search archived submissions'), {
-      target: { value: 'zzz' },
-    });
-    expect(
-      screen.getByRole('heading', { name: 'No archived submissions match your filters' }),
-    ).toBeDefined();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' }).at(-1)!);
-    expect(screen.getByText('Ruan Venter')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Nothing is waiting' })).toBeDefined();
   });
 });

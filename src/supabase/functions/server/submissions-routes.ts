@@ -4,7 +4,7 @@
  *
  * Thin dispatcher for the Submissions Manager module. Saving lives in
  * submissions-service.ts, the task that handles a submission in
- * submission-tasks.ts.
+ * submission-tasks.ts, and what the list adds to each in submission-inbox.ts.
  *
  * Route prefix: /submissions  (mounted in mount-modules.ts)
  *
@@ -28,7 +28,8 @@
 import { Hono } from 'npm:hono';
 import * as kv from './kv_store.tsx';
 import { chooseSubmissionClient, readSubmissionClient } from './submission-client.ts';
-import { listSubmissions, makeTask, openSubmission } from './submission-tasks.ts';
+import { nameTasks, readInboxClients } from './submission-inbox.ts';
+import { isSignUp, listSubmissions, makeTask, openSubmission } from './submission-tasks.ts';
 import { submissionsService } from './submissions-service.ts';
 import { callerOf, requireClients } from './clients-permission.ts';
 import { requireTaskPermission } from './task-permission.ts';
@@ -161,21 +162,30 @@ app.get(
       filters = parsed.data;
     }
 
-    const submissions = await listSubmissions(filters);
+    const submissions = await nameTasks(await listSubmissions(filters));
     return c.json({ success: true, data: submissions });
   }),
 );
 
 // ── GET /submissions/count/new ─────────────────────────────────────────────────
-// Returns the count of 'new' submissions — used by the nav badge
+// How many have not been picked up yet, for the nav badge. Sign-ups wait in Applications.
 // Registered before /:id to prevent collision
 app.get(
   '/count/new',
   requireAdmin,
   asyncHandler(async (c) => {
-    const waiting = await listSubmissions({ status: 'new' });
+    const waiting = (await listSubmissions({ status: 'new' })).filter((row) => !isSignUp(row));
     return c.json({ success: true, count: waiting.length });
   }),
+);
+
+// ── GET /submissions/clients ───────────────────────────────────────────────────
+// Which client each submission is from, for the list. Registered before /:id
+app.get(
+  '/clients',
+  requireAdmin,
+  requireClients,
+  asyncHandler(async (c) => c.json({ success: true, data: await readInboxClients(callerOf(c)) })),
 );
 
 // ── GET /submissions/:id ───────────────────────────────────────────────────────

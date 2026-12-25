@@ -73,6 +73,28 @@ export function currentLink(taskId: string) {
   });
 }
 
+/** `currentLink` for a list of tasks: the client each is linked to now, by task ID. */
+export async function currentLinks(tasks: { id?: string; created_at?: unknown }[]) {
+  const links = new Map<string, string | null>();
+  const made = new Map(tasks.flatMap(({ id, created_at }) => (id ? [[id, created_at]] : [])));
+  const ids = [...made.keys()];
+  // Every ID goes into the address of the read.
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await database()
+      .from('task_activity')
+      .select('task_id, task_created, client_id')
+      .eq('kind', 'client')
+      .in('task_id', ids.slice(i, i + 100))
+      .order('seq', { ascending: false });
+    if (error) throw new Error('Could not access task history');
+    // Newest first. A task made again under the same ID starts with no client.
+    for (const row of data as { task_id: string; task_created: string; client_id: string | null }[])
+      if (!links.has(row.task_id) && made.get(row.task_id) === row.task_created)
+        links.set(row.task_id, row.client_id);
+  }
+  return links;
+}
+
 export function setClient(
   taskId: string,
   created: string,

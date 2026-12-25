@@ -37,15 +37,17 @@ export function clientAddressOf(raw: unknown): string {
 }
 
 /** Staff can change the profile's own email without changing the sign-in. */
-export function hasEmail(client: Client, address: string): boolean {
+function emailsOf(client: Client): string[] {
   const profile = { ...client.profile };
   return [
     client.signInEmail,
     client.email,
     profileText(profile, 'email'),
     profileText(profile, 'secondaryEmail'),
-  ].some((known) => normalizeEmail(known) === address);
+  ].map(normalizeEmail);
 }
+
+export const hasEmail = (client: Client, address: string) => emailsOf(client).includes(address);
 
 /** 082 555 0187, +27 82 555 0187 and +27 (0)82 555 0187 are one number: its last nine digits. */
 function phoneKey(raw: unknown): string {
@@ -53,10 +55,10 @@ function phoneKey(raw: unknown): string {
   return digits.length < 9 ? '' : digits.slice(-9);
 }
 
-function hasPhone(client: Client, number: string): boolean {
+function phonesOf(client: Client): string[] {
   const profile = { ...client.profile };
-  return ['phoneNumber', 'alternativePhone', 'phone', 'cellphone'].some(
-    (field) => phoneKey(profileText(profile, field)) === number,
+  return ['phoneNumber', 'alternativePhone', 'phone', 'cellphone'].map((field) =>
+    phoneKey(profileText(profile, field)),
   );
 }
 
@@ -70,11 +72,13 @@ const nameKey = (raw: unknown) =>
         .trim()
     : '';
 
+const firstOf = (name: string) => name.split(' ')[0];
+
 /** The first of their first names and their whole last name: few people type a second name. */
 function hasName(client: Client, name: string): boolean {
-  const [first] = nameKey(client.firstName).split(' ');
+  const first = firstOf(nameKey(client.firstName));
   const last = nameKey(client.lastName);
-  return !!first && !!last && name.split(' ')[0] === first && name.endsWith(' ' + last);
+  return !!first && !!last && firstOf(name) === first && name.endsWith(' ' + last);
 }
 
 /**
@@ -88,7 +92,7 @@ export function matchClient(sender: Sender, book: Client[]): ClientMatch {
   const found = book.flatMap((client) => {
     const shared: Shared[] = [
       ...(email && hasEmail(client, email) ? (['email'] as const) : []),
-      ...(phone && hasPhone(client, phone) ? (['phone'] as const) : []),
+      ...(phone && phonesOf(client).includes(phone) ? (['phone'] as const) : []),
       ...(name && hasName(client, name) ? (['name'] as const) : []),
     ];
     return shared.length ? [{ client, shared }] : [];
@@ -109,4 +113,32 @@ export function matchClient(sender: Sender, book: Client[]): ClientMatch {
     ? byEmail
     : [...byPhone, ...found.filter((f) => !byPhone.includes(f))];
   return { client: null, shared: [], possible: possible.slice(0, MAX_POSSIBLE) };
+}
+
+/**
+ * `matchClient` for a whole inbox. Each sender is compared only with the clients
+ * who share an address, a number or a first name, which are all it could match.
+ */
+export function clientFinder(book: Client[]): (sender: Sender) => ClientMatch {
+  const shelf = new Map<string, Set<Client>>();
+  const keys = (emails: string[], phones: string[], first: string) => [
+    ...emails.filter(Boolean).map((email) => 'email:' + email),
+    ...phones.filter(Boolean).map((phone) => 'phone:' + phone),
+    ...(first ? ['name:' + first] : []),
+  ];
+  for (const client of book) {
+    const first = firstOf(nameKey(client.firstName));
+    for (const key of keys(emailsOf(client), phonesOf(client), first))
+      shelf.set(key, (shelf.get(key) ?? new Set()).add(client));
+  }
+  return (sender) => {
+    const first = firstOf(nameKey(sender.name));
+    const own = keys([clientAddressOf(sender.email)], [phoneKey(sender.phone)], first);
+    const near = new Set(own.flatMap((key) => [...(shelf.get(key) ?? [])]));
+    return matchClient(
+      sender,
+      // In the list's own order, so a choice of clients reads the same everywhere.
+      near.size ? book.filter((client) => near.has(client)) : [],
+    );
+  };
 }

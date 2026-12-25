@@ -9,7 +9,7 @@ vi.mock('../vasco-client-record.ts', () => ({
 }));
 
 import type { Client } from '../client-management-types.ts';
-import { matchClient } from '../client-match.ts';
+import { clientFinder, matchClient } from '../client-match.ts';
 
 const client = (id: string, name: string, more: Partial<Client> = {}) => {
   const [firstName, lastName] = name.split('/');
@@ -33,7 +33,10 @@ const anna = client('anna', 'Anna/van der Merwe', {
 });
 const book = [thandi, pieter, anna];
 const match = (sender: Parameters<typeof matchClient>[0], list = book) => {
-  const { client: one, shared, possible } = matchClient(sender, list);
+  const answer = matchClient(sender, list);
+  // The inbox asks another way, and must get the same answer.
+  expect(clientFinder(list)(sender)).toEqual(answer);
+  const { client: one, shared, possible } = answer;
   return { id: one?.id, shared, possible: possible.map((p) => [p.client.id, ...p.shared]) };
 };
 
