@@ -379,3 +379,36 @@ describe('broker operations', () => {
     expect(JSON.stringify(report)).not.toContain('fixture-password');
   });
 });
+
+describe('broker administration', () => {
+  it('edits only existing workflows and keeps connection credentials out of the setup response', async () => {
+    const selectors = Object.fromEntries(selectorFields.map((k) => [k, '.' + k]));
+    const fields = { name: 'Login', provider: 'brightrock', kind: 'test_login', selectors };
+    expect((await manage('/workflows/missing', 'PUT', fields)).status).toBe(404);
+    const { id } = await json(manage('/workflows', 'POST', fields));
+    const path = '/workflows/' + id;
+    const invalid = { ...fields, selectors: { ...selectors, identity: '' } };
+    expect((await manage(path, 'PUT', invalid)).status).toBe(400);
+    const updated = await json(manage(path, 'PUT', { ...fields, name: 'Revised' }));
+    expect(updated).toEqual({ ...fields, id, name: 'Revised' });
+    const { client, token } = await connect();
+    const setup = await json(manage('/setup'));
+    expect(setup.workflows).toEqual([updated]);
+    expect(setup.connections).toMatchObject([{ id: client.id }]);
+    expect(setup.connections[0]).not.toHaveProperty('tokenHash');
+    expect(JSON.stringify(setup)).not.toContain(token);
+  });
+
+  it('validates pages, redacts runner data and withholds documents until completion', async () => {
+    const run = { id: 'one', state: 'cancelled', month: '2026-01' };
+    memory.set('jone', { ...run, lease: 'internal', identity: 'private' });
+    expect((await manage('/runs?page=-1')).status).toBe(400);
+    expect(await json(manage('/runs'))).toEqual({ runs: [run] });
+    expect(await json(manage('/runs/one'))).toEqual(run);
+    expect((await manage('/runs/absent')).status).toBe(404);
+    for (const id of ['absent', 'one'])
+      expect((await manage('/runs/' + id + '/document', 'POST')).status).toBe(404);
+    memory.set('jone', { ...run, state: 'completed' });
+    expect((await manage('/runs/one/document', 'POST')).status).toBe(404);
+  });
+});

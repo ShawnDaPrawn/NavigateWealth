@@ -3,7 +3,7 @@
  * filter chips beside search, and an event as a page (?event=<id>, ?event=new).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import type { CalendarEvent } from '../types';
 
@@ -21,14 +21,32 @@ const review = {
   location_type: 'video',
   status: 'scheduled',
   description: 'Bring the statements',
+  video_link: 'https://example.test/review',
+  location: 'Cape Town',
   recurrence_rule: null,
 } as unknown as CalendarEvent;
+
+const client = { id: 'c1', full_name: 'Lindiwe Dube', email: 'l@x.co' };
+const linked = { ...review, client, client_id: client.id, video_link: null, description: null };
+const birthday = { ...linked, id: 'birthday-c1', event_type: 'birthday', title: 'Birthday today' };
+const renewal = { ...linked, id: 'renewal-p2', event_type: 'renewal', title: 'Policy due' };
+const tasks = [
+  {
+    id: 't1',
+    title: 'Send quote',
+    description: 'Check premium',
+    due_date: at(8),
+    status: 'completed',
+  },
+  { id: 't2', title: 'Hidden', due_date: at(8), status: 'archived' },
+  { id: 't3', title: 'Undated' },
+];
 
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: (m: string) => toastError(m), info: vi.fn() },
 }));
-const ev = vi.hoisted(() => ({ loading: false, error: null as Error | null }));
+const ev = vi.hoisted(() => ({ loading: false, error: null as Error | null, linked: false }));
 vi.mock('../hooks', () => {
   const mutation = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
   return {
@@ -47,16 +65,18 @@ vi.mock('../hooks', () => {
     useCreateEvent: mutation,
     useUpdateEvent: mutation,
     useDeleteEvent: mutation,
-    useClientBirthdays: () => ({ data: [] }),
+    useClientBirthdays: () => ({ data: ev.linked ? [birthday] : [] }),
   };
 });
-vi.mock('../hooks/usePolicyRenewals', () => ({ usePolicyRenewals: () => ({ data: [] }) }));
-vi.mock('../../tasks', () => ({ useTasks: () => ({ data: [] }) }));
+vi.mock('../hooks/usePolicyRenewals', () => ({
+  usePolicyRenewals: () => ({ data: ev.linked ? [renewal] : [] }),
+}));
+vi.mock('../../tasks', () => ({ useTasks: () => ({ data: ev.linked ? tasks : [] }) }));
 vi.mock('../../personnel', () => ({
   useCurrentUserPermissions: () => ({ canDo: () => true }),
 }));
 vi.mock('@/hooks/useClients', () => ({
-  useClients: () => ({ data: [{ id: 'c1', full_name: 'Lindiwe Dube', email: 'l@x.co' }] }),
+  useClients: () => ({ data: [client] }),
 }));
 vi.mock('../components/EventPage', () => ({
   EventPage: (props: { event?: CalendarEvent | null; onClose: () => void }) => (
@@ -92,6 +112,7 @@ afterEach(() => {
   toastError.mockClear();
   ev.loading = false;
   ev.error = null;
+  ev.linked = false;
 });
 
 describe('Calendar page', () => {
@@ -180,5 +201,47 @@ describe('Calendar page', () => {
     );
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' }).at(-1)!);
     await waitFor(() => expect(screen.getByText('Annual review')).toBeDefined());
+  });
+});
+
+describe('Linked calendar entries', () => {
+  beforeEach(() => {
+    ev.linked = true;
+  });
+  const item = (title: string) => within(screen.getByText(title).closest('li')!);
+  const click = (title: string, name: string) =>
+    fireEvent.click(item(title).getByRole('button', { name }));
+
+  it('distinguishes scheduled meetings from all-day reminders and opens the linked client', () => {
+    renderAt('/admin?module=calendar&view=agenda');
+    expect(screen.getAllByText('All day')).toHaveLength(3);
+    expect(screen.queryByText(/Hidden|Undated/)).toBeNull();
+    click('Annual review', 'Show details');
+    const reviewItem = item('Annual review');
+    expect(reviewItem.getByText('10:00–11:00')).toBeTruthy();
+    expect(reviewItem.getByText('Cape Town')).toBeTruthy();
+    expect(reviewItem.getByRole('link').getAttribute('href')).toBe(review.video_link);
+    click('Annual review', 'Hide details');
+    expect(reviewItem.queryByRole('link')).toBeNull();
+    click('Birthday today', 'Show details');
+    click('Policy due', 'Show details');
+    expect(item('Birthday today').getByText(/client date of birth/)).toBeTruthy();
+    expect(item('Policy due').getByText(/policy inception dates/)).toBeTruthy();
+    expect(item('Policy due').getByText('Policy renewal · Lindiwe Dube')).toBeTruthy();
+    expect(item('Policy due').queryByText('Cape Town')).toBeNull();
+    click('Policy due', 'Open client');
+    expect(screen.getByTestId('search').textContent).toContain('clientId=c1');
+  });
+
+  it('searches task descriptions and opens the original task without its calendar prefix', async () => {
+    renderAt('/admin?module=calendar&view=week');
+    fireEvent.change(screen.getByLabelText('Search events'), { target: { value: 'PREMIUM' } });
+    await waitFor(() => expect(screen.queryByText('Policy due')).toBeNull());
+    expect(screen.queryByText('Birthday today')).toBeNull();
+    click('Send quote', 'Show details');
+    expect(screen.getByText('Linked from To-Do')).toBeTruthy();
+    expect(screen.getByText('Check premium')).toBeTruthy();
+    click('Send quote', 'Open task');
+    expect(screen.getByTestId('search').textContent).toBe('?module=tasks&task=t1');
   });
 });
