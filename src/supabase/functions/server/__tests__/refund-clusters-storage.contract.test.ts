@@ -70,7 +70,7 @@ vi.mock('../admin-audit-service.ts', async () => ({
   },
 }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', async () =>
+vi.mock('../supabase-sdk.ts', async () =>
   (await import('./helpers/refund-clusters-harness.ts')).makeSupabaseMock(),
 );
 

@@ -7,7 +7,7 @@
  * Phase 3 - Increment 3.3
  */
 
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import {
   UuidSchema,
   EmailSchema,

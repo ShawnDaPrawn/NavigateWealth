@@ -146,6 +146,25 @@ export function RecipientAddForm({
   smsOptIn,
   setSmsOptIn,
 }: RecipientAddFormProps) {
+  // These values belong to one recipient. Never reuse a previous client's
+  // access code or consent for a different recipient or delivery number.
+  function clearRecipientDetails(kind = signerKind) {
+    setAccessCode('');
+    setManualPhone('');
+    setSmsOptIn(false);
+    setOtpRequired(kind !== 'cc');
+  }
+
+  function changeMode(mode: AddMode) {
+    if (mode === addMode) return;
+    clearRecipientDetails();
+    setSelectedClient(null);
+    setSearchQuery('');
+    setShowDropdown(false);
+    setErrors({});
+    setAddMode(mode);
+  }
+
   return (
     <Card className="border-2 border-dashed border-purple-300 bg-purple-50/30">
       <CardContent className="p-5 space-y-5">
@@ -161,10 +180,7 @@ export function RecipientAddForm({
         <div className="flex gap-2 p-1 bg-gray-100 rounded-lg">
           <button
             type="button"
-            onClick={() => {
-              setAddMode('system');
-              setErrors({});
-            }}
+            onClick={() => changeMode('system')}
             className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-md text-sm font-medium transition-colors ${
               addMode === 'system'
                 ? 'bg-white text-purple-700 shadow-sm'
@@ -176,11 +192,7 @@ export function RecipientAddForm({
           </button>
           <button
             type="button"
-            onClick={() => {
-              setAddMode('manual');
-              setErrors({});
-              setSelectedClient(null);
-            }}
+            onClick={() => changeMode('manual')}
             className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-md text-sm font-medium transition-colors ${
               addMode === 'manual'
                 ? 'bg-white text-purple-700 shadow-sm'
@@ -205,6 +217,7 @@ export function RecipientAddForm({
                   className="pl-9"
                   value={searchQuery}
                   onChange={(e) => {
+                    if (selectedClient) clearRecipientDetails();
                     setSearchQuery(e.target.value);
                     setShowDropdown(true);
                     setSelectedClient(null);
@@ -234,14 +247,15 @@ export function RecipientAddForm({
                         type="button"
                         className="w-full text-left px-4 py-3 hover:bg-purple-50 transition-colors border-b border-gray-50 last:border-0"
                         onClick={() => {
+                          if (selectedClient?.id !== client.id) {
+                            clearRecipientDetails();
+                            if (signerKind !== 'cc' && client.nationalId)
+                              setAccessCode(client.nationalId);
+                          }
                           setSelectedClient(client);
                           setSearchQuery(`${client.firstName} ${client.lastName}`);
                           setShowDropdown(false);
                           setErrors({});
-                          // Auto-populate access code with client's national ID if available
-                          if (client.nationalId) {
-                            setAccessCode(client.nationalId);
-                          }
                         }}
                       >
                         <div className="flex items-center gap-3">
@@ -320,7 +334,11 @@ export function RecipientAddForm({
                 type="email"
                 placeholder="john@example.com"
                 value={manualEmail}
-                onChange={(e) => setManualEmail(e.target.value)}
+                onChange={(e) => {
+                  if (manualEmail && (manualPhone || accessCode || !otpRequired))
+                    clearRecipientDetails();
+                  setManualEmail(e.target.value);
+                }}
                 className={errors.email ? 'border-red-300' : ''}
               />
               {errors.email && <p className="text-xs text-red-500">{errors.email}</p>}
@@ -344,8 +362,9 @@ export function RecipientAddForm({
                   onClick={() => {
                     setSignerKind(opt.value);
                     if (opt.value === 'cc') {
-                      setOtpRequired(false);
-                      setAccessCode('');
+                      clearRecipientDetails('cc');
+                    } else if (signerKind === 'cc') {
+                      setOtpRequired(true);
                     }
                   }}
                   className={`text-left rounded-lg border-2 p-3 transition-colors ${
@@ -427,7 +446,7 @@ export function RecipientAddForm({
                   value={manualPhone}
                   onChange={(e) => {
                     setManualPhone(e.target.value);
-                    if (!e.target.value.trim()) setSmsOptIn(false);
+                    setSmsOptIn(false);
                   }}
                 />
                 <p className="text-xs text-gray-400">

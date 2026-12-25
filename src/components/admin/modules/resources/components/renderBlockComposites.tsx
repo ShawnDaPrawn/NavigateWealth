@@ -97,7 +97,7 @@ export function renderSmartClause(
   // Pattern 1: resolve {{key}} (double-brace) — used by RichTextEditor and variable-tag spans
   resolvedContent = resolvedContent.replace(/\{\{([^}]+)\}\}/g, (_match: string, key: string) => {
     const resolved = resolveNestedKey(formData, key.trim());
-    if (resolved) return String(resolved);
+    if (resolved || resolved === 0) return String(resolved);
     const variable = data.variables?.find((v) => v.key === key.trim());
     if (variable?.defaultValue) return variable.defaultValue;
     return _match; // Keep unresolved template
@@ -109,7 +109,7 @@ export function renderSmartClause(
     (_match: string, key: string) => {
       const variable = data.variables?.find((v) => v.key === key);
       const resolved = resolveNestedKey(formData, key);
-      if (resolved) return String(resolved);
+      if (resolved || resolved === 0) return String(resolved);
       if (variable?.defaultValue) return variable.defaultValue;
       return _match;
     },

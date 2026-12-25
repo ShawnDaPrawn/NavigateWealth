@@ -20,7 +20,7 @@ import baseConfig from '../vitest.config';
  *
  * FIRST HONEST MEASUREMENT (2026-08-21, 573 backend tests):
  *   statements 13.43%   branches 9.38%   functions 12.88%   lines 13.79%
- * CURRENT (2026-08-21, 608 backend tests — after PR #207's security tests and
+ * NEXT (2026-08-21, 608 backend tests — after PR #207's security tests and
  * the lazy-router suite landed):
  *   statements 13.74%   branches 9.80%   functions 13.48%   lines 14.11%
  *
@@ -42,6 +42,10 @@ import baseConfig from '../vitest.config';
  * explicitly instead; they are required for the Deno `npm:`/`jsr:` specifiers
  * in edge modules to resolve under Node at all.
  */
+// Individual thresholds prevent gains elsewhere from hiding regressions in
+// consent and client access. These files also count towards the global floor.
+const criticalCoverage = { lines: 85, statements: 80, functions: 80, branches: 65 };
+
 export default defineConfig({
   plugins: [react()],
   resolve: baseConfig.resolve,
@@ -56,7 +60,8 @@ export default defineConfig({
     exclude: ['node_modules', 'dist', 'scripts/**', 'e2e/**'],
     coverage: {
       provider: 'v8',
-      reporter: ['text-summary', 'html', 'lcov'],
+      reportOnFailure: true,
+      reporter: ['text-summary', 'html', 'lcov', 'json-summary'],
       reportsDirectory: './coverage-server',
       include: ['src/supabase/functions/**/*.{ts,tsx}'],
       exclude: [
@@ -304,13 +309,39 @@ export default defineConfig({
       // token parsing, the hash compare, the active flag and expiry all
       // execute. Measured 40.03 / 30.64 / 39.46 / 40.67 across 4,240 tests —
       // the first time this backend has been over 40%.
-      // 2026-12-13. Measured on f802928 (lines / functions / branches / statements)
-      // 62.47 / 64.82 / 53.54 / 61.79. Keep headroom for small changes in the denominator.
+      // Global totals and the most sensitive paths are gated independently.
       thresholds: {
-        statements: 60,
-        branches: 52,
-        functions: 63,
-        lines: 61,
+        'src/supabase/functions/server/auth-mw.ts': criticalCoverage,
+        'src/supabase/functions/server/auth-routes.ts': criticalCoverage,
+        'src/supabase/functions/server/client-access.ts': criticalCoverage,
+        'src/supabase/functions/server/client-applications-service.ts': criticalCoverage,
+        'src/supabase/functions/server/admin-client-onboarding-routes.ts': criticalCoverage,
+        'src/supabase/functions/server/profile-application-sync.ts': criticalCoverage,
+        'src/supabase/functions/server/quote-request-routes.ts': criticalCoverage,
+        'src/supabase/functions/server/requests-service.ts': criticalCoverage,
+        'src/supabase/functions/server/requests-routes.ts': criticalCoverage,
+        'src/supabase/functions/server/esign-signer-otp-routes.ts': criticalCoverage,
+        'src/supabase/functions/server/investment-ina-calculations.ts': criticalCoverage,
+        'src/supabase/functions/server/advice-engine/advice-engine-roa-conversation.ts':
+          criticalCoverage,
+        'src/supabase/functions/server/advice-engine/advice-engine-roa-outcome.ts':
+          criticalCoverage,
+        'src/supabase/functions/server/quality-issues-automation.ts': criticalCoverage,
+        'src/supabase/functions/server/resources-zip-service.ts': {
+          ...criticalCoverage,
+          functions: 70,
+        },
+        'src/supabase/functions/server/client-management-profile-crud-routes.ts': {
+          lines: 80,
+          functions: 80,
+          statements: 75,
+          branches: 60,
+        },
+        // Global coverage includes the quote renderers and all route handlers.
+        statements: 76.5,
+        branches: 70.3,
+        functions: 79,
+        lines: 77.5,
       },
     },
   },

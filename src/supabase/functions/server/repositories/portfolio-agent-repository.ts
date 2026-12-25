@@ -16,7 +16,7 @@
  * Lazy for the same reason as every other client here — constructing it at
  * module top level crashes the function on deploy.
  */
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient, type SupabaseClient } from '../supabase-sdk.ts';
 import {
   PORTFOLIO_AGENT_TOKEN_PREFIX,
   type PortfolioAgent,

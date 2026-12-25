@@ -17,6 +17,7 @@ import { describe, it, expect } from 'vitest';
 import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
 import {
   ANCHOR_PATTERNS,
+  analyzeUploadedPdf,
   detectAcroformFields,
   detectSmartAnchors,
   findLineAnchors,
@@ -299,6 +300,32 @@ describe('findLineAnchors — every blank on the line becomes a field', () => {
     expect(first.label).toBe('First name');
     expect(first.prefillToken).toBe('key:profile_first_name');
   });
+});
+
+it('keeps AcroForm and text candidates on repeat analysis without consuming the upload', async () => {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([595, 842]);
+  page.drawText('Signature: ______________________', { x: 45, y: 710, size: 12 });
+  pdf.getForm().createTextField('Account').addToPage(page, {
+    x: 60,
+    y: 540,
+    width: 170,
+    height: 25,
+  });
+  const upload = await pdf.save();
+  const original = upload.slice();
+
+  // A warm PDF.js loader can transfer the input before pdf-lib has read it.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await analyzeUploadedPdf(upload);
+    expect(result.candidates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ source: 'acroform', label: 'Account' }),
+        expect.objectContaining({ source: 'anchor', label: 'Signature' }),
+      ]),
+    );
+    expect(upload).toEqual(original);
+  }
 });
 
 describe('detectSmartAnchors — a realistic form', () => {

@@ -35,7 +35,7 @@ vi.mock('../communication-messaging.ts', () => ({
 }));
 
 const storage = vi.hoisted(() => ({ files: new Map<string, string>(), buckets: [] as string[] }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     storage: {
       from: (bucket: string) => {

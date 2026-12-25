@@ -124,7 +124,7 @@ describe('redundant auth middleware', () => {
 const supa = vi.hoisted(() => ({ getUser: vi.fn() }));
 const kvGet = vi.hoisted(() => vi.fn());
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ auth: { getUser: supa.getUser } }),
 }));
 

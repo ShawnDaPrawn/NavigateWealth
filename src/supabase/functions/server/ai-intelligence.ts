@@ -15,8 +15,8 @@
 
 import { Hono } from 'npm:hono';
 import type { Context, Next } from 'npm:hono';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
-import { z } from 'npm:zod@4.6.5';
+import { createClient } from './supabase-sdk.ts';
+import { z } from 'npm:zod@4.6.7';
 import * as kv from './kv_store.tsx';
 import { enforceAccountSecurity, AuthError } from './auth-mw.ts';
 import { resolveTrustedRole } from './constants.ts';

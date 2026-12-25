@@ -29,7 +29,7 @@ const users = vi.hoisted(() => new Map<string, StubUser>());
 // When set, the stubbed AI limiter refuses every request it guards.
 const limiter = vi.hoisted(() => ({ exhausted: false }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     auth: {
       getUser: async (token: string) => {

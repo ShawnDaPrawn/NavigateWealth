@@ -82,7 +82,7 @@ vi.mock('../esign-rate-limit.ts', () => ({
   },
 }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     auth: { getUser: async () => ({ data: { user: null }, error: { message: 'no session' } }) },
     rpc: async () => ({

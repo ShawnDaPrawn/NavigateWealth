@@ -90,6 +90,7 @@ export enum AuditAction {
   STAGE_MOVED_BACKWARD = 'Stage Moved Backward',
   COMPLIANCE_APPROVED = 'Compliance Approved',
   COMPLIANCE_REJECTED = 'Compliance Rejected',
+  COMPLIANCE_DEFERRED = 'Compliance Deferred',
   ASSIGNED = 'Assigned',
   UNASSIGNED = 'Unassigned',
   DOCUMENT_UPLOADED = 'Document Uploaded',

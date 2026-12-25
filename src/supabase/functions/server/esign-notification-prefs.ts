@@ -23,7 +23,8 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { sendEmail } from './email-service.ts';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createDigestEmail } from './esign-email-templates.ts';
+import { createClient } from './supabase-sdk.ts';
 
 const log = createModuleLogger('esign-notify-prefs');
 
@@ -242,8 +243,7 @@ export async function flushDigests(): Promise<{ usersNotified: number; entriesSe
           continue;
         }
 
-        const html = renderDigestHtml(entries);
-        const text = renderDigestText(entries);
+        const { html, text } = await createDigestEmail(entries);
         await sendEmail({
           kind: 'esign_digest',
           to: email,
@@ -268,29 +268,4 @@ export async function flushDigests(): Promise<{ usersNotified: number; entriesSe
 
   log.info(`Digest flush complete: ${result.usersNotified} users, ${result.entriesSent} entries`);
   return result;
-}
-
-function renderDigestHtml(entries: DigestEntry[]): string {
-  const rows = entries
-    .map(
-      (e) => `
-    <tr>
-      <td style="padding:8px;border-bottom:1px solid #e5e7eb;white-space:nowrap;color:#6b7280;font-size:12px;">${e.event}</td>
-      <td style="padding:8px;border-bottom:1px solid #e5e7eb;">${e.envelopeTitle}</td>
-      <td style="padding:8px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-size:12px;">${new Date(e.queued_at).toLocaleString('en-ZA')}</td>
-    </tr>`,
-    )
-    .join('');
-  return `
-    <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;">
-      <h2 style="margin:0 0 12px;color:#111827;">E-signature digest</h2>
-      <p style="margin:0 0 16px;color:#4b5563;">You have ${entries.length} event${entries.length === 1 ? '' : 's'} from the past 24 hours.</p>
-      <table style="width:100%;border-collapse:collapse;">${rows}</table>
-      <p style="margin:16px 0 0;color:#9ca3af;font-size:11px;">Change delivery preferences in E-Signature → Settings → Notifications.</p>
-    </div>`;
-}
-
-function renderDigestText(entries: DigestEntry[]): string {
-  const lines = entries.map((e) => `- [${e.event}] ${e.envelopeTitle} (${e.queued_at})`);
-  return `E-signature digest (${entries.length} events)\n\n${lines.join('\n')}\n\nChange preferences in E-Signature → Settings → Notifications.`;
 }

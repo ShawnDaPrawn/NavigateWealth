@@ -47,7 +47,7 @@ vi.mock('../auth-mw.ts', async () => {
     requireAdmin: makeRoleGate(['admin'], 'ADMIN_REQUIRED'),
   };
 });
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     storage: {
       from: () => ({

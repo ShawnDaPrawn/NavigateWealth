@@ -14,7 +14,7 @@
  *
  * `ask` is passed in, so the whole of this runs in a test with no network.
  */
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 
 import {
   assessWill,

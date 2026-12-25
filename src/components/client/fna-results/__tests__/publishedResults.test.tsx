@@ -1,0 +1,398 @@
+import type { ComponentProps } from 'react';
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { ClientFNAView } from '../../ClientFNAView';
+
+const { getFNA } = vi.hoisted(() => ({ getFNA: vi.fn() }));
+vi.mock('@/services/fna-api', async (original) => ({
+  ...(await original<typeof import('@/services/fna-api')>()),
+  getFNA,
+}));
+
+// Exercise the client entry point with both current and historical API records.
+async function published(type: ComponentProps<typeof ClientFNAView>['fnaType'], data: object) {
+  getFNA.mockResolvedValueOnce({ version: 2, updatedAt: '2026-04-01', ...data });
+  const { container } = render(<ClientFNAView fnaType={type} clientId="test-client" />);
+  await screen.findByText('Published Analysis');
+  return (container.textContent ?? '').replace(/\s+/g, ' ');
+}
+
+function expectValue(label: string, value: string) {
+  expect(screen.getByText(label).nextElementSibling?.textContent?.replace(/\s+/g, ' ')).toBe(value);
+}
+
+describe('risk cover', () => {
+  const cover = {
+    label: 'Income benefit',
+    riskType: 'incomeProtectionTemporary',
+    grossNeed: 8000,
+    existingCoverPersonal: 10000,
+    existingCoverGroup: 0,
+    existingCoverTotal: 10000,
+    netShortfall: 0,
+    finalRecommendedCover: 0,
+  };
+
+  it('explains the monthly excess and keeps the calculation details and disclosures', async () => {
+    const report = await published('risk', {
+      publishedAt: '2026-03-28',
+      inputData: { currentAge: 45, retirementAge: 66, dependants: [{}], netMonthlyIncome: 24000 },
+      calculations: { metadata: { calculatedAt: '2026-03-27', systemVersion: 'IPA-4' } },
+      finalNeeds: [
+        {
+          ...cover,
+          isOverinsured: true,
+          overinsuredAmount: 2000,
+          assumptions: ['Income held constant'],
+          riskNotes: ['Verify waiting period'],
+        },
+      ],
+      complianceDisclaimers: ['Subject to underwriting'],
+    });
+    expectValue('Excess Cover', 'R2,000/mo');
+    expect(report).toContain('R10,000/mo exceeds your calculated need by R2,000/mo');
+    expect(report).not.toContain('Adequate');
+    expect(report).toContain('Income held constant');
+    expect(report).toContain('Verify waiting period');
+    expect(report).toContain('Subject to underwriting');
+  });
+
+  it.each([
+    ['life', 8000, 'Adequate', 'R0'],
+    ['incomeProtectionPermanent', 6000, 'Shortfall', 'R2,000/mo'],
+    ['disability', 0, 'Shortfall', 'R8,000'],
+  ] as const)(
+    'separates group cover from the remaining %s need',
+    async (riskType, existing, status, amount) => {
+      const report = await published('risk', {
+        inputData: { dependants: [] },
+        calculations: {},
+        finalNeeds: [
+          {
+            ...cover,
+            riskType,
+            existingCoverGroup: existing,
+            existingCoverTotal: existing,
+            existingCoverPersonal: 0,
+            netShortfall: 8000 - existing,
+            finalRecommendedCover: 8000 - existing,
+            assumptions: [],
+            riskNotes: [],
+          },
+        ],
+      });
+      expectValue('Recommended Cover', amount);
+      expect(
+        screen.getByRole('heading', { name: cover.label }).parentElement?.textContent,
+      ).toContain(status);
+      expect(report.includes('Existing Cover Breakdown')).toBe(existing > 0);
+      expect(report).not.toContain('Overinsurance Identified');
+    },
+  );
+
+  it('shows an empty recommendation distinctly from adequate insurance', async () => {
+    const text = await published('risk', {
+      inputData: {},
+      calculations: {},
+      finalNeeds: [],
+      complianceDisclaimers: [],
+    });
+    expect(text).toContain('No cover recommendations available');
+    expect(text).not.toContain('Adequate');
+  });
+});
+
+describe('medical cover', () => {
+  const recommendation = {
+    recommendedInHospitalCover: 'Network only',
+    msaRecommended: true,
+    gapCoverRecommended: true,
+    recommendedDependents: 'Main member',
+    ljpBand: 'Low',
+  };
+  it('honours explicit false recommendations and ignores empty overrides', async () => {
+    const report = await published('medical', {
+      adjustments: {
+        hospitalCoverOverride: 'Any hospital',
+        msaOverride: false,
+        gapCoverOverride: false,
+        dependentsOverride: 'Whole family',
+        ljpBandOverride: '',
+      },
+      results: { ...recommendation, rationale: { hospital: 'No local network', msa: '' } },
+    });
+    expectValue('In-Hospital Cover', 'Any hospital');
+    expectValue('Medical Savings Account', 'Not needed');
+    expectValue('Members to Cover', 'Whole family');
+    expectValue('Late Joiner Penalty', 'Low');
+    expectValue('Gap Cover', 'Optional');
+    expect(report).toContain('No local network');
+    expect(report).not.toContain('Network only');
+  });
+
+  it('keeps assessed cover when a legacy flag is not boolean', async () => {
+    await published('medical', { adjustments: { msaOverride: 'no' }, results: recommendation });
+    expectValue('Gap Cover', 'Recommended');
+    expectValue('Medical Savings Account', 'Recommended');
+    expectValue('Members to Cover', 'Main member');
+  });
+
+  it('distinguishes unassessed gap cover from an optional recommendation', async () => {
+    await published('medical', { results: { recommendedInHospitalCover: 'Basic' } });
+    expect(screen.queryByText('Gap Cover')).toBeNull();
+    expectValue('Medical Savings Account', 'Not needed');
+  });
+
+  it('links the current plan, chronic costs and affordability to the recommended changes', async () => {
+    const report = await published('medical', {
+      inputs: {
+        clientAge: 51,
+        dependants: [{}],
+        currentPlan: {
+          planType: 'saver',
+          dependantsCovered: 1,
+          hospitalBenefitLevel: 200,
+          hasMedicalSavingsAccount: true,
+          msaAmountAnnual: 3500,
+          chronicCoverLevel: 'basic',
+          hasGapCover: true,
+          gapCoverProvider: 'Example Cover',
+          gapCoverType: 'Plus',
+          gapCoverMonthlyPremium: 145,
+        },
+        healthNeeds: { chronicConditions: ['Asthma'], chronicMedicationCostMonthly: 300 },
+      },
+      results: {
+        hospitalCover: {
+          requiredTier: 3,
+          requiredTierRationale: 'Specialist risk',
+          gapCoverNecessity: 'high',
+          gapCoverRationale: 'Tariff gap',
+          recommendations: ['Change tier'],
+        },
+        dayToDayCare: {
+          expectedAnnualGPCost: 400,
+          expectedAnnualSpecialistCost: 0,
+          expectedAnnualDentistCost: 0,
+          expectedAnnualOptometryCost: 0,
+          expectedAnnualOtherCosts: 0,
+          expectedAnnualChronicMedication: 3600,
+          totalExpectedDayToDayCost: 4000,
+          currentMSAAllowance: 3500,
+          projectedOutOfPocketCost: 500,
+          recommendations: ['Budget extra'],
+        },
+        chronicCover: {
+          hasChronicConditions: true,
+          chronicConditionsList: ['Asthma'],
+          isPMBQualifying: true,
+          identifiedGaps: ['Missing medication'],
+          recommendations: ['Register chronic condition'],
+        },
+        affordability: {
+          premiumToIncomeRatio: 17.66,
+          currentTotalPremium: 3145,
+          isSustainable: false,
+          sustainabilityRationale: 'Over budget',
+          recommendations: ['Review alternatives'],
+        },
+      },
+    });
+    expectValue('Total Monthly Premium', 'R 3 145');
+    expectValue('Premium to Income Ratio', '17.7%');
+    expect(report).toContain('R 145/mo');
+    expect(report).toContain('1 condition');
+    expect(report).toContain('R 3 600');
+    expect(report).toContain('Missing medication');
+    expect(report).toContain('Register chronic condition');
+    expect(report).toContain('Budget extra');
+    expect(report).toContain('Over budget');
+    expect(report).toContain('Tariff gap');
+  });
+
+  it('omits gap advice and chronic warnings when the legacy plan is adequate', async () => {
+    const report = await published('medical', {
+      inputs: { currentPlan: { hasGapCover: true }, healthNeeds: { chronicConditions: [] } },
+      results: {
+        hospitalCover: {
+          hospitalBenefitAdequacy: 'adequate',
+          gapCoverNecessity: 'not-needed',
+          recommendations: [],
+        },
+        chronicCover: {
+          chronicCoverAdequacy: 'excellent',
+          hasChronicConditions: false,
+          identifiedGaps: [],
+          recommendations: [],
+        },
+        affordability: {
+          isSustainable: true,
+          premiumToIncomeRatio: 4,
+          currentTotalPremium: 1620,
+          recommendations: [],
+        },
+      },
+    });
+    expectValue('Premium to Income Ratio', '4.0%');
+    expect(report).toContain('Provider not specified - Standard');
+    expect(report).not.toContain('Sustainability Assessment');
+  });
+});
+
+describe('estate liquidity', () => {
+  it('uses the recorded death balance sheet, costs including VAT and cash for an advised surplus', async () => {
+    const report = await published('estate', {
+      inputs: {
+        familyInfo: {
+          spouseName: 'Avery',
+          spouseAge: 55,
+          maritalStatus: 'married_in_community',
+          taxResidency: 'ZA',
+        },
+        dependants: [{ name: 'Sam', specialNeeds: true }, { name: 'Lee' }],
+        willInfo: { hasValidWill: 'yes' },
+        hasTrusts: true,
+        trustDetails: 'Family trust',
+        assets: [
+          { name: 'Home', type: 'Property', value: 800000 },
+          { type: 'Investment', subType: 'Rental property', currentValue: 200000 },
+        ],
+        liabilities: [
+          { name: 'Loan', type: 'Bond', amount: 80000 },
+          { description: 'Card', outstandingBalance: 5000 },
+        ],
+      },
+      results: {
+        estateValue: 8000000,
+        deathBalanceSheet: {
+          estateDuty: {
+            dutiableEstate: 1000000,
+            estimatedEstateDuty: 200000,
+            lessAbatement: 7000000,
+            portedAbatement: 3500000,
+          },
+          administrationCosts: {
+            executorFees: 10000,
+            executorFeesVat: 1500,
+            funeralCosts: 15000,
+            masterFees: 2000,
+            conveyancingFees: 30000,
+          },
+          cgtOnDeath: { estimatedCGT: 4000 },
+        },
+        liquidityAnalysis: {
+          liquidityAvailable: 400000,
+          liquidityRequired: { liabilities: 85000, total: 347500 },
+        },
+        recommendations: [
+          { title: 'Update trust', description: 'Review trustees', priority: 'high' },
+          { recommendation: 'Review policy', priority: 'medium' },
+        ],
+      },
+      adviserNotes: 'Discuss legacy',
+    });
+    expectValue('Executor Fees (3.5% + VAT)', 'R 11 500');
+    expectValue('Conveyancing Fees (2 properties)', 'R 30 000');
+    expectValue('Capital Gains Tax on Death', 'R 4 000');
+    expectValue('Debts to Settle', 'R 85 000');
+    expectValue('Liquidity Surplus', 'R 52 500');
+    expect(report).not.toContain('sell assets');
+    expect(report).toContain('Avery (Age 55)');
+    expect(report).toContain('Special Needs');
+    expect(report).toContain('Review trustees');
+    expect(report).toContain('Review policy');
+    expect(report).toContain('unused abatement');
+  });
+
+  it('counts only policies payable to the estate in an input-only estimate', async () => {
+    const report = await published('estate', {
+      inputs: {
+        familyInfo: { spouseName: 'Jamie' },
+        assets: [{ type: 'Property', currentValue: 1000000 }, {}],
+        liabilities: [{}],
+        assumptions: {
+          spousalBequest: true,
+          executorFeePercentage: 2,
+          masterFeesEstimate: 1000,
+          funeralCostsEstimate: 6000,
+          conveyancingFeesPerProperty: 30000,
+        },
+        lifePolicies: [
+          { payableToEstate: true, sumAssured: 45000 },
+          { payableToEstate: true },
+          { payableToEstate: false, sumAssured: 90000, policyType: 'Whole_Life', cededTo: 'Bank' },
+        ],
+      },
+    });
+    expectValue('Total Liquidity Required', 'R 60 000');
+    expectValue('Life Cover Payable to Estate', 'R 45 000');
+    expectValue('Liquidity Shortfall', 'R 15 000');
+    expect(report).toContain('Nominated Beneficiary (Ceded to Bank)');
+    expect(report).toContain('Will Status Unknown');
+    expect(report).toContain('Spousal bequest exemption applies');
+  });
+});
+
+it.each(['investment', 'tax', 'retirement'] as const)(
+  'distinguishes a pending %s calculation from a zero result',
+  async (type) => {
+    const report = await published(type, { inputs: {}, results: null, finalResults: null });
+    expect(report).toMatch(/not yet available|not yet been completed/);
+    expect(report).not.toContain('NaN');
+  },
+);
+
+it('separates senior rebates, medical credits and remaining TFSA room on a mixed income report', async () => {
+  const report = await published('tax', {
+    inputs: {
+      age: 76,
+      employmentIncome: 100000,
+      variableIncome: 8000,
+      businessIncome: 24000,
+      rentalIncome: 36000,
+      interestIncome: 50000,
+      dividendIncome: 12000,
+      foreignIncome: 27000,
+      capitalGainsRealised: 50000,
+      raContributions: 8500,
+    },
+    finalResults: {
+      grossIncome: 257000,
+      taxableIncome: 176500,
+      effectiveTaxRate: 0.1,
+      incomeTaxBeforeRebates: 31770,
+      netIncomeTax: 9270,
+      totalTaxLiability: 25700,
+      allowableExpenses: 9000,
+      actualRADeduction: 8500,
+      taxableInterest: 15500,
+      primaryRebate: 15000,
+      secondaryRebate: 4500,
+      tertiaryRebate: 1500,
+      medicalTaxCredits: 1000,
+      additionalMedicalTaxCredit: 500,
+      cgtPayable: 14030,
+      dividendTax: 2400,
+      maxAllowedRADeduction: 18500,
+      totalRetirementContributions: 8500,
+      raGap: 10000,
+      raTaxSavingPotential: 1800,
+      interestTaxLeakage: 2790,
+      tfsaRemainingThisYear: 0,
+      tfsaRemainingLifetime: 50000,
+      notes: ['No foreign credits assumed'],
+    },
+    recommendations: [
+      { id: 'ra', title: 'Add to pension', status: 'accepted', impactValue: 1800 },
+      { id: 'tfsa', title: 'Review next year', status: 'pending' },
+    ],
+    adviserNotes: 'Check annual limits',
+  });
+  expectValue('Less: Tertiary Rebate (age 75+)', '(R 1 500)');
+  expectValue('Less: Medical Tax Credits (Section 6A)', '(R 1 000)');
+  expectValue('Foreign Income', 'R 27 000');
+  expect(report).toContain('R 0 of room left this year, R 50 000 lifetime capacity');
+  expect(report).toContain('Impact: R 1 800');
+  expect(report).toContain('Check annual limits');
+  expect(report).toContain('No foreign credits assumed');
+});

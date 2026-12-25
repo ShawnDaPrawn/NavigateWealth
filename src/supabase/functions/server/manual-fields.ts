@@ -4,7 +4,7 @@
  * (`vault-procedure-suggestions.ts`) both check it here, so a suggestion can
  * always be published as it stands.
  */
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 
 // Catches common pastes. Whoever writes a procedure must still leave client information out.
 const sensitive =

@@ -838,7 +838,6 @@ app.post(
       const candidates: Array<{
         clientId: string;
         policyId: string;
-        providerName: string;
         fileName: string;
         hasExistingExtraction: boolean;
       }> = [];
@@ -852,7 +851,6 @@ app.post(
             candidates.push({
               clientId: policy.clientId,
               policyId: policy.id,
-              providerName: policy.providerName,
               fileName: policy.document.fileName,
               hasExistingExtraction: !!policy.extraction?.extractedData,
             });
@@ -963,7 +961,9 @@ app.post(
               };
               await kv.set(policiesKey, policies);
 
-              successCount++;
+              // A failed read is stored as an extraction result and does not throw.
+              if (extraction.status === 'completed') successCount++;
+              else failCount++;
               send({
                 type: 'result',
                 current: i + 1,

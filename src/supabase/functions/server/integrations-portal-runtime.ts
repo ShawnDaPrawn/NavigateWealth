@@ -7,7 +7,7 @@
  * worker dispatch (run-mode normalisation, config, repository_dispatch). Deps:
  * Supabase client + getErrMsg + Deno.env/fetch + portal types. Behaviour-preserving.
  */
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import type {
   PortalSyncJob,

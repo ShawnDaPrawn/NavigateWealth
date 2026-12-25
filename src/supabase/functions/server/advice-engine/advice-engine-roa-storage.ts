@@ -3,7 +3,7 @@
  * Objects live in the same private bucket as general client documents (`make-91ed8379-documents`).
  */
 
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from '../supabase-sdk.ts';
 import { createModuleLogger } from '../stderr-logger.ts';
 import { getErrMsg } from '../shared-logger-utils.ts';
 import { NotFoundError } from '../error.middleware.ts';

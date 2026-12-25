@@ -10,7 +10,7 @@
 
 import { activeRatings } from './compliance-active-ratings.ts';
 import { Hono } from 'npm:hono';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import { saDayPlus, saToday, screeningListDays } from '../../../shared/compliance/calendar.ts';
 import {
   addBusinessDays,

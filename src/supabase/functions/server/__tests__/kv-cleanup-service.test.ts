@@ -21,7 +21,7 @@ const kv = vi.hoisted(() => ({
   get: vi.fn(async (_key: string) => null as unknown),
 }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     from: (table: string) => {
       if (table !== 'kv_store_91ed8379') {

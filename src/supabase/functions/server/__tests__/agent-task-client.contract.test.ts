@@ -16,7 +16,7 @@ vi.mock('../repositories/operating-manual.ts', () => ({}));
 const cards = vi.hoisted(() => ({ cardClient: vi.fn(), openCard: vi.fn() }));
 vi.mock('../repositories/task-agents.ts', () => cards);
 const getUserById = vi.hoisted(() => vi.fn());
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ auth: { admin: { getUserById } } }),
 }));
 
@@ -258,6 +258,13 @@ it('reads no more than the person who gave the card may open', async () => {
   expect((await read('contact')).refused).toContain('may not open the record');
   getUserById.mockResolvedValue({ data: { user: null }, error: { status: 404 } });
   expect((await read('contact')).refused).toContain('may not open the record');
+});
+
+it('reads someone whose application is not approved yet, but not once it is declined', async () => {
+  profile({ accountStatus: 'submitted_for_review', applicationStatus: 'submitted' });
+  expect(await read('contact')).toMatchObject({ name: 'Lee Day' });
+  profile({ accountStatus: 'declined' });
+  expect((await read('contact')).refused).toContain('no longer active');
 });
 
 it('refuses a client who has left', async () => {

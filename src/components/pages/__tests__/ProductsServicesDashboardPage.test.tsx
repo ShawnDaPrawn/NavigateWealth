@@ -301,9 +301,9 @@ describe('Policies page', () => {
   it('fills the life cover meter from the cover it shows', () => {
     renderPage();
     const figures = screen.getByRole('region', { name: 'Across your policies' });
-    expect(within(figures).getByRole('img').getAttribute('aria-label')).toBe(
-      '42% of the life cover you need',
-    );
+    const meter = within(figures).getByRole('img', { name: '41.7% of the life cover you need' });
+    const fill = meter.querySelector('i')!;
+    expect(parseFloat(fill.style.width)).toBeCloseTo((2_500_000 / 6_000_000) * 100);
   });
 
   it('offers no schedule when nothing is on record', () => {

@@ -21,7 +21,7 @@ const storage = vi.hoisted(() => ({
   refuseRemove: false,
 }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     storage: {
       listBuckets: async () => ({ data: [{ name: 'make-91ed8379-policy-documents' }] }),

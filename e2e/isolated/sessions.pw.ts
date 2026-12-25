@@ -1,7 +1,9 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixture';
 import type { Identity } from './auth';
-import type { LocalService } from './service';
+import { API, type LocalService } from './service';
+import { APP, SDK } from './origins';
+import { interceptPost } from './post';
 
 // Record the event sequence, never identifiers, destinations, payloads or storage.
 test.afterEach(async ({ service }) => {
@@ -19,7 +21,8 @@ async function login(page: Page, service: LocalService, person: Identity) {
 /**
  * The client's Home has loaded: its "Your plan" table, which every client sees
  * (PlanTable, with or without a published needs analysis). The Home waits for
- * policies and schemas, so the local service answers both (auth.ts).
+ * policies, and for the schemas when there are policies to read, so the local
+ * service answers both (auth.ts).
  */
 const homeLoaded = (page: Page) => page.getByRole('heading', { level: 2, name: 'Your plan' });
 
@@ -98,4 +101,74 @@ test('a refused refresh returns staff to login', async ({ page, service }) => {
   await expect(page.getByRole('main').locator('input[type=password]')).toBeVisible();
   expect(service.auth.events).toContain('session expired');
   expect(service.sessions.size).toBe(0);
+});
+
+test('a client can retry a rejected residence upload and save the confirmed file', async ({
+  page,
+  service,
+}) => {
+  await login(page, service, 'cedar');
+  await expect(page.getByRole('heading', { name: 'Two-Factor Authentication' })).toBeVisible();
+  await enterCode(page, service.auth.codeFor('cedar'));
+  await expect(homeLoaded(page)).toBeVisible();
+  await page.goto('/profile?tab=address');
+  const id = service.people.cedar.id;
+  const path = id + '/123_residence.pdf';
+  const file = {
+    name: 'residence.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4\nsynthetic bill'),
+  };
+  const patches: Record<string, unknown>[] = [];
+  await interceptPost(
+    page,
+    '/profile/personal-info',
+    (body) => {
+      if (body.key !== 'user_profile:' + id + ':personal_info') return { status: 403 };
+      patches.push(body.data as Record<string, unknown>);
+      return { status: 200, json: { success: true } };
+    },
+    SDK,
+  );
+
+  let attempts = 0;
+  await page.route(SDK + API + '/profile/upload', async (route) => {
+    const request = route.request();
+    if (request.method() !== 'POST') return route.fallback();
+    const headers = { 'access-control-allow-origin': APP };
+    const token = request.headers().authorization?.replace(/^Bearer /, '');
+    if (request.headers().origin !== APP || service.sessions.get(token) !== 'cedar')
+      return route.fulfill({ status: 403, headers });
+    const payload = request.postDataBuffer();
+    if (!payload) throw new Error('Missing multipart upload');
+    const fields = await new Response(new Uint8Array(payload), {
+      headers: { 'content-type': request.headers()['content-type'] },
+    }).formData();
+    const document = fields.get('file');
+    expect(fields.get('userId')).toBe(id);
+    expect(document).toBeInstanceOf(File);
+    expect((document as File).name).toBe(file.name);
+    expect(Buffer.from(await (document as File).arrayBuffer())).toEqual(file.buffer);
+    attempts++;
+    return attempts === 1
+      ? route.fulfill({ status: 503, headers, json: { error: 'Offline' } })
+      : route.fulfill({ status: 200, headers, json: { success: true, path, fileName: file.name } });
+  });
+
+  const input = page.getByLabel(/Click to upload proof of residence/i);
+  await input.setInputFiles(file);
+  await expect(page.getByText(/Proof of residence upload failed/).first()).toBeVisible();
+  await expect(page.getByText('Document uploaded successfully')).toHaveCount(0);
+  expect(patches).toEqual([]);
+  await input.setInputFiles(file);
+  await expect(page.getByText('Document uploaded successfully')).toBeVisible();
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
+  expect(attempts).toBe(2);
+  expect(patches).toHaveLength(1);
+  expect(patches[0]).toEqual({
+    proofOfResidenceUploaded: true,
+    proofOfResidencePath: path,
+    proofOfResidenceFileName: file.name,
+  });
 });

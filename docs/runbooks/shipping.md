@@ -19,30 +19,37 @@ It runs every gate the `Quality Check` workflow enforces, reads each result the
 way the workflow does, and prints one line per gate:
 
 ```text
-verify: 11 of 11 gates on 1a2b3c4, clean tree (14m 2s)
+verify: 13 of 13 gates on 1a2b3c4, clean tree (14m 2s)
   PASS          format                12s
   PASS          lint                  48s     0 warnings (floor 0)
   PASS          typecheck:deno        1m 5s   0 errors (floor 0)
   ...
-RESULT: PASS, all 11 CI gates passed locally.
+RESULT: PASS, all 13 CI gates passed locally.
 ```
 
 Paste that summary into the pull request. Full output for each gate is in
 `tmp/verify/<gate>.log`; only the tail of a failing gate is printed.
 
-| Gate                   | Command                        | How the result is read                                                           |
-| ---------------------- | ------------------------------ | -------------------------------------------------------------------------------- |
-| `format`               | `npm run format:check`         | Exit code. Fix with `npm run format`, then re-stage.                             |
-| `lint`                 | `npm run lint`                 | Exit code, **and** the warning count against `eslint-warning-baseline`.          |
-| `typecheck`            | `npm run typecheck`            | Exit code. Does not cover the Edge Function.                                     |
-| `typecheck:middleware` | `npm run typecheck:middleware` | Exit code.                                                                       |
-| `typecheck:deno`       | `npm run typecheck:deno`       | Error count against `deno-check-baseline`. Only check of `server/`, `wills/`.    |
-| `depcruise`            | `npm run depcruise`            | Exit code, and the violation count against `depcruise-baseline`.                 |
-| `audit`                | `npm audit --json`             | High plus critical count against `npm-audit-baseline`. The exit code is ignored. |
-| `build`                | `npm run build`                | Exit code, with `SEO_REQUIRE_ARTICLES=false` as in CI.                           |
-| `bundle`               | `npm run bundle:check`         | Exit code; measures the `dist/` the build just produced.                         |
-| `test`                 | `npm test -- --coverage`       | Exit code. The whole suite, with the coverage thresholds in `vitest.config.ts`.  |
-| `test:server`          | `npm run test:coverage:server` | Exit code. A separate config with the backend's per-layer floors.                |
+| Gate                   | Command                        | How the result is read                                                             |
+| ---------------------- | ------------------------------ | ---------------------------------------------------------------------------------- |
+| `format`               | `npm run format:check`         | Exit code. Fix with `npm run format`, then re-stage.                               |
+| `lint`                 | `npm run lint`                 | Exit code, **and** the warning count against `eslint-warning-baseline`.            |
+| `typecheck`            | `npm run typecheck`            | Exit code. Does not cover the Edge Function.                                       |
+| `typecheck:middleware` | `npm run typecheck:middleware` | Exit code.                                                                         |
+| `test:edge-auth`       | `npm run test:edge-auth`       | Run the Edge SDK with a frozen lock and local transport before type checking.      |
+| `test:database`        | `npm run test:database`        | Apply selected migrations to in-memory PostgreSQL and verify access for each role. |
+| `typecheck:deno`       | `npm run typecheck:deno`       | Error count against `deno-check-baseline`. Only check of `server/`, `wills/`.      |
+| `depcruise`            | `npm run depcruise`            | Exit code, and the violation count against `depcruise-baseline`.                   |
+| `audit`                | `npm audit --json`             | High plus critical count against `npm-audit-baseline`. The exit code is ignored.   |
+| `build`                | `npm run build`                | Exit code, with `SEO_REQUIRE_ARTICLES=false` as in CI.                             |
+| `bundle`               | `npm run bundle:check`         | Exit code; measures the `dist/` the build just produced.                           |
+| `test`                 | `npm test -- --coverage`       | Exit code. The whole suite, with the coverage thresholds in `vitest.config.ts`.    |
+| `test:server`          | `npm run test:coverage:server` | Exit code. A separate config with the backend's per-layer floors.                  |
+
+Each coverage gate also compares the JSON summary with the source files on disk.
+An executable file that disappears from the report or has no covered line
+fails the gate. Run `npm run verify -- --only test` for the SPA inventory or
+`npm run verify -- --only test:server` for the backend inventory.
 
 The gate list lives in `scripts/dev/verify-gates.mjs`.
 `src/__tests__/verify-gates.test.ts` fails if the workflow enforces a result

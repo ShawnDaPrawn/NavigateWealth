@@ -15,7 +15,7 @@ vi.mock('../../server/quality-issues-runtime-server.ts', () => ({
   scheduleRuntimeServerIssue: vi.fn(),
   readErrorBody: vi.fn(),
 }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../../server/supabase-sdk.ts', () => ({
   createClient: () => ({
     from: () => ({
       update: () => ({ eq: () => ({ eq: () => ({ select: () => ({ data: [], error: null }) }) }) }),

@@ -3,7 +3,7 @@
  * what is written on the card and its skill, and nothing else, and all it can
  * give back is text.
  */
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import type { ManualEntry } from '../../../shared/operating-manual.ts';
 import type { AgentCard } from '../../../shared/task-agents.ts';
 import { cardText, carriesSecret, recordWithoutNumbers } from './agent-text.ts';

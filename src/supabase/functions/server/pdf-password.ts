@@ -31,7 +31,7 @@ export type PdfJsLoader = () => Promise<PdfJs>;
 /** Same pdfjs build the e-sign field scan and kb-link fetcher load. */
 const loadPdfJs: PdfJsLoader = async () =>
   // deno-lint-ignore no-explicit-any
-  (await import('npm:pdfjs-dist@4.7.76/legacy/build/pdf.mjs')) as any;
+  (await import('npm:pdfjs-dist@4.8.69/legacy/build/pdf.mjs')) as any;
 
 /** pdfjs's error for "this document needs a password". */
 function isPasswordError(error: unknown): boolean {

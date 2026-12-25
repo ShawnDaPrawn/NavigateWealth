@@ -4,6 +4,7 @@
  * automation pass. Moved verbatim from quality-issues-routes.ts.
  */
 import * as kv from './kv_store.tsx';
+import { insertTaskWithSteps } from './repositories/tasks-repository.ts';
 import { taskChecklists } from './repositories/task-checklist-repository.ts';
 import {
   getQualityIssueAutomationAlerts,
@@ -160,12 +161,6 @@ export function reopenRecurringWorkflows(
 
   return { workflowState: nextWorkflowState, changed };
 }
-
-export function taskKey(id: string): string {
-  return `task:${id}`;
-}
-
-export { taskChecklistKey } from './repositories/task-checklist-repository.ts';
 
 async function loadAllTasks(): Promise<RawKvTask[]> {
   try {
@@ -327,15 +322,6 @@ export function buildAutomationTask(
   };
 }
 
-export async function saveIssueTaskChecklist(
-  taskId: string,
-  issue: QualityIssue,
-  alert: QualityIssueAlert,
-): Promise<void> {
-  const plan = buildQualityIssueTaskPlan(issue, alert);
-  await taskChecklists.replace(taskId, buildTaskChecklist(taskId, plan.checklist));
-}
-
 export async function refreshLinkedIssueTask(
   taskId: string,
   issue: QualityIssue,
@@ -373,7 +359,9 @@ export async function refreshLinkedIssueTask(
   };
 
   if (!(await saveCurrent(taskId, existing, updated))) return { changed: false };
-  await taskChecklists.replace(taskId, buildTaskChecklist(taskId, plan.checklist));
+  // Only backfill a missing list. Staff and agents may have changed or
+  // deliberately cleared it while the alert was being refreshed.
+  await taskChecklists.initialize(taskId, buildTaskChecklist(taskId, plan.checklist));
   return { changed: true, title: plan.title };
 }
 
@@ -436,8 +424,10 @@ export async function runIssueAutomation(
     const task = buildAutomationTask(issue, primaryAlert, now, nextSortOrder);
     nextSortOrder += 1;
 
-    await kv.set(taskKey(task.id), task);
-    await saveIssueTaskChecklist(task.id, issue, primaryAlert);
+    const steps = buildTaskChecklist(task.id, taskPlan.checklist);
+    if (!(await insertTaskWithSteps({ ...task }, steps))) {
+      throw new Error('Issue task or checklist already exists');
+    }
     tasksCreated += 1;
     tasksLinked += 1;
     changed = true;

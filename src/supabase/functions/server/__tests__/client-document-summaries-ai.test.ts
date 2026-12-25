@@ -33,7 +33,7 @@ beforeAll(() => {
 /** Bytes returned for any storage path the test does not fail. */
 const download = vi.fn();
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     storage: { from: () => ({ download: (path: string) => download(path) }) },
   }),

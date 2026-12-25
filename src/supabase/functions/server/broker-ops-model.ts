@@ -1,5 +1,5 @@
 import { providerOrigins } from './broker-ops-origins.ts';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import {
   selectorFields,
   type Provider,

@@ -8,7 +8,7 @@
  * Phase 3 - Increment 3.1
  */
 
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import {
   EMAIL_REGEX,
   SA_PHONE_REGEX,

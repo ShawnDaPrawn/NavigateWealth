@@ -24,7 +24,7 @@ const cards = vi.hoisted(() => ({
 }));
 vi.mock('../repositories/task-agents.ts', () => cards);
 const rpcCall = vi.hoisted(() => vi.fn());
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: () => ({ rpc: rpcCall }) }));
+vi.mock('../supabase-sdk.ts', () => ({ createClient: () => ({ rpc: rpcCall }) }));
 
 import type { AgentCard } from '../../../../shared/task-agents.ts';
 import mcp from '../password-vault-mcp.ts';

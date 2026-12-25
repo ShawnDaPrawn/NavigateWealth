@@ -62,17 +62,17 @@
     "copy-to-clipboard": "^3.3.3",
     "date-fns": "^4.4.0",
     "docx": "^9.16.2",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.2",
     "embla-carousel-react": "^8.6.0",
     "exceljs": "^4.4.0",
     "firebase": "^12.19.0",
-    "hono": "^4.13.24",
+    "hono": "^4.13.28",
     "input-otp": "^1.5.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "lucide-react": "^0.577.0",
     "motion": "^12.43.0",
-    "node-forge": "^1.4.0",
+    "node-forge": "^1.4.5",
     "pagedjs": "^0.4.3",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "~5.5.207",
@@ -123,7 +123,8 @@
     "tailwindcss": "^4.2.2",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.75.0",
-    "vite": "^6.4.6"
+    "vite": "^6.4.6",
+    "@electric-sql/pglite": "0.6.4"
   },
   "overrides": {
     "quill": "2.0.2",
@@ -131,13 +132,13 @@
     "glob": "^14.0.7",
     "unzipper": "^0.12.4",
     "@eslint/config-array": {
-      "minimatch": "^11.0.8"
+      "minimatch": "^11.0.22"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.8"
+      "minimatch": "^11.0.22"
     },
     "eslint": {
-      "minimatch": "^11.0.8"
+      "minimatch": "^11.0.22"
     },
     "@capacitor/cli": {
       "tar": "^8.1.3"
@@ -201,7 +202,9 @@
     "brand:assets": "node ./scripts/brand/build-brand-assets.mjs",
     "share:versions": "node ./scripts/seo/share-image-versions.mjs",
     "mobile:assets": "node ./scripts/brand/generate-native-app-assets.mjs",
-    "figma:webp": "node ./scripts/build/generate-figma-webp.mjs"
+    "figma:webp": "node ./scripts/build/generate-figma-webp.mjs",
+    "test:database": "node --test quality/database-policies.test.mjs",
+    "test:edge-auth": "deno test --frozen --allow-env=WS_NO_BUFFER_UTIL,WS_NO_UTF_8_VALIDATE --config src/supabase/functions/server/deno.json quality/edge-auth.test.ts"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx,mjs,cjs}": [

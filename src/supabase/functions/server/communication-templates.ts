@@ -8,7 +8,7 @@
  */
 import { createModuleLogger } from './stderr-logger.ts';
 import * as kv from './kv_store.tsx';
-import type { z } from 'npm:zod@4.6.5';
+import type { z } from 'npm:zod@4.6.7';
 import { NotFoundError, ValidationError } from './error.middleware.ts';
 import { DEFAULT_TEMPLATES, getEmailTemplate, KV_PREFIX_TEMPLATE } from './email-core.ts';
 import type { Template } from './communication-types.ts';
@@ -72,6 +72,12 @@ export async function updateTemplate(
   { enabled, content, ...wording }: z.infer<typeof UpdateTemplateSchema>,
 ): Promise<Template> {
   if (!Object.hasOwn(DEFAULT_TEMPLATES, id)) throw new NotFoundError('Template not found');
+
+  if (enabled === false && id === 'signature_request') {
+    throw new ValidationError(
+      'This email cannot be switched off: it carries the link a signer needs to sign.',
+    );
+  }
 
   const changes: Record<string, unknown> = {};
   if (enabled !== undefined) changes.enabled = enabled;

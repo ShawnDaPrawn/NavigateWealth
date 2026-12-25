@@ -21,7 +21,7 @@ import {
   createEnvelopeCompleteEmail,
   createSigningCompleteEmail,
 } from './esign-email-templates.ts';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
@@ -214,7 +214,7 @@ export async function completeEnvelope(
       }
 
       if (senderEmail) {
-        const { html, text } = createEnvelopeCompleteEmail({
+        const { html, text } = await createEnvelopeCompleteEmail({
           senderName: senderName,
           envelopeTitle: envelope.title,
           completedAt: new Date().toISOString(),
@@ -251,7 +251,7 @@ export async function completeEnvelope(
       for (const signer of signers) {
         if (!signer.email) continue;
 
-        const { html, text } = createSigningCompleteEmail({
+        const { html, text } = await createSigningCompleteEmail({
           signerName: signer.name,
           envelopeTitle: envelope.title,
           signedAt: signer.signed_at || new Date().toISOString(),

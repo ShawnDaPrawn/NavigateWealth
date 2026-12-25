@@ -13,13 +13,14 @@ import * as kv from './kv_store.tsx';
 import { EsignKeys } from './esign-keys.ts';
 import { getEnvelopeSigners, updateEnvelopeStatus, logAuditEvent } from './esign-services.ts';
 import { sendEmail } from './email-service.ts';
+import { createEnvelopeExpiredEmail } from './esign-email-templates.ts';
 import { shouldDeliverSenderEvent, queueForDigest } from './esign-notification-prefs.ts';
 import { emitWebhookEvent } from './webhook-service.ts';
 import { enqueue as enqueueInAppNotification } from './esign-inapp-notifications.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import type { EsignEnvelope, EsignSigner } from './esign-types.ts';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 
 const log = createModuleLogger('esign-expiry');
 
@@ -182,31 +183,24 @@ async function notifyExpiry(
       .map((s) => s.name)
       .join(', ');
 
-    const html = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2 style="color: #ea580c;">Envelope Expired</h2>
-        <p>Hi ${senderName},</p>
-        <p>The following envelope has expired because it was not fully signed before the deadline:</p>
-        <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
-          <tr><td style="padding: 8px; border-bottom: 1px solid #e5e7eb; font-weight: 600;">Title</td><td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">${envelope.title}</td></tr>
-          <tr><td style="padding: 8px; border-bottom: 1px solid #e5e7eb; font-weight: 600;">Expired At</td><td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">${new Date(envelope.expires_at!).toLocaleDateString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric' })}</td></tr>
-          <tr><td style="padding: 8px; border-bottom: 1px solid #e5e7eb; font-weight: 600;">Signed</td><td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">${signedCount} of ${signers.length}</td></tr>
-          ${pendingSigners ? `<tr><td style="padding: 8px; border-bottom: 1px solid #e5e7eb; font-weight: 600;">Pending</td><td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">${pendingSigners}</td></tr>` : ''}
-        </table>
-        <p>You may create a new envelope if the document still needs to be signed.</p>
-        <p style="color: #6b7280; font-size: 12px; margin-top: 24px;">Navigate Wealth E-Signature Platform</p>
-      </div>
-    `;
-
     // P5.2 — respect the sender's notification preferences. Expiry is a
     // terminal event so it bypasses `completion_only` gating.
     const subject = `Expired: ${envelope.title}`;
-    const text = `Envelope "${envelope.title}" has expired. ${signedCount} of ${signers.length} signers completed. Pending: ${pendingSigners || 'none'}.`;
+    const digestText = `Envelope "${envelope.title}" has expired. ${signedCount} of ${signers.length} signers completed. Pending: ${pendingSigners || 'none'}.`;
     const decision = await shouldDeliverSenderEvent(
       envelope.created_by_user_id,
       'envelope.expired',
     );
     if (decision.deliver) {
+      const { html, text } = await createEnvelopeExpiredEmail({
+        senderName,
+        envelopeId: envelope.id,
+        envelopeTitle: envelope.title,
+        expiredAt: envelope.expires_at!,
+        signedCount,
+        totalSigners: signers.length,
+        pendingSigners,
+      });
       await sendEmail({ to: senderEmail, subject, html, text, kind: 'esign_expired' });
       log.info(`Expiry notification sent to ${senderEmail} for envelope ${envelope.id}`);
     } else if (decision.digest) {
@@ -216,7 +210,7 @@ async function notifyExpiry(
         envelopeId: envelope.id,
         envelopeTitle: envelope.title,
         subject,
-        body: text,
+        body: digestText,
       });
       log.info(`Expiry queued for digest for ${senderEmail}`);
     } else {

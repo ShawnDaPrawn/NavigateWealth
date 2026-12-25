@@ -18,7 +18,7 @@ export async function pdfText(
 ): Promise<{ text: string; pages: number }> {
   // Same pdfjs build the e-sign field scan already loads in this runtime.
   // deno-lint-ignore no-explicit-any
-  const pdfjs: any = await import('npm:pdfjs-dist@4.7.76/legacy/build/pdf.mjs');
+  const pdfjs: any = await import('npm:pdfjs-dist@4.8.69/legacy/build/pdf.mjs');
   const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
   const pages: string[] = [];
   for (let n = first; n <= Math.min(last, doc.numPages); n++) {

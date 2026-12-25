@@ -1,5 +1,5 @@
 import { Hono } from 'npm:hono';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
@@ -8,7 +8,7 @@ import { getTaskDirectory } from './task-directory.ts';
 import { tasks } from './repositories/tasks-repository.ts';
 import { taskComments } from './repositories/task-comments-repository.ts';
 import { listActivity, postUpdate } from './repositories/task-activity.ts';
-import { automaticAuthor } from './task-source.ts';
+import { automaticAuthor, taskSource } from './task-source.ts';
 import { body, validateBody } from './validate.ts';
 import { wakeVasco } from './vasco-tasks.ts';
 
@@ -44,6 +44,9 @@ app.get(
       if (comments.some((row) => row.authorId && !row.authorName)) {
         const { people } = await getTaskDirectory(c.get('userId'));
         const names = new Map(people.map(({ id, name }) => [id, name]));
+        const { agent } = taskSource(task);
+        if (agent && typeof task.created_by === 'string')
+          names.set(task.created_by, `${agent} (agent)`);
         for (const row of comments) {
           if (row.authorId && !row.authorName)
             row.authorName = names.get(row.authorId) ?? automaticAuthor(row.authorId);

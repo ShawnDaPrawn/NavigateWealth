@@ -1,5 +1,5 @@
 import { Hono } from 'npm:hono';
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { requireIdempotency } from './idempotency.ts';
 import { rateLimit } from './esign-rate-limit.ts';
@@ -23,7 +23,11 @@ import {
   issueSignerDownloadGrant,
   logAuditEvent,
 } from './esign-services.ts';
-import { createSigningInviteEmail } from './esign-email-templates.ts';
+import {
+  createDeclinedEmail,
+  createSigningInviteEmail,
+  createSigningProgressEmail,
+} from './esign-email-templates.ts';
 import { sendEmail } from './email-service.ts';
 import {
   shouldDeliverSenderEvent,
@@ -214,7 +218,7 @@ app.post(
             try {
               const signingUrl = `https://www.navigatewealth.co/sign?token=${nextSigner.access_token}`;
 
-              const emailContent = createSigningInviteEmail({
+              const emailContent = await createSigningInviteEmail({
                 signerName: nextSigner.name,
                 envelopeTitle: envelopeForProgress?.title || 'Document',
                 senderName: 'Navigate Wealth',
@@ -225,7 +229,7 @@ app.post(
               const emailSent = await sendEmail({
                 kind: 'esign_invitation',
                 to: nextSigner.email,
-                subject: `Signature Request: ${envelopeForProgress?.title || 'Document'}`,
+                subject: emailContent.subject,
                 html: emailContent.html,
                 text: emailContent.text,
               });
@@ -280,34 +284,21 @@ app.post(
               );
               const progressSubject = `Progress: ${signer.name} signed "${envelopeForProgress.title}" (${signedCount}/${totalSigners})`;
               const progressText = `${signer.name} has signed "${envelopeForProgress.title}". Progress: ${signedCount} of ${totalSigners} signers completed.`;
-              const progressHtml = `
-              <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto;">
-                <div style="background: linear-gradient(135deg, #4F46E5, #7C3AED); padding: 24px 32px; border-radius: 8px 8px 0 0;">
-                  <h2 style="color: white; margin: 0; font-size: 18px;">Signing Progress Update</h2>
-                </div>
-                <div style="background: #ffffff; padding: 24px 32px; border: 1px solid #E5E7EB; border-top: none; border-radius: 0 0 8px 8px;">
-                  <p style="color: #374151; margin: 0 0 16px;">
-                    <strong>${signer.name}</strong> has signed <strong>${envelopeForProgress.title}</strong>.
-                  </p>
-                  <div style="background: #F9FAFB; border-radius: 8px; padding: 16px; margin: 16px 0;">
-                    <p style="margin: 0 0 8px; color: #6B7280; font-size: 13px;">Progress: ${signedCount} of ${totalSigners} signers completed</p>
-                    <div style="background: #E5E7EB; border-radius: 4px; height: 8px; overflow: hidden;">
-                      <div style="background: #4F46E5; height: 100%; width: ${Math.round((signedCount / totalSigners) * 100)}%; border-radius: 4px;"></div>
-                    </div>
-                  </div>
-                  <p style="color: #9CA3AF; font-size: 12px; margin: 16px 0 0;">
-                    Mode: ${currentMode === 'sequential' ? 'Sequential' : 'Parallel'} signing
-                  </p>
-                </div>
-              </div>`;
-
               if (decision.deliver) {
+                const { html, text } = await createSigningProgressEmail({
+                  signerName: signer.name,
+                  envelopeId: envelopeForProgress.id,
+                  envelopeTitle: envelopeForProgress.title,
+                  signedCount,
+                  totalSigners,
+                  signingMode: currentMode,
+                });
                 await sendEmail({
                   kind: 'esign_staff_update',
                   to: senderEmail,
                   subject: progressSubject,
-                  html: progressHtml,
-                  text: progressText,
+                  html,
+                  text,
                 });
               } else if (decision.digest) {
                 await queueForDigest({
@@ -470,37 +461,20 @@ app.post(
             );
             const declineSubject = `Declined: ${signer.name} declined to sign "${envelopeForNotify.title}"`;
             const declineText = `${signer.name} (${signer.email}) has declined to sign "${envelopeForNotify.title}". ${reason ? `Reason: ${reason}` : 'No reason provided.'}`;
-            const declineHtml = `
-            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto;">
-              <div style="background: linear-gradient(135deg, #DC2626, #F59E0B); padding: 24px 32px; border-radius: 8px 8px 0 0;">
-                <h2 style="color: white; margin: 0; font-size: 18px;">Document Declined</h2>
-              </div>
-              <div style="background: #ffffff; padding: 24px 32px; border: 1px solid #E5E7EB; border-top: none; border-radius: 0 0 8px 8px;">
-                <p style="color: #374151; margin: 0 0 16px;">
-                  <strong>${signer.name}</strong> (${signer.email}) has declined to sign <strong>${envelopeForNotify.title}</strong>.
-                </p>
-                ${
-                  reason
-                    ? `
-                <div style="background: #FEF3C7; border: 1px solid #FDE68A; border-radius: 8px; padding: 16px; margin: 16px 0;">
-                  <p style="margin: 0 0 4px; color: #92400E; font-size: 12px; font-weight: 600;">Reason provided:</p>
-                  <p style="margin: 0; color: #78350F; font-size: 14px;">${reason}</p>
-                </div>`
-                    : ''
-                }
-                <p style="color: #6B7280; font-size: 13px; margin: 16px 0 0;">
-                  The envelope status has been updated to <strong>Declined</strong>. You may void this envelope and create a new one if needed.
-                </p>
-              </div>
-            </div>`;
-
             if (declineDecision.deliver) {
+              const { html, text } = await createDeclinedEmail({
+                signerName: signer.name,
+                signerEmail: signer.email,
+                envelopeId: envelopeForNotify.id,
+                envelopeTitle: envelopeForNotify.title,
+                reason,
+              });
               await sendEmail({
                 kind: 'esign_staff_update',
                 to: senderEmail,
                 subject: declineSubject,
-                html: declineHtml,
-                text: declineText,
+                html,
+                text,
               });
               log.info(`Decline notification sent to sender ${senderEmail}`);
             } else if (declineDecision.digest) {

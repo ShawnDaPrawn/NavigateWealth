@@ -79,8 +79,9 @@ export function parseAuditHighCritical(output) {
   try {
     const report = JSON.parse(output);
     const found = report?.metadata?.vulnerabilities;
-    if (!found) return null;
-    return (found.high ?? 0) + (found.critical ?? 0);
+    if (!found || ![found.high, found.critical].every((n) => Number.isInteger(n) && n >= 0))
+      return null;
+    return found.high + found.critical;
   } catch {
     return null;
   }
@@ -143,6 +144,19 @@ export const GATES = [
     id: 'typecheck:middleware',
     command: 'npm run typecheck:middleware',
     ciResults: ['quality-typecheck-middleware.exit'],
+    evaluate: exitOnly,
+  },
+  {
+    id: 'test:edge-auth',
+    command: 'npm run test:edge-auth',
+    requires: 'deno',
+    ciResults: [],
+    evaluate: exitOnly,
+  },
+  {
+    id: 'test:database',
+    command: 'npm run test:database',
+    ciResults: [],
     evaluate: exitOnly,
   },
   {
@@ -222,13 +236,15 @@ export const GATES = [
   },
   {
     id: 'test',
-    command: 'npm test -- --coverage',
+    command:
+      'npm test -- --coverage && node scripts/ops/check-file-coverage.mjs frontend coverage/coverage-summary.json',
     ciResults: ['quality-test.exit'],
     evaluate: exitOnly,
   },
   {
     id: 'test:server',
-    command: 'npm run test:coverage:server',
+    command:
+      'npm run test:coverage:server && node scripts/ops/check-file-coverage.mjs backend coverage-server/coverage-summary.json',
     ciResults: ['quality-test-server.exit'],
     evaluate: exitOnly,
   },

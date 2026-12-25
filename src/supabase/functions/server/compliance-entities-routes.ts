@@ -9,7 +9,7 @@
  */
 
 import { Hono } from 'npm:hono';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import {
   COMPANY_ROLES,
   ENTITY_KINDS,

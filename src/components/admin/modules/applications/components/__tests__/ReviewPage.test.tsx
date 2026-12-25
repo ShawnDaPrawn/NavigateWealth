@@ -8,7 +8,7 @@
  * child — no need to stub it.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, cleanup } from '@/test/utils';
+import { render, screen, fireEvent, within, cleanup, waitFor } from '@/test/utils';
 import type { Application, ApplicationData } from '@/components/admin/modules/applications/types';
 
 vi.mock('@/components/admin/modules/applications/api', () => ({
@@ -21,6 +21,8 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
+import { applicationsApi } from '../../api';
+import { toast } from 'sonner';
 import { ReviewPage } from '../ReviewPage';
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
@@ -132,4 +134,97 @@ describe('ReviewPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(screen.getByRole('button', { name: 'Approve' }).hasAttribute('disabled')).toBe(false);
   });
+});
+
+describe('provider amendments and review actions', () => {
+  const change = (input: HTMLElement, value: string) =>
+    fireEvent.change(input, { target: { value } });
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  it('deduplicates provider names and retries only the edited fields without losing the draft', async () => {
+    const updated = vi.fn();
+    const save = vi.mocked(applicationsApi.updateApplicationData);
+    save
+      .mockRejectedValueOnce(new Error('Connection lost'))
+      .mockResolvedValueOnce({ success: true, amendments_count: 2 });
+    renderPage(
+      makeApplication('submitted', {
+        externalProviders: ['old_mutual'],
+        customProviders: ['Previous'],
+      }),
+      { onApplicationUpdated: updated },
+    );
+    expect(screen.getByText('Old Mutual')).toBeTruthy();
+    click('Amend application');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Old Mutual' }));
+    const filter = screen.getByPlaceholderText('Filter providers...');
+    change(filter, 'not listed');
+    expect(screen.getByText(/No providers match/)).toBeTruthy();
+    change(filter, 'SANLAM');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sanlam' }));
+    fireEvent.click(within(screen.getByText('Previous')).getByRole('button'));
+    const input = screen.getByPlaceholderText('Type provider name...');
+    change(input, '  Example Life ');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    for (const duplicate of ['EXAMPLE LIFE', 'sanlam']) {
+      change(input, duplicate);
+      click('Add');
+    }
+    expect(screen.getByText(/2 providers selected/)).toBeTruthy();
+    click('Save (2)');
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Connection lost'));
+    expect(updated).not.toHaveBeenCalled();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Approve' }).disabled).toBe(true);
+    click('Save (2)');
+    await waitFor(() => expect(updated).toHaveBeenCalledOnce());
+    const expected = { externalProviders: ['sanlam'], customProviders: ['Example Life'] };
+    expect(save).toHaveBeenLastCalledWith('app-1', expected, 'Admin amended 2 field(s)');
+    expect(updated.mock.calls[0][0].application_data).toMatchObject({
+      ...expected,
+      firstName: 'Jane',
+    });
+  });
+
+  it('navigates the section rail and toggles the field reference', () => {
+    renderPage(
+      makeApplication('draft', {
+        existingProducts: ['None of the above', 'Investment'],
+        existingProductProviders: { Investment: 'Example Life' },
+      }),
+    );
+    expect(screen.getByText('Example Life')).toBeTruthy();
+    expect(screen.queryByText('None of the above')).toBeNull();
+    const link = screen.getByRole('link', { name: 'Contact information' });
+    const target = document.getElementById('app-section-contact')!;
+    target.scrollIntoView = vi.fn();
+    fireEvent.click(link);
+    expect(link.getAttribute('aria-current')).toBe('true');
+    expect(target.scrollIntoView).toHaveBeenCalledOnce();
+    document.getElementById('app-section-fieldmap')!.scrollIntoView = vi.fn();
+    fireEvent.click(screen.getByRole('link', { name: /Profile field mapping/ }));
+    expect(screen.getAllByText('Client Profile Field').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByText('Profile Field Mapping Reference'));
+    expect(screen.queryByText('Client Profile Field')).toBeNull();
+  });
+
+  it.each(['Resend invite', 'Complete on behalf', 'Download PDF'])(
+    'targets the current invitation for %s',
+    async (name) => {
+      const application = makeApplication('invited');
+      const actions = {
+        'Resend invite': vi.fn(),
+        'Complete on behalf': vi.fn(),
+        'Download PDF': vi.fn(),
+      };
+      renderPage(application, {
+        onResendInvite: actions['Resend invite'],
+        onCompleteOnBehalf: actions['Complete on behalf'],
+        onDownloadPdf: actions['Download PDF'],
+      });
+      fireEvent.keyDown(screen.getByRole('button', { name: 'More application actions' }), {
+        key: 'ArrowDown',
+      });
+      fireEvent.click(await screen.findByRole('menuitem', { name }));
+      expect(actions[name as keyof typeof actions]).toHaveBeenCalledWith(application);
+    },
+  );
 });

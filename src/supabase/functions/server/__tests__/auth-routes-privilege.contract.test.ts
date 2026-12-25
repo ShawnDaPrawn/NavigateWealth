@@ -61,7 +61,7 @@ vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', async () =>
+vi.mock('../supabase-sdk.ts', async () =>
   (await import('./helpers/auth-routes-harness.ts')).makeSupabaseMock(),
 );
 

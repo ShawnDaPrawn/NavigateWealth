@@ -56,7 +56,7 @@ vi.mock('../esign-completion-queue.ts', () => ({
 vi.mock('../esign-rate-limit.ts', () => ({
   rateLimit: () => async (_c: unknown, next: () => Promise<void>) => next(),
 }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     auth: { getUser: async () => ({ data: { user: null }, error: { message: 'no' } }) },
     rpc: async () => ({

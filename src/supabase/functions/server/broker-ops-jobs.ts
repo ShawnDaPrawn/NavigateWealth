@@ -1,4 +1,4 @@
-import type { z } from 'npm:zod@4.6.5';
+import type { z } from 'npm:zod@4.6.7';
 import { entries, summary } from './repositories/password-vault.ts';
 import { jobInput, allowedUrl } from './broker-ops-model.ts';
 import {

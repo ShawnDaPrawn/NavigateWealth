@@ -1,6 +1,6 @@
 import { isHostedAssistantOrigin } from './broker-ops-origin.ts';
 import { Hono } from 'npm:hono';
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import { jobInput } from './broker-ops-model.ts';
 import { startJob, discover, control, OperationError, siteOrigin } from './broker-ops-jobs.ts';
 import { authenticateConnection } from './broker-ops-auth.ts';

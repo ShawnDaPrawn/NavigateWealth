@@ -58,7 +58,7 @@ vi.mock('../auth-admin-list-users.ts', () => ({
 const getUserById = vi.fn();
 const updateUserById = vi.fn(async () => ({ data: null, error: null }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ auth: { admin: { getUserById, updateUserById } } }),
 }));
 

@@ -29,7 +29,7 @@ vi.mock('../fna-intake-adviser-resolver.ts', () => ({
   resolveClientAdviserUserId: (...a: unknown[]) => resolveAdviser(...a),
 }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: vi.fn() }));
+vi.mock('../supabase-sdk.ts', () => ({ createClient: vi.fn() }));
 
 import { assertPrefillClientAccess, requirePrefillUser } from '../form-prefill-auth.ts';
 import { FnaIntakeError } from '../fna-intake-errors.ts';

@@ -138,7 +138,7 @@ const OTHER_ACCOUNTS: Record<string, { id: string; email: string }> = {
   'client-id': { id: 'client-id', email: 'client@test.co' },
 };
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     auth: {
       admin: {

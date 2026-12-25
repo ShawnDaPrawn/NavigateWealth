@@ -273,7 +273,7 @@ const db = vi.hoisted(() => {
   return { state, client: { rpc, storage } };
 });
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({ createClient: () => db.client }));
+vi.mock('../supabase-sdk.ts', () => ({ createClient: () => db.client }));
 vi.mock('../kv_store.tsx', async () => {
   const { makeKvMock } = await import('./helpers/contract-harness.ts');
   return makeKvMock();

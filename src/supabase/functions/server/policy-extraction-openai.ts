@@ -6,7 +6,7 @@
  * the response into canonical ExtractedPolicyData. The service module imports
  * downloadPdfAsBase64 + callOpenAIExtraction from here.
  */
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import {

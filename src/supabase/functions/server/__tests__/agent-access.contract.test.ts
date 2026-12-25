@@ -19,7 +19,7 @@ vi.mock('../vault-unlock.ts', () => ({
   requireUnlocked: (_c: unknown, next: () => Promise<void>) => next(),
 }));
 const keyRpc = vi.hoisted(() => vi.fn());
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     rpc: keyRpc,
     from: () => ({
@@ -51,7 +51,7 @@ const names = async (token: string) =>
 const instructions = async (token: string) =>
   (await call(token, 'initialize', { protocolVersion: '2025-06-18' })).result
     .instructions as string;
-const TASK_TOOLS = hubTools.filter((t) => t.area === 'tasks').map((t) => t.name);
+const TASK_TOOLS = hubTools.filter((t) => t.switch === 'tasks').map((t) => t.name);
 
 beforeEach(() => {
   kvStore.clear();
@@ -90,6 +90,22 @@ it('keeps tasks for an agent connected before the switch, and starts a new one w
   const { tasks: _tasks, ...before } = (await connections.get(id))!;
   await connections.put(id, before);
   expect(await names(token)).toEqual(expect.arrayContaining(TASK_TOOLS));
+});
+
+it('lets an agent make tasks only once that is switched on, with or without its own', async () => {
+  const { token, id } = await connect(null);
+  await admin('/connections/' + id, 'PUT', { tasks: 'work' });
+  expect(await names(token)).not.toContain('create_task');
+  expect((await tool(token, 'create_task', { title: 'Call back' })).code).toBe(-32602);
+  expect(await instructions(token)).not.toContain('create_task');
+
+  const saved = await admin('/connections/' + id, 'PUT', { tasks: 'off', makesTasks: true });
+  expect(saved.json).toMatchObject({ tasks: 'off', makesTasks: true });
+  expect(
+    (await names(token)).filter((name) => [...TASK_TOOLS, 'create_task'].includes(name)),
+  ).toEqual(['create_task']);
+  expect(await instructions(token)).toContain('create_task');
+  expect(await events()).toContain('No tasks · Makes tasks · No clients');
 });
 
 it('says in Activity what an agent was allowed, and what it looked at', async () => {

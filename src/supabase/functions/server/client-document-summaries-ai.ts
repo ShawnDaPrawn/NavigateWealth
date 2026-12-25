@@ -18,7 +18,7 @@
  * per-run cost of a weekly job that fans out over every client.
  */
 
-import { createClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient } from './supabase-sdk.ts';
 import {
   AiCallError,
   callResponses,

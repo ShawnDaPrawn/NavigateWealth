@@ -46,6 +46,17 @@ const HINTED: ProfileSectionId[] = ['family', 'banking', 'budgeting', 'risk'];
 
 export function ProfilePage() {
   const { user, updateUser } = useAuth();
+  if (!user?.id) return null;
+
+  // A sign-in from another tab can change accounts without leaving this route.
+  // Keep drafts and pending uploads scoped to the account that opened the form.
+  return <AccountProfile key={user.id} user={user} updateUser={updateUser} />;
+}
+
+function AccountProfile({
+  user,
+  updateUser,
+}: Pick<ReturnType<typeof useAuth>, 'user' | 'updateUser'>) {
   const location = useLocation();
   const tabSection = profileSectionFromTab(new URLSearchParams(location.search).get('tab'));
   const [activeSection, setActiveSection] = useState<ProfileSectionId>(tabSection ?? 'personal');

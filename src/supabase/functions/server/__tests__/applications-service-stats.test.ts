@@ -71,7 +71,7 @@ vi.mock('../client-management-service.ts', () => ({
   },
 }));
 
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({}),
 }));
 

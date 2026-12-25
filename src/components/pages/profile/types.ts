@@ -200,6 +200,7 @@ export interface ProfileData extends ProfileExtensionFields {
   residentialCountry: string;
   proofOfResidenceUploaded: boolean;
   proofOfResidenceFileName?: string;
+  proofOfResidencePath?: string;
 
   // Work Address
   workAddressLine1: string;

@@ -155,8 +155,9 @@ Change**). It is off for every agent until a super admin switches it on.
   Taking the card back, finishing it or linking another client ends its access
   to that client at once.
 - It sees no more than the person who gave it the card: that person must still
-  have the Clients permission and be allowed to open that client. Otherwise it
-  is told so and asks for help.
+  have the Clients permission and be allowed to open that client. This includes
+  a person whose application is not approved yet, but nobody who is closed,
+  suspended or declined. Otherwise it is told so and asks for help.
 - It asks for the parts the work needs: **contact** (name, email, phone and
   home address), **policies** (products, providers, policy numbers, cover,
   values and premiums) and **documents** (the names of the files on record,
@@ -217,6 +218,49 @@ type of file does: a sign-in page saved as `Statement.pdf` is refused. The card
 shows the file under **Attachments** with the agent's name; anyone who may edit
 tasks can delete it there. The agent's own machine must be able to reach the
 address, so allow `*.supabase.co` if it runs with a restricted network.
+
+## A new card made by an agent
+
+`create_task` adds a card to To do, for an email that needs something done or
+because someone asked the agent for one. It has its own switch, **Make tasks**
+(**Agent Hub → Agents → Change**), off for every agent until a super admin
+switches it on. It does not need **Tasks**: an agent can make cards without
+being given any.
+
+- **A client's email goes to their adviser.** The agent sends the sender's address
+  (`from`). If it is the sign-in, contact or second address of one client, the
+  card is linked to them and their adviser owns it. The person who signs in with
+  a family's shared mailbox comes first; if the address could still be two
+  people, or is one of the firm's own (a colleague writing about somebody else),
+  the card is linked to nobody. With no adviser on the client's record,
+  or one without To-Do access, the card has no owner and is under **Unassigned**.
+  The agent is never told whether the sender is a client.
+- An address can be forged, so check who wrote before acting on the card, as you
+  would for the email.
+- The card goes to the top of To do. The board says
+  "From an email" or "Made by Claude", the task page and its history name the
+  agent, and Activity shows "Made a task". The agent cannot read or change the
+  card afterwards, unless a person gives it to it.
+- **One email makes one card.** The agent sends the email's `message_id`, and
+  the card's own ID is worked out from it. The database looks for an earlier
+  card and saves the new one in a single step, one call at a time, so two runs at
+  once cannot make two.
+  Cards made by the email routine before December 2026 are found by their
+  `outlook:` tag. An email that asks for several things makes one card with a
+  checklist.
+- **A later email in the same conversation** makes no card by itself. The agent
+  is shown the title and column of the conversation's cards, open or done, and
+  must send `separate: true` if the email asks for something they do not cover.
+- **Without an email**, the same title from the same agent makes one card a day.
+- It is refused if the text carries a password, code or token, and after 50
+  cards by one agent in 24 hours (`CARDS_PER_DAY`), which means a run has gone
+  wrong. `dry_run: true` checks it and saves nothing.
+
+The agent chooses the title, description, steps, due date and priority (low,
+medium or high). It cannot choose an owner, a reviewer or a column. What it
+writes comes from an email someone outside the firm may have sent, so read it as
+you would read the email. The code is `vault-task-create.ts` and the
+database function `create_agent_card`.
 
 ## Checking it
 

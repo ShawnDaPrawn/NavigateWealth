@@ -12,6 +12,73 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-24 - Supabase Refuses Two In Three Deploys Of The Main Function, And Our First Explanation Was Wrong
+
+- **Symptom:** #909 replaced the PDF library that the entry below blames for
+  the refused deploys. Its own deploy was then refused on all six attempts with
+  the same `500 {"message":"Function deploy failed due to an internal error"}`,
+  and went through on the second attempt of a re-run.
+- **What the logs show.** Every deploy log since 27 September was read: about
+  460 of 660 attempts to deploy `make-server-91ed8379` were refused, in every
+  week and whatever had changed (424 of 623 before #904, 38 of 41 since). The
+  seven smaller functions, deployed by the same job minutes later, had 188 real
+  deploys and no refusal at all.
+- **Cause:** not the time of day, not one change and not the PDF library. It is
+  something only the main function has, and its size is the likely reason. It
+  uploads about 700 files, 4.06 MB, and `--use-api` leaves the bundling to
+  Supabase, which documents 5 MB as the limit for that and 20 MB for a function
+  bundled locally by its CLI. Supabase gives no reason with its 500, so this is
+  not proven. Why this day was worse than others is not known.
+- **Still open:** six attempts and a re-run get most changes out, so a merge can
+  sit undeployed until someone looks. The way out to try next is to bundle on
+  the runner instead of at Supabase.
+- **Why we got it wrong:** the "revision before #904 deployed first time" was a
+  redeploy of what was already live. Supabase answers that in about a second
+  without building anything. The real deploy of that revision had been refused
+  twice. One comparison was taken as proof while the logs of 250 runs were
+  there to read.
+- **Lesson:** before blaming the latest change for a failure that comes and
+  goes, count how often it happened before that change. A deploy that finishes
+  in a second proves nothing.
+
+### 2026-12-24 - Deploys Were Refused 31 Times In 33: A PDF Library Brought In A Drawing Library For Eleven Platforms
+
+> **Corrected the same day.** The PDF library was not the cause: see the entry
+> above. The upgrade did add the weight described here, and the new check stays.
+
+- **Symptom:** after #904 the `Deploy Supabase Edge Function` run answered
+  `500 {"message":"Function deploy failed due to an internal error"}` 16 times
+  and then went through on the 17th attempt. #907 (`7c5ec5e`), merged later the
+  same day, was refused on all 12 attempts, so its server part was not live for
+  49 minutes, until the deploy of #908 (tests only, the same server files) went
+  through on its fourth attempt. Production stayed healthy on `7ea354c`.
+- **What was compared.** The revision before #904 deployed on its first
+  attempt. #907 added no file and no package to the main function's upload;
+  its three new files and every changed package came with #904. One change
+  stands out: `pdfjs-dist` went from 4.7.76 to 4.10.38. From 4.9 on it asks for
+  `@napi-rs/canvas`, which comes as eleven compiled builds, 293 MB unpacked.
+  Downloading the library the way Deno does takes 99 MB against 43 MB. The
+  server reads text and positions from PDFs and never draws one.
+- **What is not proven:** Supabase gives no reason with its 500, and the same
+  files were refused 15 times and accepted once. That fits a limit the packages
+  push the deploy up against, but the weight is the likely cause, not a
+  confirmed one. The deploys after the fix are the test: they should go through
+  on the first attempt again. If they do not, look next at the other packages #904
+  changed (`hono`, `zod`, `node-forge`, `supabase-js`).
+- **Why it was not caught:** the payload guard measures our own source, not the
+  packages Supabase installs for it, and nothing before the merge does a real
+  deploy. Both times a green run in the end hid the refusals before it.
+- **Fix:** `pdfjs-dist` 4.8.69 on the server: no compiled builds, 41 MB, and no
+  known advisory. Going back to 4.7.76 was not an option: `npm audit` reports
+  four, through the install helper of its own drawing library. 4.8.69 reads the
+  same sample PDF exactly as 4.10.38 did.
+  `edge-function-payload.test.ts` now fails when the server's lock file holds a
+  package compiled for a platform.
+- **Lesson:** a deploy that needs many attempts is a failing deploy, even when
+  one gets through. Find what changed at the first red run, before the next
+  change lands behind it. A server package upgrade is checked for what it brings
+  in, not only for its own version.
+
 ### 2026-12-22 - The Communication Composer Froze On Any Paste Or Apostrophe
 
 - **Symptom:** the owner reported that writing to one or several clients from

@@ -213,32 +213,26 @@ describe('the will as a PDF', () => {
 describe('where a page ends', () => {
   // One more short paragraph each time walks the end of the text down the
   // page and over onto the next, through every place a break can fall.
-  // The walk is taken in three stretches, since each will is rendered and
-  // then read back, and the whole of it is slow for one test.
-  it.each([
-    [0, 14],
-    [15, 29],
-    [30, 44],
-  ])(
-    'keeps the signatures whole, and on a page that carries the end of the will (%i to %i paragraphs)',
-    async (from, to) => {
-      for (let paragraphs = from; paragraphs <= to; paragraphs += 1) {
-        const pdf = await renderWillPdf(willOf(paragraphs), ISSUED);
-        const pages = await read(pdf.bytes);
-        const signing = pages.filter((page) => has(page, 'Signature of'));
+  // Each independent PDF gets its own assertion and timeout so slower
+  // runners can check every layout and report the exact failing length.
+  it.each(Array.from({ length: 45 }, (_, i) => i))(
+    'keeps the signatures whole on the page with the final text (%i paragraphs)',
+    async (paragraphs) => {
+      const pdf = await renderWillPdf(willOf(paragraphs), ISSUED);
+      const pages = await read(pdf.bytes);
+      const signing = pages.filter((page) => has(page, 'Signature of'));
 
-        expect(signing, `${paragraphs} paragraphs`).toHaveLength(1);
-        const [page] = signing;
-        expect(page).toBe(pages[pages.length - 1]);
-        for (const label of ['Signature of the testator', 'Signature of witness 2', 'Address']) {
-          expect(has(page, label), `${paragraphs} paragraphs: ${label}`).toBe(true);
-        }
-        expect(has(page, 'I sign this will'), `${paragraphs} paragraphs`).toBe(true);
-        expect(
-          has(page, 'This is the last thing my will says.'),
-          `${paragraphs} paragraphs: the signing page carries no will`,
-        ).toBe(true);
+      expect(signing, `${paragraphs} paragraphs`).toHaveLength(1);
+      const [page] = signing;
+      expect(page).toBe(pages[pages.length - 1]);
+      for (const label of ['Signature of the testator', 'Signature of witness 2', 'Address']) {
+        expect(has(page, label), `${paragraphs} paragraphs: ${label}`).toBe(true);
       }
+      expect(has(page, 'I sign this will'), `${paragraphs} paragraphs`).toBe(true);
+      expect(
+        has(page, 'This is the last thing my will says.'),
+        `${paragraphs} paragraphs: the signing page carries no will`,
+      ).toBe(true);
     },
   );
 
@@ -248,13 +242,13 @@ describe('where a page ends', () => {
     expect(longest.pages).toBeGreaterThan(shortest.pages);
   });
 
-  it('moves only the end of a long last paragraph over to the signatures', async () => {
-    const long = Array.from(
-      { length: 60 },
-      (_, index) => `Sentence ${index + 1} of the last clause.`,
-    );
-    let moved = 0;
-    for (let paragraphs = 14; paragraphs <= 30; paragraphs += 1) {
+  it.each(Array.from({ length: 17 }, (_, i) => i + 14))(
+    'moves only the end of a long last paragraph to the signatures (%i short paragraphs)',
+    async (paragraphs) => {
+      const long = Array.from(
+        { length: 60 },
+        (_, index) => `Sentence ${index + 1} of the last clause.`,
+      );
       const pages = await read(
         (await renderWillPdf(willOf(paragraphs, long.join(' ')), ISSUED)).bytes,
       );
@@ -263,19 +257,20 @@ describe('where a page ends', () => {
       expect(has(last, 'Signature of the testator')).toBe(true);
       expect(has(last, 'Sentence 60 of the last clause.'), `${paragraphs} paragraphs`).toBe(true);
       expect(bodyText(pages)).toContain(long.join(' '));
-      if (pages.length > 1 && has(pages[pages.length - 2], 'Sentence 1 of the last clause.')) {
-        moved += 1;
+      // Thirty preceding paragraphs put the last clause across a page
+      // break. Its first sentence must remain on the previous page.
+      if (paragraphs === 30) {
+        expect(has(pages[pages.length - 2], 'Sentence 1 of the last clause.')).toBe(true);
       }
-    }
-    // In at least one of them the paragraph starts on the page before.
-    expect(moved).toBeGreaterThan(0);
-  });
+    },
+  );
 
-  it('never leaves a heading or a single line of a paragraph at the foot of a page', async () => {
-    const base = written(familyWill());
-    const paragraph =
-      'This paragraph runs to more than one line of the page, so that it can be seen whether its first line was left behind at the foot of a page or its last line was carried over alone.';
-    for (let extra = 0; extra <= 12; extra += 1) {
+  it.each(Array.from({ length: 13 }, (_, i) => i))(
+    'keeps headings and paragraph openings with the next line (%i extra paragraphs)',
+    async (extra) => {
+      const base = written(familyWill());
+      const paragraph =
+        'This paragraph runs to more than one line of the page, so that it can be seen whether its first line was left behind at the foot of a page or its last line was carried over alone.';
       const will: WrittenWill = {
         ...base,
         clauses: base.clauses.map((clause, index) => ({
@@ -304,8 +299,8 @@ describe('where a page ends', () => {
           ).toBe(true);
         }
       }
-    }
-  });
+    },
+  );
 
   it('fills each line as far as its words allow, and no further', async () => {
     // The renderer adds up the widths of the words. Here each line is measured

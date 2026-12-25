@@ -26,7 +26,7 @@ vi.mock('../repositories/tasks-repository.ts', async (original) => ({
 vi.mock('../repositories/personnel-permissions-repository.ts', () => ({
   permissionRecords: { get: permission, listAll: async () => [await permission('staff')] },
 }));
-vi.mock('jsr:@supabase/supabase-js@2.49.8', () => ({
+vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ rpc, from: () => ({ insert }) }),
 }));
 
@@ -162,6 +162,27 @@ describe('task comments', () => {
       authorId: 'ask-vasco',
       authorName: 'Ask Vasco',
     });
+  });
+
+  it('names the connected agent that made the task', async () => {
+    kvStore.set('task:a', {
+      id: 'a',
+      created_at: expectedCreatedAt,
+      created_by: 'connection',
+      source: { kind: 'email', ref: 'mail', agent: 'Claude' },
+    });
+    const row = { ...entry, authorName: undefined };
+    rpc.mockResolvedValueOnce({
+      data: [
+        { ...row, id: '2', kind: 'edited' },
+        { ...row, id: '1', kind: 'created', authorId: 'connection' },
+      ],
+    });
+    const { comments } = await (await getComments()).json();
+    expect(comments.map((c: { authorName: string }) => c.authorName)).toEqual([
+      'Alex Jones',
+      'Claude (agent)',
+    ]);
   });
 
   it('continues reading after a full page using the oldest returned ID', async () => {

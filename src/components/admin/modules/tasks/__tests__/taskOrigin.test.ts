@@ -16,6 +16,23 @@ describe('the line under a task title', () => {
     );
   });
 
+  it('names the agent that made it', () => {
+    const agent = 'Claude';
+    expect(originLine({ created_at: at, source: { kind: 'email', ref: 'm', agent } })).toBe(
+      'Created by Claude from an email on 18 Dec 2026',
+    );
+    expect(originLine({ created_at: at, source: { kind: 'agent', agent } })).toBe(
+      'Created by Claude on 18 Dec 2026',
+    );
+    expect(fromLabel({ created_at: at, source: { kind: 'email', ref: 'm', agent } })).toBe(
+      'From an email, 18 Dec',
+    );
+    expect(fromLabel({ created_at: at, source: { kind: 'agent', agent } })).toBe(
+      'Made by Claude, 18 Dec',
+    );
+    expect(fromLabel({ created_at: at, source: { kind: 'agent' } })).toBeNull();
+  });
+
   it('leaves the person out when an automation or an unknown author made it', () => {
     expect(originLine({ created_at: at, source: { kind: 'email' } })).toBe(
       'Created from an email on 18 Dec 2026',

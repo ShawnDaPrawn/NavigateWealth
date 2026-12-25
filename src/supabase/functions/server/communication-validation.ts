@@ -1,4 +1,4 @@
-import { z } from 'npm:zod@4.6.5';
+import { z } from 'npm:zod@4.6.7';
 import { normalizeGroupFilters } from '../../../shared/communication/groupRules.ts';
 import { REPEAT_FREQUENCIES } from '../../../shared/communication/schedule.ts';
 

@@ -7,7 +7,7 @@
  *   FNA_INTAKE_READ_FROM=kv|postgres — read source (Postgres falls back to null → caller uses KV)
  */
 
-import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2.49.8';
+import { createClient, type SupabaseClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import type {
   FnaIntakeDomain,
