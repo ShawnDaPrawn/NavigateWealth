@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseAuthError, AuthError } from '../errorHandler';
+import { getUserErrorMessage, parseAuthError, AuthError } from '../errorHandler';
 import { AUTH_ERRORS } from '../constants';
 
 describe('AuthError', () => {
@@ -108,4 +108,16 @@ describe('parseAuthError', () => {
     expect(result).toBeInstanceOf(AuthError);
     expect(result.code).toBe('unknown_error');
   });
+});
+
+it.each([
+  ['USER NOT FOUND', 'Incorrect Password or Username'],
+  ['Incorrect credentials', 'Incorrect Password or Username'],
+  ['Already registered', AUTH_ERRORS.DUPLICATE_EMAIL],
+  ['Email not confirmed', AUTH_ERRORS.EMAIL_NOT_VERIFIED],
+  ['Too many attempts', 'Too many attempts. Please try again later.'],
+  ['Connection reset', AUTH_ERRORS.NETWORK_ERROR],
+  ['Private provider detail', 'An error occurred. Please try again.'],
+])('presents a safe sign-in message for %s', (raw, message) => {
+  expect(getUserErrorMessage(raw)).toBe(message);
 });

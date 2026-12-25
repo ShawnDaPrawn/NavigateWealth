@@ -299,7 +299,7 @@ describe('how many policies hold each fund', () => {
   });
 });
 
-describe("the refresh's queries", () => {
+describe('fund store queries', () => {
   /** A query builder that records each call and answers `result`. */
   function recordingClient(result: { data: unknown; error: unknown }) {
     const calls: Array<[string, unknown[]]> = [];
@@ -324,6 +324,51 @@ describe("the refresh's queries", () => {
     builder.then = (resolve: (value: unknown) => void) => resolve(result);
     return { client: builder as never, calls };
   }
+
+  it('normalises searches, excludes archived rows and uses one extra match to indicate truncation', async () => {
+    const rows = ['Growth Income A', 'Growth Income B'].map((name) => ({
+      ...rowFromInput({ ...BALANCED, name }),
+      archived_at: null,
+    }));
+    const { client, calls } = recordingClient({ data: rows, error: null });
+    const page = await createSupabaseFundStore(client).list({ q: 'Growth & Income', limit: 1 });
+    expect(calls).toContainEqual(['is', ['archived_at', null]]);
+    expect(calls).toContainEqual(['limit', [2]]);
+    expect(calls).toContainEqual([
+      'or',
+      [
+        'name_key.ilike.%growth%income%,manager.ilike.%growth%income%,asisa_category.ilike.%growth%income%',
+      ],
+    ]);
+    expect(page).toMatchObject({
+      funds: [{ name: 'Growth Income A', archived: false }],
+      truncated: true,
+    });
+  });
+
+  it('omits search and archive filters when requesting the entire library', async () => {
+    const { client, calls } = recordingClient({ data: null, error: null });
+    const list = await createSupabaseFundStore(client).list({ includeArchived: true, limit: 5 });
+    expect(list).toEqual({ funds: [], truncated: false });
+    expect(calls.map(([name]) => name)).not.toContain('is');
+    expect(calls.map(([name]) => name)).not.toContain('or');
+  });
+
+  it('keeps the original archive date on edits and clears it on restore', async () => {
+    const archived_at = '2026-04-02T07:00:00Z';
+    for (const archived of [true, false]) {
+      const { client, calls } = recordingClient({
+        data: { ...rowFromInput(BALANCED), archived_at },
+        error: null,
+      });
+      await createSupabaseFundStore(client).update('f1', BALANCED, archived, 'admin-1');
+      const update = calls.find(([name]) => name === 'update')?.[1][0];
+      expect(update).toMatchObject({
+        archived_at: archived ? archived_at : null,
+        updated_by: 'admin-1',
+      });
+    }
+  });
 
   it('asks for active funds with a link whose sheet is old and whose last look is old, oldest look first', async () => {
     const { client, calls } = recordingClient({ data: [], error: null });

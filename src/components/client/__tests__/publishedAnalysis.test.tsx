@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { ClientFNAView } from '../ClientFNAView';
 import { InvestmentIntakeStep1 } from '../fna-intake/InvestmentIntakeStep1';
@@ -115,4 +115,79 @@ it('compounds a fund for twelve months at seven percent', () => {
   const inputs = { currentAge: 64, retirementAge: 65, currentRetirementFundValue: 10000 };
   render(<RetirementIllustrativeProjection inputs={inputs} />);
   expect(screen.getByRole('alert').textContent?.replace(/[\s,]/g, '')).toContain('10723');
+});
+
+const estateDraft = {
+  willInfo: { hasValidWill: 'yes' },
+  familyInfo: { maritalStatus: 'widowed' },
+  assets: [{ id: 'house', description: 'House', value: 1200000 }],
+  liabilities: [{ id: 'bond', description: 'Mortgage', value: 600000 }],
+  planningNotes: 'Update will',
+};
+
+it('adds assets and liabilities to a draft and continues with only the retained rows', () => {
+  const onSaveDraft = vi.fn(),
+    onContinue = vi.fn();
+  render(
+    <EstateIntakeStep1
+      initialInputs={estateDraft}
+      onSaveDraft={onSaveDraft}
+      onContinue={onContinue}
+    />,
+  );
+  function fill(input: HTMLElement, value: string) {
+    fireEvent.change(input, { target: { value } });
+    fireEvent.blur(input);
+  }
+  fireEvent.click(screen.getByText('Add asset'));
+  fill(screen.getAllByPlaceholderText(/Primary residence/)[1], 'Vehicle');
+  fill(screen.getAllByLabelText('Asset value')[1], '125000');
+  fireEvent.click(screen.getByText('Add liability'));
+  fill(screen.getAllByPlaceholderText(/Home loan/)[1], 'Car finance');
+  fill(screen.getAllByLabelText('Outstanding balance')[1], '13000');
+  fill(screen.getByDisplayValue('Update will'), 'Review beneficiaries');
+  fireEvent.click(screen.getByText('Save draft'));
+  expect(onSaveDraft).toHaveBeenCalledWith({
+    ...estateDraft,
+    assets: [
+      ...estateDraft.assets,
+      { id: expect.any(String), description: 'Vehicle', value: 125000 },
+    ],
+    liabilities: [
+      ...estateDraft.liabilities,
+      { id: expect.any(String), description: 'Car finance', value: 13000 },
+    ],
+    planningNotes: 'Review beneficiaries',
+  });
+  expect(onContinue).not.toHaveBeenCalled();
+  const [saved] = onSaveDraft.mock.calls[0];
+  for (const description of ['House', 'Mortgage']) {
+    const row = screen.getByDisplayValue(description).parentElement!;
+    fireEvent.click(within(row).getByRole('button'));
+  }
+  fireEvent.click(screen.getByText('Continue'));
+  expect(onContinue).toHaveBeenCalledWith({
+    ...saved,
+    assets: [saved.assets[1]],
+    liabilities: [saved.liabilities[1]],
+  });
+  expect(saved.assets).toHaveLength(2);
+  expect(saved.liabilities).toHaveLength(2);
+});
+
+it('shows the existing facts without editing or submission controls when the estate is read-only', () => {
+  render(
+    <EstateIntakeStep1
+      readOnly
+      initialInputs={estateDraft}
+      onContinue={vi.fn()}
+      onSaveDraft={vi.fn()}
+    />,
+  );
+  for (const description of ['House', 'Mortgage', 'Update will']) {
+    expect(screen.getByDisplayValue(description).hasAttribute('disabled')).toBe(true);
+  }
+  expect(screen.getByLabelText('Asset value').hasAttribute('disabled')).toBe(true);
+  expect(screen.getByLabelText('Outstanding balance').hasAttribute('disabled')).toBe(true);
+  expect(screen.queryByRole('button')).toBeNull();
 });
