@@ -29,7 +29,8 @@
  * Written and made green BEFORE the split.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { render, fireEvent, waitFor } from '@testing-library/react';
+import { toast } from 'sonner';
+import { render, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { WillDraftingFlow } from '../WillDraftingFlow';
 
 vi.mock('sonner', () => ({
@@ -298,5 +299,222 @@ describe('the submitted draft is the deliverable', () => {
     expect(willDraft).toHaveProperty('residualInstructions');
     expect(willDraft).toHaveProperty('funeralWishes');
     expect(willDraft.generatedAt).toEqual(expect.any(String));
+  });
+});
+
+describe('editing a will draft', () => {
+  const originalScroll = HTMLElement.prototype.scrollIntoView;
+  beforeEach(() => {
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    setup({ name: 'Jamie', surname: 'Example', email: 'jamie@example.test' });
+  });
+  afterEach(() => {
+    HTMLElement.prototype.scrollIntoView = originalScroll;
+  });
+
+  const click = (name: string, index = 0) =>
+    fireEvent.click(screen.getAllByRole('button', { name })[index]);
+  const fill = (placeholder: string | RegExp, value: string, index = 0) =>
+    fireEvent.change(screen.getAllByPlaceholderText(placeholder)[index], { target: { value } });
+  const remove = (label: string) => {
+    const header = screen.getByText(label).parentElement!;
+    fireEvent.click(within(header).getByRole('button'));
+  };
+  const select = (name: string, index = 0) => {
+    fireEvent.keyDown(screen.getAllByRole('combobox')[index], { key: 'Enter' });
+    fireEvent.keyDown(screen.getByRole('option', { name }), { key: 'Enter' });
+  };
+  const draft = (index = 0) =>
+    JSON.parse(vi.mocked(globalThis.fetch).mock.calls[index][1]!.body as string).productDetails
+      .willDraft;
+
+  function startDistribution() {
+    click('Next');
+    fill("Executor's full legal name", 'Erin Example');
+    click('Next');
+    fill("Beneficiary's full name", 'Alex Example');
+  }
+
+  it('keeps personal and executor details distinct from their spouse and alternate', async () => {
+    select('Single');
+    expect(screen.queryByPlaceholderText(/Spouse/)).toBeNull();
+    select('Civil Union');
+    fill("Spouse's full legal name", 'Sam Example');
+    fill(/850101/, '0000000000000');
+    fireEvent.change(document.querySelector('input[type="date"]')!, {
+      target: { value: '1990-05-07' },
+    });
+    fill('Full residential address', '1 Example Street');
+    fill('+27 82 000 0000', '000001');
+    click('Next');
+    fill("Alternate executor's name", 'Pat Example');
+    fill('+27 82 000 0000', '000002', 1);
+    expect(primaryButton().disabled).toBe(true);
+    fill("Executor's full legal name", 'Kim Example');
+    fill('SA ID number', '1111111111111');
+    fill('executor@email.co.za', 'kim@example.test');
+    fill('+27 82 000 0000', '000003');
+    select('Attorney');
+    click('Next');
+    fill("Beneficiary's full name", 'Sam Example');
+    click('Next');
+    click('No');
+    click('Next');
+    click('Next');
+    expect(screen.getByText('Civil Union - Spouse: Sam Example')).toBeTruthy();
+    expect(screen.getByText('Alternate: Pat Example')).toBeTruthy();
+    click('Save Will Draft');
+    await screen.findByText('Will Draft Saved');
+    expect(draft().personalInfo).toMatchObject({
+      firstName: 'Jamie',
+      surname: 'Example',
+      cellphone: '000001',
+      idNumber: '0000000000000',
+      maritalStatus: 'Civil Union',
+      spouseName: 'Sam Example',
+      address: '1 Example Street',
+      dateOfBirth: '1990-05-07',
+    });
+    expect(draft().executor).toMatchObject({
+      primary: {
+        fullName: 'Kim Example',
+        relationship: 'Attorney',
+        email: 'kim@example.test',
+        cellphone: '000003',
+        idNumber: '1111111111111',
+      },
+      alternate: { fullName: 'Pat Example', cellphone: '000002' },
+    });
+    expect(onComplete).not.toHaveBeenCalled();
+    click('Return to Estate Planning');
+    expect(onComplete).toHaveBeenCalledOnce();
+  });
+
+  it('counts only primary shares and excludes deleted rows from review and submission', async () => {
+    startDistribution();
+    const firstShare = screen.getByDisplayValue('100');
+    fireEvent.change(firstShare, { target: { value: '' } });
+    expect(screen.getByText('0% of 100%')).toBeTruthy();
+    fireEvent.change(firstShare, { target: { value: '60' } });
+    select('Daughter');
+    fill('SA ID number (optional)', '1111111111111');
+    click('Add');
+    expect(primaryButton().disabled).toBe(true);
+    fill("Beneficiary's full name", 'Chris Example', 1);
+    const secondShare = screen.getByDisplayValue('0');
+    fireEvent.change(secondShare, { target: { value: '50' } });
+    expect(screen.getByText('110% of 100%')).toBeTruthy();
+    fireEvent.change(secondShare, { target: { value: '40' } });
+    click('Add');
+    remove('Beneficiary 3');
+    click('Add', 1);
+    fill("Alternate's full name", 'Robin Example');
+    fill('Optional', '2222222222222');
+    select('Sibling', 2);
+    click('Add', 1);
+    remove('Alternate 2');
+    expect(screen.getByText('100% of 100%')).toBeTruthy();
+    click('Next');
+    click('Yes');
+    fill("Guardian's full name", 'Removed Guardian');
+    click('No');
+    click('Next');
+    click('Next');
+    expect(screen.queryByText('Removed Guardian')).toBeNull();
+    expect(screen.getByText('Robin Example')).toBeTruthy();
+    expect(screen.getByText('40%')).toBeTruthy();
+    click('Save Will Draft');
+    await screen.findByText('Will Draft Saved');
+    expect(draft().beneficiaries).toMatchObject([
+      {
+        fullName: 'Alex Example',
+        sharePercentage: 60,
+        relationship: 'Daughter',
+        idNumber: '1111111111111',
+      },
+      { fullName: 'Chris Example', sharePercentage: 40 },
+      {
+        fullName: 'Robin Example',
+        isAlternate: true,
+        relationship: 'Sibling',
+        idNumber: '2222222222222',
+      },
+    ]);
+    expect(draft().guardianship).toEqual({ hasMinorChildren: false, guardians: [] });
+  });
+
+  it('preserves nominated guardians and conditional gifts through edits and a failed save', async () => {
+    startDistribution();
+    click('Next');
+    expect(primaryButton().disabled).toBe(true);
+    click('Yes');
+    click('Yes');
+    expect(screen.getAllByPlaceholderText("Guardian's full name")).toHaveLength(1);
+    click('Add Guardian');
+    fill("Guardian's full name", 'Lee Example', 1);
+    remove('Guardian 1');
+    select('Friend');
+    fill('+27 82 000 0000', '000004');
+    click('Add');
+    fill("Alternate guardian's name", 'Jo Example');
+    fill('+27 82 000 0000', '000005', 1);
+    expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
+    click('Next');
+    click('Add Bequest');
+    fill(/diamond ring/, 'Book collection');
+    click('Add Bequest');
+    fill(/diamond ring/, 'Pocket watch', 1);
+    remove('Bequest 1');
+    fill('Who receives this bequest', 'Alex Example');
+    fill(/Only upon/, 'When aged 25');
+    fill(/residual estate/, 'Divide equally');
+    fill(/cremated/, 'Private service');
+    click('Next');
+    expect(screen.getByText('Jo Example')).toBeTruthy();
+    expect(screen.getByText('Pocket watch')).toBeTruthy();
+    expect(screen.queryByText('Book collection')).toBeNull();
+    click('Go to previous step');
+    expect(screen.getByDisplayValue('When aged 25')).toBeTruthy();
+    fill(/cremated/, 'Family service');
+    click('Next');
+    expect(screen.getByText('Family service')).toBeTruthy();
+
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ success: false, error: 'Try later' }));
+    click('Save Will Draft');
+    expect(primaryButton().disabled).toBe(true);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Failed to save will draft', {
+        description: 'Try later',
+      }),
+    );
+    expect(screen.queryByText('Will Draft Saved')).toBeNull();
+    expect(onComplete).not.toHaveBeenCalled();
+    click('Save Will Draft');
+    await screen.findByText('Will Draft Saved');
+    expect(fetch).toHaveBeenCalledTimes(2);
+    for (const request of [draft(), draft(1)]) {
+      expect(request.guardianship).toMatchObject({
+        hasMinorChildren: true,
+        guardians: [
+          {
+            fullName: 'Lee Example',
+            relationship: 'Friend',
+            cellphone: '000004',
+            isAlternate: false,
+          },
+          { fullName: 'Jo Example', cellphone: '000005', isAlternate: true },
+        ],
+      });
+      expect(request.specialBequests).toMatchObject([
+        {
+          description: 'Pocket watch',
+          beneficiaryName: 'Alex Example',
+          conditions: 'When aged 25',
+        },
+      ]);
+      expect(request.residualInstructions).toBe('Divide equally');
+      expect(request.funeralWishes).toBe('Family service');
+    }
   });
 });
