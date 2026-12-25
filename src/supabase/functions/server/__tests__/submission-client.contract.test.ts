@@ -33,6 +33,7 @@ vi.mock('../auth-mw.ts', async () => ({
   requireAdmin: (await import('./helpers/contract-harness.ts')).makeRoleGate(['admin'], 'denied'),
 }));
 
+import * as kv from '../kv_store.tsx';
 import { NotFoundError } from '../error.middleware.ts';
 import submissions from '../submissions-routes.ts';
 import { submissionsService } from '../submissions-service.ts';
@@ -178,6 +179,66 @@ describe('once it has a task', () => {
     kvStore.delete('task:' + data.task.id);
     expect((await read(id)).from).toBe('match');
   });
+});
+
+describe('when one person chooses the client while another makes the task', () => {
+  const make = (id: string) => call(`/${id}/task`, { method: 'POST' }, 201);
+  const linked = () => links().map(([, args]) => args.p_client);
+
+  it('links the choice that was saved while the client list was being read', async () => {
+    const { id } = await send();
+    getAllClients.mockImplementationOnce(async () => {
+      await choose(id, sipho.id);
+      return [thandi, sipho];
+    });
+    await make(id);
+    expect(linked()).toEqual([sipho.id]);
+  });
+
+  it('links nobody when they said it is not a client', async () => {
+    const { id } = await send();
+    getAllClients.mockImplementationOnce(async () => {
+      await choose(id, null);
+      return [thandi, sipho];
+    });
+    await make(id);
+    expect(linked()).toEqual([]);
+  });
+
+  it.each(['its first task', 'another task, after the first was deleted'])(
+    'refuses a choice that comes too late for %s',
+    async (which) => {
+      const { id } = await send();
+      if (which !== 'its first task') {
+        kvStore.delete('task:' + (await make(id)).data.task.id);
+        rpc.mockClear();
+      }
+      // The task is made after the choice was checked, and before it is saved.
+      const read = vi.mocked(kv.get).getMockImplementation()!;
+      let asked = false;
+      vi.mocked(kv.get).mockImplementation(async (key: string) => {
+        const value = await read(key);
+        if (!asked && key === 'submission:' + id) {
+          asked = true;
+          vi.mocked(kv.get).mockImplementation(read);
+          if (which === 'its first task') await make(id);
+          else
+            vi.mocked(kv.get).mockImplementation(async (next: string) => {
+              const before = await read(next);
+              if (!next.startsWith('task:')) return before;
+              vi.mocked(kv.get).mockImplementation(read);
+              await make(id);
+              return before;
+            });
+        }
+        return value;
+      });
+      await choose(id, sipho.id, 409);
+      vi.mocked(kv.get).mockImplementation(read);
+      expect(linked()).toEqual([thandi.id]);
+      expect(kvStore.get('submission:' + id)).not.toHaveProperty('clientId');
+    },
+  );
 });
 
 describe('someone who was signed in', () => {

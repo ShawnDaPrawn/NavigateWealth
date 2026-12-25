@@ -53,11 +53,7 @@ export async function submissionClientId(submission: Submission): Promise<string
   return (await match(submission)).client?.id ?? null;
 }
 
-/** The task's client, or undefined when the submission has no task. */
-async function taskClientId({ taskId }: Submission): Promise<string | null | undefined> {
-  if (!taskId || !(await tasks.get(taskId))) return undefined;
-  return (await currentLink(taskId))?.clientId ?? null;
-}
+const hasTask = async ({ taskId }: Submission) => !!taskId && !!(await tasks.get(taskId));
 
 /** The client as this member of staff may see them. */
 export async function readSubmissionClient(
@@ -75,8 +71,8 @@ export async function readSubmissionClient(
 
   const signedIn = signedInClientId(submission);
   if (signedIn) return known(signedIn, 'session');
-  const onTask = await taskClientId(submission);
-  if (onTask !== undefined) return known(onTask, 'task');
+  if (await hasTask(submission))
+    return known((await currentLink(submission.taskId!))?.clientId ?? null, 'task');
   if (submission.clientId !== undefined) return known(submission.clientId, 'staff');
 
   const { client, shared, possible } = await match(submission);
@@ -101,8 +97,10 @@ export async function chooseSubmissionClient(
   const submission = await submissionRows.get(id);
   if (!submission) return 'not-found';
   if (signedInClientId(submission)) return 'signed-in';
-  if ((await taskClientId(submission)) !== undefined) return 'has-task';
   if (clientId && !(await openClient(caller, clientId))) return 'unavailable';
-  await submissionsService.update(id, { clientId }, caller.id);
-  return 'saved';
+  // A task made meanwhile has its client already, so ask about the row being replaced.
+  const saved = await submissionsService.change(id, caller.id, async (row) =>
+    (await hasTask(row)) ? null : { clientId },
+  );
+  return saved ? 'saved' : 'has-task';
 }

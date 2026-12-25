@@ -144,9 +144,11 @@ export async function makeTask(
     sort_order: 0,
   };
   const made = await tasks.putIfAbsent(id, { ...task });
-  if (submission.taskId !== id)
-    await submissionsService.update(submission.id, { taskId: id }, maker);
-  if (made && clientId) await linkNewTask(id, at, author, clientId);
+  // From this save on, the client is changed on the task. One that was chosen
+  // before it is in the row, so always save, even when the ID is the same.
+  const saved = await submissionsService.update(submission.id, { taskId: id }, maker);
+  const linkTo = saved.clientId === undefined ? clientId : await submissionClientId(saved);
+  if (made && linkTo) await linkNewTask(id, at, author, linkTo);
   return { id, made };
 }
 

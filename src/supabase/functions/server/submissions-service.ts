@@ -69,15 +69,34 @@ export const submissionsService = {
    * read, so a note saved while its task is being made loses neither.
    */
   async update(id: string, input: UpdateSubmissionInput, updatedBy?: string): Promise<Submission> {
+    const { payload, ...fields } = input;
+    const changed = Object.entries(fields).filter(([, value]) => value !== undefined);
+    const updated = await this.change(id, updatedBy, (existing) => ({
+      ...Object.fromEntries(changed),
+      ...(payload && { payload: { ...existing.payload, ...payload } }),
+    }));
+    return updated!;
+  },
+
+  /**
+   * Change a submission as it is at that moment: `change` is asked again when
+   * someone else saves first. Null when it declines.
+   */
+  async change(
+    id: string,
+    updatedBy: string | undefined,
+    change: (
+      existing: Submission,
+    ) => Partial<Submission> | null | Promise<Partial<Submission> | null>,
+  ): Promise<Submission | null> {
     for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
       const existing = await submissionRows.get(id);
       if (!existing) throw new Error(`Submission not found: ${id}`);
-      const { payload, ...fields } = input;
-      const changed = Object.entries(fields).filter(([, value]) => value !== undefined);
+      const changed = await change(existing);
+      if (!changed) return null;
       const updated: Submission = {
         ...existing,
-        ...Object.fromEntries(changed),
-        ...(payload && { payload: { ...existing.payload, ...payload } }),
+        ...changed,
         updatedAt: new Date(
           Math.max(Date.now(), (Date.parse(existing.updatedAt) || 0) + 1),
         ).toISOString(),
