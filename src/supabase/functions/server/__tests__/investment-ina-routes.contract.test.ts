@@ -291,3 +291,48 @@ describe('investment goal projections in today’s money', () => {
     },
   );
 });
+
+describe('investment session history', () => {
+  const root = '/client/alice';
+  const save = (body: object) => request(app, root + '/save', { method: 'POST', body });
+  const get = async (path: string) => {
+    const response = await request(app, root + path);
+    expect(response.status).toBe(200);
+    return (await response.json()).data;
+  };
+
+  it('lists drafts and publications by version while showing only the latest published result', async () => {
+    expect((await save({ inputs, status: 'invalid' })).status).toBe(400);
+    expect(await get('/latest-published')).toBeNull();
+    for (const status of ['published', 'published', undefined]) {
+      expect((await save({ inputs, status })).status).toBe(200);
+    }
+    const history = await get('/sessions');
+    expect(history).toMatchObject([
+      { version: 3, status: 'draft' },
+      { version: 2, publishedBy: 'adviser-1' },
+      { version: 1, status: 'published' },
+    ]);
+    expect(history[0]).not.toHaveProperty('publishedAt');
+    expect(await get('/latest-published')).toEqual(history[1]);
+  });
+
+  it('defaults missing balances and contributions instead of counting them as capital', async () => {
+    kvStore.set('policies:alice', { investments: [{ id: 'gap', isDiscretionary: true }] });
+    const initial = await get('/auto-populate');
+    expect(initial.discretionaryInvestments).toMatchObject([
+      { productName: 'Unnamed Investment', currentValue: 0, monthlyContribution: 0 },
+    ]);
+    expect(initial.totalDiscretionaryCapitalCurrent).toBe(0);
+  });
+
+  it('reports invalid return assumptions to the adviser before saving', async () => {
+    const response = await request(app, calculate, {
+      method: 'POST',
+      body: { ...inputs, expectedRealReturns: {} },
+    });
+    expect(response.status).toBe(400);
+    expect((await response.json()).problems.length).toBeGreaterThan(0);
+    expect(await get('/sessions')).toEqual([]);
+  });
+});
