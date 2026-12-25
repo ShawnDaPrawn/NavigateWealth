@@ -173,10 +173,15 @@ describe('approval', () => {
     expect(mail.sendClientApprovalEmail).toHaveBeenCalledExactlyOnceWith({
       to: contactEmail,
       clientName: 'Sam Example',
-      applicationNumber: appId,
+      applicationNumber: application.application_number,
     });
     expect(mail.sendAdminApprovalNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ applicationId: appId, approvedBy: reviewer, email: contactEmail }),
+      expect.objectContaining({
+        applicationId: appId,
+        applicationNumber: application.application_number,
+        approvedBy: reviewer,
+        email: contactEmail,
+      }),
     );
     expect(resetLink).not.toHaveBeenCalled();
   });
@@ -188,12 +193,87 @@ describe('approval', () => {
     await approveApplication(appId, reviewer);
     expect(kvStore.get(profileKey)).toEqual({
       ...profile,
+      lastName: data.lastName,
+      email: contactEmail,
+      phoneNumber: data.cellphoneNumber,
+      applicationStatus: 'approved',
       role: 'client',
       accountStatus: 'approved',
     });
     expect(mail.sendClientApprovalEmail).toHaveBeenCalledOnce();
     expect(mail.sendAdminApprovalNotification).toHaveBeenCalledOnce();
   });
+
+  it('fills signup defaults for prefill while preserving later profile edits', async () => {
+    const submitted = {
+      ...data,
+      title: 'Mrs',
+      maritalStatus: 'Married',
+      dateOfBirth: '1980-04-03',
+      nationality: 'Namibia',
+      spouseFirstName: 'Pat',
+      residentialCity: 'Sandton',
+      residentialProvince: 'Gauteng',
+      idType: 'passport',
+      idNumber: 'EXAMPLE123',
+      employmentStatus: 'employed',
+      employerName: 'Example Company',
+    };
+    kvStore.set(appKey, { ...application, origin: 'self_service', application_data: submitted });
+    const personalInformation = {
+      title: 'Dr',
+      dateOfBirth: '',
+      maritalStatus: 'single',
+      nationality: 'South Africa',
+      cellphone: '0123456000',
+      identityDocuments: [],
+      grossIncome: 5500,
+    };
+    const edited = {
+      ...profile,
+      residentialCity: 'Pretoria',
+      metadata: { adviser: 'consultant-1' },
+      _applicationMeta: { communicationConsent: false },
+      applicationStatus: 'submitted',
+    };
+    kvStore.set(profileKey, { ...edited, personalInformation });
+    await approveApplication(appId, reviewer);
+    const approvedDetails = {
+      title: 'Dr',
+      dateOfBirth: submitted.dateOfBirth,
+      maritalStatus: submitted.maritalStatus,
+      nationality: submitted.nationality,
+      identityDocuments: [{ type: 'passport', number: submitted.idNumber, isVerified: false }],
+    };
+    expect(kvStore.get(profileKey)).toMatchObject({
+      ...edited,
+      ...approvedDetails,
+      accountStatus: 'approved',
+      applicationStatus: 'approved',
+      residentialProvince: 'Gauteng',
+      phoneNumber: personalInformation.cellphone,
+      personalInformation: { ...personalInformation, ...approvedDetails },
+      familyMembers: [...profile.familyMembers, { fullName: 'Pat', relationship: 'Spouse' }],
+      employers: [{ employerName: submitted.employerName }],
+    });
+  });
+
+  it.each([
+    ['NW-LEGACY', 'NW-LEGACY'],
+    ['', appId],
+  ])(
+    'uses the legacy reference "%s" or the original ID when unnumbered',
+    async (legacy, expected) => {
+      kvStore.set(appKey, { ...application, application_number: '   ', applicationNumber: legacy });
+      await approveApplication(appId, reviewer);
+      expect(mail.sendClientApprovalEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ applicationNumber: expected }),
+      );
+      expect(mail.sendAdminApprovalNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ applicationNumber: expected, applicationId: appId }),
+      );
+    },
+  );
 
   it('merges an imported profile, preserves consent provenance and sends setup to the shared inbox', async () => {
     const consent = {
@@ -273,7 +353,7 @@ describe('decline', () => {
     expect(mail.sendClientDeclineEmail).toHaveBeenCalledExactlyOnceWith({
       to: contactEmail,
       clientName: 'Sam Example',
-      applicationNumber: appId,
+      applicationNumber: application.application_number,
       reason: 'Proof of address missing',
     });
     expect(mail.sendClientApprovalEmail).not.toHaveBeenCalled();

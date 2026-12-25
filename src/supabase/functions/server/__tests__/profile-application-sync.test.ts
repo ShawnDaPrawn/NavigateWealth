@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { kvStore } from './helpers/contract-harness.ts';
+import type { ApplicationData } from '../types.ts';
+import { buildClientProfileFromApplication } from '../application-utils.ts';
+import { childrenDependantCount } from '../form-prefill-data.ts';
 import * as kv from '../kv_store.tsx';
 import {
   extractUserIdFromProfileKey,
+  mergeProfileOnApproval,
   syncApplicationToProfile,
   syncProfileToApplication,
 } from '../profile-application-sync.ts';
@@ -193,5 +197,131 @@ describe('profile and application synchronization', () => {
     );
     expect(kvStore.get(profileKey)).toEqual(profile);
     expect(kvStore.get(appKey)).toEqual(application);
+  });
+});
+
+describe('approval of staff-created profiles', () => {
+  const passport = {
+    id: 'passport-1',
+    type: 'passport',
+    number: 'EXAMPLE123',
+    countryOfIssue: 'Namibia',
+    isVerified: true,
+    expiryDate: '2030-11-12',
+    fileName: 'example.pdf',
+  };
+  const child = {
+    id: 'child-1',
+    fullName: 'Alex Example',
+    relationship: 'Child',
+    isFinanciallyDependent: true,
+  };
+  const spouse = {
+    id: 'spouse-1',
+    relationship: 'Spouse',
+    fullName: 'Alex Example',
+    isFinanciallyDependent: true,
+    notes: 'Retain',
+    shareProfileInformation: true,
+  };
+  const fresh = (idNumber = 'example123') =>
+    buildClientProfileFromApplication({
+      maritalStatus: 'Married',
+      spouseFirstName: 'Alex',
+      spouseLastName: 'Example',
+      spouseDateOfBirth: '1981-06-22',
+      idType: 'passport',
+      idNumber,
+      nationality: 'South Africa',
+    } as ApplicationData);
+
+  it('keeps dependants and verified documents even when approval generates new IDs', () => {
+    const existing = { familyMembers: [child], identityDocuments: [passport] };
+    const first = mergeProfileOnApproval(existing, fresh());
+    expect(first).toMatchObject({
+      familyMembers: [child, { fullName: spouse.fullName, relationship: 'Spouse' }],
+      identityDocuments: [passport],
+      passportNumber: passport.number,
+      passportCountry: passport.countryOfIssue,
+    });
+    const next = mergeProfileOnApproval(first, fresh());
+    expect(next.familyMembers).toEqual(first.familyMembers);
+    expect(next.identityDocuments).toEqual([passport]);
+    expect(existing).toEqual({ familyMembers: [child], identityDocuments: [passport] });
+  });
+
+  it('keeps children visible to medical prefill when an older profile only has dependants', () => {
+    const existing = { dependants: [child] };
+    expect(childrenDependantCount(existing)).toBe(1);
+    const merged = mergeProfileOnApproval(existing, fresh());
+    expect(merged.dependants).toEqual([child]);
+    expect(merged.familyMembers).toMatchObject([child, { relationship: 'Spouse' }]);
+    expect(childrenDependantCount(merged)).toBe(1);
+    const cleared = mergeProfileOnApproval({ ...existing, familyMembers: [] }, fresh());
+    expect(childrenDependantCount(cleared)).toBe(0);
+  });
+
+  it('reuses a verified nested passport when the flat list holds only a national ID', () => {
+    const id = { type: 'national-id', id: 'id-1', number: 'OTHER' };
+    const existing = {
+      identityDocuments: [id],
+      personalInformation: { identityDocuments: [passport] },
+    };
+    const merged = mergeProfileOnApproval(existing, fresh());
+    expect(merged.identityDocuments).toEqual([id, passport]);
+    expect(merged.passportNumber).toBe(passport.number);
+    expect(merged.passportCountry).toBe(passport.countryOfIssue);
+    expect(merged.personalInformation).toMatchObject(existing.personalInformation);
+    const conflict = mergeProfileOnApproval(existing, fresh('NEW123'));
+    expect(conflict).toMatchObject(existing);
+    expect(conflict.passportNumber).toBeUndefined();
+  });
+
+  it('fills missing spouse details without resetting existing flags or losing family history', () => {
+    const existing = { familyMembers: [child, spouse] };
+    expect(mergeProfileOnApproval(existing, fresh()).familyMembers).toEqual([
+      child,
+      { ...spouse, dateOfBirth: '1981-06-22' },
+    ]);
+    expect(mergeProfileOnApproval(existing, { familyMembers: [] }).familyMembers).toEqual([
+      child,
+      spouse,
+    ]);
+  });
+
+  it('retains legacy nested records alongside the new spouse and an unrelated ID type', () => {
+    const personalInformation = { familyMembers: [child], identityDocuments: [passport] };
+    const existing = { personalInformation, identityDocuments: [], familyMembers: [] };
+    const id = {
+      id: 'document-2',
+      type: 'national-id',
+      number: passport.number,
+      isVerified: false,
+    };
+    const merged = mergeProfileOnApproval(existing, { ...fresh(), identityDocuments: [id] });
+    expect(merged.personalInformation).toMatchObject(personalInformation);
+    expect(merged.familyMembers).toMatchObject([child, { fullName: spouse.fullName }]);
+    expect(merged.identityDocuments).toEqual([passport, id]);
+  });
+
+  it('keeps the client’s updated marital status and employer when the application is stale', () => {
+    const existing = {
+      maritalStatus: 'single',
+      familyMembers: [child],
+      employers: [{ employerName: 'Current employer' }],
+    };
+    const submitted = { ...fresh(), employers: [{ employerName: 'Prior employer' }] };
+    expect(mergeProfileOnApproval(existing, submitted, 'fill-missing')).toMatchObject(existing);
+  });
+
+  it('cannot replace a verified passport with absent or conflicting application details', () => {
+    const existing = {
+      passportNumber: passport.number,
+      passportCountry: passport.countryOfIssue,
+      identityDocuments: [passport],
+    };
+    expect(mergeProfileOnApproval(existing, { identityDocuments: [] })).toEqual(existing);
+    const different = fresh('NEW123');
+    expect(mergeProfileOnApproval(existing, different)).toMatchObject(existing);
   });
 });

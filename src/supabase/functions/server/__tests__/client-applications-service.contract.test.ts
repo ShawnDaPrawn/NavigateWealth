@@ -101,6 +101,30 @@ describe('application ownership and edits', () => {
 });
 
 describe('submission for review', () => {
+  it.each([
+    ['NW-TEST-0001', 'NW-OLDER', 'NW-TEST-0001'],
+    ['', 'NW-LEGACY', 'NW-LEGACY'],
+    ['', '', 'draft'],
+  ])(
+    'uses the saved reference (%s, %s) in both notifications',
+    async (assigned, legacy, expected) => {
+      kvStore.set('application:draft', {
+        id: 'draft',
+        user_id: USER_ID,
+        status: 'in_progress',
+        application_number: assigned,
+        applicationNumber: legacy,
+        application_data: details,
+      });
+      await service.submit('draft', client);
+      for (const send of Object.values(mail)) {
+        expect(send).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ applicationNumber: expected }),
+        );
+      }
+    },
+  );
+
   it('merges client edits, persists the review status and notifies each party once', async () => {
     const saved = await post('/save-progress', {
       userId: USER_ID,

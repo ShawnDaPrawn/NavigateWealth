@@ -274,18 +274,30 @@ export function buildClientProfileFromApplication(
 // Email Data Extraction Functions
 // ============================================================================
 
+// Signup and staff invitations use snake case. Older portal drafts use camel case.
+// Only applications predating both fields need the internal ID as a fallback.
+export function applicationReference(
+  application: Record<string, unknown>,
+  fallbackId: string,
+): string {
+  for (const value of [application.application_number, application.applicationNumber]) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return fallbackId;
+}
+
 /**
  * Extract approval email data from application
  */
 export function extractApprovalEmailData(
   email: string,
   appData: ApplicationData,
-  applicationId: string,
+  applicationNumber: string,
 ) {
   return {
     to: email,
     clientName: `${appData.firstName || ''} ${appData.lastName || ''}`.trim(),
-    applicationNumber: applicationId,
+    applicationNumber,
   };
 }
 
@@ -296,12 +308,12 @@ export function extractDeclineEmailData(
   email: string,
   appData: ApplicationData,
   reason: string,
-  applicationId: string,
+  applicationNumber: string,
 ) {
   return {
     to: email,
     clientName: `${appData.firstName || ''} ${appData.lastName || ''}`.trim(),
-    applicationNumber: applicationId,
+    applicationNumber,
     reason: reason || 'Please contact support for more information.',
   };
 }
@@ -314,9 +326,10 @@ export function extractAdminNotificationData(
   appData: ApplicationData,
   applicationId: string,
   approvedBy: string,
+  applicationNumber: string,
 ): AdminApprovalNotificationData {
   return {
-    applicationNumber: applicationId,
+    applicationNumber,
     clientName: `${appData.firstName || ''} ${appData.lastName || ''}`.trim(),
     approvedBy: approvedBy || 'Admin',
     // Legacy fields for backward compatibility

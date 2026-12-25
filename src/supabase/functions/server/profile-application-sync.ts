@@ -349,63 +349,147 @@ export async function syncApplicationToProfile(
 // Merge: Approval-time profile merge (instead of overwrite)
 // ---------------------------------------------------------------------------
 
+type ProfileRecord = Record<string, unknown>;
+
+function populated(value: unknown): boolean {
+  return value !== undefined && value !== null && (typeof value !== 'string' || !!value.trim());
+}
+
+function normalized(value: unknown): string {
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').toLowerCase() : '';
+}
+
+function records(value: unknown, fallback?: unknown): ProfileRecord[] {
+  if (Array.isArray(value) && value.length) return value;
+  return Array.isArray(fallback) ? fallback : [];
+}
+
+// The application supplies a spouse, never the complete household. Its generated
+// UUID is new on every build, so match people using their recorded details.
+function mergeFamilyMembers(existing: ProfileRecord[], incoming: ProfileRecord[]): ProfileRecord[] {
+  const family = [...existing];
+  for (const person of incoming) {
+    const index = family.findIndex(
+      (member) =>
+        normalized(member?.relationship) === normalized(person.relationship) &&
+        normalized(member?.fullName) === normalized(person.fullName) &&
+        (!member.dateOfBirth || !person.dateOfBirth || member.dateOfBirth === person.dateOfBirth),
+    );
+    if (index === -1) family.push(person);
+    else if (!family[index].dateOfBirth && person.dateOfBirth) {
+      family[index] = { ...family[index], dateOfBirth: person.dateOfBirth };
+    }
+  }
+  return family;
+}
+
+// The profile editor permits one document of each type. A changed number
+// requires an explicit identity edit. Never move verification to a new number
+// or discard the existing file, history, expiry or ID on a matching number.
+function mergeIdentity(
+  existing: ProfileRecord,
+  personal: ProfileRecord,
+  incoming: ProfileRecord[],
+): ProfileRecord {
+  const patch: ProfileRecord = {};
+  const nested = records(personal.identityDocuments);
+  const result = [...records(existing.identityDocuments, nested)];
+  for (const document of incoming) {
+    const flat = result.find((item) => item?.type === document.type);
+    // An unrelated flat ID can coexist with a passport stored only in the
+    // older nested profile. Retain the original record, including its history.
+    const legacy = nested.find((item) => item?.type === document.type);
+    const prior = flat ?? legacy;
+    const [number, country] =
+      document.type === 'passport'
+        ? ['passportNumber', 'passportCountry']
+        : ['idNumber', 'idCountry'];
+    if (
+      [prior?.number, legacy?.number, existing[number], personal[number]].some(
+        (value) => populated(value) && normalized(value) !== normalized(document.number),
+      )
+    ) {
+      log.warn(
+        'Existing identity retained during approval. Review the differing document separately.',
+      );
+      continue;
+    }
+    if (!flat) result.push(prior ?? document);
+    if (prior && !populated(prior.number)) continue;
+    if (!populated(existing[number])) patch[number] = prior?.number || document.number;
+    const issuingCountry = prior?.countryOfIssue || document.countryOfIssue;
+    if (!populated(existing[country]) && issuingCountry) patch[country] = issuingCountry;
+  }
+  if (result.length) patch.identityDocuments = result;
+  return patch;
+}
+
 /**
- * Merge application data into the existing profile at approval time.
- *
- * Unlike a full overwrite, this preserves any profile fields that were
- * enriched by the admin (policies, FNA results, adviser notes, bank accounts,
- * assets, liabilities, etc.) while updating the core personal/contact/address
- * fields from the (now-authoritative) application data.
- *
- * @param existingProfile  The current profile from KV (may be skeleton or enriched)
- * @param appProfile       The profile built by buildClientProfileFromApplication()
- * @returns                The merged profile
+ * Staff imports supply the authoritative mapped fields. Self-service and
+ * invited clients may have edited their signup profile since submission.
+ * Never copy blank template sections, generated defaults or unrelated fields.
  */
 export function mergeProfileOnApproval(
-  existingProfile: Record<string, unknown>,
-  appProfile: Record<string, unknown>,
-): Record<string, unknown> {
-  // Start from the existing profile to preserve all enriched data
-  const merged = { ...existingProfile };
+  existingProfile: ProfileRecord,
+  appProfile: ProfileRecord,
+  mode: 'staff-import' | 'fill-missing' = 'staff-import',
+): ProfileRecord {
+  const fillOnly = mode === 'fill-missing';
+  const personal = (existingProfile.personalInformation ?? {}) as ProfileRecord;
+  const patch: ProfileRecord = {};
+  for (const { profileKey } of FIELD_MAP) {
+    const value = appProfile[profileKey];
+    if (!populated(value)) continue;
+    if (fillOnly) {
+      if (populated(existingProfile[profileKey])) continue;
+      const nested = personal[profileKey === 'phoneNumber' ? 'cellphone' : profileKey];
+      // These two values come from auth-signup even before a client fills out the form.
+      const signupDefault =
+        (profileKey === 'maritalStatus' && nested === 'single') ||
+        (profileKey === 'nationality' && nested === 'South Africa');
+      if (populated(nested) && !signupDefault) {
+        patch[profileKey] = nested;
+        continue;
+      }
+    }
+    patch[profileKey] = value;
+  }
 
-  // Fields from the application that should ALWAYS overwrite the profile
-  // (these are the fields the admin would have edited via the application form)
-  const alwaysOverwriteKeys = FIELD_MAP.map((m) => m.profileKey);
-
-  // Additional non-mapped fields from buildClientProfileFromApplication
-  // that should also be applied
-  const additionalOverwriteKeys = [
-    'idNumber',
-    'idCountry',
-    'passportNumber',
-    'passportCountry',
-    'identityDocuments', // Rebuilt from application ID data
-  ];
-
-  const allOverwriteKeys = new Set([...alwaysOverwriteKeys, ...additionalOverwriteKeys]);
-
-  for (const key of allOverwriteKeys) {
-    const appVal = appProfile[key];
-    // Only overwrite if the application has a non-empty value
-    if (appVal !== undefined && appVal !== null && appVal !== '') {
-      merged[key] = appVal;
+  const submittedDocuments = records(appProfile.identityDocuments);
+  if (submittedDocuments.length) {
+    Object.assign(patch, mergeIdentity(existingProfile, personal, submittedDocuments));
+    // Fill the empty signup array for legacy readers. Never replace nonempty
+    // nested history with a potentially different set of flat documents.
+    if (
+      Array.isArray(personal.identityDocuments) &&
+      !personal.identityDocuments.length &&
+      patch.identityDocuments
+    ) {
+      patch.personalInformation = { identityDocuments: patch.identityDocuments };
     }
   }
 
-  // For array fields, prefer application data if non-empty, otherwise keep existing
-  const arrayFields = ['familyMembers', 'employers'];
-  for (const field of arrayFields) {
-    const appArr = appProfile[field] as unknown[] | undefined;
-    if (appArr && appArr.length > 0) {
-      merged[field] = appArr;
-    }
-    // else: keep existing (admin may have added entries)
+  // Match prefill's legacy fallback without restoring explicitly cleared family lists.
+  const family =
+    Array.isArray(existingProfile.familyMembers) || Array.isArray(personal.familyMembers)
+      ? records(existingProfile.familyMembers, personal.familyMembers)
+      : records(existingProfile.dependants, personal.dependants);
+  const spouse = records(appProfile.familyMembers);
+  const maritalStatus = patch.maritalStatus ?? existingProfile.maritalStatus;
+  if (
+    spouse.length &&
+    (!fillOnly || normalized(maritalStatus) === normalized(appProfile.maritalStatus))
+  ) {
+    patch.familyMembers = mergeFamilyMembers(family, spouse);
   }
 
-  // Preserve fields that ONLY exist in the profile (never in application)
-  // These are automatically preserved because we started from existingProfile.
-  // Examples: bankAccounts, assets, liabilities, chronicConditions, FNA data,
-  //           adviser notes, policy data, risk assessment, etc.
+  const employers = records(existingProfile.employers, personal.employers);
+  if (records(appProfile.employers).length && (!fillOnly || !employers.length)) {
+    patch.employers = appProfile.employers;
+  }
+
+  const merged = mergeProfileChanges(existingProfile, patch);
+  if (fillOnly) return merged;
 
   // Update metadata timestamp
   if (merged.metadata && typeof merged.metadata === 'object') {

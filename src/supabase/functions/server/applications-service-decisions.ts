@@ -11,6 +11,7 @@ import {
   sendAdminOnboardedWelcomeEmail,
 } from './email-service.ts';
 import {
+  applicationReference,
   canApproveApplication,
   canDeclineApplication,
   extractApprovalEmailData,
@@ -73,11 +74,6 @@ export async function approveApplication(
 
   await updateUserMetadataSafely(supabase, userId, buildApprovalMetadata(appData));
 
-  // Populate the client profile from application data.
-  // For admin-onboarded clients, the skeleton was created during onboarding —
-  // Phase 3: MERGE (not overwrite) so admin edits to the profile are preserved.
-  // For self-service clients, only create if a profile does not already exist
-  // (don't overwrite admin edits made post-approval).
   // Held across the try so the notification block below can resolve the
   // client's contact address without a second read of the same key.
   let clientProfile: Record<string, unknown> | null = null;
@@ -94,6 +90,7 @@ export async function approveApplication(
       // Non-Negotiable (§5.4): accountStatus MUST be set on the KV profile —
       // this is the source of truth consumed by loadUserProfile / mapProfileToAppUser.
       profileData.accountStatus = 'approved';
+      profileData.applicationStatus = 'approved';
       profileData.role = 'client';
       await kv.set(profileKey, profileData);
       clientProfile = profileData;
@@ -115,20 +112,20 @@ export async function approveApplication(
 
       // Non-Negotiable (§5.4): accountStatus MUST be updated on approval
       mergedProfile.accountStatus = 'approved';
+      mergedProfile.applicationStatus = 'approved';
       mergedProfile.role = mergedProfile.role || 'client';
 
       await kv.set(profileKey, mergedProfile);
       clientProfile = mergedProfile;
       log.info('Approval-time profile merge complete (admin-onboarded)', { userId });
     } else {
-      // Self-service client with existing profile — update accountStatus and role
-      // without overwriting other profile data (admin may have enriched it).
-      // Non-Negotiable (§5.4, §12.3): Multi-entry consistency — the KV profile
-      // accountStatus MUST match the application status to prevent routing bugs
-      // where the client is stuck on the pending page after approval.
+      // Signup has already created a skeleton. Fill gaps for prefill while
+      // retaining any later edits made by the client or their adviser.
+      const appProfile = buildClientProfileFromApplication(appData);
       const updatedProfile = {
-        ...existingProfile,
+        ...mergeProfileOnApproval(existingProfile, appProfile, 'fill-missing'),
         accountStatus: 'approved',
+        applicationStatus: 'approved',
         role: existingProfile.role || 'client',
       };
       await kv.set(profileKey, updatedProfile);
@@ -148,7 +145,7 @@ export async function approveApplication(
   if (user?.email) {
     const isAdminOnboarded = application.origin === 'admin_import';
     const clientName = `${appData.firstName || ''} ${appData.lastName || ''}`.trim();
-    const appNumber = application.application_number || applicationId;
+    const appNumber = applicationReference(application, applicationId);
 
     // Two addresses, and the difference matters exactly here. Supabase mints a
     // recovery link against the AUTH identity, so the link must be generated
@@ -179,7 +176,7 @@ export async function approveApplication(
     } else {
       // Self-service client: send normal approval email
       await sendEmailSafely(
-        () => sendClientApprovalEmail(extractApprovalEmailData(deliverTo, appData, applicationId)),
+        () => sendClientApprovalEmail(extractApprovalEmailData(deliverTo, appData, appNumber)),
         'client approval',
       );
     }
@@ -188,7 +185,7 @@ export async function approveApplication(
     await sendEmailSafely(
       () =>
         sendAdminApprovalNotification(
-          extractAdminNotificationData(deliverTo, appData, applicationId, adminUserId),
+          extractAdminNotificationData(deliverTo, appData, applicationId, adminUserId, appNumber),
         ),
       'admin notification',
     );
@@ -269,7 +266,12 @@ export async function declineApplication(
     await sendEmailSafely(
       () =>
         sendClientDeclineEmail(
-          extractDeclineEmailData(deliverTo, appData, reason || '', applicationId),
+          extractDeclineEmailData(
+            deliverTo,
+            appData,
+            reason || '',
+            applicationReference(application, applicationId),
+          ),
         ),
       'client decline',
     );

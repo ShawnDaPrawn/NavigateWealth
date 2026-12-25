@@ -23,6 +23,7 @@
  * SS4.2: Services own business logic, KV access patterns, and cross-entity consistency.
  */
 
+import { applicationReference } from './application-utils.ts';
 import * as kv from './kv_store.tsx';
 import { latestClientApplication } from './repositories/client-applications.ts';
 import { APIError, ValidationError } from './error.middleware.ts';
@@ -146,6 +147,7 @@ export const clientApplicationsService = {
       user_id: userId,
       status: 'draft',
       applicationNumber,
+      application_number: applicationNumber,
       currentStep: 1,
       stepsCompleted: [],
       createdAt: now,
@@ -380,9 +382,7 @@ export const clientApplicationsService = {
     }
 
     // Send email notifications (non-blocking — submission should not fail if emails fail)
-    const applicationNumber = (application.applicationNumber ||
-      (updatedApplication as Record<string, unknown>).applicationNumber ||
-      '') as string;
+    const applicationNumber = applicationReference(updatedApplication, applicationId);
     const clientName =
       [finalAppData.firstName, finalAppData.lastName].filter(Boolean).join(' ') || 'Client';
     const clientEmail = (finalAppData.emailAddress || '') as string;
