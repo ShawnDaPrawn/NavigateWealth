@@ -27,7 +27,7 @@ import {
   RetirementCalculationResults,
 } from '../types';
 import { FNAStepNavigation } from '../../fna';
-import { DEFAULT_RETIREMENT_ASSUMPTIONS } from '../utils/calculation-engine';
+import { DEFAULT_RETIREMENT_ASSUMPTIONS, retirementAgeProblem } from '../utils/calculation-engine';
 
 interface Step3ManualAdjustmentProps {
   inputs: Partial<RetirementFNAInputs>;
@@ -45,6 +45,7 @@ export function Step3ManualAdjustment({
 }: Step3ManualAdjustmentProps) {
   const [adjustments, setAdjustments] = useState<RetirementFNAAdjustments>(initialAdjustments);
   const [hasChanges, setHasChanges] = useState(false);
+  const ageProblem = retirementAgeProblem(inputs, adjustments.retirementAge);
 
   // Standard assumptions. Contribution escalation has no standard of its own:
   // contributions are a percentage of salary, so they follow salary escalation.
@@ -68,7 +69,16 @@ export function Step3ManualAdjustment({
   };
 
   const handleNumberChange = (field: keyof RetirementFNAAdjustments, value?: number) => {
-    if (value !== undefined && value > 0) {
+    if (field === 'retirementAge') {
+      setAdjustments((prev) => {
+        const next = { ...prev };
+        // Delete an empty override so publishing keeps the original plan's age.
+        if (value === undefined) delete next.retirementAge;
+        else next.retirementAge = value;
+        return next;
+      });
+      setHasChanges(true);
+    } else if (value !== undefined && value > 0) {
       setAdjustments((prev) => ({ ...prev, [field]: value }));
       setHasChanges(true);
     }
@@ -239,6 +249,7 @@ export function Step3ManualAdjustment({
                     </Label>
                     <NumberInputField
                       id="retirementAge"
+                      aria-invalid={!!ageProblem}
                       placeholder="Use default from Step 1"
                       value={adjustments.retirementAge}
                       onValueChange={(v) => handleNumberChange('retirementAge', v)}
@@ -304,7 +315,17 @@ export function Step3ManualAdjustment({
         </CardContent>
       </Card>
 
-      <FNAStepNavigation step={3} onBack={onBack} onNext={() => onNext(adjustments)} />
+      {ageProblem && (
+        <p role="alert" className="text-sm text-destructive">
+          {ageProblem}
+        </p>
+      )}
+      <FNAStepNavigation
+        step={3}
+        nextDisabled={!!ageProblem}
+        onBack={onBack}
+        onNext={() => onNext(adjustments)}
+      />
     </div>
   );
 }

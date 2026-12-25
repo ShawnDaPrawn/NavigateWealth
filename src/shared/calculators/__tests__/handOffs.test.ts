@@ -88,17 +88,47 @@ describe('hand-offs', () => {
     });
   });
 
+  it.each([
+    [0, 2160, 3600],
+    [2, 0, 0],
+  ])(
+    'retains credits for %i scheme members after opening and restoring the linked calculators',
+    (medicalMembers, saving, tax) => {
+      const source = { monthlySalary: 10_000, monthlyRetirementContribution: 0, medicalMembers };
+      for (const [id, values, label, expected] of [
+        ['ra-tax-benefit', { contributionMonthly: 1000 }, 'Tax saved in the year', saving],
+        ['capital-gains-tax', { proceeds: 200_000, baseCost: 100_000 }, 'Capital gains tax', tax],
+      ] as const) {
+        const destination = findCalculator(id)!;
+        const linked = openingInputs(destination, {
+          ...carry('income-tax', id, source),
+          ...values,
+        });
+        const saved = JSON.parse(JSON.stringify(linked.values));
+        const restored = openingInputs(destination, saved);
+        expect(restored.values.medicalMembers).toBe(medicalMembers);
+        expect(figureValue(readScreen(destination, restored).result!, label)).toBe(expected);
+        delete saved.medicalMembers;
+        const legacy = openingInputs(destination, saved);
+        expect(legacy.values.medicalMembers).toBe(0);
+        expect(readScreen(destination, legacy).result).toBeTruthy();
+      }
+    },
+  );
+
   it('takes income before the retirement deduction into the retirement annuity sum', () => {
     // 50,000 × 12, with the 5,000 a month already contributed carried separately.
     expect(carry('income-tax', 'ra-tax-benefit')).toEqual({
       age: 40,
       taxableIncome: 600_000,
       existingMonthly: 5000,
+      medicalMembers: 2,
     });
     // Capital gains tax starts from taxable income: 600,000 less the 60,000 deducted.
     expect(carry('income-tax', 'capital-gains-tax')).toEqual({
       owner: 'individual',
       taxableIncome: 540_000,
+      medicalMembers: 2,
       age: 40,
     });
     expect(carry('income-tax', 'wrapper-comparison')).toEqual({ marginalRate: 36 });

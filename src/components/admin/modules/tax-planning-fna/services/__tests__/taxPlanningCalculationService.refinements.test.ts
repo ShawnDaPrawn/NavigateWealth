@@ -185,6 +185,21 @@ describe('TFSA room this year', () => {
 });
 
 describe('interest leakage — endowment only above a 30% marginal rate', () => {
+  it('recomputes the deduction limit when attributing tax to interest', () => {
+    const inputs = makeInputs({ employmentIncome: 600_000, raContributions: 200_000 });
+    const without = Tax.calculate(inputs);
+    const withInterest = Tax.calculate({ ...inputs, interestIncome: 123_800 });
+    expect(without.actualRADeduction).toBe(165_000);
+    expect(withInterest.actualRADeduction).toBeCloseTo(192_500, 2);
+    expect(withInterest.interestTaxLeakage).toBeCloseTo(
+      withInterest.netIncomeTax - without.netIncomeTax,
+      2,
+    );
+    expect(
+      Tax.generateRecommendations(withInterest).find((x) => x.id === 'rec_int')?.impactValue,
+    ).toBeCloseTo(22_475, 2);
+  });
+
   it('does not suggest an endowment at an 18% marginal rate', () => {
     const r = Tax.calculate(makeInputs({ interestIncome: 200_000 }));
     expect(r.marginalRate).toBe(0.18);
@@ -205,6 +220,18 @@ describe('interest leakage — endowment only above a 30% marginal rate', () => 
 });
 
 describe('s6B additional medical expenses credit', () => {
+  it('ignores orphaned fees while counting actual out-of-pocket expenses without a scheme', () => {
+    const inputs = makeInputs({
+      age: 67,
+      employmentIncome: 600_000,
+      medicalSchemeContributions: 60_000,
+    });
+    expect(Tax.calculate(inputs).additionalMedicalTaxCredit).toBe(0);
+    expect(
+      Tax.calculate({ ...inputs, outOfPocketMedicalExpenses: 60_000 }).additionalMedicalTaxCredit,
+    ).toBe(19_980);
+  });
+
   it('under 65: 25% of the excess over 4 × s6A and 7.5% of taxable income', () => {
     const r = Tax.calculate(
       makeInputs({

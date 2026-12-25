@@ -6,6 +6,7 @@
  * baseline / scenario calculation and the call that persists the record.
  */
 
+import { taxMedicalProblem } from '../schema';
 import { useState } from 'react';
 import { FNAWizardShell, resolveInitialFNAStep, useFNAPublish } from '../../fna';
 import type { FNAWizardProps } from '../../fna';
@@ -33,12 +34,15 @@ export function TaxPlanningFNAWizard({
   startAtStep,
   intakePrefill,
 }: FNAWizardProps) {
-  const initialStep = resolveInitialFNAStep(startAtStep, intakePrefill);
   const intakeInputs =
     intakePrefill && Object.keys(intakePrefill).length > 0
       ? (intakePrefill as unknown as TaxPlanningInputs)
       : null;
 
+  const initialStep =
+    intakeInputs && taxMedicalProblem(intakeInputs)
+      ? 1
+      : resolveInitialFNAStep(startAtStep, intakePrefill);
   const [currentStep, setCurrentStep] = useState<WizardStep>(initialStep);
 
   // Baseline: the inputs confirmed in Step 1 and their calculation.
@@ -115,6 +119,8 @@ export function TaxPlanningFNAWizard({
         return (
           <Step3ManualAdjustment
             baselineInputs={baselineInputs}
+            initialInputs={adjustedInputs}
+            initialAdjustments={adjustments}
             baselineResults={baselineResults}
             onCalculate={(inputs) => TaxPlanningCalculationService.calculate(inputs)}
             onNext={handleStep3Submit}

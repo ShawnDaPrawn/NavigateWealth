@@ -1,3 +1,4 @@
+import { taxMedicalProblem } from '../schema';
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../../../ui/card';
 import { Button } from '../../../../ui/button';
@@ -46,6 +47,8 @@ function findTaxStep1Problem(
   if (!(data.age > 0 && data.age <= 120)) {
     return { tab: 'profile', message: 'Enter a valid age' };
   }
+  const medicalProblem = taxMedicalProblem(data);
+  if (medicalProblem) return { tab: 'profile', message: medicalProblem };
   if (data.employmentIncome < 0) {
     return { tab: 'financial', message: 'Employment income cannot be negative' };
   }

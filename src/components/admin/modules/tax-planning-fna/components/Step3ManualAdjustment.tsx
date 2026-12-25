@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { taxMedicalProblem } from '../schema';
+import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../../../ui/card';
 import { Button } from '../../../../ui/button';
 import { CurrencyInputField } from '../../../../ui/currency-input';
@@ -13,6 +14,8 @@ const COUNT_FIELDS = new Set<keyof TaxPlanningInputs>(['medicalSchemeMembers']);
 
 interface Step3Props {
   baselineInputs: TaxPlanningInputs;
+  initialInputs?: TaxPlanningInputs;
+  initialAdjustments?: AdjustmentLog[];
   baselineResults: TaxCalculationResults;
 
   // The Wizard provides a way to run the calc engine on demand
@@ -24,26 +27,18 @@ interface Step3Props {
 
 export function Step3ManualAdjustment({
   baselineInputs,
+  initialInputs = baselineInputs,
+  initialAdjustments = [],
   baselineResults,
   onCalculate,
   onNext,
   onBack,
 }: Step3Props) {
-  // Local state for the scenario
-  const [adjustedInputs, setAdjustedInputs] = useState<TaxPlanningInputs>({ ...baselineInputs });
-  const [adjustedResults, setAdjustedResults] = useState<TaxCalculationResults>(baselineResults);
-  const [adjustments, setAdjustments] = useState<AdjustmentLog[]>([]);
-
-  // Temp state for the "Reason" dialog or field
-  const [_activeOverrideField, _setActiveOverrideField] = useState<keyof TaxPlanningInputs | null>(
-    null,
-  );
-
-  // Re-run calculation whenever adjustedInputs changes
-  useEffect(() => {
-    const results = onCalculate(adjustedInputs);
-    setAdjustedResults(results);
-  }, [adjustedInputs, onCalculate]);
+  // Restore the reviewed scenario while retaining the baseline for field resets.
+  const [adjustedInputs, setAdjustedInputs] = useState(initialInputs);
+  const [adjustments, setAdjustments] = useState(initialAdjustments);
+  const adjustedResults = onCalculate(adjustedInputs);
+  const medicalProblem = taxMedicalProblem(adjustedInputs);
 
   const handleOverride = (field: keyof TaxPlanningInputs, newValue: number, reason: string) => {
     // 1. Update Inputs
@@ -317,7 +312,13 @@ export function Step3ManualAdjustment({
         </div>
       </div>
 
+      {medicalProblem && (
+        <p role="alert" className="text-sm text-destructive">
+          {medicalProblem}
+        </p>
+      )}
       <FNAStepNavigation
+        nextDisabled={!!medicalProblem}
         step={3}
         onBack={onBack}
         onNext={() => onNext(adjustedInputs, adjustments)}

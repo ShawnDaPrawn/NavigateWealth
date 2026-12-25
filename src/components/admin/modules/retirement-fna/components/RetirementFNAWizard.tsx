@@ -19,7 +19,11 @@ import type {
   RetirementFNAWizardState,
 } from '../types';
 import { WIZARD_STEPS } from '../constants';
-import { calculateRetirementFNA, getRetirementInputProblem } from '../utils/calculation-engine';
+import {
+  calculateRetirementFNA,
+  getRetirementInputProblem,
+  retirementAgeProblem,
+} from '../utils/calculation-engine';
 import { RetirementFnaAPI } from '../api';
 
 function buildInitialRetirementState({
@@ -36,7 +40,9 @@ function buildInitialRetirementState({
 
   // Falls back to Step 1 when the intake cannot be calculated as it stands
   // (no age): the engine requires one rather than inventing it.
-  const canCalculate = getRetirementInputProblem(inputs) === null;
+  const canCalculate =
+    getRetirementInputProblem(inputs) === null &&
+    retirementAgeProblem(inputs, adjustments.retirementAge) === null;
   const currentStep = requestedStep === 2 && !canCalculate ? 1 : requestedStep;
 
   return {
@@ -67,6 +73,8 @@ export function RetirementFNAWizard(props: FNAWizardProps) {
     initialAssumptions: RetirementFNAAdjustments,
   ) => {
     const adjustments = { ...state.adjustments, ...initialAssumptions };
+    // A revised age in Step 1 can invalidate an earlier scenario.
+    if (retirementAgeProblem(inputs, adjustments.retirementAge)) delete adjustments.retirementAge;
     const calculations = calculateRetirementFNA(inputs, adjustments);
     setState((prev) => ({ ...prev, inputs, adjustments, calculations, currentStep: 2 }));
   };

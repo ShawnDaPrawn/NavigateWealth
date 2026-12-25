@@ -124,6 +124,7 @@ export const incomeTaxCalculator: CalculatorDefinition<IncomeTaxValues> = {
         age: v.age,
         taxableIncome: v.monthlySalary * 12 + v.annualBonus + v.otherAnnualIncome,
         existingMonthly: v.monthlyRetirementContribution,
+        medicalMembers: v.medicalMembers,
       }),
     },
     {
@@ -133,7 +134,7 @@ export const incomeTaxCalculator: CalculatorDefinition<IncomeTaxValues> = {
         const taxableIncome = figureValue(result, 'Taxable income');
         return taxableIncome === undefined
           ? null
-          : { owner: 'individual', taxableIncome, age: v.age };
+          : { owner: 'individual', taxableIncome, age: v.age, medicalMembers: v.medicalMembers };
       },
     },
     {

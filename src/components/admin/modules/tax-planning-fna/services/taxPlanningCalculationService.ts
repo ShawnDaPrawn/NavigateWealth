@@ -63,10 +63,9 @@ export class TaxPlanningCalculationService {
     const retirementDeductionBase = Math.max(remuneration, taxableIncomeBeforeS11F);
     // A loss can put taxable income below the remuneration-based ceiling.
     // Apply both limits once, including when calculating the top-up available this year.
-    const maxAllowedRADeduction = Math.min(
-      retirementDeductionLimit(remuneration, taxableIncomeBeforeS11F),
-      Math.max(0, taxableIncomeBeforeS11F),
-    );
+    const retirementLimitAt = (income: number) =>
+      Math.min(retirementDeductionLimit(remuneration, income), Math.max(0, income));
+    const maxAllowedRADeduction = retirementLimitAt(taxableIncomeBeforeS11F);
 
     const totalRetirementContributions =
       amount(inputs.raContributions) + amount(inputs.employerFundContributions);
@@ -160,9 +159,16 @@ export class TaxPlanningCalculationService {
       0,
       netIncomeTax - netTaxAt(Math.max(0, taxableIncome - raGap)),
     );
+    // Removing taxable interest can also reduce the available section 11F deduction.
+    const withoutInterest = taxableIncomeBeforeS11F - taxableInterest;
+    const deductionWithoutInterest = Math.min(
+      retirementLimitAt(withoutInterest),
+      totalRetirementContributions,
+    );
     const interestTaxLeakage = Math.max(
       0,
-      netIncomeTax - netTaxAt(Math.max(0, taxableIncome - taxableInterest)),
+      netIncomeTax -
+        netTaxAt(Math.max(0, withoutInterest - deductionWithoutInterest + includedGain)),
     );
     const tfsaRemainingLifetime = Math.max(
       0,
@@ -279,7 +285,9 @@ export class TaxPlanningCalculationService {
     return additionalMedicalCredit({
       age: inputs.age,
       hasDisability: inputs.hasDisability === true,
-      contributions: amount(inputs.medicalSchemeContributions),
+      // Older records may include scheme fees without any covered members.
+      contributions:
+        inputs.medicalSchemeMembers > 0 ? amount(inputs.medicalSchemeContributions) : 0,
       outOfPocket: amount(inputs.outOfPocketMedicalExpenses),
       schemeCredit: annualS6ACredit,
       taxableIncome,

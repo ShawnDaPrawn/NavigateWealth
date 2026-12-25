@@ -2,7 +2,7 @@
  * Capital gains tax on the sale of one asset, for an individual, a company or
  * a trust, with the exclusions that apply.
  */
-import { normalTax } from '../../tax/incomeTax';
+import { medicalSchemeCredit, normalTax } from '../../tax/incomeTax';
 import { TAX_YEAR } from '../../tax/taxYear';
 import type { CalculatorDefinition, CalculatorTable } from '../types';
 import { isNumber, percentText, rands } from '../maths';
@@ -16,6 +16,7 @@ export interface CapitalGainsTaxValues {
   otherGains: number;
   taxableIncome: number;
   age: number;
+  medicalMembers: number;
 }
 
 const individual = (v: CapitalGainsTaxValues) => v.owner === 'individual';
@@ -85,8 +86,17 @@ export const capitalGainsTaxCalculator: CalculatorDefinition<CapitalGainsTaxValu
       kind: 'number',
       visible: individual,
     },
+    {
+      key: 'medicalMembers',
+      label: 'People on the medical scheme',
+      kind: 'number',
+      assumption: true,
+      help: 'The taxpayer and dependants. Leave at zero for no medical scheme credit.',
+      visible: individual,
+    },
   ],
   defaults: {
+    medicalMembers: 0,
     owner: 'individual',
     asset: 'other',
     proceeds: 1500000,
@@ -103,6 +113,10 @@ export const capitalGainsTaxCalculator: CalculatorDefinition<CapitalGainsTaxValu
     if (!isNumber(v.otherGains) || v.otherGains < 0) return 'Enter other gains of zero or more.';
     if (!isNumber(v.taxableIncome) || v.taxableIncome < 0) {
       return 'Enter a taxable income of zero or more.';
+    }
+    const members = v.medicalMembers ?? 0;
+    if (!Number.isInteger(members) || members < 0 || members > 20) {
+      return 'Enter between 0 and 20 people on the medical scheme.';
     }
     if (!isNumber(v.age) || v.age < 16 || v.age > 110) return 'Enter an age between 16 and 110.';
     return null;
@@ -162,7 +176,8 @@ export const capitalGainsTaxCalculator: CalculatorDefinition<CapitalGainsTaxValu
       included = (gain - exclusions) * rate;
       // Other gains above the exclusion are already in this year's taxable income.
       const before = v.taxableIncome + Math.max(0, otherGains - CG.annualExclusion) * rate;
-      tax = normalTax(before + included, age) - normalTax(before, age);
+      const credit = medicalSchemeCredit(v.medicalMembers ?? 0);
+      tax = normalTax(before + included, age, credit) - normalTax(before, age, credit);
 
       if (homeExclusion > 0) {
         working.rows.push(['Less: primary residence exclusion', -homeExclusion]);

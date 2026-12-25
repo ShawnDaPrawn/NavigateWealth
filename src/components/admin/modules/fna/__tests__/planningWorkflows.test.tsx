@@ -230,7 +230,14 @@ describe('financial planning, from intake to published results', () => {
     expect(await screen.findByText('System Analysis')).toBeTruthy();
     await click(/Next: Adjustments/);
     await click(/Additional Parameters/);
-    edit(screen.getByLabelText('Target Retirement Age'), '61');
+    const target = screen.getByLabelText('Target Retirement Age');
+    for (const age of ['35', '40']) {
+      edit(target, age);
+      expect(screen.getByText(/Retirement age must be after/)).toBeTruthy();
+      await click(/Next: Review & publish/);
+      expect(screen.queryByRole('button', { name: /Publish FNA/ })).toBeNull();
+    }
+    edit(target, '61');
     await publish(props, 'pension');
     const [id, adjusted] = endpoints.retirement.updateInputs.mock.calls[0];
     expect(id).toBe('pension');
@@ -252,6 +259,28 @@ describe('financial planning, from intake to published results', () => {
     expect(screen.getByText('21')).toBeTruthy();
   });
 
+  it('requires members for scheme fees from intake and on the adjusted scenario', async () => {
+    const intake = {
+      age: 67,
+      employmentIncome: 600_000,
+      medicalSchemeMembers: 0,
+      medicalSchemeContributions: 60_000,
+    };
+    render(<TaxPlanningFNAWizard {...wizard()} startAtStep={2} intakePrefill={intake} />);
+    await click(/Run calculation/);
+    expect(screen.getByText(/Enter the medical scheme members/)).toBeTruthy();
+    edit(screen.getByLabelText('Medical Scheme Members'), '1');
+    await click(/Run calculation/);
+    await click(/Next: Adjustments/);
+    edit(screen.getByLabelText('Medical Members'), '0');
+    expect(screen.getByText(/Enter the medical scheme members/)).toBeTruthy();
+    await click(/Next: Review & publish/);
+    expect(screen.queryByRole('button', { name: /Publish FNA/ })).toBeNull();
+    edit(screen.getByLabelText('Medical Scheme Contributions'), '0');
+    await click(/Next: Review & publish/);
+    expect(screen.getByRole('button', { name: /Publish FNA/ })).toBeTruthy();
+  });
+
   it('uses the adjusted salary for tax and records only the chosen recommendations as accepted', async () => {
     const props = wizard();
     const view = render(
@@ -261,6 +290,9 @@ describe('financial planning, from intake to published results', () => {
     expect(screen.getByText('Tax Calculation Sequence')).toBeTruthy();
     await click(/Next: Adjustments/);
     edit(screen.getByLabelText('Employment Income'), '630000');
+    await click(/Next: Review & publish/);
+    await click(/^Back$/i);
+    expect(screen.getByLabelText(/Reset employmentIncome/)).toBeTruthy();
     await click(/Next: Review & publish/);
     fireEvent.click(screen.getAllByRole('checkbox')[0]);
     edit(screen.getByRole('textbox'), 'Confirm contribution limits');
@@ -279,6 +311,11 @@ describe('financial planning, from intake to published results', () => {
         .filter((s: string) => s === 'accepted'),
     ).toHaveLength(1);
     expect(record.adjustments).toHaveLength(1);
+    expect(record.adjustments[0]).toMatchObject({
+      field: 'employmentIncome',
+      originalValue: 500000,
+      newValue: 630000,
+    });
     view.unmount();
     render(<TaxPlanningResultsView plan={{ ...record, generatedAt: metadata.updatedAt }} />);
     expect(screen.getByText(/Confirm contribution limits/)).toBeTruthy();

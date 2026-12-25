@@ -77,7 +77,7 @@ it('separates income, expenses and deductions in the draft and clears removed am
 
 it('returns to the financial section and accepts a corrected negative income', () => {
   const next = vi.fn();
-  render(<Step1InputForm initialData={{ employmentIncome: -100 }} onNext={next} />);
+  render(<Step1InputForm initialData={{ age: 40, employmentIncome: -100 }} onNext={next} />);
   fireEvent.click(screen.getByText('Run calculation'));
   expect(next).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: /Employment income cannot be negative/ })).toBeTruthy();

@@ -25,6 +25,15 @@ export {
 
 export const DEFAULT_RETIREMENT_ASSUMPTIONS = RETIREMENT_DEFAULT_ASSUMPTIONS;
 
+/** Validate the age used for projection, including an adviser's override. */
+export function retirementAgeProblem(
+  inputs: Partial<RetirementFNAInputs>,
+  override?: number,
+): string | null {
+  const target = override ?? inputs.retirementAge ?? DEFAULT_RETIREMENT_ASSUMPTIONS.retirementAge;
+  return target > (inputs.currentAge ?? 0) ? null : 'Retirement age must be after the current age';
+}
+
 /** Why these inputs cannot be calculated (e.g. no age), or null. */
 export function getRetirementInputProblem(inputs: Partial<RetirementFNAInputs>): string | null {
   return retirementInputProblem(inputs);

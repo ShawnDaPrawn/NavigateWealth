@@ -2,7 +2,12 @@
  * What a retirement fund contribution saves in tax this year, and so what it
  * really costs.
  */
-import { marginalRate, normalTax, retirementDeductionLimit } from '../../tax/incomeTax';
+import {
+  marginalRate,
+  medicalSchemeCredit,
+  normalTax,
+  retirementDeductionLimit,
+} from '../../tax/incomeTax';
 import { TAX_YEAR } from '../../tax/taxYear';
 import type { CalculatorDefinition } from '../types';
 import { isNumber, percentText, rands } from '../maths';
@@ -10,6 +15,7 @@ import { isNumber, percentText, rands } from '../maths';
 export interface RaTaxBenefitValues {
   [key: string]: number;
   age: number;
+  medicalMembers: number;
   taxableIncome: number;
   capitalGain: number;
   existingMonthly: number;
@@ -60,8 +66,16 @@ export const raTaxBenefitCalculator: CalculatorDefinition<RaTaxBenefitValues> = 
       help: "The member's and the employer's contributions to a pension or provident fund, and any retirement annuity.",
     },
     { key: 'contributionMonthly', label: 'New contribution a month', kind: 'currency' },
+    {
+      key: 'medicalMembers',
+      label: 'People on the medical scheme',
+      kind: 'number',
+      assumption: true,
+      help: 'The taxpayer and dependants. Leave at zero for no medical scheme credit.',
+    },
   ],
   defaults: {
+    medicalMembers: 0,
     age: 40,
     taxableIncome: 900000,
     capitalGain: 0,
@@ -69,6 +83,10 @@ export const raTaxBenefitCalculator: CalculatorDefinition<RaTaxBenefitValues> = 
     contributionMonthly: 5000,
   },
   problem(v) {
+    const members = v.medicalMembers ?? 0;
+    if (!Number.isInteger(members) || members < 0 || members > 20) {
+      return 'Enter between 0 and 20 people on the medical scheme.';
+    }
     if (!isNumber(v.age) || v.age < 16 || v.age > 110) return 'Enter an age between 16 and 110.';
     if (!isNumber(v.taxableIncome) || v.taxableIncome <= 0) return 'Enter the taxable income.';
     if (!isNumber(v.capitalGain) || v.capitalGain < 0 || v.capitalGain > v.taxableIncome) {
@@ -95,7 +113,10 @@ export const raTaxBenefitCalculator: CalculatorDefinition<RaTaxBenefitValues> = 
     const deductible = Math.min(contribution, room);
     const carried = contribution - deductible;
     const before = v.taxableIncome - existingDeducted;
-    const saving = normalTax(before, age) - normalTax(before - deductible, age);
+    const credit = medicalSchemeCredit(v.medicalMembers ?? 0);
+    const taxBefore = normalTax(before, age, credit);
+    const taxAfter = normalTax(before - deductible, age, credit);
+    const saving = taxBefore - taxAfter;
     const realCost = contribution - saving;
     const roomLeft = room - deductible;
     const marginal = marginalRate(before) * 100;
@@ -153,8 +174,8 @@ export const raTaxBenefitCalculator: CalculatorDefinition<RaTaxBenefitValues> = 
             ['Room for the new contribution', room],
             ['New contribution for the year', contribution],
             ['Deductible this year', deductible],
-            ['Tax without the new contribution', normalTax(before, age)],
-            ['Tax with it', normalTax(before - deductible, age)],
+            ['Tax without the new contribution', taxBefore],
+            ['Tax with it', taxAfter],
             ['Tax saved', saving],
             ['Real cost of the contribution', realCost],
           ],
