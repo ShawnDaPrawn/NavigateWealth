@@ -60,6 +60,24 @@ export async function openClient(caller: ClientAccessCaller, id: string): Promis
   }
 }
 
+/** `openClient` for many at once, from a client list already read. */
+export async function openFrom(
+  book: Client[],
+  ids: Iterable<string>,
+  caller: ClientAccessCaller,
+): Promise<Map<string, Client>> {
+  const wanted = new Set(ids);
+  const asked = book.filter(({ id }) => wanted.has(id));
+  const open = new Map<string, Client>();
+  for (let i = 0; i < asked.length; i += 25) {
+    const batch = asked.slice(i, i + 25);
+    const staff = await personnelProfiles.getMany(batch.map(({ id }) => id));
+    const may = await Promise.all(batch.map(({ id }) => canAccessClientAs(caller, id)));
+    batch.forEach((client, n) => may[n] && !staff[n] && open.set(client.id, client));
+  }
+  return open;
+}
+
 /** Everyone a task or a submission may be linked to. */
 export async function clientBook(): Promise<Client[]> {
   return (await directory.getAllClients()).filter(eligible);

@@ -36,6 +36,14 @@ export function statusLine(status: TaskStatus) {
   return COLUMN_LABELS.todo + ' · ' + STATUS_DISPLAY_LABELS[status];
 }
 
+/** What an agent is doing with a card it has now: "Claude working". */
+export function agentLine(agent: Task['agent']): string | undefined {
+  if (agent?.state === 'help') return `${agent.name} needs help`;
+  if (agent?.state === 'given') return `With ${agent.name}`;
+  if (agent?.state === 'working') return `${agent.name} working`;
+  return undefined;
+}
+
 /**
  * Who approves a task sent for review: its saved reviewer, else whoever
  * assigned it, else the person sending it (self-assigned work self-approves).

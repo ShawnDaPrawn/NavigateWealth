@@ -1,4 +1,4 @@
-/** Making a task from a submission, through the real board, page and card. */
+/** Making a task from a submission, through the real list and page. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -12,6 +12,9 @@ const { api, toast } = vi.hoisted(() => ({
 vi.mock('../api', () => ({ submissionsApi: api }));
 vi.mock('sonner', () => ({ toast }));
 vi.mock('../components/SubmissionClient', () => ({ SubmissionClient: () => null }));
+vi.mock('../../personnel/shell', () => ({
+  useCurrentUserPermissions: () => ({ canDo: () => false }),
+}));
 
 import { SubmissionsModule } from '../SubmissionsModule';
 
@@ -40,20 +43,20 @@ const open = (client = new QueryClient()) =>
       </MemoryRouter>
     </QueryClientProvider>,
   );
-const card = () => screen.findByRole('button', { name: /^View .* from Thandi Nkosi$/ });
+const name = () => screen.findByRole('button', { name: 'Thandi Nkosi' });
 
 beforeEach(() => {
   vi.resetAllMocks();
   api.list.mockResolvedValue([sent]);
 });
 
-it('makes the task, says so, and offers to open it', async () => {
+it('makes the task from its page, says so, and offers to open it', async () => {
   api.makeTask.mockImplementation(async () => {
     api.list.mockResolvedValue([handled('new')]);
     return { made: true, data: handled('new') };
   });
   open();
-  fireEvent.click(await card());
+  fireEvent.click(await name());
   fireEvent.click(await screen.findByRole('button', { name: 'Make a task' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Open the task' }));
   expect(api.makeTask).toHaveBeenCalledExactlyOnceWith('sub_1');
@@ -61,16 +64,16 @@ it('makes the task, says so, and offers to open it', async () => {
   expect(screen.getByTestId('address').textContent).toBe('?module=tasks&task=t-1');
 });
 
-it('stays on the board when the task is made after going back', async () => {
+it('stays on the list when the task is made after going back', async () => {
   let answer = (_: unknown) => {};
   api.makeTask.mockReturnValue(new Promise((resolve) => (answer = resolve)));
   open();
-  fireEvent.click(await card());
+  fireEvent.click(await name());
   fireEvent.click(await screen.findByRole('button', { name: 'Make a task' }));
-  fireEvent.click(screen.getByRole('button', { name: /Back to board/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Back to submissions/ }));
   answer({ made: true, data: handled('new') });
   await waitFor(() => expect(toast.success).toHaveBeenCalled());
-  expect(await card()).toBeTruthy();
+  expect(await name()).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Open the task' })).toBeNull();
 });
 
@@ -80,13 +83,13 @@ it('asks again on coming back, because finishing the task moved it', async () =>
   await waitFor(() => expect(api.list).toHaveBeenCalledTimes(1));
   api.list.mockResolvedValue([handled('awaiting_approval')]);
   open(client);
-  expect(await screen.findByText('Task: Review')).toBeTruthy();
+  expect(await screen.findByRole('link', { name: 'Review' })).toBeTruthy();
 });
 
 it('keeps the submission as it was when the task cannot be made', async () => {
   api.makeTask.mockRejectedValue(new Error('You do not have this To-Do permission.'));
   open();
-  fireEvent.click(await card());
+  fireEvent.click(await name());
   fireEvent.click(await screen.findByRole('button', { name: 'Make a task' }));
   await waitFor(() =>
     expect(toast.error).toHaveBeenCalledWith("Couldn't make the task", {
@@ -97,16 +100,33 @@ it('keeps the submission as it was when the task cannot be made', async () => {
   await waitFor(() => expect(again.hasAttribute('disabled')).toBe(false));
 });
 
-it('shows on the board where the task is, with nothing there to move it by hand', async () => {
+it('makes the task from the row, which then says where it is', async () => {
+  let answer = (_: unknown) => {};
+  api.makeTask.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Make a task for Thandi Nkosi' }));
+  const busy = await screen.findByRole('button', { name: 'Making the task for Thandi Nkosi' });
+  expect(busy.hasAttribute('disabled')).toBe(true);
+  const task = { id: 't-1', status: 'new', madeAt: 'now', madeBy: 'me', maker: 'Shawn Example' };
+  api.list.mockResolvedValue([
+    { ...sent, task: { ...task, ownerId: 'me', owner: 'Shawn Example' } },
+  ]);
+  answer({ made: true, data: handled('new') });
+  const link = await screen.findByRole('link', { name: 'To do · Shawn Example' });
+  expect(link.getAttribute('href')).toBe('?module=tasks&task=t-1');
+  expect(screen.getByText('Made by Shawn Example')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Mak/ })).toBeNull();
+  expect(screen.getByTestId('address').textContent).toBe('?module=submissions');
+});
+
+it('leaves nothing to move by hand once it has a task', async () => {
   api.list.mockResolvedValue([handled('awaiting_approval')]);
   open();
-  const found = await card();
-  expect(within(found).getByText('Task: Review')).toBeTruthy();
-  fireEvent.pointerDown(within(found).getByRole('button', { name: /More actions/ }), { button: 0 });
+  fireEvent.pointerDown(await screen.findByRole('button', { name: /More actions/ }), { button: 0 });
   const menu = await screen.findByRole('menu');
   expect(
     within(menu)
       .getAllByRole('menuitem')
       .map((item) => item.textContent),
-  ).toEqual(['View', 'Delete']);
+  ).toEqual(['Open', 'Delete']);
 });

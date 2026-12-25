@@ -65,6 +65,13 @@ where its submission is, and nothing is copied back:
 While it has a task, a submission's status cannot be set by hand. If the task
 is deleted, the submission waits for one again.
 
+The [Submissions list](../submissions/submissionInbox.ts) shows this in three
+views. **Open** is new and pending, starting with those that have no task.
+**Handled** is completed and archived. **All** adds sign-ups, which are in no
+other view, no figure and not in the menu's count. Each row says whose turn it
+is: the reviewer in Review, else the agent that has the card, else its owner. A
+submission that needs no task can be marked handled, or archived, from its menu.
+
 "Ask my adviser to look at this", in the client portal, makes its card first and
 then a submission that follows it, so Submissions lists everything that came in.
 Vasco's answer stays on the card and in the client's record.
@@ -84,6 +91,9 @@ A match links a client only when one client has that email address, or one clien
 has both the phone number and the name. When several share the address, the name
 decides. Anything less is offered as a client it may be, up to five, and links
 nobody until someone presses **Link**. The firm's own addresses match nobody.
+
+[The list](../../../../supabase/functions/server/submission-inbox.ts) follows the
+same order for every submission at once, and a test holds the two to one answer.
 
 The page says what matched, and that the sender was not signed in: anyone can
 type a client's address into a form. Reading it needs the Clients permission.

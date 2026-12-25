@@ -105,6 +105,8 @@ describe('tasks / submissions / requests', () => {
     expect(submissionsKeys.details()).toEqual(['submissions', 'detail']);
     expect(submissionsKeys.detail('s1')).toEqual(['submissions', 'detail', 's1']);
     expect(submissionsKeys.countNew()).toEqual(['submissions', 'count', 'new']);
+    expect(submissionsKeys.client('s1')).toEqual(['submissions', 'client', 's1']);
+    expect(submissionsKeys.clients()).toEqual(['submissions', 'clients']);
   });
   it('requestKeys', () => {
     expect(requestKeys.lists()).toEqual(['requests', 'list']);

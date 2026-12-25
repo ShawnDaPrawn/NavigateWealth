@@ -43,6 +43,8 @@ export interface Submission {
    * client list. Unset until then. Read it through `submission-client.ts`.
    */
   clientId?: string | null;
+  /** When staff marked it handled by hand. A task keeps its own. */
+  completedAt?: string;
   updatedAt: string;
   updatedBy?: string;
 }

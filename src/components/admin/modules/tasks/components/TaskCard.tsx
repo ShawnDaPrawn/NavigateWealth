@@ -17,8 +17,9 @@ import { PRIORITY_LABELS, STATUS_DISPLAY_LABELS } from '../constants';
 import type { ClientOption } from '../taskClientApi';
 import { clientAddress } from '../taskLink';
 import { fromLabel } from '../taskOrigin';
-import { canSendForReview } from '../taskReview';
+import { agentLine, canSendForReview } from '../taskReview';
 import { useUpdateTask, useDeleteTask, useDuplicateTask } from '../hooks';
+import { PersonAvatar } from './PersonAvatar';
 import { getOverdueDays, isIssueManagerTask } from '../utils';
 import {
   DropdownMenu,
@@ -318,14 +319,12 @@ export function TaskCard({
             <div className="row no-drag flex-wrap border-t border-nw-line pt-2">
               <div className="flex min-w-0 items-center gap-2">
                 {ownerName ? (
-                  <span
+                  <PersonAvatar
+                    name={ownerName}
                     role="img"
                     title={`Owner · ${ownerName}`}
                     aria-label={`Owner · ${ownerName}`}
-                    className="grid size-6 shrink-0 place-items-center rounded-full bg-nw-ink text-[10px] font-semibold text-white"
-                  >
-                    {initials(ownerName)}
-                  </span>
+                  />
                 ) : (
                   <span className="ds-meta">
                     {task.assignee_initials
@@ -384,25 +383,18 @@ export function TaskCard({
 
 /** "Claude working · since 11:05", for a card an agent has now. */
 function heldBy(agent: Task['agent']) {
-  if (agent?.state === 'help') return { tone: 'warn' as const, text: `${agent.name} needs help` };
-  if (agent?.state === 'given') return { tone: 'neutral' as const, text: `With ${agent.name}` };
-  if (agent?.state !== 'working') return undefined;
+  const text = agentLine(agent);
+  if (!agent || !text) return undefined;
+  if (agent.state !== 'working')
+    return { tone: agent.state === 'help' ? ('warn' as const) : ('neutral' as const), text };
   const since = parseISO(agent.since);
   return {
     tone: 'info' as const,
     text:
-      `${agent.name} working` +
+      text +
       (isValid(since) ? ` · since ${format(since, isToday(since) ? 'HH:mm' : 'd MMM')}` : ''),
   };
 }
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0].toUpperCase())
-    .join('');
 
 const PRIORITY_TONE: Record<Task['priority'], DsTone> = {
   low: 'neutral',

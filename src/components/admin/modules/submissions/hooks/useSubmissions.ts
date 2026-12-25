@@ -101,7 +101,11 @@ export function useSubmissions(filters?: SubmissionsFilters) {
   );
 
   const refetch = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: submissionsKeys.lists() });
+    await Promise.all(
+      [submissionsKeys.lists(), submissionsKeys.clients()].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
+    );
   }, [queryClient]);
 
   return {

@@ -9,7 +9,7 @@
  * A match that is not certain links nobody: a person is offered who it may be.
  */
 import type { ClientAccessCaller } from './client-access.ts';
-import { matchClient, type ClientMatch, type Shared } from './client-match.ts';
+import { matchClient, type ClientMatch, type Sender, type Shared } from './client-match.ts';
 import {
   signedInClientId,
   submissionRows,
@@ -36,14 +36,15 @@ const typed = (payload: Record<string, unknown>, ...names: string[]) =>
   names.map((name) => payload[name]).find((value) => typeof value === 'string' && value) as
     string | undefined;
 
-async function match({ submitterName, submitterEmail, payload }: Submission): Promise<ClientMatch> {
-  const sender = {
-    name: submitterName,
-    email: submitterEmail,
-    phone: typed(payload, 'phone', 'cellphone', 'mobile'),
-  };
-  return matchClient(sender, await clientBook());
-}
+/** What they typed about themselves. */
+export const senderOf = ({ submitterName, submitterEmail, payload }: Submission): Sender => ({
+  name: submitterName,
+  email: submitterEmail,
+  phone: typed(payload, 'phone', 'cellphone', 'mobile'),
+});
+
+const match = async (submission: Submission): Promise<ClientMatch> =>
+  matchClient(senderOf(submission), await clientBook());
 
 /** Who a task made from this submission is about, or null when that is not certain. */
 export async function submissionClientId(submission: Submission): Promise<string | null> {
