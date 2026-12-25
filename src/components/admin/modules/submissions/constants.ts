@@ -104,6 +104,14 @@ export const SOURCE_CHANNEL_LABELS: Record<string, string> = {
   ask_vasco: 'Ask Vasco',
 };
 
+/** The same, to end "Received from …". */
+export const RECEIVED_FROM: Record<string, string> = {
+  website_form: 'the website',
+  admin: 'the website',
+  client_portal: 'the client portal',
+  ask_vasco: 'Ask Vasco',
+};
+
 // ── Submission Invite Config ──────────────────────────────────────────────────
 // §5.3 — Centralised config for client-facing submission invite links.
 // Used by the SubmissionInviteModal to generate shareable links and send

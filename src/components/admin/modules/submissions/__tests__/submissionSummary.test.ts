@@ -83,5 +83,5 @@ it.each<[string, Partial<Submission>, string, string]>([
     'Personal Client · A-7',
   ],
 ])('says what came in: %s', (_, submission, title, detail) => {
-  expect(sent(submission)).toEqual({ title, detail });
+  expect(sent(submission)).toMatchObject({ title, detail });
 });

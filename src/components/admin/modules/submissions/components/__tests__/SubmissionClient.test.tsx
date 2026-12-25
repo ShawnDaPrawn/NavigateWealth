@@ -49,7 +49,7 @@ beforeEach(() => {
 });
 
 it('names the client, says why, and lets staff say it is not them', async () => {
-  show(found({ client: thandi, shared: ['email', 'phone', 'name'] }));
+  show(found({ client: thandi, adviser: 'Shawn Example', shared: ['email', 'phone', 'name'] }));
   const link = await screen.findByRole('link', { name: /Thandi Nkosi · NAV-ZA-0187/ });
   expect(link.getAttribute('href')).toBe('?module=clients&client=c1&ctab=notes');
   expect(
@@ -58,6 +58,7 @@ it('names the client, says why, and lets staff say it is not them', async () => 
     ),
   ).toBeTruthy();
   expect(button('Find a client')).toBeNull();
+  expect(screen.getByText('Adviser: Shawn Example')).toBeTruthy();
 
   api.getClient.mockResolvedValue(found({ from: 'staff' }));
   fireEvent.click(button('Not this client')!);
@@ -139,4 +140,16 @@ it('says when it could not load, and why a change was refused', async () => {
     }),
   );
   expect(await screen.findByRole('link', { name: /Thandi Nkosi/ })).toBeTruthy();
+});
+
+it.each<[string, Partial<Found>]>([
+  ['Matched', { client: thandi, shared: ['email'] }],
+  ['Linked', { client: thandi, from: 'staff' }],
+  ['Linked', { unavailable: true, from: 'task' }],
+  ['Check', { possible: [{ client: sipho, shared: ['name'] }] }],
+  ['New lead', {}],
+  ['Not linked', { from: 'staff' }],
+])('says how sure it is in a word: %s', async (word, answer) => {
+  show(found(answer));
+  expect(await screen.findByText(word)).toBeTruthy();
 });

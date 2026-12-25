@@ -174,7 +174,6 @@ export function SubmissionsModule() {
         key={current.id}
         submission={current}
         onClose={() => setSelectedSubmission(null)}
-        backLabel="submissions"
         onStatusChange={handleStatusChange}
         onNotesChange={handleNotesChange}
         onMakeTask={handleMakeTask}

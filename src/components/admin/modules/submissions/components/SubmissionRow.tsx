@@ -3,7 +3,7 @@
  * and the next step. A table row where there is room, and a card where there is not.
  */
 import type { ReactNode } from 'react';
-import { Bot, MoreHorizontal } from 'lucide-react';
+import { MoreHorizontal } from 'lucide-react';
 import { Button } from '../../../../ui/button';
 import {
   DropdownMenu,
@@ -15,6 +15,7 @@ import {
 import { cn } from '../../../../ui/utils';
 import { moduleSearchParams } from '../../../layout/moduleSearchParams';
 import {
+  AgentAvatar,
   agentLine,
   clientLabel,
   COLUMN_LABELS,
@@ -35,7 +36,7 @@ export interface SubmissionActions {
 }
 
 const cell = 'block px-4 py-1 align-top @4xl:table-cell @4xl:py-3';
-const small = 'text-[13px] leading-[18px] text-nw-text-3';
+const small = 'text-sm text-nw-text-3';
 
 /** "Client · NAV-ZA-0187", "2 possible clients: check" or "New lead". */
 function FromLine({ submission, found }: { submission: Submission; found?: InboxClient }) {
@@ -53,7 +54,7 @@ function FromLine({ submission, found }: { submission: Submission; found?: Inbox
   if (unavailable) return plain('A client whose record you cannot open');
   if (possible)
     return (
-      <p className="text-[13px] leading-[18px] font-semibold text-amber-800">
+      <p className="text-sm font-semibold text-amber-800">
         {possible === 1 ? '1 possible client: check' : `${possible} possible clients: check`}
       </p>
     );
@@ -99,14 +100,7 @@ function TaskLine({ submission }: { submission: Submission }) {
     <>
       <div className="flex items-start gap-1.5">
         {person && <PersonAvatar name={person} aria-hidden="true" />}
-        {agent && (
-          <span
-            aria-hidden="true"
-            className="grid size-6 shrink-0 place-items-center rounded-full border border-nw-ink bg-white text-nw-ink"
-          >
-            <Bot className="size-3.5" />
-          </span>
-        )}
+        {agent && <AgentAvatar />}
         <a
           href={'?' + taskAddress(task.id)}
           className="pt-0.5 text-sm text-nw-ink underline decoration-nw-line-heavy underline-offset-2 hover:text-nw-violet"

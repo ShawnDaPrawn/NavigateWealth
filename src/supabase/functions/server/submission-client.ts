@@ -9,6 +9,7 @@
  * A match that is not certain links nobody: a person is offered who it may be.
  */
 import type { ClientAccessCaller } from './client-access.ts';
+import { recipientFor } from './client-adviser-recipient.ts';
 import { matchClient, type ClientMatch, type Sender, type Shared } from './client-match.ts';
 import {
   signedInClientId,
@@ -17,8 +18,11 @@ import {
 } from './repositories/submissions-repository.ts';
 import { currentLink } from './repositories/task-activity.ts';
 import { tasks } from './repositories/tasks-repository.ts';
+import { createModuleLogger } from './stderr-logger.ts';
 import { submissionsService } from './submissions-service.ts';
 import { clientBook, label, openClient } from './task-client.ts';
+
+const log = createModuleLogger('submission-client');
 
 type Named = NonNullable<ReturnType<typeof label>>;
 
@@ -26,6 +30,8 @@ export interface SubmissionClient {
   client: Named | null;
   /** Someone is linked, but this member of staff may not open their record. */
   unavailable: boolean;
+  /** Who looks after them, when an active adviser does. */
+  adviser?: string;
   /** Why this client: who said so. */
   from: 'session' | 'task' | 'staff' | 'match';
   shared: Shared[];
@@ -54,6 +60,18 @@ export async function submissionClientId(submission: Submission): Promise<string
   return (await match(submission)).client?.id ?? null;
 }
 
+/** The client is still worth showing when their adviser cannot be read. */
+async function adviserOf(clientId: string): Promise<string | undefined> {
+  try {
+    return (await recipientFor(clientId)).name || undefined;
+  } catch (error) {
+    log.warn("A submission's client was read without their adviser", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return undefined;
+  }
+}
+
 const hasTask = async ({ taskId }: Submission) => !!taskId && !!(await tasks.get(taskId));
 
 /** The client as this member of staff may see them. */
@@ -67,7 +85,15 @@ export async function readSubmissionClient(
   };
   const known = async (id: string | null, from: SubmissionClient['from']) => {
     const client = id ? await named(id) : null;
-    return { client, unavailable: !!id && !client, from, shared: [], possible: [] };
+    const adviser = client ? await adviserOf(client.id) : undefined;
+    return {
+      client,
+      unavailable: !!id && !client,
+      ...(adviser && { adviser }),
+      from,
+      shared: [],
+      possible: [],
+    };
   };
 
   const signedIn = signedInClientId(submission);

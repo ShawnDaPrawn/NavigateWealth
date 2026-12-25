@@ -28,7 +28,7 @@
 import { Hono } from 'npm:hono';
 import * as kv from './kv_store.tsx';
 import { chooseSubmissionClient, readSubmissionClient } from './submission-client.ts';
-import { nameTasks, readInboxClients } from './submission-inbox.ts';
+import { nameTasks, readInboxClients, readSubmission } from './submission-inbox.ts';
 import { isSignUp, listSubmissions, makeTask, openSubmission } from './submission-tasks.ts';
 import { submissionsService } from './submissions-service.ts';
 import { callerOf, requireClients } from './clients-permission.ts';
@@ -195,7 +195,7 @@ app.get(
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     if (!id) return c.json({ success: false, error: 'Missing id' }, 400);
-    const submission = await openSubmission(id);
+    const submission = await readSubmission(id);
     if (!submission) {
       return c.json({ success: false, error: 'Submission not found' }, 404);
     }
@@ -215,7 +215,7 @@ app.post(
     if (!submission) return c.json({ success: false, error: 'Submission not found' }, 404);
     const { id: taskId, made } = await makeTask(submission, c.get('userId'));
     if (made) log.info('Task made from a submission', { id, taskId });
-    return c.json({ success: true, made, data: await openSubmission(id) }, made ? 201 : 200);
+    return c.json({ success: true, made, data: await readSubmission(id) }, made ? 201 : 200);
   }),
 );
 
@@ -425,7 +425,7 @@ app.patch(
     );
 
     log.info('Submission updated', { id, status });
-    return c.json({ success: true, data: await openSubmission(id) });
+    return c.json({ success: true, data: await readSubmission(id) });
   }),
 );
 
