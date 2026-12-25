@@ -66,3 +66,46 @@ describe('PostCalendar', () => {
     expect(screen.getByText('Nothing queued for this day.')).toBeDefined();
   });
 });
+
+it.each([
+  ['day', new Date(2026, 5, 14), new Date(2026, 5, 16)],
+  ['week', new Date(2026, 5, 8), new Date(2026, 5, 22)],
+  ['month', new Date(2026, 4, 15), new Date(2026, 6, 15)],
+] as const)('moves by a %s without mutating the selection', (viewMode, previous, next) => {
+  const onDateChange = vi.fn();
+  render(<PostCalendar {...baseProps} viewMode={viewMode} onDateChange={onDateChange} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
+  expect(onDateChange).toHaveBeenLastCalledWith(previous);
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(onDateChange).toHaveBeenLastCalledWith(next);
+  expect(baseProps.selectedDate).toEqual(new Date(2026, 5, 15));
+});
+
+it('sorts the day by publish time and shows the network link while keeping deletion optional', () => {
+  const published: SocialPost = {
+    ...scheduled,
+    id: 'live',
+    body: 'Early post',
+    platform: null,
+    status: 'published',
+    scheduledAt: undefined,
+    publishedAt: new Date(2026, 5, 15, 7),
+    externalLink: 'https://example.test/post',
+    media: [{ id: 'a', type: 'image', filename: 'a.png', url: '/a.png', size: 24 }],
+  };
+  const remove = vi.fn();
+  const props = { ...baseProps, profiles: [], posts: [scheduled, published], onPostDelete: remove };
+  render(<PostCalendar {...props} viewMode="day" />);
+  const rows = screen.getAllByText(/Early post|Scheduled post/);
+  expect(rows.map((row) => row.textContent)).toEqual([published.body, scheduled.body]);
+  expect(screen.getByText('Channel')).toBeTruthy();
+  fireEvent.click(rows[0]);
+  expect(screen.getByRole('link', { name: 'Open post' }).getAttribute('href')).toBe(
+    published.externalLink,
+  );
+  expect(screen.getByRole('dialog').querySelector('img')?.getAttribute('src')).toBe('/a.png');
+  fireEvent.click(screen.getByText('Delete in Buffer'));
+  fireEvent.click(screen.getByText('Keep it'));
+  expect(remove).not.toHaveBeenCalled();
+  expect(screen.getByText('Post in Buffer')).toBeTruthy();
+});
