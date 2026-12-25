@@ -366,9 +366,12 @@ describe('Applications table actions', () => {
     await screen.findByRole('heading', { name: 'Riaan Hendricks' });
     click('Back to approved');
     fireEvent.click(await screen.findByRole('button', { name: 'Open client' }));
-    const params = new URLSearchParams(screen.getByTestId('search').textContent ?? '');
-    expect(params.get('clientId')).toBe('u-0191');
-    expect(params.has('application')).toBe(false);
+    await waitFor(() => {
+      const params = new URLSearchParams(screen.getByTestId('search').textContent ?? '');
+      expect(params.get('module')).toBe('clients');
+      expect(params.get('clientId')).toBe('u-0191');
+      expect(params.has('application')).toBe(false);
+    });
   });
 
   it('opens a submitted application for completion from its row menu', async () => {
