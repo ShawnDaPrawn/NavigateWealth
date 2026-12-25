@@ -1,0 +1,78 @@
+import { expect, it } from 'vitest';
+import {
+  auditActor,
+  auditDetail,
+  describeDevice,
+  signerIdentityRows,
+} from '../esign-certificate-format.ts';
+
+it.each([
+  ['Chrome/115.0 Edg/115.3 Windows', 'Edge 115 on Windows'],
+  ['OPR/88.0 Linux', 'Opera 88 on Linux'],
+  ['SamsungBrowser/19.1 Chrome/101 Android 12', 'Samsung Internet 19 on Android 12'],
+  ['iPhone OS 17_2 CriOS/124.0 Safari/605', 'Chrome 124 on iPhone (iOS 17.2)'],
+  ['iPad CPU OS 16_4 FxiOS/110.0', 'Firefox 110 on iPad (iPadOS 16.4)'],
+  ['CrOS Firefox/88.2', 'Firefox 88 on ChromeOS'],
+  ['Macintosh Version/17.2 Safari/605', 'Safari 17 on macOS'],
+  ['Android', 'Android'],
+  ['unrecognised', 'Unrecognised device'],
+])('identifies the signing device from %s', (agent, label) => {
+  expect(describeDevice(agent)).toBe(label);
+});
+
+it('distinguishes the sender, staff acting on their behalf and a witness', () => {
+  const email = 'pat@example.org';
+  const ctx = {
+    senderName: 'Lee',
+    senderUserId: 'staff-1',
+    senderEmail: 'lee@example.org',
+    signerByEmail: new Map([
+      [email, { name: 'Pat', kind: 'witness', order: 2, role: 'Attesting' }],
+    ]),
+  };
+  expect(
+    auditActor({ actor_type: 'sender_user', actor_id: 'staff-2', actor_name: 'Kim' }, ctx),
+  ).toEqual({ who: 'Kim', role: 'Navigate Wealth staff' });
+  expect(auditActor({ email: ctx.senderEmail }, ctx)).toEqual({ who: 'Lee', role: 'Sender' });
+  expect(auditActor({ email: email.toUpperCase() }, ctx)).toEqual({
+    who: 'Pat',
+    role: 'Witness 2 · Attesting',
+  });
+  expect(auditActor({ actor_type: 'signer', email: 'other@example.org' }, ctx).role).toBe('Signer');
+});
+
+it('records the channels and proof of consent without disclosing the entire mobile number', () => {
+  const time = '2026-02-01T22:12:34Z';
+  const rows = Object.fromEntries(
+    signerIdentityRows({
+      email: 'kim@example.org',
+      phone: '+27 82 111 2222',
+      sms_invite: true,
+      requires_otp: true,
+      otp_methods: ['WhatsApp', 'SMS'],
+      otp_verified_at: time,
+      consent_version: '3',
+      consent_accepted_at: time,
+      kba: { provider: 'Check', status: 'verified', reference: 'test' },
+    }),
+  );
+  expect(rows.Mobile).toBe('+27 82 ••• 2222');
+  expect(rows['One-time PIN']).toMatch(/WhatsApp and SMS .*verified 00:12.*SAST/);
+  expect(rows.Consent).toMatch(/Version 3 .*accepted 00:12.*SAST/);
+  expect(rows['Identity check']).toBe('Check · verified · ref test');
+  expect(rows['Signing link']).toContain('email and SMS');
+});
+
+it('includes contextual details only for the relevant audit event', () => {
+  expect(auditDetail({ action: 'declined', metadata: { reason: 'Incorrect name' } })).toBe(
+    'Reason: Incorrect name',
+  );
+  expect(auditDetail({ action: 'kba_check', metadata: { status: 'verified' } })).toBe(
+    'Result: verified',
+  );
+  expect(auditDetail({ action: 'reminder_sent' }, 'Kim')).toBe('To Kim');
+  expect(auditDetail({ action: 'otp_resent', actor_type: 'system' }, 'Kim')).toBe(
+    'By email to Kim',
+  );
+  expect(auditDetail({ action: 'recalled', metadata: { reason: 42 } })).toBe('');
+});
