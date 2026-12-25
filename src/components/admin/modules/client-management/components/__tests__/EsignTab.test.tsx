@@ -7,9 +7,15 @@ import { toast } from 'sonner';
 import { EsignTab } from '../EsignTab';
 import type { Client } from '../../types';
 
-const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn() }));
+const http = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+  patch: vi.fn(),
+  delete: vi.fn(),
+}));
 vi.mock('@/utils/api/client', () => ({ api: http }));
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('../DocumentSummaryTimeline', () => ({ DocumentSummaryTimeline: () => null }));
 
 // The PDF editor needs a browser canvas. Expose only its actions back to the drawer.
@@ -20,6 +26,18 @@ vi.mock('../../../esign', async (importOriginal) => {
     PrepareFormStudio: (props: ComponentProps<typeof actual.PrepareFormStudio>) => (
       <>
         <a href={props.documentUrl}>{props.envelope.title}</a>
+        <button
+          onClick={() => {
+            props.onSignersChange?.([{ name: 'Lee', email: 'lee@example.com', otpRequired: true }]);
+            props.onEnvelopeUpdated?.({
+              ...props.envelope,
+              title: 'Revised',
+              message: 'Read carefully',
+            });
+          }}
+        >
+          Revise draft
+        </button>
         <button onClick={props.onBack}>Back to recipients</button>
         <button onClick={() => props.onSaveFields?.(props.envelope.fields ?? [])}>
           Save fields
@@ -221,5 +239,118 @@ describe('client e-signature history', () => {
       expect.objectContaining({ title: 'Mandate' }),
     );
     expect(http.post).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('client envelope recovery and actions', () => {
+  it('exits an untouched upload without creating a draft', async () => {
+    http.get.mockResolvedValue({ envelopes: [] });
+    openTab();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'New envelope' }))[0]);
+    click('Exit');
+    expect(screen.getByText('No envelopes yet')).toBeTruthy();
+    expect(http.get).toHaveBeenCalledTimes(1);
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it('keeps an uploaded draft open on a signer save error and retries without duplicating it', async () => {
+    http.post.mockResolvedValue({ envelope: { ...draft, documentUrl: '/original.pdf' } });
+    http.put.mockRejectedValueOnce(new Error('Recipients unavailable'));
+    openTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'New envelope' }));
+    const file = new File(['%PDF'], 'Advice.pdf', { type: 'application/pdf' });
+    fireEvent.change(await screen.findByLabelText(/Drop PDFs here/), { target: { files: [file] } });
+    click(/Next: Add Recipients/);
+    await screen.findByText(client.email);
+    click('Exit');
+    click('Save as draft');
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Recipients unavailable'));
+    expect(toast.success).not.toHaveBeenCalled();
+    click('Save as draft');
+    await screen.findByText('New envelope');
+    expect(http.post).toHaveBeenCalledTimes(1);
+    expect(http.put).toHaveBeenCalledTimes(2);
+    expect(http.patch).toHaveBeenCalledWith(
+      path + '/draft-settings',
+      expect.objectContaining({ title: 'Advice' }),
+    );
+    expect(http.get).toHaveBeenLastCalledWith(list);
+  });
+
+  it('uses the embedded PDF on a URL lookup failure and sends the revised recipients and settings', async () => {
+    http.get
+      .mockResolvedValueOnce({ envelopes: [draft] })
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ ...draft, documentUrl: '/original.pdf' })
+      .mockRejectedValueOnce(new Error('Unavailable'));
+    openTab();
+    fireEvent.click(await screen.findByText('Mandate'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Envelope not found'));
+    click('Continue');
+    expect((await screen.findByRole('link')).getAttribute('href')).toBe('/original.pdf');
+    click('Revise draft');
+    expect(screen.getByRole('link', { name: 'Revised' })).toBeTruthy();
+    click('Save fields');
+    await waitFor(() => expect(http.put).toHaveBeenCalledWith(path + '/fields', { fields: [] }));
+    click('Send invites');
+    await screen.findByText('New envelope');
+    expect(http.post).toHaveBeenCalledWith(
+      path + '/invites',
+      expect.objectContaining({
+        message: 'Read carefully',
+        signers: [expect.objectContaining({ email: 'lee@example.com' })],
+      }),
+    );
+  });
+
+  it.each(['Delete', 'Recall'])('refreshes only after a confirmed %s succeeds', async (action) => {
+    const deleting = action === 'Delete';
+    const mutate = deleting ? http.delete : http.post;
+    mutate.mockRejectedValueOnce(new Error('Conflict')).mockResolvedValueOnce({ success: true });
+    http.get
+      .mockResolvedValueOnce({ envelopes: [{ ...draft, status: deleting ? 'draft' : 'sent' }] })
+      .mockResolvedValue({ envelopes: [] });
+    openTab();
+    await screen.findByText('Mandate');
+    async function confirm() {
+      fireEvent.pointerDown(screen.getByRole('button', { name: /More actions/ }), {
+        button: 0,
+        ctrlKey: false,
+      });
+      fireEvent.click(await screen.findByRole('menuitem', { name: new RegExp(action) }));
+      if (!deleting)
+        fireEvent.change(screen.getByLabelText('Reason for recall'), {
+          target: { value: 'Replaced' },
+        });
+      click(action);
+    }
+    await confirm();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/was not/)));
+    expect(http.get).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Mandate')).toBeTruthy();
+    await confirm();
+    await waitFor(() => expect(screen.queryByText('Mandate')).toBeNull());
+    if (deleting) expect(http.delete).toHaveBeenCalledWith(path);
+    else expect(http.post).toHaveBeenCalledWith(path + '/recall', { reason: 'Replaced' });
+    expect(http.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports actual reminder delivery counts from the selected envelope', async () => {
+    http.get
+      .mockResolvedValueOnce({ envelopes: [{ ...draft, status: 'sent', signers: [] }] })
+      .mockResolvedValue({ config: null });
+    http.post
+      .mockResolvedValueOnce({ totalReminders: 2 })
+      .mockResolvedValueOnce({ totalReminders: 1 })
+      .mockResolvedValueOnce({ totalReminders: 0 });
+    openTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'View details' }));
+    for (const label of ['2 signers', '1 signer']) {
+      click('Send Reminder');
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Reminder sent to ' + label));
+    }
+    click('Send Reminder');
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('No pending signers to remind'));
+    expect(http.post).toHaveBeenLastCalledWith(path + '/remind');
   });
 });
