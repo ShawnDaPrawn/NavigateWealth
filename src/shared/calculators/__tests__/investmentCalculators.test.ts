@@ -359,6 +359,25 @@ describe('wrapper comparison', () => {
     );
   });
 
+  it('limits reinvested tax savings and offsets undeducted contributions just once on exit', () => {
+    const inputs = {
+      ...oneYear,
+      monthlyContribution: 100_000,
+      marginalRate: 45,
+      retirementTaxRate: 45,
+      annualReturn: 0,
+    };
+    const ra = named(inputs)['Retirement annuity'];
+    // R430,000 deductible, with R963,500 that receives no deduction.
+    expect(ra.invested * 12).toBe(1_393_500);
+    expect(ra.tax).toBeCloseTo(193_500, 2);
+    const result = wrappers.compute(inputs);
+    expect(result.headline).toContain('all eligible wrappers leave the same amount');
+    expect(result.figures.map((f) => f.value)).toEqual([1_200_000, 1_200_000, 1_200_000]);
+    const twoYears = named({ ...inputs, years: 2 })['Retirement annuity'];
+    expect(twoYears.afterTax).toBeCloseTo(2_400_000, 2);
+  });
+
   it('says when the retirement annuity contribution passes the deduction cap', () => {
     const result = wrappers.compute({ ...wrappers.defaults, monthlyContribution: 30_000 });
     expect(result.notes.join(' ')).toContain('more than the R430,000 that can be deducted');
