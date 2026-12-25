@@ -26,7 +26,13 @@ vi.mock('sonner', () => ({
 }));
 
 import { WillPdfView } from '../WillPdfView';
-import { createDefaultWillData, type WillData } from '../WillDraftingTypes';
+import { toast } from 'sonner';
+import { downloadWillPdf } from '../../utils/will-pdf-generator';
+import {
+  createDefaultWillData,
+  createDefaultLivingWillData,
+  type WillData,
+} from '../WillDraftingTypes';
 
 const noop = vi.fn();
 
@@ -189,5 +195,102 @@ describe('saved will preview', () => {
     const printed = printBody();
     expect(printed).toContain('Divorced');
     expect(printed).not.toMatch(/Kit Example|Passport-2/);
+  });
+});
+
+describe('living will preview', () => {
+  async function preview(data = createDefaultLivingWillData()) {
+    const record = { id: 'living', type: 'living_will', status: 'published', data };
+    mockApiGet.mockResolvedValueOnce({ success: true, data: record });
+    render(<WillPdfView open onClose={noop} willId="living" clientName="Lee Example" />);
+    await screen.findByRole('heading', { name: 'Declaration' });
+    return record;
+  }
+
+  it('distinguishes primary and alternate agents and prints the saved medical directives', async () => {
+    const data = createDefaultLivingWillData();
+    const agent = {
+      id: '1',
+      name: 'Kim',
+      idNumber: 'K1',
+      relationship: 'Sibling',
+      contactDetails: 'Cape Town',
+      isPrimary: true,
+    };
+    data.healthcareAgents = [
+      agent,
+      { id: '2', name: 'Jo', idNumber: '', relationship: '', contactDetails: '', isPrimary: false },
+    ];
+    data.personalDetails.fullName = 'Lee';
+    data.personalDetails.idNumber = 'L1';
+    data.personalDetails.physicalAddress = 'First Street';
+    data.personalDetails.dateOfBirth = '1980-01-01';
+    data.lifeSustainingTreatment.ventilator = 'limited';
+    data.lifeSustainingTreatment.additionalInstructions = 'Consult the primary agent.';
+    data.painManagement = {
+      comfortCareOnly: false,
+      maximumPainRelief: false,
+      additionalInstructions: 'Discuss medication.',
+    };
+    data.organDonation = {
+      isDonor: true,
+      donationType: 'specific',
+      specificOrgans: 'Corneas',
+      additionalInstructions: 'Notify family.',
+    };
+    data.funeralWishes = 'Private service.';
+    data.additionalDirectives = 'Invite both agents.';
+    const record = await preview(data);
+    for (const name of [
+      '1 Kim K1 Sibling Cape Town Primary',
+      '2 Jo - - - Alternate',
+      'Mechanical Ventilation Limited Trial',
+      'CPR Refuse',
+      'Antibiotics Accept',
+      'Comfort Care Only No',
+      'Maximum Pain Relief No',
+      'Donation Type Specific organs only',
+      'Specific Organs Corneas',
+    ]) {
+      expect(screen.getByRole('row', { name })).toBeTruthy();
+    }
+    for (const instruction of [
+      'Consult the primary agent.',
+      'Discuss medication.',
+      'Notify family.',
+      'Private service.',
+      'Invite both agents.',
+    ]) {
+      expect(screen.getByText(instruction)).toBeTruthy();
+    }
+    fireEvent.click(screen.getByText('Print'));
+    expect(downloadWillPdf).toHaveBeenCalledWith(record);
+    expect(toast.success).toHaveBeenCalledWith(
+      expect.stringContaining('Living Will PDF generated'),
+    );
+  });
+
+  it('omits empty agent, donor and wishes sections and reports a failed export', async () => {
+    await preview();
+    expect(screen.getByRole('row', { name: 'Organ Donor No' })).toBeTruthy();
+    expect(screen.queryByText('Donation Type')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Healthcare Agent|Funeral/ })).toBeNull();
+    vi.mocked(downloadWillPdf).mockImplementationOnce(() => {
+      throw new Error('No space');
+    });
+    fireEvent.click(screen.getByText('Download PDF'));
+    expect(toast.error).toHaveBeenCalledWith('Failed to generate PDF');
+    fireEvent.click(screen.getByText('Download PDF'));
+    expect(toast.success).toHaveBeenCalledWith('PDF downloaded successfully');
+  });
+
+  it('disables both export actions for an inaccessible will', async () => {
+    mockApiGet.mockResolvedValueOnce({ success: false, error: 'Access denied' });
+    render(<WillPdfView open onClose={noop} willId="missing" clientName="Lee" />);
+    await screen.findByText('Unable to load will data.');
+    expect(toast.error).toHaveBeenCalledWith('Failed to load will: Access denied');
+    for (const name of ['Print', 'Download PDF']) {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);
+    }
   });
 });
