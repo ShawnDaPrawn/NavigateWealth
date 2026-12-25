@@ -106,6 +106,35 @@ describe('what they typed', () => {
     });
   });
 
+  it('says who looks after them, and still names them when that cannot be read', async () => {
+    const { id } = await send();
+    const adviser = '22222222-2222-4222-8222-222222222222';
+    const save = (status: string) =>
+      kvStore.set('personnel:profile:' + adviser, {
+        id: adviser,
+        firstName: 'Shawn',
+        lastName: 'Example',
+        email: 'shawn@example.com',
+        role: 'adviser',
+        status,
+      });
+    kvStore.set(`user_profile:${thandi.id}:personal_info`, { adviserId: adviser });
+    save('active');
+    expect(await read(id)).toMatchObject({ client: named(thandi), adviser: 'Shawn Example' });
+    // Someone who has left looks after nobody.
+    save('inactive');
+    expect(await read(id)).not.toHaveProperty('adviser');
+
+    const get = vi.mocked(kv.get).getMockImplementation()!;
+    vi.mocked(kv.get).mockImplementation(async (key: string) => {
+      if (key === 'personnel:profile:' + adviser) throw new Error('down');
+      return get(key);
+    });
+    const answer = await read(id);
+    expect(answer).toMatchObject({ client: named(thandi) });
+    expect(answer).not.toHaveProperty('adviser');
+  });
+
   it('offers who it may be, and links nobody, when it is not certain', async () => {
     const { id } = await send({ submitterName: 'T', submitterEmail: 'new@example.com' });
     expect(await read(id)).toEqual({

@@ -1,5 +1,9 @@
-/** A person as a round tile with their initials. The caller says who it is, in text or a label. */
+/**
+ * Who has a card, as a round tile: a person's initials, or an agent's icon.
+ * The caller says who it is, in text or a label.
+ */
 import type { HTMLAttributes } from 'react';
+import { Bot } from 'lucide-react';
 
 const initials = (name: string) =>
   name
@@ -19,6 +23,17 @@ export function PersonAvatar({
       className="grid size-6 shrink-0 place-items-center rounded-full bg-nw-ink text-[10px] font-semibold text-white"
     >
       {initials(name)}
+    </span>
+  );
+}
+
+export function AgentAvatar() {
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-6 shrink-0 place-items-center rounded-full border border-nw-ink bg-white text-nw-ink"
+    >
+      <Bot className="size-3.5" />
     </span>
   );
 }

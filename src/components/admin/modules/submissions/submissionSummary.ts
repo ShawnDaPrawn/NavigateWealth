@@ -1,20 +1,20 @@
-/** What a submission asks for, in the two short lines a row of the inbox shows. */
+/** What a submission asks for, in the two short lines a row of the inbox shows, and its page's title. */
 import { format, isValid, parseISO } from 'date-fns';
 import { SUBMISSION_TYPE_CONFIG } from './constants';
 import type { Submission } from './types';
 
 type Fields = Record<string, unknown>;
 
-const text = (value: unknown) =>
+export const text = (value: unknown) =>
   (typeof value === 'string' || typeof value === 'number' ? String(value) : '')
     .replace(/\s+/g, ' ')
     .trim();
 /** A form sends a service as "retirement-planning". */
-const words = (value: unknown) => {
+export const words = (value: unknown) => {
   const slug = text(value);
   return /^[a-z]+([-_][a-z]+)*$/.test(slug) ? slug.replace(/[-_]/g, ' ') : slug;
 };
-const sentence = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+export const sentence = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 /** What the second step of a quote form asked for. */
@@ -53,7 +53,9 @@ export function submissionSummary({ type, sourceChannel, payload }: Submission) 
     text(payload.productName) ||
     sentence(topic) ||
     text(payload.calculator);
-  const title = [handOff ? 'Ask Vasco hand-off' : SUBMISSION_TYPE_CONFIG[type]?.label, about];
+  const kind = handOff
+    ? 'Ask Vasco hand-off'
+    : (SUBMISSION_TYPE_CONFIG[type]?.label ?? 'Submission');
 
   const said =
     text(payload.message) || text(payload.changeSummary) || text(payload.additionalNotes);
@@ -67,7 +69,9 @@ export function submissionSummary({ type, sourceChannel, payload }: Submission) 
     ...quoteDetails((payload.productDetails ?? {}) as Fields),
   ].filter(Boolean);
   return {
-    title: title.filter(Boolean).join(' · '),
+    kind,
+    about,
+    title: [kind, about].filter(Boolean).join(' · '),
     detail: askedFor(payload) || (said && `“${said}”`) || facts.join(' · '),
   };
 }

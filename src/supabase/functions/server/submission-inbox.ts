@@ -13,6 +13,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { senderOf } from './submission-client.ts';
 import {
   isSignUp,
+  openSubmission,
   tasksOf,
   type FollowedSubmission,
   type FollowedTask,
@@ -70,6 +71,12 @@ export async function nameTasks(rows: FollowedSubmission[]): Promise<InboxSubmis
       },
     };
   });
+}
+
+/** One submission, as the list gives it. */
+export async function readSubmission(id: string): Promise<InboxSubmission | null> {
+  const row = await openSubmission(id);
+  return row ? (await nameTasks([row]))[0] : null;
 }
 
 /** The client of one row in the inbox. `submission-client.ts` says the same, and why, on its page. */

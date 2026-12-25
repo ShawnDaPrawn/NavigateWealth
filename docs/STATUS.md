@@ -164,8 +164,9 @@ stated prerequisite has already caused a production outage once.
   and from then on the task decides the submission's status. Change requests from the portal and
   Ask Vasco hand-offs on the website make theirs when they arrive; the rest wait for **Make a task**.
   Submissions is one list (Open, Handled, All) that names each one's client and says where its task
-  is, with **Make a task** on the row; the submission page says why it is that client
-  ([how it is matched](../src/components/admin/modules/tasks/README.md#which-client-a-submission-is-from)).
+  is, with **Make a task** on the row. A submission's own page has what they sent, why it is that
+  client ([how it is matched](../src/components/admin/modules/tasks/README.md#which-client-a-submission-is-from))
+  and the history on one side, and its task on the other.
   "Ask my adviser to look at this" in the portal is listed in Submissions as well, with its task.
   The `reports` function, deployed after `calculators`, makes the policy
   summary PDF (Policy details → "Download report") from the policies on
