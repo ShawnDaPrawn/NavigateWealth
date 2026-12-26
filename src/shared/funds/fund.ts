@@ -1,12 +1,21 @@
 /**
- * A fund in the fund library: what it is (name, manager, ASISA category),
- * what it holds (its asset mix and how much is offshore) and what it costs
+ * A fund in the fund library: what it is (name, manager, ASISA category, ISIN
+ * and share class, the currency it is priced in and when it started), what it
+ * holds (its asset mix and how much is offshore) and what it costs
  * (its annual cost), from its latest fact sheet.
  *
- * Shared by the admin and the `funds` Edge Function, so it imports nothing.
- * The library is the table `public.funds` (migration `..._fund_library.sql`);
+ * Shared by the admin and the `funds` Edge Function, so it imports
+ * only `identity.ts`. The library is the table `public.funds` (migration `..._fund_library.sql`);
  * see docs/architecture/fund-library.md.
  */
+
+import {
+  isFundCurrency,
+  isIsin,
+  normaliseIsin,
+  SHARE_CLASS_MAX,
+  type FundCurrency,
+} from './identity.ts';
 
 /** The asset classes a fact sheet splits a fund into. They add up to 100%. */
 export const ASSET_CLASSES = ['equity', 'bonds', 'property', 'cash', 'other'] as const;
@@ -24,7 +33,7 @@ export const ASSET_CLASS_LABEL: Record<AssetClass, string> = {
 export type AssetMix = Record<AssetClass, number | null>;
 
 /** The periods a fact sheet gives returns for, annualised beyond one year. */
-export const RETURN_PERIODS = ['y1', 'y3', 'y5', 'y10'] as const;
+export const RETURN_PERIODS = ['y1', 'y3', 'y5', 'y10', 'si'] as const;
 export type ReturnPeriod = (typeof RETURN_PERIODS)[number];
 
 export const RETURN_PERIOD_LABEL: Record<ReturnPeriod, string> = {
@@ -32,6 +41,7 @@ export const RETURN_PERIOD_LABEL: Record<ReturnPeriod, string> = {
   y3: '3 years',
   y5: '5 years',
   y10: '10 years',
+  si: 'Since inception',
 };
 
 /** Each period's return in percent, after fees; null where the fact sheet does not give it. */
@@ -59,6 +69,14 @@ export interface Fund {
   name: string;
   manager: string | null;
   asisaCategory: string | null;
+  /** The ISIN of the share class these figures are for. */
+  isin: string | null;
+  /** That share class as the manager writes it: "A", "B1", "R". */
+  shareClass: string | null;
+  /** The currency the fund is priced in, and so what its returns are in. */
+  currency: FundCurrency;
+  /** When the share class started (YYYY-MM-DD). */
+  inceptionDate: string | null;
   mix: AssetMix;
   /** Share held offshore, in percent. Across the classes, not one of them. */
   offshore: number | null;
@@ -81,6 +99,10 @@ export interface FundInput {
   name: string;
   manager: string | null;
   asisaCategory: string | null;
+  isin: string | null;
+  shareClass: string | null;
+  currency: FundCurrency;
+  inceptionDate: string | null;
   mix: AssetMix;
   offshore: number | null;
   annualCost: number | null;
@@ -184,6 +206,19 @@ export function parseFundInput(
   const asisaCategory = text(body.asisaCategory, FUND_TEXT_MAX);
   if (asisaCategory === undefined) errors.asisaCategory = `Up to ${FUND_TEXT_MAX} characters`;
 
+  const isinText = text(body.isin, 40);
+  const isin = isinText ? normaliseIsin(isinText) : null;
+  if (isinText === undefined || (isin && !isIsin(isin))) {
+    errors.isin = 'An ISIN: 12 letters and digits, as on the fact sheet';
+  }
+  const shareClass = text(body.shareClass, SHARE_CLASS_MAX);
+  if (shareClass === undefined) errors.shareClass = `Up to ${SHARE_CLASS_MAX} characters`;
+  // A fund sent without a currency is a rand fund, as every fund once was.
+  const currency = body.currency ?? 'ZAR';
+  if (!isFundCurrency(currency)) errors.currency = 'Choose a currency';
+  const inceptionDate = isoDate(body.inceptionDate);
+  if (inceptionDate === undefined) errors.inceptionDate = 'A date';
+
   const mix = {} as AssetMix;
   for (const key of ASSET_CLASSES) {
     const value = percent(rawMix[key]);
@@ -225,6 +260,10 @@ export function parseFundInput(
       name: name as string,
       manager: manager ?? null,
       asisaCategory: asisaCategory ?? null,
+      isin,
+      shareClass: shareClass ?? null,
+      currency: currency as FundCurrency,
+      inceptionDate: inceptionDate ?? null,
       mix,
       offshore: offshore ?? null,
       annualCost: annualCost ?? null,

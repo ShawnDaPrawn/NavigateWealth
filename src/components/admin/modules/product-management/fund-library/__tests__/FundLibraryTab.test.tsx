@@ -42,12 +42,16 @@ function fund(overrides: Partial<Fund>): Fund {
     name: 'Allan Gray Balanced',
     manager: 'Allan Gray',
     asisaCategory: 'SA Multi-Asset High Equity',
+    isin: null,
+    shareClass: null,
+    currency: 'ZAR',
+    inceptionDate: null,
     mix: { equity: 62, bonds: 18, property: 3, cash: 9, other: 8 },
     offshore: 29,
     annualCost: 1.42,
     factSheetDate: new Date().toISOString().slice(0, 10),
     factSheetUrl: 'https://www.allangray.co.za/fact-sheets/balanced.pdf',
-    returns: { y1: 14.2, y3: 11.8, y5: 9.6, y10: null },
+    returns: { y1: 14.2, y3: 11.8, y5: 9.6, y10: null, si: null },
     factSheetCheck: null,
     archived: false,
     updatedAt: '2026-12-13T00:00:00Z',
@@ -64,7 +68,7 @@ const LIBRARY = [
     asisaCategory: 'SA Equity General',
     factSheetDate: '2025-06-30',
     factSheetUrl: null,
-    returns: { y1: -3.5, y3: null, y5: null, y10: null },
+    returns: { y1: -3.5, y3: null, y5: null, y10: null, si: null },
   }),
   fund({ id: 'f3', name: 'Old Income Fund', archived: true }),
 ];
@@ -126,7 +130,7 @@ describe('FundLibraryTab', () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     expect(update.mock.calls[0][1]).toMatchObject({
       factSheetUrl: 'https://example.com/sheet.pdf',
-      returns: { y1: 14.2, y3: -2.25, y5: 9.6, y10: 8 },
+      returns: { y1: 14.2, y3: -2.25, y5: 9.6, y10: 8, si: null },
     });
   });
 
@@ -141,7 +145,7 @@ describe('FundLibraryTab', () => {
         mix: { equity: 64, bonds: 16, property: 3, cash: 9, other: 8 },
         annualCost: 1.38,
         factSheetDate: '2026-11-30',
-        returns: { y1: 15.1, y3: 12, y5: 9.9, y10: 10.4 },
+        returns: { y1: 15.1, y3: 12, y5: 9.9, y10: 10.4, si: null },
       },
     });
     update.mockResolvedValue({ fund: sheetFund });
@@ -166,7 +170,7 @@ describe('FundLibraryTab', () => {
     expect(update.mock.calls[0][1]).toMatchObject({
       annualCost: 1.38,
       factSheetDate: '2026-11-30',
-      returns: { y1: 15.1, y10: 10.4 },
+      returns: { y1: 15.1, y10: 10.4, si: null },
     });
   });
 
@@ -317,6 +321,58 @@ describe('FundLibraryTab', () => {
     fireEvent.change(screen.getByLabelText('Search funds'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Show archived (1)' }));
     expect(screen.getByText('Old Income Fund')).toBeTruthy();
+  });
+
+  it('shows the ISIN, the currency and the asset mix, and finds a fund by its ISIN', async () => {
+    list.mockResolvedValue({
+      funds: [
+        fund({ isin: 'ZAE000001012', shareClass: 'A' }),
+        fund({ id: 'f2', name: 'iShares Developed World', manager: 'iShares', currency: 'USD' }),
+      ],
+      truncated: false,
+    });
+    renderWithQueryClient(<FundLibraryTab />);
+    expect(await screen.findByText('ZAE000001012, class A')).toBeTruthy();
+    expect(screen.getByText('SA Multi-Asset High Equity, rand')).toBeTruthy();
+    expect(screen.getByText('SA Multi-Asset High Equity, US dollar')).toBeTruthy();
+    // A manager with no bundled logo is written out.
+    expect(screen.getByText('iShares')).toBeTruthy();
+    expect(
+      screen.getAllByRole('img', {
+        name: 'Equity 62%, Bonds 18%, Property 3%, Cash 9%, Other 8%, held offshore 29%',
+      }),
+    ).toHaveLength(2);
+
+    fireEvent.change(screen.getByLabelText('Search funds'), { target: { value: 'zae000001012' } });
+    expect(screen.getByText('Allan Gray Balanced')).toBeTruthy();
+    expect(screen.queryByText('iShares Developed World')).toBeNull();
+  });
+
+  it('saves the ISIN and since-inception return, and names a duplicate ISIN on its field', async () => {
+    update.mockRejectedValueOnce(
+      new FundsApiError('A fund with this ISIN is already in the library', 409, 'DUPLICATE_ISIN'),
+    );
+    renderWithQueryClient(<FundLibraryTab />);
+    await screen.findByText('Allan Gray Balanced');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
+    const dialog = await screen.findByRole('dialog');
+    const type = (label: string, value: string) =>
+      fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
+    type('ISIN', 'ZAE000001012');
+    type('Share class', 'A');
+    type('Since inception', '14.1');
+    type('Inception date', '1999-10-01');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save fund' }));
+    expect(
+      await within(dialog).findByText('Another fund in the library already has this ISIN'),
+    ).toBeTruthy();
+    expect(update.mock.calls[0][1]).toMatchObject({
+      isin: 'ZAE000001012',
+      shareClass: 'A',
+      currency: 'ZAR',
+      inceptionDate: '1999-10-01',
+      returns: { si: 14.1 },
+    });
   });
 
   it('says what to do when the library is empty', async () => {

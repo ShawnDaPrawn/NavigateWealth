@@ -51,12 +51,16 @@ const BALANCED = {
   name: 'Allan Gray Balanced',
   manager: 'Allan Gray',
   asisaCategory: 'SA Multi-Asset High Equity',
+  isin: null,
+  shareClass: null,
+  currency: 'ZAR',
+  inceptionDate: null,
   mix: { equity: 62, bonds: 18, property: 3, cash: 9, other: 8 },
   offshore: 29,
   annualCost: 1.42,
   factSheetDate: '2026-09-30',
   factSheetUrl: 'https://www.allangray.co.za/fact-sheets/balanced.pdf',
-  returns: { y1: 14.2, y3: 11.8, y5: 9.6, y10: null },
+  returns: { y1: 14.2, y3: 11.8, y5: 9.6, y10: null, si: null },
 };
 
 function build(options: { admin?: boolean } = {}) {
@@ -236,6 +240,16 @@ describe('changing the library', () => {
     expect((await response.json()).code).toBe('DUPLICATE_FUND');
   });
 
+  it('refuses a second fund with the same ISIN, and names the ISIN as the clash', async () => {
+    const { app } = build();
+    const isin = 'ZAE000001012';
+    const first = await send(app, 'POST', '/library', { ...BALANCED, isin: 'zae0 0000 1012' });
+    expect((await first.json()).fund.isin).toBe(isin);
+    const second = await send(app, 'POST', '/library', { ...BALANCED, name: 'AG Balanced', isin });
+    expect(second.status).toBe(409);
+    expect((await second.json()).code).toBe('DUPLICATE_ISIN');
+  });
+
   it('changes a fund and archives it, which frees its name', async () => {
     const { app } = build();
     const { fund } = await (await send(app, 'POST', '/library', BALANCED)).json();
@@ -337,7 +351,7 @@ describe('fund store queries', () => {
     expect(calls).toContainEqual([
       'or',
       [
-        'name_key.ilike.%growth%income%,manager.ilike.%growth%income%,asisa_category.ilike.%growth%income%',
+        'name_key.ilike.%growth%income%,manager.ilike.%growth%income%,asisa_category.ilike.%growth%income%,isin.ilike.%growth%income%',
       ],
     ]);
     expect(page).toMatchObject({
@@ -423,7 +437,7 @@ describe('fund store queries', () => {
         annualCost: null,
         factSheetDate: '2026-11-30',
         factSheetUrl: 'https://example.com/a.pdf',
-        returns: { y1: 1, y3: null, y5: null, y10: null },
+        returns: { y1: 1, y3: null, y5: null, y10: null, si: null },
       },
       '2026-12-01T08:00:00.123456+00:00',
     );
@@ -470,7 +484,7 @@ describe('the store mapping', () => {
       offshore: 29.5,
       annualCost: 1.42,
       factSheetUrl: 'https://www.allangray.co.za/fact-sheets/balanced.pdf',
-      returns: { y1: 14.2, y3: -2.5, y5: null, y10: 9 },
+      returns: { y1: 14.2, y3: -2.5, y5: null, y10: 9, si: null },
       factSheetCheck: null,
       archived: false,
     });

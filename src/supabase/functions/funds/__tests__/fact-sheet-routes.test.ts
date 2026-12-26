@@ -40,22 +40,30 @@ const limited: MiddlewareHandler = async (c) => c.json({ error: 'Slow down' }, 4
 const READING = {
   fundName: 'Allan Gray Balanced Fund',
   factSheetDate: '2026-11-30',
+  isin: null,
+  shareClass: null,
+  currency: 'ZAR',
+  inceptionDate: null,
   mix: { equity: 62, bonds: 18, property: 3, cash: 9, other: 8 },
   offshore: 29,
   annualCost: 1.42,
-  returns: { y1: 14.2, y3: 11.8, y5: 9.6, y10: null },
+  returns: { y1: 14.2, y3: 11.8, y5: 9.6, y10: null, si: null },
 };
 
 const FUND = {
   name: 'Allan Gray Balanced Fund',
   manager: 'Allan Gray',
   asisaCategory: 'SA Multi-Asset High Equity',
+  isin: null,
+  shareClass: null,
+  currency: 'ZAR',
+  inceptionDate: null,
   mix: { equity: 60, bonds: 20, property: 3, cash: 9, other: 8 },
   offshore: 28,
   annualCost: 1.4,
   factSheetDate: '2026-10-31',
   factSheetUrl: 'https://example.com/balanced.pdf',
-  returns: { y1: 12, y3: 10, y5: 9, y10: null },
+  returns: { y1: 12, y3: 10, y5: 9, y10: null, si: null },
 };
 
 async function setup(
@@ -89,7 +97,11 @@ describe('POST /funds/library/:id/read-fact-sheet', () => {
     const { post, read, update } = await setup();
     const res = await post();
     expect(res.status).toBe(200);
-    expect(read).toHaveBeenCalledWith('https://example.com/balanced.pdf');
+    expect(read).toHaveBeenCalledWith(
+      'https://example.com/balanced.pdf',
+      // The class to read the sheet for goes with the link.
+      expect.objectContaining({ isin: null, shareClass: null }),
+    );
     const body = await res.json();
     expect(body).toMatchObject({
       reading: READING,
