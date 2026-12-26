@@ -69,6 +69,7 @@ export function createFakeFundStore() {
         id,
         ...input,
         archived: false,
+        onWebsite: false,
         updatedAt: stamp(),
         factSheetCheck: null,
         nameKey: fundNameKey(input.name),
@@ -85,6 +86,7 @@ export function createFakeFundStore() {
       Object.assign(row, input, {
         archived,
         sheetHash: null,
+        ...(archived ? { onWebsite: false } : {}),
         nameKey: fundNameKey(input.name),
         updatedBy: userId ?? '',
         updatedAt: stamp(),
@@ -105,6 +107,19 @@ export function createFakeFundStore() {
       const row = rows.find((r) => r.id === id);
       if (row) row.factSheetCheck = { ...check };
       if (row && file && row.updatedAt === file.fundUpdatedAt) row.sheetHash = file.hash;
+    },
+    async onWebsite() {
+      return rows
+        .filter((r) => r.onWebsite && !r.archived)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(toFund);
+    },
+    async setOnWebsite(ids, on, userId) {
+      const changed = rows.filter((r) => ids.includes(r.id) && r.onWebsite !== on && !r.archived);
+      for (const row of changed) {
+        Object.assign(row, { onWebsite: on, updatedBy: userId, updatedAt: stamp() });
+      }
+      return changed.length;
     },
     async policyCounts() {
       return { ...counts };

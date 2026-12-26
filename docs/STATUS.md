@@ -140,8 +140,9 @@ stated prerequisite has already caused a production outage once.
   after `wills` in that order. `funds` also takes pg_cron's
   `fund-fact-sheet-refresh`, which reads each fund's fact sheet monthly and
   puts new figures up for a super admin to approve (Monthly update, in the
-  fund library; nothing is saved to a fund until then); its job route is the one `funds` route above the session
-  guard, behind the cron token.
+  fund library; nothing is saved to a fund until then); its job route is above the session guard, behind
+  the cron token, as is `GET /funds/website`, the public "Our Funds" list,
+  which returns only that page's fields.
   The `operating-manual` function follows them.
   It serves the procedures under Agent Hub → Skills (`GET /operating-manual/library`
   lists them all for the hub, at most 500, and searches past that) and a task's "Choose skill". Only

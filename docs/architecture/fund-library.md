@@ -237,6 +237,23 @@ waits for approval like the rest. A line that fails is listed with its line
 number and the reason, and the reply stays in the box. A table with no asset
 mix keeps the fund's own. A line may bring a new fact sheet link.
 
+## The website
+
+`funds.on_website` says whether the public "Our Funds" page lists a fund. It
+is off until a super admin turns it on, under **Fund library → Website**, where
+funds are ticked and saved together. A fund needs an asset manager,
+an annual cost, a fact sheet link and date, and a return before it can go on
+(`websiteGaps` in `src/shared/funds/website.ts`). Archiving a fund takes it off.
+
+Every figure on the page is one a super admin approved. Another admin can
+still rename or archive a fund that is on the website, but a save that changes
+its figures, fact sheet, ISIN, share class, start date or currency is refused (`WEBSITE_FIGURES`); they
+add the figures under **Monthly update** and a super admin approves them.
+
+The page reads `GET /funds/website`, which needs no session and returns only
+the page's fields (`publicFund`): nothing about policies, checks or who changed
+what. Browsers may reuse it for five minutes, so an approval shows within that.
+
 ## Why a table and a function of its own
 
 Funds are searched, counted and joined to policies, so they live in a table
@@ -267,6 +284,8 @@ The table is service-role only: RLS is on, there are no policies, and
 | `POST /funds/library`                     | Admins (`requireAdmin`)                                                   |
 | `PUT /funds/library/:id`                  | Admins; `archived: true` archives, `false` brings back                    |
 | `POST /funds/library/:id/read-fact-sheet` | Admins, metered as an AI route (surface `fund-fact-sheet`); saves nothing |
+| `GET /funds/website`                      | Anyone, with no session: the public page's funds and fields               |
+| `POST /funds/website`                     | Super admins: puts funds on the page or takes them off                    |
 | `GET /funds/drafts`                       | Admins: figures waiting for approval                                      |
 | `POST /funds/drafts/paste`                | Admins: puts pasted figures up for approval                               |
 | `POST /funds/drafts/approve`              | Super admins                                                              |

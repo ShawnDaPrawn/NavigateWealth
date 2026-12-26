@@ -22,28 +22,23 @@ import {
   TableRow,
 } from '../../../../ui/table';
 import { DsButton, ErrorState, useBreadcrumbTrail } from '../../../layout/page';
-import { fundNameKey, isFactSheetStale, type Fund, type FundInput } from '@/shared/funds/fund';
+import { isFactSheetStale, type Fund, type FundInput } from '@/shared/funds/fund';
 import { FundFormDialog } from './FundFormDialog';
 import { needsLook } from './fundFormat';
 import { FundRow } from './FundRow';
 import { useFundDrafts } from './useFundDrafts';
+import { searchFunds } from './fundSearch';
 import { useShowMore } from './ShowMore';
 import { useFundLibrary } from './useFundLibrary';
-
-function matches(fund: Fund, words: string[]): boolean {
-  if (words.length === 0) return true;
-  const hay = fundNameKey(
-    [fund.name, fund.manager, fund.asisaCategory, fund.isin].filter(Boolean).join(' '),
-  );
-  return words.every((word) => hay.includes(word));
-}
 
 interface FundLibraryTabProps {
   /** Opens the figures waiting for approval. */
   onOpenUpdate: () => void;
+  /** Opens the choice of funds the public page lists. */
+  onOpenWebsite: () => void;
 }
 
-export function FundLibraryTab({ onOpenUpdate }: FundLibraryTabProps) {
+export function FundLibraryTab({ onOpenUpdate, onOpenWebsite }: FundLibraryTabProps) {
   useBreadcrumbTrail([{ label: 'Fund library' }]);
   const { funds, policyCounts, isLoading, error, refetch, save, isSaving } = useFundLibrary();
   const { drafts } = useFundDrafts();
@@ -54,10 +49,10 @@ export function FundLibraryTab({ onOpenUpdate }: FundLibraryTabProps) {
 
   const active = useMemo(() => funds.filter((f) => !f.archived), [funds]);
   const archivedCount = funds.length - active.length;
-  const shown = useMemo(() => {
-    const words = fundNameKey(search).split(' ').filter(Boolean);
-    return (showArchived ? funds : active).filter((f) => matches(f, words));
-  }, [funds, active, showArchived, search]);
+  const shown = useMemo(
+    () => searchFunds(showArchived ? funds : active, search),
+    [funds, active, showArchived, search],
+  );
   const { visible, more } = useShowMore(shown, `${search}|${showArchived}`);
   const staleCount = active.filter((f) => isFactSheetStale(f.factSheetDate)).length;
   const toCheckCount = active.filter((f) => needsLook(f.factSheetCheck)).length;
@@ -122,6 +117,9 @@ export function FundLibraryTab({ onOpenUpdate }: FundLibraryTabProps) {
             )}
             <DsButton size="sm" onClick={() => open(null)}>
               Add fund
+            </DsButton>
+            <DsButton size="sm" onClick={onOpenWebsite}>
+              Website
             </DsButton>
             <DsButton size="sm" variant="primary" onClick={onOpenUpdate}>
               {drafts.length > 0 ? `Monthly update (${drafts.length})` : 'Monthly update'}
