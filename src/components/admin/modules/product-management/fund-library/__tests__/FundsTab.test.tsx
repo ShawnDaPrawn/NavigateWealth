@@ -1,5 +1,6 @@
 /**
- * The monthly update behind the fund library's list: approving new figures.
+ * The two screens behind the fund library's list: approving new figures, and
+ * adding them by hand.
  */
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,7 @@ const api = {
   list: vi.fn(),
   usage: vi.fn(),
   drafts: vi.fn(),
+  pasteFigures: vi.fn(),
   approveDrafts: vi.fn(),
   dismissDraft: vi.fn(),
 };
@@ -137,5 +139,39 @@ describe('MonthlyUpdate', () => {
     api.drafts.mockResolvedValue({ drafts: [] });
     renderAt('&funds=update');
     expect(await screen.findByText('No new figures are waiting.')).toBeTruthy();
+  });
+});
+
+describe('PasteFigures', () => {
+  it('lists the funds that are due, and leaves out one already waiting', async () => {
+    api.list.mockResolvedValue({
+      funds: [FUND, { ...FUND, id: 'fund-d2', name: 'Satrix Top 40', isin: null }],
+      truncated: false,
+    });
+    renderAt('&funds=paste');
+    const request = () => screen.getByLabelText('Request for Claude or ChatGPT').textContent ?? '';
+    expect(await screen.findByText('Lists 1 fund with a newer fact sheet due.')).toBeTruthy();
+    await waitFor(() => expect(request()).toContain('Allan Gray Balanced'));
+    expect(request()).not.toContain('Satrix');
+    fireEvent.click(screen.getByRole('button', { name: 'List every fund' }));
+    expect(request()).toContain('Satrix Top 40');
+  });
+
+  it('sends the reply, keeps it while lines were refused, and says why', async () => {
+    api.pasteFigures.mockResolvedValue({
+      added: 1,
+      refused: [{ line: 3, fund: 'Unknown Fund', reason: 'Not in the fund library.' }],
+    });
+    renderAt('&funds=paste');
+    const box = (await screen.findByLabelText(
+      'Reply from Claude or ChatGPT',
+    )) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: 'isin, sheet_date' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check the figures' }));
+    expect(await screen.findByText('1 fund has new figures to approve.')).toBeTruthy();
+    expect(screen.getByText('Line 3, Unknown Fund.')).toBeTruthy();
+    expect(box.value).toBe('isin, sheet_date');
+    fireEvent.click(screen.getByRole('button', { name: 'Open monthly update' }));
+    expect(await screen.findByRole('heading', { name: 'Monthly update' })).toBeTruthy();
   });
 });

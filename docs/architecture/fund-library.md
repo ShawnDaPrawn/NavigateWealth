@@ -206,6 +206,22 @@ select f.name, d.sheet_date, d.source, d.state, d.decided_at, d.decided_by
   order by d.created_at desc limit 20;
 ```
 
+## Adding figures by hand
+
+Some managers' sheets cannot be read at a link: they are behind a script, or
+the link changes each month. **Monthly update → Add figures by hand** gives a
+request to paste into Claude or ChatGPT. It lists the funds whose newer sheet
+is due and names the columns to answer in (`figuresRequest` in
+`src/shared/funds/pasted.ts`). The reply is pasted back whole: a sentence or
+a code fence around the table is passed over, and commas, tabs and Markdown
+tables all read.
+
+Each line is matched to a fund by its ISIN, or by its name where the fund has
+none, and passes the same `checkReading` as a sheet the refresh read. Then it
+waits for approval like the rest. A line that fails is listed with its line
+number and the reason, and the reply stays in the box. A table with no asset
+mix keeps the fund's own. A line may bring a new fact sheet link.
+
 ## Why a table and a function of its own
 
 Funds are searched, counted and joined to policies, so they live in a table
@@ -237,6 +253,7 @@ The table is service-role only: RLS is on, there are no policies, and
 | `PUT /funds/library/:id`                  | Admins; `archived: true` archives, `false` brings back                    |
 | `POST /funds/library/:id/read-fact-sheet` | Admins, metered as an AI route (surface `fund-fact-sheet`); saves nothing |
 | `GET /funds/drafts`                       | Admins: figures waiting for approval                                      |
+| `POST /funds/drafts/paste`                | Admins: puts pasted figures up for approval                               |
 | `POST /funds/drafts/approve`              | Super admins                                                              |
 | `POST /funds/drafts/:id/dismiss`          | Super admins                                                              |
 

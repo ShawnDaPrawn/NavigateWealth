@@ -153,7 +153,7 @@ interface Outcome {
   refused: Refusal[];
 }
 
-export function MonthlyUpdate({ onBack }: { onBack: () => void }) {
+export function MonthlyUpdate({ onBack, onPaste }: { onBack: () => void; onPaste: () => void }) {
   useBreadcrumbTrail([{ label: 'Fund library', onClick: onBack }, { label: 'Monthly update' }]);
   const { isSuperAdmin } = useCurrentUserPermissions();
   const { drafts, isLoading, error, refetch, approve, dismiss, isBusy } = useFundDrafts();
@@ -220,6 +220,7 @@ export function MonthlyUpdate({ onBack }: { onBack: () => void }) {
           }
           actions={
             <>
+              <DsButton onClick={onPaste}>Add figures by hand</DsButton>
               {isSuperAdmin && ready.length > 0 && (
                 <DsButton
                   variant="primary"

@@ -1,9 +1,14 @@
 /**
- * Approving new figures.
+ * Approving new figures, and pasting them in.
  *
  *   GET  /funds/drafts
  *        The figures waiting, each with its fund as the library has it now.
  *        Admins only.
+ *   POST /funds/drafts/paste
+ *        `{ text }`: the reply Claude or ChatGPT gave to the request the
+ *        screen offers (`figuresRequest`). Each line passes the checks a fact
+ *        sheet read by the monthly refresh passes, then waits for approval.
+ *        Admins only. Answers how many were added, and why any line was not.
  *   POST /funds/drafts/approve
  *        `{ ids }`: saves those figures onto their funds. Super admins only:
  *        the owner decided that new figures go live only when they say so.
@@ -18,12 +23,17 @@ import {
   approvedFund,
   type ApproveAnswer,
   type FundDraft,
+  type PasteAnswer,
 } from '../../../shared/funds/draft.ts';
-import { dayLabel } from '../../../shared/funds/factSheet.ts';
-import { parseFundInput } from '../../../shared/funds/fund.ts';
+import { checkReading, dayLabel, unattendedProblems } from '../../../shared/funds/factSheet.ts';
+import { parseFundInput, type Fund } from '../../../shared/funds/fund.ts';
+import { fundForRow, parsePastedFigures, readingForRow } from '../../../shared/funds/pasted.ts';
 import type { DraftStore } from './draft-store.ts';
 import { DuplicateFundError, type FundStore } from './fund-store.ts';
 import { readBody, signedInUserId, UUID } from './request.ts';
+
+/** Enough for a library of several hundred funds. */
+const LIBRARY_LIMIT = 1000;
 
 export interface DraftRouteDeps {
   store: () => FundStore;
@@ -61,6 +71,38 @@ async function approve(
   return null;
 }
 
+/** One pasted line put up for approval; the reason it was not, or null. */
+async function addPasted(
+  deps: DraftRouteDeps,
+  funds: Fund[],
+  row: ReturnType<typeof parsePastedFigures>['rows'][number],
+  /** Funds an earlier line was about. */
+  seen: Set<string>,
+  userId: string,
+): Promise<string | null> {
+  const fund = fundForRow(funds, row);
+  if ('reason' in fund) return fund.reason;
+  if (seen.has(fund.id)) return 'Listed twice; the first line was used.';
+  seen.add(fund.id);
+  // A manager may publish each month's sheet at a new address.
+  const linked = { ...fund, factSheetUrl: row.sheetLink ?? fund.factSheetUrl };
+  const checked = checkReading(
+    linked,
+    readingForRow(fund, row),
+    (deps.now ?? (() => new Date()))(),
+  );
+  if (!checked.input) return checked.problems.join(' ');
+  await deps.drafts().propose({
+    fundId: fund.id,
+    input: checked.input,
+    problems: unattendedProblems(fund, checked.input),
+    source: 'paste',
+    linkWas: fund.factSheetUrl,
+    userId,
+  });
+  return null;
+}
+
 export function registerDraftRoutes(
   app: Hono,
   guards: { admin: MiddlewareHandler; owner: MiddlewareHandler },
@@ -69,6 +111,25 @@ export function registerDraftRoutes(
   app.get('/funds/drafts', guards.admin, async (c) =>
     c.json({ drafts: await deps.drafts().open() }),
   );
+
+  app.post('/funds/drafts/paste', guards.admin, async (c: Context) => {
+    const body = (await readBody(c)) as { text?: unknown } | null;
+    if (typeof body?.text !== 'string' || !body.text.trim()) {
+      return c.json({ error: 'Paste the reply first', code: 'VALIDATION_FAILED' }, 400);
+    }
+    const { rows, refused } = parsePastedFigures(body.text);
+    const { funds } =
+      rows.length > 0 ? await deps.store().list({ limit: LIBRARY_LIMIT }) : { funds: [] };
+    const answer: PasteAnswer = { added: 0, refused: [...refused] };
+    const seen = new Set<string>();
+    for (const row of rows) {
+      const reason = await addPasted(deps, funds, row, seen, signedInUserId(c));
+      if (reason) answer.refused.push({ line: row.line, fund: row.fund ?? row.isin ?? '', reason });
+      else answer.added += 1;
+    }
+    answer.refused.sort((a, b) => a.line - b.line);
+    return c.json(answer);
+  });
 
   app.post('/funds/drafts/approve', guards.owner, async (c: Context) => {
     const body = (await readBody(c)) as { ids?: unknown } | null;
