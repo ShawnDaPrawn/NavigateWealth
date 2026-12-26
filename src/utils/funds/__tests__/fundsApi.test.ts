@@ -61,9 +61,9 @@ describe('fundsApi.approveDrafts', () => {
     });
     const answer = await fundsApi.approveDrafts(Array.from({ length: 450 }, (_, n) => idFor(n)));
     const sizes = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).ids.length);
-    expect(sizes).toEqual([200, 200, 50]);
-    expect(answer.approved).toHaveLength(447);
-    expect(answer.refused.map((r) => r.id)).toEqual([idFor(0), idFor(200), idFor(400)]);
+    expect(sizes).toEqual([100, 100, 100, 100, 50]);
+    expect(answer.approved).toHaveLength(445);
+    expect(answer.refused.map((r) => r.id)).toEqual([0, 100, 200, 300, 400].map(idFor));
   });
 });
 

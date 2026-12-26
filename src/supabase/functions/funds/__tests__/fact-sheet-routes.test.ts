@@ -78,6 +78,7 @@ async function setup(
     reading: READING,
     sourceUrl: url,
     model: 'model-under-test',
+    hash: 'h1',
   }));
   const update = vi.spyOn(fake.store, 'update');
   const app = createFundsApp({
@@ -123,6 +124,7 @@ describe('POST /funds/library/:id/read-fact-sheet', () => {
       reading: { ...READING, factSheetDate: '2026-10-31' },
       sourceUrl: 'x',
       model: 'm',
+      hash: 'h1',
     });
     const body = await (await post()).json();
     expect(body.input).toBeNull();

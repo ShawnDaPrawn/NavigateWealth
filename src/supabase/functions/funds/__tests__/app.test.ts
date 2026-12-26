@@ -150,7 +150,7 @@ describe('reading the library', () => {
     expect(list.truncated).toBe(true);
     const next = await app.request(`/funds/library?offset=${LIBRARY_LIST_LIMIT}`);
     const rest = await next.json();
-    expect(rest.funds.map((f: { name: string }) => f.name)).toEqual(['Fund 0300']);
+    expect(rest.funds.map((f: { name: string }) => f.name)).toEqual(['Fund 0500']);
     expect(rest.truncated).toBe(false);
     expect((await app.request('/funds/library?offset=-1')).status).toBe(400);
   });

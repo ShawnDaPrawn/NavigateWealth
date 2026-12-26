@@ -252,7 +252,18 @@ describe('the drafts table', () => {
   function recordingClient(...answers: unknown[]) {
     const calls: Array<[string, unknown[]]> = [];
     const builder: Record<string, unknown> = {};
-    for (const name of ['from', 'select', 'insert', 'update', 'eq', 'is', 'in', 'limit', 'rpc']) {
+    for (const name of [
+      'from',
+      'select',
+      'insert',
+      'update',
+      'eq',
+      'is',
+      'in',
+      'order',
+      'range',
+      'rpc',
+    ]) {
       builder[name] = (...args: unknown[]) => {
         calls.push([name, args]);
         return builder;
@@ -286,6 +297,23 @@ describe('the drafts table', () => {
       created_by: null,
     });
     expect(calls).toContainEqual(['update', [{ sheet_seen_date: '2026-11-30' }]]);
+  });
+
+  it('reads past the first page when more wait than one answer holds', async () => {
+    const row = (n: number) => ({
+      id: `d${n}`,
+      input: NEW,
+      source: 'sheet',
+      fund: { id: `f${n}`, name: `Fund ${n}`, fact_sheet_date: null },
+    });
+    const page = Array.from({ length: 500 }, (_, n) => row(n));
+    const { client, calls } = recordingClient({ data: page }, { data: [row(500)] });
+    expect(await createSupabaseDraftStore(client).open()).toHaveLength(501);
+    const ranges = calls.filter(([name]) => name === 'range').map(([, args]) => args);
+    expect(ranges).toEqual([
+      [0, 499],
+      [500, 999],
+    ]);
   });
 
   it('tries again when other figures got in between, and gives up after that', async () => {

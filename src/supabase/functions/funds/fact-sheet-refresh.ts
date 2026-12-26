@@ -9,7 +9,7 @@
  *
  * A fund is due when it is not archived, has a link, its sheet is more than
  * a month old (or it has none), and the refresh has not looked at it for
- * RECHECK_AFTER_DAYS. So each fund is read about once a month, as soon as
+ * RECHECK_AFTER_DAYS. A file that has not changed since is not read again. So each fund is read about once a month, as soon as
  * its manager publishes the new sheet. A call has 150 seconds, so a slow site
  * leaves the call's other funds to the next one (START_WITHIN_MS).
  *
@@ -34,13 +34,23 @@ import type { Hono, MiddlewareHandler } from 'npm:hono';
 
 import { checkReading, dayLabel, unattendedProblems } from '../../../shared/funds/factSheet.ts';
 import type { FactSheetCheck, Fund } from '../../../shared/funds/fund.ts';
-import { FactSheetError, type FactSheetRead, type ReadSheet } from './fact-sheet-reader.ts';
+import {
+  FactSheetError,
+  SheetUnchangedError,
+  type FactSheetRead,
+  type ReadSheet,
+} from './fact-sheet-reader.ts';
 import { newerMonthLinks } from './dated-link.ts';
 import type { DraftStore } from './draft-store.ts';
-import type { FundStore } from './fund-store.ts';
+import type { DueFund, FundStore } from './fund-store.ts';
+import { pool } from './pool.ts';
 
-/** Funds read per call. A read can take half a minute, and a call has 150 seconds. */
-export const REFRESH_BATCH = 3;
+/**
+ * Funds read per call, and at once. A read can take half a minute, and a call
+ * has 150 seconds. With 36 calls a night, 2,000 funds take five nights.
+ */
+export const REFRESH_BATCH = 12;
+export const READ_AT_ONCE = 4;
 /** Past this far into a call, no further fund is started; it stays due. */
 export const START_WITHIN_MS = 45_000;
 /**
@@ -53,7 +63,13 @@ export const RECHECK_AFTER_DAYS = 3;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-type ReadAt = Pick<FactSheetRead, 'reading'> & { url: string };
+type ReadAt = Pick<FactSheetRead, 'reading' | 'hash'> & { url: string };
+
+/** What a look came to, and the file it read, if it read one. */
+interface Look {
+  check: FactSheetCheck;
+  hash?: string;
+}
 
 export interface RefreshDeps {
   store: () => FundStore;
@@ -81,7 +97,7 @@ export function refreshWindow(now: Date): { sheetBefore: string; checkedBefore: 
  * month and there is one, else the sheet at the link itself.
  */
 async function readNewest(
-  fund: Fund,
+  fund: DueFund,
   read: ReadSheet,
   now: Date,
   elapsed: () => number,
@@ -90,14 +106,21 @@ async function readNewest(
   for (const url of newerMonthLinks(link, now)) {
     if (elapsed() > TRY_MONTHS_WITHIN_MS) break;
     try {
-      const { reading } = await read(url, fund);
+      const { reading, hash } = await read(url, fund, fund.sheetHash);
       // A page that says "not found" politely gives no date.
-      if (reading.factSheetDate) return { reading, url };
+      if (reading.factSheetDate) return { reading, hash, url };
     } catch (error) {
       if (!(error instanceof FactSheetError)) throw error;
     }
   }
-  return { reading: (await read(link, fund)).reading, url: link };
+  const { reading, hash } = await read(link, fund, fund.sheetHash);
+  return { reading, hash, url: link };
+}
+
+/** The file is the one read last time, so what was wrong with it then still is. */
+function unchanged(fund: Fund, at: string): FactSheetCheck {
+  if (fund.factSheetCheck?.result === 'held') return { ...fund.factSheetCheck, at };
+  return { at, result: 'current', note: 'The sheet at the link has not changed.' };
 }
 
 /**
@@ -105,36 +128,41 @@ async function readNewest(
  * Never throws for the sheet's sake.
  */
 export async function refreshFund(
-  fund: Fund,
+  fund: DueFund,
   deps: RefreshDeps,
   now: Date,
   elapsed: () => number,
-): Promise<FactSheetCheck> {
+): Promise<Look> {
   const at = now.toISOString();
   let read: ReadAt;
   try {
     read = await readNewest(fund, deps.read, now, elapsed);
   } catch (error) {
-    if (error instanceof FactSheetError) return { at, result: 'failed', note: error.message };
+    if (error instanceof SheetUnchangedError) return { check: unchanged(fund, at) };
+    if (error instanceof FactSheetError) {
+      return { check: { at, result: 'failed', note: error.message } };
+    }
     deps.warn?.('Fact sheet read failed', { fundId: fund.id, error: String(error) });
     return {
-      at,
-      result: 'failed',
-      note: 'The fact sheet could not be read. It will be tried again.',
+      check: {
+        at,
+        result: 'failed',
+        note: 'The fact sheet could not be read. It will be tried again.',
+      },
     };
   }
+  const { hash } = read;
 
   const sheetDate = read.reading.factSheetDate;
   if (sheetDate && fund.factSheetDate && sheetDate <= fund.factSheetDate) {
-    return {
-      at,
-      result: 'current',
-      note: `The sheet at the link is still the one dated ${dayLabel(sheetDate)}.`,
-    };
+    const note = `The sheet at the link is still the one dated ${dayLabel(sheetDate)}.`;
+    return { check: { at, result: 'current', note }, hash };
   }
 
   const checked = checkReading(fund, read.reading, now);
-  if (!checked.input) return { at, result: 'held', note: checked.problems.join(' ') };
+  if (!checked.input) {
+    return { check: { at, result: 'held', note: checked.problems.join(' ') }, hash };
+  }
   const input = { ...checked.input, factSheetUrl: read.url };
   const problems = unattendedProblems(fund, input);
   await deps.drafts().propose({
@@ -145,14 +173,11 @@ export async function refreshFund(
     linkWas: fund.factSheetUrl,
     userId: null,
   });
-  return {
-    at,
-    result: 'waiting',
-    note: [
-      `The figures dated ${dayLabel(input.factSheetDate ?? '')} are waiting for approval.`,
-      ...problems,
-    ].join(' '),
-  };
+  const note = [
+    `The figures dated ${dayLabel(input.factSheetDate ?? '')} are waiting for approval.`,
+    ...problems,
+  ].join(' ');
+  return { check: { at, result: 'waiting', note }, hash };
 }
 
 export interface RefreshRun {
@@ -167,12 +192,11 @@ export async function runRefresh(deps: RefreshDeps): Promise<RefreshRun> {
   const started = clock();
   const elapsed = () => clock() - started;
   const due = await deps.store().dueForCheck({ ...refreshWindow(now), limit: REFRESH_BATCH });
-  const outcomes: RefreshRun['outcomes'] = [];
-  for (const fund of due) {
-    if (elapsed() > START_WITHIN_MS) break;
+  const look = async (fund: DueFund) => {
     let check: FactSheetCheck;
+    let hash: string | undefined;
     try {
-      check = await refreshFund(fund, deps, now, elapsed);
+      ({ check, hash } = await refreshFund(fund, deps, now, elapsed));
     } catch (error) {
       deps.warn?.('Fact sheet refresh failed', { fundId: fund.id, error: String(error) });
       check = {
@@ -181,9 +205,10 @@ export async function runRefresh(deps: RefreshDeps): Promise<RefreshRun> {
         note: 'The figures could not be saved. It will be tried again.',
       };
     }
-    await deps.store().recordCheck(fund.id, check);
-    outcomes.push({ id: fund.id, result: check.result });
-  }
+    await deps.store().recordCheck(fund.id, check, hash);
+    return { id: fund.id, result: check.result };
+  };
+  const outcomes = await pool(due, READ_AT_ONCE, look, () => elapsed() <= START_WITHIN_MS);
   return { checked: outcomes.length, outcomes };
 }
 

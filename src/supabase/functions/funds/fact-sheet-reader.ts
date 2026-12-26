@@ -47,6 +47,14 @@ export class FactSheetError extends Error {
   }
 }
 
+/** The file at the link is byte for byte the one read last time. */
+export class SheetUnchangedError extends FactSheetError {
+  constructor() {
+    super('The sheet at the link has not changed.');
+    this.name = 'SheetUnchangedError';
+  }
+}
+
 const INSTRUCTIONS = [
   'You read South African unit trust and investment fund fact sheets (minimum disclosure documents).',
   'Return only what the document states, as numbers in percent. Use null for anything it does not give. Do not calculate or estimate.',
@@ -142,6 +150,8 @@ export interface FactSheetRead {
   /** Where the sheet was finally served from. */
   sourceUrl: string;
   model: string;
+  /** SHA-256 of the file, to know it again. */
+  hash: string;
 }
 
 /** The share class a sheet should be read for, where the library knows it. */
@@ -162,13 +172,26 @@ function request(wanted: WantedClass | undefined): string {
     : 'Read this fund fact sheet.';
 }
 
-/** Reads the sheet at a link, for the class wanted. */
-export type ReadSheet = (url: string, wanted?: WantedClass) => Promise<FactSheetRead>;
+/**
+ * Reads the sheet at a link, for the class wanted. Given the hash of the file
+ * read last time, the same file is not read again (SheetUnchangedError).
+ */
+export type ReadSheet = (
+  url: string,
+  wanted?: WantedClass,
+  seenHash?: string | null,
+) => Promise<FactSheetRead>;
+
+async function sha256(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', bytes as BufferSource);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 
 /** Fetches the sheet at `url` and reads its figures. Throws FactSheetError. */
 export async function readFactSheet(
   url: string,
   wanted?: WantedClass,
+  seenHash?: string | null,
   deps: FactSheetReaderDeps = DEFAULT_DEPS,
 ): Promise<FactSheetRead> {
   let sheet: FetchedSheet;
@@ -178,6 +201,8 @@ export async function readFactSheet(
     if (err instanceof LinkFetchError) throw new FactSheetError(err.message);
     throw new FactSheetError('The fact sheet could not be fetched.');
   }
+  const hash = await sha256(sheet.bytes);
+  if (hash === seenHash) throw new SheetUnchangedError();
   const content = await sheetContent(sheet);
 
   let answer: { text: string; model: string };
@@ -202,5 +227,5 @@ export async function readFactSheet(
   } catch {
     throw new FactSheetError('The fact sheet could not be read just now. Try again later.');
   }
-  return { reading: toReading(raw), sourceUrl: sheet.finalUrl, model: answer.model };
+  return { reading: toReading(raw), sourceUrl: sheet.finalUrl, model: answer.model, hash };
 }

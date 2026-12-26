@@ -42,6 +42,9 @@ export interface FundListQuery {
   includeArchived?: boolean;
 }
 
+/** A fund whose sheet is due, with the hash of the file read last time. */
+export type DueFund = Fund & { sheetHash: string | null };
+
 export interface FundStore {
   /** Funds by name; one more than `limit` is asked for, to tell the caller there are more. */
   list(query: FundListQuery): Promise<{ funds: Fund[]; truncated: boolean }>;
@@ -64,9 +67,9 @@ export interface FundStore {
     sheetBefore: string;
     checkedBefore: string;
     limit: number;
-  }): Promise<Fund[]>;
-  /** Records the refresh's look at a fund's sheet. */
-  recordCheck(id: string, check: FactSheetCheck): Promise<void>;
+  }): Promise<DueFund[]>;
+  /** Records the refresh's look at a fund's sheet, and the file it read, if it read one. */
+  recordCheck(id: string, check: FactSheetCheck, sheetHash?: string): Promise<void>;
   /**
    * How many active policies hold each fund, by fund id
    * (`fund_policy_counts()`, migration 20261213235035). Funds no policy holds
@@ -269,6 +272,8 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
           ...rowFromInput(input),
           // Keep the first archive time when an archived fund is edited.
           archived_at: archived ? (wasArchivedAt ?? now) : null,
+          // What an admin corrected may be what the last reading was held for.
+          sheet_hash: null,
           // A new link is a sheet not read yet.
           ...(before.fact_sheet_url === input.factSheetUrl ? {} : { sheet_seen_date: null }),
           updated_at: now,
@@ -285,7 +290,7 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
     async dueForCheck({ sheetBefore, checkedBefore, limit }) {
       const { data, error } = await supabase()
         .from('funds')
-        .select(FUND_COLUMNS)
+        .select(`${FUND_COLUMNS}, sheet_hash`)
         .is('archived_at', null)
         .not('fact_sheet_url', 'is', null)
         // Both values are dates this module was handed by the job, quoted so
@@ -296,16 +301,20 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
         .order('fact_sheet_checked_at', { ascending: true, nullsFirst: true })
         .limit(limit);
       if (error) throw new Error(`funds read failed: ${error.message}`);
-      return ((data ?? []) as FundRow[]).map(fundFromRow);
+      return ((data ?? []) as Array<FundRow & { sheet_hash: string | null }>).map((row) => ({
+        ...fundFromRow(row),
+        sheetHash: row.sheet_hash,
+      }));
     },
 
-    async recordCheck(id, check) {
+    async recordCheck(id, check, sheetHash) {
       const { error } = await supabase()
         .from('funds')
         .update({
           fact_sheet_checked_at: check.at,
           fact_sheet_check: check.result,
           fact_sheet_check_note: check.note.slice(0, CHECK_NOTE_MAX),
+          ...(sheetHash ? { sheet_hash: sheetHash } : {}),
         })
         .eq('id', id);
       if (error) throw new Error(`funds write failed: ${error.message}`);

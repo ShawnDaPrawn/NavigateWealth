@@ -12,6 +12,7 @@ interface FakeRow extends Fund {
   createdBy: string;
   updatedBy: string;
   sheetSeen?: string | null;
+  sheetHash?: string | null;
 }
 
 const toFund = ({
@@ -19,6 +20,7 @@ const toFund = ({
   createdBy: _c,
   updatedBy: _u,
   sheetSeen: _s,
+  sheetHash: _h,
   ...fund
 }: FakeRow): Fund => fund;
 
@@ -82,6 +84,7 @@ export function createFakeFundStore() {
       if (!archived) refuseClash(input, id);
       Object.assign(row, input, {
         archived,
+        sheetHash: null,
         nameKey: fundNameKey(input.name),
         updatedBy: userId ?? '',
         updatedAt: stamp(),
@@ -96,11 +99,12 @@ export function createFakeFundStore() {
         .filter((r) => !r.factSheetCheck || r.factSheetCheck.at < checkedBefore)
         .sort((a, b) => (a.factSheetCheck?.at ?? '').localeCompare(b.factSheetCheck?.at ?? ''))
         .slice(0, limit)
-        .map(toFund);
+        .map((r) => ({ ...toFund(r), sheetHash: r.sheetHash ?? null }));
     },
-    async recordCheck(id, check) {
+    async recordCheck(id, check, sheetHash) {
       const row = rows.find((r) => r.id === id);
       if (row) row.factSheetCheck = { ...check };
+      if (row && sheetHash) row.sheetHash = sheetHash;
     },
     async policyCounts() {
       return { ...counts };

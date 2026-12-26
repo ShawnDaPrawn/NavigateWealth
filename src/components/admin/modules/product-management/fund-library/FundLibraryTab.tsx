@@ -27,6 +27,7 @@ import { FundFormDialog } from './FundFormDialog';
 import { needsLook } from './fundFormat';
 import { FundRow } from './FundRow';
 import { useFundDrafts } from './useFundDrafts';
+import { useShowMore } from './ShowMore';
 import { useFundLibrary } from './useFundLibrary';
 
 function matches(fund: Fund, words: string[]): boolean {
@@ -57,6 +58,7 @@ export function FundLibraryTab({ onOpenUpdate }: FundLibraryTabProps) {
     const words = fundNameKey(search).split(' ').filter(Boolean);
     return (showArchived ? funds : active).filter((f) => matches(f, words));
   }, [funds, active, showArchived, search]);
+  const { visible, more } = useShowMore(shown, `${search}|${showArchived}`);
   const staleCount = active.filter((f) => isFactSheetStale(f.factSheetDate)).length;
   const toCheckCount = active.filter((f) => needsLook(f.factSheetCheck)).length;
 
@@ -155,7 +157,7 @@ export function FundLibraryTab({ onOpenUpdate }: FundLibraryTabProps) {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  shown.map((fund) => (
+                  visible.map((fund) => (
                     <FundRow
                       key={fund.id}
                       fund={fund}
@@ -167,6 +169,7 @@ export function FundLibraryTab({ onOpenUpdate }: FundLibraryTabProps) {
               </TableBody>
             </Table>
           </div>
+          {more}
         </section>
       )}
 
