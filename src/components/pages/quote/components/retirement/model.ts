@@ -4,6 +4,7 @@
  *
  * Split out of `RetirementQuoteWizard.tsx` (1,407 lines). No React here.
  */
+import { validRetirementAges } from '@/shared/quotes/ages';
 import { Briefcase, ClipboardList, Clock, DollarSign, Target } from 'lucide-react';
 import { type WizardStep } from '../wizard/StepIndicator';
 
@@ -143,10 +144,17 @@ export function getInitialFinancial(): FinancialState {
   };
 }
 
+export function validTimeline(timeline: TimelineState): boolean {
+  return validRetirementAges(timeline.current_age, timeline.planned_retirement_age);
+}
+
 export function loadDraft(): WizardDraft | null {
   try {
     const raw = sessionStorage.getItem(DRAFT_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const draft: WizardDraft = JSON.parse(raw);
+    if (draft.currentStep > 3 && !validTimeline(draft.timeline)) draft.currentStep = 3;
+    return draft;
   } catch {
     return null;
   }

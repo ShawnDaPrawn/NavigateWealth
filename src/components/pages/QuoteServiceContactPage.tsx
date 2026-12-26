@@ -157,7 +157,7 @@ function LegacyQuoteServiceContactPage() {
             phone: phone.trim(),
           },
           service: selectedService,
-          parentSubmissionId: result.submissionId ?? result.submissionEntryId ?? '',
+          parentSubmissionId: result.submissionEntryId ?? result.submissionId ?? '',
         };
 
         navigate(`/get-quote/${selectedService}`, { state: routerState });

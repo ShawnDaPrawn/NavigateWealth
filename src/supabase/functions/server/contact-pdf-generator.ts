@@ -8,6 +8,7 @@
  * The output is suitable for SendGrid attachment (`content` field).
  */
 
+import { quotePages, quoteTitleLines, QUOTE_VALUE_OFFSET } from './quote-verticals/pdf-layout.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { BRAND_LOGO_ON_INK_PNG } from '../../../shared/brand/brandLogoPng.ts';
 
@@ -169,13 +170,17 @@ export function generateContactPdf(data: ContactPdfData): string {
     y = headerY - 30;
 
     // ── Title ────────────────────────────────────────────────────────────────
-    stream += `BT\n`;
-    stream += `0.067 0.094 0.153 rg\n`; // #111827
-    stream += `/F2 16 Tf\n`;
-    stream += `${margin} ${y} Td\n`;
-    stream += `(${pdfEscape(data.title)}) Tj\n`;
-    stream += `ET\n`;
-    y -= 20;
+    const titleLines =
+      data.formType === 'quote' ? quoteTitleLines(data.title, contentWidth) : [data.title];
+    for (const line of titleLines) {
+      stream += `BT\n`;
+      stream += `0.067 0.094 0.153 rg\n`; // #111827
+      stream += `/F2 16 Tf\n`;
+      stream += `${margin} ${y} Td\n`;
+      stream += `(${pdfEscape(line)}) Tj\n`;
+      stream += `ET\n`;
+      y -= 20;
+    }
 
     // Submitted timestamp
     const formattedDate = formatTimestamp(data.submittedAt);
@@ -209,57 +214,77 @@ export function generateContactPdf(data: ContactPdfData): string {
     stream += `${margin} ${y} m ${margin + 120} ${y} l S\n`;
     y -= 20;
 
-    // Detail rows
-    const rowHeight = 28;
-    const labelX = margin + 10;
-    const valueX = margin + 160;
+    const previousPages: string[] = [];
+    if (data.formType === 'quote') {
+      const heading = stream;
+      const pages = quotePages(data.fields, y - (margin + 150), contentWidth);
+      for (const [index, page] of pages.entries()) {
+        const box = `${margin} ${y - page.height + 5} ${contentWidth} ${page.height + 10} re`;
+        stream = heading + `0.976 0.98 0.984 rg\n${box} f\n0.898 0.906 0.922 RG\n0.5 w\n${box} S\n`;
+        if (pages.length > 1)
+          stream += `BT 0.42 0.45 0.50 rg /F1 9 Tf ${pageWidth - margin - 70} ${y + 28} Td (Page ${index + 1} of ${pages.length}) Tj ET\n`;
+        for (const { label, value, offset } of page.lines) {
+          if (label)
+            stream += `BT\n0.42 0.45 0.50 rg\n/F2 10 Tf\n${margin + 10} ${y - offset} Td\n(${pdfEscape(label)}) Tj\nET\n`;
+          if (value)
+            stream += `BT\n0.067 0.094 0.153 rg\n/F1 10 Tf\n${margin + QUOTE_VALUE_OFFSET} ${y - offset} Td\n(${pdfEscape(value)}) Tj\nET\n`;
+        }
+        if (index < pages.length - 1) previousPages.push(stream);
+        else y -= page.height;
+      }
+    } else {
+      // Detail rows
+      const rowHeight = 28;
+      const labelX = margin + 10;
+      const valueX = margin + 160;
 
-    // Background box for details — calculate height with word-wrapping
-    const maxValueChars = 50;
-    let totalDetailRows = 0;
-    const fieldWrapped: { label: string; lines: string[] }[] = [];
-    for (const field of data.fields) {
-      const lines = wrapValue(field.value, maxValueChars);
-      fieldWrapped.push({ label: field.label, lines });
-      totalDetailRows += Math.max(lines.length, 1);
-    }
-
-    const detailsHeight = totalDetailRows * rowHeight + 10;
-
-    // Clamp to available space to prevent overflow off page
-    const availableSpace = y - (margin + 140); // leave room for message/banner/footer
-    const clampedHeight = Math.min(detailsHeight, availableSpace);
-
-    stream += `0.976 0.98 0.984 rg\n`; // #f9fafb
-    stream += `${margin} ${y - clampedHeight + 15} ${contentWidth} ${clampedHeight} re f\n`;
-    // Border
-    stream += `0.898 0.906 0.922 RG\n`;
-    stream += `0.5 w\n`;
-    stream += `${margin} ${y - clampedHeight + 15} ${contentWidth} ${clampedHeight} re S\n`;
-
-    for (const field of fieldWrapped) {
-      // Check if we've run out of space
-      if (y < margin + 140) break;
-
-      stream += `BT\n`;
-      stream += `0.42 0.45 0.50 rg\n`; // muted for label
-      stream += `/F2 10 Tf\n`;
-      stream += `${labelX} ${y} Td\n`;
-      stream += `(${pdfEscape(field.label)}:) Tj\n`;
-      stream += `ET\n`;
-
-      // Render each wrapped line of the value
-      for (let i = 0; i < field.lines.length; i++) {
-        stream += `BT\n`;
-        stream += `0.067 0.094 0.153 rg\n`; // dark for value
-        stream += `/F1 10 Tf\n`;
-        stream += `${valueX} ${y} Td\n`;
-        stream += `(${pdfEscape(field.lines[i])}) Tj\n`;
-        stream += `ET\n`;
-        if (i < field.lines.length - 1) y -= 14; // tighter line spacing for wraps
+      // Background box for details — calculate height with word-wrapping
+      const maxValueChars = 50;
+      let totalDetailRows = 0;
+      const fieldWrapped: { label: string; lines: string[] }[] = [];
+      for (const field of data.fields) {
+        const lines = wrapValue(field.value, maxValueChars);
+        fieldWrapped.push({ label: field.label, lines });
+        totalDetailRows += Math.max(lines.length, 1);
       }
 
-      y -= rowHeight;
+      const detailsHeight = totalDetailRows * rowHeight + 10;
+
+      // Clamp to available space to prevent overflow off page
+      const availableSpace = y - (margin + 140); // leave room for message/banner/footer
+      const clampedHeight = Math.min(detailsHeight, availableSpace);
+
+      stream += `0.976 0.98 0.984 rg\n`; // #f9fafb
+      stream += `${margin} ${y - clampedHeight + 15} ${contentWidth} ${clampedHeight} re f\n`;
+      // Border
+      stream += `0.898 0.906 0.922 RG\n`;
+      stream += `0.5 w\n`;
+      stream += `${margin} ${y - clampedHeight + 15} ${contentWidth} ${clampedHeight} re S\n`;
+
+      for (const field of fieldWrapped) {
+        // Check if we've run out of space
+        if (y < margin + 140) break;
+
+        stream += `BT\n`;
+        stream += `0.42 0.45 0.50 rg\n`; // muted for label
+        stream += `/F2 10 Tf\n`;
+        stream += `${labelX} ${y} Td\n`;
+        stream += `(${pdfEscape(field.label)}:) Tj\n`;
+        stream += `ET\n`;
+
+        // Render each wrapped line of the value
+        for (let i = 0; i < field.lines.length; i++) {
+          stream += `BT\n`;
+          stream += `0.067 0.094 0.153 rg\n`; // dark for value
+          stream += `/F1 10 Tf\n`;
+          stream += `${valueX} ${y} Td\n`;
+          stream += `(${pdfEscape(field.lines[i])}) Tj\n`;
+          stream += `ET\n`;
+          if (i < field.lines.length - 1) y -= 14; // tighter line spacing for wraps
+        }
+
+        y -= rowHeight;
+      }
     }
 
     y -= 15;
@@ -362,6 +387,7 @@ export function generateContactPdf(data: ContactPdfData): string {
     y -= bannerHeight + 20;
 
     // ── Footer ───────────────────────────────────────────────────────────────
+    const footerStart = stream.length;
     const footerY = margin + 20;
     // Divider
     stream += `0.898 0.906 0.922 RG\n`;
@@ -399,27 +425,29 @@ export function generateContactPdf(data: ContactPdfData): string {
     // Object 1: Catalog
     addObject(`<< /Type /Catalog /Pages 2 0 R >>`);
 
-    // Object 2: Pages
-    addObject(`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`);
+    // Each page is followed by its content object. All pages share fonts and logo.
+    const streams = [...previousPages.map((page) => page + stream.slice(footerStart)), stream];
+    const firstFont = 3 + 2 * streams.length;
+    const kids = streams.map((_, i) => `${3 + i * 2} 0 R`).join(' ');
+    addObject(`<< /Type /Pages /Kids [${kids}] /Count ${streams.length} >>`);
+    const logo = HEADER_LOGO ? ` /XObject << /Im1 ${firstFont + 2} 0 R >>` : '';
+    for (const page of streams) {
+      const contents = objects.length + 2;
+      addObject(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Contents ${contents} 0 R /Resources << /Font << /F1 ${firstFont} 0 R /F2 ${firstFont + 1} 0 R >>${logo} >> >>`,
+      );
+      addObject(`<< /Length ${encode(page).length} >>\nstream\n${page}\nendstream`);
+    }
 
-    // Object 3: Page
-    addObject(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >>${HEADER_LOGO ? ' /XObject << /Im1 7 0 R >>' : ''} >> >>`,
-    );
-
-    // Object 4: Content stream
-    const streamBytes = encode(stream);
-    addObject(`<< /Length ${streamBytes.length} >>\nstream\n${stream}\nendstream`);
-
-    // Object 5: Font (Helvetica)
+    // Font (Helvetica)
     addObject(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>`);
 
-    // Object 6: Font (Helvetica-Bold)
+    // Font (Helvetica-Bold)
     addObject(
       `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>`,
     );
 
-    // Object 7: the header logo
+    // Shared header logo
     if (HEADER_LOGO) {
       addObject(
         `<< /Type /XObject /Subtype /Image /Width ${HEADER_LOGO.width} /Height ${HEADER_LOGO.height}` +

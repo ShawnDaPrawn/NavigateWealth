@@ -174,6 +174,20 @@ describe('Estate planning quote', () => {
     expect(button('Next').disabled).toBe(false);
   });
 
+  it('removes excluded Last Will answers from a saved Living Will review', async () => {
+    sessionStorage.setItem(
+      estateKey,
+      JSON.stringify({ ...estateDraft, selected_document: 'living_will' }),
+    );
+    render(<EstatePlanningQuoteWizard {...applicant} />);
+    expect((await submitRequest()).productDetails.existing_documents).toMatchObject({
+      has_valid_will_id: '',
+      replace_existing_will_id: null,
+      has_living_will_id: 'yes',
+      replace_existing_living_will_id: 'yes',
+    });
+  });
+
   describe('changing from both documents to Last Will only at review', () => {
     let existingDocuments: Record<string, unknown>;
 
@@ -192,8 +206,7 @@ describe('Estate planning quote', () => {
       expect(existingDocuments.has_valid_will_id).toBe('yes');
     });
 
-    // The review hides the excluded document but the request still sends both previous answers.
-    it.fails('leaves the Living Will fields unset in the request', () => {
+    it('leaves the Living Will fields unset in the request', () => {
       expect(existingDocuments).toMatchObject({
         has_living_will_id: '',
         replace_existing_living_will_id: null,

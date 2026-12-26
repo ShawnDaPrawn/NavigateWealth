@@ -344,6 +344,58 @@ describe('each vertical still reaches both the PDF fields and the email HTML', (
     expect(fields.find((f) => f.label === 'Quote Phase')).toBeUndefined();
   });
 
+  it('sends readable estate fields and preserves unescaped answers in storage', async () => {
+    const productDetails = {
+      phase: 2,
+      vertical: 'EstatePlanning',
+      selected_document_id: 'both',
+      selected_document: 'Last Will & Living Will',
+      existing_documents: {
+        has_valid_will: 'Yes',
+        replace_existing_will: 'No',
+        has_living_will: 'Yes',
+        replace_existing_living_will: 'Yes',
+      },
+      personal_context: { marital_status: 'Married', has_minor_children: 'Yes', has_trusts: 'No' },
+      metadata: { source: 'test' },
+    };
+    const response = await post(
+      validBody({ stage: 'full', service: 'estate-planning', productDetails }),
+    );
+    expect(response.status).toBe(200);
+    expect(createSubmission.mock.calls[0][0].payload.productDetails).toEqual(productDetails);
+    const fields = generateContactPdf.mock.calls[0][0].fields;
+    expect(fields).toContainEqual({ label: 'Minor children', value: 'Yes' });
+    expect(fields).toContainEqual({ label: 'Replace existing Last Will', value: 'No' });
+    expect(fields).toContainEqual({
+      label: 'Requested documents',
+      value: 'Last Will & Living Will',
+    });
+    const html = sendEmail.mock.calls[0][0].html;
+    expect(html).toContain('Last Will &amp; Living Will');
+    expect(html).toContain('Married');
+    expect(html).toContain('Replace existing Living Will');
+    expect(html).not.toContain('[object Object]');
+  });
+
+  it('retains a declared spouse income of zero in both staff summaries', async () => {
+    await post(
+      validBody({
+        stage: 'full',
+        productDetails: {
+          phase: 2,
+          risk_needs: {},
+          personal_details: { marital_status: 'married', spouse_income_monthly: 0 },
+        },
+      }),
+    );
+    expect(generateContactPdf.mock.calls[0][0].fields).toContainEqual({
+      label: 'Spouse Monthly Income',
+      value: 'R0',
+    });
+    expect(sendEmail.mock.calls[0][0].html).toContain('Spouse Income:</strong> R0');
+  });
+
   it('links a full submission back to its initial one', async () => {
     const first = await post(validBody({ email: 'linked@example.co.za' }));
     const { submissionId } = (await first.json()) as { submissionId: string };
@@ -362,5 +414,57 @@ describe('each vertical still reaches both the PDF fields and the email HTML', (
       .filter(([k]) => k.startsWith('quote_request:'))
       .map(([, v]) => v as Record<string, unknown>);
     expect(stored.some((s) => s.parentSubmissionId === submissionId)).toBe(true);
+  });
+});
+
+describe('full quote validation and lead completion', () => {
+  const future = { dob: '2099-05-15', age: 0 };
+  it.each([
+    { vertical: 'Retirement', timeline: { current_age: 60, planned_retirement_age: 55 } },
+    { vertical: 'MedicalAid', members: { main: future } },
+    { vertical: 'MedicalAid', members: { spouse: future } },
+    { vertical: 'MedicalAid', members: { children: [future] } },
+    { vertical: 'MedicalAid', members: { main: { dob: '2002-02-29' } } },
+  ])(
+    'refuses invalid ages and birth dates before saving or notifying staff (%j)',
+    async (details) => {
+      const res = await post(
+        validBody({ stage: 'full', productDetails: { phase: 2, ...details } }),
+      );
+      expect(res.status).toBe(400);
+      expect(createSubmission).not.toHaveBeenCalled();
+      expect(sendEmail).not.toHaveBeenCalled();
+    },
+  );
+  it.each([
+    { vertical: 'Retirement', timeline: { current_age: 60, planned_retirement_age: 65 } },
+    {
+      vertical: 'MedicalAid',
+      members: { main: { dob: '2000-02-29' }, children: [{ dob: null, age: 0 }] },
+    },
+  ])('accepts a valid %s request', async (details) => {
+    const res = await post(validBody({ stage: 'full', productDetails: { phase: 2, ...details } }));
+    expect(res.status).toBe(200);
+  });
+
+  it.each(['initial', 'full'])('completes only a matching initial lead (%s)', async (stage) => {
+    const email = 'case@example.co.za';
+    getSubmissionById.mockResolvedValueOnce({
+      type: 'quote',
+      sourceChannel: 'website_form',
+      status: 'new',
+      submitterEmail: email,
+      notes: 'Follow up by phone',
+      payload: { stage, service: 'medical-aid' },
+    });
+    await post(validBody({ email, stage: 'full', parentSubmissionId: 'lead-entry' }));
+    if (stage === 'initial') {
+      expect(updateSubmission).toHaveBeenCalledWith('lead-entry', {
+        status: 'completed',
+        notes: expect.stringContaining('Follow up by phone'),
+      });
+    } else {
+      expect(updateSubmission).not.toHaveBeenCalled();
+    }
   });
 });

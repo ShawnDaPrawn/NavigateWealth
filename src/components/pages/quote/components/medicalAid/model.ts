@@ -4,6 +4,7 @@
  *
  * Split out of `MedicalAidQuoteWizard.tsx` (1,534 lines). No React here.
  */
+import { validBirthDate, BIRTH_DATE_HINT } from '@/shared/quotes/ages';
 import { ClipboardList, FileText, Shield, Stethoscope, Users } from 'lucide-react';
 import { type WizardStep } from '../wizard/StepIndicator';
 
@@ -214,8 +215,19 @@ export function getMainMemberAge(main: MemberEntry): number | null {
   return null;
 }
 
-export function hasMemberAge(m: MemberEntry): boolean {
-  return Boolean(m.dob || m.age);
+// Only validate members included in the current quote. An empty message
+// denotes an incomplete step, null means that every active member is valid.
+export function memberIssue(members: MembersState): string | null {
+  if (!members.membership_type) return '';
+  const entries = [members.main];
+  if (members.membership_type === 'main_spouse' || members.membership_type === 'family') {
+    entries.push(members.spouse);
+  }
+  const family = members.membership_type === 'family';
+  if (family) entries.push(...members.children);
+  if (entries.some((m) => m.dob && !validBirthDate(m.dob))) return BIRTH_DATE_HINT;
+  if ((family && !members.children.length) || entries.some((m) => !m.dob && !m.age)) return '';
+  return null;
 }
 
 export function displayDob(m: MemberEntry): string {
@@ -241,6 +253,7 @@ export function loadDraft(): WizardDraft | null {
     const health = healthForMembers(draft.health, draft.members);
     // A saved review may still name someone removed by an earlier version.
     if (draft.currentStep === 5 && !validHealth(health)) draft.currentStep = 4;
+    if (draft.currentStep > 1 && memberIssue(draft.members)) draft.currentStep = 1;
     return { ...draft, health };
   } catch {
     return null;

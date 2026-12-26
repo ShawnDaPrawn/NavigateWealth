@@ -68,7 +68,7 @@ export function riskPdfFields(productDetails: QuoteProductDetails): QuotePdfFiel
           .replace(/-/g, ' ')
           .replace(/\b\w/g, (c: string) => c.toUpperCase()),
       });
-    if (pd.spouse_income_monthly)
+    if (pd.spouse_income_monthly || pd.spouse_income_monthly === 0)
       pdfFields.push({
         label: 'Spouse Monthly Income',
         value: formatRand(Number(pd.spouse_income_monthly)),
@@ -139,7 +139,7 @@ export function riskHtml(productDetails: QuoteProductDetails): string {
       pRows.push(
         `<p style="margin: 4px 0;"><strong>Marital Status:</strong> ${String(pd.marital_status).replace(/-/g, ' ')}</p>`,
       );
-    if (pd.spouse_income_monthly)
+    if (pd.spouse_income_monthly || pd.spouse_income_monthly === 0)
       pRows.push(
         `<p style="margin: 4px 0;"><strong>Spouse Income:</strong> ${formatRand(Number(pd.spouse_income_monthly))}</p>`,
       );

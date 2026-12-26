@@ -6,6 +6,7 @@
  * MedicalAidQuoteWizard's (medicalAid/model.ts), drawn in the board's
  * controls.
  */
+import { saToday } from '@/shared/compliance/calendar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BUDGET_BANDS,
@@ -29,7 +30,7 @@ import {
   getMemberLabels,
   healthForMembers,
   validHealth,
-  hasMemberAge,
+  memberIssue,
   loadDraft,
   saveDraft,
   type HealthState,
@@ -72,9 +73,6 @@ const NO_YES = [
 const labelOf = (options: readonly { value: string; label: string }[], value: string) =>
   options.find((o) => o.value === value)?.label;
 
-/** Today, for the date fields' upper bound (as the live fields set it). */
-const today = () => new Date().toISOString().split('T')[0];
-
 export function ProductQuoteMedical({ contact, parentSubmissionId, onSuccess }: WizardProps) {
   const [draft] = useState(loadDraft);
   const [currentStep, setCurrentStep] = useState(draft?.currentStep ?? 1);
@@ -94,18 +92,8 @@ export function ProductQuoteMedical({ contact, parentSubmissionId, onSuccess }: 
   const mainMemberAge = useMemo(() => getMainMemberAge(members.main), [members.main]);
   const memberLabels = useMemo(() => getMemberLabels(members), [members]);
 
-  const step1Valid = useMemo(() => {
-    if (!members.membership_type) return false;
-    if (!hasMemberAge(members.main)) return false;
-    const showSpouse =
-      members.membership_type === 'main_spouse' || members.membership_type === 'family';
-    if (showSpouse && !hasMemberAge(members.spouse)) return false;
-    if (members.membership_type === 'family') {
-      if (members.children.length === 0) return false;
-      if (members.children.some((c) => !hasMemberAge(c))) return false;
-    }
-    return true;
-  }, [members]);
+  const issue = memberIssue(members);
+  const step1Valid = issue === null;
 
   const step2Valid = Boolean(
     preferences.cover_type &&
@@ -149,6 +137,7 @@ export function ProductQuoteMedical({ contact, parentSubmissionId, onSuccess }: 
   });
 
   const submit = useCallback(() => {
+    if (memberIssue(members) !== null) return setCurrentStep(1);
     void send(() => medicalProductDetails(members, preferences, history, health, mainMemberAge));
   }, [send, members, preferences, history, health, mainMemberAge]);
 
@@ -158,7 +147,7 @@ export function ProductQuoteMedical({ contact, parentSubmissionId, onSuccess }: 
       step={currentStep}
       onStep={setCurrentStep}
       valid={canProceed}
-      hint={COMPLETE_FIELDS}
+      hint={issue || COMPLETE_FIELDS}
       backHref="/get-quote/medical-aid/contact"
       submitting={submitting}
       failure={failure}
@@ -208,7 +197,7 @@ function MemberFields({
           <TextInput
             id={id}
             type="date"
-            max={today()}
+            max={saToday()}
             value={member.dob}
             onChange={(dob) => onChange({ ...member, dob })}
           />

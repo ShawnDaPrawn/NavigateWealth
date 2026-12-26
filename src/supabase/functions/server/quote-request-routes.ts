@@ -43,6 +43,7 @@ import {
   employeeBenefitsHtml,
 } from './quote-verticals/employeeBenefits.ts';
 import { taxPlanningPdfFields, taxPlanningHtml } from './quote-verticals/taxPlanning.ts';
+import { estatePlanningFields, estatePlanningHtml } from './quote-verticals/estatePlanning.ts';
 import { genericPdfFields, genericHtml } from './quote-verticals/generic.ts';
 
 const app = new Hono();
@@ -200,13 +201,23 @@ app.post(
     }
 
     // --- If this is a full submission, update the parent's status ----------------
-    if (isFullStage && parentSubmissionId) {
+    if (isFullStage && parentSubmissionId && submissionEntryId) {
       try {
         const parentSubmission = await submissionsService.getById(parentSubmissionId);
-        if (parentSubmission) {
+        // A public form may complete only its matching initial lead. Leave any
+        // notes staff have already entered intact.
+        if (
+          parentSubmission?.type === 'quote' &&
+          parentSubmission.sourceChannel === 'website_form' &&
+          parentSubmission.payload.stage === 'initial' &&
+          parentSubmission.payload.service === service &&
+          parentSubmission.submitterEmail === email &&
+          parentSubmission.status === 'new'
+        ) {
+          const note = `Client completed full ${service || 'product'} quote form. Full submission: ${submissionEntryId}`;
           await submissionsService.update(parentSubmissionId, {
             status: 'completed',
-            notes: `Client completed full ${service || 'product'} quote form. Full submission: ${submissionEntryId || submissionId}`,
+            notes: [parentSubmission.notes, note].filter(Boolean).join('\n'),
           });
           log.info('Updated parent submission to completed', { parentSubmissionId });
         }
@@ -246,6 +257,8 @@ app.post(
         pdfFields.push(...employeeBenefitsPdfFields(details));
       } else if (details.phase === 2 && details.vertical === 'TaxPlanning') {
         pdfFields.push(...taxPlanningPdfFields(details));
+      } else if (details.phase === 2 && details.vertical === 'EstatePlanning') {
+        pdfFields.push(...estatePlanningFields(details));
       } else {
         pdfFields.push(...genericPdfFields(details));
       }
@@ -299,6 +312,8 @@ app.post(
         productDetailsRows = employeeBenefitsHtml(details);
       } else if (details.phase === 2 && details.vertical === 'TaxPlanning') {
         productDetailsRows = taxPlanningHtml(details);
+      } else if (details.phase === 2 && details.vertical === 'EstatePlanning') {
+        productDetailsRows = estatePlanningHtml(details);
       } else {
         productDetailsRows = genericHtml(details);
       }

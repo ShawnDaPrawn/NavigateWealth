@@ -126,12 +126,22 @@ interface EstatePlanningQuoteWizardProps {
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────
 
-function getInitialExistingDocs(): ExistingDocsState {
+function documentQuestions(selection: string) {
   return {
-    has_valid_will: '',
-    replace_existing_will: '',
-    has_living_will: '',
-    replace_existing_living_will: '',
+    showWillQuestions: ['last_will', 'both', 'not_sure'].includes(selection),
+    showLivingWillQuestions: ['living_will', 'both', 'not_sure'].includes(selection),
+  };
+}
+
+// Apply the same scope to older drafts and to changes made from review.
+function activeAnswers(selection: string, answers?: ExistingDocsState): ExistingDocsState {
+  const { showWillQuestions, showLivingWillQuestions } = documentQuestions(selection);
+  return {
+    has_valid_will: showWillQuestions && answers ? answers.has_valid_will : '',
+    replace_existing_will: showWillQuestions && answers ? answers.replace_existing_will : '',
+    has_living_will: showLivingWillQuestions && answers ? answers.has_living_will : '',
+    replace_existing_living_will:
+      showLivingWillQuestions && answers ? answers.replace_existing_living_will : '',
   };
 }
 
@@ -254,14 +264,7 @@ function Step2ExistingDocs({
   existingDocs: ExistingDocsState;
   onChange: (d: ExistingDocsState) => void;
 }) {
-  const showWillQuestions =
-    selectedDocument === 'last_will' ||
-    selectedDocument === 'both' ||
-    selectedDocument === 'not_sure';
-  const showLivingWillQuestions =
-    selectedDocument === 'living_will' ||
-    selectedDocument === 'both' ||
-    selectedDocument === 'not_sure';
+  const { showWillQuestions, showLivingWillQuestions } = documentQuestions(selectedDocument);
 
   return (
     <div className="space-y-5">
@@ -556,14 +559,7 @@ function Step4Review({
   const maritalLabel =
     MARITAL_STATUS_OPTIONS.find((m) => m.value === context.marital_status)?.label ?? '';
 
-  const showWillQuestions =
-    selectedDocument === 'last_will' ||
-    selectedDocument === 'both' ||
-    selectedDocument === 'not_sure';
-  const showLivingWillQuestions =
-    selectedDocument === 'living_will' ||
-    selectedDocument === 'both' ||
-    selectedDocument === 'not_sure';
+  const { showWillQuestions, showLivingWillQuestions } = documentQuestions(selectedDocument);
 
   function SectionHeader({ title, step }: { title: string; step: number }) {
     return (
@@ -662,9 +658,13 @@ export function EstatePlanningQuoteWizard({
   const draft = loadDraft();
   const [currentStep, setCurrentStep] = useState(draft?.currentStep ?? 1);
   const [selectedDocument, setSelectedDocument] = useState(draft?.selected_document ?? '');
-  const [existingDocs, setExistingDocs] = useState<ExistingDocsState>(
-    draft?.existing_docs ?? getInitialExistingDocs(),
+  const [existingDocs, setExistingDocs] = useState<ExistingDocsState>(() =>
+    activeAnswers(selectedDocument, draft?.existing_docs),
   );
+  const chooseDocument = (selection: string) => {
+    setSelectedDocument(selection);
+    setExistingDocs((answers) => activeAnswers(selection, answers));
+  };
   const [context, setContext] = useState<ContextState>(draft?.context ?? getInitialContext());
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -683,21 +683,14 @@ export function EstatePlanningQuoteWizard({
   const step1Valid = useMemo(() => Boolean(selectedDocument), [selectedDocument]);
 
   const step2Valid = useMemo(() => {
-    const showWill =
-      selectedDocument === 'last_will' ||
-      selectedDocument === 'both' ||
-      selectedDocument === 'not_sure';
-    const showLiving =
-      selectedDocument === 'living_will' ||
-      selectedDocument === 'both' ||
-      selectedDocument === 'not_sure';
+    const { showWillQuestions, showLivingWillQuestions } = documentQuestions(selectedDocument);
 
-    if (showWill) {
+    if (showWillQuestions) {
       if (!existingDocs.has_valid_will) return false;
       if (existingDocs.has_valid_will === 'yes' && !existingDocs.replace_existing_will)
         return false;
     }
-    if (showLiving) {
+    if (showLivingWillQuestions) {
       if (!existingDocs.has_living_will) return false;
       if (existingDocs.has_living_will === 'yes' && !existingDocs.replace_existing_living_will)
         return false;
@@ -849,7 +842,7 @@ export function EstatePlanningQuoteWizard({
       <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
         <div className="p-5 sm:p-6">
           {currentStep === 1 && (
-            <Step1DocumentType selected={selectedDocument} onChange={setSelectedDocument} />
+            <Step1DocumentType selected={selectedDocument} onChange={chooseDocument} />
           )}
           {currentStep === 2 && (
             <Step2ExistingDocs

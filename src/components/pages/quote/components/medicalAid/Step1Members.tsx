@@ -5,6 +5,7 @@
  * shared one file with the wizard itself. It was already a self-contained
  * function with its own props; only its address changed.
  */
+import { saToday } from '@/shared/compliance/calendar';
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
 import { NumberInputField } from '../../../../ui/number-input';
@@ -115,7 +116,7 @@ export function Step1Members({
                 type="date"
                 value={members.main.dob}
                 onChange={(e) => updateMain('dob', e.target.value)}
-                max={new Date().toISOString().split('T')[0]}
+                max={saToday()}
                 className="bg-white border-gray-300 h-10"
               />
             </div>
@@ -147,7 +148,7 @@ export function Step1Members({
                 type="date"
                 value={members.spouse.dob}
                 onChange={(e) => updateSpouse('dob', e.target.value)}
-                max={new Date().toISOString().split('T')[0]}
+                max={saToday()}
                 className="bg-white border-gray-300 h-10"
               />
             </div>
@@ -201,7 +202,7 @@ export function Step1Members({
                     type="date"
                     value={child.dob}
                     onChange={(e) => updateChild(i, 'dob', e.target.value)}
-                    max={new Date().toISOString().split('T')[0]}
+                    max={saToday()}
                     className="bg-white border-gray-300 h-10"
                   />
                 </div>

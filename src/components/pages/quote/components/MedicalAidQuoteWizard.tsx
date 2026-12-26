@@ -39,7 +39,7 @@ import {
   getMemberLabels,
   healthForMembers,
   validHealth,
-  hasMemberAge,
+  memberIssue,
   loadDraft,
   saveDraft,
 } from './medicalAid/model';
@@ -96,18 +96,8 @@ export function MedicalAidQuoteWizard({
 
   // ── Validation per step ──
 
-  const step1Valid = useMemo(() => {
-    if (!members.membership_type) return false;
-    if (!hasMemberAge(members.main)) return false;
-    const showSpouse =
-      members.membership_type === 'main_spouse' || members.membership_type === 'family';
-    if (showSpouse && !hasMemberAge(members.spouse)) return false;
-    if (members.membership_type === 'family') {
-      if (members.children.length === 0) return false;
-      if (members.children.some((c) => !hasMemberAge(c))) return false;
-    }
-    return true;
-  }, [members]);
+  const issue = memberIssue(members);
+  const step1Valid = issue === null;
 
   const step2Valid = useMemo(() => {
     return Boolean(
@@ -173,6 +163,7 @@ export function MedicalAidQuoteWizard({
   // ── Submit ──
 
   const handleSubmit = useCallback(async () => {
+    if (memberIssue(members) !== null) return setCurrentStep(1);
     setIsSubmitting(true);
 
     try {
@@ -330,6 +321,11 @@ export function MedicalAidQuoteWizard({
       <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
         <div className="p-5 sm:p-6">
           {currentStep === 1 && <Step1Members members={members} onChange={changeMembers} />}
+          {currentStep === 1 && issue && (
+            <p role="alert" className="mt-2 text-sm text-destructive">
+              {issue}
+            </p>
+          )}
           {currentStep === 2 && (
             <Step2Preferences preferences={preferences} onChange={setPreferences} />
           )}

@@ -236,7 +236,7 @@ const DraggableBlock = ({
           // Check if this is a toolbox item drop (not a canvas block reorder)
           const blockType = e.dataTransfer.getData('application/x-block-type');
           if (blockType && onAddToolboxBlock) {
-            // Determine insert position based on mouse Y relative to block
+            e.stopPropagation();
             const rect = e.currentTarget.getBoundingClientRect();
             const midY = rect.top + rect.height / 2;
             const insertIndex = e.clientY < midY ? flatIndex : flatIndex + 1;
@@ -488,9 +488,7 @@ export const FormCanvas = ({
   // Wrap toolbox block drop on existing blocks to also clean up drag state
   const handleToolboxDropOnBlock = useCallback(
     (type: BlockType, atIndex?: number) => {
-      if (onAddToolboxBlock) {
-        onAddToolboxBlock(type, atIndex);
-      }
+      onAddToolboxBlock?.(type, atIndex);
       setDropTargetIndex(null);
       setIsToolboxDragActive(false);
     },

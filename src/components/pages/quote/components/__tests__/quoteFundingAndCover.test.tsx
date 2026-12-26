@@ -149,6 +149,55 @@ it.each(['pension_preservation', 'provident_preservation', 'not_sure'])(
   },
 );
 
+it('returns an outdated annuity review to the timeline and allows corrections', () => {
+  retirement.saveDraft({
+    currentStep: 5,
+    selected_product: 'ra',
+    ra_contribution: {
+      ...retirement.getInitialRA(),
+      contribution_type: 'monthly',
+      monthly_amount: '2000',
+    },
+    preservation: retirement.getInitialPreservation(),
+    not_sure_context: retirement.getInitialNotSure(),
+    timeline: {
+      ...retirement.getInitialTimeline(),
+      current_age: '60',
+      planned_retirement_age: '55',
+    },
+    financial: retirement.getInitialFinancial(),
+  });
+  render(<RetirementQuoteWizard {...contact} />);
+  expect(button('Next').disabled).toBe(true);
+  expect(screen.getByRole('alert').textContent).toContain('planned retirement age');
+  change('e.g. 65', '65');
+  expect(button('Next').disabled).toBe(false);
+});
+
+it('checks birth dates even on a restored review, without excluding newborns', () => {
+  medical.saveDraft({
+    currentStep: 5,
+    members: {
+      membership_type: 'family',
+      main: { age: '35', dob: '' },
+      spouse: { age: '32', dob: '' },
+      children: [{ age: '0', dob: '2099-05-15' }],
+    },
+    health: { ...medical.getInitialHealth(), has_chronic_conditions: false },
+    preferences: medical.getInitialPreferences(),
+    medical_aid_history: medical.getInitialHistory(),
+  });
+  const { container } = render(<MedicalAidQuoteWizard {...contact} />);
+  expect(button('Next').disabled).toBe(true);
+  const dates = container.querySelectorAll<HTMLInputElement>('input[type=date]');
+  fireEvent.change(dates[2], { target: { value: '' } });
+  expect(button('Next').disabled).toBe(false);
+  fireEvent.change(dates[0], { target: { value: '2099-05-15' } });
+  expect(button('Next').disabled).toBe(true);
+  fireEvent.change(dates[0], { target: { value: '1991-05-15' } });
+  expect(button('Next').disabled).toBe(false);
+});
+
 it.each([34, 35])('uses the right medical history and family fields at age %i', async (age) => {
   const family = age === 35;
   medical.saveDraft({

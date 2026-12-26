@@ -18,6 +18,7 @@
  * §5.3 — Constants centralised below
  */
 
+import { RETIREMENT_AGE_HINT } from '@/shared/quotes/ages';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../../../ui/button';
@@ -41,6 +42,7 @@ import {
   getInitialRA,
   getInitialTimeline,
   loadDraft,
+  validTimeline,
   needsLumpSum,
   needsMonthly,
   parseCurrencyToNumber,
@@ -145,9 +147,7 @@ export function RetirementQuoteWizard({
     return false;
   }, [selectedProduct, raContribution, preservation, notSureContext]);
 
-  const step3Valid = useMemo(() => {
-    return Boolean(timeline.current_age && timeline.planned_retirement_age);
-  }, [timeline]);
+  const step3Valid = validTimeline(timeline);
 
   const step4Valid = useMemo(() => {
     return Boolean(financial.income_gross_monthly && financial.income_net_monthly);
@@ -183,6 +183,7 @@ export function RetirementQuoteWizard({
   // ── Submit ──
 
   const handleSubmit = useCallback(async () => {
+    if (!validTimeline(timeline)) return setCurrentStep(3);
     setIsSubmitting(true);
     try {
       const productLabel =
@@ -330,6 +331,14 @@ export function RetirementQuoteWizard({
             />
           )}
           {currentStep === 3 && <Step3Timeline timeline={timeline} onChange={setTimeline} />}
+          {currentStep === 3 &&
+            timeline.current_age &&
+            timeline.planned_retirement_age &&
+            !step3Valid && (
+              <p role="alert" className="mt-2 text-sm text-destructive">
+                {RETIREMENT_AGE_HINT}
+              </p>
+            )}
           {currentStep === 4 && <Step4Financial financial={financial} onChange={setFinancial} />}
           {currentStep === 5 && (
             <Step5Review

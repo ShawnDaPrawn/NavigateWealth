@@ -6,6 +6,7 @@
  * checks, saved progress and request are the live RetirementQuoteWizard's
  * (retirement/model.ts), drawn in the board's controls.
  */
+import { RETIREMENT_AGE_HINT } from '@/shared/quotes/ages';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   PRODUCT_OPTIONS,
@@ -19,6 +20,7 @@ import {
   getInitialRA,
   getInitialTimeline,
   loadDraft,
+  validTimeline,
   needsLumpSum,
   needsMonthly,
   saveDraft,
@@ -127,7 +129,7 @@ export function ProductQuoteRetirement({ contact, parentSubmissionId, onSuccess 
       true,
       Boolean(selectedProduct),
       step2Valid,
-      Boolean(timeline.current_age && timeline.planned_retirement_age),
+      validTimeline(timeline),
       Boolean(financial.income_gross_monthly && financial.income_net_monthly),
       true,
     ][currentStep] ?? false;
@@ -144,6 +146,7 @@ export function ProductQuoteRetirement({ contact, parentSubmissionId, onSuccess 
   });
 
   const submit = useCallback(() => {
+    if (!validTimeline(timeline)) return setCurrentStep(3);
     void send(() =>
       retirementProductDetails(
         selectedProduct,
@@ -162,7 +165,11 @@ export function ProductQuoteRetirement({ contact, parentSubmissionId, onSuccess 
       step={currentStep}
       onStep={setCurrentStep}
       valid={canProceed}
-      hint={COMPLETE_FIELDS}
+      hint={
+        currentStep === 3 && timeline.current_age && timeline.planned_retirement_age
+          ? RETIREMENT_AGE_HINT
+          : COMPLETE_FIELDS
+      }
       backHref="/get-quote/retirement-planning/contact"
       submitting={submitting}
       failure={failure}
