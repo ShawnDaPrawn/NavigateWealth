@@ -5,8 +5,32 @@ import {
   carriesSecret,
   recordWithoutNumbers,
   tableWithoutNumbers,
+  withoutContacts,
   withoutNumbers,
 } from '../agent-text.ts';
+
+describe('how to reach someone, typed in a form', () => {
+  it.each([
+    ['Mail thandi.n+work@mail.example.co.za please', 'Mail [email removed] please'],
+    ['Write to <thandi@example.com>, or call', 'Write to <[email removed]>, or call'],
+    ['Call 082 555 0187 after 5', 'Call [phone number removed] after 5'],
+    ['0825550187', '[phone number removed]'],
+    ['(082) 555-0187', '([phone number removed]'],
+    ['Call +27 (0)82 555 0187.', 'Call [phone number removed].'],
+    ['27825550187 or 0027 82 555 0187', '[phone number removed] or [phone number removed]'],
+    ['+44 20 7946 0958', '[phone number removed]'],
+  ])('is taken out of "%s"', (text, expected) => {
+    expect(withoutContacts(text)).toBe(expected);
+  });
+
+  it.each([
+    'Meet on 2026-12-31 at 10:00, or 01-12-2026 10:00',
+    'Cover of R1 250 000 from 1 March 2027, policy 4471 2290',
+    'Retire @ 60 with R0.00 owing',
+  ])('leaves "%s" as it is', (text) => {
+    expect(withoutContacts(text)).toBe(text);
+  });
+});
 
 describe('text on its way to an agent', () => {
   it.each([

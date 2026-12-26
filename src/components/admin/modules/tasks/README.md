@@ -47,7 +47,9 @@ run inside To-Do. They do not send emails or change the central digest.
 linked to [the client it is from](#which-client-a-submission-is-from). A change request from the client portal and an Ask
 Vasco hand-off from the website make their own card, given to the client's
 adviser, or left unassigned when there is none or they have no To-Do access.
-A new sign-up has no button: it is handled in Applications.
+A new sign-up has no button: it is handled in Applications. An agent switched on
+for it [can make the card too](../../../../../docs/runbooks/agent-tasks.md#sorting-what-came-in-on-the-website);
+that one goes to the client's adviser or is left unassigned.
 
 The card holds what they sent, because that is all an agent sees. Email
 addresses and phone numbers stay on the submission, which the card links to.

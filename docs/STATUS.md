@@ -159,6 +159,9 @@ stated prerequisite has already caused a production outage once.
   each agent has open, Vasco's too. An agent with **Make tasks** on can add new cards
   (`create_task`), at most one for an email, linked to the client who sent it and
   given to their adviser ([how](runbooks/agent-tasks.md#a-new-card-made-by-an-agent)).
+  One with **Submissions** on can read what waits there (`list_submissions`), and make its
+  tasks if that is on too (`make_task`), without contact details and with nothing a signed-in
+  client sent ([how](runbooks/agent-tasks.md#sorting-what-came-in-on-the-website)).
   The daily email routine ("To-Do List Automation") still writes its cards straight into storage.
   A submission has at most one task ([how](../src/components/admin/modules/tasks/README.md#a-task-made-from-a-submission)),
   and from then on the task decides the submission's status. Change requests from the portal and
@@ -185,11 +188,11 @@ stated prerequisite has already caused a production outage once.
   for connectors added with them and pass each call on to the hub
   (`agent-hub-forward.ts`), so there is one MCP server. What each agent may do
   is set under Agent Hub → Agents → Change (tasks, making tasks, clients,
-  skills, passwords and services), and the server offers it only the tools those switches turn on.
+  submissions, skills, passwords and services), and the server offers it only the tools those switches turn on.
   `src/shared/agent-hub-tools.ts` is the one list of tools: the server and the
   Tools tab both read it. A new tool goes on it with a switch that starts off.
   Agents connected before 2026-12-22 have no `tasks` value; that means on. No
-  `makesTasks` value means off, and so does no `clients` value: only an agent switched on for it reads the client
+  `makesTasks` value means off, and so does no `clients` or `submissions` value: only an agent switched on for it reads the client
   linked to a card it is working on ([what it is given](runbooks/agent-tasks.md#what-an-outside-agent-is-given)).
   Nothing here starts an outside agent: its schedule is in Claude, ChatGPT or its
   own tool, and `runs` on the connection is a super admin's note of it for staff

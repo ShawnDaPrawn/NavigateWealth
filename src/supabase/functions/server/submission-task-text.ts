@@ -47,7 +47,7 @@ const LINES: [field: string, label: string][] = [
   ['message', 'Message'],
 ];
 
-const cut = (text: string, max: number) =>
+export const cut = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
 
@@ -60,19 +60,34 @@ const words = (value: string) =>
 export const submissionUrl = (id: string) =>
   `${SITE_ORIGIN}/admin?${new URLSearchParams({ module: 'submissions', id })}`;
 
-export function taskText(submission: Submission): { title: string; description: string } {
-  const { type, sourceChannel, payload, submittedAt } = submission;
+type Request = Pick<Submission, 'type' | 'sourceChannel' | 'payload' | 'submitterName'>;
+
+/** Who wants what, in one line, and what they sent. How to reach them is in neither. */
+export function requestText(request: Request): { title: string; sent: string } {
+  const { type, sourceChannel, payload } = request;
   const field = (name: string) => {
     const value = payload[name];
     if (typeof value === 'number') return String(value);
     return typeof value === 'string' ? value.trim() : '';
   };
   const noun = sourceChannel === 'ask_vasco' ? 'Ask Vasco hand-off' : NOUN[type];
-  const who = flat(submission.submitterName ?? '') || 'someone who left no name';
+  const who = flat(request.submitterName ?? '') || 'someone who left no name';
   const about =
     field('changeTypeLabel') || field('productName') || field('service') || field('calculator');
   const title = `${noun} from ${who}${about ? ': ' + words(flat(about)) : ''}`;
+  const lines = LINES.filter(
+    // The portal sends a service twice: its name, and the word its address uses.
+    ([name]) => field(name) && !(name === 'service' && field('serviceLabel')),
+  ).map(([name, label]) => `${label}: ${cut(words(field(name)), LINE_MAX)}`);
+  return {
+    title: cut(title, TITLE_MAX),
+    sent: lines.join('\n') || 'Nothing besides their details.',
+  };
+}
 
+export function taskText(submission: Submission): { title: string; description: string } {
+  const { sourceChannel, submittedAt } = submission;
+  const { title, sent } = requestText(submission);
   const signedIn = !!signedInClientId(submission);
   const place = {
     client_portal: 'in the client portal',
@@ -81,10 +96,6 @@ export function taskText(submission: Submission): { title: string; description: 
     // The public form may say this about itself, so it proves nothing about who sent it.
     admin: 'on the website',
   }[sourceChannel];
-  const lines = LINES.filter(
-    // The portal sends a service twice: its name, and the word its address uses.
-    ([name]) => field(name) && !(name === 'service' && field('serviceLabel')),
-  ).map(([name, label]) => `${label}: ${cut(words(field(name)), LINE_MAX)}`);
   const head = [
     `Sent ${place} on ${officeDateTime(new Date(submittedAt))}.`,
     ...(signedIn
@@ -96,9 +107,6 @@ export function taskText(submission: Submission): { title: string; description: 
     'WHAT THEY SENT',
   ].join('\n');
   const tail = `\n\nHow to reach them, and everything they sent: ${submissionUrl(submission.id)}`;
-  const body = cut(
-    lines.join('\n') || 'Nothing besides their details.',
-    DESCRIPTION_MAX - head.length - tail.length - 1,
-  );
-  return { title: cut(title, TITLE_MAX), description: `${head}\n${body}${tail}` };
+  const body = cut(sent, DESCRIPTION_MAX - head.length - tail.length - 1);
+  return { title, description: `${head}\n${body}${tail}` };
 }
