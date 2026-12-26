@@ -65,6 +65,13 @@ describe('EstatePlanningAPI', () => {
       );
     });
 
+    it('rejects an unsuccessful response even when it contains empty records', async () => {
+      mockApiGet.mockResolvedValue({ success: false, data: { assets: [] } });
+      await expect(EstatePlanningAPI.autoPopulateInputs('client-001')).rejects.toThrow(
+        'Could not load estate records',
+      );
+    });
+
     it('throws on API error', async () => {
       mockApiGet.mockRejectedValue(new Error('Auto-populate failed'));
       await expect(EstatePlanningAPI.autoPopulateInputs('client-001')).rejects.toThrow(

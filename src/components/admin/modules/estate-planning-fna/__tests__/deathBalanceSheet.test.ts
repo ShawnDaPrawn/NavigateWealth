@@ -210,6 +210,47 @@ describe('deemed property paid to nominated beneficiaries (s3(3)(a))', () => {
     expect(r.liquidityAnalysis.liquidityRisk).toBe('none');
   });
 
+  it('deducts only the nominated spouse share without adding estate cash', () => {
+    const beneficiaries = [
+      { name: 'Sam', relationship: ' Spouse ', percentage: 50 },
+      { name: 'Alex', relationship: 'Child', percentage: 50 },
+    ];
+    const result = calc(
+      makeInputs({
+        maritalStatus: 'married_cop',
+        lifePolicies: [policy(10_000_000, { beneficiaries })],
+      }),
+    );
+    expect(result.deathBalanceSheet.estateDuty).toMatchObject({
+      grossEstate: 0,
+      addDeemedPropertyNominated: 10_000_000,
+      lessSpousalDeduction: 5_000_000,
+      estimatedEstateDuty: 300_000,
+      dutyRecoverableFromBeneficiaries: 300_000,
+    });
+    expect(result.liquidityAnalysis.liquidityRequired.estateDuty).toBe(0);
+    expect(
+      calc(makeInputs({ lifePolicies: [policy(10_000_000, { beneficiaries })] })).deathBalanceSheet
+        .estateDuty.lessSpousalDeduction,
+    ).toBe(0);
+  });
+
+  it('does not grant a deduction for an overallocated or invalid nomination', () => {
+    for (const percentage of [60, Number.NaN, -10]) {
+      const beneficiaries = [
+        { name: 'Sam', relationship: 'Spouse', percentage },
+        { name: 'Lee', relationship: 'Other', percentage: 50 },
+      ];
+      const result = calc(
+        makeInputs({
+          maritalStatus: 'married_cop',
+          lifePolicies: [policy(10_000_000, { beneficiaries })],
+        }),
+      );
+      expect(result.deathBalanceSheet.estateDuty.lessSpousalDeduction).toBe(0);
+    }
+  });
+
   it('gives a policy paid to a spouse the s4(q) deduction', () => {
     // 2,000,000 + 3,000,000 = 5,000,000 − 3,000,000 spouse − 3,500,000 → 0 dutiable
     const married = calc(

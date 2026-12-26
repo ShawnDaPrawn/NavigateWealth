@@ -14,6 +14,8 @@
 
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { Alert, AlertDescription } from '../../../../ui/alert';
+import { Button } from '../../../../ui/button';
 import { FNAWizardShell, resolveInitialFNAStep, useFNAPublish } from '../../fna';
 import type { FNAWizardProps } from '../../fna';
 import { EstatePlanningAPI } from '../api';
@@ -49,20 +51,17 @@ const CLIENT_RECORD_FIELDS = [
 ] as const satisfies readonly (keyof EstatePlanningInputs)[];
 
 async function loadClientRecords(clientId: string): Promise<Record<string, unknown>> {
-  try {
-    const populated = await EstatePlanningAPI.autoPopulateInputs(clientId);
-    const records: Record<string, unknown> = {};
-    for (const field of CLIENT_RECORD_FIELDS) {
-      // Only lists the client actually has on record, so an empty one never
-      // hides what the client listed in their intake.
-      const list = populated?.[field];
-      if (Array.isArray(list) && list.length > 0) records[field] = list;
-    }
-    return records;
-  } catch (error) {
-    logger.warn('Estate Planning FNA: could not load the client’s estate records', { error });
-    return {};
+  const populated = await EstatePlanningAPI.autoPopulateInputs(clientId);
+  const records: Record<string, unknown> = {};
+  for (const field of CLIENT_RECORD_FIELDS) {
+    const list = populated?.[field];
+    // Older responses did not include dependants.
+    if (field === 'dependants' && list === undefined) continue;
+    if (!Array.isArray(list)) throw new Error('Incomplete estate records');
+    // An empty list never hides what the client listed in their intake.
+    if (list.length > 0) records[field] = list;
   }
+  return records;
 }
 
 function applyOverrides(
@@ -82,7 +81,11 @@ function calculate(inputs: EstatePlanningInputs): EstatePlanningResults | null {
   }
 }
 
-export function EstatePlanningFNAWizard({
+export function EstatePlanningFNAWizard(props: FNAWizardProps) {
+  return props.open ? <EstateWizardSession key={props.clientId} {...props} /> : null;
+}
+
+function EstateWizardSession({
   clientId,
   clientName,
   open,
@@ -99,7 +102,7 @@ export function EstatePlanningFNAWizard({
   const [inputs, setInputs] = useState<EstatePlanningInputs>(() =>
     mergeEstateInputs(buildDefaultEstateInputs(), intake),
   );
-  const [loading, setLoading] = useState(true);
+  const [loadState, setLoadState] = useState<'loading' | 'failed' | 'ready'>('loading');
   const [systemResults, setSystemResults] = useState<EstatePlanningResults | null>(null);
   const [adjustments, setAdjustments] = useState<EstatePlanningAdviserAdjustments>();
   const [finalResults, setFinalResults] = useState<EstatePlanningResults | null>(null);
@@ -107,37 +110,41 @@ export function EstatePlanningFNAWizard({
 
   const { isPublishing, publish } = useFNAPublish({ fnaType: 'estate', onFNAComplete, onClose });
 
-  // Load the client's estate records once, then open where resolveInitialFNAStep says.
+  // A failed read must also block the intake shortcut straight to calculation.
   useEffect(() => {
+    if (loadState !== 'loading') return;
     let cancelled = false;
-    void (async () => {
-      const records = await loadClientRecords(clientId);
-      if (cancelled) return;
-      // The client's answers from their intake, then the adviser's records on
-      // top: a list on record replaces the client's rough rows for that list,
-      // so nothing is counted twice. A list with no records keeps the intake's.
-      const loaded = mergeEstateInputs(
-        mergeEstateInputs(buildDefaultEstateInputs(), intake),
-        records,
-      );
-      setInputs(loaded);
+    void loadClientRecords(clientId)
+      .then((records) => {
+        if (cancelled) return;
+        // The client's answers from their intake, then the adviser's records on
+        // top: a list on record replaces the client's rough rows for that list,
+        // so nothing is counted twice. A list with no records keeps the intake's.
+        const loaded = mergeEstateInputs(
+          mergeEstateInputs(buildDefaultEstateInputs(), intake),
+          records,
+        );
+        setInputs(loaded);
 
-      if (initialStep === 2) {
-        // Falls back to Step 1 if the intake cannot be calculated as it stands.
-        const results = calculate(loaded);
-        if (results) {
-          setSystemResults(results);
-          setCurrentStep(2);
+        if (initialStep === 2) {
+          // Falls back to Step 1 if the intake cannot be calculated as it stands.
+          const results = calculate(loaded);
+          if (results) {
+            setSystemResults(results);
+            setCurrentStep(2);
+          }
         }
-      }
-      setLoading(false);
-    })();
+        setLoadState('ready');
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        logger.warn('Estate Planning FNA: could not load the client’s estate records', { error });
+        setLoadState('failed');
+      });
     return () => {
       cancelled = true;
     };
-    // Runs once per wizard session; the wizard is mounted fresh each time it opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [clientId, initialStep, intake, loadState]);
 
   const handleStep1Submit = () => {
     setRecordReviewed(true);
@@ -246,10 +253,22 @@ export function EstatePlanningFNAWizard({
       clientName={clientName}
       steps={WIZARD_STEPS}
       currentStep={currentStep}
-      loading={loading}
+      loading={loadState === 'loading'}
       isPublishing={isPublishing}
     >
-      {renderStep()}
+      {loadState === 'failed' ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            Could not load this client’s estate records. Retry before calculating or publishing the
+            plan.
+            <Button type="button" variant="outline" onClick={() => setLoadState('loading')}>
+              Retry
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : loadState === 'ready' ? (
+        renderStep()
+      ) : null}
     </FNAWizardShell>
   );
 }

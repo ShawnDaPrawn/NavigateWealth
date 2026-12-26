@@ -16,6 +16,8 @@
  * The mapping functions are pure so they can be tested without the store.
  */
 
+import { ageOnDate } from '../../../shared/client-profile/age.ts';
+import { saToday } from '../../../shared/compliance/calendar.ts';
 import { BENEFICIARY_TABLE_TYPE, parseBeneficiaries } from '../../../shared/beneficiaries.ts';
 import { isBusinessPurpose, isPurposeField } from '../../../shared/policyPurpose.ts';
 import { toAmount } from './book-insights-core.ts';
@@ -76,6 +78,7 @@ export interface EstateRecordLifePolicy {
 }
 
 export interface EstateClientRecords {
+  dependants: { name: string; age: number; relationship: string; specialNeeds: boolean }[];
   assets: EstateRecordAsset[];
   liabilities: EstateRecordLiability[];
   lifePolicies: EstateRecordLifePolicy[];
@@ -435,7 +438,27 @@ export function estateRecordsFromPolicies(
 
 const policyRegisters = createKvRepository<unknown>('policies:client:');
 
+/** Financial dependence and explicit estate inclusion are independent flags.
+ * Never turn a missing or invalid birth date into age zero. */
+export function estateDependantsFromProfile(
+  family: unknown,
+  today = saToday(),
+): EstateClientRecords['dependants'] {
+  if (!Array.isArray(family)) return [];
+  return family.filter(isRow).flatMap((row) => {
+    if (row.isFinanciallyDependent !== true && row.isIncludedInEstatePlanning !== true) return [];
+    const relationship = text(row.relationship);
+    const name =
+      text(row.fullName) || [text(row.firstName), text(row.lastName)].filter(Boolean).join(' ');
+    const age = ageOnDate(text(row.dateOfBirth), today);
+    if (!name || !relationship || age == null || age > 120) return [];
+    return [{ name, age, relationship, specialNeeds: row.specialNeeds === true }];
+  });
+}
+
 interface ProfileBalanceSheet {
+  familyMembers?: unknown;
+  personalInformation?: { familyMembers?: unknown };
   assets?: unknown;
   liabilities?: unknown;
   [key: string]: unknown;
@@ -451,6 +474,9 @@ export async function loadEstateClientRecords(clientId: string): Promise<EstateC
   const fields = await loadSchemaFields(policies.map(categoryOf));
   const fromPolicies = estateRecordsFromPolicies(policies, fields);
   return {
+    dependants: estateDependantsFromProfile(
+      profile?.familyMembers ?? profile?.personalInformation?.familyMembers,
+    ),
     assets: [...estateAssetsFromProfile(profile?.assets), ...fromPolicies.assets],
     liabilities: estateLiabilitiesFromProfile(profile?.liabilities),
     lifePolicies: fromPolicies.lifePolicies,

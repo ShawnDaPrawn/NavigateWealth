@@ -154,12 +154,26 @@ export function totalFromAssets(profile: Record<string, unknown>): number {
   }, 0);
 }
 
+function relationship(row: unknown): string {
+  return String((row as Record<string, unknown> | null)?.relationship ?? '')
+    .trim()
+    .toLowerCase();
+}
+
+export function familySpouseName(profile: Record<string, unknown>): string | undefined {
+  if (!Array.isArray(profile.familyMembers)) return undefined;
+  const spouses = profile.familyMembers.filter((row) => relationship(row) === 'spouse');
+  if (spouses.length !== 1) return undefined;
+  const name = spouses[0].fullName;
+  return typeof name === 'string' ? name.trim() || undefined : undefined;
+}
+
 export function dependantCount(profile: Record<string, unknown>): number {
   const family = profile.familyMembers;
   if (Array.isArray(family)) {
     return family.filter((fm) => {
       const row = fm as Record<string, unknown>;
-      return row.isFinanciallyDependent || row.relationship === 'Child';
+      return row?.isFinanciallyDependent || relationship(row) === 'child';
     }).length;
   }
   const dependants = profile.dependants;
@@ -170,15 +184,8 @@ export function dependantCount(profile: Record<string, unknown>): number {
 }
 
 export function childrenDependantCount(profile: Record<string, unknown>): number {
-  const family = profile.familyMembers;
-  if (Array.isArray(family)) {
-    return family.filter((fm) => (fm as Record<string, unknown>).relationship === 'Child').length;
-  }
-  const dependants = profile.dependants;
-  if (Array.isArray(dependants)) {
-    return dependants.filter((d) => (d as Record<string, unknown>).relationship === 'Child').length;
-  }
-  return 0;
+  const family = Array.isArray(profile.familyMembers) ? profile.familyMembers : profile.dependants;
+  return Array.isArray(family) ? family.filter((row) => relationship(row) === 'child').length : 0;
 }
 
 export function hasSpousePartner(profile: Record<string, unknown>): boolean {
@@ -186,7 +193,12 @@ export function hasSpousePartner(profile: Record<string, unknown>): boolean {
     profile.maritalStatus || profile.profile_marital_status || '',
   ).toLowerCase();
   if (marital.includes('married')) return true;
-  return Boolean(profile.spouseFullName || profile.spouseName || profile.profile_spouse_name);
+  return Boolean(
+    profile.spouseFullName ||
+    profile.spouseName ||
+    profile.profile_spouse_name ||
+    familySpouseName(profile),
+  );
 }
 
 export function dependantsSummaryText(profile: Record<string, unknown>): string {
@@ -212,20 +224,22 @@ export function existingCoverSummaryText(sources: ClientDataSources): string {
   return parts.join('; ');
 }
 
-export function normalizeMaritalStatusForTax(raw: unknown): string {
-  if (typeof raw !== 'string') return 'single';
-  const lower = raw.toLowerCase();
-  if (lower.includes('community') && lower.includes('in')) return 'married_in_community';
-  if (lower.includes('married') || lower.includes('community')) return 'married_out_community';
-  return 'single';
+export function normalizeMaritalStatusForTax(raw: unknown, regime?: unknown): string {
+  const status = normalizeMaritalStatusForEstate(raw, regime);
+  if (status === 'married_cop') return 'married_in_community';
+  return status.startsWith('married_') ? 'married_out_community' : 'single';
 }
 
-/** Estate Planning's marital status options. */
-export function normalizeMaritalStatusForEstate(raw: unknown): string {
+/** The profile editor saves a separate regime. A specific status (including
+ * legacy combined wording) always takes priority over any stale regime. */
+export function normalizeMaritalStatusForEstate(raw: unknown, regime?: unknown): string {
   if (typeof raw !== 'string') return 'single';
-  // Accepts profile wording ("Married", "In Community of Property") and intake
-  // enum values ("married_in_community") alike.
-  const lower = raw.toLowerCase().replace(/_/g, ' ');
+  let lower = raw.trim().toLowerCase().replace(/[_-]/g, ' ');
+  if (lower === 'married' && typeof regime === 'string') {
+    const selected = regime.trim().toLowerCase().replace(/[_-]/g, ' ');
+    if (selected === 'community of property') return 'married_cop';
+    lower += ' ' + selected;
+  }
   if (lower.includes('divorc')) return 'divorced';
   if (lower.includes('widow')) return 'widowed';
   if (lower.includes('customary')) return 'married_customary';

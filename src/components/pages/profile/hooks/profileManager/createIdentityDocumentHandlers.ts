@@ -19,6 +19,7 @@ import { projectId } from '../../../../../utils/supabase/info';
 // ============================================================================
 
 interface Deps {
+  originals: Map<string, IdentityDocument | null>;
   profileData: ProfileData;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
   setIdentityDocToDelete: Dispatch<SetStateAction<string | null>>;
@@ -26,6 +27,7 @@ interface Deps {
 }
 
 export function createIdentityDocumentHandlers({
+  originals,
   profileData,
   setProfileData,
   setIdentityDocToDelete,
@@ -47,6 +49,7 @@ export function createIdentityDocumentHandlers({
       return;
     }
     const newDoc: IdentityDocument = createIdentityDocument(type);
+    originals.set(newDoc.id, null);
     setProfileData((prev) => ({
       ...prev,
       identityDocuments: [...prev.identityDocuments, newDoc],
@@ -126,6 +129,7 @@ export function createIdentityDocumentHandlers({
       ...prev,
       identityDocuments: prev.identityDocuments.filter((doc) => doc.id !== id),
     }));
+    originals.delete(id);
     setIdentityDocsInEditMode((prev) => {
       const s = new Set(prev);
       s.delete(id);
@@ -142,6 +146,19 @@ export function createIdentityDocumentHandlers({
         return;
       }
     }
+    // The form library and prefill resolver read the flat passport number.
+    // A file-only edit must not replace a separately corrected number.
+    const previousNumber = originals.get(id)?.number ?? '';
+    if (doc?.type === 'passport' && doc.number !== previousNumber) {
+      setProfileData((prev) => ({
+        ...prev,
+        passportNumber: doc.number,
+        identityDocuments: prev.identityDocuments.map((row) =>
+          row.id === id ? { ...row, isVerified: false } : row,
+        ),
+      }));
+    }
+    originals.delete(id);
     setIdentityDocsInEditMode((prev) => {
       const s = new Set(prev);
       s.delete(id);
@@ -150,13 +167,15 @@ export function createIdentityDocumentHandlers({
   };
 
   const cancelEditIdentityDocument = (id: string) => {
-    setProfileData((prev) => {
-      const doc = prev.identityDocuments.find((d) => d.id === id);
-      if (doc && !doc.number && !doc.fileName) {
-        return { ...prev, identityDocuments: prev.identityDocuments.filter((d) => d.id !== id) };
-      }
-      return prev;
-    });
+    const original = originals.get(id);
+    if (original === undefined) return;
+    setProfileData((prev) => ({
+      ...prev,
+      identityDocuments: original
+        ? prev.identityDocuments.map((doc) => (doc.id === id ? original : doc))
+        : prev.identityDocuments.filter((doc) => doc.id !== id),
+    }));
+    originals.delete(id);
     setIdentityDocsInEditMode((prev) => {
       const s = new Set(prev);
       s.delete(id);
@@ -165,6 +184,8 @@ export function createIdentityDocumentHandlers({
   };
 
   const editIdentityDocument = (id: string) => {
+    const doc = profileData.identityDocuments.find((row) => row.id === id);
+    if (doc && !originals.has(id)) originals.set(id, doc);
     setIdentityDocsInEditMode((prev) => new Set([...prev, id]));
   };
 

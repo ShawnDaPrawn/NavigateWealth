@@ -12,6 +12,7 @@ vi.mock('../kv_store.tsx', () => ({
 
 import {
   estateAssetsFromProfile,
+  estateDependantsFromProfile,
   estateLiabilitiesFromProfile,
   estateRecordsFromPolicies,
   loadEstateClientRecords,
@@ -19,6 +20,36 @@ import {
 } from '../estate-client-records.ts';
 
 const clientId = '8c4158a6-d7ea-43bf-8386-af0cabda8eee';
+
+it('imports named dependants by either flag, using their age on the local date', () => {
+  const child = {
+    relationship: 'child',
+    fullName: 'Sam Example',
+    dateOfBirth: '2008-06-04',
+    isFinanciallyDependent: true,
+    isIncludedInEstatePlanning: false,
+  };
+  const family = [
+    child,
+    {
+      ...child,
+      relationship: 'Child',
+      fullName: 'Lee',
+      isFinanciallyDependent: false,
+      isIncludedInEstatePlanning: true,
+      specialNeeds: true,
+    },
+    { ...child, isFinanciallyDependent: false },
+    { ...child, dateOfBirth: 'invalid' },
+    { ...child, dateOfBirth: '2030-01-01' },
+    null,
+  ];
+  expect(estateDependantsFromProfile(family, '2026-06-03')).toEqual([
+    { name: 'Sam Example', age: 17, relationship: 'child', specialNeeds: false },
+    { name: 'Lee', age: 17, relationship: 'Child', specialNeeds: true },
+  ]);
+  expect(estateDependantsFromProfile([child], '2026-06-04')[0].age).toBe(18);
+});
 
 describe('estateAssetsFromProfile', () => {
   it('maps Assets & liabilities rows to estate assets', () => {
@@ -205,6 +236,23 @@ describe('unwrapPolicyRegister', () => {
 describe('loadEstateClientRecords', () => {
   beforeEach(() => store.clear());
 
+  it('reads family members from the current profile before a nested legacy copy', async () => {
+    const child = {
+      relationship: 'Child',
+      fullName: 'Lee Example',
+      dateOfBirth: '2018-02-01',
+      isFinanciallyDependent: true,
+    };
+    const personalInformation = { familyMembers: [child] };
+    const key = 'user_profile:' + clientId + ':personal_info';
+    store.set(key, { personalInformation });
+    expect((await loadEstateClientRecords(clientId)).dependants).toEqual([
+      expect.objectContaining({ name: 'Lee Example' }),
+    ]);
+    store.set(key, { personalInformation, familyMembers: [] });
+    expect((await loadEstateClientRecords(clientId)).dependants).toEqual([]);
+  });
+
   it('reads the profile and the policy register, not the old asset: keys', async () => {
     store.set(`user_profile:${clientId}:personal_info`, {
       assets: [{ id: 'a1', name: 'Unit 29 Pebble Creek', type: 'Property', value: 2100000 }],
@@ -286,6 +334,7 @@ describe('loadEstateClientRecords', () => {
       assets: [],
       liabilities: [],
       lifePolicies: [],
+      dependants: [],
     });
   });
 });

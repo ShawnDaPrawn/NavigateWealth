@@ -16,7 +16,7 @@
 
 import { loadedProfile, changedFields } from './profileManager/profileData';
 import { useProofOfResidenceUpload } from '@/hooks/useProofOfResidenceUpload';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createIdentityDocumentHandlers } from './profileManager/createIdentityDocumentHandlers';
 import { createProofDocumentHandlers } from './profileManager/createProofDocumentHandlers';
 import { createRiskAssessmentHandlers } from './profileManager/createRiskAssessmentHandlers';
@@ -568,21 +568,11 @@ export function useProfileManager({
     setAssessmentStarted,
   });
   const [identityDocsInEditMode, setIdentityDocsInEditMode] = useState<Set<string>>(new Set());
+  const originalDocuments = useRef(new Map<string, IdentityDocument | null>());
   const [identityDocToDelete, setIdentityDocToDelete] = useState<string | null>(null);
 
-  const {
-    hasDocumentType,
-    addIdentityDocument,
-    handleDocumentUpload,
-    updateIdentityDocument,
-    confirmDeleteIdentityDocument,
-    removeIdentityDocument,
-    saveIdentityDocument,
-    cancelEditIdentityDocument,
-    editIdentityDocument,
-    getDocumentTypeLabel,
-    getDocumentTypeIcon,
-  } = createIdentityDocumentHandlers({
+  const identityHandlers = createIdentityDocumentHandlers({
+    originals: originalDocuments.current,
     profileData,
     setProfileData,
     setIdentityDocToDelete,
@@ -611,6 +601,7 @@ export function useProfileManager({
     setProofOfResidenceInEditMode(false);
     setProofOfBankToDelete(null);
     setProofOfResidenceToDelete(false);
+    originalDocuments.current.clear();
     setIdentityDocsInEditMode(new Set());
     bankAccountCrud.resetEditMode();
     familyMemberCrud.resetEditMode();
@@ -743,17 +734,7 @@ export function useProfileManager({
     identityDocsInEditMode,
     identityDocToDelete,
     setIdentityDocToDelete,
-    hasDocumentType,
-    addIdentityDocument,
-    updateIdentityDocument,
-    saveIdentityDocument,
-    editIdentityDocument,
-    cancelEditIdentityDocument,
-    confirmDeleteIdentityDocument,
-    removeIdentityDocument,
-    handleDocumentUpload,
-    getDocumentTypeLabel,
-    getDocumentTypeIcon,
+    ...identityHandlers,
 
     // Proof of Residence
     proofOfResidenceInEditMode,

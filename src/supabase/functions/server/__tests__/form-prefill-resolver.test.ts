@@ -207,6 +207,67 @@ describe('form-prefill-resolver', () => {
     });
   });
 
+  it.each([
+    ['married', 'community-of-property', 'married_cop', 'married_in_community'],
+    ['Married', 'In Community of Property', 'married_cop', 'married_in_community'],
+    ['married', 'antenuptial-with-accrual', 'married_anc', 'married_out_community'],
+    ['married', 'customary-marriage', 'married_customary', 'married_out_community'],
+    ['divorced', 'community-of-property', 'divorced', 'single'],
+    ['Married in Community of Property', 'antenuptial', 'married_cop', 'married_in_community'],
+  ])(
+    'respects %s and %s on estate and tax forms',
+    async (maritalStatus, maritalRegime, estate, tax) => {
+      loadClientDataSources.mockResolvedValue({
+        ...flatProfileFixture,
+        profile: { maritalStatus, maritalRegime },
+      });
+      expect(
+        (await resolveFormPrefill(clientId, 'estate-fna-step1')).proposedValues[
+          'familyInfo.maritalStatus'
+        ],
+      ).toBe(estate);
+      expect(
+        (await resolveFormPrefill(clientId, 'tax-fna-step1')).proposedValues.maritalStatus,
+      ).toBe(tax);
+    },
+  );
+
+  it('counts both profile and legacy child relationships in medical planning', async () => {
+    loadClientDataSources.mockResolvedValue({
+      ...flatProfileFixture,
+      profile: {
+        familyMembers: [
+          { relationship: 'child' },
+          { relationship: 'Child' },
+          { relationship: 'parent' },
+        ],
+      },
+    });
+    expect(
+      (await resolveFormPrefill(clientId, 'medical-fna-step1')).proposedValues.childrenCount,
+    ).toBe(2);
+  });
+
+  it('only falls back to an unambiguous family spouse on both planning forms', async () => {
+    const spouse = { relationship: 'Spouse', fullName: 'Alex Example' };
+    const other = { relationship: 'spouse', fullName: 'Other Name' };
+    for (const [profile, name] of [
+      [{ familyMembers: [spouse] }, spouse.fullName],
+      [{ familyMembers: [spouse, other] }, undefined],
+      [{ familyMembers: [other], spouseFullName: 'Recorded Name' }, 'Recorded Name'],
+    ] as const) {
+      loadClientDataSources.mockResolvedValue({ ...flatProfileFixture, profile });
+      expect(
+        (await resolveFormPrefill(clientId, 'risk-fna-step1')).proposedValues.spouseFullName,
+      ).toBe(name);
+      expect(
+        (await resolveFormPrefill(clientId, 'estate-fna-step1')).proposedValues[
+          'familyInfo.spouseName'
+        ],
+      ).toBe(name);
+    }
+  });
+
   it('shapes marital status to each form from the one profile key', async () => {
     loadClientDataSources.mockResolvedValue(flatProfileFixture);
 

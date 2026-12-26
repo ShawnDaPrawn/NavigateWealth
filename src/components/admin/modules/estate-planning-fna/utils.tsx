@@ -15,6 +15,7 @@ import type {
   BusinessAsset,
 } from './types';
 
+import { estatePolicyAmounts } from './utils/estatePolicyAmounts';
 import { ESTATE_PLANNING_CONSTANTS } from './constants';
 import { formatCurrencyWhole } from '../../../../utils/currencyFormatter';
 
@@ -158,16 +159,6 @@ export function assetsWithUnknownGain(
   });
 }
 
-/** A policy on the client's life that is deemed property but paid outside the estate. */
-function isNominatedDeemedPolicy(policy: EstatePlanningInputs['lifePolicies'][number]): boolean {
-  return (
-    policy.ownership === 'client' &&
-    !policy.payableToEstate &&
-    !policy.isBuyAndSellPolicy &&
-    policy.policyType !== 'group_life'
-  );
-}
-
 /**
  * Step 1: Build Death Balance Sheet
  */
@@ -235,16 +226,9 @@ function buildDeathBalanceSheet(inputs: EstatePlanningInputs): DeathBalanceSheet
   // Deemed property paid into the estate: part of the gross estate.
   // Deemed property paid to nominated beneficiaries: dutiable (s3(3)(a)), but
   // outside the estate, so no executor's fee and no estate liquidity.
-  let nominatedDeemedProperty = 0;
-  let nominatedToSpouse = 0;
-  lifePolicies.forEach((policy) => {
-    if (policy.payableToEstate && policy.ownership === 'client') {
-      grossEstateAssets.deemedProperty += policy.sumAssured;
-    } else if (isNominatedDeemedPolicy(policy)) {
-      nominatedDeemedProperty += policy.sumAssured;
-      if (policy.beneficiaryType === 'spouse') nominatedToSpouse += policy.sumAssured;
-    }
-  });
+  const { payableToEstate, nominatedDeemedProperty, nominatedToSpouse } =
+    estatePolicyAmounts(lifePolicies);
+  grossEstateAssets.deemedProperty = payableToEstate;
 
   grossEstateAssets.total =
     grossEstateAssets.property +

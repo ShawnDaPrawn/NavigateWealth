@@ -17,6 +17,7 @@ export const EstatePlanningAPI = {
       const response = await api.get<{ success: boolean; data: Partial<EstatePlanningInputs> }>(
         `/estate-planning-fna/client/${clientId}/auto-populate`,
       );
+      if (!response.success || !response.data) throw new Error('Could not load estate records');
       return response.data;
     } catch (error) {
       logger.error('Failed to auto-populate Estate Planning inputs', error);

@@ -94,6 +94,10 @@ export function useEntityCrud<T extends { id: string }>(
   const [inEditMode, setInEditMode] = useState<Set<string>>(new Set());
   const [itemToDelete, setItemToDelete] = useState<string | null>(null);
 
+  // Updates replace rows immutably. Keep each original until its own edit
+  // ends, even if several rows are open. A null original marks a new draft.
+  const originals = useRef(new Map<string, { row: T; changed: boolean } | null>());
+
   // Ref keeps callbacks stable while always reading latest items for validation.
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -104,6 +108,7 @@ export function useEntityCrud<T extends { id: string }>(
   // ── Helpers ──────────────────────────────────────────────────────
 
   const removeFromEditMode = useCallback((id: string) => {
+    originals.current.delete(id);
     setInEditMode((prev) => {
       const next = new Set(prev);
       next.delete(id);
@@ -126,11 +131,15 @@ export function useEntityCrud<T extends { id: string }>(
         newItem,
       ],
     }));
+    originals.current.set(newItem.id, null);
     addToEditMode(newItem.id);
   }, [setProfileData, addToEditMode]);
 
   const update = useCallback(
     (id: string, updates: Partial<T>) => {
+      // A cancel may share this render batch, before itemsRef has updated.
+      const snapshot = originals.current.get(id);
+      if (snapshot) snapshot.changed = true;
       setProfileData((prev) => ({
         ...prev,
         [configRef.current.arrayKey]: (prev[configRef.current.arrayKey] as unknown as T[]).map(
@@ -163,6 +172,9 @@ export function useEntityCrud<T extends { id: string }>(
 
   const edit = useCallback(
     (id: string) => {
+      const item = itemsRef.current.find((row) => row.id === id);
+      if (item && !originals.current.has(id))
+        originals.current.set(id, { row: item, changed: false });
       addToEditMode(id);
     },
     [addToEditMode],
@@ -170,17 +182,24 @@ export function useEntityCrud<T extends { id: string }>(
 
   const cancelEdit = useCallback(
     (id: string) => {
-      // Auto-remove blank items the user never filled in
-      if (configRef.current.isItemEmpty) {
-        const item = itemsRef.current.find((x) => x.id === id);
-        if (item && configRef.current.isItemEmpty(item)) {
-          setProfileData((prev) => ({
-            ...prev,
-            [configRef.current.arrayKey]: (
-              prev[configRef.current.arrayKey] as unknown as T[]
-            ).filter((x) => x.id !== id),
-          }));
-        }
+      const { arrayKey, isItemEmpty } = configRef.current;
+      const snapshot = originals.current.get(id);
+      const current = itemsRef.current.find((row) => row.id === id);
+      if (
+        snapshot === null ||
+        (snapshot && !snapshot.changed && snapshot.row === current && isItemEmpty?.(current))
+      ) {
+        setProfileData((prev) => ({
+          ...prev,
+          [arrayKey]: (prev[arrayKey] as unknown as T[]).filter((row) => row.id !== id),
+        }));
+      } else if (snapshot && (snapshot.changed || snapshot.row !== current)) {
+        setProfileData((prev) => ({
+          ...prev,
+          [arrayKey]: (prev[arrayKey] as unknown as T[]).map((row) =>
+            row.id === id ? snapshot.row : row,
+          ),
+        }));
       }
       removeFromEditMode(id);
       configRef.current.onCleanup?.(id);
@@ -208,6 +227,7 @@ export function useEntityCrud<T extends { id: string }>(
   );
 
   const resetEditMode = useCallback(() => {
+    originals.current.clear();
     setInEditMode(new Set());
     setItemToDelete(null);
   }, []);

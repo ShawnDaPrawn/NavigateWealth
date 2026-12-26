@@ -38,10 +38,11 @@ describe('useProfileManager with a saved client profile', () => {
     branchCode: '250655',
   };
 
-  async function loadProfile() {
+  async function loadProfile(extra: Record<string, unknown> = {}) {
     api.get.mockResolvedValue({
       success: true,
       data: {
+        ...extra,
         grossIncome: 10000,
         netIncome: 8000,
         netAnnualIncome: 95000,
@@ -84,6 +85,71 @@ describe('useProfileManager with a saved client profile', () => {
     act(() => result.current.updateBankAccount('primary', { customBranchCode: '654321' }));
     act(() => result.current.saveBankAccount('primary'));
     expect(result.current.bankAccountsInEditMode.has('primary')).toBe(false);
+  });
+
+  it('keeps cancelled edits and abandoned drafts out of the next profile save', async () => {
+    const result = await loadProfile();
+    act(() => result.current.editBankAccount('primary'));
+    act(() => result.current.updateBankAccount('primary', { accountNumber: '99999' }));
+    act(() => result.current.addBankAccount());
+    const draft = result.current.profileData.bankAccounts[1].id;
+    act(() => result.current.updateBankAccount(draft, { accountNumber: '12345' }));
+    act(() => result.current.cancelEditBankAccount('primary'));
+    expect(result.current.bankAccountsInEditMode.has(draft)).toBe(true);
+    act(() => result.current.cancelEditBankAccount(draft));
+    expect(result.current.profileData.bankAccounts).toEqual([account]);
+    expect(result.current.isDirty).toBe(false);
+    act(() => result.current.handleInputChange('residentialCity', 'Pretoria'));
+    await act(async () => {
+      expect(await result.current.handleSave()).toBe(true);
+    });
+    expect(api.post.mock.calls[0][1].data).toEqual({ residentialCity: 'Pretoria' });
+  });
+
+  it('restores the last confirmed row when an update and cancellation are batched', async () => {
+    const result = await loadProfile();
+    act(() => result.current.editBankAccount('primary'));
+    act(() => result.current.updateBankAccount('primary', { accountNumber: '000001' }));
+    act(() => result.current.saveBankAccount('primary'));
+    act(() => {
+      result.current.editBankAccount('primary');
+      result.current.updateBankAccount('primary', { accountNumber: '' });
+      result.current.cancelEditBankAccount('primary');
+    });
+    expect(result.current.profileData.bankAccounts[0].accountNumber).toBe('000001');
+  });
+
+  it('persists a corrected passport for forms without changing the national ID', async () => {
+    const passport = { id: 'doc', type: 'passport', number: 'OLD', isVerified: true };
+    const result = await loadProfile({
+      idNumber: 'ID',
+      passportNumber: 'OLD',
+      identityDocuments: [passport],
+    });
+    act(() => result.current.editIdentityDocument('doc'));
+    act(() => result.current.updateIdentityDocument('doc', { number: 'DRAFT' }));
+    act(() => result.current.cancelEditIdentityDocument('doc'));
+    expect(result.current.isDirty).toBe(false);
+    act(() => result.current.editIdentityDocument('doc'));
+    act(() => result.current.updateIdentityDocument('doc', { number: 'NEW' }));
+    act(() => result.current.saveIdentityDocument('doc'));
+    await act(async () => {
+      expect(await result.current.handleSave()).toBe(true);
+    });
+    expect(api.post.mock.calls[0][1].data).toEqual({
+      passportNumber: 'NEW',
+      identityDocuments: [{ ...passport, number: 'NEW', isVerified: false }],
+    });
+    expect(result.current.profileData.idNumber).toBe('ID');
+  });
+
+  it('leaves a separately entered passport number intact when only the expiry changes', async () => {
+    const passport = { id: 'doc', type: 'passport', number: 'OLDER', isVerified: false };
+    const result = await loadProfile({ passportNumber: 'CURRENT', identityDocuments: [passport] });
+    act(() => result.current.editIdentityDocument('doc'));
+    act(() => result.current.updateIdentityDocument('doc', { expiryDate: '2030-03-01' }));
+    act(() => result.current.saveIdentityDocument('doc'));
+    expect(result.current.profileData.passportNumber).toBe('CURRENT');
   });
 
   it('restores net worth, edit modes and pending deletes when changes are discarded', async () => {

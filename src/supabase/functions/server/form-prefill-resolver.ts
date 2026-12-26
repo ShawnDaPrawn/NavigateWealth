@@ -22,6 +22,7 @@ import {
   dependantCount,
   dependantsSummaryText,
   existingCoverSummaryText,
+  familySpouseName,
   getNestedValue,
   hasSpousePartner,
   isEmptyValue,
@@ -147,7 +148,7 @@ function resolveCanonicalKey(
         };
       case 'marital_status_tax':
         return {
-          value: normalizeMaritalStatusForTax(profile.maritalStatus),
+          value: normalizeMaritalStatusForTax(profile.maritalStatus, profile.maritalRegime),
           source: 'profile',
           confidence: 'derived',
         };
@@ -286,6 +287,11 @@ function resolveCanonicalKey(
     return { value: picked.value, source: picked.source, confidence: picked.confidence };
   }
 
+  if (canonicalKey === 'profile_spouse_name') {
+    const name = familySpouseName(profile);
+    if (name) return { value: name, source: 'profile', confidence: 'derived' };
+  }
+
   const fromMedicalAidPolicy = medicalAidValueFromPolicies(sources, canonicalKey);
   if (!isEmptyValue(fromMedicalAidPolicy)) {
     return {
@@ -351,13 +357,18 @@ function formatRiskFormValue(formField: string, value: unknown): unknown {
  * enum gets that value in its own vocabulary here, so no wizard needs a
  * canonical key of its own for the same client fact.
  */
-function formatFormValue(formId: FormPrefillId, formField: string, value: unknown): unknown {
+function formatFormValue(
+  formId: FormPrefillId,
+  formField: string,
+  value: unknown,
+  maritalRegime: unknown,
+): unknown {
   if (formId === 'risk-fna-step1') return formatRiskFormValue(formField, value);
   if (formId === 'tax-fna-step1' && formField === 'maritalStatus') {
-    return normalizeMaritalStatusForTax(value);
+    return normalizeMaritalStatusForTax(value, maritalRegime);
   }
   if (formId === 'estate-fna-step1' && formField === 'familyInfo.maritalStatus') {
-    return normalizeMaritalStatusForEstate(value);
+    return normalizeMaritalStatusForEstate(value, maritalRegime);
   }
   if (formId === 'medical-fna-step1') {
     if (formField === 'spousePartner') return Boolean(value);
@@ -393,7 +404,12 @@ export async function resolveFormPrefill(
     const resolved = resolveCanonicalKey(mapping.canonicalKey, sources);
     if (!resolved || isEmptyValue(resolved.value)) continue;
 
-    const proposedValue = formatFormValue(formId, mapping.formField, resolved.value);
+    const proposedValue = formatFormValue(
+      formId,
+      mapping.formField,
+      resolved.value,
+      sources.profile.maritalRegime,
+    );
     const currentFormValue = getNestedValue(currentFormValues, mapping.formField);
 
     matches.push({
