@@ -136,6 +136,12 @@ not archived, with a link, a sheet dated before a month ago or none, and not
 looked at in the last three days, the longest-unlooked first. So each fund is
 read about once a month, soon after its manager publishes the new sheet.
 
+Some managers publish each month's sheet as a new file with the month in its
+name or folder (`AGBF - 2026-11.pdf`), and the old link keeps serving the old sheet.
+For such a link the refresh first tries the later months' names, newest first
+(`funds/dated-link.ts`). Figures found that way carry their new link, which
+becomes the fund's when the owner approves them.
+
 Each fund is read and checked as in the form. Nothing it reads is saved to
 the fund: the owner decided in December 2026 that new figures go live only
 when they approve them. So each look comes to one of these:

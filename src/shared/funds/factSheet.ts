@@ -109,7 +109,8 @@ export const FACT_SHEET_SCHEMA = {
       },
       annualCost: {
         ...NUMBER_OR_NULL,
-        description: 'Total investment charge (TIC) in percent a year; the TER if no TIC is given.',
+        description:
+          'Total investment charge (TIC) in percent a year; the TER if no TIC is given. Where the sheet gives one-year and three-year figures, the three-year one.',
       },
       returns: numbersFor(
         RETURN_PERIODS,
