@@ -92,7 +92,8 @@ export function createFundsApp(options: FundsAppOptions = {}): Hono {
 
   const store = options.store ?? defaultStore();
   const drafts = options.drafts ?? defaultDrafts();
-  const read: ReadSheet = options.readFactSheet ?? ((url, wanted) => readFactSheet(url, wanted));
+  const read: ReadSheet =
+    options.readFactSheet ?? ((url, wanted, seenHash) => readFactSheet(url, wanted, seenHash));
   const log = createModuleLogger('funds');
 
   // The one route above the session guard: Postgres calls it, with the cron

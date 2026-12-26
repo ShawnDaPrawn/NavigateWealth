@@ -128,15 +128,20 @@ same as typing them.
 ## The monthly refresh
 
 pg_cron job `fund-fact-sheet-refresh` (migration
-`20261217002941_fund_fact_sheet_refresh`) calls `POST /funds/jobs/refresh-fact-sheets`
-at 01:47, 02:47 … 06:47 UTC with the Vault cron token (`requireCronAuth`).
+`20261226191413_fund_refresh_scale`) calls `POST /funds/jobs/refresh-fact-sheets`
+every ten minutes from 01:03 to 06:53 UTC with the Vault cron token (`requireCronAuth`).
 It is the one route above the session guard. Each call
-(`funds/fact-sheet-refresh.ts`) reads at most three funds that are due:
+(`funds/fact-sheet-refresh.ts`) reads at most twelve funds that are due, four at once:
 not archived, with a link, a sheet dated before a month ago or none, and not
 looked at in the last three days, the longest-unlooked first. So each fund is
 read about once a month, soon after its manager publishes the new sheet. A call
 has 150 seconds, so once 45 have passed it starts no further fund; those stay
-due for the next call.
+due for the next call. The owner expects over 2,000 funds, which takes five
+nights.
+
+A sheet not replaced yet is looked for every three days. `funds.sheet_hash` is
+the file read last, so the same file is not sent to the model again; an admin's
+change to the fund clears it, since that may be what the reading was held for.
 
 Some managers publish each month's sheet as a new file with the month in its
 name or folder (`AGBF - 2026-11.pdf`), and the old link keeps serving the old sheet.
@@ -263,9 +268,10 @@ The table is service-role only: RLS is on, there are no policies, and
 Reads are open to any signed-in user because a policy's funds are shown
 wherever the policy is shown.
 
-The list returns at most 300 funds by name. It sets `truncated` when the
+The list returns at most 500 funds by name. It sets `truncated` when the
 library holds more, and `offset` asks for the next page. The library's screens
-read every page and search in the browser. Past 300, a policy's Funds blocks fetch any fund they hold that
+read every page and search in the browser, and draw 100 rows at a time
+(`ShowMore.tsx`). Past 500, a policy's Funds blocks fetch any fund they hold that
 the list lacks by id (`useFundLookup`, in batches of 100), and the policy form's picker searches
 on the server, so a fund beyond the first page is never shown as "Not in the
 fund library".

@@ -26,7 +26,7 @@ export interface FundDraft {
 }
 
 /** Drafts approved in one request; the browser sends more in batches. */
-export const APPROVE_LIMIT = 200;
+export const APPROVE_LIMIT = 100;
 
 /** What POST /funds/drafts/approve answers. */
 export interface ApproveAnswer {

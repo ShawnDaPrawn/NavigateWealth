@@ -36,7 +36,11 @@ import {
 } from '../../../shared/funds/pasted.ts';
 import type { DraftStore } from './draft-store.ts';
 import { DuplicateFundError, type FundStore } from './fund-store.ts';
+import { pool } from './pool.ts';
 import { readBody, signedInUserId, UUID } from './request.ts';
+
+/** Each approval is its own transaction, so they can run side by side. */
+const APPROVE_AT_ONCE = 8;
 
 /** Funds read at a time; PostgREST answers at most 1,000 rows. */
 const LIBRARY_PAGE = 900;
@@ -160,8 +164,10 @@ export function registerDraftRoutes(
     }
     const drafts = await deps.drafts().open(ids);
     const answer: ApproveAnswer = { approved: [], refused: [] };
-    for (const draft of drafts) {
-      const reason = await approve(deps, draft, signedInUserId(c));
+    const userId = signedInUserId(c);
+    const reasons = await pool(drafts, APPROVE_AT_ONCE, (draft) => approve(deps, draft, userId));
+    for (const [i, draft] of drafts.entries()) {
+      const reason = reasons[i];
       if (reason) answer.refused.push({ id: draft.id, fund: draft.fund.name, reason });
       else answer.approved.push(draft.id);
     }

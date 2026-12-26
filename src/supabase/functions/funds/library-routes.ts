@@ -1,7 +1,7 @@
 /**
  * The fund library's routes.
  *
- *   GET  /funds/library?q=&archived=1&offset=300
+ *   GET  /funds/library?q=&archived=1&offset=500
  *        Funds by name, matched against name, manager, category and
  *        ISIN. Any signed-in user: a policy's funds are read wherever the policy is.
  *        At most LIBRARY_LIST_LIMIT, with `truncated` when there are more;
@@ -28,7 +28,7 @@ import { parseFundInput } from '../../../shared/funds/fund.ts';
 import { DuplicateFundError, DuplicateIsinError, type FundStore } from './fund-store.ts';
 import { readBody, signedInUserId, UUID } from './request.ts';
 
-export const LIBRARY_LIST_LIMIT = 300;
+export const LIBRARY_LIST_LIMIT = 500;
 export const LIBRARY_IDS_LIMIT = 100;
 
 export interface LibraryRouteDeps {

@@ -9,7 +9,8 @@ vi.mock('../../server/stderr-logger.ts', async () =>
   (await import('../../server/__tests__/helpers/contract-harness.ts')).makeLoggerMock(),
 );
 
-const { FactSheetError, readFactSheet, toReading } = await import('../fact-sheet-reader.ts');
+const { FactSheetError, readFactSheet, SheetUnchangedError, toReading } =
+  await import('../fact-sheet-reader.ts');
 const { LinkFetchError } = await import('../../server/kb-link-fetcher.ts');
 
 const ANSWER = {
@@ -42,13 +43,22 @@ function deps(sheet: Partial<{ bytes: Uint8Array; contentType: string; isPdf: bo
 }
 
 describe('readFactSheet', () => {
+  it('does not send the model a file it has read before', async () => {
+    const d = deps();
+    const { hash } = await readFactSheet('https://example.com/sheet.pdf', undefined, null, d);
+    const again = readFactSheet('https://example.com/sheet.pdf', undefined, hash, d);
+    await expect(again).rejects.toBeInstanceOf(SheetUnchangedError);
+    expect(d.callModel).toHaveBeenCalledTimes(1);
+  });
+
   it('sends the PDF itself to the model, with the strict schema, and returns the reading', async () => {
     const d = deps();
-    const read = await readFactSheet('https://example.com/sheet.pdf', undefined, d);
+    const read = await readFactSheet('https://example.com/sheet.pdf', undefined, null, d);
     expect(read).toEqual({
       reading: ANSWER,
       sourceUrl: 'https://example.com/sheet.pdf?v=2',
       model: 'model-under-test',
+      hash: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
     const call = d.callModel.mock.calls[0][0];
     expect(call.jsonSchema).toMatchObject({ name: 'fund_fact_sheet', strict: true });
@@ -65,7 +75,7 @@ describe('readFactSheet', () => {
   it('asks for the share class the library holds, by ISIN and letter', async () => {
     const d = deps();
     const asked = async (wanted?: { isin: string | null; shareClass: string | null }) => {
-      await readFactSheet('https://example.com/sheet.pdf', wanted, d);
+      await readFactSheet('https://example.com/sheet.pdf', wanted, null, d);
       const user = d.callModel.mock.calls.at(-1)![0].messages[1].content as Array<{ text: string }>;
       return user[0].text;
     };
@@ -86,7 +96,7 @@ describe('readFactSheet', () => {
       contentType: 'text/html',
       isPdf: false,
     });
-    await readFactSheet('https://example.com/fund', undefined, d);
+    await readFactSheet('https://example.com/fund', undefined, null, d);
     const user = d.callModel.mock.calls[0][0].messages[1].content as Array<{
       type: string;
       text?: string;
@@ -98,7 +108,7 @@ describe('readFactSheet', () => {
   it('explains a sheet that cannot be fetched, in the fetcher’s words', async () => {
     const d = deps();
     d.fetchSheet.mockRejectedValueOnce(new LinkFetchError('The site answered 404 Not Found.'));
-    await expect(readFactSheet('https://example.com/gone.pdf', undefined, d)).rejects.toThrow(
+    await expect(readFactSheet('https://example.com/gone.pdf', undefined, null, d)).rejects.toThrow(
       new FactSheetError('The site answered 404 Not Found.'),
     );
     expect(d.callModel).not.toHaveBeenCalled();
@@ -106,7 +116,7 @@ describe('readFactSheet', () => {
 
   it('refuses a PDF too large to be a fact sheet, before the model sees it', async () => {
     const d = deps({ bytes: new Uint8Array(3 * 1024 * 1024 + 1) });
-    await expect(readFactSheet('https://example.com/big.pdf', undefined, d)).rejects.toThrow(
+    await expect(readFactSheet('https://example.com/big.pdf', undefined, null, d)).rejects.toThrow(
       'too large',
     );
     expect(d.callModel).not.toHaveBeenCalled();
@@ -114,15 +124,15 @@ describe('readFactSheet', () => {
 
   it('refuses an image, and a page with no text', async () => {
     const image = deps({ contentType: 'image/png', isPdf: false });
-    await expect(readFactSheet('https://example.com/a.png', undefined, image)).rejects.toThrow(
-      'image/png',
-    );
+    await expect(
+      readFactSheet('https://example.com/a.png', undefined, null, image),
+    ).rejects.toThrow('image/png');
     const empty = deps({
       bytes: new TextEncoder().encode('<html><body><div id="app"></div></body></html>'),
       contentType: 'text/html',
       isPdf: false,
     });
-    await expect(readFactSheet('https://example.com/app', undefined, empty)).rejects.toThrow(
+    await expect(readFactSheet('https://example.com/app', undefined, null, empty)).rejects.toThrow(
       'JavaScript',
     );
   });
@@ -130,14 +140,14 @@ describe('readFactSheet', () => {
   it('says to try later when the model fails or answers nonsense', async () => {
     const failing = deps();
     failing.callModel.mockRejectedValueOnce(new Error('rate limited'));
-    await expect(readFactSheet('https://example.com/s.pdf', undefined, failing)).rejects.toThrow(
-      'Try again later',
-    );
+    await expect(
+      readFactSheet('https://example.com/s.pdf', undefined, null, failing),
+    ).rejects.toThrow('Try again later');
     const garbled = deps();
     garbled.callModel.mockResolvedValueOnce({ text: 'not json', model: 'm', raw: {} });
-    await expect(readFactSheet('https://example.com/s.pdf', undefined, garbled)).rejects.toThrow(
-      'Try again later',
-    );
+    await expect(
+      readFactSheet('https://example.com/s.pdf', undefined, null, garbled),
+    ).rejects.toThrow('Try again later');
   });
 });
 

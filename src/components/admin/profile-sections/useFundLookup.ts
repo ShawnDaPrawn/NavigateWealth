@@ -4,7 +4,7 @@
  * (`productKeys.funds()`), archived funds included, so a policy holding an
  * archived fund still reads its figures.
  *
- * The list stops at 300 funds (`truncated`). Pass the ids a policy holds, and
+ * The list stops at 500 funds (`truncated`). Pass the ids a policy holds, and
  * any of them the list lacks are fetched by id, so a fund beyond the first
  * page is never taken for one that is not in the library.
  */
