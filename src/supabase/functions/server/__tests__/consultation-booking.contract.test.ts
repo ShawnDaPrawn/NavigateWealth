@@ -57,9 +57,10 @@ vi.mock('../submissions-service.ts', () => ({
   submissionsService: { create: submissionsCreate },
 }));
 
-vi.mock('../contact-pdf-generator.ts', () => ({
-  generateContactPdf: () => 'cGRm',
-}));
+const pdf = vi.hoisted(() =>
+  vi.fn((_data: { fields: { label: string; value: string }[] }) => 'cGRm'),
+);
+vi.mock('../contact-pdf-generator.ts', () => ({ generateContactPdf: pdf }));
 
 const app = (await import('../consultation.ts')).default;
 
@@ -97,12 +98,57 @@ beforeEach(() => {
   kvStore.clear();
   sent.length = 0;
   submissionsCreate.mockClear();
+  pdf.mockClear();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(MONDAY_10H00_SAST);
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+describe('SAST consultation slots', () => {
+  it.each(['UTC', 'Africa/Johannesburg'])(
+    'uses all three requested times in both emails and PDF on a %s server',
+    async (zone) => {
+      vi.stubEnv('TZ', zone);
+      const times = ['16:00', '09:30', '14:00'];
+      const response = await post(
+        booking({
+          preferredTime1: times[0],
+          preferredDate2: '2026-10-22',
+          preferredTime2: times[1],
+          preferredDate3: '2026-10-23',
+          preferredTime3: times[2],
+        }),
+      );
+      expect(response.status).toBe(200);
+      expect(sent).toHaveLength(2);
+      const fields = pdf.mock.calls[0][0].fields;
+      times.forEach((time, index) => {
+        const printed = fields.find(
+          (field) => field.label === `Preferred Time ${index + 1}`,
+        )?.value;
+        expect(printed).toContain(time);
+        for (const email of sent) expect(email.html).toContain(printed);
+      });
+    },
+  );
+
+  it.each([
+    { preferredDate1: '2027-02-30' },
+    { preferredTime1: '09:60' },
+    { preferredDate2: '2027-02-29', preferredTime2: '11:00' },
+    { preferredDate3: '2027-01-06', preferredTime3: '08:80' },
+    { preferredTime2: '09:30' },
+  ])('rejects invalid or incomplete slots before saving or sending (%o)', async (input) => {
+    expect((await post(booking(input))).status).toBe(400);
+    expect(storedConsultations()).toEqual([]);
+    expect(submissionsCreate).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+    expect(pdf).not.toHaveBeenCalled();
+  });
 });
 
 describe('office hours', () => {

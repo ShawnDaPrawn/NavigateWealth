@@ -97,7 +97,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-19T08:00:00Z'));
   post().mockReset();
-  post().mockResolvedValue({ success: true });
+  post().mockResolvedValue({ success: true, emailsSent: { acknowledgment: true } });
   vi.mocked(trackConsultationFlowStarted).mockClear();
 });
 
@@ -442,6 +442,19 @@ describe('Navigator booking details and sending', () => {
     expect(within(summary).getAllByText('Not selected yet')).toHaveLength(2);
   });
 
+  it('distinguishes a saved request from a failed acknowledgment', async () => {
+    post().mockResolvedValue({ success: true, emailsSent: { admin: true, acknowledgment: false } });
+    await renderPage();
+    toDetails();
+    fill(VALID);
+    pressContinue();
+    fireEvent.click(within(card()).getByRole('button', { name: /Confirm Booking/ }));
+    await screen.findByRole('heading', { name: 'Request Received!' });
+    expect(card().textContent).toContain("couldn't send a confirmation to thandi@example.com");
+    expect(card().textContent).not.toContain('sent a confirmation to');
+    expect(post()).toHaveBeenCalledTimes(1);
+  });
+
   it('disables Confirm Booking while sending', async () => {
     let finish: (value: unknown) => void = () => {};
     post().mockImplementation(
@@ -461,6 +474,7 @@ describe('Navigator booking details and sending', () => {
       finish({ success: true });
     });
     expect(await screen.findByRole('heading', { name: 'Request Received!' })).toBeDefined();
+    expect(card().textContent).not.toContain('sent a confirmation to');
   });
 
   it('shows a failed send in the form, keeping the booking', async () => {

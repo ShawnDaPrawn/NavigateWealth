@@ -58,6 +58,18 @@ export const isBookingDateDisabled = (date: Date): boolean => {
 export const isPastCalendarDay = (date: Date): boolean =>
   isBefore(startOfDay(date), startOfDay(getCurrentSASTTime()));
 
+export interface ConsultationResponse {
+  emailsSent?: { acknowledgment: boolean };
+}
+
+/** A saved request does not guarantee a confirmation email was sent. */
+export function bookingReceipt(response?: ConsultationResponse): string {
+  const sent = response?.emailsSent?.acknowledgment;
+  if (sent === true) return "We've received your request and sent a confirmation to";
+  if (sent === false) return "We've received your request but couldn't send a confirmation to";
+  return "We've received your request. Your contact email is";
+}
+
 export type MeetingTypeId = 'virtual' | 'telephonic' | 'in_person';
 
 /** Meeting formats offered. In-person meetings are at the Pretoria office. */

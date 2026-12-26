@@ -22,6 +22,8 @@ import { format } from 'date-fns';
 import {
   MEETING_TYPES,
   STEPS,
+  bookingReceipt,
+  type ConsultationResponse,
   formatTimeLabel,
   generateTimeSlots,
   type MeetingTypeId,
@@ -105,7 +107,7 @@ export function BookingWizard({
   const [tried, setTried] = useState<Record<number, boolean>>({});
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState('');
-  const [done, setDone] = useState(false);
+  const [receipt, setReceipt] = useState('');
 
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
@@ -118,7 +120,7 @@ export function BookingWizard({
     if (!moved.current) return;
     moved.current = false;
     heading.current?.focus();
-  }, [step, done]);
+  }, [step, receipt]);
 
   const meeting = MEETING_TYPES.find((m) => m.id === type) ?? MEETING_TYPES[0];
   const dateLabel = date ? longDate(date) : '';
@@ -147,7 +149,7 @@ export function BookingWizard({
     setSending(true);
     setFailure('');
     try {
-      await api.post(
+      const response: ConsultationResponse = await api.post(
         '/consultation/request',
         {
           name: values.name,
@@ -165,7 +167,7 @@ export function BookingWizard({
         { retryTransientFailures: false },
       );
       moved.current = true;
-      setDone(true);
+      setReceipt(bookingReceipt(response));
     } catch (error) {
       setFailure(
         error instanceof Error && error.message
@@ -214,7 +216,7 @@ export function BookingWizard({
     setValues(EMPTY);
     setTried({});
     setFailure('');
-    setDone(false);
+    setReceipt('');
   };
 
   const stepHead = (title: string, sub: string) => (
@@ -242,7 +244,7 @@ export function BookingWizard({
     <section id="booking" className="nwbk-booking">
       <div className="nw-wrap nwbk-booking-row">
         <div className="nwbk-card">
-          {done ? (
+          {receipt ? (
             <div className="nwbk-done">
               <span className="nwbk-done-icon" aria-hidden="true">
                 <BookingIcon name="checkCircle" size={40} />
@@ -251,8 +253,7 @@ export function BookingWizard({
                 Request Received!
               </h2>
               <p className="nwbk-done-text">
-                We&apos;ve received your request and sent a confirmation to{' '}
-                <strong>{values.email}</strong>.
+                {receipt} <strong>{values.email}</strong>.
               </p>
               <p className="nwbk-done-text nwbk-done-text--tight">
                 We will contact you within 24 hours on business days to confirm your appointment.

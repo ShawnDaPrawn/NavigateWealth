@@ -106,7 +106,8 @@ function getMinBookingDate(): Date {
 function validateBookingDateTime(dateStr: string, timeStr: string): string | null {
   // Parse the date
   const bookingDate = new Date(dateStr + 'T00:00:00');
-  if (isNaN(bookingDate.getTime())) {
+  // Date normalises impossible dates such as 30 February into March.
+  if (isNaN(bookingDate.getTime()) || localDateString(bookingDate) !== dateStr) {
     return `Invalid date format: ${dateStr}`;
   }
 
@@ -129,18 +130,16 @@ function validateBookingDateTime(dateStr: string, timeStr: string): string | nul
   }
 
   // Validate time format and office hours (08:30–16:30)
-  if (timeStr) {
-    const timeMatch = timeStr.match(/^(\d{2}):(\d{2})$/);
-    if (!timeMatch) {
-      return `Invalid time format: ${timeStr}. Expected HH:MM`;
-    }
+  const timeMatch = timeStr.match(/^(\d{2}):([0-5]\d)$/);
+  if (!timeMatch) {
+    return `Invalid time format: ${timeStr}. Expected HH:MM`;
+  }
 
-    const hour = parseInt(timeMatch[1], 10);
-    const minute = parseInt(timeMatch[2], 10);
+  const hour = parseInt(timeMatch[1], 10);
+  const minute = parseInt(timeMatch[2], 10);
 
-    if (hour < 8 || (hour === 8 && minute < 30) || (hour === 16 && minute > 30) || hour > 16) {
-      return `Booking time must be between 08:30 and 16:30. Selected: ${timeStr}`;
-    }
+  if (hour < 8 || (hour === 8 && minute < 30) || (hour === 16 && minute > 30) || hour > 16) {
+    return `Booking time must be between 08:30 and 16:30. Selected: ${timeStr}`;
   }
 
   return null;
@@ -237,18 +236,16 @@ app.post(
     // --- Server-side date validation (mirrors ConsultationModal client rules) ──
     const dateErrors: string[] = [];
 
-    const err1 = validateBookingDateTime(preferredDate1, preferredTime1);
-    if (err1) dateErrors.push(`Preferred slot 1: ${err1}`);
-
-    if (preferredDate2 && preferredTime2) {
-      const err2 = validateBookingDateTime(preferredDate2, preferredTime2);
-      if (err2) dateErrors.push(`Preferred slot 2: ${err2}`);
-    }
-
-    if (preferredDate3 && preferredTime3) {
-      const err3 = validateBookingDateTime(preferredDate3, preferredTime3);
-      if (err3) dateErrors.push(`Preferred slot 3: ${err3}`);
-    }
+    const slots = [
+      [preferredDate1, preferredTime1],
+      [preferredDate2, preferredTime2],
+      [preferredDate3, preferredTime3],
+    ];
+    slots.forEach(([date, time], index) => {
+      if (!date && !time) return;
+      const error = validateBookingDateTime(date, time);
+      if (error) dateErrors.push(`Preferred slot ${index + 1}: ${error}`);
+    });
 
     if (dateErrors.length > 0) {
       log.error('Consultation booking date validation failed', { dateErrors });
@@ -323,12 +320,12 @@ app.post(
       );
     }
 
-    // Format preferred times for display
-    const preferredTimes: string[] = [];
-    if (preferredDate1 && preferredTime1) {
-      const date1 = new Date(preferredDate1 + 'T' + preferredTime1);
-      preferredTimes.push(
-        date1.toLocaleString('en-ZA', {
+    // The picker submits SAST wall times. Supply the offset explicitly so
+    // the server's own timezone cannot shift either email or the attachment.
+    const preferredTimes = slots
+      .filter(([date]) => date)
+      .map(([date, time]) =>
+        new Date(`${date}T${time}:00+02:00`).toLocaleString('en-ZA', {
           timeZone: 'Africa/Johannesburg',
           weekday: 'long',
           year: 'numeric',
@@ -338,35 +335,6 @@ app.post(
           minute: '2-digit',
         }),
       );
-    }
-    if (preferredDate2 && preferredTime2) {
-      const date2 = new Date(preferredDate2 + 'T' + preferredTime2);
-      preferredTimes.push(
-        date2.toLocaleString('en-ZA', {
-          timeZone: 'Africa/Johannesburg',
-          weekday: 'long',
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-      );
-    }
-    if (preferredDate3 && preferredTime3) {
-      const date3 = new Date(preferredDate3 + 'T' + preferredTime3);
-      preferredTimes.push(
-        date3.toLocaleString('en-ZA', {
-          timeZone: 'Africa/Johannesburg',
-          weekday: 'long',
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-      );
-    }
 
     const meetingTypeText =
       meetingType === 'virtual'
