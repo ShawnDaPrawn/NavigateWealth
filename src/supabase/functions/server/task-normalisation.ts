@@ -1,3 +1,4 @@
+import { saToday } from '../../../shared/compliance/calendar.ts';
 import type { KvTask, RawKvTask } from './tasks-types.ts';
 import { taskSource } from './task-source.ts';
 
@@ -31,4 +32,19 @@ export function normaliseTask(raw: RawKvTask): KvTask {
     status: (r.status ?? 'new') as KvTask['status'],
     description: (r.description ?? null) as string | null | undefined,
   };
+}
+
+/** A template has no live deadline. Resolve legacy spellings and instants in the same
+ * calendar used for date-only deadlines, independent of the server's timezone. */
+export function taskDueDay(task: {
+  due_date?: unknown;
+  dueDate?: unknown;
+  is_template?: unknown;
+  isTemplate?: unknown;
+}): string | null {
+  if (task.is_template ?? task.isTemplate) return null;
+  const due = task.due_date ?? task.dueDate;
+  if (typeof due !== 'string') return null;
+  const time = Date.parse(due);
+  return Number.isFinite(time) ? saToday(new Date(time)) : null;
 }

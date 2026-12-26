@@ -23,15 +23,19 @@ const { permission, rpc, bucket } = vi.hoisted(() => ({
 vi.mock('../repositories/personnel-permissions-repository.ts', () => ({
   permissionRecords: { get: permission, listAll: async () => [await permission('staff')] },
 }));
-vi.mock('../supabase-sdk.ts', () => ({
-  createClient: () => ({
-    rpc,
-    storage: {
-      listBuckets: async () => ({ data: [{ name: 'make-91ed8379-todo-attachments' }] }),
-      from: () => bucket,
-    },
-  }),
-}));
+vi.mock('../supabase-sdk.ts', async () => {
+  const client = (await (await import('./helpers/task-reader.ts')).taskClient()).createClient();
+  return {
+    createClient: () => ({
+      from: client.from.bind(client),
+      rpc,
+      storage: {
+        listBuckets: async () => ({ data: [{ name: 'make-91ed8379-todo-attachments' }] }),
+        from: () => bucket,
+      },
+    }),
+  };
+});
 
 import todo from '../todo-routes.ts';
 
@@ -137,7 +141,7 @@ it.each(['', '2026/02/03', '2026-13-05'])(
 );
 
 it('omits completed items from due-today but keeps them in a dated query for wrapped records', async () => {
-  // These two routes read nested value.dueDate records, unlike the flat task board rows.
+  // Retain the legacy wrapper and field spelling alongside flat board rows.
   vi.setSystemTime(new Date('2026-02-03T00:00:00Z'));
   const due = { id: 'today', dueDate: '2026-02-03', status: 'in_progress' };
   const completed = { ...due, id: 'done', status: 'completed' };
@@ -148,7 +152,7 @@ it('omits completed items from due-today but keeps them in a dated query for wra
   kvStore.set('task:empty', { value: null });
   expect(await (await todo.request('/due-today', { headers })).json()).toEqual([due]);
   const response = await todo.request('/by-date?date=2026-02-03', { headers });
-  expect(await response.json()).toEqual([due, completed]);
+  expect(await response.json()).toEqual([completed, due]); // In board key order.
 });
 
 it.each([
@@ -186,10 +190,12 @@ it('keeps removal successful when only storage cleanup fails', async () => {
   expect(bucket.remove).toHaveBeenCalledWith(['stored']);
 });
 
-// Known mismatch: getByPrefix returns task values directly, but the Todo routes
-// read item.value.dueDate. Remove .fails when they handle flat board records.
 for (const path of ['/due-today', '/by-date?date=2026-02-03']) {
-  it.fails('returns a task board record on its due date at ' + path, async () => {
+  it('requires task view permission at ' + path, async () => {
+    permission.mockResolvedValue({ modules: { tasks: { access: false } } });
+    expect((await todo.request(path, { headers })).status).toBe(403);
+  });
+  it('returns a task board record on its due date at ' + path, async () => {
     const task = {
       id: 'flat',
       title: 'Client review',
@@ -197,6 +203,8 @@ for (const path of ['/due-today', '/by-date?date=2026-02-03']) {
       due_date: '2026-02-03',
     };
     kvStore.set('task:flat', task);
+    kvStore.set('task:archived', { ...task, id: 'archived', status: 'archived' });
+    kvStore.set('task:template', { ...task, id: 'template', isTemplate: true });
     vi.setSystemTime(new Date('2026-02-03T00:00:00Z'));
     const response = await todo.request(path, { headers });
     expect(await response.json()).toEqual([task]);

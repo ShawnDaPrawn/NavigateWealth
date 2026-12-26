@@ -17,7 +17,7 @@
  * built so that every metric has a distinct non-zero answer. A test that only
  * checked "responds without throwing" would have passed against the bug.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.hoisted(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = { env: { get: () => 'test' } };
@@ -45,6 +45,14 @@ vi.mock('../kv_store.tsx', () => ({
     return rows.slice(0, o?.limit ?? 100);
   }),
 }));
+
+// The export contract tests exercise the projection, counts and database pagination.
+const exportRows = vi.fn(async function* (prefix: string) {
+  for (const [key, value] of store) {
+    if (key.startsWith(prefix)) yield { key, ...(value as Record<string, unknown>) };
+  }
+});
+vi.mock('../repositories/reporting-export-pages.ts', () => ({ exportRows }));
 
 // Profile queries have their own route and repository coverage.
 vi.mock('../repositories/reporting-profiles-repository.ts', () => ({
@@ -98,6 +106,31 @@ function putTask(id: string, task: Record<string, unknown>) {
 
 beforeEach(() => {
   store.clear();
+});
+
+afterEach(() => vi.useRealTimers());
+
+it('counts real deadlines on the South African day and the same day 30 days earlier', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2027-01-10T22:30:00Z'));
+  putTask('current', { due_date: '2027-01-11' });
+  putTask('also-current', { dueDate: '2027-01-10T22:15:00Z' });
+  putTask('template', { due_date: '2027-01-11', is_template: true });
+  putTask('prior', { due_date: '2026-12-12' });
+  putTask('prior-template', { dueDate: '2026-12-12', isTemplate: true });
+  expect((await getDashboardReport()).tasks).toMatchObject({ dueToday: 2, dueTodayGrowth: 100 });
+});
+
+it('includes current and legacy analyses once in both the dashboard and key statistics', async () => {
+  const risk = { id: 'r1', status: 'published', clientId: 'c1' };
+  store.set('risk_planning_fna:r1', risk);
+  store.set('risk_planning_fna:c1:latest', risk);
+  store.set('risk_planning_fna:c1:list', ['r1']);
+  store.set('retirement_fna:r2', { id: 'r2', status: 'draft' });
+  store.set('fna:legacy', { id: 'legacy', status: 'published' });
+  expect((await getDashboardReport()).fnas).toEqual({ total: 3, published: 2, draft: 1 });
+  const { getKeyStats } = await import('../reporting-service-dashboard.ts');
+  expect((await getKeyStats()).totalFNAs).toBe(3);
 });
 
 describe('dashboard task metrics come from the KV store', () => {
@@ -215,7 +248,7 @@ describe('dashboard reads every source it reports on', () => {
       expect(readDashboardProfiles).toHaveBeenCalledTimes(1);
       expect(readDashboardApplications).toHaveBeenCalledTimes(1);
       expect(countCommunicationHistory).toHaveBeenCalledTimes(1);
-      expect(kv.getByPrefix).toHaveBeenCalledWith('fna:');
+      expect(exportRows).toHaveBeenCalledWith('fna:', ['status', 'clientId', 'client_id']);
       expect(kv.getByPrefix).toHaveBeenCalledWith('task:');
       expect(kv.getByPrefix).not.toHaveBeenCalledWith('communication_history:');
     } finally {

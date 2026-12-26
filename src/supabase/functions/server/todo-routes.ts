@@ -1,5 +1,7 @@
 import { Hono } from 'npm:hono';
-import * as kv from './kv_store.tsx';
+import { saToday } from '../../../shared/compliance/calendar.ts';
+import { boardRows, isTask } from './repositories/tasks-repository.ts';
+import { taskDueDay } from './task-normalisation.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
@@ -90,57 +92,31 @@ app.delete(
   }),
 );
 
-// Get tasks due today
+// Older callers expect an array of original records, including camelCase fields.
+async function tasksOn(day: string, includeCompleted: boolean) {
+  const results = [];
+  for await (const row of boardRows()) {
+    const task = row.id ? row : row.value;
+    if (!isTask(task) || task.status === 'archived' || taskDueDay(task) !== day) continue;
+    if (!includeCompleted && task.status === 'completed') continue;
+    const { _nw_actor: _actor, ...record } = task;
+    results.push(record);
+  }
+  return results;
+}
+
 app.get(
   '/due-today',
-  asyncHandler(async (c) => {
-    // Get all tasks from KV store
-    const allTasksRaw = await kv.getByPrefix('task:');
-
-    // Parse and filter tasks for today
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    const tasksDueToday = (allTasksRaw as Record<string, unknown>[])
-      .map((item) => item.value as Record<string, unknown>)
-      .filter((task) => {
-        if (!task || !task.dueDate) return false;
-        const dueDate = new Date(task.dueDate as string);
-        dueDate.setHours(0, 0, 0, 0);
-        return dueDate.getTime() === today.getTime() && task.status !== 'completed';
-      });
-
-    log.info('Fetched tasks due today', { count: tasksDueToday.length });
-    return c.json(tasksDueToday);
-  }),
+  requireTaskPermission('view'),
+  asyncHandler(async (c) => c.json(await tasksOn(saToday(), false))),
 );
 
-// Get tasks by date
 app.get(
   '/by-date',
+  requireTaskPermission('view'),
   asyncHandler(async (c) => {
-    const dateParam = DateQuerySchema.parse(c.req.query('date') ?? '');
-
-    // Get all tasks from KV store
-    const allTasksRaw = await kv.getByPrefix('task:');
-
-    // Parse and filter tasks for the specified date
-    const targetDate = new Date(dateParam);
-    targetDate.setHours(0, 0, 0, 0);
-
-    const tasksByDate = (allTasksRaw as Record<string, unknown>[])
-      .map((item) => item.value as Record<string, unknown>)
-      .filter((task) => {
-        if (!task || !task.dueDate) return false;
-        const dueDate = new Date(task.dueDate as string);
-        dueDate.setHours(0, 0, 0, 0);
-        return dueDate.getTime() === targetDate.getTime();
-      });
-
-    log.info('Fetched tasks by date', { date: dateParam, count: tasksByDate.length });
-    return c.json(tasksByDate);
+    const day = DateQuerySchema.parse(c.req.query('date') ?? '');
+    return c.json(await tasksOn(day, true));
   }),
 );
 

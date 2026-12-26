@@ -3,6 +3,8 @@ import { REPORT_SOURCES } from '../../../../components/admin/modules/reporting/r
 import { get, read } from './helpers/reporting-contract.ts';
 import { exportSizes, fixtureId, serveExport } from './helpers/reporting-export-fixture.ts';
 
+import { readDashboardAnalyses } from '../repositories/reporting-analyses.ts';
+
 const path = '/clients/applications-pipeline';
 const key = (i: number) => 'application:' + fixtureId(i);
 const applications = (size: number) =>
@@ -139,6 +141,7 @@ describe('application pipeline spreadsheet', () => {
       'Estate Planning',
     ]);
     expect((await (await get(url)).json()).count).toBe(7);
+    expect(await readDashboardAnalyses()).toEqual({ total: 7, published: 6, draft: 1 });
   });
   it.each(['personal-list', 'compliance-audit', 'lifecycle-audit'])(
     'rejects unsupported dates for snapshot %s',

@@ -8,7 +8,9 @@
  * Fresh file moved to root to fix bundling issues
  */
 
-import * as kv from './kv_store.tsx';
+import { saDayPlus, saToday } from '../../../shared/compliance/calendar.ts';
+import { taskDueDay } from './task-normalisation.ts';
+import { readDashboardAnalyses } from './repositories/reporting-analyses.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { readDashboardApplications } from './repositories/reporting-applications-repository.ts';
 import { countCommunicationHistory } from './repositories/reporting-communications-repository.ts';
@@ -21,7 +23,6 @@ import type {
   RevenueReport,
   AUMReport,
   KvReportTask,
-  KvReportFna,
 } from './reporting-types.ts';
 
 const log = createModuleLogger('reporting-service');
@@ -58,7 +59,7 @@ export async function getDashboardReport(): Promise<DashboardReport> {
   const [clients, applications, fnas, totalCommunications, tasks] = await Promise.all([
     readDashboardProfiles(thirtyDaysAgo),
     readDashboardApplications(thirtyDaysAgo, sixtyDaysAgo),
-    kv.getByPrefix('fna:'),
+    readDashboardAnalyses(),
     countCommunicationHistory(),
     listAllTasks('reporting dashboard task metrics'),
   ]);
@@ -70,23 +71,17 @@ export async function getDashboardReport(): Promise<DashboardReport> {
     recent: recentApplications,
     previous: previousPeriodApplications,
   } = applications;
-  const totalFNAs = fnas?.length || 0;
 
-  // Calculate Task Metrics
-  const todayStr = today.toISOString().split('T')[0];
-
-  const lastMonthStr = thirtyDaysAgo.toISOString().split('T')[0];
-
-  const tasksDueToday = tasks.filter((t: KvReportTask) => {
-    // Check if due_date matches today and task is not completed/archived
-    if (!t.due_date || t.status === 'completed' || t.status === 'archived') return false;
-    return t.due_date.startsWith(todayStr);
-  }).length;
-
-  const tasksDueLastMonth = tasks.filter((t: KvReportTask) => {
-    if (!t.due_date || t.status === 'completed' || t.status === 'archived') return false;
-    return t.due_date.startsWith(lastMonthStr);
-  }).length;
+  const todayStr = saToday(today);
+  const lastMonthStr = saDayPlus(-30, today);
+  let tasksDueToday = 0;
+  let tasksDueLastMonth = 0;
+  for (const task of tasks) {
+    if (task.status === 'completed' || task.status === 'archived') continue;
+    const day = taskDueDay(task);
+    if (day === todayStr) tasksDueToday++;
+    if (day === lastMonthStr) tasksDueLastMonth++;
+  }
 
   const tasksGrowth =
     tasksDueLastMonth > 0
@@ -136,11 +131,7 @@ export async function getDashboardReport(): Promise<DashboardReport> {
       pending: applications.pending,
       approved: applications.approved,
     },
-    fnas: {
-      total: totalFNAs,
-      published: fnas?.filter((f: KvReportFna) => f.status === 'published').length || 0,
-      draft: fnas?.filter((f: KvReportFna) => f.status === 'draft').length || 0,
-    },
+    fnas,
     tasks: {
       total: totalTasks,
       dueToday: tasksDueToday,

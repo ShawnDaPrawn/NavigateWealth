@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get, read, respondFor, result, service } from './helpers/reporting-contract.ts';
 import { personalProfilePage } from '../repositories/reporting-profiles-repository.ts';
 
+vi.mock('../repositories/reporting-analyses.ts', () => ({
+  readDashboardAnalyses: async () => ({ total: 0, published: 0, draft: 0 }),
+}));
+
 vi.mock('../repositories/reporting-communications-repository.ts', () => ({
   countCommunicationHistory: async () => 0,
 }));

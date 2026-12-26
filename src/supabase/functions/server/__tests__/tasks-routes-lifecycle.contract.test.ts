@@ -10,8 +10,8 @@
  * Two things here are behaviour worth knowing rather than behaviour worth
  * assuming, and both are pinned with the reasoning in the test body:
  *
- *   - `/due-today` does not filter by date at all.
- *   - `/by-date` snaps its range to whole days in the SERVER's local timezone.
+ *   - `/due-today` filters by date only for scope=today.
+ *   - `/by-date` snaps its range to whole days in South African time.
  *
  * The same in-memory KV and role-aware admin gate as the sibling file, because a
  * header-only mock would pass whether the router carried `requireAdmin` or
@@ -234,6 +234,16 @@ describe('GET /due-today', () => {
 });
 
 describe('GET /by-date', () => {
+  it('includes exactly the Johannesburg day for timestamp and date-only deadlines', async () => {
+    seedTask('early', { due_date: '2027-01-10T21:59:59.999Z' });
+    seedTask('start', { due_date: '2027-01-10T22:00:00.000Z' });
+    seedTask('date', { due_date: '2027-01-11' });
+    seedTask('end', { due_date: '2027-01-11T21:59:59.999Z', status: 'completed' });
+    seedTask('late', { due_date: '2027-01-11T22:00:00.000Z' });
+    const body = await json(await call('/by-date?start=2027-01-11&end=2027-01-11'));
+    expect(body.data.map((t: Task) => t.id)).toEqual(['start', 'date', 'end']);
+  });
+
   it('requires both ends of the range', async () => {
     await expect(call('/by-date').then((r) => r.status)).resolves.toBe(400);
     await expect(call(`/by-date?start=${dayOffset(0)}`).then((r) => r.status)).resolves.toBe(400);
@@ -249,7 +259,7 @@ describe('GET /by-date', () => {
 
   it('includes a task due on the last day of the range', async () => {
     // The range is snapped to whole days — start 00:00:00 and end 23:59:59.999
-    // in the SERVER's local timezone. Without that, a task due at 09:00 on the
+    // in South African time. Without that, a task due at 09:00 on the
     // end date would fall outside a range ending at midnight.
     const end = dayOffset(3);
     seedTask('on-end-day', { due_date: `${end}T09:00:00.000Z` });

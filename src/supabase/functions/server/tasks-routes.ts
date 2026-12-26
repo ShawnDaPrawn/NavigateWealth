@@ -37,7 +37,7 @@ import { boardAgents } from './repositories/task-agents.ts';
 import { taskComments } from './repositories/task-comments-repository.ts';
 import { isWaiting, type KvTask, type RawKvTask } from './tasks-types.ts';
 import { saToday } from '../../../shared/compliance/calendar.ts';
-import { normaliseTask } from './task-normalisation.ts';
+import { normaliseTask, taskDueDay } from './task-normalisation.ts';
 import {
   CreateTaskSchema,
   UpdateTaskSchema,
@@ -192,11 +192,7 @@ app.get(
       for await (const row of boardRows()) {
         if (row.status === 'completed' || row.status === 'archived') continue;
         const task = normaliseTask(row);
-        if (today) {
-          const due = Date.parse(task.due_date ?? '');
-          if (!Number.isFinite(due) || saToday(new Date(due)) !== today || task.is_template)
-            continue;
-        }
+        if (today && taskDueDay(task) !== today) continue;
         tasksDueToday.push(task);
         if (!today) {
           tasksDueToday.sort(byDueDateAndPriority);
@@ -237,16 +233,14 @@ app.get(
       if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
         return c.json({ success: false, error: 'Invalid date parameters', data: [] }, 400);
       }
-      startDate.setHours(0, 0, 0, 0);
-      endDate.setHours(23, 59, 59, 999);
+      const start = saToday(startDate);
+      const end = saToday(endDate);
 
       const tasksInRange: KvTask[] = [];
       for await (const row of boardRows()) {
         if (row.status === 'archived') continue;
-        const due = row.due_date || row.dueDate;
-        if (!due) continue;
-        const date = new Date(due);
-        if (date >= startDate && date <= endDate) tasksInRange.push(normaliseTask(row));
+        const day = taskDueDay(row);
+        if (day && day >= start && day <= end) tasksInRange.push(normaliseTask(row));
       }
       tasksInRange.sort((a, b) => Date.parse(a.due_date!) - Date.parse(b.due_date!));
 

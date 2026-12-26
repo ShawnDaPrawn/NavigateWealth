@@ -35,11 +35,31 @@ const columns = [
   'published_at',
 ];
 
+function isAnalysis(record: Record<string, unknown> & { key: string }, domain: string) {
+  if (/:(latest|list)$/.test(record.key)) return false;
+  return !domain || !!(record.status || record.clientId || record.client_id);
+}
+
+/** Count the same saved analyses as the completion export without loading client details. */
+export async function readDashboardAnalyses() {
+  const counts = { total: 0, published: 0, draft: 0 };
+  await Promise.all(
+    sources.map(async ([prefix, domain]) => {
+      for await (const record of exportRows(prefix, ['status', 'clientId', 'client_id'])) {
+        if (!isAnalysis(record, domain)) continue;
+        counts.total++;
+        if (record.status === 'published') counts.published++;
+        if (record.status === 'draft') counts.draft++;
+      }
+    }),
+  );
+  return counts;
+}
+
 export async function* analysisRows(): AsyncGenerator<KvReportFna & { reportId: string }> {
   for (const [prefix, domain] of sources) {
     for await (const record of exportRows(prefix, columns)) {
-      if (/:(latest|list)$/.test(record.key)) continue;
-      if (domain && !record.status && !record.clientId && !record.client_id) continue;
+      if (!isAnalysis(record, domain)) continue;
       const suffix = record.key.slice(prefix.length);
       const reportId = String(
         record.id || record.fnaId || record.sessionId || suffix.split(':').at(-1),
