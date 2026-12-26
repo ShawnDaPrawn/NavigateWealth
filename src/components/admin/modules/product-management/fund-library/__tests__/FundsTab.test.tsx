@@ -220,6 +220,47 @@ describe('WebsiteFunds', () => {
   });
   const box = (name: string) => screen.findByRole('checkbox', { name: new RegExp(name) });
 
+  it('keeps what was ticked when a save stops halfway, and asks only for the rest', async () => {
+    const other = { ...FUND, id: 'f3', name: 'Coronation Top 20' };
+    api.list.mockResolvedValue({ funds: [FUND, other], truncated: false });
+    api.setWebsite.mockImplementationOnce(async () => {
+      // The first batch is on the website by the time the second fails.
+      api.list.mockResolvedValue({
+        funds: [{ ...FUND, onWebsite: true }, other],
+        truncated: false,
+      });
+      throw new Error('The connection was lost');
+    });
+    renderAt('&funds=website');
+    fireEvent.click(await screen.findByRole('button', { name: 'Select all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save 2 changes' }));
+    expect(await screen.findByText('The connection was lost')).toBeTruthy();
+    api.setWebsite.mockResolvedValue({ added: 1, removed: 0, refused: [] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save 1 change' }));
+    await waitFor(() => expect(api.setWebsite).toHaveBeenCalledTimes(2));
+    expect(api.setWebsite.mock.calls[1][0]).toEqual({ add: ['f3'], remove: [] });
+  });
+
+  it('takes no changes while a save runs, so none is lost with it', async () => {
+    let finish = (_: unknown) => {};
+    api.list.mockResolvedValue({
+      funds: [FUND, { ...FUND, id: 'f3', name: 'Coronation Top 20' }],
+      truncated: false,
+    });
+    api.setWebsite.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    renderAt('&funds=website');
+    const box = (name: string) =>
+      screen.getByRole<HTMLButtonElement>('checkbox', { name: `Show ${name} on the website` });
+    fireEvent.click(await screen.findByLabelText(`Show ${FUND.name} on the website`));
+    fireEvent.click(screen.getByRole('button', { name: 'Save 1 change' }));
+    await waitFor(() => expect(box('Coronation Top 20').disabled).toBe(true));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Select all' }).disabled).toBe(
+      true,
+    );
+    finish({ added: 1, removed: 0, refused: [] });
+    await waitFor(() => expect(box('Coronation Top 20').disabled).toBe(false));
+  });
+
   it('saves the funds added and removed together', async () => {
     api.setWebsite.mockResolvedValue({ added: 1, removed: 1, refused: [] });
     renderAt('&funds=website');

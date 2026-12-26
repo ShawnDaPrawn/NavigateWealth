@@ -39,11 +39,14 @@ function WebsiteRow({
   fund,
   ticked,
   onToggle,
+  saving,
 }: {
   fund: Fund;
   ticked: boolean;
   /** Absent for an admin who may only look. */
   onToggle?: () => void;
+  /** While a save runs, a change would be neither in it nor kept after it. */
+  saving: boolean;
 }) {
   const gaps = websiteGaps(fund);
   const boxId = `website-${fund.id}`;
@@ -60,7 +63,7 @@ function WebsiteRow({
                 id={boxId}
                 checked={ticked}
                 // One that is on already can always come off.
-                disabled={gaps.length > 0 && !ticked}
+                disabled={saving || (gaps.length > 0 && !ticked)}
                 onCheckedChange={onToggle}
                 aria-label={`Show ${fund.name} on the website`}
               />
@@ -103,15 +106,18 @@ export function WebsiteFunds({ onBack }: { onBack: () => void }) {
   const { isSuperAdmin } = useCurrentUserPermissions();
   const { funds: all, isLoading, error, refetch } = useFundLibrary();
   const queryClient = useQueryClient();
-  /** Funds whose box was changed and not saved yet. */
-  const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
+  /**
+   * What each changed box should come to, not that it changed: a save that
+   * stops halfway has put some funds on already, and those must stay ticked.
+   */
+  const [wanted, setWanted] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [search, setSearch] = useState('');
   const [answer, setAnswer] = useState<WebsiteAnswer | null>(null);
 
   const funds = useMemo(() => all.filter((f) => !f.archived), [all]);
-  const ticked = (fund: Fund) => fund.onWebsite !== flipped.has(fund.id);
-  const add = funds.filter((f) => !f.onWebsite && flipped.has(f.id)).map((f) => f.id);
-  const remove = funds.filter((f) => f.onWebsite && flipped.has(f.id)).map((f) => f.id);
+  const ticked = (fund: Fund) => wanted.get(fund.id) ?? fund.onWebsite;
+  const add = funds.filter((f) => !f.onWebsite && ticked(f)).map((f) => f.id);
+  const remove = funds.filter((f) => f.onWebsite && !ticked(f)).map((f) => f.id);
   const changes = add.length + remove.length;
   const found = useMemo(() => searchFunds(funds, search), [funds, search]);
   const { visible, more } = useShowMore(found, search);
@@ -121,18 +127,14 @@ export function WebsiteFunds({ onBack }: { onBack: () => void }) {
     mutationFn: fundsApi.setWebsite,
     onSuccess: (result) => {
       setAnswer(result);
-      setFlipped(new Set());
+      setWanted(new Map());
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: productKeys.funds() }),
   });
 
-  const flip = (ids: string[]) => {
+  const want = (ids: string[], on: boolean) => {
     setAnswer(null);
-    setFlipped((current) => {
-      const next = new Set(current);
-      for (const id of ids) if (!next.delete(id)) next.add(id);
-      return next;
-    });
+    setWanted((current) => new Map([...current, ...ids.map((id) => [id, on] as const)]));
   };
 
   if (error) {
@@ -158,7 +160,15 @@ export function WebsiteFunds({ onBack }: { onBack: () => void }) {
           actions={
             <>
               {isSuperAdmin && untickedReady.length > 0 && (
-                <DsButton onClick={() => flip(untickedReady.map((f) => f.id))}>
+                <DsButton
+                  disabled={save.isPending}
+                  onClick={() =>
+                    want(
+                      untickedReady.map((f) => f.id),
+                      true,
+                    )
+                  }
+                >
                   {search.trim() ? `Select ${untickedReady.length} found` : 'Select all'}
                 </DsButton>
               )}
@@ -228,7 +238,8 @@ export function WebsiteFunds({ onBack }: { onBack: () => void }) {
                   key={fund.id}
                   fund={fund}
                   ticked={ticked(fund)}
-                  onToggle={isSuperAdmin ? () => flip([fund.id]) : undefined}
+                  onToggle={isSuperAdmin ? () => want([fund.id], !ticked(fund)) : undefined}
+                  saving={save.isPending}
                 />
               ))}
             </TableBody>
