@@ -27,9 +27,9 @@ export interface SEOPageData {
 
 export const seoPages: Record<string, SEOPageData> = {
   home: {
-    title: 'Independent Financial Advisors SA | Navigate Wealth',
+    title: 'Independent Financial Advisor South Africa | Navigate Wealth',
     description:
-      'Independent financial planning, investment management, retirement, risk, tax and estate planning services across South Africa from Navigate Wealth.',
+      'Independent financial advice anywhere in South Africa: retirement, investments, life cover, medical aid and estate planning. Book a free consultation.',
     keywords:
       'financial advisor, wealth management, investment planning, retirement planning, risk management, tax planning, estate planning, South Africa, independent financial advisor',
     canonicalUrl: BASE_URL,
@@ -45,9 +45,9 @@ export const seoPages: Record<string, SEOPageData> = {
     ogType: 'website',
   },
   contact: {
-    title: 'Contact a Financial Advisor in Pretoria | Navigate Wealth',
+    title: 'Contact an Independent Financial Advisor | Navigate Wealth',
     description:
-      "Get in touch with Navigate Wealth for a free consultation. We're ready to help you plan your financial future.",
+      'Speak to an independent financial advisor from anywhere in South Africa, in person, by video or by phone. Book a free consultation or send us a message.',
     keywords:
       'contact navigate wealth, financial advisor consultation, free consultation, South Africa financial planning',
     canonicalUrl: `${BASE_URL}/contact`,

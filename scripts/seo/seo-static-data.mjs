@@ -162,17 +162,18 @@ export const disallowPaths = [
 export const publicSeoRoutes = [
   {
     path: '/',
-    lastmod: '2026-07-01',
-    title: 'Independent Financial Advisors SA | Navigate Wealth',
+    lastmod: '2026-12-27',
+    title: 'Independent Financial Advisor South Africa | Navigate Wealth',
+    heading: 'Your independent financial advisor, anywhere in South Africa.',
     description:
-      'Independent financial planning, investment management, retirement, risk, tax and estate planning services across South Africa from Navigate Wealth.',
+      'Independent financial advice anywhere in South Africa: retirement, investments, life cover, medical aid and estate planning. Book a free consultation.',
     keywords:
       'financial advisor, wealth management, investment planning, retirement planning, risk management, tax planning, estate planning, South Africa, independent financial advisor',
     ogType: 'website',
     schema: 'home',
     shareTitle: 'Navigate Wealth | Independent Financial Advice in South Africa',
     shareDescription:
-      'Financial planning, investments, retirement, risk, tax and estate planning from an independent, founder-led practice in Pretoria (FSP 54606).',
+      'Your independent financial advisor, anywhere in South Africa: retirement, investments, life cover, medical aid, tax and estate planning (FSP 54606).',
   },
   {
     path: '/services',
@@ -236,17 +237,17 @@ export const publicSeoRoutes = [
   },
   {
     path: '/contact',
-    lastmod: '2026-10-16',
-    title: 'Contact a Financial Advisor in Pretoria | Navigate Wealth',
+    lastmod: '2026-12-27',
+    title: 'Contact an Independent Financial Advisor | Navigate Wealth',
     description:
-      "Get in touch with Navigate Wealth for a free consultation. We're ready to help you plan your financial future.",
+      'Speak to an independent financial advisor from anywhere in South Africa, in person, by video or by phone. Book a free consultation or send us a message.',
     keywords:
       'contact navigate wealth, financial advisor consultation, free consultation, South Africa financial planning',
     ogType: 'website',
     schema: 'contact',
-    shareTitle: 'Contact Navigate Wealth | Financial Advisors in Pretoria',
+    shareTitle: 'Contact Navigate Wealth | Independent Financial Advice',
     shareDescription:
-      'Book a complimentary consultation — in person at our Pretoria office or online, in English or Afrikaans.',
+      'Speak to an independent financial advisor from anywhere in South Africa, in person, by video or by phone, in English or Afrikaans.',
     ogImage: '/brand-assets/share/contact.png',
   },
   {
