@@ -197,6 +197,7 @@ export const educationFundingCalculator: CalculatorDefinition<EducationFundingVa
         return monthly && monthly > 0
           ? {
               monthlyContribution: Math.round(monthly),
+              contributionEscalation: v.contributionEscalation,
               annualReturn: v.annualReturn,
               annualFees: v.annualFees,
             }

@@ -21,7 +21,7 @@ import {
   rands,
   rate,
 } from '../maths';
-import { DEFAULT_EXECUTOR_FEE_PERCENT, executorFee } from './estateMaths';
+import { DEFAULT_EXECUTOR_FEE_PERCENT, estateDutyOn, executorFee } from './estateMaths';
 
 export interface TrustComparisonValues {
   [key: string]: number | boolean;
@@ -37,7 +37,7 @@ export interface TrustComparisonValues {
 
 const CG = TAX_YEAR.capitalGains;
 const D = TAX_YEAR.donationsTax;
-const DUTY = TAX_YEAR.estateDuty.rate;
+const DUTY = TAX_YEAR.estateDuty;
 
 export interface TrustComparisonYear {
   assetValue: number;
@@ -61,7 +61,7 @@ export function compareTrust(v: TrustComparisonValues, years: number): TrustComp
   // In the client's name: the whole value is in the estate.
   const deathTax = Math.round(Math.max(0, assetValue - v.baseCost - CG.deathExclusion) * cgtRate);
   const personalFee = executorFee(assetValue, DEFAULT_EXECUTOR_FEE_PERCENT);
-  const personalDuty = Math.round(Math.max(0, assetValue - deathTax - personalFee) * DUTY);
+  const personalDuty = estateDutyOn(assetValue - deathTax - personalFee).total;
 
   // In a trust: tax on the sale now, then only the loan is in the estate.
   const transferTax = Math.round(
@@ -80,7 +80,7 @@ export function compareTrust(v: TrustComparisonValues, years: number): TrustComp
   );
   const runningCosts = Math.round(v.trustRunningCost) * years;
   const trustFee = executorFee(v.assetValue, DEFAULT_EXECUTOR_FEE_PERCENT);
-  const trustDuty = Math.round(Math.max(0, v.assetValue - trustFee) * DUTY);
+  const trustDuty = estateDutyOn(v.assetValue - trustFee).total;
 
   return {
     assetValue,
@@ -210,8 +210,8 @@ export const trustComparisonCalculator: CalculatorDefinition<TrustComparisonValu
     }
 
     const notes = [
-      `Rates for the ${TAX_YEAR.label} tax year: capital gains tax on ${percentText(CG.inclusionRate.individual * 100)} of a gain at the client's marginal rate, estate duty at ${percentText(DUTY * 100)} and an executor's fee of ${percentText(DEFAULT_EXECUTOR_FEE_PERCENT)} plus VAT.`,
-      `The duty assumes the rest of the estate already uses the abatement of ${rands(TAX_YEAR.estateDuty.abatement)}, and that nothing passes to a surviving spouse. Above ${rands(TAX_YEAR.estateDuty.higherRateAbove)} the rate is ${percentText(TAX_YEAR.estateDuty.higherRate * 100)}, which favours the trust further.`,
+      `Rates for the ${TAX_YEAR.label} tax year: capital gains tax on ${percentText(CG.inclusionRate.individual * 100)} of a gain at the client's marginal rate, estate duty at ${percentText(DUTY.rate * 100)} up to ${rands(DUTY.higherRateAbove)} and ${percentText(DUTY.higherRate * 100)} on the excess, and an executor's fee of ${percentText(DEFAULT_EXECUTOR_FEE_PERCENT)} plus VAT.`,
+      `The duty assumes the rest of the estate already uses the abatement of ${rands(DUTY.abatement)}, and that nothing passes to a surviving spouse.`,
       "The trust buys the asset at today's value and owes the price on loan account. The loan is not repaid, so it stays in the estate at that value while the growth belongs to the trust.",
       v.interestCharged
         ? 'The trust pays interest at the official rate, so there is no deemed donation. The interest is taxable income for the client and the trust must have the cash to pay it; neither is counted here.'

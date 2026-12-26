@@ -272,8 +272,31 @@ describe('hand-offs', () => {
     const saving = school.compute(school.defaults).figures[0].value;
     expect(carry('education-funding', 'tfsa')).toMatchObject({
       monthlyContribution: Math.round(saving),
+      contributionEscalation: school.defaults.contributionEscalation,
     });
   });
+
+  it.each([0, 6])(
+    'reaches the savings goal in a TFSA with a %i%% annual increase',
+    (contributionEscalation) => {
+      const values = {
+        goalToday: 250_000,
+        years: 10,
+        alreadySaved: 0,
+        contributionEscalation,
+        annualReturn: 9,
+        annualFees: 1,
+        inflation: 5,
+      };
+      const link = carry('savings-goal', 'tfsa', values)!;
+      expect(link.contributionEscalation).toBe(contributionEscalation);
+      const tfsa = findCalculator('tfsa')!;
+      const result = readScreen(tfsa, openingInputs(tfsa, link)).result!;
+      const projected = figureValue(result, 'Value at the end')!;
+      // The linked monthly debit order is rounded to the nearest rand.
+      expect(Math.abs(projected - values.goalToday * 1.05 ** 10)).toBeLessThan(150);
+    },
+  );
 
   it('passes assets and debts between life cover and estate duty, either way', () => {
     const life = findCalculator('life-cover')!.defaults;

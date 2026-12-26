@@ -152,6 +152,22 @@ describe('trust or personal ownership', () => {
     expect(compareTrust(trust.defaults, 20).trust.donationsTax).toBe(1_050_000);
   });
 
+  it('applies upper-tier duty to both the asset and the outstanding loan above R30m', () => {
+    const values = {
+      ...trust.defaults,
+      assetValue: 25_000_000,
+      baseCost: 15_000_000,
+      growth: 3.5,
+      years: 15,
+    };
+    const result = trust.compute(values);
+    expect(figure(result, 'Saving in a trust')).toBe(96_698);
+    expect(result.tables[1].rows[14][4]).toBe(96_698);
+    const loan = compareTrust({ ...values, assetValue: 40_000_000 }, 15).trust;
+    // R40m loan less the executor's R1.61m fee. Duty above R30m is 25%.
+    expect(loan.estateDuty).toBe(6_000_000 + 8_390_000 * 0.25);
+  });
+
   it('works both routes after 20 years by hand', () => {
     const value = 5_000_000 * Math.pow(1.08, 20);
     // Own name: CGT on death at 40% × 45%, executor 4.025%, duty 20% of the rest.

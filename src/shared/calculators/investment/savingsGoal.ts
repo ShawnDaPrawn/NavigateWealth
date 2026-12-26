@@ -65,6 +65,7 @@ export const savingsGoalCalculator: CalculatorDefinition<SavingsGoalValues> = {
         return monthly && monthly > 0
           ? {
               monthlyContribution: Math.round(monthly),
+              contributionEscalation: v.contributionEscalation,
               years: v.years,
               annualReturn: v.annualReturn,
               annualFees: v.annualFees,

@@ -81,11 +81,28 @@ describe('tax-free savings', () => {
     contributedToDate: 0,
     contributedThisYear: 0,
     monthlyContribution: 5000,
+    contributionEscalation: 0,
     years: 20,
     annualReturn: 0,
     annualFees: 0,
     inflation: 0,
   };
+
+  it('raises the planned payment yearly, still respecting annual and lifetime room', () => {
+    const values = {
+      ...empty,
+      monthlyContribution: 3_600,
+      contributionEscalation: 10,
+      contributedToDate: 400_000,
+      years: 4,
+    };
+    const result = tfsa.compute(values);
+    expect(result.tables[0].rows.map((r) => r[1])).toEqual([43_200, 46_000, 10_800, 0]);
+    expect(figure(result, 'Value at the end')).toBeCloseTo(100_000, 2);
+    expect(tfsa.problem({ ...values, contributionEscalation: 51 })).toContain(
+      'yearly contribution increase',
+    );
+  });
 
   it('distinguishes an annual excess already paid from future monthly plans', () => {
     const result = (paid: number) =>

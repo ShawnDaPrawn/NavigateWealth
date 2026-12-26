@@ -428,6 +428,21 @@ describe('provisional tax', () => {
     expect(figure(result, 'Actual income the estimate covers')).toBeCloseTo(1_125_000, 6);
   });
 
+  it('extends uninterrupted cover through the basic amount and into the 80% band', () => {
+    const covered = (taxableIncome: number, basicAmount: number) =>
+      provisional
+        .compute({ ...provisional.defaults, taxableIncome, basicAmount })
+        .figures.find((f) => f.label === 'Actual income the estimate covers')!;
+    expect(covered(700_000, 700_000)).toMatchObject({
+      value: 1_000_000,
+      meta: expect.stringContaining('basic amount'),
+    });
+    expect(covered(800_000, 700_000).value).toBe(1_000_000);
+    expect(covered(840_000, 700_000).value).toBe(1_050_000);
+    expect(covered(840_000, 850_000).value).toBeCloseTo(840_000 / 0.9);
+    expect(covered(840_000, 0).value).toBeCloseTo(840_000 / 0.9);
+  });
+
   it('uses the 90% test for a smaller estimate, and the medical credit', () => {
     // R79,998 + 31% × R116,900 = R116,237; less R17,820 = R98,417.
     const values = {

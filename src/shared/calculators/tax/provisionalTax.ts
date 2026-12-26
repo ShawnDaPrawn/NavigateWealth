@@ -139,12 +139,14 @@ export const provisionalTaxCalculator: CalculatorDefinition<ProvisionalTaxValues
     const provisional = first + second;
     const overpaid = Math.max(0, payeYear + first - tax);
 
-    // The second estimate must reach 90% of actual taxable income, or 80%
-    // once the actual passes the large-taxpayer mark.
-    const reachesLargeTest = v.taxableIncome / P.accuracy.standard >= P.largeTaxpayerAbove;
-    const coversUpTo =
-      v.taxableIncome / (reachesLargeTest ? P.accuracy.large : P.accuracy.standard);
+    // Only extend the uninterrupted range into the 80% band when the
+    // estimate is protected all the way to the threshold by either test.
     const atLeastBasic = v.basicAmount > 0 && v.taxableIncome >= v.basicAmount;
+    const standardCover = v.taxableIncome / P.accuracy.standard;
+    const reachesLargeTest = atLeastBasic || standardCover >= P.largeTaxpayerAbove;
+    const coversUpTo = reachesLargeTest
+      ? Math.max(P.largeTaxpayerAbove, v.taxableIncome / P.accuracy.large)
+      : standardCover;
 
     const notes = [
       `Tax tables, rebates and medical credits for the ${TAX_YEAR.label} tax year.`,
@@ -201,7 +203,10 @@ export const provisionalTaxCalculator: CalculatorDefinition<ProvisionalTaxValues
           label: 'Actual income the estimate covers',
           value: coversUpTo,
           format: 'currency',
-          meta: `The estimate is ${percentText((reachesLargeTest ? P.accuracy.large : P.accuracy.standard) * 100)} of this`,
+          meta:
+            atLeastBasic && coversUpTo === P.largeTaxpayerAbove
+              ? 'The estimate meets the basic amount'
+              : `The estimate is ${percentText((reachesLargeTest ? P.accuracy.large : P.accuracy.standard) * 100)} of this`,
         },
       ],
       tables: [

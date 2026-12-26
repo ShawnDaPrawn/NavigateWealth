@@ -6,6 +6,7 @@ import { TAX_YEAR } from '../../tax/taxYear.ts';
 import type { CalculatorDefinition, CalculatorTable } from '../types.ts';
 import {
   durationText,
+  escalationProblem,
   inflationProblem,
   isNumber,
   monthlyEffectiveRate,
@@ -22,6 +23,7 @@ export interface TaxFreeSavingsValues {
   contributedToDate: number;
   contributedThisYear: number;
   monthlyContribution: number;
+  contributionEscalation: number;
   years: number;
   annualReturn: number;
   annualFees: number;
@@ -61,6 +63,12 @@ export const taxFreeSavingsCalculator: CalculatorDefinition<TaxFreeSavingsValues
       kind: 'currency',
     },
     { key: 'monthlyContribution', label: 'Monthly contribution planned', kind: 'currency' },
+    {
+      key: 'contributionEscalation',
+      label: 'Yearly contribution increase',
+      kind: 'percent',
+      assumption: true,
+    },
     { key: 'years', label: 'Term', kind: 'number', unit: 'years' },
     { key: 'annualReturn', label: 'Return before fees', kind: 'percent', assumption: true },
     { key: 'annualFees', label: 'Total yearly fees', kind: 'percent', assumption: true },
@@ -88,6 +96,7 @@ export const taxFreeSavingsCalculator: CalculatorDefinition<TaxFreeSavingsValues
     contributedToDate: 100000,
     contributedThisYear: 0,
     monthlyContribution: 3800,
+    contributionEscalation: 0,
     years: 20,
     annualReturn: 10,
     annualFees: 1,
@@ -107,7 +116,11 @@ export const taxFreeSavingsCalculator: CalculatorDefinition<TaxFreeSavingsValues
       return 'What was paid in this tax year cannot be more than what was paid in over all years.';
     }
     if (!isNumber(v.years) || v.years < 1 || v.years > 60) return 'Enter between 1 and 60 years.';
-    return netReturnProblem(v.annualReturn, v.annualFees) ?? inflationProblem(v.inflation);
+    return (
+      netReturnProblem(v.annualReturn, v.annualFees) ??
+      escalationProblem(v.contributionEscalation ?? 0, 'a yearly contribution increase') ??
+      inflationProblem(v.inflation)
+    );
   },
   compute(v) {
     const years = Math.round(v.years);
@@ -136,22 +149,27 @@ export const taxFreeSavingsCalculator: CalculatorDefinition<TaxFreeSavingsValues
       ],
       rows: [],
     };
+    const escalation = rate(v.contributionEscalation ?? 0);
+    let contribution = v.monthlyContribution;
     let value = v.currentValue;
     let contributed = v.contributedToDate;
     let limitReachedIn: number | null = contributed >= T.lifetimeLimit ? 0 : null;
     for (let year = 1; year <= years; year++) {
       const yearRoom = year === 1 ? roomThisYear : T.annualLimit;
-      let room = Math.max(0, Math.min(planned, yearRoom, T.lifetimeLimit - contributed));
+      const paid = Math.max(
+        0,
+        Math.min(contribution * 12, yearRoom, T.lifetimeLimit - contributed),
+      );
       // Month by month: the planned amount at each month's end until the room
       // runs out, then what is left of it, then nothing.
-      let paid = 0;
+      let room = paid;
       for (let month = 0; month < 12; month++) {
-        const payment = Math.min(v.monthlyContribution, room);
+        const payment = Math.min(contribution, room);
         value = value * (1 + monthly) + payment;
         room -= payment;
-        paid += payment;
       }
       contributed += paid;
+      contribution *= 1 + escalation;
       if (limitReachedIn === null && contributed >= T.lifetimeLimit - 0.005) limitReachedIn = year;
       table.rows.push([year, paid, contributed, value]);
     }
@@ -164,6 +182,11 @@ export const taxFreeSavingsCalculator: CalculatorDefinition<TaxFreeSavingsValues
       'Unused room in a year is lost: it does not carry forward. A withdrawal does not give the room back.',
       `The account earns ${percentText(v.annualReturn)} less ${percentText(v.annualFees)} in fees a year, with inflation at ${percentText(v.inflation)}.`,
     ];
+    if (escalation !== 0) {
+      notes.push(
+        `The planned monthly contribution changes by ${percentText(v.contributionEscalation)} each year. Payments stop at the annual and lifetime limits.`,
+      );
+    }
     const excessWarning = `${rands(paidOverLimit)} already paid above this year's limit. Potential penalty of ${rands(paidOverLimit * T.excessPenaltyRate)}.`;
     if (paidOverLimit > 0) notes.push(excessWarning);
     if (overFullYear > 0) {
