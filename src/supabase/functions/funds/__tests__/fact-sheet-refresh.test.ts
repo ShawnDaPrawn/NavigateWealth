@@ -118,6 +118,23 @@ describe('a link that names its month', () => {
     expect(await fake.drafts.open()).toEqual([]);
   });
 
+  it('stops at a newer month’s sheet it has read before, and keeps what it was held for', async () => {
+    const { fake, read, deps } = await setup({ fundName: 'Coronation Top 20 Fund' }, [
+      { ...FUND, factSheetUrl: OCTOBER },
+    ]);
+    await runRefresh(deps);
+    const { note } = fake.rows[0].factSheetCheck!;
+    read.mockImplementation(async (url: string) => {
+      if (url === NOVEMBER) throw new SheetUnchangedError();
+      if (url !== OCTOBER) throw new FactSheetError('That address answered 404.');
+      const reading = { ...READING, factSheetDate: '2026-10-31' };
+      return { reading, sourceUrl: url, model: 'm', hash: 'h0' };
+    });
+    await runRefresh({ ...deps, now: () => new Date('2026-12-20T01:47:00Z') });
+    expect(fake.rows[0].factSheetCheck).toMatchObject({ result: 'held', note });
+    expect(fake.rows[0].sheetHash).toBe('h1');
+  });
+
   it('keeps a site that does not answer within the time one call has', async () => {
     const JULY = 'https://example.com/AGBF%20-%202026-07.pdf';
     const slow = { ...FUND, factSheetUrl: JULY };
@@ -315,6 +332,17 @@ describe('a large library', () => {
       result: 'current',
       note: 'The sheet at the link has not changed.',
     });
+  });
+
+  it('reads a sheet again when the fund was corrected while it was read', async () => {
+    const { fake, read, deps } = await setup();
+    read.mockImplementation(async (url: string) => {
+      fake.rows[0].updatedAt = 'corrected';
+      return { reading: READING, sourceUrl: url, model: 'm', hash: 'h1' };
+    });
+    await runRefresh(deps);
+    expect(fake.rows[0].factSheetCheck).toBeTruthy();
+    expect(fake.rows[0].sheetHash ?? null).toBeNull();
   });
 
   it('still says what an unchanged sheet was held for', async () => {

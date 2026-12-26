@@ -68,8 +68,16 @@ export interface FundStore {
     checkedBefore: string;
     limit: number;
   }): Promise<DueFund[]>;
-  /** Records the refresh's look at a fund's sheet, and the file it read, if it read one. */
-  recordCheck(id: string, check: FactSheetCheck, sheetHash?: string): Promise<void>;
+  /**
+   * Records the refresh's look at a fund's sheet, and the file it read, if it
+   * read one. The file is not kept if the fund changed after `fundUpdatedAt`:
+   * what was corrected may be what the sheet was held for, so it is read again.
+   */
+  recordCheck(
+    id: string,
+    check: FactSheetCheck,
+    file?: { hash: string; fundUpdatedAt: string },
+  ): Promise<void>;
   /**
    * How many active policies hold each fund, by fund id
    * (`fund_policy_counts()`, migration 20261213235035). Funds no policy holds
@@ -307,17 +315,23 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
       }));
     },
 
-    async recordCheck(id, check, sheetHash) {
+    async recordCheck(id, check, file) {
       const { error } = await supabase()
         .from('funds')
         .update({
           fact_sheet_checked_at: check.at,
           fact_sheet_check: check.result,
           fact_sheet_check_note: check.note.slice(0, CHECK_NOTE_MAX),
-          ...(sheetHash ? { sheet_hash: sheetHash } : {}),
         })
         .eq('id', id);
       if (error) throw new Error(`funds write failed: ${error.message}`);
+      if (!file) return;
+      const { error: fileError } = await supabase()
+        .from('funds')
+        .update({ sheet_hash: file.hash })
+        .eq('id', id)
+        .eq('updated_at', file.fundUpdatedAt);
+      if (fileError) throw new Error(`funds write failed: ${fileError.message}`);
     },
 
     async policyCounts() {

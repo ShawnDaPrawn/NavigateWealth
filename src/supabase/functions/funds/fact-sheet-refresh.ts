@@ -110,7 +110,8 @@ async function readNewest(
       // A page that says "not found" politely gives no date.
       if (reading.factSheetDate) return { reading, hash, url };
     } catch (error) {
-      if (!(error instanceof FactSheetError)) throw error;
+      // The newest sheet is the one read last time; an older one says nothing more.
+      if (error instanceof SheetUnchangedError || !(error instanceof FactSheetError)) throw error;
     }
   }
   const { reading, hash } = await read(link, fund, fund.sheetHash);
@@ -205,7 +206,8 @@ export async function runRefresh(deps: RefreshDeps): Promise<RefreshRun> {
         note: 'The figures could not be saved. It will be tried again.',
       };
     }
-    await deps.store().recordCheck(fund.id, check, hash);
+    const file = hash ? { hash, fundUpdatedAt: fund.updatedAt } : undefined;
+    await deps.store().recordCheck(fund.id, check, file);
     return { id: fund.id, result: check.result };
   };
   const outcomes = await pool(due, READ_AT_ONCE, look, () => elapsed() <= START_WITHIN_MS);

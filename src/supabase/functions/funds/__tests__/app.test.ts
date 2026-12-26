@@ -431,6 +431,20 @@ describe('fund store queries', () => {
       ['eq', ['id', 'f1']],
     ]);
   });
+
+  it('keeps the file that was read only if the fund has not changed since', async () => {
+    const { client, calls } = recordingClient({ data: null, error: null });
+    await createSupabaseFundStore(client).recordCheck(
+      'f1',
+      { at: '2026-12-16T01:47:00.000Z', result: 'held', note: 'Another class.' },
+      { hash: 'h1', fundUpdatedAt: '2026-12-01T00:00:00+00:00' },
+    );
+    expect(calls.slice(-3)).toEqual([
+      ['update', [{ sheet_hash: 'h1' }]],
+      ['eq', ['id', 'f1']],
+      ['eq', ['updated_at', '2026-12-01T00:00:00+00:00']],
+    ]);
+  });
 });
 
 describe('the store mapping', () => {

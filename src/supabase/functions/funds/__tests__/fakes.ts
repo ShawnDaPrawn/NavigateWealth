@@ -101,10 +101,10 @@ export function createFakeFundStore() {
         .slice(0, limit)
         .map((r) => ({ ...toFund(r), sheetHash: r.sheetHash ?? null }));
     },
-    async recordCheck(id, check, sheetHash) {
+    async recordCheck(id, check, file) {
       const row = rows.find((r) => r.id === id);
       if (row) row.factSheetCheck = { ...check };
-      if (row && sheetHash) row.sheetHash = sheetHash;
+      if (row && file && row.updatedAt === file.fundUpdatedAt) row.sheetHash = file.hash;
     },
     async policyCounts() {
       return { ...counts };
