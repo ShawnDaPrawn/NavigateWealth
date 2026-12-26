@@ -19,7 +19,8 @@
  * `requireCronAuth`) refuses everything else. Every other route passes
  * `guard` first: by default the main function's
  * `requireAuth`, which also applies the account-state checks. Writes then pass
- * `adminGuard` (by default `requireAdmin`). `supabase/config.toml` leaves the
+ * `adminGuard` (by default `requireAdmin`), and approving new figures passes
+ * `ownerGuard` (by default `requireSuperAdmin`). `supabase/config.toml` leaves the
  * gateway's own JWT check off for this function, as for the others, so these
  * guards are the boundary. A new route goes below the `app.use` that installs
  * the guard, never above.
@@ -29,14 +30,16 @@
 import type { Hono, MiddlewareHandler } from 'npm:hono';
 
 import { aiUsageLimit } from '../server/ai-usage-limit.ts';
-import { requireAdmin, requireAuth } from '../server/auth-mw.ts';
+import { requireAdmin, requireAuth, requireSuperAdmin } from '../server/auth-mw.ts';
 import { requireCronAuth } from '../server/cron-auth.ts';
 import { createFunctionShell } from '../server/function-shell.ts';
 import { createModuleLogger } from '../server/stderr-logger.ts';
+import { registerDraftRoutes } from './draft-routes.ts';
+import { createSupabaseDraftStore, type DraftStore } from './draft-store.ts';
 import { readFactSheet, type ReadSheet } from './fact-sheet-reader.ts';
 import { registerRefreshJob } from './fact-sheet-refresh.ts';
 import { registerFactSheetRoutes } from './fact-sheet-routes.ts';
-import { createSupabaseFundStore, type FundStore } from './fund-store.ts';
+import { createSupabaseFundStore, serviceClient, type FundStore } from './fund-store.ts';
 import { registerLibraryRoutes } from './library-routes.ts';
 
 /** Reported by the health probe. */
@@ -45,15 +48,18 @@ export const FUNDS_VERSION = '1.0.0';
 /** Supabase routes every request to this function under its name. */
 export const FUNDS_PREFIX = '/funds';
 
-/** One fund is well under a kilobyte. */
-export const FUNDS_BODY_LIMIT_BYTES = 16 * 1024;
+/** One fund is well under a kilobyte; pasted figures for a whole library are the largest body. */
+export const FUNDS_BODY_LIMIT_BYTES = 128 * 1024;
 
 export interface FundsAppOptions {
   /** Who may use the function at all. Defaults to any signed-in user. */
   guard?: MiddlewareHandler;
   /** Who may change the library, after `guard`. Defaults to admins. */
   adminGuard?: MiddlewareHandler;
+  /** Who may approve new figures, after `guard`. Defaults to super admins. */
+  ownerGuard?: MiddlewareHandler;
   store?: () => FundStore;
+  drafts?: () => DraftStore;
   /** Reads a fact sheet. Defaults to fetching it and asking the model. */
   readFactSheet?: ReadSheet;
   /** Meters fact sheet reads. Defaults to the server's AI usage limits. */
@@ -69,6 +75,11 @@ function defaultStore(): () => FundStore {
   return () => (store ??= createSupabaseFundStore());
 }
 
+function defaultDrafts(): () => DraftStore {
+  let drafts: DraftStore | null = null;
+  return () => (drafts ??= createSupabaseDraftStore(serviceClient));
+}
+
 export function createFundsApp(options: FundsAppOptions = {}): Hono {
   const app = createFunctionShell({
     service: 'funds',
@@ -80,6 +91,7 @@ export function createFundsApp(options: FundsAppOptions = {}): Hono {
   });
 
   const store = options.store ?? defaultStore();
+  const drafts = options.drafts ?? defaultDrafts();
   const read: ReadSheet = options.readFactSheet ?? ((url, wanted) => readFactSheet(url, wanted));
   const log = createModuleLogger('funds');
 
@@ -87,6 +99,7 @@ export function createFundsApp(options: FundsAppOptions = {}): Hono {
   // token and no session. Its own guard refuses everything else.
   registerRefreshJob(app, options.cronGuard ?? requireCronAuth, {
     store,
+    drafts,
     read,
     now: options.now,
     warn: (message, detail) => log.warn(message, detail),
@@ -101,6 +114,12 @@ export function createFundsApp(options: FundsAppOptions = {}): Hono {
     read,
     aiLimit: options.aiLimit ?? aiUsageLimit({ surface: 'fund-fact-sheet' }),
   });
+
+  registerDraftRoutes(
+    app,
+    { admin: adminGuard, owner: options.ownerGuard ?? requireSuperAdmin },
+    { store, drafts, now: options.now },
+  );
 
   return app;
 }

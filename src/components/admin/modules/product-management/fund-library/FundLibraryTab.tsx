@@ -26,6 +26,7 @@ import { fundNameKey, isFactSheetStale, type Fund, type FundInput } from '@/shar
 import { FundFormDialog } from './FundFormDialog';
 import { needsLook } from './fundFormat';
 import { FundRow } from './FundRow';
+import { useFundDrafts } from './useFundDrafts';
 import { useFundLibrary } from './useFundLibrary';
 
 function matches(fund: Fund, words: string[]): boolean {
@@ -36,10 +37,16 @@ function matches(fund: Fund, words: string[]): boolean {
   return words.every((word) => hay.includes(word));
 }
 
-export function FundLibraryTab() {
+interface FundLibraryTabProps {
+  /** Opens the figures waiting for approval. */
+  onOpenUpdate: () => void;
+}
+
+export function FundLibraryTab({ onOpenUpdate }: FundLibraryTabProps) {
   useBreadcrumbTrail([{ label: 'Fund library' }]);
   const { funds, truncated, policyCounts, isLoading, error, refetch, save, isSaving } =
     useFundLibrary();
+  const { drafts } = useFundDrafts();
   const [search, setSearch] = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<Fund | null>(null);
@@ -112,8 +119,11 @@ export function FundLibraryTab() {
                 {showArchived ? 'Hide archived' : `Show archived (${archivedCount})`}
               </DsButton>
             )}
-            <DsButton size="sm" variant="primary" onClick={() => open(null)}>
+            <DsButton size="sm" onClick={() => open(null)}>
               Add fund
+            </DsButton>
+            <DsButton size="sm" variant="primary" onClick={onOpenUpdate}>
+              {drafts.length > 0 ? `Monthly update (${drafts.length})` : 'Monthly update'}
             </DsButton>
           </div>
 

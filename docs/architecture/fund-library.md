@@ -136,29 +136,27 @@ not archived, with a link, a sheet dated before a month ago or none, and not
 looked at in the last three days, the longest-unlooked first. So each fund is
 read about once a month, soon after its manager publishes the new sheet.
 
-Each fund is read and checked as in the form, then:
+Each fund is read and checked as in the form. Nothing it reads is saved to
+the fund: the owner decided in December 2026 that new figures go live only
+when they approve them. So each look comes to one of these:
 
-| result    | when                                                                                                                         | what changes                   |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `updated` | the sheet is newer, `checkReading` passes, and `unattendedProblems` finds nothing                                            | the figures are saved          |
-| `current` | the sheet at the link is not newer than the library's                                                                        | nothing; looked for in 3 days  |
-| `held`    | a check fails, or the reading drops a figure the library has, moves the annual cost by over 0.5 points or a class by over 25 | nothing; an admin reads it     |
-| `failed`  | the sheet could not be fetched or read, or saving failed                                                                     | nothing; tried again in 3 days |
+| result    | when                                                                                     | what changes                          |
+| --------- | ---------------------------------------------------------------------------------------- | ------------------------------------- |
+| `waiting` | the sheet is newer and `checkReading` passes                                             | its figures wait for approval (below) |
+| `current` | the sheet at the link is not newer than the library's, or the owner kept the old figures | nothing; looked for in 3 days         |
+| `held`    | a check fails: another fund's sheet, another share class, a mix that does not add up     | nothing; an admin reads it            |
+| `failed`  | the sheet could not be fetched or read, or its figures could not be put up               | nothing; tried again in 3 days        |
+| `updated` | the owner approved the figures                                                           | the figures are the fund's            |
 
-The save is conditional (`FundStore.saveReading`): it writes only if the
-fund's `updated_at` is still the one the run selected and the fund is not
-archived, and it never touches `archived_at`. A read takes up to half a
-minute, so an admin can edit or archive the fund meanwhile; then nothing is
-saved or recorded, the run's answer lists the fund as `skipped`, and a fund
-still due is read again on the next hourly run against what the admin saved.
+`funds.sheet_seen_date` is the newest sheet already read, approved or not, so
+a sheet is not read again while its figures wait or after they were turned
+down. Giving a fund a new link clears it.
 
-Every other look is recorded on the fund (`fact_sheet_checked_at`,
+Every look is recorded on the fund (`fact_sheet_checked_at`,
 `fact_sheet_check`, `fact_sheet_check_note`), so the job proves it worked by
 what it wrote (GUIDELINES §21.6). The library shows the result under each
 fact sheet, amber for `held` and `failed`, counts those in the toolbar
-("1 to check"), and the fund's form gives the note. The owner asked for the
-figures to update unattended (GUIDELINES §24.5); the jump checks are what
-keeps a misread sheet from reaching a client's schedule.
+("1 to check"), and the fund's form gives the note.
 
 To see it work:
 
@@ -166,6 +164,37 @@ To see it work:
 select name, fact_sheet_date, fact_sheet_checked_at, fact_sheet_check, fact_sheet_check_note
   from public.funds where fact_sheet_checked_at is not null
   order by fact_sheet_checked_at desc limit 10;
+```
+
+## Approving new figures
+
+**Monthly update**, on the library's toolbar, lists every fund with figures
+waiting, each new figure beside the one it replaces. Drafts are rows in
+`public.fund_drafts` (migration `20261226145802_fund_drafts.sql`), one open a fund; newer
+figures replace those still waiting.
+
+- **Ready**: nothing looks wrong. One button approves them all.
+- **To check**: `unattendedProblems` found something odd: a figure the
+  library has that the sheet did not give, a cost that moved over 0.5 points,
+  a class over 25, or the return since inception over 5. The reason is beside
+  each fund, and each is decided by itself: keep the current figures, or use
+  the new ones.
+
+Only a super admin can approve or turn down (`requireSuperAdmin`); another
+admin sees the page without the buttons. Approving saves the draft's figures
+over the fund as it is then (`approvedFund` in `src/shared/funds/draft.ts`),
+so an admin's edit to its name or category while the figures waited stands.
+It is refused, with the reason, when the fund was archived, moved to another
+share class, or already has figures as new. The save is conditional on the
+fund's `updated_at` (`FundStore.saveReading`), and each fund is saved by
+itself, so one refusal holds up no other.
+
+Who approved what, and when:
+
+```sql
+select f.name, d.sheet_date, d.source, d.state, d.decided_at, d.decided_by
+  from public.fund_drafts d join public.funds f on f.id = d.fund_id
+  order by d.created_at desc limit 20;
 ```
 
 ## Why a table and a function of its own
@@ -198,6 +227,9 @@ The table is service-role only: RLS is on, there are no policies, and
 | `POST /funds/library`                     | Admins (`requireAdmin`)                                                   |
 | `PUT /funds/library/:id`                  | Admins; `archived: true` archives, `false` brings back                    |
 | `POST /funds/library/:id/read-fact-sheet` | Admins, metered as an AI route (surface `fund-fact-sheet`); saves nothing |
+| `GET /funds/drafts`                       | Admins: figures waiting for approval                                      |
+| `POST /funds/drafts/approve`              | Super admins                                                              |
+| `POST /funds/drafts/:id/dismiss`          | Super admins                                                              |
 
 Reads are open to any signed-in user because a policy's funds are shown
 wherever the policy is shown.
@@ -247,5 +279,5 @@ fund library".
   runs, and the Inbox's "funds found but not in the library". Until then,
   admins type the figures in from the fact sheet.
 - **The public "Our Funds" page** (owner, December 2026), in slices after
-  this one: approving new figures before they are used, the page itself, and
-  adding a platform's fund list without duplicates.
+  this one: the page itself, and adding a platform's fund list without
+  duplicates.

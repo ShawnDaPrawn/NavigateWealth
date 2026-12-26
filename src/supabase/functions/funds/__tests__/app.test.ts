@@ -396,6 +396,7 @@ describe('fund store queries', () => {
       ['is', ['archived_at', null]],
       ['not', ['fact_sheet_url', 'is', null]],
       ['or', ['fact_sheet_date.is.null,fact_sheet_date.lt."2026-11-16"']],
+      ['or', ['sheet_seen_date.is.null,sheet_seen_date.lt."2026-11-16"']],
       ['or', ['fact_sheet_checked_at.is.null,fact_sheet_checked_at.lt."2026-12-13T01:47:00.000Z"']],
       ['order', ['fact_sheet_checked_at', { ascending: true, nullsFirst: true }]],
       ['limit', [3]],
@@ -440,11 +441,12 @@ describe('fund store queries', () => {
         returns: { y1: 1, y3: null, y5: null, y10: null, si: null },
       },
       '2026-12-01T08:00:00.123456+00:00',
+      'owner-1',
     );
     expect(saved).toBeNull();
     const update = calls.find(([name]) => name === 'update')?.[1][0] as Record<string, unknown>;
     expect(update).not.toHaveProperty('archived_at');
-    expect(update.updated_by).toBeNull();
+    expect(update.updated_by).toBe('owner-1');
     expect(calls.filter(([name]) => name === 'eq' || name === 'is')).toEqual([
       ['eq', ['id', 'f1']],
       ['eq', ['updated_at', '2026-12-01T08:00:00.123456+00:00']],

@@ -10,6 +10,7 @@
 import { api } from '../api/client';
 import { supabaseUrl } from '../supabase/info';
 import type { Fund, FundInput, FundInputErrors } from '../../shared/funds/fund';
+import type { ApproveAnswer, FundDraft } from '../../shared/funds/draft';
 import type { FactSheetAnswer } from '../../shared/funds/factSheet';
 
 export const FUNDS_BASE_URL = `${supabaseUrl}/functions/v1/funds`;
@@ -96,4 +97,11 @@ export const fundsApi = {
    */
   readFactSheet: (id: string) =>
     call<FactSheetAnswer>('POST', `/library/${encodeURIComponent(id)}/read-fact-sheet`),
+  /** Admin only: new figures waiting for approval. */
+  drafts: () => call<{ drafts: FundDraft[] }>('GET', '/drafts'),
+  /** Super admin only: saves these figures onto their funds. */
+  approveDrafts: (ids: string[]) => call<ApproveAnswer>('POST', '/drafts/approve', { ids }),
+  /** Super admin only: keeps the fund's current figures. */
+  dismissDraft: (id: string) =>
+    call<{ dismissed: string }>('POST', `/drafts/${encodeURIComponent(id)}/dismiss`),
 };

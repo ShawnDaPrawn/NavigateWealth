@@ -12,26 +12,26 @@
  * RECHECK_AFTER_DAYS. So each fund is read about once a month, as soon as
  * its manager publishes the new sheet.
  *
- * Each reading is saved only when `checkReading` and `unattendedProblems`
- * (src/shared/funds/factSheet.ts) both pass; the owner asked for the figures
- * to update without anyone typing them in. Anything else is recorded on the
- * fund for an admin, who can read the sheet from the fund's form:
+ * Nothing it reads is saved to the fund. A reading that passes `checkReading`
+ * (src/shared/funds/factSheet.ts) waits for the owner to approve it
+ * (`draft-store.ts`), with whatever `unattendedProblems` finds odd beside it.
+ * What the look came to is recorded on the fund:
+ * - `waiting`: new figures were read and wait for approval;
  * - `current`: the sheet at the link is not newer than the library's;
- * - `held`: read, but a check failed (another fund's sheet, a figure dropped,
- *   a cost or mix that jumps);
+ * - `held`: read, but a check failed (another fund's sheet, a mix that does
+ *   not add up), so there is nothing to approve;
  * - `failed`: the sheet could not be fetched or read.
  *
- * A save is made only over the fund as it was selected (`saveReading`). If an
- * admin edits or archives the fund while its sheet is being read, nothing is
- * saved or recorded: the run reports it `skipped`, and the fund, if it is
- * still due, is read again on the next hourly run against what the admin
- * saved.
+ * An admin may edit or archive the fund while its sheet is being read. That
+ * is settled when the figures are approved, against the fund as it is then
+ * (`approvedFund`).
  */
 import type { Hono, MiddlewareHandler } from 'npm:hono';
 
 import { checkReading, dayLabel, unattendedProblems } from '../../../shared/funds/factSheet.ts';
 import type { FactSheetCheck, Fund } from '../../../shared/funds/fund.ts';
 import { FactSheetError, type FactSheetRead, type ReadSheet } from './fact-sheet-reader.ts';
+import type { DraftStore } from './draft-store.ts';
 import type { FundStore } from './fund-store.ts';
 
 /** Funds read per call. A read can take half a minute, and a call has 150 seconds. */
@@ -43,6 +43,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface RefreshDeps {
   store: () => FundStore;
+  drafts: () => DraftStore;
   read: ReadSheet;
   now?: () => Date;
   warn?: (message: string, detail?: Record<string, unknown>) => void;
@@ -60,15 +61,14 @@ export function refreshWindow(now: Date): { sheetBefore: string; checkedBefore: 
 }
 
 /**
- * Reads one fund's sheet and saves it if every check passes. Null when the
- * fund changed while its sheet was read, so nothing was saved and nothing
- * should be recorded. Never throws for the sheet's sake.
+ * Reads one fund's sheet and puts its figures up for approval if they pass.
+ * Never throws for the sheet's sake.
  */
 export async function refreshFund(
   fund: Fund,
   deps: RefreshDeps,
   now: Date,
-): Promise<FactSheetCheck | null> {
+): Promise<FactSheetCheck> {
   const at = now.toISOString();
   let read: FactSheetRead;
   try {
@@ -94,24 +94,23 @@ export async function refreshFund(
 
   const checked = checkReading(fund, read.reading, now);
   if (!checked.input) return { at, result: 'held', note: checked.problems.join(' ') };
-  const held = unattendedProblems(fund, checked.input);
-  if (held.length > 0) {
-    return { at, result: 'held', note: `Left for an admin to check: ${held.join(' ')}` };
-  }
-
-  const saved = await deps.store().saveReading(fund.id, checked.input, fund.updatedAt);
-  if (!saved) return null;
+  const problems = unattendedProblems(fund, checked.input);
+  await deps
+    .drafts()
+    .propose({ fundId: fund.id, input: checked.input, problems, source: 'sheet', userId: null });
   return {
     at,
-    result: 'updated',
-    note: `Saved the figures from the fact sheet dated ${dayLabel(checked.input.factSheetDate ?? '')}.`,
+    result: 'waiting',
+    note: [
+      `The figures dated ${dayLabel(checked.input.factSheetDate ?? '')} are waiting for approval.`,
+      ...problems,
+    ].join(' '),
   };
 }
 
 export interface RefreshRun {
   checked: number;
-  /** `skipped`: the fund changed while its sheet was read; nothing saved or recorded. */
-  outcomes: Array<{ id: string; result: FactSheetCheck['result'] | 'skipped' }>;
+  outcomes: Array<{ id: string; result: FactSheetCheck['result'] }>;
 }
 
 /** One scheduled call: the due funds, oldest look first, each recorded. */
@@ -120,7 +119,7 @@ export async function runRefresh(deps: RefreshDeps): Promise<RefreshRun> {
   const due = await deps.store().dueForCheck({ ...refreshWindow(now), limit: REFRESH_BATCH });
   const outcomes: RefreshRun['outcomes'] = [];
   for (const fund of due) {
-    let check: FactSheetCheck | null;
+    let check: FactSheetCheck;
     try {
       check = await refreshFund(fund, deps, now);
     } catch (error) {
@@ -130,10 +129,6 @@ export async function runRefresh(deps: RefreshDeps): Promise<RefreshRun> {
         result: 'failed',
         note: 'The figures could not be saved. It will be tried again.',
       };
-    }
-    if (!check) {
-      outcomes.push({ id: fund.id, result: 'skipped' });
-      continue;
     }
     await deps.store().recordCheck(fund.id, check);
     outcomes.push({ id: fund.id, result: check.result });
