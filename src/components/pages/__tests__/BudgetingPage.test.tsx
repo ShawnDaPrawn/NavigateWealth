@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
@@ -151,5 +151,81 @@ describe('BudgetingPage known expenses', () => {
       </MemoryRouter>,
     );
     expect(screen.getByText(/Same amount as Credit Card/)).toBeDefined();
+  });
+});
+
+describe('Budget changes', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const change = (name: RegExp, value: string) =>
+    fireEvent.change(screen.getByLabelText(name), { target: { value } });
+  const balanced = [
+    { id: 'rent', description: 'Rent', category: 'needs', amount: 5000 },
+    { id: 'travel', description: 'Holidays', category: 'wants', amount: 3000 },
+    { id: 'fund', description: 'Reserve', category: 'savings', amount: 2000 },
+  ];
+
+  it('uses embedded income and updates just the edited expense while preserving its ID', () => {
+    vi.stubGlobal('scrollTo', vi.fn());
+    const save = vi.fn();
+    const profileData = {
+      netMonthlyIncome: '10000',
+      grossMonthlyIncome: '12000',
+      budgetExpenses: balanced,
+    };
+    render(
+      <BudgetingPage embedded netIncome={500} profileData={profileData} handleInputChange={save} />,
+      { wrapper: MemoryRouter },
+    );
+    expect(screen.getByText(/Excellent Budget!/)).toBeTruthy();
+    expect(screen.queryByText(/Unallocated Income/)).toBeNull();
+    expect(screen.getAllByText('Near Limit')).toHaveLength(3);
+    fireEvent.click(screen.getAllByRole('button', { name: '' })[0]);
+    expect(screen.getByDisplayValue('Rent')).toBeTruthy();
+    change(/Monthly Amount/, '5100');
+    click('Save');
+    expect(save).toHaveBeenCalledWith('budgetExpenses', [
+      { ...balanced[0], amount: 5100 },
+      balanced[1],
+      balanced[2],
+    ]);
+  });
+
+  it('reports the shortfall and category warnings when spending exceeds net income', () => {
+    const profileData = {
+      budgetExpenses: [
+        { ...balanced[0], amount: 6500 },
+        { ...balanced[1], amount: 4200 },
+      ],
+    };
+    render(
+      <BudgetingPage netIncome={10000} profileData={profileData} handleInputChange={vi.fn()} />,
+      { wrapper: MemoryRouter },
+    );
+    expect(screen.getByText(/exceed your net income by R\s?700/)).toBeTruthy();
+    expect(screen.getByText(/65% to Needs/)).toBeTruthy();
+    expect(screen.getByText(/42% on Wants/)).toBeTruthy();
+    expect(screen.getByText(/only saving 0%/)).toBeTruthy();
+    expect(screen.queryByText(/Excellent Budget!/)).toBeNull();
+  });
+
+  it('validates local expenses and requires confirmation before removing one', () => {
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    vi.stubGlobal('alert', vi.fn());
+    vi.stubGlobal('confirm', confirm);
+    render(<BudgetingPage netIncome={10000} />, { wrapper: MemoryRouter });
+    click('Add Expense');
+    change(/Monthly Amount/, '650');
+    click('Save');
+    expect(window.alert).toHaveBeenCalledWith('Please enter a description');
+    change(/Description/, 'Transport');
+    click('Save');
+    expect(screen.getByText('Transport')).toBeTruthy();
+    const remove = screen.getAllByRole('button', { name: '' })[1];
+    fireEvent.click(remove);
+    expect(screen.getByText('Transport')).toBeTruthy();
+    fireEvent.click(remove);
+    expect(screen.getByText('No Expenses Yet')).toBeTruthy();
+    expect(screen.queryByText('Transport')).toBeNull();
   });
 });
