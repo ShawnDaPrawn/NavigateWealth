@@ -129,6 +129,36 @@ describe('checkReading', () => {
     expect(result.input).toMatchObject({ isin: null, inceptionDate: null });
   });
 
+  it('leaves out a start date the returns are older than: it is the class’s, not theirs', () => {
+    // Orbis Global Cautious, November 2026: returns since 2019, class from 2024.
+    const reading = {
+      ...READING,
+      inceptionDate: '2024-02-29',
+      returns: { y1: 6.5, y3: 12.6, y5: 8.7, y10: null, si: 6.5 },
+    };
+    const { input, notes } = checkReading(FUND, reading, TODAY);
+    expect(input).toMatchObject({ inceptionDate: null, returns: reading.returns });
+    expect(notes).toEqual([
+      'The fact sheet gives a 5-year return but was read as starting on 29 Feb 2024, so the inception date was left out.',
+    ]);
+    const older = { ...reading, inceptionDate: '2021-11-30' };
+    expect(checkReading(FUND, older, TODAY)).toMatchObject({
+      input: { inceptionDate: '2021-11-30' },
+      notes: [],
+    });
+  });
+
+  it('points out a date inside a month, which is when a sheet was published', () => {
+    const { input, notes } = checkReading(FUND, { ...READING, factSheetDate: '2026-12-14' }, TODAY);
+    expect(input).toMatchObject({ factSheetDate: '2026-12-14' });
+    expect(notes).toEqual([
+      'The fact sheet was read as dated 14 Dec 2026, inside a month. Check that its figures run to that day.',
+    ]);
+    // The last working day of a month can be a few days before its end.
+    const friday = { ...READING, factSheetDate: '2026-11-27' };
+    expect(checkReading(FUND, friday, TODAY).notes).toEqual([]);
+  });
+
   it('refuses a fact sheet for another fund', () => {
     const result = checkReading(
       { ...FUND, name: 'Coronation Balanced Plus' },
