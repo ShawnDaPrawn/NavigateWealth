@@ -7,13 +7,7 @@ import { TableCell, TableRow } from '../../../../ui/table';
 import { DsButton } from '../../../layout/page';
 import { FundMixBar, ManagerMark } from './FundMarks';
 import { checkLabel, costPct, factSheetLabel, fundSubtitle, needsLook, pct } from './fundFormat';
-
-const ROW =
-  'max-md:grid max-md:grid-cols-3 max-md:gap-x-3 max-md:gap-y-3 max-md:p-4 max-md:hover:bg-transparent';
-const CELL = 'max-md:block max-md:p-0! max-md:text-left';
-const LABELLED =
-  'max-md:before:mb-0.5 max-md:before:block max-md:before:text-xs max-md:before:text-nw-text-3 max-md:before:content-[attr(data-label)]';
-const FIGURE = `${CELL} ${LABELLED} text-right tabular-nums`;
+import { CELL, FIGURE, LABELLED, ROW } from './phoneRow';
 
 function FactSheetCell({ fund }: { fund: Fund }) {
   const stale = isFactSheetStale(fund.factSheetDate);

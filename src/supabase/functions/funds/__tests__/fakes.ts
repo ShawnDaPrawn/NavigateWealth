@@ -3,13 +3,24 @@
  * two funds in use may not share a name key or an ISIN.
  */
 import { fundNameKey, type Fund, type FundInput } from '../../../../shared/funds/fund';
+import { isNewer, type FundDraft } from '../../../../shared/funds/draft';
+import type { DraftStore, NewDraft } from '../draft-store';
 import { DuplicateFundError, DuplicateIsinError, searchTerm, type FundStore } from '../fund-store';
 
 interface FakeRow extends Fund {
   nameKey: string;
   createdBy: string;
   updatedBy: string;
+  sheetSeen?: string | null;
 }
+
+const toFund = ({
+  nameKey: _k,
+  createdBy: _c,
+  updatedBy: _u,
+  sheetSeen: _s,
+  ...fund
+}: FakeRow): Fund => fund;
 
 export function createFakeFundStore() {
   const rows: FakeRow[] = [];
@@ -42,16 +53,12 @@ export function createFakeFundStore() {
         })
         .sort((a, b) => a.name.localeCompare(b.name));
       return {
-        funds: matches
-          .slice(0, limit)
-          .map(({ nameKey: _k, createdBy: _c, updatedBy: _u, ...f }) => f),
+        funds: matches.slice(0, limit).map(toFund),
         truncated: matches.length > limit,
       };
     },
     async byIds(ids) {
-      return rows
-        .filter((r) => ids.includes(r.id))
-        .map(({ nameKey: _k, createdBy: _c, updatedBy: _u, ...f }) => f);
+      return rows.filter((r) => ids.includes(r.id)).map(toFund);
     },
     async create(input, userId) {
       refuseClash(input);
@@ -67,8 +74,7 @@ export function createFakeFundStore() {
         updatedBy: userId ?? '',
       };
       rows.push(row);
-      const { nameKey: _k, createdBy: _c, updatedBy: _u, ...fund } = row;
-      return fund;
+      return toFund(row);
     },
     async update(id, input, archived, userId) {
       const row = rows.find((r) => r.id === id);
@@ -80,29 +86,17 @@ export function createFakeFundStore() {
         updatedBy: userId ?? '',
         updatedAt: stamp(),
       });
-      const { nameKey: _k, createdBy: _c, updatedBy: _u, ...fund } = row;
-      return fund;
-    },
-    async saveReading(id, input, seenUpdatedAt) {
-      const row = rows.find((r) => r.id === id);
-      if (!row || row.archived || row.updatedAt !== seenUpdatedAt) return null;
-      refuseClash(input, id);
-      Object.assign(row, input, {
-        nameKey: fundNameKey(input.name),
-        updatedBy: '',
-        updatedAt: stamp(),
-      });
-      const { nameKey: _k, createdBy: _c, updatedBy: _u, ...fund } = row;
-      return fund;
+      return toFund(row);
     },
     async dueForCheck({ sheetBefore, checkedBefore, limit }) {
       return rows
         .filter((r) => !r.archived && r.factSheetUrl)
         .filter((r) => !r.factSheetDate || r.factSheetDate < sheetBefore)
+        .filter((r) => !r.sheetSeen || r.sheetSeen < sheetBefore)
         .filter((r) => !r.factSheetCheck || r.factSheetCheck.at < checkedBefore)
         .sort((a, b) => (a.factSheetCheck?.at ?? '').localeCompare(b.factSheetCheck?.at ?? ''))
         .slice(0, limit)
-        .map(({ nameKey: _k, createdBy: _c, updatedBy: _u, ...f }) => f);
+        .map(toFund);
     },
     async recordCheck(id, check) {
       const row = rows.find((r) => r.id === id);
@@ -113,5 +107,52 @@ export function createFakeFundStore() {
     },
   };
 
-  return { store, rows, counts };
+  /** Every draft put up, with how it was decided. */
+  const proposed: Array<NewDraft & { id: string; state: string; decidedBy?: string }> = [];
+  const drafts: DraftStore = {
+    async propose(draft) {
+      for (const p of proposed) {
+        if (p.fundId === draft.fundId && p.state === 'open') p.state = 'replaced';
+      }
+      const id = `00000000-0000-4000-9000-${String(proposed.length + 1).padStart(12, '0')}`;
+      proposed.push({ ...draft, id, state: 'open' });
+      const row = rows.find((r) => r.id === draft.fundId);
+      if (row) row.sheetSeen = draft.input.factSheetDate;
+    },
+    async open(ids) {
+      return proposed
+        .filter((p) => p.state === 'open' && (!ids || ids.includes(p.id)))
+        .map((p): FundDraft => ({
+          id: p.id,
+          fund: toFund(rows.find((r) => r.id === p.fundId)!),
+          input: p.input,
+          problems: p.problems,
+          source: p.source,
+          linkWas: p.linkWas,
+          createdAt: '2026-12-16T01:47:00Z',
+        }))
+        .filter((d) => !d.fund.archived && isNewer(d.fund, d.input));
+    },
+    async approve(draft, input, userId) {
+      const open = proposed.find((p) => p.id === draft.id && p.state === 'open');
+      if (!open) return 'gone';
+      const row = rows.find((r) => r.id === draft.fund.id);
+      if (!row || row.archived || row.updatedAt !== draft.fund.updatedAt) return 'changed';
+      refuseClash(input, row.id);
+      Object.assign(row, input, {
+        nameKey: fundNameKey(input.name),
+        updatedBy: userId,
+        updatedAt: stamp(),
+      });
+      Object.assign(open, { state: 'approved', decidedBy: userId });
+      return 'approved';
+    },
+    async dismiss(id, userId) {
+      const open = proposed.find((p) => p.id === id && p.state === 'open');
+      if (open) Object.assign(open, { state: 'dismissed', decidedBy: userId });
+      return !!open;
+    },
+  };
+
+  return { store, rows, counts, drafts, proposed };
 }

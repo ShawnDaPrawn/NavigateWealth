@@ -139,8 +139,8 @@ stated prerequisite has already caused a production outage once.
   the same way, each with its own graph test and smoke probes, and deployed
   after `wills` in that order. `funds` also takes pg_cron's
   `fund-fact-sheet-refresh`, which reads each fund's fact sheet monthly and
-  saves the figures only when every check passes (held for an admin
-  otherwise); its job route is the one `funds` route above the session
+  puts new figures up for a super admin to approve (Monthly update, in the
+  fund library; nothing is saved to a fund until then); its job route is the one `funds` route above the session
   guard, behind the cron token.
   The `operating-manual` function follows them.
   It serves the procedures under Agent Hub → Skills (`GET /operating-manual/library`

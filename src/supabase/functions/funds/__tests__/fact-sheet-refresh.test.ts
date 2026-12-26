@@ -1,6 +1,6 @@
 /**
- * The monthly fact sheet refresh: which funds it reads, what it saves on its
- * own, what it leaves for an admin, and who may run it. The reader is
+ * The monthly fact sheet refresh: which funds it reads, what it puts up for
+ * approval, what it cannot use, and who may run it. The reader is
  * injected; the checks are real.
  *
  * Run: npx vitest run src/supabase/functions/funds
@@ -69,7 +69,12 @@ async function setup(reading: Partial<FactSheetReading> | Error = {}, funds: Fun
     if (reading instanceof Error) throw reading;
     return { reading: { ...READING, ...reading }, sourceUrl: url, model: 'model-under-test' };
   });
-  const deps = { store: () => fake.store, read, now: () => NOW };
+  const deps = {
+    store: () => fake.store,
+    drafts: () => fake.drafts,
+    read,
+    now: () => NOW,
+  };
   return { fake, read, deps };
 }
 
@@ -83,28 +88,43 @@ describe('refreshWindow', () => {
 });
 
 describe('runRefresh', () => {
-  it('saves a newer sheet that passes every check, and says so on the fund', async () => {
+  it('puts a newer sheet up for approval, and leaves the fund as it is', async () => {
     const { fake, deps } = await setup();
     const run = await runRefresh(deps);
 
-    expect(run).toEqual({ checked: 1, outcomes: [{ id: fake.rows[0].id, result: 'updated' }] });
     const row = fake.rows[0];
-    expect(row.factSheetDate).toBe('2026-11-30');
-    expect(row.returns).toEqual({ y1: 14.2, y3: 11.8, y5: 9.6, y10: null, si: null });
-    expect(row.annualCost).toBe(1.42);
+    expect(run).toEqual({ checked: 1, outcomes: [{ id: row.id, result: 'waiting' }] });
+    // The owner decides: nothing reaches the fund, so nothing reaches a client.
+    expect(row).toMatchObject({ factSheetDate: '2026-10-31', annualCost: 1.4 });
+    expect(fake.proposed).toMatchObject([
+      {
+        fundId: row.id,
+        source: 'sheet',
+        problems: [],
+        userId: null,
+        input: { factSheetDate: '2026-11-30', annualCost: 1.42, returns: { y1: 14.2 } },
+      },
+    ]);
     expect(row.factSheetCheck).toEqual({
       at: NOW.toISOString(),
-      result: 'updated',
-      note: 'Saved the figures from the fact sheet dated 30 Nov 2026.',
+      result: 'waiting',
+      note: 'The figures dated 30 Nov 2026 are waiting for approval.',
     });
+  });
+
+  it('does not read a sheet again while its figures wait', async () => {
+    const { deps, read } = await setup();
+    await runRefresh(deps);
+    const weekLater = { ...deps, now: () => new Date('2026-12-23T01:47:00Z') };
+    expect((await runRefresh(weekLater)).checked).toBe(0);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   it('records "current" and saves nothing when the sheet at the link is not newer', async () => {
     const { fake, deps } = await setup({ factSheetDate: '2026-10-31' });
-    const save = vi.spyOn(fake.store, 'saveReading');
     await runRefresh(deps);
 
-    expect(save).not.toHaveBeenCalled();
+    expect(fake.proposed).toHaveLength(0);
     expect(fake.rows[0].factSheetCheck).toMatchObject({
       result: 'current',
       note: 'The sheet at the link is still the one dated 31 Oct 2026.',
@@ -113,33 +133,29 @@ describe('runRefresh', () => {
 
   it('holds a reading of another fund for an admin', async () => {
     const { fake, deps } = await setup({ fundName: 'Coronation Top 20 Fund' });
-    const save = vi.spyOn(fake.store, 'saveReading');
     await runRefresh(deps);
 
-    expect(save).not.toHaveBeenCalled();
+    expect(fake.proposed).toHaveLength(0);
     expect(fake.rows[0].factSheetCheck?.result).toBe('held');
     expect(fake.rows[0].factSheetCheck?.note).toMatch(/Coronation Top 20/);
   });
 
-  it('holds a reading whose cost jumps, and keeps the library figures', async () => {
-    const { fake, deps } = await setup({ annualCost: 2.1 });
-    await runRefresh(deps);
-
-    expect(fake.rows[0].annualCost).toBe(1.4);
-    expect(fake.rows[0].factSheetCheck).toMatchObject({
-      result: 'held',
-      note: 'Left for an admin to check: The annual cost moved from 1.4% to 2.1%.',
-    });
-  });
-
-  it('holds a reading that drops a return the library has', async () => {
+  it('says what looks wrong with figures that jump or drop out', async () => {
     const { fake, deps } = await setup({
+      annualCost: 2.1,
       returns: { y1: 14.2, y3: null, y5: 9.6, y10: null, si: null },
     });
     await runRefresh(deps);
 
-    expect(fake.rows[0].returns.y3).toBe(10);
-    expect(fake.rows[0].factSheetCheck?.result).toBe('held');
+    const problems = [
+      'The fact sheet gave no 3 years return; the library has 10%.',
+      'The annual cost moved from 1.4% to 2.1%.',
+    ];
+    expect(fake.proposed[0].problems).toEqual(problems);
+    expect(fake.rows[0].factSheetCheck).toMatchObject({
+      result: 'waiting',
+      note: `The figures dated 30 Nov 2026 are waiting for approval. ${problems.join(' ')}`,
+    });
   });
 
   it("records the reader's own words when the sheet cannot be read", async () => {
@@ -177,53 +193,13 @@ describe('runRefresh', () => {
       sourceUrl: url,
       model: 'model-under-test',
     }));
-    vi.spyOn(fake.store, 'saveReading').mockRejectedValueOnce(new Error('connection reset'));
+    vi.spyOn(fake.drafts, 'propose').mockRejectedValueOnce(new Error('connection reset'));
     const run = await runRefresh(deps);
 
-    expect(run.outcomes.map((o) => o.result)).toEqual(['failed', 'updated']);
+    expect(run.outcomes.map((o) => o.result)).toEqual(['failed', 'waiting']);
     expect(fake.rows[0].factSheetCheck?.note).toBe(
       'The figures could not be saved. It will be tried again.',
     );
-  });
-
-  it('leaves a fund archived while its sheet was being read archived and unchanged', async () => {
-    const { fake, deps, read } = await setup();
-    read.mockImplementation(async (url: string) => {
-      // An admin archives the fund while the sheet is being read.
-      await fake.store.update(fake.rows[0].id, FUND, true, 'admin-2');
-      return { reading: READING, sourceUrl: url, model: 'model-under-test' };
-    });
-    const run = await runRefresh(deps);
-
-    expect(run.outcomes).toEqual([{ id: fake.rows[0].id, result: 'skipped' }]);
-    expect(fake.rows[0].archived).toBe(true);
-    expect(fake.rows[0].factSheetDate).toBe('2026-10-31');
-    expect(fake.rows[0].returns.y1).toBe(12);
-  });
-
-  it("keeps an admin's edit made while the sheet was being read, and looks again on the next run", async () => {
-    const { fake, deps, read } = await setup();
-    const edited: FundInput = {
-      ...FUND,
-      factSheetUrl: 'https://example.com/balanced-new.pdf',
-      factSheetDate: '2026-12-10',
-      returns: { y1: 13, y3: 10.5, y5: 9.2, y10: null, si: null },
-    };
-    read.mockImplementation(async (url: string) => {
-      await fake.store.update(fake.rows[0].id, edited, false, 'admin-2');
-      return { reading: READING, sourceUrl: url, model: 'model-under-test' };
-    });
-    const run = await runRefresh(deps);
-
-    expect(run.outcomes).toEqual([{ id: fake.rows[0].id, result: 'skipped' }]);
-    expect(fake.rows[0]).toMatchObject({
-      factSheetUrl: 'https://example.com/balanced-new.pdf',
-      factSheetDate: '2026-12-10',
-      returns: { y1: 13, y3: 10.5, y5: 9.2, y10: null, si: null },
-      archived: false,
-      // Nothing recorded, so the fund is not put off for three days.
-      factSheetCheck: null,
-    });
   });
 
   it('skips funds with no link, archived funds, recent sheets and recent looks', async () => {
@@ -262,6 +238,7 @@ describe('POST /funds/jobs/refresh-fact-sheets', () => {
       guard: noSession,
       cronGuard: allow,
       store: () => fake.store,
+      drafts: () => fake.drafts,
       readFactSheet: read,
       now: () => NOW,
     });
@@ -270,7 +247,7 @@ describe('POST /funds/jobs/refresh-fact-sheets', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       checked: 1,
-      outcomes: [{ id: fake.rows[0].id, result: 'updated' }],
+      outcomes: [{ id: fake.rows[0].id, result: 'waiting' }],
     });
   });
 

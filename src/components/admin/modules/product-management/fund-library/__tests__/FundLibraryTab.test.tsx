@@ -11,6 +11,8 @@ const create = vi.fn();
 const update = vi.fn();
 const usage = vi.fn();
 const readFactSheet = vi.fn();
+const drafts = vi.fn();
+const openUpdate = vi.fn();
 
 vi.mock('@/utils/funds/fundsApi', async () => {
   const actual =
@@ -22,6 +24,7 @@ vi.mock('@/utils/funds/fundsApi', async () => {
       create: (...args: unknown[]) => create(...args),
       update: (...args: unknown[]) => update(...args),
       usage: () => usage(),
+      drafts: () => drafts(),
       readFactSheet: (...args: unknown[]) => readFactSheet(...args),
     },
   };
@@ -79,11 +82,13 @@ beforeEach(() => {
   update.mockReset();
   usage.mockReset().mockResolvedValue({ counts: { f1: 14 } });
   readFactSheet.mockReset();
+  drafts.mockReset().mockResolvedValue({ drafts: [] });
+  openUpdate.mockReset();
 });
 
 describe('FundLibraryTab', () => {
   it('lists the funds in use, with their mix, cost and fact sheet', async () => {
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     expect(await screen.findByText('Allan Gray Balanced')).toBeTruthy();
     expect(screen.getByText('Satrix Top 40')).toBeTruthy();
     expect(screen.queryByText('Old Income Fund')).toBeNull();
@@ -94,7 +99,7 @@ describe('FundLibraryTab', () => {
   });
 
   it('shows each fund’s one-year return and links its fact sheet', async () => {
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     expect(screen.getByText('14.2%')).toBeTruthy();
     expect(screen.getByText('-3.5%')).toBeTruthy();
@@ -108,7 +113,7 @@ describe('FundLibraryTab', () => {
 
   it('saves the fact sheet link and the returns, refusing a link that is not https', async () => {
     update.mockResolvedValue({ fund: fund({}) });
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
     const dialog = await screen.findByRole('dialog');
@@ -149,7 +154,7 @@ describe('FundLibraryTab', () => {
       },
     });
     update.mockResolvedValue({ fund: sheetFund });
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
     const dialog = await screen.findByRole('dialog');
@@ -177,7 +182,7 @@ describe('FundLibraryTab', () => {
   it('drops a fact sheet reading that comes back after the form moved to another fund', async () => {
     let answer: (value: unknown) => void = () => {};
     readFactSheet.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
     let dialog = await screen.findByRole('dialog');
@@ -205,7 +210,7 @@ describe('FundLibraryTab', () => {
       input: null,
       problems: ['The fact sheet is for “Allan Gray Equity Fund”, not this fund.'],
     });
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
     const dialog = await screen.findByRole('dialog');
@@ -228,7 +233,7 @@ describe('FundLibraryTab', () => {
     readFactSheet.mockRejectedValue(
       new FundsApiError('The site answered 404 Not Found.', 422, 'FACT_SHEET_UNREADABLE'),
     );
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
     const dialog = await screen.findByRole('dialog');
@@ -237,7 +242,7 @@ describe('FundLibraryTab', () => {
   });
 
   it('reads only a saved link, and offers nothing for a fund without one', async () => {
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
     let dialog = await screen.findByRole('dialog');
@@ -277,7 +282,7 @@ describe('FundLibraryTab', () => {
       ],
       truncated: false,
     });
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     expect(await screen.findByText('Updated 16 Dec 2026')).toBeTruthy();
     const held = screen.getByText('Held for you, 16 Dec 2026');
     expect(held.className).toContain('text-amber-800');
@@ -293,7 +298,7 @@ describe('FundLibraryTab', () => {
   });
 
   it('counts the policies that hold each fund, and shows a dash while it cannot', async () => {
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     const balanced = (await screen.findByText('Allan Gray Balanced')).closest('tr')!;
     await waitFor(() => expect(within(balanced).getByText('14')).toBeTruthy());
     const satrix = screen.getByText('Satrix Top 40').closest('tr')!;
@@ -303,14 +308,14 @@ describe('FundLibraryTab', () => {
 
   it('still lists the library when the policy counts cannot be read', async () => {
     usage.mockRejectedValue(new FundsApiError('Admin access required', 403, 'FORBIDDEN_ADMIN'));
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     const balanced = (await screen.findByText('Allan Gray Balanced')).closest('tr')!;
     await waitFor(() => expect(usage).toHaveBeenCalled());
     expect(within(balanced).getByText('–')).toBeTruthy();
   });
 
   it('searches name, manager and category, and shows archived funds on request', async () => {
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.change(screen.getByLabelText('Search funds'), {
       target: { value: 'equity general' },
@@ -331,7 +336,7 @@ describe('FundLibraryTab', () => {
       ],
       truncated: false,
     });
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     expect(await screen.findByText('ZAE000001012, class A')).toBeTruthy();
     expect(screen.getByText('SA Multi-Asset High Equity, rand')).toBeTruthy();
     expect(screen.getByText('SA Multi-Asset High Equity, US dollar')).toBeTruthy();
@@ -352,7 +357,7 @@ describe('FundLibraryTab', () => {
     update.mockRejectedValueOnce(
       new FundsApiError('A fund with this ISIN is already in the library', 409, 'DUPLICATE_ISIN'),
     );
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
     const dialog = await screen.findByRole('dialog');
@@ -375,15 +380,22 @@ describe('FundLibraryTab', () => {
     });
   });
 
+  it('counts the figures waiting on the way into the monthly update', async () => {
+    drafts.mockResolvedValue({ drafts: [{ id: 'd1' }, { id: 'd2' }] });
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Monthly update (2)' }));
+    expect(openUpdate).toHaveBeenCalledTimes(1);
+  });
+
   it('says what to do when the library is empty', async () => {
     list.mockResolvedValue({ funds: [], truncated: false });
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     expect(await screen.findByText('No funds in the library yet')).toBeTruthy();
   });
 
   it('adds a fund, refusing asset classes that do not add up first', async () => {
     create.mockResolvedValue({ fund: fund({ id: 'f9', name: 'Ninety One Equity' }) });
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Add fund' }));
 
@@ -419,7 +431,7 @@ describe('FundLibraryTab', () => {
     update.mockRejectedValueOnce(
       new FundsApiError('A fund with this name is already in the library', 409, 'DUPLICATE_FUND'),
     );
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
 
@@ -443,7 +455,7 @@ describe('FundLibraryTab', () => {
 
   it('archives a fund from its form', async () => {
     update.mockResolvedValue({ fund: fund({ archived: true }) });
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
     const dialog = await screen.findByRole('dialog');
@@ -471,9 +483,7 @@ describe('formatting', () => {
   it('writes what the monthly check did in a few words', () => {
     const at = '2026-12-16T01:47:00.000Z';
     expect(checkLabel({ at, result: 'updated', note: '' })).toBe('Updated 16 Dec 2026');
-    expect(checkLabel({ at, result: 'current', note: '' })).toBe(
-      'Checked 16 Dec 2026, no newer sheet',
-    );
+    expect(checkLabel({ at, result: 'current', note: '' })).toBe('Checked 16 Dec 2026');
     expect(checkLabel({ at, result: 'held', note: '' })).toBe('Held for you, 16 Dec 2026');
     expect(checkLabel({ at, result: 'failed', note: '' })).toBe('Could not read it, 16 Dec 2026');
     expect(checkLabel(null)).toBe('');

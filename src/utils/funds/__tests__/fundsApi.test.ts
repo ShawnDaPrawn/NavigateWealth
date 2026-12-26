@@ -52,6 +52,21 @@ describe('fundsApi.byIds', () => {
   });
 });
 
+describe('fundsApi.approveDrafts', () => {
+  it('approves more than the function takes at once in batches, and adds up the answers', async () => {
+    fetchMock.mockImplementation((_url: string, init: { body: string }) => {
+      const { ids } = JSON.parse(init.body) as { ids: string[] };
+      const refused = [{ id: ids[0], fund: 'One', reason: 'No.' }];
+      return Promise.resolve(Response.json({ approved: ids.slice(1), refused }));
+    });
+    const answer = await fundsApi.approveDrafts(Array.from({ length: 450 }, (_, n) => idFor(n)));
+    const sizes = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).ids.length);
+    expect(sizes).toEqual([200, 200, 50]);
+    expect(answer.approved).toHaveLength(447);
+    expect(answer.refused.map((r) => r.id)).toEqual([idFor(0), idFor(200), idFor(400)]);
+  });
+});
+
 describe('fund library', () => {
   const input = {
     name: 'Example Fund',
