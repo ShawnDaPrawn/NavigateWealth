@@ -244,26 +244,13 @@ describe('provider portal golden flows', () => {
     );
   });
 
-  it('documents local watching and hosted replay for portal automation', () => {
-    expect(readRepoFile('.github/workflows/provider-portal-worker.yml')).toContain(
-      'NW_PLAYWRIGHT_RECORD_VIDEO: "1"',
-    );
-    expect(readRepoFile('.github/workflows/provider-portal-worker.yml')).toContain(
-      'NW_PLAYWRIGHT_RECORD_TRACE: "1"',
-    );
+  it('documents the live view of a hosted run and recording one on your own computer', () => {
+    // The hosted job itself records nothing: see providerPortalWorkflow.test.ts.
     expect(packageJsonSource).toContain('"provider:watch":');
-    expect(readRepoFile('docs/architecture/provider-portal-worker.md')).toContain(
-      'Watching automation',
-    );
-    expect(readRepoFile('docs/architecture/provider-portal-worker.md')).toContain(
-      'Local live watching on this machine',
-    );
-    expect(readRepoFile('docs/architecture/provider-portal-worker.md')).toContain(
-      'Hosted replay through GitHub Actions artifacts',
-    );
-    expect(readRepoFile('docs/architecture/provider-portal-worker.md')).toContain(
-      'provider-portal-worker-<run id>',
-    );
+    const guide = readRepoFile('docs/architecture/provider-portal-worker.md');
+    expect(guide).toContain('Watching automation');
+    expect(guide).toContain('live provider screenshot feed');
+    expect(guide).toContain('On your own computer, with a recording');
     expect(portalAutomationTabSource).toContain('Watch automation');
     expect(portalAutomationTabSource).toContain('Watch current run');
     expect(portalAutomationTabSource).toContain('Live Portal View');
