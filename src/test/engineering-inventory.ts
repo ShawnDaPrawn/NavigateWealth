@@ -96,8 +96,7 @@ function lineCounts() {
   };
 }
 
-export function scanPair(previous: Snapshot, current: Snapshot) {
-  const recount = lineCounts();
+export function scanAccessPair(previous: Snapshot, current: Snapshot) {
   const sources = storeSources(current);
   if (!sources.has('index.tsx')) throw new Error('Missing server sources');
   const now = access(sources);
@@ -105,6 +104,15 @@ export function scanPair(previous: Snapshot, current: Snapshot) {
   const unchanged =
     before.size === sources.size && [...before].every(([file, text]) => sources.get(file) === text);
 
+  return { previous: unchanged ? now : access(before), current: now };
+}
+
+export function scanPair(
+  previous: Snapshot,
+  current: Snapshot,
+  stores = scanAccessPair(previous, current),
+) {
+  const recount = lineCounts();
   function scan(snapshot: Snapshot, store: ReturnType<typeof access>) {
     const limits: Counts = JSON.parse(snapshot.read('quality/baselines/source-lines.json'));
     const testFiles = snapshot.files.filter((path) => /\.(?:test|spec)\.tsx?$/.test(path));
@@ -117,8 +125,8 @@ export function scanPair(previous: Snapshot, current: Snapshot) {
     };
   }
   return {
-    previous: scan(previous, unchanged ? now : access(before)),
-    current: scan(current, now),
+    previous: scan(previous, stores.previous),
+    current: scan(current, stores.current),
   };
 }
 

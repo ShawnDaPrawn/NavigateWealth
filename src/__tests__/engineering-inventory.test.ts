@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { classifications } from '../test/route-inventory';
-import { compare, scanPair, summary } from '../test/engineering-inventory';
+import { compare, scanAccessPair, scanPair, summary } from '../test/engineering-inventory';
 import { comparisonBase, parseChanges, snapshots, type Snapshot } from '../test/inventory-source';
 
 const server = 'src/supabase/functions/server/';
@@ -117,27 +117,38 @@ describe('engineering inventory', () => {
     expect(() => classifications(group('public').replace('"public"', 'calculate()'))).toThrow();
   });
 
-  it('compares the checkout with the base and publishes the measured inventory', () => {
-    const trees = snapshots();
-    const files = new Set(trees.current.files);
-    expect(files.has('src/__tests__/engineering-inventory.test.ts')).toBe(true);
-    const { previous, current } = scanPair(trees.previous, trees.current);
-    const result = compare(previous, current, trees.renamed);
-    if (process.env.GITHUB_ACTIONS === 'true' || process.env.QUALITY_INVENTORY === '1') {
-      const report = {
-        version: 1,
-        base: trees.base,
-        head: trees.head,
-        renamed: Object.fromEntries(trees.renamed),
-        before: summary(previous),
-        after: summary(current),
-        current,
-        ...result,
-      };
-      const dir = process.env.GITHUB_ACTIONS === 'true' ? '.' : 'tmp';
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(dir + '/quality-inventory.json', JSON.stringify(report, null, 2) + '\n');
-    }
-    expect(result.regressions, 'Remove direct access or split oversized files').toEqual([]);
-  }, 90000);
+  describe('checkout inventory', () => {
+    let trees: ReturnType<typeof snapshots>;
+    let stores: ReturnType<typeof scanAccessPair>;
+
+    // Binding two TypeScript programs and linting the entire repository are
+    // independent scans. Give each its own time budget under V8 coverage.
+    beforeAll(() => {
+      trees = snapshots();
+      stores = scanAccessPair(trees.previous, trees.current);
+    }, 90000);
+
+    it('compares the checkout with the base and publishes the measured inventory', () => {
+      const files = new Set(trees.current.files);
+      expect(files.has('src/__tests__/engineering-inventory.test.ts')).toBe(true);
+      const { previous, current } = scanPair(trees.previous, trees.current, stores);
+      const result = compare(previous, current, trees.renamed);
+      if (process.env.GITHUB_ACTIONS === 'true' || process.env.QUALITY_INVENTORY === '1') {
+        const report = {
+          version: 1,
+          base: trees.base,
+          head: trees.head,
+          renamed: Object.fromEntries(trees.renamed),
+          before: summary(previous),
+          after: summary(current),
+          current,
+          ...result,
+        };
+        const dir = process.env.GITHUB_ACTIONS === 'true' ? '.' : 'tmp';
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(dir + '/quality-inventory.json', JSON.stringify(report, null, 2) + '\n');
+      }
+      expect(result.regressions, 'Remove direct access or split oversized files').toEqual([]);
+    }, 90000);
+  });
 });
