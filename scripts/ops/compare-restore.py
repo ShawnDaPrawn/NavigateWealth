@@ -83,11 +83,12 @@ def main() -> int:
         b, a, r = before[table], after.get(table, before[table]), restored[table]
 
         low, high = min(b.rows, a.rows), max(b.rows, a.rows)
-        if not (low <= r.rows <= high):
-            window = f"{low}" if low == high else f"{low}..{high}"
-            failures.append(
-                f"{table}: restored {r.rows} rows, source held {window} across the dump"
-            )
+        # A share, not the counts: the log is public, and a count can say how
+        # many clients there are.
+        if r.rows < low:
+            failures.append(f"{table}: fewer rows restored than the source held ({r.rows / low:.2%})")
+        elif r.rows > high:
+            failures.append(f"{table}: more rows were restored than the source ever held")
 
         if r.indexes != b.indexes:
             failures.append(f"{table}: {b.indexes} indexes at source, {r.indexes} restored")
@@ -107,10 +108,9 @@ def main() -> int:
             print(f"  - {f}", file=sys.stderr)
         return 1
 
-    total = sum(r.rows for r in restored.values())
     print(
-        f"DR rehearsal passed: {len(restored)} tables, {total} rows, "
-        "every index, constraint and row-security flag intact."
+        f"DR rehearsal passed: {len(restored)} tables, "
+        "every row, index, constraint and row-security flag intact."
     )
     return 0
 

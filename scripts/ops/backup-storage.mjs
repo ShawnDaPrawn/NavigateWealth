@@ -31,6 +31,13 @@
  * depends on the dependency tree being installable is a backup that fails on
  * the day a registry is down.
  *
+ * WHAT IT NEVER PRINTS
+ * --------------------
+ * An object's name, or text the API or the disk sent back, which can repeat it.
+ * Names often hold a client's, and this runs in a public repository, where
+ * anyone can read the log. An error says the bucket and which object in the
+ * listing it was: "docs: object 12 of 40".
+ *
  * ENVIRONMENT
  *   SUPABASE_URL                 https://<ref>.supabase.co
  *   SUPABASE_SERVICE_ROLE_KEY    service-role key (Storage has no scoped key)
@@ -42,6 +49,21 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+/** An error whose message names no object, so it can be printed. */
+export class BackupError extends Error {}
+
+/**
+ * What may be printed about a failure. Another error's own text is not: a
+ * failed write quotes the path, and so the object's name.
+ *
+ * @param {unknown} error
+ */
+export function printable(error) {
+  if (error instanceof BackupError) return error.message;
+  const { code, name } = /** @type {{ code?: unknown, name?: unknown }} */ (error ?? {});
+  return `unexpected ${String(code ?? name ?? 'error')}`;
+}
 
 /** Storage list API page size. The API caps a page well above this. */
 export const LIST_PAGE_SIZE = 100;
@@ -97,7 +119,7 @@ export function safeObjectPath(root, bucket, objectPath) {
     child !== parent && child.startsWith(parent + sep);
 
   if (!contains(rootResolved, bucketDir) || !contains(bucketDir, target)) {
-    throw new Error(`Refusing to write outside the backup root: ${bucket}/${objectPath}`);
+    throw new BackupError('Refusing to write outside the backup root');
   }
   return target;
 }
@@ -144,16 +166,13 @@ export function listedSize(entry) {
  * The failure this catches is a truncated or partially-written object, which
  * otherwise lands in the archive looking exactly like a small file.
  *
- * @param {string} bucket
- * @param {string} path
  * @param {number | null} expected
  * @param {number} actual
  */
-export function assertSize(bucket, path, expected, actual) {
+export function assertSize(expected, actual) {
   if (expected !== null && expected !== actual) {
-    throw new Error(
-      `${bucket}/${path}: downloaded ${actual} bytes, listing said ${expected}. ` +
-        `Treating as a truncated download.`,
+    throw new BackupError(
+      `downloaded ${actual} bytes, listing said ${expected}. Treating as a truncated download.`,
     );
   }
 }
@@ -177,10 +196,7 @@ function storageFetch(baseUrl, serviceKey) {
         ...init.headers,
       },
     });
-    if (!response.ok) {
-      const body = await response.text().catch(() => '');
-      throw new Error(`Storage API ${response.status} for ${path}: ${body.slice(0, 300)}`);
-    }
+    if (!response.ok) throw new BackupError(`Storage API answered ${response.status}`);
     return response;
   };
 }
@@ -189,7 +205,7 @@ function storageFetch(baseUrl, serviceKey) {
 export async function listBuckets(call) {
   const response = await call('/bucket');
   const buckets = await response.json();
-  if (!Array.isArray(buckets)) throw new Error('Bucket listing did not return an array');
+  if (!Array.isArray(buckets)) throw new BackupError('Bucket listing did not return an array');
   return buckets;
 }
 
@@ -218,7 +234,7 @@ export async function listBucketObjects(call, bucket, prefix = '') {
     });
     const page = await response.json();
     if (!Array.isArray(page))
-      throw new Error(`Object listing for ${bucket} did not return an array`);
+      throw new BackupError(`Object listing for ${bucket} did not return an array`);
 
     for (const entry of page) {
       const name = entry?.name;
@@ -248,16 +264,9 @@ export async function listBucketObjects(call, bucket, prefix = '') {
 /**
  * Download every object in every bucket into `outDir`.
  *
- * @param {{ baseUrl: string, serviceKey: string, outDir: string, minObjects?: number,
- *           log?: (message: string) => void }} options
+ * @param {{ baseUrl: string, serviceKey: string, outDir: string, minObjects?: number }} options
  */
-export async function backupStorage({
-  baseUrl,
-  serviceKey,
-  outDir,
-  minObjects = 1,
-  log = () => {},
-}) {
+export async function backupStorage({ baseUrl, serviceKey, outDir, minObjects = 1 }) {
   const call = storageFetch(baseUrl.replace(/\/+$/, ''), serviceKey);
   const buckets = await listBuckets(call);
 
@@ -273,16 +282,24 @@ export async function backupStorage({
     const entries = await listBucketObjects(call, name);
     let bucketBytes = 0;
 
-    for (const entry of entries) {
-      const response = await call(
-        `/object/${encodeURIComponent(name)}/${entry.path.split('/').map(encodeURIComponent).join('/')}`,
-      );
-      const bytes = Buffer.from(await response.arrayBuffer());
-      assertSize(name, entry.path, entry.size, bytes.byteLength);
+    for (const [index, entry] of entries.entries()) {
+      /** @type {Buffer} */
+      let bytes;
+      try {
+        const response = await call(
+          `/object/${encodeURIComponent(name)}/${entry.path.split('/').map(encodeURIComponent).join('/')}`,
+        );
+        bytes = Buffer.from(await response.arrayBuffer());
+        assertSize(entry.size, bytes.byteLength);
 
-      const target = safeObjectPath(join(outDir, 'objects'), name, entry.path);
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, bytes);
+        const target = safeObjectPath(join(outDir, 'objects'), name, entry.path);
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, bytes);
+      } catch (error) {
+        throw new BackupError(
+          `${name}: object ${index + 1} of ${entries.length}: ${printable(error)}`,
+        );
+      }
 
       manifest.push([
         name,
@@ -298,7 +315,6 @@ export async function backupStorage({
 
     bucketRows.push([name, bucket?.public === true, entries.length, bucketBytes]);
     totalBytes += bucketBytes;
-    log(`${name}: ${entries.length} objects, ${bucketBytes} bytes`);
   }
 
   // An empty archive that exits 0 is the failure mode this whole file exists to
@@ -306,7 +322,7 @@ export async function backupStorage({
   // needed. A credential that lists buckets but sees no objects produces
   // exactly that, so the count is a gate, not a statistic.
   if (totalObjects < minObjects) {
-    throw new Error(
+    throw new BackupError(
       `Backed up ${totalObjects} objects across ${buckets.length} buckets, expected at least ` +
         `${minObjects}. Refusing to record an empty archive as a successful backup.`,
     );
@@ -344,7 +360,6 @@ async function main() {
     serviceKey,
     outDir,
     minObjects: Number.isFinite(minObjects) ? minObjects : 1,
-    log: (message) => console.log(`  ${message}`),
   });
 
   console.log(
@@ -355,7 +370,7 @@ async function main() {
 
 if (import.meta.url === pathToFileURL(resolve(process.argv[1] ?? '')).href) {
   main().catch((error) => {
-    console.error(`::error::Storage backup failed: ${error?.message ?? error}`);
+    console.error(`::error::Storage backup failed: ${printable(error)}`);
     process.exit(1);
   });
 }

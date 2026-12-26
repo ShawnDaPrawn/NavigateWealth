@@ -21,12 +21,16 @@ describe('parseFundInput', () => {
         name: 'Allan Gray Balanced',
         manager: null,
         asisaCategory: 'SA Multi-Asset High Equity',
+        isin: null,
+        shareClass: null,
+        currency: 'ZAR',
+        inceptionDate: null,
         mix: MIX,
         offshore: 29,
         annualCost: 1.42,
         factSheetDate: '2026-09-30',
         factSheetUrl: null,
-        returns: { y1: null, y3: null, y5: null, y10: null },
+        returns: { y1: null, y3: null, y5: null, y10: null, si: null },
       },
     });
   });
@@ -35,11 +39,11 @@ describe('parseFundInput', () => {
     const parsed = parseFundInput({
       name: 'Coronation Balanced Plus',
       factSheetUrl: ' https://www.coronation.com/fact-sheets/balanced-plus.pdf ',
-      returns: { y1: '14.2%', y3: -3.5, y5: '9', y10: '' },
+      returns: { y1: '14.2%', y3: -3.5, y5: '9', y10: '', si: null },
     });
     expect(parsed.ok && parsed.value).toMatchObject({
       factSheetUrl: 'https://www.coronation.com/fact-sheets/balanced-plus.pdf',
-      returns: { y1: 14.2, y3: -3.5, y5: 9, y10: null },
+      returns: { y1: 14.2, y3: -3.5, y5: 9, y10: null, si: null },
     });
   });
 
@@ -74,8 +78,35 @@ describe('parseFundInput', () => {
     if (!parsed.ok) expect(parsed.errors.factSheetUrl).toBe('A secure web link (https://)');
   });
 
+  it('keeps the ISIN, class, currency and inception date', () => {
+    const parsed = parseFundInput({
+      name: 'iShares Developed World',
+      isin: ' ie00 0000 1713 ',
+      shareClass: 'F2',
+      currency: 'USD',
+      inceptionDate: '2010-04-01',
+      returns: { si: 10.6 },
+    });
+    expect(parsed.ok && parsed.value).toMatchObject({
+      isin: 'IE0000001713',
+      shareClass: 'F2',
+      currency: 'USD',
+      inceptionDate: '2010-04-01',
+      returns: { si: 10.6 },
+    });
+  });
+
+  it('refuses an ISIN with a wrong check digit, and a currency it does not know', () => {
+    const parsed = parseFundInput({ name: 'Fund', isin: 'ZAE000001013', currency: 'RAND' });
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(Object.keys(parsed.errors).sort()).toEqual(['currency', 'isin']);
+  });
+
   it('refuses a return below -100% or above 200%', () => {
-    const parsed = parseFundInput({ name: 'Fund', returns: { y1: -101, y5: 250, y10: 'abc' } });
+    const parsed = parseFundInput({
+      name: 'Fund',
+      returns: { y1: -101, y5: 250, y10: 'abc', si: null },
+    });
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) expect(Object.keys(parsed.errors).sort()).toEqual(['y1', 'y10', 'y5']);
   });

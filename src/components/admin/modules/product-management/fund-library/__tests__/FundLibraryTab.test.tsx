@@ -11,6 +11,8 @@ const create = vi.fn();
 const update = vi.fn();
 const usage = vi.fn();
 const readFactSheet = vi.fn();
+const drafts = vi.fn();
+const openUpdate = vi.fn();
 
 vi.mock('@/utils/funds/fundsApi', async () => {
   const actual =
@@ -22,6 +24,7 @@ vi.mock('@/utils/funds/fundsApi', async () => {
       create: (...args: unknown[]) => create(...args),
       update: (...args: unknown[]) => update(...args),
       usage: () => usage(),
+      drafts: () => drafts(),
       readFactSheet: (...args: unknown[]) => readFactSheet(...args),
     },
   };
@@ -42,12 +45,16 @@ function fund(overrides: Partial<Fund>): Fund {
     name: 'Allan Gray Balanced',
     manager: 'Allan Gray',
     asisaCategory: 'SA Multi-Asset High Equity',
+    isin: null,
+    shareClass: null,
+    currency: 'ZAR',
+    inceptionDate: null,
     mix: { equity: 62, bonds: 18, property: 3, cash: 9, other: 8 },
     offshore: 29,
     annualCost: 1.42,
     factSheetDate: new Date().toISOString().slice(0, 10),
     factSheetUrl: 'https://www.allangray.co.za/fact-sheets/balanced.pdf',
-    returns: { y1: 14.2, y3: 11.8, y5: 9.6, y10: null },
+    returns: { y1: 14.2, y3: 11.8, y5: 9.6, y10: null, si: null },
     factSheetCheck: null,
     archived: false,
     updatedAt: '2026-12-13T00:00:00Z',
@@ -64,7 +71,7 @@ const LIBRARY = [
     asisaCategory: 'SA Equity General',
     factSheetDate: '2025-06-30',
     factSheetUrl: null,
-    returns: { y1: -3.5, y3: null, y5: null, y10: null },
+    returns: { y1: -3.5, y3: null, y5: null, y10: null, si: null },
   }),
   fund({ id: 'f3', name: 'Old Income Fund', archived: true }),
 ];
@@ -75,11 +82,13 @@ beforeEach(() => {
   update.mockReset();
   usage.mockReset().mockResolvedValue({ counts: { f1: 14 } });
   readFactSheet.mockReset();
+  drafts.mockReset().mockResolvedValue({ drafts: [] });
+  openUpdate.mockReset();
 });
 
 describe('FundLibraryTab', () => {
   it('lists the funds in use, with their mix, cost and fact sheet', async () => {
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     expect(await screen.findByText('Allan Gray Balanced')).toBeTruthy();
     expect(screen.getByText('Satrix Top 40')).toBeTruthy();
     expect(screen.queryByText('Old Income Fund')).toBeNull();
@@ -90,7 +99,7 @@ describe('FundLibraryTab', () => {
   });
 
   it('shows each fund’s one-year return and links its fact sheet', async () => {
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     expect(screen.getByText('14.2%')).toBeTruthy();
     expect(screen.getByText('-3.5%')).toBeTruthy();
@@ -104,7 +113,7 @@ describe('FundLibraryTab', () => {
 
   it('saves the fact sheet link and the returns, refusing a link that is not https', async () => {
     update.mockResolvedValue({ fund: fund({}) });
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
     const dialog = await screen.findByRole('dialog');
@@ -126,7 +135,7 @@ describe('FundLibraryTab', () => {
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     expect(update.mock.calls[0][1]).toMatchObject({
       factSheetUrl: 'https://example.com/sheet.pdf',
-      returns: { y1: 14.2, y3: -2.25, y5: 9.6, y10: 8 },
+      returns: { y1: 14.2, y3: -2.25, y5: 9.6, y10: 8, si: null },
     });
   });
 
@@ -141,11 +150,11 @@ describe('FundLibraryTab', () => {
         mix: { equity: 64, bonds: 16, property: 3, cash: 9, other: 8 },
         annualCost: 1.38,
         factSheetDate: '2026-11-30',
-        returns: { y1: 15.1, y3: 12, y5: 9.9, y10: 10.4 },
+        returns: { y1: 15.1, y3: 12, y5: 9.9, y10: 10.4, si: null },
       },
     });
     update.mockResolvedValue({ fund: sheetFund });
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
     const dialog = await screen.findByRole('dialog');
@@ -166,14 +175,14 @@ describe('FundLibraryTab', () => {
     expect(update.mock.calls[0][1]).toMatchObject({
       annualCost: 1.38,
       factSheetDate: '2026-11-30',
-      returns: { y1: 15.1, y10: 10.4 },
+      returns: { y1: 15.1, y10: 10.4, si: null },
     });
   });
 
   it('drops a fact sheet reading that comes back after the form moved to another fund', async () => {
     let answer: (value: unknown) => void = () => {};
     readFactSheet.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
     let dialog = await screen.findByRole('dialog');
@@ -201,7 +210,7 @@ describe('FundLibraryTab', () => {
       input: null,
       problems: ['The fact sheet is for “Allan Gray Equity Fund”, not this fund.'],
     });
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
     const dialog = await screen.findByRole('dialog');
@@ -224,7 +233,7 @@ describe('FundLibraryTab', () => {
     readFactSheet.mockRejectedValue(
       new FundsApiError('The site answered 404 Not Found.', 422, 'FACT_SHEET_UNREADABLE'),
     );
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
     const dialog = await screen.findByRole('dialog');
@@ -233,7 +242,7 @@ describe('FundLibraryTab', () => {
   });
 
   it('reads only a saved link, and offers nothing for a fund without one', async () => {
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
     let dialog = await screen.findByRole('dialog');
@@ -273,7 +282,7 @@ describe('FundLibraryTab', () => {
       ],
       truncated: false,
     });
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     expect(await screen.findByText('Updated 16 Dec 2026')).toBeTruthy();
     const held = screen.getByText('Held for you, 16 Dec 2026');
     expect(held.className).toContain('text-amber-800');
@@ -289,7 +298,7 @@ describe('FundLibraryTab', () => {
   });
 
   it('counts the policies that hold each fund, and shows a dash while it cannot', async () => {
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     const balanced = (await screen.findByText('Allan Gray Balanced')).closest('tr')!;
     await waitFor(() => expect(within(balanced).getByText('14')).toBeTruthy());
     const satrix = screen.getByText('Satrix Top 40').closest('tr')!;
@@ -299,14 +308,14 @@ describe('FundLibraryTab', () => {
 
   it('still lists the library when the policy counts cannot be read', async () => {
     usage.mockRejectedValue(new FundsApiError('Admin access required', 403, 'FORBIDDEN_ADMIN'));
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     const balanced = (await screen.findByText('Allan Gray Balanced')).closest('tr')!;
     await waitFor(() => expect(usage).toHaveBeenCalled());
     expect(within(balanced).getByText('–')).toBeTruthy();
   });
 
   it('searches name, manager and category, and shows archived funds on request', async () => {
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.change(screen.getByLabelText('Search funds'), {
       target: { value: 'equity general' },
@@ -319,15 +328,74 @@ describe('FundLibraryTab', () => {
     expect(screen.getByText('Old Income Fund')).toBeTruthy();
   });
 
+  it('shows the ISIN, the currency and the asset mix, and finds a fund by its ISIN', async () => {
+    list.mockResolvedValue({
+      funds: [
+        fund({ isin: 'ZAE000001012', shareClass: 'A' }),
+        fund({ id: 'f2', name: 'iShares Developed World', manager: 'iShares', currency: 'USD' }),
+      ],
+      truncated: false,
+    });
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
+    expect(await screen.findByText('ZAE000001012, class A')).toBeTruthy();
+    expect(screen.getByText('SA Multi-Asset High Equity, rand')).toBeTruthy();
+    expect(screen.getByText('SA Multi-Asset High Equity, US dollar')).toBeTruthy();
+    // A manager with no bundled logo is written out.
+    expect(screen.getByText('iShares')).toBeTruthy();
+    expect(
+      screen.getAllByRole('img', {
+        name: 'Equity 62%, Bonds 18%, Property 3%, Cash 9%, Other 8%, held offshore 29%',
+      }),
+    ).toHaveLength(2);
+
+    fireEvent.change(screen.getByLabelText('Search funds'), { target: { value: 'zae000001012' } });
+    expect(screen.getByText('Allan Gray Balanced')).toBeTruthy();
+    expect(screen.queryByText('iShares Developed World')).toBeNull();
+  });
+
+  it('saves the ISIN and since-inception return, and names a duplicate ISIN on its field', async () => {
+    update.mockRejectedValueOnce(
+      new FundsApiError('A fund with this ISIN is already in the library', 409, 'DUPLICATE_ISIN'),
+    );
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
+    await screen.findByText('Allan Gray Balanced');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
+    const dialog = await screen.findByRole('dialog');
+    const type = (label: string, value: string) =>
+      fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
+    type('ISIN', 'ZAE000001012');
+    type('Share class', 'A');
+    type('Since inception', '14.1');
+    type('Inception date', '1999-10-01');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save fund' }));
+    expect(
+      await within(dialog).findByText('Another fund in the library already has this ISIN'),
+    ).toBeTruthy();
+    expect(update.mock.calls[0][1]).toMatchObject({
+      isin: 'ZAE000001012',
+      shareClass: 'A',
+      currency: 'ZAR',
+      inceptionDate: '1999-10-01',
+      returns: { si: 14.1 },
+    });
+  });
+
+  it('counts the figures waiting on the way into the monthly update', async () => {
+    drafts.mockResolvedValue({ drafts: [{ id: 'd1' }, { id: 'd2' }] });
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Monthly update (2)' }));
+    expect(openUpdate).toHaveBeenCalledTimes(1);
+  });
+
   it('says what to do when the library is empty', async () => {
     list.mockResolvedValue({ funds: [], truncated: false });
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     expect(await screen.findByText('No funds in the library yet')).toBeTruthy();
   });
 
   it('adds a fund, refusing asset classes that do not add up first', async () => {
     create.mockResolvedValue({ fund: fund({ id: 'f9', name: 'Ninety One Equity' }) });
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Add fund' }));
 
@@ -363,7 +431,7 @@ describe('FundLibraryTab', () => {
     update.mockRejectedValueOnce(
       new FundsApiError('A fund with this name is already in the library', 409, 'DUPLICATE_FUND'),
     );
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
 
@@ -387,7 +455,7 @@ describe('FundLibraryTab', () => {
 
   it('archives a fund from its form', async () => {
     update.mockResolvedValue({ fund: fund({ archived: true }) });
-    renderWithQueryClient(<FundLibraryTab />);
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} />);
     await screen.findByText('Allan Gray Balanced');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
     const dialog = await screen.findByRole('dialog');
@@ -415,9 +483,7 @@ describe('formatting', () => {
   it('writes what the monthly check did in a few words', () => {
     const at = '2026-12-16T01:47:00.000Z';
     expect(checkLabel({ at, result: 'updated', note: '' })).toBe('Updated 16 Dec 2026');
-    expect(checkLabel({ at, result: 'current', note: '' })).toBe(
-      'Checked 16 Dec 2026, no newer sheet',
-    );
+    expect(checkLabel({ at, result: 'current', note: '' })).toBe('Checked 16 Dec 2026');
     expect(checkLabel({ at, result: 'held', note: '' })).toBe('Held for you, 16 Dec 2026');
     expect(checkLabel({ at, result: 'failed', note: '' })).toBe('Could not read it, 16 Dec 2026');
     expect(checkLabel(null)).toBe('');

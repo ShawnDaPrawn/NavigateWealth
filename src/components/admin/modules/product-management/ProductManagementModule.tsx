@@ -17,8 +17,8 @@ import { moduleSearchParams } from '../../layout/moduleSearchParams';
 import { ProductManagementSkeleton } from './components/ProductManagementSkeleton';
 
 // The fund library is read rarely next to the other tabs, so it loads on open.
-const FundLibraryTab = React.lazy(() =>
-  import('./fund-library/FundLibraryTab').then((m) => ({ default: m.FundLibraryTab })),
+const FundsTab = React.lazy(() =>
+  import('./fund-library/FundsTab').then((m) => ({ default: m.FundsTab })),
 );
 
 const PRODUCT_TABS = ['inbox', 'providers', 'products', 'funds', 'keys', 'integrations'] as const;
@@ -33,7 +33,7 @@ export function ProductManagementModule() {
   const { can, isLoading } = useCurrentUserPermissions();
   // The open tab is in the address (?tab=keys).
   const [activeTab, setActiveTab] = useUrlState('tab', 'providers', PRODUCT_TABS, {
-    clears: ['view', 'run'],
+    clears: ['view', 'run', 'funds'],
   });
   // An open integration, provider or product structure is a page of its own: it
   // replaces the module header and tabs with its own header and back link.
@@ -65,6 +65,7 @@ export function ProductManagementModule() {
     (activeTab === 'integrations' && !!searchParams.get('integration')) ||
     (activeTab === 'products' && !!openStructureId(searchParams)) ||
     (activeTab === 'providers' && !!openProviderId(searchParams)) ||
+    (activeTab === 'funds' && !!searchParams.get('funds')) ||
     activeTab === 'keys';
 
   const canAccess = can('product-management');
@@ -135,7 +136,7 @@ export function ProductManagementModule() {
 
         <TabsContent value="funds" className="m-0 focus-visible:outline-none">
           <Suspense fallback={tabFallback}>
-            <FundLibraryTab />
+            <FundsTab />
           </Suspense>
         </TabsContent>
 

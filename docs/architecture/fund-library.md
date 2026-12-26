@@ -6,8 +6,12 @@ fund carries figures from its latest fact sheet:
 - its asset mix: equity, bonds, property, cash and other;
 - the share it holds offshore;
 - its annual cost (the TIC, or the TER where no TIC is published);
-- its returns after fees over one, three, five and ten years;
+- its returns after fees over one, three, five and ten years and since
+  inception;
 - the date of that fact sheet, and the link where its manager publishes it.
+
+It also says what tells the fund from any other: its ISIN, the share class
+that ISIN names, the currency it is priced in and when it started.
 
 A fund's figures are kept once, here. A policy only records which funds it
 holds and how much sits in each. The schedule then works out each policy's
@@ -23,7 +27,9 @@ Admins keep the library in **Product management → Fund library**.
 | Table          | `public.funds`, migration `20261213210118_fund_library.sql`                  |
 | Policy counts  | `fund_policy_counts()`, migration `20261213235035_fund_policy_counts.sql`    |
 | Link, returns  | migration `20261216154010_fund_returns.sql` (portal redesign, slice 6a)      |
+| Identity       | migration `20261226143806_fund_identity.sql` (Our Funds page, slice 1)       |
 | Shared model   | `src/shared/funds/fund.ts`: types, `parseFundInput`, `isFactSheetStale`      |
+| ISIN, currency | `src/shared/funds/identity.ts`: `isIsin`, `isOffshoreFund`                   |
 | Edge Function  | `funds`: `src/supabase/functions/funds`, entry in `supabase/functions/funds` |
 | Browser client | `src/utils/funds/fundsApi.ts`                                                |
 | Screen         | `src/components/admin/modules/product-management/fund-library/`              |
@@ -99,7 +105,9 @@ same as typing them.
 2. **Read.** A PDF goes to the model as the file; a web page as its text.
    The model fills a strict JSON schema (`FACT_SHEET_SCHEMA` in
    `src/shared/funds/factSheet.ts`) with numbers, null where the sheet does
-   not say. A sheet is public and names no client, so nothing personal
+   not say. Where the library knows the fund's ISIN or class, the request
+   names it, so a sheet that lists several classes is read for the right one.
+   A sheet is public and names no client, so nothing personal
    reaches the model (GUIDELINES §24.2). The model is the server's primary
    model, or the one `OPENAI_FUND_FACT_SHEET_MODEL` names.
 3. **Check.** `checkReading` refuses the reading, with the reasons, when:
@@ -108,10 +116,14 @@ same as typing them.
      not "Coronation Balanced Defensive");
    - its date cannot be read, is after today, or is not newer than the
      library's;
+   - its ISIN is not the fund's, or it is priced in another currency: the
+     figures are another share class's or another fund's;
    - its figures break the library's own rules (the mix adds up to 100%,
      percentages in range).
 
-   The fund's name, manager, category and link stay as the library has them.
+   The fund's name, manager, category, currency and link stay as the library
+   has them. Its ISIN, class and inception date are filled in where the
+   library has none; an ISIN that fails its check digit is left out.
 
 ## The monthly refresh
 
@@ -124,29 +136,27 @@ not archived, with a link, a sheet dated before a month ago or none, and not
 looked at in the last three days, the longest-unlooked first. So each fund is
 read about once a month, soon after its manager publishes the new sheet.
 
-Each fund is read and checked as in the form, then:
+Each fund is read and checked as in the form. Nothing it reads is saved to
+the fund: the owner decided in December 2026 that new figures go live only
+when they approve them. So each look comes to one of these:
 
-| result    | when                                                                                                                         | what changes                   |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `updated` | the sheet is newer, `checkReading` passes, and `unattendedProblems` finds nothing                                            | the figures are saved          |
-| `current` | the sheet at the link is not newer than the library's                                                                        | nothing; looked for in 3 days  |
-| `held`    | a check fails, or the reading drops a figure the library has, moves the annual cost by over 0.5 points or a class by over 25 | nothing; an admin reads it     |
-| `failed`  | the sheet could not be fetched or read, or saving failed                                                                     | nothing; tried again in 3 days |
+| result    | when                                                                                     | what changes                          |
+| --------- | ---------------------------------------------------------------------------------------- | ------------------------------------- |
+| `waiting` | the sheet is newer and `checkReading` passes                                             | its figures wait for approval (below) |
+| `current` | the sheet at the link is not newer than the library's, or the owner kept the old figures | nothing; looked for in 3 days         |
+| `held`    | a check fails: another fund's sheet, another share class, a mix that does not add up     | nothing; an admin reads it            |
+| `failed`  | the sheet could not be fetched or read, or its figures could not be put up               | nothing; tried again in 3 days        |
+| `updated` | the owner approved the figures                                                           | the figures are the fund's            |
 
-The save is conditional (`FundStore.saveReading`): it writes only if the
-fund's `updated_at` is still the one the run selected and the fund is not
-archived, and it never touches `archived_at`. A read takes up to half a
-minute, so an admin can edit or archive the fund meanwhile; then nothing is
-saved or recorded, the run's answer lists the fund as `skipped`, and a fund
-still due is read again on the next hourly run against what the admin saved.
+`funds.sheet_seen_date` is the newest sheet already read, approved or not, so
+a sheet is not read again while its figures wait or after they were turned
+down. Giving a fund a new link clears it.
 
-Every other look is recorded on the fund (`fact_sheet_checked_at`,
+Every look is recorded on the fund (`fact_sheet_checked_at`,
 `fact_sheet_check`, `fact_sheet_check_note`), so the job proves it worked by
 what it wrote (GUIDELINES §21.6). The library shows the result under each
 fact sheet, amber for `held` and `failed`, counts those in the toolbar
-("1 to check"), and the fund's form gives the note. The owner asked for the
-figures to update unattended (GUIDELINES §24.5); the jump checks are what
-keeps a misread sheet from reaching a client's schedule.
+("1 to check"), and the fund's form gives the note.
 
 To see it work:
 
@@ -154,6 +164,40 @@ To see it work:
 select name, fact_sheet_date, fact_sheet_checked_at, fact_sheet_check, fact_sheet_check_note
   from public.funds where fact_sheet_checked_at is not null
   order by fact_sheet_checked_at desc limit 10;
+```
+
+## Approving new figures
+
+**Monthly update**, on the library's toolbar, lists every fund with figures
+waiting, each new figure beside the one it replaces. Drafts are rows in
+`public.fund_drafts` (migration `20261226145802_fund_drafts.sql`), one open a fund; newer
+figures replace those still waiting.
+
+- **Ready**: nothing looks wrong. One button approves them all.
+- **To check**: `unattendedProblems` found something odd: a figure the
+  library has that the sheet did not give, a cost that moved over 0.5 points,
+  a class over 25, or the return since inception over 5. The reason is beside
+  each fund, and each is decided by itself: keep the current figures, or use
+  the new ones.
+
+Only a super admin can approve or turn down (`requireSuperAdmin`); another
+admin sees the page without the buttons. Approving saves the draft's figures
+over the fund as it is then (`approvedFund` in `src/shared/funds/draft.ts`),
+so an admin's edit to its name, category or fact sheet link while the figures
+waited stands.
+It is refused, with the reason, when the fund was archived, moved to another
+share class, or already has figures as new. The database function
+`approve_fund_draft()` (migration `20261226171917`) saves the fund and marks
+the draft approved in one step, and only while the draft is still open and the
+fund's `updated_at` is unchanged, so figures turned down at the same moment
+never go live. Each fund is saved by itself, so one refusal holds up no other.
+
+Who approved what, and when:
+
+```sql
+select f.name, d.sheet_date, d.source, d.state, d.decided_at, d.decided_by
+  from public.fund_drafts d join public.funds f on f.id = d.fund_id
+  order by d.created_at desc limit 20;
 ```
 
 ## Why a table and a function of its own
@@ -186,6 +230,9 @@ The table is service-role only: RLS is on, there are no policies, and
 | `POST /funds/library`                     | Admins (`requireAdmin`)                                                   |
 | `PUT /funds/library/:id`                  | Admins; `archived: true` archives, `false` brings back                    |
 | `POST /funds/library/:id/read-fact-sheet` | Admins, metered as an AI route (surface `fund-fact-sheet`); saves nothing |
+| `GET /funds/drafts`                       | Admins: figures waiting for approval                                      |
+| `POST /funds/drafts/approve`              | Super admins                                                              |
+| `POST /funds/drafts/:id/dismiss`          | Super admins                                                              |
 
 Reads are open to any signed-in user because a policy's funds are shown
 wherever the policy is shown.
@@ -207,12 +254,21 @@ fund library".
 - **One live fund per name.** `name_key` is the name in lower case with
   punctuation and spacing collapsed, so "Allan-Gray BALANCED" and "Allan
   Gray Balanced" are the same fund. A clash answers 409 `DUPLICATE_FUND`.
+- **One live fund per ISIN.** An ISIN names a share class, not a fund: the
+  same fund can be class A on one platform and class C on another, with two
+  ISINs and two fees. The library keeps one row per fund, for the class most
+  clients hold. The ISIN's check digit is checked, so a mistyped one is
+  refused, and a clash answers 409 `DUPLICATE_ISIN`. A fund may have none.
+- **Offshore means priced in a foreign currency** (`isOffshoreFund`, the
+  owner's rule of December 2026). A rand fund that invests overseas is
+  onshore. The `offshore` figure is something else: the share of the fund's
+  holdings outside South Africa, shown as "Held offshore" in the form.
 - **Archive, never delete.** An archived fund keeps its row, so a policy that
   held it still reads. It drops out of the list, and its name is free again.
 - **Returns are after fees, at the fact sheet date**: one year, and a year
-  on average over three, five and ten. From -100% to 200%; a larger number is
+  on average over three, five and ten and since `inceptionDate`. From -100% to 200%; a larger number is
   taken as a typing mistake. The library's table shows the one-year return,
-  the form all four.
+  the form all of them.
 - **The fact sheet link is a public https link**: no other scheme, no user
   name or password in it, and a host with a dot. At most 500 characters. The
   table checks the scheme and the length again. The library shows the fact
@@ -225,3 +281,6 @@ fund library".
 - **Slice 7:** filling and refreshing the library from statements and portal
   runs, and the Inbox's "funds found but not in the library". Until then,
   admins type the figures in from the fact sheet.
+- **The public "Our Funds" page** (owner, December 2026), in slices after
+  this one: the page itself, and adding a platform's fund list without
+  duplicates.

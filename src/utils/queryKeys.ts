@@ -338,6 +338,8 @@ export const productKeys = {
   fundSearch: (q: string) => [...productKeys.all, 'funds', 'search', q] as const,
   /** How many active policies hold each fund (admin only). */
   fundUsage: () => [...productKeys.all, 'funds', 'usage'] as const,
+  /** New figures waiting for approval (admin only). */
+  fundDrafts: () => [...productKeys.all, 'funds', 'drafts'] as const,
 } as const;
 
 // ============================================================================

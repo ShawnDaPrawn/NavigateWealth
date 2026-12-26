@@ -187,6 +187,12 @@ The lowest-friction live option is GitHub Actions:
 4. The workflow runs `scripts/provider-portal-worker.mjs` with the job id and worker secret.
 5. The worker updates Supabase as it logs in, waits for OTP, discovers selectors, performs dry-runs, or stages rows.
 
+**The hosted job leaves nothing about a client on GitHub.** This repository is
+public, so its stored files and logs are too. The job records nothing, stores
+nothing, and prints one fixed line when it fails. Keep it that way
+(`providerPortalWorkflow.test.ts`): the worker's own messages name clients and
+policies.
+
 ## Required Supabase Edge Function secrets
 
 Set these on the Supabase Edge Function:
@@ -240,9 +246,13 @@ The worker polls `/integrations/portal-worker/jobs/claim`. When an admin clicks 
 
 ## Watching automation
 
-There are now two supported debugging modes for portal automation:
+There are two ways to see what the automation does:
 
-1. Local live watching on this machine.
+1. The job in Navigate Wealth, for a hosted run.
+
+The admin Portal Automation screen shows a live provider screenshot feed while a job is active, with the job's current step, and its error if it fails. That feed updates from the running worker and is the quickest way to see what page the automation is on inside the provider portal.
+
+2. On your own computer, with a recording.
 
 ```bash
 npm run provider:watch -- --job-id <portal-job-id> --worker-secret <portal-worker-secret>
@@ -256,19 +266,15 @@ If you prefer the explicit environment form, this is equivalent to:
 NW_PLAYWRIGHT_HEADED=1 NW_PORTAL_DEBUG_DIR=tmp/provider-portal-worker npm run provider:sync -- --job-id <portal-job-id> --worker-secret <portal-worker-secret>
 ```
 
-2. Hosted replay through GitHub Actions artifacts.
-
-The hosted workflow runs headless, but it now records Playwright video plus a Playwright trace under `tmp/provider-portal-worker` and uploads them as the `provider-portal-worker-<run id>` artifact.
-
-The admin Portal Automation screen also shows a live provider screenshot feed while a job is active. That feed updates from the running worker and is the quickest way to see what page the automation is currently on inside the provider portal.
-
-When a job fails, download that artifact from the GitHub Actions run and inspect:
+Either one records the run under `tmp/provider-portal-worker`, which git ignores:
 
 - `videos/` for the browser recording
 - `*.zip` trace files for Playwright Trace Viewer
 - `*.png` and `*.json` debug artifacts for targeted snapshots and messages
 
-For OTP failures such as BrightRock, this is the fastest way to see whether the worker selected the right delivery option, whether the provider actually showed a sent confirmation, and which screen the automation was on when it paused or timed out.
+A recording holds everything the browser showed and was given. Keep it on that computer, share it with nobody, and delete it when the problem is fixed.
+
+For OTP failures such as BrightRock, a recording is the fastest way to see whether the worker selected the right delivery option, whether the provider actually showed a sent confirmation, and which screen the automation was on when it paused or timed out.
 
 ## How policy-detail logic is defined
 

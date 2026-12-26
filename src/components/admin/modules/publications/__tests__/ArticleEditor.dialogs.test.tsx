@@ -156,7 +156,7 @@ describe('the schedule dialog', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Schedule' }));
       expect(schedule).toHaveBeenCalledWith(
         'edited',
-        new Date(when).toISOString(),
+        '2099-02-01T08:00:00.000Z',
         expect.any(Boolean),
         expect.objectContaining({ body: formStub.formData.body }),
       );

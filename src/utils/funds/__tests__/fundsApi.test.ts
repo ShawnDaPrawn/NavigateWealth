@@ -52,17 +52,36 @@ describe('fundsApi.byIds', () => {
   });
 });
 
+describe('fundsApi.approveDrafts', () => {
+  it('approves more than the function takes at once in batches, and adds up the answers', async () => {
+    fetchMock.mockImplementation((_url: string, init: { body: string }) => {
+      const { ids } = JSON.parse(init.body) as { ids: string[] };
+      const refused = [{ id: ids[0], fund: 'One', reason: 'No.' }];
+      return Promise.resolve(Response.json({ approved: ids.slice(1), refused }));
+    });
+    const answer = await fundsApi.approveDrafts(Array.from({ length: 450 }, (_, n) => idFor(n)));
+    const sizes = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).ids.length);
+    expect(sizes).toEqual([200, 200, 50]);
+    expect(answer.approved).toHaveLength(447);
+    expect(answer.refused.map((r) => r.id)).toEqual([idFor(0), idFor(200), idFor(400)]);
+  });
+});
+
 describe('fund library', () => {
   const input = {
     name: 'Example Fund',
     manager: null,
     asisaCategory: null,
+    isin: null,
+    shareClass: null,
+    currency: 'ZAR' as const,
+    inceptionDate: null,
     mix: { equity: 60, bonds: 40, cash: 0, property: 0, other: 0 },
     annualCost: null,
     offshore: null,
     factSheetDate: null,
     factSheetUrl: null,
-    returns: { y1: null, y3: null, y5: null, y10: null },
+    returns: { y1: null, y3: null, y5: null, y10: null, si: null },
   };
   it('requests archived funds only when selected and encodes the full search phrase', async () => {
     const page = { funds: [], truncated: true };

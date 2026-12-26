@@ -532,15 +532,9 @@ export function ArticleEditor({
     setShowScheduleDialog(true);
   };
 
-  const handleScheduleConfirm = async () => {
-    if (!scheduledDate) {
-      setError('Please select a date and time');
-      return;
-    }
-
+  const handleScheduleConfirm = async (publishAt: string) => {
     setError(null);
     try {
-      const publishAt = new Date(scheduledDate).toISOString();
       const serverPayload = articlePayload(formData);
       if (!article?.id && !isEditMode) {
         // For new articles: create via API directly, then schedule.

@@ -3,7 +3,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSupabaseWillFiles, willFilePath } from '../wills/will-files.ts';
 import { createSupabaseSavedAnswers } from '../wills/saved-answers.ts';
-import { createSupabaseFundStore, fundFromRow, type FundRow } from '../funds/fund-store.ts';
+import {
+  createSupabaseFundStore,
+  fundFromRow,
+  serviceClient,
+  type FundRow,
+} from '../funds/fund-store.ts';
+import { createSupabaseDraftStore } from '../funds/draft-store.ts';
+import type { FundDraft } from '../../../shared/funds/draft.ts';
 import { listLibraryFundNames } from '../server/fund-library-names.ts';
 
 const endpoint = 'https://service.example.invalid';
@@ -108,17 +115,22 @@ describe('fund library records', () => {
     expect(query.get('archived_at')).toBe('is.null');
   });
 
-  it('does not write a stale reading over an edited or archived fund', async () => {
-    transport.mockResolvedValueOnce(Response.json([]));
-    const store = createSupabaseFundStore();
+  it('approves a draft in one database step, over the fund as it was read', async () => {
+    transport.mockResolvedValueOnce(Response.json('changed'));
     const fund = fundFromRow(row as FundRow);
-    await expect(store.saveReading(fund.id, fund, fund.updatedAt)).resolves.toBeNull();
-    const { query, options } = call();
-    expect(options?.method).toBe('PATCH');
-    expect(query.get('id')).toBe('eq.one');
-    expect(query.get('updated_at')).toBe('eq.' + row.updated_at);
-    expect(query.get('archived_at')).toBe('is.null');
-    expect(JSON.parse(String(options?.body))).not.toHaveProperty('archived_at');
+    const draft = { id: 'd1', fund } as FundDraft;
+    const store = createSupabaseDraftStore(() => serviceClient());
+    await expect(store.approve(draft, fund, 'owner-1')).resolves.toBe('changed');
+    const { url, options } = call();
+    expect(url.pathname).toBe('/rest/v1/rpc/approve_fund_draft');
+    const body = JSON.parse(String(options?.body));
+    expect(body).toMatchObject({
+      p_draft_id: 'd1',
+      p_seen_updated_at: row.updated_at,
+      p_user_id: 'owner-1',
+      p_fund: { name: 'Balanced', name_key: 'balanced', annual_cost: 1.25 },
+    });
+    expect(body.p_fund).not.toHaveProperty('archived_at');
     expect(transport).toHaveBeenCalledTimes(1);
   });
 });

@@ -5,13 +5,28 @@ back. Everything here is driven by
 [`.github/workflows/weekly-backup.yml`](../../.github/workflows/weekly-backup.yml),
 which runs 03:17 UTC on Sundays and can be dispatched by hand.
 
+## This repository is public
+
+Anyone with a GitHub account can download what a run stores and read its log. A
+backup holds every client's record, so:
+
+- **Everything is encrypted before it is stored**, on GitHub or off-site, to a
+  key whose private half only the owner holds. It is never given to GitHub, so
+  a stolen repository does not open a backup.
+- **Without that key there is no backup.** The run fails before it reads any
+  data. It never stores an unencrypted copy instead.
+- **The log names no client.** An error says "docs: object 12 of 40", not the
+  file's name, and gives no row and no count per table.
+- **The GitHub copy is only a fallback.** It is made when no off-site copy was.
+  It is encrypted, but a stranger can still download it and keep it.
+
 ## The three legs
 
-| Leg         | Covers                                        | Secrets                                     | Proof it produces                                                            |
-| ----------- | --------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------- |
-| 1. Database | All of Postgres, including `auth` and the KV  | `SUPABASE_DB_URL`                           | Restores into a scratch Postgres; rows, indexes, constraints and RLS diffed  |
-| 2. Storage  | Every Storage object, byte for byte           | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Each object checked against its listed size; archive file count vs. manifest |
-| 3. Off-site | Both artifacts, in a bucket nobody can delete | `NW_BACKUP_S3_BUCKET` + credentials         | Object Lock mode and retain-until read back off the stored object            |
+| Leg         | Covers                                             | Secrets                                     | Proof it produces                                                            |
+| ----------- | -------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------- |
+| 1. Database | All of Postgres, including `auth` and the KV       | `SUPABASE_DB_URL`                           | Restores into a scratch Postgres; rows, indexes, constraints and RLS diffed  |
+| 2. Storage  | Every Storage object, byte for byte                | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Each object checked against its listed size; archive file count vs. manifest |
+| 3. Off-site | Both encrypted files, where nobody can delete them | `NW_BACKUP_S3_BUCKET` + credentials         | Object Lock mode and retain-until read back off the stored object            |
 
 Each leg is gated on its own secrets. A missing secret skips **only** that leg,
 warns, and records a row in the run's job summary, and a leg that _fails_ does
@@ -39,6 +54,47 @@ workflow — but the run page now says which legs actually ran.
   not reinstate them. See step 4 of the restore.
 
 ## Setup
+
+Make the key first. Leg 1 or leg 2 without it is a red run and no backup.
+
+### First — the key
+
+Do this on your own computer, not in a cloud session: whoever holds the private
+key can open every backup.
+
+1. Install `age`, then open a new terminal window.
+
+   ```bash
+   winget install --id FiloSottile.age   # Windows
+   brew install age                      # Mac
+   ```
+
+2. Make the key. This writes one file, which holds both halves.
+
+   ```bash
+   age-keygen -pq -o navigate-wealth-backup-key.txt
+   ```
+
+3. **Keep that file in two places** that survive losing this computer: a
+   password manager, and a USB stick or a printout in a safe. Not in Navigate
+   Wealth's own Password Manager, which is inside the database being backed up.
+
+   **If every copy of the file is lost, no backup can be opened again, by
+   anyone.**
+
+4. Copy the public half. It is one line of about 1,960 characters.
+
+   ```bash
+   age-keygen -y navigate-wealth-backup-key.txt | Set-Clipboard   # Windows
+   age-keygen -y navigate-wealth-backup-key.txt | pbcopy          # Mac
+   ```
+
+5. Paste it into GitHub as a new repository secret (`Settings → Secrets and
+variables → Actions`), named `NW_BACKUP_PUBLIC_KEY`. The run refuses a private
+   key pasted there by mistake; if that happens, start again from step 2.
+
+To change the key later, repeat these steps. Keep the old file as long as a
+backup made with it is kept.
 
 ### Leg 1 — the database secret
 
@@ -213,9 +269,14 @@ Then read the run, not the tick:
 1. The **job summary** table must show `true` for every leg you configured.
 2. Leg 1 prints `Backup verified: TOC complete AND every data block decoded.`
    and then `restore errors: N total, N attributable to missing extensions`.
-3. Leg 2 prints a per-bucket object count and `objects backed up: N, files in
-archive: N` with the two numbers equal.
-4. Leg 3 prints `verified: <bytes> bytes, COMPLIANCE until <date>` per artifact.
+3. Leg 2 prints `objects backed up: N, files in archive: N` with the two numbers
+   equal.
+4. `Encrypt the backups` prints `encrypted: <file>.age` for each leg.
+5. Leg 3 prints `verified: <bytes> bytes, COMPLIANCE until <date>` per file.
+6. **Open one with the stored copy of the key**, once, and again after any change
+   of key. Until then nobody knows that the key and the backups match. Download
+   the storage file, follow step 2 of [Restoring](#restoring), look inside, and
+   delete the opened copy.
 
 If leg 3 fails with `came back with Object Lock mode 'None'`, the bucket was
 created without Object Lock. It cannot be enabled retroactively — create a new
@@ -228,16 +289,25 @@ not to do.
 
 ## Restoring
 
+### Fetch and open the backup
+
+```bash
+# 1. Fetch the newest files. From the locked bucket, preferred:
+aws s3 ls s3://navigatewealth-backups/navigatewealth/ --recursive | sort | tail -5
+aws s3 cp s3://navigatewealth-backups/navigatewealth/<yyyy>/<mm>/<file>.age .
+#    Or, within 90 days, from the workflow run's artifact.
+
+# 2. Open each one with the private key. This works on any computer with `age`.
+age -d -i navigate-wealth-backup-key.txt -o <file> <file>.age
+```
+
+`no identity matched any of the recipients` means the file was made with another
+key. The opened files hold every client's record: delete them when done.
+
 ### The database
 
 ```bash
-# 1. Fetch the newest dump. From the locked bucket, preferred:
-aws s3 ls s3://navigatewealth-backups/navigatewealth/ --recursive | sort | tail -5
-aws s3 cp s3://navigatewealth-backups/navigatewealth/<yyyy>/<mm>/<dump> .
-#    Or, within 90 days, from the workflow run's artifact.
-
-# 2. Restore into the target project's connection string.
-#    --no-owner/--no-acl because the roles differ between projects.
+# --no-owner/--no-acl because the roles differ between projects.
 pg_restore --no-owner --no-acl --dbname="$TARGET_DB_URL" <dump>
 ```
 

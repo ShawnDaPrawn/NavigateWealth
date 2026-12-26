@@ -111,9 +111,9 @@ describe('storage backup — listing semantics', () => {
   it('fails a download whose byte count disagrees with the listing, and tolerates an unknown size', () => {
     const results = callBackup(`
       Promise.resolve([
-        (() => { try { backup.assertSize('b', 'p', 10, 4); return 'ACCEPTED'; } catch { return 'REJECTED'; } })(),
-        (() => { try { backup.assertSize('b', 'p', 10, 10); return 'ACCEPTED'; } catch { return 'REJECTED'; } })(),
-        (() => { try { backup.assertSize('b', 'p', null, 4); return 'ACCEPTED'; } catch { return 'REJECTED'; } })(),
+        (() => { try { backup.assertSize(10, 4); return 'ACCEPTED'; } catch { return 'REJECTED'; } })(),
+        (() => { try { backup.assertSize(10, 10); return 'ACCEPTED'; } catch { return 'REJECTED'; } })(),
+        (() => { try { backup.assertSize(null, 4); return 'ACCEPTED'; } catch { return 'REJECTED'; } })(),
       ])
     `) as string[];
     expect(results).toEqual(['REJECTED', 'ACCEPTED', 'ACCEPTED']);
@@ -316,6 +316,7 @@ describe('weekly-backup workflow wiring', () => {
       'scripts/ops/capture-db-shape.sh',
       'scripts/ops/compare-restore.py',
       'scripts/ops/backup-storage.mjs',
+      'bash scripts/ops/encrypt-backup.sh',
       'scripts/ops/upload-offsite.sh',
     ]) {
       const usedAt = workflow.indexOf(script);
@@ -336,8 +337,11 @@ describe('weekly-backup workflow wiring', () => {
     expect(workflow).toContain('GITHUB_STEP_SUMMARY');
   });
 
-  it('uploads the storage archive alongside the dump', () => {
-    expect(workflow).toContain('env.STORAGE_FILE');
+  it('encrypts the storage archive alongside the dump', () => {
+    // What is stored is every file this step wrote: backupEncryption.test.ts.
+    expect(workflow).toMatch(
+      /files\+=\("\$BACKUP_FILE"\)[\s\S]{0,120}files\+=\("\$STORAGE_FILE"\)/,
+    );
   });
 
   it('does not let a failed leg suppress the ones after it', () => {
@@ -350,6 +354,7 @@ describe('weekly-backup workflow wiring', () => {
     // silently: the workflow still looks correct and still passes.
     for (const step of [
       'Back up Supabase Storage objects',
+      'Encrypt the backups',
       'Copy the backups off-site into locked object storage',
       'Upload',
     ]) {
