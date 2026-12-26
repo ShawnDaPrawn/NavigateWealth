@@ -12,6 +12,28 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-26 - The Weekly Backup Would Have Published The Client Database (Near Miss)
+
+- **What was wrong:** the job kept its database dump and every stored document
+  as a GitHub artifact, unencrypted, for 90 days. This repository is public, so
+  anyone with a GitHub account could have downloaded them. Nothing leaked: the
+  job's secrets were never added, so it never made a backup.
+- **Also found,** by running the job's own steps against throwaway databases:
+  the log could name clients (file names in errors, and the scratch database's
+  own log, which GitHub prints at the end and which quotes a row that will not
+  load), and the restore rehearsal asked for TLS from a database that has none,
+  so the first real run would have failed.
+- **Why it was not caught:** the job's comments weighed who could delete the
+  artifact, never who could download it. The open item in `STATUS.md` asked for
+  the secrets to be added, which was the step that would have leaked. Every run
+  so far skipped every step, so nothing in it had been tried.
+- **Fix:** files are encrypted to the owner's key before they are stored, the job
+  reads no data without that key, and `backupEncryption.test.ts` pins both, along
+  with what the log may say.
+- **Lesson:** in a public repository, ask of every workflow who can read what it
+  stores and prints. Run a job that is waiting for its secrets against stand-ins
+  before asking for the secrets.
+
 ### 2026-12-24 - Supabase Refuses Two In Three Deploys Of The Main Function, And Our First Explanation Was Wrong
 
 - **Symptom:** #909 replaced the PDF library that the entry below blames for

@@ -41,8 +41,18 @@
 # while performing no work at all, because the one secret it needed was unset
 # and every step skipped. The job summary now states which legs ran.
 #
-# SETUP: docs/runbooks/backup-and-restore.md has the click-path for all three,
-# including the connection-string trap that will otherwise fail leg 1.
+# THIS REPOSITORY IS PUBLIC
+# ------------------------
+# Anyone with a GitHub account can download an artifact and read a run's log.
+#   • Only files encrypted to the owner's public key are stored, on GitHub or
+#     off-site (scripts/ops/encrypt-backup.sh). Without that key the run fails
+#     before it reads any data.
+#   • A step prints no row, file name or count per table. Error text can quote a
+#     row, and an object's name often holds a client's.
+#
+# SETUP: docs/runbooks/backup-and-restore.md has the click-path for the key and
+# all three legs, including the connection-string trap that will otherwise fail
+# leg 1.
 #
 # A NOTE ON THE SERVICE-ROLE KEY. Leg 2 needs it, because Supabase Storage has
 # no scoped credential — there is no read-only key that can list and download
@@ -117,6 +127,7 @@ jobs:
           STORAGE_URL: ${{ secrets.SUPABASE_URL }}
           STORAGE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           OFFSITE_BUCKET: ${{ secrets.NW_BACKUP_S3_BUCKET }}
+          NW_BACKUP_PUBLIC_KEY: ${{ secrets.NW_BACKUP_PUBLIC_KEY }}
         run: |
           set -euo pipefail
 
@@ -128,6 +139,18 @@ jobs:
           if [ -n "$DB_URL" ]; then configured=true; fi
           if [ -n "$STORAGE_URL" ] && [ -n "$STORAGE_KEY" ]; then storage=true; fi
           if [ -n "$OFFSITE_BUCKET" ]; then offsite=true; fi
+
+          # With no key to encrypt to, both legs that read client data are off,
+          # and the run is red: someone set a backup up and is not getting one.
+          key='not needed yet'
+          if [ "$configured" = true ] || [ "$storage" = true ]; then
+            key=true
+            bash scripts/ops/encrypt-backup.sh --check-key || {
+              key=false
+              configured=false
+              storage=false
+            }
+          fi
 
           {
             echo "configured=$configured"
@@ -153,12 +176,14 @@ jobs:
             echo "| Database dump + restore rehearsal | $configured | \`SUPABASE_DB_URL\` |"
             echo "| Storage objects | $storage | \`SUPABASE_URL\` + \`SUPABASE_SERVICE_ROLE_KEY\` |"
             echo "| Off-site locked copy | $offsite | \`NW_BACKUP_S3_BUCKET\` |"
+            echo "| Key to encrypt to | $key | \`NW_BACKUP_PUBLIC_KEY\` |"
             echo ""
             if [ "$configured" = false ] || [ "$storage" = false ] || [ "$offsite" = false ]; then
               echo "> This run did **not** perform every leg. Setup: \`docs/runbooks/backup-and-restore.md\`."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+          if [ "$key" = false ]; then exit 1; fi
           if [ "$configured" = false ]; then
             echo "::warning::SUPABASE_DB_URL is not set — skipping the dump and the restore rehearsal. See docs/runbooks/backup-and-restore.md."
           fi
@@ -166,8 +191,30 @@ jobs:
             echo "::warning::SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are not set — skipping the Storage backup. Storage objects are NOT in the database dump."
           fi
           if [ "$offsite" = false ]; then
-            echo "::warning::NW_BACKUP_S3_BUCKET is not set — skipping the off-site locked copy. The only copy will be a 90-day GitHub artifact, deletable by any repository admin."
+            echo "::warning::NW_BACKUP_S3_BUCKET is not set — skipping the off-site locked copy. The only copy will be a 90-day GitHub artifact: encrypted, but public to download and deletable by any repository admin."
           fi
+
+      # Not gated, so a run with nothing set up still proves the tool installs.
+      - name: Get the encryption tool
+        run: |
+          set -euo pipefail
+          # Built from source at a fixed version, which Go checks against its
+          # public checksum log. Ubuntu's own package is too old for the kind of
+          # key scripts/ops/encrypt-backup.sh asks for.
+          GOBIN="$RUNNER_TEMP/age" go install filippo.io/age/cmd/age@v1.4.0
+          echo "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/age/age" --version
+
+      # A key with one wrong character fails here, before any data is read.
+      - name: Try the key
+        id: key
+        if: steps.guard.outputs.configured == 'true' || steps.guard.outputs.storage == 'true'
+        env:
+          NW_BACKUP_PUBLIC_KEY: ${{ secrets.NW_BACKUP_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          echo trial > "$RUNNER_TEMP/trial"
+          bash scripts/ops/encrypt-backup.sh "$RUNNER_TEMP" "$RUNNER_TEMP/trial"
 
       - name: Install PostgreSQL 17 client
         if: steps.guard.outputs.configured == 'true'
@@ -197,7 +244,7 @@ jobs:
           # The restored count has to land inside the range the source held
           # while the dump ran. See scripts/ops/compare-restore.py.
           bash scripts/ops/capture-db-shape.sh "$DB_URL" source-before.csv
-          echo "before the dump:"; cat source-before.csv
+          echo "before the dump: $(wc -l < source-before.csv) tables counted"
 
       - name: Dump
         if: steps.guard.outputs.configured == 'true'
@@ -225,7 +272,7 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/ops/capture-db-shape.sh "$DB_URL" source-after.csv
-          echo "after the dump:"; cat source-after.csv
+          echo "after the dump: $(wc -l < source-after.csv) tables counted"
 
       - name: Verify the archive is readable
         if: steps.guard.outputs.configured == 'true'
@@ -281,9 +328,16 @@ jobs:
         env:
           PGSSLMODE: require
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          SCRATCH: postgresql://postgres:postgres@localhost:5432/postgres
+          # Its own sslmode: the image has no TLS, and PGSSLMODE above, which is
+          # there for the source, would refuse every connection to it.
+          SCRATCH: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
         run: |
           set -euo pipefail
+
+          # GitHub prints the scratch server's own log when the job ends, and
+          # Postgres writes there the row an error was about. Off before the
+          # first row is loaded.
+          psql "$SCRATCH" -q -c "alter role postgres set log_min_messages = 'panic'"
 
           # Supabase's roles do not exist in a vanilla Postgres and the dump
           # references them in grants. Plain CREATE ROLE with the error
@@ -350,12 +404,13 @@ jobs:
           # image cannot install fails the rehearsal.
           if [ -s unexpected-errors.txt ]; then
             echo "::error::Restore produced errors unrelated to missing extensions."
-            head -40 unexpected-errors.txt
+            # Without the values Postgres quotes from a row: this log is public.
+            head -40 unexpected-errors.txt | sed -E 's/(ERROR: +[^:]*):.*/\1/; s/value "[^"]*"/value/g'
             exit 1
           fi
 
           bash scripts/ops/capture-db-shape.sh "$SCRATCH" restored.csv
-          echo "restored:"; cat restored.csv
+          echo "restored: $(wc -l < restored.csv) tables counted"
 
           # THE SECOND GATE: every row, index, constraint and row-security flag.
           python3 scripts/ops/compare-restore.py source-before.csv source-after.csv restored.csv
@@ -374,7 +429,7 @@ jobs:
         # database that will not dump says nothing about whether the Storage
         # objects can be saved. Not `always()`, which would also run this after
         # somebody cancels the job.
-        if: ${{ !cancelled() && steps.guard.outputs.storage == 'true' }}
+        if: ${{ !cancelled() && steps.guard.outputs.storage == 'true' && steps.key.outcome == 'success' }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -389,7 +444,9 @@ jobs:
           echo "STORAGE_FILE=$archive" >> "$GITHUB_ENV"
 
           node scripts/ops/backup-storage.mjs storage-backup
-          tar -czf "$archive" -C storage-backup .
+          # tar names the file it stops at, and that name can be a client's.
+          tar -czf "$archive" -C storage-backup . 2> tar.log || {
+            echo "::error::The files could not be packed into one archive."; exit 1; }
 
           # `tar -tzf` streams and decompresses the entire archive, so a
           # truncated or corrupt tarball fails here rather than on the day of
@@ -409,7 +466,27 @@ jobs:
             exit 1
           fi
           echo "storage archive: $archive ($(stat -c%s "$archive") bytes)"
-          cat storage-backup/buckets.csv
+
+      # ----------------------------------------------------------------------
+      # ENCRYPTED BEFORE IT IS STORED ANYWHERE. The two steps below this one
+      # store `encrypted/*.age` and nothing else, and a file is only put there
+      # once it is whole.
+      # ----------------------------------------------------------------------
+      - name: Encrypt the backups
+        # `!cancelled()` for the reason above: one leg failing must not cost the
+        # other its backup.
+        if: ${{ !cancelled() && steps.key.outcome == 'success' }}
+        env:
+          NW_BACKUP_PUBLIC_KEY: ${{ secrets.NW_BACKUP_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          files=()
+          if [ -n "${BACKUP_FILE:-}" ] && [ -f "${BACKUP_FILE:-}" ]; then files+=("$BACKUP_FILE"); fi
+          if [ -n "${STORAGE_FILE:-}" ] && [ -f "${STORAGE_FILE:-}" ]; then files+=("$STORAGE_FILE"); fi
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::No leg produced a backup to encrypt."; exit 1
+          fi
+          bash scripts/ops/encrypt-backup.sh encrypted "${files[@]}"
 
       # ----------------------------------------------------------------------
       # OFF-SITE. The GitHub artifact below is off-VENDOR but not off-ACCOUNT:
@@ -419,6 +496,7 @@ jobs:
       # root — can delete before it expires.
       # ----------------------------------------------------------------------
       - name: Copy the backups off-site into locked object storage
+        id: offsite
         # Same reasoning: one leg failing must not strand the other's artifact
         # outside the locked bucket. The script uploads whichever artifacts
         # exist and fails only when there are none.
@@ -434,9 +512,8 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.NW_BACKUP_AWS_SECRET_ACCESS_KEY }}
         run: |
           set -euo pipefail
-          files=()
-          if [ -n "${BACKUP_FILE:-}" ] && [ -f "${BACKUP_FILE:-}" ]; then files+=("$BACKUP_FILE"); fi
-          if [ -n "${STORAGE_FILE:-}" ] && [ -f "${STORAGE_FILE:-}" ]; then files+=("$STORAGE_FILE"); fi
+          shopt -s nullglob
+          files=(encrypted/*.age)
 
           # Reaching an off-site step with nothing to send means a leg above was
           # skipped or produced nothing. Uploading zero files and reporting
@@ -453,16 +530,16 @@ jobs:
         # in the Storage leg would discard an already dumped, decoded and
         # restore-verified database — throwing away a good backup because a
         # different backup went wrong.
-        if: ${{ !cancelled() && (steps.guard.outputs.configured == 'true' || steps.guard.outputs.storage == 'true') }}
+        #
+        # Only when there is no off-site copy. Encrypted or not, a file anyone
+        # can download is second best to one in a private bucket.
+        if: ${{ !cancelled() && steps.key.outcome == 'success' && steps.offsite.outcome != 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: db-backup-${{ github.run_id }}
-          path: |
-            ${{ env.BACKUP_FILE }}
-            ${{ env.STORAGE_FILE }}
+          path: encrypted/*.age
           # GitHub's maximum. The dump holds client PII, so it is deliberately
           # NOT kept indefinitely here — this is a rolling off-vendor copy, and
-          # longer-term retention belongs in encrypted object storage with a
-          # documented lifecycle policy.
+          # longer-term retention belongs in the locked bucket.
           retention-days: 90
           if-no-files-found: error
