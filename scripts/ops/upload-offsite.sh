@@ -59,6 +59,14 @@ if [ "$#" -eq 0 ]; then
   exit 2
 fi
 
+# The backups hold every client's record, so an unencrypted one is not stored.
+for file in "$@"; do
+  if [ -f "$file" ] && [ "$(head -c 21 "$file" | tr -d '\0')" != 'age-encryption.org/v1' ]; then
+    echo "::error::$(basename "$file") is not encrypted, so it was not uploaded. Run scripts/ops/encrypt-backup.sh first."
+    exit 1
+  fi
+done
+
 command -v aws > /dev/null 2>&1 || {
   echo "::error::The AWS CLI is not installed on this runner."
   exit 1
