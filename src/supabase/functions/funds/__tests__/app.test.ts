@@ -148,6 +148,11 @@ describe('reading the library', () => {
     const list = await (await app.request('/funds/library')).json();
     expect(list.funds).toHaveLength(LIBRARY_LIST_LIMIT);
     expect(list.truncated).toBe(true);
+    const next = await app.request(`/funds/library?offset=${LIBRARY_LIST_LIMIT}`);
+    const rest = await next.json();
+    expect(rest.funds.map((f: { name: string }) => f.name)).toEqual(['Fund 0300']);
+    expect(rest.truncated).toBe(false);
+    expect((await app.request('/funds/library?offset=-1')).status).toBe(400);
   });
 });
 
@@ -325,6 +330,7 @@ describe('fund store queries', () => {
       'not',
       'or',
       'order',
+      'range',
       'limit',
       'update',
       'eq',
@@ -347,7 +353,7 @@ describe('fund store queries', () => {
     const { client, calls } = recordingClient({ data: rows, error: null });
     const page = await createSupabaseFundStore(client).list({ q: 'Growth & Income', limit: 1 });
     expect(calls).toContainEqual(['is', ['archived_at', null]]);
-    expect(calls).toContainEqual(['limit', [2]]);
+    expect(calls).toContainEqual(['range', [0, 1]]);
     expect(calls).toContainEqual([
       'or',
       [

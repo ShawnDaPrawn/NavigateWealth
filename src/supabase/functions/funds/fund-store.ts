@@ -37,6 +37,8 @@ export interface FundListQuery {
   /** Matched against name, manager, category and ISIN; letters and digits only. */
   q?: string;
   limit: number;
+  /** Funds to pass over first, for the pages after the first. */
+  offset?: number;
   includeArchived?: boolean;
 }
 
@@ -205,12 +207,13 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
   const supabase = (): SupabaseClient => client ?? serviceClient();
 
   return {
-    async list({ q, limit, includeArchived }) {
+    async list({ q, limit, offset = 0, includeArchived }) {
       let query = supabase()
         .from('funds')
         .select(FUND_COLUMNS)
         .order('name', { ascending: true })
-        .limit(limit + 1);
+        .order('id', { ascending: true })
+        .range(offset, offset + limit);
       if (!includeArchived) query = query.is('archived_at', null);
       const term = searchTerm(q);
       if (term) {

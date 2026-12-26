@@ -44,8 +44,7 @@ interface FundLibraryTabProps {
 
 export function FundLibraryTab({ onOpenUpdate }: FundLibraryTabProps) {
   useBreadcrumbTrail([{ label: 'Fund library' }]);
-  const { funds, truncated, policyCounts, isLoading, error, refetch, save, isSaving } =
-    useFundLibrary();
+  const { funds, policyCounts, isLoading, error, refetch, save, isSaving } = useFundLibrary();
   const { drafts } = useFundDrafts();
   const [search, setSearch] = useState('');
   const [showArchived, setShowArchived] = useState(false);
@@ -168,12 +167,6 @@ export function FundLibraryTab({ onOpenUpdate }: FundLibraryTabProps) {
               </TableBody>
             </Table>
           </div>
-          {truncated && (
-            <p className="ds-meta border-t border-nw-line-soft px-4 py-2">
-              The library holds more funds than this screen loads; only the first by name are
-              listed.
-            </p>
-          )}
         </section>
       )}
 

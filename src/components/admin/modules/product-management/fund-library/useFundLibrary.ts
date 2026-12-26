@@ -1,8 +1,7 @@
 /**
  * useFundLibrary — the fund library, archived funds included, and the two
- * writes. The library is small (hundreds of funds at most), so it is read
- * once and searched in the browser; the server says when it held back more
- * than it returned (`truncated`).
+ * writes. The library is small (hundreds of funds at most), so all of it is
+ * read, a page at a time, and searched in the browser.
  *
  * Beside it, how many active policies hold each fund (the "Policies"
  * column). That count reads every client's policies, so it is fetched on its
@@ -16,11 +15,20 @@ import type { Fund, FundInput } from '@/shared/funds/fund';
 import { fundsApi } from '@/utils/funds/fundsApi';
 import { productKeys } from '../hooks/queryKeys';
 
+async function wholeLibrary(): Promise<Fund[]> {
+  const funds: Fund[] = [];
+  for (;;) {
+    const page = await fundsApi.list({ includeArchived: true, offset: funds.length });
+    funds.push(...page.funds);
+    if (!page.truncated || page.funds.length === 0) return funds;
+  }
+}
+
 export function useFundLibrary() {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: productKeys.funds(),
-    queryFn: () => fundsApi.list({ includeArchived: true }),
+    queryFn: wholeLibrary,
     staleTime: 5 * 60 * 1000,
   });
 
@@ -37,8 +45,7 @@ export function useFundLibrary() {
   });
 
   return {
-    funds: query.data?.funds ?? ([] as Fund[]),
-    truncated: query.data?.truncated ?? false,
+    funds: query.data ?? ([] as Fund[]),
     /** By fund id; null until read, or when it could not be. */
     policyCounts: usage.data?.counts ?? null,
     isLoading: query.isLoading,

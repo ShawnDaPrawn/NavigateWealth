@@ -1,10 +1,11 @@
 /**
  * The fund library's routes.
  *
- *   GET  /funds/library?q=&archived=1
+ *   GET  /funds/library?q=&archived=1&offset=300
  *        Funds by name, matched against name, manager, category and
  *        ISIN. Any signed-in user: a policy's funds are read wherever the policy is.
- *        At most LIBRARY_LIST_LIMIT, with `truncated` when there are more.
+ *        At most LIBRARY_LIST_LIMIT, with `truncated` when there are more;
+ *        `offset` asks for the page after that many.
  *   GET  /funds/library?ids=<id>,<id>
  *        These funds, archived or not, for policies that hold a fund beyond
  *        the first page. At most LIBRARY_IDS_LIMIT ids, each a UUID.
@@ -56,9 +57,14 @@ export function registerLibraryRoutes(
       }
       return c.json({ funds: await deps.store().byIds(ids), truncated: false });
     }
+    const offset = Number(c.req.query('offset') ?? 0);
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+      return c.json({ error: 'Unknown page', code: 'VALIDATION_FAILED' }, 400);
+    }
     const result = await deps.store().list({
       q: c.req.query('q') ?? undefined,
       limit: LIBRARY_LIST_LIMIT,
+      offset,
       includeArchived: c.req.query('archived') === '1',
     });
     return c.json(result);

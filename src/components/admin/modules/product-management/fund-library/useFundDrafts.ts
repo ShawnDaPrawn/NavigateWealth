@@ -22,6 +22,7 @@ export function useFundDrafts() {
 
   const approve = useMutation({ mutationFn: fundsApi.approveDrafts, onSettled });
   const dismiss = useMutation({ mutationFn: fundsApi.dismissDraft, onSettled });
+  const paste = useMutation({ mutationFn: fundsApi.pasteFigures, onSettled });
 
   return {
     drafts: query.data?.drafts ?? NONE,
@@ -30,6 +31,8 @@ export function useFundDrafts() {
     refetch: query.refetch,
     approve: approve.mutateAsync,
     dismiss: dismiss.mutateAsync,
+    paste: paste.mutateAsync,
     isBusy: approve.isPending || dismiss.isPending,
+    isPasting: paste.isPending,
   };
 }

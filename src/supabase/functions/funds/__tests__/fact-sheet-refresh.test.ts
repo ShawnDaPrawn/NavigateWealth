@@ -87,6 +87,50 @@ describe('refreshWindow', () => {
   });
 });
 
+describe('a link that names its month', () => {
+  const OCTOBER = 'https://example.com/AGBF%20-%202026-10.pdf';
+  const NOVEMBER = 'https://example.com/AGBF%20-%202026-11.pdf';
+
+  it('finds the new month’s sheet and puts its link up with the figures', async () => {
+    const { fake, read, deps } = await setup({}, [{ ...FUND, factSheetUrl: OCTOBER }]);
+    read.mockImplementation(async (url: string) => {
+      if (url !== NOVEMBER) throw new FactSheetError('That address answered 404.');
+      return { reading: READING, sourceUrl: url, model: 'model-under-test' };
+    });
+    expect((await runRefresh(deps)).outcomes[0].result).toBe('waiting');
+    const [draft] = await fake.drafts.open();
+    expect(draft.input).toMatchObject({ factSheetDate: '2026-11-30', factSheetUrl: NOVEMBER });
+    expect(draft.fund.factSheetUrl).toBe(OCTOBER);
+  });
+
+  it('is still on the old sheet when no newer month is there yet', async () => {
+    const { fake, read, deps } = await setup({}, [{ ...FUND, factSheetUrl: OCTOBER }]);
+    read.mockImplementation(async (url: string) => {
+      const factSheetDate = url === OCTOBER ? '2026-10-31' : null;
+      return { reading: { ...READING, factSheetDate }, sourceUrl: url, model: 'm' };
+    });
+    expect((await runRefresh(deps)).outcomes[0].result).toBe('current');
+    expect(await fake.drafts.open()).toEqual([]);
+  });
+
+  it('keeps a site that does not answer within the time one call has', async () => {
+    const JULY = 'https://example.com/AGBF%20-%202026-07.pdf';
+    const slow = { ...FUND, factSheetUrl: JULY };
+    const { fake, read, deps } = await setup({}, [slow, { ...slow, name: 'Second Fund' }]);
+    let ms = 0;
+    read.mockImplementation(async () => {
+      ms += 20_000;
+      throw new FactSheetError('That address did not answer.');
+    });
+    const run = await runRefresh({ ...deps, clock: () => ms });
+    expect(ms).toBeLessThan(120_000);
+    expect(read).toHaveBeenLastCalledWith(JULY, expect.anything());
+    // The second fund was not started, so it is still due.
+    expect(run.checked).toBe(1);
+    expect(fake.rows.filter((row) => row.factSheetCheck)).toHaveLength(1);
+  });
+});
+
 describe('runRefresh', () => {
   it('puts a newer sheet up for approval, and leaves the fund as it is', async () => {
     const { fake, deps } = await setup();

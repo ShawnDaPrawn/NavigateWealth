@@ -1,5 +1,6 @@
 /**
- * The monthly update behind the fund library's list: approving new figures.
+ * The two screens behind the fund library's list: approving new figures, and
+ * adding them by hand.
  */
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,7 @@ const api = {
   list: vi.fn(),
   usage: vi.fn(),
   drafts: vi.fn(),
+  pasteFigures: vi.fn(),
   approveDrafts: vi.fn(),
   dismissDraft: vi.fn(),
 };
@@ -137,5 +139,73 @@ describe('MonthlyUpdate', () => {
     api.drafts.mockResolvedValue({ drafts: [] });
     renderAt('&funds=update');
     expect(await screen.findByText('No new figures are waiting.')).toBeTruthy();
+  });
+});
+
+describe('PasteFigures', () => {
+  it('lists the funds that are due, and leaves out one already waiting', async () => {
+    api.list.mockResolvedValue({
+      funds: [FUND, { ...FUND, id: 'fund-d2', name: 'Satrix Top 40', isin: null }],
+      truncated: false,
+    });
+    renderAt('&funds=paste');
+    const request = () => screen.getByLabelText('Request for Claude or ChatGPT').textContent ?? '';
+    expect(await screen.findByText('Lists 1 fund with a newer fact sheet due.')).toBeTruthy();
+    await waitFor(() => expect(request()).toContain('Allan Gray Balanced'));
+    expect(request()).not.toContain('Satrix');
+    fireEvent.click(screen.getByRole('button', { name: 'List every fund' }));
+    expect(request()).toContain('Satrix Top 40');
+  });
+
+  it('lists funds past the first page of a large library', async () => {
+    api.list.mockResolvedValueOnce({ funds: [FUND], truncated: true }).mockResolvedValueOnce({
+      funds: [{ ...FUND, id: 'z', name: 'Zeta Fund' }],
+      truncated: false,
+    });
+    renderAt('&funds=paste');
+    expect(await screen.findByText('Lists 2 funds with a newer fact sheet due.')).toBeTruthy();
+    expect(api.list.mock.calls.map(([options]) => options.offset)).toEqual([0, 1]);
+  });
+
+  it('asks for a long list 50 funds at a time', async () => {
+    const many = Array.from({ length: 120 }, (_, n) => ({
+      ...FUND,
+      id: `f${n}`,
+      name: `Fund ${String(n).padStart(3, '0')}`,
+    }));
+    api.list.mockResolvedValue({ funds: many, truncated: false });
+    renderAt('&funds=paste');
+    const request = () => screen.getByLabelText('Request for Claude or ChatGPT').textContent ?? '';
+    expect(
+      await screen.findByText('Lists 1 to 50 of 120 funds with a newer fact sheet due.'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next funds' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next funds' }));
+    expect(
+      screen.getByText('Lists 101 to 120 of 120 funds with a newer fact sheet due.'),
+    ).toBeTruthy();
+    expect(request()).toContain('Fund 119');
+    expect(request()).not.toContain('Fund 099');
+    expect(screen.queryByRole('button', { name: 'Next funds' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Previous funds' }));
+    expect(request()).toContain('Fund 099');
+  });
+
+  it('sends the reply, keeps it while lines were refused, and says why', async () => {
+    api.pasteFigures.mockResolvedValue({
+      added: 1,
+      refused: [{ line: 3, fund: 'Unknown Fund', reason: 'Not in the fund library.' }],
+    });
+    renderAt('&funds=paste');
+    const box = (await screen.findByLabelText(
+      'Reply from Claude or ChatGPT',
+    )) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: 'isin, sheet_date' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check the figures' }));
+    expect(await screen.findByText('1 fund has new figures to approve.')).toBeTruthy();
+    expect(screen.getByText('Line 3, Unknown Fund.')).toBeTruthy();
+    expect(box.value).toBe('isin, sheet_date');
+    fireEvent.click(screen.getByRole('button', { name: 'Open monthly update' }));
+    expect(await screen.findByRole('heading', { name: 'Monthly update' })).toBeTruthy();
   });
 });
