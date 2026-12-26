@@ -157,6 +157,40 @@ describe('PasteFigures', () => {
     expect(request()).toContain('Satrix Top 40');
   });
 
+  it('lists funds past the first page of a large library', async () => {
+    api.list.mockResolvedValueOnce({ funds: [FUND], truncated: true }).mockResolvedValueOnce({
+      funds: [{ ...FUND, id: 'z', name: 'Zeta Fund' }],
+      truncated: false,
+    });
+    renderAt('&funds=paste');
+    expect(await screen.findByText('Lists 2 funds with a newer fact sheet due.')).toBeTruthy();
+    expect(api.list.mock.calls.map(([options]) => options.offset)).toEqual([0, 1]);
+  });
+
+  it('asks for a long list 50 funds at a time', async () => {
+    const many = Array.from({ length: 120 }, (_, n) => ({
+      ...FUND,
+      id: `f${n}`,
+      name: `Fund ${String(n).padStart(3, '0')}`,
+    }));
+    api.list.mockResolvedValue({ funds: many, truncated: false });
+    renderAt('&funds=paste');
+    const request = () => screen.getByLabelText('Request for Claude or ChatGPT').textContent ?? '';
+    expect(
+      await screen.findByText('Lists 1 to 50 of 120 funds with a newer fact sheet due.'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next funds' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next funds' }));
+    expect(
+      screen.getByText('Lists 101 to 120 of 120 funds with a newer fact sheet due.'),
+    ).toBeTruthy();
+    expect(request()).toContain('Fund 119');
+    expect(request()).not.toContain('Fund 099');
+    expect(screen.queryByRole('button', { name: 'Next funds' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Previous funds' }));
+    expect(request()).toContain('Fund 099');
+  });
+
   it('sends the reply, keeps it while lines were refused, and says why', async () => {
     api.pasteFigures.mockResolvedValue({
       added: 1,

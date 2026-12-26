@@ -112,6 +112,23 @@ describe('a link that names its month', () => {
     expect((await runRefresh(deps)).outcomes[0].result).toBe('current');
     expect(await fake.drafts.open()).toEqual([]);
   });
+
+  it('keeps a site that does not answer within the time one call has', async () => {
+    const JULY = 'https://example.com/AGBF%20-%202026-07.pdf';
+    const slow = { ...FUND, factSheetUrl: JULY };
+    const { fake, read, deps } = await setup({}, [slow, { ...slow, name: 'Second Fund' }]);
+    let ms = 0;
+    read.mockImplementation(async () => {
+      ms += 20_000;
+      throw new FactSheetError('That address did not answer.');
+    });
+    const run = await runRefresh({ ...deps, clock: () => ms });
+    expect(ms).toBeLessThan(120_000);
+    expect(read).toHaveBeenLastCalledWith(JULY, expect.anything());
+    // The second fund was not started, so it is still due.
+    expect(run.checked).toBe(1);
+    expect(fake.rows.filter((row) => row.factSheetCheck)).toHaveLength(1);
+  });
 });
 
 describe('runRefresh', () => {

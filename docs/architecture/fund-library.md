@@ -134,7 +134,9 @@ It is the one route above the session guard. Each call
 (`funds/fact-sheet-refresh.ts`) reads at most three funds that are due:
 not archived, with a link, a sheet dated before a month ago or none, and not
 looked at in the last three days, the longest-unlooked first. So each fund is
-read about once a month, soon after its manager publishes the new sheet.
+read about once a month, soon after its manager publishes the new sheet. A call
+has 150 seconds, so once 45 have passed it starts no further fund; those stay
+due for the next call.
 
 Some managers publish each month's sheet as a new file with the month in its
 name or folder (`AGBF - 2026-11.pdf`), and the old link keeps serving the old sheet.
@@ -212,7 +214,8 @@ Some managers' sheets cannot be read at a link: they are behind a script, or
 the link changes each month. **Monthly update → Add figures by hand** gives a
 request to paste into Claude or ChatGPT. It lists the funds whose newer sheet
 is due and names the columns to answer in (`figuresRequest` in
-`src/shared/funds/pasted.ts`). The reply is pasted back whole: a sentence or
+`src/shared/funds/pasted.ts`), 50 funds to a request, one manager's together,
+because a longer list gets lines skipped. The reply is pasted back whole: a sentence or
 a code fence around the table is passed over, and commas, tabs and Markdown
 tables all read.
 
@@ -261,8 +264,8 @@ Reads are open to any signed-in user because a policy's funds are shown
 wherever the policy is shown.
 
 The list returns at most 300 funds by name. It sets `truncated` when the
-library holds more. The screen reads the whole list once and searches it in
-the browser. Past 300, a policy's Funds blocks fetch any fund they hold that
+library holds more, and `offset` asks for the next page. The library's screens
+read every page and search in the browser. Past 300, a policy's Funds blocks fetch any fund they hold that
 the list lacks by id (`useFundLookup`, in batches of 100), and the policy form's picker searches
 on the server, so a fund beyond the first page is never shown as "Not in the
 fund library".

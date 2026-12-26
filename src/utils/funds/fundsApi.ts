@@ -67,10 +67,11 @@ export interface FundList {
 }
 
 export const fundsApi = {
-  list: (options: { q?: string; includeArchived?: boolean } = {}) => {
+  list: (options: { q?: string; includeArchived?: boolean; offset?: number } = {}) => {
     const params = new URLSearchParams();
     if (options.q) params.set('q', options.q);
     if (options.includeArchived) params.set('archived', '1');
+    if (options.offset) params.set('offset', String(options.offset));
     const query = params.toString();
     return call<FundList>('GET', `/library${query ? `?${query}` : ''}`);
   },

@@ -27,13 +27,28 @@ import {
 } from '../../../shared/funds/draft.ts';
 import { checkReading, dayLabel, unattendedProblems } from '../../../shared/funds/factSheet.ts';
 import { parseFundInput, type Fund } from '../../../shared/funds/fund.ts';
-import { fundForRow, parsePastedFigures, readingForRow } from '../../../shared/funds/pasted.ts';
+import {
+  fundForRow,
+  fundIndex,
+  parsePastedFigures,
+  readingForRow,
+  type FundIndex,
+} from '../../../shared/funds/pasted.ts';
 import type { DraftStore } from './draft-store.ts';
 import { DuplicateFundError, type FundStore } from './fund-store.ts';
 import { readBody, signedInUserId, UUID } from './request.ts';
 
-/** Enough for a library of several hundred funds. */
-const LIBRARY_LIMIT = 1000;
+/** Funds read at a time; PostgREST answers at most 1,000 rows. */
+const LIBRARY_PAGE = 900;
+
+async function activeFunds(store: FundStore): Promise<Fund[]> {
+  const funds: Fund[] = [];
+  for (;;) {
+    const page = await store.list({ limit: LIBRARY_PAGE, offset: funds.length });
+    funds.push(...page.funds);
+    if (!page.truncated) return funds;
+  }
+}
 
 export interface DraftRouteDeps {
   store: () => FundStore;
@@ -74,7 +89,7 @@ async function approve(
 /** One pasted line put up for approval; the reason it was not, or null. */
 async function addPasted(
   deps: DraftRouteDeps,
-  funds: Fund[],
+  funds: FundIndex,
   row: ReturnType<typeof parsePastedFigures>['rows'][number],
   /** Funds an earlier line was about. */
   seen: Set<string>,
@@ -118,8 +133,7 @@ export function registerDraftRoutes(
       return c.json({ error: 'Paste the reply first', code: 'VALIDATION_FAILED' }, 400);
     }
     const { rows, refused } = parsePastedFigures(body.text);
-    const { funds } =
-      rows.length > 0 ? await deps.store().list({ limit: LIBRARY_LIMIT }) : { funds: [] };
+    const funds = fundIndex(rows.length > 0 ? await activeFunds(deps.store()) : []);
     const answer: PasteAnswer = { added: 0, refused: [...refused] };
     const seen = new Set<string>();
     for (const row of rows) {

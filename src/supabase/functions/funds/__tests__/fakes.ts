@@ -39,7 +39,7 @@ export function createFakeFundStore() {
   };
 
   const store: FundStore = {
-    async list({ q, limit, includeArchived }) {
+    async list({ q, limit, offset = 0, includeArchived }) {
       const term = searchTerm(q);
       const words = term ? term.split(' ') : [];
       const matches = rows
@@ -53,8 +53,8 @@ export function createFakeFundStore() {
         })
         .sort((a, b) => a.name.localeCompare(b.name));
       return {
-        funds: matches.slice(0, limit).map(toFund),
-        truncated: matches.length > limit,
+        funds: matches.slice(offset, offset + limit).map(toFund),
+        truncated: matches.length > offset + limit,
       };
     },
     async byIds(ids) {

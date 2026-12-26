@@ -4,6 +4,7 @@ import type { Fund } from '../funds/fund';
 import {
   figuresRequest,
   fundForRow,
+  fundIndex,
   parsePastedFigures,
   PASTED_ROWS_MAX,
   readingForRow,
@@ -124,16 +125,16 @@ describe('fundForRow', () => {
   ).rows[0];
 
   it('finds the fund by ISIN, or by name', () => {
-    expect(fundForRow([FUND], { ...row, fund: 'AG Balanced' })).toBe(FUND);
+    expect(fundForRow(fundIndex([FUND]), { ...row, fund: 'AG Balanced' })).toBe(FUND);
     const noIsin = { ...FUND, isin: null };
-    expect(fundForRow([noIsin], row)).toBe(noIsin);
+    expect(fundForRow(fundIndex([noIsin]), row)).toBe(noIsin);
   });
 
   it('refuses a mistyped ISIN and a fund the library lacks', () => {
-    expect(fundForRow([FUND], { ...row, isin: 'ZAE000001013' })).toEqual({
+    expect(fundForRow(fundIndex([FUND]), { ...row, isin: 'ZAE000001013' })).toEqual({
       reason: 'ZAE000001013 is not an ISIN.',
     });
-    expect(fundForRow([], row)).toEqual({ reason: 'Not in the fund library.' });
+    expect(fundForRow(fundIndex([]), row)).toEqual({ reason: 'Not in the fund library.' });
   });
 
   it('keeps the fund’s mix where the table has none', () => {

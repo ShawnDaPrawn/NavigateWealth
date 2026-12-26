@@ -4,13 +4,14 @@
  * monthly check, then wait on the Monthly update page like the rest.
  *
  * For the funds whose sheet the monthly check cannot read, or that have no
- * link yet; the list can be widened to every fund.
+ * link yet; the list can be widened to every fund. A long list goes out in
+ * requests of REQUEST_FUNDS, one manager's funds together.
  *
  * See docs/architecture/fund-library.md, "Adding figures by hand".
  */
 import { useMemo, useState } from 'react';
 
-import { figuresRequest } from '@/shared/funds/pasted';
+import { figuresRequest, REQUEST_FUNDS } from '@/shared/funds/pasted';
 import type { Fund } from '@/shared/funds/fund';
 import { Textarea } from '../../../../ui/textarea';
 import { DsButton, Notice, PageHeader, useBreadcrumbTrail } from '../../../layout/page';
@@ -31,19 +32,37 @@ export function PasteFigures({ onBack }: { onBack: () => void }) {
   const { funds, isLoading } = useFundLibrary();
   const { drafts, paste, isPasting } = useFundDrafts();
   const [everyFund, setEveryFund] = useState(false);
+  const [page, setPage] = useState(0);
   const [copied, setCopied] = useState(false);
   const [text, setText] = useState('');
   const [added, setAdded] = useState<number | null>(null);
   const [refused, setRefused] = useState<Refusal[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
 
-  const active = useMemo(() => funds.filter((f) => !f.archived), [funds]);
+  const active = useMemo(
+    () =>
+      funds
+        .filter((f) => !f.archived)
+        .sort(
+          (a, b) =>
+            (a.manager ?? '').localeCompare(b.manager ?? '') || a.name.localeCompare(b.name),
+        ),
+    [funds],
+  );
   const behind = useMemo(() => {
     const waiting = new Set(drafts.map((d) => d.fund.id));
     return active.filter((f) => isBehind(f) && !waiting.has(f.id));
   }, [active, drafts]);
   const listed = everyFund ? active : behind;
-  const request = useMemo(() => figuresRequest(listed), [listed]);
+  // Pasting a reply shortens the list, so the page asked for may be past its end.
+  const pages = Math.max(1, Math.ceil(listed.length / REQUEST_FUNDS));
+  const from = Math.min(page, pages - 1) * REQUEST_FUNDS;
+  const asked = useMemo(() => listed.slice(from, from + REQUEST_FUNDS), [listed, from]);
+  const request = useMemo(() => figuresRequest(asked), [asked]);
+  const turnTo = (next: number) => {
+    setPage(next);
+    setCopied(false);
+  };
 
   const copy = async () => {
     try {
@@ -102,7 +121,9 @@ export function PasteFigures({ onBack }: { onBack: () => void }) {
               ? 'Loading the funds'
               : listed.length === 0
                 ? 'No fund has a newer fact sheet due.'
-                : `Lists ${listed.length} ${listed.length === 1 ? 'fund' : 'funds'}${
+                : `Lists ${
+                    pages > 1 ? `${from + 1} to ${from + asked.length} of ` : ''
+                  }${listed.length} ${listed.length === 1 ? 'fund' : 'funds'}${
                     everyFund ? '.' : ' with a newer fact sheet due.'
                   }`}
           </p>
@@ -120,11 +141,17 @@ export function PasteFigures({ onBack }: { onBack: () => void }) {
               variant="ghost"
               onClick={() => {
                 setEveryFund((v) => !v);
-                setCopied(false);
+                turnTo(0);
               }}
             >
               {everyFund ? 'List only funds that are due' : 'List every fund'}
             </DsButton>
+            {from > 0 && (
+              <DsButton onClick={() => turnTo(from / REQUEST_FUNDS - 1)}>Previous funds</DsButton>
+            )}
+            {from + REQUEST_FUNDS < listed.length && (
+              <DsButton onClick={() => turnTo(from / REQUEST_FUNDS + 1)}>Next funds</DsButton>
+            )}
           </div>
         </section>
         <section className="ds-card p-4 md:p-5">

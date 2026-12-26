@@ -95,7 +95,7 @@ describe('FundLibraryTab', () => {
     expect(screen.getByText('2 funds · 1 out of date')).toBeTruthy();
     expect(screen.getByText('Jun 2025, out of date')).toBeTruthy();
     expect(screen.getAllByText('1.42%').length).toBeGreaterThan(0);
-    expect(list).toHaveBeenCalledWith({ includeArchived: true });
+    expect(list).toHaveBeenCalledWith({ includeArchived: true, offset: 0 });
   });
 
   it('shows each fund’s one-year return and links its fact sheet', async () => {

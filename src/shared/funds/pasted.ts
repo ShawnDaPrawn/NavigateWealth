@@ -37,6 +37,9 @@ const COLUMNS = [
 ] as const;
 type Column = (typeof COLUMNS)[number];
 
+/** Funds one request lists: more than this and a chat starts to skip some. */
+export const REQUEST_FUNDS = 50;
+
 /** The request to give Claude or ChatGPT, listing these funds. */
 export function figuresRequest(funds: readonly Fund[]): string {
   const list = funds.map((fund) =>
@@ -220,15 +223,24 @@ export function parsePastedFigures(text: string): PastedFigures {
   return { rows, refused };
 }
 
+/** The library, to look funds up in: it may hold thousands, and a reply hundreds of lines. */
+export interface FundIndex {
+  byIsin: ReadonlyMap<string, Fund>;
+  byName: ReadonlyMap<string, Fund>;
+}
+
+export const fundIndex = (funds: readonly Fund[]): FundIndex => ({
+  byIsin: new Map(funds.flatMap((fund) => (fund.isin ? [[fund.isin, fund] as const] : []))),
+  byName: new Map(funds.map((fund) => [fundNameKey(fund.name), fund])),
+});
+
 /** The fund a pasted line is about: by ISIN, or by name where the fund has none. */
-export function fundForRow(funds: readonly Fund[], row: PastedRow): Fund | { reason: string } {
+export function fundForRow(funds: FundIndex, row: PastedRow): Fund | { reason: string } {
   if (row.isin && !isIsin(row.isin)) return { reason: `${row.isin} is not an ISIN.` };
-  const byIsin = row.isin ? funds.find((fund) => fund.isin === row.isin) : undefined;
-  if (byIsin) return byIsin;
-  const key = row.fund ? fundNameKey(row.fund) : '';
-  const byName = key ? funds.find((fund) => fundNameKey(fund.name) === key) : undefined;
-  if (!byName) return { reason: 'Not in the fund library.' };
-  return byName;
+  const found =
+    (row.isin && funds.byIsin.get(row.isin)) ||
+    (row.fund && funds.byName.get(fundNameKey(row.fund)));
+  return found || { reason: 'Not in the fund library.' };
 }
 
 /** The reading a pasted line stands for; what it leaves out of the mix, the fund keeps. */
