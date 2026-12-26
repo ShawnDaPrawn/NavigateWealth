@@ -19,12 +19,25 @@ import {
   type FundInputErrors,
   type FundReturns,
 } from './fund.ts';
+import {
+  FUND_CURRENCIES,
+  FUND_CURRENCY_LABEL,
+  isIsin,
+  normaliseIsin,
+  SHARE_CLASS_MAX,
+  type FundCurrency,
+} from './identity.ts';
 
 /** What the model reads off a fact sheet. Null wherever the sheet does not say. */
 export interface FactSheetReading {
   fundName: string | null;
   /** The date the figures are at (YYYY-MM-DD). */
   factSheetDate: string | null;
+  /** The ISIN, class, currency and start date of the class the figures are for. */
+  isin: string | null;
+  shareClass: string | null;
+  currency: FundCurrency | null;
+  inceptionDate: string | null;
   mix: AssetMix;
   offshore: number | null;
   annualCost: number | null;
@@ -50,12 +63,41 @@ export const FACT_SHEET_SCHEMA = {
   schema: {
     type: 'object',
     additionalProperties: false,
-    required: ['fundName', 'factSheetDate', 'mix', 'offshore', 'annualCost', 'returns'],
+    required: [
+      'fundName',
+      'factSheetDate',
+      'isin',
+      'shareClass',
+      'currency',
+      'inceptionDate',
+      'mix',
+      'offshore',
+      'annualCost',
+      'returns',
+    ],
     properties: {
       fundName: { type: ['string', 'null'], description: 'The fund’s name as the sheet gives it.' },
       factSheetDate: {
         type: ['string', 'null'],
         description: 'The date the figures are at, as YYYY-MM-DD.',
+      },
+      isin: {
+        type: ['string', 'null'],
+        description: 'The ISIN of the class the figures are for: 12 letters and digits.',
+      },
+      shareClass: {
+        type: ['string', 'null'],
+        description: 'That class as the sheet writes it, without the word "class": A, B1, R.',
+      },
+      currency: {
+        type: ['string', 'null'],
+        enum: [...FUND_CURRENCIES, null],
+        description: 'The currency the fund is priced in, not the currency it invests in.',
+      },
+      inceptionDate: {
+        type: ['string', 'null'],
+        description:
+          'The date the since-inception return starts from, as YYYY-MM-DD. The first of the month if the sheet gives only the month.',
       },
       mix: numbersFor(
         ASSET_CLASSES,
@@ -71,7 +113,7 @@ export const FACT_SHEET_SCHEMA = {
       },
       returns: numbersFor(
         RETURN_PERIODS,
-        'Returns after fees in percent: y1 over one year, y3, y5 and y10 a year on average.',
+        'Returns after fees in percent: y1 over one year; y3, y5, y10 and si (since inception) a year on average.',
       ),
     },
   },
@@ -119,6 +161,9 @@ const FIELD_LABEL: Partial<Record<keyof FundInputErrors, string>> = {
   offshore: 'Offshore',
   annualCost: 'Annual cost',
   factSheetDate: 'Fact sheet date',
+  isin: 'ISIN',
+  shareClass: 'Share class',
+  inceptionDate: 'Inception date',
   ...Object.fromEntries(RETURN_PERIODS.map((k) => [k, `${RETURN_PERIOD_LABEL[k]} return`])),
 };
 
@@ -135,6 +180,13 @@ export interface FactSheetAnswer extends CheckedReading {
   sourceUrl: string;
 }
 
+/** A real calendar day as YYYY-MM-DD, or null. */
+function isoDay(value: string | null): string | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value ? null : value;
+}
+
 export interface CheckedReading {
   /** The fund as it would be saved; null when any problem stands. */
   input: FundInput | null;
@@ -145,7 +197,11 @@ export interface CheckedReading {
  * The checks a reading passes before its figures replace the fund's: it is
  * this fund's sheet, it is dated, the date is not after `today` and is newer
  * than the library's, and the figures pass the library's own rules. The
- * fund's name, manager, category and link are kept as the library has them.
+ * fund's name, manager, category and link are kept as the library has them;
+ * its ISIN, class and inception date are filled in where the library has none.
+ *
+ * A sheet for another share class is refused by its ISIN, and one priced in
+ * another currency by that: its returns would be another fund's.
  */
 export function checkReading(fund: Fund, reading: FactSheetReading, today: Date): CheckedReading {
   const problems: string[] = [];
@@ -168,10 +224,27 @@ export function checkReading(fund: Fund, reading: FactSheetReading, today: Date)
     );
   }
 
+  const readIsin = reading.isin ? normaliseIsin(reading.isin) : '';
+  if (fund.isin && isIsin(readIsin) && readIsin !== fund.isin) {
+    problems.push(
+      `The fact sheet is for ISIN ${readIsin}, another share class; the library has ${fund.isin}.`,
+    );
+  }
+  if (reading.currency && reading.currency !== fund.currency) {
+    problems.push(
+      `The fact sheet is in ${FUND_CURRENCY_LABEL[reading.currency]}; the library has this fund in ${FUND_CURRENCY_LABEL[fund.currency]}.`,
+    );
+  }
+
   const parsed = parseFundInput({
     name: fund.name,
     manager: fund.manager,
     asisaCategory: fund.asisaCategory,
+    // A misread ISIN is left out rather than failing figures that are right.
+    isin: fund.isin ?? (isIsin(readIsin) ? readIsin : null),
+    shareClass: fund.shareClass ?? reading.shareClass?.slice(0, SHARE_CLASS_MAX) ?? null,
+    currency: fund.currency,
+    inceptionDate: fund.inceptionDate ?? isoDay(reading.inceptionDate),
     mix: reading.mix,
     offshore: reading.offshore,
     annualCost: reading.annualCost,
@@ -216,7 +289,11 @@ export function unattendedProblems(fund: Fund, input: FundInput): string[] {
   dropped('offshore share', fund.offshore, input.offshore);
   dropped('annual cost', fund.annualCost, input.annualCost);
   for (const key of RETURN_PERIODS) {
-    dropped(`${RETURN_PERIOD_LABEL[key]} return`, fund.returns[key], input.returns[key]);
+    dropped(
+      `${RETURN_PERIOD_LABEL[key].toLowerCase()} return`,
+      fund.returns[key],
+      input.returns[key],
+    );
   }
 
   for (const key of ASSET_CLASSES) {

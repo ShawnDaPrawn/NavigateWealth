@@ -15,12 +15,16 @@ const FUND: Fund = {
   name: 'Allan Gray Balanced Fund',
   manager: 'Allan Gray',
   asisaCategory: 'SA Multi-Asset High Equity',
+  isin: null,
+  shareClass: null,
+  currency: 'ZAR',
+  inceptionDate: null,
   mix: { equity: 60, bonds: 20, property: 3, cash: 9, other: 8 },
   offshore: 28,
   annualCost: 1.4,
   factSheetDate: '2026-10-31',
   factSheetUrl: 'https://www.allangray.co.za/balanced.pdf',
-  returns: { y1: 12, y3: 10, y5: 9, y10: 9.5 },
+  returns: { y1: 12, y3: 10, y5: 9, y10: 9.5, si: null },
   factSheetCheck: null,
   archived: false,
   updatedAt: '2026-11-01T00:00:00Z',
@@ -29,10 +33,14 @@ const FUND: Fund = {
 const READING: FactSheetReading = {
   fundName: 'Allan Gray Balanced Fund (Class A)',
   factSheetDate: '2026-11-30',
+  isin: null,
+  shareClass: null,
+  currency: 'ZAR',
+  inceptionDate: null,
   mix: { equity: 62, bonds: 18, property: 3, cash: 9, other: 8 },
   offshore: 29,
   annualCost: 1.42,
-  returns: { y1: 14.2, y3: -1.5, y5: 9.6, y10: null },
+  returns: { y1: 14.2, y3: -1.5, y5: 9.6, y10: null, si: null },
 };
 
 describe('checkReading', () => {
@@ -43,6 +51,10 @@ describe('checkReading', () => {
         name: 'Allan Gray Balanced Fund',
         manager: 'Allan Gray',
         asisaCategory: 'SA Multi-Asset High Equity',
+        isin: null,
+        shareClass: null,
+        currency: 'ZAR',
+        inceptionDate: null,
         mix: READING.mix,
         offshore: 29,
         annualCost: 1.42,
@@ -51,6 +63,47 @@ describe('checkReading', () => {
         returns: READING.returns,
       },
     });
+  });
+
+  it('fills in the ISIN, class and inception date the library lacks, and keeps its own', () => {
+    const reading = {
+      ...READING,
+      isin: 'ZAE0 0000 1012',
+      shareClass: 'A',
+      inceptionDate: '1999-10-01',
+      returns: { ...READING.returns, si: 14.1 },
+    };
+    expect(checkReading(FUND, reading, TODAY).input).toMatchObject({
+      isin: 'ZAE000001012',
+      shareClass: 'A',
+      inceptionDate: '1999-10-01',
+      returns: { si: 14.1 },
+    });
+    const known = { ...FUND, shareClass: 'R', inceptionDate: '2000-01-01' };
+    expect(checkReading(known, reading, TODAY).input).toMatchObject({
+      shareClass: 'R',
+      inceptionDate: '2000-01-01',
+    });
+  });
+
+  it('refuses a sheet for another share class or another currency', () => {
+    const fund = { ...FUND, isin: 'ZAE000004412' };
+    const result = checkReading(fund, { ...READING, isin: 'ZAE000001012', currency: 'USD' }, TODAY);
+    expect(result.input).toBeNull();
+    expect(result.problems).toEqual([
+      'The fact sheet is for ISIN ZAE000001012, another share class; the library has ZAE000004412.',
+      'The fact sheet is in US dollar; the library has this fund in Rand.',
+    ]);
+  });
+
+  it('leaves out an ISIN or a date it misread rather than refusing the figures', () => {
+    const result = checkReading(
+      FUND,
+      { ...READING, isin: 'ZAE000001013', inceptionDate: 'October 1999' },
+      TODAY,
+    );
+    expect(result.problems).toEqual([]);
+    expect(result.input).toMatchObject({ isin: null, inceptionDate: null });
   });
 
   it('refuses a fact sheet for another fund', () => {

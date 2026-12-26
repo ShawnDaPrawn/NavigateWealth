@@ -37,21 +37,29 @@ const FUND: FundInput = {
   name: 'Allan Gray Balanced Fund',
   manager: 'Allan Gray',
   asisaCategory: 'SA Multi-Asset High Equity',
+  isin: null,
+  shareClass: null,
+  currency: 'ZAR',
+  inceptionDate: null,
   mix: { equity: 60, bonds: 20, property: 3, cash: 9, other: 8 },
   offshore: 28,
   annualCost: 1.4,
   factSheetDate: '2026-10-31',
   factSheetUrl: 'https://example.com/balanced.pdf',
-  returns: { y1: 12, y3: 10, y5: 9, y10: null },
+  returns: { y1: 12, y3: 10, y5: 9, y10: null, si: null },
 };
 
 const READING: FactSheetReading = {
   fundName: 'Allan Gray Balanced Fund',
   factSheetDate: '2026-11-30',
+  isin: null,
+  shareClass: null,
+  currency: 'ZAR',
+  inceptionDate: null,
   mix: { equity: 62, bonds: 18, property: 3, cash: 9, other: 8 },
   offshore: 29,
   annualCost: 1.42,
-  returns: { y1: 14.2, y3: 11.8, y5: 9.6, y10: null },
+  returns: { y1: 14.2, y3: 11.8, y5: 9.6, y10: null, si: null },
 };
 
 async function setup(reading: Partial<FactSheetReading> | Error = {}, funds: FundInput[] = [FUND]) {
@@ -82,7 +90,7 @@ describe('runRefresh', () => {
     expect(run).toEqual({ checked: 1, outcomes: [{ id: fake.rows[0].id, result: 'updated' }] });
     const row = fake.rows[0];
     expect(row.factSheetDate).toBe('2026-11-30');
-    expect(row.returns).toEqual({ y1: 14.2, y3: 11.8, y5: 9.6, y10: null });
+    expect(row.returns).toEqual({ y1: 14.2, y3: 11.8, y5: 9.6, y10: null, si: null });
     expect(row.annualCost).toBe(1.42);
     expect(row.factSheetCheck).toEqual({
       at: NOW.toISOString(),
@@ -125,7 +133,9 @@ describe('runRefresh', () => {
   });
 
   it('holds a reading that drops a return the library has', async () => {
-    const { fake, deps } = await setup({ returns: { y1: 14.2, y3: null, y5: 9.6, y10: null } });
+    const { fake, deps } = await setup({
+      returns: { y1: 14.2, y3: null, y5: 9.6, y10: null, si: null },
+    });
     await runRefresh(deps);
 
     expect(fake.rows[0].returns.y3).toBe(10);
@@ -197,7 +207,7 @@ describe('runRefresh', () => {
       ...FUND,
       factSheetUrl: 'https://example.com/balanced-new.pdf',
       factSheetDate: '2026-12-10',
-      returns: { y1: 13, y3: 10.5, y5: 9.2, y10: null },
+      returns: { y1: 13, y3: 10.5, y5: 9.2, y10: null, si: null },
     };
     read.mockImplementation(async (url: string) => {
       await fake.store.update(fake.rows[0].id, edited, false, 'admin-2');
@@ -209,7 +219,7 @@ describe('runRefresh', () => {
     expect(fake.rows[0]).toMatchObject({
       factSheetUrl: 'https://example.com/balanced-new.pdf',
       factSheetDate: '2026-12-10',
-      returns: { y1: 13, y3: 10.5, y5: 9.2, y10: null },
+      returns: { y1: 13, y3: 10.5, y5: 9.2, y10: null, si: null },
       archived: false,
       // Nothing recorded, so the fund is not put off for three days.
       factSheetCheck: null,

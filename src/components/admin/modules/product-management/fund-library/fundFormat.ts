@@ -1,6 +1,7 @@
 /** How the fund library writes a fact sheet date, a percentage and the monthly check. */
 import { dayLabel } from '@/shared/funds/factSheet';
-import type { FactSheetCheck } from '@/shared/funds/fund';
+import type { FactSheetCheck, Fund } from '@/shared/funds/fund';
+import { FUND_CURRENCY_LABEL, isOffshoreFund } from '@/shared/funds/identity';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -9,6 +10,16 @@ export function factSheetLabel(date: string | null): string {
   if (!date) return 'No fact sheet';
   const [year, month] = date.split('-');
   return `${MONTHS[Number(month) - 1] ?? ''} ${year}`.trim();
+}
+
+/** "SA Equity General, rand", or the manager and category still to add. */
+export function fundSubtitle(fund: Fund): string {
+  const currency = FUND_CURRENCY_LABEL[fund.currency];
+  return [
+    fund.asisaCategory ?? 'No category',
+    // "Rand" reads as a common noun mid-line; the others keep their capital.
+    isOffshoreFund(fund) ? currency : currency.toLowerCase(),
+  ].join(', ');
 }
 
 /** Up to `decimals` places, no trailing zeros: 62%, 62.5%, 1.42%. */

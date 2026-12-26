@@ -17,16 +17,24 @@ import {
   type Fund,
   type FundInput,
 } from '../../../shared/funds/fund.ts';
+import { isFundCurrency } from '../../../shared/funds/identity.ts';
 
 /** A name already used by another fund in the library. */
 export class DuplicateFundError extends Error {
+  constructor(message = 'A fund with this name is already in the library') {
+    super(message);
+  }
+}
+
+/** An ISIN already used by another fund in the library. */
+export class DuplicateIsinError extends DuplicateFundError {
   constructor() {
-    super('A fund with this name is already in the library');
+    super('A fund with this ISIN is already in the library');
   }
 }
 
 export interface FundListQuery {
-  /** Matched against name, manager and category; letters and digits only. */
+  /** Matched against name, manager, category and ISIN; letters and digits only. */
   q?: string;
   limit: number;
   includeArchived?: boolean;
@@ -79,6 +87,10 @@ export interface FundRow {
   name: string;
   manager: string | null;
   asisa_category: string | null;
+  isin: string | null;
+  share_class: string | null;
+  currency: string;
+  inception_date: string | null;
   equity: number | string | null;
   bonds: number | string | null;
   property: number | string | null;
@@ -92,6 +104,7 @@ export interface FundRow {
   return_3y: number | string | null;
   return_5y: number | string | null;
   return_10y: number | string | null;
+  return_since_inception: number | string | null;
   fact_sheet_checked_at: string | null;
   fact_sheet_check: string | null;
   fact_sheet_check_note: string | null;
@@ -100,7 +113,7 @@ export interface FundRow {
 }
 
 const COLUMNS =
-  'id, name, manager, asisa_category, equity, bonds, property, cash, other, offshore, annual_cost, fact_sheet_date, fact_sheet_url, return_1y, return_3y, return_5y, return_10y, fact_sheet_checked_at, fact_sheet_check, fact_sheet_check_note, archived_at, updated_at';
+  'id, name, manager, asisa_category, isin, share_class, currency, inception_date, equity, bonds, property, cash, other, offshore, annual_cost, fact_sheet_date, fact_sheet_url, return_1y, return_3y, return_5y, return_10y, return_since_inception, fact_sheet_checked_at, fact_sheet_check, fact_sheet_check_note, archived_at, updated_at';
 
 /** Postgres numerics can come back as strings. */
 function num(value: number | string | null): number | null {
@@ -123,6 +136,10 @@ export function fundFromRow(row: FundRow): Fund {
     name: row.name,
     manager: row.manager,
     asisaCategory: row.asisa_category,
+    isin: row.isin,
+    shareClass: row.share_class,
+    currency: isFundCurrency(row.currency) ? row.currency : 'ZAR',
+    inceptionDate: row.inception_date,
     mix,
     offshore: num(row.offshore),
     annualCost: num(row.annual_cost),
@@ -133,6 +150,7 @@ export function fundFromRow(row: FundRow): Fund {
       y3: num(row.return_3y),
       y5: num(row.return_5y),
       y10: num(row.return_10y),
+      si: num(row.return_since_inception),
     },
     factSheetCheck:
       row.fact_sheet_checked_at && isCheckResult(row.fact_sheet_check)
@@ -153,6 +171,10 @@ export function rowFromInput(input: FundInput): Record<string, unknown> {
     name_key: fundNameKey(input.name),
     manager: input.manager,
     asisa_category: input.asisaCategory,
+    isin: input.isin,
+    share_class: input.shareClass,
+    currency: input.currency,
+    inception_date: input.inceptionDate,
     ...input.mix,
     offshore: input.offshore,
     annual_cost: input.annualCost,
@@ -162,6 +184,7 @@ export function rowFromInput(input: FundInput): Record<string, unknown> {
     return_3y: input.returns.y3,
     return_5y: input.returns.y5,
     return_10y: input.returns.y10,
+    return_since_inception: input.returns.si,
   };
 }
 
@@ -171,6 +194,13 @@ export function searchTerm(q: string | undefined): string {
 }
 
 const UNIQUE_VIOLATION = '23505';
+
+/** Which of the table's two uniqueness rules a write broke (the index is in the message). */
+function duplicateError(error: { message?: string }): DuplicateFundError {
+  return error.message?.includes('funds_isin_active_idx')
+    ? new DuplicateIsinError()
+    : new DuplicateFundError();
+}
 
 export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
   let db: SupabaseClient | undefined = client;
@@ -193,7 +223,7 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
         // can be read as PostgREST syntax.
         const like = `%${term.replace(/ /g, '%')}%`;
         query = query.or(
-          `name_key.ilike.${like},manager.ilike.${like},asisa_category.ilike.${like}`,
+          `name_key.ilike.${like},manager.ilike.${like},asisa_category.ilike.${like},isin.ilike.${like}`,
         );
       }
       const { data, error } = await query;
@@ -219,7 +249,7 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
         .insert({ ...rowFromInput(input), created_by: userId, updated_by: userId })
         .select(COLUMNS)
         .single();
-      if (error?.code === UNIQUE_VIOLATION) throw new DuplicateFundError();
+      if (error?.code === UNIQUE_VIOLATION) throw duplicateError(error);
       if (error || !data) throw new Error(`funds write failed: ${error?.message}`);
       return fundFromRow(data as FundRow);
     },
@@ -246,7 +276,7 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
         .eq('id', id)
         .select(COLUMNS)
         .maybeSingle();
-      if (error?.code === UNIQUE_VIOLATION) throw new DuplicateFundError();
+      if (error?.code === UNIQUE_VIOLATION) throw duplicateError(error);
       if (error) throw new Error(`funds write failed: ${error.message}`);
       return data ? fundFromRow(data as FundRow) : null;
     },
@@ -260,7 +290,7 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
         .is('archived_at', null)
         .select(COLUMNS)
         .maybeSingle();
-      if (error?.code === UNIQUE_VIOLATION) throw new DuplicateFundError();
+      if (error?.code === UNIQUE_VIOLATION) throw duplicateError(error);
       if (error) throw new Error(`funds write failed: ${error.message}`);
       return data ? fundFromRow(data as FundRow) : null;
     },

@@ -2,8 +2,8 @@
  * The fund library's routes.
  *
  *   GET  /funds/library?q=&archived=1
- *        Funds by name, matched against name, manager and category. Any
- *        signed-in user: a policy's funds are read wherever the policy is.
+ *        Funds by name, matched against name, manager, category and
+ *        ISIN. Any signed-in user: a policy's funds are read wherever the policy is.
  *        At most LIBRARY_LIST_LIMIT, with `truncated` when there are more.
  *   GET  /funds/library?ids=<id>,<id>
  *        These funds, archived or not, for policies that hold a fund beyond
@@ -19,12 +19,12 @@
  *        still read; it drops out of the list unless `archived=1`.
  *
  * Every body is checked by `parseFundInput`, the same rules the screen uses.
- * A name another fund in use already has is refused with 409.
+ * A name or an ISIN another fund in use already has is refused with 409.
  */
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono';
 
 import { parseFundInput } from '../../../shared/funds/fund.ts';
-import { DuplicateFundError, type FundStore } from './fund-store.ts';
+import { DuplicateFundError, DuplicateIsinError, type FundStore } from './fund-store.ts';
 
 export const LIBRARY_LIST_LIMIT = 300;
 export const LIBRARY_IDS_LIMIT = 100;
@@ -49,11 +49,9 @@ async function readBody(c: Context): Promise<unknown> {
   }
 }
 
-function duplicate(c: Context) {
-  return c.json(
-    { error: 'A fund with this name is already in the library', code: 'DUPLICATE_FUND' },
-    409,
-  );
+function duplicate(c: Context, error: DuplicateFundError) {
+  const code = error instanceof DuplicateIsinError ? 'DUPLICATE_ISIN' : 'DUPLICATE_FUND';
+  return c.json({ error: error.message, code }, 409);
 }
 
 export function registerLibraryRoutes(
@@ -97,7 +95,7 @@ export function registerLibraryRoutes(
       const fund = await deps.store().create(parsed.value, signedInUserId(c));
       return c.json({ fund }, 201);
     } catch (error) {
-      if (error instanceof DuplicateFundError) return duplicate(c);
+      if (error instanceof DuplicateFundError) return duplicate(c, error);
       throw error;
     }
   });
@@ -119,7 +117,7 @@ export function registerLibraryRoutes(
       if (!fund) return c.json({ error: 'Unknown fund', code: 'NOT_FOUND' }, 404);
       return c.json({ fund });
     } catch (error) {
-      if (error instanceof DuplicateFundError) return duplicate(c);
+      if (error instanceof DuplicateFundError) return duplicate(c, error);
       throw error;
     }
   });
