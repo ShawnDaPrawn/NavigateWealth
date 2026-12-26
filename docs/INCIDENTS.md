@@ -12,6 +12,26 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-26 - The Hosted Provider Portal Job Stored Its Recordings Where Anyone Could Download Them
+
+- **What was wrong:** from May 2026 the job recorded each session in a
+  provider's portal and kept the recording for 7 days as a GitHub artifact. Its
+  log named clients and policies. This repository is public, so both could be
+  read by anyone with a GitHub account. When it became public is not known here.
+- **What is left:** nothing. The job last ran on 5 September, and no recording
+  or log of its 84 runs can be downloaded any more. Whether anyone downloaded one
+  earlier cannot be seen.
+- **Why it was not caught:** the recordings were added to find faults, and the
+  guide told people to download them. Nobody asked who else could.
+- **Fix:** the hosted job records and stores nothing, and prints one fixed line
+  when it fails. Progress, errors and the live screen are on the job in Navigate
+  Wealth. A recording can still be made on your own computer.
+  `providerPortalWorkflow.test.ts` pins this. Every other workflow was read the
+  same day, and none stores or prints client data.
+- **Lesson:** the entry below was found first, and this one only by asking the
+  same question of every other workflow. When one job turns out to publish
+  something, check them all before closing it.
+
 ### 2026-12-26 - The Weekly Backup Would Have Published The Client Database (Near Miss)
 
 - **What was wrong:** the job kept its database dump and every stored document
