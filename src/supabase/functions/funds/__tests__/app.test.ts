@@ -396,6 +396,7 @@ describe('fund store queries', () => {
       ['is', ['archived_at', null]],
       ['not', ['fact_sheet_url', 'is', null]],
       ['or', ['fact_sheet_date.is.null,fact_sheet_date.lt."2026-11-16"']],
+      ['or', ['sheet_seen_date.is.null,sheet_seen_date.lt."2026-11-16"']],
       ['or', ['fact_sheet_checked_at.is.null,fact_sheet_checked_at.lt."2026-12-13T01:47:00.000Z"']],
       ['order', ['fact_sheet_checked_at', { ascending: true, nullsFirst: true }]],
       ['limit', [3]],
@@ -422,33 +423,6 @@ describe('fund store queries', () => {
         ],
       ],
       ['eq', ['id', 'f1']],
-    ]);
-  });
-  it('saves a reading only over the fund as it was read: same update time, not archived', async () => {
-    const { client, calls } = recordingClient({ data: null, error: null });
-    const saved = await createSupabaseFundStore(client).saveReading(
-      'f1',
-      {
-        name: 'Example Balanced Fund',
-        manager: null,
-        asisaCategory: null,
-        mix: { equity: 60, bonds: 20, property: 5, cash: 10, other: 5 },
-        offshore: null,
-        annualCost: null,
-        factSheetDate: '2026-11-30',
-        factSheetUrl: 'https://example.com/a.pdf',
-        returns: { y1: 1, y3: null, y5: null, y10: null, si: null },
-      },
-      '2026-12-01T08:00:00.123456+00:00',
-    );
-    expect(saved).toBeNull();
-    const update = calls.find(([name]) => name === 'update')?.[1][0] as Record<string, unknown>;
-    expect(update).not.toHaveProperty('archived_at');
-    expect(update.updated_by).toBeNull();
-    expect(calls.filter(([name]) => name === 'eq' || name === 'is')).toEqual([
-      ['eq', ['id', 'f1']],
-      ['eq', ['updated_at', '2026-12-01T08:00:00.123456+00:00']],
-      ['is', ['archived_at', null]],
     ]);
   });
 });

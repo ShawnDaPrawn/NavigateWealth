@@ -17,8 +17,8 @@ vi.mock('../../resources', () => ({ UniversalKeyManager: () => <p>keys</p> }));
 const waiting = vi.hoisted(() => ({ count: null as number | null }));
 vi.mock('../inbox/useInbox', () => ({ useInboxWaitingCount: () => waiting.count }));
 vi.mock('../inbox/InboxTab', () => ({ InboxTab: () => <p>inbox body</p> }));
-vi.mock('../fund-library/FundLibraryTab', () => ({
-  FundLibraryTab: () => <p>fund library body</p>,
+vi.mock('../fund-library/FundsTab', () => ({
+  FundsTab: () => <p>fund library body</p>,
 }));
 
 import { ProductManagementModule } from '../ProductManagementModule';

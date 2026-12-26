@@ -194,7 +194,7 @@ export interface CheckedReading {
 }
 
 /** "Class A", "a class" and "A" are one class: "A". */
-const classCode = (value: string | null): string =>
+export const classCode = (value: string | null): string =>
   (value ?? '')
     .toUpperCase()
     .replace(/\bCLASS\b/g, '')
@@ -281,14 +281,18 @@ export const UNATTENDED_COST_JUMP = 0.5;
 /** An asset class that moves more than this in a month is held for an admin, in points. */
 export const UNATTENDED_CLASS_JUMP = 25;
 
+/** A since-inception return that moves more than this in a month is another class's, or misread. */
+export const UNATTENDED_SI_JUMP = 5;
+
 const pctText = (value: number) => `${Number(value.toFixed(3))}%`;
 
 /**
- * The monthly refresh saves a reading with no one looking, so on top of
- * `checkReading` it holds one that looks like a misread: a figure the library
- * has that the sheet did not give, a cost that moves more than
- * UNATTENDED_COST_JUMP, or an asset class that moves more than
- * UNATTENDED_CLASS_JUMP. An admin can still take such a reading from the form.
+ * What looks like a misread in figures that passed `checkReading`: a figure
+ * the library has that the sheet did not give, a cost that moves more than
+ * UNATTENDED_COST_JUMP, an asset class that moves more than
+ * UNATTENDED_CLASS_JUMP, or a since-inception return that moves more than
+ * UNATTENDED_SI_JUMP. The owner is shown these beside the figures, and such
+ * figures are never approved with the rest in one go.
  */
 export function unattendedProblems(fund: Fund, input: FundInput): string[] {
   const problems: string[] = [];
@@ -324,6 +328,12 @@ export function unattendedProblems(fund: Fund, input: FundInput): string[] {
   ) {
     problems.push(
       `The annual cost moved from ${pctText(fund.annualCost)} to ${pctText(input.annualCost)}.`,
+    );
+  }
+  const si = { had: fund.returns.si, now: input.returns.si };
+  if (si.had !== null && si.now !== null && Math.abs(si.now - si.had) > UNATTENDED_SI_JUMP) {
+    problems.push(
+      `The return since inception moved from ${pctText(si.had)} to ${pctText(si.now)}.`,
     );
   }
   return problems;

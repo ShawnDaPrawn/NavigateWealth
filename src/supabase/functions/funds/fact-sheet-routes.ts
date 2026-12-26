@@ -19,8 +19,7 @@ import type { Hono, MiddlewareHandler } from 'npm:hono';
 import { checkReading } from '../../../shared/funds/factSheet.ts';
 import { FactSheetError, type ReadSheet } from './fact-sheet-reader.ts';
 import type { FundStore } from './fund-store.ts';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { UUID } from './request.ts';
 
 export interface FactSheetRouteDeps {
   store: () => FundStore;

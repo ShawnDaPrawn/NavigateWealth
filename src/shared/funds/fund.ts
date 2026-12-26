@@ -49,12 +49,20 @@ export type FundReturns = Record<ReturnPeriod, number | null>;
 
 /**
  * What the monthly refresh last did with a fund's fact sheet:
- * - `updated`: read it and saved its figures;
- * - `current`: the library already has the latest sheet;
- * - `held`: read it but left the figures for an admin, `note` says why;
+ * - `updated`: its figures were approved and saved;
+ * - `waiting`: read it, and its figures wait for the owner to approve them;
+ * - `current`: the library already has the latest sheet, or the owner kept
+ *   the current figures;
+ * - `held`: read it, but its figures failed a check, `note` says why;
  * - `failed`: could not fetch or read it, `note` says why.
  */
-export const FACT_SHEET_CHECK_RESULTS = ['updated', 'current', 'held', 'failed'] as const;
+export const FACT_SHEET_CHECK_RESULTS = [
+  'updated',
+  'waiting',
+  'current',
+  'held',
+  'failed',
+] as const;
 export type FactSheetCheckResult = (typeof FACT_SHEET_CHECK_RESULTS)[number];
 
 export interface FactSheetCheck {

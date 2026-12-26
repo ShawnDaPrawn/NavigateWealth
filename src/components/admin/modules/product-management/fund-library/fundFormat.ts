@@ -39,8 +39,10 @@ export function checkLabel(check: FactSheetCheck | null): string {
   switch (check.result) {
     case 'updated':
       return `Updated ${day}`;
+    case 'waiting':
+      return `New figures, ${day}`;
     case 'current':
-      return `Checked ${day}, no newer sheet`;
+      return `Checked ${day}`;
     case 'held':
       return `Held for you, ${day}`;
     case 'failed':

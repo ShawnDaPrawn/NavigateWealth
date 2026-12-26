@@ -54,18 +54,9 @@ export interface FundStore {
     userId: string | null,
   ): Promise<Fund | null>;
   /**
-   * The monthly refresh's save: the figures read off the fund's sheet, saved
-   * with no one signed in, and only over the fund as the refresh selected it.
-   * Null, saving nothing, when the fund has been changed since (its
-   * `updated_at` is not `seenUpdatedAt`), archived, or removed, so a read that
-   * outlasts an admin's edit or archive never undoes it. Never touches
-   * `archived_at`.
-   */
-  saveReading(id: string, input: FundInput, seenUpdatedAt: string): Promise<Fund | null>;
-  /**
    * Funds the monthly refresh should read, longest unread first: not
-   * archived, with a link, a sheet dated before `sheetBefore` (or none), and
-   * not looked at since `checkedBefore`.
+   * archived, with a link, no sheet read that is dated `sheetBefore` or later
+   * (its figures approved or not), and not looked at since `checkedBefore`.
    */
   dueForCheck(query: {
     sheetBefore: string;
@@ -112,7 +103,7 @@ export interface FundRow {
   updated_at: string;
 }
 
-const COLUMNS =
+export const FUND_COLUMNS =
   'id, name, manager, asisa_category, isin, share_class, currency, inception_date, equity, bonds, property, cash, other, offshore, annual_cost, fact_sheet_date, fact_sheet_url, return_1y, return_3y, return_5y, return_10y, return_since_inception, fact_sheet_checked_at, fact_sheet_check, fact_sheet_check_note, archived_at, updated_at';
 
 /** Postgres numerics can come back as strings. */
@@ -193,27 +184,31 @@ export function searchTerm(q: string | undefined): string {
   return fundNameKey(q ?? '').slice(0, 60);
 }
 
-const UNIQUE_VIOLATION = '23505';
+export const UNIQUE_VIOLATION = '23505';
 
 /** Which of the table's two uniqueness rules a write broke (the index is in the message). */
-function duplicateError(error: { message?: string }): DuplicateFundError {
+export function duplicateError(error: { message?: string }): DuplicateFundError {
   return error.message?.includes('funds_isin_active_idx')
     ? new DuplicateIsinError()
     : new DuplicateFundError();
 }
 
+let db: SupabaseClient | undefined;
+
+/** The service-role client this function's stores share, made on first use. */
+export function serviceClient(): SupabaseClient {
+  db ??= createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  return db;
+}
+
 export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
-  let db: SupabaseClient | undefined = client;
-  const supabase = (): SupabaseClient => {
-    db ??= createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-    return db;
-  };
+  const supabase = (): SupabaseClient => client ?? serviceClient();
 
   return {
     async list({ q, limit, includeArchived }) {
       let query = supabase()
         .from('funds')
-        .select(COLUMNS)
+        .select(FUND_COLUMNS)
         .order('name', { ascending: true })
         .limit(limit + 1);
       if (!includeArchived) query = query.is('archived_at', null);
@@ -236,7 +231,7 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
       if (ids.length === 0) return [];
       const { data, error } = await supabase()
         .from('funds')
-        .select(COLUMNS)
+        .select(FUND_COLUMNS)
         .in('id', ids)
         .order('name', { ascending: true });
       if (error) throw new Error(`funds read failed: ${error.message}`);
@@ -247,7 +242,7 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
       const { data, error } = await supabase()
         .from('funds')
         .insert({ ...rowFromInput(input), created_by: userId, updated_by: userId })
-        .select(COLUMNS)
+        .select(FUND_COLUMNS)
         .single();
       if (error?.code === UNIQUE_VIOLATION) throw duplicateError(error);
       if (error || !data) throw new Error(`funds write failed: ${error?.message}`);
@@ -257,12 +252,13 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
     async update(id, input, archived, userId) {
       const { data: existing, error: readError } = await supabase()
         .from('funds')
-        .select('archived_at')
+        .select('archived_at, fact_sheet_url')
         .eq('id', id)
         .maybeSingle();
       if (readError) throw new Error(`funds read failed: ${readError.message}`);
       if (!existing) return null;
-      const wasArchivedAt = (existing as { archived_at: string | null }).archived_at;
+      const before = existing as { archived_at: string | null; fact_sheet_url: string | null };
+      const wasArchivedAt = before.archived_at;
       const now = new Date().toISOString();
       const { data, error } = await supabase()
         .from('funds')
@@ -270,25 +266,13 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
           ...rowFromInput(input),
           // Keep the first archive time when an archived fund is edited.
           archived_at: archived ? (wasArchivedAt ?? now) : null,
+          // A new link is a sheet not read yet.
+          ...(before.fact_sheet_url === input.factSheetUrl ? {} : { sheet_seen_date: null }),
           updated_at: now,
           updated_by: userId,
         })
         .eq('id', id)
-        .select(COLUMNS)
-        .maybeSingle();
-      if (error?.code === UNIQUE_VIOLATION) throw duplicateError(error);
-      if (error) throw new Error(`funds write failed: ${error.message}`);
-      return data ? fundFromRow(data as FundRow) : null;
-    },
-
-    async saveReading(id, input, seenUpdatedAt) {
-      const { data, error } = await supabase()
-        .from('funds')
-        .update({ ...rowFromInput(input), updated_at: new Date().toISOString(), updated_by: null })
-        .eq('id', id)
-        .eq('updated_at', seenUpdatedAt)
-        .is('archived_at', null)
-        .select(COLUMNS)
+        .select(FUND_COLUMNS)
         .maybeSingle();
       if (error?.code === UNIQUE_VIOLATION) throw duplicateError(error);
       if (error) throw new Error(`funds write failed: ${error.message}`);
@@ -298,12 +282,13 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
     async dueForCheck({ sheetBefore, checkedBefore, limit }) {
       const { data, error } = await supabase()
         .from('funds')
-        .select(COLUMNS)
+        .select(FUND_COLUMNS)
         .is('archived_at', null)
         .not('fact_sheet_url', 'is', null)
         // Both values are dates this module was handed by the job, quoted so
         // their punctuation cannot be read as filter syntax.
         .or(`fact_sheet_date.is.null,fact_sheet_date.lt."${sheetBefore}"`)
+        .or(`sheet_seen_date.is.null,sheet_seen_date.lt."${sheetBefore}"`)
         .or(`fact_sheet_checked_at.is.null,fact_sheet_checked_at.lt."${checkedBefore}"`)
         .order('fact_sheet_checked_at', { ascending: true, nullsFirst: true })
         .limit(limit);

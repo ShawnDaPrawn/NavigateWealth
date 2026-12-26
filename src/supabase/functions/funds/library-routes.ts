@@ -25,28 +25,13 @@ import type { Context, Hono, MiddlewareHandler } from 'npm:hono';
 
 import { parseFundInput } from '../../../shared/funds/fund.ts';
 import { DuplicateFundError, DuplicateIsinError, type FundStore } from './fund-store.ts';
+import { readBody, signedInUserId, UUID } from './request.ts';
 
 export const LIBRARY_LIST_LIMIT = 300;
 export const LIBRARY_IDS_LIMIT = 100;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export interface LibraryRouteDeps {
   store: () => FundStore;
-}
-
-function signedInUserId(c: Context): string {
-  const user = (c as unknown as { get(key: string): unknown }).get('user') as
-    { id?: unknown } | undefined;
-  return typeof user?.id === 'string' ? user.id : '';
-}
-
-async function readBody(c: Context): Promise<unknown> {
-  try {
-    return await c.req.json();
-  } catch {
-    return null;
-  }
 }
 
 function duplicate(c: Context, error: DuplicateFundError) {
