@@ -332,9 +332,20 @@ it.each([true, false])('schedules without email (existing %s)', async (existing)
   await screen.findByText(/scheduled successfully/i);
   expect(api.updateArticle).toHaveBeenCalledWith({
     id: existing ? 'existing' : 'new',
-    scheduled_for: '2035-01-01T09:30',
+    // 09:30 in South Africa, as a moment: the server that compares it runs on UTC.
+    scheduled_for: '2035-01-01T07:30:00.000Z',
     status: 'scheduled',
     notify_on_publish: false,
   });
   expect(events.onSaved).toHaveBeenCalledOnce();
+});
+
+it('refuses a publication time that has passed, which would publish at once', () => {
+  editor({ article });
+  schedule();
+  fireEvent.change(screen.getByLabelText(/Publication Date & Time/), {
+    target: { value: '2020-01-01T09:30' },
+  });
+  expect(screen.getByText('Choose a time in the future.')).toBeTruthy();
+  expect(button('Schedule').hasAttribute('disabled')).toBe(true);
 });

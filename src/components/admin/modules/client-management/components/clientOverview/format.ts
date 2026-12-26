@@ -85,15 +85,16 @@ export const addMonths = (d: string, months: number): string => {
 /** Is the date in the past? */
 export const isPast = (d: string): boolean => new Date(d).getTime() < Date.now();
 
-/** Get the next anniversary of a date (next occurrence in the future) */
+/** The next anniversary of a date, today included. The start date itself is not one. */
 export const nextAnniversary = (isoDate: string): Date | null => {
   const d = new Date(isoDate);
   if (isNaN(d.getTime())) return null;
   const now = new Date();
-  const thisYear = now.getFullYear();
-  const candidate = new Date(thisYear, d.getMonth(), d.getDate());
-  if (candidate.getTime() < now.getTime()) {
-    candidate.setFullYear(thisYear + 1);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const year = Math.max(now.getFullYear(), d.getFullYear() + 1);
+  const candidate = new Date(year, d.getMonth(), d.getDate());
+  if (candidate.getTime() < today.getTime()) {
+    candidate.setFullYear(year + 1);
   }
   return candidate;
 };

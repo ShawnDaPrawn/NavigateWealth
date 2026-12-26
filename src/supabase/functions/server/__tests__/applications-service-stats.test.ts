@@ -124,6 +124,23 @@ describe('getStats — counts', () => {
     expect(stats.submitted_for_review).toBe(1);
   });
 
+  it('counts the whole of last month, its final day included', async () => {
+    const now = new Date();
+    const at = (month: number, day: number, hour: number) =>
+      new Date(now.getFullYear(), now.getMonth() + month, day, hour).toISOString();
+    namespaces.set(APPLICATION_PREFIX, [
+      application('1', 'submitted', at(0, 0, 15)), // last day of last month, 15:00
+      application('2', 'submitted', at(-1, 1, 0)), // first moment of last month
+      application('3', 'submitted', at(0, 1, 0)), // first moment of this month
+      application('4', 'submitted', at(-1, 0, 23)), // the month before
+    ]);
+
+    const stats = await getStats();
+
+    expect(stats.new_last_month).toBe(2);
+    expect(stats.new_this_month).toBe(1);
+  });
+
   it('counts pending and new tasks', async () => {
     namespaces.set(TASK_PREFIX, [
       { status: 'new' },

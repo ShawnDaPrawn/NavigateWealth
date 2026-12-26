@@ -26,7 +26,13 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import faqData from '../../seo/faqs.json';
 import { TAX_YEAR } from '../../../shared/tax/taxYear';
-import { SERVICE_FIGURES, percent, rand, randMillions } from '../servicePageFigures';
+import {
+  SERVICE_FIGURES,
+  percent,
+  rand,
+  randMillions,
+  retirementDeductionNote,
+} from '../servicePageFigures';
 
 vi.mock('../../../site/design', () => ({
   SITE_DESIGN: 'navigator',
@@ -111,6 +117,39 @@ describe('the figures the service pages quote', () => {
         expect(source.includes(figure), `${file} types in ${figure}`).toBe(false);
       }
     }
+  });
+});
+
+// The client portal and the article prompts went on quoting R350,000 and R36,000
+// after the public pages were fixed: the check above only reads the public pages.
+describe('the other places that quote the limits', () => {
+  it('tell a client the rule for the deduction, not an amount left over', () => {
+    const note = retirementDeductionNote(60_000);
+    expect(note).toContain(`${rand(60_000)} a year`);
+    expect(note).toContain(percent(TAX_YEAR.retirementFundDeduction.rate));
+    expect(note).toContain(`maximum of ${rand(TAX_YEAR.retirementFundDeduction.annualCap)} a year`);
+  });
+
+  it('do not type the deduction cap into a portal screen', () => {
+    for (const file of [
+      'TaxPlanningDashboardPage.tsx',
+      'RetirementPlanningDashboardPage.tsx',
+      'portfolio/components/InsightsSection.tsx',
+    ]) {
+      expect(pageSource(file), file).not.toMatch(/350_?000|430_?000|R\s?\d{3}k/);
+    }
+  });
+
+  // The prompts ship inside the Edge Function, which cannot import the table.
+  it("give the article prompts this year's figures", () => {
+    const prompts = readFileSync(
+      resolve(PAGES_DIR, '../../supabase/functions/server/auto-content-pipelines.ts'),
+      'utf8',
+    );
+    const { taxFreeSavings, retirementFundDeduction } = TAX_YEAR;
+    expect(prompts).toContain(`capped at ${rand(retirementFundDeduction.annualCap)}`);
+    expect(prompts).toContain(`Maximise Your ${rand(taxFreeSavings.annualLimit)} Allowance`);
+    expect(prompts).toContain(`Annual ${rand(taxFreeSavings.annualLimit)} and lifetime`);
   });
 });
 

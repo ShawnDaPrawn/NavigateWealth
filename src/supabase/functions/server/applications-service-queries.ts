@@ -253,7 +253,6 @@ export async function getStats(period: DashboardPeriod = 'month'): Promise<Appli
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const endOfLastMonth = new Date(now.getFullYear(), now.getMonth(), 0);
 
   const newThisMonth = applications.filter((a: KvApplication) => {
     const d = new Date(a.created_at);
@@ -262,7 +261,7 @@ export async function getStats(period: DashboardPeriod = 'month'): Promise<Appli
 
   const newLastMonth = applications.filter((a: KvApplication) => {
     const d = new Date(a.created_at);
-    return d >= startOfLastMonth && d <= endOfLastMonth;
+    return d >= startOfLastMonth && d < startOfMonth;
   }).length;
 
   // Tasks are stored in KV store (not a Postgres table)
