@@ -88,6 +88,19 @@ Each of these passed locally and failed after the push at least once.
 `npm run verify` closes most of them by construction. They are recorded so a
 hand-run subset does not reopen them.
 
+### The isolated browser tests are not part of `verify`
+
+`e2e/isolated/` runs in its own workflow, and only when a pull request touches
+one of the paths in `.github/workflows/isolated-browser.yml` (e-sign, the Agent
+Hub, sign-in). It is not a required check, so a pull request can merge while it
+is red. A new field in the Agent Hub's form passed `npm run verify` and failed
+there (#944, 2026-12-26). If you touched one of those paths, run it before the
+push; it takes about two minutes:
+
+```bash
+npm run test:e2e:isolated -- --trace off
+```
+
 ### The engineering inventory compares with HEAD when run by hand
 
 `src/__tests__/engineering-inventory.test.ts` refuses a file over 600 counted
