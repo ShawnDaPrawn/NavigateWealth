@@ -100,16 +100,6 @@ export const createAgentCard = (
     p_dry_run: dryRun,
   });
 
-/** How many cards this agent made in the last 24 hours, whichever tool it used. */
-export const cardsMadeToday = async (agentId: string) =>
-  (
-    await rpc<{ today: number }>('check_new_card', {
-      p_agent: agentId,
-      p_message: null,
-      p_thread: null,
-    })
-  ).today;
-
 // ── The agent. `agentId` is always the connection the MCP authenticated. ────
 
 export const agentTasks = (agentId: string) =>

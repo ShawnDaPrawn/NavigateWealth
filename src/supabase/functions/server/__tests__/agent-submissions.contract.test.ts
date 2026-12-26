@@ -73,6 +73,19 @@ function came(id: string, over: Partial<Submission> = {}): string {
   kvStore.set('submission:' + id, row);
   return id;
 }
+/**
+ * What the database does in one locked step (`create_agent_card`), tested itself
+ * in scripts/ops/check-task-agent-work.sql.
+ */
+function createAgentCard({ p_task, p_limit, p_dry_run }: Row) {
+  const key = 'task:' + (p_task as Row).id;
+  if (kvStore.has(key)) return { made: false, why: 'same' };
+  if (today >= Number(p_limit)) return { made: false, why: 'limit' };
+  if (p_dry_run) return { made: false, why: 'checked' };
+  today += 1;
+  kvStore.set(key, p_task);
+  return { made: true };
+}
 const rows = (prefix: string) =>
   [...kvStore.entries()].filter(([key]) => key.startsWith(prefix)).map(([, value]) => value as Row);
 const cards = () => rows('task:');
@@ -86,8 +99,8 @@ beforeEach(async () => {
   vi.resetAllMocks();
   vi.stubGlobal('Deno', { env: { get: () => 'test' } });
   today = 0;
-  rpc.mockImplementation(async (name: string) => ({
-    data: name === 'check_new_card' ? { today, top: 0, cards: [] } : true,
+  rpc.mockImplementation(async (name: string, args: Row) => ({
+    data: name === 'create_agent_card' ? createAgentCard(args) : true,
     error: null,
   }));
   clientBook.mockResolvedValue([]);
@@ -290,11 +303,21 @@ describe('make_task', () => {
     expect((await make('sub_1')).refused).toContain(`${CARDS_PER_DAY} cards in the last 24 hours`);
     expect(cards()).toEqual([]);
     expect(await activity('Made a task')).toEqual([]);
-    expect(rpc).toHaveBeenCalledWith(
-      'check_new_card',
-      expect.objectContaining({ p_agent: agentId }),
-    );
+    expect((await make('sub_1', { dry_run: true })).refused).toContain('in the last 24 hours');
+    expect(kvStore.get('submission:sub_1')).not.toHaveProperty('taskId');
     today = CARDS_PER_DAY - 1;
     expect((await make('sub_1')).created).toBe(true);
+  });
+
+  it('does not pass the limit when several are asked for at once', async () => {
+    today = CARDS_PER_DAY - 1;
+    const answers = await Promise.all(['sub_1', 'sub_2', 'sub_3'].map((id) => make(came(id))));
+    expect(answers.filter(({ created }) => created)).toHaveLength(1);
+    expect(answers.filter(({ refused }) => refused)).toHaveLength(2);
+    expect(cards()).toHaveLength(1);
+    // One that was refused still waits.
+    expect((await list()).submissions).toHaveLength(2);
+    const asked = rpc.mock.calls.filter(([name]) => name === 'create_agent_card');
+    expect(asked.map(([, args]) => args.p_agent)).toEqual([agentId, agentId, agentId]);
   });
 });

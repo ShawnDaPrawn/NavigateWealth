@@ -158,16 +158,8 @@ async function ownerOf(maker: TaskMaker | undefined, clientId: string | null, at
   return { ...unassigned, assignee_id: adviser.id, assignee_initials: adviser.initials };
 }
 
-/**
- * Make the submission's task, or find the one it has. The task's ID comes from
- * the submission's, so two people pressing at once share one task.
- */
-export async function makeTask(
-  submission: Submission,
-  maker?: TaskMaker,
-): Promise<{ id: string; made: boolean }> {
-  if (submission.taskId && (await tasks.get(submission.taskId)))
-    return { id: submission.taskId, made: false };
+/** The task for a submission, not saved yet, and who it is about. Its ID comes from the submission's. */
+export async function newTask(submission: Submission, maker?: TaskMaker) {
   const id = await stableUuid('submission:' + submission.id);
   const now = new Date();
   const at = now.toISOString();
@@ -198,7 +190,23 @@ export async function makeTask(
     // Near the top of To do, where the office sees it.
     sort_order: 0,
   };
-  const made = await tasks.putIfAbsent(id, { ...task });
+  return { task, author, clientId };
+}
+
+/**
+ * Make the submission's task, or find the one it has: two people pressing at
+ * once share one. `save` says whether it saved the card, or found one with its ID.
+ */
+export async function makeTask(
+  submission: Submission,
+  maker?: TaskMaker,
+  save = (task: KvTask) => tasks.putIfAbsent(task.id, { ...task }),
+): Promise<{ id: string; made: boolean }> {
+  if (submission.taskId && (await tasks.get(submission.taskId)))
+    return { id: submission.taskId, made: false };
+  const { task, author, clientId } = await newTask(submission, maker);
+  const { id, created_at: at } = task;
+  const made = await save(task);
   // From this save on, the client is changed on the task. One that was chosen
   // before it is in the row, so always save, even when the ID is the same.
   const saved = await submissionsService.update(submission.id, { taskId: id }, maker?.id);

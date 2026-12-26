@@ -15,7 +15,7 @@
 import { cardText, withoutContacts } from './agent-text.ts';
 import { officeDateTime } from './office-time.ts';
 import { signedInClientId, submissionRows } from './repositories/submissions-repository.ts';
-import { cardsMadeToday } from './repositories/task-agents.ts';
+import { createAgentCard } from './repositories/task-agents.ts';
 import type { StoredConnection } from './repositories/vault-store.ts';
 import { cut, requestText } from './submission-task-text.ts';
 import {
@@ -23,8 +23,10 @@ import {
   isSignUp,
   listSubmissions,
   makeTask,
+  newTask,
   type FollowedSubmission,
 } from './submission-tasks.ts';
+import type { KvTask } from './tasks-types.ts';
 import { cardMade, CARDS_PER_DAY, columnName, dayIsFull } from './vault-task-create.ts';
 import { event, TaskToolError } from './vault-task-tools.ts';
 
@@ -63,6 +65,14 @@ export async function listWaiting(
   };
 }
 
+/** The database counts the agent's cards of the day and saves this one in one step. */
+async function saveCard(conn: StoredConnection, task: KvTask, dryRun: boolean) {
+  const limits = { separate: true, limit: CARDS_PER_DAY, dryRun };
+  const { made, why } = await createAgentCard(conn.id, task, [], limits);
+  if (why === 'limit') throw dayIsFull();
+  return made;
+}
+
 export async function makeSubmissionTask(
   conn: StoredConnection,
   { submission_id, dry_run }: { submission_id: string; dry_run: boolean },
@@ -80,8 +90,11 @@ export async function makeSubmissionTask(
     throw new TaskToolError(
       'No submission with that ID is waiting for a task. Someone may have picked it up. Check list_submissions.',
     );
-  if ((await cardsMadeToday(conn.id)) >= CARDS_PER_DAY) throw dayIsFull();
-  if (dry_run) return { created: false, checked: true };
-  const { id, made } = await makeTask(submission, { id: conn.id, agent: conn.name });
+  const maker = { id: conn.id, agent: conn.name };
+  if (dry_run) {
+    await saveCard(conn, (await newTask(submission, maker)).task, true);
+    return { created: false, checked: true };
+  }
+  const { id, made } = await makeTask(submission, maker, (task) => saveCard(conn, task, false));
   return made ? cardMade(conn, id, ' from submission ' + submission.id) : already('new');
 }
