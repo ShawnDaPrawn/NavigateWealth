@@ -16,6 +16,7 @@ const hooks = vi.hoisted(() => ({
     ],
     isLoading: false,
   },
+  update: { mutateAsync: vi.fn(async () => ({ id: 'new-1' })), isPending: false },
   create: { mutateAsync: vi.fn(async () => ({ id: 'new-1' })), isPending: false },
   upload: { mutateAsync: vi.fn(async () => ({ id: 'new-1' })), isPending: false },
 }));
@@ -23,6 +24,7 @@ const hooks = vi.hoisted(() => ({
 vi.mock('../../hooks/useNewsletterStudio', () => ({
   useStudioLists: () => hooks.lists,
   useCreateCampaign: () => hooks.create,
+  useUpdateCampaign: () => hooks.update,
   useUploadCampaignPdf: () => hooks.upload,
 }));
 
@@ -121,8 +123,34 @@ describe('NewsletterEditor', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /retry pdf upload/i }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith('new-1'));
+    expect(hooks.update.mutateAsync).not.toHaveBeenCalled();
     // The draft was created once; only the upload ran twice.
     expect(hooks.create.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(hooks.upload.mutateAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('saves retry edits to the original draft before uploading and keeps them on update failure', async () => {
+    hooks.upload.mutateAsync.mockRejectedValueOnce(new Error('Upload interrupted'));
+    hooks.update.mutateAsync.mockRejectedValueOnce(new Error('Save interrupted'));
+    const onCreated = vi.fn();
+    const { container } = render(<NewsletterEditor onCreated={onCreated} onCancel={vi.fn()} />);
+    fill(container);
+    fireEvent.click(screen.getByRole('button', { name: /save draft/i }));
+    const retry = await screen.findByRole('button', { name: /retry PDF/i });
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'New issue' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Newsletter Contacts' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Publish on the website' }));
+    fireEvent.click(retry);
+    await waitFor(() => expect(hooks.update.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(hooks.upload.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(onCreated).not.toHaveBeenCalled();
+    fireEvent.click(retry);
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('new-1'));
+    expect(hooks.create.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(hooks.update.mutateAsync).toHaveBeenLastCalledWith({
+      id: 'new-1',
+      patch: { title: 'New issue', listIds: [], publishToWebsite: false },
+    });
     expect(hooks.upload.mutateAsync).toHaveBeenCalledTimes(2);
   });
 

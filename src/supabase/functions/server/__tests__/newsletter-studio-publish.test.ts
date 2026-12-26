@@ -31,11 +31,12 @@ vi.mock('../stderr-logger.ts', async () =>
 );
 vi.mock('../newsletter-studio-storage.ts', () => ({
   publishNewsletterPdf: vi.fn(
-    async (input: { storagePath: string; slug: string; year: number }) => {
+    async (input: { storagePath: string; slug: string; year: number; publicPath?: string }) => {
       storage.published.push(input);
+      const path = input.publicPath ?? `${input.year}/${input.slug}.pdf`;
       return {
-        url: `https://cdn.test/newsletters/${input.year}/${input.slug}.pdf`,
-        publicPath: `${input.year}/${input.slug}.pdf`,
+        url: `https://cdn.test/newsletters/${path}`,
+        publicPath: path,
       };
     },
   ),
@@ -230,6 +231,16 @@ describe('publishing', () => {
     expect(second.publishedAt).toBe(first.publishedAt);
     expect(await listPublishedNewsletters()).toHaveLength(1);
     expect((await getPublishedNewsletter(first.slug))?.title).toBe('A Completely Different Title');
+  });
+
+  it('keeps one removable public PDF when a correction moves the issue to another year', async () => {
+    const website = await publishCampaignToWebsite(campaign());
+    const revised = campaign({ website, issueMonth: '2027-01' });
+    const replacement = await publishCampaignToWebsite(revised);
+    expect(replacement.pdfUrl).toBe(website.pdfUrl);
+    expect(await getPublishedNewsletter(website.slug)).toMatchObject({ year: 2027, month: 1 });
+    await unpublishCampaignFromWebsite({ ...revised, website: replacement });
+    expect(storage.removed).toEqual([website.publicPath]);
   });
 
   it('numbers a second newsletter that lands in the same month with the same title', async () => {

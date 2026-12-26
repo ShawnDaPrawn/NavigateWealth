@@ -78,6 +78,11 @@ export const CAMPAIGN_STUCK_THRESHOLD_MS = 180_000;
 
 export const nowIso = () => new Date().toISOString();
 
+/** Lease writes compare updatedAt. Even two transitions in one millisecond need distinct versions. */
+export function nextCampaignVersion(previous: string): string {
+  return new Date(Math.max(Date.now(), (Date.parse(previous) || 0) + 1)).toISOString();
+}
+
 // ── Campaign reads ───────────────────────────────────────────────────────────
 
 /**
@@ -637,7 +642,7 @@ export async function cancelCampaign(id: string): Promise<NewsletterCampaignView
     ...campaign,
     status: 'cancelled',
     completedAt: nowIso(),
-    updatedAt: nowIso(),
+    updatedAt: nextCampaignVersion(campaign.updatedAt),
   };
   await newsletterCampaigns.put(id, updated);
   return toCampaignView(updated);

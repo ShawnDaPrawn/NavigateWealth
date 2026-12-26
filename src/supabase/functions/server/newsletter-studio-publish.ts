@@ -131,6 +131,8 @@ export async function publishCampaignToWebsite(
     storagePath: campaign.pdf.storagePath,
     slug,
     year,
+    // The archive month can change. Refresh the same object behind existing links.
+    publicPath: campaign.website?.publicPath,
   });
 
   const publishedAt = campaign.website?.publishedAt ?? new Date().toISOString();

@@ -31,6 +31,11 @@
 import { createModuleLogger } from './stderr-logger.ts';
 import { getFooterSettings, sendEmail } from './email-service.ts';
 import type { EmailFooterSettings } from './email-core.ts';
+import { listGroupDeliveries, type DeliveryRow } from './email-delivery-log.ts';
+import {
+  reconcileInterruptedDelivery,
+  saveAcceptedDelivery,
+} from './newsletter-studio-receipts.ts';
 import { listSubscribers } from './newsletter-service.ts';
 import {
   chunkArray,
@@ -61,6 +66,7 @@ import {
 } from './newsletter-studio-lease.ts';
 import {
   listCampaignRecords,
+  nextCampaignVersion,
   normalizeCampaignRecord,
   nowIso,
   promoteDueScheduledCampaign,
@@ -74,6 +80,7 @@ import {
   newsletterCampaigns,
   newsletterProcessorState,
   newsletterRecipients,
+  newsletterSubscriberRecords,
   recipientRecordId,
   NEWSLETTER_PROCESSOR_STATE_ID,
 } from './repositories/newsletter-studio-repository.ts';
@@ -124,20 +131,20 @@ export interface ProcessOptions {
   maxBatchesPerCampaign?: number;
 }
 
-/**
- * Emails that have explicitly opted out, re-read once per tick so an
- * unsubscribe landing after the audience was frozen still suppresses
- * delivery on every later batch (POPIA — review finding).
- */
-async function loadOptedOutEmails(): Promise<Set<string>> {
+/** Every batch needs a successful, current consent read. A later tick retries a failed read. */
+async function loadOptedOutEmails(addresses: string[]): Promise<Set<string>> {
   try {
     const subscribers = await listSubscribers();
-    return new Set(subscribers.filter((s) => s.active === false).map((s) => s.email.toLowerCase()));
-  } catch (error) {
-    log.warn('Opt-out re-check scan failed — proceeding with queue-time exclusions only', {
-      error: getErrMsg(error),
-    });
-    return new Set();
+    const byEmail = new Map(subscribers.map((s) => [s.email.toLowerCase(), s.active]));
+    // A capped prefix scan may omit a subscriber. Check missing addresses
+    // directly in one bounded read before treating them as group-only contacts.
+    const missing = addresses.filter((address) => !byEmail.has(address));
+    for (const record of await newsletterSubscriberRecords.getMany(missing)) {
+      if (record) byEmail.set(record.email.toLowerCase(), Boolean(record.active));
+    }
+    return new Set(addresses.filter((address) => byEmail.get(address) === false));
+  } catch {
+    throw new Error('Delivery deferred because newsletter opt-outs could not be checked.');
   }
 }
 
@@ -209,9 +216,15 @@ async function deliverToRecipient(
   existing: NewsletterCampaignRecipient | null,
   optedOut: Set<string>,
   ctx: CampaignSendContext,
+  history: DeliveryRow[],
 ): Promise<DeliveryOutcome> {
   const recordId = recipientRecordId(campaign.id, item.token);
   const priorAttempts = existing?.attemptCount ?? 0;
+
+  if (existing?.deliveryStatus === 'sending') {
+    const outcome = await reconcileInterruptedDelivery(existing, history);
+    if (outcome) return { kind: outcome };
+  }
 
   // POPIA: an opt-out recorded after the audience was frozen still wins.
   if (optedOut.has(item.email.toLowerCase())) {
@@ -223,9 +236,8 @@ async function deliverToRecipient(
     return { kind: 'terminal' };
   }
 
-  // Give-up cap: a retryable failure that has exhausted its budget goes
-  // terminal without another provider call.
-  if (existing?.deliveryStatus === 'failed_retryable' && priorAttempts >= MAX_TOTAL_ATTEMPTS) {
+  // Interrupted rejections count towards the same cap as ordinary retries.
+  if (existing && priorAttempts >= MAX_TOTAL_ATTEMPTS) {
     await newsletterRecipients.put(recordId, {
       ...existing,
       deliveryStatus: 'failed_terminal',
@@ -234,13 +246,12 @@ async function deliverToRecipient(
     return { kind: 'terminal' };
   }
 
-  const attemptStarted: NewsletterCampaignRecipient = {
+  let attemptStarted: NewsletterCampaignRecipient = {
     ...(existing ?? blankRecord(campaign, item)),
     deliveryStatus: 'sending',
     attemptCount: priorAttempts + 1,
     lastAttemptedAt: nowIso(),
   };
-  await newsletterRecipients.put(recordId, attemptStarted);
 
   const { html, text } = renderNewsletterEmail({
     campaign,
@@ -251,6 +262,15 @@ async function deliverToRecipient(
 
   let lastFailure: { message: string; disposition: 'retryable' | 'terminal' } | null = null;
   for (let attempt = 1; attempt <= MAX_SEND_ATTEMPTS_PER_DELIVERY; attempt++) {
+    // A rejection belongs only to that provider call. Persist the retry's
+    // start before sending so an earlier failure cannot authorise a duplicate.
+    if (attempt > 1) {
+      attemptStarted = {
+        ...attemptStarted,
+        lastAttemptedAt: nextCampaignVersion(attemptStarted.lastAttemptedAt ?? ''),
+      };
+    }
+    await newsletterRecipients.put(recordId, attemptStarted);
     try {
       await sendEmail({
         kind: 'newsletter',
@@ -270,13 +290,6 @@ async function deliverToRecipient(
         throwOnError: true,
         timeoutMs: PROVIDER_REQUEST_TIMEOUT_MS,
       });
-      await newsletterRecipients.put(recordId, {
-        ...attemptStarted,
-        deliveryStatus: 'sent',
-        deliveryError: null,
-        sentAt: nowIso(),
-      });
-      return { kind: 'sent' };
     } catch (error) {
       // Our configuration, not this recipient's address. Put the record back
       // exactly as we found it — no attempt consumed, no failure recorded —
@@ -291,7 +304,10 @@ async function deliverToRecipient(
       if (lastFailure.disposition === 'terminal') break;
       const delay = RETRY_DELAYS_MS[attempt - 1];
       if (attempt < MAX_SEND_ATTEMPTS_PER_DELIVERY && delay) await sleep(delay);
+      continue;
     }
+    await saveAcceptedDelivery(attemptStarted, nowIso());
+    return { kind: 'sent' };
   }
 
   const exhaustedBudget = attemptStarted.attemptCount >= MAX_TOTAL_ATTEMPTS;
@@ -335,9 +351,8 @@ async function loadSendContext(campaign: NewsletterCampaign): Promise<CampaignSe
 async function processOneCampaign(
   leased: NewsletterCampaign,
   maxBatches: number,
-  optedOut: Set<string>,
-): Promise<CampaignTickTally> {
-  const tally: CampaignTickTally = { sent: 0, failed: 0, finished: false };
+  tally: CampaignTickTally,
+): Promise<void> {
   const audience = await newsletterAudiences.get(leased.id);
   if (!audience || audience.items.length === 0) {
     await releaseCampaignSafely(leased, 'finished', {
@@ -346,7 +361,7 @@ async function processOneCampaign(
       lastError: 'Audience record missing — nothing to deliver',
     });
     tally.finished = true;
-    return tally;
+    return;
   }
 
   let ctx: CampaignSendContext;
@@ -362,21 +377,13 @@ async function processOneCampaign(
       lastError: `Paused — the newsletter PDF could not be loaded, not a recipient problem: ${message}`,
     });
     tally.senderFault = message;
-    return tally;
+    return;
   }
   const batchSize = deliveryBatchSize(ctx.attachment.content.length);
 
   let campaign = leased;
 
   for (let batchIndex = 0; batchIndex < maxBatches; batchIndex++) {
-    // Respect a cancel written by the admin between batches.
-    const fresh = await newsletterCampaigns.get(campaign.id);
-    if (!fresh || !ACTIVE_CAMPAIGN_STATUSES.includes(fresh.status)) {
-      if (fresh) await releaseCampaignLease(fresh);
-      return tally;
-    }
-    campaign = fresh;
-
     // Load every recipient record and recompute the true counters.
     const records: (NewsletterCampaignRecipient | null)[] = [];
     for (const chunk of chunkArray(audience.items, RECIPIENT_FETCH_CHUNK)) {
@@ -401,25 +408,51 @@ async function processOneCampaign(
     if (readyIndexes.length === 0) {
       const processed = sentCount + failedCount;
       if (waiting === 0 && processed >= audience.items.length) {
-        await finalizeCampaign(campaign, audience.items.length, sentCount, failedCount);
-        tally.finished = true;
+        tally.finished = await finalizeCampaign(
+          campaign,
+          audience.items.length,
+          sentCount,
+          failedCount,
+        );
       } else {
         // Everything left is inside a retry-delay window — release and let
         // the next tick pick it up.
         await releaseCampaignSafely(campaign, 'queued');
       }
-      return tally;
+      return;
     }
 
     const batch = readyIndexes.slice(0, batchSize);
+    const history = batch.some((index) => records[index]?.deliveryStatus === 'sending')
+      ? await listGroupDeliveries(`newsletter:${campaign.id}`)
+      : [];
+    const optedOut = await loadOptedOutEmails(
+      batch.map((index) => audience.items[index].email.toLowerCase()),
+    );
+    // A cancellation during the subscriber or recipient reads must still stop this batch.
+    const fresh = await newsletterCampaigns.get(campaign.id);
+    if (!fresh || fresh.lockId !== leased.lockId) return;
+    if (!ACTIVE_CAMPAIGN_STATUSES.includes(fresh.status)) {
+      await releaseCampaignLease(fresh);
+      return;
+    }
+    campaign = fresh;
     const outcomes = await withLeaseHeartbeat(campaign, () =>
       Promise.allSettled(
         batch.map((index) =>
-          deliverToRecipient(campaign, audience.items[index], records[index], optedOut, ctx),
+          deliverToRecipient(
+            campaign,
+            audience.items[index],
+            records[index],
+            optedOut,
+            ctx,
+            history,
+          ),
         ),
       ),
     );
     let senderFault: string | null = null;
+    let interrupted = false;
     for (const outcome of outcomes) {
       if (outcome.status === 'fulfilled') {
         if (outcome.value.kind === 'sent') {
@@ -432,6 +465,7 @@ async function processOneCampaign(
           senderFault ??= outcome.value.message;
         }
       } else {
+        interrupted = true;
         log.error('Unexpected delivery rejection', { error: String(outcome.reason) });
       }
     }
@@ -456,7 +490,7 @@ async function processOneCampaign(
         lastError: `Paused — the email provider rejected the sender, not the recipients: ${senderFault}`,
       });
       tally.senderFault = senderFault;
-      return tally;
+      return;
     }
 
     const processed = sentCount + failedCount;
@@ -469,18 +503,23 @@ async function processOneCampaign(
     campaign = progress.campaign;
     // An admin cancelled while the batch was in flight — their status
     // stands (persistProgress kept it) and delivery stops here.
-    if (progress.halted) return tally;
+    if (progress.halted) return;
+    if (interrupted) throw new Error('Delivery deferred pending receipt verification.');
 
     if (processed >= audience.items.length) {
-      await finalizeCampaign(campaign, audience.items.length, sentCount, failedCount);
-      tally.finished = true;
-      return tally;
+      tally.finished = await finalizeCampaign(
+        campaign,
+        audience.items.length,
+        sentCount,
+        failedCount,
+      );
+      return;
     }
   }
 
   // Batch budget spent — hand back to the queue for the next tick.
   await releaseCampaignSafely(campaign, 'queued');
-  return tally;
+  return;
 }
 
 async function finalizeCampaign(
@@ -488,12 +527,13 @@ async function finalizeCampaign(
   recipientCount: number,
   sentCount: number,
   failedCount: number,
-): Promise<void> {
+): Promise<boolean> {
   const timestamp = nowIso();
   // A cancel that landed during the final batch stands; everything else
   // that reached this point is genuinely finished.
-  const latest = (await newsletterCampaigns.get(campaign.id)) ?? campaign;
-  await releaseCampaignLease(latest, {
+  const latest = await newsletterCampaigns.get(campaign.id);
+  if (!latest || latest.lockId !== campaign.lockId) return false;
+  const released = await releaseCampaignLease(latest, {
     status: latest.status === 'cancelled' ? 'cancelled' : 'finished',
     sentCount,
     failedCount,
@@ -503,6 +543,8 @@ async function finalizeCampaign(
     lastProgressAt: timestamp,
     lastError: failedCount > 0 ? `${failedCount} recipient(s) failed permanently` : null,
   });
+
+  if (!released || latest.status === 'cancelled') return false;
 
   // Light up the legacy subscriber-dashboard KPIs (getStats scans broadcast:).
   await legacyBroadcasts.put(campaign.id, {
@@ -541,6 +583,7 @@ async function finalizeCampaign(
   }
 
   log.info('Campaign finished', { campaignId: campaign.id, sentCount, failedCount });
+  return true;
 }
 
 // ── The tick ─────────────────────────────────────────────────────────────────
@@ -613,17 +656,13 @@ export async function processNewsletterCampaigns(
       .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
       .slice(0, maxCampaigns);
 
-    // One opt-out scan per tick — every batch this tick honours it.
-    const optedOut = active.length > 0 ? await loadOptedOutEmails() : new Set<string>();
-
     for (const campaign of active) {
       const leased = await acquireCampaignLease(campaign);
       if (!leased) continue;
       result.campaignsProcessed++;
+      const tally: CampaignTickTally = { sent: 0, failed: 0, finished: false };
       try {
-        const tally = await processOneCampaign(leased, maxBatches, optedOut);
-        result.sent += tally.sent;
-        result.failed += tally.failed;
+        await processOneCampaign(leased, maxBatches, tally);
         if (tally.finished) result.finished.push(campaign.id);
         // A sender fault stops delivery without throwing, so without this the
         // run looks clean: result.errors stays empty, writeProcessorState
@@ -639,6 +678,10 @@ export async function processNewsletterCampaigns(
         result.errors.push(`campaign ${campaign.id}: ${message}`);
         log.error('Campaign tick failed', { campaignId: campaign.id, message });
         await releaseCampaignSafely(leased, 'queued', { lastError: message }).catch(() => {});
+      } finally {
+        // A failed consent read can defer a later batch after earlier deliveries.
+        result.sent += tally.sent;
+        result.failed += tally.failed;
       }
     }
 

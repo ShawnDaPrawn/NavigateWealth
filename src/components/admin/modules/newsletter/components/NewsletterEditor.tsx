@@ -18,8 +18,10 @@ import { DESCRIPTION_MAX_LENGTH, SUBSCRIBER_LIST_ID, TITLE_MAX_LENGTH } from '..
 import {
   useCreateCampaign,
   useStudioLists,
+  useUpdateCampaign,
   useUploadCampaignPdf,
 } from '../hooks/useNewsletterStudio';
+import type { CreateCampaignInput, UpdateCampaignInput } from '../types';
 import { currentIssueMonth } from '../utils/issueMonth';
 import { AudiencePicker } from './AudiencePicker';
 import { PdfDropzone } from './PdfDropzone';
@@ -41,12 +43,13 @@ export function NewsletterEditor({
   const [issueMonth, setIssueMonth] = useState(currentIssueMonth);
   const [publishToWebsite, setPublishToWebsite] = useState(true);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ id: string; input: CreateCampaignInput } | null>(null);
 
   const lists = useStudioLists();
   const create = useCreateCampaign();
+  const update = useUpdateCampaign();
   const upload = useUploadCampaignPdf();
-  const pending = create.isPending || upload.isPending;
+  const pending = create.isPending || update.isPending || upload.isPending;
 
   const titleOk = title.trim().length > 0 && title.trim().length <= TITLE_MAX_LENGTH;
   const descriptionOk =
@@ -68,17 +71,34 @@ export function NewsletterEditor({
       return;
     }
     setUploadError(null);
-    let id = createdId;
-    if (!id) {
-      const draft = await create.mutateAsync({
-        title: title.trim(),
-        description: description.trim(),
-        listIds,
-        issueMonth,
-        publishToWebsite,
-      });
-      id = draft.id;
-      setCreatedId(id);
+    const input = {
+      title: title.trim(),
+      description: description.trim(),
+      listIds,
+      issueMonth,
+      publishToWebsite,
+    };
+    let id: string;
+    try {
+      if (!saved) {
+        id = (await create.mutateAsync(input)).id;
+      } else {
+        // The upload can fail after creating the draft. Only update fields that
+        // changed while retrying, so a file-only retry leaves the draft alone.
+        id = saved.id;
+        const patch: UpdateCampaignInput = {};
+        if (input.title !== saved.input.title) patch.title = input.title;
+        if (input.description !== saved.input.description) patch.description = input.description;
+        if (listIds !== saved.input.listIds) patch.listIds = listIds;
+        if (issueMonth !== saved.input.issueMonth) patch.issueMonth = issueMonth;
+        if (publishToWebsite !== saved.input.publishToWebsite)
+          patch.publishToWebsite = publishToWebsite;
+        if (Object.keys(patch).length) await update.mutateAsync({ id, patch });
+      }
+      setSaved({ id, input });
+    } catch {
+      // The mutation reports the error. Keep the edits and the existing draft.
+      return;
     }
     if (file) {
       try {
@@ -115,7 +135,7 @@ export function NewsletterEditor({
                 setFile(next);
                 setUploadError(null);
               }}
-              pending={upload.isPending}
+              pending={pending}
               error={uploadError}
             />
             {!file ? (
@@ -137,6 +157,7 @@ export function NewsletterEditor({
             <Input
               id="nl-title"
               value={title}
+              disabled={pending}
               maxLength={TITLE_MAX_LENGTH}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="September 2026 newsletter"
@@ -159,6 +180,7 @@ export function NewsletterEditor({
             <Textarea
               id="nl-description"
               value={description}
+              disabled={pending}
               maxLength={DESCRIPTION_MAX_LENGTH}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Two or three sentences on what is inside this issue."
@@ -186,6 +208,7 @@ export function NewsletterEditor({
               id="nl-issue-month"
               type="month"
               value={issueMonth}
+              disabled={pending}
               onChange={(e) => setIssueMonth(e.target.value || currentIssueMonth())}
               className="sm:max-w-[200px]"
             />
@@ -208,6 +231,7 @@ export function NewsletterEditor({
             error={lists.error}
             onRetry={() => void lists.refetch()}
             value={listIds}
+            disabled={pending}
             onChange={setListIds}
           />
         </CardContent>
@@ -229,6 +253,7 @@ export function NewsletterEditor({
             <Switch
               id="nl-publish-website"
               checked={publishToWebsite}
+              disabled={pending}
               onCheckedChange={setPublishToWebsite}
             />
           </div>
@@ -245,7 +270,7 @@ export function NewsletterEditor({
           ) : (
             <ArrowRight className="h-4 w-4" aria-hidden />
           )}
-          {createdId && uploadError ? 'Retry PDF upload' : 'Save draft and continue'}
+          {saved && uploadError ? 'Retry PDF upload' : 'Save draft and continue'}
         </Button>
       </div>
     </div>

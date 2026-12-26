@@ -250,10 +250,11 @@ export async function publishNewsletterPdf(input: {
   storagePath: string;
   slug: string;
   year: number;
+  publicPath?: string;
 }): Promise<{ url: string; publicPath: string }> {
   const bytes = await downloadNewsletterPdf(input.storagePath);
   await ensureNewsletterPublicBucket();
-  const publicPath = `${input.year}/${input.slug}.pdf`;
+  const publicPath = input.publicPath ?? `${input.year}/${input.slug}.pdf`;
   const supabase = getSupabase();
   const { error } = await supabase.storage
     .from(NEWSLETTER_PUBLIC_BUCKET)
