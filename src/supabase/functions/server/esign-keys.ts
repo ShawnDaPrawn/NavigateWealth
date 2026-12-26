@@ -4,11 +4,13 @@
  */
 
 export const EsignKeys = {
+  reminderClaim: (id: string) => `esign:reminder-claim:${id}`,
   invitationClaim: (id: string) => `esign:invitation-claim:${id}`,
   // Envelope related keys
   envelope: (id: string) => `esign:envelope:${id}`,
   envelopeFields: (id: string) => `esign:envelope:${id}:fields`,
   envelopeSigners: (id: string) => `esign:envelope:${id}:signers`,
+  certificate: (id: string) => `esign:certificate:${id}`,
   envelopeAudit: (id: string) => `esign:envelope:${id}:audit`,
   // P3.3 — page-transformation manifest persisted on the envelope so
   // "save draft" / "continue editing" round-trips it without rewriting the

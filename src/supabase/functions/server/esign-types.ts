@@ -72,6 +72,7 @@ export interface EsignEnvelope {
   updated_at: string;
   sent_at?: string;
   completed_at?: string;
+  declined_at?: string;
   voided_at?: string;
   expires_at: string;
   advice_case_id?: string;
@@ -229,6 +230,29 @@ export interface EsignField {
   metadata?: Record<string, unknown>;
   created_at: string;
   updated_at?: string;
+}
+
+export interface EsignAuditInput {
+  envelopeId: string;
+  // P2.5 2.8 — admit 'witness' so the signer/sign and signer/reject routes
+  // can mark events with a witness footprint when the signer is a witness.
+  actorType: 'system' | 'sender_user' | 'signer' | 'witness';
+  actorId?: string;
+  action: string;
+  ip?: string;
+  userAgent?: string;
+  email?: string;
+  phone?: string;
+  metadata?: Record<string, unknown>;
+}
+
+/** A provider accepted this email, but the audit index may still need writing. */
+export interface ReminderReceipt {
+  id: string;
+  at: string;
+  signerId: string;
+  tier: string;
+  schedule: string;
 }
 
 export interface EsignAuditEvent {

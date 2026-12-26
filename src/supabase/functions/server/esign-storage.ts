@@ -538,3 +538,43 @@ export function validateDocument(
     return { valid: false, error: 'Invalid file: Unable to validate' };
   }
 }
+
+/** Only explicit file-retention policies may remove generated files. The
+ * source document can be shared with other envelopes and is never a target. */
+export async function removeRetainedFiles(
+  id: string,
+  files: { signed?: string; certificate?: string; attachments: string[] },
+): Promise<void> {
+  const groups: [string, string[]][] = [
+    [BUCKETS.ATTACHMENTS, files.attachments],
+    [BUCKETS.CERTIFICATES, files.certificate ? [files.certificate] : []],
+    [BUCKETS.DOCUMENTS, files.signed ? [files.signed] : []],
+  ];
+  // Validate the entire set before touching any bucket. Old signed copies
+  // can be directly under the envelope id, newer copies under completed/.
+  for (const [bucket, paths] of groups) {
+    for (const path of paths) {
+      const parts = path.split('/');
+      if (
+        (bucket === BUCKETS.DOCUMENTS && parts[0] === 'completed') ||
+        (bucket === BUCKETS.CERTIFICATES && parts[0] === 'certificates') ||
+        (bucket === BUCKETS.ATTACHMENTS && parts[0] === 'attachments')
+      )
+        parts.shift();
+      if (
+        parts.length !== 2 ||
+        parts[0] !== id ||
+        !/^[\w-]+$/.test(id) ||
+        !/^[\w.-]+$/.test(parts[1]) ||
+        /^\.+$/.test(parts[1])
+      ) {
+        throw new Error('File does not belong to this envelope');
+      }
+    }
+  }
+  for (const [bucket, paths] of groups) {
+    if (!paths.length) continue;
+    const { error } = await getSupabase().storage.from(bucket).remove(paths);
+    if (error) throw new Error(`Could not remove retained files from ${bucket}: ${error.message}`);
+  }
+}

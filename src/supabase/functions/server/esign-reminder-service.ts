@@ -23,8 +23,8 @@
  *     `tier` field in metadata (`'fixed'`, `'escalating:{index}'`, or
  *     `'urgent'`). A tier is skipped if the audit trail already contains
  *     an event for it.
- *   - no state mutates other than the audit trail and the best-effort
- *     email/SMS send.
+ *   - the dispatch claim keeps the receipt if an accepted email could
+ *     not be added to the audit trail. Only that write is retried.
  *
  * SMS delivery piggybacks on the signer's `sms_opt_in` flag and mirrors
  * Phase 5.1 wiring. Failures in either channel are logged but don't block
@@ -35,13 +35,19 @@
  * already have them via `every_event` mode.
  */
 
-import type { EsignAuditEvent, EsignEnvelope, EsignSigner } from './esign-types.ts';
+import type {
+  EsignAuditEvent,
+  EsignEnvelope,
+  EsignSigner,
+  ReminderReceipt,
+} from './esign-types.ts';
 import {
   getAllEnvelopes,
   getAuditTrail,
   getEnvelopeSigners,
   logAuditEvent,
 } from './esign-services.ts';
+import { claimReminderSweep } from './repositories/esign-documents-repository.ts';
 import { getReminderConfig, type ReminderConfig } from './esign-automation.ts';
 import { sendSigningReminder } from './email-service.ts';
 import { sendReminderSms } from './sms-service.ts';
@@ -130,6 +136,8 @@ export function computeReminderTier(args: {
   const { now, config, signer, envelope, auditEvents } = args;
 
   if (!config.auto_remind) return null;
+  // The deadline can precede the scheduled transition to 'expired'.
+  if (envelope.expires_at && !(Date.parse(envelope.expires_at) > now)) return null;
   if (!PENDING_SIGNER_STATUSES.has(signer.status)) return null;
 
   const inviteIso = signer.invite_sent_at;
@@ -190,6 +198,25 @@ export function computeReminderTier(args: {
 // PUBLIC: RUN SWEEP
 // ============================================================================
 
+async function recordReminder(envelopeId: string, receipt: ReminderReceipt, signer?: EsignSigner) {
+  await logAuditEvent(
+    {
+      envelopeId,
+      actorType: 'system',
+      action: 'reminder_sent',
+      email: signer?.email,
+      metadata: {
+        signerId: receipt.signerId,
+        signerName: signer?.name,
+        tier: receipt.tier,
+        schedule: receipt.schedule,
+        auto: true,
+      },
+    },
+    receipt,
+  );
+}
+
 /**
  * Walk all active envelopes and fire any reminders that are due.
  *
@@ -221,28 +248,52 @@ export async function runReminderSweep(dryRun = false): Promise<ReminderSweepRes
   }
 
   result.scannedCount = envelopes.length;
-  const now = Date.now();
 
   for (const envelope of envelopes) {
+    let lease: Awaited<ReturnType<typeof claimReminderSweep>> = null;
     try {
+      if (envelope.expires_at && !(Date.parse(envelope.expires_at) > Date.now())) continue;
       const config = await getReminderConfig(envelope.id);
       if (!config.auto_remind) continue;
 
+      if (!dryRun) {
+        lease = await claimReminderSweep(envelope.id);
+        if (!lease) continue;
+      }
       const [signers, auditEvents] = await Promise.all([
         getEnvelopeSigners(envelope.id),
-        getAuditTrail(envelope.id),
+        getAuditTrail(envelope.id, true),
       ]);
 
+      const pending = lease?.claim.pending;
+      if (lease && pending) {
+        if (!tierAlreadyFired(auditEvents, pending.signerId, pending.tier)) {
+          await recordReminder(
+            envelope.id,
+            pending,
+            signers.find((s) => s.id === pending.signerId),
+          );
+        }
+        delete lease.claim.pending;
+      }
       let firedForEnvelope = 0;
 
       for (const signer of signers) {
+        if (pending?.signerId === signer.id) continue; // the initial history predates recovery
         if (signer.kind === 'cc') continue; // copy-only recipients never sign
-        const tier = computeReminderTier({ now, config, signer, envelope, auditEvents });
+        if (lease && !lease.active()) break;
+        const tier = computeReminderTier({
+          now: Date.now(),
+          config,
+          signer,
+          envelope,
+          auditEvents,
+        });
         if (!tier) continue;
 
         const signingUrl = `https://www.navigatewealth.co/sign?token=${signer.access_token}`;
 
-        if (!dryRun) {
+        if (lease) {
           // Best-effort email first.
           try {
             const delivered = await sendSigningReminder({
@@ -283,24 +334,20 @@ export async function runReminderSweep(dryRun = false): Promise<ReminderSweepRes
             }
           }
 
-          await logAuditEvent({
-            envelopeId: envelope.id,
-            actorType: 'system',
-            action: 'reminder_sent',
-            email: signer.email,
-            metadata: {
-              signerId: signer.id,
-              signerName: signer.name,
-              tier: tier.id,
-              schedule: config.schedule ?? 'escalating',
-              auto: true,
-            },
-          });
+          result.remindersSent += 1;
+          lease.claim.pending = {
+            id: crypto.randomUUID(),
+            at: new Date().toISOString(),
+            signerId: signer.id,
+            tier: tier.id,
+            schedule: config.schedule ?? 'escalating',
+          };
+          await recordReminder(envelope.id, lease.claim.pending, signer);
+          delete lease.claim.pending;
         } else {
           firedForEnvelope += 1;
+          result.remindersSent += 1;
         }
-
-        result.remindersSent += 1;
       }
 
       if (firedForEnvelope > 0) {
@@ -309,6 +356,12 @@ export async function runReminderSweep(dryRun = false): Promise<ReminderSweepRes
     } catch (err) {
       log.error(`Reminder sweep failed for envelope ${envelope.id}:`, err);
       result.errors.push({ envelopeId: envelope.id, error: getErrMsg(err) });
+    } finally {
+      // A pending receipt is handed over to the next sweep on release.
+      // Report any write failure and continue with other envelopes.
+      await lease?.release().catch((error: unknown) => {
+        result.errors.push({ envelopeId: envelope.id, error: getErrMsg(error) });
+      });
     }
   }
 

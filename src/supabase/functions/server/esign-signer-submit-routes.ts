@@ -421,13 +421,14 @@ app.post(
 
       // Update signer status
       const { ip, userAgent } = getRequestMetadata(c);
+      const declined_at = new Date().toISOString();
       await updateSignerStatus(signer.id, 'declined', {
-        declined_at: new Date().toISOString(),
+        declined_at,
         decline_reason: reason || 'No reason provided',
       });
 
       // Update envelope status to declined
-      await updateEnvelopeStatus(signer.envelope_id, 'declined');
+      await updateEnvelopeStatus(signer.envelope_id, 'declined', { declined_at });
 
       // Log audit event
       await logAuditEvent({

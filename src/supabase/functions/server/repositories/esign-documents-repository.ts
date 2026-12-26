@@ -6,6 +6,7 @@ import type {
   EsignDocument,
   EsignEnvelope,
   EsignField,
+  ReminderReceipt,
   EsignEnvelopeDocumentRef,
 } from '../esign-types.ts';
 import type { PageManifest } from '../esign-pdf-transform.ts';
@@ -95,29 +96,54 @@ export const INVITE_LEASE_MS = 7 * 60 * 1000;
 interface Claim {
   owner: string;
   expiresAt: number;
+  pending?: ReminderReceipt;
 }
 
 type SentFields = Required<
   Pick<EsignEnvelope, 'signing_mode' | 'sent_at' | 'expires_at' | 'consent_version'>
 >;
 
-export async function claimInvitation(id: string) {
-  const key = EsignKeys.invitationClaim(id);
+// Claim before reading the audit history. Overlapping sweeps must not both
+// decide that a tier is due from the same snapshot.
+export function claimReminderSweep(id: string) {
+  return claimDispatch(EsignKeys.reminderClaim(id));
+}
+
+async function claimDispatch(key: string) {
   const owner = crypto.randomUUID();
   const claim: Claim = { owner, expiresAt: Date.now() + INVITE_LEASE_MS };
   if (!(await kv.setIfAbsent(key, claim))) {
     const current: Claim | null = await kv.get(key);
     if (!current || !Number.isFinite(current.expiresAt) || current.expiresAt > Date.now())
       return null;
+    if (current.pending) claim.pending = current.pending;
     // A second worker can recover the same stale claim. Only one can win.
     if (!(await kv.setIfFieldEquals(key, claim, 'owner', current.owner))) return null;
   }
 
   let released = false;
   return {
+    claim,
+    active: () => !released && Date.now() < claim.expiresAt,
+    release() {
+      released = true;
+      // Recover the missing audit on the next tick without sending the mail again.
+      if (claim.pending) {
+        return kv.setIfFieldEquals(key, { ...claim, expiresAt: 0 }, 'owner', owner);
+      }
+      return kv.delIfFieldEquals(key, 'owner', owner);
+    },
+  };
+}
+
+export async function claimInvitation(id: string) {
+  const lease = await claimDispatch(EsignKeys.invitationClaim(id));
+  if (!lease) return null;
+  return {
+    release: lease.release,
     async markSent(fields: SentFields) {
       const draft = await documents.envelope(id);
-      if (released || draft?.status !== 'draft' || Date.now() >= claim.expiresAt) return false;
+      if (!lease.active() || draft?.status !== 'draft') return false;
       // Commit one draft transition before delivering anything.
       return kv.setIfFieldEquals(
         EsignKeys.envelope(id),
@@ -130,10 +156,6 @@ export async function claimInvitation(id: string) {
         'status',
         'draft',
       );
-    },
-    release() {
-      released = true;
-      return kv.delIfFieldEquals(key, 'owner', owner);
     },
   };
 }

@@ -4,6 +4,7 @@
  */
 
 import * as kv from './kv_store.tsx';
+import { readHistory } from './repositories/esign-maintenance-repository.ts';
 import { EsignKeys } from './esign-keys.ts';
 import { mgetBatched, mgetIdLists, mgetKeyed } from './kv-batch.ts';
 import type {
@@ -13,6 +14,8 @@ import type {
   EsignSigner,
   EsignField,
   EsignAuditEvent,
+  EsignAuditInput,
+  ReminderReceipt,
 } from './esign-types.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
@@ -26,28 +29,19 @@ const log = createModuleLogger('esign-services');
 /**
  * Log audit event
  */
-export async function logAuditEvent(data: {
-  envelopeId: string;
-  // P2.5 2.8 — admit 'witness' so the signer/sign and signer/reject routes
-  // can mark events with a witness footprint when the signer is a witness.
-  actorType: 'system' | 'sender_user' | 'signer' | 'witness';
-  actorId?: string;
-  action: string;
-  ip?: string;
-  userAgent?: string;
-  email?: string;
-  phone?: string;
-  metadata?: Record<string, unknown>;
-}): Promise<void> {
+export async function logAuditEvent(
+  data: EsignAuditInput,
+  receipt?: ReminderReceipt,
+): Promise<void> {
   try {
-    const auditId = crypto.randomUUID();
+    const auditId = receipt?.id ?? crypto.randomUUID();
     const auditEvent: EsignAuditEvent = {
       id: auditId,
       envelope_id: data.envelopeId,
       actor_type: data.actorType,
       actor_id: data.actorId,
       action: data.action,
-      at: new Date().toISOString(),
+      at: receipt?.at ?? new Date().toISOString(),
       ip: data.ip,
       user_agent: data.userAgent,
       email: data.email,
@@ -82,7 +76,8 @@ export async function logAuditEvent(data: {
     log.success(`Audit event logged: ${data.action} for envelope ${data.envelopeId}`);
   } catch (error) {
     log.error('Failed to log audit event:', error);
-    // Non-critical, don't throw
+    // A reminder worker must keep the receipt until the audit has succeeded.
+    if (receipt) throw error;
   }
 }
 
@@ -985,21 +980,14 @@ export async function checkEnvelopeCompletion(envelopeId: string): Promise<boole
 /**
  * Get audit trail for envelope
  */
-export async function getAuditTrail(envelopeId: string): Promise<EsignAuditEvent[]> {
+export async function getAuditTrail(
+  envelopeId: string,
+  requireComplete = false,
+): Promise<EsignAuditEvent[]> {
   try {
-    const rawAuditIds = await kv.get(EsignKeys.envelopeAudit(envelopeId));
-    const auditIds = Array.isArray(rawAuditIds) ? rawAuditIds : [];
-    const auditEvents = await Promise.all(
-      auditIds.map((id: string) => kv.get(EsignKeys.PREFIX_AUDIT + id)),
-    );
-
-    return auditEvents
-      .filter(Boolean)
-      .sort(
-        (a: EsignAuditEvent, b: EsignAuditEvent) =>
-          new Date(b.at).getTime() - new Date(a.at).getTime(),
-      );
+    return await readHistory(envelopeId, requireComplete);
   } catch (error: unknown) {
+    if (requireComplete) throw error;
     log.error('Failed to get audit trail:', error);
     return [];
   }

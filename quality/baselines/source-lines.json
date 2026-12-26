@@ -137,7 +137,7 @@
   "src/supabase/functions/server/compliance-routes.ts": 686,
   "src/supabase/functions/server/esign-certificate-pdf.ts": 1000,
   "src/supabase/functions/server/esign-documents-routes.ts": 622,
-  "src/supabase/functions/server/esign-services.ts": 757,
+  "src/supabase/functions/server/esign-services.ts": 748,
   "src/supabase/functions/server/integrations-policy-extraction-routes.ts": 775,
   "src/supabase/functions/server/integrations-portal-jobs-routes.ts": 668,
   "src/supabase/functions/server/integrations-portfolio-table-service.ts": 797,

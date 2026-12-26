@@ -578,7 +578,9 @@ it('a declined envelope cannot be signed or declined a second time', async () =>
   expect((await reject(signer.access_token)).status).toBe(200);
   expect((await reject(signer.access_token)).status).toBe(403);
   expect((await submit(signer.access_token, field.id)).status).toBe(403);
-  expect((await getEnvelopeDetails(ENV_ID))!.status).toBe('declined');
+  const declined = (await getEnvelopeDetails(ENV_ID))!;
+  expect(declined).toMatchObject({ status: 'declined', declined_at: expect.any(String) });
+  expect(declined.declined_at).toBe(declined.signers[0].declined_at);
   expect(actions().filter((a) => a === 'declined')).toHaveLength(1);
   expect(io.completions).toEqual([]);
 });

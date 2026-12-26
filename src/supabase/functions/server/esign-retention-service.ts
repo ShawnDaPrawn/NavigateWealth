@@ -29,7 +29,14 @@ import * as kv from './kv_store.tsx';
 import { EsignKeys } from './esign-keys.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import type { EsignEnvelope } from './esign-types.ts';
-import { logAuditEvent } from './esign-services.ts';
+import { removeRetainedFiles } from './esign-storage.ts';
+import { documents } from './repositories/esign-documents-repository.ts';
+import {
+  retentionFiles,
+  removeCertificateRecord,
+  recordLegacyDecline,
+} from './repositories/esign-maintenance-repository.ts';
+import { getAuditTrail, logAuditEvent } from './esign-services.ts';
 import { hardDeleteEnvelope } from './esign-recovery-bin.ts';
 
 const log = createModuleLogger('esign-retention');
@@ -142,6 +149,16 @@ function isEnvelopeRecord(item: unknown): item is EsignEnvelope {
   );
 }
 
+// Date.parse also accepts partial numbers as years and rolls invalid
+// calendar days into the next month. Neither is evidence of document age.
+function recordedDate(value: string): number {
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T|$)/.exec(value);
+  if (!match) return NaN;
+  const day = new Date(match[1]);
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== match[1]) return NaN;
+  return Date.parse(value);
+}
+
 function terminalTimestamp(envelope: EsignEnvelope): number | null {
   const candidates: string[] = [];
   const rec = envelope as unknown as Record<string, unknown>;
@@ -149,10 +166,8 @@ function terminalTimestamp(envelope: EsignEnvelope): number | null {
     const value = rec[key];
     if (typeof value === 'string') candidates.push(value);
   }
-  if (!candidates.length) return null;
-  return Math.max(
-    ...candidates.map((iso) => new Date(iso).getTime()).filter((t) => Number.isFinite(t)),
-  );
+  const valid = candidates.map(recordedDate).filter(Number.isFinite);
+  return valid.length ? Math.max(...valid) : null;
 }
 
 function draftIdleTimestamp(envelope: EsignEnvelope): number | null {
@@ -160,11 +175,17 @@ function draftIdleTimestamp(envelope: EsignEnvelope): number | null {
   const updated = typeof rec.updated_at === 'string' ? rec.updated_at : null;
   const created = typeof rec.created_at === 'string' ? rec.created_at : null;
   const iso = updated || created;
-  return iso ? new Date(iso).getTime() : null;
+  return iso ? recordedDate(iso) : null;
 }
 
 function isPastRetention(timestamp: number | null, retentionDays: number | null): boolean {
-  if (timestamp == null || retentionDays == null) return false;
+  if (
+    timestamp == null ||
+    retentionDays == null ||
+    !Number.isFinite(retentionDays) ||
+    retentionDays < 1
+  )
+    return false;
   const ageDays = (Date.now() - timestamp) / (1000 * 60 * 60 * 24);
   return ageDays >= retentionDays;
 }
@@ -199,6 +220,13 @@ export async function runRetentionSweep(): Promise<RetentionSweepResult> {
   if (!policies.size) return result;
 
   const envelopes = await listAllEnvelopes();
+  const signedPaths = new Set<string>();
+  const shared = new Set<string>();
+  for (const { signed_document_path: path } of envelopes) {
+    if (!path) continue;
+    if (signedPaths.has(path)) shared.add(path);
+    signedPaths.add(path);
+  }
   result.scanned = envelopes.length;
 
   for (const envelope of envelopes) {
@@ -210,29 +238,84 @@ export async function runRetentionSweep(): Promise<RetentionSweepResult> {
       continue;
     }
 
-    let eligible = false;
-    if (envelope.status === 'completed') {
-      eligible = isPastRetention(terminalTimestamp(envelope), policy.completed_retention_days);
-    } else if (
-      envelope.status === 'declined' ||
-      envelope.status === 'voided' ||
-      envelope.status === 'expired'
-    ) {
-      eligible = isPastRetention(terminalTimestamp(envelope), policy.terminated_retention_days);
-    } else if (envelope.status === 'draft') {
-      eligible = isPastRetention(draftIdleTimestamp(envelope), policy.draft_retention_days);
-    }
-
-    if (!eligible) {
-      result.skipped += 1;
-      continue;
-    }
-
     try {
+      let eligible = false;
+      let recoveredDecline: string | undefined;
+      if (envelope.status === 'completed') {
+        eligible = isPastRetention(terminalTimestamp(envelope), policy.completed_retention_days);
+      } else if (
+        envelope.status === 'declined' ||
+        envelope.status === 'voided' ||
+        envelope.status === 'expired'
+      ) {
+        let terminal = terminalTimestamp(envelope);
+        // Earlier declines stamped the signer and audit event only. Never
+        // infer the decline from creation, last edit or scheduled expiry.
+        if (
+          envelope.status === 'declined' &&
+          !envelope.declined_at &&
+          policy.terminated_retention_days != null
+        ) {
+          const history = await getAuditTrail(envelope.id, true);
+          const decline = history.find(
+            (event) => event.action === 'declined' && event.envelope_id === envelope.id,
+          );
+          if (decline && Number.isFinite(recordedDate(decline.at))) {
+            recoveredDecline = decline.at;
+            terminal = terminalTimestamp({ ...envelope, declined_at: recoveredDecline });
+          }
+        }
+        eligible = isPastRetention(terminal, policy.terminated_retention_days);
+      } else if (envelope.status === 'draft') {
+        eligible = isPastRetention(draftIdleTimestamp(envelope), policy.draft_retention_days);
+      }
+
+      if (!eligible) {
+        result.skipped += 1;
+        continue;
+      }
+
+      // Do not act on a draft edited or sent since the sweep was listed.
+      const current = await documents.envelope(envelope.id);
+      if (
+        !current ||
+        current.id !== envelope.id ||
+        current.deleted_at ||
+        current.status !== envelope.status ||
+        current.updated_at !== envelope.updated_at ||
+        current.firm_id !== envelope.firm_id ||
+        current.document_id !== envelope.document_id ||
+        current.signed_document_path !== envelope.signed_document_path ||
+        terminalTimestamp(current) !== terminalTimestamp(envelope)
+      ) {
+        result.skipped++;
+        continue;
+      }
+      if (policy.delete_artifacts === true) {
+        // Hard deletion clears the audit before the envelope. Keep the
+        // original decline date so an interrupted purge is still retryable.
+        if (recoveredDecline && !(await recordLegacyDecline(current, recoveredDecline))) {
+          result.skipped++;
+          continue;
+        }
+        const files = await retentionFiles(current);
+        if (files.signed) {
+          const original = await documents.document(current.document_id);
+          if (
+            shared.has(files.signed) ||
+            files.signed === original?.storage_path ||
+            files.signed === original?.original_storage_path
+          ) {
+            throw new Error('Signed copy shares a file with another record');
+          }
+        }
+        await removeRetainedFiles(current.id, files);
+        if (files.certificate) await removeCertificateRecord(current.id);
+      }
       await logAuditEvent({
         envelopeId: envelope.id,
         actorType: 'system',
-        action: policy.delete_artifacts ? 'retention_purged' : 'retention_soft_deleted',
+        action: policy.delete_artifacts === true ? 'retention_purged' : 'retention_soft_deleted',
         metadata: {
           firm_id: firmId,
           status_at_purge: envelope.status,
@@ -244,13 +327,13 @@ export async function runRetentionSweep(): Promise<RetentionSweepResult> {
         },
       });
 
-      if (policy.delete_artifacts) {
+      if (policy.delete_artifacts === true) {
         await hardDeleteEnvelope(envelope.id);
         result.purged += 1;
       } else {
         // Soft-delete: stamp deleted_at, leave artifacts intact.
         const stamped: EsignEnvelope = {
-          ...envelope,
+          ...current,
           deleted_at: new Date().toISOString(),
           deleted_by: 'system:retention',
           delete_reason: 'retention_policy',

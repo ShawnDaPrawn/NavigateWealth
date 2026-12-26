@@ -67,13 +67,10 @@ const KEYS = {
  * Get reminder config for an envelope (falls back to defaults)
  */
 export async function getReminderConfig(envelopeId: string): Promise<ReminderConfig> {
-  try {
-    const stored = await kv.get(KEYS.envelopeReminderConfig(envelopeId));
-    if (stored) return { ...DEFAULT_REMINDER_CONFIG, ...stored };
-  } catch (_e) {
-    // Fall back to defaults
-  }
-  return DEFAULT_REMINDER_CONFIG;
+  // Only an absent policy means defaults. A failed read must never enable
+  // mail or cause a partial settings edit to overwrite a saved opt-out.
+  const stored = await kv.get(KEYS.envelopeReminderConfig(envelopeId));
+  return { ...DEFAULT_REMINDER_CONFIG, ...stored };
 }
 
 /**
