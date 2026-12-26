@@ -774,7 +774,7 @@ const DEFAULT_CALENDAR_EVENTS: Omit<CalendarEvent, 'id'>[] = [
     leadTimeDays: 45,
     articleTopic: 'Retirement Annuity Contributions: Your Last Chance to Save Tax This Year',
     keyPoints: [
-      'Maximum deductible RA contribution limits (27.5% of taxable income, capped at R350,000)',
+      'Maximum deductible RA contribution limits (27.5% of taxable income, capped at R430,000)',
       'Benefits of topping up before tax year-end',
       'How to calculate optimal contribution amounts',
       'Comparison of RA vs TFSA for tax-efficient savings',
@@ -806,9 +806,9 @@ const DEFAULT_CALENDAR_EVENTS: Omit<CalendarEvent, 'id'>[] = [
     day: 1,
     recurring: true,
     leadTimeDays: 14,
-    articleTopic: 'New Tax Year, New TFSA Opportunity: Maximise Your R36,000 Allowance',
+    articleTopic: 'New Tax Year, New TFSA Opportunity: Maximise Your R46,000 Allowance',
     keyPoints: [
-      'Annual R36,000 and lifetime R500,000 contribution limits',
+      'Annual R46,000 and lifetime R500,000 contribution limits',
       'Benefits of contributing early in the tax year (compound growth)',
       'Choosing the right TFSA investment (ETFs, unit trusts, fixed deposits)',
       'TFSA vs RA comparison for different investor profiles',

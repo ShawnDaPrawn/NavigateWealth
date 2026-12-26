@@ -16,7 +16,8 @@ import {
   type SubCategoryConfig,
 } from '../layout/DynamicServicePageWrapper';
 import { usePortfolioSummary } from './portfolio/hooks';
-import { formatCurrency } from '../../utils/currencyFormatter';
+import { TAX_YEAR } from '../../shared/tax/taxYear';
+import { retirementDeductionNote } from './servicePageFigures';
 import { ServiceRequestModal, SERVICE_REQUEST_CONFIGS } from '../modals/ServiceRequestModal';
 import { PortalQuoteFlowModal } from '../portal/PortalQuoteFlowModal';
 import { useServiceFnaSection } from '../portal/useServiceFnaSection';
@@ -91,12 +92,11 @@ export function RetirementPlanningDashboardPage() {
 
     if (retirement.monthlyContribution > 0) {
       const annualContribution = retirement.monthlyContribution * 12;
-      const maxDeductible = 350_000;
-      if (annualContribution < maxDeductible * 0.7) {
+      if (annualContribution < TAX_YEAR.retirementFundDeduction.annualCap * 0.7) {
         result.push({
           id: 'ret-tax-headroom',
           title: 'Tax Deduction Headroom Available',
-          description: `Your annual contribution of ${formatCurrency(annualContribution)} is well below the ${formatCurrency(maxDeductible)} annual tax deduction limit. You may benefit from increasing contributions.`,
+          description: retirementDeductionNote(annualContribution),
           severity: 'low',
         });
       }

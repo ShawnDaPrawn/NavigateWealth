@@ -57,3 +57,17 @@ export const SERVICE_FIGURES = {
   donationsExemption: rand(TAX_YEAR.donationsTax.annualExemption),
   medicalCreditMainMember: rand(TAX_YEAR.medical.schemeCredit.mainMember),
 } as const;
+
+/**
+ * What the portal tells a client who may have retirement deduction to spare.
+ * It names the rule, not an amount left over: the limit depends on income,
+ * which these screens do not have.
+ */
+export function retirementDeductionNote(annualContribution: number): string {
+  const { rate, annualCap } = retirementFundDeduction;
+  return (
+    `You contribute about ${rand(Math.round(annualContribution))} a year. You can deduct up to ` +
+    `${percent(rate)} of your income, to a maximum of ${rand(annualCap)} a year, ` +
+    'so you may be able to save more tax.'
+  );
+}

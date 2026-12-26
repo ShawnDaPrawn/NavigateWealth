@@ -176,7 +176,7 @@ describe('assessed portfolios', () => {
       ...overview.retirement,
       status: 'on-track',
       progressToGoal: 60,
-      monthlyContribution: 22000,
+      monthlyContribution: 36000,
     },
     estate: {
       ...overview.estate,

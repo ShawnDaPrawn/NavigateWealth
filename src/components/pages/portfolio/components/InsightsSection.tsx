@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import type { PortfolioFinancialOverview } from '../api';
 import { formatCurrency } from '../../../../utils/currencyFormatter';
+import { TAX_YEAR } from '../../../../shared/tax/taxYear';
+import { retirementDeductionNote } from '../../servicePageFigures';
 import { RiskPlanningFnaAPI } from '../../../admin/modules/risk-planning-fna';
 import type { FinalRiskNeed } from '../../../admin/modules/risk-planning-fna';
 
@@ -205,14 +207,14 @@ export function InsightsSection({
       }
       if (ret.monthlyContribution > 0) {
         const annual = ret.monthlyContribution * 12;
-        if (annual < 350_000 * 0.7) {
+        if (annual < TAX_YEAR.retirementFundDeduction.annualCap * 0.7) {
           insights.push({
             id: 'agg-ret-tax',
             pillar: 'Retirement',
             pillarIcon: PiggyBank,
             pillarColor: 'text-amber-600',
             title: 'Tax Deduction Headroom',
-            description: `Your RA contributions are below the R350k annual limit — you may save more on tax.`,
+            description: retirementDeductionNote(annual),
             severity: 'low',
             actionLabel: 'View Details',
             actionPath: '/dashboard/retirement-planning',

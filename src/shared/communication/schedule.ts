@@ -43,6 +43,18 @@ export function sastMoment(day: Date, time: string): Date | null {
   );
 }
 
+/** What a `datetime-local` input holds ("2026-12-27T08:00"), read as South African time. */
+export function sastInputToDate(value: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
+  const at = new Date(`${value}:00+02:00`);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
+/** A moment as a `datetime-local` input wants it, in South African time. */
+export function toSastInput(at: Date): string {
+  return new Date(at.getTime() + SAST_OFFSET_MS).toISOString().slice(0, 16);
+}
+
 /** The last moment of a calendar day, in South African time. */
 export function sastEndOfDay(day: Date): Date | null {
   const lastMinute = sastMoment(day, '23:59');

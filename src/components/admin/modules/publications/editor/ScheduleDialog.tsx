@@ -9,10 +9,12 @@ import type { Dispatch, SetStateAction } from 'react';
 import { Button } from '../../../../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../ui/card';
 import { Clock, Mail } from 'lucide-react';
+import { sastInputToDate, toSastInput } from '../../../../../shared/communication/schedule';
 import { DateTimeField } from '../components';
 
 interface ScheduleDialogProps {
-  handleScheduleConfirm: () => void | Promise<void>;
+  /** Given the moment to publish at (ISO, UTC). */
+  handleScheduleConfirm: (publishAt: string) => void | Promise<void>;
   isProcessing: boolean;
   notifyOnScheduledPublish: boolean;
   scheduledDate: string;
@@ -34,6 +36,11 @@ export function ScheduleDialog({
 }: ScheduleDialogProps) {
   if (!showScheduleDialog) return null;
 
+  // The server runs on UTC, so it is sent a moment, never the bare wall-clock
+  // time the input holds. A moment already past would publish at once.
+  const chosen = sastInputToDate(scheduledDate);
+  const inFuture = !!chosen && chosen.getTime() > Date.now();
+
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
       <Card className="w-full max-w-md">
@@ -48,7 +55,9 @@ export function ScheduleDialog({
             value={scheduledDate}
             onChange={setScheduledDate}
             required
-            min={new Date().toISOString().slice(0, 16)}
+            min={toSastInput(new Date())}
+            helpText="South African time"
+            error={chosen && !inFuture ? 'Choose a time in the future.' : undefined}
           />
 
           {/* Notification Toggle for Scheduled Publish */}
@@ -74,7 +83,10 @@ export function ScheduleDialog({
           </div>
 
           <div className="flex items-center gap-2 pt-2 flex-wrap">
-            <Button onClick={handleScheduleConfirm} disabled={isProcessing || !scheduledDate}>
+            <Button
+              onClick={() => chosen && handleScheduleConfirm(chosen.toISOString())}
+              disabled={isProcessing || !inFuture}
+            >
               <Clock className="h-4 w-4 mr-2" />
               {isProcessing ? 'Scheduling' : 'Schedule'}
             </Button>
