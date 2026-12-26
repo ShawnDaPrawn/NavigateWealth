@@ -223,6 +223,18 @@ describe('runRefresh', () => {
     });
   });
 
+  it('puts the returns up for approval, marked, when the asset mix does not add up', async () => {
+    const { fake, deps } = await setup({
+      mix: { equity: 62, bonds: 18, property: 3, cash: 9, other: null },
+    });
+    await runRefresh(deps);
+    expect(fake.proposed[0].input).toMatchObject({
+      annualCost: 1.42,
+      mix: { equity: 60, other: 8 },
+    });
+    expect(fake.proposed[0].problems).toEqual([expect.stringMatching(/92%.*not changed/)]);
+  });
+
   it("records the reader's own words when the sheet cannot be read", async () => {
     const { fake, deps } = await setup(new FactSheetError('The fact sheet link did not answer.'));
     await runRefresh(deps);

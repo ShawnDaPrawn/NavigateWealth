@@ -111,15 +111,16 @@ same as typing them.
    reaches the model (GUIDELINES §24.2). The model is the server's primary
    model, or the one `OPENAI_FUND_FACT_SHEET_MODEL` names.
 3. **Check.** `checkReading` refuses the reading, with the reasons, when:
-   - the sheet does not name the fund, or names another (every telling word
-     of the shorter name must be in the longer: "Coronation Balanced Plus" is
-     not "Coronation Balanced Defensive");
+   - the sheet does not name the fund, or names another (both names must have the
+     same telling words: "Coronation Balanced Plus" is not "Coronation Balanced
+     Defensive". Wording about the class's currency, such as "USD Hedged", is
+     passed over when the ISINs match);
    - its date cannot be read, is after today, or is not newer than the
      library's;
    - its ISIN is not the fund's, or it is priced in another currency: the
      figures are another share class's or another fund's;
-   - its figures break the library's own rules (the mix adds up to 100%,
-     percentages in range).
+   - its figures break the library's own rules, such as percentages in
+     range (but see the asset mix and the cost, below).
 
    The fund's name, manager, category, currency and link stay as the library
    has them. Its ISIN, class and inception date are filled in where the
@@ -157,9 +158,15 @@ when they approve them. So each look comes to one of these:
 | --------- | ---------------------------------------------------------------------------------------- | ------------------------------------- |
 | `waiting` | the sheet is newer and `checkReading` passes                                             | its figures wait for approval (below) |
 | `current` | the sheet at the link is not newer than the library's, or the owner kept the old figures | nothing; looked for in 3 days         |
-| `held`    | a check fails: another fund's sheet, another share class, a mix that does not add up     | nothing; an admin reads it            |
+| `held`    | a check fails: another fund's sheet, another share class, another currency               | nothing; an admin reads it            |
 | `failed`  | the sheet could not be fetched or read, or its figures could not be put up               | nothing; tried again in 3 days        |
 | `updated` | the owner approved the figures                                                           | the figures are the fund's            |
+
+Asset classes that do not add up to 100%, or lie outside 0 to 100%, do not hold
+a sheet back, and neither does an annual cost outside 0 to 10% (Orbis pays
+performance fees back, so its cost can fall below nothing). The other figures
+go up for approval with the library's own mix or cost kept, and the draft says
+so, so it is approved on its own.
 
 `funds.sheet_seen_date` is the newest sheet already read, approved or not, so
 a sheet is not read again while its figures wait or after they were turned

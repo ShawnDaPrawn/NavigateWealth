@@ -165,7 +165,7 @@ export async function refreshFund(
     return { check: { at, result: 'held', note: checked.problems.join(' ') }, hash };
   }
   const input = { ...checked.input, factSheetUrl: read.url };
-  const problems = unattendedProblems(fund, input);
+  const problems = [...checked.notes, ...unattendedProblems(fund, input)];
   await deps.drafts().propose({
     fundId: fund.id,
     input,

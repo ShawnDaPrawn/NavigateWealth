@@ -145,6 +145,7 @@ describe('FundLibraryTab', () => {
       reading: {},
       sourceUrl: sheetFund.factSheetUrl,
       problems: [],
+      notes: ['The asset mix was not changed.'],
       input: {
         ...sheetFund,
         mix: { equity: 64, bonds: 16, property: 3, cash: 9, other: 8 },
@@ -166,6 +167,7 @@ describe('FundLibraryTab', () => {
       ),
     ).toBeTruthy();
     expect(readFactSheet).toHaveBeenCalledWith('f1');
+    expect(within(dialog).getByText('The asset mix was not changed.')).toBeTruthy();
     expect((within(dialog).getByLabelText('Equity') as HTMLInputElement).value).toBe('64');
     expect((within(dialog).getByLabelText('10 years') as HTMLInputElement).value).toBe('10.4');
     expect(update).not.toHaveBeenCalled();

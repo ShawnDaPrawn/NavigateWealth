@@ -47,6 +47,7 @@ describe('checkReading', () => {
   it('takes the new figures and keeps the library’s name, manager and category', () => {
     expect(checkReading(FUND, READING, TODAY)).toEqual({
       problems: [],
+      notes: [],
       input: {
         name: 'Allan Gray Balanced Fund',
         manager: 'Allan Gray',
@@ -169,17 +170,45 @@ describe('checkReading', () => {
       FUND,
       {
         ...READING,
-        mix: { ...READING.mix, equity: 80 },
-        annualCost: 14,
         returns: { ...READING.returns, y1: 400 },
       },
       TODAY,
     );
     expect(result.input).toBeNull();
-    expect(result.problems).toEqual([
-      'The asset classes add up to 118%, not 100%.',
-      'Annual cost: a percentage from 0 to 10.',
-      '1 year return: a percentage from -100 to 200.',
+    expect(result.problems).toEqual(['1 year return: a percentage from -100 to 200.']);
+  });
+
+  it('keeps the library’s asset mix when the sheet’s does not add up, and says so', () => {
+    const reading = { ...READING, mix: { ...READING.mix, other: null } };
+    const { input, problems, notes } = checkReading(FUND, reading, TODAY);
+    expect(problems).toEqual([]);
+    expect(input).toMatchObject({
+      mix: FUND.mix,
+      offshore: FUND.offshore,
+      annualCost: 1.42,
+      returns: READING.returns,
+    });
+    expect(notes).toEqual([
+      'The asset classes on the fact sheet were read as 92%, not 100%, so the asset mix was not changed.',
+    ]);
+  });
+
+  it('keeps the library’s cost when performance fees are being paid back', () => {
+    const { input, problems, notes } = checkReading(FUND, { ...READING, annualCost: -0.4 }, TODAY);
+    expect(problems).toEqual([]);
+    expect(input).toMatchObject({ annualCost: 1.4, mix: READING.mix });
+    expect(notes).toEqual([
+      'The fact sheet gives an annual cost of -0.4%, outside 0% to 10%, so the cost was not changed.',
+    ]);
+  });
+
+  it('keeps the library’s asset mix when a class is under 0%, as borrowed cash is', () => {
+    const mix = { equity: 101.3, bonds: null, property: null, cash: -1.3, other: null };
+    const { input, problems, notes } = checkReading(FUND, { ...READING, mix }, TODAY);
+    expect(problems).toEqual([]);
+    expect(input).toMatchObject({ mix: FUND.mix, annualCost: 1.42 });
+    expect(notes).toEqual([
+      'The fact sheet gives 101.3% for equity, so the asset mix was not changed.',
     ]);
   });
 });
@@ -199,6 +228,23 @@ describe('namesAgree', () => {
     ['Satrix Top 40 Index Fund', 'SATRIX TOP 40 INDEX FUND (RF)', true],
   ])('%s and %s agree: %s', (ours, theirs, agree) => {
     expect(namesAgree(ours, theirs)).toBe(agree);
+  });
+
+  it.each([
+    ['Coronation Global Capital Plus Fund', 'Coronation Global Capital Plus Fund USD Hedged', true],
+    ['Orbis SICAV Japan Equity Fund', 'Orbis SICAV Japan Equity (Yen) Fund', true],
+    ['Coronation Balanced', 'Coronation Balanced Defensive Fund', false],
+  ])('with the same ISIN, %s and %s agree: %s', (ours, theirs, agree) => {
+    expect(namesAgree(ours, theirs, true)).toBe(agree);
+  });
+
+  it('passes over the currency in a sheet’s name only when the ISINs match', () => {
+    const fund = { ...FUND, isin: 'ZAE000001012' };
+    const fundName = `${FUND.name} USD Hedged`;
+    const same = checkReading(fund, { ...READING, fundName, isin: fund.isin }, TODAY);
+    expect(same.problems).toEqual([]);
+    const unknown = checkReading(fund, { ...READING, fundName, isin: null }, TODAY);
+    expect(unknown.problems).toEqual([`The fact sheet is for “${fundName}”, not this fund.`]);
   });
 });
 
