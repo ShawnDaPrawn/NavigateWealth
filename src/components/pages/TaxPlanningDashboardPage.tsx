@@ -14,6 +14,8 @@ import type { ServicePageAction, ServicePageInsight } from '../layout/ServicePag
 import { DynamicServicePageWrapper } from '../layout/DynamicServicePageWrapper';
 import { usePortfolioSummary } from './portfolio/hooks';
 import { formatCurrency } from '../../utils/currencyFormatter';
+import { TAX_YEAR } from '../../shared/tax/taxYear';
+import { retirementDeductionNote } from './servicePageFigures';
 import { ServiceRequestModal, SERVICE_REQUEST_CONFIGS } from '../modals/ServiceRequestModal';
 import { PortalQuoteFlowModal } from '../portal/PortalQuoteFlowModal';
 import { useServiceFnaSection } from '../portal/useServiceFnaSection';
@@ -68,13 +70,12 @@ export function TaxPlanningDashboardPage() {
 
     if (retirement?.monthlyContribution && retirement.monthlyContribution > 0) {
       const annualRA = retirement.monthlyContribution * 12;
-      const maxDeductible = 350_000;
-      const headroom = maxDeductible - annualRA;
+      const headroom = TAX_YEAR.retirementFundDeduction.annualCap - annualRA;
       if (headroom > 50_000) {
         result.push({
           id: 'tax-ra-headroom',
           title: 'Retirement Annuity Tax Optimisation',
-          description: `You have approximately ${formatCurrency(headroom)} in unused retirement annuity tax deduction headroom (27.5% of remuneration, capped at ${formatCurrency(maxDeductible)}/year).`,
+          description: retirementDeductionNote(annualRA),
           severity: 'low',
         });
       }

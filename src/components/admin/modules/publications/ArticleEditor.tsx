@@ -542,12 +542,7 @@ export function ArticleEditor({
     setShowScheduleDialog(true);
   };
 
-  const handleScheduleConfirm = async () => {
-    if (!scheduledDate) {
-      setError('Please select a date and time');
-      return;
-    }
-
+  const handleScheduleConfirm = async (publishAt: string) => {
     setError(null);
     try {
       if (!article?.id && !isEditMode) {
@@ -574,10 +569,10 @@ export function ArticleEditor({
         // Bypass handleCreate to avoid onSuccess navigating away prematurely.
         const newArticle = await PublicationsAPI.Articles.createArticle(serverPayload);
         if (newArticle?.id) {
-          await handleSchedule(newArticle.id, scheduledDate, notifyOnScheduledPublish);
+          await handleSchedule(newArticle.id, publishAt, notifyOnScheduledPublish);
         }
       } else if (article?.id) {
-        await handleSchedule(article.id, scheduledDate, notifyOnScheduledPublish);
+        await handleSchedule(article.id, publishAt, notifyOnScheduledPublish);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to schedule article';
