@@ -245,8 +245,9 @@ export function PortalConfigCard({
               </summary>
               <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <p className="text-purple-900">
-                  The GitHub Actions link shows run logs. The live provider screen appears below on
-                  the current job card while the worker is active.
+                  The live provider screen appears below on the current job card while the worker is
+                  active. The GitHub link shows only whether the run is still going, finished or
+                  failed.
                 </p>
                 {job?.actionsRunUrl ? (
                   <Button asChild size="sm" className="bg-purple-600 hover:bg-purple-700">

@@ -1,3 +1,9 @@
+# This repository is public: anyone with a GitHub account can download what a run
+# stores and read what it prints. The job signs in to a provider's portal and
+# reads client policies, so it stores nothing here and prints nothing the worker
+# says. Progress, errors and the live screen are on the job in Navigate Wealth.
+# To record a run, run it on your own computer:
+# docs/architecture/provider-portal-worker.md, "Watching automation".
 name: Provider Portal Worker
 
 on:
@@ -43,9 +49,6 @@ jobs:
       NW_PORTAL_MODE: ${{ inputs.run_mode }}
       NW_PORTAL_WORKER_ID: github-actions-${{ github.run_id }}
       NW_PLAYWRIGHT_HEADED: "0"
-      NW_PLAYWRIGHT_RECORD_VIDEO: "1"
-      NW_PLAYWRIGHT_RECORD_TRACE: "1"
-      NW_PORTAL_DEBUG_DIR: tmp/provider-portal-worker
       PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
     steps:
@@ -77,13 +80,8 @@ jobs:
           done
 
       - name: Run provider portal worker
-        run: npm run provider:sync -- --job-id "$NW_PORTAL_JOB_ID" --mode "$NW_PORTAL_MODE"
-
-      - name: Upload worker diagnostics
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: provider-portal-worker-${{ github.run_id }}
-          path: tmp/provider-portal-worker/**
-          if-no-files-found: ignore
-          retention-days: 7
+        run: |
+          npm run provider:sync -- --job-id "$NW_PORTAL_JOB_ID" --mode "$NW_PORTAL_MODE" > /dev/null 2>&1 || {
+            echo "::error::The portal job did not finish. Open it in Navigate Wealth to see why. If it still says queued there, the worker could not reach it: check NW_PORTAL_WORKER_SECRET."
+            exit 1
+          }
