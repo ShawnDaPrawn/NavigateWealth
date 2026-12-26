@@ -1,17 +1,19 @@
 import type { CalendarEvent } from './calendar-types.ts';
 
-interface EventPage {
-  data: CalendarEvent[] | null;
+interface EventPage<T> {
+  data: T[] | null;
   count: number | null;
-  error: { message: string } | null;
+  error: { message: string; code?: string } | null;
 }
-interface EventQuery extends PromiseLike<EventPage> {
-  range(from: number, to: number): PromiseLike<EventPage>;
+interface EventQuery<T> extends PromiseLike<EventPage<T>> {
+  range(from: number, to: number): PromiseLike<EventPage<T>>;
 }
 
 /** Use with an ordered, exact-count query. A failed page must not send an
  * incomplete agenda or make an attendee appear to have no appointments. */
-export async function readEventPages(query: EventQuery): Promise<EventPage> {
+export async function readEventPages<T extends { id: string } = CalendarEvent>(
+  query: EventQuery<T>,
+): Promise<EventPage<T>> {
   const first = await query;
   if (first.error) return first;
   if (first.count == null) throw new Error('Missing calendar row count');

@@ -9,6 +9,8 @@ export * from './shared-calendar-types.ts';
 import { EventType, EventStatus, ReminderStatus } from './shared-calendar-types.ts';
 
 export interface EventFilters {
+  /** Include earlier series for expansion and stop before the end of the agenda. */
+  agenda?: boolean;
   start?: Date;
   end?: Date;
   search?: string;
@@ -18,6 +20,8 @@ export interface EventFilters {
 }
 
 export interface ReminderFilters {
+  /** Read the full agenda strictly before this instant, including overdue reminders. */
+  agendaBefore?: Date;
   start?: Date;
   end?: Date;
   status?: ReminderStatus;

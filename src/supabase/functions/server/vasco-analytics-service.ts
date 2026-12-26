@@ -13,6 +13,7 @@
  */
 
 import * as kv from './kv_store.tsx';
+import { HANDOFF_PREFIX, listHandoffs } from './repositories/vasco-handoffs.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { makeOwnTask } from './submission-tasks.ts';
 import { submissionsService } from './submissions-service.ts';
@@ -89,7 +90,6 @@ export interface HandoffRequest {
 
 const DAILY_PREFIX = 'vasco:analytics:daily:';
 const FEEDBACK_PREFIX = 'vasco:feedback:';
-const HANDOFF_PREFIX = 'vasco:handoff:';
 const TOPICS_KEY = 'vasco:analytics:topics';
 
 // ============================================================================
@@ -466,8 +466,7 @@ export async function createHandoff(params: {
  * Get all handoff requests, optionally filtered by status.
  */
 export async function getHandoffs(status?: HandoffRequest['status']): Promise<HandoffRequest[]> {
-  const all = (await kv.getByPrefix(HANDOFF_PREFIX)) as HandoffRequest[];
-  const filtered = status ? all.filter((h) => h.status === status) : all;
+  const filtered = await listHandoffs(status);
   return filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 

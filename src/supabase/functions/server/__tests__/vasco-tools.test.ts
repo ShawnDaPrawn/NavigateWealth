@@ -530,6 +530,7 @@ describe('list_calendar', () => {
     expect(result.from).toBe('2026-12-04T22:00:00.000Z');
     expect(result.to).toBe('2026-12-11T22:00:00.000Z');
     expect(calendar.getEvents).toHaveBeenCalledWith('staff-1', {
+      agenda: true,
       start: new Date('2026-12-04T22:00:00.000Z'),
       end: new Date('2026-12-11T22:00:00.000Z'),
     });
@@ -610,11 +611,11 @@ describe('list_calendar', () => {
 
     const result = (await calendarTool(STAFF, async () => calendar, NOW).run({ days: 0 })) as {
       events: unknown[];
-      reminders: unknown[];
+      reminders: unknown;
     };
 
     expect(result.events).toHaveLength(1);
-    expect(result.reminders).toEqual([]);
+    expect(result.reminders).toEqual({ error: expect.any(String) });
   });
 });
 
@@ -658,7 +659,7 @@ describe('get_practice_overview', () => {
 
     expect(await tool.run({})).toMatchObject({
       dashboard: { error: expect.any(String) },
-      websiteLeadsAwaitingContact: { count: 0, latest: [] },
+      websiteLeadsAwaitingContact: { error: expect.any(String) },
     });
   });
 });

@@ -81,11 +81,17 @@ export class CalendarService {
 
     // Apply filters
     if (filters?.start) {
-      query = query.gte('start_at', filters.start.toISOString());
+      const start = filters.start.toISOString();
+      // An earlier series can have occurrences inside the requested agenda.
+      // Keep the creator predicate outside this OR on every page.
+      query = filters.agenda
+        ? query.or(`start_at.gte."${start}",recurrence_rule.neq.""`)
+        : query.gte('start_at', start);
     }
 
     if (filters?.end) {
-      query = query.lte('start_at', filters.end.toISOString());
+      const end = filters.end.toISOString();
+      query = filters.agenda ? query.lt('start_at', end) : query.lte('start_at', end);
     }
 
     if (filters?.search) {
@@ -254,7 +260,7 @@ export class CalendarService {
 
     let query = this.supabase
       .from('reminders')
-      .select('*')
+      .select('*', filters?.agendaBefore ? { count: 'exact' } : undefined)
       .or(`assignee_id.eq.${userId},created_by.eq.${userId}`);
 
     // Apply filters
@@ -262,13 +268,16 @@ export class CalendarService {
       query = query.eq('status', filters.status);
     }
 
-    // Add date range filters for reminders if needed
-
-    const { data, error } = await query;
+    const { data, error } = filters?.agendaBefore
+      ? await readEventPages<Reminder>(
+          query.lt('due_at', filters.agendaBefore.toISOString()).order('due_at').order('id'),
+        )
+      : await query;
 
     if (error) {
-      // Handle missing table gracefully
-      if (error.code === '42P01') {
+      // Preserve the calendar route's legacy fallback. A briefing must
+      // distinguish an unavailable reminder source from a successful empty read.
+      if (!filters?.agendaBefore && error.code === '42P01') {
         log.warn('Reminders table does not exist');
         return [];
       }

@@ -16,6 +16,7 @@
  */
 
 import { MAX_TOOL_OUTPUT_CHARS, type VascoTool } from './vasco-engine.ts';
+import { agendaOccurrences } from './vasco-calendar.ts';
 import { retrieveContext } from './vasco-rag-service.ts';
 import {
   CLIENT_RECORD_SECTIONS,
@@ -556,9 +557,12 @@ export function tasksTool(staff: VascoStaffMember, now: () => Date = () => new D
 export interface CalendarReader {
   getEvents: (
     userId: string,
-    filters: { start: Date; end: Date },
+    filters: { start: Date; end: Date; agenda: true },
   ) => Promise<Array<Record<string, unknown>>>;
-  getReminders: (userId: string) => Promise<Array<Record<string, unknown>>>;
+  getReminders: (
+    userId: string,
+    filters: { agendaBefore: Date },
+  ) => Promise<Array<Record<string, unknown>>>;
 }
 
 /** The asker's calendar events and reminders over the coming days. */
@@ -590,13 +594,11 @@ export function calendarTool(
 
       const reader = await calendar();
       const [events, reminders] = await Promise.all([
-        reader.getEvents(staff.id, { start, end }),
-        reader.getReminders(staff.id).catch(() => []),
+        reader.getEvents(staff.id, { start, end, agenda: true }),
+        reader.getReminders(staff.id, { agendaBefore: end }).catch(() => null),
       ]);
 
-      const upcoming = events
-        .filter((event) => event.status !== 'cancelled')
-        .sort((a, b) => String(a.start_at).localeCompare(String(b.start_at)))
+      const upcoming = agendaOccurrences(events, start, end)
         .slice(0, 40)
         .map((event) => ({
           title: event.title,
@@ -609,10 +611,10 @@ export function calendarTool(
         }));
 
       const open = reminders
-        .filter((reminder) => reminder.status !== 'completed' && reminder.status !== 'dismissed')
+        ?.filter((reminder) => reminder.status !== 'completed' && reminder.status !== 'dismissed')
         .filter((reminder) => {
           const due = new Date(String(reminder.due_at)).getTime();
-          return !Number.isFinite(due) || due <= end.getTime();
+          return !Number.isFinite(due) || due < end.getTime();
         })
         .sort((a, b) => String(a.due_at).localeCompare(String(b.due_at)))
         .slice(0, 25)
@@ -630,7 +632,7 @@ export function calendarTool(
         to: end.toISOString(),
         note: 'Times are stored in UTC; South Africa is UTC+2. Give times in South African time.',
         events: upcoming,
-        reminders: open,
+        reminders: open ?? { error: 'Reminders could not be loaded just now.' },
       };
     },
   };
@@ -657,18 +659,21 @@ export function practiceOverviewTool(sources: PracticeOverviewSources): VascoToo
     run: async () => {
       const [dashboard, leads] = await Promise.all([
         sources.dashboard().catch(() => null),
-        sources.newLeads().catch(() => [] as Array<Record<string, unknown>>),
+        sources.newLeads().catch(() => null),
       ]);
       return {
         dashboard: dashboard ?? { error: 'The dashboard figures could not be loaded just now.' },
-        websiteLeadsAwaitingContact: {
-          count: leads.length,
-          latest: leads.slice(0, 10).map((lead) => ({
-            name: lead.name,
-            topic: lead.topic ?? lead.reason ?? undefined,
-            received: lead.createdAt,
-          })),
-        },
+        websiteLeadsAwaitingContact:
+          leads === null
+            ? { error: 'Website leads could not be loaded just now.' }
+            : {
+                count: leads.length,
+                latest: leads.slice(0, 10).map((lead) => ({
+                  name: lead.name,
+                  topic: lead.topic ?? lead.reason ?? undefined,
+                  received: lead.createdAt,
+                })),
+              },
       };
     },
   };
