@@ -1,83 +1,14 @@
 import { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { useDebouncedValue } from '../../../../../shared/hooks/useDebouncedValue';
 import { APIError } from '../../../../../utils/api/client';
 import { useAuth } from '../../../../auth/AuthContext';
-import { Input } from '../../../../ui/input';
 import { Skeleton } from '../../../../ui/skeleton';
 import { DsButton, DsMeta, DsSection, useConfirm } from '../../../layout/page';
-import { useClientOptions, useTaskClient } from '../hooks/useTaskClient';
-import type { ClientOption } from '../taskClientApi';
+import { useTaskClient } from '../hooks/useTaskClient';
+import { clientLabel, type ClientOption } from '../taskClientApi';
 import { clientAddress } from '../taskLink';
 import type { Task } from '../types';
-
-const display = (client: ClientOption) =>
-  client.reference ? client.name + ' · ' + client.reference : client.name;
-
-function ClientSearch({
-  viewer,
-  choose,
-  current,
-}: {
-  viewer: string;
-  choose: (client: ClientOption) => void;
-  current?: string;
-}) {
-  const [search, setSearch] = useState('');
-  const term = search.trim();
-  const q = useDebouncedValue(term, 300);
-  const results = useClientOptions(viewer, term === q ? q : '');
-  return (
-    <>
-      <Input
-        type="search"
-        autoFocus
-        autoComplete="off"
-        maxLength={100}
-        value={search}
-        aria-label="Search clients"
-        placeholder="Search by name or client number"
-        onChange={(e) => setSearch(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') e.preventDefault();
-        }}
-      />
-      {term.length < 2 ? (
-        <DsMeta>Enter at least two characters.</DsMeta>
-      ) : results.isError ? (
-        <div role="alert">
-          Could not search clients.{' '}
-          <DsButton size="sm" onClick={() => void results.refetch()}>
-            Retry search
-          </DsButton>
-        </div>
-      ) : !results.data || q !== term ? (
-        <Skeleton className="h-8" aria-label="Searching clients" />
-      ) : (
-        <>
-          {!results.data.clients.length && <p role="status">No matching clients.</p>}
-          {results.data.clients.map((item) => (
-            <div key={item.id} className="flex flex-wrap items-center justify-between gap-2">
-              <span className="min-w-0 flex-1 basis-40">{display(item)}</span>
-              {item.id === current ? (
-                <DsMeta>Linked</DsMeta>
-              ) : (
-                <DsButton
-                  size="sm"
-                  aria-label={'Link ' + display(item)}
-                  onClick={() => choose(item)}
-                >
-                  Link
-                </DsButton>
-              )}
-            </div>
-          ))}
-          {results.data.more && <DsMeta>Refine your search to see more matches.</DsMeta>}
-        </>
-      )}
-    </>
-  );
-}
+import { ClientSearch } from './ClientSearch';
 
 type Props = { task: Task; editable: boolean };
 
@@ -118,7 +49,7 @@ function ClientLink({ task, viewer, editable: canEdit }: Props & { viewer: strin
         title: next ? 'Replace linked client?' : 'Unlink client?',
         description: next ? (
           <span className="[overflow-wrap:anywhere]">
-            Link this task to {display(next)} instead?
+            Link this task to {clientLabel(next)} instead?
           </span>
         ) : (
           'The task and client record will both be kept.'
@@ -148,7 +79,7 @@ function ClientLink({ task, viewer, editable: canEdit }: Props & { viewer: strin
               className="min-w-0 font-medium text-nw-violet hover:underline"
               title="Open client in a new tab"
             >
-              {display(client)} <ExternalLink className="inline size-4" aria-hidden="true" />
+              {clientLabel(client)} <ExternalLink className="inline size-4" aria-hidden="true" />
             </a>
           ) : (
             <DsMeta>{unavailable ? 'Linked client unavailable.' : 'No linked client.'}</DsMeta>

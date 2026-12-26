@@ -8,6 +8,8 @@
 
 import { api } from '../../../../utils/api/client';
 import type {
+  InboxClients,
+  SubmissionClient,
   Submission,
   CreateSubmissionInput,
   UpdateSubmissionInput,
@@ -63,6 +65,23 @@ export const submissionsApi = {
    */
   async makeTask(id: string): Promise<{ made: boolean; data: Submission }> {
     return api.post(`/submissions/${id}/task`);
+  },
+
+  /** The client it is from. Needs the Clients permission. */
+  async getClient(id: string, signal?: AbortSignal): Promise<SubmissionClient> {
+    const options = { cache: 'no-store', signal } as const;
+    return (await api.get<{ data: SubmissionClient }>(`/submissions/${id}/client`, options)).data;
+  },
+
+  /** Which client each submission is from, by its ID. Needs the Clients permission. */
+  async listClients(signal?: AbortSignal): Promise<InboxClients> {
+    const options = { cache: 'no-store', signal } as const;
+    return (await api.get<{ data: InboxClients }>('/submissions/clients', options)).data;
+  },
+
+  /** Say which client it is from, or null for nobody on the client list. */
+  async chooseClient(id: string, clientId: string | null): Promise<void> {
+    await api.post(`/submissions/${id}/client`, { clientId });
   },
 
   /**

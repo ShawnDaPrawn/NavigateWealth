@@ -9,9 +9,10 @@ import type { PasswordAccess, VaultConnection } from './password-manager.ts';
 /** What a person sets for one agent under Agents → Change. */
 export type AgentAccess = Pick<
   VaultConnection,
-  'tasks' | 'makesTasks' | 'clients' | 'passwords' | 'writesSkills'
+  'tasks' | 'makesTasks' | 'clients' | 'submissions' | 'passwords' | 'writesSkills'
 >;
-export type HubSwitch = 'tasks' | 'makes' | 'clients' | 'suggests' | 'passwords';
+export type HubSwitch =
+  'tasks' | 'makes' | 'clients' | 'submissions' | 'sorts' | 'suggests' | 'passwords';
 
 export const hubSwitches: Record<
   HubSwitch,
@@ -25,6 +26,11 @@ export const hubSwitches: Record<
     label: 'Clients',
     isOn: (agent) => agent.clients === 'task' && agent.tasks !== 'off',
   },
+  submissions: {
+    label: 'Reading',
+    isOn: ({ submissions }) => submissions === 'read' || submissions === 'tasks',
+  },
+  sorts: { label: 'Making tasks', isOn: (agent) => agent.submissions === 'tasks' },
   suggests: { label: 'Suggesting', isOn: (agent) => agent.writesSkills === true },
   passwords: { label: 'Passwords and codes', isOn: (agent) => agent.passwords !== 'never' },
 };
@@ -32,6 +38,7 @@ export const hubSwitches: Record<
 export const hubAreas = {
   tasks: 'Tasks',
   skills: 'Skills',
+  submissions: 'Submissions',
   clients: 'Clients',
   logins: 'Logins',
   platform: 'Platform',
@@ -113,6 +120,21 @@ export const hubTools: HubTool[] = [
     does: 'writes',
     about: 'Adds a new card, for example from an email. The same email never makes two.',
     switch: 'makes',
+  },
+  {
+    name: 'list_submissions',
+    area: 'submissions',
+    does: 'reads',
+    about:
+      'What people sent on the website that has no task yet. Email addresses, phone numbers and ID, tax and bank numbers are taken out.',
+    switch: 'submissions',
+  },
+  {
+    name: 'make_task',
+    area: 'submissions',
+    does: 'writes',
+    about: 'Makes the task for a submission, the same one “Make a task” makes. Never two.',
+    switch: 'sorts',
   },
   {
     name: 'get_task_client',
@@ -219,6 +241,9 @@ export const accessLabels = (agent: AgentAccess) => [
   hubSwitches.tasks.isOn(agent) ? 'Tasks' : 'No tasks',
   ...(hubSwitches.makes.isOn(agent) ? ['Makes tasks'] : []),
   hubSwitches.clients.isOn(agent) ? 'Client on its task' : 'No clients',
+  ...(hubSwitches.submissions.isOn(agent)
+    ? ['Submissions: ' + (hubSwitches.sorts.isOn(agent) ? 'read and make tasks' : 'read')]
+    : []),
   hubSwitches.suggests.isOn(agent) ? 'Skills: read and suggest' : 'Skills: read',
   PASSWORDS[agent.passwords],
 ];

@@ -1,6 +1,7 @@
-import { Hono, type Context, type MiddlewareHandler } from 'npm:hono';
+import { Hono, type Context } from 'npm:hono';
 import { z } from 'npm:zod@4.6.7';
 import { canAccessClient } from './client-access.ts';
+import { callerOf, requireClients } from './clients-permission.ts';
 import { asyncHandler } from './error.middleware.ts';
 import {
   boardClientLinks,
@@ -11,7 +12,7 @@ import {
 } from './repositories/task-activity.ts';
 import { tasks } from './repositories/tasks-repository.ts';
 import { UUID_REGEX } from './shared-validation-utils.ts';
-import { label, mayViewClients, openClient } from './task-client.ts';
+import { label, openClient } from './task-client.ts';
 import { requireTaskPermission } from './task-permission.ts';
 import { body, validateBody } from './validate.ts';
 
@@ -28,16 +29,9 @@ const change = z.object({
     .nullable(),
   expectedCreatedAt: z.string().min(1).max(80),
 });
-const caller = (c: Context) => ({ id: c.get('userId'), role: c.get('userRole') });
-const requireClients: MiddlewareHandler = async (c, next) => {
-  if (!(await mayViewClients(caller(c)))) {
-    return c.json({ error: 'You need permission to view clients.' }, 403);
-  }
-  await next();
-};
 
 async function availableClient(c: Context, id: string) {
-  const client = await openClient(caller(c), id);
+  const client = await openClient(callerOf(c), id);
   return client && label(client, client.profile?.clientNumber);
 }
 

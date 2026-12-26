@@ -30,7 +30,7 @@ reads, writes or asks a person, and the switch that turns it on. The MCP
 server filters by it (`toolsFor` in `password-vault-mcp-tools.ts`), and so do
 the Tools tab and the labels in the agent list, so the screen and the server
 agree. The switches are fields on the connection: `tasks`, `makesTasks`, `clients`,
-`writesSkills` and `passwords`. `clients` needs `tasks`, so the dialog hides it
+`submissions`, `writesSkills` and `passwords`. `clients` needs `tasks`, so the dialog hides it
 while tasks are off and saves it as off. A new tool gets a line there and a switch that starts off.
 
 ## How an agent runs

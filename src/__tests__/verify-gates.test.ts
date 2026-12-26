@@ -20,6 +20,7 @@ import {
   GATES,
   PASS,
   blockedBy,
+  comparisonBase,
   groupDenoErrorCodes,
   parseAuditHighCritical,
   parseDenoErrors,
@@ -39,6 +40,7 @@ interface Gate {
   id: string;
   command: string;
   needsPass?: string;
+  needsBase?: boolean;
   baseline?: string;
   ciResults: string[];
   evaluate: (run: GateRun) => { status: string; detail: string };
@@ -183,6 +185,59 @@ describe('verify: a gate that reads what another gate produced', () => {
 
   it('leaves every other gate free to run by itself', () => {
     expect(blockedBy(gate('lint'), [])).toBeNull();
+  });
+});
+
+describe('verify: compares the engineering inventory with main, as CI does', () => {
+  // Locally the inventory compares with HEAD unless QUALITY_BASE is set, so a
+  // growth already committed passed `verify` and failed CI (#793, #915).
+  const MAIN = 'a'.repeat(40);
+  /** A git that answers the fetch and the origin/main lookup, and records the calls. */
+  function fakeGit({ fetch = 0, ref = MAIN as string | null } = {}) {
+    const calls: string[][] = [];
+    const run = (args: string[]) => {
+      calls.push(args);
+      if (args[0] === 'fetch') return { status: fetch, stdout: '' };
+      if (args[0] === 'rev-parse') {
+        return ref ? { status: 0, stdout: `${ref}\n` } : { status: 1, stdout: '' };
+      }
+      throw new Error(`unexpected git ${args.join(' ')}`);
+    };
+    return { run, calls };
+  }
+
+  it('fetches main and hands its tip to the test gate', () => {
+    const git = fakeGit();
+    const base = comparisonBase({}, git.run);
+    expect(git.calls[0]).toEqual(['fetch', '--quiet', 'origin', 'main']);
+    expect(base).toEqual({ sha: MAIN, label: 'main at aaaaaaa' });
+    expect(blockedBy(gate('test'), [], { base })).toBeNull();
+  });
+
+  it('uses the last fetched main when the fetch fails, and says so', () => {
+    const base = comparisonBase({}, fakeGit({ fetch: 128 }).run);
+    expect(base.sha).toBe(MAIN);
+    expect(base.label).toContain('could not fetch');
+  });
+
+  it('keeps a QUALITY_BASE that is already set, without fetching', () => {
+    const git = fakeGit();
+    const base = comparisonBase({ QUALITY_BASE: 'b'.repeat(40) }, git.run);
+    expect(base.sha).toBe('b'.repeat(40));
+    expect(git.calls).toEqual([]);
+  });
+
+  it('does not run the test gate against HEAD when there is no main to compare with', () => {
+    const base = comparisonBase({}, fakeGit({ fetch: 128, ref: null }).run);
+    expect(base.sha).toBeNull();
+    expect(blockedBy(gate('test'), [], { base })).toContain('git fetch origin main');
+    expect(blockedBy(gate('test'), [])).not.toBeNull();
+  });
+
+  it('asks for a base only on the gate that runs the inventory', () => {
+    expect(gates.filter((candidate) => candidate.needsBase).map((g) => g.id)).toEqual(['test']);
+    expect(read('src/__tests__/engineering-inventory.test.ts')).toContain('snapshots');
+    expect(read('src/test/inventory-source.ts')).toContain('process.env.QUALITY_BASE');
   });
 });
 

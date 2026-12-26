@@ -267,6 +267,12 @@ export interface ConnectionInput {
    */
   clients?: 'off' | 'task';
   /**
+   * What it may do with what came in on the website: `read` what waits for a
+   * task (list_submissions), or also make its task (make_task).
+   * Connections stored before this existed have no value, which means off.
+   */
+  submissions?: 'off' | 'read' | 'tasks';
+  /**
    * May suggest sign-in skills for one login at a time (the MCP suggest_skill
    * tool, or the older save_skill) and procedures (suggest_procedure). A
    * suggestion waits for a super admin to publish it.
@@ -315,6 +321,7 @@ export type ConnectionPatch = Partial<
     | 'tasks'
     | 'makesTasks'
     | 'clients'
+    | 'submissions'
     | 'writesSkills'
     | 'runs'
   >

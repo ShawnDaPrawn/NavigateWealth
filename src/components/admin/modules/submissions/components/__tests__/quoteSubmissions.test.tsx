@@ -1,18 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { getPhase2Data, isPhase2Payload, Phase2DetailRenderer } from '../Phase2DetailRenderer';
-import { SubmissionCard } from '../SubmissionCard';
+import { SubmissionRow } from '../SubmissionRow';
 import type { Submission } from '../../types';
 
-// Only the board provides a drag context. Exercise the real card and its menu.
-vi.mock('@hello-pangea/dnd', () => ({
-  Draggable: ({ children }: { children: (props: object, state: object) => ReactNode }) =>
-    children({}, { isDragging: false }),
-}));
-
 const submittedAt = '2026-04-20T11:00:00Z';
-function card(payload: Submission['payload'], overrides: Partial<Submission> = {}) {
+function row(payload: Submission['payload'], overrides: Partial<Submission> = {}) {
   const submission: Submission = {
     id: 'quote-12',
     type: 'quote',
@@ -25,12 +18,19 @@ function card(payload: Submission['payload'], overrides: Partial<Submission> = {
   };
   const props = {
     submission,
+    making: false,
     onView: vi.fn(),
+    onMakeTask: vi.fn(),
     onStatusChange: vi.fn(),
     onDelete: vi.fn(),
-    index: 0,
   };
-  render(<SubmissionCard {...props} />);
+  render(
+    <table>
+      <tbody>
+        <SubmissionRow {...props} />
+      </tbody>
+    </table>,
+  );
   return props;
 }
 
@@ -163,8 +163,9 @@ describe('quote submissions', () => {
       const payload = { stage: 'full', productName: 'Advice', productDetails };
       expect(isPhase2Payload(payload)).toBe(true);
       expect(getPhase2Data(payload)).toEqual(productDetails);
-      card(payload);
-      expect(screen.getByText('Advice · Full Quote · ' + preview)).toBeTruthy();
+      row(payload);
+      expect(screen.getByText('Quote request · Advice')).toBeTruthy();
+      expect(screen.getByText('Full quote · ' + preview)).toBeTruthy();
       const { container } = render(<Phase2DetailRenderer productDetails={productDetails} />);
       for (const value of values) expect(container.textContent).toContain(value);
       expect(container.textContent).not.toMatch(/private|2,323|94,000/);
@@ -200,33 +201,31 @@ describe('quote submissions', () => {
     expect(container.textContent).not.toMatch(/private|Empty|Metadata|Optional/);
   });
 
-  it('opens the original request by keyboard even without submitter details', () => {
-    const { submission, onView } = card({ stage: 'initial', service: 'medical-aid' });
-    const entry = screen.getByRole('button', { name: 'View Quote request from unknown submitter' });
-    expect(entry.textContent).toContain('Medical Aid · Initial');
-    fireEvent.keyDown(entry, { key: 'Escape' });
-    expect(onView).not.toHaveBeenCalled();
-    fireEvent.keyDown(entry, { key: ' ' });
+  it('opens the original request even without submitter details', () => {
+    const { submission, onView } = row({ stage: 'initial', service: 'medical-aid' });
+    expect(screen.getByText('Quote request · Medical aid')).toBeTruthy();
+    expect(screen.getByText('First step only')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'No name given' }));
     expect(onView).toHaveBeenCalledWith(submission);
   });
 
   it.each([
-    ['Move to New', 'new'],
-    ['Move to Completed', 'completed'],
-    ['Archive', 'archived'],
-    ['Delete', null],
-  ] as const)('routes %s to the board without also opening the quote', async (action, status) => {
-    const { submission, onView, onDelete, onStatusChange } = card(
+    ['Mark handled without a task', 'pending', 'completed'],
+    ['Archive', 'pending', 'archived'],
+    ['Archive', 'completed', 'archived'],
+    ['Reopen', 'completed', 'new'],
+    ['Reopen', 'archived', 'new'],
+    ['Delete', 'new', null],
+  ] as const)('%s, on one that is %s, does not also open it', async (action, status, to) => {
+    const { submission, onView, onDelete, onStatusChange } = row(
       {},
-      { status: 'pending', submitterName: 'Lindi' },
+      { status, submitterName: 'Lindi' },
     );
     fireEvent.keyDown(screen.getByRole('button', { name: 'More actions for Lindi' }), {
       key: 'ArrowDown',
     });
-    const item = await screen.findByRole('menuitem', { name: action });
-    expect(screen.queryByRole('menuitem', { name: 'Move to Pending' })).toBeNull();
-    fireEvent.click(item);
-    if (status) expect(onStatusChange).toHaveBeenCalledWith(submission.id, status);
+    fireEvent.click(await screen.findByRole('menuitem', { name: action }));
+    if (to) expect(onStatusChange).toHaveBeenCalledWith(submission.id, to);
     else expect(onDelete).toHaveBeenCalledWith(submission);
     expect(onView).not.toHaveBeenCalled();
   });

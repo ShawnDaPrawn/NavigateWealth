@@ -1604,6 +1604,10 @@ connections, routines and token-protected endpoints.
   person who gave it the card may open (`vault-task-client.ts`). It asks for a
   card, never for a client. Do not add a tool that finds or lists clients.
   **Enforced** — `agent-task-client.contract.test.ts`.
+- **An outside agent sees what came in on the website, never who is a client**,
+  once a super admin has switched that on for it (`vault-submissions.ts`).
+  Contact details and everything a signed-in client sent are left out.
+  **Enforced** — `agent-submissions.contract.test.ts`.
 - Identity numbers, tax numbers and bank account details are removed before a
   record reaches a model (`vasco-client-record.ts`, `agent-text.ts`). Keep it
   that way for any new record tool. A text on a To-Do card that looks like it
@@ -1628,7 +1632,8 @@ connections, routines and token-protected endpoints.
   `docs/runbooks/` saying what it accepts, how it is checked, and how it
   fails. Do not add an undocumented one. The existing seams are the portfolio
   table, policy document intake, newsletter intake, the social pipeline and
-  agent tasks (a To-Do card a person gave to an agent, or a new one it made).
+  agent tasks (a To-Do card a person gave to an agent, or a new one it made,
+  from a submission too).
 - **An agent's write is validated, previewable and attributable.** It passes
   the same validation as a staff write, supports a preview or `dryRun`, and
   records its provenance. Locked fields hold whichever path writes.

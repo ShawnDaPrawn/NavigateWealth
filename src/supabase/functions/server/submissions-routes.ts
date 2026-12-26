@@ -4,7 +4,7 @@
  *
  * Thin dispatcher for the Submissions Manager module. Saving lives in
  * submissions-service.ts, the task that handles a submission in
- * submission-tasks.ts.
+ * submission-tasks.ts, and what the list adds to each in submission-inbox.ts.
  *
  * Route prefix: /submissions  (mounted in mount-modules.ts)
  *
@@ -27,8 +27,11 @@
 
 import { Hono } from 'npm:hono';
 import * as kv from './kv_store.tsx';
-import { listSubmissions, makeTask, openSubmission } from './submission-tasks.ts';
+import { chooseSubmissionClient, readSubmissionClient } from './submission-client.ts';
+import { nameTasks, readInboxClients, readSubmission } from './submission-inbox.ts';
+import { isSignUp, listSubmissions, makeTask, openSubmission } from './submission-tasks.ts';
 import { submissionsService } from './submissions-service.ts';
+import { callerOf, requireClients } from './clients-permission.ts';
 import { requireTaskPermission } from './task-permission.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
@@ -38,6 +41,7 @@ import { formatZodError } from './shared-validation-utils.ts';
 import {
   CreateSubmissionSchema,
   UpdateSubmissionSchema,
+  SubmissionClientSchema,
   InviteEmailSchema,
   SubmissionListQuerySchema,
   SIGNED_IN_ONLY_TYPES,
@@ -158,21 +162,30 @@ app.get(
       filters = parsed.data;
     }
 
-    const submissions = await listSubmissions(filters);
+    const submissions = await nameTasks(await listSubmissions(filters));
     return c.json({ success: true, data: submissions });
   }),
 );
 
 // ── GET /submissions/count/new ─────────────────────────────────────────────────
-// Returns the count of 'new' submissions — used by the nav badge
+// How many have not been picked up yet, for the nav badge. Sign-ups wait in Applications.
 // Registered before /:id to prevent collision
 app.get(
   '/count/new',
   requireAdmin,
   asyncHandler(async (c) => {
-    const waiting = await listSubmissions({ status: 'new' });
+    const waiting = (await listSubmissions({ status: 'new' })).filter((row) => !isSignUp(row));
     return c.json({ success: true, count: waiting.length });
   }),
+);
+
+// ── GET /submissions/clients ───────────────────────────────────────────────────
+// Which client each submission is from, for the list. Registered before /:id
+app.get(
+  '/clients',
+  requireAdmin,
+  requireClients,
+  asyncHandler(async (c) => c.json({ success: true, data: await readInboxClients(callerOf(c)) })),
 );
 
 // ── GET /submissions/:id ───────────────────────────────────────────────────────
@@ -182,7 +195,7 @@ app.get(
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     if (!id) return c.json({ success: false, error: 'Missing id' }, 400);
-    const submission = await openSubmission(id);
+    const submission = await readSubmission(id);
     if (!submission) {
       return c.json({ success: false, error: 'Submission not found' }, 404);
     }
@@ -200,9 +213,51 @@ app.post(
     const id = c.req.param('id')!;
     const submission = await submissionsService.getById(id);
     if (!submission) return c.json({ success: false, error: 'Submission not found' }, 404);
-    const { id: taskId, made } = await makeTask(submission, c.get('userId'));
+    const { id: taskId, made } = await makeTask(submission, { id: c.get('userId') });
     if (made) log.info('Task made from a submission', { id, taskId });
-    return c.json({ success: true, made, data: await openSubmission(id) }, made ? 201 : 200);
+    return c.json({ success: true, made, data: await readSubmission(id) }, made ? 201 : 200);
+  }),
+);
+
+// ── /submissions/:id/client ────────────────────────────────────────────────────
+// Which client it is from, and a member of staff saying so
+app.get(
+  '/:id/client',
+  requireAdmin,
+  requireClients,
+  asyncHandler(async (c) => {
+    const submission = await submissionsService.getById(c.req.param('id')!);
+    if (!submission) return c.json({ success: false, error: 'Submission not found' }, 404);
+    return c.json({ success: true, data: await readSubmissionClient(submission, callerOf(c)) });
+  }),
+);
+
+app.post(
+  '/:id/client',
+  requireAdmin,
+  requireTaskPermission('edit'),
+  requireClients,
+  asyncHandler(async (c) => {
+    const parsed = SubmissionClientSchema.safeParse(await c.req.json());
+    if (!parsed.success) {
+      return c.json(
+        { success: false, error: 'Validation failed', ...formatZodError(parsed.error) },
+        400,
+      );
+    }
+    const id = c.req.param('id')!;
+    switch (await chooseSubmissionClient(id, parsed.data.clientId, callerOf(c))) {
+      case 'not-found':
+        return c.json({ success: false, error: 'Submission not found' }, 404);
+      case 'unavailable':
+        return c.json({ success: false, error: 'Client unavailable.' }, 404);
+      case 'signed-in':
+        return c.json({ success: false, error: 'They were signed in when they sent it.' }, 409);
+      case 'has-task':
+        return c.json({ success: false, error: 'It has a task. Change the client there.' }, 409);
+      case 'saved':
+        return c.json({ success: true });
+    }
   }),
 );
 
@@ -370,7 +425,7 @@ app.patch(
     );
 
     log.info('Submission updated', { id, status });
-    return c.json({ success: true, data: await openSubmission(id) });
+    return c.json({ success: true, data: await readSubmission(id) });
   }),
 );
 

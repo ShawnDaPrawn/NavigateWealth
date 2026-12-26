@@ -4,8 +4,6 @@ import {
   SUBMISSION_STATUS_CONFIG,
   SUBMISSION_TYPE_CONFIG,
   SOURCE_CHANNEL_LABELS,
-  SUBMISSION_COLUMNS,
-  BOARD_COLUMNS,
   SUBMISSION_INVITE_TYPES,
 } from '../constants';
 
@@ -23,12 +21,11 @@ describe('SUBMISSION_STATUS_CONFIG', () => {
     expect(SUBMISSION_STATUS_CONFIG.archived).toBeDefined();
   });
 
-  it('every status has label, badgeClass, dotClass, and columnHeaderClass', () => {
+  it('every status has label, badgeClass, and dotClass', () => {
     Object.values(SUBMISSION_STATUS_CONFIG).forEach((cfg) => {
       expect(cfg.label.length).toBeGreaterThan(0);
       expect(cfg.badgeClass.length).toBeGreaterThan(0);
       expect(cfg.dotClass.length).toBeGreaterThan(0);
-      expect(cfg.columnHeaderClass.length).toBeGreaterThan(0);
     });
   });
 
@@ -70,38 +67,6 @@ describe('SOURCE_CHANNEL_LABELS', () => {
     expect(SOURCE_CHANNEL_LABELS.website_form).toBeTruthy();
     expect(SOURCE_CHANNEL_LABELS.admin).toBeTruthy();
     expect(SOURCE_CHANNEL_LABELS.client_portal).toBeTruthy();
-  });
-});
-
-describe('SUBMISSION_COLUMNS', () => {
-  it('has columns for new, pending, completed, and archived', () => {
-    const ids = SUBMISSION_COLUMNS.map((c) => c.id);
-    expect(ids).toContain('new');
-    expect(ids).toContain('pending');
-    expect(ids).toContain('completed');
-    expect(ids).toContain('archived');
-  });
-
-  it('every column has id, label, and description', () => {
-    SUBMISSION_COLUMNS.forEach((col) => {
-      expect(col.id.length).toBeGreaterThan(0);
-      expect(col.label.length).toBeGreaterThan(0);
-      expect(col.description.length).toBeGreaterThan(0);
-    });
-  });
-});
-
-describe('BOARD_COLUMNS', () => {
-  it('excludes archived column (board view only shows active columns)', () => {
-    const ids = BOARD_COLUMNS.map((c) => c.id);
-    expect(ids).not.toContain('archived');
-    expect(ids).toContain('new');
-    expect(ids).toContain('pending');
-    expect(ids).toContain('completed');
-  });
-
-  it('has fewer columns than SUBMISSION_COLUMNS', () => {
-    expect(BOARD_COLUMNS.length).toBeLessThan(SUBMISSION_COLUMNS.length);
   });
 });
 

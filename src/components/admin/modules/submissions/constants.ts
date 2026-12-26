@@ -1,12 +1,12 @@
 /**
  * Submissions Manager — Constants
  *
- * Config-driven status indicators, type labels, and column definitions.
+ * Config-driven status indicators and type labels.
  * Per §5.3 — all display state is centralised here, never inlined in JSX.
  * Per §8.3 — colour vocabulary follows platform status standards.
  */
 
-import type { SubmissionStatus, SubmissionType, SubmissionColumn } from './types';
+import type { SubmissionStatus, SubmissionType } from './types';
 
 // ── Site Base URL ─────────────────────────────────────────────────────────────
 import { SITE_ORIGIN } from '@/utils/siteOrigin';
@@ -22,32 +22,27 @@ export const SUBMISSION_STATUS_CONFIG: Record<
     label: string;
     badgeClass: string;
     dotClass: string;
-    columnHeaderClass: string;
   }
 > = {
   new: {
     label: 'New',
     badgeClass: 'bg-blue-600 hover:bg-blue-700 text-white',
     dotClass: 'bg-blue-500',
-    columnHeaderClass: 'border-t-blue-500',
   },
   pending: {
     label: 'Pending',
     badgeClass: 'bg-amber-500 hover:bg-amber-600 text-white',
     dotClass: 'bg-amber-500',
-    columnHeaderClass: 'border-t-amber-500',
   },
   completed: {
     label: 'Completed',
     badgeClass: 'bg-green-600 hover:bg-green-700 text-white',
     dotClass: 'bg-green-500',
-    columnHeaderClass: 'border-t-green-500',
   },
   archived: {
     label: 'Archived',
     badgeClass: 'bg-gray-500 hover:bg-gray-600 text-white',
     dotClass: 'bg-gray-400',
-    columnHeaderClass: 'border-t-gray-400',
   },
 };
 
@@ -73,17 +68,17 @@ export const SUBMISSION_TYPE_CONFIG: Record<
     iconName: 'Calculator',
   },
   consultation: {
-    label: 'Consultation',
+    label: 'Consultation booking',
     shortLabel: 'Consult',
     iconName: 'Calendar',
   },
   contact: {
-    label: 'Contact enquiry',
+    label: 'Contact form',
     shortLabel: 'Contact',
     iconName: 'Mail',
   },
   client_signup: {
-    label: 'New client signup',
+    label: 'New client sign-up',
     shortLabel: 'Signup',
     iconName: 'UserPlus',
   },
@@ -102,55 +97,20 @@ export const SUBMISSION_TYPE_CONFIG: Record<
 // ── Source Channel Config ─────────────────────────────────────────────────────
 
 export const SOURCE_CHANNEL_LABELS: Record<string, string> = {
-  website_form: 'Website Form',
-  admin: 'Admin Created',
-  client_portal: 'Client Portal',
+  website_form: 'Website',
+  // The website's public form may send this too, so it says nothing more.
+  admin: 'Website',
+  client_portal: 'Client portal',
   ask_vasco: 'Ask Vasco',
 };
 
-// ── Board Column Definitions ──────────────────────────────────────────────────
-
-export const SUBMISSION_COLUMNS: SubmissionColumn[] = [
-  {
-    id: 'new',
-    label: 'New',
-    description: 'Freshly submitted — awaiting action',
-  },
-  {
-    id: 'pending',
-    label: 'Pending',
-    description: 'Being reviewed or waiting on client',
-  },
-  {
-    id: 'completed',
-    label: 'Completed',
-    description: 'Fully resolved',
-  },
-  {
-    id: 'archived',
-    label: 'Archived',
-    description: 'No further action required',
-  },
-];
-
-/** Board-only columns (excludes archived — archived has its own view) */
-export const BOARD_COLUMNS: SubmissionColumn[] = [
-  {
-    id: 'new',
-    label: 'New',
-    description: 'Freshly submitted — awaiting action',
-  },
-  {
-    id: 'pending',
-    label: 'Pending',
-    description: 'Being reviewed or waiting on client',
-  },
-  {
-    id: 'completed',
-    label: 'Completed',
-    description: 'Fully resolved',
-  },
-];
+/** The same, to end "Received from …". */
+export const RECEIVED_FROM: Record<string, string> = {
+  website_form: 'the website',
+  admin: 'the website',
+  client_portal: 'the client portal',
+  ask_vasco: 'Ask Vasco',
+};
 
 // ── Submission Invite Config ──────────────────────────────────────────────────
 // §5.3 — Centralised config for client-facing submission invite links.

@@ -108,6 +108,36 @@ it('lets an agent make tasks only once that is switched on, with or without its 
   expect(await events()).toContain('No tasks · Makes tasks · No clients');
 });
 
+it('lets an agent read what came in, and make its tasks, only as far as that is switched on', async () => {
+  const { token, id } = await connect(null);
+  const set = async (submissions: string) => {
+    const saved = await admin('/connections/' + id, 'PUT', { submissions });
+    expect(saved.json.submissions).toBe(submissions);
+    const has = await names(token);
+    return ['list_submissions', 'make_task', 'create_task'].filter((name) => has.includes(name));
+  };
+  // Off when it is connected, and off for one connected before the switch existed.
+  expect((await connections.get(id))!.submissions).toBe('off');
+  expect(await set('off')).toEqual([]);
+  const { submissions: _none, ...before } = (await connections.get(id))!;
+  await connections.put(id, before);
+  expect(await names(token)).not.toContain('list_submissions');
+  expect((await tool(token, 'list_submissions')).code).toBe(-32602);
+  expect(await instructions(token)).not.toContain('list_submissions');
+
+  expect(await set('read')).toEqual(['list_submissions']);
+  expect((await tool(token, 'make_task', { submission_id: 'sub_1' })).code).toBe(-32602);
+  expect(await instructions(token)).toContain('list_submissions');
+  expect(await instructions(token)).not.toContain('make_task');
+
+  expect(await set('tasks')).toEqual(['list_submissions', 'make_task']);
+  expect(await instructions(token)).toContain('make_task');
+  const log = await events();
+  expect(log).toContain('No clients · Submissions: read · Skills');
+  expect(log).toContain('No clients · Submissions: read and make tasks · Skills');
+  expect((await admin('/connections/' + id, 'PUT', { submissions: 'all' })).status).toBe(400);
+});
+
 it('says in Activity what an agent was allowed, and what it looked at', async () => {
   await seed();
   const { token, id } = await connect(null, 'ask');

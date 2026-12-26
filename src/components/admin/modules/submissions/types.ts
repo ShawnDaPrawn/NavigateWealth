@@ -8,7 +8,7 @@
  * §9.1 — Strict typing except where flexibility is explicit design intent.
  * §5.2 — Public types only; internal UI types kept local to components.
  */
-import type { TaskStatus } from '../tasks/shell';
+import type { ClientOption, Task, TaskStatus } from '../tasks/shell';
 
 // ── Enumerations ──────────────────────────────────────────────────────────────
 
@@ -41,7 +41,7 @@ export interface Submission {
   /** Once it has a task, the server reads this from the task. */
   status: SubmissionStatus;
   /** The task that handles it, once one is made. */
-  task?: { id: string; status: TaskStatus };
+  task?: SubmissionTask;
   sourceChannel: SubmissionSourceChannel;
   /**
    * Free-form data from the source form.
@@ -53,8 +53,25 @@ export interface Submission {
   submittedAt: string;
   notes?: string;
   assignedTo?: string;
+  /** When it was marked handled by hand. Its task keeps its own. */
+  completedAt?: string;
   updatedAt: string;
   updatedBy?: string;
+}
+
+/** The task that handles a submission. */
+export interface SubmissionTask {
+  id: string;
+  status: TaskStatus;
+  madeAt?: string;
+  /** Missing when the task made itself. */
+  madeBy?: string;
+  maker?: string;
+  ownerId?: string;
+  owner?: string;
+  reviewer?: string;
+  completedAt?: string;
+  agent?: Task['agent'];
 }
 
 // ── API Input/Output Types ────────────────────────────────────────────────────
@@ -81,10 +98,29 @@ export interface SubmissionsFilters {
   search?: string;
 }
 
-// ── Column Definition ─────────────────────────────────────────────────────────
+// ── The client it is from ─────────────────────────────────────────────────────
 
-export interface SubmissionColumn {
-  id: SubmissionStatus;
-  label: string;
-  description: string;
+/** What the sender and a client's record have in common. */
+export type SharedDetail = 'email' | 'phone' | 'name';
+
+export interface SubmissionClient {
+  client: ClientOption | null;
+  /** Someone is linked, but you may not open their record. */
+  unavailable: boolean;
+  /** Who looks after them. */
+  adviser?: string;
+  /** Who says so: they were signed in, its task, a member of staff, or a match. */
+  from: 'session' | 'task' | 'staff' | 'match';
+  shared: SharedDetail[];
+  /** Who it may be, when a match is not certain. */
+  possible: { client: ClientOption; shared: SharedDetail[] }[];
 }
+
+/** The same, in the few words a row of the inbox shows. */
+export interface InboxClient {
+  client: ClientOption | null;
+  unavailable: boolean;
+  /** How many clients it may be, when that is not certain. */
+  possible: number;
+}
+export type InboxClients = Record<string, InboxClient>;

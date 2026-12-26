@@ -8,10 +8,14 @@
  * Notes hooks, useAuth, api, and NoteEditorModal are mocked. The component
  * uses useQueryClient directly, so renderWithQueryClient is required.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, waitFor, renderWithQueryClient, fireEvent } from '@/test/utils';
 import { MemoryRouter, useLocation } from 'react-router';
 import type { Note } from '../types';
+import { FILTER_PRESETS_STORAGE_KEY } from '../constants';
+
+const bulk = vi.hoisted(() => ({ updateNote: vi.fn(), deleteNote: vi.fn() }));
+vi.mock('../api', () => ({ NotesAPI: bulk }));
 
 const notesData = vi.hoisted(() => ({ list: [] as unknown[], error: null as Error | null }));
 const toastError = vi.hoisted(() => vi.fn());
@@ -35,7 +39,7 @@ vi.mock('@/components/admin/modules/notes/hooks', () => ({
     customLabels: {},
     setLabel: vi.fn(),
     setAllLabels: vi.fn(),
-    getLabel: vi.fn().mockReturnValue(''),
+    getLabel: (color: string) => color,
     getTooltip: vi.fn().mockReturnValue(''),
   }),
 }));
@@ -217,5 +221,159 @@ describe('NotesModule', () => {
     expect(screen.getByRole('heading', { name: 'No notes match your filters' })).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' }).at(-1)!);
     expect(screen.getByText('Annual review prep')).toBeTruthy();
+  });
+});
+
+describe('note presets and bulk changes', () => {
+  const key = FILTER_PRESETS_STORAGE_KEY + '_p-1';
+  const button = (name: string) => screen.getByRole('button', { name });
+  const click = (name: string) => fireEvent.click(button(name));
+  const openMenu = (name: string) => fireEvent.keyDown(button(name), { key: 'ArrowDown' });
+  const choose = (name: string) => fireEvent.click(screen.getByRole('menuitem', { name }));
+  const search = (value: string) =>
+    fireEvent.change(screen.getByLabelText('Search notes'), { target: { value } });
+  const saved = () => JSON.parse(localStorage.getItem(key) ?? '[]');
+
+  beforeEach(() => {
+    bulk.updateNote.mockReset().mockResolvedValue({});
+    bulk.deleteNote.mockReset().mockResolvedValue({});
+    notesData.list = [
+      makeNote({
+        id: 'a',
+        title: 'Renew policy',
+        color: 'blue',
+        tags: ['cover', 'urgent'],
+        clientId: 'c1',
+        clientName: 'Casey',
+      }),
+      makeNote({
+        id: 'b',
+        title: 'Annual review',
+        color: 'green',
+        tags: ['cover'],
+        clientId: 'c2',
+        clientName: 'Alex',
+      }),
+      makeNote({ id: 'c', title: 'Previous review', tags: ['old'], isArchived: true }),
+    ];
+  });
+  afterEach(() => localStorage.removeItem(key));
+
+  it('combines tag filters and only shows a note when all selected tags match', () => {
+    renderAt();
+    openMenu('Filter by tag');
+    const toggle = (name: string) =>
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name }));
+    toggle('cover');
+    toggle('urgent');
+    expect(screen.queryByText('Annual review')).toBeNull();
+    expect(screen.getByText('Renew policy')).toBeTruthy();
+    toggle('urgent');
+    expect(screen.getByText('Annual review')).toBeTruthy();
+    choose('Clear tags');
+    expect(button('Filter by tag')).toBeTruthy();
+  });
+
+  it('saves a named view for this adviser, restores it after a reload and renames it', async () => {
+    const first = renderAt();
+    openMenu('Filter by client');
+    choose('Casey');
+    openMenu('Filter by colour');
+    choose('blue');
+    search('renew');
+    openMenu('Presets');
+    choose('Save current filters');
+    click('Save preset');
+    expect(screen.getByText('Give the preset a name')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Preset name'), { target: { value: '  Reviews  ' } });
+    click('Save preset');
+    expect(saved()).toMatchObject([
+      { name: 'Reviews', filters: { search: 'renew', clientFilter: 'c1', colorFilter: 'blue' } },
+    ]);
+    first.unmount();
+    renderAt();
+    openMenu('Presets');
+    fireEvent.click(await screen.findByText('Reviews'));
+    expect(screen.getByDisplayValue('renew')).toBeTruthy();
+    expect(button('Client: Casey')).toBeTruthy();
+    expect(button('Colour: blue')).toBeTruthy();
+    expect(screen.queryByText('Annual review')).toBeNull();
+    click('Clear search');
+    openMenu('Preset: Reviews');
+    click('Update Reviews with the current filters');
+    click('Rename Reviews');
+    const input = screen.getByLabelText('Preset name');
+    fireEvent.change(input, { target: { value: 'Cover' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(saved()).toMatchObject([{ name: 'Cover', filters: { search: '', clientFilter: 'c1' } }]);
+    click('Delete Cover');
+    expect(screen.getByText(/Your notes are not affected/)).toBeTruthy();
+    click('Delete');
+    await waitFor(() => expect(saved()).toEqual([]));
+    expect(bulk.deleteNote).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Archive', ['a', 'b'], true, 'Failed to archive notes'],
+    ['Unarchive', ['c'], false, 'Failed to unarchive notes'],
+  ] as const)(
+    'retries %s with only notes needing the change',
+    async (action, ids, isArchived, error) => {
+      renderAt('/admin?module=notes&tab=all&layout=list');
+      click('Select');
+      click('Select all (3)');
+      bulk.updateNote.mockRejectedValueOnce(new Error('Offline'));
+      click(action);
+      await waitFor(() => expect(toastError).toHaveBeenCalledWith(error));
+      expect(screen.getByText('3 selected')).toBeTruthy();
+      bulk.updateNote.mockClear();
+      click(action);
+      await waitFor(() => expect(screen.queryByRole('toolbar')).toBeNull());
+      expect(bulk.updateNote.mock.calls).toEqual(ids.map((id) => [{ id, isArchived }]));
+    },
+  );
+
+  it('trims new tags, avoids duplicates and changes colour only where needed', async () => {
+    renderAt();
+    click('Select');
+    click('Select all (2)');
+    openMenu('Tags');
+    const input = screen.getByLabelText('New tag');
+    fireEvent.change(input, { target: { value: ' cover ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(bulk.updateNote).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: ' urgent ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() =>
+      expect(bulk.updateNote).toHaveBeenCalledExactlyOnceWith({
+        id: 'b',
+        tags: ['cover', 'urgent'],
+      }),
+    );
+    fireEvent.keyDown(input, { key: 'Escape' });
+    bulk.updateNote.mockClear();
+    openMenu('Colour');
+    choose('green');
+    await waitFor(() =>
+      expect(bulk.updateNote).toHaveBeenCalledExactlyOnceWith({ id: 'a', color: 'green' }),
+    );
+    click('Clear selection');
+    expect(screen.queryByRole('toolbar')).toBeNull();
+  });
+
+  it('leaves deselected notes alone and requires confirmation before deleting', async () => {
+    renderAt();
+    click('Select');
+    for (const title of ['Renew policy', 'Annual review', 'Renew policy'])
+      fireEvent.click(screen.getByText(title));
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    click('Delete');
+    expect(screen.getByText('Delete 1 note?')).toBeTruthy();
+    click('Cancel');
+    expect(bulk.deleteNote).not.toHaveBeenCalled();
+    click('Delete');
+    click('Delete');
+    await waitFor(() => expect(bulk.deleteNote).toHaveBeenCalledExactlyOnceWith('b'));
+    expect(screen.queryByRole('toolbar')).toBeNull();
   });
 });

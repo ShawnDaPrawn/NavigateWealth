@@ -7,7 +7,8 @@
  * reads the same status in the portal.
  *
  * Change requests from the portal and hand-offs from Ask Vasco on the website
- * make their own task. Everything else waits for someone to press Make a task.
+ * make their own task. Everything else waits for someone to press Make a task, or
+ * for an agent switched on for it (`vault-submissions.ts`).
  */
 import { linkNewTask } from './repositories/task-activity.ts';
 import {
@@ -19,10 +20,11 @@ import { tasks, type StoredTask } from './repositories/tasks-repository.ts';
 import { workingDaysAfter } from './office-time.ts';
 import { stableUuid } from './stable-uuid.ts';
 import { createModuleLogger } from './stderr-logger.ts';
+import { submissionClientId } from './submission-client.ts';
 import { taskText } from './submission-task-text.ts';
 import { submissionsService } from './submissions-service.ts';
 import { adviserOwner, assignmentChange, defaultOwner, unassigned } from './task-assignments.ts';
-import { clientByEmail } from './task-client.ts';
+import { automaticAuthor, taskSource } from './task-source.ts';
 import type { KvTask } from './tasks-types.ts';
 
 const log = createModuleLogger('submission-tasks');
@@ -37,10 +39,33 @@ const DAYS_TO_REPLY_HAND_OFF = 1;
 /** Every key of a read goes into its address, so a long list is read in parts. */
 const READ_AT_ONCE = 100;
 
-/** A submission as staff see it: where its task is, instead of the ID it is stored with. */
-export interface FollowedSubmission extends Omit<Submission, 'taskId'> {
-  task?: { id: string; status: string };
+/** Where a submission's task is, and who has it. People are IDs: `submission-inbox.ts` names them. */
+export interface FollowedTask {
+  id: string;
+  status: string;
+  madeAt?: string;
+  /** Left out for a task that made itself. */
+  madeBy?: string;
+  /** The agent that made it, by the name it had then. */
+  madeByAgent?: string;
+  ownerId?: string;
+  reviewerId?: string;
+  completedAt?: string;
 }
+
+/** Who makes a task: a member of staff, or an outside agent with the name it is connected under. */
+export interface TaskMaker {
+  id: string;
+  agent?: string;
+}
+
+/** A submission as staff see it: its task, instead of the ID it is stored with. */
+export interface FollowedSubmission extends Omit<Submission, 'taskId' | 'clientId'> {
+  task?: FollowedTask;
+}
+
+/** A sign-up is stored with the submissions, but it is handled in Applications. */
+export const isSignUp = ({ type }: Pick<Submission, 'type'>) => type === 'client_signup';
 
 /**
  * Where the task has got the submission. A task archived before it was finished
@@ -52,18 +77,40 @@ function statusFrom(task: StoredTask): SubmissionStatus {
   return task.status === 'new' ? 'new' : 'pending';
 }
 
-/** A task that was deleted leaves its submission as it was before, waiting for one. */
-export async function followTasks(rows: Submission[]): Promise<FollowedSubmission[]> {
+const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
+
+function followed(id: string, task: StoredTask): FollowedTask {
+  const maker = text(task.created_by);
+  return {
+    id,
+    status: task.status ?? '',
+    madeAt: text(task.created_at),
+    madeBy: maker && automaticAuthor(maker) ? undefined : maker,
+    madeByAgent: taskSource(task).agent,
+    ownerId: text(task.assignee_id),
+    reviewerId: text(task.reviewer_id),
+    completedAt: text(task.completed_at),
+  };
+}
+
+/** The tasks these submissions have, by ID. One that was deleted is not here. */
+export async function tasksOf(rows: Submission[]): Promise<Map<string, StoredTask>> {
   const ids = [...new Set(rows.flatMap(({ taskId }) => taskId ?? []))];
   const found = new Map<string, StoredTask>();
   for (let i = 0; i < ids.length; i += READ_AT_ONCE) {
     for (const task of await tasks.getMany(ids.slice(i, i + READ_AT_ONCE)))
       if (task?.id) found.set(task.id, task);
   }
-  return rows.map(({ taskId, ...row }) => {
+  return found;
+}
+
+/** A task that was deleted leaves its submission as it was before, waiting for one. */
+export async function followTasks(rows: Submission[]): Promise<FollowedSubmission[]> {
+  const found = await tasksOf(rows);
+  return rows.map(({ taskId, clientId: _chosen, ...row }) => {
     const task = taskId ? found.get(taskId) : undefined;
     if (!task) return row;
-    return { ...row, status: statusFrom(task), task: { id: task.id!, status: task.status ?? '' } };
+    return { ...row, status: statusFrom(task), task: followed(taskId!, task) };
   });
 }
 
@@ -96,19 +143,14 @@ async function orNull<T>(what: string, find: () => Promise<T | null>): Promise<T
   }
 }
 
-/** The client: known when they were signed in, else whoever the address belongs to. */
-async function clientOf({ sourceChannel, payload, submitterEmail }: Submission) {
-  if (sourceChannel === 'client_portal') {
-    const id = payload.clientId ?? payload.userId;
-    if (typeof id === 'string' && id) return id;
-  }
-  return submitterEmail ? ((await clientByEmail(submitterEmail))?.id ?? null) : null;
-}
-
-/** Whoever makes the task has it. One that makes itself goes to the client's adviser. */
-async function ownerOf(maker: string | undefined, clientId: string | null, at: string) {
-  if (maker) {
-    const change = await assignmentChange({ assignee_id: await defaultOwner(maker) }, maker, at);
+/**
+ * A member of staff who makes the task has it. One that made itself, or that an
+ * agent made, goes to the client's adviser.
+ */
+async function ownerOf(maker: TaskMaker | undefined, clientId: string | null, at: string) {
+  if (maker && !maker.agent) {
+    const { id } = maker;
+    const change = await assignmentChange({ assignee_id: await defaultOwner(id) }, id, at);
     return 'fields' in change ? change.fields : unassigned;
   }
   const adviser = clientId && (await orNull('adviser', () => adviserOwner(clientId)));
@@ -116,22 +158,14 @@ async function ownerOf(maker: string | undefined, clientId: string | null, at: s
   return { ...unassigned, assignee_id: adviser.id, assignee_initials: adviser.initials };
 }
 
-/**
- * Make the submission's task, or find the one it has. The task's ID comes from
- * the submission's, so two people pressing at once share one task.
- */
-export async function makeTask(
-  submission: Submission,
-  maker?: string,
-): Promise<{ id: string; made: boolean }> {
-  if (submission.taskId && (await tasks.get(submission.taskId)))
-    return { id: submission.taskId, made: false };
+/** The task for a submission, not saved yet, and who it is about. Its ID comes from the submission's. */
+export async function newTask(submission: Submission, maker?: TaskMaker) {
   const id = await stableUuid('submission:' + submission.id);
   const now = new Date();
   const at = now.toISOString();
   const handOff = submission.sourceChannel === 'ask_vasco';
-  const clientId = await orNull('client', () => clientOf(submission));
-  const author = maker ?? SUBMISSION_TASK_AUTHOR;
+  const clientId = await orNull('client', () => submissionClientId(submission));
+  const author = maker?.id ?? SUBMISSION_TASK_AUTHOR;
   const task: KvTask = {
     id,
     ...taskText(submission),
@@ -145,17 +179,39 @@ export async function makeTask(
     tags: [],
     category: 'client',
     created_by: author,
-    source: { kind: 'submission', ref: submission.id },
+    source: {
+      kind: 'submission',
+      ref: submission.id,
+      ...(maker?.agent && { agent: maker.agent }),
+    },
     created_at: at,
     updated_at: at,
     completed_at: null,
     // Near the top of To do, where the office sees it.
     sort_order: 0,
   };
-  const made = await tasks.putIfAbsent(id, { ...task });
-  if (submission.taskId !== id)
-    await submissionsService.update(submission.id, { taskId: id }, maker);
-  if (made && clientId) await linkNewTask(id, at, author, clientId);
+  return { task, author, clientId };
+}
+
+/**
+ * Make the submission's task, or find the one it has: two people pressing at
+ * once share one. `save` says whether it saved the card, or found one with its ID.
+ */
+export async function makeTask(
+  submission: Submission,
+  maker?: TaskMaker,
+  save = (task: KvTask) => tasks.putIfAbsent(task.id, { ...task }),
+): Promise<{ id: string; made: boolean }> {
+  if (submission.taskId && (await tasks.get(submission.taskId)))
+    return { id: submission.taskId, made: false };
+  const { task, author, clientId } = await newTask(submission, maker);
+  const { id, created_at: at } = task;
+  const made = await save(task);
+  // From this save on, the client is changed on the task. One that was chosen
+  // before it is in the row, so always save, even when the ID is the same.
+  const saved = await submissionsService.update(submission.id, { taskId: id }, maker?.id);
+  const linkTo = saved.clientId === undefined ? clientId : await submissionClientId(saved);
+  if (made && linkTo) await linkNewTask(id, at, author, linkTo);
   return { id, made };
 }
 

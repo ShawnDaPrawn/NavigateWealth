@@ -5,7 +5,11 @@
  * `src/components/admin/moduleLoaders.ts`.
  */
 export { TasksSkeleton } from './components/TasksSkeleton';
-export { taskAddress } from './taskLink';
-export { statusLine } from './taskReview';
-export type { TaskStatus } from './types';
+export { clientAddress, taskAddress } from './taskLink';
+export { ClientSearch } from './components/ClientSearch';
+export { clientLabel, type ClientOption } from './taskClientApi';
+export { AgentAvatar, PersonAvatar } from './components/PersonAvatar';
+export { agentLine, COLUMN_LABELS, columnOf, statusLine } from './taskReview';
+export type { Task, TaskStatus } from './types';
+export { useTaskGlance, type TaskGlance } from './hooks/useTaskGlance';
 export { ClientTasks } from './components/ClientTasks';

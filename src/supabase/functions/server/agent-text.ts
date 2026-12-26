@@ -103,6 +103,15 @@ export function tableWithoutNumbers(text: string) {
   return withoutNumbers(table);
 }
 
+const EMAIL = /[^\s@<>()[\],;:"]{1,64}@[^\s@<>()[\],;:"]{0,254}[^\s@<>()[\],;:".]/g;
+/** A South African number, or any that starts with + or 00. "01-12-2026" is a date. */
+const PHONE =
+  /(?<!\d)(?!\d\d([.-])\d\d\1(?:19|20)\d\d)(?:(?:\+|00)\d{1,3}(?:[ ().-]{0,2}\d){7,11}|(?:27|0)(?:[ ().-]{0,2}\d){9})(?!\d)/g;
+
+/** How to reach someone, typed among other words. */
+export const withoutContacts = (text: string) =>
+  text.replace(EMAIL, '[email removed]').replace(PHONE, '[phone number removed]');
+
 const SECRET =
   /\b(?:password|passcode|passphrase|otp|pin|secret|api[ _-]?key|token)["']?\s*(?:[:=]\s*\S|is\s+\S*\d|\d{4,8}\b)|\b(?:nwvc_|sk-|sb_secret_|eyJ)[\w.-]{12,}/i;
 

@@ -47,6 +47,7 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
   const [clients, setClients] = useState<'off' | 'task'>(
     agent && hubSwitches.clients.isOn(agent) ? 'task' : 'off',
   );
+  const [submissions, setSubmissions] = useState(agent?.submissions ?? 'off');
   const [skills, setSkills] = useState<'read' | 'suggest'>(
     agent?.writesSkills ? 'suggest' : 'read',
   );
@@ -63,6 +64,7 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
       makesTasks: makes === 'on',
       // It reads the client of a card it works on, so with no cards it reads none.
       clients: tasks === 'off' ? 'off' : clients,
+      submissions,
       writesSkills: skills === 'suggest',
     };
     if (agent) {
@@ -171,7 +173,7 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
               value={makes}
               onChange={setMakes}
               options={[
-                { value: 'off', label: 'Off', help: 'It cannot add a card to To-Do.' },
+                { value: 'off', label: 'Off', help: 'It cannot add a card of its own to To-Do.' },
                 {
                   value: 'on',
                   label: 'On',
@@ -260,6 +262,28 @@ export function AgentDialog({ agent, onClose }: { agent?: VaultConnection; onClo
                 </fieldset>
               )}
             </AccessRow>
+          </div>
+
+          <div>
+            <p className={GROUP}>Hand-overs</p>
+            <AccessRow
+              label="Submissions"
+              value={submissions}
+              onChange={setSubmissions}
+              options={[
+                { value: 'off', label: 'Off', help: 'It cannot see what people send in.' },
+                {
+                  value: 'read',
+                  label: 'Read',
+                  help: 'See who sent something on the website and what they asked for, while it has no task. Email addresses and phone numbers are removed.',
+                },
+                {
+                  value: 'tasks',
+                  label: 'Make tasks',
+                  help: 'Read them and make their tasks, as “Make a task” does. A submission never gets two.',
+                },
+              ]}
+            />
           </div>
 
           {!agent && (

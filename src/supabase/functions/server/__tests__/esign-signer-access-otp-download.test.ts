@@ -9,7 +9,7 @@
  *    download-only grant, which the download route must accept — and which
  *    must open nothing else.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = {
@@ -28,10 +28,18 @@ vi.mock('../esign-postgres-repo.ts', () => ({
   dualWriteEnabled: false,
 }));
 vi.mock('../esign-storage.ts', () => ({
+  uploadAttachment: vi.fn(async () => ({ path: 'uploads/proof.pdf', error: null })),
+  initializeStorageBuckets: vi.fn(),
   downloadDocument: vi.fn(async () => new Uint8Array([37, 80, 68, 70])),
   getDocumentUrl: vi.fn(async (path: string) => `https://signed.test/${path}`),
   calculateHash: vi.fn(async () => 'sha256:test'),
 }));
+vi.mock('../webhook-service.ts', () => ({ emitWebhookEvent: vi.fn() }));
+vi.mock('../esign-inapp-notifications.ts', () => ({ enqueue: vi.fn() }));
+vi.mock('../esign-pdf.service.ts', () => ({
+  PDFService: { burnIn: vi.fn(), mergeCertificate: vi.fn() },
+}));
+vi.mock('../esign-certificates.ts', () => ({ generateCompletionCertificate: vi.fn() }));
 const io = vi.hoisted(() => ({
   emails: [] as Array<{ to: string; subject: string; text?: string }>,
   kicks: 0,
@@ -58,7 +66,10 @@ vi.mock('../esign-rate-limit.ts', () => ({
 }));
 vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
-    auth: { getUser: async () => ({ data: { user: null }, error: { message: 'no' } }) },
+    auth: {
+      getUser: async () => ({ data: { user: null }, error: { message: 'no' } }),
+      admin: { getUserById: async () => ({ data: { user: { email: 'sender@example.test' } } }) },
+    },
     rpc: async () => ({
       data: { allowed: true, remaining: 100, resetAt: 4_000_000_000_000, blocked: false },
       error: null,
@@ -66,7 +77,14 @@ vi.mock('../supabase-sdk.ts', () => ({
   }),
 }));
 
-import { kvStore } from './helpers/contract-harness.ts';
+import { sendEmail } from '../email-service.ts';
+import { uploadAttachment } from '../esign-storage.ts';
+import { emitWebhookEvent } from '../webhook-service.ts';
+import { enqueue } from '../esign-inapp-notifications.ts';
+import { getAuditTrail } from '../esign-services.ts';
+import { PDFService } from '../esign-pdf.service.ts';
+import { generateCompletionCertificate } from '../esign-certificates.ts';
+import { alignFileGlobal, kvStore, multipart, request } from './helpers/contract-harness.ts';
 import { EsignKeys } from '../esign-keys.ts';
 import { Hono } from 'npm:hono';
 
@@ -77,6 +95,7 @@ const { issueSignerDownloadGrant } = await import('../esign-services.ts');
 const app = new Hono();
 app.route('/', accessRoutes);
 app.route('/', extrasRoutes);
+app.route('/', (await import('../esign-signer-submit-routes.ts')).default);
 
 const ENV = 'env-otp';
 const SIGNER = 'signer-otp';
@@ -117,6 +136,7 @@ const validate = (token = 'tok-live') =>
   });
 
 beforeEach(() => {
+  vi.clearAllMocks();
   io.emails.length = 0;
   io.kicks = 0;
 });
@@ -186,6 +206,41 @@ describe('downloading the signed copy after submitting', () => {
     expect(io.kicks).toBe(1);
   });
 
+  it('builds a missing signed copy from the original and the completion certificate', async () => {
+    seed({ status: 'completed', document_id: 'doc' });
+    kvStore.set(EsignKeys.PREFIX_DOCUMENT + 'doc', {
+      storage_path: 'raw.pdf',
+      original_filename: 'mandate.pdf',
+    });
+    const pdfBuffer = new Uint8Array([1]);
+    const certificate = new Uint8Array([2]);
+    vi.mocked(PDFService.burnIn).mockResolvedValueOnce({
+      pdfBuffer,
+      hash: 'fixture',
+      pageCount: 1,
+    });
+    vi.mocked(generateCompletionCertificate).mockResolvedValueOnce({
+      success: true,
+      pdfBuffer: certificate,
+    });
+    vi.mocked(PDFService.mergeCertificate).mockResolvedValueOnce(new Uint8Array([1, 2]));
+    const res = await app.request('/signer/download/tok-live');
+    expect(res.headers.get('content-disposition')).toContain('mandate_signed.pdf');
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
+    expect(PDFService.mergeCertificate).toHaveBeenCalledWith(pdfBuffer, certificate);
+  });
+
+  it('distinguishes pending signatures from a missing original', async () => {
+    seed();
+    const pending = await app.request('/signer/download/tok-live');
+    expect(pending.status).toBe(409);
+    expect(await pending.json()).toMatchObject({ code: 'not_complete', retryable: false });
+    expect(io.kicks).toBe(0);
+    seed({ status: 'completed' });
+    expect((await app.request('/signer/download/tok-live')).status).toBe(404);
+    expect(PDFService.burnIn).not.toHaveBeenCalled();
+  });
+
   it('refuses an expired grant', async () => {
     seed({ status: 'completed', signed_document_path: 'p.pdf' });
     const grant = await issueSignerDownloadGrant(SIGNER, ENV);
@@ -202,4 +257,273 @@ describe('downloading the signed copy after submitting', () => {
     const grant = await issueSignerDownloadGrant(SIGNER, ENV);
     expect((await validate(grant)).status).toBe(404);
   });
+});
+
+const post = (action: string, body: Record<string, unknown> = {}) =>
+  request(app, '/signer/' + action, {
+    method: 'POST',
+    auth: false,
+    body: { access_token: 'tok-live', ...body },
+  });
+const signerKey = EsignKeys.PREFIX_SIGNER + SIGNER;
+const profileKey = 'esign:signer-profile:thandi@example.test';
+const audit = async (action: string) => (await getAuditTrail(ENV)).find((e) => e.action === action);
+
+describe('saved signatures and pauses', () => {
+  it('merges individual updates under the normalised signer email', async () => {
+    seed({}, { email: ' Thandi@EXAMPLE.TEST ' });
+    const save = (data: Record<string, string>) => post('saved-signature', data);
+    expect((await save({ signature: 'image' })).status).toBe(200);
+    expect(kvStore.get(profileKey)).toMatchObject({ signature: 'image', initials: null });
+    await save({ initials: 'TM' });
+    await save({ signature: 'updated' });
+    expect(kvStore.get(profileKey)).toMatchObject({ signature: 'updated', initials: 'TM' });
+  });
+
+  it.each([
+    [{ access_token: 42, initials: 'TM' }, 400],
+    [{}, 400],
+    [{ access_token: 'expired', signature: 'image' }, 404],
+    [{ signature: 'x'.repeat(600001) }, 413],
+    [{ initials: 'x'.repeat(600001) }, 413],
+  ] as const)(
+    'rejects invalid signature request %# without replacing the profile',
+    async (body, status) => {
+      seed();
+      kvStore.set(profileKey, { signature: 'original' });
+      expect((await post('saved-signature', body)).status).toBe(status);
+      expect(kvStore.get(profileKey)).toEqual({ signature: 'original' });
+    },
+  );
+
+  it('requires a profile email even for a valid token', async () => {
+    seed({}, { email: null });
+    const res = await post('saved-signature', { initials: 'TM' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Signer email missing' });
+    expect(kvStore.has('esign:signer-profile:')).toBe(false);
+  });
+
+  it('records only numeric progress and leaves the signer active', async () => {
+    seed();
+    expect((await post('pause', { access_token: null })).status).toBe(400);
+    expect((await post('pause', { access_token: 'expired' })).status).toBe(404);
+    expect(await audit('paused')).toBeUndefined();
+    await post('pause', { completed_count: 2, required_count: '3' });
+    const event = await audit('paused');
+    expect(event?.metadata).toMatchObject({ completedCount: 2, signerId: SIGNER });
+    expect(event?.metadata).not.toHaveProperty('requiredCount');
+    expect(kvStore.get(signerKey)).toMatchObject({ status: 'sent', access_token: 'tok-live' });
+  });
+});
+
+describe('attachment fields', () => {
+  beforeAll(async () => {
+    const originalFile = globalThis.File;
+    await alignFileGlobal();
+    return () => {
+      globalThis.File = originalFile;
+    };
+  });
+  const index = EsignKeys.envelopeAttachments(ENV);
+  function upload(fieldId = 'proof', token = 'tok-live', withFile = true) {
+    const parts = [
+      { name: 'access_token', value: token },
+      { name: 'field_id', value: fieldId },
+    ];
+    const file = { name: 'file', value: '%PDF', filename: 'proof.pdf', type: 'application/pdf' };
+    return request(app, '/signer/attachment', {
+      method: 'POST',
+      auth: false,
+      form: multipart(withFile ? [...parts, file] : parts),
+    });
+  }
+  function assign(signer_id = SIGNER, type = 'attachment') {
+    kvStore.set(EsignKeys.envelopeFields(ENV), ['proof']);
+    kvStore.set(EsignKeys.field('proof'), { id: 'proof', signer_id, type });
+  }
+
+  it('refuses invalid forms, inactive signers and mismatched fields before upload', async () => {
+    seed();
+    expect((await upload('proof', '')).status).toBe(400);
+    expect((await upload('')).status).toBe(400);
+    expect((await upload('proof', 'tok-live', false)).status).toBe(400);
+    expect((await upload('proof', 'expired')).status).toBe(404);
+    expect((await upload()).status).toBe(404);
+    assign(SIGNER, 'text');
+    expect((await upload()).status).toBe(400);
+    assign('other');
+    expect((await upload()).status).toBe(403);
+    seed({}, { status: 'signed' });
+    expect((await upload()).status).toBe(409);
+    expect(uploadAttachment).not.toHaveBeenCalled();
+  });
+
+  it.each([SIGNER, 'thandi@example.test'])(
+    'indexes the file and stamps the field assigned to %s',
+    async (owner) => {
+      seed();
+      assign(owner);
+      const res = await upload();
+      expect(res.status).toBe(200);
+      const { attachmentId } = (await res.json()) as { attachmentId: string };
+      expect(uploadAttachment).toHaveBeenCalledWith(
+        ENV,
+        attachmentId,
+        'proof.pdf',
+        new Uint8Array([37, 80, 68, 70]),
+        'application/pdf',
+      );
+      expect(kvStore.get(index)).toEqual([
+        expect.objectContaining({
+          id: attachmentId,
+          field_id: 'proof',
+          signer_id: SIGNER,
+          storage_path: 'uploads/proof.pdf',
+          hash: 'sha256:test',
+        }),
+      ]);
+      expect(kvStore.get(EsignKeys.field('proof'))).toMatchObject({
+        value: 'attachment:' + attachmentId,
+      });
+      expect((await audit('attachment_uploaded'))?.metadata).toMatchObject({
+        attachmentId,
+        size: 4,
+      });
+    },
+  );
+
+  it('leaves the field and index untouched on storage failure', async () => {
+    seed();
+    assign();
+    vi.mocked(uploadAttachment).mockResolvedValueOnce({ path: '', error: 'File refused' });
+    const res = await upload();
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'File refused' });
+    expect(kvStore.has(index)).toBe(false);
+    expect(kvStore.get(EsignKeys.field('proof'))).not.toHaveProperty('value');
+  });
+});
+
+const sender = { created_by_user_id: 'sender', firm_id: 'firm' };
+const sign = { signature_data: 'data:image/png;base64,QQ==' };
+const nextKey = EsignKeys.PREFIX_SIGNER + 'next';
+function addPending(order: number) {
+  kvStore.set(EsignKeys.envelopeSigners(ENV), ['next', SIGNER]);
+  kvStore.set(nextKey, {
+    id: 'next',
+    name: 'Lee',
+    email: 'lee@example.test',
+    order,
+    status: 'pending',
+    access_token: 'next-token',
+  });
+}
+const digests = () =>
+  [...kvStore.keys()].filter((k) => k.startsWith('esign:notify:digest:sender:'));
+
+describe('signer decisions', () => {
+  it.each(['submit', 'reject'])(
+    'blocks %s until the signer is verified and it is their turn',
+    async (action) => {
+      seed();
+      expect((await post(action, { ...sign, access_token: 'missing' })).status).toBe(404);
+      expect((await post(action, sign)).status).toBe(403);
+      expect(kvStore.get(signerKey)).toMatchObject({ status: 'sent' });
+      seed({ signing_mode: 'sequential' }, { order: 2, requires_otp: false });
+      addPending(1);
+      const response = await post(action, sign);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ error: expect.stringContaining('turn') });
+      expect(kvStore.get(signerKey)).toMatchObject({ status: 'sent' });
+      kvStore.delete(EsignKeys.envelope(ENV));
+      expect((await post(action, sign)).status).toBe(404);
+      expect(emitWebhookEvent).not.toHaveBeenCalled();
+      expect(io.emails).toEqual([]);
+    },
+  );
+
+  it.each([true, false])(
+    'records sequential invitation delivery truthfully (sent: %s)',
+    async (sent) => {
+      seed({ ...sender, signing_mode: 'sequential' }, { requires_otp: false });
+      addPending(2);
+      vi.mocked(sendEmail).mockResolvedValueOnce(sent);
+      const evidence = {
+        consent_version: 'v2',
+        consent_accepted_at: '2026-04-01T15:00:00Z',
+        signature_telemetry: { method: 'draw' },
+      };
+      const response = await post('submit', { ...sign, ...evidence, signing_reason: ' Approved ' });
+      expect(await response.json()).toMatchObject({
+        signed: true,
+        envelope_complete: false,
+        download_token: expect.any(String),
+      });
+      expect(kvStore.get(signerKey)).toMatchObject({
+        ...evidence,
+        signing_reason: 'Approved',
+        status: 'signed',
+      });
+      expect(kvStore.has(EsignKeys.signerToken('tok-live'))).toBe(false);
+      expect(kvStore.get(EsignKeys.envelope(ENV))).toMatchObject({ status: 'partially_signed' });
+      expect(kvStore.get(nextKey)).toMatchObject({ status: sent ? 'sent' : 'pending' });
+      expect(await audit(sent ? 'invite_sent' : 'invite_send_failed')).toMatchObject({
+        email: 'lee@example.test',
+      });
+      expect(sendEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ to: 'lee@example.test', kind: 'esign_invitation' }),
+      );
+      expect(io.emails).toMatchObject([
+        { to: 'sender@example.test', subject: expect.stringContaining('1/2') },
+      ]);
+      expect(emitWebhookEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ firmId: 'firm', eventType: 'signer.signed' }),
+      );
+      expect(io.kicks).toBe(0);
+    },
+  );
+
+  it.each(['digest', 'off'])(
+    'respects %s for parallel progress without inviting a second time',
+    async (mode) => {
+      seed(sender, { requires_otp: false });
+      addPending(2);
+      kvStore.set('esign:notify:prefs:sender', { mode });
+      expect((await post('submit', sign)).status).toBe(200);
+      expect(io.emails).toEqual([]);
+      if (mode === 'digest')
+        expect(kvStore.get(digests()[0])).toMatchObject({
+          event: 'signer.signed',
+          envelopeId: ENV,
+        });
+      else expect(digests()).toEqual([]);
+      expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ type: 'signer.signed' }));
+    },
+  );
+
+  it.each(['off', 'digest', 'completion_only'])(
+    'records decline while respecting %s notifications',
+    async (mode) => {
+      seed(sender, { requires_otp: false });
+      kvStore.set('esign:notify:prefs:sender', { mode });
+      const reason = mode === 'off' ? undefined : 'Incorrect terms';
+      const response = await post('reject', { reason });
+      expect(await response.json()).toMatchObject({ rejected: true, envelope_id: ENV });
+      expect(kvStore.get(signerKey)).toMatchObject({
+        status: 'declined',
+        decline_reason: reason ?? 'No reason provided',
+      });
+      expect(kvStore.get(EsignKeys.envelope(ENV))).toMatchObject({ status: 'declined' });
+      expect((await audit('declined'))?.actor_id).toBe(SIGNER);
+      expect(io.emails.map((m) => m.to)).toEqual(
+        mode === 'completion_only' ? ['sender@example.test'] : [],
+      );
+      expect(digests()).toHaveLength(mode === 'digest' ? 1 : 0);
+      expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ type: 'envelope.declined' }));
+      expect(emitWebhookEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ eventType: 'signer.declined' }),
+      );
+    },
+  );
 });

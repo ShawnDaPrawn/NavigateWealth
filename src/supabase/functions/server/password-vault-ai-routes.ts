@@ -61,6 +61,7 @@ const serviceIds = z.array(z.string().min(1).max(60)).min(1).max(200).nullable()
 const passwords = z.enum(['never', 'ask', 'allowed']);
 const tasks = z.enum(['off', 'work']);
 const clients = z.enum(['off', 'task']);
+const submissions = z.enum(['off', 'read', 'tasks']);
 const connectionInput = z.object({
   name: z.string().trim().min(1, 'Name the agent').max(80),
   tool: z.enum(['claude', 'chatgpt', 'other']),
@@ -69,6 +70,7 @@ const connectionInput = z.object({
   tasks: tasks.default('off'),
   makesTasks: z.boolean().default(false),
   clients: clients.default('off'),
+  submissions: submissions.default('off'),
   writesSkills: z.boolean().default(false),
   redirectUri: callback,
   expiresInDays: z.number().int().min(1).max(365),
@@ -81,6 +83,7 @@ const connectionPatch = z
     tasks,
     makesTasks: z.boolean(),
     clients,
+    submissions,
     status: z.enum(['active', 'paused']),
     writesSkills: z.boolean(),
     runs: z.string().trim().max(RUNS_LIMIT),
