@@ -193,6 +193,13 @@ export interface CheckedReading {
   problems: string[];
 }
 
+/** "Class A", "a class" and "A" are one class: "A". */
+const classCode = (value: string | null): string =>
+  (value ?? '')
+    .toUpperCase()
+    .replace(/\bCLASS\b/g, '')
+    .replace(/[^A-Z0-9]/g, '');
+
 /**
  * The checks a reading passes before its figures replace the fund's: it is
  * this fund's sheet, it is dated, the date is not after `today` and is newer
@@ -229,6 +236,13 @@ export function checkReading(fund: Fund, reading: FactSheetReading, today: Date)
     problems.push(
       `The fact sheet is for ISIN ${readIsin}, another share class; the library has ${fund.isin}.`,
     );
+  }
+  // With an ISIN missing on either side, the class is all that tells the two apart.
+  const readClass = classCode(reading.shareClass);
+  const savedClass = classCode(fund.shareClass);
+  const isinsCompared = fund.isin !== null && isIsin(readIsin);
+  if (!isinsCompared && readClass && savedClass && readClass !== savedClass) {
+    problems.push(`The fact sheet is for class ${readClass}; the library has class ${savedClass}.`);
   }
   if (reading.currency && reading.currency !== fund.currency) {
     problems.push(

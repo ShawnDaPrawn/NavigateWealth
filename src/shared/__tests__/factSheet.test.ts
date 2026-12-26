@@ -79,9 +79,15 @@ describe('checkReading', () => {
       inceptionDate: '1999-10-01',
       returns: { si: 14.1 },
     });
-    const known = { ...FUND, shareClass: 'R', inceptionDate: '2000-01-01' };
+    // The same ISIN, so the same class, however the sheet words it.
+    const known = {
+      ...FUND,
+      isin: 'ZAE000001012',
+      shareClass: 'Retail',
+      inceptionDate: '2000-01-01',
+    };
     expect(checkReading(known, reading, TODAY).input).toMatchObject({
-      shareClass: 'R',
+      shareClass: 'Retail',
       inceptionDate: '2000-01-01',
     });
   });
@@ -94,6 +100,21 @@ describe('checkReading', () => {
       'The fact sheet is for ISIN ZAE000001012, another share class; the library has ZAE000004412.',
       'The fact sheet is in US dollar; the library has this fund in Rand.',
     ]);
+  });
+
+  it('refuses a sheet that names another share class when no ISIN settles it', () => {
+    const fund = { ...FUND, shareClass: 'A' };
+    const sheet = { ...READING, isin: 'ZAE000001012', shareClass: 'Class B' };
+    const result = checkReading(fund, sheet, TODAY);
+    expect(result.input).toBeNull();
+    expect(result.problems).toEqual(['The fact sheet is for class B; the library has class A.']);
+    // The library knows its ISIN, but the sheet does not give one.
+    const other = checkReading({ ...fund, isin: 'ZAE000004412' }, { ...sheet, isin: null }, TODAY);
+    expect(other.input).toBeNull();
+    // The same class in other words.
+    for (const shareClass of ['A', 'Class A', 'a class']) {
+      expect(checkReading(fund, { ...sheet, shareClass }, TODAY).problems).toEqual([]);
+    }
   });
 
   it('leaves out an ISIN or a date it misread rather than refusing the figures', () => {
