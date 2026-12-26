@@ -88,17 +88,6 @@ export function createFakeFundStore() {
       });
       return toFund(row);
     },
-    async saveReading(id, input, seenUpdatedAt, userId) {
-      const row = rows.find((r) => r.id === id);
-      if (!row || row.archived || row.updatedAt !== seenUpdatedAt) return null;
-      refuseClash(input, id);
-      Object.assign(row, input, {
-        nameKey: fundNameKey(input.name),
-        updatedBy: userId,
-        updatedAt: stamp(),
-      });
-      return toFund(row);
-    },
     async dueForCheck({ sheetBefore, checkedBefore, limit }) {
       return rows
         .filter((r) => !r.archived && r.factSheetUrl)
@@ -139,16 +128,29 @@ export function createFakeFundStore() {
           input: p.input,
           problems: p.problems,
           source: p.source,
+          linkWas: p.linkWas,
           createdAt: '2026-12-16T01:47:00Z',
         }))
         .filter((d) => !d.fund.archived && isNewer(d.fund, d.input));
     },
-    async decide(id, state, userId) {
-      const draft = proposed.find((p) => p.id === id && p.state === 'open');
-      if (!draft) return false;
-      draft.state = state;
-      draft.decidedBy = userId;
-      return true;
+    async approve(draft, input, userId) {
+      const open = proposed.find((p) => p.id === draft.id && p.state === 'open');
+      if (!open) return 'gone';
+      const row = rows.find((r) => r.id === draft.fund.id);
+      if (!row || row.archived || row.updatedAt !== draft.fund.updatedAt) return 'changed';
+      refuseClash(input, row.id);
+      Object.assign(row, input, {
+        nameKey: fundNameKey(input.name),
+        updatedBy: userId,
+        updatedAt: stamp(),
+      });
+      Object.assign(open, { state: 'approved', decidedBy: userId });
+      return 'approved';
+    },
+    async dismiss(id, userId) {
+      const open = proposed.find((p) => p.id === id && p.state === 'open');
+      if (open) Object.assign(open, { state: 'dismissed', decidedBy: userId });
+      return !!open;
     },
   };
 

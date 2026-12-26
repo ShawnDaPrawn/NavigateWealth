@@ -2,6 +2,7 @@
  * Approving new figures: who may do it, what reaches
  * the fund, and what is refused with a reason.
  */
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { MiddlewareHandler } from 'hono';
 
@@ -21,9 +22,11 @@ vi.mock('../../server/quality-issues-runtime-server.ts', () => ({
 
 vi.mock('../../server/kv_store.tsx', () => ({ get: vi.fn(async () => null) }));
 
+import type { FundDraft } from '../../../../shared/funds/draft';
 import type { FundInput } from '../../../../shared/funds/fund';
 import { createFundsApp } from '../app';
 import { createSupabaseDraftStore } from '../draft-store';
+import { DuplicateIsinError, rowFromInput } from '../fund-store';
 import { createFakeFundStore } from './fakes';
 
 const NOW = new Date('2026-12-16T10:00:00Z');
@@ -68,7 +71,14 @@ async function build(roles: { admin?: boolean; owner?: boolean } = {}) {
       body: JSON.stringify(body ?? {}),
     });
   const propose = (input = NEW, problems: string[] = []) =>
-    fake.drafts.propose({ fundId: fund.id, input, problems, source: 'sheet', userId: null });
+    fake.drafts.propose({
+      fundId: fund.id,
+      input,
+      problems,
+      source: 'sheet',
+      linkWas: fund.factSheetUrl,
+      userId: null,
+    });
   return { ...fake, app, fund, post, propose };
 }
 
@@ -125,7 +135,7 @@ describe('POST /funds/drafts/approve', () => {
   });
 
   it('refuses one that changed under it, and still saves the others', async () => {
-    const { post, propose, proposed, rows, store } = await build();
+    const { post, propose, proposed, rows, store, drafts } = await build();
     await propose();
     const other = await store.create(
       { ...FUND, name: 'Satrix Top 40', isin: 'ZAE000004412' },
@@ -137,12 +147,30 @@ describe('POST /funds/drafts/approve', () => {
       fundId: other.id,
       input: { ...NEW, name: 'Satrix Top 40', isin: 'ZAE000004412' },
     });
-    vi.spyOn(store, 'saveReading').mockResolvedValueOnce(null);
+    vi.spyOn(drafts, 'approve').mockResolvedValueOnce('changed');
     const answer = await (await post('/approve', { ids: proposed.map((p) => p.id) })).json();
     expect(answer.approved).toEqual(['00000000-0000-4000-9000-000000000099']);
     expect(answer.refused[0].reason).toMatch(/Try again/);
     expect(proposed[0].state).toBe('open');
     expect(rows[1].factSheetDate).toBe('2026-11-30');
+  });
+
+  it('does not save figures turned down while they were being approved', async () => {
+    const { post, propose, proposed, rows, drafts, fund } = await build();
+    await propose();
+    const read = drafts.open;
+    vi.spyOn(drafts, 'open').mockImplementationOnce(async (ids) => {
+      const open = await read(ids);
+      await drafts.dismiss(proposed[0].id, 'owner-2');
+      return open;
+    });
+    const answer = await (await post('/approve', { ids: [proposed[0].id] })).json();
+    expect(answer.approved).toEqual([]);
+    expect(answer.refused).toEqual([
+      { id: proposed[0].id, fund: fund.name, reason: 'These figures are no longer waiting.' },
+    ]);
+    expect(rows[0]).toMatchObject({ annualCost: 1.4, factSheetCheck: null });
+    expect(proposed[0]).toMatchObject({ state: 'dismissed', decidedBy: 'owner-2' });
   });
 
   it('says when figures are no longer waiting, and refuses a body that names none', async () => {
@@ -172,7 +200,7 @@ describe('the drafts table', () => {
   function recordingClient(...answers: unknown[]) {
     const calls: Array<[string, unknown[]]> = [];
     const builder: Record<string, unknown> = {};
-    for (const name of ['from', 'select', 'insert', 'update', 'eq', 'is', 'in', 'limit']) {
+    for (const name of ['from', 'select', 'insert', 'update', 'eq', 'is', 'in', 'limit', 'rpc']) {
       builder[name] = (...args: unknown[]) => {
         calls.push([name, args]);
         return builder;
@@ -186,6 +214,7 @@ describe('the drafts table', () => {
     input: NEW,
     problems: ['x'],
     source: 'sheet' as const,
+    linkWas: FUND.factSheetUrl,
     userId: null,
   };
 
@@ -201,6 +230,7 @@ describe('the drafts table', () => {
       fund_id: 'f1',
       sheet_date: '2026-11-30',
       problems: ['x'],
+      link_was: FUND.factSheetUrl,
       created_by: null,
     });
     expect(calls).toContainEqual(['update', [{ sheet_seen_date: '2026-11-30' }]]);
@@ -217,20 +247,42 @@ describe('the drafts table', () => {
     );
   });
 
-  it('decides only what is still open, and says whether it was', async () => {
+  it('dismisses only what is still open, and says whether it was', async () => {
     const { client, calls } = recordingClient({ data: [{ id: 'd1' }], error: null });
     const store = createSupabaseDraftStore(client);
-    expect(await store.decide('d1', 'approved', 'owner-1')).toBe(true);
+    expect(await store.dismiss('d1', 'owner-1')).toBe(true);
     expect(calls).toContainEqual(['eq', ['state', 'open']]);
     const gone = createSupabaseDraftStore(recordingClient({ data: [], error: null }).client);
-    expect(await gone.decide('d1', 'approved', 'owner-1')).toBe(false);
+    expect(await gone.dismiss('d1', 'owner-1')).toBe(false);
+  });
+
+  it('approves in one step, and tells a clash from a failure', async () => {
+    const waiting = { id: 'd1', fund: { updatedAt: 't1' } } as FundDraft;
+    const approve = (answer: unknown) =>
+      createSupabaseDraftStore(recordingClient(answer).client).approve(waiting, NEW, 'owner-1');
+    expect(await approve({ data: 'approved', error: null })).toBe('approved');
+    expect(await approve({ data: 'gone', error: null })).toBe('gone');
+    await expect(
+      approve({ data: null, error: { code: '23505', message: 'funds_isin_active_idx' } }),
+    ).rejects.toBeInstanceOf(DuplicateIsinError);
+    await expect(approve({ data: null, error: { message: 'down' } })).rejects.toThrow('down');
+    await expect(approve({ data: null, error: null })).rejects.toThrow('no answer');
+  });
+
+  it('sends every column the database function saves', () => {
+    const sql = readFileSync('supabase/migrations/20261226171917_approve_fund_draft.sql', 'utf8');
+    const saved = [...sql.matchAll(/(\w+) = r\.(\w+)/g)].map(([, to, from]) => {
+      expect(to).toBe(from);
+      return to;
+    });
+    expect(saved.sort()).toEqual(Object.keys(rowFromInput(NEW)).sort());
   });
 
   it('throws what the database says when a read or a write fails', async () => {
     const down = { data: null, error: { message: 'down' } };
     const store = () => createSupabaseDraftStore(recordingClient(down).client);
     await expect(store().open()).rejects.toThrow('fund drafts read failed: down');
-    await expect(store().decide('d', 'dismissed', 'u')).rejects.toThrow('down');
+    await expect(store().dismiss('d', 'u')).rejects.toThrow('down');
     await expect(store().propose(draft)).rejects.toThrow('down');
   });
 });

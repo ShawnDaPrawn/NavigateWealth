@@ -194,7 +194,7 @@ export interface CheckedReading {
 }
 
 /** "Class A", "a class" and "A" are one class: "A". */
-const classCode = (value: string | null): string =>
+export const classCode = (value: string | null): string =>
   (value ?? '')
     .toUpperCase()
     .replace(/\bCLASS\b/g, '')

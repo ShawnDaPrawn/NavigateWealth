@@ -54,18 +54,6 @@ export interface FundStore {
     userId: string | null,
   ): Promise<Fund | null>;
   /**
-   * Saves approved figures, only over the fund as the approval read it. Null,
-   * saving nothing, when the fund has been changed since (its `updated_at` is
-   * not `seenUpdatedAt`), archived, or removed, so an approval never undoes an
-   * admin's edit or archive. Never touches `archived_at`.
-   */
-  saveReading(
-    id: string,
-    input: FundInput,
-    seenUpdatedAt: string,
-    userId: string,
-  ): Promise<Fund | null>;
-  /**
    * Funds the monthly refresh should read, longest unread first: not
    * archived, with a link, no sheet read that is dated `sheetBefore` or later
    * (its figures approved or not), and not looked at since `checkedBefore`.
@@ -196,10 +184,10 @@ export function searchTerm(q: string | undefined): string {
   return fundNameKey(q ?? '').slice(0, 60);
 }
 
-const UNIQUE_VIOLATION = '23505';
+export const UNIQUE_VIOLATION = '23505';
 
 /** Which of the table's two uniqueness rules a write broke (the index is in the message). */
-function duplicateError(error: { message?: string }): DuplicateFundError {
+export function duplicateError(error: { message?: string }): DuplicateFundError {
   return error.message?.includes('funds_isin_active_idx')
     ? new DuplicateIsinError()
     : new DuplicateFundError();
@@ -284,24 +272,6 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
           updated_by: userId,
         })
         .eq('id', id)
-        .select(FUND_COLUMNS)
-        .maybeSingle();
-      if (error?.code === UNIQUE_VIOLATION) throw duplicateError(error);
-      if (error) throw new Error(`funds write failed: ${error.message}`);
-      return data ? fundFromRow(data as FundRow) : null;
-    },
-
-    async saveReading(id, input, seenUpdatedAt, userId) {
-      const { data, error } = await supabase()
-        .from('funds')
-        .update({
-          ...rowFromInput(input),
-          updated_at: new Date().toISOString(),
-          updated_by: userId,
-        })
-        .eq('id', id)
-        .eq('updated_at', seenUpdatedAt)
-        .is('archived_at', null)
         .select(FUND_COLUMNS)
         .maybeSingle();
       if (error?.code === UNIQUE_VIOLATION) throw duplicateError(error);

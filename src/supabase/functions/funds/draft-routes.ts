@@ -13,14 +13,17 @@
  */
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono';
 
-import { approvedFund, type ApproveAnswer, type FundDraft } from '../../../shared/funds/draft.ts';
+import {
+  APPROVE_LIMIT,
+  approvedFund,
+  type ApproveAnswer,
+  type FundDraft,
+} from '../../../shared/funds/draft.ts';
 import { dayLabel } from '../../../shared/funds/factSheet.ts';
 import { parseFundInput } from '../../../shared/funds/fund.ts';
 import type { DraftStore } from './draft-store.ts';
 import { DuplicateFundError, type FundStore } from './fund-store.ts';
 import { readBody, signedInUserId, UUID } from './request.ts';
-
-export const APPROVE_LIMIT = 200;
 
 export interface DraftRouteDeps {
   store: () => FundStore;
@@ -28,32 +31,28 @@ export interface DraftRouteDeps {
   now?: () => Date;
 }
 
+const NOT_WAITING = 'These figures are no longer waiting.';
+
 /** Saves one draft; the reason it could not be, or null once it is saved. */
 async function approve(
   deps: DraftRouteDeps,
   draft: FundDraft,
   userId: string,
 ): Promise<string | null> {
-  const next = approvedFund(draft.fund, draft.input);
+  const next = approvedFund(draft.fund, draft.input, draft.linkWas);
   if ('reason' in next) return next.reason;
   // The figures were checked when they were read; checked again as they come
   // back from storage, so nothing reaches the library unchecked.
   const parsed = parseFundInput(next.input);
   if (!parsed.ok) return 'The figures no longer pass the library’s checks.';
   try {
-    const { store } = deps;
-    const saved = await store().saveReading(
-      draft.fund.id,
-      parsed.value,
-      draft.fund.updatedAt,
-      userId,
-    );
-    if (!saved) return 'The fund was changed at the same moment. Try again.';
+    const outcome = await deps.drafts().approve(draft, parsed.value, userId);
+    if (outcome === 'gone') return NOT_WAITING;
+    if (outcome === 'changed') return 'The fund was changed at the same moment. Try again.';
   } catch (error) {
     if (error instanceof DuplicateFundError) return `${error.message}.`;
     throw error;
   }
-  await deps.drafts().decide(draft.id, 'approved', userId);
   await deps.store().recordCheck(draft.fund.id, {
     at: (deps.now ?? (() => new Date()))().toISOString(),
     result: 'updated',
@@ -93,7 +92,7 @@ export function registerDraftRoutes(
     }
     for (const id of ids) {
       if (!drafts.some((draft) => draft.id === id)) {
-        answer.refused.push({ id, fund: '', reason: 'These figures are no longer waiting.' });
+        answer.refused.push({ id, fund: '', reason: NOT_WAITING });
       }
     }
     return c.json(answer);
@@ -102,7 +101,7 @@ export function registerDraftRoutes(
   app.post('/funds/drafts/:id/dismiss', guards.owner, async (c) => {
     const id = c.req.param('id');
     const [draft] = UUID.test(id) ? await deps.drafts().open([id]) : [];
-    if (!draft || !(await deps.drafts().decide(id, 'dismissed', signedInUserId(c)))) {
+    if (!draft || !(await deps.drafts().dismiss(id, signedInUserId(c)))) {
       return c.json({ error: 'These figures are no longer waiting', code: 'NOT_FOUND' }, 404);
     }
     await deps.store().recordCheck(draft.fund.id, {

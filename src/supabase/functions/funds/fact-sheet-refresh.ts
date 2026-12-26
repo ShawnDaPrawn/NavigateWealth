@@ -95,9 +95,14 @@ export async function refreshFund(
   const checked = checkReading(fund, read.reading, now);
   if (!checked.input) return { at, result: 'held', note: checked.problems.join(' ') };
   const problems = unattendedProblems(fund, checked.input);
-  await deps
-    .drafts()
-    .propose({ fundId: fund.id, input: checked.input, problems, source: 'sheet', userId: null });
+  await deps.drafts().propose({
+    fundId: fund.id,
+    input: checked.input,
+    problems,
+    source: 'sheet',
+    linkWas: fund.factSheetUrl,
+    userId: null,
+  });
   return {
     at,
     result: 'waiting',

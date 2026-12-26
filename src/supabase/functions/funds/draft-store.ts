@@ -7,13 +7,22 @@ import type { SupabaseClient } from '../server/supabase-sdk.ts';
 
 import { isNewer, type DraftSource, type FundDraft } from '../../../shared/funds/draft.ts';
 import type { FundInput } from '../../../shared/funds/fund.ts';
-import { FUND_COLUMNS, fundFromRow, type FundRow } from './fund-store.ts';
+import {
+  duplicateError,
+  FUND_COLUMNS,
+  fundFromRow,
+  rowFromInput,
+  UNIQUE_VIOLATION,
+  type FundRow,
+} from './fund-store.ts';
 
 export interface NewDraft {
   fundId: string;
   input: FundInput;
   problems: string[];
   source: DraftSource;
+  /** The fund's fact sheet link as the figures are put up. */
+  linkWas: string | null;
   /** Null for the refresh, which no one is signed in for. */
   userId: string | null;
 }
@@ -30,26 +39,36 @@ export interface DraftStore {
    * leave nothing to decide.
    */
   open(ids?: string[]): Promise<FundDraft[]>;
+  /**
+   * Saves `input` onto the draft's fund and marks the draft approved, in one
+   * step (`approve_fund_draft`, migration 20261226171917), so figures turned
+   * down or replaced at the same moment cannot go live. Writes nothing when
+   * the draft is `gone`, or the fund `changed` since it was read.
+   */
+  approve(draft: FundDraft, input: FundInput, userId: string): Promise<ApproveOutcome>;
   /** False when it was no longer waiting. */
-  decide(id: string, state: 'approved' | 'dismissed', userId: string): Promise<boolean>;
+  dismiss(id: string, userId: string): Promise<boolean>;
 }
+
+const APPROVE_OUTCOMES = ['approved', 'gone', 'changed'] as const;
+export type ApproveOutcome = (typeof APPROVE_OUTCOMES)[number];
 
 /** More than the library's list ever holds open at once. */
 const OPEN_LIMIT = 500;
-const UNIQUE_VIOLATION = '23505';
 
 interface DraftRow {
   id: string;
   input: FundInput;
   problems: string[] | null;
   source: DraftSource;
+  link_was: string | null;
   created_at: string;
   fund: FundRow;
 }
 
 export function createSupabaseDraftStore(supabase: () => SupabaseClient): DraftStore {
   return {
-    async propose({ fundId, input, problems, source, userId }) {
+    async propose({ fundId, input, problems, source, linkWas, userId }) {
       const replaceAndInsert = async () => {
         const { error: replaceError } = await supabase()
           .from('fund_drafts')
@@ -63,6 +82,7 @@ export function createSupabaseDraftStore(supabase: () => SupabaseClient): DraftS
           sheet_date: input.factSheetDate,
           problems,
           source,
+          link_was: linkWas,
           created_by: userId,
         });
         return error;
@@ -82,7 +102,9 @@ export function createSupabaseDraftStore(supabase: () => SupabaseClient): DraftS
     async open(ids) {
       let query = supabase()
         .from('fund_drafts')
-        .select(`id, input, problems, source, created_at, fund:funds!inner(${FUND_COLUMNS})`)
+        .select(
+          `id, input, problems, source, link_was, created_at, fund:funds!inner(${FUND_COLUMNS})`,
+        )
         .eq('state', 'open')
         .is('fund.archived_at', null)
         .limit(OPEN_LIMIT);
@@ -96,16 +118,32 @@ export function createSupabaseDraftStore(supabase: () => SupabaseClient): DraftS
           input: row.input,
           problems: row.problems ?? [],
           source: row.source,
+          linkWas: row.link_was,
           createdAt: row.created_at,
         }))
         .filter((draft) => isNewer(draft.fund, draft.input))
         .sort((a, b) => a.fund.name.localeCompare(b.fund.name));
     },
 
-    async decide(id, state, userId) {
+    async approve(draft, input, userId) {
+      const { data, error } = await supabase().rpc('approve_fund_draft', {
+        p_draft_id: draft.id,
+        p_fund: rowFromInput(input),
+        p_seen_updated_at: draft.fund.updatedAt,
+        p_user_id: userId,
+      });
+      if (error?.code === UNIQUE_VIOLATION) throw duplicateError(error);
+      const outcome = APPROVE_OUTCOMES.find((known) => known === data);
+      if (error || !outcome) {
+        throw new Error(`fund drafts write failed: ${error?.message ?? 'no answer'}`);
+      }
+      return outcome;
+    },
+
+    async dismiss(id, userId) {
       const { data, error } = await supabase()
         .from('fund_drafts')
-        .update({ state, decided_at: new Date().toISOString(), decided_by: userId })
+        .update({ state: 'dismissed', decided_at: new Date().toISOString(), decided_by: userId })
         .eq('id', id)
         .eq('state', 'open')
         .select('id');

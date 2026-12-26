@@ -10,7 +10,7 @@
 import { api } from '../api/client';
 import { supabaseUrl } from '../supabase/info';
 import type { Fund, FundInput, FundInputErrors } from '../../shared/funds/fund';
-import type { ApproveAnswer, FundDraft } from '../../shared/funds/draft';
+import { APPROVE_LIMIT, type ApproveAnswer, type FundDraft } from '../../shared/funds/draft';
 import type { FactSheetAnswer } from '../../shared/funds/factSheet';
 
 export const FUNDS_BASE_URL = `${supabaseUrl}/functions/v1/funds`;
@@ -99,8 +99,21 @@ export const fundsApi = {
     call<FactSheetAnswer>('POST', `/library/${encodeURIComponent(id)}/read-fact-sheet`),
   /** Admin only: new figures waiting for approval. */
   drafts: () => call<{ drafts: FundDraft[] }>('GET', '/drafts'),
-  /** Super admin only: saves these figures onto their funds. */
-  approveDrafts: (ids: string[]) => call<ApproveAnswer>('POST', '/drafts/approve', { ids }),
+  /**
+   * Super admin only: saves these figures onto their funds. The function takes
+   * at most APPROVE_LIMIT a request, so more go in batches, one after another.
+   */
+  approveDrafts: async (ids: string[]): Promise<ApproveAnswer> => {
+    const answer: ApproveAnswer = { approved: [], refused: [] };
+    for (let i = 0; i < ids.length; i += APPROVE_LIMIT) {
+      const batch = await call<ApproveAnswer>('POST', '/drafts/approve', {
+        ids: ids.slice(i, i + APPROVE_LIMIT),
+      });
+      answer.approved.push(...batch.approved);
+      answer.refused.push(...batch.refused);
+    }
+    return answer;
+  },
   /** Super admin only: keeps the fund's current figures. */
   dismissDraft: (id: string) =>
     call<{ dismissed: string }>('POST', `/drafts/${encodeURIComponent(id)}/dismiss`),

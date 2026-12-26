@@ -183,11 +183,14 @@ figures replace those still waiting.
 Only a super admin can approve or turn down (`requireSuperAdmin`); another
 admin sees the page without the buttons. Approving saves the draft's figures
 over the fund as it is then (`approvedFund` in `src/shared/funds/draft.ts`),
-so an admin's edit to its name or category while the figures waited stands.
+so an admin's edit to its name, category or fact sheet link while the figures
+waited stands.
 It is refused, with the reason, when the fund was archived, moved to another
-share class, or already has figures as new. The save is conditional on the
-fund's `updated_at` (`FundStore.saveReading`), and each fund is saved by
-itself, so one refusal holds up no other.
+share class, or already has figures as new. The database function
+`approve_fund_draft()` (migration `20261226171917`) saves the fund and marks
+the draft approved in one step, and only while the draft is still open and the
+fund's `updated_at` is unchanged, so figures turned down at the same moment
+never go live. Each fund is saved by itself, so one refusal holds up no other.
 
 Who approved what, and when:
 

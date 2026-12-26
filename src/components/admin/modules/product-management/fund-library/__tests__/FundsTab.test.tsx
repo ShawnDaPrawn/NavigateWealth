@@ -58,6 +58,7 @@ function draft(id: string, name: string, problems: string[] = []): FundDraft {
     },
     problems,
     source: 'sheet',
+    linkWas: FUND.factSheetUrl,
     createdAt: '2020-12-16T00:00:00Z',
   };
 }
