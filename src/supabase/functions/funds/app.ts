@@ -33,7 +33,7 @@ import { requireAdmin, requireAuth } from '../server/auth-mw.ts';
 import { requireCronAuth } from '../server/cron-auth.ts';
 import { createFunctionShell } from '../server/function-shell.ts';
 import { createModuleLogger } from '../server/stderr-logger.ts';
-import { readFactSheet, type FactSheetRead } from './fact-sheet-reader.ts';
+import { readFactSheet, type ReadSheet } from './fact-sheet-reader.ts';
 import { registerRefreshJob } from './fact-sheet-refresh.ts';
 import { registerFactSheetRoutes } from './fact-sheet-routes.ts';
 import { createSupabaseFundStore, type FundStore } from './fund-store.ts';
@@ -55,7 +55,7 @@ export interface FundsAppOptions {
   adminGuard?: MiddlewareHandler;
   store?: () => FundStore;
   /** Reads a fact sheet. Defaults to fetching it and asking the model. */
-  readFactSheet?: (url: string) => Promise<FactSheetRead>;
+  readFactSheet?: ReadSheet;
   /** Meters fact sheet reads. Defaults to the server's AI usage limits. */
   aiLimit?: MiddlewareHandler;
   /** Who may run the monthly refresh. Defaults to the scheduled jobs' cron token. */
@@ -80,7 +80,7 @@ export function createFundsApp(options: FundsAppOptions = {}): Hono {
   });
 
   const store = options.store ?? defaultStore();
-  const read = options.readFactSheet ?? ((url: string) => readFactSheet(url));
+  const read: ReadSheet = options.readFactSheet ?? ((url, wanted) => readFactSheet(url, wanted));
   const log = createModuleLogger('funds');
 
   // The one route above the session guard: Postgres calls it, with the cron

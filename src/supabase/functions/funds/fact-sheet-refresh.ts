@@ -31,7 +31,7 @@ import type { Hono, MiddlewareHandler } from 'npm:hono';
 
 import { checkReading, dayLabel, unattendedProblems } from '../../../shared/funds/factSheet.ts';
 import type { FactSheetCheck, Fund } from '../../../shared/funds/fund.ts';
-import { FactSheetError, type FactSheetRead } from './fact-sheet-reader.ts';
+import { FactSheetError, type FactSheetRead, type ReadSheet } from './fact-sheet-reader.ts';
 import type { FundStore } from './fund-store.ts';
 
 /** Funds read per call. A read can take half a minute, and a call has 150 seconds. */
@@ -43,7 +43,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface RefreshDeps {
   store: () => FundStore;
-  read: (url: string) => Promise<FactSheetRead>;
+  read: ReadSheet;
   now?: () => Date;
   warn?: (message: string, detail?: Record<string, unknown>) => void;
 }
@@ -72,7 +72,7 @@ export async function refreshFund(
   const at = now.toISOString();
   let read: FactSheetRead;
   try {
-    read = await deps.read(fund.factSheetUrl ?? '');
+    read = await deps.read(fund.factSheetUrl ?? '', fund);
   } catch (error) {
     if (error instanceof FactSheetError) return { at, result: 'failed', note: error.message };
     deps.warn?.('Fact sheet read failed', { fundId: fund.id, error: String(error) });

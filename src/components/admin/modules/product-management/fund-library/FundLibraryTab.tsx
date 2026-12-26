@@ -1,6 +1,6 @@
 /**
- * Product management → Fund library: every fund policies can hold, with its
- * asset mix, offshore share and annual cost from its latest fact sheet.
+ * Product management → Fund library: every fund policies can hold, once each,
+ * with its ISIN and the return, cost and asset mix from its latest fact sheet.
  * A fact sheet older than six months reads "out of date". Under each sheet,
  * what the monthly check last did; a fund it held back or could not read is
  * counted in the toolbar ("1 to check") and its note is in the fund's form.
@@ -22,21 +22,17 @@ import {
   TableRow,
 } from '../../../../ui/table';
 import { DsButton, ErrorState, useBreadcrumbTrail } from '../../../layout/page';
-import {
-  ASSET_CLASSES,
-  ASSET_CLASS_LABEL,
-  fundNameKey,
-  isFactSheetStale,
-  type Fund,
-  type FundInput,
-} from '@/shared/funds/fund';
+import { fundNameKey, isFactSheetStale, type Fund, type FundInput } from '@/shared/funds/fund';
 import { FundFormDialog } from './FundFormDialog';
-import { checkLabel, costPct, factSheetLabel, needsLook, pct } from './fundFormat';
+import { needsLook } from './fundFormat';
+import { FundRow } from './FundRow';
 import { useFundLibrary } from './useFundLibrary';
 
 function matches(fund: Fund, words: string[]): boolean {
   if (words.length === 0) return true;
-  const hay = fundNameKey([fund.name, fund.manager, fund.asisaCategory].filter(Boolean).join(' '));
+  const hay = fundNameKey(
+    [fund.name, fund.manager, fund.asisaCategory, fund.isin].filter(Boolean).join(' '),
+  );
   return words.every((word) => hay.includes(word));
 }
 
@@ -97,8 +93,8 @@ export function FundLibraryTab() {
         <section className="ds-card overflow-hidden">
           <div className="ds-toolbar">
             <input
-              className="ds-input max-w-full"
-              placeholder="Search funds, managers or categories…"
+              className="ds-input w-full md:w-80"
+              placeholder="Search by name, manager or ISIN"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               aria-label="Search funds"
@@ -122,18 +118,13 @@ export function FundLibraryTab() {
           </div>
 
           <div className="overflow-x-auto">
-            <Table className="min-w-[1010px]">
-              <TableHeader>
+            <Table className="max-md:block md:min-w-[980px]">
+              <TableHeader className="max-md:hidden">
                 <TableRow>
                   <TableHead>Fund</TableHead>
-                  {ASSET_CLASSES.map((key) => (
-                    <TableHead key={key} className="w-[72px] text-right">
-                      {ASSET_CLASS_LABEL[key]}
-                    </TableHead>
-                  ))}
-                  <TableHead className="w-[76px] text-right">Offshore</TableHead>
-                  <TableHead className="w-[92px] text-right">Annual cost</TableHead>
-                  <TableHead className="w-[80px] text-right">1-year return</TableHead>
+                  <TableHead className="w-[84px] text-right">1 year</TableHead>
+                  <TableHead className="w-[96px] text-right">Annual cost</TableHead>
+                  <TableHead className="w-[190px]">Asset mix</TableHead>
                   <TableHead className="w-[150px]">Latest fact sheet</TableHead>
                   <TableHead className="w-[72px] text-right">Policies</TableHead>
                   <TableHead className="w-[72px]">
@@ -141,90 +132,28 @@ export function FundLibraryTab() {
                   </TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className="max-md:block">
                 {isLoading ? (
                   <TableRow>
-                    <TableCell colSpan={12} className="h-24 text-center text-nw-text-3">
+                    <TableCell colSpan={7} className="h-24 text-center text-nw-text-3">
                       Loading the fund library…
                     </TableCell>
                   </TableRow>
                 ) : shown.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={12} className="h-24 text-center text-nw-text-3">
+                    <TableCell colSpan={7} className="h-24 text-center text-nw-text-3">
                       No funds match your search.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  shown.map((fund) => {
-                    const stale = isFactSheetStale(fund.factSheetDate);
-                    return (
-                      <TableRow key={fund.id} className={fund.archived ? 'opacity-60' : undefined}>
-                        <TableCell>
-                          <div className="font-medium text-nw-ink">
-                            {fund.name}
-                            {fund.archived && <span className="ds-meta ml-2">Archived</span>}
-                          </div>
-                          <div className="ds-meta">
-                            {[fund.manager, fund.asisaCategory].filter(Boolean).join(' · ') ||
-                              'No manager or category'}
-                          </div>
-                        </TableCell>
-                        {ASSET_CLASSES.map((key) => (
-                          <TableCell key={key} className="text-right tabular-nums">
-                            {pct(fund.mix[key])}
-                          </TableCell>
-                        ))}
-                        <TableCell className="text-right tabular-nums">
-                          {pct(fund.offshore)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {costPct(fund.annualCost)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {pct(fund.returns.y1)}
-                        </TableCell>
-                        <TableCell>
-                          <span className={stale ? 'text-amber-800' : 'text-nw-text-2'}>
-                            {fund.factSheetUrl ? (
-                              <a
-                                href={fund.factSheetUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="underline decoration-nw-line underline-offset-2 hover:decoration-current"
-                                aria-label={`Fact sheet for ${fund.name}, ${factSheetLabel(fund.factSheetDate)} (opens in a new tab)`}
-                              >
-                                {factSheetLabel(fund.factSheetDate)}
-                              </a>
-                            ) : (
-                              factSheetLabel(fund.factSheetDate)
-                            )}
-                            {stale && fund.factSheetDate ? ', out of date' : ''}
-                          </span>
-                          {fund.factSheetCheck && (
-                            <div
-                              className={`text-xs ${needsLook(fund.factSheetCheck) ? 'text-amber-800' : 'text-nw-text-3'}`}
-                            >
-                              {checkLabel(fund.factSheetCheck)}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {policyCounts ? (policyCounts[fund.id] ?? 0) : '–'}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex justify-end">
-                            <DsButton
-                              size="sm"
-                              onClick={() => open(fund)}
-                              aria-label={`Edit ${fund.name}`}
-                            >
-                              Edit
-                            </DsButton>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
+                  shown.map((fund) => (
+                    <FundRow
+                      key={fund.id}
+                      fund={fund}
+                      policies={policyCounts ? (policyCounts[fund.id] ?? 0) : null}
+                      onEdit={open}
+                    />
+                  ))
                 )}
               </TableBody>
             </Table>

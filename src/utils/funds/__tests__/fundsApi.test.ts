@@ -57,12 +57,16 @@ describe('fund library', () => {
     name: 'Example Fund',
     manager: null,
     asisaCategory: null,
+    isin: null,
+    shareClass: null,
+    currency: 'ZAR' as const,
+    inceptionDate: null,
     mix: { equity: 60, bonds: 40, cash: 0, property: 0, other: 0 },
     annualCost: null,
     offshore: null,
     factSheetDate: null,
     factSheetUrl: null,
-    returns: { y1: null, y3: null, y5: null, y10: null },
+    returns: { y1: null, y3: null, y5: null, y10: null, si: null },
   };
   it('requests archived funds only when selected and encodes the full search phrase', async () => {
     const page = { funds: [], truncated: true };

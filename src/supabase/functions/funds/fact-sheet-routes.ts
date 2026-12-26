@@ -17,14 +17,14 @@
 import type { Hono, MiddlewareHandler } from 'npm:hono';
 
 import { checkReading } from '../../../shared/funds/factSheet.ts';
-import { FactSheetError, type FactSheetRead } from './fact-sheet-reader.ts';
+import { FactSheetError, type ReadSheet } from './fact-sheet-reader.ts';
 import type { FundStore } from './fund-store.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface FactSheetRouteDeps {
   store: () => FundStore;
-  read: (url: string) => Promise<FactSheetRead>;
+  read: ReadSheet;
   /** Meters the model calls. */
   aiLimit: MiddlewareHandler;
   now?: () => Date;
@@ -46,7 +46,7 @@ export function registerFactSheetRoutes(
       );
     }
     try {
-      const read = await deps.read(fund.factSheetUrl);
+      const read = await deps.read(fund.factSheetUrl, fund);
       const checked = checkReading(fund, read.reading, (deps.now ?? (() => new Date()))());
       return c.json({ reading: read.reading, sourceUrl: read.sourceUrl, ...checked });
     } catch (error) {

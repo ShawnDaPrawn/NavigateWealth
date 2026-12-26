@@ -1,9 +1,9 @@
 /**
- * An in-memory `FundStore` that keeps the table's one rule the routes rely
- * on: two funds in use may not share a name key.
+ * An in-memory `FundStore` that keeps the table's rules the routes rely on:
+ * two funds in use may not share a name key or an ISIN.
  */
 import { fundNameKey, type Fund, type FundInput } from '../../../../shared/funds/fund';
-import { DuplicateFundError, searchTerm, type FundStore } from '../fund-store';
+import { DuplicateFundError, DuplicateIsinError, searchTerm, type FundStore } from '../fund-store';
 
 interface FakeRow extends Fund {
   nameKey: string;
@@ -20,8 +20,12 @@ export function createFakeFundStore() {
   let tick = 0;
   const stamp = () => new Date(Date.UTC(2026, 11, 1) + tick++).toISOString();
 
-  const clash = (input: FundInput, exceptId?: string) =>
-    rows.some((r) => !r.archived && r.id !== exceptId && r.nameKey === fundNameKey(input.name));
+  /** The table's two uniqueness rules, among funds not archived: name key and ISIN. */
+  const refuseClash = (input: FundInput, exceptId?: string) => {
+    const others = rows.filter((r) => !r.archived && r.id !== exceptId);
+    if (others.some((r) => r.nameKey === fundNameKey(input.name))) throw new DuplicateFundError();
+    if (input.isin && others.some((r) => r.isin === input.isin)) throw new DuplicateIsinError();
+  };
 
   const store: FundStore = {
     async list({ q, limit, includeArchived }) {
@@ -50,7 +54,7 @@ export function createFakeFundStore() {
         .map(({ nameKey: _k, createdBy: _c, updatedBy: _u, ...f }) => f);
     },
     async create(input, userId) {
-      if (clash(input)) throw new DuplicateFundError();
+      refuseClash(input);
       const id = `00000000-0000-4000-8000-${String(next++).padStart(12, '0')}`;
       const row: FakeRow = {
         id,
@@ -69,7 +73,7 @@ export function createFakeFundStore() {
     async update(id, input, archived, userId) {
       const row = rows.find((r) => r.id === id);
       if (!row) return null;
-      if (!archived && clash(input, id)) throw new DuplicateFundError();
+      if (!archived) refuseClash(input, id);
       Object.assign(row, input, {
         archived,
         nameKey: fundNameKey(input.name),
@@ -82,7 +86,7 @@ export function createFakeFundStore() {
     async saveReading(id, input, seenUpdatedAt) {
       const row = rows.find((r) => r.id === id);
       if (!row || row.archived || row.updatedAt !== seenUpdatedAt) return null;
-      if (clash(input, id)) throw new DuplicateFundError();
+      refuseClash(input, id);
       Object.assign(row, input, {
         nameKey: fundNameKey(input.name),
         updatedBy: '',

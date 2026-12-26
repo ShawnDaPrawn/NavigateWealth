@@ -30,13 +30,14 @@ export const FUNDS_SECTION = 'Your funds';
 
 const money = (n: number) => formatCurrencyWhole(n);
 const DASH: Cell = { text: '–', tone: 'muted' };
-/** The returns a policy's table shows: 1, 3 and 5 years; 10 is rare on a sheet. */
+/** The returns a policy's table shows: 1, 3 and 5 years. A sheet seldom gives 10. */
 const SHOWN: ReturnPeriod[] = ['y1', 'y3', 'y5'];
 const SHOWN_LABEL: Record<ReturnPeriod, string> = {
   y1: '1 year',
   y3: '3 years',
   y5: '5 years',
   y10: '10 years',
+  si: 'Since inception',
 };
 
 type Policy = NonNullable<OverviewForReport['policiesByCategory'][string]>[number];

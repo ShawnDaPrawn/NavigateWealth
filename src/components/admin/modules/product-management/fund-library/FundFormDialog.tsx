@@ -18,6 +18,13 @@ import {
 import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
 import { NumberInputField } from '../../../../ui/number-input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../../../ui/select';
 import { FormErrorBanner } from '../../../layout/page';
 import {
   ASSET_CLASSES,
@@ -34,12 +41,17 @@ import {
 } from '@/shared/funds/fund';
 import { dayLabel } from '@/shared/funds/factSheet';
 import { needsLook } from './fundFormat';
+import { FUND_CURRENCIES, FUND_CURRENCY_LABEL } from '@/shared/funds/identity';
 import { FundsApiError, fundsApi } from '@/utils/funds/fundsApi';
 
 type TextField =
   | 'name'
   | 'manager'
   | 'asisaCategory'
+  | 'isin'
+  | 'shareClass'
+  | 'currency'
+  | 'inceptionDate'
   | 'offshore'
   | 'annualCost'
   | 'factSheetDate'
@@ -50,6 +62,10 @@ const EMPTY: FormState = {
   name: '',
   manager: '',
   asisaCategory: '',
+  isin: '',
+  shareClass: '',
+  currency: 'ZAR',
+  inceptionDate: '',
   equity: '',
   bonds: '',
   property: '',
@@ -63,6 +79,7 @@ const EMPTY: FormState = {
   y3: '',
   y5: '',
   y10: '',
+  si: '',
 };
 
 const str = (value: number | string | null) => (value === null ? '' : String(value));
@@ -73,6 +90,10 @@ function stateFromFund(fund: Fund | null): FormState {
     name: fund.name,
     manager: fund.manager ?? '',
     asisaCategory: fund.asisaCategory ?? '',
+    isin: fund.isin ?? '',
+    shareClass: fund.shareClass ?? '',
+    currency: fund.currency,
+    inceptionDate: fund.inceptionDate ?? '',
     equity: str(fund.mix.equity),
     bonds: str(fund.mix.bonds),
     property: str(fund.mix.property),
@@ -86,6 +107,7 @@ function stateFromFund(fund: Fund | null): FormState {
     y3: str(fund.returns.y3),
     y5: str(fund.returns.y5),
     y10: str(fund.returns.y10),
+    si: str(fund.returns.si),
   };
 }
 
@@ -98,6 +120,9 @@ function fillFromInput(state: FormState, input: FundInput): FormState {
     offshore: str(input.offshore),
     annualCost: str(input.annualCost),
     factSheetDate: input.factSheetDate ?? '',
+    isin: input.isin ?? '',
+    shareClass: input.shareClass ?? '',
+    inceptionDate: input.inceptionDate ?? '',
   };
 }
 
@@ -114,6 +139,10 @@ function rawFromState(state: FormState) {
     name: state.name,
     manager: state.manager,
     asisaCategory: state.asisaCategory,
+    isin: blankToNull(state.isin),
+    shareClass: blankToNull(state.shareClass),
+    currency: state.currency,
+    inceptionDate: blankToNull(state.inceptionDate),
     mix: Object.fromEntries(ASSET_CLASSES.map((k) => [k, blankToNull(state[k])])),
     offshore: blankToNull(state.offshore),
     annualCost: blankToNull(state.annualCost),
@@ -207,6 +236,8 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
     } catch (error) {
       if (error instanceof FundsApiError && error.code === 'DUPLICATE_FUND') {
         setErrors({ name: 'Another fund in the library already has this name' });
+      } else if (error instanceof FundsApiError && error.code === 'DUPLICATE_ISIN') {
+        setErrors({ isin: 'Another fund in the library already has this ISIN' });
       } else if (error instanceof FundsApiError && error.fields) {
         setErrors(error.fields);
       } else {
@@ -220,7 +251,11 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
   const errorCount = Object.keys(errors).length;
   const editing = fund !== null;
 
-  const text = (key: 'name' | 'manager' | 'asisaCategory', label: string, placeholder: string) => (
+  const text = (
+    key: 'name' | 'manager' | 'asisaCategory' | 'isin' | 'shareClass',
+    label: string,
+    placeholder: string,
+  ) => (
     <div className="space-y-1.5">
       <Label htmlFor={`fund-${key}`}>{label}</Label>
       <Input
@@ -270,6 +305,25 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
     </div>
   );
 
+  const date = (key: 'factSheetDate' | 'inceptionDate', label: string) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`fund-${key}`}>{label}</Label>
+      <Input
+        id={`fund-${key}`}
+        type="date"
+        value={state[key]}
+        onChange={(e) => set(key, e.target.value)}
+        aria-invalid={errors[key] ? true : undefined}
+        aria-describedby={errors[key] ? `fund-${key}-error` : undefined}
+      />
+      {errors[key] && (
+        <p id={`fund-${key}-error`} className="text-xs text-red-700">
+          {errors[key]}
+        </p>
+      )}
+    </div>
+  );
+
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[560px]">
@@ -302,6 +356,26 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
               {text('manager', 'Manager', 'e.g. Allan Gray')}
               {text('asisaCategory', 'ASISA category', 'e.g. SA Multi-Asset High Equity')}
             </div>
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
+              {text('isin', 'ISIN', 'e.g. ZAE000000000')}
+              {text('shareClass', 'Share class', 'e.g. A')}
+              <div className="space-y-1.5">
+                <Label htmlFor="fund-currency">Priced in</Label>
+                <Select value={state.currency} onValueChange={(value) => set('currency', value)}>
+                  <SelectTrigger id="fund-currency" className="data-[size=default]:h-[35px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FUND_CURRENCIES.map((code) => (
+                      <SelectItem key={code} value={code}>
+                        {FUND_CURRENCY_LABEL[code]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {errors.currency && <p className="text-xs text-red-700">{errors.currency}</p>}
+              </div>
+            </div>
           </div>
 
           <fieldset className="space-y-2">
@@ -320,29 +394,18 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
           </fieldset>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            {percent('offshore', 'Offshore')}
+            {percent('offshore', 'Held offshore')}
             {percent('annualCost', 'Annual cost (TIC)', 3)}
-            <div className="space-y-1.5">
-              <Label htmlFor="fund-factSheetDate">Fact sheet date</Label>
-              <Input
-                id="fund-factSheetDate"
-                type="date"
-                value={state.factSheetDate}
-                onChange={(e) => set('factSheetDate', e.target.value)}
-                aria-invalid={errors.factSheetDate ? true : undefined}
-              />
-              {errors.factSheetDate && (
-                <p className="text-xs text-red-700">{errors.factSheetDate}</p>
-              )}
-            </div>
+            {date('factSheetDate', 'Fact sheet date')}
           </div>
 
           <fieldset className="space-y-2">
             <legend className="ds-lbl">Returns at the fact sheet date</legend>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {RETURN_PERIODS.map((key) => (
                 <div key={key}>{percent(key, RETURN_PERIOD_LABEL[key], 2, true)}</div>
               ))}
+              {date('inceptionDate', 'Inception date')}
             </div>
             <p className="text-xs text-nw-text-3">
               After fees. Beyond one year, a year on average, as the fact sheet gives them.
