@@ -18,7 +18,7 @@ import { Award, Building, FileText, HandHeart, Trophy } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { SEO, createWebPageSchema } from '../../components/seo/SEO';
 import { commonFAQs, getSEOData, type FAQEntry } from '../../components/seo/seo-config';
-import { companyPanel, solutionItems } from '../../components/layout/navigationData';
+import { solutionItems } from '../../components/layout/navigationData';
 import { ADVICE_PROCESS } from '../../components/pages/adviceProcess';
 import {
   digitalFeatures,
@@ -56,6 +56,8 @@ const structuredData = createWebPageSchema(
 );
 
 const PAGE_PATH = '/solutions/advisers';
+/** From the service pages' photograph series (src/assets/service-pages/). */
+const PHOTO_KEY = 'service-investment-corporate';
 const CONSULTATION_PATH = '/schedule-consultation';
 /** ?type=advisors preselects the adviser enquiry on the contact page. */
 const ADVISER_CONTACT_PATH = '/contact?type=advisors';
@@ -168,9 +170,9 @@ export function NavigatorForAdvisersPage() {
         lead="From building your early career practice to planning your retirement legacy, every adviser faces unique challenges and opportunities. We provide expert guidance and tailored solutions that evolve with your practice, ensuring your life's work creates lasting value for you, your clients, and the next generation of advisers."
         stages={STAGES}
         photo={{
-          src: getOptimizedFallbackUrl(companyPanel.image.key),
-          imageKey: companyPanel.image.key,
-          alt: companyPanel.image.alt,
+          src: getOptimizedFallbackUrl(PHOTO_KEY),
+          imageKey: PHOTO_KEY,
+          alt: 'Two advisers talking in an office above the city',
         }}
         caption={{
           label: 'Confidential consultation',

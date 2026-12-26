@@ -144,9 +144,8 @@ describe('Navigator For Businesses page', () => {
     for (const feature of digitalFeatures) {
       expect(screen.getByText(feature.description)).toBeDefined();
     }
-    expect(
-      screen.getByAltText('Corporate business team discussing financial strategy'),
-    ).toBeDefined();
+    const photo = screen.getByAltText('A business team planning together at a whiteboard');
+    expect(photo.getAttribute('src')).toContain('service-financial-corporate');
   });
 
   it('shows the four legs of the advice process', async () => {

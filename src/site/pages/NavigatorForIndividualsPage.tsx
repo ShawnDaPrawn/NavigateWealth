@@ -16,7 +16,7 @@
  */
 import { SEO, createWebPageSchema } from '../../components/seo/SEO';
 import { commonFAQs, getSEOData } from '../../components/seo/seo-config';
-import { solutionItems, solutionsPanel } from '../../components/layout/navigationData';
+import { solutionItems } from '../../components/layout/navigationData';
 import { ADVICE_PROCESS } from '../../components/pages/adviceProcess';
 import {
   digitalFeatures,
@@ -42,11 +42,12 @@ const CONSULTATION_PATH = '/schedule-consultation';
 const QUOTE_PATH = '/get-quote';
 const REASSURANCES = ['Free consultation', 'No obligation', 'Expert advice'] as const;
 
-/** The board shows the photograph the Solutions menu uses. */
+/** From the service pages' photograph series (src/assets/service-pages/). */
+const PHOTO_KEY = 'service-financial-comprehensive';
 const PHOTO = {
-  src: getOptimizedFallbackUrl(solutionsPanel.image.key),
-  imageKey: solutionsPanel.image.key,
-  alt: 'Family financial planning consultation',
+  src: getOptimizedFallbackUrl(PHOTO_KEY),
+  imageKey: PHOTO_KEY,
+  alt: 'A couple relaxing on a picnic blanket at home while their children play',
 };
 
 /** The board's four questions, in its order, from the site's one FAQ source. */
