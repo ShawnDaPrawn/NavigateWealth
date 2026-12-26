@@ -88,7 +88,10 @@ vi.mock('../hooks/usePolicyRenewals', () => ({
         : [],
   }),
 }));
-vi.mock('../../tasks', () => ({ useTasks: () => ({ data: ev.linked ? tasks : [] }) }));
+vi.mock('../../tasks', () => ({
+  useBoardClients: () => undefined,
+  useTasks: () => ({ data: ev.linked ? tasks : [] }),
+}));
 vi.mock('../../personnel', () => ({
   useCurrentUserPermissions: () => ({ canDo: () => true }),
 }));

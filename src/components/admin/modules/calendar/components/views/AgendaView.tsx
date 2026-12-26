@@ -4,19 +4,11 @@ import { Calendar as CalendarIcon, ChevronDown, ChevronUp, Link as LinkIcon } fr
 import { addDays, eachDayOfInterval, format, isToday, startOfDay, startOfWeek } from 'date-fns';
 import type { CalendarEvent } from '../../types';
 import { EVENT_TYPE_COLORS, EVENT_TYPE_LABELS, LOCATION_TYPE_LABELS } from '../../constants';
+import { isSystemEvent } from '../../reminders';
 import { useCalendarEvents } from '../../hooks/useCalendarEvents';
 
 /** The list views: one week, one day, or the next two weeks. */
 export type ListRange = 'week' | 'day' | 'agenda';
-
-// Helper to check if an event is system-generated
-function isSystemEvent(event: CalendarEvent): boolean {
-  return (
-    event.id.startsWith('renewal-') ||
-    event.id.startsWith('birthday-') ||
-    event.id.startsWith('task-')
-  );
-}
 
 function metaLine(event: CalendarEvent): string {
   if (event.id.startsWith('task-')) return 'Task due · To-Do';
@@ -64,7 +56,7 @@ export function AgendaView({
 
   const start =
     range === 'week' ? startOfWeek(currentDate, { weekStartsOn: 1 }) : startOfDay(currentDate);
-  const end = range === 'week' ? addDays(start, 6) : range === 'day' ? start : addDays(start, 14);
+  const end = range === 'week' ? addDays(start, 6) : range === 'day' ? start : addDays(start, 13);
   const { getEventsOnDate } = useCalendarEvents(events, { start, end, showCancelled });
   const dates = eachDayOfInterval({ start, end });
 

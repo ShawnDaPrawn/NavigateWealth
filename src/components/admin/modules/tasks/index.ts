@@ -88,6 +88,7 @@ export {
 // Hooks
 export {
   useTasks,
+  useBoardClients,
   useTask,
   useTaskStats,
   useCreateTask,

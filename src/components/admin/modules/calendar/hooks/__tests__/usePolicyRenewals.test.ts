@@ -83,7 +83,7 @@ describe('usePolicyRenewals', () => {
   it('passes queryKey with current year', () => {
     renderHook(() => usePolicyRenewals(TEST_DATE));
     const config = mockUseQuery.mock.calls[0][0];
-    expect(config.queryKey).toEqual(['policy-renewals', 2025]);
+    expect(config.queryKey).toEqual(['policy-renewals', 2025, 'sources']);
   });
 
   it('passes 1-hour staleTime', () => {
@@ -95,7 +95,7 @@ describe('usePolicyRenewals', () => {
   it('uses different query key for different years', () => {
     renderHook(() => usePolicyRenewals(new Date('2026-03-01')));
     const config = mockUseQuery.mock.calls[0][0];
-    expect(config.queryKey).toEqual(['policy-renewals', 2026]);
+    expect(config.queryKey).toEqual(['policy-renewals', 2026, 'sources']);
   });
 
   it('returns data from useQuery', () => {
@@ -109,7 +109,7 @@ describe('usePolicyRenewals', () => {
 
   // ── queryFn: empty renewals ───────────────────────────────────────────────
 
-  it('queryFn returns empty array when renewals response has no renewals', async () => {
+  it('returns empty array when renewals response has no renewals', async () => {
     mockApiGet.mockResolvedValue({ renewals: [] });
     mockClientApiGetClients.mockResolvedValue({ users: [] });
 
@@ -121,12 +121,12 @@ describe('usePolicyRenewals', () => {
 
     renderHook(() => usePolicyRenewals(TEST_DATE));
     const config = capturedConfig.mock.calls[0][0];
-    const events = await config.queryFn();
+    const events = config.select(await config.queryFn());
 
     expect(events).toEqual([]);
   });
 
-  it('queryFn returns empty array when renewals response is null/undefined', async () => {
+  it('returns empty array when renewals response is null/undefined', async () => {
     mockApiGet.mockResolvedValue(null);
     mockClientApiGetClients.mockResolvedValue({ users: [] });
 
@@ -138,14 +138,14 @@ describe('usePolicyRenewals', () => {
 
     renderHook(() => usePolicyRenewals(TEST_DATE));
     const config = capturedConfig.mock.calls[0][0];
-    const events = await config.queryFn();
+    const events = config.select(await config.queryFn());
 
     expect(events).toEqual([]);
   });
 
-  // ── queryFn: event generation ─────────────────────────────────────────────
+  // ── event generation ─────────────────────────────────────────────
 
-  it('queryFn generates renewal events for a policy', async () => {
+  it('generates renewal events for a policy', async () => {
     const inceptionDate = '2020-06-15'; // same month/day as TEST_DATE so anniversaries land on exact date
     mockApiGet.mockResolvedValue({
       renewals: [
@@ -173,7 +173,7 @@ describe('usePolicyRenewals', () => {
 
     renderHook(() => usePolicyRenewals(TEST_DATE));
     const config = capturedConfig.mock.calls[0][0];
-    const events = await config.queryFn();
+    const events = config.select(await config.queryFn());
 
     // Should generate events for currentYear-1, currentYear, currentYear+1 (all >= inception 2020)
     expect(events.length).toBe(3);
@@ -181,7 +181,7 @@ describe('usePolicyRenewals', () => {
     expect(events[0].client_id).toBe('c-1');
   });
 
-  it('queryFn sets correct id format on renewal events', async () => {
+  it('sets correct id format on renewal events', async () => {
     mockApiGet.mockResolvedValue({
       renewals: [
         {
@@ -206,13 +206,13 @@ describe('usePolicyRenewals', () => {
 
     renderHook(() => usePolicyRenewals(TEST_DATE));
     const config = capturedConfig.mock.calls[0][0];
-    const events = await config.queryFn();
+    const events = config.select(await config.queryFn());
 
     const ids = events.map((e: { id: string }) => e.id);
     expect(ids).toContain('renewal-p-42-2025');
   });
 
-  it('queryFn includes client name in event title when client exists', async () => {
+  it('includes client name in event title when client exists', async () => {
     mockApiGet.mockResolvedValue({
       renewals: [
         {
@@ -239,7 +239,7 @@ describe('usePolicyRenewals', () => {
 
     renderHook(() => usePolicyRenewals(TEST_DATE));
     const config = capturedConfig.mock.calls[0][0];
-    const events = await config.queryFn();
+    const events = config.select(await config.queryFn());
 
     expect(events.length).toBeGreaterThan(0);
     events.forEach((e: { title: string }) => {
@@ -247,7 +247,7 @@ describe('usePolicyRenewals', () => {
     });
   });
 
-  it('queryFn uses "Unknown Client" when clientId not found in client map', async () => {
+  it('uses "Unknown Client" when clientId not found in client map', async () => {
     mockApiGet.mockResolvedValue({
       renewals: [
         {
@@ -272,13 +272,13 @@ describe('usePolicyRenewals', () => {
 
     renderHook(() => usePolicyRenewals(TEST_DATE));
     const config = capturedConfig.mock.calls[0][0];
-    const events = await config.queryFn();
+    const events = config.select(await config.queryFn());
 
     expect(events.length).toBeGreaterThan(0);
     expect(events[0].title).toContain('Unknown Client');
   });
 
-  it('queryFn skips renewals with invalid inception dates', async () => {
+  it('skips renewals with invalid inception dates', async () => {
     mockApiGet.mockResolvedValue({
       renewals: [
         {
@@ -303,12 +303,12 @@ describe('usePolicyRenewals', () => {
 
     renderHook(() => usePolicyRenewals(TEST_DATE));
     const config = capturedConfig.mock.calls[0][0];
-    const events = await config.queryFn();
+    const events = config.select(await config.queryFn());
 
     expect(events).toEqual([]);
   });
 
-  it('queryFn does not generate events for years before inception', async () => {
+  it('does not generate events for years before inception', async () => {
     // Inception in the future — should produce fewer/no events for past years
     mockApiGet.mockResolvedValue({
       renewals: [
@@ -334,14 +334,14 @@ describe('usePolicyRenewals', () => {
 
     renderHook(() => usePolicyRenewals(TEST_DATE));
     const config = capturedConfig.mock.calls[0][0];
-    const events = await config.queryFn();
+    const events = config.select(await config.queryFn());
 
     // Only 2026 qualifies (currentYear+1), not 2024 or 2025
     expect(events.length).toBe(1);
     expect(events[0].id).toBe('renewal-p-future-2026');
   });
 
-  it('queryFn sets recurrence_rule to FREQ=YEARLY on all events', async () => {
+  it('sets recurrence_rule to FREQ=YEARLY on all events', async () => {
     mockApiGet.mockResolvedValue({
       renewals: [
         {
@@ -366,7 +366,7 @@ describe('usePolicyRenewals', () => {
 
     renderHook(() => usePolicyRenewals(TEST_DATE));
     const config = capturedConfig.mock.calls[0][0];
-    const events = await config.queryFn();
+    const events = config.select(await config.queryFn());
 
     events.forEach((e: { recurrence_rule: string }) => {
       expect(e.recurrence_rule).toBe('FREQ=YEARLY');

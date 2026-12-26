@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Dialog, DialogContent, DialogTitle } from '../../../../ui/dialog';
 import { Tabs } from '../../../../ui/tabs';
 import { SegmentedList, SegmentedTrigger } from '../../../layout/page';
@@ -14,6 +14,7 @@ import {
 } from '../../../../ui/select';
 import { Download } from 'lucide-react';
 import { format, isValid, parseISO, endOfDay, endOfMonth, endOfYear } from 'date-fns';
+import { isSystemEvent } from '../reminders';
 import { eventsInRange } from '../recurrence';
 import type { CalendarEvent } from '../types';
 import { BasePdfLayout, BASE_PDF_CSS } from '../../../../shared/pdf';
@@ -24,6 +25,7 @@ interface CalendarPDFExportModalProps {
   onClose: () => void;
   events: CalendarEvent[];
   showCancelled?: boolean;
+  onYearChange?: (year: number) => void;
 }
 
 type ExportScope = 'day' | 'month' | 'year';
@@ -33,6 +35,7 @@ export function CalendarPDFExportModal({
   onClose,
   events,
   showCancelled = false,
+  onYearChange,
 }: CalendarPDFExportModalProps) {
   const [scope, setScope] = useState<ExportScope>('month');
 
@@ -61,6 +64,11 @@ export function CalendarPDFExportModal({
   const through =
     scope === 'day' ? endOfDay(date) : scope === 'month' ? endOfMonth(date) : endOfYear(date);
   const validDate = isValid(date);
+  const year = date.getFullYear();
+  useEffect(() => {
+    if (open && validDate) onYearChange?.(year);
+  }, [open, validDate, year, onYearChange]);
+
   const filteredEvents =
     open && validDate
       ? eventsInRange(
@@ -255,12 +263,18 @@ export function CalendarPDFExportModal({
             return (
               <tr key={event.id}>
                 <td className="border border-gray-200 px-2 py-1.5 align-top">
-                  <div className="text-gray-900">
-                    <span className="font-bold">Start:</span> {format(start, 'HH:mm')}
-                  </div>
-                  <div className="text-gray-500 text-[8.5px]">
-                    <span className="font-medium">End:</span> {format(end, 'HH:mm')}
-                  </div>
+                  {isSystemEvent(event) ? (
+                    'All day'
+                  ) : (
+                    <>
+                      <div className="text-gray-900">
+                        <span className="font-bold">Start:</span> {format(start, 'HH:mm')}
+                      </div>
+                      <div className="text-gray-500 text-[8.5px]">
+                        <span className="font-medium">End:</span> {format(end, 'HH:mm')}
+                      </div>
+                    </>
+                  )}
                   {showDateInTime && (
                     <div className="mt-1 text-[8.5px] text-purple-700 font-medium">
                       {format(start, 'MMM d')}

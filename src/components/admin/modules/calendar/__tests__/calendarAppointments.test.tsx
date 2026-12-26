@@ -46,7 +46,10 @@ vi.mock('../api', () => ({
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 vi.mock('../hooks/useClientBirthdays', () => ({ useClientBirthdays: () => ({ data: [] }) }));
 vi.mock('../hooks/usePolicyRenewals', () => ({ usePolicyRenewals: () => ({ data: [] }) }));
-vi.mock('../../tasks', () => ({ useTasks: () => ({ data: [] }) }));
+vi.mock('../../tasks', () => ({
+  useBoardClients: () => undefined,
+  useTasks: () => ({ data: [] }),
+}));
 vi.mock('../../personnel', () => ({ useCurrentUserPermissions: () => ({ canDo: () => true }) }));
 vi.mock('@/hooks/useClients', () => ({ useClients: () => ({ isError: true }) }));
 
@@ -138,7 +141,8 @@ describe('Calendar appointments', () => {
   it('keeps agenda details independent for two occurrences of a series', async () => {
     await visit('agenda');
     const toggles = screen.getAllByRole('button', { name: 'Show details' });
-    expect(toggles.length).toBeGreaterThan(1);
+    // The 14-day agenda starts on 11 January. The third Monday (25th) is outside it.
+    expect(toggles).toHaveLength(2);
     fireEvent.click(toggles[0]);
     expect(screen.getAllByText('No description')).toHaveLength(1);
   });

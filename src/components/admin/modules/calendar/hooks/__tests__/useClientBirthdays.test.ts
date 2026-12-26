@@ -47,7 +47,7 @@ describe('useClientBirthdays', () => {
   it('passes queryKey with current year', () => {
     renderHook(() => useClientBirthdays(TEST_DATE));
     const config = mockUseQuery.mock.calls[0][0];
-    expect(config.queryKey).toEqual(['client-birthdays', 2025]);
+    expect(config.queryKey).toEqual(['client-birthdays', 2025, 'sources']);
   });
 
   it('passes 1-hour staleTime', () => {
@@ -63,7 +63,7 @@ describe('useClientBirthdays', () => {
     expect(result.current.data).toEqual(mockEvents);
   });
 
-  it('queryFn returns empty array when no clients have DOB', async () => {
+  it('returns empty array when no clients have DOB', async () => {
     mockClientApiGetClients.mockResolvedValue({
       users: [{ id: 'c-1', email: 'alice@test.com', profile: null }],
     });
@@ -74,11 +74,11 @@ describe('useClientBirthdays', () => {
     });
     renderHook(() => useClientBirthdays(TEST_DATE));
     const config = capturedConfig.mock.calls[0][0];
-    const events = await config.queryFn();
+    const events = config.select(await config.queryFn());
     expect(events).toEqual([]);
   });
 
-  it('queryFn generates birthday events for clients with valid DOB', async () => {
+  it('generates birthday events for clients with valid DOB', async () => {
     mockClientApiGetClients.mockResolvedValue({
       users: [
         {
@@ -98,14 +98,17 @@ describe('useClientBirthdays', () => {
     });
     renderHook(() => useClientBirthdays(TEST_DATE));
     const config = capturedConfig.mock.calls[0][0];
-    const events = await config.queryFn();
+    const sources = await config.queryFn();
+    expect(sources[0]).toMatchObject({ month: 2, day: 15 });
+    expect(JSON.stringify(sources)).not.toContain('1990');
+    const events = config.select(sources);
     // Should generate birthday events for prev year, current year, next year
     expect(events.length).toBeGreaterThanOrEqual(3);
     expect(events[0].event_type).toBe('birthday');
     expect(events[0].title).toContain('Alice Smith');
   });
 
-  it('queryFn skips clients with invalid DOB format', async () => {
+  it('skips clients with invalid DOB format', async () => {
     mockClientApiGetClients.mockResolvedValue({
       users: [
         {
@@ -124,11 +127,11 @@ describe('useClientBirthdays', () => {
     });
     renderHook(() => useClientBirthdays(TEST_DATE));
     const config = capturedConfig.mock.calls[0][0];
-    const events = await config.queryFn();
+    const events = config.select(await config.queryFn());
     expect(events).toEqual([]);
   });
 
-  it('queryFn handles empty users array', async () => {
+  it('handles empty users array', async () => {
     mockClientApiGetClients.mockResolvedValue({ users: [] });
     const capturedConfig = vi.fn();
     mockUseQuery.mockImplementation((config) => {
@@ -137,13 +140,13 @@ describe('useClientBirthdays', () => {
     });
     renderHook(() => useClientBirthdays(TEST_DATE));
     const config = capturedConfig.mock.calls[0][0];
-    const events = await config.queryFn();
+    const events = config.select(await config.queryFn());
     expect(events).toEqual([]);
   });
 
   it('uses different query key for different years', () => {
     renderHook(() => useClientBirthdays(new Date('2026-01-01')));
     const config = mockUseQuery.mock.calls[0][0];
-    expect(config.queryKey).toEqual(['client-birthdays', 2026]);
+    expect(config.queryKey).toEqual(['client-birthdays', 2026, 'sources']);
   });
 });

@@ -52,6 +52,7 @@ import { cn } from '../../../../ui/utils';
 import { EventClients } from './EventClients';
 import { attendeeFields, savedClients, type SelectedClient } from './eventAttendees';
 
+import { isSystemEvent } from '../reminders';
 import type { CalendarEvent, CreateEventInput, EventType } from '../types';
 import { EVENT_TYPE_LABELS, EVENT_TYPE_COLORS } from '../constants';
 import {
@@ -106,15 +107,6 @@ const REPEAT_OPTIONS: { value: RecurrenceFrequency; label: string }[] = [
   { value: 'monthly', label: 'Monthly' },
   { value: 'yearly', label: 'Yearly' },
 ];
-
-function isSystemEvent(event: CalendarEvent | null | undefined): boolean {
-  if (!event) return false;
-  return (
-    event.id.startsWith('renewal-') ||
-    event.id.startsWith('birthday-') ||
-    event.id.startsWith('task-')
-  );
-}
 
 // ============================================================================
 // SMALL BUILDING BLOCKS

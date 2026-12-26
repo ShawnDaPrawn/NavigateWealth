@@ -6,6 +6,8 @@
  * renewal/anniversary calendar events for the calendar view.
  */
 
+import { useCallback } from 'react';
+import { reminderYears } from '../reminders';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../../../../utils/api/client';
 import { clientApi } from '../../client-management';
@@ -37,9 +39,10 @@ interface PolicyRenewalsResponse {
 // HOOK
 // ============================================================================
 
-export function usePolicyRenewals(currentDate: Date) {
+export function usePolicyRenewals(currentDate: Date, exportYear?: number) {
+  const currentYear = currentDate.getFullYear();
   return useQuery({
-    queryKey: calendarKeys.renewals(currentDate.getFullYear()),
+    queryKey: [...calendarKeys.renewals(currentYear), 'sources'],
     queryFn: async () => {
       logger.debug('[Calendar] Fetching policy renewals for calendar');
 
@@ -65,86 +68,91 @@ export function usePolicyRenewals(currentDate: Date) {
         }
       }
 
-      const events: CalendarEvent[] = [];
-      const currentYear = currentDate.getFullYear();
-
-      // Generate renewal events for previous year, current year, and next year
-      const yearsToGenerate = [currentYear - 1, currentYear, currentYear + 1];
-
-      for (const renewal of renewals) {
-        const inception = parseISO(renewal.inceptionDate);
-        if (!isValid(inception)) continue;
-
-        const clientName = clientNameMap[renewal.clientId] || 'Unknown Client';
-        const policyLabel = renewal.policyNumber
-          ? `${renewal.providerName} (${renewal.policyNumber})`
-          : renewal.providerName;
-
-        // Calculate how many years since inception for the anniversary label
-        const inceptionYear = inception.getFullYear();
-
-        for (const year of yearsToGenerate) {
-          // Only generate for years at or after the inception year
-          if (year < inceptionYear) continue;
-
-          const anniversaryYear = year - inceptionYear;
-
-          // Create anniversary date for this year using the inception month/day
-          const anniversaryDate = setYear(inception, year);
-          const startAt = new Date(anniversaryDate);
-          startAt.setHours(9, 0, 0, 0);
-          const endAt = new Date(anniversaryDate);
-          endAt.setHours(9, 30, 0, 0);
-
-          // Build a descriptive title and description
-          const ordinalSuffix = getOrdinalSuffix(anniversaryYear);
-          const title =
-            anniversaryYear > 0
-              ? `Renewal: ${policyLabel} - ${clientName} (${anniversaryYear}${ordinalSuffix} year)`
-              : `Renewal: ${policyLabel} - ${clientName} (Inception)`;
-
-          const description = [
-            `Policy Anniversary for ${clientName}`,
-            `Provider: ${renewal.providerName}`,
-            renewal.policyNumber ? `Policy No: ${renewal.policyNumber}` : null,
-            `Category: ${renewal.categoryLabel}`,
-            `Inception Date: ${inception.toLocaleDateString('en-ZA')}`,
-            anniversaryYear > 0
-              ? `Anniversary: ${anniversaryYear} year${anniversaryYear > 1 ? 's' : ''}`
-              : 'Original inception date',
-          ]
-            .filter(Boolean)
-            .join('\n');
-
-          events.push({
-            id: `renewal-${renewal.policyId}-${year}`,
-            user_id: 'system',
-            title,
-            description,
-            event_type: 'renewal',
-            start_at: startAt.toISOString(),
-            end_at: endAt.toISOString(),
-            location_type: 'other',
-            location: null,
-            video_link: null,
-            status: 'scheduled',
-            client_id: renewal.clientId,
-            created_by: 'system',
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-            recurrence_rule: 'FREQ=YEARLY',
-            client: {
-              id: renewal.clientId,
-              full_name: clientName,
-              email: '',
-            },
-          });
-        }
-      }
-
-      logger.debug(`[Calendar] Generated ${events.length} policy renewal events`);
-      return events;
+      return renewals.map((renewal) => ({
+        ...renewal,
+        clientName: clientNameMap[renewal.clientId] || 'Unknown Client',
+      }));
     },
+    select: useCallback(
+      (renewals: (PolicyRenewalData & { clientName: string })[]) => {
+        const events: CalendarEvent[] = [];
+        const yearsToGenerate = reminderYears(currentYear, exportYear);
+        for (const renewal of renewals) {
+          const inception = parseISO(renewal.inceptionDate);
+          if (!isValid(inception)) continue;
+
+          const clientName = renewal.clientName;
+          const policyLabel = renewal.policyNumber
+            ? `${renewal.providerName} (${renewal.policyNumber})`
+            : renewal.providerName;
+
+          // Calculate how many years since inception for the anniversary label
+          const inceptionYear = inception.getFullYear();
+
+          for (const year of yearsToGenerate) {
+            // Only generate for years at or after the inception year
+            if (year < inceptionYear) continue;
+
+            const anniversaryYear = year - inceptionYear;
+
+            // Create anniversary date for this year using the inception month/day
+            const anniversaryDate = setYear(inception, year);
+            const startAt = new Date(anniversaryDate);
+            startAt.setHours(9, 0, 0, 0);
+            const endAt = new Date(anniversaryDate);
+            endAt.setHours(9, 30, 0, 0);
+
+            // Build a descriptive title and description
+            const ordinalSuffix = getOrdinalSuffix(anniversaryYear);
+            const title =
+              anniversaryYear > 0
+                ? `Renewal: ${policyLabel} - ${clientName} (${anniversaryYear}${ordinalSuffix} year)`
+                : `Renewal: ${policyLabel} - ${clientName} (Inception)`;
+
+            const description = [
+              `Policy Anniversary for ${clientName}`,
+              `Provider: ${renewal.providerName}`,
+              renewal.policyNumber ? `Policy No: ${renewal.policyNumber}` : null,
+              `Category: ${renewal.categoryLabel}`,
+              `Inception Date: ${inception.toLocaleDateString('en-ZA')}`,
+              anniversaryYear > 0
+                ? `Anniversary: ${anniversaryYear} year${anniversaryYear > 1 ? 's' : ''}`
+                : 'Original inception date',
+            ]
+              .filter(Boolean)
+              .join('\n');
+
+            events.push({
+              id: `renewal-${renewal.policyId}-${year}`,
+              user_id: 'system',
+              title,
+              description,
+              event_type: 'renewal',
+              start_at: startAt.toISOString(),
+              end_at: endAt.toISOString(),
+              location_type: 'other',
+              location: null,
+              video_link: null,
+              status: 'scheduled',
+              client_id: renewal.clientId,
+              created_by: 'system',
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+              recurrence_rule: 'FREQ=YEARLY',
+              client: {
+                id: renewal.clientId,
+                full_name: clientName,
+                email: '',
+              },
+            });
+          }
+        }
+
+        logger.debug(`[Calendar] Generated ${events.length} policy renewal events`);
+        return events;
+      },
+      [currentYear, exportYear],
+    ),
     staleTime: 60 * 60 * 1000, // 1 hour - renewals don't change often
   });
 }

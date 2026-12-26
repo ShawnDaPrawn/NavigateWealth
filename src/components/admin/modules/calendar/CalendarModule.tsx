@@ -19,7 +19,7 @@ import {
   useClientBirthdays,
 } from './hooks';
 import { usePolicyRenewals } from './hooks/usePolicyRenewals';
-import { useTasks } from '../tasks';
+import { useBoardClients, useTasks } from '../tasks';
 import type { CalendarEvent, CalendarFilters, CreateEventInput } from './types';
 import type { Task } from '../tasks';
 import { toast } from 'sonner';
@@ -132,6 +132,8 @@ export function CalendarModule() {
   );
   const { data: clientList = [] } = useClients();
   const [showPDFModal, setShowPDFModal] = useState(false);
+  const [pdfYear, setPdfYear] = useState<number>();
+  const exportYear = showPDFModal ? pdfYear : undefined;
   const [occurrence, setOccurrence] = useState<CalendarEvent | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [searchDebounce, setSearchDebounce] = useState<number | null>(null);
@@ -166,13 +168,14 @@ export function CalendarModule() {
     data: birthdayEvents = [],
     isError: birthdaysFailed,
     isLoading: birthdaysLoading,
-  } = useClientBirthdays(currentDate);
+  } = useClientBirthdays(currentDate, exportYear);
   const {
     data: policyRenewals = [],
     isError: renewalsFailed,
     isLoading: renewalsLoading,
-  } = usePolicyRenewals(currentDate);
+  } = usePolicyRenewals(currentDate, exportYear);
   const { data: tasks = [], isError: tasksFailed, isLoading: tasksLoading } = useTasks();
+  const taskClients = useBoardClients(tasks);
   // Birthdays, renewals and task due dates are secondary: the calendar still
   // works without them, so a failure is a toast, not the error state.
   useEffect(() => {
@@ -206,12 +209,8 @@ export function CalendarModule() {
           }
         }
 
-        // Skip if filtering by client (tasks don't explicitly link to clients in the same way events do,
-        // but we could check category if it's 'client' or if description mentions client)
-        if (filters.clientId) {
-          // For now, exclude tasks when filtering by client unless we can link them
-          return;
-        }
+        const clientId = taskClients?.get(task.id)?.id ?? null;
+        if (filters.clientId && clientId !== filters.clientId) return;
 
         // Map task status to event status
         const eventStatus = task.status === 'completed' ? 'completed' : 'scheduled';
@@ -233,7 +232,7 @@ export function CalendarModule() {
           location: 'Task Manager',
           video_link: null,
           status: eventStatus,
-          client_id: null,
+          client_id: clientId,
           created_by: task.created_by,
           created_at: task.created_at,
           updated_at: task.updated_at,
@@ -254,7 +253,7 @@ export function CalendarModule() {
           event.description?.toLowerCase().includes(search)),
     );
     return [...events, ...reminders, ...taskEvents];
-  }, [events, birthdayEvents, policyRenewals, tasks, filters]);
+  }, [events, birthdayEvents, policyRenewals, tasks, taskClients, filters]);
 
   // Mutations
   const openEventPage = useCallback(
@@ -661,6 +660,7 @@ export function CalendarModule() {
 
       <CalendarPDFExportModal
         open={showPDFModal}
+        onYearChange={setPdfYear}
         onClose={() => setShowPDFModal(false)}
         events={allEvents}
         showCancelled={filters.eventStatuses?.includes('cancelled')}
