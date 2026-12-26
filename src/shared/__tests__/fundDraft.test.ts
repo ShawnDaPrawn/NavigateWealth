@@ -20,11 +20,19 @@ const FUND: Fund = {
   returns: { y1: 12, y3: 10, y5: 9, y10: null, si: 14 },
   factSheetCheck: null,
   archived: false,
+  onWebsite: false,
   updatedAt: '2026-11-01T00:00:00Z',
 };
 
 describe('approvedFund', () => {
-  const { id: _id, factSheetCheck: _c, archived: _a, updatedAt: _u, ...input } = FUND;
+  const {
+    id: _id,
+    factSheetCheck: _c,
+    archived: _a,
+    onWebsite: _w,
+    updatedAt: _u,
+    ...input
+  } = FUND;
   const draft = { ...input, factSheetDate: '2026-11-30', annualCost: 1.42 };
 
   const approve = (fund: Fund, figures = draft, linkWas = FUND.factSheetUrl) =>

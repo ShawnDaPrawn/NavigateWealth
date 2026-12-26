@@ -349,6 +349,7 @@ describe('fund store queries', () => {
     const rows = ['Growth Income A', 'Growth Income B'].map((name) => ({
       ...rowFromInput({ ...BALANCED, name }),
       archived_at: null,
+      on_website: false,
     }));
     const { client, calls } = recordingClient({ data: rows, error: null });
     const page = await createSupabaseFundStore(client).list({ q: 'Growth & Income', limit: 1 });
@@ -471,6 +472,7 @@ describe('the store mapping', () => {
       fact_sheet_check: null,
       fact_sheet_check_note: null,
       archived_at: null,
+      on_website: false,
       updated_at: '2026-12-13T00:00:00Z',
     };
     expect(fundFromRow(row)).toMatchObject({
@@ -492,6 +494,7 @@ describe('the store mapping', () => {
       fact_sheet_check: 'held',
       fact_sheet_check_note: 'Left for an admin to check: Equity moved from 60% to 30%.',
       archived_at: null,
+      on_website: false,
       updated_at: '2026-12-13T00:00:00Z',
     } as FundRow;
     expect(fundFromRow(row).factSheetCheck).toEqual({

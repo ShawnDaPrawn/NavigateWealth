@@ -114,7 +114,7 @@ async function addPasted(
   await deps.drafts().propose({
     fundId: fund.id,
     input: checked.input,
-    problems: unattendedProblems(fund, checked.input),
+    problems: [...checked.notes, ...unattendedProblems(fund, checked.input)],
     source: 'paste',
     linkWas: fund.factSheetUrl,
     userId,

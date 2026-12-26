@@ -60,6 +60,7 @@ export function FundRow({
             <div className="font-medium text-nw-ink">
               {fund.name}
               {fund.archived && <span className="ds-meta ml-2">Archived</span>}
+              {fund.onWebsite && <span className="ds-meta ml-2">On website</span>}
             </div>
             <div className="ds-meta">{fundSubtitle(fund)}</div>
             {fund.isin && (

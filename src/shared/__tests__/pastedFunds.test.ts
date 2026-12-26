@@ -27,6 +27,7 @@ const FUND: Fund = {
   returns: { y1: 12, y3: 10, y5: 9, y10: null, si: 14 },
   factSheetCheck: null,
   archived: false,
+  onWebsite: false,
   updatedAt: '2026-11-01T00:00:00Z',
 };
 

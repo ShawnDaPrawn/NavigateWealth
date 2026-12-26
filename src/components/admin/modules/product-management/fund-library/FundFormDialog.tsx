@@ -129,7 +129,7 @@ function fillFromInput(state: FormState, input: FundInput): FormState {
 type SheetState =
   | { kind: 'idle' }
   | { kind: 'reading' }
-  | { kind: 'filled'; date: string }
+  | { kind: 'filled'; date: string; notes: string[] }
   | { kind: 'refused'; problems: string[] }
   | { kind: 'failed'; message: string };
 
@@ -203,7 +203,7 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
       const input = answer.input;
       setState((prev) => fillFromInput(prev, input));
       setErrors({});
-      setSheet({ kind: 'filled', date: input.factSheetDate ?? '' });
+      setSheet({ kind: 'filled', date: input.factSheetDate ?? '', notes: answer.notes ?? [] });
     } catch (error) {
       if (asked !== generation.current) return;
       setSheet({
@@ -469,6 +469,12 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
                   {`Filled from the fact sheet dated ${sheet.date ? dayLabel(sheet.date) : 'unknown'}. Check the figures, then save.`}
                 </p>
               )}
+              {sheet.kind === 'filled' &&
+                sheet.notes.map((note) => (
+                  <p key={note} role="alert" className="text-xs text-amber-800">
+                    {note}
+                  </p>
+                ))}
               {sheet.kind === 'refused' && (
                 <div role="alert" className="text-amber-800">
                   <p className="text-xs">The fact sheet was read, but its figures were not used:</p>

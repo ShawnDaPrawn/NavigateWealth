@@ -15,6 +15,7 @@ const api = {
   pasteFigures: vi.fn(),
   approveDrafts: vi.fn(),
   dismissDraft: vi.fn(),
+  setWebsite: vi.fn(),
 };
 let superAdmin = true;
 
@@ -44,11 +45,12 @@ const FUND: Fund = {
   returns: { y1: 12, y3: 10, y5: null, y10: null, si: 14 },
   factSheetCheck: null,
   archived: false,
+  onWebsite: false,
   updatedAt: '2026-11-01T00:00:00Z',
 };
 
 function draft(id: string, name: string, problems: string[] = []): FundDraft {
-  const { id: _i, factSheetCheck: _c, archived: _a, updatedAt: _u, ...input } = FUND;
+  const { id: _i, factSheetCheck: _c, archived: _a, onWebsite: _w, updatedAt: _u, ...input } = FUND;
   return {
     id,
     fund: { ...FUND, id: `fund-${id}`, name },
@@ -207,5 +209,105 @@ describe('PasteFigures', () => {
     expect(box.value).toBe('isin, sheet_date');
     fireEvent.click(screen.getByRole('button', { name: 'Open monthly update' }));
     expect(await screen.findByRole('heading', { name: 'Monthly update' })).toBeTruthy();
+  });
+});
+
+describe('WebsiteFunds', () => {
+  const SHOWN = { ...FUND, id: 'f2', name: 'Satrix Top 40', onWebsite: true };
+  const NO_COST = { ...FUND, id: 'f3', name: 'Old Fund', isin: null, annualCost: null };
+  beforeEach(() => {
+    api.list.mockResolvedValue({ funds: [FUND, SHOWN, NO_COST], truncated: false });
+  });
+  const box = (name: string) => screen.findByRole('checkbox', { name: new RegExp(name) });
+
+  it('keeps what was ticked when a save stops halfway, and asks only for the rest', async () => {
+    const other = { ...FUND, id: 'f3', name: 'Coronation Top 20' };
+    api.list.mockResolvedValue({ funds: [FUND, other], truncated: false });
+    api.setWebsite.mockImplementationOnce(async () => {
+      // The first batch is on the website by the time the second fails.
+      api.list.mockResolvedValue({
+        funds: [{ ...FUND, onWebsite: true }, other],
+        truncated: false,
+      });
+      throw new Error('The connection was lost');
+    });
+    renderAt('&funds=website');
+    fireEvent.click(await screen.findByRole('button', { name: 'Select all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save 2 changes' }));
+    expect(await screen.findByText('The connection was lost')).toBeTruthy();
+    api.setWebsite.mockResolvedValue({ added: 1, removed: 0, refused: [] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save 1 change' }));
+    await waitFor(() => expect(api.setWebsite).toHaveBeenCalledTimes(2));
+    expect(api.setWebsite.mock.calls[1][0]).toEqual({ add: ['f3'], remove: [] });
+  });
+
+  it('takes no changes while a save runs, so none is lost with it', async () => {
+    let finish = (_: unknown) => {};
+    api.list.mockResolvedValue({
+      funds: [FUND, { ...FUND, id: 'f3', name: 'Coronation Top 20' }],
+      truncated: false,
+    });
+    api.setWebsite.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    renderAt('&funds=website');
+    const box = (name: string) =>
+      screen.getByRole<HTMLButtonElement>('checkbox', { name: `Show ${name} on the website` });
+    fireEvent.click(await screen.findByLabelText(`Show ${FUND.name} on the website`));
+    fireEvent.click(screen.getByRole('button', { name: 'Save 1 change' }));
+    await waitFor(() => expect(box('Coronation Top 20').disabled).toBe(true));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Select all' }).disabled).toBe(
+      true,
+    );
+    finish({ added: 1, removed: 0, refused: [] });
+    await waitFor(() => expect(box('Coronation Top 20').disabled).toBe(false));
+  });
+
+  it('saves the funds added and removed together', async () => {
+    api.setWebsite.mockResolvedValue({ added: 1, removed: 1, refused: [] });
+    renderAt('&funds=website');
+    expect(await screen.findByText('1 of 3 funds on Our Funds')).toBeTruthy();
+    fireEvent.click(await box('Allan Gray Balanced'));
+    fireEvent.click(await box('Satrix Top 40'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save 2 changes' }));
+    expect(await screen.findByText('1 fund added. 1 fund removed.')).toBeTruthy();
+    expect(api.setWebsite.mock.calls[0][0]).toEqual({ add: ['f1'], remove: ['f2'] });
+  });
+
+  it('selects every fund that is ready, and says what the others need', async () => {
+    renderAt('&funds=website');
+    fireEvent.click(await screen.findByRole('button', { name: 'Select all' }));
+    expect((await box('Allan Gray Balanced')).getAttribute('aria-checked')).toBe('true');
+    expect((await box('Old Fund')).getAttribute('aria-checked')).toBe('false');
+    expect((await box('Old Fund')).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('Needs annual cost')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Select all' })).toBeNull();
+  });
+
+  it('selects only the funds found while searching, and keeps the other ticks', async () => {
+    renderAt('&funds=website');
+    fireEvent.click(await box('Satrix Top 40'));
+    const search = screen.getByRole('textbox', { name: 'Search funds' });
+    fireEvent.change(search, { target: { value: 'gray balanced' } });
+    expect(screen.queryByRole('checkbox', { name: /Satrix/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Select 1 found' }));
+    expect(screen.getByRole('button', { name: 'Save 2 changes' })).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'no such fund' } });
+    expect(screen.getByText('No funds match your search.')).toBeTruthy();
+  });
+
+  it('keeps the ticks and says why when the save fails', async () => {
+    api.setWebsite.mockRejectedValue(new Error('Super admin access required'));
+    renderAt('&funds=website');
+    fireEvent.click(await box('Allan Gray Balanced'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save 1 change' }));
+    expect(await screen.findByText('Super admin access required')).toBeTruthy();
+    expect((await box('Allan Gray Balanced')).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('shows another admin the list without the boxes', async () => {
+    superAdmin = false;
+    renderAt('&funds=website');
+    expect(await screen.findByText(/on website/)).toBeTruthy();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Save|Select/ })).toBeNull();
   });
 });
