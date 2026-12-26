@@ -10,8 +10,9 @@
  * add_note, ask_for_help and send_for_review (`vault-task-tools.ts`), and its
  * files with read_file and attach_file (`vault-task-files.ts`). An agent switched
  * on for it reads the card's client with get_task_client
- * (`vault-task-client.ts`), or adds a new card with create_task
- * (`vault-task-create.ts`). For a job that needs a login:
+ * (`vault-task-client.ts`), adds a new card with create_task
+ * (`vault-task-create.ts`), or sorts what came in on the website with
+ * list_submissions and make_task (`vault-submissions.ts`). For a job that needs a login:
  *
  *   1. search_skills for the procedure and the sign-in skills (one list, as in
  *      Agent Hub → Skills), then search_logins (or list_services) if the job
@@ -74,6 +75,7 @@ import {
 } from './vault-task-tools.ts';
 import { getTaskClient } from './vault-task-client.ts';
 import { createTask, type CreateTaskArgs } from './vault-task-create.ts';
+import { listWaiting, makeSubmissionTask } from './vault-submissions.ts';
 import { attachFile, readFile } from './vault-task-files.ts';
 import { totp } from './vault-totp.ts';
 
@@ -357,6 +359,10 @@ async function call(conn: StoredConnection, name: string, args: Record<string, u
       return sendForReview(conn, args as Parameters<typeof sendForReview>[1]);
     case 'create_task':
       return createTask(conn, args as unknown as CreateTaskArgs);
+    case 'list_submissions':
+      return listWaiting(conn, args as Parameters<typeof listWaiting>[1]);
+    case 'make_task':
+      return makeSubmissionTask(conn, args as Parameters<typeof makeSubmissionTask>[1]);
     case 'get_skills': {
       const { item } = await visible(conn, String(args.login_id));
       const [byId, skills] = await Promise.all([servicesById(), allSkills()]);
@@ -467,6 +473,12 @@ app.post('/', async (c) => {
         INSTRUCTIONS +
         (hubSwitches.makes.isOn(conn)
           ? ' When you are asked to put something on the to-do list, use create_task. The card is for the office: do not start on it unless a person gives it to you.'
+          : '') +
+        (hubSwitches.submissions.isOn(conn)
+          ? ' When you are asked what came in on the website, use list_submissions.'
+          : '') +
+        (hubSwitches.sorts.isOn(conn)
+          ? ' When you are asked to sort it, use make_task for each submission that needs work, and say which ones you left and why. An email that only says a form was sent on the website is about one of these, so make no second card for it. The cards are for the office: do not start on one unless a person gives it to you.'
           : '') +
         (hubSwitches.suggests.isOn(conn)
           ? ' When you work out how to do something with a login that its skills do not cover, suggest it with suggest_skill; when a procedure could be better, or one is missing, suggest it with suggest_procedure. A super admin reviews each suggestion, and no one follows it until they publish it.'

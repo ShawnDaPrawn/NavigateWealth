@@ -300,6 +300,7 @@ describe('PasswordManagerModule', () => {
           tasks: 'work',
           makesTasks: false,
           clients: 'off',
+          submissions: 'off',
           writesSkills: true,
           redirectUri: 'https://claude.ai/api/mcp/auth_callback',
           expiresInDays: 90,

@@ -55,7 +55,10 @@ export const submissionRows = createKvRepository<Submission>('submission:');
  * The client who sent it while signed in. The server writes both channels, and
  * the ID, from the session: the public form can send neither.
  */
-export function signedInClientId({ sourceChannel, payload }: Submission): string | null {
+export function signedInClientId({
+  sourceChannel,
+  payload,
+}: Pick<Submission, 'sourceChannel' | 'payload'>): string | null {
   if (sourceChannel !== 'client_portal' && sourceChannel !== 'ask_vasco') return null;
   const id = payload.clientId ?? payload.userId;
   return typeof id === 'string' && id ? id : null;

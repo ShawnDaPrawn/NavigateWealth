@@ -174,6 +174,14 @@ describe('the task of each submission', () => {
     await call('/nobody', {}, 404);
   });
 
+  it('names the agent that made it, in the list and on its own page', async () => {
+    const { id } = await send();
+    const source = { kind: 'submission', ref: id, agent: 'Claude' };
+    change(await make(id), { created_by: '99999999-9999-4999-8999-999999999999', source });
+    expect((await list())[0].task.maker).toBe('Claude (agent)');
+    expect((await call('/' + id)).data.task.maker).toBe('Claude (agent)');
+  });
+
   it.each(['submissions', 'ask-vasco'])('says when it made itself (%s)', async (created_by) => {
     const { id } = await send();
     change(await make(id), { created_by });

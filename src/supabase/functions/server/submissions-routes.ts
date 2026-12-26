@@ -213,7 +213,7 @@ app.post(
     const id = c.req.param('id')!;
     const submission = await submissionsService.getById(id);
     if (!submission) return c.json({ success: false, error: 'Submission not found' }, 404);
-    const { id: taskId, made } = await makeTask(submission, c.get('userId'));
+    const { id: taskId, made } = await makeTask(submission, { id: c.get('userId') });
     if (made) log.info('Task made from a submission', { id, taskId });
     return c.json({ success: true, made, data: await readSubmission(id) }, made ? 201 : 200);
   }),

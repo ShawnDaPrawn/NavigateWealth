@@ -26,8 +26,13 @@ import { checked, event, TaskToolError } from './vault-task-tools.ts';
 
 const log = createModuleLogger('vault-task-create');
 
-/** More in 24 hours is a run gone wrong: the busiest day so far had 14. */
+/** More in 24 hours, with either tool, is a run gone wrong: the busiest day so far had 14. */
 export const CARDS_PER_DAY = 50;
+
+export const dayIsFull = () =>
+  new TaskToolError(
+    `You have made ${CARDS_PER_DAY} cards in the last 24 hours, which is the most allowed. Stop, and tell the person you work for.`,
+  );
 
 export interface CreateTaskArgs {
   title: string;
@@ -48,6 +53,17 @@ const COLUMN: Record<string, string> = {
   completed: 'completed',
   archived: 'archived',
 };
+export const columnName = (status: string) => COLUMN[status] ?? 'to do';
+
+/** What an agent is told of a card it made, once Activity has it. */
+export async function cardMade(conn: StoredConnection, id: string, from = '') {
+  await event(conn, 'Made a task', 'task ' + id + from);
+  return {
+    created: true,
+    link: `${SITE_ORIGIN}/admin?module=tasks&task=${id}`,
+    next: 'The card is in To do for the office. It is not yours to work on unless a person gives it to you.',
+  };
+}
 
 /**
  * The client who sent the email, and their adviser if that person uses To-Do.
@@ -114,18 +130,10 @@ export async function createTask(conn: StoredConnection, args: CreateTaskArgs) {
   );
   if (made) {
     if (clientId) await linkNewTask(id, at, conn.id, clientId);
-    await event(conn, 'Made a task', 'task ' + id);
-    return {
-      created: true,
-      link: `${SITE_ORIGIN}/admin?module=tasks&task=${id}`,
-      next: 'The card is in To do for the office. It is not yours to work on unless a person gives it to you.',
-    };
+    return cardMade(conn, id);
   }
   if (why === 'checked') return { created: false, checked: true };
-  if (why === 'limit')
-    throw new TaskToolError(
-      `You have made ${CARDS_PER_DAY} cards in the last 24 hours, which is the most allowed. Stop, and tell the person you work for.`,
-    );
+  if (why === 'limit') throw dayIsFull();
   let next = 'You already made this card today, so none was made. Leave it.';
   if (why === 'conversation')
     next =
@@ -135,7 +143,7 @@ export async function createTask(conn: StoredConnection, args: CreateTaskArgs) {
     created: false,
     already: (cards ?? []).map((card) => ({
       title: cardText(card.title ?? ''),
-      status: COLUMN[card.status] ?? 'to do',
+      status: columnName(card.status),
       created: card.created,
     })),
     next,

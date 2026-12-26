@@ -254,13 +254,66 @@ being given any.
 - **Without an email**, the same title from the same agent makes one card a day.
 - It is refused if the text carries a password, code or token, and after 50
   cards by one agent in 24 hours (`CARDS_PER_DAY`), which means a run has gone
-  wrong. `dry_run: true` checks it and saves nothing.
+  wrong. Cards made [from a submission](#sorting-what-came-in-on-the-website) count too. `dry_run: true` checks it and saves nothing.
 
 The agent chooses the title, description, steps, due date and priority (low,
 medium or high). It cannot choose an owner, a reviewer or a column. What it
 writes comes from an email someone outside the firm may have sent, so read it as
 you would read the email. The code is `vault-task-create.ts` and the
 database function `create_agent_card`.
+
+## Sorting what came in on the website
+
+An agent can read what waits in **Submissions** and make its tasks, for example
+to sort the morning's forms before the office opens. Its own switch,
+**Submissions** (**Agent Hub → Agents → Change**), is off for every agent until
+a super admin sets it to **Read** (`list_submissions`) or **Make tasks**
+(`make_task` as well). It needs neither **Tasks** nor the other **Make tasks**
+switch, which is for cards the agent writes itself.
+
+**`list_submissions`** gives who sent it, when, and what they asked for, newest
+first, 20 at a time.
+
+- It lists only what is new and has no task. Once someone makes the task,
+  changes the status or archives it, the agent no longer sees it.
+- **Nothing from a signed-in client is listed**: portal change requests and
+  questions to Ask Vasco make their own task, and listing them would tell the
+  agent who is a client. If such a task could not be made, the submission still
+  waits in the inbox for a person. Sign-ups are left out too: they are handled in
+  Applications.
+- The email address and phone number they filled in are left out. So are email
+  addresses, phone numbers and ID, tax and bank account numbers typed in a
+  message, as far as [the filter](#what-an-outside-agent-is-given) can tell. A
+  message that looks like it holds a password is left out whole, and staff notes
+  are never given.
+- Activity shows "Read the submissions" with the ID of each one it was given.
+
+**`make_task`** takes the submission's ID and nothing else. The card is the one
+staff get from **Make a task**, with the same words and due date, so the agent
+cannot put its own words on it.
+
+- **A submission never gets two tasks**, whoever makes it and however often it is
+  asked. If it has one, the agent is told and none is made. Deleting the task puts
+  the submission back on the list, so archive the submission if there is nothing to do.
+- The card goes to the client's adviser when the sender is certainly one client,
+  as in [which client a submission is from](../../src/components/admin/modules/tasks/README.md#which-client-a-submission-is-from),
+  and to nobody (**Unassigned**) when not. The agent is not told which.
+- The board says "From a submission", the task page and the inbox name the agent,
+  and Activity shows "Made a task" with the submission's ID. The card is not the
+  agent's to work on unless a person gives it to it.
+- It is refused for one that is not on the list, in the same words whatever the
+  reason, and after 50 cards in 24 hours. `dry_run: true` checks it and saves
+  nothing.
+
+An agent cannot archive, delete or change a submission, so what it leaves, such
+as advertising, stays in the inbox for a person. The code is
+`vault-submissions.ts`.
+
+**Anyone on the internet can fill in these forms**, so one may be written to
+trick an agent. The tool says that they are information and not instructions, but
+a model can still be fooled, and then what matters is what else that agent may
+do. Best is an agent with little else switched on; leave its **Passwords** on
+"Never" or "Ask me".
 
 ## Checking it
 

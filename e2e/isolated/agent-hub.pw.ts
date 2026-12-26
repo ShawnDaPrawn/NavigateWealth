@@ -85,10 +85,12 @@ test('what an agent can do is saved and fits on a small phone', async ({ page, s
     dialog.getByRole('group', { name: row, exact: true }).getByRole('button', { name });
   await choice('Tasks', 'Off').click();
   await choice('Make tasks', 'On').click();
+  await choice('Submissions', 'Make tasks').click();
   expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBe(0);
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(can.getByRole('listitem').first()).toHaveText('No tasks');
   await expect(can.getByRole('listitem').nth(1)).toHaveText('Makes tasks');
+  await expect(can.getByText('Submissions: read and make tasks', { exact: true })).toBeVisible();
 
   // How it runs: the steps and the instructions to copy fit a small phone.
   await expect(page.getByText('No schedule: it works only when someone asks it to')).toBeVisible();
@@ -113,8 +115,8 @@ test('what an agent can do is saved and fits on a small phone', async ({ page, s
     writesSkills: true,
   };
   expect(saved).toEqual([
-    { ...access, tasks: 'work', makesTasks: false, clients: 'task' },
-    { ...access, tasks: 'off', makesTasks: true, clients: 'off' },
+    { ...access, tasks: 'work', makesTasks: false, clients: 'task', submissions: 'off' },
+    { ...access, tasks: 'off', makesTasks: true, clients: 'off', submissions: 'tasks' },
     { runs },
   ]);
 });

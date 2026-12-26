@@ -271,6 +271,8 @@ describe('a change request from the portal', () => {
     });
     expect(task.description).toContain('Policy number: AGRA-1');
     expect(task.description).toContain('Their note: From March.');
+    // The portal sends the service twice, by name and as in its address.
+    expect(task.description.match(/Service: .*/g)).toEqual(['Service: Retirement Planning']);
     expect(task.description).not.toContain('not signed in');
     expect(task.description).not.toContain(CLIENT);
     expect(links()).toEqual([expect.objectContaining({ p_task: task.id, p_client: CLIENT })]);

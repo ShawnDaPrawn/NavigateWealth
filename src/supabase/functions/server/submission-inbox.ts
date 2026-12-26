@@ -62,7 +62,7 @@ export async function nameTasks(rows: FollowedSubmission[]): Promise<InboxSubmis
         ...task,
         owner: nameOf(task.ownerId),
         reviewer: nameOf(task.reviewerId),
-        maker: nameOf(task.madeBy),
+        maker: task.madeByAgent ? task.madeByAgent + ' (agent)' : nameOf(task.madeBy),
         // A task made again under the same ID is not the agent's.
         ...(held &&
           held.created === task.madeAt && {

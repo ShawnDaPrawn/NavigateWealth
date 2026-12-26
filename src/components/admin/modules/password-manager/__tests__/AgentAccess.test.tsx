@@ -67,8 +67,10 @@ it('shows what an agent can do and switches its tasks off', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Change' }));
   await screen.findByRole('heading', { name: 'What Claude can do' });
   expect(
-    ['Tasks', 'Make tasks', 'Skills', 'Clients', 'Passwords', 'Services'].map(pressed),
-  ).toEqual(['Do work', 'Off', 'Read', 'Off', 'Ask me', 'Every service']);
+    ['Tasks', 'Make tasks', 'Skills', 'Clients', 'Passwords', 'Services', 'Submissions'].map(
+      pressed,
+    ),
+  ).toEqual(['Do work', 'Off', 'Read', 'Off', 'Ask me', 'Every service', 'Off']);
   fireEvent.click(
     within(screen.getByRole('group', { name: 'Tasks' })).getByRole('button', { name: 'Off' }),
   );
@@ -84,6 +86,7 @@ it('shows what an agent can do and switches its tasks off', async () => {
         tasks: 'off',
         makesTasks: false,
         clients: 'off',
+        submissions: 'off',
         writesSkills: false,
       },
       expect.anything(),
@@ -110,6 +113,40 @@ it('lets an agent make tasks, with its own tasks off', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Change' }));
   await screen.findByRole('dialog');
   expect(pressed('Make tasks')).toBe('On');
+});
+
+it('lets an agent read what came in, then make its tasks too', async () => {
+  agents = [agent({ tasks: 'off' })];
+  show('agents');
+  const choose = async (name: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    await screen.findByRole('dialog');
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Submissions' })).getByRole('button', { name }),
+    );
+  };
+  const saved = async (submissions: VaultConnection['submissions']) => {
+    agents = [agent({ tasks: 'off', submissions })];
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(vi.mocked(api.put).mock.calls.at(-1)?.[1]).toMatchObject({
+      tasks: 'off',
+      makesTasks: false,
+      submissions,
+    });
+  };
+  await choose('Read');
+  expect(screen.getByText(/Email addresses and phone numbers are removed/)).toBeDefined();
+  await saved('read');
+  expect(await screen.findByText('Submissions: read')).toBeDefined();
+
+  await choose('Make tasks');
+  expect(screen.getByText(/A submission never gets two/)).toBeDefined();
+  await saved('tasks');
+  expect(await screen.findByText('Submissions: read and make tasks')).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  await screen.findByRole('dialog');
+  expect(pressed('Submissions')).toBe('Make tasks');
 });
 
 it('keeps tasks off when something else is changed', async () => {
@@ -158,7 +195,7 @@ it('switches on the client of its task, and off again with its tasks', async () 
 
 it('lists every tool in plain words, with who has each switch on', async () => {
   agents = [
-    agent({ clients: 'task' }),
+    agent({ clients: 'task', submissions: 'read' }),
     agent({
       id: 'c2',
       name: 'ChatGPT',
@@ -179,6 +216,14 @@ it('lists every tool in plain words, with who has each switch on', async () => {
   const clients = screen.getByRole('region', { name: 'Clients' });
   expect(within(clients).getByText('get_task_client')).toBeDefined();
   expect(within(clients).getByText('on for Claude')).toBeDefined();
+  const submissions = screen.getByRole('region', { name: 'Submissions' });
+  expect(within(submissions).getByText('list_submissions')).toBeDefined();
+  expect(within(submissions).getByText('Reading:').parentElement?.textContent).toBe(
+    'Reading: on for Claude',
+  );
+  expect(within(submissions).getByText('Making tasks:').parentElement?.textContent).toBe(
+    'Making tasks: off for every agent',
+  );
   const skills = screen.getByRole('region', { name: 'Skills' });
   expect(within(skills).getByText('off for every agent')).toBeDefined();
   expect(within(skills).getByText(/Older names that still work: .*save_skill/)).toBeDefined();
