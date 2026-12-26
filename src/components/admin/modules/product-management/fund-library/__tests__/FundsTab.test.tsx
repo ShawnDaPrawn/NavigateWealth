@@ -16,6 +16,7 @@ const api = {
   approveDrafts: vi.fn(),
   dismissDraft: vi.fn(),
   setWebsite: vi.fn(),
+  platforms: vi.fn(),
 };
 let superAdmin = true;
 
@@ -79,6 +80,7 @@ beforeEach(() => {
   for (const mock of Object.values(api)) mock.mockReset();
   api.list.mockResolvedValue({ funds: [FUND], truncated: false });
   api.usage.mockResolvedValue({ counts: {} });
+  api.platforms.mockResolvedValue({ links: [] });
   api.drafts.mockResolvedValue({
     drafts: [
       draft('d1', 'Allan Gray Balanced'),

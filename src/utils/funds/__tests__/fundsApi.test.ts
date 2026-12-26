@@ -85,6 +85,35 @@ describe('fundsApi.setWebsite', () => {
   });
 });
 
+describe('fundsApi.importPlatform', () => {
+  it('sends a long list in batches, classes no longer listed last, and adds up the answers', async () => {
+    fetchMock.mockImplementation((_url: string, init: { body: string }) => {
+      const { links = [], add = [], remove = [] } = JSON.parse(init.body);
+      const answer = { added: add.length, linked: links.length, removed: remove.length };
+      return Promise.resolve(
+        Response.json({ ...answer, offWebsite: remove.length ? ['Old Fund'] : [], refused: [] }),
+      );
+    });
+    const listed = Array.from({ length: 1250 }, (_, n) => ({ isin: String(n) })) as never[];
+    const answer = await fundsApi.importPlatform({
+      platform: 'Allan Gray',
+      links: listed.slice(0, 150),
+      add: listed,
+      remove: ['x'],
+    });
+    expect(answer).toEqual({
+      added: 1250,
+      linked: 150,
+      removed: 1,
+      offWebsite: ['Old Fund'],
+      refused: [],
+    });
+    const sent = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body));
+    expect(sent).toHaveLength(16);
+    expect(sent.at(-1)).toEqual({ platform: 'Allan Gray', remove: ['x'] });
+  });
+});
+
 describe('fund library', () => {
   const input = {
     name: 'Example Fund',

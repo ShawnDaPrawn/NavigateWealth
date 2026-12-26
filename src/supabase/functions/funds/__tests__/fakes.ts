@@ -1,9 +1,11 @@
 /**
  * An in-memory `FundStore` that keeps the table's rules the routes rely on:
- * two funds in use may not share a name key or an ISIN.
+ * two funds in use may not share a name key or an ISIN. With it, the drafts and platforms.
  */
 import { fundNameKey, type Fund, type FundInput } from '../../../../shared/funds/fund';
 import { isNewer, type FundDraft } from '../../../../shared/funds/draft';
+import type { PlatformLink } from '../../../../shared/funds/platforms';
+import type { PlatformStore } from '../platform-store';
 import type { DraftStore, NewDraft } from '../draft-store';
 import { DuplicateFundError, DuplicateIsinError, searchTerm, type FundStore } from '../fund-store';
 
@@ -173,5 +175,24 @@ export function createFakeFundStore() {
     },
   };
 
-  return { store, rows, counts, drafts, proposed };
+  /** The platforms table. */
+  const links: PlatformLink[] = [];
+  const platforms: PlatformStore = {
+    async all() {
+      return links.map((link) => ({ ...link }));
+    },
+    async save(platform, saved, on) {
+      for (const link of saved) {
+        const at = links.findIndex((l) => l.platform === platform && l.isin === link.isin);
+        links.splice(at < 0 ? links.length : at, at < 0 ? 0 : 1, { ...link, platform, seenOn: on });
+      }
+    },
+    async remove(platform, isins) {
+      const gone = links.filter((l) => l.platform === platform && isins.includes(l.isin));
+      for (const link of gone) links.splice(links.indexOf(link), 1);
+      return gone.map((link) => link.fundId);
+    },
+  };
+
+  return { store, rows, counts, drafts, proposed, platforms, links };
 }

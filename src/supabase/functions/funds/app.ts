@@ -21,7 +21,8 @@
  * `guard` first: by default the main function's
  * `requireAuth`, which also applies the account-state checks. Writes then pass
  * `adminGuard` (by default `requireAdmin`), and approving new figures or
- * choosing what is on the website passes `ownerGuard` (by default `requireSuperAdmin`). `supabase/config.toml` leaves the
+ * choosing what is on the website, or importing a platform's list, passes
+ * `ownerGuard` (by default `requireSuperAdmin`). `supabase/config.toml` leaves the
  * gateway's own JWT check off for this function, as for the others, so these
  * guards are the boundary. A new route goes below the `app.use` that installs
  * the guard, never above.
@@ -42,6 +43,8 @@ import { registerRefreshJob } from './fact-sheet-refresh.ts';
 import { registerFactSheetRoutes } from './fact-sheet-routes.ts';
 import { createSupabaseFundStore, serviceClient, type FundStore } from './fund-store.ts';
 import { registerLibraryRoutes } from './library-routes.ts';
+import { registerPlatformRoutes } from './platform-routes.ts';
+import { createSupabasePlatformStore, type PlatformStore } from './platform-store.ts';
 import { registerPublicFunds, registerWebsiteRoutes } from './website-routes.ts';
 
 /** Reported by the health probe. */
@@ -62,6 +65,7 @@ export interface FundsAppOptions {
   ownerGuard?: MiddlewareHandler;
   store?: () => FundStore;
   drafts?: () => DraftStore;
+  platforms?: () => PlatformStore;
   /** Reads a fact sheet. Defaults to fetching it and asking the model. */
   readFactSheet?: ReadSheet;
   /** Meters fact sheet reads. Defaults to the server's AI usage limits. */
@@ -80,6 +84,11 @@ function defaultStore(): () => FundStore {
 function defaultDrafts(): () => DraftStore {
   let drafts: DraftStore | null = null;
   return () => (drafts ??= createSupabaseDraftStore(serviceClient));
+}
+
+function defaultPlatforms(): () => PlatformStore {
+  let platforms: PlatformStore | null = null;
+  return () => (platforms ??= createSupabasePlatformStore(serviceClient));
 }
 
 export function createFundsApp(options: FundsAppOptions = {}): Hono {
@@ -117,6 +126,11 @@ export function createFundsApp(options: FundsAppOptions = {}): Hono {
   const ownerGuard = options.ownerGuard ?? requireSuperAdmin;
   registerLibraryRoutes(app, { admin: adminGuard, owner: ownerGuard }, { store });
   registerWebsiteRoutes(app, ownerGuard, { store });
+  registerPlatformRoutes(
+    app,
+    { admin: adminGuard, owner: ownerGuard },
+    { store, platforms: options.platforms ?? defaultPlatforms(), now: options.now },
+  );
   registerFactSheetRoutes(app, adminGuard, {
     store,
     read,
