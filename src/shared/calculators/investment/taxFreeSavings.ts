@@ -82,6 +82,7 @@ export const taxFreeSavingsCalculator: CalculatorDefinition<TaxFreeSavingsValues
         v.monthlyContribution > 0
           ? {
               monthlyContribution: v.monthlyContribution,
+              contributionEscalation: v.contributionEscalation ?? 0,
               contributedToDate: v.contributedToDate,
               contributedThisYear: v.contributedThisYear,
               years: v.years,

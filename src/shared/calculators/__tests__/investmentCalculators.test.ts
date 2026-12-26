@@ -259,6 +259,7 @@ describe('wrapper comparison', () => {
     contributedToDate: 0,
     contributedThisYear: 0,
     monthlyContribution: 1000,
+    contributionEscalation: 0,
     years: 1,
     marginalRate: 40,
     retirementTaxRate: 20,
@@ -361,9 +362,92 @@ describe('wrapper comparison', () => {
     },
   );
 
+  it.each([0, 6, -10])(
+    'keeps a yearly change of %i percent to savings across all wrappers',
+    (contributionEscalation) => {
+      const values = {
+        ...tfsa.defaults,
+        currentValue: 0,
+        contributedToDate: 0,
+        monthlyContribution: 1_000,
+        years: 10,
+        contributionEscalation,
+        annualReturn: 0,
+        annualFees: 0,
+      };
+      const projection = tfsa.compute(values);
+      const carried = tfsa.handOffs
+        ?.find((h) => h.to === 'wrapper-comparison')
+        ?.carry(values, projection);
+      const { values: compared } = openingInputs(wrappers, {
+        ...carried,
+        marginalRate: 0,
+        retirementTaxRate: 0,
+      });
+      expect(compared.contributionEscalation).toBe(contributionEscalation);
+      expect(wrappers.problem(compared)).toBeNull();
+      const expected = Math.round(figure(projection, 'Value at the end'));
+      if (contributionEscalation === 6) expect(expected).toBe(158_170);
+      expect(wrappers.compute(compared).figures.map((f) => f.value)).toEqual(
+        Array(4).fill(expected),
+      );
+    },
+  );
+
+  it('checks the first year, every later year and lifetime room on the actual schedule', () => {
+    const plan = { ...oneYear, contributionEscalation: 10, years: 2 };
+    // R12,000 and R13,200 use exactly R25,200 over both years.
+    expect(named({ ...plan, contributedToDate: 474_800 })['Tax-free savings']).toBeTruthy();
+    expect(named({ ...plan, contributedToDate: 474_801 })['Tax-free savings']).toBeUndefined();
+    expect(
+      named({ ...plan, contributedToDate: 34_001, contributedThisYear: 34_001 })[
+        'Tax-free savings'
+      ],
+    ).toBeUndefined();
+    const exceeds = { ...plan, monthlyContribution: 3_600 };
+    expect(named(exceeds)['Tax-free savings']).toBeUndefined();
+    expect(wrappers.compute(exceeds).notes[0]).toContain('year 2');
+  });
+
+  it('applies the retirement deduction cap only in the years that exceed it', () => {
+    const plan = {
+      ...oneYear,
+      years: 2,
+      annualReturn: 0,
+      monthlyContribution: 20_000,
+      contributionEscalation: 50,
+    };
+    const all = named(plan);
+    // R240k / 60% in year one, R360k + 40% of R430k in year two.
+    expect(all['Retirement annuity'].value).toBeCloseTo(932_000, 2);
+    expect(all['Retirement annuity'].tax).toBeCloseTo(((932_000 * 2) / 3) * 0.2, 2);
+    expect(all['Unit trust'].value).toBeCloseTo(600_000, 2);
+    expect(wrappers.compute(plan).notes.join(' ')).toContain('R430,000');
+  });
+
   it('rejects inconsistent tax-free contribution history', () => {
     expect(wrappers.problem({ ...oneYear, contributedToDate: -1 })).toContain('zero or more');
     expect(wrappers.problem({ ...oneYear, contributedThisYear: 100 })).toContain('cannot exceed');
+  });
+
+  it('restores old comparisons with flat payments and checks new increases', () => {
+    const saved: Record<string, number> = { ...oneYear, years: 10 };
+    delete saved.contributionEscalation;
+    const legacy = openingInputs(wrappers, saved);
+    expect(legacy.unanswered).toEqual([]);
+    expect(legacy.values.contributionEscalation).toBe(0);
+    expect(wrappers.compute(legacy.values)).toEqual(wrappers.compute({ ...oneYear, years: 10 }));
+    expect(wrappers.problem({ ...oneYear, contributionEscalation: 51 })).toContain(
+      'yearly contribution',
+    );
+  });
+
+  it('compounds the original payments for longer than the increased payments', () => {
+    const values = { ...oneYear, years: 2, contributionEscalation: 10, marginalRate: 0 };
+    const all = named(values);
+    // The original payments grow for one more year before the final balance.
+    const expected = 12_682.503 * (1.01 ** 12 + 1.1);
+    for (const wrapper of Object.values(all)) expect(wrapper.value).toBeCloseTo(expected, 1);
   });
 
   it('names the best and the worst, and flags a saving above the tax-free limit', () => {

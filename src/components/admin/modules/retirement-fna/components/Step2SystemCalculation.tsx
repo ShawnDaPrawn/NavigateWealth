@@ -42,6 +42,13 @@ export function Step2SystemCalculation({
     yearsInRetirement,
   } = calculations;
 
+  // The original retirement age stays in Step 1 when an adviser models a
+  // different age. The projection's horizon reflects the effective choice.
+  const retirementAge =
+    inputs.currentAge === undefined
+      ? inputs.retirementAge
+      : Number(inputs.currentAge) + calculations.yearsToRetirement;
+
   const chartData = [
     {
       name: 'At Retirement',
@@ -55,8 +62,8 @@ export function Step2SystemCalculation({
       <Alert>
         <Info className="h-4 w-4" />
         <AlertDescription className="text-sm">
-          All calculations below are system-generated based on standard actuarial assumptions. You
-          will have the opportunity to apply manual adjustments in Step 3.
+          These figures use the current planning assumptions. You can review or change them in Step
+          3.
         </AlertDescription>
       </Alert>
 
@@ -148,7 +155,7 @@ export function Step2SystemCalculation({
               )}
               {formatCurrency(Math.abs(capitalShortfall))}
             </div>
-            <p className="text-xs text-muted-foreground mt-1">At age {inputs.retirementAge}</p>
+            <p className="text-xs text-muted-foreground mt-1">At age {retirementAge}</p>
           </CardContent>
         </Card>
       </div>
@@ -163,9 +170,9 @@ export function Step2SystemCalculation({
           <CardContent className="space-y-4">
             <div className="space-y-3 text-sm">
               <p>
-                Based on a retirement age of <strong>{inputs.retirementAge}</strong>, the client
-                requires <strong>{formatCurrency(requiredCapital)}</strong> to maintain a living
-                standard of <strong>{formatCurrency(targetMonthlyIncome)}</strong> per month
+                Based on a retirement age of <strong>{retirementAge}</strong>, the client requires{' '}
+                <strong>{formatCurrency(requiredCapital)}</strong> to maintain a living standard of{' '}
+                <strong>{formatCurrency(targetMonthlyIncome)}</strong> per month
                 {calculations.targetMonthlyIncomeToday !== undefined && (
                   <>
                     {' '}

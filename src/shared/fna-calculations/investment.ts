@@ -244,7 +244,7 @@ export interface INAPriorityFundingRow {
   goalId: string;
   goalName: string;
   priorityLevel: string;
-  /** Total monthly contribution the goal needs (current + additional). */
+  /** Monthly saving needed after existing investments and lump sums. */
   requiredMonthly: number;
   /** What the affordable budget can give it, in priority order. */
   allocatedMonthly: number;
@@ -616,37 +616,25 @@ function calculateGoal(
   const goalAmount = Number(goal.goalAmountToday) || 0;
   const fundingGap = calculateFundingGap(goalAmount, totalProjectedCapital);
 
-  // Closing the gap.
-  let requiredContributions: INARequiredContributions;
-  if (!fundingGap.hasShortfall) {
-    requiredContributions = {
-      currentMonthlyContribution: monthlyContribution,
-      requiredAdditionalMonthly: 0,
-      recommendedTotalMonthly: monthlyContribution,
-      alternativeLumpSumToday: 0,
-      canMeetGoal: true,
-    };
-  } else if (!isValidTimeHorizon) {
-    requiredContributions = {
-      currentMonthlyContribution: monthlyContribution,
-      requiredAdditionalMonthly: 0,
-      recommendedTotalMonthly: monthlyContribution,
-      alternativeLumpSumToday: fundingGap.gapAmount,
-      canMeetGoal: false,
-      canMeetGoalReason: 'horizon',
-    };
-  } else {
-    const requiredAdditionalMonthly = fundingGap.gapAmount / annuityFactor;
-    requiredContributions = {
-      currentMonthlyContribution: monthlyContribution,
-      requiredAdditionalMonthly,
-      recommendedTotalMonthly: monthlyContribution + requiredAdditionalMonthly,
-      alternativeLumpSumToday: presentValueOfLumpSum(fundingGap.gapAmount, realReturn, growthYears),
-      canMeetGoal: true,
-    };
-  }
+  // The projection retains actual deposits. Allocate only what each goal
+  // needs after its existing capital and lump sums, so excess deposits
+  // cannot consume another goal's budget or trigger a false warning.
+  const neededFromPayments = Math.max(
+    0,
+    goalAmount - totalExistingFutureValue - totalLumpSumFutureValue,
+  );
+  const gap = Math.max(0, fundingGap.gapAmount);
+  const missedTarget = fundingGap.hasShortfall && !isValidTimeHorizon;
+  const requiredContributions: INARequiredContributions = {
+    currentMonthlyContribution: monthlyContribution,
+    requiredAdditionalMonthly: annuityFactor > 0 ? gap / annuityFactor : 0,
+    recommendedTotalMonthly:
+      annuityFactor > 0 ? neededFromPayments / annuityFactor : monthlyContribution,
+    alternativeLumpSumToday: presentValueOfLumpSum(gap, realReturn, growthYears),
+    canMeetGoal: !missedTarget,
+    ...(missedTarget ? { canMeetGoalReason: 'horizon' } : {}),
+  };
 
-  // Suitability of the risk profile for the horizon.
   const yearsToGoal = roundTo(growthYears, 1);
   const minYears = INA_MIN_HORIZON_YEARS[profile];
   let suitabilityWarning: string | undefined;
@@ -758,6 +746,16 @@ export function calculateINAAffordability(
   };
 }
 
+/** Project the allocated payment in place of the original monthly savings. */
+function capitalAtBudget(goal: INAGoalResult, allocated: number): number {
+  const { existingCapital, totalLumpSumFutureValue, monthlyContributions } = goal.projectedCapital;
+  return (
+    existingCapital.totalExistingFutureValue +
+    totalLumpSumFutureValue +
+    allocated * monthlyContributions.annuityFactor
+  );
+}
+
 /**
  * Hands the affordable monthly budget to goals in priority order (high,
  * medium, low; then the nearest target date first). A goal is fully funded
@@ -805,22 +803,18 @@ export function calculatePriorityFunding(
     remaining -= allocated;
     cumulative += allocated;
 
+    // Compare the same capital shown in the funding percentage. An existing
+    // investment or lump sum can fully fund a goal with no monthly allocation.
+    const projectedWithAllocation = capitalAtBudget(goal, allocated);
+    const goalRequired = goal.fundingGap.goalRequiredReal;
     const fundingStatus: INAPriorityFundingStatus =
       affordableMonthly === null
         ? 'not-assessed'
-        : allocated >= required - 0.005
+        : projectedWithAllocation >= goalRequired - 0.005
           ? 'fully-funded'
-          : allocated > 0
+          : projectedWithAllocation > 0
             ? 'partially-funded'
             : 'not-funded';
-
-    // Funding % if the goal receives only `allocated` a month.
-    const contributions = goal.projectedCapital.monthlyContributions;
-    const projectedWithAllocation =
-      goal.projectedCapital.totalProjectedCapital -
-      contributions.futureValueOfContributions +
-      allocated * contributions.annuityFactor;
-    const goalRequired = goal.fundingGap.goalRequiredReal;
 
     return {
       ...base,
@@ -881,19 +875,17 @@ export function calculateINA(inputs: INAInputs, now: Date): INAResults {
     if (row.fundingStatus !== 'partially-funded' && row.fundingStatus !== 'not-funded') continue;
     const goal = goalResults.find((g) => g.goalId === row.goalId);
     if (goal && goal.requiredContributions.canMeetGoal) {
-      goal.requiredContributions.canMeetGoal = false;
-      goal.requiredContributions.canMeetGoalReason = 'affordability';
-      // Replace the current payments with the allocation. The original gap
-      // may assume more (or less) than the client can put into this goal.
-      const monthly = goal.projectedCapital.monthlyContributions;
+      const rc = goal.requiredContributions;
+      rc.canMeetGoal = false;
+      rc.canMeetGoalReason = 'affordability';
       const gapAtBudget =
-        goal.fundingGap.gapAmount +
-        (monthly.monthlyContributionReal - row.allocatedMonthly) * monthly.annuityFactor;
-      goal.requiredContributions.alternativeMonthlyContribution = row.allocatedMonthly;
-      goal.requiredContributions.alternativeLumpSumToday = presentValueOfLumpSum(
+        goal.fundingGap.goalRequiredReal - capitalAtBudget(goal, row.allocatedMonthly);
+      rc.alternativeMonthlyContribution = row.allocatedMonthly;
+      const years = goal.timeHorizon.monthsToGoal / 12;
+      rc.alternativeLumpSumToday = presentValueOfLumpSum(
         Math.max(0, gapAtBudget),
         goal.applicableRealReturn,
-        monthly.monthsToGoal / 12,
+        years,
       );
     }
   }

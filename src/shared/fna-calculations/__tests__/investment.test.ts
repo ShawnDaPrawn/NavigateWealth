@@ -343,6 +343,70 @@ describe('affordability and funding priority', () => {
     });
   });
 
+  it.each([0, 1_000])(
+    'recognises a goal covered by investments even with R%i in current monthly savings',
+    (currentContributionToGoal) => {
+      const plan = inputs({
+        clientRiskProfile: 'conservative',
+        grossMonthlyIncome: 10_000,
+        discretionaryInvestments: [{ id: 'fund', productName: 'Fees', currentValue: 12_000 }],
+        goals: [
+          goal({
+            id: 'deposit',
+            priorityLevel: 'high',
+            goalAmountToday: 36_000,
+            targetDate: '2027-11-24',
+          }),
+          goal({
+            id: 'fees',
+            priorityLevel: 'low',
+            goalAmountToday: 12_000,
+            targetDate: '2027-11-24',
+            linkedInvestmentIds: ['fund'],
+            currentContributionToGoal,
+          }),
+        ],
+      });
+      const { portfolioSummary, goalResults, recommendations } = calculateINA(plan, NOW);
+      expect(portfolioSummary.priorityFunding[0].allocatedMonthly).toBe(3000);
+      expect(portfolioSummary.priorityFunding[1]).toMatchObject({
+        allocatedMonthly: 0,
+        fundingStatus: 'fully-funded',
+        projectedFundingPercentage: 100,
+      });
+      expect(goalResults[1].requiredContributions).toMatchObject({
+        canMeetGoal: true,
+        currentMonthlyContribution: currentContributionToGoal,
+      });
+      expect(recommendations.some((r) => r.type === 'affordability')).toBe(false);
+    },
+  );
+
+  it('keeps a real shortfall after allowing for existing savings and a lump sum', () => {
+    const result = calculateINA(
+      inputs({
+        clientRiskProfile: 'conservative',
+        grossMonthlyIncome: 1_000,
+        goals: [
+          goal({
+            currentContributionToGoal: 1_000,
+            goalAmountToday: 12_000,
+            targetDate: '2027-11-24',
+            expectedLumpSums: [{ amount: 8_000, expectedDate: '2027-10-01' }],
+          }),
+        ],
+      }),
+      NOW,
+    );
+    // R8,000 + 12 × R300 = R11,600. The original R1,000 payment would overshoot.
+    expect(result.portfolioSummary.priorityFunding[0].fundingStatus).toBe('partially-funded');
+    expect(result.goalResults[0].requiredContributions).toMatchObject({
+      canMeetGoal: false,
+      alternativeLumpSumToday: 400,
+      alternativeMonthlyContribution: 300,
+    });
+  });
+
   it('checks the total against 30% of gross income', () => {
     const { affordability } = calculateINA(twoGoals, NOW).portfolioSummary;
     expect(affordability.incomeBasis).toBe('gross');

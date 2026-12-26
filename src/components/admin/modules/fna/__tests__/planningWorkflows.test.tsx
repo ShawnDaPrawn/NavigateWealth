@@ -259,6 +259,37 @@ describe('financial planning, from intake to published results', () => {
     expect(screen.getByText('21')).toBeTruthy();
   });
 
+  it.each([65, 61])(
+    'shows the projection for the displayed age after reviewing retirement at %i',
+    async (age) => {
+      const inputs = {
+        currentAge: 40,
+        retirementAge: 65,
+        currentMonthlyIncome: 40_000,
+        currentGrossMonthlyIncome: 50_000,
+        currentMonthlyContribution: 0,
+        currentRetirementSavings: 100_000,
+      };
+      render(<RetirementFNAWizard {...wizard()} intakePrefill={inputs} />);
+      await click(/Run calculation/);
+      expect(screen.getByText('At age 65')).toBeTruthy();
+      expect(screen.getAllByText('R1,083,470.59').length).toBeGreaterThan(0);
+      await click(/Next: Adjustments/);
+      await click(/Additional Parameters/);
+      edit(screen.getByLabelText('Target Retirement Age'), String(age));
+      await click(/Next: Review & publish/);
+      await click(/^Back$/);
+      await click(/^Back$/);
+      expect(screen.getByText(`At age ${age}`)).toBeTruthy();
+      expect(screen.getByText(/Based on a retirement age/).textContent).toContain(
+        `retirement age of ${age}`,
+      );
+      expect(
+        screen.getAllByText(age === 61 ? 'R740,024.99' : 'R1,083,470.59').length,
+      ).toBeGreaterThan(0);
+    },
+  );
+
   it('requires members for scheme fees from intake and on the adjusted scenario', async () => {
     const intake = {
       age: 67,
