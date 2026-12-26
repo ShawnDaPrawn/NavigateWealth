@@ -50,6 +50,7 @@ export const PAGE_SHARE_IMAGE_PATHS: Readonly<Record<string, string>> = {
   '/resources': `${SHARE_IMAGE_DIR}/resources.png`,
   '/about': `${SHARE_IMAGE_DIR}/about.png`,
   '/team': `${SHARE_IMAGE_DIR}/team.png`,
+  '/our-funds': `${SHARE_IMAGE_DIR}/our-funds.png`,
   '/contact': `${SHARE_IMAGE_DIR}/contact.png`,
   '/schedule-consultation': `${SHARE_IMAGE_DIR}/consultation.png`,
   '/contact/consultation': `${SHARE_IMAGE_DIR}/consultation.png`,

@@ -250,6 +250,11 @@ still rename or archive a fund that is on the website, but a save that changes
 its figures, fact sheet, ISIN, share class, start date or currency is refused (`WEBSITE_FIGURES`); they
 add the figures under **Monthly update** and a super admin approves them.
 
+The page is `/our-funds` (`src/site/pages/NavigatorFundsPage.tsx`): a table that
+turns into a card for each fund below 900px. It is served, but stays out of the
+menus and the sitemap (`sitemap: false` in `scripts/seo/seo-static-data.mjs`)
+until funds are on it, and asks search engines to skip it while it is empty.
+
 The page reads `GET /funds/website`, which needs no session and returns only
 the page's fields (`publicFund`): nothing about policies, checks or who changed
 what. Browsers may reuse it for five minutes, so an approval shows within that.

@@ -152,6 +152,15 @@ export const seoPages: Record<string, SEOPageData> = {
     canonicalUrl: `${BASE_URL}/team`,
     ogType: 'website',
   },
+  'our-funds': {
+    title: 'Compare Unit Trusts and Offshore Funds | Navigate Wealth',
+    description:
+      'Compare returns and fees on unit trusts and offshore funds from many asset managers, with independent advice across South Africa and each latest fact sheet.',
+    keywords:
+      'unit trusts South Africa, compare unit trusts, offshore funds, asset managers South Africa, fund fact sheets, independent financial advisor',
+    canonicalUrl: `${BASE_URL}/our-funds`,
+    ogType: 'website',
+  },
   'why-us': {
     title: 'Why Choose Navigate Wealth | Independent Financial Advisory',
     description:

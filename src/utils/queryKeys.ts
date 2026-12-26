@@ -342,6 +342,12 @@ export const productKeys = {
   fundDrafts: () => [...productKeys.all, 'funds', 'drafts'] as const,
 } as const;
 
+/** The public "Our Funds" page. */
+export const publicFundKeys = {
+  all: ['public-funds'] as const,
+  list: () => [...publicFundKeys.all, 'list'] as const,
+} as const;
+
 // ============================================================================
 // PUBLICATIONS
 // ============================================================================
