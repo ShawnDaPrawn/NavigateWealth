@@ -15,16 +15,6 @@ vi.mock('../../seo/seo-config', () => ({
     ogType: 'website',
   }),
 }));
-vi.mock('dompurify', () => ({
-  default: { sanitize: (s: string) => s },
-}));
-vi.mock('../../../utils/pdfPrintTitle', () => ({
-  escapeHtmlText: (s: string) => s,
-  navigateWealthPdfDocumentTitle: (s: string) => s,
-}));
-vi.mock('../../shared/pdf', () => ({
-  BASE_PDF_CSS: '',
-}));
 
 beforeEach(() => {
   vi.stubGlobal('scrollTo', vi.fn());
