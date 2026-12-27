@@ -21,7 +21,7 @@ import { inProgressKey } from '../signingIdentity';
 import { useInProgressSignatures } from '../useInProgressSignatures';
 import { checkFieldText, isoDateOf, typesInPlace } from '../fieldTextRules';
 import { useFieldSteps } from './useFieldSteps';
-import { sastIsoDate } from '../../../shared/esign/fieldText';
+import { isLockedValue, sastIsoDate } from '../../../shared/esign/fieldText';
 
 export interface SigningWorkflowProps {
   token: string;
@@ -271,8 +271,7 @@ export function useSigningWorkflow(
       // surface a tooltip elsewhere; here we just no-op the click so the
       // dialog never opens. Unlocked prefills DO open the dialog (so the
       // signer can edit) and pre-populate the input from `field.value`.
-      const meta = (field.metadata ?? {}) as { prefill?: { locked?: boolean } };
-      if (meta.prefill?.locked) return;
+      if (isLockedValue(field)) return;
 
       // A field typed in place closes (keeping what was typed) when another
       // field is tapped, dialog or not: one field in hand at a time.
@@ -638,11 +637,8 @@ export function useSigningWorkflow(
     // P4.6 — Calculated fields are read-only and their
     // value is the engine-computed display string. They
     // override prefill / signer input.
-    const meta = (field.metadata ?? {}) as {
-      prefill?: { locked?: boolean };
-      calculated?: { formula?: string };
-    };
-    const prefillLocked = !!meta.prefill?.locked;
+    const meta = (field.metadata ?? {}) as { calculated?: { formula?: string } };
+    const prefillLocked = isLockedValue(field);
     const calculatedDisplay = ruleState[field.id]?.calculatedValue ?? null;
     const isCalculated = !!meta.calculated?.formula;
     const effectiveSignatureValue =

@@ -94,7 +94,13 @@ const row = (id: string, y: number, required: boolean) => ({
   signer_id: 'signer-1',
 });
 
-function session(): SignerSessionData {
+const consentRows: object[] = [
+  row('cell', 40, true),
+  row('email', 42.4, true),
+  row('landline', 44.8, false),
+];
+
+function session(fields: object[]): SignerSessionData {
   return {
     envelope_id: 'env-1',
     envelope_title: 'Consent Form',
@@ -106,7 +112,7 @@ function session(): SignerSessionData {
     document_url: 'https://example.co/doc.pdf',
     page_count: 1,
     // y is a percent of the page: 18pt rows on an 842pt page are ~2.1% apart.
-    fields: [row('cell', 40, true), row('email', 42.4, true), row('landline', 44.8, false)],
+    fields,
   } as SignerSessionData;
 }
 
@@ -123,12 +129,12 @@ describe.each([
   ['Navigator', ESignWorkspace],
   ['legacy', SigningWorkflow],
 ])('%s signing screen: one field open at a time, at its true size', (_name, Workspace) => {
-  async function startSigning() {
+  async function startSigning(fields = consentRows) {
     render(
       <Workspace
         lang="en"
         token="tok-1"
-        sessionData={session()}
+        sessionData={session(fields)}
         onComplete={vi.fn()}
         onReject={vi.fn()}
         submitSignature={vi.fn(async () => ({ success: true }))}
@@ -179,6 +185,22 @@ describe.each([
     // Both required rows are done: nothing opens (the optional row is left
     // alone) and the main button now finishes.
     await waitFor(() => expect(textboxes()).toHaveLength(0));
+    expect(screen.getByRole('button', { name: /^finish$/i })).toBeTruthy();
+  });
+
+  it('lets the signer fill in a locked detail that arrived empty, and only that one', async () => {
+    const locked = { metadata: { prefill: { token: 'client.id_number', locked: true } } };
+    await startSigning([
+      { ...row('name', 40, true), ...locked, value: 'Ann Example' },
+      { ...row('id', 42.4, true), ...locked, value: '' },
+    ]);
+    expect(rowOf(textboxes()[0]!)).toBe(42.4);
+    fireEvent.change(textboxes()[0]!, { target: { value: 'ID 100' } });
+    fireEvent.keyDown(textboxes()[0]!, { key: 'Enter' });
+    await waitFor(() => expect(textboxes()).toHaveLength(0));
+
+    fireEvent.click(screen.getByText('Ann Example'));
+    expect(textboxes()).toHaveLength(0);
     expect(screen.getByRole('button', { name: /^finish$/i })).toBeTruthy();
   });
 
