@@ -104,6 +104,7 @@ it('locks the chat during streaming and sends only role and content for the acti
     new TextEncoder().encode('data: {"type":"chunk","content":"Review disability cover"}\n'),
   );
   await screen.findByText('Review disability cover');
+  reader.enqueue(new TextEncoder().encode('data: {"type":"done","sessionId":"s/1"}\n'));
   reader.close();
   await waitFor(() => expect(screen.getByRole('textbox').hasAttribute('disabled')).toBe(false));
   expect(screen.getByText('Review disability cover')).toBeTruthy();
