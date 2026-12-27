@@ -256,9 +256,9 @@ export const SHARE_CARDS = [
     file: 'our-funds.png',
     layout: 'brand',
     kicker: 'Our Funds',
-    title: 'Compare unit trusts and offshore funds',
-    accent: 'from across the\u00a0market',
-    lead: 'Compare returns and fees, and open any fund’s latest fact sheet.',
+    title: 'One of South Africa’s broadest ranges of',
+    accent: 'unit trusts and offshore\u00a0funds',
+    lead: 'Over 1,000 funds from many different asset managers, with independent advice.',
   },
   {
     file: 'ask-vasco.png',

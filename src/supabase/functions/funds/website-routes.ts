@@ -7,7 +7,8 @@
  *        session guard.
  *   POST /funds/website  { add: [<fund id>], remove: [<fund id>] }
  *        Puts funds on the website or takes them off. Super admins only. A
- *        fund missing something the page shows is refused, with what it needs.
+ *        fund with no asset manager is refused. One with no figures yet is
+ *        listed without them.
  */
 import type { Hono, MiddlewareHandler } from 'npm:hono';
 

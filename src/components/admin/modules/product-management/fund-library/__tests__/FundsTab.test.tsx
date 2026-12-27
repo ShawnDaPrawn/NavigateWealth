@@ -216,9 +216,9 @@ describe('PasteFigures', () => {
 
 describe('WebsiteFunds', () => {
   const SHOWN = { ...FUND, id: 'f2', name: 'Satrix Top 40', onWebsite: true };
-  const NO_COST = { ...FUND, id: 'f3', name: 'Old Fund', isin: null, annualCost: null };
+  const BARE = { ...FUND, id: 'f3', name: 'Old Fund', isin: null, manager: null };
   beforeEach(() => {
-    api.list.mockResolvedValue({ funds: [FUND, SHOWN, NO_COST], truncated: false });
+    api.list.mockResolvedValue({ funds: [FUND, SHOWN, BARE], truncated: false });
   });
   const box = (name: string) => screen.findByRole('checkbox', { name: new RegExp(name) });
 
@@ -280,8 +280,16 @@ describe('WebsiteFunds', () => {
     expect((await box('Allan Gray Balanced')).getAttribute('aria-checked')).toBe('true');
     expect((await box('Old Fund')).getAttribute('aria-checked')).toBe('false');
     expect((await box('Old Fund')).hasAttribute('disabled')).toBe(true);
-    expect(screen.getByText('Needs annual cost')).toBeTruthy();
+    expect(screen.getByText('Needs asset manager')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Select all' })).toBeNull();
+  });
+
+  it('lets a fund without figures be shown, and says what they wait for', async () => {
+    api.list.mockResolvedValue({ funds: [{ ...FUND, annualCost: null }], truncated: false });
+    renderAt('&funds=website');
+    expect(await screen.findByText(/No figures on the page until: annual cost/)).toBeTruthy();
+    fireEvent.click(await box('Allan Gray Balanced'));
+    expect(screen.getByRole('button', { name: 'Save 1 change' })).toBeTruthy();
   });
 
   it('selects only the funds found while searching, and keeps the other ticks', async () => {

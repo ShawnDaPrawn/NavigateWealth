@@ -62,6 +62,14 @@ export const sitemapSections: SitemapSection[] = [
         status: 'public',
       },
       {
+        title: 'Our Funds',
+        path: '/our-funds',
+        description:
+          'More than 1,000 unit trusts and offshore funds we can invest in, from many asset managers.',
+        lastModified: '2026-12-27',
+        status: 'public',
+      },
+      {
         title: 'Ask Vasco',
         path: '/ask-vasco',
         description:

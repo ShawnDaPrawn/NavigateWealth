@@ -225,6 +225,12 @@ const MENU_PATHS: Record<string, ReactNode> = {
       <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
     </>
   ),
+  '/our-funds': (
+    <>
+      <path d="M3 3v16a2 2 0 0 0 2 2h16" />
+      <path d="m19 9-5 5-4-4-3 3" />
+    </>
+  ),
   '/careers': (
     <>
       <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />

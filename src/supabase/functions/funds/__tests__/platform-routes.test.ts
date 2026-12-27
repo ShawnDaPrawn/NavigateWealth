@@ -97,13 +97,22 @@ describe('POST /funds/platforms', () => {
       asisaCategory: 'SA Equity General',
       factSheetUrl: 'https://example.com/top20.pdf',
       annualCost: 1.4,
-      onWebsite: false,
+      // The page shows the whole range, so an added fund goes straight on it.
+      onWebsite: true,
     });
     expect(links.map((l) => [l.isin, l.fundId, l.seenOn])).toEqual([
       ['ZAE000001020', fund.id, '2026-12-26'],
       ['ZAE000001038', rows[1].id, '2026-12-26'],
       ['ZAE000001046', rows[1].id, '2026-12-26'],
     ]);
+  });
+
+  it('keeps an added fund with no manager off the website', async () => {
+    const { save, rows } = await build();
+    expect((await save({ platform: 'INN8', add: [{ ...NEW, manager: null }] })).answer.added).toBe(
+      1,
+    );
+    expect(rows[1].onWebsite).toBe(false);
   });
 
   it('takes no figures from the request for an added fund', async () => {

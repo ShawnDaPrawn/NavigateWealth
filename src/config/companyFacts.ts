@@ -84,3 +84,14 @@ export const TRUST_FACTS: readonly TrustFact[] = [
   // office is in Pretoria, but the practice is not a Pretoria-only one.
   { value: 'Nationwide', label: 'Online or in person', icon: MapPin },
 ];
+
+/**
+ * The range on /our-funds. The two counts are what that page lists, so anyone
+ * can check them there; they are rounded down, and must come down if the list
+ * ever falls below them. `claim` is the owner's own wording (December 2026).
+ */
+export const FUND_RANGE = {
+  claim: 'One of South Africa’s broadest ranges',
+  funds: '1,000+',
+  managers: '190+',
+} as const;

@@ -1,7 +1,8 @@
 /**
  * Which funds the public "Our Funds" page lists. Tick the funds, then save;
- * the figures shown are the ones the page will show. A fund missing something
- * the page needs cannot be ticked, and says what it needs. Only a super admin
+ * the figures shown are the ones the page will show. A fund with no asset
+ * manager cannot be ticked. One with no full set of figures is listed without
+ * them, and says what they need. Only a super admin
  * can save; another admin sees the same list without the boxes.
  *
  * See docs/architecture/fund-library.md, "The website".
@@ -10,7 +11,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import type { Fund } from '@/shared/funds/fund';
-import { websiteGaps, type WebsiteAnswer } from '@/shared/funds/website';
+import { figureGaps, websiteGaps, type WebsiteAnswer } from '@/shared/funds/website';
 import { fundsApi } from '@/utils/funds/fundsApi';
 import { Checkbox } from '../../../../ui/checkbox';
 import {
@@ -49,6 +50,7 @@ function WebsiteRow({
   saving: boolean;
 }) {
   const gaps = websiteGaps(fund);
+  const missing = figureGaps(fund);
   const boxId = `website-${fund.id}`;
   return (
     <TableRow className={ROW}>
@@ -78,6 +80,9 @@ function WebsiteRow({
             </div>
             {gaps.length > 0 && (
               <div className="text-xs text-amber-800">Needs {gaps.join(', ')}</div>
+            )}
+            {gaps.length === 0 && missing.length > 0 && (
+              <div className="ds-meta">No figures on the page until: {missing.join(', ')}</div>
             )}
           </div>
         </div>

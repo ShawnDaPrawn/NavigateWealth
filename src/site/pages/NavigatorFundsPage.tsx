@@ -1,10 +1,10 @@
 /**
  * NavigatorFundsPage — /our-funds, the funds the practice offers.
  *
- * The layout is the "Our Funds" design canvas. The funds, their figures and
- * their fact sheets are the ones a super admin put on the website in the
- * admin's fund library, read from the `funds` function's public list
- * (docs/architecture/fund-library.md, "The website").
+ * The layout is the "Our Funds" design canvas. It lists every fund on offer; a
+ * fund's figures join it once a super admin approves them. All of it is read
+ * from the `funds` function's public list (docs/architecture/fund-library.md,
+ * "The website").
  */
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
@@ -18,8 +18,10 @@ import { GENERAL_INFORMATION_LINE } from '../sections/CalculatorHero';
 import { FundsHero } from '../sections/FundsHero';
 import { FundsToolbar, ManagerTiles } from '../sections/FundsFilters';
 import {
+  countText,
   fundManagers,
   fundsText,
+  hasFigures,
   matchingFunds,
   NO_FILTERS,
   regionCounts,
@@ -34,22 +36,29 @@ import '../styles/funds.css';
 
 const NONE: PublicFund[] = [];
 
-function FundNotes() {
+function FundNotes({ figures }: { figures: boolean }) {
   return (
     <div className="nwfn-notes">
       <p>
-        Returns are after the fund’s own fees, up to the month shown on each fact sheet. Returns
-        over more than one year are an average for each year. The annual fee is the fund’s total
-        investment charge, or its total expense ratio where the manager gives only that, and leaves
-        out platform and adviser fees. A dash means the fact sheet gives no figure, usually because
-        the fund is too new.
+        We invest in these funds through the investment platforms and asset managers we work with.
+        Not every fund is open to every product or to new investors, so we confirm what is available
+        to you before you decide. Ask us for the latest fact sheet of any fund.
       </p>
+      {figures && (
+        <p>
+          Returns are after the fund’s own fees, up to the month shown on each fact sheet. Returns
+          over more than one year are an average for each year. The annual fee is the fund’s total
+          investment charge, or its total expense ratio where the manager gives only that, and
+          leaves out platform and adviser fees. A dash means we have not added the figure yet, or
+          the fund is too new to have one.
+        </p>
+      )}
       <p>
         Onshore funds are priced in rand and can still invest overseas. Offshore funds are priced in
-        a foreign currency, and their returns are in that currency.
+        a foreign currency{figures && ', and their returns are in that currency'}.
       </p>
       <p>
-        Past performance is not necessarily a guide to future performance.{' '}
+        {figures && 'Past performance is not necessarily a guide to future performance. '}
         {GENERAL_INFORMATION_LINE}
       </p>
     </div>
@@ -60,6 +69,7 @@ function FundList({ funds }: { funds: readonly PublicFund[] }) {
   const [filters, setFilters] = useState<FundFilters>(NO_FILTERS);
   const [sort, setSort] = useState<FundSort | null>(null);
   const managers = useMemo(() => fundManagers(funds), [funds]);
+  const figures = useMemo(() => funds.some(hasFigures), [funds]);
   const matching = useMemo(() => matchingFunds(funds, filters), [funds, filters]);
   const shown = useMemo(() => shownFunds(funds, filters, sort), [funds, filters, sort]);
   const change = (next: Partial<FundFilters>) => setFilters((now) => ({ ...now, ...next }));
@@ -76,17 +86,18 @@ function FundList({ funds }: { funds: readonly PublicFund[] }) {
           filters={filters}
           counts={regionCounts(matching)}
           managers={managers}
+          figures={figures}
           sort={sort}
           countLine={
             shown.length === funds.length
               ? fundsText(funds.length)
-              : `${shown.length} of ${fundsText(funds.length)}`
+              : `${countText(shown.length)} of ${fundsText(funds.length)}`
           }
           onFilter={change}
           onSort={setSort}
         />
         {shown.length > 0 ? (
-          <FundsTable funds={shown} sort={sort} onSort={setSort} />
+          <FundsTable funds={shown} figures={figures} sort={sort} onSort={setSort} />
         ) : (
           <div className="nwfn-none">
             <p>No funds match those filters</p>
@@ -95,7 +106,7 @@ function FundList({ funds }: { funds: readonly PublicFund[] }) {
             </button>
           </div>
         )}
-        <FundNotes />
+        <FundNotes figures={figures} />
       </section>
     </>
   );
