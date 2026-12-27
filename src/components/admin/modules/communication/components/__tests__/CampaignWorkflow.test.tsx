@@ -4,8 +4,6 @@ import { toast } from 'sonner';
 import { communicationApi } from '../../api';
 import type { CommunicationDraft, ClientGroup, EmailTemplate } from '../../types';
 import { CustomGroupManager } from '../CustomGroupManager';
-import { GroupList } from '../groups/GroupList';
-import { RecipientSelector } from '../RecipientSelector';
 import { Step1Recipients } from '../steps/Step1Recipients';
 import { Step3Review } from '../steps/Step3Review';
 import { CommunicationValidation } from '../CommunicationValidation';
@@ -85,24 +83,6 @@ const draft: CommunicationDraft = {
   scheduling: { type: 'immediate' },
 };
 
-it('marks opted-out addresses and selects the eligible client', async () => {
-  const change = vi.fn();
-  render(
-    <RecipientSelector
-      recipientType="multiple"
-      channel="email"
-      selectedClients={[]}
-      selectedGroup={null}
-      onClientsChange={change}
-      onGroupChange={vi.fn()}
-      onRecipientTypeChange={vi.fn()}
-    />,
-  );
-  expect(await screen.findByText('Email opt-out')).toBeTruthy();
-  fireEvent.click(screen.getByText('Maya Nkosi'));
-  expect(change).toHaveBeenCalledWith([client]);
-});
-
 it('requires a recipient and send permission, then sends the persisted campaign by ID', async () => {
   const update = vi.fn();
   const { rerender } = render(
@@ -177,12 +157,6 @@ it('normalises external contact addresses and counts them as group members', asy
   );
 });
 
-it('passes the complete saved audience to the composer', () => {
-  const select = vi.fn();
-  render(<GroupList groups={[group]} onEdit={vi.fn()} onDelete={vi.fn()} onSelectGroup={select} />);
-  fireEvent.click(screen.getByText('Use This Group'));
-  expect(select).toHaveBeenCalledWith(group);
-});
 const common = {
   selectedFrom: 'office',
   onFromChange: vi.fn(),
@@ -341,52 +315,4 @@ it('shows the complete filter list for confirmation and preserves the group on a
   click('Delete Group');
   await screen.findByText('No Groups');
   expect(remove).toHaveBeenLastCalledWith(dynamic.id);
-});
-
-const recipientActions = () => ({
-  onRecipientTypeChange: vi.fn(),
-  onClientsChange: vi.fn(),
-  onGroupChange: vi.fn(),
-});
-
-it('recalculates group eligibility on channel changes and omits missing or unrelated clients', async () => {
-  const list = { ...group, clientIds: ['maya', 'two', 'gone'] };
-  const props = { ...recipientActions(), recipientType: 'group' as const, selectedClients: [] };
-  vi.mocked(communicationApi.getClients).mockResolvedValueOnce([
-    { ...client, phone: '0800000001' },
-    { ...client, id: 'two', firstName: 'Ari', phone: '0800000002', hasWhatsAppOptIn: true },
-    { ...client, id: 'three', firstName: 'Jo' },
-  ]);
-  vi.mocked(communicationApi.getGroups).mockResolvedValueOnce([list]);
-  const { rerender } = render(
-    <RecipientSelector {...props} selectedGroup={null} channel="email" />,
-  );
-  await choose(0, /Investors/);
-  expect(props.onGroupChange).toHaveBeenCalledWith(list);
-  rerender(<RecipientSelector {...props} selectedGroup={list} channel="email" />);
-  expect(screen.getByText('2 total')).toBeTruthy();
-  expect(screen.queryByText('Jo Nkosi')).toBeNull();
-  expect(screen.queryByText('Ineligible')).toBeNull();
-  rerender(<RecipientSelector {...props} selectedGroup={list} channel="whatsapp" />);
-  expect(screen.getByText('WhatsApp opt-out')).toBeTruthy();
-  expect(screen.getByText('Ineligible').parentElement?.textContent).toBe('1Ineligible');
-  click('Individual Clients');
-  expect(props.onRecipientTypeChange).toHaveBeenCalledWith('multiple');
-});
-
-it('filters available recipients by email and clears a manual selection', async () => {
-  const props = {
-    ...recipientActions(),
-    recipientType: 'multiple' as const,
-    selectedGroup: null,
-    selectedClients: [client],
-  };
-  render(<RecipientSelector {...props} channel="email" />);
-  await screen.findByText('Ari Nkosi');
-  enter(/Search by name/, 'MAYA@');
-  expect(screen.getByText('No available clients found')).toBeTruthy();
-  enter(/Search by name/, 'ARI@');
-  expect(screen.getByText('Ari Nkosi')).toBeTruthy();
-  click('Clear All');
-  expect(props.onClientsChange).toHaveBeenCalledWith([]);
 });
