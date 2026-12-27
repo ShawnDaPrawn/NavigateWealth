@@ -25,7 +25,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // KV MOCK
 // ============================================================================
 
-const kvStore = new Map<string, unknown>();
+const kvStore = new Map<string, Record<string, unknown>>();
 
 vi.mock('../kv_store.tsx', () => ({
   get: vi.fn((key: string) => {
@@ -46,6 +46,14 @@ vi.mock('../kv_store.tsx', () => ({
     });
     return results;
   }),
+  getByPrefixWhereFieldEquals: vi.fn((prefix: string, field: string, value: string) =>
+    [...kvStore]
+      .filter(([key, row]) => key.startsWith(prefix) && row[field] === value)
+      .map(([, row]) => JSON.parse(JSON.stringify(row))),
+  ),
+  mset: vi.fn((keys: string[], values: unknown[]) =>
+    keys.forEach((key, i) => kvStore.set(key, JSON.parse(JSON.stringify(values[i])))),
+  ),
 }));
 
 // Mock stderr-logger
@@ -352,6 +360,120 @@ describe('ClientsService — Client Lifecycle (§12.3)', () => {
       const security = kvStore.get(SECURITY_KEY);
       expect(security.previousAccountStatus).toBeUndefined();
       expect(security.wasSuspendedBeforeClosure).toBeUndefined();
+    });
+  });
+
+  // ==========================================================================
+  // APPLICATIONS OF A CLOSED ACCOUNT
+  // ==========================================================================
+
+  describe('the applications of a client who was closed and comes back', () => {
+    const waiting = { id: 'a1', user_id: CLIENT_ID, status: 'submitted', application_data: {} };
+    const setAside = {
+      id: 'a0',
+      user_id: CLIENT_ID,
+      status: 'draft',
+      deprecated: true,
+      deprecated_at: '2026-01-05T08:00:00.000Z',
+      deprecated_reason: 'Manual deprecation by admin',
+    };
+    const other = { id: 'b1', user_id: 'somebody-else', status: 'submitted' };
+    const application = (id: string) => kvStore.get(`application:${id}`);
+
+    beforeEach(() => {
+      seedActiveClient();
+      kvStore.set(PROFILE_KEY, { accountStatus: 'submitted_for_review' });
+      for (const row of [waiting, setAside, other]) kvStore.set(`application:${row.id}`, row);
+    });
+
+    it.each([
+      ['closing', () => service.closeAccount(CLIENT_ID, ADMIN_ID, 'Asked to leave')],
+      ['deleting', () => service.deleteClient(CLIENT_ID)],
+    ])('leave the lists on %s and wait for an answer again afterwards', async (_way, leave) => {
+      await leave();
+      expect(application('a1')).toMatchObject({ status: 'submitted', deprecated: true });
+      expect(application('a1')?.deprecated_reason).toMatch(/Asked to leave|soft-deleted/);
+      expect(application('b1')).toEqual(other);
+
+      await service.reinstateAccount(CLIENT_ID, ADMIN_ID);
+      expect(application('a1')).toEqual(waiting);
+      expect(kvStore.get(PROFILE_KEY)?.accountStatus).toBe('submitted_for_review');
+      // Somebody took this one off the list before the account was closed.
+      expect(application('a0')).toEqual(setAside);
+      expect(application('b1')).toEqual(other);
+    });
+
+    it('keep the account closed when they cannot be brought back, so it can be tried again', async () => {
+      await service.closeAccount(CLIENT_ID, ADMIN_ID, 'Asked to leave');
+      vi.mocked(kv.getByPrefixWhereFieldEquals).mockRejectedValueOnce(new Error('offline'));
+      await expect(service.reinstateAccount(CLIENT_ID, ADMIN_ID)).rejects.toThrow('offline');
+      expect(kvStore.get(SECURITY_KEY)).toMatchObject({ deleted: true });
+      expect(kvStore.get(PROFILE_KEY)).toMatchObject({ accountStatus: 'closed' });
+
+      expect(await service.reinstateAccount(CLIENT_ID, ADMIN_ID)).toMatchObject({ success: true });
+      expect(application('a1')).toEqual(waiting);
+    });
+
+    it('do not stop the closing when they cannot be set aside', async () => {
+      vi.mocked(kv.getByPrefixWhereFieldEquals).mockRejectedValueOnce(new Error('offline'));
+      const result = await service.closeAccount(CLIENT_ID, ADMIN_ID, 'Asked to leave');
+      expect(result.success).toBe(true);
+      expect(kvStore.get(SECURITY_KEY)).toMatchObject({ deleted: true });
+    });
+  });
+
+  describe('the status an account had before', () => {
+    const status = () => kvStore.get(PROFILE_KEY)?.accountStatus;
+
+    beforeEach(() => {
+      seedActiveClient();
+      kvStore.set(PROFILE_KEY, { accountStatus: 'submitted_for_review' });
+    });
+
+    it('comes back to an applicant who was suspended, closed and let in again', async () => {
+      await service.suspendClient(CLIENT_ID, ADMIN_ID, 'Review');
+      await service.closeAccount(CLIENT_ID, ADMIN_ID, 'Escalated');
+      await service.reinstateAccount(CLIENT_ID, ADMIN_ID);
+      expect(status()).toBe('suspended');
+      await service.unsuspendClient(CLIENT_ID, ADMIN_ID);
+      // It said "approved": nobody had approved the application.
+      expect(status()).toBe('submitted_for_review');
+    });
+
+    it('is not turned into "approved" by lifting a suspension twice', async () => {
+      await service.suspendClient(CLIENT_ID, ADMIN_ID, 'Review');
+      await service.unsuspendClient(CLIENT_ID, ADMIN_ID);
+      await service.unsuspendClient(CLIENT_ID, ADMIN_ID);
+      expect(status()).toBe('submitted_for_review');
+    });
+
+    it('survives being deleted twice', async () => {
+      await service.deleteClient(CLIENT_ID);
+      const first = kvStore.get(SECURITY_KEY);
+      await service.deleteClient(CLIENT_ID);
+      expect(kvStore.get(SECURITY_KEY)).toEqual(first);
+      await service.reinstateAccount(CLIENT_ID, ADMIN_ID);
+      expect(status()).toBe('submitted_for_review');
+      expect(kvStore.get(SECURITY_KEY)).toMatchObject({ deleted: false, suspended: false });
+    });
+
+    it('is not "suspended" when the suspension was lifted while the account was closed', async () => {
+      await service.suspendClient(CLIENT_ID, ADMIN_ID, 'Review');
+      await service.closeAccount(CLIENT_ID, ADMIN_ID, 'Escalated');
+      await service.unsuspendClient(CLIENT_ID, ADMIN_ID);
+      await service.reinstateAccount(CLIENT_ID, ADMIN_ID);
+      expect(status()).toBe('submitted_for_review');
+      expect(kvStore.get(SECURITY_KEY)).toMatchObject({ deleted: false, suspended: false });
+    });
+
+    it('stays "closed" for a closed account whose suspension is lifted or set', async () => {
+      await service.closeAccount(CLIENT_ID, ADMIN_ID, 'Asked to leave');
+      await service.unsuspendClient(CLIENT_ID, ADMIN_ID);
+      expect(status()).toBe('closed');
+      await service.suspendClient(CLIENT_ID, ADMIN_ID, 'Review');
+      expect(status()).toBe('closed');
+      await service.reinstateAccount(CLIENT_ID, ADMIN_ID);
+      expect(status()).toBe('submitted_for_review');
     });
   });
 
