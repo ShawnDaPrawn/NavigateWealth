@@ -12,6 +12,9 @@ images) in December 2026.
 - Each `<name>.jpg` here is a 1440 x 1440 source. Square, because the hero and
   the product panel both crop with `object-fit: cover` at shapes between about
   1:1 and 4:5, and the caption sits over the bottom third.
+  On phones a product opens in a pop-up whose picture is 4:3 and keeps the top
+  of the photograph, so faces belong in the upper half and nothing that matters
+  in the bottom quarter.
 - `npm run optimize:images` builds `public/img/optimized/service-<name>-<width>.{avif,webp}`
   for every file here (`photoSeriesTargets` in `scripts/brand/optimize-images.mjs`).
 - A page names the key twice: `getOptimizedFallbackUrl('service-<name>')` for the

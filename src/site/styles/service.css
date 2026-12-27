@@ -450,6 +450,21 @@
   height: 48px;
   box-sizing: content-box;
 }
+/* Both buttons on one line down to a 360px phone; narrower, they stack. */
+@media (max-width: 400px) {
+  .nw-site.nws-sheet .nwp-sheet-foot {
+    gap: 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .nw-site.nws-sheet .nwp-sheet-foot .nw-btn {
+    padding: 0 12px;
+  }
+  .nw-site.nws-sheet .nwp-sheet-foot .nw-outline {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+}
 
 /* ── Approach ── */
 .nw-site.nws .nwa .nw-sec-lead {
