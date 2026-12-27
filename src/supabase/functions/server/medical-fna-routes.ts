@@ -9,7 +9,11 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
 import { assertClientAccess, assertRecordClientAccess } from './client-access.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
-import { CreateSessionSchema, UpdateResultsSchema } from './fna-validation.ts';
+import {
+  CreateSessionSchema,
+  PUBLISHED_FNA_IS_LOCKED,
+  UpdateResultsSchema,
+} from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { NetWorthSnapshotService } from './net-worth-snapshot-service.ts';
 
@@ -368,6 +372,9 @@ medicalFnaRoutes.put('/inputs/:fnaId', async (c) => {
     }
 
     await assertRecordClientAccess(user, fna, 'medical-fna:update-inputs');
+    if (fna.status === 'published') {
+      return c.json({ success: false, error: PUBLISHED_FNA_IS_LOCKED }, 400);
+    }
 
     // Merge inputs
     fna.inputs = {
@@ -406,6 +413,9 @@ medicalFnaRoutes.put('/results/:fnaId', async (c) => {
     }
 
     await assertRecordClientAccess(user, fna, 'medical-fna:update-results');
+    if (fna.status === 'published') {
+      return c.json({ success: false, error: PUBLISHED_FNA_IS_LOCKED }, 400);
+    }
 
     // Validate results update
     const validationResult = UpdateResultsSchema.safeParse({ results, adjustments });
@@ -451,6 +461,9 @@ medicalFnaRoutes.post('/calculate/:fnaId', async (c) => {
     }
 
     await assertRecordClientAccess(user, fna, 'medical-fna:calculate');
+    if (fna.status === 'published') {
+      return c.json({ success: false, error: PUBLISHED_FNA_IS_LOCKED }, 400);
+    }
 
     log.info('ðŸ§® Running Medical FNA calculation...');
 
@@ -507,6 +520,8 @@ medicalFnaRoutes.put('/draft/:fnaId', async (c) => {
     await assertRecordClientAccess(user, fna, 'medical-fna:draft');
 
     fna.status = 'draft';
+    delete fna.publishedAt;
+    delete fna.publishedBy;
     fna.updatedAt = new Date().toISOString();
     await kv.set(key, fna);
 
@@ -570,6 +585,8 @@ medicalFnaRoutes.post('/unpublish/:fnaId', async (c) => {
     await assertRecordClientAccess(user, fna, 'medical-fna:unpublish');
 
     fna.status = 'draft';
+    delete fna.publishedAt;
+    delete fna.publishedBy;
     fna.updatedAt = new Date().toISOString();
     await kv.set(key, fna);
 

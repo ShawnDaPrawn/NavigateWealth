@@ -64,14 +64,12 @@ export function TaxPlanningFNAWizard({
     setCurrentStep(2);
   };
 
-  const handleStep3Submit = (
-    newAdjustedInputs: TaxPlanningInputs,
-    newAdjustments: AdjustmentLog[],
-  ) => {
-    setAdjustedInputs(newAdjustedInputs);
-    setAdjustments(newAdjustments);
-    setCurrentStep(4);
-  };
+  const leaveStep3 =
+    (to: WizardStep) => (newAdjustedInputs: TaxPlanningInputs, newAdjustments: AdjustmentLog[]) => {
+      setAdjustedInputs(newAdjustedInputs);
+      setAdjustments(newAdjustments);
+      setCurrentStep(to);
+    };
 
   const handlePublish = (recommendations: TaxRecommendation[], adviserNotes: string) => {
     if (!adjustedInputs) return;
@@ -116,9 +114,11 @@ export function TaxPlanningFNAWizard({
           <Step3ManualAdjustment
             baselineInputs={baselineInputs}
             baselineResults={baselineResults}
+            initialInputs={adjustedInputs}
+            initialAdjustments={adjustments}
             onCalculate={(inputs) => TaxPlanningCalculationService.calculate(inputs)}
-            onNext={handleStep3Submit}
-            onBack={() => setCurrentStep(2)}
+            onNext={leaveStep3(4)}
+            onBack={leaveStep3(2)}
           />
         );
       case 4:

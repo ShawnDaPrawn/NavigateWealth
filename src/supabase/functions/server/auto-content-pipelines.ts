@@ -1,4 +1,5 @@
 import * as kv from './kv_store.tsx';
+import { createKvRepository } from './repositories/kv-repository.ts';
 import { generateFullArticle } from './publications-ai-service.ts';
 import type { GenerateArticleBrief } from './publications-ai-service.ts';
 import { createModuleLogger } from './stderr-logger.ts';
@@ -10,11 +11,11 @@ import type {
   PipelineTriggerResult,
 } from './auto-content-types.ts';
 import {
-  calendarKey,
   CALENDAR_PREFIX,
   createDraftArticle,
   DEFAULT_NEWS_FEEDS,
   fetchRSSItems,
+  finishedRun,
   getAvailableCategoryNames,
   getDefaultTypeId,
   getRecentlyUsedImageIds,
@@ -29,6 +30,7 @@ import {
 import type { RSSItem } from './auto-content-pipeline-helpers.ts';
 
 const log = createModuleLogger('auto-content');
+const calendarEvents = createKvRepository<CalendarEvent>(CALENDAR_PREFIX);
 
 // ---------------------------------------------------------------------------
 // Pipeline 1: Market Commentary
@@ -256,6 +258,10 @@ async function runRegulatoryMonitor(config: PipelineConfig): Promise<PipelineTri
       allItems.push(...items);
     }
 
+    if (feedUrls.length > 0 && allItems.length === 0) {
+      throw new Error('no news could be read from the feeds');
+    }
+
     // Filter for regulatory-relevant items
     const regulatoryItems = allItems.filter((item) => {
       const text = `${item.title} ${item.description}`.toLowerCase();
@@ -347,18 +353,12 @@ async function runRegulatoryMonitor(config: PipelineConfig): Promise<PipelineTri
       }
     }
 
-    return {
-      pipelineId: 'regulatory_monitor',
-      status: articleIds.length > 0 ? (errors.length > 0 ? 'partial' : 'success') : 'error',
-      articlesGenerated: articleIds.length,
+    return finishedRun('regulatory_monitor', start, {
       articleIds,
-      summary:
-        articleIds.length > 0
-          ? `Generated ${articleIds.length} regulatory update article(s)`
-          : 'No articles generated — all items were previously processed or failed',
       errors,
-      durationMs: Date.now() - start,
-    };
+      wrote: `Generated ${articleIds.length} regulatory update article(s)`,
+      quiet: 'Nothing new: the latest regulatory news was covered before',
+    });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Unknown error';
     errors.push(msg);
@@ -819,17 +819,17 @@ const DEFAULT_CALENDAR_EVENTS: Omit<CalendarEvent, 'id'>[] = [
 ];
 
 export async function seedCalendarEvents(): Promise<CalendarEvent[]> {
-  const existing = await kv.getByPrefix(CALENDAR_PREFIX);
-  if ((existing as CalendarEvent[]).length > 0) {
+  const existing = await calendarEvents.listAll('the calendar is a few dozen events');
+  if (existing.length > 0) {
     log.info('Calendar events already seeded');
-    return existing as CalendarEvent[];
+    return existing;
   }
 
   const events: CalendarEvent[] = [];
   for (const def of DEFAULT_CALENDAR_EVENTS) {
     const id = crypto.randomUUID();
     const event: CalendarEvent = { id, ...def };
-    await kv.set(calendarKey(id), event);
+    await calendarEvents.put(id, event);
     events.push(event);
   }
 
@@ -884,6 +884,7 @@ async function runCalendarContent(config: PipelineConfig): Promise<PipelineTrigg
     const excludeImageIds = await getRecentlyUsedImageIds();
 
     // Generate an article for each upcoming event
+    const written: string[] = [];
     for (const event of upcomingEvents) {
       try {
         // Cross-pipeline dedup
@@ -927,10 +928,13 @@ async function runCalendarContent(config: PipelineConfig): Promise<PipelineTrigg
           'calendar_content',
         );
         articleIds.push(articleId);
+        written.push(event.name);
 
-        // Mark event as generated for this year
-        const updated: CalendarEvent = { ...event, lastGeneratedYear: currentYear };
-        await kv.set(calendarKey(event.id), updated);
+        // Mark the event as generated for this year, on the row as it is now
+        const stored = await calendarEvents.get(event.id);
+        if (stored) {
+          await calendarEvents.put(event.id, { ...stored, lastGeneratedYear: currentYear });
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Generation failed';
         errors.push(`Failed for event "${event.name}": ${msg}`);
@@ -938,21 +942,12 @@ async function runCalendarContent(config: PipelineConfig): Promise<PipelineTrigg
       }
     }
 
-    return {
-      pipelineId: 'calendar_content',
-      status: articleIds.length > 0 ? (errors.length > 0 ? 'partial' : 'success') : 'error',
-      articlesGenerated: articleIds.length,
+    return finishedRun('calendar_content', start, {
       articleIds,
-      summary:
-        articleIds.length > 0
-          ? `Generated ${articleIds.length} calendar-driven article(s) for: ${upcomingEvents
-              .filter((_, i) => articleIds[i])
-              .map((e) => e.name)
-              .join(', ')}`
-          : 'No articles generated',
       errors,
-      durationMs: Date.now() - start,
-    };
+      wrote: `Generated ${articleIds.length} calendar-driven article(s) for: ${written.join(', ')}`,
+      quiet: 'Nothing new: the upcoming events are already covered by other articles',
+    });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Unknown error';
     errors.push(msg);

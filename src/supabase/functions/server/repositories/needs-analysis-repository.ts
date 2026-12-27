@@ -52,7 +52,7 @@ export interface AreaAnalyses {
 export type ClientNeedsAnalyses = Record<NeedsAnalysisArea, AreaAnalyses>;
 
 // Risk and retirement: records keyed by analysis id, a per-client id list and
-// a `:latest` pointer that publish sets and unpublish, archive and delete clear.
+// a `:latest` pointer that publish sets and `withdrawFromLatest` moves on.
 const riskPlanning = createKvRepository<Row | string[]>('risk_planning_fna:');
 const retirement = createKvRepository<Row | string[]>('retirement_fna:');
 
@@ -90,6 +90,31 @@ async function pointerArea(
   const published = isRow(latest) && latest.status === 'published' ? latest : null;
   const saved = Array.isArray(list) ? list.length : published ? 1 : 0;
   return { area, published, saved };
+}
+
+/**
+ * Stop `:latest` serving a risk or retirement analysis that is being
+ * unpublished, archived or deleted. Call it BEFORE writing the record, so a
+ * retry after a failure still finds the analysis published.
+ *
+ * The client portal, Vasco and the adviser overview read these two areas only
+ * through that pointer, so removing it hides every older analysis that is still
+ * published. It moves to the newest of those, and goes only when there is none.
+ */
+export async function withdrawFromLatest(
+  area: 'risk' | 'retirement',
+  clientId: string,
+  fnaId: string,
+): Promise<void> {
+  const repo = area === 'risk' ? riskPlanning : retirement;
+  const pointer = `${clientId}:latest`;
+  const [latest, list] = await repo.getMany([pointer, `${clientId}:list`]);
+  if (!isRow(latest) || latest.id !== fnaId) return;
+
+  const others = Array.isArray(list) ? list.filter((id) => id !== fnaId) : [];
+  const next = latestPublished(await repo.getMany(others));
+  if (next) await repo.put(pointer, next);
+  else await repo.remove(pointer);
 }
 
 async function prefixArea(

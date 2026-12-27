@@ -209,6 +209,7 @@ export class TaxPlanningCalculationService {
       additionalMedicalTaxCredit,
       marginalRate: marginal,
       tfsaRemainingThisYear,
+      taxYear: TAX_YEAR.label,
       notes: this.buildNotes(inputs, {
         rentalExpenses,
         businessExpenses,

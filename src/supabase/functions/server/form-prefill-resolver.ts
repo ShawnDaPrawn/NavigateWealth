@@ -32,6 +32,7 @@ import {
   totalFromAssets,
   totalFromLiabilities,
   valuesConflict,
+  withMaritalRegime,
   type ClientDataSources,
 } from './form-prefill-data.ts';
 
@@ -142,7 +143,9 @@ function resolveCanonicalKey(
         };
       case 'marital_status_tax':
         return {
-          value: normalizeMaritalStatusForTax(profile.maritalStatus),
+          value: normalizeMaritalStatusForTax(
+            withMaritalRegime(profile.maritalStatus, profile.maritalRegime),
+          ),
           source: 'profile',
           confidence: 'derived',
         };
@@ -334,13 +337,18 @@ function formatRiskFormValue(formField: string, value: unknown): unknown {
  * enum gets that value in its own vocabulary here, so no wizard needs a
  * canonical key of its own for the same client fact.
  */
-function formatFormValue(formId: FormPrefillId, formField: string, value: unknown): unknown {
+function formatFormValue(
+  formId: FormPrefillId,
+  formField: string,
+  value: unknown,
+  profile: Record<string, unknown>,
+): unknown {
   if (formId === 'risk-fna-step1') return formatRiskFormValue(formField, value);
   if (formId === 'tax-fna-step1' && formField === 'maritalStatus') {
-    return normalizeMaritalStatusForTax(value);
+    return normalizeMaritalStatusForTax(withMaritalRegime(value, profile.maritalRegime));
   }
   if (formId === 'estate-fna-step1' && formField === 'familyInfo.maritalStatus') {
-    return normalizeMaritalStatusForEstate(value);
+    return normalizeMaritalStatusForEstate(withMaritalRegime(value, profile.maritalRegime));
   }
   if (formId === 'medical-fna-step1') {
     if (formField === 'spousePartner') return Boolean(value);
@@ -376,7 +384,12 @@ export async function resolveFormPrefill(
     const resolved = resolveCanonicalKey(mapping.canonicalKey, sources);
     if (!resolved || isEmptyValue(resolved.value)) continue;
 
-    const proposedValue = formatFormValue(formId, mapping.formField, resolved.value);
+    const proposedValue = formatFormValue(
+      formId,
+      mapping.formField,
+      resolved.value,
+      sources.profile,
+    );
     const currentFormValue = getNestedValue(currentFormValues, mapping.formField);
 
     matches.push({

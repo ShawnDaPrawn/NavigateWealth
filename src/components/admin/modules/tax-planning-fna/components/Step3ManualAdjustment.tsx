@@ -14,25 +14,31 @@ const COUNT_FIELDS = new Set<keyof TaxPlanningInputs>(['medicalSchemeMembers']);
 interface Step3Props {
   baselineInputs: TaxPlanningInputs;
   baselineResults: TaxCalculationResults;
+  /** The scenario as the adviser last left it; the baseline until they change it. */
+  initialInputs: TaxPlanningInputs;
+  initialAdjustments: AdjustmentLog[];
 
   // The Wizard provides a way to run the calc engine on demand
   onCalculate: (inputs: TaxPlanningInputs) => TaxCalculationResults;
 
+  // Both ways out hand the scenario back: this step unmounts when it is left.
   onNext: (adjustedInputs: TaxPlanningInputs, adjustments: AdjustmentLog[]) => void;
-  onBack: () => void;
+  onBack: (adjustedInputs: TaxPlanningInputs, adjustments: AdjustmentLog[]) => void;
 }
 
 export function Step3ManualAdjustment({
   baselineInputs,
   baselineResults,
+  initialInputs,
+  initialAdjustments,
   onCalculate,
   onNext,
   onBack,
 }: Step3Props) {
   // Local state for the scenario
-  const [adjustedInputs, setAdjustedInputs] = useState<TaxPlanningInputs>({ ...baselineInputs });
+  const [adjustedInputs, setAdjustedInputs] = useState<TaxPlanningInputs>(initialInputs);
   const [adjustedResults, setAdjustedResults] = useState<TaxCalculationResults>(baselineResults);
-  const [adjustments, setAdjustments] = useState<AdjustmentLog[]>([]);
+  const [adjustments, setAdjustments] = useState<AdjustmentLog[]>(initialAdjustments);
 
   // Temp state for the "Reason" dialog or field
   const [_activeOverrideField, _setActiveOverrideField] = useState<keyof TaxPlanningInputs | null>(
@@ -319,7 +325,7 @@ export function Step3ManualAdjustment({
 
       <FNAStepNavigation
         step={3}
-        onBack={onBack}
+        onBack={() => onBack(adjustedInputs, adjustments)}
         onNext={() => onNext(adjustedInputs, adjustments)}
       />
     </div>

@@ -240,7 +240,7 @@ export function Step4Finalise({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Years to Retirement:</span>
-                  <span className="font-medium">{effectiveRetirementAge - inputs.currentAge}</span>
+                  <span className="font-medium">{calculations.yearsToRetirement}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Years in Retirement:</span>

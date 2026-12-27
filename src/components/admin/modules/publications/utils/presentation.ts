@@ -115,6 +115,21 @@ export function getRelativeTime(date: string | Date): string {
   return formatRelativeTime(dateStr);
 }
 
+/** "2 min ago" / "3 h ago" / a date — for the editor's "Saved …" line. */
+export function formatSavedAt(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return new Date(iso).toLocaleDateString('en-ZA', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 /**
  * Truncate text
  *

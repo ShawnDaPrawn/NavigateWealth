@@ -14,6 +14,7 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import {
+  createArticleEmailTrackingRecords,
   isArticleEmailDeliveryTerminalStatus,
   listUndeliveredArticleEmailTrackingRecords,
   listUndeliveredTrackingRecordsByArticle,
@@ -26,7 +27,6 @@ import {
   buildArticleNotificationProcessorState,
   campaignFromJobSnapshot,
   canSkipIdleArticleNotificationProcessorStateWrite,
-  createAndDeliverTrackingRecord,
   DEFAULT_AUTOMATED_MAX_BATCHES_PER_JOB,
   DEFAULT_AUTOMATED_MAX_JOBS,
   DEFAULT_MANUAL_MAX_BATCHES_PER_JOB,
@@ -153,19 +153,20 @@ export async function runArticleNotificationDelivery(
   let sent = 0;
   let failed = 0;
 
-  for (let start = 0; start < recipients.length; start += DELIVERY_BATCH_SIZE) {
-    const batch = recipients.slice(start, start + DELIVERY_BATCH_SIZE);
+  // Every row is there before the first email goes out. If the worker dies on the way, the
+  // sweep can only finish the send for the people it has a row for.
+  const records = await createArticleEmailTrackingRecords(
+    recipients.map((recipient) => ({ article, recipient, source })),
+  );
+
+  for (let start = 0; start < records.length; start += DELIVERY_BATCH_SIZE) {
+    const batch = records.slice(start, start + DELIVERY_BATCH_SIZE);
     const results = await Promise.allSettled(
-      batch.map((recipient) =>
-        createAndDeliverTrackingRecord(article, recipient, options?.source ?? 'publish').then(
-          () => ({ email: recipient.email }),
-        ),
-      ),
+      batch.map((record) => deliverTrackedNotificationRecord(article, record)),
     );
 
     for (let index = 0; index < results.length; index++) {
       const result = results[index];
-      const recipient = batch[index];
       if (result.status === 'fulfilled') {
         sent++;
         continue;
@@ -173,8 +174,8 @@ export async function runArticleNotificationDelivery(
 
       failed++;
       const msg = normalizeSendError(result.reason);
-      errors.push(`${recipient.email}: ${msg}`);
-      log.error(`Failed to send article notification to ${recipient.email}: ${msg}`);
+      errors.push(`${batch[index].recipientEmail}: ${msg}`);
+      log.error('An article notification was not sent', result.reason, { articleId: article.id });
     }
 
     log.info('Processed direct article notification batch', {
@@ -281,7 +282,8 @@ export async function sendArticlePublishedNotificationsBlastThenRetryQueue(
  * - only records newer than INTERRUPTED_BLAST_MAX_AGE_MS (a weeks-old
  *   announcement is not mailed out automatically; an admin can still use the
  *   manual "retry undelivered" action);
- * - skips any article that already has an active publish or retry job;
+ * - skips any article that already has an active publish or retry job, or where
+ *   the last attempt to reach someone was less than INTERRUPTED_BLAST_MIN_AGE_MS ago;
  * - runs once every INTERRUPTED_BLAST_SWEEP_EVERY_MINUTES UTC minutes.
  */
 export const INTERRUPTED_BLAST_MIN_AGE_MS = 10 * 60_000;
@@ -318,6 +320,11 @@ export async function recoverInterruptedPublishBlasts(
         return age >= INTERRUPTED_BLAST_MIN_AGE_MS && age <= INTERRUPTED_BLAST_MAX_AGE_MS;
       });
       if (stranded.length === 0) continue;
+
+      // Minutes after an attempt a send may still be at work, such as a person sending the
+      // article again. Joining in would email the same people twice.
+      const lastTry = Math.max(...undelivered.map((r) => Date.parse(r.lastAttemptedAt ?? '') || 0));
+      if (now.getTime() - lastTry < INTERRUPTED_BLAST_MIN_AGE_MS) continue;
 
       const [activePublishJob, activeRetryJob] = await Promise.all([
         getActiveArticleNotificationJob(articleId, 'publish', 'publish'),

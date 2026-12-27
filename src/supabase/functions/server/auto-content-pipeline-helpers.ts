@@ -1,7 +1,8 @@
 import * as kv from './kv_store.tsx';
 import type { GenerateArticleResult } from './publications-ai-service.ts';
 import { createModuleLogger } from './stderr-logger.ts';
-import type { ContentSource, PipelineId } from './auto-content-types.ts';
+import { officeDayNumber } from './office-time.ts';
+import type { ContentSource, PipelineId, PipelineTriggerResult } from './auto-content-types.ts';
 
 const log = createModuleLogger('auto-content');
 
@@ -289,6 +290,26 @@ export async function createDraftArticle(
   return id;
 }
 
+/** The result of a run. Nothing new to write about is a quiet day, not a failure. */
+export function finishedRun(
+  pipelineId: PipelineId,
+  start: number,
+  run: { articleIds: string[]; errors: string[]; wrote: string; quiet: string },
+): PipelineTriggerResult {
+  const made = run.articleIds.length;
+  const failed = run.errors.length > 0;
+  const nothingMade = failed ? 'No articles generated: every attempt failed' : run.quiet;
+  return {
+    pipelineId,
+    status: made > 0 ? (failed ? 'partial' : 'success') : failed ? 'error' : 'skipped',
+    articlesGenerated: made,
+    articleIds: run.articleIds,
+    summary: made > 0 ? run.wrote : nothingMade,
+    errors: run.errors,
+    durationMs: Date.now() - start,
+  };
+}
+
 /** Resolve the "Insights & Education" type ID from KV */
 export async function getDefaultTypeId(): Promise<string> {
   const types = await kv.getByPrefix('article_type:');
@@ -389,6 +410,19 @@ function weekStartStr(): string {
 }
 
 /**
+ * Whether something that repeats every `hours` is due again. Whole days are counted on the
+ * South African calendar and shorter gaps to the nearest hour, because the scheduled job
+ * looks at fixed times: a daily run that finished at 06:01 is a minute short of 24 hours at
+ * 06:00 the next morning.
+ */
+export function isIntervalDue(lastAt: string | undefined, hours: number, now = new Date()) {
+  if (!lastAt) return true;
+  const last = new Date(lastAt);
+  if (hours >= 24) return officeDayNumber(now) - officeDayNumber(last) >= Math.round(hours / 24);
+  return Math.round((now.getTime() - last.getTime()) / 3_600_000) >= hours;
+}
+
+/**
  * Check whether a source has capacity to generate more articles,
  * respecting checkIntervalHours, maxArticlesPerDay, maxArticlesPerWeek.
  * Also resets daily/weekly counters when the date rolls over.
@@ -420,16 +454,15 @@ async function checkSourceCapacity(
   }
 
   // Check interval
-  if (src.checkIntervalHours > 0 && src.lastCheckedAt) {
-    const lastChecked = new Date(src.lastCheckedAt);
-    const hoursSince = (now.getTime() - lastChecked.getTime()) / (1000 * 60 * 60);
-    if (hoursSince < src.checkIntervalHours) {
-      return {
-        allowed: false,
-        reason: `Checked ${Math.round(hoursSince)}h ago (interval: ${src.checkIntervalHours}h)`,
-        source: src,
-      };
-    }
+  if (
+    src.checkIntervalHours > 0 &&
+    !isIntervalDue(src.lastCheckedAt, src.checkIntervalHours, now)
+  ) {
+    return {
+      allowed: false,
+      reason: `Checked at ${src.lastCheckedAt} (interval: ${src.checkIntervalHours}h)`,
+      source: src,
+    };
   }
 
   // Check daily cap
@@ -453,21 +486,28 @@ async function checkSourceCapacity(
   return { allowed: true, source: src };
 }
 
-/** Increment source counters after successful article generation */
+/**
+ * Counts articles against a source and marks it as checked. The row is read again, because a
+ * run takes minutes: writing back the one it started with would undo an edit made meanwhile,
+ * or bring back a source that was deleted.
+ */
 export async function incrementSourceCounters(src: ContentSource, count: number): Promise<void> {
-  src.articlesGeneratedToday += count;
-  src.articlesGeneratedThisWeek += count;
-  src.totalGenerated += count;
-  src.lastCheckedAt = new Date().toISOString();
-  src.updated_at = new Date().toISOString();
-  await kv.set(sourceKey(src.id), src);
+  const stored = (await kv.get(sourceKey(src.id))) as ContentSource | null;
+  if (!stored) return;
+  const now = new Date().toISOString();
+  await kv.set(sourceKey(src.id), {
+    ...stored,
+    articlesGeneratedToday: stored.articlesGeneratedToday + count,
+    articlesGeneratedThisWeek: stored.articlesGeneratedThisWeek + count,
+    totalGenerated: stored.totalGenerated + count,
+    lastCheckedAt: now,
+    updated_at: now,
+  });
 }
 
 /** Mark a source as checked (even if no articles were generated) */
 export async function markSourceChecked(src: ContentSource): Promise<void> {
-  src.lastCheckedAt = new Date().toISOString();
-  src.updated_at = new Date().toISOString();
-  await kv.set(sourceKey(src.id), src);
+  await incrementSourceCounters(src, 0);
 }
 
 /** Resolve active sources for a pipeline, falling back to hardcoded defaults */

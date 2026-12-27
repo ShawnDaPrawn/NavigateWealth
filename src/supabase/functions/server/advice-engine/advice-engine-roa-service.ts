@@ -139,12 +139,22 @@ export class AdviceEngineRoAService {
     const selectedModules = Array.isArray(input.selectedModules)
       ? input.selectedModules
       : existing?.selectedModules || [];
-    const moduleData = asRecord(input.moduleData || existing?.moduleData);
     const previousModules = existing?.selectedModules || [];
     const adviserSnapshot = await buildAdviserSnapshot(user);
 
-    let clientSnapshot = input.clientSnapshot || existing?.clientSnapshot;
-    let contextCapturedAt = existing?.contextCapturedAt;
+    // The wizard sends null to take a client off. A field left out keeps what is stored.
+    const clientId =
+      input.clientId === undefined ? existing?.clientId : input.clientId || undefined;
+    const clientData =
+      input.clientData === undefined ? existing?.clientData : input.clientData || undefined;
+    // Linking a typed-in client to their profile is not a change of client.
+    const previousClientId = existing?.clientId;
+    const clientChanged = Boolean(previousClientId) && previousClientId !== clientId;
+
+    let clientSnapshot = clientChanged
+      ? undefined
+      : input.clientSnapshot || existing?.clientSnapshot;
+    let contextCapturedAt = clientChanged ? undefined : existing?.contextCapturedAt;
 
     if (input.clientId && (!existing || existing.clientId !== input.clientId || !clientSnapshot)) {
       const context = await buildClientContext(input.clientId, user);
@@ -152,22 +162,35 @@ export class AdviceEngineRoAService {
       contextCapturedAt = context.clientSnapshot.capturedAt;
     }
 
+    // Answers, files and conversations belong to the client they were given
+    // for. They go before the draft is written: a transcript left behind would
+    // be picked up again as the new client's.
+    if (existing && previousClientId && clientChanged) {
+      await this.deleteArtefacts(existing);
+      await kv.del(`${CLIENT_DRAFT_PREFIX(previousClientId)}${draftId}`);
+    }
+    const answers: Partial<RoADraftRecord> = clientChanged
+      ? {}
+      : {
+          moduleOutputs: input.moduleOutputs || existing?.moduleOutputs,
+          moduleEvidence: input.moduleEvidence || existing?.moduleEvidence,
+          validationResults: input.validationResults || existing?.validationResults,
+          compiledOutput: input.compiledOutput || existing?.compiledOutput,
+          generatedDocuments: input.generatedDocuments || existing?.generatedDocuments,
+          moduleConversationStatus:
+            input.moduleConversationStatus ?? existing?.moduleConversationStatus,
+          moduleNarratives: input.moduleNarratives ?? existing?.moduleNarratives,
+        };
+
     const draft: RoADraftRecord = {
       id: draftId,
-      clientId: input.clientId ?? existing?.clientId,
-      clientData: input.clientData ?? existing?.clientData,
+      clientId,
+      clientData,
       selectedModules,
-      moduleData,
-      moduleOutputs: input.moduleOutputs || existing?.moduleOutputs,
-      moduleEvidence: input.moduleEvidence || existing?.moduleEvidence,
-      validationResults: input.validationResults || existing?.validationResults,
-      compiledOutput: input.compiledOutput || existing?.compiledOutput,
-      generatedDocuments: input.generatedDocuments || existing?.generatedDocuments,
-      status: (input.status || existing?.status || 'draft') as RoADraftStatus,
+      moduleData: clientChanged ? {} : asRecord(input.moduleData || existing?.moduleData),
+      ...answers,
+      status: (input.status || (!clientChanged && existing?.status) || 'draft') as RoADraftStatus,
       authoringMode: input.authoringMode ?? existing?.authoringMode ?? 'conversation',
-      moduleConversationStatus:
-        input.moduleConversationStatus ?? existing?.moduleConversationStatus,
-      moduleNarratives: input.moduleNarratives ?? existing?.moduleNarratives,
       createdAt: existing?.createdAt || now,
       updatedAt: now,
       version: readNumber(input.version, existing?.version || 1),
@@ -193,7 +216,7 @@ export class AdviceEngineRoAService {
         'client_selected',
         'Client selected for RoA draft',
         user,
-        { clientId: draft.clientId },
+        { clientId: draft.clientId, previousClientId },
       );
     }
     if (contextCapturedAt && contextCapturedAt !== existing?.contextCapturedAt) {
@@ -215,31 +238,18 @@ export class AdviceEngineRoAService {
       );
     }
 
-    await kv.set(`${DRAFT_PREFIX}${draft.id}`, draft);
-
-    if (draft.clientId) {
-      await kv.set(`${CLIENT_DRAFT_PREFIX(draft.clientId)}${draft.id}`, {
-        draftId: draft.id,
-        updatedAt: draft.updatedAt,
-        status: draft.status,
-      });
-    }
-
-    await kv.set(`${ADVISER_DRAFT_PREFIX(draft.adviserId)}${draft.id}`, {
-      draftId: draft.id,
-      clientId: draft.clientId,
-      updatedAt: draft.updatedAt,
-      status: draft.status,
-    });
-
-    log.info('Saved RoA draft', {
-      draftId: draft.id,
-      clientId: draft.clientId,
-      adviserId: draft.adviserId,
-      status: draft.status,
-    });
-
+    await this.writeDraft(draft);
     return draft;
+  }
+
+  /** The draft, and the rows that list it under its client and its adviser. */
+  private async writeDraft(draft: RoADraftRecord): Promise<void> {
+    const { id: draftId, clientId, adviserId, updatedAt, status } = draft;
+    const entry = { draftId, clientId, updatedAt, status };
+    await kv.set(`${DRAFT_PREFIX}${draftId}`, draft);
+    if (clientId) await kv.set(`${CLIENT_DRAFT_PREFIX(clientId)}${draftId}`, entry);
+    await kv.set(`${ADVISER_DRAFT_PREFIX(adviserId)}${draftId}`, entry);
+    log.info('Saved RoA draft', { draftId, clientId, adviserId, status });
   }
 
   async cloneDraftFromFinal(sourceDraftId: string, user: AuthUserLike): Promise<RoADraftRecord> {
@@ -294,22 +304,7 @@ export class AdviceEngineRoAService {
       ),
     };
 
-    await kv.set(`${DRAFT_PREFIX}${newDraft.id}`, newDraft);
-
-    if (newDraft.clientId) {
-      await kv.set(`${CLIENT_DRAFT_PREFIX(newDraft.clientId)}${newDraft.id}`, {
-        draftId: newDraft.id,
-        updatedAt: newDraft.updatedAt,
-        status: newDraft.status,
-      });
-    }
-
-    await kv.set(`${ADVISER_DRAFT_PREFIX(newDraft.adviserId)}${newDraft.id}`, {
-      draftId: newDraft.id,
-      clientId: newDraft.clientId,
-      updatedAt: newDraft.updatedAt,
-      status: newDraft.status,
-    });
+    await this.writeDraft(newDraft);
 
     log.info('Branched RoA draft from finalised record', {
       sourceDraftId: source.id,
@@ -525,8 +520,25 @@ export class AdviceEngineRoAService {
       throw new ValidationError('Cannot delete a finalised RoA draft.');
     }
 
+    await this.deleteArtefacts(draft);
+    await kv.del(`${DRAFT_PREFIX}${draftId}`);
+    const clientId = readString(draft.clientId);
+    if (clientId) {
+      await kv.del(`${CLIENT_DRAFT_PREFIX(clientId)}${draftId}`);
+    }
+    const adviserId = readString(draft.adviserId);
+    if (adviserId) {
+      await kv.del(`${ADVISER_DRAFT_PREFIX(adviserId)}${draftId}`);
+    }
+
+    log.info('RoA draft deleted', { draftId, deletedBy: _user.id });
+  }
+
+  /** The files, documents and conversations a draft holds, and where its client lists them. */
+  private async deleteArtefacts(draft: RoADraftRecord): Promise<void> {
+    const draftId = draft.id;
     const keysToDelete: string[] = [];
-    const clientId = draft.clientId ? readString(draft.clientId) : '';
+    const clientId = readString(draft.clientId);
 
     for (const doc of draft.generatedDocuments || []) {
       const rec = asRecord(doc);
@@ -540,18 +552,18 @@ export class AdviceEngineRoAService {
       }
     }
 
-    for (const moduleEvidence of Object.values(draft.moduleEvidence || {})) {
-      const slice = asRecord(moduleEvidence);
-      for (const rawItem of Object.values(slice)) {
-        const ev = rawItem as RoAEvidenceItem;
-        const id = readString(ev.id);
-        const storagePath = readString(ev.storagePath);
-        if (storagePath) keysToDelete.push(storagePath);
-        else if (id) keysToDelete.push(`${EVIDENCE_PREFIX}${id}`);
-        if (clientId && id) {
-          keysToDelete.push(`${CLIENT_FILE_PREFIX(clientId)}${id}`);
-          keysToDelete.push(`${CLIENT_DOCUMENT_REGISTER_PREFIX(clientId)}${id}`);
-        }
+    // A version branched from a finalised record shows that record's evidence,
+    // and that stays: only what was uploaded to this draft goes with it.
+    const evidenceIds = Object.values(draft.moduleEvidence || {})
+      .flatMap((slice) => Object.values(asRecord(slice)))
+      .map((item) => readString(asRecord(item).id));
+    const uploaded = await kv.mget(evidenceIds.map((id) => `${EVIDENCE_PREFIX}${id}`));
+    for (const { id, draftId: owner } of uploaded.map(asRecord)) {
+      if (owner !== draftId) continue;
+      keysToDelete.push(`${EVIDENCE_PREFIX}${id}`);
+      if (clientId) {
+        keysToDelete.push(`${CLIENT_FILE_PREFIX(clientId)}${id}`);
+        keysToDelete.push(`${CLIENT_DOCUMENT_REGISTER_PREFIX(clientId)}${id}`);
       }
     }
 
@@ -604,17 +616,6 @@ export class AdviceEngineRoAService {
     if (uniqueKeys.length > 0) {
       await kv.mdel(uniqueKeys);
     }
-
-    await kv.del(`${DRAFT_PREFIX}${draftId}`);
-    if (clientId) {
-      await kv.del(`${CLIENT_DRAFT_PREFIX(clientId)}${draftId}`);
-    }
-    const adviserId = readString(draft.adviserId);
-    if (adviserId) {
-      await kv.del(`${ADVISER_DRAFT_PREFIX(adviserId)}${draftId}`);
-    }
-
-    log.info('RoA draft deleted', { draftId, deletedBy: _user.id });
   }
 
   async compileDraft(

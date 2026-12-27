@@ -455,10 +455,15 @@ export const roaApi = {
   async saveDraft(draftId: string | null, data: Partial<RoADraft>): Promise<RoADraft> {
     try {
       if (draftId) {
-        // Update existing draft
+        // JSON leaves out a field that is undefined, and the server keeps a field
+        // it does not get, so a client taken off the draft is sent as null.
+        const body: Record<string, unknown> = { ...data };
+        for (const field of ['clientId', 'clientData']) {
+          if (field in body) body[field] ??= null;
+        }
         const response = await api.put<{ draft: RoADraft }>(
           `${ENDPOINTS.ROA_DRAFT}/${draftId}`,
-          data,
+          body,
         );
         return normaliseDraft(response.draft);
       } else {

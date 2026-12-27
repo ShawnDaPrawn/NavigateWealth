@@ -495,7 +495,7 @@ function VelocityLineChart({ data }: VelocityLineChartProps) {
   const maxVal = Math.max(...allValues, 1);
   // Round up to nearest nice number for Y axis
   const niceMax = Math.ceil(maxVal / (maxVal > 10 ? 5 : 1)) * (maxVal > 10 ? 5 : 1);
-  const yTicks = Array.from({ length: 5 }, (_, i) => Math.round((niceMax / 4) * i));
+  const yTicks = [...new Set([0, 1, 2, 3, 4].map((i) => Math.round((niceMax / 4) * i)))];
 
   const xStep = data.length > 1 ? chartW / (data.length - 1) : chartW;
   const toX = useCallback((i: number) => pad.left + i * xStep, [pad.left, xStep]);

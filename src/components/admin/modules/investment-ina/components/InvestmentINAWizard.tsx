@@ -44,7 +44,8 @@ const CLIENT_RECORD_FIELDS = [
   'totalDiscretionaryMonthlyContributions',
 ] as const satisfies readonly (keyof InvestmentINAInputs)[];
 
-async function loadClientRecords(clientId: string): Promise<INAInputs> {
+/** The client's investments, or null when they could not be loaded. */
+async function loadClientRecords(clientId: string): Promise<INAInputs | null> {
   try {
     const populated = await InvestmentINAApiService.autoPopulateInputs(clientId);
     const records: INAInputs = {};
@@ -56,7 +57,7 @@ async function loadClientRecords(clientId: string): Promise<INAInputs> {
     return records;
   } catch (error) {
     logger.warn('Investment INA: could not load the client’s investment records', { error });
-    return {};
+    return null;
   }
 }
 
@@ -99,6 +100,8 @@ export function InvestmentINAWizard({
   const [currentStep, setCurrentStep] = useState<WizardStep>(1);
   const [inputs, setInputs] = useState<INAInputs>(() => buildInitialInputs(intakePrefill));
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(1);
   const [calculating, setCalculating] = useState(false);
   const [systemResults, setSystemResults] = useState<InvestmentINAResults | null>(null);
   const [adjustments, setAdjustments] = useState<InvestmentINAAdviserAdjustments>();
@@ -133,9 +136,15 @@ export function InvestmentINAWizard({
   // Load the client's investment records once, then open where resolveInitialFNAStep says.
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
     void (async () => {
       const records = await loadClientRecords(clientId);
       if (cancelled) return;
+      setLoadFailed(!records);
+      if (!records) {
+        setLoading(false);
+        return;
+      }
       // Records first, then the intake on top: the client's own answers win.
       const loaded = { ...buildInitialInputs(), ...records, ...(intakePrefill as INAInputs) };
       setInputs(loaded);
@@ -154,9 +163,10 @@ export function InvestmentINAWizard({
     return () => {
       cancelled = true;
     };
-    // Runs once per wizard session; the wizard is mounted fresh each time it opens.
+    // Runs once per wizard session, and again only on "Try again"; the wizard is
+    // mounted fresh each time it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loadAttempt]);
 
   const updateInputs = useCallback((updates: INAInputs) => {
     setInputs((prev) => ({ ...prev, ...updates }));
@@ -267,6 +277,12 @@ export function InvestmentINAWizard({
       steps={WIZARD_STEPS}
       currentStep={currentStep}
       loading={loading}
+      loadError={
+        loadFailed
+          ? 'The client’s investments did not load, so the goals cannot be worked out yet.'
+          : undefined
+      }
+      onRetryLoad={() => setLoadAttempt((attempt) => attempt + 1)}
       isPublishing={isPublishing}
     >
       {renderStep()}

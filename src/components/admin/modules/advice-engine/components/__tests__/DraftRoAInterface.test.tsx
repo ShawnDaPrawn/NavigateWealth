@@ -13,7 +13,7 @@
  * step's create action and needs no client-search / contract wiring.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('sonner', () => ({
@@ -21,10 +21,32 @@ vi.mock('sonner', () => ({
 }));
 
 vi.mock('../roa-steps/RoAStepClient', () => ({
-  RoAStepClient: () => <div>client-step</div>,
+  RoAStepClient: ({ onUpdate }: { onUpdate: (u: Partial<RoADraft>) => void }) => (
+    <div>
+      <p>client-step</p>
+      <button onClick={() => onUpdate({ clientId: 'client-b', clientData: undefined })}>
+        Pick another client
+      </button>
+    </div>
+  ),
 }));
 vi.mock('../roa-steps/RoAStepModules', () => ({
-  RoAStepModules: () => <div>modules-step</div>,
+  RoAStepModules: ({
+    draft,
+    onUpdate,
+  }: {
+    draft: RoADraft;
+    onUpdate: (u: Partial<RoADraft>) => void;
+  }) => (
+    <div>
+      <p>modules-step</p>
+      <p>Chosen: {draft.selectedModules.join(', ') || 'none'}</p>
+      <p>Answered: {Object.keys(draft.moduleData).join(', ') || 'none'}</p>
+      <button onClick={() => onUpdate({ selectedModules: [...draft.selectedModules, 'estate'] })}>
+        Tick estate
+      </button>
+    </div>
+  ),
 }));
 vi.mock('../roa-steps/RoAStepModuleConversation', () => ({
   RoAStepModuleConversation: () => <div>conversation-step</div>,
@@ -117,6 +139,102 @@ describe('DraftRoAInterface — new draft creation', () => {
 
     resolveSave(serverDraft);
     expect(await screen.findByText('client-step')).toBeTruthy();
+  });
+});
+
+describe('DraftRoAInterface — saving', () => {
+  const storedDraft = {
+    ...serverDraft,
+    clientId: 'client-a',
+    clientSnapshot: { clientId: 'client-a', displayName: 'Ann Example' },
+    selectedModules: ['cover'],
+    moduleData: { cover: { amount: '2000000' } },
+  } as unknown as RoADraft;
+
+  /** A save that stays on its way until the test answers it. */
+  function holdSave() {
+    let answer: (draft: RoADraft) => void = () => {};
+    mockedSaveDraft.mockImplementation(
+      () => new Promise<RoADraft>((resolve) => (answer = resolve)),
+    );
+    return (draft: RoADraft) => act(async () => answer(draft));
+  }
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+  async function resumeAtClientStep() {
+    vi.mocked(roaApi.listDrafts).mockResolvedValue([storedDraft]);
+    renderInterface();
+    fireEvent.click(await screen.findByRole('button', { name: /resume|continue/i }));
+    await screen.findByText('conversation-step');
+    click('Back');
+    click('Back');
+    await screen.findByText('client-step');
+  }
+
+  it('asks before moving the draft to another client, then shows what the server kept', async () => {
+    await resumeAtClientStep();
+    const answerSave = holdSave();
+    click('Pick another client');
+    click('Continue to modules');
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toContain('Ann Example');
+    expect(mockedSaveDraft).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Change client' }));
+
+    await waitFor(() => expect(mockedSaveDraft).toHaveBeenCalledTimes(1));
+    expect(mockedSaveDraft.mock.calls[0][1]).toMatchObject({ clientId: 'client-b' });
+    // The next step waits, so nothing typed for the new client can be cleared.
+    expect(screen.queryByText('modules-step')).toBeNull();
+
+    await answerSave({ ...storedDraft, clientId: 'client-b', moduleData: {} });
+    expect(await screen.findByText('Answered: none')).toBeTruthy();
+    // A second save here would send the previous client's answers back up.
+    expect(mockedSaveDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the draft with its client when the adviser says no', async () => {
+    await resumeAtClientStep();
+    click('Pick another client');
+    click('Continue to modules');
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(mockedSaveDraft).not.toHaveBeenCalled();
+    expect(screen.getByText('client-step')).toBeTruthy();
+  });
+
+  it('keeps a module ticked while the save was on its way', async () => {
+    await resumeAtClientStep();
+    const answerSave = holdSave();
+    click('Continue to modules');
+    await screen.findByText('modules-step');
+    click('Tick estate');
+    await answerSave({ ...storedDraft, version: 2 });
+
+    expect(screen.getByText('Chosen: cover, estate')).toBeTruthy();
+    expect(screen.getByText('Draft v2')).toBeTruthy();
+  });
+
+  it('starts the conversations only once the choice of modules is saved', async () => {
+    mockedSaveDraft.mockResolvedValue({ ...serverDraft, clientId: 'client-b' });
+    renderInterface();
+    fireEvent.click(await screen.findByRole('button', { name: /Begin RoA Draft/i }));
+    await screen.findByText('client-step');
+    click('Continue to modules');
+    await screen.findByText('modules-step');
+    await waitFor(() => expect(screen.queryByText('Saving...')).toBeNull());
+
+    const answerSave = holdSave();
+    click('Tick estate');
+    click('Continue');
+    await screen.findByText('conversation-step');
+    expect(roaApi.startConversation).not.toHaveBeenCalled();
+
+    await answerSave({ ...serverDraft, clientId: 'client-b', selectedModules: ['estate'] });
+    await waitFor(() => expect(roaApi.startConversation).toHaveBeenCalledWith('server-draft-1'));
   });
 });
 

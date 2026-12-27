@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RetirementFNAResultsView } from '../components/RetirementFNAResultsView';
 import { calculateRetirementFNA } from '../utils/calculation-engine';
 import { Step1InputForm } from '../components/Step1InputForm';
+import { Step3ManualAdjustment } from '../components/Step3ManualAdjustment';
 
 const prefill = vi.hoisted(() => vi.fn());
 vi.mock('../../form-prefill', () => ({
@@ -166,6 +167,7 @@ describe('Retirement intake and adviser calculation', () => {
       adviserNotes: 'Retain cash reserves for emergencies.',
     };
     const results = calculateRetirementFNA(inputs, adjustments);
+    // As publish stores it: the adjustments merged into the inputs, `adjustments` empty.
     const fna = {
       id: 'plan',
       clientId: 'client',
@@ -173,8 +175,8 @@ describe('Retirement intake and adviser calculation', () => {
       status: 'published' as const,
       createdAt: '2026-01-01',
       updatedAt: '2026-01-02',
-      inputs,
-      adjustments,
+      inputs: { ...inputs, ...adjustments },
+      adjustments: {},
       results,
     };
     render(<RetirementFNAResultsView fna={fna} />);
@@ -185,5 +187,44 @@ describe('Retirement intake and adviser calculation', () => {
     expect(screen.getByText(/a sustainable living annuity drawdown/)).toBeTruthy();
     expect(screen.getByText(adjustments.adviserNotes)).toBeTruthy();
     expect(screen.queryByText(/additional monthly contribution/i)).toBeNull();
+  });
+
+  it('refuses a Step 3 retirement age the client has already reached', () => {
+    const inputs = { currentAge: 62, retirementAge: 65, currentGrossMonthlyIncome: 40000 };
+    const onNext = vi.fn();
+    render(
+      <Step3ManualAdjustment
+        inputs={inputs}
+        calculations={calculateRetirementFNA(inputs)}
+        initialAdjustments={{}}
+        onNext={onNext}
+        onBack={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Additional Parameters' }));
+    enter(/Target Retirement Age/, '60');
+    fireEvent.click(screen.getByRole('button', { name: /Next: Review/ }));
+    expect(onNext).not.toHaveBeenCalled();
+    expect(screen.getByText(/Retirement age must be after the current age/)).toBeTruthy();
+
+    enter(/Target Retirement Age/, '63');
+    fireEvent.click(screen.getByRole('button', { name: /Next: Review/ }));
+    expect(onNext).toHaveBeenCalledWith({ retirementAge: 63 });
+  });
+
+  it('never shows a negative number of years to retirement', () => {
+    const inputs = {
+      currentAge: 67,
+      retirementAge: 65,
+      currentMonthlyIncome: 30000,
+      currentGrossMonthlyIncome: 40000,
+      currentMonthlyContribution: 5000,
+      currentRetirementSavings: 1000000,
+    };
+    const results = calculateRetirementFNA(inputs);
+    const stamps = { createdAt: '2026-01-01', updatedAt: '2026-01-02' };
+    const fna = { id: 'p', clientId: 'c', version: 1, status: 'published' as const, ...stamps };
+    render(<RetirementFNAResultsView fna={{ ...fna, inputs, adjustments: {}, results }} />);
+    expect(screen.getByText('Years to Retirement:').nextElementSibling?.textContent).toBe('0');
   });
 });
