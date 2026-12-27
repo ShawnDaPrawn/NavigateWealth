@@ -3,7 +3,7 @@
  * Fresh file moved to root to fix bundling issues
  */
 
-import { Hono } from 'npm:hono';
+import { Hono, type Context, type Next } from 'npm:hono';
 import { requireAuth } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
 
@@ -25,12 +25,24 @@ const service = new CalendarService();
 app.get('/', (c) => c.json({ service: 'calendar', status: 'active' }));
 
 /**
+ * Staff only. Everyone's events go into the email the firm gets each morning,
+ * so an account that belongs to a client may not write here.
+ */
+async function requireStaff(c: Context, next: Next) {
+  if (c.get('userRole') === 'client') {
+    return c.json({ error: 'Forbidden: Staff access required', code: 'FORBIDDEN_STAFF' }, 403);
+  }
+  await next();
+}
+
+/**
  * GET /calendar/events
  * Get calendar events
  */
 app.get(
   '/events',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const start = c.req.query('start');
     const end = c.req.query('end');
@@ -61,6 +73,7 @@ app.get(
 app.post(
   '/events',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const body = await c.req.json();
     const parsed = CreateEventSchema.safeParse(body);
@@ -80,6 +93,7 @@ app.post(
 app.put(
   '/events/:id',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     const body = await c.req.json();
@@ -100,6 +114,7 @@ app.put(
 app.delete(
   '/events/:id',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     const userId = c.get('userId') as string;
@@ -115,6 +130,7 @@ app.delete(
 app.get(
   '/reminders',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const status = c.req.query('status') as ReminderStatus | undefined;
     const userId = c.get('userId') as string;
@@ -131,6 +147,7 @@ app.get(
 app.post(
   '/reminders',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const body = await c.req.json();
     const parsed = CreateReminderSchema.safeParse(body);
@@ -150,6 +167,7 @@ app.post(
 app.put(
   '/reminders/:id',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     const body = await c.req.json();
@@ -170,6 +188,7 @@ app.put(
 app.delete(
   '/reminders/:id',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     const userId = c.get('userId') as string;

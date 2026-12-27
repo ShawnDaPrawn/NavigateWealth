@@ -2,10 +2,12 @@ import type { Context, Next } from 'hono';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 
 const from = vi.hoisted(() => vi.fn());
+const caller = vi.hoisted(() => ({ role: 'adviser' }));
 vi.mock('../supabase-sdk.ts', () => ({ createClient: () => ({ from }) }));
 vi.mock('../auth-mw.ts', () => ({
   requireAuth: async (c: Context, next: Next) => {
     c.set('userId', 'u1');
+    c.set('userRole', caller.role);
     await next();
   },
 }));
@@ -17,6 +19,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   from.mockReset();
+  caller.role = 'adviser';
 });
 
 // The service awaits list and delete queries directly and uses single() for a row.
@@ -50,6 +53,14 @@ const attendees = { c1: { name: 'Sam', email: 'sam@example.test' }, c2: { name: 
 const linked = { ...event, id: 'e1', client_id: 'c1', attendees };
 const reminder = { title: 'Call back', type: 'follow_up', due_at: end };
 const scope = 'assignee_id.eq.u1,created_by.eq.u1';
+
+it('keeps client accounts out of the calendar the morning email is made from', async () => {
+  caller.role = 'client';
+  await request('events', 'POST', event, 403);
+  await request('events/e1', 'PUT', { title: 'Mine' }, 403);
+  await request('reminders', 'POST', reminder, 403);
+  expect(from).not.toHaveBeenCalled();
+});
 
 it('combines event filters with ownership and resolves only the linked attendee', async () => {
   const query = result([linked]);
