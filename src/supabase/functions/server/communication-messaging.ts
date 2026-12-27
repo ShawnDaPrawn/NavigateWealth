@@ -34,7 +34,7 @@ import type {
   SimpleClient,
   StoredAttachment,
 } from './communication-service-helpers.ts';
-import { uploadFile } from './communication-attachments.ts';
+import { loadAttachments, uploadFile } from './communication-attachments.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 
 const log = createModuleLogger('communication-service');
@@ -354,7 +354,14 @@ export async function sendDirectMessage(
   adminUserId: string,
   data: MessageCreate,
 ): Promise<SendMessageResult> {
-  const result = await sendMessage(adminUserId, data);
+  // The browser uploads each file first and sends its reference. A tab opened
+  // before that still sends the file itself (`content`).
+  const files = data.attachments ?? [];
+  const uploaded = files.filter((file) => !file.content) as NonNullable<Campaign['attachments']>;
+  const result = await sendMessage(adminUserId, {
+    ...data,
+    attachments: [...files.filter((file) => file.content), ...(await loadAttachments(uploaded))],
+  });
 
   try {
     const now = new Date().toISOString();
@@ -374,7 +381,7 @@ export async function sendDirectMessage(
           `${data.recipientFirstName || ''} ${data.recipientLastName || ''}`.trim() || undefined,
       })),
       status: result.status,
-      attachments: [],
+      attachments: uploaded,
       scheduling: { type: 'immediate' },
       stats: result.stats,
       origin: 'direct',

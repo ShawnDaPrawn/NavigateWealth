@@ -112,21 +112,6 @@ export function CommunicationTab({ client }: CommunicationTabProps) {
     return data.document.id;
   };
 
-  const convertFileToAttachment = (file: File): Promise<AttachmentFile> => {
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        resolve({
-          name: file.name,
-          type: file.type,
-          size: file.size,
-          content: reader.result as string,
-        } as unknown as AttachmentFile);
-      };
-      reader.readAsDataURL(file);
-    });
-  };
-
   // ── Mutations ─────────────────────────────────────────────────────────────
 
   const refreshHistory = () => {
@@ -195,7 +180,12 @@ export function CommunicationTab({ client }: CommunicationTabProps) {
       }
 
       // Path 2: Standard Communication (Direct Message)
-      const base64Attachments = await Promise.all(payload.attachments.map(convertFileToAttachment));
+      // Each file goes up on its own: inside the message, a file over about
+      // 1.5 MB made the request larger than the server accepts.
+      const attachments: AttachmentFile[] = [];
+      for (const file of payload.attachments) {
+        attachments.push(await communicationApi.uploadFile(file));
+      }
 
       return communicationApi.sendDirectMessage({
         clientId: client.id,
@@ -205,7 +195,7 @@ export function CommunicationTab({ client }: CommunicationTabProps) {
         priority: payload.priority,
         sendEmail: payload.sendEmail,
         clientEmail: client.email,
-        attachments: base64Attachments,
+        attachments,
         cc: ccList,
       });
     },

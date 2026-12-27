@@ -7,6 +7,7 @@ import type { ComposeFormProps } from '../communication/ComposeForm';
 import type { HistoryDialogProps } from '../communication/HistoryDialog';
 
 const logs = vi.hoisted(() => ({ fail: false, subjects: ['Welcome to Navigate Wealth'] }));
+const compose = vi.hoisted(() => ({ attachments: [] as File[] }));
 vi.mock('../../../communication', () => ({
   communicationApi: {
     getClientLogs: vi.fn(async () => {
@@ -24,6 +25,7 @@ vi.mock('../../../communication', () => ({
       logs.subjects.push(subject);
       return { status: 'completed' };
     }),
+    uploadFile: vi.fn(async (file: File) => ({ id: `stored-${file.name}`, name: file.name })),
     deleteLog: vi.fn(async (id: string) => {
       logs.subjects.splice(Number(id), 1);
     }),
@@ -42,7 +44,7 @@ vi.mock('../communication/ComposeForm', () => ({
             category: 'General',
             priority: 'normal',
             sendEmail: false,
-            attachments: [],
+            attachments: compose.attachments,
             encryptAttachments: false,
             ccAdmin: false,
             additionalCc: '',
@@ -73,6 +75,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   logs.subjects = ['Welcome to Navigate Wealth'];
+  compose.attachments = [];
 });
 
 function Location() {
@@ -111,6 +114,21 @@ describe('Client communication tab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await screen.findByText('Review booked');
     expect(communicationApi.getClientLogs).toHaveBeenCalledTimes(2); // initial read + refresh
+  });
+
+  it('uploads files first and sends references, which the request size limit lets through', async () => {
+    compose.attachments = [new File(['%PDF'], 'fees.pdf'), new File(['%PDF'], 'advice.pdf')];
+    renderTab();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText('Review booked');
+    expect(communicationApi.sendDirectMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attachments: [
+          { id: 'stored-fees.pdf', name: 'fees.pdf' },
+          { id: 'stored-advice.pdf', name: 'advice.pdf' },
+        ],
+      }),
+    );
   });
 
   it('reads history once after a confirmed deletion and drops the message', async () => {

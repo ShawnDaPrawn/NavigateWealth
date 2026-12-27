@@ -35,6 +35,7 @@ import {
   History,
 } from 'lucide-react';
 import { CATEGORIES, PRIORITIES } from './constants';
+import { ATTACHMENTS_TOO_LARGE, MAX_ATTACHMENT_BYTES } from '@/shared/communication/attachments';
 
 export interface ComposeFormProps {
   clientFirstName: string;
@@ -154,7 +155,12 @@ export function ComposeForm({
     (ComposeForm as unknown as Record<string, unknown>).__resetForm = resetForm;
   }, []);
 
-  const canSend = subject.trim() && !isMessageEmpty(message) && !isSending;
+  // Encrypted files go through the client's documents, which has its own limit.
+  const attachmentsTooLarge =
+    !encryptAttachments &&
+    attachments.reduce((sum, file) => sum + file.size, 0) > MAX_ATTACHMENT_BYTES;
+
+  const canSend = subject.trim() && !isMessageEmpty(message) && !attachmentsTooLarge && !isSending;
 
   return (
     <Card>
@@ -376,6 +382,11 @@ export function ComposeForm({
                   </div>
                 ))}
               </div>
+            )}
+            {attachmentsTooLarge && (
+              <p role="alert" className="text-sm text-red-600">
+                {ATTACHMENTS_TOO_LARGE}
+              </p>
             )}
           </div>
         </div>

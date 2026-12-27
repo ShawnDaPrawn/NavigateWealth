@@ -26,6 +26,7 @@ import {
   type EmailPreviewScheme,
 } from '../EmailPreviewFrame';
 import { toast } from 'sonner';
+import { ATTACHMENTS_TOO_LARGE, MAX_ATTACHMENT_BYTES } from '@/shared/communication/attachments';
 import {
   EXAMPLE_MERGE_VALUES,
   fillMergeFields,
@@ -39,9 +40,6 @@ interface Step2Props {
   onNext: () => void;
   onBack: () => void;
 }
-
-/** Mail providers refuse much more than this, and so do many inboxes. */
-const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 /** The sender every campaign goes out as. */
 const FROM_ADDRESS = 'Navigate Wealth <info@navigatewealth.co>';
@@ -113,7 +111,7 @@ export function Step2Compose({ draft, updateDraft, onNext, onBack }: Step2Props)
 
       const total = [...attachmentsRef.current, ...files].reduce((sum, f) => sum + f.size, 0);
       if (total > MAX_ATTACHMENT_BYTES) {
-        toast.error('Attachments can be 10 MB in total. Remove one or use a smaller file.');
+        toast.error(ATTACHMENTS_TOO_LARGE);
         return;
       }
 
