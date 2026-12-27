@@ -67,6 +67,8 @@ export function RetirementFNAWizard(props: FNAWizardProps) {
     initialAssumptions: RetirementFNAAdjustments,
   ) => {
     const adjustments = { ...state.adjustments, ...initialAssumptions };
+    // Step 3 can set its own age, which the engine uses first. A new age here is the later word.
+    if (inputs.retirementAge !== state.inputs.retirementAge) delete adjustments.retirementAge;
     const calculations = calculateRetirementFNA(inputs, adjustments);
     setState((prev) => ({ ...prev, inputs, adjustments, calculations, currentStep: 2 }));
   };
@@ -103,7 +105,10 @@ export function RetirementFNAWizard(props: FNAWizardProps) {
         if (!state.calculations) return null;
         return (
           <Step2SystemCalculation
-            inputs={state.inputs}
+            inputs={{
+              ...state.inputs,
+              retirementAge: state.adjustments.retirementAge || state.inputs.retirementAge,
+            }}
             calculations={state.calculations}
             onNext={() => goTo(3)}
             onBack={() => goTo(1)}

@@ -19,7 +19,10 @@ import { User, Wallet, Info, Loader2, TrendingUp, PiggyBank } from 'lucide-react
 import { CurrencyInputField } from '../../../../ui/currency-input';
 import { NumberInputField } from '../../../../ui/number-input';
 import { RetirementFNAInputs, RetirementFNAAdjustments } from '../types';
-import { DEFAULT_RETIREMENT_ASSUMPTIONS } from '../utils/calculation-engine';
+import {
+  DEFAULT_RETIREMENT_ASSUMPTIONS,
+  getRetirementAgeProblem,
+} from '../utils/calculation-engine';
 import { useFormPrefill } from '../../form-prefill';
 import { FNASectionTrigger, FNAStep1Problems, FNAStepNavigation } from '../../fna';
 import type { FNAStep1Problem } from '../../fna';
@@ -86,9 +89,8 @@ function findRetirementStep1Problem(
   if (!data.currentAge || data.currentAge < 18) {
     return { tab: 'profile', message: 'Enter the client’s current age (18 or older)' };
   }
-  if (!data.retirementAge || data.retirementAge <= data.currentAge) {
-    return { tab: 'profile', message: 'Retirement age must be after the current age' };
-  }
+  const ageProblem = getRetirementAgeProblem(data.retirementAge, data.currentAge);
+  if (ageProblem) return { tab: 'profile', message: ageProblem };
   if (!intakeMode && !(data.currentGrossMonthlyIncome ?? 0) && !(data.currentMonthlyIncome ?? 0)) {
     return { tab: 'financial', message: 'Enter the gross monthly income (or at least net income)' };
   }

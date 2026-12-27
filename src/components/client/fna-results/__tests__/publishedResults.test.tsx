@@ -256,6 +256,7 @@ describe('estate liquidity', () => {
         assets: [
           { name: 'Home', type: 'Property', value: 800000 },
           { type: 'Investment', subType: 'Rental property', currentValue: 200000 },
+          { type: 'property', currentValue: 900000, includeInEstate: false },
         ],
         liabilities: [
           { name: 'Loan', type: 'Bond', amount: 80000 },
@@ -302,6 +303,23 @@ describe('estate liquidity', () => {
     expect(report).toContain('Review trustees');
     expect(report).toContain('Review policy');
     expect(report).toContain('unused abatement');
+  });
+
+  it('shows the net estate the adviser worked out, not everything the client owns', async () => {
+    const report = await published('estate', {
+      inputs: {
+        assets: [
+          { type: 'property', currentValue: 4000000, ownershipPercentage: 50 },
+          { type: 'retirement', currentValue: 5000000 },
+        ],
+        liabilities: [{ outstandingBalance: 500000 }],
+      },
+      // Half of the home, and no retirement fund.
+      results: { deathBalanceSheet: { estateDuty: { grossEstate: 2000000 } } },
+    });
+    expect(report).toContain('Net Estate ValueR 1 500 000');
+    expect(report).not.toContain('8 500 000');
+    expect(report).toContain('leaves out retirement funds, a co-owner’s share');
   });
 
   it('counts only policies payable to the estate in an input-only estimate', async () => {

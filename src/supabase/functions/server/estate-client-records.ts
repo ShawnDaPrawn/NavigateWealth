@@ -8,7 +8,8 @@
  * two places, and this module reads them from there:
  *
  *   - `user_profile:{clientId}:personal_info` → `assets` and `liabilities`,
- *     captured in the client's Assets & liabilities section;
+ *     captured in the client's Assets & liabilities section, and
+ *     `familyMembers`, whose dependants the minor children checks run on;
  *   - `policies:client:{clientId}` → the policy register (Policy details):
  *     retirement funds and investments become assets, risk cover becomes
  *     life policies.
@@ -18,6 +19,8 @@
 
 import { createKvRepository } from './repositories/kv-repository.ts';
 import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
+import { isBusinessPurpose, RISK_POLICY_PURPOSE_KEY } from '../../../shared/policyPurpose.ts';
+import { calculateAge, isDependant } from './form-prefill-data.ts';
 
 type Row = Record<string, unknown>;
 
@@ -70,7 +73,16 @@ export interface EstateRecordLifePolicy {
   isBuyAndSellPolicy: boolean;
 }
 
+export interface EstateRecordDependant {
+  name: string;
+  relationship: string;
+  /** Left out when no date of birth is on record, so no age is made up. */
+  age?: number;
+  specialNeeds: boolean;
+}
+
 export interface EstateClientRecords {
+  dependants: EstateRecordDependant[];
   assets: EstateRecordAsset[];
   liabilities: EstateRecordLiability[];
   lifePolicies: EstateRecordLifePolicy[];
@@ -120,7 +132,20 @@ function liquidityOf(
   return 'illiquid';
 }
 
-// ── profile assets and liabilities ─────────────────────────────────────────
+// ── the profile's family, assets and liabilities ───────────────────────────
+
+export function estateDependantsFromProfile(rows: unknown): EstateRecordDependant[] {
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .filter(isRow)
+    .filter(isDependant)
+    .map((row) => ({
+      name: text(row.fullName) || 'Unnamed dependant',
+      relationship: text(row.relationship),
+      ...(text(row.dateOfBirth) ? { age: calculateAge(row.dateOfBirth) } : {}),
+      specialNeeds: false,
+    }));
+}
 
 /** The Assets & liabilities "Asset type" options, as estate asset kinds. */
 const PROFILE_ASSET_KIND: Record<string, [EstateRecordAsset['type'], string]> = {
@@ -248,6 +273,26 @@ const INVESTMENT_CATEGORIES = new Set([
   'investments_guaranteed',
 ]);
 
+/**
+ * An investment policy's figures, or null when the policy is not a current
+ * investment. Read here once for the estate and the goals analysis.
+ *
+ * `inv_*` are the fields of the retired "Investments" parent. A policy
+ * captured before the split still carries them beside the current ones, so
+ * they are read last: first, they would win over a value updated since.
+ */
+export function readInvestmentPolicy(policy: Row) {
+  const data = isRow(policy.data) ? policy.data : null;
+  const category = text(policy.categoryId) || text(policy.category);
+  if (!data || policy.archived === true || !INVESTMENT_CATEGORIES.has(category)) return null;
+  return {
+    provider: text(policy.providerName),
+    productType: firstText(data, ['invest_product_type', 'inv_vol_2', 'inv_gua_2', 'inv_2']),
+    currentValue: firstAmount(data, ['invest_current_value', 'inv_vol_3', 'inv_gua_3', 'inv_3']),
+    monthlyContribution: firstAmount(data, ['invest_monthly_contribution', 'inv_vol_6', 'inv_6']),
+  };
+}
+
 function retirementSubType(productType: string): string {
   const t = productType.toLowerCase();
   if (t.includes('pension')) return 'pension';
@@ -277,22 +322,23 @@ export function estateRecordsFromPolicies(
 
     if (RETIREMENT_CATEGORIES.has(category)) {
       // A fixed (guaranteed life) annuity is not here: it holds no capital.
+      // The retired parent's `ret_*` ids last, as for investments below.
       const currentValue = firstAmount(data, [
         'retirement_fund_value',
         'retirement_current_value',
         'post_retirement_capital_value',
-        'ret_3',
         'ret_pre_3',
         'ret_post_3',
         'eb_ret_4',
+        'ret_3',
       ]);
       if (currentValue <= 0) continue;
       const productType = firstText(data, [
         'retirement_fund_type',
-        'ret_2',
         'ret_pre_2',
         'ret_post_2',
         'eb_ret_3',
+        'ret_2',
       ]);
       const subType = retirementSubType(productType);
       assets.push({
@@ -312,20 +358,10 @@ export function estateRecordsFromPolicies(
       continue;
     }
 
-    if (INVESTMENT_CATEGORIES.has(category)) {
-      const currentValue = firstAmount(data, [
-        'invest_current_value',
-        'inv_3',
-        'inv_vol_3',
-        'inv_gua_3',
-      ]);
+    const investment = readInvestmentPolicy(policy);
+    if (investment) {
+      const { currentValue, productType } = investment;
       if (currentValue <= 0) continue;
-      const productType = firstText(data, [
-        'invest_product_type',
-        'inv_2',
-        'inv_vol_2',
-        'inv_gua_2',
-      ]);
       const subType = productType.toLowerCase().includes('endowment') ? 'endowment' : 'unit_trust';
       assets.push({
         id: `policy-asset:${id}`,
@@ -346,6 +382,9 @@ export function estateRecordsFromPolicies(
       const groupLife = category === 'employee_benefits_risk';
       const sumAssured = firstAmount(data, groupLife ? ['eb_risk_4'] : ['rp_2']);
       if (sumAssured <= 0) continue;
+      // Business cover pays a business, a partner or a creditor. It is left
+      // out of the client's own cover, as in the stored cover totals.
+      if (isBusinessPurpose(data.rp_purpose ?? data[RISK_POLICY_PURPOSE_KEY])) continue;
       // The register does not record who the policy pays. An individual
       // policy keeps the estate route's long-standing default (payable to
       // the estate); group life is paid by the fund to its beneficiaries.
@@ -370,20 +409,22 @@ export function estateRecordsFromPolicies(
 
 const policyRegisters = createKvRepository<unknown>('policies:client:');
 
-interface ProfileBalanceSheet {
+interface EstateProfile {
+  familyMembers?: unknown;
   assets?: unknown;
   liabilities?: unknown;
   [key: string]: unknown;
 }
 
-/** The client's assets, liabilities and life policies, ready for the estate FNA. */
+/** The client's dependants, assets, liabilities and life policies, ready for the estate FNA. */
 export async function loadEstateClientRecords(clientId: string): Promise<EstateClientRecords> {
   const [profile, register] = await Promise.all([
-    clientProfiles.get(clientProfileId(clientId)) as Promise<ProfileBalanceSheet | null>,
+    clientProfiles.get(clientProfileId(clientId)) as Promise<EstateProfile | null>,
     policyRegisters.get(clientId),
   ]);
   const fromPolicies = estateRecordsFromPolicies(unwrapPolicyRegister(register));
   return {
+    dependants: estateDependantsFromProfile(profile?.familyMembers),
     assets: [...estateAssetsFromProfile(profile?.assets), ...fromPolicies.assets],
     liabilities: estateLiabilitiesFromProfile(profile?.liabilities),
     lifePolicies: fromPolicies.lifePolicies,

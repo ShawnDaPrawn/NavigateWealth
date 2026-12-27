@@ -207,8 +207,8 @@ function buildInformationReliedUpon(
     }
   }
 
-  for (const moduleEvidence of Object.values(draft.moduleEvidence || {})) {
-    for (const item of Object.values(moduleEvidence || {})) {
+  for (const moduleId of draft.selectedModules) {
+    for (const item of Object.values(draft.moduleEvidence?.[moduleId] || {})) {
       sources.add(`${item.label}: ${item.fileName}`);
     }
   }

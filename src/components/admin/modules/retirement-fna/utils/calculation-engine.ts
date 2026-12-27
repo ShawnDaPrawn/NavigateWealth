@@ -30,6 +30,16 @@ export function getRetirementInputProblem(inputs: Partial<RetirementFNAInputs>):
   return retirementInputProblem(inputs);
 }
 
+/** Why a retirement age cannot be used, or null. Step 1 and Step 3 can both set it. */
+export function getRetirementAgeProblem(
+  retirementAge: number | undefined,
+  currentAge: number | undefined,
+): string | null {
+  return !retirementAge || retirementAge <= (currentAge ?? 0)
+    ? 'Retirement age must be after the current age'
+    : null;
+}
+
 /**
  * Calculates the full Retirement FNA from inputs + adviser adjustments.
  * Throws RetirementCalculationError when the client's age is missing.

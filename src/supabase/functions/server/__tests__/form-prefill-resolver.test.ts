@@ -216,6 +216,35 @@ describe('form-prefill-resolver', () => {
     expect(estateMatch?.proposedValue).toBe('married_anc');
   });
 
+  // The regime is a field of its own on the profile, and three screens word it
+  // three ways. Without it every married client reads as out of community.
+  it.each([
+    ['married', 'in_community', 'married_in_community', 'married_cop'],
+    ['Married', 'In Community of Property', 'married_in_community', 'married_cop'],
+    ['married', 'community-of-property', 'married_in_community', 'married_cop'],
+    ['married', 'out_community_accrual', 'married_out_community', 'married_anc'],
+    [
+      'Married',
+      'Out of Community of Property (with accrual)',
+      'married_out_community',
+      'married_anc',
+    ],
+    ['married', 'antenuptial-with-accrual', 'married_out_community', 'married_anc'],
+    ['married', 'customary-marriage', 'married_out_community', 'married_customary'],
+    // Left over from before the status changed: the screens hide it.
+    ['single', 'community-of-property', 'single', 'single'],
+  ])('reads "%s" with the regime "%s"', async (maritalStatus, maritalRegime, tax, estate) => {
+    loadClientDataSources.mockResolvedValue({
+      ...flatProfileFixture,
+      profile: { ...flatProfileFixture.profile, maritalStatus, maritalRegime },
+    });
+
+    const taxResult = await resolveFormPrefill(clientId, 'tax-fna-step1');
+    expect(taxResult.proposedValues.maritalStatus).toBe(tax);
+    const estateResult = await resolveFormPrefill(clientId, 'estate-fna-step1');
+    expect(estateResult.proposedValues['familyInfo.maritalStatus']).toBe(estate);
+  });
+
   it('falls back to the medical aid policy when its client keys are not calculated yet', async () => {
     loadClientDataSources.mockResolvedValue({
       ...nestedProfileFixture,

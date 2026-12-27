@@ -84,6 +84,32 @@ describe('EstatePlanningFNAWizard', () => {
     expect((screen.getByLabelText('Full Name *') as HTMLInputElement).value).toBe('');
   });
 
+  // An estate worked out without the client's records comes to R0 and reads
+  // as if the client owned nothing.
+  it('says the records did not load, offers no calculation, and opens on a retry', async () => {
+    autoPopulateInputsMock.mockRejectedValueOnce(new Error('Failed to fetch'));
+    render(
+      <EstatePlanningFNAWizard
+        open
+        onClose={noop}
+        clientId="c-1"
+        startAtStep={2}
+        intakePrefill={{ familyInfo: { fullName: 'Sam Client', age: 60 } }}
+      />,
+    );
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(
+      /assets, liabilities and policies did not load/,
+    );
+    expect(screen.queryByText('System Calculation')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Run calculation/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByText('System Calculation')).toBeTruthy());
+    expect(screen.getAllByText('R4,000,000').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/did not load/)).toBeNull();
+  });
+
   it('runs all four steps and publishes with the adviser override recorded', async () => {
     const onFNAComplete = vi.fn();
     const onClose = vi.fn();

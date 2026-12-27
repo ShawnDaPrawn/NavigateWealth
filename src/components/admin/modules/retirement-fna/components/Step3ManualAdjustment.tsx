@@ -26,8 +26,11 @@ import {
   RetirementFNAAdjustments,
   RetirementCalculationResults,
 } from '../types';
-import { FNAStepNavigation } from '../../fna';
-import { DEFAULT_RETIREMENT_ASSUMPTIONS } from '../utils/calculation-engine';
+import { FNAStep1Problems, FNAStepNavigation } from '../../fna';
+import {
+  DEFAULT_RETIREMENT_ASSUMPTIONS,
+  getRetirementAgeProblem,
+} from '../utils/calculation-engine';
 
 interface Step3ManualAdjustmentProps {
   inputs: Partial<RetirementFNAInputs>;
@@ -45,6 +48,19 @@ export function Step3ManualAdjustment({
 }: Step3ManualAdjustmentProps) {
   const [adjustments, setAdjustments] = useState<RetirementFNAAdjustments>(initialAdjustments);
   const [hasChanges, setHasChanges] = useState(false);
+  // Set by a refused "Next". From then on the notice follows the age typed.
+  const [checked, setChecked] = useState(false);
+  const [openSection, setOpenSection] = useState('');
+
+  const ageProblem =
+    adjustments.retirementAge !== undefined
+      ? getRetirementAgeProblem(adjustments.retirementAge, inputs.currentAge)
+      : null;
+  const handleNext = () => {
+    if (!ageProblem) return onNext(adjustments);
+    setChecked(true);
+    setOpenSection('advanced');
+  };
 
   // Standard assumptions. Contribution escalation has no standard of its own:
   // contributions are a percentage of salary, so they follow salary escalation.
@@ -92,6 +108,14 @@ export function Step3ManualAdjustment({
 
   return (
     <div className="space-y-8">
+      <FNAStep1Problems
+        problems={
+          checked && ageProblem
+            ? [{ section: 'advanced', label: 'Additional Parameters', detail: ageProblem }]
+            : []
+        }
+        onOpen={setOpenSection}
+      />
       <Alert>
         <Info className="h-4 w-4" />
         <AlertDescription className="text-sm">
@@ -226,7 +250,13 @@ export function Step3ManualAdjustment({
           </div>
 
           {/* Additional Parameters */}
-          <Accordion type="single" collapsible className="w-full">
+          <Accordion
+            type="single"
+            collapsible
+            className="w-full"
+            value={openSection}
+            onValueChange={setOpenSection}
+          >
             <AccordionItem value="advanced" className="border rounded-lg px-4">
               <AccordionTrigger className="hover:no-underline py-4">
                 <span className="font-medium">Additional Parameters</span>
@@ -304,7 +334,7 @@ export function Step3ManualAdjustment({
         </CardContent>
       </Card>
 
-      <FNAStepNavigation step={3} onBack={onBack} onNext={() => onNext(adjustments)} />
+      <FNAStepNavigation step={3} onBack={onBack} onNext={handleNext} />
     </div>
   );
 }

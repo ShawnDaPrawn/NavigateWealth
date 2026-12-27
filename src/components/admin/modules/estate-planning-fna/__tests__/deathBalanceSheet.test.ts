@@ -147,6 +147,16 @@ describe("executor's fee VAT", () => {
   });
 });
 
+it('charges conveyancing only on property the estate has to transfer', () => {
+  const trustHome = { ...residence(3_000_000, 0), ownership: 'trust', includeInEstate: false };
+  const inputs = makeInputs({
+    assets: [residence(2_000_000, 0), trustHome as EstatePlanningAsset],
+    assumptions: { conveyancingFeesPerProperty: 50_000 },
+  });
+  // The trust keeps its home, so one transfer: R50,000.
+  expect(calc(inputs).deathBalanceSheet.administrationCosts.conveyancingFees).toBe(50_000);
+});
+
 describe('deemed property paid to nominated beneficiaries (s3(3)(a))', () => {
   const inputs = makeInputs({
     assets: [financial(2_000_000)],

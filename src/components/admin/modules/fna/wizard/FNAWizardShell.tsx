@@ -10,7 +10,9 @@
  */
 
 import React, { useEffect, useRef } from 'react';
-import { Check, ChevronLeft, Loader2 } from 'lucide-react';
+import { AlertCircle, Check, ChevronLeft, Loader2 } from 'lucide-react';
+import { Alert, AlertDescription } from '../../../../ui/alert';
+import { Button } from '../../../../ui/button';
 import { Card } from '../../../../ui/card';
 import { PageHeader } from '../../../layout/page';
 import { useAppendBreadcrumb } from '../../../layout/page';
@@ -31,6 +33,13 @@ interface FNAWizardShellProps {
   /** Shows a spinner in place of the step body (e.g. while client data loads). */
   loading?: boolean;
   loadingMessage?: string;
+  /**
+   * What did not load, in words. Shown in place of the step body with "Try
+   * again": an analysis run without the client's records looks complete and
+   * is wrong, so there is no form to run until they load.
+   */
+  loadError?: string;
+  onRetryLoad?: () => void;
   isPublishing?: boolean;
   /** "‹ <back>" text; defaults to the policy category the wizard belongs to. */
   backLabel?: string;
@@ -149,6 +158,8 @@ export function FNAWizardShell({
   currentStep,
   loading = false,
   loadingMessage = 'Loading client data…',
+  loadError,
+  onRetryLoad,
   isPublishing = false,
   backLabel,
   statusLabel = 'Draft',
@@ -204,6 +215,17 @@ export function FNAWizardShell({
             <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
             <p className="text-sm">{loadingMessage}</p>
           </div>
+        ) : loadError ? (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription className="text-sm">
+              <p className="font-semibold">{loadError}</p>
+              <p>Check your connection and try again. Nothing has been calculated or saved.</p>
+              <Button type="button" variant="outline" className="mt-2" onClick={onRetryLoad}>
+                Try again
+              </Button>
+            </AlertDescription>
+          </Alert>
         ) : (
           children
         )}
