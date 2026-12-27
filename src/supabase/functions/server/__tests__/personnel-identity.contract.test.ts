@@ -246,3 +246,29 @@ describe('withoutStaffIdentity', () => {
     expect(original.idNumber).toBe(VALID_ID);
   });
 });
+
+describe('the terms a person works on', () => {
+  it.each(['compliance', 'admin'] as const)(
+    'are not theirs to change without the right to edit staff (%s)',
+    async (role) => {
+      seed('staff-1', role);
+      await grant('staff-1', 'compliance');
+      const auth = asUser('staff-1', role);
+      const change = async (body: Partial<PersonnelProfile>) =>
+        (await call('/staff-1', { method: 'PUT', auth, body: JSON.stringify(body) })).status;
+
+      expect(await change({ commissionSplit: 1 })).toBe(403);
+      expect(await change({ commissionEntity: 'company' })).toBe(403);
+      expect(await change({ status: 'suspended' })).toBe(403);
+      // Their own details are, also when a form sends the terms along unchanged.
+      expect(await change({ jobTitle: 'Officer', commissionSplit: 0.7, status: 'active' })).toBe(
+        200,
+      );
+      expect(kvStore.get('personnel:profile:staff-1')).toMatchObject({
+        commissionSplit: 0.7,
+        status: 'active',
+        jobTitle: 'Officer',
+      });
+    },
+  );
+});
