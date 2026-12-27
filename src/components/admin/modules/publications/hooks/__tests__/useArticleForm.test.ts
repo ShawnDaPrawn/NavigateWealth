@@ -427,6 +427,26 @@ describe('useArticleForm', () => {
     expect(sent).not.toHaveProperty('scheduled_for');
   });
 
+  it('stays unsaved when more was typed while the save was running', async () => {
+    let finish!: (value: Article) => void;
+    mockUpdateArticle.mockReturnValueOnce(new Promise<Article>((resolve) => (finish = resolve)));
+    const { result } = renderHook(() => useArticleForm({ article: makeArticle() }));
+    act(() => result.current.updateField('title', 'First words'));
+
+    let saving!: Promise<Article | null>;
+    act(() => {
+      saving = result.current.save();
+    });
+    act(() => result.current.updateField('title', 'First words and more'));
+    await act(async () => {
+      finish(makeArticle({ title: 'First words' }));
+      await saving;
+    });
+
+    expect(result.current.formData.title).toBe('First words and more');
+    expect(result.current.isDirty).toBe(true);
+  });
+
   // ── reset ─────────────────────────────────────────────────────────────────
 
   it('reset restores formData to DEFAULT_ARTICLE when no article prop is given', async () => {

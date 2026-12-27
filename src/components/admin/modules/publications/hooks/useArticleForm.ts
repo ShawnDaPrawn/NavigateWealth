@@ -79,10 +79,12 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
   // Auto-save timer
   const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
   const initialFormDataRef = useRef<string>(JSON.stringify(formData));
+  const latestFormDataRef = useRef<string>(initialFormDataRef.current);
 
   // Track if form has changed
   useEffect(() => {
     const currentData = JSON.stringify(formData);
+    latestFormDataRef.current = currentData;
     setIsDirty(currentData !== initialFormDataRef.current);
   }, [formData]);
 
@@ -176,9 +178,9 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
       }
 
       setStored(savedArticle);
-      // Update initial form data to current state
+      // What was sent is saved. Anything typed while it was on its way is not.
       initialFormDataRef.current = JSON.stringify(formData);
-      setIsDirty(false);
+      setIsDirty(latestFormDataRef.current !== initialFormDataRef.current);
 
       return savedArticle;
     } catch (err) {
