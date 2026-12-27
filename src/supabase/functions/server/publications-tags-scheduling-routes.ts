@@ -23,9 +23,11 @@ import {
   kickArticleNotificationJob,
   isAuthorizedPublicationsCronRequest,
   PUBLICATIONS_CRON_SHARED_HEADER,
+  type Article,
   type ArticleTag,
   type ArticleTagLink,
 } from './publications-route-helpers.ts';
+import { replaceArticle } from './repositories/articles-repository.ts';
 import { triggerSiteRebuild } from './site-rebuild-trigger.ts';
 import { syncArticleIndexInBackground } from './vasco-index-sync.ts';
 import { requireAdmin } from './auth-mw.ts';
@@ -137,6 +139,98 @@ tagsSchedulingRoutes.get('/articles/:articleId/tags', async (c) => {
 // ============================================================================
 
 /**
+ * Publishes every scheduled article whose time has come, and emails its subscribers when
+ * that was asked for. Returns the titles published.
+ *
+ * The list is read once, but the emails can take minutes. So each article is claimed just
+ * before it goes live: the write goes through only while the stored article is still the
+ * one that was read. One that was unscheduled or deleted in the meantime, or taken by an
+ * overlapping run, is left alone. One that was edited is still due on the next run.
+ */
+async function publishDueArticles(): Promise<string[]> {
+  // Only the scheduled ones, filtered in Postgres against the partial index
+  // from migration 20260914083818. Reading every article to find the handful
+  // that are due cost ~950 MB a day and found nothing on almost every tick
+  // (docs/INCIDENTS.md, 2026-09-13).
+  const scheduled: Article[] = await kv.getByPrefixWhereFieldEquals(
+    'article:',
+    'status',
+    'scheduled',
+  );
+  const published: string[] = [];
+
+  for (const article of scheduled) {
+    // The query above already restricts this to scheduled articles. The
+    // status check stays anyway: publishing a draft to the public site is not
+    // something to leave resting on one filter expression being right. If you
+    // are tempted to drop the Postgres filter because this check makes it
+    // look redundant, read the incident note above first.
+    const now = new Date();
+    if (article.status !== 'scheduled' || !article.scheduled_for) continue;
+    if (!(new Date(article.scheduled_for) <= now)) continue;
+
+    const live: Article = {
+      ...article,
+      status: 'published',
+      published_at: article.scheduled_for,
+      scheduled_for: undefined,
+      notify_on_publish: undefined,
+      updated_at: now.toISOString(),
+    };
+    if (!(await replaceArticle(article, live))) {
+      log.warn(`Scheduled article ${article.id} changed before it could be published; skipped`);
+      continue;
+    }
+    published.push(live.title);
+    // Before the emails: a worker that dies while sending must not cost the rebuild too.
+    triggerSiteRebuild(`scheduled_article_published:${live.id}`);
+    await syncArticleIndexInBackground(live, 'scheduled_article_published');
+
+    // Default true for articles scheduled before the choice existed.
+    if (article.notify_on_publish === false) {
+      log.info(`Skipping email notifications for scheduled article ${live.id}: not asked for`);
+      continue;
+    }
+    const { id, title, slug, excerpt } = live;
+    try {
+      const publishResult = await sendArticlePublishedNotificationsBlastThenRetryQueue({
+        id,
+        title,
+        slug,
+        excerpt,
+      });
+      let notificationJob = publishResult.retryJob;
+      if (notificationJob && notificationJob.recipientCount > 0) {
+        notificationJob = (await kickArticleNotificationJob(notificationJob.id)) ?? notificationJob;
+      }
+      const notificationCampaign =
+        publishResult.publishCampaign ??
+        (notificationJob ? await getArticleNotificationCampaign(notificationJob.id) : null);
+      log.info(`Scheduled article notifications complete for ${id}`, {
+        recipientCount: publishResult.blast.recipientCount,
+        notificationJobId: notificationJob?.id ?? null,
+        notificationCampaignId: notificationCampaign?.id ?? null,
+        notificationCampaignStatus: notificationCampaign?.status ?? null,
+        status: notificationJob?.status ?? null,
+      });
+    } catch (notificationError) {
+      log.error(`Failed to send notifications for scheduled article ${id}`, notificationError);
+      await createArticleNotificationQueueFailedCampaign(
+        { id, title, slug, excerpt },
+        {
+          lastError:
+            notificationError instanceof Error
+              ? notificationError.message
+              : 'Notification delivery failed',
+        },
+      );
+    }
+  }
+
+  return published;
+}
+
+/**
  * POST /cron/process-scheduled
  * Cron-safe endpoint for scheduled article publishing.
  * Authenticated via a Supabase JWT plus the shared publications cron header,
@@ -153,91 +247,8 @@ tagsSchedulingRoutes.post('/cron/process-scheduled', async (c) => {
     }
 
     log.info('CRON: Processing scheduled articles');
-
-    // Only the scheduled ones, filtered in Postgres against the partial index
-    // from migration 20260914083818. Reading every article to find the handful
-    // that are due cost ~950 MB a day and found nothing on almost every tick
-    // (docs/INCIDENTS.md, 2026-09-13).
-    const articles = await kv.getByPrefixWhereFieldEquals('article:', 'status', 'scheduled');
-    const now = new Date();
-    let processedCount = 0;
-    const published: string[] = [];
-
-    for (const article of articles) {
-      // The query above already restricts this to scheduled articles. The
-      // status check stays anyway: publishing a draft to the public site is not
-      // something to leave resting on one filter expression being right. If you
-      // are tempted to drop the Postgres filter because this check makes it
-      // look redundant, read the incident note above first.
-      if (article.status === 'scheduled' && article.scheduled_for) {
-        const scheduledDate = new Date(article.scheduled_for);
-
-        if (scheduledDate <= now) {
-          article.status = 'published';
-          article.published_at = article.scheduled_for;
-          article.scheduled_for = undefined;
-          article.updated_at = now.toISOString();
-
-          const shouldNotify = article.notify_on_publish !== false;
-          delete article.notify_on_publish;
-
-          await kv.set(`article:${article.id}`, article);
-          await syncArticleIndexInBackground(article, 'scheduled_article_published');
-          processedCount++;
-          published.push(article.title);
-
-          if (shouldNotify) {
-            try {
-              const publishResult = await sendArticlePublishedNotificationsBlastThenRetryQueue({
-                id: article.id,
-                title: article.title,
-                slug: article.slug,
-                excerpt: article.excerpt,
-              });
-              let notificationJob = publishResult.retryJob;
-              if (notificationJob && notificationJob.recipientCount > 0) {
-                notificationJob =
-                  (await kickArticleNotificationJob(notificationJob.id)) ?? notificationJob;
-              }
-              const notificationCampaign =
-                publishResult.publishCampaign ??
-                (notificationJob ? await getArticleNotificationCampaign(notificationJob.id) : null);
-              log.info(`Scheduled article notifications complete for ${article.id}`, {
-                recipientCount: publishResult.blast.recipientCount,
-                notificationJobId: notificationJob?.id ?? null,
-                notificationCampaignId: notificationCampaign?.id ?? null,
-                notificationCampaignStatus: notificationCampaign?.status ?? null,
-                status: notificationJob?.status ?? null,
-              });
-            } catch (notificationError) {
-              log.error(
-                `Failed to send notifications for scheduled article ${article.id}`,
-                notificationError,
-              );
-              await createArticleNotificationQueueFailedCampaign(
-                {
-                  id: article.id,
-                  title: article.title,
-                  slug: article.slug,
-                  excerpt: article.excerpt,
-                },
-                {
-                  lastError:
-                    notificationError instanceof Error
-                      ? notificationError.message
-                      : 'Notification delivery failed',
-                },
-              );
-            }
-          }
-        }
-      }
-    }
-
-    log.info(`CRON: Processed ${processedCount} scheduled article(s)`, { published });
-    if (processedCount > 0) {
-      triggerSiteRebuild(`scheduled_articles_published:${processedCount}`);
-    }
+    const published = await publishDueArticles();
+    log.info(`CRON: Processed ${published.length} scheduled article(s)`, { published });
     const notificationResult = await processArticleNotificationJobs({
       mode: 'cron',
     });
@@ -245,11 +256,11 @@ tagsSchedulingRoutes.post('/cron/process-scheduled', async (c) => {
     return c.json({
       success: true,
       data: {
-        processed: processedCount,
+        processed: published.length,
         published,
         notificationJobs: notificationResult,
       },
-      message: `Processed ${processedCount} scheduled articles`,
+      message: `Processed ${published.length} scheduled articles`,
     });
   } catch (error) {
     log.error('CRON: Error processing scheduled articles', error);
@@ -259,89 +270,12 @@ tagsSchedulingRoutes.post('/cron/process-scheduled', async (c) => {
 
 tagsSchedulingRoutes.post('/process-scheduled', requireAdmin, async (c) => {
   try {
-    const articles = await kv.getByPrefix('article:');
-    const now = new Date();
-    let processedCount = 0;
-
-    for (const article of articles) {
-      if (article.status === 'scheduled' && article.scheduled_for) {
-        const scheduledDate = new Date(article.scheduled_for);
-
-        if (scheduledDate <= now) {
-          article.status = 'published';
-          article.published_at = article.scheduled_for;
-          article.scheduled_for = undefined;
-          article.updated_at = now.toISOString();
-
-          // Preserve the notify_on_publish preference, then clear it after use
-          const shouldNotify = article.notify_on_publish !== false; // Default true for backward compatibility
-          delete article.notify_on_publish;
-
-          await kv.set(`article:${article.id}`, article);
-          await syncArticleIndexInBackground(article, 'scheduled_article_published');
-          processedCount++;
-
-          // Notify newsletter subscribers only if opted-in at scheduling time
-          if (shouldNotify) {
-            try {
-              const publishResult = await sendArticlePublishedNotificationsBlastThenRetryQueue({
-                id: article.id,
-                title: article.title,
-                slug: article.slug,
-                excerpt: article.excerpt,
-              });
-              let notificationJob = publishResult.retryJob;
-              if (notificationJob && notificationJob.recipientCount > 0) {
-                notificationJob =
-                  (await kickArticleNotificationJob(notificationJob.id)) ?? notificationJob;
-              }
-              const notificationCampaign =
-                publishResult.publishCampaign ??
-                (notificationJob ? await getArticleNotificationCampaign(notificationJob.id) : null);
-              log.info(`Scheduled article notifications complete for ${article.id}`, {
-                recipientCount: publishResult.blast.recipientCount,
-                notificationJobId: notificationJob?.id ?? null,
-                notificationCampaignId: notificationCampaign?.id ?? null,
-                notificationCampaignStatus: notificationCampaign?.status ?? null,
-                status: notificationJob?.status ?? null,
-              });
-            } catch (notificationError) {
-              log.error(
-                `Failed to send notifications for scheduled article ${article.id}`,
-                notificationError,
-              );
-              await createArticleNotificationQueueFailedCampaign(
-                {
-                  id: article.id,
-                  title: article.title,
-                  slug: article.slug,
-                  excerpt: article.excerpt,
-                },
-                {
-                  lastError:
-                    notificationError instanceof Error
-                      ? notificationError.message
-                      : 'Notification delivery failed',
-                },
-              );
-            }
-          } else {
-            log.info(
-              `Skipping email notifications for scheduled article ${article.id} — notify_on_publish was disabled`,
-            );
-          }
-        }
-      }
-    }
-
-    if (processedCount > 0) {
-      triggerSiteRebuild(`scheduled_articles_published:${processedCount}`);
-    }
+    const { length: processed } = await publishDueArticles();
 
     return c.json({
       success: true,
-      data: { processed: processedCount },
-      message: `Processed ${processedCount} scheduled articles`,
+      data: { processed },
+      message: `Processed ${processed} scheduled articles`,
     });
   } catch (error) {
     log.error('Error processing scheduled articles', error);

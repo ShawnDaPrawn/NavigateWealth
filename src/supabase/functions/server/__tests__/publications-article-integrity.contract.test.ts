@@ -1,0 +1,129 @@
+/**
+ * One article row, several writers: the scheduler, an editor, a colleague, a reader's
+ * page view and a restore. Each must act on the article as it is now, and never put back
+ * an older copy. The routes and version store are real; email, search and site rebuild
+ * are captured.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { kvStore } from './helpers/contract-harness.ts';
+
+const { notifications, effects } = vi.hoisted(() => {
+  (globalThis as unknown as { Deno?: unknown }).Deno = { env: { get: () => 'test' } };
+  return {
+    notifications: {
+      sendArticlePublishedNotificationsBlastThenRetryQueue: vi.fn(),
+      getArticleNotificationCampaign: vi.fn(),
+      createArticleNotificationQueueFailedCampaign: vi.fn(),
+      processArticleNotificationJobs: vi.fn(),
+    },
+    effects: { rebuild: vi.fn(), sync: vi.fn(), remove: vi.fn() },
+  };
+});
+
+vi.mock('../kv_store.tsx', async () =>
+  (await import('./helpers/contract-harness.ts')).makeKvMock(),
+);
+vi.mock('../stderr-logger.ts', async () =>
+  (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
+);
+vi.mock('../auth-mw.ts', async () => {
+  const { makeRoleGate } = await import('./helpers/contract-harness.ts');
+  return { requireAdmin: makeRoleGate(['admin'], 'FORBIDDEN'), requireAuth: makeRoleGate([], '') };
+});
+vi.mock('../error.middleware.ts', () => ({ asyncHandler: (fn: unknown) => fn }));
+vi.mock('../publications-notification-service.ts', () => notifications);
+vi.mock('../publications-email-engagement-service.ts', () => ({}));
+vi.mock('../site-rebuild-trigger.ts', () => ({ triggerSiteRebuild: effects.rebuild }));
+vi.mock('../vasco-index-sync.ts', () => ({
+  syncArticleIndexInBackground: effects.sync,
+  removeArticleFromIndexInBackground: effects.remove,
+  removeArticlesFromIndexInBackground: vi.fn(),
+}));
+vi.mock('../admin-audit-service.ts', () => ({ AdminAuditService: { record: async () => {} } }));
+
+import articles from '../publications-articles-routes.ts';
+import lifecycle from '../publications-lifecycle-routes.ts';
+import scheduling from '../publications-tags-scheduling-routes.ts';
+import site from '../publications-site-routes.ts';
+
+const app = { articles, lifecycle, scheduling, site };
+const notify = notifications.sendArticlePublishedNotificationsBlastThenRetryQueue;
+
+function seed(id: string, extra: Record<string, unknown> = {}) {
+  const row = {
+    id,
+    title: 'Two-pot withdrawals',
+    slug: id,
+    excerpt: 'What changes',
+    body: '<p>First text</p>',
+    status: 'published',
+    updated_at: '2026-01-01T08:00:00.000Z',
+    ...extra,
+  };
+  kvStore.set(`article:${id}`, row);
+  return row;
+}
+const stored = (id: string) => kvStore.get(`article:${id}`) as Record<string, unknown> | undefined;
+
+async function call(group: keyof typeof app, method: string, path: string, body?: unknown) {
+  const res = await app[group].request(path, {
+    method,
+    headers: { Authorization: 'Bearer test', 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: res.status, ...(await res.json()) };
+}
+
+beforeEach(() => {
+  kvStore.clear();
+  vi.clearAllMocks();
+  notify.mockResolvedValue({ blast: { recipientCount: 1 }, retryJob: null });
+  notifications.processArticleNotificationJobs.mockResolvedValue({ jobs: [] });
+});
+
+describe.each(['/cron/process-scheduled', '/process-scheduled'])(
+  'scheduled publishing, %s',
+  (url) => {
+    const due = { status: 'scheduled', scheduled_for: '2026-01-02T06:00:00.000Z' };
+
+    it('leaves alone what changed while an earlier article was being emailed', async () => {
+      seed('a1', due);
+      seed('a2', due);
+      seed('a3', due);
+      const corrected = seed('a4', due);
+      notify.mockImplementationOnce(async () => {
+        seed('a2', { status: 'draft', updated_at: '2026-01-02T06:00:01.000Z' });
+        kvStore.delete('article:a3');
+        const updated_at = '2026-01-02T06:00:02.000Z';
+        kvStore.set('article:a4', { ...corrected, title: 'Corrected title', updated_at });
+        return { blast: { recipientCount: 1 }, retryJob: null };
+      });
+
+      expect((await call('scheduling', 'POST', url)).data.processed).toBe(1);
+      expect(stored('a2')).toMatchObject({ status: 'draft' });
+      expect(stored('a3')).toBeUndefined();
+      expect(stored('a4')).toMatchObject({ status: 'scheduled', title: 'Corrected title' });
+      expect(notify).toHaveBeenCalledTimes(1);
+
+      // The corrected one is still due, so the next run publishes and emails what it says now.
+      expect((await call('scheduling', 'POST', url)).data.processed).toBe(1);
+      expect(stored('a4')).toMatchObject({ status: 'published', title: 'Corrected title' });
+      expect(notify).toHaveBeenLastCalledWith(
+        expect.objectContaining({ title: 'Corrected title' }),
+      );
+    });
+
+    it('publishes and emails once when two runs overlap', async () => {
+      seed('a1', due);
+      await Promise.all([call('scheduling', 'POST', url), call('scheduling', 'POST', url)]);
+      expect(stored('a1')).toMatchObject({ status: 'published', published_at: due.scheduled_for });
+      expect(notify).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for the site rebuild before the emails, which can outlive the worker', async () => {
+      seed('a1', due);
+      await call('scheduling', 'POST', url);
+      expect(effects.rebuild).toHaveBeenCalledBefore(notify);
+    });
+  },
+);

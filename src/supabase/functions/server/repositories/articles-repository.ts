@@ -28,6 +28,15 @@ export const articles = createKvRepository<Article>(ARTICLE_PREFIX);
 export const articleCategories = createKvRepository<ArticleCategory>('article_category:');
 export const articleTypes = createKvRepository<ArticleType>('article_type:');
 
+/**
+ * Replaces an article only while it is still the version that was read. A page view, a
+ * colleague's save, the scheduler and a delete all touch the same row, and writing back
+ * an older copy undoes whichever came first. False means nothing was written.
+ */
+export function replaceArticle(read: Article, next: Article): Promise<boolean> {
+  return articles.putIf(read.id, next, 'updated_at', read.updated_at);
+}
+
 /** These are candidates. The handler still enforces visibility and the boolean flag. */
 export function listArticleCandidates(
   status: string | undefined,
