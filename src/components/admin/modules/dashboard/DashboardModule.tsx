@@ -24,6 +24,7 @@ import { PublicationsCard } from './components/PublicationsCard';
 import { useDashboardData, useDashboardKPIs } from './hooks';
 import { dashboardKeys } from './hooks/queryKeys';
 import { taskStatsApi } from './api';
+import { isTaskOverdue } from './utils';
 import type { DashboardModuleProps, DashboardPeriod } from './types';
 
 /** The dashboard home, or the audit trail page (?view=audit). */
@@ -99,7 +100,7 @@ export function DashboardModule({ onModuleChange, onViewTask }: DashboardModuleP
       {/* ── Needs your attention: the sidebar's waiting counts ─────────── */}
       <NeedsAttentionCard
         onModuleChange={onModuleChange}
-        tasksDueToday={tasks.length}
+        tasksDueToday={tasks.filter((task) => !isTaskOverdue(task)).length}
         tasksDueTodayFailed={errors.tasks}
       />
 

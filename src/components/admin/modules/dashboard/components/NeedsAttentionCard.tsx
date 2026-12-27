@@ -4,7 +4,7 @@ import { DsSection } from '../../../layout/page';
 
 interface NeedsAttentionCardProps {
   onModuleChange?: (module: string) => void;
-  /** Tasks due today, from the Due today card's own data. */
+  /** Tasks due today, without the overdue ones the Due today card also lists. */
   tasksDueToday: number;
   /** The Due today request failed, so the count is unknown. */
   tasksDueTodayFailed?: boolean;

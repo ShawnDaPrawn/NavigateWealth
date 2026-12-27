@@ -10,14 +10,14 @@
  * Two things here are behaviour worth knowing rather than behaviour worth
  * assuming, and both are pinned with the reasoning in the test body:
  *
- *   - `/due-today` does not filter by date at all.
+ *   - `/due-today` counts its days in Johannesburg, whatever clock is asking.
  *   - `/by-date` snaps its range to whole days in the SERVER's local timezone.
  *
  * The same in-memory KV and role-aware admin gate as the sibling file, because a
  * header-only mock would pass whether the router carried `requireAdmin` or
  * merely `requireAuth`.
  */
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vitest';
 
 beforeAll(() => {
   vi.stubGlobal('Deno', { env: { get: () => 'test' } });
@@ -157,62 +157,41 @@ describe('GET /stats', () => {
 });
 
 describe('GET /due-today', () => {
-  it('returns open tasks soonest-due first, NOT only those due today', async () => {
-    // The route name promises a date filter and the implementation has none: it
-    // returns every open task, sorted by due date, capped at ten. Pinned as what
-    // it does — a caller that trusts the name will show a client tasks that are
-    // not due today.
-    seedTask('later', { due_date: dayOffset(30) });
+  // Half past midnight on 17 December in Johannesburg; still the 16th in UTC.
+  beforeEach(() => void vi.setSystemTime('2026-12-16T22:30:00Z'));
+  afterEach(() => void vi.useRealTimers());
+
+  it('lists what is due today, then what is overdue, and nothing else', async () => {
+    seedTask('tomorrow', { due_date: '2026-12-18' });
     seedTask('undated');
-    seedTask('sooner', { due_date: dayOffset(1) });
-    seedTask('overdue', { due_date: dayOffset(-5) });
+    seedTask('long-overdue', { due_date: '2026-11-02' });
+    seedTask('yesterday', { due_date: '2026-12-16' });
+    seedTask('today-low', { due_date: '2026-12-17', priority: 'low' });
+    seedTask('today-critical', { due_date: '2026-12-17T06:00:00.000Z', priority: 'critical' });
+    seedTask('done', { due_date: '2026-12-17', status: 'completed' });
+    seedTask('filed', { due_date: '2026-12-17', status: 'archived' });
 
     const body = await json(await call('/due-today'));
 
     expect(body.success).toBe(true);
-    expect(body.data.map((t: Task) => t.id)).toEqual(['overdue', 'sooner', 'later', 'undated']);
-    expect(body.count).toBe(4);
+    expect(body.data.map((t: Task) => t.id)).toEqual([
+      'today-critical',
+      'today-low',
+      'yesterday',
+      'long-overdue',
+    ]);
+    expect(body.count).toBe(2);
   });
 
-  it('puts an undated task last rather than first', async () => {
-    // A null due date sorts as MAX_SAFE_INTEGER. Sorting it as 0 would push
-    // every task with no deadline to the top of the adviser's list.
-    seedTask('undated');
-    seedTask('dated', { due_date: dayOffset(365) });
+  it('leaves out overdue tasks past ten rows, never one that is due today', async () => {
+    for (let index = 0; index < 12; index++) seedTask(`old${index}`, { due_date: '2026-12-01' });
+    expect((await json(await call('/due-today'))).data).toHaveLength(10);
 
+    for (let index = 0; index < 11; index++) seedTask(`now${index}`, { due_date: '2026-12-17' });
     const body = await json(await call('/due-today'));
-
-    expect(body.data.map((t: Task) => t.id)).toEqual(['dated', 'undated']);
-  });
-
-  it('breaks a due-date tie by priority, highest first', async () => {
-    const due = dayOffset(2);
-    seedTask('low', { due_date: due, priority: 'low' });
-    seedTask('critical', { due_date: due, priority: 'critical' });
-    seedTask('medium', { due_date: due, priority: 'medium' });
-
-    const body = await json(await call('/due-today'));
-
-    expect(body.data.map((t: Task) => t.id)).toEqual(['critical', 'medium', 'low']);
-  });
-
-  it('excludes completed and archived tasks', async () => {
-    seedTask('open');
-    seedTask('done', { status: 'completed' });
-    seedTask('filed', { status: 'archived' });
-
-    const body = await json(await call('/due-today'));
-
-    expect(body.data.map((t: Task) => t.id)).toEqual(['open']);
-  });
-
-  it('caps the list at ten', async () => {
-    for (let index = 0; index < 15; index++) seedTask(`t${index}`);
-
-    const body = await json(await call('/due-today'));
-
-    expect(body.data).toHaveLength(10);
-    expect(body.count).toBe(10);
+    expect(body.data.map((t: Task) => t.id).every((id: string) => id.startsWith('now'))).toBe(true);
+    expect(body.data).toHaveLength(11);
+    expect(body.count).toBe(11);
   });
 });
 

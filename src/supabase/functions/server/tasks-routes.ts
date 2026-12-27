@@ -45,6 +45,7 @@ import {
   UnarchiveTaskSchema,
 } from './tasks-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
+import { saToday } from '../../../shared/compliance/calendar.ts';
 
 const app = new Hono();
 const log = createModuleLogger('tasks');
@@ -166,35 +167,41 @@ app.get(
 );
 
 // ============================================================================
-// GET /tasks/due-today — Dashboard widget
+// GET /tasks/due-today — the dashboard's "Due today"
 // ============================================================================
 
 const weight = { critical: 4, high: 3, medium: 2, low: 1 };
-function byDueDateAndPriority(a: KvTask, b: KvTask) {
-  const first = a.due_date ? Date.parse(a.due_date) : Number.MAX_SAFE_INTEGER;
-  const second = b.due_date ? Date.parse(b.due_date) : Number.MAX_SAFE_INTEGER;
-  if (first !== second) return first - second;
-  return (weight[b.priority] || 0) - (weight[a.priority] || 0);
+/** The day a task is due in Johannesburg, or '' when it has no due date. */
+function dueDay(task: KvTask) {
+  const due = new Date(task.due_date ?? '');
+  return Number.isFinite(due.getTime()) ? saToday(due) : '';
+}
+/** Latest day first, so what is due today comes before what is overdue. */
+function byDueDayAndPriority(a: KvTask, b: KvTask) {
+  return (
+    dueDay(b).localeCompare(dueDay(a)) || (weight[b.priority] || 0) - (weight[a.priority] || 0)
+  );
 }
 
 app.get(
   '/due-today',
   can('view'),
   asyncHandler(async (c) => {
-    log.info('Fetching pending tasks from KV store');
-
     try {
-      // Despite the historical route name, this widget shows the next ten
-      // open tasks, including future dates. Keep at most ten between pages.
-      const tasksDueToday: KvTask[] = [];
+      const today = saToday();
+      const due: KvTask[] = [];
       for await (const row of boardRows()) {
         if (row.status === 'completed' || row.status === 'archived') continue;
-        tasksDueToday.push(normaliseTask(row));
-        tasksDueToday.sort(byDueDateAndPriority);
-        if (tasksDueToday.length > 10) tasksDueToday.pop();
+        const task = normaliseTask(row);
+        const day = dueDay(task);
+        if (day && day <= today) due.push(task);
       }
+      due.sort(byDueDayAndPriority);
 
-      return c.json({ success: true, data: tasksDueToday, count: tasksDueToday.length });
+      // All of today's, however many: the dashboard counts them. Overdue tasks
+      // fill the list up to ten.
+      const count = due.filter((task) => dueDay(task) === today).length;
+      return c.json({ success: true, data: due.slice(0, Math.max(count, 10)), count });
     } catch (error) {
       log.error('Failed to fetch tasks due today', error);
       return c.json({ success: false, error: 'Failed to fetch tasks', data: [], count: 0 }, 500);
