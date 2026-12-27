@@ -183,3 +183,45 @@ describe('deriveHomeFacts: investment goals', () => {
     expect(deriveHomeFacts(view('draft', goals)).investmentGoals).toEqual([]);
   });
 });
+
+describe('who the medical aid covers', () => {
+  const headline = (data: Record<string, unknown>) => {
+    const overview = {
+      fnaStatuses: [],
+      gapAnalysis: [],
+      fnaResultsMap: {},
+      policiesByCategory: {
+        medical: [
+          {
+            id: 'm1',
+            providerName: 'Example Scheme',
+            categoryId: 'medical_aid',
+            data,
+            updatedAt: '2026-12-01T00:00:00Z',
+          },
+        ],
+      },
+      pillars: [
+        { id: 'medical-aid', policyCount: 1, monthlyPremium: 4_200, primaryValue: 'Example Plan' },
+      ],
+      retirementCurrentValue: 0,
+      investmentCurrentValue: 0,
+      // Two children who depend on the client, whoever is on the scheme.
+      profile: {
+        familyMembers: [{ isFinanciallyDependent: true }, { isFinanciallyDependent: true }],
+      },
+    };
+    const { areas } = deriveHomePlan(deriveHomeFacts(overview));
+    return areas.find((a) => a.id === 'medical')?.headline;
+  };
+
+  it('counts the people on the scheme, not everyone who depends on the client', () => {
+    expect(headline({ medical_aid_dependents: 0 })).toBe('Example Plan, you');
+    expect(headline({ medical_aid_dependents: '1' })).toBe('Example Plan, you and 1 dependant');
+  });
+
+  it('names nobody where the policy does not say who is covered', () => {
+    expect(headline({})).toBe('Example Plan');
+    expect(headline({ medical_aid_dependents: '' })).toBe('Example Plan');
+  });
+});
