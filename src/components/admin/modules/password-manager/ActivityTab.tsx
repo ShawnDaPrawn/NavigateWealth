@@ -93,7 +93,9 @@ export function ActivityTab() {
                       { id: a.id, decision: 'approve' },
                       {
                         onSuccess: () =>
-                          toast.success('Approved. The agent can now ask again and receive it.'),
+                          toast.success(
+                            'Approved. The agent has 15 minutes to ask again and receive it.',
+                          ),
                         onError: (e) => toast.error(errorText(e)),
                       },
                     )

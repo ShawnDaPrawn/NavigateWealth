@@ -1,7 +1,8 @@
 /**
  * Password requests that wait for a person: an agent asked for a password or
  * one-time code, and the login or the agent is set to "ask". A super admin
- * approves or denies it under Activity; an approval is used once.
+ * approves or denies it under Activity; an approval is used once, within 15
+ * minutes of being given.
  */
 import type { VaultApproval } from '../../../shared/password-manager.ts';
 import {
@@ -11,10 +12,13 @@ import {
   type StoredConnection,
 } from './repositories/vault-store.ts';
 
+/** How long an approval stands before the agent has to ask again. */
+const USE_WITHIN_MS = 15 * 60_000;
+
+/** A request nobody answered and an approval nobody used both lapse. */
 export function current(a: StoredApproval): StoredApproval {
-  return a.state === 'pending' && Date.parse(a.expiresAt) <= Date.now()
-    ? { ...a, state: 'expired' }
-    : a;
+  const open = a.state === 'pending' || a.state === 'approved';
+  return open && Date.parse(a.expiresAt) <= Date.now() ? { ...a, state: 'expired' } : a;
 }
 
 export function publicApproval(row: StoredApproval): VaultApproval {
@@ -48,13 +52,15 @@ export async function decide(
   decidedBy: string,
   decision: 'approve' | 'deny',
 ): Promise<StoredApproval | 'not_found' | 'closed'> {
+  const approved = decision === 'approve';
   for (let attempt = 0; attempt < 3; attempt++) {
     const row = await approvals.get(id);
     if (!row) return 'not_found';
     if (current(row).state !== 'pending') return 'closed';
     const next: StoredApproval = {
       ...row,
-      state: decision === 'approve' ? 'approved' : 'denied',
+      state: approved ? 'approved' : 'denied',
+      expiresAt: approved ? new Date(Date.now() + USE_WITHIN_MS).toISOString() : row.expiresAt,
       decidedBy,
       revision: crypto.randomUUID(),
     };
