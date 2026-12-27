@@ -169,10 +169,12 @@ describe('bulk envelope maintenance', () => {
       voidedCount: 1,
       results: [{ error: 'Unavailable' }, { voided: true }, { voided: false }],
     });
-    expect(io.update).toHaveBeenCalledExactlyOnceWith('ready', 'voided', {
-      voided_at: ago(0),
-      void_reason: 'Duplicate',
-    });
+    expect(io.update).toHaveBeenCalledExactlyOnceWith(
+      'ready',
+      'voided',
+      { voided_at: ago(0), void_reason: 'Duplicate' },
+      ['sent', 'viewed', 'partially_signed'],
+    );
     expect(io.audit.mock.lastCall![0]).toMatchObject({
       envelopeId: 'ready',
       action: 'envelope_voided_bulk',

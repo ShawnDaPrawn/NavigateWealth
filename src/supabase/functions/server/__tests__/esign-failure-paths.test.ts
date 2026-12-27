@@ -14,6 +14,7 @@ import { PDFDocument } from 'pdf-lib';
 import { Hono } from 'npm:hono';
 import { clone, kvStore, request } from './helpers/contract-harness.ts';
 import { EsignKeys as keys } from '../esign-keys.ts';
+import * as kv from '../kv_store.tsx';
 
 const io = vi.hoisted(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = {
@@ -34,6 +35,12 @@ vi.mock('../kv_store.tsx', async () => {
   kv.set.mockImplementation(async (key, value) => {
     await store(key, value);
     await io.afterWrite?.(key, value);
+  });
+  const swap = kv.setIfFieldEquals.getMockImplementation()!;
+  kv.setIfFieldEquals.mockImplementation(async (key, value, field, equals) => {
+    const stored = await swap(key, value, field, equals);
+    if (stored) await io.afterWrite?.(key, value);
+    return stored;
   });
   return kv;
 });
@@ -109,6 +116,7 @@ vi.mock('../supabase-sdk.ts', () => ({
 }));
 
 const { drainCompletionQueue } = await import('../esign-completion-queue.ts');
+const { runExpirySweep } = await import('../esign-expiry-service.ts');
 const app = new Hono();
 for (const routes of [
   await import('../esign-signer-submit-routes.ts'),
@@ -131,7 +139,6 @@ async function onePage() {
 
 type Row = Record<string, unknown>;
 const envelope = () => clone(kvStore.get(keys.envelope(ENV))) as Row;
-const signer = (id: string) => clone(kvStore.get(keys.PREFIX_SIGNER + id)) as Row;
 
 /** A sent envelope with the given signers, invited and in signing order. */
 function seed(signers: Row[] = [{ id: 'one' }], extra: Row = {}) {
@@ -180,6 +187,15 @@ const submit = (id = 'one') =>
     body: { access_token: `token-${id}`, signature_data: SIGNATURE, field_values: [] },
   });
 
+/** Run `act` once, at the moment a signer's row is stored with `status`. */
+function whenSigner(id: string, status: string, act: () => Promise<unknown>) {
+  io.afterWrite = async (key, value) => {
+    if (key !== keys.PREFIX_SIGNER + id || (value as Row).status !== status) return;
+    io.afterWrite = null;
+    await act();
+  };
+}
+
 beforeEach(() => {
   kvStore.clear();
   io.emails.length = 0;
@@ -208,5 +224,69 @@ describe('the signed copy', () => {
       completed_at: expect.any(String),
     });
     expect((await download()).status).toBe(200);
+  });
+});
+
+describe('an envelope that is closed while someone is signing', () => {
+  const recall = () =>
+    request(app, `/envelopes/${ENV}/recall`, { method: 'POST', body: { reason: 'Wrong version' } });
+
+  it.each([
+    ['an earlier', ['one', 'two']],
+    ['the last', ['one']],
+  ])('stays recalled when %s signature is being saved', async (_, ids) => {
+    seed(ids.map((id) => ({ id })));
+    whenSigner('one', 'signed', async () => expect((await recall()).status).toBe(200));
+
+    const res = await submit();
+    await drainCompletionQueue();
+
+    expect(envelope().status).toBe('voided');
+    // Nobody else is invited, and nobody is told that it was completed.
+    expect(io.emails).toEqual([]);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: expect.stringContaining('was not used') });
+  });
+
+  it('is not sealed as complete when the other signer declines at that moment', async () => {
+    seed([{ id: 'one' }, { id: 'two', status: 'sent' }], { signing_mode: 'parallel' });
+    const decline = () =>
+      request(app, '/signer/reject', {
+        method: 'POST',
+        auth: false,
+        body: { access_token: 'token-two', reason: 'The amount is wrong' },
+      });
+    whenSigner('one', 'signed', async () => expect((await decline()).status).toBe(200));
+
+    await submit();
+    await drainCompletionQueue();
+
+    expect(envelope()).toMatchObject({ status: 'declined' });
+    expect(envelope()).not.toHaveProperty('signed_document_path');
+    expect(io.emails.map((mail) => mail.subject)).toEqual([expect.stringMatching(/^Declined: /)]);
+  });
+
+  it('can no longer be recalled once the last signature is in', async () => {
+    seed([{ id: 'one', status: 'signed' }], { status: 'completing' });
+    // The recall read the envelope a moment before that signature landed.
+    vi.mocked(kv.get).mockResolvedValueOnce({ ...envelope(), status: 'partially_signed' });
+    expect((await recall()).status).toBe(409);
+    expect(envelope().status).toBe('completing');
+  });
+
+  it('is left alone by an expiry sweep that read it before it was recalled', async () => {
+    // The sweep handles this one first, and the recall lands meanwhile.
+    const earlier = keys.envelope('earlier');
+    kvStore.set(earlier, null);
+    seed([{ id: 'one' }], { expires_at: inDays(-1) });
+    kvStore.set(earlier, { ...envelope(), id: 'earlier' });
+    io.afterWrite = async (key) => {
+      if (key !== earlier) return;
+      io.afterWrite = null;
+      await recall();
+    };
+
+    expect(await runExpirySweep(false)).toMatchObject({ expiredCount: 1, skippedCount: 1 });
+    expect(envelope().status).toBe('voided');
   });
 });

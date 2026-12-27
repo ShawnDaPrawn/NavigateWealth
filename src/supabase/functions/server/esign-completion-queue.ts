@@ -41,7 +41,7 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { completeEnvelope } from './esign-workflow.ts';
-import { updateEnvelopeStatus, logAuditEvent, getEnvelopeDetails } from './esign-services.ts';
+import { updateEnvelopeStatus, logAuditEvent } from './esign-services.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 
 const log = createModuleLogger('esign-completion-queue');
@@ -109,12 +109,16 @@ function isAvailable(job: CompletionJob, now: number): boolean {
 /**
  * Enqueue an envelope for background completion. Idempotent: if the
  * envelope is already in the queue (waiting or leased), this is a no-op.
+ *
+ * Answers false when the envelope had already ended (the sender recalled it, or
+ * another signer declined, while the last signature was being saved). It is
+ * then not queued: that document must never be sealed as complete.
  */
-export async function enqueueCompletion(envelopeId: string): Promise<void> {
+export async function enqueueCompletion(envelopeId: string): Promise<boolean> {
   const queue = await loadQueue();
   if (queue.some((j) => j.envelopeId === envelopeId)) {
     log.info(`Completion already queued for envelope ${envelopeId}`);
-    return;
+    return true;
   }
 
   queue.push({
@@ -124,27 +128,22 @@ export async function enqueueCompletion(envelopeId: string): Promise<void> {
   });
   await saveQueue(queue);
 
-  // Best-effort status flip. If the envelope is already completed (e.g.
-  // a race with the drain loop) we skip the transition.
   try {
-    const envelope = await getEnvelopeDetails(envelopeId);
-    if (
-      envelope &&
-      envelope.status !== 'completed' &&
-      envelope.status !== 'voided' &&
-      envelope.status !== 'declined'
-    ) {
-      await updateEnvelopeStatus(envelopeId, 'completing');
-      await logAuditEvent({
-        envelopeId,
-        actorType: 'system',
-        action: 'completion_enqueued',
-        metadata: { queue_depth: queue.length },
-      });
+    if ((await updateEnvelopeStatus(envelopeId, 'completing')) === false) {
+      await updateJob(envelopeId, () => null);
+      return false;
     }
+    await logAuditEvent({
+      envelopeId,
+      actorType: 'system',
+      action: 'completion_enqueued',
+      metadata: { queue_depth: queue.length },
+    });
   } catch (err) {
+    // The job is queued, so the envelope is still completed.
     log.warn(`Failed to flip envelope ${envelopeId} to completing: ${String(err)}`);
   }
+  return true;
 }
 
 /** Give up on a job: back to `partially_signed`, with an audit event an operator can act on. */

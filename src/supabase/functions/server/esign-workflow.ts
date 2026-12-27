@@ -76,10 +76,13 @@ export async function completeEnvelope(
     // only becomes `completed` in step 7, once the sealed copy is stored: a
     // signer who pressed "Download Copy" before that was handed an unsealed
     // PDF, which the public /verify page does not recognise.
+    // An envelope that ended before its job ran (recalled, declined) is refused
+    // here, and must not be sealed or announced.
     if (envelope.status !== 'completed') {
-      await updateEnvelopeStatus(envelopeId, 'completing', {
+      const live = await updateEnvelopeStatus(envelopeId, 'completing', {
         completed_at: envelope.completed_at ?? new Date().toISOString(),
       });
+      if (!live) return { success: true };
     }
 
     // 2. Generate Certificate
@@ -143,10 +146,11 @@ export async function completeEnvelope(
     if (uploadError) throw new Error(`Failed to upload signed document: ${uploadError}`);
 
     // 7. Update envelope with artifact path and sealed hash
-    await updateEnvelopeStatus(envelopeId, 'completed', {
+    const stored = await updateEnvelopeStatus(envelopeId, 'completed', {
       signed_document_path: signedDocPath,
       signed_document_hash: sealedHash,
     });
+    if (!stored) return { success: true };
 
     // Index the sealed hash so the public /verify page answers with a single
     // read instead of scanning every envelope. Best-effort: verification

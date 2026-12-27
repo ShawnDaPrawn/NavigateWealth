@@ -28,7 +28,7 @@ const getSupabase = () =>
   createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 // Statuses that are eligible for automatic expiry
-const EXPIRABLE_STATUSES = ['sent', 'viewed', 'partially_signed'];
+const EXPIRABLE_STATUSES: EsignEnvelope['status'][] = ['sent', 'viewed', 'partially_signed'];
 
 export interface ExpirySweepResult {
   scannedCount: number;
@@ -99,7 +99,21 @@ export async function runExpirySweep(dryRun = true): Promise<ExpirySweepResult> 
           continue;
         }
 
-        // This envelope has expired
+        // 3. Transition to expired. The list above was read once, before every
+        // earlier envelope's emails: this one may have been signed or recalled
+        // since, and then it is not expired.
+        if (
+          !dryRun &&
+          !(await updateEnvelopeStatus(
+            envelope.id,
+            'expired',
+            { expired_at: now.toISOString() },
+            EXPIRABLE_STATUSES,
+          ))
+        ) {
+          result.skippedCount++;
+          continue;
+        }
         const signers = await getEnvelopeSigners(envelope.id);
         const signedCount = signers.filter((s: EsignSigner) => s.status === 'signed').length;
 
@@ -113,11 +127,6 @@ export async function runExpirySweep(dryRun = true): Promise<ExpirySweepResult> 
         });
 
         if (!dryRun) {
-          // 3. Transition to expired
-          await updateEnvelopeStatus(envelope.id, 'expired', {
-            expired_at: now.toISOString(),
-          });
-
           // 4. Log audit event
           await logAuditEvent({
             envelopeId: envelope.id,

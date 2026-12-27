@@ -31,6 +31,11 @@ vi.mock('../kv_store.tsx', () => ({
   set: vi.fn(async (key: string, value: unknown) => {
     kvStore.set(key, JSON.parse(JSON.stringify(value)));
   }),
+  setIfFieldEquals: vi.fn(async (key: string, value: unknown, field: string, equals: string) => {
+    if ((kvStore.get(key) as Record<string, unknown> | undefined)?.[field] !== equals) return false;
+    kvStore.set(key, JSON.parse(JSON.stringify(value)));
+    return true;
+  }),
   del: vi.fn(async (key: string) => {
     kvStore.delete(key);
   }),
