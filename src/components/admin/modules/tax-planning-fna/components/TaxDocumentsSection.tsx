@@ -66,6 +66,8 @@ import {
 } from '../../../../ui/table';
 import { toast } from 'sonner';
 import { api } from '../../../../../utils/api';
+import { openDocument } from '@/utils/platform/openDocument';
+import { ErrorState } from '../../../layout/page';
 
 // ── Constants ────────────────────────────────────────────────────
 
@@ -147,6 +149,7 @@ export function TaxDocumentsSection({ clientId, clientName }: TaxDocumentsSectio
   const [isExpanded, setIsExpanded] = useState(true);
   const [documents, setDocuments] = useState<TaxDocument[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<TaxDocument | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -171,15 +174,15 @@ export function TaxDocumentsSection({ clientId, clientName }: TaxDocumentsSectio
   const loadDocuments = useCallback(async () => {
     try {
       setIsLoading(true);
+      setLoadFailed(false);
       const result = await api.get<{ success: boolean; data?: TaxDocument[] }>(
         `/tax-planning-fna/tax-docs/${clientId}`,
       );
-      if (result.success) {
-        setDocuments(result.data || []);
-      }
+      if (!result.success) throw new Error('The answer held no documents');
+      setDocuments(result.data || []);
     } catch (error) {
       console.error('Error loading tax documents:', error);
-      // Silently fail on first load — not critical to page render
+      setLoadFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -227,12 +230,12 @@ export function TaxDocumentsSection({ clientId, clientName }: TaxDocumentsSectio
   const handleDownload = async (doc: TaxDocument) => {
     try {
       setDownloadingDocId(doc.id);
-      const result = await api.get<{ success: boolean; url?: string }>(
-        `/tax-planning-fna/tax-docs/${clientId}/${doc.id}/download`,
-      );
-      if (result.success && result.url) {
-        window.open(result.url, '_blank');
-      }
+      await openDocument(async () => {
+        const { url } = await api.get<{ url: string }>(
+          `/tax-planning-fna/tax-docs/${clientId}/${doc.id}/download`,
+        );
+        return url;
+      }, doc.fileName);
     } catch (error) {
       console.error('Error downloading tax document:', error);
       toast.error('Failed to download document');
@@ -337,6 +340,11 @@ export function TaxDocumentsSection({ clientId, clientName }: TaxDocumentsSectio
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
               </div>
+            ) : loadFailed ? (
+              <ErrorState
+                title="Unable to load tax documents"
+                onRetry={() => void loadDocuments()}
+              />
             ) : documents.length === 0 ? (
               <div className="text-center py-8 border-t">
                 <div className="flex justify-center mb-3">
@@ -403,6 +411,7 @@ export function TaxDocumentsSection({ clientId, clientName }: TaxDocumentsSectio
                               <Button
                                 variant="ghost"
                                 size="sm"
+                                aria-label={`Download ${doc.title}`}
                                 onClick={() => handleDownload(doc)}
                                 disabled={downloadingDocId === doc.id}
                               >
@@ -415,6 +424,7 @@ export function TaxDocumentsSection({ clientId, clientName }: TaxDocumentsSectio
                               <Button
                                 variant="ghost"
                                 size="sm"
+                                aria-label={`Delete ${doc.title}`}
                                 onClick={() => setDeleteTarget(doc)}
                                 className="text-red-600 hover:text-red-700 hover:bg-red-50"
                               >
