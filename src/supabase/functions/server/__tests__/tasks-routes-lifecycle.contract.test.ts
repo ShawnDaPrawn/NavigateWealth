@@ -601,6 +601,11 @@ describe('POST /:id/duplicate', () => {
     expect(stored('t1')).toMatchObject({ title: 'Quarterly review' });
   });
 
+  it('puts a copy of an archived task on the board, not in the archive', async () => {
+    seedTask('t1', { status: 'archived' });
+    expect((await json(await call('/t1/duplicate', { method: 'POST' }))).status).toBe('new');
+  });
+
   it('starts the copy uncompleted, whatever the original was', async () => {
     seedTask('t1', { status: 'completed', completed_at: '2026-02-02T00:00:00.000Z' });
 

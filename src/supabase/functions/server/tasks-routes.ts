@@ -602,7 +602,8 @@ app.post(
 
       const norm = normaliseTask(original as RawKvTask);
       // A copy starts in To do: it has not been reviewed.
-      if (isWaiting(norm.status) || norm.status === 'completed') norm.status = 'new';
+      if (isWaiting(norm.status) || ['completed', 'archived'].includes(norm.status))
+        norm.status = 'new';
       delete norm.completedAt;
       const now = new Date().toISOString();
       const newId = crypto.randomUUID();
