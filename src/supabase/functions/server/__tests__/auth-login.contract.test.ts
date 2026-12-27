@@ -1,0 +1,86 @@
+// @vitest-environment node
+/**
+ * POST /auth/login, against a limiter that really counts.
+ *
+ * `auth-routes.contract.test.ts` fixes each limiter decision by hand. The
+ * tests here are about a sequence of attempts, so the Postgres function is
+ * replaced by the same counting, kept under the same keys.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { kvStore } from './helpers/contract-harness.ts';
+import { CLEAN_IP, SUPER_ADMIN, resetAuthMocks, supa } from './helpers/auth-routes-harness.ts';
+
+vi.hoisted(() => {
+  (globalThis as unknown as { Deno?: unknown }).Deno = { env: { get: () => 'test' } };
+});
+vi.mock('../kv_store.tsx', async () =>
+  (await import('./helpers/contract-harness.ts')).makeKvMock(),
+);
+vi.mock('../stderr-logger.ts', async () =>
+  (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
+);
+vi.mock('../supabase-sdk.ts', async () =>
+  (await import('./helpers/auth-routes-harness.ts')).makeSupabaseMock(),
+);
+vi.mock('../admin-audit-service.ts', () => ({ AdminAuditService: { record: vi.fn() } }));
+
+const app = (await import('../auth-routes.ts')).default;
+
+const STRANGER = 'stranger@example.com';
+const PASSWORDS: Record<string, string> = {
+  [STRANGER]: 'Strangers-Own-1',
+  [SUPER_ADMIN]: 'Owners-Real-1',
+};
+
+const login = (email: string, password: string, ip = CLEAN_IP) =>
+  app.request('/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip },
+    body: JSON.stringify({ email, password }),
+  });
+
+/** How often GoTrue was asked whether a password fits this address. */
+const guessesAt = (email: string) =>
+  supa.signInWithPassword.mock.calls.filter(([creds]) => creds.email === email).length;
+
+beforeEach(() => {
+  kvStore.clear();
+  vi.clearAllMocks();
+  resetAuthMocks();
+  supa.rpc.mockImplementation(async (_fn: string, args: Record<string, unknown>) => {
+    const key = `ratelimit:${args.p_action}:${args.p_identifier}`;
+    const attempts = ((kvStore.get(key) as { attempts: number })?.attempts ?? 0) + 1;
+    kvStore.set(key, { attempts });
+    const allowed = attempts <= (args.p_max_attempts as number);
+    return { data: { allowed, remaining: 0, resetAt: Date.now(), blocked: !allowed }, error: null };
+  });
+  supa.signInWithPassword.mockImplementation(async ({ email, password }) =>
+    PASSWORDS[email] === password
+      ? { data: { user: { id: email, email }, session: { access_token: 'at' } }, error: null }
+      : { data: { user: null, session: null }, error: { message: 'Invalid', status: 400 } },
+  );
+});
+
+describe("guessing at the owner's password", () => {
+  it('stops after five, even when the guesser signs in to their own account in between', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      for (let guess = 0; guess < 4; guess += 1)
+        await login(SUPER_ADMIN, `guess-${round}-${guess}`);
+      expect((await login(STRANGER, PASSWORDS[STRANGER])).status).toBe(200);
+    }
+    expect(guessesAt(SUPER_ADMIN)).toBe(5);
+  });
+
+  it('does not lock the owner out anywhere else', async () => {
+    for (let guess = 0; guess < 10; guess += 1) await login(SUPER_ADMIN, `guess-${guess}`);
+    expect((await login(SUPER_ADMIN, PASSWORDS[SUPER_ADMIN])).status).toBe(429);
+    expect((await login(SUPER_ADMIN, PASSWORDS[SUPER_ADMIN], '196.25.1.8')).status).toBe(200);
+  });
+
+  it("starts the owner's count again once they sign in", async () => {
+    for (let day = 0; day < 3; day += 1) {
+      for (let slip = 0; slip < 4; slip += 1) await login(SUPER_ADMIN, 'typing-mistake');
+      expect((await login(SUPER_ADMIN, PASSWORDS[SUPER_ADMIN])).status).toBe(200);
+    }
+  });
+});

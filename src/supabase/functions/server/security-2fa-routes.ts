@@ -43,6 +43,7 @@ import {
   recordSessionTwoFactor,
 } from './repositories/two-factor-session-repository.ts';
 import { loginChallenges } from './repositories/login-challenge-repository.ts';
+import { liftSuspension, storeSuspension } from './repositories/account-suspension-repository.ts';
 import { checkRateLimit } from './rateLimiter.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
 import { stripBearerPrefix } from './bearer-token.ts';
@@ -158,7 +159,7 @@ app.post('/:userId/suspend', requireAuth, async (c) => {
     );
 
     // Get or create security status
-    const securityStatus: UserSecurityStatus = (await kv.get(`security:${userId}`)) || {
+    let securityStatus: UserSecurityStatus = (await kv.get(`security:${userId}`)) || {
       suspended: false,
       twoFactorEnabled: false,
     };
@@ -179,7 +180,10 @@ app.post('/:userId/suspend', requireAuth, async (c) => {
       await kv.del(`2fa_failures:${userId}`);
     }
 
-    await kv.set(`security:${userId}`, securityStatus);
+    // The flag and the profile's status, together (§12.3).
+    securityStatus = suspended
+      ? await storeSuspension(userId, securityStatus)
+      : await liftSuspension(userId, securityStatus);
 
     // Log activity
     const timestamp = new Date().toISOString();
@@ -527,24 +531,7 @@ app.post('/:userId/2fa/verify-code', requirePrimaryAuth, async (c) => {
         securityStatus.suspendedAt = new Date().toISOString();
         securityStatus.suspendedBy = 'system';
         securityStatus.suspendedReason = `Automatic suspension: ${MAX_CUMULATIVE_FAILURES} failed two-factor authentication attempts`;
-        await kv.set(`security:${userId}`, securityStatus);
-
-        // Also update the profile entry if it exists (§12.3 multi-entry consistency)
-        const profileKeys = await kv.getByPrefix(`user_profile:${userId}:`);
-        if (profileKeys && profileKeys.length > 0) {
-          for (const profile of profileKeys) {
-            if (profile && typeof profile === 'object' && 'accountStatus' in profile) {
-              (profile as Record<string, unknown>).accountStatus = 'suspended';
-            }
-          }
-          // Re-persist — we need the key names; getByPrefix returns values only,
-          // so we target the known personal_info facet.
-          const personalInfo = await kv.get(`user_profile:${userId}:personal_info`);
-          if (personalInfo) {
-            personalInfo.accountStatus = 'suspended';
-            await kv.set(`user_profile:${userId}:personal_info`, personalInfo);
-          }
-        }
+        await storeSuspension(userId, securityStatus);
 
         // Delete the current code to prevent further attempts
         await loginChallenges.consume(userId, failed);
@@ -579,7 +566,7 @@ app.post('/:userId/2fa/verify-code', requirePrimaryAuth, async (c) => {
           if (clientEmail) {
             const clientHtml = createEmailTemplate(
               `
-                <p>Hello ${clientName},</p>
+                <p>Hello ${escapeHtml(clientName)},</p>
                 <p>We are writing to inform you that your Navigate Wealth account has been <strong>temporarily suspended</strong> due to repeated unsuccessful two-factor authentication attempts.</p>
                 <p>This is a precautionary security measure to protect your account from unauthorised access.</p>
                 <div style="background-color: #fef2f2; padding: 16px; border-radius: 8px; margin: 16px 0; border: 1px solid #fecaca;">
@@ -621,10 +608,10 @@ app.post('/:userId/2fa/verify-code', requirePrimaryAuth, async (c) => {
               <div style="background-color: #f3f4f6; padding: 16px; border-radius: 8px; margin: 16px 0; border: 1px solid #e5e7eb;">
                 <table style="width: 100%; border-collapse: collapse;">
                   <tr><td style="padding: 4px 8px; color: #6b7280; font-size: 14px;">User ID</td><td style="padding: 4px 8px; font-weight: 600; font-size: 14px;">${userId}</td></tr>
-                  <tr><td style="padding: 4px 8px; color: #6b7280; font-size: 14px;">Email</td><td style="padding: 4px 8px; font-weight: 600; font-size: 14px;">${clientEmail || 'Unknown'}</td></tr>
-                  <tr><td style="padding: 4px 8px; color: #6b7280; font-size: 14px;">Name</td><td style="padding: 4px 8px; font-weight: 600; font-size: 14px;">${clientName}</td></tr>
+                  <tr><td style="padding: 4px 8px; color: #6b7280; font-size: 14px;">Email</td><td style="padding: 4px 8px; font-weight: 600; font-size: 14px;">${escapeHtml(clientEmail || 'Unknown')}</td></tr>
+                  <tr><td style="padding: 4px 8px; color: #6b7280; font-size: 14px;">Name</td><td style="padding: 4px 8px; font-weight: 600; font-size: 14px;">${escapeHtml(clientName)}</td></tr>
                   <tr><td style="padding: 4px 8px; color: #6b7280; font-size: 14px;">Failed Attempts</td><td style="padding: 4px 8px; font-weight: 600; font-size: 14px; color: #dc2626;">${MAX_CUMULATIVE_FAILURES}</td></tr>
-                  <tr><td style="padding: 4px 8px; color: #6b7280; font-size: 14px;">Suspended At</td><td style="padding: 4px 8px; font-weight: 600; font-size: 14px;">${new Date().toLocaleString('en-ZA')}</td></tr>
+                  <tr><td style="padding: 4px 8px; color: #6b7280; font-size: 14px;">Suspended At</td><td style="padding: 4px 8px; font-weight: 600; font-size: 14px;">${new Date().toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg' })}</td></tr>
                 </table>
               </div>
               <p>Please review this incident in the Admin Panel and contact the client if appropriate. The account can be unsuspended from the Client Management module.</p>

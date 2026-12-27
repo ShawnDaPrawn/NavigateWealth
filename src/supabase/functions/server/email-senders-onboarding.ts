@@ -13,6 +13,7 @@ import {
   getFooterSettings,
   getEmailTemplate,
 } from './email-core.ts';
+import { escapeHtml, escapeHtmlDeep } from './shared-validation-utils.ts';
 
 const log = createModuleLogger('email-senders-onboarding');
 
@@ -26,6 +27,7 @@ export async function sendAdminApplicationNotification(params: {
   applicationType: string;
 }): Promise<boolean> {
   const { applicationNumber, clientName, clientEmail, applicationType } = params;
+  const safe = escapeHtmlDeep(params);
 
   const footerSettings = await getFooterSettings();
 
@@ -34,10 +36,10 @@ export async function sendAdminApplicationNotification(params: {
       <p>A new application has been submitted and requires review.</p>
       <p><strong>Application Details:</strong></p>
       <ul>
-        <li>Application Number: ${applicationNumber}</li>
-        <li>Client Name: ${clientName}</li>
-        <li>Client Email: ${clientEmail}</li>
-        <li>Application Type: ${applicationType}</li>
+        <li>Application Number: ${safe.applicationNumber}</li>
+        <li>Client Name: ${safe.clientName}</li>
+        <li>Client Email: ${safe.clientEmail}</li>
+        <li>Application Type: ${safe.applicationType}</li>
       </ul>
       <p>Please log in to the admin panel to review this application.</p>
     `,
@@ -82,13 +84,14 @@ export async function sendClientApplicationReceivedEmail(params: {
   applicationNumber: string;
 }): Promise<boolean> {
   const { to, clientName, applicationNumber } = params;
+  const safe = escapeHtmlDeep(params);
 
   const footerSettings = await getFooterSettings();
 
   const html = createEmailTemplate(
     `
-      <p>Dear ${clientName},</p>
-      <p>Thank you for submitting your application <strong>${applicationNumber}</strong> to Navigate Wealth.</p>
+      <p>Dear ${safe.clientName},</p>
+      <p>Thank you for submitting your application <strong>${safe.applicationNumber}</strong> to Navigate Wealth.</p>
       <p>We have received your application and it is currently being reviewed by our team. We will get back to you shortly with an update on your application status.</p>
       <p>In the meantime, you can check the status of your application by logging in to your account.</p>
     `,
@@ -132,13 +135,14 @@ export async function sendClientApprovalEmail(params: {
   applicationNumber: string;
 }): Promise<boolean> {
   const { to, clientName, applicationNumber } = params;
+  const safe = escapeHtmlDeep(params);
 
   const footerSettings = await getFooterSettings();
 
   const html = createEmailTemplate(
     `
-      <p>Dear ${clientName},</p>
-      <p>Congratulations! Your application <strong>${applicationNumber}</strong> has been approved.</p>
+      <p>Dear ${safe.clientName},</p>
+      <p>Congratulations! Your application <strong>${safe.applicationNumber}</strong> has been approved.</p>
       <p>You now have full access to your Navigate Wealth client portal. Log in to explore your personalized financial dashboard, track your investments, and access our comprehensive suite of financial planning tools.</p>
       <p>Our team is here to support you every step of the way on your financial journey.</p>
     `,
@@ -185,15 +189,16 @@ export async function sendClientDeclineEmail(params: {
   reason?: string;
 }): Promise<boolean> {
   const { to, clientName, applicationNumber, reason } = params;
+  const safe = escapeHtmlDeep(params);
 
   const footerSettings = await getFooterSettings();
 
-  const reasonText = reason ? `<p><strong>Reason:</strong> ${reason}</p>` : '';
+  const reasonText = reason ? `<p><strong>Reason:</strong> ${safe.reason}</p>` : '';
 
   const html = createEmailTemplate(
     `
-      <p>Dear ${clientName},</p>
-      <p>Thank you for your interest in Navigate Wealth. After careful review, we are unable to approve your application <strong>${applicationNumber}</strong> at this time.</p>
+      <p>Dear ${safe.clientName},</p>
+      <p>Thank you for your interest in Navigate Wealth. After careful review, we are unable to approve your application <strong>${safe.applicationNumber}</strong> at this time.</p>
       ${reasonText}
       <p>If you have any questions or would like to discuss this decision, please don't hesitate to contact us. We're here to help and may be able to provide guidance on alternative options.</p>
     `,
@@ -239,6 +244,8 @@ export async function sendAdminApprovalNotification(params: {
   approvedBy: string;
 }): Promise<boolean> {
   const { applicationNumber, clientName, approvedBy } = params;
+  const safe = escapeHtmlDeep(params);
+  const approvedAt = new Date().toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg' });
 
   const footerSettings = await getFooterSettings();
 
@@ -247,10 +254,10 @@ export async function sendAdminApprovalNotification(params: {
       <p>An application has been approved.</p>
       <p><strong>Details:</strong></p>
       <ul>
-        <li>Application Number: ${applicationNumber}</li>
-        <li>Client Name: ${clientName}</li>
-        <li>Approved By: ${approvedBy}</li>
-        <li>Timestamp: ${new Date().toLocaleString()}</li>
+        <li>Application Number: ${safe.applicationNumber}</li>
+        <li>Client Name: ${safe.clientName}</li>
+        <li>Approved By: ${safe.approvedBy}</li>
+        <li>Timestamp: ${approvedAt}</li>
       </ul>
     `,
     {
@@ -268,7 +275,7 @@ Details:
 - Application Number: ${applicationNumber}
 - Client Name: ${clientName}
 - Approved By: ${approvedBy}
-- Timestamp: ${new Date().toLocaleString()}
+- Timestamp: ${approvedAt}
 
 View Admin Panel: https://www.navigatewealth.co/admin
   `.trim();
@@ -291,6 +298,7 @@ export async function sendAdminSignupNotification(params: {
   timestamp: string;
 }): Promise<boolean> {
   const { userEmail, userName, timestamp } = params;
+  const safe = escapeHtmlDeep(params);
 
   const footerSettings = await getFooterSettings();
 
@@ -299,9 +307,9 @@ export async function sendAdminSignupNotification(params: {
       <p>A new user has signed up on the Navigate Wealth platform.</p>
       <p><strong>User Details:</strong></p>
       <ul>
-        <li>Name: ${userName}</li>
-        <li>Email: ${userEmail}</li>
-        <li>Signup Time: ${timestamp}</li>
+        <li>Name: ${safe.userName}</li>
+        <li>Email: ${safe.userEmail}</li>
+        <li>Signup Time: ${safe.timestamp}</li>
       </ul>
       <p>Please review the user's application in the admin panel.</p>
     `,
@@ -346,13 +354,14 @@ export async function sendAdminOnboardedWelcomeEmail(params: {
   passwordResetLink: string;
 }): Promise<boolean> {
   const { to, clientName, applicationNumber, passwordResetLink } = params;
+  const safe = escapeHtmlDeep(params);
 
   const footerSettings = await getFooterSettings();
 
   const html = createEmailTemplate(
     `
-      <p>Dear ${clientName},</p>
-      <p>Welcome to <strong>Navigate Wealth</strong>! Your financial adviser has created an account for you, and your application <strong>${applicationNumber}</strong> has been approved.</p>
+      <p>Dear ${safe.clientName},</p>
+      <p>Welcome to <strong>Navigate Wealth</strong>! Your financial adviser has created an account for you, and your application <strong>${safe.applicationNumber}</strong> has been approved.</p>
       <p>To get started, please set up your password by clicking the button below. Once you've set your password, you'll be asked to review and accept our Terms &amp; Conditions before accessing your personalised financial portal.</p>
       <p style="margin-top:24px;"><strong>What you'll find in your portal:</strong></p>
       <ul>
@@ -425,13 +434,13 @@ export async function sendApplicationInviteEmail(params: {
 
   const footerSettings = await getFooterSettings();
 
-  const resolve = (text: string) =>
+  const resolve = (text: string, name = escapeHtml(clientName)) =>
     text
-      .replace(/\{\{ \.Name \}\}/g, clientName)
+      .replace(/\{\{ \.Name \}\}/g, name)
       .replace(/\{\{ \.SetupLink \}\}/g, setupLink)
       .replace(/\{\{ \.ApplicationNumber \}\}/g, applicationNumber);
 
-  const subject = resolve(template.subject);
+  const subject = resolve(template.subject, clientName);
   const title = resolve(template.title);
   const subtitle = resolve(template.subtitle);
   const greeting = resolve(template.greeting);
@@ -451,7 +460,7 @@ export async function sendApplicationInviteEmail(params: {
   });
 
   const text = `
-${greeting}
+${resolve(template.greeting, clientName)}
 
 You have been personally invited to create an account with Navigate Wealth, South Africa's trusted independent financial advisory firm.
 

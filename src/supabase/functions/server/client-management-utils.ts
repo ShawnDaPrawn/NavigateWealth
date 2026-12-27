@@ -4,6 +4,15 @@ export function createServiceClient() {
   return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 }
 
+/**
+ * An address a browser runs or unpacks instead of fetching. Parsed the way a
+ * browser parses it, so ` java\nscript:` counts too.
+ */
+function isActiveAddress(value: string): boolean {
+  const base = 'https://profile.invalid';
+  return URL.canParse(value, base) && /^(javascript|data):$/.test(new URL(value, base).protocol);
+}
+
 export function deepSanitize(obj: unknown): unknown {
   if (obj === undefined || obj === null) return obj;
 
@@ -19,7 +28,7 @@ export function deepSanitize(obj: unknown): unknown {
   for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
     if (typeof value === 'string') {
       if (key === 'fileUrl' || key === 'path' || key === 'url' || key === 'href') {
-        if (value.startsWith('data:')) {
+        if (isActiveAddress(value)) {
           continue;
         }
         cleaned[key] = value;

@@ -193,7 +193,7 @@ app.post('/:userId/password', requireAuth, async (c) => {
         } else {
           const title = 'Password Reset Notification';
           const subtitle = 'Your account password has been reset by an administrator';
-          const greeting = `Hello ${firstName},`;
+          const greeting = `Hello ${escapeHtml(firstName)},`;
 
           const bodyContent = `
           <p>Your password for the Navigate Wealth Admin Panel has been reset by an administrator.</p>
