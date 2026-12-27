@@ -7,6 +7,7 @@ const hooks = vi.hoisted(() => ({
   capture: vi.fn(),
   network: vi.fn(),
   analytics: vi.fn(),
+  speed: vi.fn(),
   mount: vi.fn(),
 }));
 vi.mock('../../utils/api/functionRegion', async (importOriginal) => ({
@@ -22,7 +23,7 @@ vi.mock('../../utils/network/connectivity', async (importOriginal) => ({
   installConnectivityMonitor: hooks.network,
 }));
 vi.mock('@vercel/analytics/react', () => ({ Analytics: hooks.analytics }));
-vi.mock('@vercel/speed-insights/react', () => ({ SpeedInsights: () => null }));
+vi.mock('@vercel/speed-insights/react', () => ({ SpeedInsights: hooks.speed }));
 vi.mock('../../components/auth/AuthContext', () => ({
   AuthProvider: ({ children }: { children: ReactNode }) => children,
   useAuth: () => ({ isAuthenticated: false, isLoading: false, user: null }),
@@ -46,7 +47,7 @@ vi.mock('react-dom/client', async (importOriginal) => {
   };
 });
 
-it('boots the signer deep link after network setup and strips private parameters from both analytics clients', async () => {
+it('boots the signer deep link after network setup and strips private parameters from every analytics client', async () => {
   const host = document.createElement('div');
   host.id = 'root';
   document.body.appendChild(host);
@@ -64,7 +65,7 @@ it('boots the signer deep link after network setup and strips private parameters
     history.replaceState(
       null,
       '',
-      '/sign?token=private-example&clientId=private-id&utm_source=mail',
+      '/sign?token=private-example&clientId=private-id&utm_source=mail#access_token=private-session',
     );
     await act(async () => {
       await import('../../main');
@@ -76,11 +77,13 @@ it('boots the signer deep link after network setup and strips private parameters
     expect(await screen.findByRole('heading', { name: 'Sign document' })).toBeTruthy();
     expect(document.documentElement.lang).toBe('en');
     expect(screen.getByText('Skip to main content').getAttribute('href')).toBe('#main-content');
-    const event = hooks.analytics.mock.calls[0][0].beforeSend({ url: location.href });
+    const sent = [hooks.analytics, hooks.speed].map(
+      (client) => client.mock.calls[0][0].beforeSend({ url: location.href }).url,
+    );
     const config = window.dataLayer?.find((entry) => entry[0] === 'config')?.[2] as {
       page_location: string;
     };
-    for (const locationSent of [config.page_location, event.url]) {
+    for (const locationSent of [config.page_location, ...sent]) {
       expect(locationSent).not.toContain('private-');
       expect(locationSent).toContain('utm_source=mail');
     }

@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
     setSession: vi.fn(),
     resend: vi.fn(),
     updateUser: vi.fn(),
+    refreshSession: vi.fn(),
     onAuthStateChange: vi.fn(),
   },
   admin: { signOut: vi.fn() },
@@ -324,10 +325,17 @@ describe('signOut', () => {
     expect(h.auth.signOut).toHaveBeenCalled();
   });
 
-  it('throws on a Supabase sign-out error', async () => {
+  it('still ends the session in this browser when the sign-out request fails', async () => {
+    let storedSession: string | null = 'session';
     h.auth.getSession.mockResolvedValue({ data: { session: null } });
-    h.auth.signOut.mockResolvedValue({ error: { message: 'fail' } });
+    // As the SDK does it: without an answer, only a local sign-out clears storage.
+    h.auth.signOut.mockImplementation(async (options?: { scope: string }) => {
+      if (options?.scope !== 'local') return { error: { message: 'Failed to fetch' } };
+      storedSession = null;
+      return { error: null };
+    });
     await expect(authService.signOut()).rejects.toBeInstanceOf(AuthError);
+    expect(storedSession).toBeNull();
   });
 });
 
@@ -412,6 +420,22 @@ describe('password flows', () => {
     h.auth.getUser.mockResolvedValue({ data: { user: { id: 'u1', email: 'a@b.co' } } });
     await authService.updatePassword('newpw');
     expect(security.logPasswordChange).toHaveBeenCalledWith('a@b.co', 'u1');
+  });
+
+  it('updatePassword leaves a session the server still accepts', async () => {
+    // The server refuses every token issued before it hears of the change.
+    const events: string[] = [];
+    h.auth.updateUser.mockResolvedValue({ error: null });
+    h.auth.getUser.mockResolvedValue({ data: { user: { id: 'u1', email: 'a@b.co' } } });
+    h.auth.refreshSession.mockImplementation(async () => {
+      events.push('new token');
+      return { error: null };
+    });
+    vi.mocked(security.logPasswordChange).mockImplementationOnce(async () => {
+      events.push('older tokens refused');
+    });
+    await authService.updatePassword('newpw');
+    expect(events).toEqual(['older tokens refused', 'new token']);
   });
 
   it('updatePassword surfaces a same-password error', async () => {

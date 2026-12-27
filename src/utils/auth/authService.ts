@@ -282,6 +282,9 @@ export async function signOut(): Promise<void> {
 
     if (error) {
       console.error('❌ Sign out error:', error);
+      // Without an answer the session is still stored in this browser, and the
+      // next page load would sign the person back in.
+      await supabase.auth.signOut({ scope: 'local' });
       throw parseAuthError(error);
     }
 
@@ -558,8 +561,17 @@ export async function updatePassword(newPassword: string): Promise<void> {
       logger.warn('Could not revoke other sessions after password change', { error: revokeError });
     }
 
-    // Then take a NEW access token, because the server is about to refuse
-    // every token minted before this change — this one included.
+    // Tell the server, which from this moment refuses every older token.
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) {
+      await logPasswordChange(user.email || '', user.id);
+    }
+
+    // Only then take a NEW access token, because the server now refuses every
+    // token minted before it heard of the change — this one included. Taken any
+    // earlier it is refused too, and the portal opens on "Error Loading Account".
     //
     // The server-side watermark (`sessionsValidFrom`, see session-revocation.ts)
     // is set to the moment of the change with no exception for the caller's own
@@ -579,14 +591,6 @@ export async function updatePassword(newPassword: string): Promise<void> {
       }
     } catch (refreshError) {
       logger.warn('Session refresh after password change threw', { error: refreshError });
-    }
-
-    // Log password change
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      await logPasswordChange(user.email || '', user.id);
     }
   } catch (error) {
     // Re-throw AuthError instances

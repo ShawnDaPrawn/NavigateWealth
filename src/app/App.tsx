@@ -242,8 +242,8 @@ export default function App() {
       fallbackMessage="Navigate Wealth encountered an unexpected error. Please refresh the page to try again."
     >
       <SkipToContent targetId="main-content" />
-      <SpeedInsights />
       {/* beforeSend drops the signer token before it leaves the browser (S8). */}
+      <SpeedInsights beforeSend={(event) => ({ ...event, url: scrubSensitiveUrl(event.url) })} />
       <Analytics beforeSend={(event) => ({ ...event, url: scrubSensitiveUrl(event.url) })} />
       <AppProviders />
     </ErrorBoundary>

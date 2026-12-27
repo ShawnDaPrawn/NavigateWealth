@@ -57,6 +57,7 @@ import {
   sendContactFormAdminNotification,
   sendContactFormAcknowledgment,
 } from '../email-senders-misc.ts';
+import * as onboarding from '../email-senders-onboarding.ts';
 
 /** A payload that executes if any interpolation site is left unescaped. */
 const XSS = '<script>alert(1)</script>';
@@ -247,5 +248,39 @@ describe('contact acknowledgement by enquiry type', () => {
 
     expect(sent[0].html).toContain('complimentary consultation');
     expect(sent[0].subject).not.toBe('We received your application — Navigate Wealth');
+  });
+});
+
+describe('sign-up and application emails (real builders)', () => {
+  // Anyone can type any name into the sign-up form, and the firm is emailed it.
+  const typed = {
+    to: 'person@example.invalid',
+    clientName: XSS,
+    clientEmail: IMG,
+    userName: XSS,
+    userEmail: IMG,
+    reason: IMG,
+    approvedBy: IMG,
+    applicationNumber: 'APP-1',
+    applicationType: 'Personal Client',
+    timestamp: '2026-03-01T22:30:00Z',
+    passwordResetLink: 'https://example.invalid/password',
+    setupLink: 'https://example.invalid/setup',
+  };
+  beforeEach(() => {
+    sent.length = 0;
+  });
+
+  it.each(Object.entries(onboarding))('%s shows a typed name as text', async (_name, send) => {
+    await (send as (params: typeof typed) => Promise<boolean>)(typed);
+    expect(sent[0].html).not.toMatch(/<script|<img/);
+    expect(sent[0].html).toContain(escapeHtml(XSS));
+    expect(sent[0].text).toContain(XSS);
+  });
+
+  it('gives the firm the approval time in South Africa', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(typed.timestamp) });
+    await onboarding.sendAdminApprovalNotification(typed).finally(() => vi.useRealTimers());
+    expect(sent[0].html).toContain('2026/03/02, 00:30:00');
   });
 });

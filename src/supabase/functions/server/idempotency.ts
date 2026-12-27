@@ -110,7 +110,9 @@ export function requireIdempotency(opts?: { required?: boolean }): MiddlewareHan
     // Capture the raw body once so we can:
     //   1. Hash it for body-mismatch detection.
     //   2. Replay it back into the handler (Hono only lets you read once).
-    const rawBody = await c.req.text();
+    // As bytes: an uploaded PDF read as text has every byte that is not valid
+    // UTF-8 replaced, and the handler then stores a file that does not open.
+    const rawBody = await c.req.arrayBuffer();
     const bodyHash = await sha256Hex(rawBody);
 
     // Re-attach the body for downstream handlers — Hono doesn't expose a
@@ -119,7 +121,7 @@ export function requireIdempotency(opts?: { required?: boolean }): MiddlewareHan
     const replay = new Request(originalReq.url, {
       method: originalReq.method,
       headers: originalReq.headers,
-      body: rawBody.length === 0 ? null : rawBody,
+      body: rawBody.byteLength === 0 ? null : rawBody,
     });
     // Hono's `req.raw` is read-only in the type defs but mutable at runtime;
     // this is the documented escape hatch for body re-reads. We cast through

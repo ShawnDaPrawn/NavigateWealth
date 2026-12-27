@@ -19,6 +19,16 @@ export function escapeHtmlText(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
+/** A copy of a record in which every string is safe to place in HTML. */
+export function escapeHtmlDeep<T>(value: T): T {
+  if (typeof value === 'string') return escapeHtmlText(value) as T;
+  if (Array.isArray(value)) return value.map(escapeHtmlDeep) as T;
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, escapeHtmlDeep(item)]),
+  ) as T;
+}
+
 /** Windows/macOS filename body (no extension); keeps spaces, strips illegal characters. */
 export function sanitizeWindowsFileName(name: string): string {
   const cleaned = String(name)
