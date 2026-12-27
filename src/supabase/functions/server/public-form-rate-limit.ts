@@ -69,7 +69,8 @@ export type PublicFormScope =
   | 'runtime-client'
   | 'newsletter-unsubscribe'
   | 'form-request'
-  | 'vasco-handoff';
+  | 'vasco-handoff'
+  | 'vasco-chat';
 
 /** Submissions per email address per window. Matches the previous behaviour. */
 export const EMAIL_LIMIT_PER_HOUR = 5;
@@ -117,6 +118,13 @@ export const RUNTIME_CLIENT_PUBLIC_IP_LIMIT_PER_HOUR = 30;
  * far below this; the cap only bites someone sending to link after link.
  */
 export const FORM_REQUEST_IP_LIMIT_PER_HOUR = 30;
+
+/**
+ * Chats saved and answers rated on the website's Ask Vasco, per IP per hour. An
+ * address may ask 25 questions a day, so an office full of visitors stays below
+ * this; it stops a script filling the database.
+ */
+export const VASCO_CHAT_IP_LIMIT_PER_HOUR = 60;
 
 const WINDOW_MS = 60 * 60 * 1000;
 

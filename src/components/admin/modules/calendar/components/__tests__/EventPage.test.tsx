@@ -27,8 +27,9 @@ const clients = [
   },
 ];
 
+let loadedClients: typeof clients | undefined = clients;
 vi.mock('@/hooks/useClients', () => ({
-  useClients: () => ({ data: clients, isLoading: false }),
+  useClients: () => ({ data: loadedClients, isLoading: false, isError: !loadedClients }),
 }));
 
 vi.mock('@/shared/forms/useSearchInputAutofillGuard', () => ({
@@ -73,6 +74,7 @@ const existingEvent = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  loadedClients = clients;
 });
 
 describe('EventPage', () => {
@@ -210,6 +212,29 @@ describe('EventPage', () => {
     expect(start.getHours()).toBe(9);
     expect(start.getMinutes()).toBe(20);
     expect((end.getTime() - start.getTime()) / 60000).toBe(70);
+  });
+
+  it('keeps the clients already on an event that the client list does not have', () => {
+    const both = {
+      'client-0': { name: 'Thandi Example', email: 'thandi@example.com', type: 'client' },
+      'client-1': { name: 'Shawn Francisco', email: 'shawn@example.com', type: 'client' },
+    };
+    const onSubmit = vi.fn();
+    loadedClients = undefined; // the list failed; a closed account is missing the same way
+    render(
+      <EventPage
+        initialMode="edit"
+        onClose={noop}
+        onSubmit={onSubmit}
+        event={{ ...existingEvent, attendees: both } as unknown as CalendarEvent}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Event title'), { target: { value: 'New title' } });
+    fireEvent.submit(screen.getByRole('button', { name: /save changes/i }).closest('form')!);
+
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ title: 'New title', client_id: 'client-1' });
+    expect(onSubmit.mock.calls[0][0].attendees).toEqual(both);
+    expect(screen.getByRole('button', { name: 'Remove Thandi Example' })).toBeTruthy();
   });
 
   it('removes a client from the chips', () => {

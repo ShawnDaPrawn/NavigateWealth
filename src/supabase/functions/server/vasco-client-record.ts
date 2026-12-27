@@ -39,8 +39,17 @@ import {
 import { loadSchemaFields } from './book-insights-service.ts';
 import { ageFromDateOfBirth, measuresFromPolicies, toAmount } from './book-insights-core.ts';
 import { getPortfolioSummary } from './client-portal-service.ts';
+import {
+  CLIENT_POLICY_FIELD_TYPES,
+  CLIENT_VIEW,
+  pickAllowed,
+  type Allowed,
+} from './vasco-client-view.ts';
 
 const log = createModuleLogger('vasco-client-record');
+
+/** Whose conversation the record is read into: `vasco-client-view.ts` says why. */
+export type RecordView = 'client' | 'staff';
 
 export const CLIENT_RECORD_SECTIONS = [
   'profile',
@@ -77,7 +86,7 @@ type Row = Record<string, unknown>;
  * platform bookkeeping that says nothing about a person's finances.
  */
 const WITHHELD =
-  /^(idNumber|passportNumber|taxNumber|workPermitNumber|identityDocuments|bankAccounts|accountNumber|password|token|signature|signatureData|_applicationMeta|_answersChangedAt|metadata|extraction|extractionHistory|lastFieldMappingsSnapshot|integrationSyncHistory|document|lockedFields)$/i;
+  /^(idNumber|passportNumber|idPassportNumber|spouseId|taxNumber|workPermitNumber|identityDocuments|bankAccounts|accountNumber|password|token|signature|signatureData|_applicationMeta|_answersChangedAt|metadata|extraction|extractionHistory|lastFieldMappingsSnapshot|integrationSyncHistory|document|lockedFields)$/i;
 
 const MAX_STRING = 600;
 const MAX_DEPTH = 6;
@@ -107,6 +116,15 @@ export function compact(value: unknown, depth = 0): unknown {
     if (kept !== undefined) out[key] = kept;
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** A stored value as this reader may see it. */
+function read(value: unknown, allowed: Allowed, view: RecordView): unknown {
+  return compact(view === 'staff' ? value : pickAllowed(value, allowed));
+}
+
+function readRows(rows: Row[], allowed: Allowed, view: RecordView): unknown[] {
+  return rows.map((row) => read(row, allowed, view)).filter((row) => row !== undefined);
 }
 
 /** Each section's serialised ceiling, so one lookup cannot crowd out the rest. */
@@ -183,7 +201,7 @@ async function loadPolicies(clientId: string): Promise<KvPolicy[]> {
 }
 
 /** Policies with each figure under its field name rather than its field id. */
-async function policiesSection(clientId: string): Promise<unknown> {
+async function policiesSection(clientId: string, view: RecordView): Promise<unknown> {
   const all = await loadPolicies(clientId);
   const live = all.filter((policy) => !policy.archived);
   if (live.length === 0) {
@@ -196,12 +214,14 @@ async function policiesSection(clientId: string): Promise<unknown> {
 
   const policies = live.map((policy) => {
     const fields = fieldsByCategory.get(policy.categoryId) ?? [];
-    const names = new Map(fields.map((field) => [field.id, field.name]));
+    const byId = new Map(fields.map((field) => [field.id, field]));
     const details: Row = {};
     for (const [fieldId, value] of Object.entries(policy.data ?? {})) {
+      const field = byId.get(fieldId);
+      if (view === 'client' && !CLIENT_POLICY_FIELD_TYPES.has(field?.type)) continue;
       const kept = compact(value);
       if (kept === undefined) continue;
-      details[names.get(fieldId) ?? fieldId] = kept;
+      details[field?.name ?? fieldId] = kept;
     }
     return {
       type: categoryLabel(policy.categoryId),
@@ -221,19 +241,19 @@ async function policiesSection(clientId: string): Promise<unknown> {
   };
 }
 
-async function profileSection(clientId: string): Promise<unknown> {
+async function profileSection(clientId: string, view: RecordView): Promise<unknown> {
   const [profile, totals] = await Promise.all([
     clientProfiles.get(profileId(clientId)),
     profileFacets.get(clientKeysId(clientId)),
   ]);
   return {
-    profile: compact(profile) ?? {},
-    ...(totals ? { productTotals: compact(totals) } : {}),
+    profile: read(profile, CLIENT_VIEW.profile, view) ?? {},
+    ...(totals && view === 'staff' ? { productTotals: compact(totals) } : {}),
     note: 'Identity numbers, tax numbers and bank account details are deliberately withheld from Vasco.',
   };
 }
 
-async function needsAnalysesSection(clientId: string): Promise<unknown> {
+async function needsAnalysesSection(clientId: string, view: RecordView): Promise<unknown> {
   // Published analyses only: a draft is the adviser's working copy, and Vasco
   // answers clients too. A draft is mentioned, never quoted.
   const byArea = await readNeedsAnalyses(clientId);
@@ -248,7 +268,7 @@ async function needsAnalysesSection(clientId: string): Promise<unknown> {
           note: 'A draft is in progress; nothing is published yet.',
         };
       }
-      const latest = compact(published);
+      const latest = read(published, CLIENT_VIEW.analysis[area], view);
       const serialised = JSON.stringify(latest ?? {});
       return {
         area,
@@ -265,43 +285,48 @@ async function needsAnalysesSection(clientId: string): Promise<unknown> {
     : { analyses: [], note: 'No needs analysis has been completed for this client yet.' };
 }
 
-async function documentsSection(clientId: string): Promise<unknown> {
+async function documentsSection(clientId: string, view: RecordView): Promise<unknown> {
   const [documents, signatures] = await Promise.all([
     listDocuments(clientId),
     listSignatureRequests(clientId),
   ]);
+  // The portal's own list leaves hidden files out (a message's attachment).
+  const listed = view === 'staff' ? documents : documents.filter((row) => !row.isHidden);
   const onFile = fitList(
-    newestFirst(documents)
-      .slice(0, 40)
-      .map((row) => compact(row)),
+    readRows(newestFirst(listed).slice(0, 40), CLIENT_VIEW.document, view),
     SECTION_MAX_CHARS / 2,
   );
   const forSignature = fitList(
-    newestFirst(signatures)
-      .slice(0, 25)
-      .map((row) => compact(row)),
+    readRows(newestFirst(signatures).slice(0, 25), CLIENT_VIEW.signature, view),
     SECTION_MAX_CHARS / 2,
   );
   return { onFile: onFile.items, forSignature: forSignature.items };
 }
 
-async function communicationsSection(clientId: string): Promise<unknown> {
+async function communicationsSection(clientId: string, view: RecordView): Promise<unknown> {
   const rows = newestFirst(await listCommunications(clientId)).slice(0, 20);
-  return { recent: fitList(rows.map((row) => compact(row))).items };
+  return { recent: fitList(readRows(rows, CLIENT_VIEW.message, view)).items };
 }
 
-const SECTION_LOADERS: Record<ClientRecordSection, (clientId: string) => Promise<unknown>> = {
+async function beneficiariesSection(clientId: string, view: RecordView): Promise<unknown> {
+  const rows = await listBeneficiaries(clientId);
+  return { beneficiaries: fitList(readRows(rows, CLIENT_VIEW.beneficiary, view)).items };
+}
+
+type SectionLoader = (clientId: string, view: RecordView) => Promise<unknown>;
+
+const SECTION_LOADERS: Record<ClientRecordSection, SectionLoader> = {
   profile: profileSection,
   policies: policiesSection,
   portfolio: async (clientId) => compact(await getPortfolioSummary(clientId)) ?? {},
   needs_analyses: needsAnalysesSection,
   documents: documentsSection,
   communications: communicationsSection,
-  beneficiaries: async (clientId) => ({
-    beneficiaries: fitList((await listBeneficiaries(clientId)).map((row) => compact(row))).items,
-  }),
-  risk_profile: async (clientId) =>
-    compact(await getRiskProfile(clientId)) ?? { note: 'No risk profile has been captured.' },
+  beneficiaries: beneficiariesSection,
+  risk_profile: async (clientId, view) =>
+    read(await getRiskProfile(clientId), CLIENT_VIEW.riskProfile, view) ?? {
+      note: 'No risk profile has been captured.',
+    },
 };
 
 export function isClientRecordSection(value: unknown): value is ClientRecordSection {
@@ -309,18 +334,20 @@ export function isClientRecordSection(value: unknown): value is ClientRecordSect
 }
 
 /**
- * The requested sections of one client's record. A section that fails to load
- * says so in place of its data, so one bad read does not lose the others.
+ * The requested sections of one client's record, as the client may see them
+ * unless the caller asks for the staff view. A section that fails to load says
+ * so in place of its data, so one bad read does not lose the others.
  */
 export async function loadClientRecord(
   clientId: string,
   sections: readonly ClientRecordSection[],
+  view: RecordView = 'client',
 ): Promise<Record<string, unknown>> {
   const wanted = [...new Set(sections)];
   const loaded = await Promise.all(
     wanted.map(async (section) => {
       try {
-        return [section, await SECTION_LOADERS[section](clientId)] as const;
+        return [section, await SECTION_LOADERS[section](clientId, view)] as const;
       } catch (error) {
         log.warn('Client record section failed to load', { section, error: getErrMsg(error) });
         return [section, { error: 'This section could not be loaded just now.' }] as const;

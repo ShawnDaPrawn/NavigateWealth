@@ -162,8 +162,8 @@ export function NoteEditorModal({
   // ── Auto-save ───────────────────────────────────────────────────────────
   const autoSave = useAutoSave({
     noteId: note?.id,
+    version: note?.editedAt ?? note?.updatedAt,
     isOpen,
-    debounceMs: 1500,
     onAutoSave: onAutoSave || (async () => {}),
   });
 

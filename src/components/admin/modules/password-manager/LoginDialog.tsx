@@ -48,6 +48,8 @@ export function LoginDialog({
   /** The new login's id when one was added. */
   onSaved: (id?: string) => void;
 }) {
+  // The form is filled once, so a save must be checked against that version.
+  const [openedRevision] = useState(login?.revision ?? '');
   const services = useServices();
   const refresh = useRefresh();
   const [serviceId, setServiceId] = useState(login?.serviceId ?? presetServiceId ?? '');
@@ -103,7 +105,7 @@ export function LoginDialog({
       if (login) {
         await vaultApi.editLogin(
           login.id,
-          login.revision,
+          openedRevision,
           { ...fields, password, notes: clearNotes ? '' : notes || undefined },
           clearOtp,
         );

@@ -202,7 +202,14 @@ app.put('/skills/:kid', validateBody(skillEdit), async (c) => {
     edit.revision,
     (c.get('userEmail') as string | undefined) ?? 'Super admin',
   );
-  if (!next) return c.json({ error: 'Someone else changed this skill. Reload it first.' }, 409);
+  if (!next)
+    return c.json(
+      {
+        error:
+          'Someone else changed this skill after you opened it, so your version was not saved. Copy your text, go back and open the skill again.',
+      },
+      409,
+    );
   await recordEvent({
     ...me(c),
     ...none,

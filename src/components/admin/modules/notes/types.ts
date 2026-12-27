@@ -77,6 +77,9 @@ export interface Note {
 
   /** Last update timestamp (ISO 8601) */
   updatedAt: string;
+
+  /** Last change to what it says or belongs to; a pin or a summary is not one. */
+  editedAt?: string;
 }
 
 // ============================================================================
@@ -107,6 +110,8 @@ export interface UpdateNoteInput {
   color?: NoteColor;
   isPinned?: boolean;
   isArchived?: boolean;
+  /** The version an editor started from; the server will not save over a newer one. */
+  opened?: { editedAt: string; editorId: string };
 }
 
 // ============================================================================

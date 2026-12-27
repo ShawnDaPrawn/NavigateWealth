@@ -79,7 +79,7 @@ beforeEach(() => {
   store.sessions.clear();
   kvStore.set(`user_profile:${CLIENT}:personal_info`, { firstName: 'Lerato', lastName: 'Mokoena' });
   kvStore.set('config:schema:risk_planning', {
-    fields: [{ id: 'rp_1', keyId: 'risk_life_cover', name: 'Life cover' }],
+    fields: [{ id: 'rp_1', keyId: 'risk_life_cover', name: 'Life cover', type: 'currency' }],
   });
   kvStore.set(`policies:client:${CLIENT}`, [
     { id: 'p1', categoryId: 'risk_planning', providerName: 'Discovery', data: { rp_1: 2_000_000 } },

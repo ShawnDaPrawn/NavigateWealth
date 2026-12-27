@@ -90,7 +90,7 @@ async function documents({ id }: Client) {
 
 const PARTS = {
   contact,
-  policies: async ({ id }: Client) => (await loadClientRecord(id, ['policies'])).policies,
+  policies: async ({ id }: Client) => (await loadClientRecord(id, ['policies'], 'staff')).policies,
   documents,
 };
 export type ClientPart = keyof typeof PARTS;

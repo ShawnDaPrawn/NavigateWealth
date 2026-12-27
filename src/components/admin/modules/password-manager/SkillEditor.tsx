@@ -167,11 +167,9 @@ function SuggestedBy({ suggestion }: { suggestion: SkillSuggestion & { current: 
 }
 
 function SkillForm({
-  initial,
-  skillId,
-  revision,
   suggestion,
   onClose,
+  ...latest
 }: {
   initial: SkillInput;
   skillId: string | null;
@@ -180,6 +178,9 @@ function SkillForm({
   suggestion?: SkillSuggestion & { current: Skill | null };
   onClose: () => void;
 }) {
+  // Keep the version that was opened, even after a background refresh, so the
+  // server refuses to save over what someone else changed since.
+  const [{ initial, skillId, revision }] = useState(latest);
   const services = useServices();
   const logins = useLogins();
   const skills = useSkills();

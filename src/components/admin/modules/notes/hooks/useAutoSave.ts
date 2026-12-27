@@ -16,6 +16,8 @@ export type AutoSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 interface UseAutoSaveOptions {
   /** The note ID (if editing an existing note) */
   noteId: string | undefined;
+  /** When the note on the screen was last edited (`editedAt`). */
+  version?: string;
   /** Whether the modal is open */
   isOpen: boolean;
   /** Debounce delay in ms */
@@ -41,6 +43,7 @@ interface UseAutoSaveReturn {
 
 export function useAutoSave({
   noteId,
+  version,
   isOpen,
   debounceMs = 1500,
   onAutoSave,
@@ -56,6 +59,11 @@ export function useAutoSave({
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const session = useRef(0);
   const retryNeeded = useRef(false);
+  // The form keeps the text it opened with while the list refreshes underneath,
+  // so every save says which version that was.
+  const latestVersion = useRef(version);
+  latestVersion.current = version;
+  const opened = useRef<UpdateNoteInput['opened']>();
 
   const cancel = useCallback(() => {
     session.current++;
@@ -72,6 +80,8 @@ export function useAutoSave({
 
   useEffect(() => {
     reset();
+    const editedAt = latestVersion.current;
+    opened.current = editedAt ? { editedAt, editorId: crypto.randomUUID() } : undefined;
     return cancel;
   }, [noteId, isOpen, reset, cancel]);
 
@@ -90,7 +100,11 @@ export function useAutoSave({
         const draft = pending.current;
         pending.current = null;
         try {
-          await save.current({ ...draft, id: noteId });
+          await save.current({
+            ...draft,
+            id: noteId,
+            ...(opened.current && { opened: opened.current }),
+          });
         } catch {
           if (session.current === token) {
             // Preserve newer edits and retry only on the next edit or explicit save.

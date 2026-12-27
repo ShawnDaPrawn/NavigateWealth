@@ -257,3 +257,15 @@ export const FREQUENCY_UNIT: Record<Exclude<RecurrenceFrequency, 'none'>, [strin
   monthly: ['month', 'months'],
   yearly: ['year', 'years'],
 };
+
+// ============================================================================
+// CLIENTS
+// ============================================================================
+
+/** The clients a saved event carries, by id, as they were when it was saved. */
+export function savedClients(event?: CalendarEvent | null) {
+  const saved = event?.attendees;
+  return saved && !Array.isArray(saved)
+    ? (saved as Record<string, { name?: string; email?: string }>)
+    : {};
+}
