@@ -74,6 +74,7 @@ const signature = (id: string, extra: object = {}) =>
 
 const onComplete = vi.fn();
 const onReject = vi.fn(async (): Promise<string | undefined> => undefined);
+const onCheckLapsed = vi.fn(async () => {});
 const submit = vi.fn(async (_token: string, _signatures: SignatureData[]) => ({
   success: true,
   error: undefined as string | undefined,
@@ -125,6 +126,7 @@ describe.each([
         onComplete={onComplete}
         onReject={onReject}
         submitSignature={submit}
+        onCheckLapsed={onCheckLapsed}
       />,
     );
   }
@@ -382,6 +384,8 @@ describe.each([
       expect(uploadAttachment).not.toHaveBeenCalled();
       await attach();
       expect(await screen.findByText('File type not allowed')).toBeTruthy();
+      // The page asks for a new code when the refusal says that the last one lapsed.
+      expect(onCheckLapsed).toHaveBeenCalledWith('File type not allowed');
       await finish();
       await waitFor(() => expect(submit).toHaveBeenCalled());
       expect(sent()).toEqual({ sig: SAVED });

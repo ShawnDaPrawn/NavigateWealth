@@ -245,9 +245,12 @@ const signerKey = EsignKeys.PREFIX_SIGNER + SIGNER;
 const profileKey = 'esign:signer-profile:thandi@example.test';
 const audit = async (action: string) => (await getAuditTrail(ENV)).find((e) => e.action === action);
 
+/** A signer who has given the code, a moment ago. */
+const passed = () => ({ otp_verified: true, otp_verified_at: new Date().toISOString() });
+
 describe('saved signatures and pauses', () => {
   it('merges individual updates under the normalised signer email', async () => {
-    seed({}, { email: ' Thandi@EXAMPLE.TEST ' });
+    seed({}, { ...passed(), email: ' Thandi@EXAMPLE.TEST ' });
     const save = (data: Record<string, string>) => post('saved-signature', data);
     expect((await save({ signature: 'image' })).status).toBe(200);
     expect(kvStore.get(profileKey)).toMatchObject({ signature: 'image', initials: null });
@@ -265,7 +268,7 @@ describe('saved signatures and pauses', () => {
   ] as const)(
     'rejects invalid signature request %# without replacing the profile',
     async (body, status) => {
-      seed();
+      seed({}, passed());
       kvStore.set(profileKey, { signature: 'original' });
       expect((await post('saved-signature', body)).status).toBe(status);
       expect(kvStore.get(profileKey)).toEqual({ signature: 'original' });
@@ -273,7 +276,7 @@ describe('saved signatures and pauses', () => {
   );
 
   it('requires a profile email even for a valid token', async () => {
-    seed({}, { email: null });
+    seed({}, { ...passed(), email: null });
     const res = await post('saved-signature', { initials: 'TM' });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'Signer email missing' });
@@ -320,7 +323,7 @@ describe('attachment fields', () => {
   }
 
   it('refuses invalid forms, inactive signers and mismatched fields before upload', async () => {
-    seed();
+    seed({}, passed());
     expect((await upload('proof', '')).status).toBe(400);
     expect((await upload('')).status).toBe(400);
     expect((await upload('proof', 'tok-live', false)).status).toBe(400);
@@ -338,7 +341,7 @@ describe('attachment fields', () => {
   it.each([SIGNER, 'thandi@example.test'])(
     'indexes the file and stamps the field assigned to %s',
     async (owner) => {
-      seed();
+      seed({}, passed());
       assign(owner);
       const res = await upload();
       expect(res.status).toBe(200);
@@ -370,7 +373,7 @@ describe('attachment fields', () => {
   );
 
   it('leaves the field and index untouched on storage failure', async () => {
-    seed();
+    seed({}, passed());
     assign();
     vi.mocked(uploadAttachment).mockResolvedValueOnce({ path: '', error: 'File refused' });
     const res = await upload();

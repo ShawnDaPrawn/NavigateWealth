@@ -24,6 +24,7 @@ import {
 import { createOTPEmail } from './esign-email-templates.ts';
 import { sendEmail } from './email-service.ts';
 import { sendOtpSms } from './sms-service.ts';
+import { signingRefusal } from './esign-signer-guards.ts';
 
 const log = createModuleLogger('esign-signer-otp-routes');
 
@@ -51,6 +52,11 @@ app.post(
       if (!signer) {
         return c.json({ error: 'Invalid access token' }, 404);
       }
+
+      // A right code used to put a signer who had declined, or whose document
+      // was recalled, back to "viewed".
+      const refusal = signingRefusal(await getEnvelopeDetails(signer.envelope_id), signer);
+      if (refusal) return c.json({ error: refusal }, 410);
 
       const otpParsed = OtpVerifySchema.safeParse({ otp: body.otp });
       if (signer.requires_otp && !otpParsed.success) {
@@ -143,6 +149,10 @@ app.post(
         return c.json({ error: 'Invalid access token' }, 404);
       }
 
+      const envelope = await getEnvelopeDetails(signer.envelope_id);
+      const refusal = signingRefusal(envelope, signer);
+      if (refusal) return c.json({ error: refusal }, 410);
+
       // Rate limit check (Per signer to prevent email spam)
       // Using slightly different config than verification
       const rateLimitResult = await checkRateLimit(signer.id, 'esign_otp_resend', {
@@ -167,8 +177,6 @@ app.post(
         return c.json({ error: error || 'Failed to generate OTP' }, 500);
       }
 
-      // Get envelope details for email
-      const envelope = await getEnvelopeDetails(signer.envelope_id);
       const envelopeTitle = envelope ? envelope.title : 'Document';
 
       // Send OTP via email

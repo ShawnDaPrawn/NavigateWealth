@@ -28,6 +28,7 @@ import {
 } from './esign-storage.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
 import { kickCompletionDrain } from './esign-completion-queue.ts';
+import { signingRefusal } from './esign-signer-guards.ts';
 
 const log = createModuleLogger('esign-signer-extras-routes');
 
@@ -144,6 +145,12 @@ app.post('/signer/saved-signature', async (c) => {
       return c.json({ error: 'Invalid or expired access token' }, 404);
     }
 
+    // What is saved here is offered on the next document sent to this address,
+    // so it takes the same proof as signing does.
+    const envelope = await getEnvelopeDetails(signer.envelope_id);
+    const refusal = signingRefusal(envelope, signer, { verified: true });
+    if (refusal) return c.json({ error: refusal }, 403);
+
     const email = (signer.email || '').toLowerCase().trim();
     if (!email) {
       return c.json({ error: 'Signer email missing' }, 400);
@@ -240,11 +247,13 @@ app.post('/signer/attachment', rateLimit('SIGNER_SUBMIT'), async (c) => {
     const signer = await getSignerByToken(accessToken);
     if (!signer) return c.json({ error: 'Invalid or expired access token' }, 404);
     if (signer.status === 'signed') return c.json({ error: 'Already signed' }, 409);
+    const attachmentEnvelope = await getEnvelopeDetails(signer.envelope_id);
+    const refusal = signingRefusal(attachmentEnvelope, signer, { turn: true, verified: true });
+    if (refusal) return c.json({ error: refusal }, 403);
 
     // Confirm the field exists and is the attachment type assigned to this signer.
     // The envelope's field list stores field IDS; getEnvelopeDetails resolves
     // them. Reading the list as field objects made every upload "not found".
-    const attachmentEnvelope = await getEnvelopeDetails(signer.envelope_id);
     const fields: EsignField[] = attachmentEnvelope?.fields ?? [];
     const field = fields.find((f) => f.id === fieldId);
     if (!field) return c.json({ error: 'Field not found' }, 404);
@@ -340,6 +349,8 @@ app.post('/signer/pause', async (c) => {
     if (!signer) {
       return c.json({ error: 'Invalid or expired access token' }, 404);
     }
+    const refusal = signingRefusal(await getEnvelopeDetails(signer.envelope_id), signer);
+    if (refusal) return c.json({ error: refusal }, 410);
 
     const { ip, userAgent } = getRequestMetadata(c);
     const completedCount = Number.isFinite(body.completed_count as number)

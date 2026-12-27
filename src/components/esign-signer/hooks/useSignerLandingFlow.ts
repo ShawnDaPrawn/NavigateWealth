@@ -179,5 +179,6 @@ export function useSignerLandingFlow() {
     handleChallengeVerified,
     handleSigningComplete,
     handleReject,
+    checkAgainIfLapsed,
   };
 }
