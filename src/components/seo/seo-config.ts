@@ -262,8 +262,9 @@ export function getQuoteServiceContactSEO(serviceId: QuoteServiceId): SEOPageDat
     cfg.heroDescription.length > 155
       ? `${cfg.heroDescription.slice(0, 152)}…`
       : cfg.heroDescription;
+  const article = /^[AEIOU]/.test(cfg.label) ? 'an' : 'a';
   return {
-    title: `Request a ${cfg.label} Quote | Navigate Wealth`,
+    title: `Request ${article} ${cfg.label} Quote | Navigate Wealth`,
     description,
     keywords: `${cfg.label}, free quote, independent advisor, Navigate Wealth, South Africa`,
     canonicalUrl: `${BASE_URL}/get-quote/${serviceId}/contact`,
