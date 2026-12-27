@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -15,12 +15,18 @@ import {
   StatusBasedRoute,
   type AccountStatus,
 } from '../RouteGuards';
+import { ProfileUnavailable } from '../ProfileUnavailable';
 
 const useAuth = vi.hoisted(() => vi.fn());
 vi.mock('../AuthContext', () => ({ useAuth }));
 vi.mock('@/utils/logger', () => ({ logger: { debug: vi.fn(), info: vi.fn() } }));
 
-type User = { role: string; accountStatus?: AccountStatus; applicationStatus?: string };
+type User = {
+  role: string;
+  accountStatus?: AccountStatus;
+  applicationStatus?: string;
+  profileUnavailable?: boolean;
+};
 const approved = { role: 'client', accountStatus: 'approved' } as const;
 const pending = { role: 'client', accountStatus: 'submitted_for_review' } as const;
 const admin = { role: 'admin' };
@@ -166,5 +172,42 @@ describe('client and staff destinations', () => {
     await expectRedirect(page, approved, '/dashboard');
     visit(page, pending);
     expect(screen.getByText(content)).toBeTruthy();
+  });
+});
+
+describe('a client whose profile did not load', () => {
+  // What AuthContext builds from the session alone: the status is a default, not a fact.
+  const unknown = {
+    role: 'client',
+    accountStatus: 'no_application',
+    profileUnavailable: true,
+  } as const;
+  const { application, dashboard, declined, onboarding, pending: review } = guarded;
+
+  it.each(Object.entries({ application, dashboard, declined, onboarding, review }))(
+    'is told so on the %s route, and not sent to onboarding',
+    (_, element) => {
+      const router = visit(element, unknown);
+      expect(screen.getByRole('alert').textContent).toContain('Your account could not be loaded');
+      expect(screen.queryByText(content)).toBeNull();
+      expect(router.state.location.pathname).toBe('/requested');
+    },
+  );
+
+  it('leaves the sign-in page for the portal, which says so', () =>
+    expectRedirect(publicPage, unknown, '/dashboard'));
+
+  it('tries again, and offers a way out', async () => {
+    const refreshUser = vi.fn().mockRejectedValue(new Error('still down'));
+    const logout = vi.fn();
+    useAuth.mockReturnValue({ user: unknown, isAuthenticated: true, refreshUser, logout });
+    render(<ProfileUnavailable />);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(refreshUser).toHaveBeenCalledOnce();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Try again' })).toHaveProperty('disabled', false),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(logout).toHaveBeenCalledOnce();
   });
 });

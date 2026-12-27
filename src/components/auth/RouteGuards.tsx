@@ -7,6 +7,7 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { useAuth } from './AuthContext';
+import { ProfileUnavailable } from './ProfileUnavailable';
 import { PageLoader } from '../ui/page-loader';
 import { logger } from '../../utils/logger';
 
@@ -26,6 +27,7 @@ interface RouteGuardUser {
   role?: string;
   accountStatus?: string;
   applicationStatus?: string;
+  profileUnavailable?: boolean;
 }
 
 // Helper function to check if user has admin privileges
@@ -46,6 +48,11 @@ export function getAuthenticatedRedirectPath(user: RouteGuardUser | null): strin
   // Admin users always go to /admin
   if (isAdminUser(user)) {
     return '/admin';
+  }
+
+  // Where a client belongs is not known yet: the dashboard's guard says so.
+  if (user.profileUnavailable) {
+    return '/dashboard';
   }
 
   // Client users: route based on accountStatus
@@ -210,6 +217,10 @@ export function DashboardRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" replace />;
   }
 
+  if (user?.profileUnavailable) {
+    return <ProfileUnavailable />;
+  }
+
   // Admin users can always access dashboard
   if (isAdminUser(user)) {
     logger.info('DashboardRoute: Admin access granted');
@@ -252,6 +263,10 @@ export function OnboardingRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" replace />;
   }
 
+  if (user?.profileUnavailable) {
+    return <ProfileUnavailable />;
+  }
+
   const status = user?.accountStatus || user?.applicationStatus;
 
   // Only allow if status is no_application
@@ -285,6 +300,10 @@ export function ApplicationRoute({ children }: { children: React.ReactNode }) {
   if (!isAuthenticated) {
     logger.info('ApplicationRoute: Not authenticated');
     return <Navigate to="/login" replace />;
+  }
+
+  if (user?.profileUnavailable) {
+    return <ProfileUnavailable />;
   }
 
   const status = user?.accountStatus || user?.applicationStatus;
@@ -328,6 +347,10 @@ export function PendingRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" replace />;
   }
 
+  if (user?.profileUnavailable) {
+    return <ProfileUnavailable />;
+  }
+
   const status = user?.accountStatus || user?.applicationStatus;
 
   // Only allow if status is submitted_for_review
@@ -361,6 +384,10 @@ export function DeclinedRoute({ children }: { children: React.ReactNode }) {
   if (!isAuthenticated) {
     logger.info('DeclinedRoute: Not authenticated');
     return <Navigate to="/login" replace />;
+  }
+
+  if (user?.profileUnavailable) {
+    return <ProfileUnavailable />;
   }
 
   const status = user?.accountStatus || user?.applicationStatus;
