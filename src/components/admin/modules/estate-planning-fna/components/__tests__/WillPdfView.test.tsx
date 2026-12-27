@@ -109,7 +109,7 @@ describe('saved will preview', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Print' }));
       vi.advanceTimersByTime(500);
       expect(popup.print).toHaveBeenCalledOnce();
-      return popup.document.body.textContent;
+      return popup.document.body;
     } finally {
       vi.useRealTimers();
       open.mockRestore();
@@ -175,7 +175,7 @@ describe('saved will preview', () => {
     expect(screen.getByText(/two competent witnesses/)).toBeTruthy();
     expect(screen.getAllByText(/^WITNESS [12]$/)).toHaveLength(2);
     expect(screen.getByText('TESTATOR')).toBeTruthy();
-    expect(printBody()).toContain('Kit Example (ID: Passport-2)');
+    expect(printBody().textContent).toContain('Kit Example (ID: Passport-2)');
   });
 
   it('omits stale spouse information and empty sections from a divorced testator’s preview and printout', async () => {
@@ -192,9 +192,35 @@ describe('saved will preview', () => {
       }),
     ).toBeNull();
     expect(screen.getByRole('heading', { name: 'Signatures' })).toBeTruthy();
-    const printed = printBody();
+    const printed = printBody().textContent;
     expect(printed).toContain('Divorced');
     expect(printed).not.toMatch(/Kit Example|Passport-2/);
+  });
+
+  // A client can save a draft for themselves, and the print window shares the
+  // staff member's session, so markup in any field would run as that person.
+  it('prints everything a client typed as text, never as markup', async () => {
+    const typed = 'Smith & <b>Sons</b><img src="x" onerror="alert(1)">';
+    const person = { id: '1', name: typed, idNumber: typed, relationship: typed };
+    await preview({
+      personalDetails: { ...personalDetails, fullName: typed, physicalAddress: typed },
+      executors: [
+        { ...person, type: 'individual', contactDetails: typed },
+        { ...person, id: '2', type: 'professional', company: typed, contactDetails: typed },
+      ],
+      beneficiaries: [{ ...person, percentage: typed as unknown as number }],
+      guardians: [{ ...person, address: typed }],
+      specificBequests: [
+        { id: '1', itemDescription: typed, beneficiaryName: typed, beneficiaryIdNumber: typed },
+      ],
+      residueDistribution: 'equal',
+      funeralWishes: typed,
+      additionalClauses: typed,
+    });
+
+    const printed = printBody();
+    expect(printed.querySelectorAll('b, img:not(.logo)')).toHaveLength(0);
+    expect(printed.textContent?.split(typed).length).toBeGreaterThan(20);
   });
 });
 

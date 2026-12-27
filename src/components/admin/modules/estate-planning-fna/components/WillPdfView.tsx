@@ -12,7 +12,11 @@ import { Button } from '../../../../ui/button';
 import { Loader2, Printer, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../../../../utils/api';
-import { escapeHtmlText, navigateWealthPdfDocumentTitle } from '../../../../../utils/pdfPrintTitle';
+import {
+  escapeHtmlDeep,
+  escapeHtmlText,
+  navigateWealthPdfDocumentTitle,
+} from '../../../../../utils/pdfPrintTitle';
 import { BasePdfLayout, BASE_PDF_CSS } from '../../../../shared/pdf';
 import { downloadWillPdf, type WillRecord as WillRecordPdf } from '../utils/will-pdf-generator';
 import {
@@ -109,10 +113,13 @@ export function WillPdfView({ open, onClose, willId, clientName }: WillPdfViewPr
 
     // The living_will branch returned above, so this is a standard will:
     // narrow will.data (a non-discriminated union) to WillDataPayload.
-    const data = will.data as WillDataPayload;
+    const fullName = ((will.data as WillDataPayload).personalDetails.fullName || '').trim();
+    // Everything below is written as HTML into a window that shares this staff
+    // member's session, and a client can save any text in a draft of their own.
+    const printed = escapeHtmlDeep(will);
+    const data = printed.data as WillDataPayload;
     const displayDate = formatDate(will.createdAt);
-    const status = will.status === 'draft' ? 'DRAFT' : will.status.toUpperCase();
-    const fullName = (data.personalDetails.fullName || '').trim();
+    const status = printed.status === 'draft' ? 'DRAFT' : printed.status.toUpperCase();
     const willTitleForPrint = fullName
       ? `Last Will and Testament - ${fullName}`
       : 'Last Will and Testament';
@@ -396,7 +403,7 @@ export function WillPdfView({ open, onClose, willId, clientName }: WillPdfViewPr
                   <div class="meta-k">Status</div>
                   <div class="meta-v">${status}</div>
                   <div class="meta-k">Version</div>
-                  <div class="meta-v">${will.version || '1.0'}</div>
+                  <div class="meta-v">${printed.version || '1.0'}</div>
                 </div>
               </div>
             </div>
