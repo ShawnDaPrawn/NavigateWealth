@@ -8,6 +8,7 @@
  * - Request/response interceptors
  */
 
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { supabaseUrl } from '../supabase/info';
 import { createClient } from '../supabase/client';
 import { setRetriedByCaller } from '../quality/fetchRetryOwnership';
@@ -82,12 +83,21 @@ export interface APIRequestOptions extends RequestInit {
   accessToken?: string;
 }
 
+const NETWORK_ERROR_MESSAGE = 'Network error. Please check your connection.';
+
+/**
+ * `unanswered`: the connection dropped, or the sign-in service was down, so
+ * nothing is known about the session. It must not be treated as expired: that
+ * signed people out, and lost their unsaved work, over a dropped connection.
+ */
+type RefreshResult = { token: string | null; unanswered?: boolean };
+
 class APIClient {
   private baseURL = `${supabaseUrl}/functions/v1/make-server-91ed8379`;
 
   // Mutex for session refresh: prevents concurrent refreshSession() calls from
   // racing each other when multiple queries fire simultaneously with an expired token.
-  private refreshPromise: Promise<string | null> | null = null;
+  private refreshPromise: Promise<RefreshResult> | null = null;
 
   // Tracks whether the client has ever successfully obtained a real auth token.
   // Used to distinguish "user was never logged in" (don't dispatch session-expired)
@@ -114,15 +124,15 @@ class APIClient {
         // Try refreshSession() as a fallback — if a refresh_token exists in
         // storage, Supabase can mint a new access_token even when getSession()
         // returns null.
-        const freshToken = await this.refreshToken(supabase);
-        if (freshToken) {
-          return freshToken;
+        const { token, unanswered } = await this.refreshToken(supabase);
+        if (token) {
+          return token;
         }
         // Both getSession and refresh failed — but this may simply mean the user
         // was never authenticated (no refresh_token in storage). Only dispatch
         // session-expired if we previously had a working session (i.e. the API
         // client had returned a real token before).
-        if (this.hadAuthenticatedSession) {
+        if (this.hadAuthenticatedSession && !unanswered) {
           dispatchSessionExpired();
           this.hadAuthenticatedSession = false;
         }
@@ -136,8 +146,10 @@ class APIClient {
       const expiresAt = session.expires_at; // unix seconds
       if (expiresAt && Date.now() / 1000 > expiresAt - 60) {
         // Token is expired or about to expire — refresh it
-        const freshToken = await this.refreshToken(supabase);
-        if (freshToken) return freshToken;
+        const { token, unanswered } = await this.refreshToken(supabase);
+        if (token) return token;
+        // This one may have seconds left, and the server decides if it does.
+        if (unanswered) return session.access_token;
         // Refresh failed for an expired token — session is dead
         dispatchSessionExpired();
         this.hadAuthenticatedSession = false;
@@ -153,9 +165,9 @@ class APIClient {
 
   /**
    * Refresh the Supabase session, deduplicating concurrent calls.
-   * Returns the new access_token or null if refresh failed.
+   * The token is the new access_token, or null if refresh failed.
    */
-  private async refreshToken(supabase: ReturnType<typeof createClient>): Promise<string | null> {
+  private async refreshToken(supabase: ReturnType<typeof createClient>): Promise<RefreshResult> {
     // If a refresh is already in-flight, wait for it instead of firing another
     if (this.refreshPromise) {
       return this.refreshPromise;
@@ -174,14 +186,14 @@ class APIClient {
           if (!isExpected) {
             console.error('Session refresh failed:', error?.message || 'No session returned');
           }
-          return null;
+          return { token: null, unanswered: isAuthRetryableFetchError(error) };
         }
         // Successful refresh — mark that we have an authenticated session
         this.hadAuthenticatedSession = true;
-        return session.access_token;
+        return { token: session.access_token };
       } catch (err) {
         console.error('Session refresh threw:', err);
-        return null;
+        return { token: null };
       } finally {
         // Clear the mutex after a short delay so back-to-back calls within the
         // same tick still coalesce, but subsequent calls after the refresh
@@ -285,11 +297,12 @@ class APIClient {
         // exactly what such a caller is avoiding.
         if (response.status === 401 && !suppliedToken && !isRetry && attempt === 0) {
           const supabase = createClient();
-          const freshToken = await this.refreshToken(supabase);
+          const { token: freshToken, unanswered } = await this.refreshToken(supabase);
 
           if (freshToken) {
             return this.request<T>(method, endpoint, data, options, true);
           }
+          if (unanswered) throw new APIError(NETWORK_ERROR_MESSAGE, 0, 'NETWORK_ERROR');
           // Refresh failed on a 401 — session is confirmed dead
           dispatchSessionExpired();
         }
@@ -380,7 +393,7 @@ class APIClient {
         // the same, and pressing the button again would do it twice.
         throw new APIError(
           method === 'GET'
-            ? 'Network error. Please check your connection.'
+            ? NETWORK_ERROR_MESSAGE
             : 'The connection dropped before an answer came back. This may have gone through, so check before you try again.',
           0,
           'NETWORK_ERROR',
