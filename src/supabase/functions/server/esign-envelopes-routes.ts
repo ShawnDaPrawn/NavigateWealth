@@ -141,6 +141,19 @@ envelopesRoutes.post('/verify-hash', rateLimit('VERIFY_DOCUMENT'), async (c) => 
     }
     const { envelope: matchedEnvelope, matchType } = match;
 
+    // Only the sealed copy belongs to one envelope. An original can be a blank
+    // form that went to many people, and the envelope found first may be a
+    // stranger's. Naming it told anyone who holds the form who had signed it.
+    if (matchType === 'original') {
+      return c.json({
+        verified: true,
+        matchType,
+        sealed: false,
+        message:
+          'Document verified. This matches the original uploaded document. The signed copy may have additional content (signatures, certificate). Check the signed copy to see who signed it and when.',
+      });
+    }
+
     // Fetch signers
     const rawSIds = await kv.get(EsignKeys.envelopeSigners(matchedEnvelope.id as string));
     const signerIds = Array.isArray(rawSIds) ? rawSIds : [];
@@ -158,7 +171,7 @@ envelopesRoutes.post('/verify-hash', rateLimit('VERIFY_DOCUMENT'), async (c) => 
       matchType,
       // The sealed copy carries the platform's PKCS#7 signature; the original
       // upload does not.
-      sealed: matchType === 'signed',
+      sealed: true,
       envelope: {
         id: matchedEnvelope.id,
         title: matchedEnvelope.title,
@@ -174,9 +187,7 @@ envelopesRoutes.post('/verify-hash', rateLimit('VERIFY_DOCUMENT'), async (c) => 
       })),
       message:
         matchedEnvelope.status === 'completed'
-          ? matchType === 'signed'
-            ? 'Document verified. This is an authentic signed and sealed document from Navigate Wealth.'
-            : 'Document verified. This matches the original uploaded document. The signed copy may have additional content (signatures, certificate).'
+          ? 'Document verified. This is an authentic signed and sealed document from Navigate Wealth.'
           : `Document found but envelope status is "${matchedEnvelope.status}". Signing may not be complete.`,
     });
   } catch (error: unknown) {
