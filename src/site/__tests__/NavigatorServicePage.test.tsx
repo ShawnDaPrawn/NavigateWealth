@@ -19,6 +19,8 @@ vi.mock('../../utils/supabase/info', async (importOriginal) => ({
 // jsdom has no element scrolling.
 Element.prototype.scrollTo = () => {};
 
+const { InvestmentManagementPage } =
+  await import('../../components/pages/InvestmentManagementPage');
 const { MedicalAidPage } = await import('../../components/pages/MedicalAidPage');
 const { TaxPlanningPage } = await import('../../components/pages/TaxPlanningPage');
 const { RiskManagementPage } = await import('../../components/pages/RiskManagementPage');
@@ -54,6 +56,19 @@ describe('Navigator service page', () => {
     expect(h1.querySelector('br')).not.toBeNull();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByText('Medical Aid Solutions')).toBeDefined();
+  });
+
+  it('shows the fund range on Investment Management, and on no other service', async () => {
+    await renderPage();
+    expect(hrefs()).not.toContain('/our-funds');
+    cleanup();
+    render(
+      <MemoryRouter initialEntries={['/investment-management']}>
+        <InvestmentManagementPage />
+      </MemoryRouter>,
+    );
+    const link = await screen.findByRole('link', { name: 'See our funds' });
+    expect(link.getAttribute('href')).toBe('/our-funds');
   });
 
   // The hero opens on its badge and has no breadcrumb, and no "On this page"
