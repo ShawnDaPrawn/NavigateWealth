@@ -9,7 +9,7 @@
  */
 
 import { useState, useEffect, useMemo } from 'react';
-import DOMPurify from 'dompurify';
+import { cleanHtml } from '@/utils/safeHtml';
 import { FileText, Search, Sparkles, X, ChevronRight, Check, Zap } from 'lucide-react';
 import { Button } from '../../../../ui/button';
 import { Badge } from '../../../../ui/badge';
@@ -252,7 +252,7 @@ export function TemplatePickerDialog({
                 <div
                   className="prose prose-xs max-w-none text-gray-600 text-xs leading-relaxed max-h-[300px] overflow-y-auto"
                   dangerouslySetInnerHTML={{
-                    __html: DOMPurify.sanitize(
+                    __html: cleanHtml(
                       previewTemplate.body || '<p class="text-gray-400 italic">Empty template</p>',
                     ),
                   }}

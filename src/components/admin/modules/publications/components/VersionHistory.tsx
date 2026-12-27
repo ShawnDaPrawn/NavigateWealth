@@ -9,7 +9,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import DOMPurify from 'dompurify';
+import { cleanHtml } from '@/utils/safeHtml';
 import { History, ChevronLeft, RotateCcw, Eye, Loader2, User, Hash, Type } from 'lucide-react';
 import { ErrorState, Notice, PageHeader, useConfirm } from '../../../layout/page';
 import { Skeleton } from '../../../../ui/skeleton';
@@ -350,7 +350,7 @@ export function VersionHistory({
                               <div
                                 className="prose prose-xs max-w-none text-[11px] text-gray-600 leading-relaxed max-h-48 overflow-y-auto"
                                 dangerouslySetInnerHTML={{
-                                  __html: DOMPurify.sanitize(
+                                  __html: cleanHtml(
                                     version.body || '<p class="text-gray-400">No content</p>',
                                   ),
                                 }}

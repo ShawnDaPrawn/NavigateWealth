@@ -3,7 +3,7 @@
  * form's grid (styles in `templates/formSheet.ts`). One slice of the form
  * block renderers behind renderBlock.tsx.
  */
-import DOMPurify from 'dompurify';
+import { cleanHtml } from '@/utils/safeHtml';
 import { RepeaterData, SmartClauseData, NonBreakingSignatureData } from '../builder/types';
 import type { ResolveFunction } from './renderBlockShared';
 import { SheetGrid, type SheetCell } from './formSheetParts';
@@ -122,7 +122,7 @@ export function renderSmartClause(
         {data.title && <div className="nwf-clause-title">{data.title}</div>}
         <div
           className="nwf-text"
-          dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(resolvedContent) }}
+          dangerouslySetInnerHTML={{ __html: cleanHtml(resolvedContent) }}
         />
       </div>
     </div>

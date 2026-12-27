@@ -1,4 +1,4 @@
-import DOMPurify from 'dompurify';
+import { cleanHtml } from '@/utils/safeHtml';
 import {
   FormBlock,
   FieldGridItem,
@@ -70,7 +70,7 @@ export const InteractiveFormRenderer = ({
           <div
             className="mb-4 text-sm text-gray-700 [&_li]:text-sm [&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-2 [&_p]:text-sm [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-5"
             dangerouslySetInnerHTML={{
-              __html: DOMPurify.sanitize((block.data as TextData).content),
+              __html: cleanHtml((block.data as TextData).content),
             }}
           />
         );

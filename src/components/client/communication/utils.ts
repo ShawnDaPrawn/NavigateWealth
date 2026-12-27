@@ -7,7 +7,7 @@
 
 import type { Communication, CommunicationFilters } from './types';
 import { DATE_RANGE_DAYS } from './constants';
-import DOMPurify from 'dompurify';
+import { cleanHtml } from '@/utils/safeHtml';
 import { format } from 'date-fns';
 
 // ── HTML Content Helpers ────────────────────────────────────────────────────
@@ -41,17 +41,11 @@ export function stripHtml(html: string): string {
 }
 
 /**
- * Sanitise HTML content via DOMPurify before rendering.
- *
- * This is a security hardening measure — admin-composed messages may contain
- * arbitrary HTML from the rich-text editor. DOMPurify strips XSS vectors
- * (script tags, event handlers, data URIs, etc.) while preserving safe
- * formatting elements.
- *
- * Allowed tags are scoped to the set used by the admin compose editor.
+ * Clean a message before it is drawn (`utils/safeHtml.ts` says what goes), down
+ * to the tags that the staff's message editor writes.
  */
 export function sanitizeHtml(dirty: string): string {
-  return DOMPurify.sanitize(dirty, {
+  return cleanHtml(dirty, {
     ALLOWED_TAGS: [
       'h1',
       'h2',

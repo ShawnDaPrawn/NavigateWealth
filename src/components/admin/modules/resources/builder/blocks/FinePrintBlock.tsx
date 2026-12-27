@@ -1,4 +1,4 @@
-import DOMPurify from 'dompurify';
+import { cleanHtml } from '@/utils/safeHtml';
 import { Columns } from 'lucide-react';
 import { BlockDefinition } from '../registry';
 import { FinePrintData } from '../types';
@@ -49,7 +49,7 @@ export const FinePrintBlock: BlockDefinition = {
         }}
       >
         {data.content ? (
-          <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(data.content) }} />
+          <div dangerouslySetInnerHTML={{ __html: cleanHtml(data.content) }} />
         ) : (
           <div className="contents">
             <p className="mb-2">

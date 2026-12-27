@@ -8,7 +8,7 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
-import DOMPurify from 'dompurify';
+import { cleanHtml } from '@/utils/safeHtml';
 import {
   ChevronLeft,
   FileText,
@@ -510,7 +510,7 @@ export function ContentTemplates() {
                   <div
                     className="prose prose-xs max-w-none text-xs text-gray-600 leading-relaxed"
                     dangerouslySetInnerHTML={{
-                      __html: DOMPurify.sanitize(
+                      __html: cleanHtml(
                         template.body || '<p class="text-gray-400 italic">Empty template</p>',
                       ),
                     }}

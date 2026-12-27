@@ -1,4 +1,4 @@
-import DOMPurify from 'dompurify';
+import { cleanHtml } from '@/utils/safeHtml';
 import { FileText } from 'lucide-react';
 import { BlockDefinition } from '../registry';
 import { SmartClauseData } from '../types';
@@ -55,7 +55,7 @@ export const SmartClauseBlock: BlockDefinition = {
           <div
             className="text-[9.5px] text-gray-800 leading-relaxed text-justify"
             dangerouslySetInnerHTML={{
-              __html: DOMPurify.sanitize(data.content || '<p>Empty clause</p>'),
+              __html: cleanHtml(data.content || '<p>Empty clause</p>'),
             }}
           />
         </div>
