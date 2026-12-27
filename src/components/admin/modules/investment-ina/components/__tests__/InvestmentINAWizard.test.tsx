@@ -4,7 +4,7 @@
  * The API and the review prefill are mocked so no HTTP calls run.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@/test/utils';
+import { fireEvent, render, screen, waitFor } from '@/test/utils';
 
 const { autoPopulateInputsMock, calculateINAMock, startPrefillMock } = vi.hoisted(() => ({
   autoPopulateInputsMock: vi.fn(),
@@ -99,6 +99,18 @@ describe('InvestmentINAWizard', () => {
     // currentAge came back from auto-populate but is a client key: it must
     // wait for the adviser's review rather than being applied silently.
     expect((screen.getByLabelText('Current Age *') as HTMLInputElement).value).toBe('');
+  });
+
+  it('says the investments did not load instead of showing none, and opens on a retry', async () => {
+    autoPopulateInputsMock.mockRejectedValueOnce(new Error('Failed to fetch'));
+    render(<InvestmentINAWizard open onClose={noop} clientId="c-1" />);
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/investments did not load/);
+    expect(screen.queryByRole('button', { name: /Run calculation/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: /Run calculation/ })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('opens on Step 2 with the calculation run for an accepted intake', async () => {
