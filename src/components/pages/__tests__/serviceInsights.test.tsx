@@ -75,6 +75,27 @@ it('says nothing about a tax return the practice has no record of', async () => 
   expect(text()).not.toMatch(/tax return not yet filed|hasn't been submitted/i);
 });
 
+it('keeps a monthly income shortfall apart from lump sum shortfalls', async () => {
+  mocks.needs = [
+    { label: 'Life cover', riskType: 'life', finalRecommendedCover: 1_200_000 },
+    { label: 'Disability cover', riskType: 'disability', finalRecommendedCover: 300_000 },
+    {
+      label: 'Income protection (temporary)',
+      riskType: 'incomeProtectionTemporary',
+      finalRecommendedCover: 25_000,
+    },
+  ];
+  show(RiskManagementDashboardPage, { risk: { status: 'on-track', deathCover: 1 } });
+  await screen.findByText(/3 coverage gaps identified/i);
+  expect(text().replace(/\u00a0/g, ' ')).toContain(
+    'R1,500,000.00 across Life cover, Disability cover',
+  );
+  expect(text().replace(/\u00a0/g, ' ')).toContain(
+    'R25,000.00 a month for Income protection (temporary)',
+  );
+  expect(text()).not.toMatch(/1[, ]525[, ]000/);
+});
+
 it('takes estate duty from the analysis and the age of a will from its date', async () => {
   show(EstatePlanningDashboardPage, {
     estate: {
