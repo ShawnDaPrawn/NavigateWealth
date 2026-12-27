@@ -24,6 +24,7 @@ import {
   Shield,
 } from 'lucide-react';
 import { EstatePlanningFNA, formatCurrency } from '../../../services/fna-api';
+import { NetEstateValueRow } from './NetEstateValueRow';
 
 interface EstatePlanningResultsProps {
   fna: EstatePlanningFNA;
@@ -99,6 +100,7 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
   interface StoredEstateResults {
     deathBalanceSheet?: {
       estateDuty?: {
+        grossEstate?: number;
         dutiableEstate?: number;
         estimatedEstateDuty?: number;
         lessAbatement?: number;
@@ -125,8 +127,12 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
   const storedLiquidity = stored.liquidityAnalysis;
   const hasStoredResults = !!storedDuty && !!storedCosts && !!storedLiquidity;
 
-  // Use results if available, otherwise derive from inputs
-  const estateValue = (resultsRecord.estateValue as number) ?? netEstateValue;
+  // Use results if available, otherwise derive from inputs. The inputs list assets
+  // that are not in the estate, or only partly: a retirement fund, a shared home.
+  const estateValue =
+    storedDuty?.grossEstate !== undefined
+      ? storedDuty.grossEstate - totalLiabilities
+      : ((resultsRecord.estateValue as number) ?? netEstateValue);
   const estateDutyAbatement =
     storedDuty?.lessAbatement ?? (assumptions?.estateDutyAbatement || 3500000);
   const estateDutyRate = assumptions?.estateDutyRate || 0.2;
@@ -386,12 +392,7 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
 
           <Separator />
 
-          <div className="flex justify-between items-center pt-2 bg-indigo-50 p-4 rounded-lg border border-indigo-200">
-            <p className="text-sm text-gray-900">
-              <strong>Net Estate Value</strong>
-            </p>
-            <p className="text-2xl text-gray-900">{formatCurrency(estateValue)}</p>
-          </div>
+          <NetEstateValueRow value={estateValue} listedTotal={netEstateValue} />
         </CardContent>
       </Card>
 
