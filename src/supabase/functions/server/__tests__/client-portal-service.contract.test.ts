@@ -559,6 +559,7 @@ describe('adviser resolution', () => {
     email: 'info@navigatewealth.co',
     phone: '+27 12 667 2505',
     fspReference: 'FSP 54606',
+    assigned: false,
   };
 
   it('falls back to the firm contact when the profile has no application', async () => {
@@ -610,7 +611,36 @@ describe('adviser resolution', () => {
       email: 'shawn@navigatewealth.co',
       phone: '012 667 2505',
       fspReference: 'FSP 54606',
+      assigned: true,
     });
+  });
+
+  it('names the adviser the client was given, not who took the application', async () => {
+    kvStore.set(`user_profile:${CLIENT}:personal_info`, {
+      adviserId: 'adv-2',
+      applicationId: 'app-1',
+      personalInformation: { firstName: 'Thabo' },
+    });
+    kvStore.set('application:app-1', { id: 'app-1', reviewed_by: 'adv-1' });
+    kvStore.set('personnel:profile:adv-1', { firstName: 'Shawn', lastName: 'Francisco' });
+    kvStore.set('personnel:profile:adv-2', {
+      firstName: 'Naledi',
+      lastName: 'Dube',
+      status: 'active',
+    });
+    expect((await getPortfolioSummary(CLIENT)).adviserDetails).toMatchObject({
+      name: 'Naledi Dube',
+      assigned: true,
+    });
+
+    // Once they have left, the client is sent to the practice.
+    kvStore.set('personnel:profile:adv-2', {
+      firstName: 'Naledi',
+      lastName: 'Dube',
+      email: 'naledi@example.test',
+      status: 'suspended',
+    });
+    expect((await getPortfolioSummary(CLIENT)).adviserDetails).toEqual(PLATFORM_ADVISER);
   });
 
   it.each(['adviserId', 'reviewed_by', 'approvedBy'])(

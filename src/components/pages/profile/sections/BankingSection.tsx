@@ -2,6 +2,8 @@ import React from 'react';
 import type { ProfileData, BankAccount } from '../types';
 import { EmptyState } from '../EmptyState';
 import { emptyStateConfigs } from '../emptyStateConfigs';
+import { FileNotStored } from '../FileNotStored';
+import { isStoredFile } from '../../../../shared/client-profile';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui/card';
 import { Input } from '../../../ui/input';
 import { Label } from '../../../ui/label';
@@ -105,6 +107,7 @@ export function BankingSection({
               {profileData.bankAccounts.map((account, index) => {
                 const isInEditMode = bankAccountsInEditMode.has(account.id);
                 const isOtherBank = account.bankName === 'Other';
+                const proofStored = isStoredFile(account.proofOfBankDocument);
                 let isValid: string | boolean | undefined =
                   account.accountHolderName &&
                   account.bankName &&
@@ -311,7 +314,10 @@ export function BankingSection({
                         {/* Proof of Bank Document Upload */}
                         <div className="sm:col-span-2">
                           <Label htmlFor={`proof-${account.id}`}>Proof of Bank Document</Label>
-                          {account.proofOfBankDocument ? (
+                          {account.proofOfBankDocument && !proofStored && (
+                            <FileNotStored name={account.proofOfBankFileName} />
+                          )}
+                          {proofStored ? (
                             <div className="mt-1.5 p-4 border-2 border-green-200 rounded-lg bg-green-50">
                               <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2">
@@ -428,13 +434,16 @@ export function BankingSection({
                             <p className="text-gray-900 capitalize">{account.accountType}</p>
                           </div>
                         </div>
-                        {account.proofOfBankDocument && (
+                        {account.proofOfBankDocument && !proofStored && (
+                          <FileNotStored name={account.proofOfBankFileName} />
+                        )}
+                        {proofStored && (
                           <div className="pt-2 border-t border-gray-200">
                             <div className="flex items-center gap-2">
                               <FileText className="h-4 w-4 text-green-600" />
                               <p className="text-sm text-gray-900">{account.proofOfBankFileName}</p>
                               <Badge variant="outline" className="text-green-600 border-green-600">
-                                Verified
+                                Uploaded
                               </Badge>
                             </div>
                           </div>

@@ -26,6 +26,9 @@ export interface PersonnelProfile {
   jobTitle?: string;
   branch?: string;
   managerId?: string | null; // Reporting line (null: none)
+  /** Shown to the clients this person looks after. Older records have the second. */
+  phone?: string;
+  cellphone?: string;
 
   // Identity (personal information: used for FIC Directive 8 staff screening).
   // Never logged, never in an audit summary; see STAFF_IDENTITY_FIELDS.

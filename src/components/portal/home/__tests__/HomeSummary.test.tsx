@@ -39,12 +39,17 @@ vi.mock('../../../admin/modules/esign/hooks', () => ({
   }),
 }));
 const names = vi.hoisted(() => ({ onRecord: true }));
+const adviser = vi.hoisted(() => ({
+  person: { name: 'Shawn Francisco', email: '', phone: '', fspReference: '', assigned: true },
+  practice: { name: 'Navigate Wealth', email: '', phone: '', fspReference: '', assigned: false },
+  given: true,
+}));
 vi.mock('../../../pages/portfolio/hooks', () => ({
   usePortfolioSummary: () => ({
     data: {
       clientData: names.onRecord ? { firstName: 'Thandi', lastName: 'Mokoena' } : {},
       productHoldings: [],
-      adviserDetails: { name: 'Shawn Francisco', email: '', phone: '', fspReference: '' },
+      adviserDetails: adviser.given ? adviser.person : adviser.practice,
       recentDocuments: [
         {
           id: 'd1',
@@ -239,6 +244,21 @@ describe('HomeSummary', () => {
   });
 
   // Found reading a downloaded report: "Prepared for there only".
+  it('speaks of the team, not of somebody called Navigate, when nobody is assigned', async () => {
+    adviser.given = false;
+    try {
+      renderHome([]);
+      expect(screen.getByText(/^Your adviser has not reviewed your plan yet/)).toBeTruthy();
+      expect(screen.getByText('The Navigate Wealth team')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Download my report' }));
+      await waitFor(() =>
+        expect(pdf.build).toHaveBeenCalledWith(expect.objectContaining({ adviser: undefined })),
+      );
+    } finally {
+      adviser.given = true;
+    }
+  });
+
   it('makes the report for the email address when no name is on record', async () => {
     names.onRecord = false;
     renderHome(['risk'], '');

@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ProfileData, HandleInputChange } from '../types';
+import { FileNotStored } from '../FileNotStored';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui/card';
 import { Input } from '../../../ui/input';
 import { Label } from '../../../ui/label';
@@ -7,7 +8,7 @@ import { Button } from '../../../ui/button';
 import { Separator } from '../../../ui/separator';
 import { Home, Briefcase, Upload, Edit2, Trash2, CheckCircle, Check } from 'lucide-react';
 import { AnswerSelect, PostalAddressFields } from '../../../shared/client-profile';
-import { PROVINCE_OPTIONS } from '../../../../shared/client-profile';
+import { isStoredFile, PROVINCE_OPTIONS } from '../../../../shared/client-profile';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -44,6 +45,7 @@ export function AddressSection({
   confirmDeleteProofOfResidence,
   removeProofOfResidence,
 }: AddressSectionProps) {
+  const residenceStored = isStoredFile(profileData.proofOfResidencePath);
   return (
     <div className="contents">
       <Card>
@@ -147,7 +149,12 @@ export function AddressSection({
                 Upload a utility bill, bank statement, or lease agreement
               </p>
 
-              {profileData.proofOfResidenceUploaded && !proofOfResidenceInEditMode ? (
+              {profileData.proofOfResidenceUploaded && !residenceStored && (
+                <FileNotStored name={profileData.proofOfResidenceFileName} />
+              )}
+              {profileData.proofOfResidenceUploaded &&
+              residenceStored &&
+              !proofOfResidenceInEditMode ? (
                 <div className="p-4 rounded-lg border-2 border-green-200 bg-green-50">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">

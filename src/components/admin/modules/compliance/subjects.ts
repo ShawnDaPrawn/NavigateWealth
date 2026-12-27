@@ -11,6 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import { clientKeys } from '../../../../utils/queryKeys';
 import { fetchClientList, type Client } from '../client-management';
 import { usePersonnel, type Personnel } from '../personnel';
+import { isStoredFile } from '../../../../shared/client-profile';
 import {
   COMPLIANCE_DECLARATIONS_PROFILE_KEY,
   normalizeComplianceDeclarations,
@@ -127,7 +128,9 @@ export function clientToPerson(client: Client): Person {
     occupation: occupationOf(info),
     roleLabel: 'Client',
     adviserId: text(info.adviserId) || text(record.adviserId),
-    proofOfAddressOnFile: info.proofOfResidenceUploaded === true,
+    // The profile can name a file that never reached the server.
+    proofOfAddressOnFile:
+      info.proofOfResidenceUploaded === true && isStoredFile(info.proofOfResidencePath),
     declared: declaredLines(info),
   };
 }

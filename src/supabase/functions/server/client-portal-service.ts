@@ -20,6 +20,8 @@ import * as kv from './kv_store.tsx';
 import { policyRegisterList } from './policy-register.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { readNeedsAnalyses } from './repositories/needs-analysis-repository.ts';
+import { personnelProfiles } from './repositories/client-adviser-repository.ts';
+import { adviserIdOnProfile } from './fna-intake-adviser-resolver.ts';
 import {
   extractProductHoldings,
   num,
@@ -125,12 +127,14 @@ export interface PortfolioEvent {
   status: string;
 }
 
-/** Adviser details resolved from personnel profile */
+/** Who the client may call: their adviser, or the practice when nobody is assigned. */
 export interface AdviserDetails {
   name: string;
   email: string;
   phone: string;
   fspReference: string;
+  /** Whether this names a person and not the practice. */
+  assigned: boolean;
 }
 
 export interface PortfolioSummary {
@@ -232,69 +236,40 @@ function estateRecord(fna: FnaRecord | null) {
   };
 }
 
-/** Resolve adviser details from the client's application and personnel KV data */
+const PRACTICE: AdviserDetails = {
+  name: 'Navigate Wealth',
+  email: 'info@navigatewealth.co',
+  phone: '+27 12 667 2505',
+  fspReference: 'FSP 54606',
+  assigned: false,
+};
+
+/** The adviser assigned to the client, as long as they work here, or else the practice. */
 async function resolveAdviserDetails(
   profile: KvRecord | null,
   clientId: string,
 ): Promise<AdviserDetails> {
-  const PLATFORM_DEFAULTS: AdviserDetails = {
-    name: 'Navigate Wealth',
-    email: 'info@navigatewealth.co',
-    phone: '+27 12 667 2505',
-    fspReference: 'FSP 54606',
-  };
-
   try {
-    // 1. Find the client's applicationId from their profile
-    const applicationId = profile?.applicationId || profile?.application_id;
-    if (!applicationId) {
-      log.info('No applicationId on profile — using platform defaults for adviser', { clientId });
-      return PLATFORM_DEFAULTS;
+    const adviserId = await adviserIdOnProfile(profile);
+    const adviser = adviserId ? await personnelProfiles.get(adviserId) : null;
+    const name = `${adviser?.firstName || ''} ${adviser?.lastName || ''}`.trim();
+    if (!adviser || !name || (adviser.status && adviser.status !== 'active')) {
+      log.info('No adviser to name for this client: using the practice', { clientId, adviserId });
+      return PRACTICE;
     }
-
-    // 2. Fetch the application to find adviserId or approvedBy
-    const application = await kv.get(`application:${applicationId}`);
-    if (!application) {
-      log.info('Application not found — using platform defaults for adviser', {
-        clientId,
-        applicationId,
-      });
-      return PLATFORM_DEFAULTS;
-    }
-
-    const adviserId = application.adviserId || application.reviewed_by || application.approvedBy;
-    if (!adviserId) {
-      log.info('No adviserId on application — using platform defaults for adviser', {
-        clientId,
-        applicationId,
-      });
-      return PLATFORM_DEFAULTS;
-    }
-
-    // 3. Look up the adviser's personnel profile
-    const personnelProfile = await kv.get(`personnel:profile:${adviserId}`);
-    if (!personnelProfile) {
-      log.info('Personnel profile not found for adviser — using platform defaults', {
-        clientId,
-        adviserId,
-      });
-      return PLATFORM_DEFAULTS;
-    }
-
     return {
-      name:
-        `${personnelProfile.firstName || ''} ${personnelProfile.lastName || ''}`.trim() ||
-        PLATFORM_DEFAULTS.name,
-      email: personnelProfile.email || PLATFORM_DEFAULTS.email,
-      phone: personnelProfile.phone || personnelProfile.cellphone || PLATFORM_DEFAULTS.phone,
-      fspReference: personnelProfile.fspReference || PLATFORM_DEFAULTS.fspReference,
+      name,
+      email: adviser.email || PRACTICE.email,
+      phone: adviser.phone || adviser.cellphone || PRACTICE.phone,
+      fspReference: adviser.fspReference || PRACTICE.fspReference,
+      assigned: true,
     };
   } catch (err: unknown) {
     log.error(
-      'Error resolving adviser details — falling back to platform defaults',
+      'Error resolving adviser details: using the practice',
       err instanceof Error ? err.message : err,
     );
-    return PLATFORM_DEFAULTS;
+    return PRACTICE;
   }
 }
 
@@ -616,7 +591,7 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
     eventCount: upcomingEvents.length,
     recommendationCount: recommendations.length,
     productHoldingCount: productHoldings.length,
-    adviserResolved: adviserDetails.name !== 'Your Navigate Wealth Adviser',
+    adviserResolved: adviserDetails.assigned,
   });
 
   return {
