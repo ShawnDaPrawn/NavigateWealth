@@ -106,11 +106,12 @@ export function ComposeForm({
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files && files.length > 0) {
-      setAttachments((prev) => [...prev, ...Array.from(files)]);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
+    // Copied at once: emptying the picker empties the browser's own list too, and
+    // the update below can run later than this line.
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
+    setAttachments((prev) => [...prev, ...files]);
+    e.target.value = '';
   };
 
   const handleRemoveAttachment = (index: number) => {
@@ -368,6 +369,7 @@ export function ComposeForm({
                       size="sm"
                       className="h-6 w-6 p-0 text-slate-400 hover:text-red-600"
                       onClick={() => handleRemoveAttachment(index)}
+                      aria-label={`Remove ${file.name}`}
                     >
                       <X className="h-4 w-4" />
                     </Button>
