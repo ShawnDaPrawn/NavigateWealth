@@ -16,6 +16,7 @@ import {
   readRetentionCounts,
 } from './repositories/reporting-profiles-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
+import { answerList } from '../../../shared/client-profile/answerList.ts';
 import {
   CONTACT_METHOD_OPTIONS,
   EMPLOYMENT_STATUS_OPTIONS,
@@ -174,13 +175,9 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
       'Number of Dependants': meta.numberOfDependants || '',
       'Gross Income Range': meta.grossMonthlyIncomeRange || '',
       'Monthly Expenses Range': meta.monthlyExpensesRange || '',
-      'Services Requested': Array.isArray(meta.servicesRequested)
-        ? meta.servicesRequested.join('; ')
-        : '',
+      'Services Requested': answerList(meta.servicesRequested).join('; '),
       Urgency: meta.urgency || '',
-      'Existing Products': Array.isArray(meta.existingProducts)
-        ? meta.existingProducts.join('; ')
-        : '',
+      'Existing Products': answerList(meta.existingProducts).join('; '),
       'Financial Goals': meta.financialGoals || '',
       'Best Time to Contact': meta.bestTimeToContact || '',
       'WhatsApp Number': meta.whatsappNumber || '',

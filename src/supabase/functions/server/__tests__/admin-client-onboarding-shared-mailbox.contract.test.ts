@@ -386,6 +386,49 @@ describe('bulkAddClients — a household book', () => {
   });
 });
 
+describe('bulkAddClients — the same file a second time', () => {
+  // Staff import a file again after it was cut off half way, or after they
+  // corrected the rows that failed. The link option is then usually still on.
+  it.each([false, true])('adds nobody twice (link option %s)', async (linkDuplicateEmails) => {
+    const father = { ...michael, firstName: ' michael ', lastName: 'WOOD' };
+    const add = (clients: (typeof michael)[]) =>
+      AdminClientOnboardingService.bulkAddClients(clients, ADMIN_ID, { linkDuplicateEmails });
+    await add([michael, charlotte]);
+    const accounts = authUsers.size;
+
+    const again = await add([father, charlotte]);
+    expect(again.results.map((r) => r.status)).toEqual(['skipped', 'skipped']);
+    expect(again).toMatchObject({ total: 2, succeeded: 0, failed: 0 });
+    expect(authUsers.size).toBe(accounts);
+  });
+
+  it('says who is on file already', async () => {
+    const add = () =>
+      AdminClientOnboardingService.bulkAddClients([michael, charlotte], ADMIN_ID, {
+        linkDuplicateEmails: true,
+      });
+    await add();
+    expect((await add()).results.map((r) => r.error)).toEqual([
+      `A user with email ${MICHAEL_EMAIL} already exists`,
+      `Charlotte Page Wood already shares ${MICHAEL_EMAIL}`,
+    ]);
+  });
+});
+
+describe('bulkAddClients — what a cell of the spreadsheet holds', () => {
+  it('stores the products as the list that the application form shows', async () => {
+    const clients = [{ ...michael, existingProducts: 'Life cover (A-1); Medical aid' }];
+    const { results } = await AdminClientOnboardingService.bulkAddClients(clients, ADMIN_ID);
+    const application = [...kvStore.values()].find(
+      (value) => (value as { user_id?: string }).user_id === results[0].userId,
+    ) as { application_data: Record<string, unknown> };
+    expect(application.application_data.existingProducts).toEqual([
+      'Life cover (A-1)',
+      'Medical aid',
+    ]);
+  });
+});
+
 describe('linkExistingClientToSharedMailbox — who may be re-keyed', () => {
   it('refuses a personnel account, whose login is not ours to change', async () => {
     const adviser = await AdminClientOnboardingService.addClient(

@@ -35,7 +35,8 @@ import { StatusBadge } from './StatusBadge';
 import { ClientAvatar } from './review-dialog/shared';
 import { APPLICATION_PROFILE_FIELD_MAP } from '../constants';
 import { Application, ApplicationData } from '../types';
-import { formatDate, normalizeApplicationData, normalizeApplicationStringArray } from '../utils';
+import { formatDate, normalizeApplicationData } from '../utils';
+import { answerList } from '@/shared/client-profile';
 import { applicationsApi } from '../api';
 import { ReviewSection } from './review-dialog/shared';
 import { ExternalProductsSection } from './review-dialog/ExternalProductsSection';
@@ -264,10 +265,10 @@ export function ReviewPage({
   const existingProductProviders = (data?.existingProductProviders || {}) as Record<string, string>;
 
   const currentExternalProviders: string[] = isEditing
-    ? normalizeApplicationStringArray(editData.externalProviders)
+    ? answerList(editData.externalProviders)
     : (data?.externalProviders ?? []);
   const currentCustomProviders: string[] = isEditing
-    ? normalizeApplicationStringArray(editData.customProviders)
+    ? answerList(editData.customProviders)
     : (data?.customProviders ?? []);
 
   const sectionProps = { isEditing, fv, updateField, amendedFields, data };

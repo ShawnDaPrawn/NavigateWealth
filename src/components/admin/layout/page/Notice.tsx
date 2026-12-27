@@ -31,7 +31,7 @@ export function Notice({ kind = 'neutral', title, children, action, className }:
         className,
       )}
     >
-      <p className="min-w-0 flex-1">
+      <p className="min-w-0 flex-1 text-sm">
         <span className="font-semibold">{title}</span>
         {children ? <> {children}</> : null}
       </p>

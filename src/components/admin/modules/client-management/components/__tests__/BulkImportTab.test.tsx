@@ -105,7 +105,7 @@ describe('client spreadsheet import', () => {
       total: 1,
       succeeded: 0,
       failed: 0,
-      results: [{ row: 2, email: row[0], name: 'Alex Smith', status: 'skipped' }],
+      results: [{ row: 1, email: row[0], name: 'Alex Smith', status: 'skipped' }],
     });
     fireEvent.click(submit);
     expect(await screen.findByText(/email already in use/i)).toBeTruthy();
@@ -121,7 +121,9 @@ describe('client spreadsheet import', () => {
   it('exports separate delivery and sign-in emails and the reason for each failure', async () => {
     const read = captureDownloads();
     const linked = 'alex+family@example.test';
-    upload(spreadsheet(row, ['jamie@example.test', 'Jamie', 'Jones', '0820000001']));
+    // The second row needs fixing, so the server's row 2 is the sheet's row 4.
+    const jamie = ['jamie@example.test', 'Jamie', 'Jones', '0820000001'];
+    upload(spreadsheet(row, ['no address', 'Sam', 'Lee', '0820000002'], jamie));
     const submit = await screen.findByRole('button', { name: 'Import 2 clients' });
     fireEvent.click(screen.getByRole('checkbox', { name: /link rows/i }));
     post.mockResolvedValueOnce({
@@ -130,7 +132,7 @@ describe('client spreadsheet import', () => {
       failed: 1,
       results: [
         {
-          row: 2,
+          row: 1,
           email: row[0],
           name: 'Alex Smith',
           status: 'success',
@@ -138,7 +140,7 @@ describe('client spreadsheet import', () => {
           signInEmail: linked,
         },
         {
-          row: 3,
+          row: 2,
           email: 'jamie@example.test',
           name: 'Jamie Jones',
           status: 'failed',
@@ -164,7 +166,7 @@ describe('client spreadsheet import', () => {
         'Sign-in email': linked,
         'Application number': 'APP-42',
       },
-      { Row: 3, Result: 'Failed', Reason: 'Duplicate ID number' },
+      { Row: 4, Result: 'Failed', Reason: 'Duplicate ID number' },
     ]);
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(onClose).toHaveBeenCalledOnce();
@@ -184,6 +186,100 @@ describe('client spreadsheet import', () => {
     );
     expect(screen.queryByRole('button', { name: 'Import 1 client' })).toBeNull();
     expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  describe('with more clients than one request takes', () => {
+    // A request that runs for minutes is cut off, and nobody learned who was added.
+    const people = Array.from({ length: 60 }, (_, i) => [
+      `p${i + 2}@example.test`,
+      'Person',
+      String(i + 2),
+      '0820000000',
+    ]);
+    type Batch = { clients: { emailAddress: string; firstName: string; lastName: string }[] };
+    const answer = (_: string, { clients }: Batch) => ({
+      results: clients.map((c, i) => ({
+        row: i + 1,
+        email: c.emailAddress,
+        name: `${c.firstName} ${c.lastName}`,
+        status: 'success',
+      })),
+    });
+    const rowOf = (name: string) => screen.getByText(name).closest('tr')!.textContent;
+
+    it('sends them in parts, says how far it is, and warns before leaving', async () => {
+      const waiting: (() => void)[] = [];
+      post.mockImplementation(
+        (path: string, body: Batch) =>
+          new Promise((resolve) => waiting.push(() => resolve(answer(path, body)))),
+      );
+      const leaves = () => {
+        const event = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(event);
+        return !event.defaultPrevented;
+      };
+      upload(spreadsheet(...people));
+      fireEvent.click(await screen.findByRole('button', { name: 'Import 60 clients' }));
+      expect(await screen.findByText(/0 of 60 done/)).toBeTruthy();
+      expect(leaves()).toBe(false);
+
+      waiting[0]();
+      expect(await screen.findByText(/25 of 60 done/)).toBeTruthy();
+      waiting[1]();
+      expect(await screen.findByText(/50 of 60 done/)).toBeTruthy();
+      waiting[2]();
+      expect(await screen.findByText('Import complete')).toBeTruthy();
+      expect(post.mock.calls.map(([, body]) => body.clients.length)).toEqual([25, 25, 10]);
+      expect(rowOf('Person 2')).toContain('2Person 2');
+      expect(rowOf('Person 61')).toContain('61Person 61');
+      expect(leaves()).toBe(true);
+      expect(onSuccess).toHaveBeenCalledOnce();
+    });
+
+    it('keeps what is known when one part fails, and says what to do', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      post.mockImplementationOnce(async (path: string, body: Batch) => answer(path, body));
+      post.mockRejectedValueOnce(new Error('Connection lost'));
+      upload(spreadsheet(...people));
+      fireEvent.click(await screen.findByRole('button', { name: 'Import 60 clients' }));
+
+      const notice = await screen.findByRole('alert');
+      expect(notice.textContent).toContain('Import the file again');
+      expect(notice.textContent).toContain('Connection lost');
+      expect(screen.queryByText('Import complete')).toBeNull();
+      const said = toast.success.mock.calls.map(([text]) => text);
+      expect(said).not.toContainEqual(expect.stringContaining('Successfully'));
+      expect(post).toHaveBeenCalledTimes(2);
+      expect(onSuccess).toHaveBeenCalledOnce();
+      expect(rowOf('Person 26')).toContain('Imported');
+      // The server may have added some of these before the connection was lost.
+      expect(rowOf('Person 27')).toContain('No answer: may be added already');
+      expect(rowOf('Person 51')).toContain('No answer: may be added already');
+      expect(rowOf('Person 52')).toContain('Not sent');
+      expect(rowOf('Person 61')).toContain('Not sent');
+    });
+  });
+
+  it('shows the birth date as it was understood, and reads a corrected file of the same name', async () => {
+    const withDay = (day: string | number) => {
+      const book = XLSX.utils.book_new();
+      const cells = [
+        [...columns, 'Date of Birth'],
+        [...row, day],
+      ];
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(cells), 'Clients');
+      return new File([XLSX.write(book, { type: 'array', bookType: 'xlsx' })], 'clients.xlsx');
+    };
+    // A browser reports nothing when the same file is picked, unless the field was emptied.
+    const field = screen.getByLabelText<HTMLInputElement>('Spreadsheet to import');
+    const setValue = vi.spyOn(field, 'value', 'set');
+    upload(withDay('06/07/1985'));
+    expect(await screen.findByText('Date of birth must be written like 1985-06-15')).toBeTruthy();
+    expect(setValue).toHaveBeenCalledExactlyOnceWith('');
+
+    upload(withDay(31213));
+    expect(await screen.findByText('1985-06-15')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Import 1 client' })).toBeTruthy();
   });
 
   it('disables import when every row needs attention and supports clearing the file', async () => {

@@ -1,3 +1,4 @@
+import { answerList } from '@/shared/client-profile';
 import type { Application, ApplicationData, ApplicationStats } from './types';
 
 /**
@@ -27,39 +28,6 @@ export const formatDate = (dateString?: string) => {
   });
 };
 
-export function normalizeApplicationStringArray(value: unknown): string[] {
-  if (Array.isArray(value)) {
-    return value.map((item) => String(item || '').trim()).filter(Boolean);
-  }
-
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (!trimmed) return [];
-
-    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        if (Array.isArray(parsed)) {
-          return parsed.map((item) => String(item || '').trim()).filter(Boolean);
-        }
-      } catch {
-        // Fall through and treat the raw string as a single selection.
-      }
-    }
-
-    return [trimmed];
-  }
-
-  if (value && typeof value === 'object') {
-    return Object.entries(value as Record<string, unknown>)
-      .filter(([, enabled]) => Boolean(enabled))
-      .map(([key]) => String(key).trim())
-      .filter(Boolean);
-  }
-
-  return [];
-}
-
 export function normalizeApplicationData(
   applicationData: ApplicationData | null | undefined,
 ): ApplicationData {
@@ -67,10 +35,10 @@ export function normalizeApplicationData(
 
   return {
     ...data,
-    accountReasons: normalizeApplicationStringArray(data.accountReasons),
-    existingProducts: normalizeApplicationStringArray(data.existingProducts),
-    externalProviders: normalizeApplicationStringArray(data.externalProviders),
-    customProviders: normalizeApplicationStringArray(data.customProviders),
+    accountReasons: answerList(data.accountReasons),
+    existingProducts: answerList(data.existingProducts),
+    externalProviders: answerList(data.externalProviders),
+    customProviders: answerList(data.customProviders),
   };
 }
 
