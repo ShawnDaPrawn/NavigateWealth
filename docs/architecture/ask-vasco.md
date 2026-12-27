@@ -39,8 +39,12 @@ Two things to know before changing what the website Vasco says:
 - **A topic filter runs before the prompt.** `isVascoPublicTopicAllowed` in
   `vasco-guardrails.ts` refuses questions that look like general knowledge, and
   the visitor gets a fixed reply that no instruction can change. Until December
-  2026 it refused "Can you help me if I live in Cape Town?". Test a new kind of
-  question through the route (`vasco-routes.guardrails.test.ts`), not only
+  2026 it refused "What are your fees?" and "What is life insurance?". It now
+  lets through a question that names money or the firm, speaks of the visitor or
+  the firm ("my", "you"), or leans on the last answer ("that", "it"). Chores in
+  the same words ("How do I fix a tap?") get through as well. The prompt tells
+  Vasco to turn those away, so keep that line when you edit it. Test a new kind
+  of question through the route (`vasco-routes.guardrails.test.ts`), not only
   against the prompt.
 
 Access is defined by the tools a place is given (`vasco-tools.ts`), not by the

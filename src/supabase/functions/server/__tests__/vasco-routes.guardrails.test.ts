@@ -53,24 +53,41 @@ describe('Vasco public route guardrail wiring', () => {
 });
 
 /**
- * The owner's own check on the nationwide wording, December 2026. New
- * instructions alone did not pass it: the topic filter runs first and refused
- * the question, so Vasco never saw it. This runs the route the website calls
- * with the real filter, quotas and instructions.
+ * New instructions alone do not get a question answered: the topic filter runs
+ * first, and until December 2026 it refused every question here, so Vasco never
+ * saw them. This runs the route the website calls with the real filter, quotas
+ * and instructions.
  */
-describe('a visitor who asks from another city', () => {
-  it('reaches Vasco, who has been told the firm advises clients nationwide', async () => {
-    const question = { role: 'user', content: 'Can you help me if I live in Cape Town?' };
+describe('a visitor with an everyday question', () => {
+  async function ask(content: string) {
     const openAi = installResponsesApi();
     openAi.queue(textRound('Yes, anywhere in South Africa.'));
     kvStore.clear();
     kvStore.set('platform:feature_flags:vasco_public', { enabled: true });
-
     const res = await request(vasco, '/chat/stream', {
       method: 'POST',
       auth: false,
-      body: { messages: [question], visitorId: 'visitor-a' },
+      body: { messages: [{ role: 'user', content }], visitorId: 'visitor-a' },
     });
+    return { res, openAi };
+  }
+
+  it.each([
+    'What services do you offer?',
+    'What are your fees?',
+    'How do I book a consultation?',
+    'What is life insurance?',
+  ])('reaches Vasco: %s', async (question) => {
+    const { res, openAi } = await ask(question);
+
+    expect(res.status).toBe(200);
+    await readEvents(res);
+    expect(openAi.bodies()[0].input).toEqual([{ role: 'user', content: question }]);
+  });
+
+  it('reaches Vasco from another city, who has been told the firm advises clients nationwide', async () => {
+    const question = 'Can you help me if I live in Cape Town?';
+    const { res, openAi } = await ask(question);
 
     expect(res.status).toBe(200);
     expect(await readEvents(res)).toContainEqual({
@@ -78,7 +95,15 @@ describe('a visitor who asks from another city', () => {
       content: 'Yes, anywhere in South Africa.',
     });
     const [sent] = openAi.bodies();
-    expect(sent.input).toEqual([question]);
+    expect(sent.input).toEqual([{ role: 'user', content: question }]);
     expect(sent.instructions).toContain('it advises clients anywhere in South Africa');
+  });
+
+  it('is told what Vasco covers, and costs nothing, when the question is general knowledge', async () => {
+    const { res, openAi } = await ask('What is the capital of France?');
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: 'topic_blocked' });
+    expect(openAi.bodies()).toEqual([]);
   });
 });
