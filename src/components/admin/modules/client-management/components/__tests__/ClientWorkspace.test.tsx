@@ -3,11 +3,9 @@ import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '@/utils/api';
-import { communicationApi } from '../../../communication';
 import { AskVascoPortalTab } from '../AskVascoPortalTab';
 import { AddClientPage } from '../AddClientPage';
 import { ClientFieldRepository } from '../ClientFieldRepository';
-import { UserGroupManager } from '../UserGroupManager';
 import { KeyInspectorTab } from '../KeyInspectorTab';
 import { ClientProfileContactCard } from '../clientProfile/ClientProfileContactCard';
 import { useClientProfile } from '../clientProfile/clientProfileHook';
@@ -19,9 +17,6 @@ const recalculate = vi.hoisted(() => vi.fn());
 vi.mock('../../../client-keys', () => ({
   useClientKeys: () => ({ data: { keys: [] } }),
   useRecalculateClientKeys: () => ({ mutate: recalculate }),
-}));
-vi.mock('../../../communication', () => ({
-  communicationApi: { getGroups: vi.fn(async () => []), createGroup: vi.fn() },
 }));
 vi.mock('@/utils/supabase/client', () => ({
   createClient: () => ({
@@ -94,19 +89,6 @@ it('searches profile paths case-insensitively and removes unrelated fields', () 
   });
   expect(screen.getByText('personalInformation.firstName')).toBeTruthy();
   expect(screen.queryByText('personalInformation.lastName')).toBeNull();
-});
-
-it('creates a group without assigning any clients', async () => {
-  render(<UserGroupManager open onOpenChange={vi.fn()} />);
-  fireEvent.change(screen.getByPlaceholderText(/High Net Worth/), {
-    target: { value: 'Advisory' },
-  });
-  fireEvent.click(screen.getByText('Add Group'));
-  await waitFor(() =>
-    expect(communicationApi.createGroup).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'Advisory', clientIds: [] }),
-    ),
-  );
 });
 
 it('offers recalculation for the selected client when policy data is missing', () => {

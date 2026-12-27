@@ -8,7 +8,7 @@ Central hub for viewing, editing, and managing client records. This is the highe
 
 - **Data flow**: `useClientList` (React Query) fetches the full client list from the server; transformation from `ApiUser` to `Client` happens in the hook layer, not in UI components.
 - **Profile editing**: `useClientProfile` is intentionally a hybrid hook (React Query fetch + local form state) because profile editing involves extensive local UI state (edit modes, delete confirmations, currency display values). The initial data load uses the backend API; edits are tracked locally until saved.
-- **Lifecycle operations** (suspend, unsuspend, soft-delete): Handled via `useClientActions`, which calls dedicated server endpoints. These endpoints enforce multi-entry KV consistency (security + profile entries updated together per Guidelines 12.3).
+- **Lifecycle operations**: Suspending an account and lifting a suspension happen in `components/SecurityTab.tsx`, through `POST /security/:userId/suspend`.
 
 ## Key Constraints
 
