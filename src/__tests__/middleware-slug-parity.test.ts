@@ -51,7 +51,7 @@ describe('middleware slug lists match the app', () => {
     const manifest = {
       generated: true,
       generatedAt: null,
-      paths: publicSeoRoutes.map((route) => route.path),
+      paths: publicSeoRoutes.map((route: { path: string }) => route.path),
       articleSlugs: [],
     };
     expect(addresses.filter((path) => shouldReturnNotFound(path, manifest))).toEqual([]);
