@@ -256,7 +256,9 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [authToken, setAuthToken] = useState<string | null>(null);
+  // The chat a question is on its way to ('' while that chat is being made).
+  // Until it is answered the screen is ahead of the saved copy.
+  const askingRef = useRef<string | null>(null);
   // The server refuses to open Ask Vasco for staff accounts (403). Skip the
   // request for them and explain instead of raising a reported error. The
   // client list row does not always carry the role, so a refusal that comes
@@ -264,25 +266,6 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
   const isStaffAccount =
     !!selectedClient.profile?.role &&
     (PERSONNEL_ROLES as readonly string[]).includes(selectedClient.profile.role);
-
-  useEffect(() => {
-    async function getToken() {
-      try {
-        const { createClient } = await import('../../../../../utils/supabase/client');
-        const supabase = createClient();
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        if (session?.access_token) {
-          setAuthToken(session.access_token);
-        }
-      } catch {
-        // Fall back to anon auth inside useVascoStream.
-      }
-    }
-
-    void getToken();
-  }, []);
 
   useEffect(() => {
     setInput('');
@@ -295,7 +278,6 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
 
   const { streamingContent, streamingStatus, isStreaming, sendStream } = useVascoStream({
     endpoint: '/ai-advisor/admin/chat/stream',
-    authToken: authToken || undefined,
     extraBody: { clientUserId: selectedClient.id },
   });
 
@@ -361,7 +343,7 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
       return;
     }
 
-    if (sessionDetailQuery.data) {
+    if (sessionDetailQuery.data && askingRef.current !== activeSessionId) {
       setMessages(mapMessages(sessionDetailQuery.data.messages));
       setError(null);
     }
@@ -373,13 +355,16 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
         clientUserId: selectedClient.id,
       }),
     onSuccess: ({ session }) => {
-      queryClient.invalidateQueries({
-        queryKey: advisorKeys.adminClientSessions(selectedClient.id),
-      });
+      // Listed at once. A chat missing from the list is taken for a deleted
+      // one, and the tab goes back to the newest chat it does know.
+      const listKey = advisorKeys.adminClientSessions(selectedClient.id);
+      queryClient.setQueryData<{ sessions: VascoChatSessionSummary[] }>(listKey, (current) => ({
+        sessions: [session, ...(current?.sessions ?? [])],
+      }));
+      queryClient.invalidateQueries({ queryKey: listKey });
       setActiveSessionId(session.id);
       setMessages([WELCOME_MESSAGE]);
       setError(null);
-      setInput('');
     },
     onError: () => {
       toast.error('Failed to create a new chat');
@@ -439,11 +424,19 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
   const handleSendMessage = useCallback(
     async (preset?: string) => {
       const content = (preset || input).trim();
-      if (!content || isStreaming) return;
+      if (!content || isStreaming || askingRef.current !== null) return;
 
+      askingRef.current = '';
       setError(null);
 
-      const sessionId = await ensureActiveSession();
+      let sessionId: string;
+      try {
+        sessionId = await ensureActiveSession();
+      } catch {
+        askingRef.current = null; // The mutation has already said so.
+        return;
+      }
+      askingRef.current = sessionId;
       const userMessage: ChatMessage = {
         role: 'user',
         content,
@@ -459,7 +452,9 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
           .filter((message) => !isWelcomeMessage(message))
           .map((message) => ({ role: message.role, content: message.content }));
 
-        const result = await sendStream(chatHistory, sessionId);
+        // Asked for each time: a sign-in token lasts an hour, a page all day.
+        const authToken = (await api.getAccessToken()) ?? undefined;
+        const result = await sendStream(chatHistory, sessionId, { authToken });
 
         const assistantMessage: ChatMessage = {
           role: 'assistant',
@@ -487,6 +482,8 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
             : 'I apologise, but I encountered a temporary issue. Please try again.';
         setError(errorMessage);
         toast.error(errorMessage);
+      } finally {
+        askingRef.current = null;
       }
     },
     [input, isStreaming, ensureActiveSession, messages, sendStream, queryClient, selectedClient.id],

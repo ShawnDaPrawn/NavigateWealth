@@ -394,4 +394,14 @@ describe('useDashboardData — queryFn wiring', () => {
     expect(result).toEqual(tasksResult);
     expect(mockGetDueToday).toHaveBeenCalledOnce();
   });
+
+  it('repeats both requests behind the practice figures on Try again', () => {
+    const again = [vi.fn(), vi.fn(), vi.fn()];
+    for (const refetch of again)
+      mockUseQuery.mockReturnValueOnce({ data: undefined, isLoading: false, error: null, refetch });
+
+    useDashboardData().refetchFigures();
+
+    expect(again.map((refetch) => refetch.mock.calls.length)).toEqual([1, 1, 0]);
+  });
 });

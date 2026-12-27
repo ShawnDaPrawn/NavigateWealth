@@ -20,7 +20,7 @@ export const TaskStatusSchema = z.enum([...directStatus.options, ...waitingStatu
 export const TaskPrioritySchema = z.enum(['low', 'medium', 'high', 'critical']);
 
 export const ReminderFrequencySchema = z
-  .enum(['daily', 'weekly', 'biweekly', 'monthly'])
+  .enum(['daily', 'every_2_days', 'weekly', 'biweekly', 'monthly'])
   .nullable()
   .optional();
 

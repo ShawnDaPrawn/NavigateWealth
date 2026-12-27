@@ -8,9 +8,13 @@ vi.mock('../../../../auth/AuthContext', () => ({
   useAuth: () => ({ isAuthenticated: true, user: { role: auth.role, firstName: 'Shawn' } }),
 }));
 
+const day = vi.hoisted(() => (offset: number) => {
+  const at = Date.now() + 2 * 3_600_000 + offset * 86_400_000;
+  return new Date(at).toISOString().slice(0, 10); // Johannesburg is UTC+2.
+});
 const data = vi.hoisted(() => ({
   errors: { stats: false, tasks: false },
-  refetchStats: vi.fn(),
+  refetchFigures: vi.fn(),
   refetchTasks: vi.fn(),
 }));
 vi.mock('../hooks', () => ({
@@ -18,15 +22,15 @@ vi.mock('../hooks', () => ({
     stats: { total_clients: 187, pending_tasks: 203, new_this_month: 0, new_last_month: 0 },
     metrics: { activePolicies: 8, newPoliciesCount: 0, completedFNAs: 0, pendingFNAs: 0 },
     tasks: [
-      { id: 't1', title: 'Pay FSCA levy', due_date: '2026-11-13', priority: 'high' },
-      { id: 't2', title: 'Reply to enquiry', due_date: '2026-11-13', priority: 'low' },
+      { id: 't1', title: 'Pay FSCA levy', due_date: day(0), priority: 'high' },
+      { id: 't2', title: 'Reply to enquiry', due_date: day(-9), priority: 'low' },
     ],
     activities: [],
     loading: false,
     error: null,
     refetch: vi.fn(),
     errors: data.errors,
-    refetchStats: data.refetchStats,
+    refetchFigures: data.refetchFigures,
     refetchTasks: data.refetchTasks,
     loadingStates: { stats: false, metrics: false, tasks: false, activities: false },
   }),
@@ -117,7 +121,9 @@ describe('Dashboard', () => {
     renderAt('/admin', { onModuleChange });
     expect(screen.getByText('Needs your attention')).toBeDefined();
     expect(screen.getByText('Applications to review')).toBeDefined();
-    expect(screen.getByText('Tasks due today')).toBeDefined();
+    // One of the two listed is due today; the other is overdue, and only it says so.
+    expect(screen.getByText('Task due today').closest('button')!.textContent).toMatch(/^1/);
+    expect(screen.getAllByText('Overdue')).toHaveLength(1);
     fireEvent.click(screen.getByText('Open issues').closest('button')!);
     expect(onModuleChange).toHaveBeenCalledWith('issues');
   });
@@ -174,7 +180,7 @@ describe('Dashboard', () => {
     );
     const retries = screen.getAllByRole('button', { name: /Try again/ });
     retries.forEach((b) => fireEvent.click(b));
-    expect(data.refetchStats).toHaveBeenCalled();
+    expect(data.refetchFigures).toHaveBeenCalled();
     expect(data.refetchTasks).toHaveBeenCalled();
     // The rest of the page still works.
     expect(screen.getByText('Quick actions')).toBeDefined();

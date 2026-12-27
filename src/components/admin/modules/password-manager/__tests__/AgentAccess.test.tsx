@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { api } from '../../../../../utils/api/client';
 import { ROUTINE } from '../../../../../shared/agent-runs';
 import type { VaultConnection } from '../../../../../shared/password-manager';
@@ -11,6 +12,7 @@ import { ToolsTab } from '../ToolsTab';
 
 vi.mock('../../../../../utils/api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+  APIError: class extends Error {},
 }));
 
 const agent = (over: Partial<VaultConnection>): VaultConnection => ({
@@ -299,6 +301,19 @@ it('lists Vasco with no agent connected, and says when it is paused', async () =
   // A count that did not load is not shown as none.
   expect(paused.textContent).toContain('Open tasks did not load');
   expect(paused.textContent).not.toContain('Has not had');
+});
+
+it.each([
+  { press: 'Pause all', aiPaused: false },
+  { press: 'Resume', aiPaused: true },
+])('says so when "$press" did not work', async ({ press, aiPaused }) => {
+  agents = [agent({})];
+  hub.aiPaused = aiPaused;
+  vi.mocked(api.post).mockRejectedValue(new Error('No connection. Try again.'));
+  const failed = vi.spyOn(toast, 'error');
+  show('agents');
+  fireEvent.click(await screen.findByRole('button', { name: press }));
+  await waitFor(() => expect(failed).toHaveBeenCalledWith('No connection. Try again.'));
 });
 
 it('gives the instructions to copy and saves how often the agent runs', async () => {

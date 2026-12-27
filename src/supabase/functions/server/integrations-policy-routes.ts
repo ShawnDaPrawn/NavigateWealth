@@ -511,9 +511,10 @@ app.get('/dashboard-stats', requireAdmin, async (c) => {
 
     for (const policies of allPoliciesKeys) {
       if (Array.isArray(policies)) {
-        totalActivePolicies += policies.length;
+        const active = policies.filter((p: KvPolicy) => !p.archived);
+        totalActivePolicies += active.length;
 
-        newPoliciesCount += policies.filter((p: KvPolicy) => {
+        newPoliciesCount += active.filter((p: KvPolicy) => {
           return p.createdAt && new Date(p.createdAt) >= start;
         }).length;
       }
@@ -535,11 +536,7 @@ app.get('/dashboard-stats', requireAdmin, async (c) => {
     });
   } catch (e) {
     log.error('Error fetching dashboard stats:', e);
-    return c.json({
-      activePolicies: 0,
-      newPoliciesCount: 0,
-      publishedFnas: 0,
-    });
+    return c.json({ error: 'Failed to load the policy figures' }, 500);
   }
 });
 

@@ -65,25 +65,13 @@ describe('dashboardStatsApi.getStats', () => {
     expect(result.total_clients).toBe(42);
   });
 
-  it('returns empty stats on unauthorized error', async () => {
-    mockApiGet.mockRejectedValue(Object.assign(new Error('Unauthorized'), { statusCode: 401 }));
-    const result = await dashboardStatsApi.getStats();
-    expect(result.total_clients).toBe(0);
-    expect(result.pending_applications).toBe(0);
-  });
-
-  it('returns empty stats on server error (500)', async () => {
-    mockApiGet.mockRejectedValue(
-      Object.assign(new Error('Internal server error'), { statusCode: 500 }),
-    );
-    const result = await dashboardStatsApi.getStats();
-    expect(result.total_clients).toBe(0);
-  });
-
-  it('throws on unexpected errors', async () => {
-    mockApiGet.mockRejectedValue(Object.assign(new Error('Unexpected'), { statusCode: 400 }));
-    await expect(dashboardStatsApi.getStats()).rejects.toThrow('Unexpected');
-  });
+  it.each([401, 500])(
+    'reports a failed read (%i), never zeros in its place',
+    async (statusCode) => {
+      mockApiGet.mockRejectedValue(Object.assign(new Error('Unauthorized'), { statusCode }));
+      await expect(dashboardStatsApi.getStats()).rejects.toThrow('Unauthorized');
+    },
+  );
 });
 
 describe('dashboardStatsApi.getClientCount', () => {
@@ -125,11 +113,9 @@ describe('dashboardMetricsApi.getMetrics', () => {
     expect(metrics.completedFNAs).toBe(20);
   });
 
-  it('returns zero metrics on failure', async () => {
+  it('reports a failed read, never zeros in its place', async () => {
     mockApiGet.mockRejectedValue(new Error('Network fail'));
-    const metrics = await dashboardMetricsApi.getMetrics();
-    expect(metrics.activePolicies).toBe(0);
-    expect(metrics.completedFNAs).toBe(0);
+    await expect(dashboardMetricsApi.getMetrics()).rejects.toThrow('Network fail');
   });
 });
 

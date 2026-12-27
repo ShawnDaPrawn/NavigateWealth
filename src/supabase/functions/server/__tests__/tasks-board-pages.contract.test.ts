@@ -82,9 +82,11 @@ describe('task board read boundaries', () => {
       completed: 2,
       archived: 1,
     });
+    // Overdue, on the last page of a board whose first thousand are due next year.
+    vi.setSystemTime('2026-12-16T08:00:00Z');
     const due = await (await call('/due-today')).json();
-    expect(due.count).toBe(10);
-    expect(due.data[0].id).toBe('a');
+    vi.useRealTimers();
+    expect(due.data.map((t: { id: string }) => t.id)).toEqual(['a']);
     expect((await (await call(dates)).json()).data.map((t: { id: string }) => t.id)).toEqual([
       'a',
       'b',

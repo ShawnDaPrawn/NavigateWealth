@@ -49,6 +49,8 @@ export function AgentsTab() {
   const [schedule, setSchedule] = useState<VaultConnection | null>(null);
   const { confirm, confirmDialog } = useConfirm();
   const pause = useVaultMutation(vaultApi.pauseAll);
+  const setAllPaused = (value: boolean) =>
+    pause.mutate(value, { onError: (e) => toast.error(errorText(e)) });
   const edit = useVaultMutation((a: { id: string; status: 'active' | 'paused' }) =>
     vaultApi.editAgent(a.id, { status: a.status }),
   );
@@ -78,7 +80,7 @@ export function AgentsTab() {
           kind="attention"
           title="All AI access is paused."
           action={
-            <Button size="sm" variant="outline" onClick={() => pause.mutate(false)}>
+            <Button size="sm" variant="outline" onClick={() => setAllPaused(false)}>
               Resume
             </Button>
           }
@@ -133,7 +135,7 @@ export function AgentsTab() {
           actions={
             <>
               {!paused && (
-                <Button size="sm" variant="outline" onClick={() => pause.mutate(true)}>
+                <Button size="sm" variant="outline" onClick={() => setAllPaused(true)}>
                   <Pause aria-hidden="true" />
                   Pause all
                 </Button>

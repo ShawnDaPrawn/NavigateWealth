@@ -115,8 +115,9 @@ list of titled tasks, including archived records and assignment details.
 Statistics read only IDs and statuses. They include tasks with an ID even
 when the title is missing. The total excludes archived tasks.
 
-The dashboard's `/due-today` list shows up to ten open tasks by due date and
-priority, including future work. Calendar requests send the selected local
+The dashboard's `/due-today` list holds every open task due today, by priority,
+then the latest overdue ones up to ten in all. A day is a day in Johannesburg,
+and `count` is today's tasks only. Calendar requests send the selected local
 day as both `start` and `end`. Completed tasks can appear there. Archived
 tasks cannot.
 

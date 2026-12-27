@@ -22,7 +22,18 @@ let resolveWith: { data: unknown; error: unknown } = { data: [], error: null };
 
 function builder() {
   const chain: Record<string, unknown> = {};
-  for (const method of ['select', 'delete', 'upsert', 'gte', 'lt', 'eq', 'order', 'range']) {
+  for (const method of [
+    'select',
+    'update',
+    'delete',
+    'upsert',
+    'gte',
+    'lt',
+    'eq',
+    'is',
+    'order',
+    'range',
+  ]) {
     chain[method] = (...args: unknown[]) => {
       recorded.push({ method, args });
       return chain;
@@ -42,7 +53,12 @@ vi.mock('../supabase-sdk.ts', () => ({
   }),
 }));
 
-import { delIfFieldEquals, getByPrefixWhereFieldEquals, setIfAbsent } from '../kv_store.tsx';
+import {
+  delIfFieldEquals,
+  getByPrefixWhereFieldEquals,
+  setIfAbsent,
+  setIfFieldEquals,
+} from '../kv_store.tsx';
 
 const callsTo = (method: string) => recorded.filter((c) => c.method === method).map((c) => c.args);
 
@@ -128,6 +144,34 @@ describe('delIfFieldEquals', () => {
     expect(recorded).toHaveLength(0);
     resolveWith = { data: null, error: { message: 'write failed' } };
     await expect(delIfFieldEquals('claim:one', 'owner', 'abc')).rejects.toThrow('write failed');
+  });
+});
+
+describe('setIfFieldEquals', () => {
+  it('compares every field it was given, in the one statement that writes', async () => {
+    resolveWith = { data: [{ key: 'task:a' }], error: null };
+    const also = { sort_order: '3', updatedAt: null };
+    await expect(setIfFieldEquals('task:a', { id: 'a' }, 'status', 'new', also)).resolves.toBe(
+      true,
+    );
+    expect(callsTo('from')).toHaveLength(1);
+    expect(callsTo('update')).toEqual([[{ value: { id: 'a' } }]]);
+    expect(callsTo('eq')).toEqual([
+      ['key', 'task:a'],
+      ['value->>status', 'new'],
+      ['value->>sort_order', '3'],
+    ]);
+    expect(callsTo('is')).toEqual([['value->>updatedAt', null]]);
+
+    resolveWith = { data: [], error: null };
+    await expect(setIfFieldEquals('task:a', {}, 'status', 'new', also)).resolves.toBe(false);
+  });
+
+  it('refuses an unsafe name among the further fields too', async () => {
+    await expect(setIfFieldEquals('task:a', {}, 'status', 'new', { 'a.b': '1' })).rejects.toThrow(
+      'unsafe field name "a.b"',
+    );
+    expect(recorded).toHaveLength(0);
   });
 });
 

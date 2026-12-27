@@ -8,7 +8,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import type { Context, Next } from 'npm:hono';
 import * as kv from './kv_store.tsx';
 import { getAuthContext, AuthError, enforceAccountSecurity } from './auth-mw.ts';
-import { aiUsageLimit } from './ai-usage-limit.ts';
+import { aiUsageLimit, chargeAiUsage } from './ai-usage-limit.ts';
 import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
 import { PERSONNEL_ROLES, resolveTrustedRole } from './constants.ts';
 import { noteRequestActor } from './request-context.ts';
@@ -450,7 +450,7 @@ app.delete('/admin/sessions/:sessionId', async (c) => {
 /**
  * POST /admin/chat/stream — same SSE contract as /chat/stream but for a client's user id
  */
-app.post('/admin/chat/stream', aiUsageLimit({ surface: 'ai-advisor' }), async (c) => {
+app.post('/admin/chat/stream', async (c) => {
   try {
     const { userId, role } = await getAuthContext(c);
     const body = await c.req.json();
@@ -461,6 +461,10 @@ app.post('/admin/chat/stream', aiUsageLimit({ surface: 'ai-advisor' }), async (c
     }
     const denied = await assertCanProxyClientVasco(c, userId, role, uid);
     if (denied) return denied;
+    // Charged here, where the staff member is known. As a guard in front of the
+    // handler it had nobody to charge, and only the cap per address applied.
+    const overLimit = await chargeAiUsage(c, { surface: 'ai-advisor', userId });
+    if (overLimit) return overLimit;
     return await buildAdvisorSseResponse(uid, clientMessages, sessionId, c.req.header('origin'), {
       openedByStaff: true,
     });
