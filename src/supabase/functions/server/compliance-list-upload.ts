@@ -23,6 +23,7 @@ import {
 } from '../../../shared/compliance/screening.ts';
 import type { Actor } from './compliance-config-service.ts';
 import { getList } from './compliance-screening-service.ts';
+import { saToday } from '../../../shared/compliance/calendar.ts';
 import { APIError, NotFoundError } from './error.middleware.ts';
 import {
   listEntryChunks,
@@ -42,7 +43,6 @@ const DELETE_PER_CALL = 200;
 const MAX_PARTS = 2_000;
 
 const now = () => new Date().toISOString();
-const today = () => now().slice(0, 10);
 
 const NAME_MAX = 800;
 const ALIAS_MAX = 500;
@@ -248,7 +248,7 @@ export async function beginListUpload(
   }
   const versionDate = /^\d{4}-\d{2}-\d{2}$/.test(input.versionDate ?? '')
     ? input.versionDate!
-    : today();
+    : saToday();
   const session: ListUploadSession = {
     id: crypto.randomUUID(),
     listId,

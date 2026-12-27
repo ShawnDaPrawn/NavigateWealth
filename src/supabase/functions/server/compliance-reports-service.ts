@@ -9,11 +9,6 @@
  */
 
 import {
-  COMPLIANCE_REVIEW_PROFILE_KEY,
-  normalizeComplianceReview,
-  type ComplianceReview,
-} from '../../../shared/compliance/clientComplianceReview.ts';
-import {
   entityHasForeignPep,
   entityPepCategory,
   entityScreeningSubjects,
@@ -35,7 +30,6 @@ import {
   relationshipOf,
   reportNumber,
   requirementRows,
-  sanctionsChecked,
   sanctionsConfirmed,
   type AdverseMedia,
   type EntityCheck,
@@ -56,7 +50,7 @@ import {
   type SubjectKind,
 } from '../../../shared/compliance/rmcp.ts';
 import { checkSaIdNumber, type ScreeningSubject } from '../../../shared/compliance/screening.ts';
-import { saDayPlus } from '../../../shared/compliance/calendar.ts';
+import { saDate, saDayPlus, saToday } from '../../../shared/compliance/calendar.ts';
 import { APIError, NotFoundError } from './error.middleware.ts';
 import {
   getMeta,
@@ -65,14 +59,22 @@ import {
   saveMeta,
   type Actor,
 } from './compliance-config-service.ts';
+import {
+  clearSanctionsMatch,
+  markSanctionsMatch,
+  profileWithRating,
+} from './compliance-profile-service.ts';
 import { answersStillValid, draftUnderLiveVersion } from './compliance-report-answers.ts';
 import { screen, screenParties } from './compliance-screening-service.ts';
-import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
 import {
   complianceEntities,
+  reserveSequence,
   riskReports,
+  storeSignOff,
   subjectRecords,
 } from './repositories/compliance-repository.ts';
+
+export { markSanctionsMatch };
 
 const now = () => new Date().toISOString();
 
@@ -193,8 +195,8 @@ export async function createReport(input: CreateReportInput, actor: Actor): Prom
   }
 
   const meta = await getMeta();
-  const year = String(new Date().getUTCFullYear());
-  const sequence = (meta.reportSequence[year] ?? 0) + 1;
+  const year = saToday().slice(0, 4);
+  const sequence = await reserveSequence(`RR-${year}`, meta.reportSequence[year] ?? 0);
   await saveMeta({ reportSequence: { ...meta.reportSequence, [year]: sequence } });
 
   const known = new Set(framework.factors.flatMap((f) => f.questions.map((q) => q.id)));
@@ -498,19 +500,22 @@ export async function finalise(id: string, actor: Actor): Promise<RiskReport> {
     finalisedBy: actor.name,
     nextReviewOn: nextReviewDate(framework, rating.band, at),
   };
-  // What the report recorded about the relationship goes onto the person's
-  // record first, so the frozen copy below includes it.
+  // The frozen copy includes what the report recorded about the relationship.
+  // Stored together: a report signed off without the rest could not be signed off again.
   const record = await recordRelationship(next, actor);
   next.snapshot = takeSnapshot(next, framework, record, config.settings.retentionYears, entity);
-  await riskReports.put(id, next);
-  if (!needsApproval) await writeToProfile(next);
+  await storeSignOff(
+    next,
+    needsApproval ? null : await profileWithRating(next),
+    asksRelationship(next.subjectKind) ? record : null,
+  );
   return next;
 }
 
 /**
- * Copy the purpose, expected payments and expected value a client report
- * recorded onto the person's standing record, and mark the requirements the
- * report now proves. Documents already attached to them are kept.
+ * The person's standing record with the purpose, expected payments and expected
+ * value a client report recorded, and the requirements the report now proves.
+ * Documents already attached to them are kept.
  */
 async function recordRelationship(report: RiskReport, actor: Actor): Promise<SubjectRecord> {
   const record = await getSubject(report.subjectId, report.subjectKind);
@@ -529,11 +534,11 @@ async function recordRelationship(report: RiskReport, actor: Actor): Promise<Sub
       status: 'done',
       evidence: `Recorded in ${report.number}`,
       recordedBy: actor.name,
-      recordedAt: at.slice(0, 10),
+      recordedAt: saDate(at),
       ...(documents?.length ? { documents } : {}),
     };
   }
-  const next: SubjectRecord = {
+  return {
     ...record,
     subjectKind: report.subjectKind,
     purpose: relationship.purpose.trim() || record.purpose,
@@ -542,8 +547,6 @@ async function recordRelationship(report: RiskReport, actor: Actor): Promise<Sub
     requirements,
     updatedAt: at,
   };
-  await subjectRecords.put(report.subjectId, next);
-  return next;
 }
 
 /**
@@ -646,8 +649,7 @@ export async function approve(
     // Approval does not look at the entity again: what was frozen at sign-off stands.
     frozenEntity,
   );
-  await riskReports.put(id, next);
-  await writeToProfile(next);
+  await storeSignOff(next, await profileWithRating(next));
   return next;
 }
 
@@ -679,79 +681,6 @@ export async function deleteDraft(id: string): Promise<RiskReport> {
   assertDraft(report);
   await riskReports.remove(id);
   return report;
-}
-
-/**
- * Put the outcome on the client's profile, where the client drawer's Compliance
- * tab and the rest of the app read it. Staff reports stay in this module.
- */
-async function writeToProfile(report: RiskReport): Promise<void> {
-  if (report.subjectKind !== 'individual' || !report.band) return;
-  const key = clientProfileId(report.subjectId);
-  const profile = await clientProfiles.get(key);
-  if (!profile) return;
-  const current = normalizeComplianceReview(profile[COMPLIANCE_REVIEW_PROFILE_KEY]);
-  const on = (report.approvedAt || report.finalisedAt).slice(0, 10);
-  const review: ComplianceReview = {
-    ...current,
-    riskRating: report.band,
-    riskRatingReason: `Risk report ${report.number}, score ${report.score} under RMCP version ${report.rmcpVersion}`,
-    riskRatedAt: on,
-    // Never record a clearance that no populated sanctions list stands behind.
-    ...(sanctionsChecked(report)
-      ? {
-          sanctionsResult: 'clear' as const,
-          sanctionsScreenedAt: (report.screening?.ranAt ?? '').slice(0, 10),
-          sanctionsReference: report.number,
-        }
-      : {}),
-    lastKycReviewDate: on,
-    nextKycReviewDate: report.nextReviewOn,
-  };
-  await clientProfiles.put(key, { ...profile, [COMPLIANCE_REVIEW_PROFILE_KEY]: review });
-}
-
-/** A stop that was reopened: take the "confirmed match" this report put on the profile back off. */
-async function clearSanctionsMatch(report: RiskReport): Promise<void> {
-  if (report.subjectKind !== 'individual') return;
-  const key = clientProfileId(report.subjectId);
-  const profile = await clientProfiles.get(key);
-  if (!profile) return;
-  const current = normalizeComplianceReview(profile[COMPLIANCE_REVIEW_PROFILE_KEY]);
-  if (current.sanctionsResult !== 'confirmed-match' || current.sanctionsReference !== report.number)
-    return;
-  await clientProfiles.put(key, {
-    ...profile,
-    [COMPLIANCE_REVIEW_PROFILE_KEY]: {
-      ...current,
-      sanctionsResult: '',
-      sanctionsScreenedAt: '',
-      sanctionsReference: '',
-    } satisfies ComplianceReview,
-  });
-}
-
-/**
- * Put a confirmed sanctions match on a client's profile. Used when a report
- * stops and when a match found by re-screening is confirmed.
- */
-export async function markSanctionsMatch(
-  report: Pick<RiskReport, 'subjectKind' | 'subjectId' | 'number'>,
-): Promise<void> {
-  if (report.subjectKind !== 'individual') return;
-  const key = clientProfileId(report.subjectId);
-  const profile = await clientProfiles.get(key);
-  if (!profile) return;
-  const current = normalizeComplianceReview(profile[COMPLIANCE_REVIEW_PROFILE_KEY]);
-  await clientProfiles.put(key, {
-    ...profile,
-    [COMPLIANCE_REVIEW_PROFILE_KEY]: {
-      ...current,
-      sanctionsResult: 'confirmed-match',
-      sanctionsScreenedAt: now().slice(0, 10),
-      sanctionsReference: report.number,
-    } satisfies ComplianceReview,
-  });
 }
 
 // ============================================================================
@@ -850,7 +779,7 @@ export async function updateSubject(
       [patch.requirement.id]: {
         ...patch.requirement.state,
         recordedBy: actor.name,
-        recordedAt: patch.requirement.state.recordedAt || at.slice(0, 10),
+        recordedAt: patch.requirement.state.recordedAt || saDate(at),
         documents: documents?.length ? documents : undefined,
       },
     };

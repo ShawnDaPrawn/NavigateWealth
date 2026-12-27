@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { saDayPlus, saToday } from '../calendar';
+import { saDate, saDayPlus, saToday } from '../calendar';
 
 // South Africa is UTC+2 all year: the South African date turns at 22:00 UTC.
 describe('saToday', () => {
@@ -17,6 +17,16 @@ describe('saToday', () => {
   it('turns the month and the year with it', () => {
     expect(saToday(new Date('2026-11-30T22:30:00Z'))).toBe('2026-12-01');
     expect(saToday(new Date('2026-12-31T22:30:00Z'))).toBe('2027-01-01');
+  });
+});
+
+describe('saDate', () => {
+  it('gives a moment its South African day, and leaves a day alone', () => {
+    expect(saDate('2026-12-17T21:59:59.000Z')).toBe('2026-12-17');
+    expect(saDate('2026-12-17T22:30:00.000Z')).toBe('2026-12-18');
+    expect(saDate('2026-12-17')).toBe('2026-12-17');
+    expect(saDate('')).toBe('');
+    expect(saDate('2026-12-17, as given')).toBe('2026-12-17');
   });
 });
 

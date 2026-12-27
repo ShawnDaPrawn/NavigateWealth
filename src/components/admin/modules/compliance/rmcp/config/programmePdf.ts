@@ -23,6 +23,7 @@ import {
   SUBJECT_KINDS,
   SUBJECT_KIND_LABELS,
   addMonths,
+  saDate,
   type RmcpConfig,
   type RmcpFramework,
   type RmcpVersionSummary,
@@ -217,7 +218,6 @@ function titlePage(
     );
   }
 
-  const approvedOn = config.approvedAt.slice(0, 10);
   w.pairs([
     { label: 'Version', value: config.version },
     { label: 'Status', value: STATUS_LABEL[status] },
@@ -233,8 +233,8 @@ function titlePage(
     {
       label: 'Next review due',
       value:
-        status === 'live' && approvedOn
-          ? formatDate(addMonths(approvedOn, 12))
+        status === 'live' && config.approvedAt
+          ? formatDate(addMonths(saDate(config.approvedAt), 12))
           : status === 'draft'
             ? '12 months after approval'
             : 'Not applicable',

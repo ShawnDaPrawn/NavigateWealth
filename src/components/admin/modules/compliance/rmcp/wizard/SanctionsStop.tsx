@@ -15,6 +15,7 @@ import {
   FIC_DEADLINE_DAYS,
   addBusinessDays,
   isEntityKind,
+  saDate,
   type RiskReport,
 } from '../../../../../../shared/compliance';
 import { complianceApi, errorText } from '../../api';
@@ -70,7 +71,7 @@ export function SanctionsStop({
       .filter(Boolean)
       .sort()[0] ?? '';
   const steps = stepsFor(
-    confirmedAt ? formatDate(addBusinessDays(confirmedAt.slice(0, 10), DEADLINE_DAYS)) : '',
+    confirmedAt ? formatDate(addBusinessDays(saDate(confirmedAt), DEADLINE_DAYS)) : '',
     isEntityKind(report.subjectKind)
       ? `this ${report.subjectKind}, or for the person the match is about`
       : undefined,
@@ -123,9 +124,12 @@ export function SanctionsStop({
               : '.'}
           </p>
           <p>
-            <span className="font-semibold text-nw-ink">No one is told automatically.</span> Tell
-            the compliance officer{officer ? `, ${officer},` : ''} now so the report to the FIC is
-            made in time.
+            Whoever may approve reports gets a task and an email, unless these alerts are switched
+            off.{' '}
+            <span className="font-semibold text-nw-ink">
+              Do not wait for that: tell the compliance officer{officer ? `, ${officer},` : ''} now
+            </span>{' '}
+            so the report to the FIC is made in time.
           </p>
         </DsCardBody>
       </DsCard>
