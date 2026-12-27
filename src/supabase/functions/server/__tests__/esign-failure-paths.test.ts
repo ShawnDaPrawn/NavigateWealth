@@ -20,8 +20,9 @@ import {
   request,
 } from './helpers/contract-harness.ts';
 import { EsignKeys as keys } from '../esign-keys.ts';
-import { downloadDocument } from '../esign-storage.ts';
+import { calculateHash, downloadDocument, uploadSignedDocument } from '../esign-storage.ts';
 import { enqueue as notifySender } from '../esign-inapp-notifications.ts';
+import { emitWebhookEvent } from '../webhook-service.ts';
 import * as kv from '../kv_store.tsx';
 
 const io = vi.hoisted(() => {
@@ -32,6 +33,11 @@ const io = vi.hoisted(() => {
     emails: [] as Array<{ to: string; subject: string; kind?: string }>,
     /** Runs while the seal is being applied. */
     duringSeal: null as null | (() => Promise<void>),
+    /** Seal for real. It cannot succeed: no secret here holds a certificate. */
+    realSeal: false,
+    seals: 0,
+    /** Files in storage, by path. */
+    files: new Map<string, Uint8Array>(),
     /** Runs right after a row is stored. */
     afterWrite: null as null | ((key: string, value: unknown) => Promise<void> | void),
   };
@@ -62,19 +68,26 @@ vi.mock('../esign-postgres-repo.ts', () => ({
 vi.mock('../esign-storage.ts', async (original) => ({
   ...(await original<typeof import('../esign-storage.ts')>()),
   initializeStorageBuckets: vi.fn(),
-  downloadDocument: vi.fn(async () => onePage()),
+  downloadDocument: vi.fn(async (path: string) => io.files.get(path) ?? onePage()),
   getDocumentUrl: vi.fn(async (path: string) => `https://signed.test/${path}`),
-  uploadSignedDocument: vi.fn(async () => ({ path: 'signed/sealed.pdf' })),
+  uploadSignedDocument: vi.fn(async (_id: string, pdf: Uint8Array) => {
+    io.files.set('signed/sealed.pdf', pdf);
+    return { path: 'signed/sealed.pdf' };
+  }),
 }));
 vi.mock('../esign-certificates.ts', () => ({
   generateCompletionCertificate: async () => ({ success: true, pdfBuffer: await onePage() }),
 }));
-vi.mock('../esign-pdf-protect.ts', () => ({
-  signAndProtectPdf: async (pdf: Uint8Array) => {
-    await io.duringSeal?.();
-    return pdf;
-  },
-}));
+vi.mock('../esign-pdf-protect.ts', async (original) => {
+  const { signAndProtectPdf } = await original<typeof import('../esign-pdf-protect.ts')>();
+  return {
+    signAndProtectPdf: async (pdf: Uint8Array) => {
+      await io.duringSeal?.();
+      // Never the same bytes twice, like a real seal.
+      return io.realSeal ? signAndProtectPdf(pdf) : new Uint8Array([...pdf, io.seals++]);
+    },
+  };
+});
 vi.mock('../email-service.ts', async (original) => ({
   ...(await original<typeof import('../email-service.ts')>()),
   sendEmail: vi.fn(async (mail: { to: string; subject: string; kind?: string }) => {
@@ -135,6 +148,7 @@ for (const routes of [
   await import('../esign-sender-lifecycle-routes.ts'),
   await import('../esign-envelopes-routes.ts'),
   await import('../esign-documents-routes.ts'),
+  await import('../esign-sender-download-routes.ts'),
 ]) {
   app.route('/', routes.default);
 }
@@ -211,8 +225,12 @@ function whenSigner(id: string, status: string, act: () => Promise<unknown>) {
 beforeEach(() => {
   kvStore.clear();
   vi.mocked(notifySender).mockClear();
+  vi.mocked(emitWebhookEvent).mockClear();
+  vi.mocked(uploadSignedDocument).mockClear();
+  io.files.clear();
   io.emails.length = 0;
   io.duringSeal = null;
+  io.realSeal = false;
   io.afterWrite = null;
 });
 
@@ -237,6 +255,133 @@ describe('the signed copy', () => {
       completed_at: expect.any(String),
     });
     expect((await download()).status).toBe(200);
+  });
+
+  it('is not made, sent or recorded as sealed when the seal fails, and is tried again', async () => {
+    io.realSeal = true;
+    seed();
+    const { download_token } = (await (await submit()).json()) as { download_token: string };
+    await drainCompletionQueue();
+
+    expect(envelope().status).toBe('completing');
+    expect(envelope()).not.toHaveProperty('signed_document_path');
+    expect(envelope()).not.toHaveProperty('signed_document_hash');
+    expect(io.emails).toEqual([]);
+    expect((await app.request(`/signer/download/${download_token}`)).status).toBe(409);
+
+    // The history and the sender's notice both say why.
+    const why = expect.stringContaining('The digital seal could not be added');
+    const history = await getAuditTrail(ENV);
+    expect(history.map((event) => event.action)).not.toContain('digital_signature_applied');
+    expect(history).toContainEqual(
+      expect.objectContaining({ action: 'completion_failed', metadata: { error: why } }),
+    );
+    expect(notifySender).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ userId: 'adviser', envelopeId: ENV, body: why }),
+    );
+
+    // The certificate is put right, and the next sweep finishes the document.
+    io.realSeal = false;
+    kvStore.set(keys.envelope(ENV), { ...envelope(), updated_at: inDays(-0.25) });
+    await runExpirySweep(false);
+    await drainCompletionQueue();
+    expect(envelope()).toMatchObject({
+      status: 'completed',
+      signed_document_path: 'signed/sealed.pdf',
+    });
+    expect(io.emails).not.toEqual([]);
+  });
+
+  it('is recorded as sealed only once it is stored', async () => {
+    // The certificate prints the time of the seal from this event.
+    seed();
+    vi.mocked(uploadSignedDocument).mockResolvedValueOnce({ path: null, error: 'Unavailable' });
+    await submit();
+    const seals = async () => {
+      await drainCompletionQueue();
+      return (await getAuditTrail(ENV)).filter((e) => e.action === 'digital_signature_applied');
+    };
+    expect(await seals()).toHaveLength(0);
+    expect(await seals()).toHaveLength(1);
+  });
+});
+
+describe('a completed envelope whose signed copy was never stored', () => {
+  const download = () => request(app, `/envelopes/${ENV}/download`);
+  const actions = async () => (await getAuditTrail(ENV)).map((event) => event.action);
+  const completedAt = inDays(-30);
+  const seedCompleted = (extra: Row = {}) =>
+    seed([{ id: 'one', status: 'signed', signed_at: completedAt }], {
+      status: 'completed',
+      completed_at: completedAt,
+      updated_at: completedAt,
+      ...extra,
+    });
+
+  it('gets one when its sender downloads it, and nothing else changes', async () => {
+    seedCompleted();
+    const before = envelope();
+    const signer = clone(kvStore.get(keys.PREFIX_SIGNER + 'one'));
+
+    // Two people press Download at once. One copy is made; the other person is
+    // asked to try again, and then gets that same copy.
+    const pressed = await Promise.all([download(), download()]);
+    expect(pressed.map((res) => res.status).sort()).toEqual([200, 503]);
+    const copy = await pressed.find((res) => res.status === 200)!.arrayBuffer();
+    expect(await (await download()).arrayBuffer()).toEqual(copy);
+    expect(uploadSignedDocument).toHaveBeenCalledTimes(1);
+
+    const hash = await calculateHash(new Uint8Array(copy));
+    const check = { method: 'POST', auth: false, body: { hash } };
+    expect(await (await request(app, '/verify-hash', check)).json()).toMatchObject({
+      verified: true,
+      sealed: true,
+      envelope: { status: 'completed', completedAt },
+    });
+    expect(envelope()).toEqual({
+      ...before,
+      signed_document_path: 'signed/sealed.pdf',
+      signed_document_hash: hash,
+    });
+    expect(kvStore.get(keys.PREFIX_SIGNER + 'one')).toEqual(signer);
+    expect([io.emails, vi.mocked(notifySender).mock.calls]).toEqual([[], []]);
+    expect(emitWebhookEvent).not.toHaveBeenCalled();
+
+    // The history says who had it made, and when.
+    expect(await actions()).toEqual(
+      expect.arrayContaining(['digital_signature_applied', 'signed_copy_made_later']),
+    );
+    expect(await actions()).toHaveLength(2);
+    expect(await getAuditTrail(ENV)).toContainEqual(
+      expect.objectContaining({
+        action: 'signed_copy_made_later',
+        actor_id: 'adviser',
+        at: expect.stringContaining(new Date().toISOString().slice(0, 10)),
+      }),
+    );
+  });
+
+  it('stays without one when the seal fails, and can be tried again', async () => {
+    io.realSeal = true;
+    seedCompleted();
+    const before = envelope();
+    const res = await download();
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: expect.stringContaining('is not ready') });
+    expect(envelope()).toEqual(before);
+    expect(await actions()).toEqual([]);
+
+    io.realSeal = false;
+    expect((await download()).status).toBe(200);
+  });
+
+  it('is never given a second one when the stored file cannot be read', async () => {
+    seedCompleted({ signed_document_path: 'signed/lost.pdf', signed_document_hash: 'first' });
+    const before = envelope();
+    vi.mocked(downloadDocument).mockResolvedValueOnce(null);
+    expect((await download()).status).toBe(503);
+    expect(uploadSignedDocument).not.toHaveBeenCalled();
+    expect(envelope()).toEqual(before);
   });
 });
 
@@ -395,19 +540,25 @@ describe('a document everyone has signed, whose signed copy was never made', () 
     },
   );
 
-  it('is reported to the sender, and left alone after three rounds', async () => {
+  it('is reported to the sender once a round, and after three rounds tried once a day', async () => {
     vi.mocked(downloadDocument).mockResolvedValue(null);
     seed([signed], { status: 'partially_signed', expires_at: inDays(-1) });
-    for (let round = 0; round < 5; round += 1) {
-      kvStore.set(keys.envelope(ENV), { ...envelope(), updated_at: inDays(-2) });
+    /** Sweep a document that nothing touched for this long. Answers the notices so far. */
+    const sweepAfter = async (hours: number) => {
+      kvStore.set(keys.envelope(ENV), { ...envelope(), updated_at: inDays(-hours / 24) });
       await runExpirySweep(false);
       for (let attempt = 0; attempt < 3; attempt += 1) await drainCompletionQueue();
-    }
+      return vi.mocked(notifySender).mock.calls.length;
+    };
+    const notices: number[] = [];
+    for (const hours of [6, 6, 6, 6, 25, 6]) notices.push(await sweepAfter(hours));
     vi.mocked(downloadDocument).mockImplementation(async () => onePage());
 
+    expect(notices).toEqual([1, 2, 3, 3, 4, 4]);
     expect(envelope().status).toBe('partially_signed');
-    expect(vi.mocked(notifySender).mock.calls.map(([notice]) => notice)).toEqual(
-      Array(3).fill(expect.objectContaining({ userId: 'adviser', envelopeId: ENV })),
-    );
+    expect(vi.mocked(notifySender).mock.calls[0][0]).toMatchObject({
+      userId: 'adviser',
+      envelopeId: ENV,
+    });
   });
 });

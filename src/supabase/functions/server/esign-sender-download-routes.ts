@@ -6,15 +6,9 @@ import {
   requireOwnedEnvelope,
   firmScopeResponse,
 } from './esign-route-helpers.ts';
-import { PDFService } from './esign-pdf.service.ts';
-import {
-  getEnvelopeSigners,
-  updateEnvelopeStatus,
-  getAuditTrail,
-  logAuditEvent,
-} from './esign-services.ts';
+import { updateEnvelopeStatus, getAuditTrail, logAuditEvent } from './esign-services.ts';
 import { downloadDocument } from './esign-storage.ts';
-import { generateCompletionCertificate } from './esign-certificates.ts';
+import { makeMissingSignedCopy } from './esign-workflow.ts';
 import { buildEvidencePack } from './esign-evidence-export.ts';
 import { getReminderConfig, setReminderConfig } from './esign-automation.ts';
 import { corsResponseHeaders } from './cors-origin.ts';
@@ -52,72 +46,34 @@ app.get('/envelopes/:envelopeId/download', async (c) => {
       );
     }
 
-    // Check if we have a pre-generated signed document
-    if (envelope.signed_document_path) {
-      const signedPdfBuffer = await downloadDocument(envelope.signed_document_path);
-
-      if (signedPdfBuffer) {
-        return new Response(signedPdfBuffer as unknown as ArrayBuffer, {
-          headers: {
-            'Content-Type': 'application/pdf',
-            'Content-Disposition': `attachment; filename="${envelope.document?.original_filename?.replace('.pdf', '_signed.pdf') || 'signed_document.pdf'}"`,
-          },
+    // The sealed copy, or nothing. A copy used to be built here when the stored
+    // one could not be read: it had no seal, and /verify did not recognise it.
+    // Only an envelope that never got one is given one, and only once: a second
+    // copy would have another hash, and the first would no longer verify.
+    const { signed_document_path: path } = envelope;
+    const signedPdfBuffer = path
+      ? await downloadDocument(path)
+      : await makeMissingSignedCopy(envelopeId, {
+          actorId: ctx.user.id,
+          email: ctx.user.email,
+          ...getRequestMetadata(c),
         });
-      }
-      // If buffer is null (file missing), fall back to on-the-fly generation below
-    }
-
-    // FALLBACK: On-the-fly generation (for legacy envelopes or if artifact missing)
-
-    // Get original document path
-    const documentPath = envelope.document?.storage_path;
-    if (!documentPath) {
-      return c.json({ error: 'Document not found' }, 404);
-    }
-
-    // 1. Download original PDF
-    const pdfBuffer = await downloadDocument(documentPath);
-    if (!pdfBuffer) {
-      return c.json({ error: 'Failed to retrieve source document' }, 500);
-    }
-
-    // 2. Get signers to cross-reference
-    const signers = await getEnvelopeSigners(envelopeId);
-
-    // 3. Perform Burn-in
-    try {
-      const { pdfBuffer: burnedPdfBuffer } = await PDFService.burnIn(
-        pdfBuffer,
-        Array.isArray(envelope.fields) ? envelope.fields : [],
-        signers,
-      );
-
-      // Try to merge certificate if available, otherwise just return burned PDF
-      let finalPdfBuffer = burnedPdfBuffer;
-
-      // Try to generate/fetch cert
-      // We don't want to fail the download if cert generation fails here, just return the signed doc
-      try {
-        const { pdfBuffer: certBuffer } = await generateCompletionCertificate(envelopeId);
-        if (certBuffer) {
-          finalPdfBuffer = await PDFService.mergeCertificate(burnedPdfBuffer, certBuffer);
-        }
-      } catch (certError) {
-        log.warn('Certificate merge failed during fallback download, returning signed doc only', {
-          error: certError,
-        });
-      }
-
-      return new Response(finalPdfBuffer as unknown as ArrayBuffer, {
-        headers: {
-          'Content-Type': 'application/pdf',
-          'Content-Disposition': `attachment; filename="${envelope.document?.original_filename?.replace('.pdf', '_signed.pdf') || 'signed_document.pdf'}"`,
+    if (!signedPdfBuffer) {
+      log.error(`No signed copy of envelope ${envelopeId} to hand over (${path ?? 'not stored'})`);
+      return c.json(
+        {
+          error: `${path ? 'The signed copy could not be read' : 'The signed copy is not ready'}. Please try again in a few minutes. If it still fails, please report it.`,
         },
-      });
-    } catch (burnInError: unknown) {
-      log.error('❌ Burn-in error:', burnInError);
-      return c.json({ error: 'Failed to generate signed PDF' }, 500);
+        503,
+      );
     }
+
+    return new Response(signedPdfBuffer as unknown as ArrayBuffer, {
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="${envelope.document?.original_filename?.replace('.pdf', '_signed.pdf') || 'signed_document.pdf'}"`,
+      },
+    });
   } catch (error: unknown) {
     log.error('❌ Download envelope error:', error);
     const forbidden = firmScopeResponse(c, error);

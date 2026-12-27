@@ -36,10 +36,6 @@ vi.mock('../esign-storage.ts', () => ({
 }));
 vi.mock('../webhook-service.ts', () => ({ emitWebhookEvent: vi.fn() }));
 vi.mock('../esign-inapp-notifications.ts', () => ({ enqueue: vi.fn() }));
-vi.mock('../esign-pdf.service.ts', () => ({
-  PDFService: { burnIn: vi.fn(), mergeCertificate: vi.fn() },
-}));
-vi.mock('../esign-certificates.ts', () => ({ generateCompletionCertificate: vi.fn() }));
 const io = vi.hoisted(() => ({
   emails: [] as Array<{ to: string; subject: string; text?: string }>,
   kicks: 0,
@@ -78,12 +74,10 @@ vi.mock('../supabase-sdk.ts', () => ({
 }));
 
 import { sendEmail } from '../email-service.ts';
-import { uploadAttachment } from '../esign-storage.ts';
+import { downloadDocument, uploadAttachment } from '../esign-storage.ts';
 import { emitWebhookEvent } from '../webhook-service.ts';
 import { enqueue } from '../esign-inapp-notifications.ts';
 import { getAuditTrail } from '../esign-services.ts';
-import { PDFService } from '../esign-pdf.service.ts';
-import { generateCompletionCertificate } from '../esign-certificates.ts';
 import { alignFileGlobal, kvStore, multipart, request } from './helpers/contract-harness.ts';
 import { EsignKeys } from '../esign-keys.ts';
 import { Hono } from 'npm:hono';
@@ -206,39 +200,21 @@ describe('downloading the signed copy after submitting', () => {
     expect(io.kicks).toBe(1);
   });
 
-  it('builds a missing signed copy from the original and the completion certificate', async () => {
-    seed({ status: 'completed', document_id: 'doc' });
-    kvStore.set(EsignKeys.PREFIX_DOCUMENT + 'doc', {
-      storage_path: 'raw.pdf',
-      original_filename: 'mandate.pdf',
-    });
-    const pdfBuffer = new Uint8Array([1]);
-    const certificate = new Uint8Array([2]);
-    vi.mocked(PDFService.burnIn).mockResolvedValueOnce({
-      pdfBuffer,
-      hash: 'fixture',
-      pageCount: 1,
-    });
-    vi.mocked(generateCompletionCertificate).mockResolvedValueOnce({
-      success: true,
-      pdfBuffer: certificate,
-    });
-    vi.mocked(PDFService.mergeCertificate).mockResolvedValueOnce(new Uint8Array([1, 2]));
+  it('says so when the signed copy cannot be read, and hands over no unsealed one', async () => {
+    seed({ status: 'completed', document_id: 'doc', signed_document_path: 'signed.pdf' });
+    kvStore.set(EsignKeys.PREFIX_DOCUMENT + 'doc', { storage_path: 'raw.pdf' });
+    vi.mocked(downloadDocument).mockResolvedValueOnce(null);
     const res = await app.request('/signer/download/tok-live');
-    expect(res.headers.get('content-disposition')).toContain('mandate_signed.pdf');
-    expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
-    expect(PDFService.mergeCertificate).toHaveBeenCalledWith(pdfBuffer, certificate);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: expect.stringContaining('try again') });
   });
 
-  it('distinguishes pending signatures from a missing original', async () => {
+  it('says that others must still sign', async () => {
     seed();
     const pending = await app.request('/signer/download/tok-live');
     expect(pending.status).toBe(409);
     expect(await pending.json()).toMatchObject({ code: 'not_complete', retryable: false });
     expect(io.kicks).toBe(0);
-    seed({ status: 'completed' });
-    expect((await app.request('/signer/download/tok-live')).status).toBe(404);
-    expect(PDFService.burnIn).not.toHaveBeenCalled();
   });
 
   it('refuses an expired grant', async () => {

@@ -39,6 +39,7 @@ import {
 import { getTemplate, getTemplateVersion } from './esign-template-service.ts';
 import { sendEmail } from './email-service.ts';
 import { createSigningInviteEmail } from './esign-email-templates.ts';
+import { isCarbonCopy } from './esign-signer-guards.ts';
 import type {
   PacketRecord,
   PacketRecipient,
@@ -177,6 +178,17 @@ export async function startPacketRun(
     }
     if (!params.recipients || params.recipients.length === 0) {
       return { error: 'At least one recipient required' };
+    }
+    // A step with too few people puts the missing person's fields on somebody
+    // else, so every step is checked before the first one is sent.
+    for (const step of packet.steps) {
+      const tpl = await stepTemplate(step.templateId, step.templateVersion);
+      const needed = tpl?.recipients?.length ?? 0;
+      if (tpl && needed > params.recipients.length) {
+        return {
+          error: `"${tpl.name}" needs ${needed} people. Add the others and start again.`,
+        };
+      }
     }
 
     const id = crypto.randomUUID();
@@ -361,6 +373,11 @@ interface MaterialiseResult {
   error?: string;
 }
 
+/** A step's template: the pinned snapshot for reproducibility, or the live one. */
+async function stepTemplate(id: string, version: number) {
+  return (await getTemplateVersion(id, version)) || (await getTemplate(id));
+}
+
 async function materialisePacketStep(
   run: PacketRunRecord,
   stepIndex: number,
@@ -374,10 +391,7 @@ async function materialisePacketStep(
     const documentId = plan.documentIdsByStep[stepIndex];
     if (!documentId) return { error: `No document uploaded for step ${stepIndex}` };
 
-    // Resolve template — prefer the pinned snapshot for reproducibility.
-    const tpl =
-      (await getTemplateVersion(stepRec.template_id, stepRec.template_version)) ||
-      (await getTemplate(stepRec.template_id));
+    const tpl = await stepTemplate(stepRec.template_id, stepRec.template_version);
     if (!tpl) return { error: `Template ${stepRec.template_id} not found` };
 
     // 1. Create envelope (stamps packet provenance for completion hook).
@@ -408,12 +422,13 @@ async function materialisePacketStep(
     const orderedRecipients = [...run.recipients].sort((a, b) => a.order - b.order);
     const { signerIds, error: signerErr } = await addSignersToEnvelope(
       envelopeId,
-      orderedRecipients.map((r) => ({
+      orderedRecipients.map((r, i) => ({
         name: r.name,
         email: r.email,
         role: r.role,
-        kind: 'signer',
-        requiresOtp: false,
+        // The template says who only gets a copy, and who must enter a code.
+        kind: tpl.recipients?.[i]?.kind,
+        requiresOtp: tpl.recipients?.[i]?.otpRequired === true,
       })),
     );
     if (signerErr) return { error: signerErr };
@@ -423,6 +438,7 @@ async function materialisePacketStep(
     //    signerId at that index.
     if (tpl.fields && tpl.fields.length > 0) {
       const envelopeFields = tpl.fields.map((f) => ({
+        id: f.key,
         signerId: signerIds[f.recipientIndex] ?? signerIds[0],
         type: f.type,
         page: f.page,
@@ -431,6 +447,7 @@ async function materialisePacketStep(
         width: f.width,
         height: f.height,
         required: f.required,
+        metadata: f.metadata,
       }));
       await addFieldsToEnvelope(envelopeId, envelopeFields);
     }
@@ -445,7 +462,7 @@ async function materialisePacketStep(
 
     const signers = await getEnvelopeSigners(envelopeId);
     const sorted = [...signers].sort((a, b) => (a.order || 0) - (b.order || 0));
-    const first = sorted[0];
+    const first = sorted.find((s) => !isCarbonCopy(s));
     if (first) {
       const signingUrl = `https://www.navigatewealth.co/sign?token=${first.access_token}`;
       const emailContent = await createSigningInviteEmail({

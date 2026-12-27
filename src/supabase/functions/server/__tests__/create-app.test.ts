@@ -20,8 +20,8 @@
  * Run: npx vitest run src/supabase/functions/server/__tests__/create-app.test.ts
  */
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Hono } from 'hono';
 
@@ -478,7 +478,7 @@ describe('createApp: CORS allow-list (Guidelines §12.4)', () => {
   // ignored header. So every header the SPA sends has to appear here, and this
   // list is asserted rather than eyeballed — dropping one entry breaks every
   // call the SPA makes, from a two-word diff.
-  describe('preflight allows exactly the headers the SPA sends', () => {
+  describe('preflight allows the headers the SPA sends', () => {
     const preflight = (origin = 'https://navigatewealth.co') => {
       denoEnv.set('NW_ALLOWED_ORIGINS', origin);
       return createApp({ mounts: [] }).request(`${PREFIX}/health`, {
@@ -498,6 +498,7 @@ describe('createApp: CORS allow-list (Guidelines §12.4)', () => {
       'apikey',
       'x-request-id',
       'X-OpenClaw-Secret',
+      'Idempotency-Key',
       'x-region',
     ])('allows %s', async (header) => {
       const res = await preflight();
@@ -516,6 +517,32 @@ describe('createApp: CORS allow-list (Guidelines §12.4)', () => {
       expect((res.headers.get('access-control-allow-headers') ?? '').toLowerCase()).toContain(
         'x-region',
       );
+    });
+
+    it('allows every header that a page of the app sets itself', async () => {
+      const allowed = ((await preflight()).headers.get('access-control-allow-headers') ?? '')
+        .toLowerCase()
+        .split(',');
+      const sent = new Map<string, string>();
+      const walk = (folder: string) => {
+        for (const entry of readdirSync(folder, { withFileTypes: true })) {
+          const path = join(folder, entry.name);
+          // `middleware` runs at the host and not in a browser.
+          if (/^(?:__tests__|supabase|middleware)$/.test(entry.name)) continue;
+          if (entry.isDirectory()) walk(path);
+          else if (/\.tsx?$/.test(entry.name)) {
+            const source = readFileSync(path, 'utf8');
+            for (const block of source.matchAll(/headers\s*[:=]\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)) {
+              for (const name of block[1].matchAll(/'([A-Za-z]+(?:-[A-Za-z]+)+)'\s*:/g)) {
+                sent.set(name[1].toLowerCase(), path);
+              }
+            }
+          }
+        }
+      };
+      walk(join(process.cwd(), 'src'));
+      expect([...sent.keys()]).toContain('content-type');
+      expect([...sent].filter(([name]) => !allowed.includes(name))).toEqual([]);
     });
 
     it('does not allow an arbitrary header', async () => {

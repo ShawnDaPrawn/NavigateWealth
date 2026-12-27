@@ -9,6 +9,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { toast } from 'sonner';
 import { useEnvelopeActions } from '../useEnvelopeActions';
 
 // ============================================================================
@@ -35,6 +36,7 @@ vi.mock('../../api', () => ({
   },
 }));
 
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 vi.mock('../../../../../../utils/logger', () => ({
   logger: {
     debug: vi.fn(),
@@ -438,14 +440,15 @@ describe('downloadDocument', () => {
     expect(result.current.downloading).toBe(false);
   });
 
-  it('does not throw when the API call fails', async () => {
-    mockDownloadDocument.mockRejectedValue(new Error('Download error'));
+  it("says what the server said when it fails, and doesn't throw", async () => {
+    mockDownloadDocument.mockRejectedValue(new Error('The signed copy is not ready.'));
     const { result } = renderHook(() => useEnvelopeActions());
 
     await act(async () => {
       await expect(result.current.downloadDocument('env-1')).resolves.toBeUndefined();
     });
 
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('The signed copy is not ready.');
     expect(result.current.downloading).toBe(false);
   });
 });

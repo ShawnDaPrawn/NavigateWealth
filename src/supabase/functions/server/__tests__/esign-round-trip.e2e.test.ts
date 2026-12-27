@@ -404,6 +404,8 @@ describe('e-sign round trip', () => {
     const r1 = await submitAsSigner(main.access_token, [
       { field_id: sigMain.id, type: 'signature', value: SIGNATURE_PNG },
       { field_id: fund.id, type: 'dropdown', value: 'Growth' },
+      // A detail the sender locked keeps the value it was sent with.
+      { field_id: nameField.id, type: 'text', value: 'Someone Else' },
       // A device clock in the wrong zone; the server's date must win.
       { field_id: autoDate.id, type: 'auto_date', value: '1 Jan 1999, 03:00' },
     ]);
@@ -453,6 +455,7 @@ describe('e-sign round trip', () => {
     expect(doneMain.signature_data).toBe(SIGNATURE_PNG);
     expect(doneSigners.find((s) => s.id === cc.id)!.status).not.toBe('signed');
     const doneFields = done.fields as EsignField[];
+    expect(doneFields.find((f) => f.id === nameField.id)!.value).toBe('Thandi Mokoena');
     expect(doneFields.find((f) => f.id === autoDate.id)!.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(doneFields.find((f) => f.id === autoDate.id)!.value).not.toContain('1999');
 
@@ -556,8 +559,9 @@ it('issues one completed artifact and one notification after a submit and a work
     'completion_enqueued',
     'envelope_completion_queued',
     'status_changed',
-    'digital_signature_applied',
+    // The sealed copy is stored first, and only then recorded as sealed.
     'status_changed',
+    'digital_signature_applied',
     'status_changed',
   ]);
   expect((await getEnvelopeDetails(ENV_ID))!).toMatchObject({

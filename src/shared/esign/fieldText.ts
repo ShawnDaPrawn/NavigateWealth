@@ -121,3 +121,13 @@ export function formatFieldDate(value: string): string {
 export function sastIsoDate(now: Date = new Date()): string {
   return new Date(now.getTime() + 2 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
+
+/**
+ * True when the signer may not change the field's value. A detail the sender
+ * locked stays as it was sent; one that arrived empty, because the client's
+ * record had nothing, is left for the signer to fill in.
+ */
+export function isLockedValue(field: { value?: string | null; metadata?: unknown }): boolean {
+  const meta = field.metadata as { prefill?: { locked?: boolean } } | null | undefined;
+  return !!meta?.prefill?.locked && !!field.value?.trim();
+}

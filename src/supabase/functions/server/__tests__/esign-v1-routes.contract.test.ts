@@ -553,6 +553,27 @@ describe('POST /v1/envelopes/from-template', () => {
     expect(storage.uploads[0].firmId).toBe(FIRM_A);
   });
 
+  it("keeps the template's copy-only people and field rules", async () => {
+    const box = { recipientIndex: 0, type: 'dropdown', page: 1, x: 1, y: 1, width: 9, height: 9 };
+    const rules = (sourceFieldId: string) => ({
+      options: ['Yes', 'No'],
+      conditional: { rules: [{ sourceFieldId }] },
+    });
+    const t = await makeTemplate({
+      recipients: [{ name: 'Client' }, { name: 'Broker', kind: 'cc' }],
+      fields: [
+        { ...box, key: 'first' },
+        { ...box, metadata: rules('first') },
+      ],
+    });
+    const recipients = ['a', 'b'].map((id) => ({ name: id, email: `${id}@example.com` }));
+    const body = validBody(t.id, { recipients });
+    const made = await json(await call('POST', '/v1/envelopes/from-template', { body }));
+    const { envelope } = await json(await call('GET', `/v1/envelopes/${made.envelope_id}`));
+    expect(envelope.signers.map((s: any) => s.kind)).toEqual(['signer', 'cc']);
+    expect(envelope.fields[1].metadata).toEqual(rules(envelope.fields[0].id));
+  });
+
   it('stamps the envelope with the API key’s firm, not the template author’s', async () => {
     const t = await makeTemplate();
     const { envelope_id } = await json(

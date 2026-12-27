@@ -205,7 +205,10 @@ export function useEnvelopeActions(): UseEnvelopeActionsReturn {
       logger.error('❌ Download error:', err);
       // Every caller awaited this and showed nothing, so a failed download
       // looked like a click that did nothing.
-      toast.error('The document could not be downloaded. Please try again.');
+      toast.error(
+        (err instanceof Error && err.message) ||
+          'The document could not be downloaded. Please try again.',
+      );
     } finally {
       setDownloading(false);
     }

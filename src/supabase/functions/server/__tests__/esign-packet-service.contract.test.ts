@@ -90,6 +90,7 @@ function seedTemplate(
     name: string;
     version: number;
     fields: unknown[];
+    recipients: unknown[];
     signingMode: string;
     defaultMessage: string;
     defaultExpiryDays: number;
@@ -100,7 +101,7 @@ function seedTemplate(
     name: overrides.name ?? `Template ${id}`,
     version: overrides.version ?? 1,
     documents: [],
-    recipients: [],
+    recipients: overrides.recipients ?? [],
     fields: overrides.fields ?? [],
     signingMode: overrides.signingMode ?? 'sequential',
     defaultMessage: overrides.defaultMessage,
@@ -331,6 +332,87 @@ describe('startPacketRun', () => {
     const signers = await getEnvelopeSigners(firstEnvelopeId!);
     expect(signers.map((s) => s.email)).toEqual(['first@example.com', 'second@example.com']);
     expect(mail.sent[0].to).toBe('first@example.com');
+  });
+
+  it("keeps the template's code step, copy-only people and field rules", async () => {
+    const box = { page: 1, x: 10, y: 20, width: 20, height: 5, required: false };
+    seedTemplate('tpl-a', {
+      recipients: [
+        { name: 'Broker', order: 1, kind: 'cc', otpRequired: false },
+        { name: 'Client', order: 2, kind: 'signer', otpRequired: true },
+      ],
+      fields: [
+        { ...box, key: 'draft-tick', type: 'checkbox', recipientIndex: 1 },
+        {
+          ...box,
+          key: 'draft-reason',
+          type: 'dropdown',
+          recipientIndex: 1,
+          metadata: {
+            options: ['Yes', 'No'],
+            conditional: { rules: [{ sourceFieldId: 'draft-tick' }] },
+          },
+        },
+      ],
+    });
+    const { packet } = await createPacket({
+      firmId: FIRM,
+      name: 'P',
+      steps: [{ templateId: 'tpl-a' }],
+      createdByUserId: USER,
+    });
+
+    const { firstEnvelopeId } = await startPacketRun({
+      packetId: packet!.id,
+      firmId: FIRM,
+      clientId: CLIENT,
+      recipients: RECIPIENTS,
+      documentIdsByStep: ['doc-a'],
+      createdByUserId: USER,
+    });
+
+    const { signers, fields } = (await getEnvelopeDetails(firstEnvelopeId!))!;
+    expect(signers).toMatchObject([
+      { email: 'thandi@example.com', kind: 'cc', requires_otp: false },
+      { email: 'pieter@example.com', kind: 'signer', requires_otp: true },
+    ]);
+    // The copy-only person is not asked to sign; the signer behind them is.
+    expect(mail.sent.map((m) => m.to)).toEqual(['pieter@example.com']);
+    const [tick, reason] = fields!;
+    expect(reason.metadata).toEqual({
+      options: ['Yes', 'No'],
+      conditional: { rules: [{ sourceFieldId: tick.id }] },
+    });
+  });
+
+  it('is refused while a later step still needs somebody', async () => {
+    seedTemplate('tpl-a', { recipients: [{ name: 'Client', order: 1 }] });
+    seedTemplate('tpl-b', {
+      name: 'Joint mandate',
+      recipients: [
+        { name: 'Client', order: 1 },
+        { name: 'Spouse', order: 2 },
+      ],
+    });
+    const { packet } = await createPacket({
+      firmId: FIRM,
+      name: 'P',
+      steps: [{ templateId: 'tpl-a' }, { templateId: 'tpl-b' }],
+      createdByUserId: USER,
+    });
+
+    const { error } = await startPacketRun({
+      packetId: packet!.id,
+      firmId: FIRM,
+      clientId: CLIENT,
+      recipients: RECIPIENTS.slice(0, 1),
+      documentIdsByStep: ['doc-a', 'doc-b'],
+      createdByUserId: USER,
+    });
+
+    expect(error).toBe('"Joint mandate" needs 2 people. Add the others and start again.');
+    expect(mail.sent).toEqual([]);
+    expect(await listPacketRuns()).toEqual([]);
   });
 
   it('rejects a run whose document count does not match the step count', async () => {

@@ -149,8 +149,28 @@ export async function enqueueCompletion(envelopeId: string): Promise<boolean> {
 }
 
 /**
- * Give up on a job: back to `partially_signed`, with an audit event, and tell
- * the sender. The expiry sweep starts another round later.
+ * Tell the sender why there is no signed copy. Called at the first failure of a
+ * round, because the later attempts can be hours away.
+ */
+async function tellSender(envelopeId: string, reason: string): Promise<void> {
+  try {
+    const envelope = await documents.envelope(envelopeId);
+    if (!envelope?.created_by_user_id) return;
+    await enqueueInAppNotification({
+      userId: envelope.created_by_user_id,
+      type: 'envelope.stuck',
+      title: 'Signed copy not ready',
+      body: `Everyone has signed "${envelope.title}", but the signed copy could not be made. This is tried again within a few hours. If the copy is still missing tomorrow, please report it with this reason: ${reason}`,
+      envelopeId,
+    });
+  } catch (err) {
+    log.error(`The sender of ${envelopeId} could not be told: ${getErrMsg(err)}`);
+  }
+}
+
+/**
+ * Give up on a job: back to `partially_signed`, with an audit event. The expiry
+ * sweep starts another round later.
  */
 async function deadLetter(job: CompletionJob, error: string): Promise<void> {
   try {
@@ -161,16 +181,6 @@ async function deadLetter(job: CompletionJob, error: string): Promise<void> {
       action: 'completion_dead_lettered',
       metadata: { attempts: job.attempts, error },
     });
-    const envelope = await documents.envelope(job.envelopeId);
-    if (envelope?.created_by_user_id) {
-      await enqueueInAppNotification({
-        userId: envelope.created_by_user_id,
-        type: 'envelope.stuck',
-        title: 'Signed copy not ready',
-        body: `Everyone has signed "${envelope.title}", but the signed copy could not be made. This is tried again within a few hours. If the copy is still missing tomorrow, please report it.`,
-        envelopeId: job.envelopeId,
-      });
-    }
   } catch (logErr) {
     log.error(`Dead-letter audit write failed for ${job.envelopeId}: ${String(logErr)}`);
   }
@@ -223,7 +233,9 @@ export async function drainCompletionQueue(maxJobs = 5): Promise<DrainResult> {
 
   for (const job of exhausted) {
     deadLettered += 1;
-    await deadLetter(job, job.lastError || 'Completion did not finish (worker stopped mid-job)');
+    const error = job.lastError || 'Completion did not finish (worker stopped mid-job)';
+    if (!job.lastError) await tellSender(job.envelopeId, error);
+    await deadLetter(job, error);
   }
 
   for (const job of batch) {
@@ -244,6 +256,7 @@ export async function drainCompletionQueue(maxJobs = 5): Promise<DrainResult> {
     log.error(
       `Completion job failed for envelope ${job.envelopeId} (attempt ${job.attempts}): ${error}`,
     );
+    if (!job.lastError) await tellSender(job.envelopeId, error);
     if (job.attempts >= MAX_ATTEMPTS) {
       deadLettered += 1;
       await updateJob(job.envelopeId, () => null);

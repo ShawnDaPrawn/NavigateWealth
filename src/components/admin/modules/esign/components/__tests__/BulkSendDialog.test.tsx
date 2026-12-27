@@ -82,8 +82,14 @@ async function choose(trigger: HTMLElement, name: RegExp) {
   fireEvent.keyDown(await screen.findByRole('option', { name }), { key: 'Enter' });
 }
 
-async function compose(recipients = template.recipients, documents: { documentId: string }[] = []) {
-  api.listTemplates.mockResolvedValue({ templates: [{ ...template, recipients, documents }] });
+async function compose(
+  recipients: object[] = template.recipients,
+  documents: { documentId: string }[] = [],
+  fields: object[] = template.fields,
+) {
+  api.listTemplates.mockResolvedValue({
+    templates: [{ ...template, recipients, documents, fields }],
+  });
   const onCompleted = vi.fn();
   const onOpenChange = vi.fn();
   render(<BulkSendDialog open onCompleted={onCompleted} onOpenChange={onOpenChange} />);
@@ -146,21 +152,21 @@ describe('BulkSendDialog', () => {
       files: [pdf],
       context: expect.objectContaining({ campaignId: 'c1', templateVersion: 4 }),
     });
-    expect(api.saveDraftSigners).toHaveBeenNthCalledWith(2, 'b', rows[1].signers);
+    expect(api.saveDraftSigners.mock.calls[1]).toMatchObject(['b', rows[1].signers]);
     expect(api.sendInvites).toHaveBeenCalledTimes(2);
     expect(api.sendInvites.mock.calls).toMatchObject([
       [
         'a',
         {
           signers: [cedar, reviewer],
-          fields: [{ document_id: 'pdf-a', signer_id: cedar.email, envelope_id: 'a' }],
+          fields: [{ document_id: 'pdf-a', signerIndex: 0, envelope_id: 'a' }],
         },
       ],
       [
         'b',
         {
           signers: [maple, reviewer],
-          fields: [{ document_id: 'pdf-b', signer_id: maple.email, envelope_id: 'b' }],
+          fields: [{ document_id: 'pdf-b', signerIndex: 0, envelope_id: 'b' }],
         },
       ],
     ]);
@@ -172,6 +178,41 @@ describe('BulkSendDialog', () => {
     expect(onCompleted).toHaveBeenCalledWith(done);
     fireEvent.click(close);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("sends each row with the template's code step, copy-only people and field rules", async () => {
+    const rule = { conditional: { rules: [{ sourceFieldId: 'tick' }] } };
+    await compose(
+      [
+        { ...client, otpRequired: true },
+        { ...reviewer, kind: 'cc' },
+      ],
+      [{ documentId: 'original' }],
+      [
+        { ...template.fields[0], key: 'tick' },
+        { ...template.fields[0], key: 'why', metadata: rule },
+      ],
+    );
+    await selectGroup();
+    api.createCampaign.mockResolvedValue({
+      campaign: { ...campaign, results: [{ ...rows[0], status: 'queued' }] },
+    });
+    api.materialiseTemplateDraft.mockResolvedValue({ envelope: { id: 'a' }, documentMap: {} });
+    api.recordCampaignRowResult.mockResolvedValue({
+      campaign: { ...campaign, results: [], sentCount: 1, failedCount: 0 },
+    });
+    fireEvent.click(send());
+    await screen.findByRole('button', { name: 'Done' });
+
+    const people = [
+      { email: cedar.email, otpRequired: true },
+      { email: reviewer.email, otpRequired: false, kind: 'cc' },
+    ];
+    // The draft holds the same rules, for a row whose invitation fails.
+    expect(api.saveDraftSigners.mock.calls[0][1]).toMatchObject(people);
+    const { signers, fields } = api.sendInvites.mock.calls[0][1];
+    expect(signers).toMatchObject(people);
+    expect(fields[1].metadata.conditional.rules[0].sourceFieldId).toBe(fields[0].id);
   });
 
   it('keeps the CSV after validation fails and dispatches only queued rows on retry', async () => {
@@ -218,9 +259,7 @@ describe('BulkSendDialog', () => {
     expect(api.sendInvites).toHaveBeenCalledWith(
       'env',
       expect.objectContaining({
-        fields: [
-          expect.objectContaining({ signer_id: 'maple@example.invalid', document_id: 'copy' }),
-        ],
+        fields: [expect.objectContaining({ signerIndex: 0, document_id: 'copy' })],
       }),
     );
   });

@@ -12,11 +12,9 @@ import {
   firmScopeResponse,
 } from './esign-route-helpers.ts';
 import { checkRateLimit } from './rateLimiter.ts';
-import { PDFService } from './esign-pdf.service.ts';
 import { EsignField } from './esign-types.ts';
 import {
   getEnvelopeDetails,
-  getEnvelopeSigners,
   getSignerByToken,
   getSignerByDownloadGrant,
   updateFieldValue,
@@ -28,7 +26,6 @@ import {
   uploadAttachment,
   getAttachmentUrl,
 } from './esign-storage.ts';
-import { generateCompletionCertificate } from './esign-certificates.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
 import { kickCompletionDrain } from './esign-completion-queue.ts';
 
@@ -79,64 +76,28 @@ app.get('/signer/download/:token', async (c) => {
       );
     }
 
-    // Check if we have a pre-generated signed document
-    if (envelope.signed_document_path) {
-      const signedPdfBuffer = await downloadDocument(envelope.signed_document_path);
-
-      if (signedPdfBuffer) {
-        return new Response(signedPdfBuffer as unknown as ArrayBuffer, {
-          headers: {
-            'Content-Type': 'application/pdf',
-            'Content-Disposition': `attachment; filename="${envelope.document?.original_filename?.replace('.pdf', '_signed.pdf') || 'signed_document.pdf'}"`,
-          },
-        });
-      }
-    }
-
-    // FALLBACK: On-the-fly generation
-    const documentPath = envelope.document?.storage_path;
-    if (!documentPath) {
-      return c.json({ error: 'Document not found' }, 404);
-    }
-
-    // 1. Download original PDF
-    const pdfBuffer = await downloadDocument(documentPath);
-    if (!pdfBuffer) {
-      return c.json({ error: 'Failed to retrieve source document' }, 500);
-    }
-
-    // 2. Get signers
-    const signers = await getEnvelopeSigners(envelopeId);
-
-    // 3. Perform Burn-in
-    try {
-      const { pdfBuffer: burnedPdfBuffer } = await PDFService.burnIn(
-        pdfBuffer,
-        Array.isArray(envelope.fields) ? envelope.fields : [],
-        signers,
-      );
-
-      let finalPdfBuffer = burnedPdfBuffer;
-
-      try {
-        const { pdfBuffer: certBuffer } = await generateCompletionCertificate(envelopeId);
-        if (certBuffer) {
-          finalPdfBuffer = await PDFService.mergeCertificate(burnedPdfBuffer, certBuffer);
-        }
-      } catch (certError) {
-        log.warn('Certificate merge failed during fallback download', { error: String(certError) });
-      }
-
-      return new Response(finalPdfBuffer as unknown as ArrayBuffer, {
-        headers: {
-          'Content-Type': 'application/pdf',
-          'Content-Disposition': `attachment; filename="${envelope.document?.original_filename?.replace('.pdf', '_signed.pdf') || 'signed_document.pdf'}"`,
+    // The sealed copy, or nothing. A copy used to be built here when the stored
+    // one could not be read: it had no seal, and /verify did not recognise it.
+    const signedPdfBuffer = envelope.signed_document_path
+      ? await downloadDocument(envelope.signed_document_path)
+      : null;
+    if (!signedPdfBuffer) {
+      log.error(`The signed copy of envelope ${envelopeId} could not be read`);
+      return c.json(
+        {
+          error:
+            'Your signed copy could not be read. Please try again in a few minutes. If it still fails, please ask your adviser for it.',
         },
-      });
-    } catch (burnInError: unknown) {
-      log.error('❌ Burn-in error:', burnInError);
-      return c.json({ error: 'Failed to generate signed PDF' }, 500);
+        503,
+      );
     }
+
+    return new Response(signedPdfBuffer as unknown as ArrayBuffer, {
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="${envelope.document?.original_filename?.replace('.pdf', '_signed.pdf') || 'signed_document.pdf'}"`,
+      },
+    });
   } catch (error: unknown) {
     log.error('❌ Signer download error:', error);
     return c.json(
