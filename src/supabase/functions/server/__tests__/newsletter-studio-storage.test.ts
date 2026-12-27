@@ -7,7 +7,7 @@
  * attachment so a tick cannot exhaust the isolate's memory. A sweep Storage
  * refuses throws, so the campaign is kept rather than its PDFs left behind.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 
 vi.hoisted(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = { env: { get: () => 'test' } };
@@ -15,22 +15,62 @@ vi.hoisted(() => {
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
+type Failure = { message: string } | null;
 const bucket = vi.hoisted(() => ({
   list: vi.fn(async () => ({ data: [{ name: 'a.pdf' }] as { name: string }[], error: null })),
-  remove: vi.fn(async () => ({ data: [], error: null as { message: string } | null })),
+  remove: vi.fn(async (_paths?: string[]) => ({ data: [], error: null as Failure })),
+}));
+/** The files Storage holds, by bucket and path, and the buckets that exist. */
+const storage = vi.hoisted(() => ({
+  files: new Map<string, Uint8Array>(),
+  buckets: [] as string[],
+  refuse: null as { message: string } | null,
+  createBucket: vi.fn(),
 }));
 vi.mock('../supabase-sdk.ts', () => ({
-  createClient: () => ({ storage: { from: () => bucket } }),
+  createClient: () => ({
+    storage: {
+      listBuckets: async () => ({ data: storage.buckets.map((name) => ({ name })) }),
+      createBucket: storage.createBucket,
+      from: (name: string) => ({
+        ...bucket,
+        upload: async (path: string, bytes: Uint8Array) => {
+          if (!storage.refuse) storage.files.set(`${name}/${path}`, bytes);
+          return { error: storage.refuse };
+        },
+        download: async (path: string) => {
+          const bytes = storage.files.get(`${name}/${path}`);
+          return bytes ? { data: new Blob([bytes.slice()]) } : { error: { message: 'not found' } };
+        },
+        createSignedUrl: async (path: string, seconds: number) =>
+          storage.files.has(`${name}/${path}`)
+            ? { data: { signedUrl: `https://files.example.com/${name}/${path}?for=${seconds}` } }
+            : { data: null, error: { message: 'not found' } },
+        getPublicUrl: (path: string) => ({
+          data: { publicUrl: `https://files.example.com/${name}/${path}` },
+        }),
+      }),
+    },
+  }),
 }));
 
 import {
   assertValidPdf,
   decodePdfBase64,
+  downloadNewsletterPdf,
   encodePdfBase64,
   isPdfBytes,
   MAX_NEWSLETTER_PDF_BYTES,
+  NEWSLETTER_PDF_BUCKET,
+  NEWSLETTER_PUBLIC_BUCKET,
+  publishNewsletterPdf,
+  removeNewsletterPdf,
   removeNewsletterPdfs,
+  resetNewsletterBucketCache,
   safePdfFileName,
+  signedNewsletterPdfUrl,
+  storeNewsletterPdf,
+  unpublishNewsletterPdf,
 } from '../newsletter-studio-storage.ts';
 import {
   ATTACHMENT_BATCH_BUDGET_BYTES,
@@ -113,5 +153,82 @@ describe('removeNewsletterPdfs', () => {
     await expect(removeNewsletterPdfs('camp-1')).rejects.toThrow(/Storage refused/);
     bucket.list.mockResolvedValueOnce({ data: [], error: { message: 'down' } } as never);
     await expect(removeNewsletterPdfs('camp-1')).rejects.toThrow(/down/);
+  });
+});
+
+describe('keeping and publishing an issue', () => {
+  const issue = { campaignId: 'issue-1', bytes: PDF, fileName: 'December issue.pdf' };
+
+  beforeEach(() => {
+    resetNewsletterBucketCache();
+    storage.files.clear();
+    storage.buckets = [];
+    storage.refuse = null;
+    storage.createBucket.mockReset();
+    storage.createBucket.mockImplementation(async (name: string) => {
+      storage.buckets.push(name);
+      return { error: null };
+    });
+  });
+
+  it('keeps the PDF private until it is published', async () => {
+    const pdf = await storeNewsletterPdf(issue);
+    expect(pdf).toMatchObject({ fileName: 'December-issue.pdf', sizeBytes: PDF.length });
+    expect(pdf.storagePath).toMatch(/^issue-1\/.+\.pdf$/);
+    expect([...storage.files.keys()]).toEqual([`${NEWSLETTER_PDF_BUCKET}/${pdf.storagePath}`]);
+    expect(storage.createBucket).toHaveBeenCalledExactlyOnceWith(
+      NEWSLETTER_PDF_BUCKET,
+      expect.objectContaining({ public: false }),
+    );
+
+    const source = { storagePath: pdf.storagePath, slug: 'december-issue', year: 2026 };
+    const published = await publishNewsletterPdf(source);
+    expect(published.publicPath).toBe('2026/december-issue.pdf');
+    expect(published.url).toContain(`${NEWSLETTER_PUBLIC_BUCKET}/2026/december-issue.pdf`);
+    const copy = storage.files.get(`${NEWSLETTER_PUBLIC_BUCKET}/${published.publicPath}`);
+    expect(Array.from(copy!)).toEqual(Array.from(PDF));
+    expect(Array.from(await downloadNewsletterPdf(pdf.storagePath))).toEqual(Array.from(PDF));
+  });
+
+  it('gives an admin a link to the private PDF that runs out after an hour', async () => {
+    const { storagePath } = await storeNewsletterPdf(issue);
+    expect(await signedNewsletterPdfUrl(storagePath)).toContain(`${storagePath}?for=3600`);
+    await expect(signedNewsletterPdfUrl('issue-1/gone.pdf')).rejects.toThrow(/not found/);
+  });
+
+  it('does not keep a file that is not a PDF', async () => {
+    const bytes = new TextEncoder().encode('<html>');
+    await expect(storeNewsletterPdf({ ...issue, bytes })).rejects.toThrow('not a PDF');
+    expect(storage.files.size).toBe(0);
+  });
+
+  it('says so when Storage refuses the PDF, before or after it is published', async () => {
+    const { storagePath } = await storeNewsletterPdf(issue);
+    storage.refuse = { message: 'quota exceeded' };
+    await expect(storeNewsletterPdf(issue)).rejects.toThrow('quota exceeded');
+    const source = { storagePath, slug: 'december-issue', year: 2026 };
+    await expect(publishNewsletterPdf(source)).rejects.toThrow('quota exceeded');
+    storage.files.clear();
+    await expect(publishNewsletterPdf(source)).rejects.toThrow('Could not read');
+  });
+
+  it('carries on when two requests make the bucket at once, and stops when it cannot be made', async () => {
+    storage.createBucket.mockResolvedValue({ error: { message: 'The resource already exists' } });
+    await expect(storeNewsletterPdf(issue)).resolves.toBeDefined();
+    resetNewsletterBucketCache();
+    storage.createBucket.mockResolvedValue({ error: { message: 'not allowed' } });
+    await expect(storeNewsletterPdf(issue)).rejects.toThrow('not allowed');
+  });
+
+  it('is only called withdrawn once the public copy is gone', async () => {
+    await expect(unpublishNewsletterPdf('2026/december-issue.pdf')).resolves.toBeUndefined();
+    expect(bucket.remove).toHaveBeenLastCalledWith(['2026/december-issue.pdf']);
+    bucket.remove.mockResolvedValueOnce({ data: [], error: { message: 'offline' } });
+    await expect(unpublishNewsletterPdf('2026/december-issue.pdf')).rejects.toThrow('offline');
+  });
+
+  it('does not hold up a replaced PDF when the old one cannot be removed', async () => {
+    bucket.remove.mockResolvedValueOnce({ data: [], error: { message: 'offline' } });
+    await expect(removeNewsletterPdf('issue-1/old.pdf')).resolves.toBeUndefined();
   });
 });

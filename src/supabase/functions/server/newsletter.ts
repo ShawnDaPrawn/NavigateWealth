@@ -39,6 +39,7 @@ import { newsletterSubscriberRecords } from './repositories/newsletter-studio-re
 import {
   NEWSLETTER_UNSUBSCRIBE_IP_LIMIT_PER_HOUR,
   checkIpOnlyRateLimit,
+  checkPublicFormRateLimit,
 } from './public-form-rate-limit.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
@@ -123,6 +124,19 @@ app.post(
     // them that way, and one canonical key is what makes an opt-out honourable.
     const email = normalizeSubscriberEmail(parsed.data.email);
 
+    // Each request emails an address the caller chose, and the firm.
+    const limit = await checkPublicFormRateLimit('newsletter-subscribe', email, (headerName) =>
+      c.req.header(headerName),
+    );
+    if (!limit.allowed) {
+      return c.json(
+        {
+          error: 'You have tried to subscribe several times already. Please try again in an hour.',
+        },
+        429,
+      );
+    }
+
     const timestamp = new Date().toISOString();
     const subscriptionKey = subscriberKey(email);
 
@@ -153,14 +167,16 @@ app.post(
     const userAgent = c.req.header('User-Agent') || 'Unknown';
     // Store pending subscription in KV store. Written whole rather than spread
     // over the previous record: a re-signup after an opt-out must start
-    // unconfirmed and inactive, carrying none of the old `unsubscribedAt` /
-    // `removedBy` state, and must not become active until /confirm runs.
+    // unconfirmed and inactive, and must not become active until /confirm runs.
+    // Only the date of the opt-out stays, until then: the address may have been
+    // typed here by somebody else, and that date is what every list goes by.
     await kv.set(subscriptionKey, {
       email,
       subscribedAt: timestamp,
       source: 'Footer Newsletter',
       confirmed: false,
       active: false,
+      unsubscribedAt: existingSubscription?.unsubscribedAt,
       confirmToken,
       ip,
       userAgent,
@@ -342,6 +358,7 @@ app.get('/confirm', async (c) => {
       confirmed: true,
       confirmedAt: new Date().toISOString(),
       active: true,
+      unsubscribedAt: undefined,
     });
 
     // Migration complete: drop the pre-canonicalisation duplicate so the admin
@@ -400,7 +417,6 @@ app.get('/confirm', async (c) => {
           headers: {
             'Message-ID': welcomeMessageId,
             'List-Unsubscribe': `<mailto:unsubscribe@navigatewealth.co?subject=unsubscribe>, <${unsubscribeLink}>`,
-            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
             'List-Id': 'Navigate Wealth Newsletter <newsletter.navigatewealth.co>',
             'X-Entity-Ref-ID': `newsletter-welcome-${token}`,
           },

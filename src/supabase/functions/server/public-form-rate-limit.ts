@@ -67,6 +67,7 @@ export type PublicFormScope =
   | 'consultation'
   | 'csp-report'
   | 'runtime-client'
+  | 'newsletter-subscribe'
   | 'newsletter-unsubscribe'
   | 'form-request'
   | 'vasco-handoff'
