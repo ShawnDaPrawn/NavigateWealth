@@ -332,4 +332,28 @@ describe('the registers', () => {
     });
     expect((await rows('due-diligence'))[0]!.values.sanctions).toBe('Match confirmed on screening');
   });
+
+  it('never gives two complaints the same reference after one is deleted', async () => {
+    const add = async () =>
+      (
+        await call(records, '/registers/complaints', {
+          body: {
+            values: {
+              received: '2026-02-03',
+              client: 'Thandi Mokoena',
+              about: 'Late reply',
+              detail: 'A quote took three weeks',
+              status: 'Open',
+            },
+          },
+        })
+      ).body.entry as { id: string; values: Record<string, string> };
+    const [first, second] = [await add(), await add()];
+    expect([first.values.reference, second.values.reference]).toEqual([
+      'CP-2026-001',
+      'CP-2026-002',
+    ]);
+    kvStore.delete(`compliance:register:complaints:${first.id}`);
+    expect((await add()).values.reference).toBe('CP-2026-003');
+  });
 });

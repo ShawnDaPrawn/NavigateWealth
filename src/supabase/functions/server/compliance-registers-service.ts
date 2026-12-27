@@ -10,7 +10,6 @@
 import {
   addBusinessDays,
   DEFAULT_OBLIGATIONS,
-  entryYear,
   FIC_DEADLINE_DAYS,
   registerById,
   validateEntry,
@@ -279,11 +278,13 @@ export async function addEntry(
   if (missing.length)
     throw new APIError(`Fill in: ${missing.join(', ')}.`, 400, 'ENTRY_INCOMPLETE');
   if (registerId === 'complaints' && !cleaned.reference) {
-    const year = cleaned.received.slice(0, 4) || String(new Date().getUTCFullYear());
-    const count = (await listEntries(registerId)).filter(
-      (e) => entryYear(definition, e) === Number(year),
-    ).length;
-    cleaned.reference = `CP-${year}-${String(count + 1).padStart(3, '0')}`;
+    // One past the highest in use. Counting the entries repeats a reference once one is deleted.
+    const prefix = `CP-${cleaned.received.slice(0, 4) || new Date().getUTCFullYear()}-`;
+    const used = (await listEntries(registerId))
+      .map((e) => e.values.reference ?? '')
+      .filter((ref) => ref.startsWith(prefix))
+      .map((ref) => Number(ref.slice(prefix.length)) || 0);
+    cleaned.reference = prefix + String(Math.max(0, ...used) + 1).padStart(3, '0');
   }
   if (registerId === 'fic-reports' && !cleaned.deadline && cleaned.found) {
     cleaned.deadline = addBusinessDays(cleaned.found, FIC_DEADLINE_DAYS[cleaned.type] ?? 15);
