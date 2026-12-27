@@ -15,7 +15,13 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { makeTestQueryClient } from '../../../test/utils';
 
 const mockUnsubscribe = vi.fn();
-const persister = { start: vi.fn(), signOut: vi.fn(), flush: vi.fn(), userId: null };
+const persister = {
+  start: vi.fn(),
+  signOut: vi.fn(),
+  discardSaved: vi.fn(),
+  flush: vi.fn(),
+  userId: null,
+};
 const mockAuth: { user: { id: string } | null } = { user: null };
 
 vi.mock('../../auth/AuthContext', () => ({

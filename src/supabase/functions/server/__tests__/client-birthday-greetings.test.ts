@@ -278,6 +278,22 @@ describe('what the client receives', () => {
   });
 });
 
+describe('a first name that holds markup', () => {
+  it('is text in the email and as typed in the subject line', async () => {
+    vi.setSystemTime(new Date('2026-06-10T08:00:00Z'));
+    getEmailTemplate.mockResolvedValue({ ...TEMPLATE, bodyHtml: '<p>Hi {{ .FirstName }}</p>' });
+    getAllClients.mockResolvedValue([
+      client({ dob: '1980-06-10', consent: true, firstName: '<b>Thabo</b> & Co' }),
+    ]);
+    await run();
+    expect(sendEmail.mock.calls[0][0]).toMatchObject({
+      subject: 'Happy Birthday, <b>Thabo</b> & Co!',
+      html: '<p>Hi &lt;b&gt;Thabo&lt;/b&gt; &amp; Co</p>',
+      text: expect.stringContaining('Dear <b>Thabo</b> & Co,'),
+    });
+  });
+});
+
 describe('failure handling', () => {
   beforeEach(() => vi.setSystemTime(new Date('2026-06-10T08:00:00Z')));
 

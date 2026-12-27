@@ -71,6 +71,9 @@ export function QueryCachePersistence() {
         void (async () => {
           if (!authUser) {
             if (previousUserId) await persister.signOut();
+            // A session can also end while the tab is closed: this page then
+            // opens with nobody signed in and the copy still on the device.
+            else await persister.discardSaved();
             return;
           }
 
@@ -85,6 +88,7 @@ export function QueryCachePersistence() {
               buildAppUserFromAuthSessionFallback(authUser.id, authUser.email, supabaseUser).role,
             );
           if (isStaff) await persister.start(authUser.id);
+          else await persister.discardSaved();
         })();
       }, 0);
     });

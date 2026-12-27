@@ -476,7 +476,8 @@ app.post(
       occurrences: nextIssue.occurrences,
     });
 
-    return c.json({ success: true, issue: nextIssue });
+    // Not the issue itself: it names everyone else it happened to.
+    return c.json({ success: true });
   }),
 );
 

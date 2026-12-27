@@ -50,7 +50,6 @@ export const clientKeysApi = {
             dataType: keyDef.dataType,
             category: keyDef.category,
             isCalculated: keyDef.isCalculated ?? false,
-            lastUpdated: new Date().toISOString(),
             contributingPolicies: [],
           };
         }
@@ -106,14 +105,12 @@ export const clientKeysApi = {
           dataType: dataType as 'currency' | 'number' | 'percentage' | 'text' | 'date' | 'boolean',
           category,
           isCalculated: keyId.includes('_total') || keyId.includes('_recommended'),
-          lastUpdated: new Date().toISOString(),
           contributingPolicies: [],
         };
       });
 
       return {
         keys,
-        lastCalculated: new Date().toISOString(),
         totalCategories: new Set(keys.map((k) => k.category)).size,
       };
     } catch (error: unknown) {
@@ -124,7 +121,6 @@ export const clientKeysApi = {
         logger.info('Client keys not found (first time setup)', { userId });
         return {
           keys: [],
-          lastCalculated: new Date().toISOString(),
           totalCategories: 0,
         };
       }

@@ -25,6 +25,12 @@ import { ActivityLogTable } from '../admin/ActivityLogTable';
 import { TwoFactorModal } from '../auth/TwoFactorModal';
 import { VerificationCodeField } from '../security/VerificationCodeField';
 import { useSecuritySettings } from '../../hooks/useSecuritySettings';
+import {
+  getPasswordStrengthBarWidth,
+  getPasswordStrengthColor,
+  getPasswordStrengthLabel,
+  validatePassword,
+} from '../../utils/auth/passwordValidation';
 import { PortalPageHeader } from '../portal/PortalPageHeader';
 import { RAIL_IDLE, RAIL_OPEN, RAIL_ROW } from '../portal/ui/nw';
 import { toast } from 'sonner';
@@ -58,25 +64,6 @@ const NAV_ITEMS = [
 ] as const;
 
 type SectionId = (typeof NAV_ITEMS)[number]['id'];
-
-// ── Password Strength ─────────────────────────────────────────────────────────
-
-function getPasswordStrength(password: string) {
-  if (!password) return { strength: 0, label: '', color: '', textColor: '' };
-
-  let score = 0;
-  if (password.length >= 8) score++;
-  if (password.length >= 12) score++;
-  if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score++;
-  if (/[0-9]/.test(password)) score++;
-  if (/[^a-zA-Z0-9]/.test(password)) score++;
-
-  if (score <= 2)
-    return { strength: 33, label: 'Weak', color: 'bg-red-500', textColor: 'text-red-600' };
-  if (score <= 3)
-    return { strength: 66, label: 'Medium', color: 'bg-amber-500', textColor: 'text-amber-600' };
-  return { strength: 100, label: 'Strong', color: 'bg-green-500', textColor: 'text-green-600' };
-}
 
 function formatLastChanged(date: string | null): string {
   if (!date) return 'Never';
@@ -144,7 +131,14 @@ export function SecuritySettingsPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [show2FAModal, setShow2FAModal] = useState(false);
 
-  const passwordStrength = getPasswordStrength(passwordData.newPassword || '');
+  // The meter and the rules of sign-up and reset, which the server applies too.
+  const passwordStrength = validatePassword(passwordData.newPassword || '');
+  const { minLength, characterTypes, notCommon, notPredictable } = passwordStrength.requirements;
+  const passwordRules = [
+    [minLength, 'At least 12 characters'],
+    [characterTypes >= 3, 'At least 3 of: uppercase, lowercase, numbers, special characters'],
+    [notCommon && notPredictable, 'Not a common or predictable password'],
+  ] as const;
 
   const securityScore = useMemo(
     () =>
@@ -408,41 +402,27 @@ export function SecuritySettingsPage() {
                     <div className="space-y-2 p-4 rounded-lg bg-gray-50 border border-gray-100">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-medium text-gray-600">Password Strength</span>
-                        <span className={`text-xs font-semibold ${passwordStrength.textColor}`}>
-                          {passwordStrength.label}
+                        <span
+                          className={`text-xs font-semibold ${getPasswordStrengthColor(passwordStrength.score)}`}
+                        >
+                          {getPasswordStrengthLabel(passwordStrength.score)}
                         </span>
                       </div>
                       <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-all duration-300 ${passwordStrength.color}`}
-                          style={{ width: `${passwordStrength.strength}%` }}
+                          className={`h-full rounded-full transition-all duration-300 ${passwordStrength.isValid ? 'bg-green-500' : 'bg-amber-500'}`}
+                          style={{ width: getPasswordStrengthBarWidth(passwordStrength.score) }}
                         />
                       </div>
                       <ul className="text-xs text-gray-500 space-y-0.5 mt-1">
-                        <li className="flex items-center gap-1.5">
-                          <CheckCircle2
-                            className={`h-3 w-3 flex-shrink-0 ${(passwordData.newPassword?.length ?? 0) >= 8 ? 'text-green-500' : 'text-gray-300'}`}
-                          />
-                          At least 8 characters
-                        </li>
-                        <li className="flex items-center gap-1.5">
-                          <CheckCircle2
-                            className={`h-3 w-3 flex-shrink-0 ${/[a-z]/.test(passwordData.newPassword || '') && /[A-Z]/.test(passwordData.newPassword || '') ? 'text-green-500' : 'text-gray-300'}`}
-                          />
-                          Upper and lower case letters
-                        </li>
-                        <li className="flex items-center gap-1.5">
-                          <CheckCircle2
-                            className={`h-3 w-3 flex-shrink-0 ${/[0-9]/.test(passwordData.newPassword || '') ? 'text-green-500' : 'text-gray-300'}`}
-                          />
-                          At least one number
-                        </li>
-                        <li className="flex items-center gap-1.5">
-                          <CheckCircle2
-                            className={`h-3 w-3 flex-shrink-0 ${/[^a-zA-Z0-9]/.test(passwordData.newPassword || '') ? 'text-green-500' : 'text-gray-300'}`}
-                          />
-                          At least one special character
-                        </li>
+                        {passwordRules.map(([met, rule]) => (
+                          <li key={rule} className="flex items-center gap-1.5">
+                            <CheckCircle2
+                              className={`h-3 w-3 flex-shrink-0 ${met ? 'text-green-500' : 'text-gray-300'}`}
+                            />
+                            {rule}
+                          </li>
+                        ))}
                       </ul>
                     </div>
                   )}

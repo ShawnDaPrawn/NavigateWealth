@@ -26,6 +26,8 @@
  *   • Same key + DIFFERENT body → 409 (a misuse signal to the caller).
  *   • Same key + in-flight first request → 409 with retry-after hint
  *     (rather than fan-out, which is hard to reason about).
+ *   • Same key after a refusal (4xx or 5xx) → the request runs again.
+ *   • Same key from another person → a request of its own.
  *
  * @module server/idempotency
  */
@@ -73,16 +75,18 @@ interface InFlightMarker {
 
 /** Compose the storage key. We bind the path so two endpoints can't
  *  collide on the same key (e.g. someone using "abc" for both /send and
- *  /void). */
-function recordKey(path: string, key: string): string {
-  return `${IDEMPOTENCY_PREFIX}${path}:${key}`;
+ *  /void), and the signed-in person so nobody is handed an answer that was
+ *  written for somebody else. A signer has no user id: the token in their
+ *  body is part of the hash that has to match. */
+function recordKey(owner: string | undefined, path: string, key: string): string {
+  return `${IDEMPOTENCY_PREFIX}${owner ?? 'public'}:${path}:${key}`;
 }
 
 /**
  * Hono middleware: enforce idempotency when an `Idempotency-Key` is sent.
  *
- * Usage:
- *   esignRoutes.post('/envelopes', requireIdempotency(), async (c) => { ... })
+ * Usage, always after the sign-in check, which says whose request it is:
+ *   esignRoutes.post('/envelopes', requireAdmin, requireIdempotency(), async (c) => { ... })
  *
  * If you want to ALWAYS require the header (e.g. on /send), pass
  * `{ required: true }`.
@@ -105,7 +109,7 @@ export function requireIdempotency(opts?: { required?: boolean }): MiddlewareHan
     }
 
     const path = new URL(c.req.url).pathname;
-    const storeKey = recordKey(path, key);
+    const storeKey = recordKey(c.get('userId'), path, key);
 
     // Capture the raw body once so we can:
     //   1. Hash it for body-mismatch detection.
@@ -205,9 +209,11 @@ export function requireIdempotency(opts?: { required?: boolean }): MiddlewareHan
       return;
     }
 
-    // Only cache "settled" responses. 5xx + 429 are likely transient and the
-    // caller SHOULD retry — caching them defeats the purpose.
-    if (res.status >= 500 || res.status === 429) {
+    // Only an answer that did the work is remembered. A refusal did none, and
+    // its cause can be gone in a minute: a missing permission, a document that
+    // somebody else had open, a fault of ours. Remembering it would refuse the
+    // same request for a day.
+    if (res.status >= 400) {
       await kv.del(storeKey);
       return;
     }
@@ -222,12 +228,4 @@ export function requireIdempotency(opts?: { required?: boolean }): MiddlewareHan
       expiresAt: completedAt + IDEMPOTENCY_TTL_MS,
     } satisfies CachedRecord);
   };
-}
-
-/**
- * Manual purge — exposed mainly for tests; production code should let TTLs
- * expire naturally.
- */
-export async function _purgeIdempotencyKey(path: string, key: string): Promise<void> {
-  await kv.del(recordKey(path, key));
 }

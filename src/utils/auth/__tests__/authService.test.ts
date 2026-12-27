@@ -157,6 +157,14 @@ describe('signIn', () => {
     });
   });
 
+  // The page then says to wait and try again, not that the password is wrong.
+  it.each([500, 503, 504])('maps a server %i to network_error', async (status) => {
+    loginResponding({ code: 'SIGN_IN_UNAVAILABLE' }, { ok: false, status });
+    await expect(authService.signIn('a@b.co', 'pw')).rejects.toMatchObject({
+      code: 'network_error',
+    });
+  });
+
   it('rejects a 200 that carries no session rather than treating it as success', async () => {
     loginResponding({ success: true, user: { id: 'u1' } });
     await expect(authService.signIn('a@b.co', 'pw')).rejects.toMatchObject({

@@ -11,10 +11,11 @@
  *
  * @module server/security-email-change-routes
  */
-import { Hono } from 'npm:hono';
+import { Hono, type Context } from 'npm:hono';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { requireAuth } from './auth-mw.ts';
+import { checkRateLimit } from './rateLimiter.ts';
 import {
   RequestEmailChangeSchema,
   VerifyEmailChangeSchema,
@@ -48,6 +49,22 @@ const app = new Hono();
 const log = createModuleLogger('security');
 
 /**
+ * Starting a change, asking for fresh codes and answering them, counted
+ * together per account. The tries kept on the request are read and then
+ * written, so answers sent at one moment all passed; this count cannot be raced.
+ */
+const EMAIL_CHANGE_LIMIT = {
+  maxAttempts: 20,
+  windowMs: 60 * 60 * 1000,
+  blockDurationMs: 30 * 60 * 1000,
+};
+
+async function refuseLongRun(c: Context, userId: string): Promise<Response | null> {
+  const limit = await checkRateLimit(userId, 'email_change', EMAIL_CHANGE_LIMIT);
+  return limit.allowed ? null : c.json({ success: false, error: limit.reason }, 429);
+}
+
+/**
  * POST /security/:userId/email-change/request
  * Initiate an auth email change with dual verification.
  */
@@ -71,6 +88,9 @@ app.post('/:userId/email-change/request', requireAuth, async (c) => {
         400,
       );
     }
+
+    const refused = await refuseLongRun(c, userId);
+    if (refused) return refused;
 
     const isAdminInitiated = isAdminRole(userRole) && authUserId !== userId;
     const { newEmail, currentPassword } = parsed.data;
@@ -188,9 +208,15 @@ app.post('/:userId/email-change/resend', requireAuth, async (c) => {
       );
     }
 
+    const refused = await refuseLongRun(c, userId);
+    if (refused) return refused;
+
     const request = await getPendingEmailChange(userId);
     if (!request) {
-      return c.json({ success: false, error: 'No active email change request found' }, 404);
+      return c.json(
+        { success: false, error: 'This email change is no longer open. Please start again.' },
+        404,
+      );
     }
 
     if (parsed.data.requestId && parsed.data.requestId !== request.id) {
@@ -200,14 +226,17 @@ app.post('/:userId/email-change/resend', requireAuth, async (c) => {
       );
     }
 
-    const nextRequest = { ...request };
+    // Fresh codes get their full ten minutes. Wrong tries so far still count.
+    const nextRequest = {
+      ...request,
+      expiresAt: new Date(Date.now() + EMAIL_CHANGE_EXPIRY_MS).toISOString(),
+    };
 
     if (parsed.data.target === 'current' || parsed.data.target === 'both') {
       if (request.requiresCurrentEmailCode && !request.currentEmailVerifiedAt) {
         const pair = await createCodePair();
         nextRequest.currentEmailCodeHash = pair.hash;
         nextRequest.currentEmailCodeExpiresAt = pair.expiresAt;
-        nextRequest.currentEmailCodeAttempts = 0;
         await sendEmailChangeCodeEmail(request.oldEmail, pair.code, 'current');
       }
     }
@@ -217,7 +246,6 @@ app.post('/:userId/email-change/resend', requireAuth, async (c) => {
         const pair = await createCodePair();
         nextRequest.newEmailCodeHash = pair.hash;
         nextRequest.newEmailCodeExpiresAt = pair.expiresAt;
-        nextRequest.newEmailCodeAttempts = 0;
         await sendEmailChangeCodeEmail(request.newEmail, pair.code, 'new');
       }
     }
@@ -262,9 +290,15 @@ app.post('/:userId/email-change/verify', requireAuth, async (c) => {
       );
     }
 
+    const refused = await refuseLongRun(c, userId);
+    if (refused) return refused;
+
     const request = await getPendingEmailChange(userId);
     if (!request) {
-      return c.json({ success: false, error: 'No active email change request found' }, 404);
+      return c.json(
+        { success: false, error: 'This email change is no longer open. Please start again.' },
+        404,
+      );
     }
 
     if (parsed.data.requestId && parsed.data.requestId !== request.id) {
@@ -294,11 +328,10 @@ app.post('/:userId/email-change/verify', requireAuth, async (c) => {
       }
 
       if (new Date(request.currentEmailCodeExpiresAt).getTime() < Date.now()) {
-        await kv.del(emailChangeKey(userId));
         return c.json(
           {
             success: false,
-            error: 'Current email verification code has expired. Please start again.',
+            error: 'Current email verification code has expired. Please request a fresh one.',
           },
           400,
         );
@@ -345,9 +378,11 @@ app.post('/:userId/email-change/verify', requireAuth, async (c) => {
     }
 
     if (new Date(request.newEmailCodeExpiresAt).getTime() < Date.now()) {
-      await kv.del(emailChangeKey(userId));
       return c.json(
-        { success: false, error: 'New email verification code has expired. Please start again.' },
+        {
+          success: false,
+          error: 'New email verification code has expired. Please request a fresh one.',
+        },
         400,
       );
     }

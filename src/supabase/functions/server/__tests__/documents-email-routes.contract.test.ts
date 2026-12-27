@@ -193,6 +193,19 @@ it('blocks a disabled automatic template but honors a manually composed message'
   );
 });
 
+it('writes a typed name and a typed message as text in the email', async () => {
+  kvStore.set(profileKey, { ...profile, firstName: '<b>Robin</b>' });
+  await send({ customMessage: 'Cover < R1m\nSecond' });
+  const message = io.send.mock.calls[0][0];
+  expect(message.html).toBe('<p>Cover &lt; R1m<br/>Second</p>');
+  expect(io.render).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ greeting: 'Dear &lt;b&gt;Robin&lt;/b&gt;' }),
+  );
+  expect(message.subject).toBe('Files for <b>Robin</b>');
+  expect(message.text).toContain('Dear <b>Robin</b>');
+});
+
 it('uses the supplied contact details if the profile lookup is unavailable', async () => {
   vi.mocked(kv.get).mockRejectedValueOnce(new Error('unavailable'));
   await send({ email: address, idNumber: 'fallback', customMessage: 'First\nSecond' });

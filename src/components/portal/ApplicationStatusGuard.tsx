@@ -96,9 +96,9 @@ export function ApplicationStatusGuard({
         } else {
           logger.info('No application found for user, defaulting to in_progress');
         }
-      } else {
-        const errorText = await appRes.text();
-        logger.info(`Failed to fetch application. Status: ${appRes.status} Response: ${errorText}`);
+      } else if (appRes.status !== 404) {
+        // An outage says nothing about the application: do not call it "under review".
+        throw new Error('We could not load your application. Please try again in a moment.');
       }
 
       setApplicationStatus(status);

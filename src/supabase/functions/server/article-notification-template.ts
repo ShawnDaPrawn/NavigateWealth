@@ -11,6 +11,7 @@
  */
 
 import { createEmailTemplate, getFooterSettings } from './email-service.ts';
+import { escapeHtmlDeep } from './shared-validation-utils.ts';
 
 export async function createArticleNotificationEmail(data: {
   firstName: string;
@@ -20,6 +21,8 @@ export async function createArticleNotificationEmail(data: {
   unsubscribeUrl?: string;
 }): Promise<{ html: string; text: string }> {
   const { firstName, articleTitle, articleExcerpt, articleUrl, unsubscribeUrl } = data;
+  // Typed by people: text in the HTML part, as typed in the plain one.
+  const safe = escapeHtmlDeep({ firstName, articleTitle, articleExcerpt });
 
   const footerSettings = await getFooterSettings();
 
@@ -43,17 +46,17 @@ export async function createArticleNotificationEmail(data: {
       padding:20px 24px;
     ">
       <p style="margin:0 0 10px 0; font-size:15px; font-weight:bold; color:#111827;">
-        ${articleTitle}
+        ${safe.articleTitle}
       </p>
       <p style="margin:0; font-size:14px; color:#4b5563;">
-        ${articleExcerpt}
+        ${safe.articleExcerpt}
       </p>
     </div>
   `;
 
   const html = createEmailTemplate(bodyContent, {
     title: 'New article now available',
-    greeting,
+    greeting: safe.firstName ? `Hi ${safe.firstName},` : '',
     buttonUrl: articleUrl,
     buttonLabel: 'Read the full article',
     buttonFallback: false,

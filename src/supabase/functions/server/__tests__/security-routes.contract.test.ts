@@ -1061,7 +1061,7 @@ describe('security.ts route contracts', () => {
         method: 'POST',
         body: JSON.stringify({
           currentPassword: 'OldPass1!',
-          newPassword: 'NewPass2@',
+          newPassword: 'Kh1mba!Zwelithu#7',
           emailPassword: false,
         }),
         headers: { ...AUTH, 'Content-Type': 'application/json' },

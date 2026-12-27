@@ -87,13 +87,14 @@ export async function checkRateLimit(
       resetAt: number;
       blocked: boolean;
     };
+    const minutes = Math.max(1, Math.ceil((decision.resetAt - now) / 60_000));
     return {
       allowed: decision.allowed,
       remaining: decision.remaining,
       resetAt: new Date(decision.resetAt),
       blocked: decision.blocked,
       reason: decision.blocked
-        ? `Too many attempts. Account temporarily locked. Please try again after ${new Date(decision.resetAt).toLocaleTimeString()}.`
+        ? `Too many attempts. Please try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
         : undefined,
     };
   } catch (error) {

@@ -214,6 +214,23 @@ describe('GET /confirm — one canonical key', () => {
   });
 });
 
+describe('when storage fails', () => {
+  it.each([
+    ['unsubscribe', group.removeNewsletterSubscriber],
+    ['confirm', group.addNewsletterSubscriber],
+  ])('%s does not show a visitor why', async (route, save) => {
+    save.mockRejectedValueOnce(new Error('connect ECONNREFUSED db.internal:5432'));
+    seed('thandi@example.com', {
+      confirmed: false,
+      confirmToken: 'tok-1',
+      subscribedAt: new Date().toISOString(),
+    });
+    const res = await app.request(`/${route}?token=tok-1&email=thandi@example.com`);
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain('ECONNREFUSED');
+  });
+});
+
 describe('GET /unsubscribe — the tombstone cannot be an amplifier', () => {
   /**
    * Recording every opt-out means an unauthenticated GET now writes a KV row

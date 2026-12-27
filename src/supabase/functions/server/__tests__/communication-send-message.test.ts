@@ -99,6 +99,20 @@ describe('sendMessage — merge fields', () => {
   });
 });
 
+describe('sendMessage — the headline over the email', () => {
+  it('shows the subject as text, whatever staff or the client typed', async () => {
+    await sendMessage('admin-1', {
+      ...baseMessage,
+      subject: 'Fees < 1% for {{first_name}}',
+      recipientFirstName: '<a href="https://example.com">Robin</a>',
+    });
+    expect(lastEmail().subject).toContain('Fees < 1% for <a ');
+    const { title } = createEmailTemplateMock.mock.calls[0].at(1) as unknown as { title: string };
+    expect(title).toMatch(/^Fees &lt; 1% for &lt;a /);
+    expect(title).not.toContain('<');
+  });
+});
+
 describe('sendMessage — after the email has gone out', () => {
   it('reports it as sent when the history entry cannot be saved', async () => {
     const kv = await import('../kv_store.tsx');

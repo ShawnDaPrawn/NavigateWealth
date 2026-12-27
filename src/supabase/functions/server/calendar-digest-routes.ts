@@ -30,6 +30,7 @@ import { withLinkedClient } from './calendar-client-link.ts';
 import { getAllClients } from './communication-business-logic.ts';
 import type { CommunicationClient, SupabaseAdminClient } from './communication-types.ts';
 import { sendEmail, createEmailTemplate, getFooterSettings } from './email-service.ts';
+import { escapeHtml } from './shared-validation-utils.ts';
 
 const app = new Hono();
 const log = createModuleLogger('calendar-digest');
@@ -178,16 +179,17 @@ app.post(
         const typeLabel = EVENT_TYPE_LABELS[eventType] || 'Other';
         const typeColour = EVENT_TYPE_COLOURS[eventType] || EVENT_TYPE_COLOURS.other;
         const timeStr = `${formatTime(evt.start_at as string)} – ${formatTime(evt.end_at as string)}`;
-        const clientName = (evt.client as Record<string, unknown>)?.full_name || '—';
+        const clientName = (evt.client as { full_name?: string } | undefined)?.full_name || '—';
         const location = (evt.location as string) || (evt.video_link as string) || '—';
+        const description = (evt.description as string) || '';
 
         return `
           <tr>
             <td style="padding: 12px 14px; border-bottom: 1px solid #f3f4f6; vertical-align: top;">
               <div style="font-weight: 600; color: #111827; font-size: 14px; margin-bottom: 3px;">
-                ${evt.title}
+                ${escapeHtml(String(evt.title))}
               </div>
-              ${evt.description ? `<div style="font-size: 12px; color: #6b7280; margin-top: 2px;">${(evt.description as string).substring(0, 80)}${(evt.description as string).length > 80 ? '…' : ''}</div>` : ''}
+              ${description ? `<div style="font-size: 12px; color: #6b7280; margin-top: 2px;">${escapeHtml(description.substring(0, 80))}${description.length > 80 ? '…' : ''}</div>` : ''}
             </td>
             <td style="padding: 12px 10px; border-bottom: 1px solid #f3f4f6; text-align: center; vertical-align: top;">
               <span style="
@@ -204,10 +206,10 @@ app.post(
               <div style="font-size: 13px; color: #374151; font-weight: 600;">${timeStr}</div>
             </td>
             <td style="padding: 12px 10px; border-bottom: 1px solid #f3f4f6; vertical-align: top;">
-              <div style="font-size: 13px; color: #374151;">${clientName}</div>
+              <div style="font-size: 13px; color: #374151;">${escapeHtml(clientName)}</div>
             </td>
             <td style="padding: 12px 10px; border-bottom: 1px solid #f3f4f6; vertical-align: top;">
-              <div style="font-size: 12px; color: #6b7280;">${location}</div>
+              <div style="font-size: 12px; color: #6b7280;">${escapeHtml(location)}</div>
             </td>
           </tr>`;
       })
@@ -475,8 +477,8 @@ app.post(
         (b) => `
           <tr>
             <td style="padding: 12px 14px; border-bottom: 1px solid #f3f4f6;">
-              <div style="font-weight: 600; color: #111827; font-size: 14px;">${b.name}</div>
-              <div style="font-size: 12px; color: #6b7280; margin-top: 2px;">${b.email}</div>
+              <div style="font-weight: 600; color: #111827; font-size: 14px;">${escapeHtml(b.name)}</div>
+              <div style="font-size: 12px; color: #6b7280; margin-top: 2px;">${escapeHtml(b.email || '')}</div>
             </td>
             <td style="padding: 12px 10px; border-bottom: 1px solid #f3f4f6; text-align: center; white-space: nowrap;">
               <div style="font-size: 13px; color: #374151; font-weight: 600;">Turning ${b.turning}</div>

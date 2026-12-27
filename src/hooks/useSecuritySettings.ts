@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import { securityService } from '../utils/auth/securityService';
+import { validatePassword } from '../utils/auth/passwordValidation';
 import {
   ActivityLogEntry,
   EmailChangeRequestData,
@@ -79,8 +80,10 @@ export function useSecuritySettings(userId?: string, userEmail?: string) {
       return;
     }
 
-    if (passwordData.newPassword.length < 8) {
-      toast.error('Password must be at least 8 characters long');
+    // The rule sign-up and reset use; the server holds a new password to it.
+    const { isValid, feedback } = validatePassword(passwordData.newPassword);
+    if (!isValid) {
+      toast.error(feedback.join('. '));
       return;
     }
 
@@ -249,6 +252,8 @@ export function useSecuritySettings(userId?: string, userEmail?: string) {
     } catch (error) {
       console.error('❌ Failed to verify email change:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to verify email change');
+      // Too many wrong codes end the request, and the form must not stay on it.
+      void fetchSecurityStatus();
       return null;
     } finally {
       setIsLoading(false);
@@ -279,6 +284,7 @@ export function useSecuritySettings(userId?: string, userEmail?: string) {
     } catch (error) {
       console.error('❌ Failed to resend email change codes:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to resend verification code');
+      void fetchSecurityStatus();
       return null;
     } finally {
       setIsLoading(false);

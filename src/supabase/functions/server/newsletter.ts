@@ -444,13 +444,7 @@ app.get('/confirm', async (c) => {
     );
   } catch (error) {
     log.error('Newsletter confirmation error:', error);
-    return c.json(
-      {
-        error: 'Failed to confirm subscription',
-        details: error instanceof Error ? error.message : 'Unknown error',
-      },
-      500,
-    );
+    return c.json({ error: 'Failed to confirm subscription' }, 500);
   }
 });
 
@@ -529,13 +523,7 @@ app.get('/unsubscribe', async (c) => {
     );
   } catch (error) {
     log.error('Newsletter unsubscribe error:', error);
-    return c.json(
-      {
-        error: 'Failed to unsubscribe',
-        details: error instanceof Error ? error.message : 'Unknown error',
-      },
-      500,
-    );
+    return c.json({ error: 'Failed to unsubscribe' }, 500);
   }
 });
 

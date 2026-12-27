@@ -16,7 +16,6 @@ import {
   ChevronUp,
   ExternalLink,
   Database,
-  Clock,
 } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../../ui/collapsible';
 import { Alert, AlertDescription, AlertTitle } from '../../../../ui/alert';
@@ -25,6 +24,8 @@ import { Client } from '../types';
 import { KEY_CATEGORIES } from '../../product-management';
 import { ProductKeyCategory } from '../../product-management';
 import { useClientKeys, useRecalculateClientKeys } from '../../client-keys';
+import { NoAccess } from '../../../layout/page';
+import { APIError } from '../../../../../utils/api';
 import { CATEGORY_ICONS } from '../../resources';
 
 interface KeyInspectorTabProps {
@@ -38,7 +39,6 @@ interface ClientKeyValue {
   dataType: 'currency' | 'number' | 'percentage' | 'text' | 'date' | 'boolean';
   category: ProductKeyCategory;
   isCalculated: boolean;
-  lastUpdated?: string;
   contributingPolicies?: ContributingPolicy[];
 }
 
@@ -54,16 +54,13 @@ export function KeyInspectorTab({ selectedClient }: KeyInspectorTabProps) {
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
 
   // Fetch client keys using the hook
-  const { data: clientKeysData } = useClientKeys(selectedClient.id);
+  const { data: clientKeysData, error, refetch } = useClientKeys(selectedClient.id);
 
   // Recalculation mutation
   const { mutate: recalculate, isPending: isRecalculating } = useRecalculateClientKeys();
 
   // Extract data from the response
   const clientKeys = clientKeysData?.keys || [];
-  const lastCalculation = clientKeysData?.lastCalculated
-    ? new Date(clientKeysData.lastCalculated).toLocaleString()
-    : 'Never';
 
   const handleRecalculate = () => {
     recalculate(selectedClient.id);
@@ -121,6 +118,15 @@ export function KeyInspectorTab({ selectedClient }: KeyInspectorTabProps) {
     (key) => key.value !== null && key.value !== 0 && key.value !== '',
   );
 
+  if (error instanceof APIError && error.statusCode === 403) {
+    return (
+      <NoAccess
+        what="client key values"
+        howToGetAccess="Only a super admin can open them. The policies they come from are under Policy details."
+      />
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -139,29 +145,36 @@ export function KeyInspectorTab({ selectedClient }: KeyInspectorTabProps) {
                 </CardDescription>
               </div>
             </div>
-            <div className="flex items-center gap-3">
-              <div className="text-right text-sm">
-                <div className="text-muted-foreground">Last Updated</div>
-                <div className="font-medium flex items-center gap-1">
-                  <Clock className="w-3 h-3" />
-                  {lastCalculation}
-                </div>
-              </div>
-              <Button
-                onClick={handleRecalculate}
-                disabled={isRecalculating}
-                className="bg-purple-600 hover:bg-purple-700"
-              >
-                <RefreshCw className={`w-4 h-4 mr-2 ${isRecalculating ? 'animate-spin' : ''}`} />
-                {isRecalculating ? 'Recalculating' : 'Recalculate'}
-              </Button>
-            </div>
+            <Button
+              onClick={handleRecalculate}
+              disabled={isRecalculating}
+              className="bg-purple-600 hover:bg-purple-700"
+            >
+              <RefreshCw className={`w-4 h-4 mr-2 ${isRecalculating ? 'animate-spin' : ''}`} />
+              {isRecalculating ? 'Recalculating' : 'Recalculate'}
+            </Button>
           </div>
         </CardHeader>
       </Card>
 
       {/* Info Alert */}
-      {!hasNonZeroValues && (
+      {!clientKeysData && (
+        <Alert>
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>
+            {error ? 'The key values did not load' : 'Loading the key values'}
+          </AlertTitle>
+          {error && (
+            <AlertDescription>
+              This client may still have some.
+              <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                Try again
+              </Button>
+            </AlertDescription>
+          )}
+        </Alert>
+      )}
+      {clientKeysData && !hasNonZeroValues && (
         <Alert>
           <AlertCircle className="h-4 w-4" />
           <AlertTitle>No Key Data Available</AlertTitle>

@@ -20,6 +20,7 @@ import { describeUndeliveredRecipients, normalizeEmailList } from './email-recip
 import { encodeBase64 } from 'jsr:@std/encoding/base64';
 import type { DocumentMetadata } from './documents.ts';
 import { requireAdmin } from './auth-mw.ts';
+import { escapeHtml } from './shared-validation-utils.ts';
 
 const log = createModuleLogger('documents-email-routes');
 
@@ -233,9 +234,11 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
     const footerSettings = await getFooterSettings();
 
     // Resolve variables
+    const plain = (text: string) =>
+      (text || '').replace(/\{\{ \.Name \}\}/g, () => firstName || 'Client');
     const resolve = (text: string) => {
       if (!text) return '';
-      let resolved = text.replace(/\{\{ \.Name \}\}/g, firstName || 'Client');
+      let resolved = text.replace(/\{\{ \.Name \}\}/g, () => escapeHtml(firstName || 'Client'));
 
       // Resolve CustomMessage with appropriate defaults
       const defaultMsg =
@@ -256,7 +259,7 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
             msg = msg.replace(/<div>/gi, '<div style="margin: 0 0 10px 0;">');
           }
         } else {
-          msg = `<p>${customMessage.replace(/\n/g, '<br/>')}</p>`;
+          msg = `<p>${escapeHtml(customMessage).replace(/\n/g, '<br/>')}</p>`;
         }
       }
 
@@ -265,7 +268,7 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
       return resolved;
     };
 
-    let subject = resolve(template.subject);
+    let subject = plain(template.subject);
     const title = resolve(template.title);
     const subtitle = resolve(template.subtitle);
     const bodyContent = resolve(template.bodyHtml);
@@ -298,10 +301,10 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
         : 'New documents have been uploaded to your profile.';
 
     const textBody = `
-${title}
-${subtitle}
+${plain(template.title)}
+${plain(template.subtitle)}
 
-${greeting}
+${source === 'communication_tab' ? '' : plain(template.greeting)}
 
 ${customMessageText}
 
@@ -310,9 +313,9 @@ Password: Your National ID Number
 
 Please log in to your portal to view them online.
 
-${buttonLabel}: ${buttonUrl}
+${plain(template.buttonLabel)}: ${buttonUrl}
 
-${footerNote}
+${plain(template.footerNote)}
     `.trim();
 
     const emailHtml = createEmailTemplate(bodyContent, {

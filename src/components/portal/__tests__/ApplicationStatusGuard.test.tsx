@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ApplicationStatusGuard } from '../ApplicationStatusGuard';
 import { SUPER_ADMIN_EMAIL } from '../../../utils/auth/constants';
+import { useAuth } from '../../auth/AuthContext';
 
 const mockUser = {
   id: 'super-admin-id',
@@ -110,5 +111,28 @@ describe('ApplicationStatusGuard', () => {
       expect(screen.getByText('Personal Client Profile Not Enabled')).toBeTruthy();
     });
     expect(screen.queryByText('Dashboard content')).toBeNull();
+  });
+
+  it('does not tell a client they are under review when the application could not be read', async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      user: { ...mockUser, email: 'client@example.test', role: 'client' },
+    } as unknown as ReturnType<typeof useAuth>);
+    let down = true;
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        down && String(input).includes('/applications/')
+          ? new Response(JSON.stringify({ error: 'Unavailable' }), { status: 503 })
+          : answer(input, init),
+      ),
+    );
+    render(<ApplicationStatusGuard>Dashboard content</ApplicationStatusGuard>);
+    expect(await screen.findByText('Error Loading Account')).toBeTruthy();
+    expect(screen.queryByText('Application Under Review')).toBeNull();
+
+    down = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+    expect(await screen.findByText('Dashboard content')).toBeTruthy();
   });
 });

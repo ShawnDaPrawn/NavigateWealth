@@ -126,6 +126,8 @@ async function sendExistingAccountSignupNotice(
   });
 }
 
+const SIGNUP_FAILED = 'We could not create your account. Please try again in a few minutes.';
+
 /**
  * POST /signup
  * Create user account and automatically generate application
@@ -325,7 +327,12 @@ app.post('/signup', validateBody(PublicSignupSchema), async (c) => {
       }
 
       log.error('❌ Failed to create user:', userError);
-      return c.json({ error: userError?.message || 'Failed to create user account' }, 400);
+      // A refusal (a bad address, a leaked password) is the person's to fix, so
+      // its words are passed on. Anything else is ours, and stays in the log.
+      const refused = userError?.status === 400 || userError?.status === 422;
+      return refused
+        ? c.json({ error: userError.message }, 400)
+        : c.json({ error: SIGNUP_FAILED }, 500);
     }
 
     const userId = userData.user.id;
@@ -535,12 +542,7 @@ app.post('/signup', validateBody(PublicSignupSchema), async (c) => {
     });
   } catch (error: unknown) {
     log.error('❌ Signup error:', error);
-    return c.json(
-      {
-        error: error instanceof Error ? error.message : 'Internal server error during signup',
-      },
-      500,
-    );
+    return c.json({ error: SIGNUP_FAILED }, 500);
   }
 });
 

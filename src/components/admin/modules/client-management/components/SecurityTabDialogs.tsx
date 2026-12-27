@@ -178,7 +178,7 @@ export function SecurityTabDialogs({
                 <Input
                   id="newPassword"
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="Enter new password (min 8 characters)"
+                  placeholder="Enter new password (min 12 characters)"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="pr-10"
@@ -195,7 +195,7 @@ export function SecurityTabDialogs({
                 </button>
               </div>
               <p className="text-xs text-muted-foreground">
-                Password must be at least 8 characters long
+                Password must be at least 12 characters long
               </p>
             </div>
 
@@ -227,7 +227,7 @@ export function SecurityTabDialogs({
             </Button>
             <Button
               onClick={handleResetPassword}
-              disabled={activeAction === 'password' || newPassword.length < 8}
+              disabled={activeAction === 'password' || newPassword.length < 12}
             >
               {activeAction === 'password' ? (
                 <div className="contents">
