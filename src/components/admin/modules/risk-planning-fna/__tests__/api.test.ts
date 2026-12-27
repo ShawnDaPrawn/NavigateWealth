@@ -200,19 +200,6 @@ describe('RiskPlanningFnaAPI', () => {
     });
   });
 
-  describe('hardDelete', () => {
-    it('hard deletes FNA permanently', async () => {
-      mockApiDelete.mockResolvedValue(undefined);
-      await expect(RiskPlanningFnaAPI.hardDelete('rfna-001')).resolves.toBeUndefined();
-      expect(mockApiDelete).toHaveBeenCalledWith('/risk-planning-fna/hard-delete/rfna-001');
-    });
-
-    it('throws on API error', async () => {
-      mockApiDelete.mockRejectedValue(new Error('Hard delete failed'));
-      await expect(RiskPlanningFnaAPI.hardDelete('rfna-001')).rejects.toThrow('Hard delete failed');
-    });
-  });
-
   describe('getById', () => {
     it('returns FNA by ID', async () => {
       mockApiGet.mockResolvedValue({ success: true, data: MOCK_FNA });

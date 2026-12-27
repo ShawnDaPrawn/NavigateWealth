@@ -114,7 +114,7 @@ describe('assertClientAccess', () => {
     const error = await assertClientAccess(
       caller(OTHER, 'client'),
       CLIENT,
-      'risk-planning-fna:hard-delete',
+      'risk-planning-fna:archive',
     ).catch((e) => e);
     expect(error.message).not.toContain('risk-planning');
     expect(error.message).not.toContain(CLIENT);

@@ -32,7 +32,7 @@ const protectedRoutes = [
   ['/admin', 'GET', '/applications'],
   ['/admin-audit', 'GET', '/log'],
   ['/admin/onboarding', 'POST', '/add'],
-  ['/advice-engine', 'POST', '/fna/create'],
+  ['/advice-engine', 'GET', '/roa/drafts'],
   ['/ai-advisor', 'GET', '/sessions'],
   ['/ai-intelligence', 'GET', '/status'],
   ['/ai-management/jobs', 'POST', '/refresh-links'],

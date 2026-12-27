@@ -7,7 +7,7 @@
  * certificates and SARS assessments. Every route is client-scoped and the whole
  * file was untested.
  *
- * Two deliberate choices, the same ones the advice-engine suite makes:
+ * Two deliberate choices:
  *
  *   1. `client-access.ts` is NOT mocked. The genuine `canAccessClientAs` policy
  *      decides every 403 here — clients self-only, platform admins across

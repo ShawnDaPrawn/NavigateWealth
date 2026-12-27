@@ -211,7 +211,6 @@ describe('authorization', () => {
     ['POST', (id: string) => `/publish/${id}`],
     ['POST', (id: string) => `/unpublish/${id}`],
     ['DELETE', (id: string) => `/archive/${id}`],
-    ['DELETE', (id: string) => `/hard-delete/${id}`],
   ];
 
   // The record-scoped routes authorize on the OWNER stored on the record, not
@@ -516,7 +515,6 @@ describe('withdrawing the newest of two published FNAs', () => {
   it.each([
     ['unpublish', 'POST'],
     ['archive', 'DELETE'],
-    ['hard-delete', 'DELETE'],
   ])('%s goes back to the older one', async (action, method) => {
     const [first, second, newest] = [await create(), await create(), await create()];
     for (const fna of [second, first, newest]) await req(`/publish/${fna.id}`, { method: 'POST' });
@@ -577,29 +575,16 @@ describe('archive', () => {
   });
 });
 
-describe('hard delete', () => {
-  it('removes the record, the pointer and the list entry', async () => {
-    const fna = await create();
-    await req(`/publish/${fna.id}`, { method: 'POST' });
-
-    const res = await req(`/hard-delete/${fna.id}`, { method: 'DELETE' });
-    expect(res.status).toBe(200);
-
-    expect(record(String(fna.id))).toBeUndefined();
-    expect(latest(CLIENT_A)).toBeUndefined();
-    expect(list(CLIENT_A)).toEqual([]);
-  });
-
-  it('does not let a deletion make the next version number come round again', async () => {
-    const a = await create();
-    const b = await create();
-    const c = await create();
+describe('version numbers', () => {
+  it('do not come round again after a gap', async () => {
+    const [a, b, c] = [await create(), await create(), await create()];
     expect([a.version, b.version, c.version]).toEqual([1, 2, 3]);
 
-    await req(`/hard-delete/${b.id}`, { method: 'DELETE' });
+    // An analysis could be deleted for good until December 2026.
+    kvStore.delete(`risk_planning_fna:${b.id}`);
+    kvStore.set(`risk_planning_fna:${CLIENT_A}:list`, [a.id, c.id]);
 
-    const d = await create();
-    expect(d.version).toBe(4);
+    expect((await create()).version).toBe(4);
     expect(record(String(c.id))).toBeTruthy();
   });
 });
