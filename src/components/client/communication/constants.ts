@@ -110,33 +110,3 @@ export const CONTACT = {
 // ── Retention ───────────────────────────────────────────────────────────────
 
 export const MESSAGE_RETENTION_DAYS = 60;
-
-// ── Preferences Page Constants ──────────────────────────────────────────────
-
-export const TRANSACTIONAL_EXAMPLES = [
-  'Account login notifications',
-  'Investment transaction confirmations',
-  'Portfolio performance reports',
-  'Document upload confirmations',
-  'Appointment reminders',
-  'Account security alerts',
-  'Payment confirmations',
-  'Policy updates and changes',
-] as const;
-
-export const MARKETING_EXAMPLES = [
-  'Monthly market insights newsletter',
-  'New investment opportunity alerts',
-  'Educational webinar invitations',
-  'Product launch announcements',
-  'Seasonal financial planning tips',
-  'Client success stories',
-  'Industry research reports',
-  'Promotional offers and discounts',
-] as const;
-
-export const DEFAULT_PREFERENCES: import('./types').CommunicationSettings = {
-  transactional: { email: true, sms: true },
-  marketing: { email: false, sms: false },
-  frequency: 'realtime',
-};

@@ -75,12 +75,12 @@ something to tell a client ──kind──▶ sendPushToUser ──FCM HTTP v1�
 
 ## The browser half
 
-- **The card.** "Notifications on this device", on the client's
-  communication preferences page
+- **The card.** "Notifications on this device", on the client's Sign-in and
+  security page, `/security`
   (`src/components/client/communication/components/PushDeviceCard.tsx`). It
-  is a setting of the browser, not the account, so it acts at once and is not
-  part of the page's Save. It renders nothing until `GET /push/config` says
-  push is on, and nothing in the store app.
+  is a setting of the browser, not the account, and it acts at once. It
+  renders nothing until `GET /push/config` says push is on. Staff open the
+  same page and do not see it, because push goes to clients only.
 - **iPhone and iPad.** Apple allows web push only for a site added to the
   Home Screen and opened from there (iOS 16.4 or later). In a Safari tab the
   card explains that step instead of offering a switch.
@@ -164,9 +164,9 @@ email kind in a new migration that replaces `private.push_kind_for_email`.
 that is not catalogued, not for clients, or one of the never-pushed kinds
 (newsletters, campaigns, codes, staff digests).
 
-**Turning it off:** per device, with the switch on the communication
-preferences page, which revokes that device. There is no account-wide push
-preference: a person with no active device gets no outbox row at all.
+**Turning it off:** per device, with the switch on `/security`, which revokes
+that device. There is no account-wide push preference: a person with no
+active device gets no outbox row at all.
 
 ## Tables
 

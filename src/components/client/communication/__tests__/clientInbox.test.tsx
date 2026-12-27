@@ -1,18 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { CommunicationPage } from '../CommunicationPage';
-import { CommunicationPreferencesPage } from '../CommunicationPreferencesPage';
 import { CategoryLegend } from '../components/CategoryLegend';
 
-const { save, mark } = vi.hoisted(() => ({ save: vi.fn(), mark: vi.fn() }));
-vi.mock('../components/PushDeviceCard', () => ({ PushDeviceCard: () => null }));
+const { mark } = vi.hoisted(() => ({ mark: vi.fn() }));
 vi.mock('@/components/modals/ConsultationModal', () => ({ ConsultationModal: () => null }));
 vi.mock('@/components/auth/AuthContext', () => ({
   useAuth: () => ({ user: { email: 'ari@example.test' } }),
-}));
-vi.mock('../hooks/useCommunicationPreferences', () => ({
-  useCommunicationPreferences: () => ({}),
-  useUpdatePreferences: () => ({ mutateAsync: save }),
 }));
 vi.mock('../hooks/useCommunications', () => ({
   useMarkAsRead: () => ({ mutate: mark }),
@@ -69,20 +63,4 @@ it('distinguishes document requests, analysis results and appointments in the le
   render(<CategoryLegend />);
   for (const category of ['Document Required', 'FNA Available', 'Appointment'])
     expect(screen.getByText(category)).toBeTruthy();
-});
-
-it('keeps transactional email after disabling optional channels and saves the requested digest', async () => {
-  render(<CommunicationPreferencesPage />);
-  fireEvent.click(screen.getByText('Enable All'));
-  expect(screen.getAllByRole('switch', { checked: true })).toHaveLength(4);
-  fireEvent.click(screen.getByText('Disable Optional'));
-  expect(screen.getAllByRole('switch', { checked: true })).toHaveLength(1);
-  fireEvent.click(screen.getByText('Weekly Summary'));
-  fireEvent.click(screen.getByText('Save Preferences'));
-  expect(save).toHaveBeenCalledWith({
-    transactional: { email: true, sms: false },
-    marketing: { email: false, sms: false },
-    frequency: 'weekly',
-  });
-  expect(await screen.findByText(/preferences have been saved successfully/)).toBeTruthy();
 });

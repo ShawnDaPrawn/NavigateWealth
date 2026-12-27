@@ -22,6 +22,7 @@ import { Alert, AlertDescription } from '../ui/alert';
 import { Separator } from '../ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { ActivityLogTable } from '../admin/ActivityLogTable';
+import { PushDeviceCard } from '../client/communication/components/PushDeviceCard';
 import { TwoFactorModal } from '../auth/TwoFactorModal';
 import { PasswordMeter } from '../security/PasswordMeter';
 import { VerificationCodeField } from '../security/VerificationCodeField';
@@ -113,6 +114,8 @@ export function SecuritySettingsPage() {
   };
 
   const pendingEmailChange = securitySettings.pendingEmailChange;
+  // Staff open this page too, and the server sends push to clients only.
+  const isStaff = user?.role === 'admin' || user?.role === 'super_admin';
 
   const handleConfirmEmailChange = async () => {
     const result = await verifyEmailChange();
@@ -230,7 +233,7 @@ export function SecuritySettingsPage() {
             {activeSection === 'activity' && (
               <div className="space-y-6">
                 <div className="lg:hidden">{scoreCard}</div>
-
+                {!isStaff && <PushDeviceCard />}
                 <ActivityLogTable
                   logs={activityLogs}
                   isLoading={activityLoading}

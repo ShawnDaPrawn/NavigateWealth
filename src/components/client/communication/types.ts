@@ -62,24 +62,3 @@ export interface InboxMessageDTO {
 export interface InboxResponse {
   messages: InboxMessageDTO[];
 }
-
-// ── Preferences Types ───────────────────────────────────────────────────────
-
-export type NotificationFrequency = 'realtime' | 'daily' | 'weekly';
-
-export interface ChannelPreference {
-  email: boolean;
-  sms: boolean;
-}
-
-export interface CommunicationSettings {
-  transactional: ChannelPreference;
-  marketing: ChannelPreference;
-  frequency: NotificationFrequency;
-}
-
-export interface PreferencesResponse {
-  success: boolean;
-  data?: CommunicationSettings;
-  error?: string;
-}

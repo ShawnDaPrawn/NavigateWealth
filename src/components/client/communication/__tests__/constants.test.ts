@@ -7,9 +7,6 @@ import {
   ITEMS_PER_PAGE,
   CONTACT,
   MESSAGE_RETENTION_DAYS,
-  TRANSACTIONAL_EXAMPLES,
-  MARKETING_EXAMPLES,
-  DEFAULT_PREFERENCES,
 } from '../constants';
 
 describe('client/communication constants', () => {
@@ -62,22 +59,5 @@ describe('client/communication constants', () => {
 
   it('MESSAGE_RETENTION_DAYS is a positive number', () => {
     expect(MESSAGE_RETENTION_DAYS).toBeGreaterThan(0);
-  });
-
-  it('TRANSACTIONAL_EXAMPLES is a non-empty array of strings', () => {
-    expect(TRANSACTIONAL_EXAMPLES.length).toBeGreaterThan(0);
-    TRANSACTIONAL_EXAMPLES.forEach((ex) => expect(typeof ex).toBe('string'));
-  });
-
-  it('MARKETING_EXAMPLES is a non-empty array of strings', () => {
-    expect(MARKETING_EXAMPLES.length).toBeGreaterThan(0);
-    MARKETING_EXAMPLES.forEach((ex) => expect(typeof ex).toBe('string'));
-  });
-
-  it('DEFAULT_PREFERENCES has transactional and marketing settings', () => {
-    expect(typeof DEFAULT_PREFERENCES.transactional.email).toBe('boolean');
-    expect(typeof DEFAULT_PREFERENCES.marketing.email).toBe('boolean');
-    expect(DEFAULT_PREFERENCES.transactional.email).toBe(true);
-    expect(DEFAULT_PREFERENCES.marketing.email).toBe(false);
   });
 });

@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
+vi.mock('../../client/communication/components/PushDeviceCard', () => ({
+  PushDeviceCard: () => null,
+}));
 vi.mock('../../auth/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'c1', email: 'c@example.com' }, logout: vi.fn() }),
 }));

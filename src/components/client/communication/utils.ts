@@ -197,18 +197,3 @@ export function deriveInboxStats(communications: Communication[]) {
     ).length,
   };
 }
-
-/**
- * Count active channels from preferences.
- */
-export function countActiveChannels(prefs: {
-  transactional: { email: boolean; sms: boolean };
-  marketing: { email: boolean; sms: boolean };
-}): number {
-  let count = 0;
-  if (prefs.transactional.email) count++;
-  if (prefs.transactional.sms) count++;
-  if (prefs.marketing.email) count++;
-  if (prefs.marketing.sms) count++;
-  return count;
-}

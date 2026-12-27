@@ -18,6 +18,9 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 const logout = vi.fn();
 vi.mock('sonner', () => ({ toast }));
 vi.mock('../../../utils/auth/securityService', () => ({ securityService: service }));
+vi.mock('../../client/communication/components/PushDeviceCard', () => ({
+  PushDeviceCard: () => null,
+}));
 vi.mock('../../auth/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'client', email: 'client@example.test' }, logout }),
 }));
