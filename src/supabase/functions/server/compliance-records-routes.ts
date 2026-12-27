@@ -655,10 +655,8 @@ app.get(
     );
     // Concerns are counted for the compliance officer only: nobody else may
     // learn that one exists (FICA s29).
-    const concernsOpen = approver
-      ? (await listEntries('fic-reports')).filter((e) => e.values.status === 'Being assessed')
-          .length
-      : 0;
+    const concerns = approver ? await listEntries('fic-reports') : [];
+    const concernsOpen = concerns.filter((e) => e.values.status === 'Being assessed').length;
     const ended = new Set(subjects.filter((s) => s.endedAt).map((s) => s.subjectId));
     const settings = (live ?? draft)!.settings;
     const latest = new Map<string, (typeof reports)[number]>();
@@ -702,6 +700,7 @@ app.get(
         stopped: reports.filter((r) => r.status === 'stopped').length,
         overdue: rated.filter((r) => r.nextReviewOn && r.nextReviewOn < today).length,
         dueSoon: rated.filter((r) => r.nextReviewOn >= today && r.nextReviewOn <= soon).length,
+        ended: [...ended],
       },
       ratings: {
         low: rated.filter((r) => r.band === 'low' && r.subjectKind !== 'staff').length,
