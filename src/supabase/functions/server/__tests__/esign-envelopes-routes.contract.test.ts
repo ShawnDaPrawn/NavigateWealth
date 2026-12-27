@@ -618,38 +618,12 @@ describe('PUT /envelopes/:envelopeId/draft-signers', () => {
   });
 });
 
-// ============================================================================
-// SYSTEM WIPE
-// ============================================================================
-
 describe('DELETE /envelopes', () => {
-  it('is refused for a non-super-admin', async () => {
+  // One request used to delete every document, signature and audit trail at once.
+  it('is gone, also for a super admin', async () => {
     seedEnvelope('e1', { firmId: FIRM_A });
-    const res = await req('/envelopes?confirm=true', { as: 'adminA', method: 'DELETE' });
-    expect(res.status).toBe(403);
-    expect(kvStore.has(EsignKeys.envelope('e1'))).toBe(true);
-  });
-
-  it('requires the confirm flag even from a super admin', async () => {
-    seedEnvelope('e1', { firmId: FIRM_A });
-    const res = await req('/envelopes', { as: 'super', method: 'DELETE' });
-    expect(res.status).toBe(400);
-    expect(kvStore.has(EsignKeys.envelope('e1'))).toBe(true);
-  });
-
-  it('wipes every e-sign record when confirmed by a super admin', async () => {
-    seedEnvelope('e1', { firmId: FIRM_A });
-    seedEnvelope('e2', { firmId: FIRM_B });
-
     const res = await req('/envelopes?confirm=true', { as: 'super', method: 'DELETE' });
-    expect(res.status).toBe(200);
-
-    // Not firm-scoped, and deliberately so — it is a system reset.
-    expect(kvStore.has(EsignKeys.envelope('e1'))).toBe(false);
-    expect(kvStore.has(EsignKeys.envelope('e2'))).toBe(false);
-  });
-
-  it('requires a token', async () => {
-    expect((await req('/envelopes?confirm=true', { as: null, method: 'DELETE' })).status).toBe(401);
+    expect(res.status).toBe(404);
+    expect(kvStore.has(EsignKeys.envelope('e1'))).toBe(true);
   });
 });

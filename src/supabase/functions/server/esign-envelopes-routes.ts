@@ -3,7 +3,7 @@
  * ===========================================================
  *
  * Extracted verbatim from esign-routes.ts: the envelope lifecycle surface —
- * the public /verify-hash document-hash check, list / wipe-all envelopes,
+ * the public /verify-hash document-hash check, the list of envelopes,
  * envelope upload (create from PDF), single-envelope fetch, and the draft
  * editing routes (draft-signers, draft-settings). Mounted via
  * `esignRoutes.route('/', envelopesRoutes)`. Depends on shared esign services
@@ -13,7 +13,7 @@
 import { Hono } from 'npm:hono';
 import * as kv from './kv_store.tsx';
 import { EsignKeys } from './esign-keys.ts';
-import { getAuthContext, requireAdmin, requireSuperAdmin } from './auth-mw.ts';
+import { getAuthContext, requireAdmin } from './auth-mw.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { rateLimit } from './esign-rate-limit.ts';
 import { requireIdempotency } from './idempotency.ts';
@@ -26,7 +26,6 @@ import {
   createDocument,
   getEnvelopeDetails,
   getAllEnvelopes,
-  clearAllEsignData,
   logAuditEvent,
 } from './esign-services.ts';
 import {
@@ -249,60 +248,6 @@ envelopesRoutes.get('/envelopes', requireAdmin, async (c) => {
   } catch (error: unknown) {
     log.error('❌ Get all envelopes error:', error);
     return authErrorResponse(error, 'Failed to fetch envelopes');
-  }
-});
-
-/**
- * DELETE /envelopes
- * Clear all envelopes and related data (Admin only)
- */
-envelopesRoutes.delete('/envelopes', requireSuperAdmin, async (c) => {
-  try {
-    // `requireSuperAdmin` already resolved and validated this caller; re-reading
-    // the context costs nothing where `getAuthContext` would repeat the Supabase
-    // Auth round trip and the account-security read.
-    const user = c.get('user') as {
-      id: string;
-      email?: string;
-      app_metadata?: Record<string, unknown>;
-    };
-
-    // Safety check - require a confirmation query param
-    const confirm = c.req.query('confirm');
-    if (confirm !== 'true') {
-      return c.json({ error: 'Confirmation required. set confirm=true' }, 400);
-    }
-
-    await clearAllEsignData();
-
-    // Log audit event for the wipe
-    const { ip, userAgent } = getRequestMetadata(c);
-    await logAuditEvent({
-      envelopeId: 'system',
-      actorType: 'sender_user',
-      actorId: user.id,
-      action: 'system_reset',
-      ip,
-      userAgent,
-      email: user.email,
-      metadata: { note: 'Full system wipe initiated' },
-    });
-
-    // Admin audit trail (non-blocking — §12.2)
-    AdminAuditService.record({
-      actorId: user.id,
-      actorRole: 'admin',
-      category: 'security',
-      action: 'esign_system_reset',
-      summary: 'All e-signature data cleared (system wipe)',
-      severity: 'critical',
-      entityType: 'system',
-    }).catch(() => {});
-
-    return c.json({ success: true, message: 'All E-Signature data cleared' });
-  } catch (error: unknown) {
-    log.error('❌ Clear all data error:', error);
-    return authErrorResponse(error, 'Failed to clear data');
   }
 });
 
