@@ -21,6 +21,8 @@ import {
   GripVertical,
 } from 'lucide-react';
 import { cn } from '../../../ui/utils';
+import { toast } from 'sonner';
+import { Notice } from '../../layout/page';
 import {
   DragDropContext,
   Droppable,
@@ -152,14 +154,13 @@ export function CategoriesManager() {
     handleReorder,
     isProcessing,
   } = useCategoryActions({
-    onSuccess: (_message) => {
+    onSuccess: (message) => {
+      setFormError(null);
+      toast.success(message);
       refetch();
     },
     onError: (error) => {
       setFormError(error);
-    },
-    onDelete: () => {
-      refetch();
     },
   });
 
@@ -308,6 +309,10 @@ export function CategoriesManager() {
           New category
         </Button>
       </div>
+
+      {/* Deleting, switching on or off and saving the order happen in the list,
+          so what stopped them is said here. The form shows its own. */}
+      {formError && !showForm && <Notice kind="error" title={formError} />}
 
       {/* Create/Edit form — a centred dialog */}
       <Dialog
