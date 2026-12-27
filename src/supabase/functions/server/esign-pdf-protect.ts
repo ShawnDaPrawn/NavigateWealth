@@ -19,8 +19,8 @@
  *   3. Add an invisible signature placeholder via @signpdf/placeholder-pdf-lib
  *   4. Sign the placeholder region with @signpdf/signpdf + P12Signer
  *
- * Fallback: If signing fails for any reason the original (unsigned) PDF
- * is returned so the completion workflow is never blocked.
+ * If sealing fails for any reason, that is an error. The unsealed PDF is never
+ * returned in its place: the document stays unfinished and is tried again.
  *
  * NOTE - Self-signed certificates show "Signature validity is UNKNOWN" in
  * Adobe until the certificate is manually trusted. For production, obtain
@@ -323,7 +323,7 @@ async function getOrCreatePlatformP12(): Promise<{ p12Buffer: Buffer; passphrase
  *
  * @param pdfBuffer - The PDF to sign (Uint8Array)
  * @param options - Signing metadata (reason, location, etc.)
- * @returns The signed PDF buffer. On failure, returns the original buffer.
+ * @returns The sealed PDF. Throws when it could not be sealed.
  */
 export async function signAndProtectPdf(
   pdfBuffer: Uint8Array,
@@ -385,14 +385,11 @@ export async function signAndProtectPdf(
 
     return new Uint8Array(signedPdfBuffer);
   } catch (err: unknown) {
-    const errMsg = getErrMsg(err);
-    log.error(`Failed to apply digital signature${ctx}: ${errMsg}`);
-
-    // FALLBACK: Return the original unsigned PDF.
-    // The document is still valid with burned-in signatures and certificate page,
-    // just without the additional PKCS#7 cryptographic seal.
-    // This ensures the completion workflow is never blocked by signing failures.
-    log.warn(`Returning unsigned PDF as fallback${ctx}`);
-    return pdfBuffer;
+    // This used to return the unsealed PDF, and that copy was stored, emailed and
+    // recorded as sealed. It also undid NW_ESIGN_REQUIRE_ENV_CERT, whose promise
+    // is that a missing certificate is a hard error.
+    const reason = getErrMsg(err);
+    log.error(`Failed to apply digital signature${ctx}: ${reason}`);
+    throw new Error(`The digital seal could not be added: ${reason}`, { cause: err });
   }
 }

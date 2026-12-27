@@ -556,8 +556,9 @@ it('issues one completed artifact and one notification after a submit and a work
     'completion_enqueued',
     'envelope_completion_queued',
     'status_changed',
-    'digital_signature_applied',
+    // The sealed copy is stored first, and only then recorded as sealed.
     'status_changed',
+    'digital_signature_applied',
     'status_changed',
   ]);
   expect((await getEnvelopeDetails(ENV_ID))!).toMatchObject({

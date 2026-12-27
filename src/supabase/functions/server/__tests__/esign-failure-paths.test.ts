@@ -20,7 +20,7 @@ import {
   request,
 } from './helpers/contract-harness.ts';
 import { EsignKeys as keys } from '../esign-keys.ts';
-import { downloadDocument } from '../esign-storage.ts';
+import { downloadDocument, uploadSignedDocument } from '../esign-storage.ts';
 import { enqueue as notifySender } from '../esign-inapp-notifications.ts';
 import * as kv from '../kv_store.tsx';
 
@@ -32,6 +32,8 @@ const io = vi.hoisted(() => {
     emails: [] as Array<{ to: string; subject: string; kind?: string }>,
     /** Runs while the seal is being applied. */
     duringSeal: null as null | (() => Promise<void>),
+    /** Seal for real. It cannot succeed: no secret here holds a certificate. */
+    realSeal: false,
     /** Runs right after a row is stored. */
     afterWrite: null as null | ((key: string, value: unknown) => Promise<void> | void),
   };
@@ -69,12 +71,15 @@ vi.mock('../esign-storage.ts', async (original) => ({
 vi.mock('../esign-certificates.ts', () => ({
   generateCompletionCertificate: async () => ({ success: true, pdfBuffer: await onePage() }),
 }));
-vi.mock('../esign-pdf-protect.ts', () => ({
-  signAndProtectPdf: async (pdf: Uint8Array) => {
-    await io.duringSeal?.();
-    return pdf;
-  },
-}));
+vi.mock('../esign-pdf-protect.ts', async (original) => {
+  const { signAndProtectPdf } = await original<typeof import('../esign-pdf-protect.ts')>();
+  return {
+    signAndProtectPdf: async (pdf: Uint8Array) => {
+      await io.duringSeal?.();
+      return io.realSeal ? signAndProtectPdf(pdf) : pdf;
+    },
+  };
+});
 vi.mock('../email-service.ts', async (original) => ({
   ...(await original<typeof import('../email-service.ts')>()),
   sendEmail: vi.fn(async (mail: { to: string; subject: string; kind?: string }) => {
@@ -213,6 +218,7 @@ beforeEach(() => {
   vi.mocked(notifySender).mockClear();
   io.emails.length = 0;
   io.duringSeal = null;
+  io.realSeal = false;
   io.afterWrite = null;
 });
 
@@ -237,6 +243,54 @@ describe('the signed copy', () => {
       completed_at: expect.any(String),
     });
     expect((await download()).status).toBe(200);
+  });
+
+  it('is not made, sent or recorded as sealed when the seal fails, and is tried again', async () => {
+    io.realSeal = true;
+    seed();
+    const { download_token } = (await (await submit()).json()) as { download_token: string };
+    await drainCompletionQueue();
+
+    expect(envelope().status).toBe('completing');
+    expect(envelope()).not.toHaveProperty('signed_document_path');
+    expect(envelope()).not.toHaveProperty('signed_document_hash');
+    expect(io.emails).toEqual([]);
+    expect((await app.request(`/signer/download/${download_token}`)).status).toBe(409);
+
+    // The history and the sender's notice both say why.
+    const why = expect.stringContaining('The digital seal could not be added');
+    const history = await getAuditTrail(ENV);
+    expect(history.map((event) => event.action)).not.toContain('digital_signature_applied');
+    expect(history).toContainEqual(
+      expect.objectContaining({ action: 'completion_failed', metadata: { error: why } }),
+    );
+    expect(notifySender).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ userId: 'adviser', envelopeId: ENV, body: why }),
+    );
+
+    // The certificate is put right, and the next sweep finishes the document.
+    io.realSeal = false;
+    kvStore.set(keys.envelope(ENV), { ...envelope(), updated_at: inDays(-0.25) });
+    await runExpirySweep(false);
+    await drainCompletionQueue();
+    expect(envelope()).toMatchObject({
+      status: 'completed',
+      signed_document_path: 'signed/sealed.pdf',
+    });
+    expect(io.emails).not.toEqual([]);
+  });
+
+  it('is recorded as sealed only once it is stored', async () => {
+    // The certificate prints the time of the seal from this event.
+    seed();
+    vi.mocked(uploadSignedDocument).mockResolvedValueOnce({ path: null, error: 'Unavailable' });
+    await submit();
+    const seals = async () => {
+      await drainCompletionQueue();
+      return (await getAuditTrail(ENV)).filter((e) => e.action === 'digital_signature_applied');
+    };
+    expect(await seals()).toHaveLength(0);
+    expect(await seals()).toHaveLength(1);
   });
 });
 
@@ -395,19 +449,25 @@ describe('a document everyone has signed, whose signed copy was never made', () 
     },
   );
 
-  it('is reported to the sender, and left alone after three rounds', async () => {
+  it('is reported to the sender once a round, and after three rounds tried once a day', async () => {
     vi.mocked(downloadDocument).mockResolvedValue(null);
     seed([signed], { status: 'partially_signed', expires_at: inDays(-1) });
-    for (let round = 0; round < 5; round += 1) {
-      kvStore.set(keys.envelope(ENV), { ...envelope(), updated_at: inDays(-2) });
+    /** Sweep a document that nothing touched for this long. Answers the notices so far. */
+    const sweepAfter = async (hours: number) => {
+      kvStore.set(keys.envelope(ENV), { ...envelope(), updated_at: inDays(-hours / 24) });
       await runExpirySweep(false);
       for (let attempt = 0; attempt < 3; attempt += 1) await drainCompletionQueue();
-    }
+      return vi.mocked(notifySender).mock.calls.length;
+    };
+    const notices: number[] = [];
+    for (const hours of [6, 6, 6, 6, 25, 6]) notices.push(await sweepAfter(hours));
     vi.mocked(downloadDocument).mockImplementation(async () => onePage());
 
+    expect(notices).toEqual([1, 2, 3, 3, 4, 4]);
     expect(envelope().status).toBe('partially_signed');
-    expect(vi.mocked(notifySender).mock.calls.map(([notice]) => notice)).toEqual(
-      Array(3).fill(expect.objectContaining({ userId: 'adviser', envelopeId: ENV })),
-    );
+    expect(vi.mocked(notifySender).mock.calls[0][0]).toMatchObject({
+      userId: 'adviser',
+      envelopeId: ENV,
+    });
   });
 });

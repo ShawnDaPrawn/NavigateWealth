@@ -126,17 +126,6 @@ export async function completeEnvelope(
     // Compute hash of the final sealed PDF so the /verify page can match it
     const sealedHash = await calculateHash(sealedPdfBuffer);
 
-    // Log audit event for the digital seal
-    await logAuditEvent({
-      envelopeId,
-      actorType: 'system',
-      action: 'digital_signature_applied',
-      metadata: {
-        signerCount: signers.length,
-        pdfSizeBytes: sealedPdfBuffer.length,
-      },
-    });
-
     // 6. Upload final artifact
     const { path: signedDocPath, error: uploadError } = await uploadSignedDocument(
       envelopeId,
@@ -151,6 +140,18 @@ export async function completeEnvelope(
       signed_document_hash: sealedHash,
     });
     if (!stored) return { success: true };
+
+    // Recorded only now that the sealed copy exists: the certificate of a later
+    // attempt prints the time of the seal from this event.
+    await logAuditEvent({
+      envelopeId,
+      actorType: 'system',
+      action: 'digital_signature_applied',
+      metadata: {
+        signerCount: signers.length,
+        pdfSizeBytes: sealedPdfBuffer.length,
+      },
+    });
 
     // Index the sealed hash so the public /verify page answers with a single
     // read instead of scanning every envelope. Best-effort: verification

@@ -15,9 +15,6 @@ const io = vi.hoisted(() => ({
   enqueue: vi.fn(),
   emitWebhookEvent: vi.fn(),
   downloadDocument: vi.fn(),
-  burnIn: vi.fn(),
-  mergeCertificate: vi.fn(),
-  generateCompletionCertificate: vi.fn(),
   buildEvidencePack: vi.fn(),
   getCertificate: vi.fn(),
   pass: () => async (_c: unknown, next: () => Promise<void>) => next(),
@@ -46,7 +43,6 @@ vi.mock('../esign-storage.ts', () => ({
   getDocumentUrl: (p: string) => 'doc/' + p,
   getCertificateUrl: (p: string) => 'cert/' + p,
 }));
-vi.mock('../esign-pdf.service.ts', () => ({ PDFService: io }));
 vi.mock('../esign-certificates.ts', () => io);
 vi.mock('../esign-evidence-export.ts', () => io);
 
@@ -212,42 +208,31 @@ it('changes mode on active invitations only and records the transition', async (
   expect(change?.metadata).toEqual({ from: 'sequential', to: 'parallel' });
 });
 
-it('rejects incomplete downloads and distinguishes missing source, storage and rendering failures', async () => {
-  await call('/download', 400);
-  seed('completed');
-  await call('/download', 404);
+it('links to the document that was sent, once there is one', async () => {
   await call('/document', 404);
   kvStore.set(doc, original);
   expect(await json('/document')).toEqual({ url: 'doc/source' });
-  await call('/download', 500);
-  io.downloadDocument.mockResolvedValue('source');
-  io.burnIn.mockRejectedValueOnce(new Error('invalid PDF'));
-  expect((await json('/download', 500)).error).toBe('Failed to generate signed PDF');
 });
 
-it('prefers the signed artifact, falling back to burn-in and optional certificate merging', async () => {
+it('hands over the stored signed copy, and never an unsealed one in its place', async () => {
+  await call('/download', 400);
   seed('completed', stored);
-  async function check(bytes: string, name = 'signed_document.pdf') {
+  io.downloadDocument.mockImplementation((p: string) => p);
+  async function check(name: string) {
     const res = await call('/download');
     expect(res.headers.get('content-disposition')).toContain(name);
-    expect(await res.text()).toBe(bytes);
+    expect(await res.text()).toBe('signed');
   }
-  io.downloadDocument.mockImplementation((p: string) => p);
-  await check('signed');
+  await check('signed_document.pdf');
   kvStore.set(doc, original);
-  await check('signed', 'offer_signed.pdf');
-  expect(io.burnIn).not.toHaveBeenCalled();
+  await check('offer_signed.pdf');
+
+  // The stored copy cannot be read, or was never made. The original still can.
+  const sorry = { error: expect.stringContaining('could not be read') };
   io.downloadDocument.mockImplementation((p: string) => (p === 'signed' ? null : p));
-  io.burnIn.mockResolvedValue({ pdfBuffer: 'burned' });
-  io.generateCompletionCertificate.mockResolvedValueOnce({ pdfBuffer: 'cert' });
-  io.generateCompletionCertificate.mockRejectedValueOnce(new Error()).mockResolvedValue({});
-  io.mergeCertificate.mockResolvedValue('merged');
-  await check('merged', 'offer_signed.pdf');
-  expect(io.burnIn).toHaveBeenCalledWith('source', [], []);
-  expect(io.mergeCertificate).toHaveBeenCalledWith('burned', 'cert');
-  kvStore.set(doc, { storage_path: 'source' });
-  await check('burned');
-  await check('burned');
+  expect(await json('/download', 503)).toEqual(sorry);
+  seed('completed');
+  expect(await json('/download', 503)).toEqual(sorry);
 });
 
 it('exports the certificate and non-cacheable evidence pack with an audit entry', async () => {
