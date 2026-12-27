@@ -9,6 +9,7 @@ import {
   sanitiseConversationRecord,
 } from './advice-engine-roa-conversation.ts';
 import { buildClientContext } from './advice-engine-roa-service-helpers.ts';
+import { editableDraftFields } from './advice-engine-roa-utils.ts';
 import { ClientIdParamSchema } from './advice-engine-validation.ts';
 import { requireClientAccess } from '../client-access.ts';
 
@@ -52,27 +53,6 @@ function canAccessRoADraft(
 async function requireAdviserClientScope(c: any, clientId: string): Promise<Response | null> {
   if ((c.get('userRole') as string | undefined) !== 'adviser') return null;
   return requireClientAccess(c, clientId);
-}
-
-/**
- * The draft fields a request body may write. Lifecycle and provenance —
- * `status`, `lockedAt`, `finalisedAt`, `finalisedBy` and the captured
- * `clientSnapshot` — are set by the server (context capture, /submit,
- * /finalise), and `saveDraft` used to take them from the body: a caller could
- * forge a finalised, locked Record of Advice or substitute the client facts it
- * records. The SPA's autosave sends the whole draft back; the stored values
- * are kept.
- */
-function editableDraftFields(body: unknown): Record<string, unknown> {
-  const {
-    status: _status,
-    lockedAt: _lockedAt,
-    finalisedAt: _finalisedAt,
-    finalisedBy: _finalisedBy,
-    clientSnapshot: _clientSnapshot,
-    ...editable
-  } = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
-  return editable;
 }
 
 /** Scope a client named in the BODY, as the path-param routes already are. */
@@ -319,8 +299,9 @@ app.post(
     // full context through the snapshot.
     const outOfScope = await requireBodyClientScope(c, body.clientId);
     if (outOfScope) return outOfScope;
+    // Always a new id: one from the body would save over the draft it names.
     const draft = await roaService.saveDraft(
-      { ...body, adviserId: userId },
+      { ...body, id: undefined, adviserId: userId },
       c.get('user') as { id: string; email?: string },
     );
 

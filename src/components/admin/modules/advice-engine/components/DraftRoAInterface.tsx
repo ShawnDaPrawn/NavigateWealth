@@ -44,6 +44,21 @@ const STEPS = [
   { id: 'review', title: 'Review & compile', description: 'Compile and export' },
 ];
 
+/** What this wizard edits. The rest of a draft is written by the server. */
+const EDITED_HERE = [
+  'clientId',
+  'clientData',
+  'selectedModules',
+  'moduleData',
+  'moduleOutputs',
+] as const;
+
+/** The saved draft, with what the adviser changed while the save was on its way. */
+function withLaterEdits(saved: RoADraft, sent: RoADraft, current: RoADraft): RoADraft {
+  const later = EDITED_HERE.filter((field) => current[field] !== sent[field]);
+  return { ...saved, ...Object.fromEntries(later.map((field) => [field, current[field]])) };
+}
+
 export function DraftRoAInterface() {
   const { confirm: askConfirm, confirmDialog } = useConfirm();
   const [currentStep, setCurrentStep] = useState(0);
@@ -59,6 +74,12 @@ export function DraftRoAInterface() {
         ],
   );
   const [roaDraft, setRoaDraft] = useState<RoADraft | null>(null);
+  // The draft as the server last had it: the answers on it are for that client.
+  const savedDraft = useRef<RoADraft | null>(null);
+  const openDraft = (draft: RoADraft) => {
+    savedDraft.current = draft;
+    setRoaDraft(draft);
+  };
   const [isAutoSaving, setIsAutoSaving] = useState(false);
   const [discardingDraftId, setDiscardingDraftId] = useState<string | null>(null);
   // Synchronous re-entry guard so a double-click on "Begin RoA Draft" can't fire
@@ -96,7 +117,8 @@ export function DraftRoAInterface() {
 
   useEffect(() => {
     const draftId = roaDraft?.id;
-    if (currentStep !== 3 || !draftId) return;
+    // Starting writes to the row the save is writing, so it waits its turn.
+    if (currentStep !== 3 || !draftId || isAutoSaving) return;
     if (startedConversationFor.current.has(draftId)) return;
     // Only relevant when at least one selected module uses conversation mode.
     const hasConversationModule = roaDraft.selectedModules.some((moduleId) =>
@@ -123,13 +145,39 @@ export function DraftRoAInterface() {
         );
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentStep, roaDraft?.id]);
+  }, [currentStep, roaDraft?.id, isAutoSaving]);
 
   const handleNext = async () => {
-    if (currentStep < STEPS.length - 1) {
-      setCurrentStep(currentStep + 1);
-      await autoSave();
+    if (currentStep >= STEPS.length - 1) return;
+    const saved = savedDraft.current;
+    if (currentStep === 1 && saved?.clientId && saved.clientId !== roaDraft?.clientId) {
+      await changeClient(saved);
+      return;
     }
+    setCurrentStep(currentStep + 1);
+    await autoSave();
+  };
+
+  /**
+   * The server clears a draft's answers when its client changes. So ask first,
+   * and move on with its reply: the copy here still holds the old answers.
+   */
+  const changeClient = async (saved: RoADraft) => {
+    if (saved.selectedModules.length > 0) {
+      const ok = await askConfirm({
+        title: 'Change the client on this draft?',
+        description: `The answers, conversations, uploads and documents captured for ${
+          saved.clientSnapshot?.displayName || 'the previous client'
+        } will be removed. The modules you chose stay.`,
+        confirmLabel: 'Change client',
+        destructive: true,
+      });
+      if (!ok) return;
+    }
+    if (!(await autoSave())) return;
+    queryClient.removeQueries({ queryKey: adviceEngineKeys.roa.draft(saved.id) });
+    startedConversationFor.current.delete(saved.id);
+    setCurrentStep(2);
   };
 
   const handlePrevious = () => {
@@ -138,14 +186,18 @@ export function DraftRoAInterface() {
     }
   };
 
-  const autoSave = async (draftToSave = roaDraft) => {
-    if (!draftToSave) return;
+  const autoSave = async (sent = roaDraft): Promise<boolean> => {
+    if (!sent) return false;
 
     setIsAutoSaving(true);
     try {
-      const savedDraft = await roaApi.saveDraft(draftToSave.id, draftToSave);
-      setRoaDraft(savedDraft);
+      const saved = await roaApi.saveDraft(sent.id, sent);
+      savedDraft.current = saved;
+      setRoaDraft((current) =>
+        current?.id === saved.id ? withLaterEdits(saved, sent, current) : current,
+      );
       queryClient.invalidateQueries({ queryKey: adviceEngineKeys.roa.drafts() });
+      return true;
     } catch (error) {
       console.error('Failed to save RoA draft:', error);
       toast.error(
@@ -161,6 +213,7 @@ export function DraftRoAInterface() {
             }
           : null,
       );
+      return false;
     } finally {
       setIsAutoSaving(false);
     }
@@ -186,7 +239,7 @@ export function DraftRoAInterface() {
         status: 'draft',
         version: 1,
       });
-      setRoaDraft(created);
+      openDraft(created);
       setCurrentStep(1); // Move to client step
       queryClient.invalidateQueries({ queryKey: adviceEngineKeys.roa.drafts() });
     } catch (error) {
@@ -203,7 +256,7 @@ export function DraftRoAInterface() {
   };
 
   const resumeExistingDraft = (draft: RoADraft) => {
-    setRoaDraft(draft);
+    openDraft(draft);
     // Determine appropriate step based on draft completion
     if (!draft.clientId && !draft.clientData) {
       setCurrentStep(1); // Client step
@@ -246,7 +299,7 @@ export function DraftRoAInterface() {
   };
 
   const resumeFinalisedDraft = (draft: RoADraft) => {
-    setRoaDraft(draft);
+    openDraft(draft);
     setCurrentStep(4); // Locked finals are reviewed on the compile/export step only
   };
 
@@ -335,7 +388,7 @@ export function DraftRoAInterface() {
             draft={roaDraft}
             onUpdate={updateDraft}
             onDraftReplaced={(nextDraft) => {
-              setRoaDraft(nextDraft);
+              openDraft(nextDraft);
               queryClient.invalidateQueries({ queryKey: adviceEngineKeys.roa.drafts() });
             }}
             modules={availableModules}
@@ -418,7 +471,7 @@ export function DraftRoAInterface() {
           Back
         </Button>
         {currentStep < STEPS.length - 1 && (
-          <Button onClick={handleNext} disabled={!canProceed()}>
+          <Button onClick={handleNext} disabled={!canProceed() || isAutoSaving}>
             {continueLabel}
           </Button>
         )}

@@ -307,6 +307,16 @@ describe('roaApi.saveDraft', () => {
     expect(result.id).toBe('draft-001');
   });
 
+  it('says so when the client was taken off, and only then', async () => {
+    // JSON leaves an undefined field out, and the server keeps a field it does not get.
+    mockApiPut.mockResolvedValue({ draft: MOCK_DRAFT_RAW });
+    await roaApi.saveDraft('draft-001', { clientId: undefined });
+    expect(mockApiPut.mock.calls.at(-1)![1]).toMatchObject({ clientId: null });
+
+    await roaApi.saveDraft('draft-001', { selectedModules: ['life'] });
+    expect(mockApiPut.mock.calls.at(-1)![1]).toEqual({ selectedModules: ['life'] });
+  });
+
   it('throws on save failure', async () => {
     mockApiPost.mockRejectedValue(new Error('Save failed'));
     await expect(roaApi.saveDraft(null, {})).rejects.toThrow('Save failed');

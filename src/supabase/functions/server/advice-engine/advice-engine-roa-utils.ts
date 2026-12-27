@@ -11,6 +11,33 @@ export function asRecord(value: unknown): JsonRecord {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as JsonRecord) : {};
 }
 
+/** What only the server writes on a draft. */
+const SERVER_OWNED_FIELDS = new Set([
+  // Set by context capture, submit and finalise. Taken from a body, they could
+  // forge a locked Record of Advice or replace the client facts it records.
+  'status',
+  'lockedAt',
+  'finalisedAt',
+  'finalisedBy',
+  'clientSnapshot',
+  // Written by the conversation, upload, validate, compile and document
+  // endpoints. The wizard's autosave sends its whole copy of the draft back, and
+  // that copy can be older than what those stored.
+  'moduleNarratives',
+  'moduleConversationStatus',
+  'moduleEvidence',
+  'validationResults',
+  'compiledOutput',
+  'generatedDocuments',
+]);
+
+/** The draft fields a request body may write. The stored values of the rest are kept. */
+export function editableDraftFields(body: unknown): JsonRecord {
+  return Object.fromEntries(
+    Object.entries(asRecord(body)).filter(([field]) => !SERVER_OWNED_FIELDS.has(field)),
+  );
+}
+
 export function asArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
