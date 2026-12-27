@@ -6,11 +6,12 @@
  * no useState/useCallback/useEffect in this region, which is what makes
  * moving it out of the hook body legal. The hook still owns the state.
  */
-import type { Dispatch, SetStateAction } from 'react';
+import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { toast } from 'sonner';
 import { projectId } from '../../../../../utils/supabase/info';
 import { getSession } from '../../../../../utils/auth/authService';
 import type { ProfileData } from '../../types';
+import { selfEmployedDetails, type SelfEmployedDetails } from './profileData';
 
 interface Deps {
   profileData: ProfileData;
@@ -19,6 +20,8 @@ interface Deps {
   setSelfEmployedInEditMode: Dispatch<SetStateAction<boolean>>;
   setProofOfResidenceInEditMode: Dispatch<SetStateAction<boolean>>;
   setProofOfResidenceToDelete: Dispatch<SetStateAction<boolean>>;
+  /** The details as they were when Edit was pressed, for Cancel. */
+  selfEmployedBeforeEdit: MutableRefObject<SelfEmployedDetails | null>;
 }
 
 export function createProofDocumentHandlers({
@@ -28,6 +31,7 @@ export function createProofDocumentHandlers({
   setSelfEmployedInEditMode,
   setProofOfResidenceInEditMode,
   setProofOfResidenceToDelete,
+  selfEmployedBeforeEdit,
 }: Deps) {
   const handleProofOfBankUpload = async (id: string, file: File) => {
     try {
@@ -90,13 +94,18 @@ export function createProofDocumentHandlers({
       );
       return;
     }
+    selfEmployedBeforeEdit.current = null;
     setSelfEmployedInEditMode(false);
   };
 
   const cancelEditSelfEmployed = () => {
+    const before = selfEmployedBeforeEdit.current;
+    if (before) setProfileData((prev) => ({ ...prev, ...before }));
+    selfEmployedBeforeEdit.current = null;
     setSelfEmployedInEditMode(false);
   };
   const editSelfEmployed = () => {
+    selfEmployedBeforeEdit.current = selfEmployedDetails(profileData);
     setSelfEmployedInEditMode(true);
   };
 

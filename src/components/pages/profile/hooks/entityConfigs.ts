@@ -43,8 +43,9 @@ export const validateBankAccount = (account: BankAccount): string | null => {
   return null;
 };
 
+/** A new account starts with an account type, so the type alone is not an entry. */
 export const isBankAccountEmpty = (account: BankAccount): boolean =>
-  !account.accountHolderName && !account.bankName && !account.accountNumber && !account.accountType;
+  !account.accountHolderName && !account.bankName && !account.accountNumber;
 
 // ============================================================================
 // Family Member

@@ -10,6 +10,9 @@
  *  - Uses a ref for `items` so callbacks remain stable across renders.
  *  - Validation is checked *before* exiting edit mode (fixes a pre-existing
  *    bug where validation toasts fired but the item still left edit mode).
+ *  - Cancel puts the item back as it was when editing began. Edits go straight
+ *    into the profile as they are typed, so closing the editor is not enough:
+ *    the next page save would store what the client had cancelled.
  *  - `onCleanup` is an optional callback for side-effects on remove / save /
  *    cancelEdit (e.g. clearing currency display-value state for assets).
  *
@@ -77,6 +80,8 @@ export interface EntityCrudHandlers<T extends { id: string }> {
   remove: (id: string) => void;
   /** Clear all in-edit markers (e.g. after discarding page-level changes). */
   resetEditMode: () => void;
+  /** The page saved `profile`: from now on Cancel goes back to that. */
+  markSaved: (profile: ProfileData) => void;
 }
 
 // ============================================================================
@@ -101,9 +106,13 @@ export function useEntityCrud<T extends { id: string }>(
   const configRef = useRef(config);
   configRef.current = config;
 
+  // Each open item as it was when Edit was pressed. A new item has none.
+  const beforeEditRef = useRef(new Map<string, T>());
+
   // ── Helpers ──────────────────────────────────────────────────────
 
   const removeFromEditMode = useCallback((id: string) => {
+    beforeEditRef.current.delete(id);
     setInEditMode((prev) => {
       const next = new Set(prev);
       next.delete(id);
@@ -163,6 +172,8 @@ export function useEntityCrud<T extends { id: string }>(
 
   const edit = useCallback(
     (id: string) => {
+      const item = itemsRef.current.find((x) => x.id === id);
+      if (item) beforeEditRef.current.set(id, item);
       addToEditMode(id);
     },
     [addToEditMode],
@@ -170,17 +181,17 @@ export function useEntityCrud<T extends { id: string }>(
 
   const cancelEdit = useCallback(
     (id: string) => {
+      const item = itemsRef.current.find((x) => x.id === id);
+      const kept = beforeEditRef.current.get(id) ?? item;
       // Auto-remove blank items the user never filled in
-      if (configRef.current.isItemEmpty) {
-        const item = itemsRef.current.find((x) => x.id === id);
-        if (item && configRef.current.isItemEmpty(item)) {
-          setProfileData((prev) => ({
-            ...prev,
-            [configRef.current.arrayKey]: (
-              prev[configRef.current.arrayKey] as unknown as T[]
-            ).filter((x) => x.id !== id),
-          }));
-        }
+      const removed = !!kept && !!configRef.current.isItemEmpty?.(kept);
+      if (kept && (removed || kept !== item)) {
+        setProfileData((prev) => ({
+          ...prev,
+          [configRef.current.arrayKey]: (
+            prev[configRef.current.arrayKey] as unknown as T[]
+          ).flatMap((x) => (x.id !== id ? [x] : removed ? [] : [kept])),
+        }));
       }
       removeFromEditMode(id);
       configRef.current.onCleanup?.(id);
@@ -208,8 +219,15 @@ export function useEntityCrud<T extends { id: string }>(
   );
 
   const resetEditMode = useCallback(() => {
+    beforeEditRef.current.clear();
     setInEditMode(new Set());
     setItemToDelete(null);
+  }, []);
+
+  const markSaved = useCallback((profile: ProfileData) => {
+    for (const item of profile[configRef.current.arrayKey] as unknown as T[]) {
+      if (beforeEditRef.current.has(item.id)) beforeEditRef.current.set(item.id, item);
+    }
   }, []);
 
   return {
@@ -224,5 +242,6 @@ export function useEntityCrud<T extends { id: string }>(
     confirmDelete,
     remove,
     resetEditMode,
+    markSaved,
   };
 }

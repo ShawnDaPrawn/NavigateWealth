@@ -14,12 +14,18 @@
  * exited edit mode.
  */
 
-import { loadedProfile, changedFields } from './profileManager/profileData';
+import {
+  changedFields,
+  loadedProfile,
+  selfEmployedDetails,
+  type SelfEmployedDetails,
+} from './profileManager/profileData';
 import { useProofOfResidenceUpload } from '@/hooks/useProofOfResidenceUpload';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createIdentityDocumentHandlers } from './profileManager/createIdentityDocumentHandlers';
 import { createProofDocumentHandlers } from './profileManager/createProofDocumentHandlers';
 import { createRiskAssessmentHandlers } from './profileManager/createRiskAssessmentHandlers';
+import type { ProfileManagerState, UseProfileManagerInput } from './profileManager/types';
 import type {
   ProfileData,
   BankAccount,
@@ -29,7 +35,6 @@ import type {
   IdentityDocument,
   ChronicCondition,
   Employer,
-  IdentityDocumentType,
   HandleInputChange,
 } from '../types';
 import { getInitialProfileData } from '../profileDefaults';
@@ -70,166 +75,6 @@ import { toast } from 'sonner';
 import { getUserErrorMessage, isAbortError } from '../../../../utils/errorUtils';
 
 // ============================================================================
-// Hook Input
-// ============================================================================
-
-interface UseProfileManagerInput {
-  userEmail?: string;
-  userFirstName?: string;
-  userLastName?: string;
-  /** Callback to update the auth context user details after save */
-  updateUser: (updates: { firstName: string; lastName: string; email: string }) => void;
-}
-
-// ============================================================================
-// Hook Return Type
-// ============================================================================
-
-export interface ProfileManagerState {
-  // Core data
-  profileData: ProfileData;
-  setProfileData: React.Dispatch<React.SetStateAction<ProfileData>>;
-  handleInputChange: HandleInputChange;
-  isLoading: boolean;
-  initialLoading: boolean;
-  saveSuccess: boolean;
-  setSaveSuccess: React.Dispatch<React.SetStateAction<boolean>>;
-  handleSave: () => Promise<boolean>;
-  handleDiscard: () => void;
-  /** True when profileData has diverged from the last saved/loaded state */
-  isDirty: boolean;
-
-  // Income validation
-  incomeValidationError: string;
-  setIncomeValidationError: React.Dispatch<React.SetStateAction<string>>;
-
-  // Risk Assessment
-  assessmentStarted: boolean;
-  setAssessmentStarted: React.Dispatch<React.SetStateAction<boolean>>;
-  updateRiskQuestion: (questionNumber: number, score: number) => void;
-  resetRiskAssessment: () => void;
-  allQuestionsAnswered: () => boolean;
-
-  // Bank Account CRUD
-  bankAccountsInEditMode: Set<string>;
-  bankAccountToDelete: string | null;
-  setBankAccountToDelete: React.Dispatch<React.SetStateAction<string | null>>;
-  proofOfBankToDelete: string | null;
-  setProofOfBankToDelete: React.Dispatch<React.SetStateAction<string | null>>;
-  addBankAccount: () => void;
-  updateBankAccount: (id: string, updates: Partial<BankAccount>) => void;
-  saveBankAccount: (id: string) => void;
-  editBankAccount: (id: string) => void;
-  cancelEditBankAccount: (id: string) => void;
-  confirmDeleteBankAccount: (id: string) => void;
-  removeBankAccount: (id: string) => void;
-  handleProofOfBankUpload: (id: string, file: File) => Promise<void>;
-  confirmDeleteProofOfBank: (id: string) => void;
-  removeProofOfBank: (id: string) => void;
-
-  // Family Member CRUD
-  familyMembersInEditMode: Set<string>;
-  familyMemberToDelete: string | null;
-  setFamilyMemberToDelete: React.Dispatch<React.SetStateAction<string | null>>;
-  addFamilyMember: () => void;
-  updateFamilyMember: (id: string, updates: Partial<FamilyMember>) => void;
-  saveFamilyMember: (id: string) => void;
-  editFamilyMember: (id: string) => void;
-  cancelEditFamilyMember: (id: string) => void;
-  confirmDeleteFamilyMember: (id: string) => void;
-  removeFamilyMember: (id: string) => void;
-
-  // Asset CRUD
-  assetsInEditMode: Set<string>;
-  assetToDelete: string | null;
-  setAssetToDelete: React.Dispatch<React.SetStateAction<string | null>>;
-  addAsset: () => void;
-  updateAsset: (id: string, updates: Partial<Asset>) => void;
-  saveAsset: (id: string) => void;
-  editAsset: (id: string) => void;
-  cancelEditAsset: (id: string) => void;
-  confirmDeleteAsset: (id: string) => void;
-  removeAsset: (id: string) => void;
-
-  // Liability CRUD
-  liabilitiesInEditMode: Set<string>;
-  liabilityToDelete: string | null;
-  setLiabilityToDelete: React.Dispatch<React.SetStateAction<string | null>>;
-  addLiability: () => void;
-  updateLiability: (id: string, updates: Partial<Liability>) => void;
-  saveLiability: (id: string) => void;
-  editLiability: (id: string) => void;
-  cancelEditLiability: (id: string) => void;
-  confirmDeleteLiability: (id: string) => void;
-  removeLiability: (id: string) => void;
-
-  // Chronic Condition CRUD
-  chronicConditionsInEditMode: Set<string>;
-  chronicConditionToDelete: string | null;
-  setChronicConditionToDelete: React.Dispatch<React.SetStateAction<string | null>>;
-  addChronicCondition: () => void;
-  updateChronicCondition: (id: string, updates: Partial<ChronicCondition>) => void;
-  saveChronicCondition: (id: string) => void;
-  editChronicCondition: (id: string) => void;
-  cancelEditChronicCondition: (id: string) => void;
-  confirmDeleteChronicCondition: (id: string) => void;
-  removeChronicCondition: (id: string) => void;
-
-  // Employer CRUD
-  employersInEditMode: Set<string>;
-  employerToDelete: string | null;
-  setEmployerToDelete: React.Dispatch<React.SetStateAction<string | null>>;
-  selfEmployedInEditMode: boolean;
-  addEmployer: () => void;
-  updateEmployer: (id: string, updates: Partial<Employer>) => void;
-  /** Make `id` the primary employer; every other becomes secondary. */
-  setPrimaryEmployer: (id: string) => void;
-  saveEmployer: (id: string) => void;
-  editEmployer: (id: string) => void;
-  cancelEditEmployer: (id: string) => void;
-  confirmDeleteEmployer: (id: string) => void;
-  removeEmployer: (id: string) => void;
-  editSelfEmployed: () => void;
-  saveSelfEmployed: () => void;
-  cancelEditSelfEmployed: () => void;
-
-  // Identity Document CRUD
-  identityDocsInEditMode: Set<string>;
-  identityDocToDelete: string | null;
-  setIdentityDocToDelete: React.Dispatch<React.SetStateAction<string | null>>;
-  hasDocumentType: (type: IdentityDocumentType) => boolean;
-  addIdentityDocument: (type: IdentityDocumentType) => void;
-  updateIdentityDocument: (id: string, updates: Partial<IdentityDocument>) => void;
-  saveIdentityDocument: (id: string) => void;
-  editIdentityDocument: (id: string) => void;
-  cancelEditIdentityDocument: (id: string) => void;
-  confirmDeleteIdentityDocument: (id: string) => void;
-  removeIdentityDocument: (id: string) => void;
-  handleDocumentUpload: (id: string, event: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
-  getDocumentTypeLabel: (type: IdentityDocumentType) => string;
-  getDocumentTypeIcon: (type: IdentityDocumentType) => { icon: React.ElementType; color: string };
-
-  // Proof of Residence
-  proofOfResidenceInEditMode: boolean;
-  proofOfResidenceToDelete: boolean;
-  setProofOfResidenceToDelete: React.Dispatch<React.SetStateAction<boolean>>;
-  handleProofOfResidenceUpload: (event: React.ChangeEvent<HTMLInputElement>) => void;
-  editProofOfResidence: () => void;
-  saveProofOfResidence: () => void;
-  confirmDeleteProofOfResidence: () => void;
-  removeProofOfResidence: () => void;
-
-  // Calculated values
-  totalAssets: number;
-  totalLiabilities: number;
-  netWorth: number;
-}
-
-// ============================================================================
-// Icon imports (only used by getDocumentTypeIcon)
-// ============================================================================
-
-// ============================================================================
 // Hook Implementation
 // ============================================================================
 
@@ -253,6 +98,9 @@ export function useProfileManager({
 
   // ── Self-employed and proof-of-residence edit mode ──────────────
   const [selfEmployedInEditMode, setSelfEmployedInEditMode] = useState(false);
+  // What was open for editing, as it was when Edit was pressed (for Cancel).
+  const selfEmployedBeforeEdit = useRef<SelfEmployedDetails | null>(null);
+  const identityDocsBeforeEdit = useRef(new Map<string, IdentityDocument>());
   const [proofOfResidenceInEditMode, setProofOfResidenceInEditMode] = useState(false);
 
   // ── Delete confirmation for proof-of-bank & proof-of-residence ─
@@ -525,6 +373,25 @@ export function useProfileManager({
       }
 
       setOriginalData({ ...profileData });
+      // An entry still open for editing now goes back to this on Cancel.
+      for (const crud of [
+        bankAccountCrud,
+        familyMemberCrud,
+        assetCrud,
+        liabilityCrud,
+        chronicConditionCrud,
+        employerCrud,
+      ]) {
+        crud.markSaved(profileData);
+      }
+      for (const doc of profileData.identityDocuments) {
+        if (identityDocsBeforeEdit.current.has(doc.id)) {
+          identityDocsBeforeEdit.current.set(doc.id, doc);
+        }
+      }
+      if (selfEmployedBeforeEdit.current) {
+        selfEmployedBeforeEdit.current = selfEmployedDetails(profileData);
+      }
 
       toast.success('Profile saved successfully!');
       setSaveSuccess(true);
@@ -536,7 +403,19 @@ export function useProfileManager({
     } finally {
       setIsLoading(false);
     }
-  }, [profileData, originalData, updateUser, uploading, loadedOwnerId]);
+  }, [
+    profileData,
+    originalData,
+    updateUser,
+    uploading,
+    loadedOwnerId,
+    bankAccountCrud,
+    familyMemberCrud,
+    assetCrud,
+    liabilityCrud,
+    chronicConditionCrud,
+    employerCrud,
+  ]);
 
   // ══════════════════════════════════════════════════════════════════
   // Bank-account-specific handlers (proof of bank upload)
@@ -561,6 +440,7 @@ export function useProfileManager({
     setSelfEmployedInEditMode,
     setProofOfResidenceInEditMode,
     setProofOfResidenceToDelete,
+    selfEmployedBeforeEdit,
   });
 
   const { updateRiskQuestion, resetRiskAssessment } = createRiskAssessmentHandlers({
@@ -587,6 +467,7 @@ export function useProfileManager({
     setProfileData,
     setIdentityDocToDelete,
     setIdentityDocsInEditMode,
+    beforeEdit: identityDocsBeforeEdit.current,
   });
   // ══════════════════════════════════════════════════════════════════
   // Calculated Values (delegated to profileHandlers — §5.4 DRY)
@@ -612,6 +493,8 @@ export function useProfileManager({
     setProofOfBankToDelete(null);
     setProofOfResidenceToDelete(false);
     setIdentityDocsInEditMode(new Set());
+    identityDocsBeforeEdit.current.clear();
+    selfEmployedBeforeEdit.current = null;
     bankAccountCrud.resetEditMode();
     familyMemberCrud.resetEditMode();
     assetCrud.resetEditMode();

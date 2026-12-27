@@ -35,9 +35,22 @@ export function changedFields(
   original: ProfileData | null,
 ): Partial<ProfileData> {
   if (!original) return { ...profile };
+  // By value, as `isDirty` compares: a list put back by Cancel is a new array
+  // with nothing changed in it, and must not overwrite the stored one.
   return Object.fromEntries(
     Object.entries(profile).filter(
-      ([field, value]) => value !== original[field as keyof ProfileData],
+      ([field, value]) =>
+        JSON.stringify(value) !== JSON.stringify(original[field as keyof ProfileData]),
     ),
   );
+}
+
+export type SelfEmployedDetails = Pick<
+  ProfileData,
+  'selfEmployedCompanyName' | 'selfEmployedIndustry' | 'selfEmployedDescription'
+>;
+
+export function selfEmployedDetails(profile: ProfileData): SelfEmployedDetails {
+  const { selfEmployedCompanyName, selfEmployedIndustry, selfEmployedDescription } = profile;
+  return { selfEmployedCompanyName, selfEmployedIndustry, selfEmployedDescription };
 }
