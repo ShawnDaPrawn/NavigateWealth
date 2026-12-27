@@ -57,8 +57,8 @@ export function ResourcesAskVasco() {
               Want <span className="nwrs-accent-l">personalised</span> advice?
             </h3>
             <p className="nwrs-advice-p">
-              Talk to a qualified adviser — in person at our {COMPANY.address.city} office or
-              online, in {languages(COMPANY.languages)}.
+              Talk to a qualified adviser — in person, by video or by phone, in{' '}
+              {languages(COMPANY.languages)}.
             </p>
           </div>
           <div className="nwrs-advice-actions">

@@ -557,7 +557,7 @@ export function NavigatorAskVascoPage() {
 
           <VascoHelp
             title="Prefer to speak to a person?"
-            text="A qualified adviser can look at your situation — in person in Pretoria or online."
+            text="A qualified adviser can look at your situation, wherever you are in South Africa: in person, by video or by phone."
             action={HAND_OFF_LABEL}
             onAction={openHandoff}
             linkLabel="Sign up for personalised guidance"

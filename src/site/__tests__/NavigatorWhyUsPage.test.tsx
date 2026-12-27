@@ -124,7 +124,8 @@ describe('Navigator "Why Us?" page', () => {
     }
     expect(screen.getByText('LEG 04')).toBeDefined();
     expect(screen.getByText('Q&A session')).toBeDefined();
-    expect(screen.getByAltText('Financial planning consultation')).toBeDefined();
+    const photo = screen.getByAltText('An adviser explaining a plan to a couple at a table');
+    expect(photo.getAttribute('src')).toContain('service-estate-trusts');
   });
 
   it('turns the compass to each core value, by click, by key and by the arrows', async () => {

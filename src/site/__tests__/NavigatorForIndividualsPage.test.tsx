@@ -186,8 +186,8 @@ describe('Navigator For Individuals page', () => {
       expect(within(process).getByText(`LEG ${step.step}`)).toBeDefined();
       expect(within(process).getByText(step.description)).toBeDefined();
     }
-    const photo = screen.getByAltText('Family financial planning consultation');
-    expect(photo.getAttribute('src')).toContain('solutions-menu');
+    const photo = screen.getByAltText(/^A couple relaxing on a picnic blanket/);
+    expect(photo.getAttribute('src')).toContain('service-financial-comprehensive');
   });
 
   it("repeats the live page's copy word for word", async () => {

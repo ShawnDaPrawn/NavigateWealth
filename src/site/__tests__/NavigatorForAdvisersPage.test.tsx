@@ -216,12 +216,12 @@ describe('Navigator For Advisers page', () => {
     expect(legs).toEqual(ADVICE_PROCESS.map((s) => [`LEG ${s.step}`, s.title, s.description]));
   });
 
-  it('shows the consultation photograph from the repo’s optimised set, with alt text', async () => {
+  it('shows its photograph from the repo’s optimised set, with alt text', async () => {
     await renderPage();
-    const photo = screen.getByAltText('Financial advice consultation in a meeting room');
+    const photo = screen.getByAltText('Two advisers talking in an office above the city');
     const picture = photo.closest('picture')!;
     expect(picture.querySelector('source[type="image/avif"]')!.getAttribute('srcset')).toContain(
-      'company-menu',
+      'service-investment-corporate',
     );
     // Phones never download it: the layout hides it below 760px.
     expect(picture.querySelector('source[media="(max-width: 760px)"]')).not.toBeNull();

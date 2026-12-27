@@ -53,24 +53,6 @@
   min-height: 0;
   padding: 10px 0;
 }
-@keyframes nwUp {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes nwFill {
-  from {
-    width: 0;
-  }
-  to {
-    width: 100%;
-  }
-}
 @keyframes nwPulse {
   0%,
   100% {
@@ -81,216 +63,154 @@
   }
 }
 
-/* ── Hero ── */
+/* ── Hero: one message over one film ── */
 .nw-site .nwhh {
+  /* Where the words start and how wide they run. The shade over the film is
+     drawn from the same two values, so it always sits behind them. */
+  --nwhh-x: max(clamp(20px, 4vw, 48px), 50% - 612px);
+  --nwhh-w: clamp(560px, 46vw, 730px);
   position: relative;
+  isolation: isolate;
   overflow: hidden;
-  background: linear-gradient(180deg, var(--nw-ink) 0%, var(--nw-ink-2) 58%, var(--nw-ink) 100%);
+  display: flex;
+  flex-direction: column;
+  /* The first screen: what the 114px header leaves of it. */
+  min-height: clamp(520px, calc(100svh - 114px), max(700px, 46vw));
+  background: var(--nw-ink);
   color: var(--nw-white);
 }
-.nw-site .nwhh > .nw-grid-bg {
-  -webkit-mask-image: radial-gradient(ellipse 75% 80% at 72% 40%, #000 0%, transparent 72%);
-  mask-image: radial-gradient(ellipse 75% 80% at 72% 40%, #000 0%, transparent 72%);
-}
-.nw-site .nwhh-glow {
+.nw-site .nwhh-media,
+.nw-site .nwhh-media::after {
   position: absolute;
-  top: -220px;
-  right: -160px;
-  width: 760px;
-  height: 760px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(13, 22, 38, 0.168) 0%, rgba(13, 22, 38, 0) 68%);
+  inset: 0;
   pointer-events: none;
 }
-.nw-site .nwhh-inner {
-  position: relative;
+.nw-site .nwhh-media {
+  z-index: -1;
 }
-.nw-site .nwhh-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
-  gap: 56px;
+/* The still and the film share one box: the film covers the still once it runs. */
+.nw-site .nwhh-film {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 62%;
+}
+.nw-site .nwhh-media::after {
+  content: '';
+  background:
+    linear-gradient(
+      90deg,
+      rgba(13, 22, 38, 0.87) 0%,
+      rgba(13, 22, 38, 0.82) calc(var(--nwhh-x) + var(--nwhh-w) * 0.3),
+      rgba(13, 22, 38, 0.7) calc(var(--nwhh-x) + var(--nwhh-w) * 0.62),
+      rgba(13, 22, 38, 0.48) calc(var(--nwhh-x) + var(--nwhh-w) * 0.9),
+      rgba(13, 22, 38, 0.17) calc(var(--nwhh-x) + var(--nwhh-w) * 1.2),
+      rgba(13, 22, 38, 0) calc(var(--nwhh-x) + var(--nwhh-w) * 1.45)
+    ),
+    linear-gradient(
+      0deg,
+      rgba(13, 22, 38, 0.92) 0%,
+      rgba(13, 22, 38, 0.74) 14%,
+      rgba(13, 22, 38, 0.33) 28%,
+      rgba(13, 22, 38, 0) 46%
+    );
+}
+.nw-site .nwhh-body {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  display: flex;
   align-items: center;
-  padding: 88px 0 72px;
+  padding-block: clamp(40px, 4vw, 72px) clamp(28px, 2.4vw, 44px);
+}
+.nw-site .nwhh-copy {
+  width: min(100%, var(--nwhh-w));
 }
 .nw-site .nwhh-pill {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 14px 7px 8px;
-  border-radius: var(--nw-r-sm);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 12.5px;
+  gap: 11px;
+  margin: 0;
+  font-size: clamp(14px, 0.92vw, 15px);
   font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--nw-on-dark);
-  /* A div on the board: plain wrapping, not the paragraph's pretty wrap. */
-  text-wrap: wrap;
+  line-height: 1.25;
+  color: var(--nw-paper);
 }
 .nw-site .nwhh-pill img {
-  /* content-box, as on the board: the hairline sits outside the 24×17 flag. */
-  box-sizing: content-box;
   width: 24px;
-  height: 17px;
-  border-radius: var(--nw-r-sm);
+  height: 16px;
   object-fit: cover;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  filter: saturate(0.88) contrast(1.03) sepia(0.06);
-}
-.nw-site .nwhh-slides {
-  margin-top: 32px;
-  min-height: 400px;
 }
 .nw-site .nwhh-title {
-  margin: 0;
-  font-family: var(--nw-font-serif);
-  font-size: var(--nw-fs-display);
-  font-weight: 500;
-  line-height: 1.02;
-  letter-spacing: -0.012em;
-  text-wrap: balance;
+  margin: clamp(20px, 1.9vw, 30px) 0 0;
+  font-size: clamp(48px, 4.55vw, 72px);
+  font-weight: 430;
+  line-height: 1;
+  letter-spacing: -0.037em;
   color: var(--nw-white);
 }
+.nw-site .nwhh-title .nw-accent {
+  display: block;
+  white-space: nowrap;
+}
 .nw-site .nwhh-lead {
-  margin: 26px 0 0;
-  max-width: 540px;
-  font-size: var(--nw-fs-lead);
-  line-height: 1.65;
-  color: var(--nw-on-dark-muted);
+  max-width: 32em;
+  margin: clamp(16px, 1.35vw, 22px) 0 0;
+  font-size: clamp(18px, 1.25vw, 20px);
+  line-height: 1.5;
+  letter-spacing: -0.012em;
+  color: #dfe3ea;
 }
 .nw-site .nwhh-ctas {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 40px;
+  gap: 14px;
+  margin-top: clamp(28px, 2.2vw, 36px);
 }
-.nw-site .nwhh-ctas .nw-btn {
-  gap: 10px;
-}
-.nw-site .nwhh-up {
-  animation: nwUp 0.7s var(--nw-ease) both;
-}
-.nw-site .nwhh-up2 {
-  animation: nwUp 0.7s 0.08s var(--nw-ease) both;
-}
-.nw-site .nwhh-up3 {
-  animation: nwUp 0.7s 0.16s var(--nw-ease) both;
-}
-.nw-site .nwhh-controls {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-top: 8px;
-}
-.nw-site .nwhh-count {
-  font-size: 12px;
-  letter-spacing: 0.14em;
-  color: var(--nw-on-dark-muted);
-}
-.nw-site .nwhh-dots {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.nw-site .nwhh-dot {
-  display: flex;
-  align-items: center;
-  height: 32px;
+.nw-site .nwhh-pause {
+  position: absolute;
+  right: clamp(20px, 4vw, 48px);
+  bottom: clamp(20px, 1.7vw, 28px);
+  display: grid;
+  place-items: center;
+  width: clamp(64px, 4.6vw, 76px);
+  aspect-ratio: 1;
   padding: 0;
   border: 0;
-  background: none;
-  cursor: pointer;
-}
-.nw-site .nwhh-dot-bar {
-  position: relative;
-  display: block;
-  width: 24px;
-  height: 4px;
-  border-radius: var(--nw-r-sm);
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.16);
-  transition:
-    background-color 0.2s,
-    width 0.35s;
-}
-.nw-site .nwhh-dot:hover .nwhh-dot-bar {
-  background: rgba(255, 255, 255, 0.32);
-}
-.nw-site .nwhh-dot[aria-current='true'] .nwhh-dot-bar {
-  width: 56px;
-}
-.nw-site .nwhh-dot-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 0;
-  border-radius: var(--nw-r-sm);
-  background: var(--nw-on-dark);
-  animation: nwFill var(--nwhh-slide-ms, 8000ms) linear forwards;
-}
-/* Pause / Play: the owner's addition to the board, drawn in the dots' language. */
-.nw-site .nwhh-pause {
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: transparent;
-  color: var(--nw-on-dark-muted);
-  cursor: pointer;
-  transition:
-    border-color 0.2s,
-    color 0.2s;
-}
-.nw-site .nwhh-pause:hover {
-  border-color: rgba(255, 255, 255, 0.32);
+  background: none;
   color: var(--nw-white);
+  cursor: pointer;
 }
-/* Phones and narrow tablets: a compact heading chip instead of the dial. */
-.nw-site .nwhh-chip {
-  display: none;
-  align-items: center;
-  gap: 14px;
-  width: fit-content;
-  max-width: 100%;
-  margin-top: 24px;
-  padding: 10px 16px 10px 10px;
-  border-radius: var(--nw-r-sm);
-  background: rgba(17, 24, 39, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-sizing: border-box;
+.nw-site .nwhh-pause > svg {
+  grid-area: 1 / 1;
 }
-.nw-site .nwhh-chip-l {
-  font-size: 10.5px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--nw-on-dark-muted);
+.nw-site .nwhh-dial {
+  width: 100%;
+  height: 100%;
+  transition: transform 0.6s var(--nw-ease);
 }
-.nw-site .nwhh-chip-v {
-  margin-top: 4px;
-  font-size: 12.5px;
-  color: var(--nw-line);
+.nw-site .nwhh-pause:hover .nwhh-dial {
+  transform: rotate(32deg);
 }
-.nw-site .nwhh-needle {
-  transform-origin: 240px 240px;
-  transition: transform 1.4s var(--nw-ease);
+.nw-site .nwhh-foot {
+  width: 100%;
 }
 .nw-site .nwhh-trust {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid rgba(255, 255, 255, 0.24);
 }
 .nw-site .nwhh-trust li {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 26px 20px 30px 0;
+  padding: clamp(18px, 1.5vw, 24px) 20px clamp(20px, 1.7vw, 28px) 0;
 }
 .nw-site .nwhh-trust-icon {
   width: 40px;
@@ -300,259 +220,96 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--nw-r-sm);
-  background: rgba(201, 209, 224, 0.066);
-  color: var(--nw-on-dark);
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--nw-white);
 }
 .nw-site .nwhh-trust-v {
   display: block;
   font-family: var(--nw-font-serif);
-  font-size: 19px;
+  font-size: clamp(19px, 1.2vw, 20px);
   font-weight: 500;
   letter-spacing: -0.012em;
 }
 .nw-site .nwhh-trust-l {
   display: block;
   margin-top: 2px;
-  font-size: 12.5px;
-  color: var(--nw-on-dark-muted);
+  font-size: 13px;
+  color: #d3d8e0;
 }
-@media (max-width: 860px) {
-  .nw-site .nwhh-chip {
-    display: flex;
+@media (max-width: 1100px) {
+  .nw-site .nwhh-film {
+    object-position: 48% 60%;
+  }
+  /* On a tablet the lead runs out to where the shade thins, so all of it is a
+     little deeper. */
+  .nw-site .nwhh-media::after {
+    background-color: rgba(13, 22, 38, 0.18);
+  }
+  .nw-site .nwhh-trust li {
+    align-items: flex-start;
+  }
+  .nw-site .nwhh-trust-icon {
+    display: none;
   }
 }
+/* Phones: a still cut for a tall screen, with the words on its lower half. */
 @media (max-width: 640px) {
-  .nw-site .nwhh-grid {
-    padding: 44px 0 36px;
-    gap: 24px;
+  .nw-site .nwhh {
+    --nwhh-w: 100%;
+    min-height: clamp(620px, calc(100svh - 114px), 760px);
   }
-  .nw-site .nwhh-slides {
-    min-height: 350px;
+  .nw-site .nwhh-film {
+    object-position: 50% 50%;
+  }
+  .nw-site .nwhh-media::after {
+    background: linear-gradient(
+      0deg,
+      rgba(13, 22, 38, 0.97) 0%,
+      rgba(13, 22, 38, 0.93) 30%,
+      rgba(13, 22, 38, 0.8) 52%,
+      rgba(13, 22, 38, 0.7) 68%,
+      rgba(13, 22, 38, 0.5) 76%,
+      rgba(13, 22, 38, 0.12) 88%,
+      rgba(13, 22, 38, 0) 96%
+    );
+  }
+  .nw-site .nwhh-body {
+    align-items: flex-end;
+    padding-block: 150px 24px;
+  }
+  .nw-site .nwhh-pill {
+    gap: 9px;
+    font-size: 13px;
+  }
+  .nw-site .nwhh-pill img {
+    width: 21px;
+    height: 14px;
+  }
+  .nw-site .nwhh-title {
+    margin-top: 12px;
+    font-size: clamp(28px, 9.1vw, 46px);
+    line-height: 1.02;
+  }
+  .nw-site .nwhh-lead {
+    margin-top: 14px;
+    font-size: 16px;
+  }
+  .nw-site .nwhh-ctas {
+    gap: 10px;
+    margin-top: 22px;
   }
   .nw-site .nwhh-ctas a {
     flex: 1 1 100%;
-    text-align: center;
   }
-}
-
-/* Desktop film, above the compact compass breakpoint. */
-@media (width > 860px) {
-  .nw-site .nwhh-desktop {
-    background: var(--nw-ink);
-    color: white;
+  .nw-site .nwhh-trust {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-block: 6px 14px;
   }
-  .nw-site .nwhh-stage {
-    position: relative;
-    overflow: hidden;
+  .nw-site .nwhh-trust li {
+    padding: 10px 12px 10px 0;
   }
-  .nw-site .nwhh-media,
-  .nw-site .nwhh-media::after {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-  }
-  /* Its own stacking context: the raised active film stays under the shade
-     and under the copy that follows. */
-  .nw-site .nwhh-media {
-    isolation: isolate;
-  }
-  .nw-site .nwhh-media::after {
-    z-index: 2;
-    content: '';
-    background:
-      linear-gradient(
-        90deg,
-        #0d1626 29%,
-        rgba(13, 22, 38, 0.94) 33%,
-        rgba(13, 22, 38, 0.66) 43%,
-        rgba(13, 22, 38, 0.1) 58%,
-        transparent 74%
-      ),
-      linear-gradient(0deg, rgba(13, 22, 38, 0.72), transparent 26%);
-  }
-  /* Every film is mounted. The incoming one fades in on top while the
-     outgoing one stays opaque underneath, so the dissolve never dips to the
-     background; the outgoing one hides once it is covered. */
-  .nw-site .nwhh-film {
-    position: absolute;
-    right: 0;
-    width: 71.12%;
-    height: 100%;
-    object-fit: cover;
-    opacity: 0;
-    transition: opacity 0s linear 0.4s;
-  }
-  .nw-site .nwhh-film[data-active='true'] {
-    z-index: 1;
-    opacity: 1;
-    transition: opacity 0.4s ease;
-  }
-  @keyframes nwhhFade {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-  .nw-site .nwhh-slides > div {
-    animation: nwhhFade 0.4s ease both;
-  }
-  .nw-site .nwhh-copy {
-    position: relative;
-    min-height: 576px;
-    display: flex;
-    flex-direction: column;
-    padding-block: 67px 39px;
-    max-width: 1328px;
-  }
-  .nw-site .nwhh-pill {
-    padding: 0;
-    background: none;
-    border: none;
-    letter-spacing: normal;
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    margin: 0;
-    font-size: 14px;
-    line-height: 17px;
-    font-weight: 480;
-    word-spacing: 1px;
-    color: var(--nw-paper);
-  }
-  .nw-site .nwhh-pill img {
-    border: 0;
-    filter: none;
-    border-radius: 0;
-    width: 24px;
-    height: 16px;
-    object-fit: cover;
-  }
-  .nw-site .nwhh-slides {
-    min-height: 0;
-    width: min(100%, 570px);
-    margin: 34px 0 38px;
-  }
-  .nw-site .nwhh-up,
-  .nw-site .nwhh-up2,
-  .nw-site .nwhh-up3 {
-    animation: none;
-  }
-  .nw-site .nwhh-title {
-    margin: 0;
-    font-size: clamp(55px, 5.77vw, 83px);
-    font-weight: 430;
-    line-height: 0.97;
-    letter-spacing: -0.037em;
-    color: white;
-  }
-  .nw-site .nwhh-title .nw-accent {
-    display: block;
-  }
-  .nw-site .nwhh-lead {
-    margin: 17px 0 0;
-    max-width: 533px;
-    font-size: 19px;
-    line-height: 1.52;
-    letter-spacing: -0.012em;
-    text-wrap: wrap;
-    color: var(--nw-on-dark);
-  }
-  .nw-site .nwhh-ctas {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 14px;
-    margin-top: 32px;
-  }
-  .nw-site .nwhh-controls {
-    display: flex;
-    align-items: center;
-    gap: 19px;
-    margin-top: auto;
-  }
-  .nw-site .nwhh-count {
-    color: white;
-    font-size: 13px;
-    font-weight: 530;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.08em;
-  }
-  .nw-site .nwhh-dots {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .nw-site .nwhh-dot {
-    display: flex;
-    align-items: center;
-    height: 36px;
-    padding: 0;
-    border: 0;
-    background: none;
-    cursor: pointer;
-  }
-  .nw-site .nwhh-dot-bar {
-    border-radius: 0;
-    display: block;
-    width: 48px;
-    height: 2px;
-    background: rgba(255, 255, 255, 0.32);
-  }
-  .nw-site .nwhh-dot[aria-current='true'] .nwhh-dot-bar {
-    width: 48px;
-  }
-  .nw-site .nwhh-dot:hover .nwhh-dot-bar,
-  .nw-site .nwhh-dot-bar[data-complete='true'] {
-    background: white;
-  }
-  .nw-site .nwhh-dot-fill {
-    position: static;
-    display: block;
-    height: 100%;
-    background: var(--nw-white);
-    animation: nwFill var(--nwhh-slide-ms, 6000ms) linear forwards;
-  }
-  .nw-site .nwhh-dot[aria-current='true'] .nwhh-dot-bar[data-paused='true'] {
-    background: var(--nw-on-dark-muted);
-  }
-  .nw-site .nwhh-pause {
-    width: 37px;
-    height: 37px;
-    flex-shrink: 0;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.38);
-    background: transparent;
-    color: white;
-    cursor: pointer;
-  }
-  .nw-site .nwhh-pause:hover {
-    border-color: white;
-  }
-  .nw-site .nwhh-compass {
-    position: absolute;
-    right: 38px;
-    bottom: 26px;
-    width: 87px;
-    pointer-events: none;
-  }
-  @media (max-width: 1150px) {
-    .nw-site .nwhh-media::after {
-      background:
-        linear-gradient(90deg, #0d1626 29%, rgba(13, 22, 38, 0.78) 47%, transparent 78%),
-        linear-gradient(0deg, rgba(13, 22, 38, 0.7), transparent 35%);
-    }
-    .nw-site .nwhh-slides {
-      min-height: 0;
-      width: 56%;
-    }
-    .nw-site .nwhh-lead {
-      font-size: 17px;
-      max-width: 440px;
-    }
+  .nw-site .nwhh-trust-v {
+    font-size: 17px;
   }
 }
 
@@ -1705,23 +1462,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nw-site .nwhh-up,
-  .nw-site .nwhh-up2,
-  .nw-site .nwhh-up3,
   .nw-site .nwen-dot,
   .nw-site .nwpd-overlay,
   .nw-site .nwpd {
     animation: none;
-  }
-  .nw-site .nwhh-needle {
-    transition: none;
-  }
-  /* The progress bar is the slide timer (HomeHero advances on its animationend).
-     navigator.css shortens every animation to 0.01ms under reduced motion, which
-     would flick through the slides once a visitor presses Play. A slow, linear
-     fill the visitor chose to start keeps its real length. */
-  .nw-site .nwhh-dot-fill {
-    animation-duration: var(--nwhh-slide-ms, 8000ms) !important;
   }
 }
 

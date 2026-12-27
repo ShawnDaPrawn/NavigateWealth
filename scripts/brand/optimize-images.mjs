@@ -12,7 +12,7 @@ const OUT_DIR = path.join(PROJECT_ROOT, 'public', 'img', 'optimized');
  */
 const TARGETS = [
   // Legacy navbar mega-menu panel images (portrait cards on the left of each
-  // dropdown). The Navigator pages and share images use them as photos too.
+  // dropdown). Only the legacy design shows them.
   { hash: 'Services', label: 'services-menu', key: 'services-menu' },
   { hash: 'Solutions', label: 'solutions-menu', key: 'solutions-menu' },
   { hash: 'Company', label: 'company-menu', key: 'company-menu' },
@@ -40,14 +40,12 @@ const TARGETS = [
     key: 'company-menu-card',
   },
 
-  // Former home / Services card photographs, kept for the pages that still
-  // use them: the why-us share card (scripts/seo/generate-share-images.mjs)
-  // and the stage photograph on /for-businesses. The cards themselves are now
-  // the generated `card-*` series in src/assets/service-cards/.
+  // Former stock photographs of the home and Services cards. Nothing shows them
+  // since the generated series below replaced them (December 2026).
   { hash: 'fc6a85769d1248cdde73b1d2252674e730f0655a', label: 'investment-consultation' },
   { hash: 'dc2935371f93dc2f6da2f85cfa093001ca172d63', label: 'employee-benefits' },
 
-  // Service page hero images (LCP)
+  // Former stock heroes of the service pages, replaced the same way.
   { hash: '7f39ab25c8d51c8647ca73dc5c9126b4df46a0c6', label: 'investment-hero' },
   { hash: 'b6c49e3128a8d7c0869121962a0c8a9836a4fef6', label: 'retirement-hero' },
   { hash: '5c0f670827aa0d401dd409a6c603459c23b5c4a3', label: 'estate-hero' },

@@ -180,7 +180,7 @@ export function ContactForm({
           <li>
             <span className="nwct-step-no nw-mono">03</span>
             <span className="nwct-step-text">
-              <strong>A free first consultation</strong> — in person in Pretoria or online.
+              <strong>A free first consultation</strong> — in person, by video or by phone.
             </span>
           </li>
         </ol>

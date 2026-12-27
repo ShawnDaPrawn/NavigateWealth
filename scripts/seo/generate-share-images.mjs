@@ -2,11 +2,8 @@
  * Draws the per-page share images: the 1200×630 pictures WhatsApp, LinkedIn,
  * Facebook, X and iMessage show when a page is linked (og:image).
  *
- * The service pages' images and the site default were drawn from the
- * "Share" boards of the Website Redesign canvas (ShareService and ShareBrand).
- * This script draws the remaining public pages in those same two layouts, so
- * every page a visitor is likely to share gets a picture that says which page
- * it is, not the generic brand card:
+ * Every public page has one, in one of the two layouts of the "Share" boards of
+ * the Website Redesign canvas, so a link's picture says which page it is:
  *
  *   photo  ShareService: the page's own hero kicker, heading and lead on the
  *          left, the page's photograph on the right behind a navy fade.
@@ -16,10 +13,10 @@
  * retirement-planning.png for photo), so the grid, compass, hairline, logo and
  * domain are the board's own pixels; only the page-specific column (and, for
  * photo cards, the photograph) is redrawn, in the site's own fonts
- * (src/site/fonts). That keeps the new cards indistinguishable in style from
- * the canvas ones. The logo in the boards' footer is the True North logo,
- * swapped into their pixels by scripts/brand/swap-share-image-logo.mjs
- * (December 2026); a card drawn from them carries it too.
+ * (src/site/fonts). Those two boards are cards themselves, redrawn over their
+ * own pixels. The logo in their footer is the True North logo, swapped in by
+ * scripts/brand/swap-share-image-logo.mjs (December 2026); a card drawn from
+ * them carries it too.
  *
  * MANUAL, like generate-og-image.mjs: run it after changing a card below and
  * commit the PNGs. It is not part of `npm run build`.
@@ -27,9 +24,11 @@
  *   node ./scripts/seo/generate-share-images.mjs            # every card
  *   node ./scripts/seo/generate-share-images.mjs about.png  # just one
  *
- * The copy here is each page's own hero copy, word for word, so the picture
- * matches what the visitor lands on. When a page's hero copy changes, change
- * it here and re-run.
+ * The copy here is each page's own hero copy, so the picture matches what the
+ * visitor lands on; a service's card names the service instead of repeating its
+ * headline. The photographs are the ones made for this site
+ * (src/assets/service-pages/ and service-cards/), never stock. When a page's
+ * hero copy or photograph changes, change it here and re-run.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -56,13 +55,24 @@ const MAX_BYTES = 300 * 1024;
  * Every card this script owns. `file` is the output under
  * public/brand-assets/share/; `photo` is an image key under
  * public/img/optimized/ (photo layout only); `focus` is the photo's
- * object-position.
+ * object-position. `titleWidth` lets a long heading run wider than the boards'.
  */
 export const SHARE_CARDS = [
+  // The home page's card, the site default and the board every other brand card
+  // starts from: only its text column is redrawn, over its own pixels.
+  {
+    file: 'navigate-wealth.png',
+    layout: 'brand',
+    titleWidth: 718,
+    kicker: 'Independent financial advice · FSP 54606',
+    title: 'Your independent financial advisor,',
+    accent: 'anywhere in South Africa.',
+    lead: 'One advisor for your financial planning: retirement, investments, life cover, medical aid and your estate.',
+  },
   {
     file: 'about.png',
     layout: 'photo',
-    photo: '61c60b4a45c33d3564e85aaf184ff3f3b9db37f8',
+    photo: 'service-employee-benefits-retirement',
     focus: '60% 50%',
     kicker: 'About Navigate Wealth',
     title: 'Your Trusted',
@@ -82,7 +92,7 @@ export const SHARE_CARDS = [
   {
     file: 'why-us.png',
     layout: 'photo',
-    photo: 'investment-consultation',
+    photo: 'service-estate-trusts',
     focus: '45% 50%',
     kicker: 'Independent Financial Advice',
     title: 'Why Choose',
@@ -92,7 +102,7 @@ export const SHARE_CARDS = [
   {
     file: 'services.png',
     layout: 'photo',
-    photo: 'services-menu',
+    photo: 'card-financial',
     focus: '30% 50%',
     kicker: 'Comprehensive Wealth Management',
     title: 'Financial Solutions for',
@@ -101,10 +111,82 @@ export const SHARE_CARDS = [
     lead: 'Independent, unbiased advice — from investment management to estate planning — compared across the providers we work with.',
   },
   {
+    file: 'financial-planning.png',
+    layout: 'photo',
+    photo: 'service-financial-hero',
+    kicker: 'Financial Planning',
+    title: 'Independent Financial Planning',
+    accent: 'in South Africa',
+    lead: 'Financial planning that aligns your money with your life goals, covering investments, retirement, tax, and estate planning.',
+  },
+  {
+    file: 'risk-management.png',
+    layout: 'photo',
+    photo: 'service-risk-hero',
+    kicker: 'Risk Management Solutions',
+    title: 'Life Cover and Risk Management',
+    accent: 'in South Africa',
+    lead: 'We compare cover across the insurers we work with to find protection that fits your needs and budget.',
+  },
+  {
+    file: 'medical-aid.png',
+    layout: 'photo',
+    photo: 'service-medical-hero',
+    kicker: 'Medical Aid Solutions',
+    title: 'Independent Medical Aid Advice',
+    accent: 'in South Africa',
+    lead: 'Comprehensive medical aid solutions for you and your family — tailored to your needs and budget.',
+  },
+  {
+    file: 'retirement-planning.png',
+    layout: 'photo',
+    photo: 'service-retirement-hero',
+    kicker: 'Retirement Planning Solutions',
+    title: 'Retirement Planning',
+    accent: 'in South Africa',
+    lead: 'Comprehensive retirement planning for individuals and businesses — from retirement annuities to pension funds, tailored to your goals.',
+  },
+  {
+    file: 'investment-management.png',
+    layout: 'photo',
+    photo: 'service-investment-hero',
+    kicker: 'Investment Management Solutions',
+    title: 'Investment Management',
+    accent: 'in South Africa',
+    lead: "Expert investment management to build and preserve your wealth over time — with access to South Africa's leading fund managers.",
+  },
+  {
+    file: 'employee-benefits.png',
+    layout: 'photo',
+    photo: 'service-employee-benefits-hero',
+    kicker: 'Employee Benefits Solutions',
+    title: 'Employee Benefits',
+    accent: 'for South African Businesses',
+    lead: 'Tailored employee benefits solutions — from group risk cover and retirement funds to medical aid and wellness programmes.',
+  },
+  {
+    file: 'tax-planning.png',
+    layout: 'photo',
+    photo: 'service-tax-hero',
+    kicker: 'Tax Planning Solutions',
+    title: 'Tax Planning',
+    accent: 'in South Africa',
+    lead: 'Expert tax planning strategies to minimize your tax burden and maximize your wealth — for individuals and businesses.',
+  },
+  {
+    file: 'estate-planning.png',
+    layout: 'photo',
+    photo: 'service-estate-hero',
+    kicker: 'Estate Planning Solutions',
+    title: 'Estate Planning, Wills and Trusts',
+    accent: 'in South Africa',
+    lead: 'Wills, trusts, succession planning, and business continuity through our estate planning partners.',
+  },
+  {
     file: 'individuals.png',
     layout: 'photo',
-    photo: 'solutions-menu',
-    focus: '50% 40%',
+    photo: 'service-financial-comprehensive',
+    focus: '22% 50%',
     kicker: 'Independent Financial Advice',
     title: 'Financial Planning',
     accent: 'for Individuals',
@@ -113,7 +195,7 @@ export const SHARE_CARDS = [
   {
     file: 'businesses.png',
     layout: 'photo',
-    photo: 'employee-benefits-hero',
+    photo: 'service-financial-corporate',
     focus: '50% 50%',
     kicker: 'Corporate Financial Solutions',
     title: 'Financial Solutions',
@@ -123,8 +205,8 @@ export const SHARE_CARDS = [
   {
     file: 'advisers.png',
     layout: 'photo',
-    photo: 'company-menu',
-    focus: '55% 50%',
+    photo: 'service-investment-corporate',
+    focus: '40% 50%',
     kicker: 'Succession & Practice Management',
     title: 'Succession Planning',
     accent: 'for Advisers',
@@ -133,10 +215,10 @@ export const SHARE_CARDS = [
   {
     file: 'contact.png',
     layout: 'brand',
-    kicker: 'Get in touch · Pretoria',
+    kicker: 'Get in touch',
     title: 'Contact',
     accent: 'Us',
-    lead: 'Book a complimentary consultation — in person at our Pretoria office or online, in English or Afrikaans.',
+    lead: 'Schedule a complimentary consultation from anywhere in South Africa, in person, by video or by phone.',
   },
   {
     file: 'consultation.png',
@@ -290,7 +372,7 @@ function cardHtml(card) {
   }
   .kicker::before { content: ''; width: 24px; height: 1px; background: #707887; flex: none; }
   h1 {
-    margin-top: 24px; max-width: 586px;
+    margin-top: 24px; width: ${card.titleWidth || 586}px;
     font: 400 68px/67px 'Newsreader NW', serif; letter-spacing: -0.012em;
     color: #f6f4ef;
   }

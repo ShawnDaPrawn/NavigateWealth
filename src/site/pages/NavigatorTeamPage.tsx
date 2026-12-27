@@ -32,12 +32,12 @@ const FOUNDER_ROLE = `${FOUNDER.title}, ${COMPANY.tradingName}`;
 const NOTE_LABEL = `Read the full note from ${FIRST_NAME}`;
 const FSP = `FSP ${COMPANY.fspNumber}`;
 
-/** "FSP 54606 · FSCA-authorised · Est. 2024 · Pretoria, South Africa". */
+/** "FSP 54606 · FSCA-authorised · Est. 2024 · Nationwide". */
 const HERO_FACTS = [
   FSP,
   TRUST_FACTS[0].label,
   `Est. ${COMPANY.foundedYear}`,
-  COMPANY.headquarters,
+  TRUST_FACTS[3].value,
 ] as const;
 
 const WORKING_WITH: readonly TeamFact[] = [

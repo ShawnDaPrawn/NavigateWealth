@@ -67,6 +67,29 @@ describe('title constraints', () => {
 });
 
 /**
+ * The practice advises clients anywhere in South Africa (the owner, December
+ * 2026), but the Contact page's search listing said "in Pretoria". The office
+ * address belongs on the Contact page, in the footer and in the Organization
+ * data, not in the words Google and link previews show.
+ */
+describe('nationwide reach', () => {
+  it('no search or share text narrows the practice to one city', () => {
+    const city = /Pretoria|Tshwane|Centurion|Johannesburg|Cape Town|Durban/;
+    for (const [name, page] of [
+      ...Object.entries(seoPages),
+      ...publicSeoRoutes.map((route) => [route.path, route] as const),
+    ]) {
+      const { title, description, shareTitle, shareDescription, heading } = page as Record<
+        string,
+        string | undefined
+      >;
+      const text = [title, description, shareTitle, shareDescription, heading].join(' ');
+      expect(text, name).not.toMatch(city);
+    }
+  });
+});
+
+/**
  * Descriptions drifted apart once: on nine pages the hydrated description
  * replaced a trimmed static one with a 168–201 character version, which Google
  * truncates mid-sentence. One text per page, within the snippet length.
