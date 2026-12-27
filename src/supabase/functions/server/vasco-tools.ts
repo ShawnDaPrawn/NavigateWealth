@@ -188,7 +188,8 @@ function readSections(args: Record<string, unknown>): ClientRecordSection[] {
 /**
  * The record of the one client this conversation is about. `clientId` comes
  * from the session (the portal) or from an access check the route has already
- * made (the client-profile tab), never from the model.
+ * made (the client-profile tab), never from the model. Both read the client's
+ * view: a chat staff open from the profile is kept in the client's own history.
  */
 export function ownRecordTool(clientId: string, subject: 'you' | 'client'): VascoTool {
   return {
@@ -261,7 +262,7 @@ export function clientRecordTool(): VascoTool {
       const known = (await loadBookDirectory()).some((person) => person.id === clientId);
       if (!known)
         return { error: 'No client has that clientId. Use find_clients to get the right one.' };
-      return loadClientRecord(clientId, readSections(args));
+      return loadClientRecord(clientId, readSections(args), 'staff');
     },
   };
 }

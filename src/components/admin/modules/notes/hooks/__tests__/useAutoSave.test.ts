@@ -340,6 +340,31 @@ describe('autosave ordering', () => {
     expect(save).toHaveBeenLastCalledWith({ id: NOTE_ID, content: 'retry' });
   });
 
+  it('tells the server which version was opened, even after the list brings a newer one', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const { result, rerender } = renderHook(
+      (props: { noteId: string; version: string }) =>
+        useAutoSave(makeOptions({ ...props, onAutoSave: save })),
+      { initialProps: { noteId: NOTE_ID, version: 'opened' } },
+    );
+    const write = async (content: string) => {
+      await act(async () => {
+        result.current.markDirty({ content });
+        await result.current.flush();
+      });
+      return save.mock.lastCall![0].opened;
+    };
+    const first = await write('one');
+    expect(first).toEqual({ editedAt: 'opened', editorId: expect.any(String) });
+    rerender({ noteId: NOTE_ID, version: 'changed by someone else' });
+    expect(await write('two')).toEqual(first);
+
+    rerender({ noteId: 'other', version: 'other note' });
+    const next = await write('three');
+    expect(next.editedAt).toBe('other note');
+    expect(next.editorId).not.toBe(first.editorId);
+  });
+
   it('never sends a pending edit under another note id or after unmount', async () => {
     const save = vi.fn().mockResolvedValue(undefined);
     const { result, rerender, unmount } = renderHook(

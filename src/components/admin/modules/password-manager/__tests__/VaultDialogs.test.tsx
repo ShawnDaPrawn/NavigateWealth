@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -290,22 +290,48 @@ describe('LoginDialog', () => {
     expect(vi.mocked(api.post).mock.calls[1]).toEqual(vi.mocked(api.post).mock.calls[0]);
   });
 
+  const login = {
+    id: 'sample',
+    revision: 'rev-2',
+    serviceId: service.id,
+    url: service.website,
+    name: 'Reports',
+    username: 'test',
+    collectionId: 'sample',
+    aiUse: 'ask' as const,
+    rotateMonths: 6,
+    passwordChangedAt: null,
+    hasOtp: true,
+    health: { reused: false, stale: false, weak: false, exposed: false },
+    seenByAi: [],
+  };
+
+  it('does not undo what a colleague changed while the login was open', async () => {
+    // What the page does once the list brings the colleague's version.
+    function Page() {
+      const [current, setCurrent] = useState(login);
+      return (
+        <>
+          <button onClick={() => setCurrent({ ...login, revision: 'theirs' })}>Refresh</button>
+          <LoginDialog login={current} onClose={vi.fn()} onSaved={vi.fn()} />
+        </>
+      );
+    }
+    vi.mocked(api.put).mockRejectedValue(new Error('This login changed'));
+    show(<Page />);
+    fill('Name', 'Mine');
+    fireEvent.click(screen.getByText('Refresh'));
+    for (const attempt of [1, 2]) {
+      await waitFor(() => expect(button('Save').disabled).toBe(false));
+      fireEvent.click(button('Save'));
+      await waitFor(() => expect(api.put).toHaveBeenCalledTimes(attempt));
+      expect(vi.mocked(api.put).mock.lastCall![1]).toMatchObject({ revision: 'rev-2' });
+    }
+    expect((await screen.findByRole('alert')).textContent).toBe('This login changed');
+    expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('Mine');
+  });
+
   it('clears notes and the authenticator only on request and leaves the password unchanged', async () => {
-    const login = {
-      id: 'sample',
-      revision: 'rev-2',
-      serviceId: service.id,
-      url: service.website,
-      name: 'Reports',
-      username: 'test',
-      collectionId: 'sample',
-      aiUse: 'ask' as const,
-      rotateMonths: 6,
-      passwordChangedAt: null,
-      hasOtp: true,
-      health: { reused: false, stale: false, weak: false, exposed: false },
-      seenByAi: [],
-    };
     const onSaved = vi.fn();
     show(<LoginDialog login={login} onClose={vi.fn()} onSaved={onSaved} />);
     expect(screen.getByLabelText<HTMLInputElement>('Password').value).toBe('');

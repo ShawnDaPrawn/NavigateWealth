@@ -12,7 +12,9 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 // ── Mocks ─────────────────────────────────────────────────────────────────────
 
 const mockInvalidateQueries = vi.fn();
+const mockSetQueriesData = vi.fn();
 const mockQueryClient = {
+  setQueriesData: (...args: unknown[]) => mockSetQueriesData(...args),
   invalidateQueries: (...args: unknown[]) => mockInvalidateQueries(...args),
 };
 
@@ -227,6 +229,21 @@ describe('useUpdateNote', () => {
     expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: noteKeys.all });
   });
 
+  it('puts the saved note in the lists at once, so it cannot reopen with its old text', () => {
+    let opts: CapturedMutationOptions | undefined;
+    mockUseMutation.mockImplementationOnce((o: unknown) => {
+      opts = o as typeof opts;
+      return {};
+    });
+    useUpdateNote();
+    opts!.onSuccess(NOTE, { id: 'note-1' });
+
+    const update = mockSetQueriesData.mock.lastCall![1] as (held: unknown) => unknown;
+    const other = { ...NOTE, id: 'note-2' };
+    expect(update([{ ...NOTE, content: 'Before' }, other])).toEqual([NOTE, other]);
+    expect(update(undefined)).toBeUndefined();
+  });
+
   it('onSuccess does NOT call clientNotes invalidation when clientId is null', () => {
     let opts: CapturedMutationOptions | undefined;
     mockUseMutation.mockImplementationOnce((o: unknown) => {
@@ -254,9 +271,10 @@ describe('useUpdateNote', () => {
     useUpdateNote();
 
     opts!.onError(new Error('server error'));
-    expect(mockToastError).toHaveBeenCalledWith('Failed to update note', {
-      description: 'server error',
-    });
+    expect(mockToastError).toHaveBeenCalledWith(
+      'Failed to update note',
+      expect.objectContaining({ id: 'note-not-saved', description: 'server error' }),
+    );
   });
 });
 

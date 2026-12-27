@@ -83,6 +83,7 @@ import {
   normaliseLocationType,
   parseRecurrenceRule,
   recurrenceError,
+  savedClients,
   splitEventTimes,
   type FormLocationType,
   type RecurrenceFrequency,
@@ -263,12 +264,9 @@ function EventDetails({ event }: { event: CalendarEvent }) {
   const start = new Date(event.start_at);
   const end = new Date(event.end_at);
   const recurrence = parseRecurrenceRule(event.recurrence_rule);
-  const attendees =
-    event.attendees && !Array.isArray(event.attendees)
-      ? Object.values(event.attendees as Record<string, { name?: string }>)
-          .map((a) => a?.name)
-          .filter(Boolean)
-      : [];
+  const attendees = Object.values(savedClients(event))
+    .map((a) => a?.name)
+    .filter(Boolean);
   return (
     <dl className="divide-y divide-nw-line-2 rounded-xl border border-nw-line bg-white">
       <DetailRow label="Type">
@@ -396,15 +394,11 @@ function emptyForm(): FormState {
   };
 }
 
-function formFromEvent(event: CalendarEvent, knownClientIds: Set<string>): FormState {
+function formFromEvent(event: CalendarEvent): FormState {
   const times = splitEventTimes(event.start_at, event.end_at);
-  const clientIds = new Set<string>();
-  if (event.client_id) clientIds.add(event.client_id);
-  if (event.attendees && !Array.isArray(event.attendees)) {
-    Object.keys(event.attendees).forEach((id) => {
-      if (knownClientIds.has(id)) clientIds.add(id);
-    });
-  }
+  // The main client first: `attendees` does not keep the order they were added in.
+  const clientIds = new Set(event.client_id ? [event.client_id] : []);
+  Object.keys(savedClients(event)).forEach((id) => clientIds.add(id));
   return {
     title: event.title,
     eventType: event.event_type,
@@ -450,12 +444,12 @@ export function EventPage({
 
   const patch = (changes: Partial<FormState>) => setForm((prev) => ({ ...prev, ...changes }));
 
-  // Reset when the dialog opens or the event being edited changes. `clients`
-  // is read at open only: re-running on every refetch would wipe edits.
+  // Reset when the page opens or the event being edited changes, not when the
+  // event is refetched: that would wipe edits.
   useEffect(() => {
     if (!open) return;
     if (event && !isSystemEvent(event)) {
-      setForm(formFromEvent(event, new Set(clients.map((c) => c.id))));
+      setForm(formFromEvent(event));
     } else {
       setForm(emptyForm());
     }
@@ -483,9 +477,14 @@ export function EventPage({
   );
   const repeatError = recurrenceError(form.recurrence, startAt);
 
-  const selectedClients = form.clientIds
-    .map((id) => clients.find((c) => c.id === id))
-    .filter((c): c is NonNullable<typeof c> => Boolean(c));
+  // A client missing from the list (it did not load, or the account is closed)
+  // stays on the event as it was saved.
+  const saved = savedClients(event);
+  const selectedClients = form.clientIds.flatMap((id) => {
+    const client = clients.find((c) => c.id === id);
+    if (client) return client;
+    return saved[id] ? { id, full_name: saved[id].name ?? '', email: saved[id].email ?? '' } : [];
+  });
 
   const toggleClient = (id: string) =>
     patch({

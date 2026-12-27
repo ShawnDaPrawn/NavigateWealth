@@ -66,7 +66,16 @@ interface KvNote {
   convertedToTaskId?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Last change to what the note says or belongs to; a pin or a summary is not one. */
+  editedAt?: string;
+  /** The open editor that made it, so that editor may go on saving. */
+  editorId?: string;
 }
+
+/** Notes saved before `editedAt` existed count from their last update. */
+const editedAtOf = (note: KvNote) => note.editedAt ?? note.updatedAt;
+const words = (note: KvNote) =>
+  JSON.stringify([note.title, note.content, note.tags, note.color, note.clientId ?? null]);
 
 // ============================================================================
 // GET /notes — List all notes for the authenticated personnel
@@ -228,6 +237,22 @@ app.put(
       return c.json({ error: 'Note not found' }, 404);
     }
 
+    // An editor saves the whole note, so one that has not seen the last change would undo it.
+    const { opened } = body as { opened?: { editedAt: string; editorId: string } };
+    if (
+      opened &&
+      opened.editedAt !== editedAtOf(existing) &&
+      opened.editorId !== existing.editorId
+    ) {
+      return c.json(
+        {
+          error:
+            'This note was changed somewhere else after you opened it, so your version was not saved. Copy your text, then reopen the note to see the newer version.',
+        },
+        409,
+      );
+    }
+
     const now = new Date().toISOString();
     const oldClientId = existing.clientId;
     const newClientId = body.clientId !== undefined ? body.clientId || null : existing.clientId;
@@ -252,6 +277,9 @@ app.put(
       isArchived: body.isArchived !== undefined ? body.isArchived : existing.isArchived,
       updatedAt: now,
     };
+    const edited = words(updated) !== words(existing);
+    updated.editedAt = edited ? now : editedAtOf(existing);
+    if (edited) updated.editorId = opened?.editorId;
 
     // A delayed autosave must never re-create a deleted note or relink it to a client.
     if (!(await kv.setIfFieldEquals(noteKey(id), updated, 'updatedAt', existing.updatedAt))) {
@@ -420,6 +448,7 @@ Rules:
         ...existing,
         summary,
         updatedAt: now,
+        editedAt: editedAtOf(existing),
       };
 
       // Generation may take seconds. A blind upsert here could undo edits or
@@ -509,6 +538,7 @@ app.post(
       ...existing,
       convertedToTaskId: taskId,
       updatedAt: now,
+      editedAt: editedAtOf(existing),
     };
 
     await Promise.all([kv.set(`task:${taskId}`, task), kv.set(noteKey(id), updated)]);

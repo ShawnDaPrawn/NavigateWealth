@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '../../../../../utils/api/client';
@@ -16,6 +16,7 @@ import { PasswordManagerModule } from '../PasswordManagerModule';
 
 vi.mock('../../../../../utils/api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+  APIError: class extends Error {},
 }));
 
 const service = (over: Partial<ServiceSummary>): ServiceSummary => ({
@@ -156,8 +157,9 @@ afterEach(cleanup);
 function Search() {
   return <output data-testid="search">{useLocation().search}</output>;
 }
+let client: QueryClient;
 function renderModule(entry = '/admin?module=password-manager') {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // A data router, as in the app: the procedure editor guards unsaved changes.
   const page = (
     <>
@@ -250,6 +252,34 @@ describe('PasswordManagerModule', () => {
         expect.anything(),
       ),
     );
+  });
+
+  it('saves a skill against the version that was opened, not one a colleague saved since', async () => {
+    renderModule('/admin?module=password-manager&tab=skills&skill=s1');
+    const words = await screen.findByLabelText<HTMLTextAreaElement>(/^Instructions/);
+    fireEvent.change(words, { target: { value: 'Mine' } });
+
+    const answer = vi.mocked(api.get).getMockImplementation()!;
+    const newer = skill({ revision: 'theirs', name: 'Renamed by a colleague' });
+    vi.mocked(api.get).mockImplementation((path, options) =>
+      path === '/password-vault/skills'
+        ? Promise.resolve({ items: [newer] })
+        : answer(path, options),
+    );
+    await act(async () => {
+      await client.invalidateQueries();
+      await new Promise((settled) => setTimeout(settled));
+    });
+    vi.mocked(api.put).mockRejectedValue(new Error('Someone else changed this skill.'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save skill' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Someone else changed');
+    expect(api.put).toHaveBeenCalledWith(
+      '/password-vault/skills/s1',
+      expect.objectContaining({ revision: 'r' }),
+      expect.anything(),
+    );
+    expect(words.value).toBe('Mine');
   });
 
   it('connects Claude with its callback filled in and shows the client ID and secret once', async () => {
