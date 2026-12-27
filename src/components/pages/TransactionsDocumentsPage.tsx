@@ -29,7 +29,11 @@ import { formatDay } from '../portal/home/homePlan';
 import { WaitingCard, type WaitingItem } from '../portal/home/WaitingCard';
 import { DocumentRows } from '../portal/documents/DocumentRows';
 import { BTN_S, H1, LEDE, PAGE } from '../portal/ui/nw';
-import { DocumentsHero, StarredCard } from '../portal/documents/DocumentsCards';
+import {
+  DocumentsHero,
+  StarredCard,
+  type SignatureLookup,
+} from '../portal/documents/DocumentsCards';
 import {
   DATE_RANGES,
   NO_FILTERS,
@@ -53,10 +57,13 @@ export function TransactionsDocumentsPage() {
   return <DocumentVault key={user?.id} userId={user?.id ?? ''} email={user?.email} />;
 }
 
-/** The signature requests waiting on this client, as Home lists them. */
-function useSignaturesWaiting(userId: string, email?: string): WaitingItem[] {
-  const { data: envelopes = [] } = useClientEnvelopes(userId, !!userId, email);
-  return signaturesWaiting(envelopes, { clientId: userId, email }).map((e) => ({
+/** The signature requests waiting on this client, as Home lists them, and whether they are known. */
+function useSignaturesWaiting(userId: string, email?: string) {
+  const { data: envelopes, isError } = useClientEnvelopes(userId, !!userId, email);
+  const waiting = signaturesWaiting(envelopes ?? [], {
+    clientId: userId,
+    email,
+  }).map((e): WaitingItem => ({
     id: `sign-${e.id}`,
     kind: 'Sign',
     title: e.title,
@@ -64,12 +71,14 @@ function useSignaturesWaiting(userId: string, email?: string): WaitingItem[] {
     action: 'Review and sign',
     href: e.href,
   }));
+  const lookup: SignatureLookup = envelopes ? 'known' : isError ? 'failed' : 'loading';
+  return { waiting, lookup };
 }
 
 function DocumentVault({ userId, email }: { userId: string; email?: string }) {
   const { query, handleDownload, updateDocument } = usePortalDocuments(userId, true);
   const { data: documents = EMPTY_DOCUMENTS, isPending: loading, isError } = query;
-  const waiting = useSignaturesWaiting(userId, email);
+  const { waiting, lookup } = useSignaturesWaiting(userId, email);
   const [filters, setFilters] = useState<DocumentFilters>(NO_FILTERS);
   const set = (patch: Partial<DocumentFilters>) => setFilters((f) => ({ ...f, ...patch }));
 
@@ -114,7 +123,7 @@ function DocumentVault({ userId, email }: { userId: string; email?: string }) {
           </nav>
         </header>
 
-        {held && <DocumentsHero documents={documents} toSign={waiting.length} />}
+        {held && <DocumentsHero documents={documents} toSign={waiting.length} lookup={lookup} />}
 
         <div
           className={`grid grid-cols-1 items-start gap-4 sm:gap-5 ${withRail ? 'xl:grid-cols-[minmax(0,1fr)_340px]' : ''}`}

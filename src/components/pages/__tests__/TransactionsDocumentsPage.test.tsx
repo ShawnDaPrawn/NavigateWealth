@@ -6,9 +6,9 @@ import { TransactionsDocumentsPage } from '../TransactionsDocumentsPage';
 
 const user = vi.hoisted(() => ({ id: 'client-1' }));
 vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ user }) }));
-const envelopes = vi.hoisted(() => ({ list: [] as unknown[] }));
+const envelopes = vi.hoisted(() => ({ list: [] as unknown[] | undefined, isError: false }));
 vi.mock('../../admin/modules/esign', () => ({
-  useClientEnvelopes: () => ({ data: envelopes.list }),
+  useClientEnvelopes: () => ({ data: envelopes.list, isError: envelopes.isError }),
 }));
 vi.mock('../../../utils/supabase/client', () => ({
   createClient: () => ({
@@ -18,7 +18,7 @@ vi.mock('../../../utils/supabase/client', () => ({
 
 afterEach(() => {
   user.id = 'client-1';
-  envelopes.list = [];
+  Object.assign(envelopes, { list: [], isError: false });
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -32,6 +32,22 @@ function openVault() {
     </MemoryRouter>,
   );
 }
+
+it('never says that nothing awaits a signature before that is known', async () => {
+  const documents = [{ id: 'a', userId: 'client-1', uploadDate: '2026-12-10', title: 'Statement' }];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ documents })),
+  );
+  envelopes.list = undefined;
+  const { unmount } = openVault();
+  const figures = async () => (await screen.findByLabelText('Across your documents')).textContent;
+  expect(await figures()).toContain('To sign—Checking');
+  unmount();
+  envelopes.isError = true;
+  openVault();
+  expect(await figures()).toContain('To sign—Could not be checked just now');
+});
 
 it('links to signature history and document history, which the phone tab bar has no tab for', () => {
   vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json({ documents: [] })));
