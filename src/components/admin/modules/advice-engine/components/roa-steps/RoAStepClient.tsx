@@ -26,7 +26,14 @@ export function RoAStepClient({ draft, onUpdate }: RoAStepClientProps) {
     'existing',
     CLIENT_MODES,
   );
-  const { searchTerm, setSearchTerm, results: searchResults, isSearching } = useClientSearch();
+  const {
+    searchTerm,
+    setSearchTerm,
+    results: searchResults,
+    isSearching,
+    searchFailed,
+    retrySearch,
+  } = useClientSearch();
 
   // Fetch full client details for selected client
   const { data: clientDetails } = useClient(draft?.clientId);
@@ -199,6 +206,8 @@ export function RoAStepClient({ draft, onUpdate }: RoAStepClientProps) {
               onSearchChange={setSearchTerm}
               results={searchResults}
               isSearching={isSearching}
+              searchFailed={searchFailed}
+              onRetrySearch={retrySearch}
               onSelectClient={handleSelectExistingClient}
               selectedClientId={draft?.clientId}
             />

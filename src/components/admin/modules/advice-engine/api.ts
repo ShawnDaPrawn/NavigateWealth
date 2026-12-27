@@ -124,7 +124,7 @@ export const personnelApi = {
       return response.data || [];
     } catch (error) {
       logger.error('Failed to get personnel', error);
-      return [];
+      throw error;
     }
   },
 };
@@ -221,8 +221,7 @@ export const aiIntelligenceApi = {
       return response;
     } catch (error) {
       logger.error('Failed to get chat history', error);
-      // Return empty history on error
-      return { messages: [] };
+      throw error;
     }
   },
 
@@ -272,9 +271,9 @@ export const aiIntelligenceApi = {
 
       return response;
     } catch (error) {
-      logger.error('Failed to search clients', error, { searchTerm });
-      // Return empty results on error
-      return { clients: [], totalCount: 0 };
+      // The search is a client's name or email: it stays out of the log.
+      logger.error('Failed to search clients', error);
+      throw error;
     }
   },
 };
@@ -350,7 +349,7 @@ export const roaApi = {
       return response.contracts || [];
     } catch (error) {
       logger.error('Failed to get RoA module contracts', error);
-      return [];
+      throw error;
     }
   },
 
@@ -538,8 +537,7 @@ export const roaApi = {
       return (response.drafts || []).map(normaliseDraft);
     } catch (error) {
       logger.error('Failed to list drafts', error);
-      // Return empty array on error
-      return [];
+      throw error;
     }
   },
 

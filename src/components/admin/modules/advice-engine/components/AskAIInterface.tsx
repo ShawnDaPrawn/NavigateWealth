@@ -52,8 +52,16 @@ export function AskAIInterface() {
   });
 
   // Client search hook
-  const { searchTerm, setSearchTerm, results, isSearching, selectedClient, selectClient } =
-    useClientSearch();
+  const {
+    searchTerm,
+    setSearchTerm,
+    results,
+    isSearching,
+    searchFailed,
+    retrySearch,
+    selectedClient,
+    selectClient,
+  } = useClientSearch();
 
   // ============================================================================
   // Event Handlers
@@ -135,6 +143,8 @@ export function AskAIInterface() {
               onSearchChange={setSearchTerm}
               results={results}
               isSearching={isSearching}
+              searchFailed={searchFailed}
+              onRetrySearch={retrySearch}
               selectedClient={selectedClient}
               onSelectClient={selectClient}
               placeholder="Pin a client (optional)"

@@ -5,6 +5,8 @@ import { AdviceEngineModule } from '../../AdviceEngineModule';
 import { RoAStepModuleConversation } from '../roa-steps/RoAStepModuleConversation';
 import { ModuleNarrativesEditor } from '../roa-steps/ModuleNarrativesEditor';
 import { RoAStepClient } from '../roa-steps/RoAStepClient';
+import { NewClientForm } from '../roa-steps/NewClientForm';
+import { ClientSelector } from '../ClientSelector';
 import { EMPTY_CONTRACT } from '../roaContractHelpers';
 import { moduleContractToRuntimeModule } from '../../roaModuleRuntime';
 import * as publicTypes from '../../types';
@@ -128,6 +130,48 @@ describe('client and module capture', () => {
       clientData: expect.objectContaining({ email: 'new@example.test' }),
     });
     view.unmount();
+  });
+  it('says that a search failed, never that no client matches, and searches again', async () => {
+    service.aiIntelligenceApi.searchClients
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValue({ clients: [], totalCount: 0 });
+    renderWithQueryClient(
+      <MemoryRouter>
+        <RoAStepClient draft={draft} onUpdate={vi.fn()} />
+      </MemoryRouter>,
+    );
+    change(screen.getByPlaceholderText(/Start typing/), 'Chris');
+    expect((await screen.findByRole('alert')).textContent).toContain('could not be searched');
+    expect(screen.queryByText(/No clients found/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByText(/No clients found/);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+  it('says that the advisers did not load beside the field that needs one', async () => {
+    service.adviceEngineApi.personnel.getPersonnel.mockRejectedValueOnce(new Error('Offline'));
+    renderWithQueryClient(<NewClientForm onDataChange={vi.fn()} />);
+    expect((await screen.findByRole('alert')).textContent).toContain('advisers could not be');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+  it('says so in the client picker of the chat as well', () => {
+    const retry = vi.fn();
+    renderWithQueryClient(
+      <ClientSelector
+        searchTerm="Chris"
+        onSearchChange={vi.fn()}
+        results={[]}
+        searchFailed
+        onRetrySearch={retry}
+        selectedClient={null}
+        onSelectClient={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('combobox'));
+    expect(screen.getByRole('alert').textContent).toContain("Couldn't search the clients");
+    expect(screen.queryByText('No clients found')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
   it('stores raw values and normalized output together for a form-based contract', () => {
     const onUpdate = vi.fn();

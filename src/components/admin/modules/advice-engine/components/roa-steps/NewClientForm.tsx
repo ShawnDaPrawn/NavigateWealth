@@ -27,7 +27,7 @@ interface NewClientFormProps {
 }
 
 export function NewClientForm({ onDataChange, initialData }: NewClientFormProps) {
-  const { data: personnel = [] } = usePersonnel();
+  const { data: personnel = [], isError: advisersFailed, refetch: retryAdvisers } = usePersonnel();
 
   const advisors = personnel.filter((p) => p.role?.toLowerCase() === 'adviser');
 
@@ -205,6 +205,14 @@ export function NewClientForm({ onDataChange, initialData }: NewClientFormProps)
             </SelectContent>
           </Select>
           {errorText('advisorId')}
+          {advisersFailed && (
+            <p role="alert" className="text-xs text-red-600">
+              The advisers could not be loaded.{' '}
+              <button type="button" className="underline" onClick={() => void retryAdvisers()}>
+                Try again
+              </button>
+            </p>
+          )}
         </div>
 
         {/* Validation Status */}

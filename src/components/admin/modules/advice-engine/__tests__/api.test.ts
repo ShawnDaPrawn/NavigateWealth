@@ -100,10 +100,9 @@ describe('personnelApi', () => {
     expect(result).toEqual(personnel);
   });
 
-  it('getPersonnel returns empty array on failure', async () => {
+  it('getPersonnel lets a failed read fail, so the form can say so', async () => {
     mockApiGet.mockRejectedValue(new Error('Network error'));
-    const result = await personnelApi.getPersonnel();
-    expect(result).toEqual([]);
+    await expect(personnelApi.getPersonnel()).rejects.toThrow('Network error');
   });
 
   it('getPersonnel returns empty array when data is absent', async () => {
@@ -185,10 +184,9 @@ describe('aiIntelligenceApi.getHistory', () => {
     expect(result.messages.length).toBe(1);
   });
 
-  it('returns empty messages on failure', async () => {
+  it('lets a failed read fail, so the chat can offer to try again', async () => {
     mockApiGet.mockRejectedValue(new Error('Network error'));
-    const result = await aiIntelligenceApi.getHistory();
-    expect(result.messages).toEqual([]);
+    await expect(aiIntelligenceApi.getHistory()).rejects.toThrow('Network error');
   });
 });
 
@@ -225,11 +223,9 @@ describe('aiIntelligenceApi.searchClients', () => {
     expect(result.clients).toEqual([]);
   });
 
-  it('returns empty results on failure', async () => {
+  it('lets a failed search fail, rather than say that no client matches', async () => {
     mockApiPost.mockRejectedValue(new Error('Network error'));
-    const result = await aiIntelligenceApi.searchClients('Alice');
-    expect(result.clients).toEqual([]);
-    expect(result.totalCount).toBe(0);
+    await expect(aiIntelligenceApi.searchClients('Alice')).rejects.toThrow('Network error');
   });
 
   it('passes limit parameter to API', async () => {
@@ -362,10 +358,9 @@ describe('roaApi.listDrafts', () => {
     expect(mockApiGet).toHaveBeenCalledWith(expect.stringContaining('status=submitted'));
   });
 
-  it('returns empty array on failure', async () => {
+  it('lets a failed read fail, so the drafts are not said to be gone', async () => {
     mockApiGet.mockRejectedValue(new Error('Network error'));
-    const drafts = await roaApi.listDrafts();
-    expect(drafts).toEqual([]);
+    await expect(roaApi.listDrafts()).rejects.toThrow('Network error');
   });
 });
 
@@ -383,10 +378,9 @@ describe('roaApi.getModuleContracts', () => {
     expect(mockApiGet).toHaveBeenCalledWith(expect.stringContaining('status=active'));
   });
 
-  it('returns empty array on failure', async () => {
+  it('lets a failed read fail, so no built-in module stands in for it', async () => {
     mockApiGet.mockRejectedValue(new Error('Network error'));
-    const result = await roaApi.getModuleContracts();
-    expect(result).toEqual([]);
+    await expect(roaApi.getModuleContracts()).rejects.toThrow('Network error');
   });
 });
 
