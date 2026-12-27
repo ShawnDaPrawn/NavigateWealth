@@ -64,6 +64,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../
 import { toast } from 'sonner';
 import { api } from '../../../../../utils/api';
 import { downloadWillPdf, type WillRecord } from '../utils/will-pdf-generator';
+import { willTime } from '../utils/willTime';
 import { WillChatInterface } from './WillChatInterface';
 import { EstateDocumentsSection } from './EstateDocumentsSection';
 
@@ -86,6 +87,8 @@ interface WillSummary {
   signedBy?: string;
   version: string;
   createdBy?: string;
+  /** The name behind `createdBy`, which holds a sign-in id. */
+  createdByName?: string;
 }
 
 interface WillManagementViewProps {
@@ -303,16 +306,6 @@ export function WillManagementView({
     );
   };
 
-  const formatDate = (dateString: string): string => {
-    return new Date(dateString).toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
-
   const handleDiscardDraft = async (): Promise<void> => {
     if (!discardTarget) return;
     setIsDiscarding(true);
@@ -507,7 +500,7 @@ export function WillManagementView({
                               <p className="text-xs">{will.signedDocumentFileName}</p>
                               {will.signedAt && (
                                 <p className="text-xs text-muted-foreground">
-                                  Attached {formatDate(will.signedAt)}
+                                  Attached {willTime(will.signedAt)}
                                 </p>
                               )}
                               {will.signedDocumentFileSize && (
@@ -530,13 +523,15 @@ export function WillManagementView({
                     <TableCell>
                       <div className="flex items-center gap-2 text-sm text-gray-600">
                         <Calendar className="h-4 w-4" />
-                        {formatDate(will.createdAt)}
+                        {willTime(will.createdAt)}
                       </div>
                     </TableCell>
                     <TableCell className="text-sm text-gray-600">
-                      {formatDate(will.updatedAt)}
+                      {willTime(will.updatedAt)}
                     </TableCell>
-                    <TableCell className="text-sm text-gray-600">{will.createdBy || '—'}</TableCell>
+                    <TableCell className="text-sm text-gray-600">
+                      {will.createdByName || '—'}
+                    </TableCell>
                     <TableCell className="text-right">
                       <div className="flex gap-1 justify-end flex-wrap">
                         {/* Resume draft */}

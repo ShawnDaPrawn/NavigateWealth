@@ -314,7 +314,8 @@ describe('investment session history', () => {
       { version: 1, status: 'published' },
     ]);
     expect(history[0]).not.toHaveProperty('publishedAt');
-    expect(await get('/latest-published')).toEqual(history[1]);
+    // The list adds the names of its author and publisher; the rest is the same record.
+    expect(history[1]).toMatchObject(await get('/latest-published'));
   });
 
   it('reports invalid return assumptions to the adviser before saving', async () => {

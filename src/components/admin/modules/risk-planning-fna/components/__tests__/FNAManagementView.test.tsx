@@ -43,6 +43,20 @@ describe('FNAManagementView', () => {
     expect(rows[2].textContent).toContain('1');
   });
 
+  it('names who made an analysis, never by their sign-in code', async () => {
+    const code = '99999999-8888-4777-8666-555555555555';
+    renderList({
+      loadFNAs: async () => [
+        { ...ROWS[1], createdBy: code, createdByName: 'Lerato Dube' },
+        { ...ROWS[0], createdBy: code },
+      ],
+    });
+    const [, named, unnamed] = await screen.findAllByRole('row');
+    expect(named.textContent).toContain('Lerato Dube');
+    expect(unnamed.textContent).toContain('—');
+    expect(document.body.textContent).not.toContain(code);
+  });
+
   it('highlights the FNA that was just published', async () => {
     renderList({ highlightFnaId: 'new' });
     await screen.findByText('Just published');

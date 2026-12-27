@@ -32,7 +32,8 @@ interface FNASummary {
   updatedAt?: string;
   publishedAt?: string;
   version?: string | number;
-  createdBy?: string;
+  /** The name; the record itself holds a sign-in id. */
+  createdByName?: string;
 }
 
 interface FNAManagementViewProps {
@@ -195,7 +196,9 @@ export function FNAManagementView({
                     <TableCell className="whitespace-nowrap text-sm text-nw-text-2">
                       {formatDate(fna.publishedAt)}
                     </TableCell>
-                    <TableCell className="text-sm text-nw-text-2">{fna.createdBy || '—'}</TableCell>
+                    <TableCell className="text-sm text-nw-text-2">
+                      {fna.createdByName || '—'}
+                    </TableCell>
                     <TableCell className="px-5 text-right">
                       <DsButton
                         size="sm"

@@ -18,6 +18,7 @@ import { publishedAnalysisFor } from './needs-analysis-client-view.ts';
 import { CreateRiskPlanningFnaSchema, UpdateRiskPlanningFnaSchema } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { nextVersion } from './fna-versioning.ts';
+import { withStaffNames } from './needs-analysis-staff-names.ts';
 import { withdrawFromLatest } from './repositories/needs-analysis-repository.ts';
 import {
   calculateRiskAnalysis,
@@ -175,7 +176,7 @@ riskPlanningFnaRoutes.get('/client/:clientId/list', async (c) => {
 
     return c.json({
       success: true,
-      data: validFnas,
+      data: await withStaffNames(validFnas),
     });
   } catch (error) {
     log.error('❌ Error listing FNAs:', error);
@@ -309,10 +310,11 @@ riskPlanningFnaRoutes.get('/:fnaId', async (c) => {
     }
 
     await assertStaffRecordAccess(user, fna, 'risk-planning-fna:read');
+    const [named] = await withStaffNames([fna]);
 
     return c.json({
       success: true,
-      data: fna,
+      data: named,
     });
   } catch (error) {
     log.error('❌ Error fetching FNA:', error);

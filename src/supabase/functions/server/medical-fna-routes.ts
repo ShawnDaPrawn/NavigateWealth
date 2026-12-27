@@ -21,6 +21,7 @@ import {
 } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { NetWorthSnapshotService } from './net-worth-snapshot-service.ts';
+import { withStaffNames } from './needs-analysis-staff-names.ts';
 
 const medicalFnaRoutes = new Hono();
 const log = createModuleLogger('medical-fna-routes');
@@ -117,7 +118,7 @@ medicalFnaRoutes.get('/client/:clientId', async (c) => {
     });
 
     log.info(`✅ Found ${fnas.length} Medical FNA sessions`);
-    return c.json({ success: true, data: fnas });
+    return c.json({ success: true, data: await withStaffNames(fnas) });
   } catch (error: unknown) {
     log.error('❌ Error fetching Medical FNAs:', error);
     return fnaErrorResponse(c, error);

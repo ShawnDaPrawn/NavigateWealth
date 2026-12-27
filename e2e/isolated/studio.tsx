@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { assertLocal, PROJECT } from './origins';
 import '../../src/index.css';
+import { exportComponentToPdf } from '../../src/components/shared/pdf/exportComponentToPdf';
 import { PDFViewer } from '../../src/components/admin/modules/esign/components/PDFViewer';
 import { PrepareFormStudio } from '../../src/components/admin/modules/esign/components/PrepareFormStudio';
 import type { EsignEnvelope, SignerFormData } from '../../src/components/admin/modules/esign/types';
@@ -39,9 +40,27 @@ function Reader() {
   );
 }
 
+/** A document of several sheets, printed from a screen that shows something else. */
+function Exporter() {
+  const sections = Array.from({ length: 40 }, (_, n) => (
+    <p key={n} className="py-6">
+      Section {n + 1} of the document
+    </p>
+  ));
+  return (
+    <main className="h-full overflow-auto">
+      <button onClick={() => void exportComponentToPdf(<div>{sections}</div>)}>Export</button>
+      <p>Only on the screen</p>
+    </main>
+  );
+}
+
+const pages: Record<string, () => JSX.Element> = { '?reader': Reader, '?export': Exporter };
+const Page = pages[location.search];
+
 createRoot(document.getElementById('root')!).render(
-  location.search === '?reader' ? (
-    <Reader />
+  Page ? (
+    <Page />
   ) : (
     <PrepareFormStudio
       envelope={draft}

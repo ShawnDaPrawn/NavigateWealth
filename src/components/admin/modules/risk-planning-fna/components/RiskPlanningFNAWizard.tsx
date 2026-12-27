@@ -120,6 +120,7 @@ export function RiskPlanningFNAWizard(props: FNAWizardProps) {
           <Step4Finalise
             calculations={state.calculations}
             adjustments={state.adjustments}
+            clientName={clientName || 'Client'}
             onPublish={handlePublish}
             onBack={() => goTo(3)}
             isPublishing={isPublishing}

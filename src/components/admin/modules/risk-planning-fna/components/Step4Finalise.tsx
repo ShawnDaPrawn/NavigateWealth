@@ -30,8 +30,7 @@ interface Step4Props {
   onPublish: (finalNeeds: FinalRiskNeed[]) => void;
   onBack: () => void;
   isPublishing?: boolean;
-  clientName?: string;
-  clientId?: string;
+  clientName: string;
 }
 
 export function Step4Finalise({
@@ -40,8 +39,7 @@ export function Step4Finalise({
   onPublish,
   onBack,
   isPublishing = false,
-  clientName = 'Client',
-  clientId,
+  clientName,
 }: Step4Props) {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
 
@@ -173,7 +171,6 @@ export function Step4Finalise({
           calculations={calculations}
           adjustments={adjustments}
           clientName={clientName}
-          clientId={clientId}
         />
       );
       const dateStr = new Date().toISOString().split('T')[0];

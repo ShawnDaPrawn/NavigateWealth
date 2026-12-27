@@ -132,12 +132,14 @@ describe('financial planning, from intake to published results', () => {
           ...metadata,
           ...record,
           id: 'cover',
-          publishedBy: 'Kay',
+          publishedBy: '99999999-8888-4777-8666-555555555555',
+          publishedByName: 'Kay',
           publishedAt: metadata.updatedAt,
         }}
       />,
     );
-    expect(screen.getByText(/by Kay/)).toBeTruthy();
+    expect(screen.getByText(/^Published on .* by Kay$/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('99999999-8888');
     expect(screen.getAllByText('Life Cover (Death)').length).toBeGreaterThan(0);
     expect(screen.queryByText('Overridden')).toBeNull();
     read.unmount();
@@ -159,6 +161,11 @@ describe('financial planning, from intake to published results', () => {
     );
     expect(screen.getByText(/Premium exceeds monthly budget/)).toBeTruthy();
     expect(screen.getAllByText(/230[ ,]000/).length).toBeGreaterThan(0);
+    // Under the summary the assumptions ran past the end of the sheet, behind the next one.
+    const sheets = [...document.querySelectorAll('.pdf-page')].map((sheet) => sheet.textContent);
+    expect(sheets[0]).toContain('Executive Summary');
+    expect(sheets[0]).not.toContain('Key Assumptions');
+    expect(sheets[1]).toContain('Key Assumptions Used in Analysis');
   });
 
   it('keeps a new dependant and the derived annual income when switching cover tabs', async ({

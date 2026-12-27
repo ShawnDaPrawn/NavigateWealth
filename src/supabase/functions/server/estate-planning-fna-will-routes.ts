@@ -7,6 +7,7 @@ import { FnaIntakeError } from './fna-intake-errors.ts';
 import { assertStaffClientAccess } from './client-access.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { nextVersion, versionSuffix } from './fna-versioning.ts';
+import { withStaffNames } from './needs-analysis-staff-names.ts';
 
 const app = new Hono();
 const log = createModuleLogger('estate-planning-fna-will-routes');
@@ -274,7 +275,7 @@ app.get('/wills/client/:clientId', async (c) => {
 
     return c.json({
       success: true,
-      data: sortedWills,
+      data: await withStaffNames(sortedWills),
     });
   } catch (error: unknown) {
     log.error('❌ Error fetching wills:', error);
