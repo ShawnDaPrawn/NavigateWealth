@@ -52,7 +52,7 @@
  * Memory Optimisation:
  *   - 256-dim embeddings (not 1536) → ~1 KB per vector instead of ~6 KB
  *   - Embeddings and text split across two KV entries → retrieval loads only vectors
- *   - Sources processed one-at-a-time during retrieval to avoid bulk loading
+ *   - Vectors read a few batches at a time during retrieval to avoid bulk loading
  */
 
 import { createKvRepository } from './repositories/kv-repository.ts';
@@ -264,6 +264,8 @@ const MAX_CHUNKS_PER_LONG_SOURCE = 1000;
 const EMBEDDING_BATCH = 96;
 /** KV rows written / read / deleted per request. `mget`/`mdel` put keys in the URL. */
 const KV_BATCH = 100;
+/** Batches of vectors a search reads at once: about 2.5 MB held at a time. */
+const SEARCH_READS = 5;
 /** Default budget for one rebuild step — far inside one request's CPU allowance. */
 const DEFAULT_STEP_CHUNK_BUDGET = 150;
 const DEFAULT_STEP_TIME_BUDGET_MS = 25_000;
@@ -1167,6 +1169,10 @@ interface SearchSource {
   boost: number;
 }
 
+function passageId({ source, chunkIndex }: { source: SearchSource; chunkIndex: number }): string {
+  return `${sourceKey(source.sourceType, source.sourceId)}:${chunkIndex}`;
+}
+
 function isVisibleToAgent(scope: 'all' | string[] | undefined, agentId?: string): boolean {
   if (!scope || scope === 'all') return true;
   if (!agentId) return true;
@@ -1211,26 +1217,20 @@ export async function retrieveContext(
     const MAX_CANDIDATES = TOP_K * 3;
     let scored: Array<{ source: SearchSource; chunkIndex: number; score: number }> = [];
 
-    // Process ONE source at a time — load its embeddings, score, release
-    for (const source of sources) {
-      const base = sourceKey(source.sourceType, source.sourceId);
-      const ids = Array.from({ length: source.chunkCount }, (_, i) => `${base}:${i}`);
-      const embeddings: (StoredEmbedding | null)[] = [];
-      for (const batch of inBatches(ids, KV_BATCH)) {
-        embeddings.push(...(await embRepo.getMany(batch)));
-      }
+    // Load a few full batches at a time, score, release. A request per source
+    // was one for every published article, in a row, before each answer.
+    const passages = sources.flatMap((source) =>
+      Array.from({ length: source.chunkCount }, (_, chunkIndex) => ({ source, chunkIndex })),
+    );
+    for (const group of inBatches(passages, KV_BATCH * SEARCH_READS)) {
+      const reads = inBatches(group.map(passageId), KV_BATCH).map((ids) => embRepo.getMany(ids));
+      (await Promise.all(reads)).flat().forEach((emb, i) => {
+        if (!emb?.embedding) return;
+        const score = cosineSimilarity(queryEmbedding, emb.embedding) * group[i].source.boost;
+        if (score >= MIN_SIMILARITY) scored.push({ ...group[i], score });
+      });
 
-      for (let i = 0; i < embeddings.length; i++) {
-        const emb = embeddings[i];
-        if (!emb?.embedding) continue;
-
-        const score = cosineSimilarity(queryEmbedding, emb.embedding) * source.boost;
-        if (score >= MIN_SIMILARITY) {
-          scored.push({ source, chunkIndex: emb.chunkIndex ?? i, score });
-        }
-      }
-
-      // Prune scored list after each source to keep memory bounded
+      // Prune scored list after each group to keep memory bounded
       if (scored.length > MAX_CANDIDATES) {
         scored.sort((a, b) => b.score - a.score);
         scored = scored.slice(0, TOP_K);
@@ -1243,10 +1243,7 @@ export async function retrieveContext(
     if (topK.length === 0) return [];
 
     // NOW fetch only the text for the winning chunks
-    const chunkIds = topK.map(
-      (s) => `${sourceKey(s.source.sourceType, s.source.sourceId)}:${s.chunkIndex}`,
-    );
-    const chunkTexts = await chunkRepo.getMany(chunkIds);
+    const chunkTexts = await chunkRepo.getMany(topK.map(passageId));
 
     const results: RetrievedContext[] = [];
     for (let i = 0; i < topK.length; i++) {
