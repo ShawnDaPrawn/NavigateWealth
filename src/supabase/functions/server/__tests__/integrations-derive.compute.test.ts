@@ -3,8 +3,9 @@
  *
  * The client totals refresh worker must not report a failed recalculation as
  * done, so it uses the arithmetic on its own, which raises. The app's own
- * paths keep calling recalculateClientTotals, which still logs and swallows:
- * a failed recalculation there must not fail the policy save it follows.
+ * paths keep calling recalculateClientTotals, which still does not throw: a
+ * failed recalculation there must not fail the policy save it follows. It
+ * answers false, for the one caller whose whole job is the recalculation.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -67,12 +68,12 @@ describe('recalculateClientTotals is unchanged for the app', () => {
     );
   });
 
-  it('still logs and swallows a failure, storing nothing', async () => {
+  it('still does not throw on a failure; it stores nothing and answers false', async () => {
     // The policies read succeeds; the first schema read fails.
     vi.mocked(kv.get)
       .mockResolvedValueOnce(POLICIES)
       .mockRejectedValueOnce(new Error('KV read timed out'));
-    await expect(recalculateClientTotals(CLIENT)).resolves.toBeUndefined();
+    await expect(recalculateClientTotals(CLIENT)).resolves.toBe(false);
     expect(vi.mocked(kv.set)).not.toHaveBeenCalled();
     expect(kvStore.has(`user_profile:${CLIENT}:client_keys`)).toBe(false);
   });

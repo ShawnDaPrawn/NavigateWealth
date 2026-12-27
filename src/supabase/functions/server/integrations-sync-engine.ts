@@ -40,8 +40,10 @@ import {
   getSchemaForCategory,
   getPolicyNumberForPolicy,
   coerceFieldValue,
+  holdIfOvertaken,
   resolveRawPortalValue,
 } from './integrations-field-utils.ts';
+import { clientPolicies } from './repositories/integration-book-repository.ts';
 import { categoryMatches, inferPortalRowCategoryId } from './integrations-portal-guards.ts';
 import { recalculateClientTotals } from './integrations-derive.ts';
 import type { KvPolicy, KvSchema, SchemaField, KvProvider } from './integrations-types.ts';
@@ -589,10 +591,7 @@ export async function publishSyncRun(
   const policiesByClient = new Map<string, KvPolicy[]>();
 
   for (const clientId of clientIds) {
-    policiesByClient.set(
-      clientId,
-      ((await kv.get(`policies:client:${clientId}`)) || []) as KvPolicy[],
-    );
+    policiesByClient.set(clientId, (await clientPolicies.get(clientId)) || []);
   }
 
   const touchedClients = new Set<string>();
@@ -608,6 +607,7 @@ export async function publishSyncRun(
       }
 
       const policy = policies[policyIndex];
+      if (holdIfOvertaken(row, policy)) continue;
       const lockedSet = new Set(policy.lockedFields || []);
       const updatedData = { ...policy.data };
       const appliedFields: string[] = [];
@@ -651,7 +651,7 @@ export async function publishSyncRun(
   }
 
   for (const clientId of touchedClients) {
-    await kv.set(`policies:client:${clientId}`, policiesByClient.get(clientId) || []);
+    await clientPolicies.put(clientId, policiesByClient.get(clientId) || []);
     await recalculateClientTotals(clientId);
   }
 

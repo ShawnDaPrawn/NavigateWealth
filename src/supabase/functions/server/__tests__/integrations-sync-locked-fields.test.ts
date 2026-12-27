@@ -72,14 +72,14 @@ const fieldBindings = [
 ];
 
 /** A portal run proposing a NEW current value for that policy. */
-const buildPortalRun = () =>
+const buildPortalRun = (rawRows = [{ 'Policy Number': 'AG-1', 'Current Value': 250 }]) =>
   buildSyncRun({
     provider: { id: PROVIDER, name: 'Allan Gray' },
     providerId: PROVIDER,
     categoryId: CATEGORY,
     fileName: 'portal-run',
     source: 'portal',
-    rawRows: [{ 'Policy Number': 'AG-1', 'Current Value': 250 }],
+    rawRows,
     fieldMapping: { 'Policy Number': 'policy_number', 'Current Value': 'current_value' },
     fieldBindings,
     settings: {},
@@ -158,5 +158,44 @@ describe('locked fields — publishing', () => {
       data: Record<string, unknown>;
     }>;
     expect(stored[0].data.current_value).toBe(250);
+  });
+});
+
+describe('a policy changed after the run was read', () => {
+  const stored = () =>
+    (kvStore.get(`policies:client:${CLIENT}`) as Array<{ data: Record<string, unknown> }>)[0].data
+      .current_value;
+
+  it('goes back to the reviewer with the figure now on the policy', async () => {
+    seedPolicy([]);
+    const run = await buildPortalRun(); // 100 on the policy, 250 proposed
+    // The adviser corrects the policy while the run waits in the Inbox.
+    (kvStore.get(`policies:client:${CLIENT}`) as Array<{ data: object }>)[0].data = {
+      policy_number: 'AG-1',
+      current_value: 180,
+    };
+
+    const held = (await publishSyncRun(run, { rowIds: [run.rows[0].id] })).rows[0];
+    expect(stored()).toBe(180);
+    expect(held.publishStatus).toBe('pending');
+    expect(held.diffs).toMatchObject([{ oldValue: 180, newValue: 250 }]);
+    expect(held.warnings.join()).toContain(
+      'Current Value changed on the policy after this was read',
+    );
+
+    // Accepted again, now against the right figure.
+    await publishSyncRun(run, { rowIds: [run.rows[0].id] });
+    expect(stored()).toBe(250);
+  });
+
+  it('keeps the first of two rows for one policy and holds the second for a person', async () => {
+    seedPolicy([]);
+    const run = await buildPortalRun([
+      { 'Policy Number': 'AG-1', 'Current Value': 250 },
+      { 'Policy Number': 'AG-1', 'Current Value': 900 },
+    ]);
+    const rows = (await publishSyncRun(run)).rows;
+    expect(stored()).toBe(250);
+    expect(rows.map((row) => row.publishStatus)).toEqual(['published', 'pending']);
   });
 });

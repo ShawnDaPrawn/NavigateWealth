@@ -3,7 +3,7 @@ import { createClient } from './supabase-sdk.ts';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
-import { assertClientAccess } from './client-access.ts';
+import { assertStaffClientAccess } from './client-access.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 
 const app = new Hono();
@@ -55,10 +55,10 @@ app.post('/estate-docs/:clientId/upload', async (c) => {
   try {
     log.info('POST /estate-planning-fna/estate-docs/:clientId/upload');
     const user = await authenticateUser(c.req.header('Authorization'));
-    await ensureLegalDocsBucket();
 
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'estate-planning-fna:doc-upload');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:doc-upload');
+    await ensureLegalDocsBucket();
 
     const formData = await c.req.formData();
 
@@ -146,7 +146,7 @@ app.get('/estate-docs/:clientId', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'estate-planning-fna:doc-list');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:doc-list');
 
     const docs = await kv.getByPrefix(`estate_doc:${clientId}:`);
 
@@ -171,7 +171,7 @@ app.get('/estate-docs/:clientId/:docId/download', async (c) => {
 
     const clientId = c.req.param('clientId')!;
     const docId = c.req.param('docId')!;
-    await assertClientAccess(user, clientId, 'estate-planning-fna:doc-download');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:doc-download');
 
     const kvKey = `estate_doc:${clientId}:${docId}`;
     const doc = await kv.get(kvKey);
@@ -208,7 +208,7 @@ app.delete('/estate-docs/:clientId/:docId', async (c) => {
 
     const clientId = c.req.param('clientId')!;
     const docId = c.req.param('docId')!;
-    await assertClientAccess(user, clientId, 'estate-planning-fna:doc-delete');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:doc-delete');
 
     const kvKey = `estate_doc:${clientId}:${docId}`;
     const doc = await kv.get(kvKey);

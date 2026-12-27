@@ -81,6 +81,40 @@ describe('derivePolicyAssetsFromPolicies', () => {
     });
   });
 
+  it('uses the figure last written where a policy also holds an old field id', () => {
+    // Policies captured under the retired parent schemas keep `ret_3` / `inv_3`;
+    // imports and the policy form write `ret_pre_3` / `inv_vol_3`.
+    const result = derivePolicyAssetsFromPolicies([
+      {
+        id: 'r',
+        categoryId: 'retirement_pre',
+        data: {
+          ret_1: 'OLD',
+          ret_2: 'Old type',
+          ret_3: 900000,
+          ret_pre_1: 'RA-9',
+          ret_pre_3: 750000,
+        },
+      },
+      {
+        id: 'i',
+        categoryId: 'investments_voluntary',
+        data: { inv_3: '480000', inv_vol_2: 'Unit trust', inv_vol_3: 455000 },
+      },
+      { id: 'g', categoryId: 'investments_guaranteed', data: { inv_gua_3: 250000 } },
+    ]);
+
+    expect(Object.fromEntries(result.map((a) => [a.policyId, a.value]))).toEqual({
+      r: 750000,
+      i: 455000,
+      g: 250000,
+    });
+    expect(result.find((a) => a.policyId === 'r')).toMatchObject({
+      policyNumber: 'RA-9',
+      productType: 'Old type',
+    });
+  });
+
   it('drops archived policies, those without data, non-positive values, and unknown categories', () => {
     const result = derivePolicyAssetsFromPolicies([
       { id: 'a', categoryId: 'retirement_planning', archived: true, data: { ret_3: 1 } },

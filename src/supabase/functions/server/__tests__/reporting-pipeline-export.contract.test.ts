@@ -47,9 +47,10 @@ describe('application pipeline spreadsheet', () => {
   });
 
   it('filters after paging even if every row in the first page is outside the window', async () => {
-    const before = '2026-03-02T23:59:59.999Z',
-      start = '2026-03-03T00:00:00Z';
-    const end = new Date('2026-03-04T23:59:59');
+    // The chosen days are South African days: 22:00 UTC to 22:00 UTC.
+    const before = '2026-03-02T21:59:59.999Z',
+      start = '2026-03-02T22:00:00Z';
+    const end = new Date('2026-03-04T21:59:59.999Z');
     const calls = serveExport([
       ...applications(1000).map(({ key }) => ({
         key,
@@ -73,7 +74,8 @@ describe('application pipeline spreadsheet', () => {
       fixtureId(1004),
     ]);
     expect(rows[0]['Days Since Submission']).toBe(9);
-    expect(rows[1]['Submitted Date']).toBe(end.toLocaleDateString('en-ZA'));
+    expect(rows[0]['Submitted Date']).toBe('2026/03/03');
+    expect(rows[1]['Submitted Date']).toBe('2026/03/04');
     expect(rows[2]['Days Since Submission']).toBe(9);
     expect(rows[3]).toMatchObject({
       'Applicant Name': 'Unknown',

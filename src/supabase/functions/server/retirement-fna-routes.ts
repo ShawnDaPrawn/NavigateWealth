@@ -9,7 +9,12 @@ import { Hono } from 'npm:hono';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
-import { assertClientAccess, assertRecordClientAccess } from './client-access.ts';
+import {
+  assertClientAccess,
+  assertStaffClientAccess,
+  assertStaffRecordAccess,
+} from './client-access.ts';
+import { publishedAnalysisFor } from './needs-analysis-client-view.ts';
 import {
   CreateSessionSchema,
   PUBLISHED_FNA_IS_LOCKED,
@@ -123,7 +128,7 @@ retirementFnaRoutes.get('/client/:clientId', async (c) => {
   try {
     const user = await authenticateUser(c.req.header('Authorization'));
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'retirement-fna:list');
+    await assertStaffClientAccess(user, clientId, 'retirement-fna:list');
 
     // Fetch all sessions (using list pattern or prefix scan)
     const listKey = `retirement_fna:${clientId}:list`;
@@ -154,7 +159,7 @@ retirementFnaRoutes.get('/:fnaId', async (c) => {
 
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
 
-    await assertRecordClientAccess(user, session, 'retirement-fna:read');
+    await assertStaffRecordAccess(user, session, 'retirement-fna:read');
 
     return c.json({ success: true, data: session });
   } catch (error: unknown) {
@@ -172,7 +177,7 @@ retirementFnaRoutes.post('/create', async (c) => {
       return c.json({ success: false, error: formatZodError(parsed.error) }, 400);
     }
     const { clientId } = parsed.data;
-    await assertClientAccess(user, clientId, 'retirement-fna:create');
+    await assertStaffClientAccess(user, clientId, 'retirement-fna:create');
 
     const id = generateFnaId();
     const version = await getNextVersionNumber(clientId);
@@ -226,7 +231,7 @@ retirementFnaRoutes.put('/:fnaId/inputs', async (c) => {
     const session = await kv.get(`retirement_fna:${fnaId}`);
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
 
-    await assertRecordClientAccess(user, session, 'retirement-fna:update-inputs');
+    await assertStaffRecordAccess(user, session, 'retirement-fna:update-inputs');
     if (session.status === 'published') {
       return c.json({ success: false, error: PUBLISHED_FNA_IS_LOCKED }, 400);
     }
@@ -251,7 +256,7 @@ retirementFnaRoutes.post('/:fnaId/calculate', async (c) => {
     const session = await kv.get(`retirement_fna:${fnaId}`);
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
 
-    await assertRecordClientAccess(user, session, 'retirement-fna:calculate');
+    await assertStaffRecordAccess(user, session, 'retirement-fna:calculate');
     if (session.status === 'published') {
       return c.json({ success: false, error: PUBLISHED_FNA_IS_LOCKED }, 400);
     }
@@ -285,7 +290,7 @@ retirementFnaRoutes.put('/:fnaId/publish', async (c) => {
     const session = await kv.get(`retirement_fna:${fnaId}`);
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
 
-    await assertRecordClientAccess(user, session, 'retirement-fna:publish');
+    await assertStaffRecordAccess(user, session, 'retirement-fna:publish');
 
     session.status = 'published';
     session.publishedAt = new Date().toISOString();
@@ -332,7 +337,7 @@ retirementFnaRoutes.put('/:fnaId/unpublish', async (c) => {
     const fnaId = c.req.param('fnaId')!;
     const session = await loadFna(fnaId);
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
-    await assertRecordClientAccess(user, session, 'retirement-fna:unpublish');
+    await assertStaffRecordAccess(user, session, 'retirement-fna:unpublish');
     if (session.status !== 'published') {
       return c.json({ success: false, error: 'FNA is not published' }, 400);
     }
@@ -362,7 +367,7 @@ retirementFnaRoutes.put('/:fnaId/draft', async (c) => {
     const fnaId = c.req.param('fnaId')!;
     const session = await loadFna(fnaId);
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
-    await assertRecordClientAccess(user, session, 'retirement-fna:draft');
+    await assertStaffRecordAccess(user, session, 'retirement-fna:draft');
 
     const updated = {
       ...session,
@@ -387,7 +392,7 @@ retirementFnaRoutes.put('/:fnaId/archive', async (c) => {
     const fnaId = c.req.param('fnaId')!;
     const session = await loadFna(fnaId);
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
-    await assertRecordClientAccess(user, session, 'retirement-fna:archive');
+    await assertStaffRecordAccess(user, session, 'retirement-fna:archive');
 
     const now = new Date().toISOString();
     const updated = { ...session, status: 'archived', archivedAt: now, updatedAt: now };
@@ -408,7 +413,7 @@ retirementFnaRoutes.delete('/:fnaId', async (c) => {
     const fnaId = c.req.param('fnaId')!;
     const session = await loadFna(fnaId);
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
-    await assertRecordClientAccess(user, session, 'retirement-fna:delete');
+    await assertStaffRecordAccess(user, session, 'retirement-fna:delete');
 
     await withdrawFromLatest('retirement', session.clientId, fnaId);
     await kv.del(`retirement_fna:${fnaId}`);
@@ -440,13 +445,13 @@ retirementFnaRoutes.get('/client/:clientId/latest-published', async (c) => {
       for (let i = list.length - 1; i >= 0; i--) {
         const session = await kv.get(`retirement_fna:${list[i]}`);
         if (session && session.status === 'published') {
-          return c.json({ success: true, data: session });
+          return c.json({ success: true, data: publishedAnalysisFor(user, session) });
         }
       }
       return c.json({ success: true, data: null }); // No published found
     }
 
-    return c.json({ success: true, data: latest });
+    return c.json({ success: true, data: publishedAnalysisFor(user, latest) });
   } catch (error: unknown) {
     return fnaErrorResponse(c, error);
   }
@@ -457,7 +462,7 @@ retirementFnaRoutes.get('/client/:clientId/auto-populate', async (c) => {
   try {
     const user = await authenticateUser(c.req.header('Authorization'));
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'retirement-fna:auto-populate');
+    await assertStaffClientAccess(user, clientId, 'retirement-fna:auto-populate');
 
     const inputs = await autoPopulateFromProfile(clientId);
 

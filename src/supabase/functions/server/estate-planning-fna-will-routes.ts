@@ -4,7 +4,7 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
 import { FnaIntakeError } from './fna-intake-errors.ts';
-import { assertClientAccess } from './client-access.ts';
+import { assertStaffClientAccess } from './client-access.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { nextVersion, versionSuffix } from './fna-versioning.ts';
 
@@ -90,7 +90,7 @@ app.get('/wills/client/:clientId/profile-prefill', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'estate-planning-fna:will-profile-prefill');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:will-profile-prefill');
 
     const [profile, clientKeys] = await Promise.all([
       kv.get(`user_profile:${clientId}:personal_info`),
@@ -135,7 +135,7 @@ app.post('/wills/create', async (c) => {
       );
     }
 
-    await assertClientAccess(user, clientId, 'estate-planning-fna:will-create');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:will-create');
 
     if (!['last_will', 'living_will'].includes(type)) {
       return c.json(
@@ -198,7 +198,7 @@ app.put('/wills/:willId', async (c) => {
 
     const willId = c.req.param('willId')!;
     const { clientId, type } = parseWillId(willId);
-    await assertClientAccess(user, clientId, 'estate-planning-fna:will-write');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:will-write');
 
     const key = `will:${clientId}:${type}:${willId}`;
     const existingWill = await kv.get(key);
@@ -262,7 +262,7 @@ app.get('/wills/client/:clientId', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'estate-planning-fna:will-list');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:will-list');
 
     const wills = await kv.getByPrefix(`will:${clientId}:`);
     const sortedWills = (wills || []).sort(
@@ -289,7 +289,7 @@ app.get('/wills/:willId', async (c) => {
 
     const willId = c.req.param('willId')!;
     const { clientId, type } = parseWillId(willId);
-    await assertClientAccess(user, clientId, 'estate-planning-fna:will-write');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:will-write');
 
     const key = `will:${clientId}:${type}:${willId}`;
     const will = await kv.get(key);
@@ -323,7 +323,7 @@ app.put('/wills/:willId/finalize', async (c) => {
 
     const willId = c.req.param('willId')!;
     const { clientId, type } = parseWillId(willId);
-    await assertClientAccess(user, clientId, 'estate-planning-fna:will-finalize');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:will-finalize');
 
     const key = `will:${clientId}:${type}:${willId}`;
     const will = await kv.get(key);
@@ -387,7 +387,7 @@ app.delete('/wills/:willId', async (c) => {
 
     const willId = c.req.param('willId')!;
     const { clientId, type } = parseWillId(willId);
-    await assertClientAccess(user, clientId, 'estate-planning-fna:will-write');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:will-write');
 
     const key = `will:${clientId}:${type}:${willId}`;
     const existingWill = await kv.get(key);
@@ -430,11 +430,11 @@ app.post('/wills/:willId/attach-signed', async (c) => {
   try {
     log.info('POST /estate-planning-fna/wills/:willId/attach-signed');
     const user = await authenticateUser(c.req.header('Authorization'));
-    await ensureLegalDocsBucket();
 
     const willId = c.req.param('willId')!;
     const { clientId, type } = parseWillId(willId);
-    await assertClientAccess(user, clientId, 'estate-planning-fna:will-attach-signed');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:will-attach-signed');
+    await ensureLegalDocsBucket();
 
     const kvKey = `will:${clientId}:${type}:${willId}`;
     const will = await kv.get(kvKey);
@@ -527,7 +527,7 @@ app.get('/wills/:willId/signed-document', async (c) => {
 
     const willId = c.req.param('willId')!;
     const { clientId, type } = parseWillId(willId);
-    await assertClientAccess(user, clientId, 'estate-planning-fna:will-signed-document');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:will-signed-document');
 
     const kvKey = `will:${clientId}:${type}:${willId}`;
     const will = await kv.get(kvKey);
@@ -568,7 +568,7 @@ app.delete('/wills/:willId/signed-document', async (c) => {
 
     const willId = c.req.param('willId')!;
     const { clientId, type } = parseWillId(willId);
-    await assertClientAccess(user, clientId, 'estate-planning-fna:will-signed-document');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:will-signed-document');
 
     const kvKey = `will:${clientId}:${type}:${willId}`;
     const will = await kv.get(kvKey);

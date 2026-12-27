@@ -103,9 +103,11 @@ export async function requireStaffClientAccess(
  */
 export class ClientAccessError extends Error {
   readonly statusCode = 403;
-  readonly code = 'FORBIDDEN_CLIENT';
 
-  constructor(message = 'Forbidden: client access is not authorized') {
+  constructor(
+    message = 'Forbidden: client access is not authorized',
+    readonly code = 'FORBIDDEN_CLIENT',
+  ) {
     super(message);
     this.name = 'ClientAccessError';
   }
@@ -149,4 +151,35 @@ export async function assertRecordClientAccess(
 ): Promise<void> {
   const owner = record?.clientId ?? record?.client_id ?? null;
   await assertClientAccess(caller, owner, resource);
+}
+
+/**
+ * Assert that the practice is acting on `clientId`: a platform admin, or the
+ * adviser assigned to the client. The client is refused even for their own file.
+ *
+ * A needs analysis, a will draft and the papers with them are the practice's
+ * work. A client answers the intake, and reads what was published to them; those
+ * reads keep {@link assertClientAccess}.
+ */
+export async function assertStaffClientAccess(
+  caller: ClientAccessCaller,
+  clientId: string | undefined | null,
+  resource: string,
+): Promise<void> {
+  await assertClientAccess(caller, clientId, resource);
+  if (canHoldClientBook(caller.role)) return;
+  log.warn('Staff-only access denied', { resource, callerId: caller.id, callerRole: caller.role });
+  throw new ClientAccessError(
+    'Forbidden: only the practice can open or change this record',
+    'FORBIDDEN_STAFF_ONLY',
+  );
+}
+
+/** {@link assertStaffClientAccess} for a record that carries its own owner. */
+export async function assertStaffRecordAccess(
+  caller: ClientAccessCaller,
+  record: { clientId?: string | null; client_id?: string | null } | null | undefined,
+  resource: string,
+): Promise<void> {
+  await assertStaffClientAccess(caller, record?.clientId ?? record?.client_id, resource);
 }

@@ -268,11 +268,11 @@ describe('client isolation', () => {
     expect(await res.text()).not.toContain('last_will');
   });
 
-  it('lets a client reach their own will', async () => {
+  it("keeps the practice's draft from the client it is for", async () => {
     seedWill(CLIENT_A, WILL_A);
     const res = await req(`/wills/${WILL_A}`, { as: 'client', user: CLIENT_A });
-    expect(res.status).toBe(200);
-    expect((await res.json()).data.id).toBe(WILL_A);
+    expect(res.status).toBe(403);
+    expect(await res.text()).not.toContain('last_will');
   });
 
   it('lets the assigned adviser reach their client', async () => {

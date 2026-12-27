@@ -58,6 +58,7 @@ import retirementRoutes from '../retirement-fna-routes.ts';
 
 const OWNER = 'client-owner';
 const STRANGER = 'client-stranger';
+const ADVISER = 'assigned-adviser';
 const auth = { Authorization: 'Bearer token' };
 
 function mount(routes: unknown) {
@@ -88,16 +89,6 @@ describe('risk-planning FNA', () => {
 
     expect(res.status).toBe(403);
     await expect(res.json()).resolves.toMatchObject({ code: 'FORBIDDEN_CLIENT' });
-  });
-
-  it('lets the owning client read it', async () => {
-    signedInAs(OWNER, 'client');
-    kvGet.mockResolvedValue(fna);
-
-    const res = await app.request('/fna-1', { headers: auth });
-
-    expect(res.status).toBe(200);
-    await expect(res.json()).resolves.toMatchObject({ success: true });
   });
 
   it('lets a platform administrator read it', async () => {
@@ -185,8 +176,9 @@ describe('medical FNA', () => {
     expect(kvDel).not.toHaveBeenCalled();
   });
 
-  it('lets the owner delete it', async () => {
-    signedInAs(OWNER, 'client');
+  it('lets the assigned adviser delete it', async () => {
+    signedInAs(ADVISER, 'adviser');
+    resolveAdviser.mockResolvedValue(ADVISER);
     kvGet.mockResolvedValue(fna);
 
     const res = await app.request('/delete/m-1', { method: 'DELETE', headers: auth });
@@ -235,8 +227,9 @@ describe('retirement FNA', () => {
     expect(kvMset).not.toHaveBeenCalled();
   });
 
-  it('lets the owner publish it', async () => {
-    signedInAs(OWNER, 'client');
+  it('lets the assigned adviser publish it', async () => {
+    signedInAs(ADVISER, 'adviser');
+    resolveAdviser.mockResolvedValue(ADVISER);
     kvGet.mockResolvedValue(session);
 
     const res = await app.request('/r-1/publish', { method: 'PUT', headers: auth });

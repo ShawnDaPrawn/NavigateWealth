@@ -68,8 +68,8 @@ const LEGACY_PARENT_FIELD_KEY_IDS: Record<string, string> = {
   inv_9: 'invest_assumptions_escalation',
 };
 
-// Helper function to recalculate client totals
-export async function recalculateClientTotals(clientId: string) {
+// Helper function to recalculate client totals. False when they were not saved.
+export async function recalculateClientTotals(clientId: string): Promise<boolean> {
   try {
     log.info('Recalculating client totals', { clientId });
 
@@ -84,8 +84,10 @@ export async function recalculateClientTotals(clientId: string) {
     await kv.set(clientKeysKey, totals);
 
     log.info('Client key totals saved to ' + clientKeysKey, { totals });
+    return true;
   } catch (e) {
     log.error('Error recalculating client totals:', e);
+    return false;
   }
 }
 

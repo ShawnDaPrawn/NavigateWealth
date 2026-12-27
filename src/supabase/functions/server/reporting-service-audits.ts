@@ -24,6 +24,8 @@ import {
   readAuditSecurity,
 } from './repositories/reporting-audits-repository.ts';
 
+import { exportDay } from './reporting-days.ts';
+
 const log = createModuleLogger('reporting-service');
 
 /**
@@ -93,7 +95,7 @@ export async function getComplianceAuditExport(): Promise<ComplianceAuditRow[]> 
       'Marketing Consent': marketingConsent ? 'Yes' : 'No',
       'Compliance Score': complianceScore,
       'Non-Compliant Items': nonCompliantItems || 'None',
-      'Profile Created': createdAt ? new Date(createdAt).toLocaleDateString('en-ZA') : '',
+      'Profile Created': exportDay(createdAt),
     });
   }
   return rows;
@@ -200,7 +202,7 @@ export async function getClientLifecycleAuditExport(): Promise<ClientLifecycleAu
       Severity: severity,
       Details: details,
       'Recommended Action': recommendedAction,
-      'Profile Created': createdAt ? new Date(createdAt).toLocaleDateString('en-ZA') : '',
+      'Profile Created': exportDay(createdAt),
     });
   }
 
