@@ -172,6 +172,25 @@ describe('deliverTrackedNotificationRecord', () => {
     expect(await trackingFor(record.recipientEmail)).toMatchObject({ deliveryStatus: 'sent' });
   });
 
+  it('does not email someone who unsubscribed while the email was waiting', async () => {
+    publishArticle();
+    const record = await newRecord();
+    kvStore.set(`newsletter:${record.recipientEmail}`, {
+      email: record.recipientEmail,
+      confirmed: true,
+      active: false,
+    });
+
+    const reason = 'Unsubscribed before this email was sent';
+    await expect(deliverTrackedNotificationRecord(ARTICLE, record)).rejects.toThrow(reason);
+
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(await trackingFor(record.recipientEmail)).toMatchObject({
+      deliveryStatus: 'failed_terminal',
+      deliveryError: reason,
+    });
+  });
+
   it('gives up after a single attempt on a terminal provider error', async () => {
     publishArticle();
     const record = await newRecord('bounced@example.com');

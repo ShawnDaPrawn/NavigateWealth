@@ -10,6 +10,7 @@ import * as kv from './kv_store.tsx';
 import { sendEmail } from './email-service.ts';
 import { createArticleNotificationEmail } from './article-notification-template.ts';
 import { createModuleLogger } from './stderr-logger.ts';
+import { newsletterSubscriberRecords } from './repositories/newsletter-studio-repository.ts';
 import {
   buildTrackedArticleUrl,
   isArticleEmailDeliveryTerminalStatus,
@@ -93,6 +94,14 @@ export async function deliverTrackedNotificationRecord(
   }
 
   const publishedArticle = await resolvePublishedArticleForDelivery(article);
+
+  // A retry can run days after the audience was read, so the consent record has the last word.
+  const consent = await newsletterSubscriberRecords.get(record.recipientEmail);
+  if (consent?.active === false) {
+    const reason = 'Unsubscribed before this email was sent';
+    await markArticleEmailDeliveryFailed(record.token, reason, 'failed_terminal');
+    throw new Error(reason);
+  }
 
   let lastFailure: DeliveryFailureClassification = {
     message: 'Delivery failed',

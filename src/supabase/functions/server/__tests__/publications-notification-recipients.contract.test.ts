@@ -64,8 +64,7 @@ const seedLegacy = (
 
 /**
  * Replaces the KV `get` implementation for one key only, delegating everything
- * else to the in-memory store, and restores it afterwards. Used to prove the
- * non-blocking `catch` arms actually swallow a store failure.
+ * else to the in-memory store, and restores it afterwards.
  */
 async function withFailingKey<T>(failingKey: string, run: () => Promise<T>): Promise<T> {
   const get = vi.mocked(kv.get);
@@ -163,14 +162,14 @@ describe('collectArticleNotificationRecipients — the Newsletter Contacts group
     expect(recipients.map((r) => r.email)).toEqual(['legacy@example.com']);
   });
 
-  it('keeps going when the group read fails outright', async () => {
+  it('stops when the group cannot be read, rather than leaving its members out', async () => {
     seedLegacy('legacy@example.com');
 
-    const recipients = await withFailingKey(NEWSLETTER_GROUP_KEY, () =>
+    const collecting = withFailingKey(NEWSLETTER_GROUP_KEY, () =>
       collectArticleNotificationRecipients(),
     );
 
-    expect(recipients.map((r) => r.email)).toEqual(['legacy@example.com']);
+    await expect(collecting).rejects.toThrow('so nobody was emailed');
   });
 });
 
@@ -226,6 +225,28 @@ describe('collectArticleNotificationRecipients — legacy subscriptions', () => 
     expect(recipients[total - 1].email).toBe(
       `sub${String(total - 1).padStart(4, '0')}@example.com`,
     );
+  });
+
+  it('stops when the list cannot be read to its end, rather than emailing the first part', async () => {
+    seedGroup({ externalContacts: [{ email: 'group@example.com' }] });
+    for (let index = 0; index < LEGACY_SUBSCRIPTION_PAGE_SIZE; index++) {
+      seedLegacy(`sub${index}@example.com`);
+    }
+    const list = vi.mocked(kv.listByPrefix);
+    const original = list.getMockImplementation()!;
+    list.mockImplementation(async (prefix, options) => {
+      if (options?.startAfter) throw new Error('canceling statement due to statement timeout');
+      return original(prefix, options);
+    });
+
+    const collecting = collectArticleNotificationRecipients();
+
+    await expect(collecting).rejects.toMatchObject({
+      statusCode: 503,
+      message:
+        'The subscriber list could not be read, so nobody was emailed. Try again in a few minutes.',
+    });
+    list.mockImplementation(original);
   });
 });
 
@@ -321,6 +342,18 @@ describe('collectArticleNotificationRecipients — an explicit recipient list', 
     ]);
 
     expect(recipients).toEqual([]);
+  });
+
+  it('drops a requested group member who has unsubscribed, or whose consent cannot be read', async () => {
+    const emails = ['left@example.com', 'unknown@example.com', 'stays@example.com'];
+    seedGroup({ externalContacts: emails.map((email) => ({ email })) });
+    seedLegacy('left@example.com', { active: false });
+
+    const recipients = await withFailingKey(`${NEWSLETTER_PREFIX}unknown@example.com`, () =>
+      collectArticleNotificationRecipients(emails),
+    );
+
+    expect(recipients.map((r) => r.email)).toEqual(['stays@example.com']);
   });
 
   it('still delivers the others when one legacy lookup fails', async () => {
