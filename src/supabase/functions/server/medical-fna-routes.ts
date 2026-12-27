@@ -7,7 +7,11 @@ import { Hono } from 'npm:hono';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
-import { assertClientAccess, assertRecordClientAccess } from './client-access.ts';
+import {
+  assertClientAccess,
+  assertStaffClientAccess,
+  assertStaffRecordAccess,
+} from './client-access.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import {
   CreateSessionSchema,
@@ -191,7 +195,7 @@ medicalFnaRoutes.get('/client/:clientId', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'medical-fna:list');
+    await assertStaffClientAccess(user, clientId, 'medical-fna:list');
 
     // Support both legacy (colon) and new (underscore) ID formats
     const legacyFnas = (await kv.getByPrefix(`medical-fna:client:${clientId}:`)) || [];
@@ -277,7 +281,7 @@ medicalFnaRoutes.get('/client/:clientId/auto-populate', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'medical-fna:auto-populate');
+    await assertStaffClientAccess(user, clientId, 'medical-fna:auto-populate');
 
     const inputs = await autoPopulateFromProfile(clientId);
 
@@ -310,7 +314,7 @@ medicalFnaRoutes.post('/create', async (c) => {
     // The only create route in the FNA family that never checked the caller
     // against `clientId`: it reads that client's profile (age, income,
     // dependants, medical plan) into the response and files an FNA under them.
-    await assertClientAccess(user, clientId, 'medical-fna:create');
+    await assertStaffClientAccess(user, clientId, 'medical-fna:create');
 
     log.info('Creating Medical FNA for client:', { clientId });
 
@@ -371,7 +375,7 @@ medicalFnaRoutes.put('/inputs/:fnaId', async (c) => {
       return c.json({ success: false, error: 'Medical FNA not found' }, 404);
     }
 
-    await assertRecordClientAccess(user, fna, 'medical-fna:update-inputs');
+    await assertStaffRecordAccess(user, fna, 'medical-fna:update-inputs');
     if (fna.status === 'published') {
       return c.json({ success: false, error: PUBLISHED_FNA_IS_LOCKED }, 400);
     }
@@ -412,7 +416,7 @@ medicalFnaRoutes.put('/results/:fnaId', async (c) => {
       return c.json({ success: false, error: 'Medical FNA not found' }, 404);
     }
 
-    await assertRecordClientAccess(user, fna, 'medical-fna:update-results');
+    await assertStaffRecordAccess(user, fna, 'medical-fna:update-results');
     if (fna.status === 'published') {
       return c.json({ success: false, error: PUBLISHED_FNA_IS_LOCKED }, 400);
     }
@@ -460,7 +464,7 @@ medicalFnaRoutes.post('/calculate/:fnaId', async (c) => {
       return c.json({ success: false, error: 'Medical FNA not found' }, 404);
     }
 
-    await assertRecordClientAccess(user, fna, 'medical-fna:calculate');
+    await assertStaffRecordAccess(user, fna, 'medical-fna:calculate');
     if (fna.status === 'published') {
       return c.json({ success: false, error: PUBLISHED_FNA_IS_LOCKED }, 400);
     }
@@ -517,7 +521,7 @@ medicalFnaRoutes.put('/draft/:fnaId', async (c) => {
     if (!found) return c.json({ success: false, error: 'Medical FNA not found' }, 404);
     const { key, fna } = found;
 
-    await assertRecordClientAccess(user, fna, 'medical-fna:draft');
+    await assertStaffRecordAccess(user, fna, 'medical-fna:draft');
 
     fna.status = 'draft';
     delete fna.publishedAt;
@@ -549,7 +553,7 @@ medicalFnaRoutes.post('/publish/:fnaId', async (c) => {
     }
     const { key, fna } = found;
 
-    await assertRecordClientAccess(user, fna, 'medical-fna:publish');
+    await assertStaffRecordAccess(user, fna, 'medical-fna:publish');
 
     fna.status = 'published';
     fna.publishedAt = new Date().toISOString();
@@ -582,7 +586,7 @@ medicalFnaRoutes.post('/unpublish/:fnaId', async (c) => {
     if (!found) return c.json({ success: false, error: 'Medical FNA not found' }, 404);
     const { key, fna } = found;
 
-    await assertRecordClientAccess(user, fna, 'medical-fna:unpublish');
+    await assertStaffRecordAccess(user, fna, 'medical-fna:unpublish');
 
     fna.status = 'draft';
     delete fna.publishedAt;
@@ -609,7 +613,7 @@ medicalFnaRoutes.put('/archive/:fnaId', async (c) => {
     if (!found) return c.json({ success: false, error: 'Medical FNA not found' }, 404);
     const { key, fna } = found;
 
-    await assertRecordClientAccess(user, fna, 'medical-fna:archive');
+    await assertStaffRecordAccess(user, fna, 'medical-fna:archive');
 
     fna.status = 'archived';
     fna.updatedAt = new Date().toISOString();
@@ -635,7 +639,7 @@ medicalFnaRoutes.delete('/delete/:fnaId', async (c) => {
     const found = await findMedicalFna(c.req.param('fnaId')!, c.req.query('clientId'));
     if (!found) return c.json({ success: false, error: 'Medical FNA not found' }, 404);
 
-    await assertRecordClientAccess(user, found.fna, 'medical-fna:delete');
+    await assertStaffRecordAccess(user, found.fna, 'medical-fna:delete');
 
     await kv.del(found.key);
 
@@ -659,7 +663,7 @@ medicalFnaRoutes.get('/:fnaId', async (c) => {
     const found = await findMedicalFna(c.req.param('fnaId')!, c.req.query('clientId'));
     if (!found) return c.json({ success: false, error: 'Medical FNA not found' }, 404);
 
-    await assertRecordClientAccess(user, found.fna, 'medical-fna:read');
+    await assertStaffRecordAccess(user, found.fna, 'medical-fna:read');
 
     return c.json({ success: true, data: found.fna });
   } catch (error: unknown) {

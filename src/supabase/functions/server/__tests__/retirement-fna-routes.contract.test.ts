@@ -184,8 +184,8 @@ describe('authorization', () => {
     expect((await req(path('retirement-fna-nope'), { method, body })).status).toBe(404);
   });
 
-  it('admits the client for their own sessions', async () => {
-    expect((await req(`/client/${CLIENT_A}`, { as: 'clientA' })).status).toBe(200);
+  it('shows the client none of the drafts of their own analysis', async () => {
+    expect((await req(`/client/${CLIENT_A}`, { as: 'clientA' })).status).toBe(403);
   });
 });
 

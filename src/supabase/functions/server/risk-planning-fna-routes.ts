@@ -9,7 +9,11 @@ import { Hono } from 'npm:hono';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
-import { assertClientAccess, assertRecordClientAccess } from './client-access.ts';
+import {
+  assertClientAccess,
+  assertStaffClientAccess,
+  assertStaffRecordAccess,
+} from './client-access.ts';
 import { CreateRiskPlanningFnaSchema, UpdateRiskPlanningFnaSchema } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { nextVersion } from './fna-versioning.ts';
@@ -94,7 +98,7 @@ riskPlanningFnaRoutes.get('/client-profile/:clientId', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'risk-planning-fna:client-profile');
+    await assertStaffClientAccess(user, clientId, 'risk-planning-fna:client-profile');
 
     const profileData = await autoPopulateFromProfile(clientId);
 
@@ -150,7 +154,7 @@ riskPlanningFnaRoutes.get('/client/:clientId/list', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'risk-planning-fna:list');
+    await assertStaffClientAccess(user, clientId, 'risk-planning-fna:list');
 
     const listKey = `risk_planning_fna:${clientId}:list`;
     const list = (await kv.get(listKey)) || [];
@@ -222,7 +226,7 @@ riskPlanningFnaRoutes.post('/create', async (c) => {
       );
     }
 
-    await assertClientAccess(user, clientId, 'risk-planning-fna:create');
+    await assertStaffClientAccess(user, clientId, 'risk-planning-fna:create');
 
     // Generate FNA ID and version
     const fnaId = generateFnaId();
@@ -313,7 +317,7 @@ riskPlanningFnaRoutes.get('/:fnaId', async (c) => {
       );
     }
 
-    await assertRecordClientAccess(user, fna, 'risk-planning-fna:read');
+    await assertStaffRecordAccess(user, fna, 'risk-planning-fna:read');
 
     return c.json({
       success: true,
@@ -362,7 +366,7 @@ riskPlanningFnaRoutes.put('/update/:fnaId', async (c) => {
       );
     }
 
-    await assertRecordClientAccess(user, fna, 'risk-planning-fna:update');
+    await assertStaffRecordAccess(user, fna, 'risk-planning-fna:update');
 
     if (fna.status === 'published') {
       return c.json(
@@ -432,7 +436,7 @@ riskPlanningFnaRoutes.post('/publish/:fnaId', async (c) => {
       );
     }
 
-    await assertRecordClientAccess(user, fna, 'risk-planning-fna:publish');
+    await assertStaffRecordAccess(user, fna, 'risk-planning-fna:publish');
 
     if (fna.status === 'published') {
       return c.json(
@@ -498,7 +502,7 @@ riskPlanningFnaRoutes.post('/unpublish/:fnaId', async (c) => {
       );
     }
 
-    await assertRecordClientAccess(user, fna, 'risk-planning-fna:unpublish');
+    await assertStaffRecordAccess(user, fna, 'risk-planning-fna:unpublish');
 
     if (fna.status !== 'published') {
       return c.json(
@@ -557,7 +561,7 @@ riskPlanningFnaRoutes.delete('/archive/:fnaId', async (c) => {
       );
     }
 
-    await assertRecordClientAccess(user, fna, 'risk-planning-fna:archive');
+    await assertStaffRecordAccess(user, fna, 'risk-planning-fna:archive');
 
     // Mark as archived (soft delete for compliance)
     const archivedFna = {
@@ -612,7 +616,7 @@ riskPlanningFnaRoutes.delete('/hard-delete/:fnaId', async (c) => {
       );
     }
 
-    await assertRecordClientAccess(user, fna, 'risk-planning-fna:hard-delete');
+    await assertStaffRecordAccess(user, fna, 'risk-planning-fna:hard-delete');
 
     await withdrawFromLatest('risk', fna.clientId, fnaId);
     await kv.del(`risk_planning_fna:${fnaId}`);

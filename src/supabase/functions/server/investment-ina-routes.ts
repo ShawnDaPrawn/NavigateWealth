@@ -7,7 +7,7 @@ import { Hono } from 'npm:hono';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
-import { assertClientAccess } from './client-access.ts';
+import { assertClientAccess, assertStaffClientAccess } from './client-access.ts';
 import { SaveInvestmentSessionSchema } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { versionSuffix } from './fna-versioning.ts';
@@ -45,7 +45,7 @@ investmentInaRoutes.get('/client/:clientId/auto-populate', async (c) => {
   try {
     const user = await authenticateUser(c.req.header('Authorization'));
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'investment-ina:auto-populate');
+    await assertStaffClientAccess(user, clientId, 'investment-ina:auto-populate');
 
     const inputs = await autoPopulateFromProfile(clientId);
 
@@ -64,7 +64,7 @@ investmentInaRoutes.post('/client/:clientId/calculate', async (c) => {
   try {
     const user = await authenticateUser(c.req.header('Authorization'));
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'investment-ina:calculate');
+    await assertStaffClientAccess(user, clientId, 'investment-ina:calculate');
 
     const inputs = await c.req.json();
 
@@ -92,7 +92,7 @@ investmentInaRoutes.post('/client/:clientId/save', async (c) => {
   try {
     const user = await authenticateUser(c.req.header('Authorization'));
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'investment-ina:save');
+    await assertStaffClientAccess(user, clientId, 'investment-ina:save');
 
     const body = await c.req.json();
 
@@ -149,7 +149,7 @@ investmentInaRoutes.get('/client/:clientId/sessions', async (c) => {
   try {
     const user = await authenticateUser(c.req.header('Authorization'));
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'investment-ina:sessions');
+    await assertStaffClientAccess(user, clientId, 'investment-ina:sessions');
 
     const sessions = await kv.getByPrefix(`investment-ina:client:${clientId}:`);
 
@@ -217,7 +217,7 @@ investmentInaRoutes.get('/session/:sessionId', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
-    await assertClientAccess(user, clientId, 'investment-ina:session-read');
+    await assertStaffClientAccess(user, clientId, 'investment-ina:session-read');
 
     const session = await readSession(PREFIX, clientId, sessionId);
     if (!session) return c.json({ success: false, error: NOT_FOUND }, 404);
@@ -238,7 +238,7 @@ investmentInaRoutes.put('/session/:sessionId/publish', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
-    await assertClientAccess(user, clientId, 'investment-ina:session-publish');
+    await assertStaffClientAccess(user, clientId, 'investment-ina:session-publish');
 
     const session = await readSession(PREFIX, clientId, sessionId);
     if (!session) return c.json({ success: false, error: NOT_FOUND }, 404);
@@ -261,7 +261,7 @@ investmentInaRoutes.put('/session/:sessionId/unpublish', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
-    await assertClientAccess(user, clientId, 'investment-ina:session-unpublish');
+    await assertStaffClientAccess(user, clientId, 'investment-ina:session-unpublish');
 
     const session = await readSession(PREFIX, clientId, sessionId);
     if (!session) return c.json({ success: false, error: NOT_FOUND }, 404);
@@ -290,7 +290,7 @@ investmentInaRoutes.delete('/session/:sessionId', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
-    await assertClientAccess(user, clientId, 'investment-ina:session-delete');
+    await assertStaffClientAccess(user, clientId, 'investment-ina:session-delete');
 
     if (!(await removeSession(PREFIX, clientId, sessionId))) {
       return c.json({ success: false, error: NOT_FOUND }, 404);

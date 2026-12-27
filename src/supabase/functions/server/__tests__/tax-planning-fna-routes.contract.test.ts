@@ -227,9 +227,9 @@ describe('authorization', () => {
     expect(res.status).toBe(200);
   });
 
-  it('admits the client for their own record', async () => {
+  it('denies the client their own record while the practice works on it', async () => {
     const res = await req(`/client/${CLIENT_A}`, { as: 'clientA' });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(403);
   });
 
   it('denies the client for someone else’s record', async () => {

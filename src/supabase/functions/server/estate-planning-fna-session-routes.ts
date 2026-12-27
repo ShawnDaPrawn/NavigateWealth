@@ -2,7 +2,7 @@ import { Hono } from 'npm:hono';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
-import { assertClientAccess } from './client-access.ts';
+import { assertClientAccess, assertStaffClientAccess } from './client-access.ts';
 import { SaveSessionSchema } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { nextVersion, versionSuffix } from './fna-versioning.ts';
@@ -36,7 +36,7 @@ app.get('/client/:clientId/auto-populate', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'estate-planning-fna:auto-populate');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:auto-populate');
 
     const { estateAutoPopulateFromResolver } = await import('./form-prefill-auto-populate.ts');
     const resolverInputs = await estateAutoPopulateFromResolver(clientId);
@@ -114,7 +114,7 @@ app.post('/save', async (c) => {
     }
 
     const { clientId, inputs, results, status, adviserNotes } = parsed.data;
-    await assertClientAccess(authUser, clientId, 'estate-planning-fna:save');
+    await assertStaffClientAccess(authUser, clientId, 'estate-planning-fna:save');
 
     const sessions = await kv.getByPrefix(`estate-planning-fna:client:${clientId}:`);
     // Highest stored version, not how many are stored — see fna-versioning.ts.
@@ -165,7 +165,7 @@ app.get('/client/:clientId/sessions', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'estate-planning-fna:sessions');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:sessions');
 
     const sessions = await kv.getByPrefix(`estate-planning-fna:client:${clientId}:`);
     const sortedSessions = (sessions || []).sort(
@@ -229,7 +229,7 @@ app.get('/session/:sessionId', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
-    await assertClientAccess(user, clientId, 'estate-planning-fna:session-read');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:session-read');
 
     const session = await readSession(PREFIX, clientId, sessionId);
     if (!session) return c.json({ success: false, error: NOT_FOUND }, 404);
@@ -248,7 +248,7 @@ app.put('/session/:sessionId/publish', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
-    await assertClientAccess(user, clientId, 'estate-planning-fna:session-publish');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:session-publish');
 
     const session = await readSession(PREFIX, clientId, sessionId);
     if (!session) return c.json({ success: false, error: NOT_FOUND }, 404);
@@ -268,7 +268,7 @@ app.put('/session/:sessionId/unpublish', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
-    await assertClientAccess(user, clientId, 'estate-planning-fna:session-unpublish');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:session-unpublish');
 
     const session = await readSession(PREFIX, clientId, sessionId);
     if (!session) return c.json({ success: false, error: NOT_FOUND }, 404);
@@ -294,7 +294,7 @@ app.delete('/session/:sessionId', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionOwner(sessionId, c.req.query('clientId'));
-    await assertClientAccess(user, clientId, 'estate-planning-fna:session-delete');
+    await assertStaffClientAccess(user, clientId, 'estate-planning-fna:session-delete');
 
     if (!(await removeSession(PREFIX, clientId, sessionId))) {
       return c.json({ success: false, error: NOT_FOUND }, 404);
