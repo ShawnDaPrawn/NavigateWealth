@@ -119,13 +119,15 @@ export function derivePolicyAssetsFromPolicies(
       const data = policy.data as Record<string, unknown>;
 
       if (RETIREMENT_CATEGORY_IDS.has(categoryId)) {
+        // The current field ids first: a policy captured under the retired
+        // parent schemas can also hold the old one, which nothing updates.
         const value = firstPositiveValue(data, [
           'retirement_fund_value',
           'retirement_current_value',
           'post_retirement_capital_value',
-          'ret_3',
           'ret_pre_3',
           'ret_post_3',
+          'ret_3',
         ]);
 
         if (value <= 0) return null;
@@ -140,18 +142,23 @@ export function derivePolicyAssetsFromPolicies(
           productType:
             firstNonEmptyString(data, [
               'retirement_fund_type',
-              'ret_2',
               'ret_pre_2',
               'ret_post_2',
+              'ret_2',
             ]) || 'Retirement Product',
           policyNumber:
-            firstNonEmptyString(data, ['ret_1', 'ret_pre_1', 'ret_post_1']) || 'Policy on file',
+            firstNonEmptyString(data, ['ret_pre_1', 'ret_post_1', 'ret_1']) || 'Policy on file',
           value,
         } satisfies DerivedPolicyAsset;
       }
 
       if (INVESTMENT_CATEGORY_IDS.has(categoryId)) {
-        const value = firstPositiveValue(data, ['invest_current_value', 'inv_3', 'inv_vol_3']);
+        const value = firstPositiveValue(data, [
+          'invest_current_value',
+          'inv_vol_3',
+          'inv_gua_3',
+          'inv_3',
+        ]);
 
         if (value <= 0) return null;
 
@@ -163,10 +170,10 @@ export function derivePolicyAssetsFromPolicies(
           assetTypeLabel: 'Investment Policy',
           providerName: policy.providerName?.trim() || 'Investment Provider',
           productType:
-            firstNonEmptyString(data, ['invest_product_type', 'inv_2', 'inv_vol_2', 'inv_gua_2']) ||
+            firstNonEmptyString(data, ['invest_product_type', 'inv_vol_2', 'inv_gua_2', 'inv_2']) ||
             'Investment Product',
           policyNumber:
-            firstNonEmptyString(data, ['inv_1', 'inv_vol_1', 'inv_gua_1']) || 'Policy on file',
+            firstNonEmptyString(data, ['inv_vol_1', 'inv_gua_1', 'inv_1']) || 'Policy on file',
           value,
         } satisfies DerivedPolicyAsset;
       }

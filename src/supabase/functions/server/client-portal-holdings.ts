@@ -71,6 +71,81 @@ const CATEGORY_BUCKET: Record<string, string> = {
   short_term: 'shortTerm',
 };
 
+/**
+ * Where each figure is kept, in the order to trust it. A policy captured under
+ * the retired parent schemas can hold an old id (`ret_3`, `inv_3`) beside the
+ * current one (`ret_pre_3`, `inv_vol_3`). Imports and the policy form write the
+ * current id, so an old id speaks only when the current one gives nothing, as
+ * in the admin's totals (`integrations-derive.ts`).
+ */
+const SAVINGS_VALUE_FIELDS: Record<string, readonly string[]> = {
+  retirement: [
+    'retirement_fund_value',
+    'retirement_current_value',
+    'post_retirement_capital_value',
+    'ret_pre_3',
+    'ret_post_3',
+    'ret_3',
+  ],
+  investment: ['invest_current_value', 'inv_vol_3', 'inv_gua_3', 'inv_3'],
+};
+const COVER_FIELDS = ['rp_2', 'rp_3', 'rp_4', 'rp_5', 'eb_risk_4', 'eb_ret_4', 'eb_4', 'tax_4'];
+const PREMIUM_FIELDS = [
+  'rp_6',
+  'ma_6',
+  'ret_pre_6',
+  // Not ret_post_6: a living annuity's "Income Amount" is paid out.
+  'inv_vol_6',
+  // Not eb_risk_5 (disability cover) or eb_ret_5 (a percentage of salary).
+  'eb_risk_7',
+  'eb_5',
+  'est_5',
+  'ret_6',
+  'inv_6',
+];
+// Not every "_2": rp_2 is the life cover, est_2 the executor, eb_*_2 the employer.
+const PRODUCT_FIELDS = [
+  'ret_pre_2',
+  'ret_post_2',
+  'ret_post_fixed_2',
+  'inv_vol_2',
+  'inv_gua_2',
+  'ma_2',
+  'eb_risk_3',
+  'eb_ret_3',
+  'eb_3',
+  'tax_2',
+  'ret_2',
+  'inv_2',
+];
+const POLICY_NUMBER_FIELDS = [
+  'rp_1',
+  'ret_pre_1',
+  'ret_post_1',
+  'ret_post_fixed_1',
+  'inv_vol_1',
+  'inv_gua_1',
+  'ma_1',
+  'eb_risk_1',
+  'eb_ret_1',
+  'eb_1',
+  'est_1',
+  'tax_1',
+  'ret_1',
+  'inv_1',
+];
+
+/** The first of these fields with text in it. */
+function firstText(data: Record<string, unknown>, fields: readonly string[]): string {
+  const found = fields.find((id) => typeof data[id] === 'string' && (data[id] as string).trim());
+  return found ? (data[found] as string).trim() : '';
+}
+
+/** The first of these fields with an amount in it; a blank or missing one is passed over. */
+function firstFigure(data: Record<string, unknown>, fields: readonly string[]): number {
+  return fields.map((id) => num(data[id])).find((amount) => amount > 0) ?? 0;
+}
+
 /** When a policy record last changed: `updatedAt`, else `createdAt`. */
 function recordDate(p: PolicyRecord): string | undefined {
   const value = p.updatedAt || p.createdAt;
@@ -119,39 +194,19 @@ export function extractProductHoldings(policies: PolicyRecord[]): ProductHolding
       const data = d as Record<string, unknown>;
       const allEntries = Object.entries(data);
 
-      // Policy number: first string that looks like a policy/reference number
-      let policyNumber = '';
-      let productName = '';
-      let value = 0;
+      // The known fields first; then, for a custom schema, a field named for it.
+      let policyNumber = firstText(data, POLICY_NUMBER_FIELDS);
+      let productName = firstText(data, PRODUCT_FIELDS);
+      let value = firstFigure(data, SAVINGS_VALUE_FIELDS[bucket] ?? []);
       let premium = 0;
 
-      if (bucket === 'retirement') {
-        value = num(
-          data.retirement_fund_value ??
-            data.retirement_current_value ??
-            data.post_retirement_capital_value ??
-            data.ret_3 ??
-            data.ret_pre_3 ??
-            data.ret_post_3,
-        );
-      } else if (bucket === 'investment') {
-        value = num(data.invest_current_value ?? data.inv_3 ?? data.inv_vol_3);
-      }
-
       for (const [key, val] of allEntries) {
+        if (typeof val !== 'string' || !val.trim()) continue;
         const lk = key.toLowerCase();
-        // Policy number fields end in _1 in standard schemas
-        if (lk.endsWith('_1') || lk.includes('policy') || lk.includes('reference')) {
-          if (typeof val === 'string' && val.trim() && !policyNumber) {
-            policyNumber = val.trim();
-          }
+        if (!policyNumber && (lk.endsWith('_1') || /policy|reference/.test(lk))) {
+          policyNumber = val.trim();
         }
-        // Product type / plan fields typically _2 or _3
-        if (lk.endsWith('_2') || lk.includes('type') || lk.includes('plan')) {
-          if (typeof val === 'string' && val.trim() && !productName) {
-            productName = val.trim();
-          }
-        }
+        if (!productName && /type|plan/.test(lk)) productName = val.trim();
       }
 
       // Extract value and premium using common field name patterns.
@@ -187,96 +242,9 @@ export function extractProductHoldings(policies: PolicyRecord[]): ProductHolding
         }
       }
 
-      // Also try numbered field ID patterns from default schemas
-      // rp_2=Life Cover, rp_6=Premium; ret_3/ret_pre_3=Current Value, ret_6/ret_pre_6=Premium
-      // inv_3=Current Value, inv_6=Premium; ma_6=Premium; eb_4=Cover, eb_5=Contribution
-      // tax_4=Amount Due/Refundable; est_5=Premium
-      for (const [key, val] of allEntries) {
-        // Skip non-primitive values
-        if (val !== null && typeof val === 'object') continue;
-
-        const n = num(val);
-        if (n <= 0) continue;
-        // Value fields
-        if (
-          bucket !== 'retirement' &&
-          bucket !== 'investment' &&
-          [
-            'rp_2',
-            'rp_3',
-            'rp_4',
-            'rp_5',
-            'ret_3',
-            'ret_pre_3',
-            'ret_post_3',
-            'inv_3',
-            'inv_vol_3',
-            'inv_gua_3',
-            'eb_4',
-            'eb_risk_4',
-            'eb_ret_4',
-            'tax_4',
-          ].includes(key)
-        ) {
-          if (value === 0) value = n;
-        }
-        // Premium fields
-        if (
-          [
-            'rp_6',
-            'ret_6',
-            'ret_pre_6',
-            // Not ret_post_6: a living annuity's "Income Amount" is paid out.
-            'inv_6',
-            'inv_vol_6',
-            'ma_6',
-            'eb_5',
-            'eb_risk_5',
-            'eb_ret_5',
-            'est_5',
-          ].includes(key)
-        ) {
-          if (premium === 0) premium = n;
-        }
-        // Product type from numbered fields
-        if (
-          [
-            'ret_2',
-            'ret_pre_2',
-            'ret_post_2',
-            'inv_2',
-            'inv_vol_2',
-            'inv_gua_2',
-            'eb_3',
-            'eb_risk_3',
-            'eb_ret_3',
-            'ma_2',
-            'tax_2',
-          ].includes(key)
-        ) {
-          if (!productName && typeof val === 'string') productName = val;
-        }
-        // Policy number from _1 numbered fields
-        if (
-          [
-            'rp_1',
-            'ret_1',
-            'ret_pre_1',
-            'ret_post_1',
-            'inv_1',
-            'inv_vol_1',
-            'inv_gua_1',
-            'ma_1',
-            'eb_1',
-            'eb_risk_1',
-            'eb_ret_1',
-            'est_1',
-            'tax_1',
-          ].includes(key)
-        ) {
-          if (!policyNumber && typeof val === 'string') policyNumber = val;
-        }
-      }
+      // Then the numbered fields of the default schemas.
+      if (value === 0 && !SAVINGS_VALUE_FIELDS[bucket]) value = firstFigure(data, COVER_FIELDS);
+      if (premium === 0) premium = firstFigure(data, PREMIUM_FIELDS);
 
       return {
         id: (p.id as string | undefined) || `ph-${Math.random().toString(36).substring(2, 8)}`,
