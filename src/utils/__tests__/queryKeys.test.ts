@@ -7,7 +7,6 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  adminStatsKeys,
   pendingCountsKeys,
   dashboardKeys,
   aiManagementKeys,
@@ -42,7 +41,6 @@ import {
 
 describe('admin / dashboard keys', () => {
   it('root prefixes', () => {
-    expect(adminStatsKeys.all).toEqual(['admin-stats']);
     expect(pendingCountsKeys.all).toEqual(['pendingCounts']);
   });
   it('dashboardKeys', () => {

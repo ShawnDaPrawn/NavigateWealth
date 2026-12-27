@@ -24,10 +24,6 @@
 // ADMIN — DASHBOARD & SHARED
 // ============================================================================
 
-export const adminStatsKeys = {
-  all: ['admin-stats'] as const,
-} as const;
-
 export const pendingCountsKeys = {
   all: ['pendingCounts'] as const,
 } as const;

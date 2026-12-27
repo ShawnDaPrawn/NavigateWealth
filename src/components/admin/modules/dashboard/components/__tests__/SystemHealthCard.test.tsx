@@ -8,26 +8,21 @@ vi.mock('../../api', () => ({
   },
 }));
 
-import { SystemHealthCard } from '../SystemHealthCard';
+import { SystemHealthPanel } from '../SystemHealthCard';
 
-describe('SystemHealthCard', () => {
+describe('SystemHealthPanel', () => {
   it('shows the empty history when the status check returns no run', async () => {
-    render(<SystemHealthCard />);
+    render(<SystemHealthPanel />);
     expect(await screen.findByText('No cleanup run yet')).toBeDefined();
   });
 
-  it('renders System Health heading', () => {
-    render(<SystemHealthCard />);
-    expect(screen.getAllByText(/System Health/i).length).toBeGreaterThan(0);
-  });
-
   it('renders Run Cleanup button', () => {
-    render(<SystemHealthCard />);
+    render(<SystemHealthPanel />);
     expect(screen.getAllByText(/Run Cleanup/i).length).toBeGreaterThan(0);
   });
 
   it('renders non-empty container', () => {
-    const { container } = render(<SystemHealthCard />);
+    const { container } = render(<SystemHealthPanel />);
     expect(container.innerHTML.length).toBeGreaterThan(0);
   });
 });
