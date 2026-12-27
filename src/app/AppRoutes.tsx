@@ -177,8 +177,9 @@ const OGImageGeneratorPage = React.lazy(() => import('../components/pages/OGImag
 const LinktreePage = React.lazy(() => import('../components/pages/LinktreePage'));
 const LinkedInCallbackPage = React.lazy(() => import('../components/pages/LinkedInCallbackPage'));
 const AskVascoPage = React.lazy(() => import('../components/pages/AskVascoPage'));
-// The public calculators exist only in the Navigator design, so both designs serve them.
+// The public calculators and Our Funds exist only in the Navigator design, so both designs serve them.
 const CalculatorsPage = React.lazy(() => import('../site/pages/NavigatorCalculatorsPage'));
+const FundsPage = React.lazy(() => import('../site/pages/NavigatorFundsPage'));
 const CalculatorPage = React.lazy(() => import('../site/pages/NavigatorCalculatorPage'));
 const AdminDashboardPage = React.lazy(() =>
   import('../components/pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })),
@@ -218,26 +219,8 @@ export function AppRoutes() {
             </FlexibleRoute>
           }
         />
-        <Route
-          path="/about"
-          element={
-            <FlexibleRoute>
-              <AppLayout forcePublicLayout>
-                <AboutPage />
-              </AppLayout>
-            </FlexibleRoute>
-          }
-        />
-        <Route
-          path="/team"
-          element={
-            <FlexibleRoute>
-              <AppLayout forcePublicLayout>
-                <TeamPage />
-              </AppLayout>
-            </FlexibleRoute>
-          }
-        />
+        <Route path="/about" element={publicPage(<AboutPage />)} />
+        <Route path="/team" element={publicPage(<TeamPage />)} />
         <Route
           path="/contact"
           element={
@@ -322,6 +305,7 @@ export function AppRoutes() {
         />
 
         {/* Public calculators — logged out, public layout */}
+        <Route path="/our-funds" element={publicPage(<FundsPage />)} />
         <Route path="/calculators" element={publicPage(<CalculatorsPage />)} />
         <Route path="/calculators/:id" element={publicPage(<CalculatorPage />)} />
 

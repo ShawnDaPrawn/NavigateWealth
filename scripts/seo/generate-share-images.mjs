@@ -180,6 +180,14 @@ export const SHARE_CARDS = [
     lead: 'Insurance, investments, retirement or medical aid — compared across the providers we work with.',
   },
   {
+    file: 'our-funds.png',
+    layout: 'brand',
+    kicker: 'Our Funds',
+    title: 'Compare unit trusts and offshore funds',
+    accent: 'from across the\u00a0market',
+    lead: 'Compare returns and fees, and open any fund’s latest fact sheet.',
+  },
+  {
     file: 'ask-vasco.png',
     layout: 'brand',
     kicker: 'AI financial navigator',

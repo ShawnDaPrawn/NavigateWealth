@@ -4,7 +4,7 @@
  * registry has no logo for gets undefined, so the caller writes its name.
  */
 import { describe, it, expect } from 'vitest';
-import { providerLogoForName } from '../assets/provider-logos';
+import { PROVIDER_LOGO_MAP, providerLogoForName } from '../assets/provider-logos';
 
 const logos = {
   'allan-gray': 'allan-gray.png',
@@ -29,5 +29,21 @@ describe('providerLogoForName', () => {
     expect(providerLogoForName('Allan', logos)).toBeUndefined();
     expect(providerLogoForName('', logos)).toBeUndefined();
     expect(providerLogoForName(undefined, logos)).toBeUndefined();
+  });
+
+  it('has the logo of each asset manager on the Our Funds page', () => {
+    // Images do not resolve in a unit test, so this looks up the names instead.
+    const names = Object.fromEntries(Object.keys(PROVIDER_LOGO_MAP).map((key) => [key, key]));
+    for (const name of [
+      'Allan Gray',
+      'Coronation',
+      'Foord',
+      'M&G Investments',
+      'Nedgroup Investments',
+      'Orbis',
+      'PSG',
+    ]) {
+      expect(providerLogoForName(name, names), name).toBeTruthy();
+    }
   });
 });

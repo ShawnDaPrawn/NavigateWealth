@@ -147,7 +147,8 @@ export function WebsiteFunds({ onBack }: { onBack: () => void }) {
     );
   }
 
-  const count = funds.filter(ticked).length;
+  // A fund that has since lost something the page needs is not shown there.
+  const count = funds.filter((f) => ticked(f) && websiteGaps(f).length === 0).length;
   return (
     <div className="space-y-5">
       <div className="space-y-2">
@@ -159,6 +160,14 @@ export function WebsiteFunds({ onBack }: { onBack: () => void }) {
           }
           actions={
             <>
+              <a
+                href="/our-funds"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-nw-ink underline decoration-nw-line underline-offset-4 hover:decoration-current md:min-h-10"
+              >
+                Open page
+              </a>
               {isSuperAdmin && untickedReady.length > 0 && (
                 <DsButton
                   disabled={save.isPending}

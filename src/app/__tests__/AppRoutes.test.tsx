@@ -86,6 +86,7 @@ const routes: Destination[] = [
   ['/resources/newsletter/june', 'NewsletterDetail', site, { slug: 'june' }],
   ['/design-system', 'DesignSystem', site],
   ['/ask-vasco', 'AskVasco', site],
+  ['/our-funds', 'NavigatorFunds', site],
   ['/calculators', 'NavigatorCalculators', site],
   ['/calculators/budget', 'NavigatorCalculator', site, { id: 'budget' }],
   ['/legal', 'Legal', site],
@@ -162,6 +163,7 @@ const routes: Destination[] = [
 // module and choose the right export for each matched route.
 const folders: Record<string, string> = {
   NavigatorCalculator: 'site/pages',
+  NavigatorFunds: 'site/pages',
   NavigatorCalculators: 'site/pages',
   VisitorWill: 'components/portal/will-builder',
   WillBuilder: 'components/portal/will-builder',
