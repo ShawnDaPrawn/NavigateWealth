@@ -14,6 +14,7 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { newsletterSubscriberRecords } from './repositories/newsletter-studio-repository.ts';
 import { resolveClientFirstName, resolveClientLastName } from './client-display-name.ts';
+import { isClosedOrSuspended } from './closed-client-emails.ts';
 import {
   addNewsletterSubscriber,
   addNewsletterSubscribersBulk,
@@ -474,7 +475,7 @@ export async function reconcileClientsToSubscribers(): Promise<{
   const clientEmails = new Map<string, { email: string; firstName: string; surname: string }>();
 
   for (const profile of profiles) {
-    if (!profile) continue;
+    if (!profile || isClosedOrSuspended(profile)) continue;
     const profileEmail = (
       profile.email ||
       profile.personalInformation?.email ||

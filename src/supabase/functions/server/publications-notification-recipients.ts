@@ -1,6 +1,7 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { APIError } from './error.middleware.ts';
+import { listClosedClientEmails } from './closed-client-emails.ts';
 import { backfillLegacyNewsletterSubscribersToGroup } from './newsletter-group-service.ts';
 import {
   chunkArray,
@@ -275,5 +276,8 @@ export async function collectArticleNotificationRecipients(
     }
   }
 
-  return [...recipientMap.values()].sort((a, b) => a.email.localeCompare(b.email));
+  const closed = await listClosedClientEmails();
+  return [...recipientMap.values()]
+    .filter(({ email }) => !closed.has(email))
+    .sort((a, b) => a.email.localeCompare(b.email));
 }
