@@ -10,7 +10,6 @@ import type { SignatureData, SignerSessionData } from '../types';
 const service = vi.hoisted(() => ({
   saveSignerSignature: vi.fn(async () => ({ success: true })),
   pauseSigning: vi.fn(async () => ({ success: true })),
-  downloadDocument: vi.fn(async () => null),
 }));
 const uploadAttachment = vi.hoisted(() => vi.fn());
 vi.mock('../services/esignSignerService', () => ({
