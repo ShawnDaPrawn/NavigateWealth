@@ -220,7 +220,7 @@ describe('approval', () => {
     expect(mail.sendClientApprovalEmail).toHaveBeenCalledExactlyOnceWith({
       to: contactEmail,
       clientName: 'Sam Example',
-      applicationNumber: appId,
+      applicationNumber: 'NW-001',
     });
     expect(mail.sendAdminApprovalNotification).toHaveBeenCalledWith(
       expect.objectContaining({ applicationId: appId, approvedBy: reviewer, email: contactEmail }),
@@ -439,7 +439,7 @@ describe('decline', () => {
     expect(mail.sendClientDeclineEmail).toHaveBeenCalledExactlyOnceWith({
       to: contactEmail,
       clientName: 'Sam Example',
-      applicationNumber: appId,
+      applicationNumber: 'NW-001',
       reason: 'Proof of address missing',
     });
     expect(mail.sendClientApprovalEmail).not.toHaveBeenCalled();
