@@ -7,6 +7,7 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { nextVersion } from './fna-versioning.ts';
+import { readInvestmentPolicy, unwrapPolicyRegister } from './estate-client-records.ts';
 import {
   calculateINA,
   formatRands,
@@ -32,27 +33,12 @@ export interface VersionedSession {
   status?: string;
   [key: string]: unknown;
 }
-export interface InvestmentEntry {
-  id?: string;
-  name?: string;
-  productName?: string;
-  provider?: string;
-  currentValue?: string | number;
-  contribution?: string | number;
-  monthlyContribution?: string | number;
-  expectedDrawdownDate?: string;
-  riskCategory?: string;
-  isDiscretionary?: boolean;
-  [key: string]: unknown;
-}
 export interface DiscretionaryInvestment {
   id: string;
   productName: string;
   provider: string;
   currentValue: number;
   monthlyContribution: number;
-  expectedDrawdownDate?: string;
-  riskCategory: string;
   isDiscretionary: boolean;
 }
 
@@ -79,71 +65,53 @@ export function getDefaultEconomicAssumptions() {
 }
 
 /**
- * Auto-populate Investment INA inputs from client profile and existing investments
+ * The client's investments from the policy register (Policy details), which
+ * is where the platform keeps them. This used to read `policies:{clientId}`,
+ * a key nothing writes, so every goals analysis found no investments and
+ * counted none of the client's existing capital.
+ *
+ * The id is the policy's own: `goalLinksByPolicyId` marks a goal's
+ * investments in the policy tables by it.
  */
-export async function autoPopulateFromProfile(clientId: string) {
-  try {
-    log.info('📋 Auto-populating Investment INA for client:', { clientId });
-    const { investmentAutoPopulateFromResolver } = await import('./form-prefill-auto-populate.ts');
-    const step1 = await investmentAutoPopulateFromResolver(clientId);
-
-    const policiesKey = `policies:${clientId}`;
-    const policies = (await kv.get(policiesKey)) || { investments: [] };
-
-    const discretionaryInvestments = (policies.investments || [])
-      .filter((inv: InvestmentEntry) => inv.isDiscretionary === true)
-      .map((inv: InvestmentEntry) => ({
-        id: inv.id,
-        productName: inv.name || inv.productName || 'Unnamed Investment',
-        provider: inv.provider || '',
-        currentValue: parseFloat(String(inv.currentValue)) || 0,
-        monthlyContribution: parseFloat(String(inv.contribution || inv.monthlyContribution || 0)),
-        expectedDrawdownDate: inv.expectedDrawdownDate,
-        riskCategory: inv.riskCategory || 'balanced',
+export function investmentsFromRegister(register: unknown): DiscretionaryInvestment[] {
+  return unwrapPolicyRegister(register).flatMap((policy) => {
+    const investment = readInvestmentPolicy(policy);
+    if (!investment || !policy.id) return [];
+    const { provider, productType, currentValue, monthlyContribution } = investment;
+    return [
+      {
+        id: String(policy.id),
+        productName: [provider, productType || 'Investment'].filter(Boolean).join(' '),
+        provider,
+        currentValue,
+        monthlyContribution,
         isDiscretionary: true,
-      }));
-
-    const totalDiscretionaryCapitalCurrent = discretionaryInvestments.reduce(
-      (sum: number, inv: DiscretionaryInvestment) => sum + inv.currentValue,
-      0,
-    );
-
-    const totalDiscretionaryMonthlyContributions = discretionaryInvestments.reduce(
-      (sum: number, inv: DiscretionaryInvestment) => sum + inv.monthlyContribution,
-      0,
-    );
-
-    const economicAssumptions = getDefaultEconomicAssumptions();
-
-    return {
-      ...step1,
-      longTermInflationRate: economicAssumptions.longTermInflationRate,
-      expectedRealReturns: economicAssumptions.expectedRealReturns,
-      discretionaryInvestments,
-      totalDiscretionaryCapitalCurrent,
-      totalDiscretionaryMonthlyContributions,
-      goals: [],
-    };
-  } catch (error) {
-    log.error('❌ Error auto-populating Investment INA:', error);
-    return getDefaultInputs();
-  }
+      },
+    ];
+  });
 }
 
-export function getDefaultInputs() {
-  const economicAssumptions = getDefaultEconomicAssumptions();
+/**
+ * Auto-populate Investment INA inputs from the client's profile and policies.
+ * A read that fails is raised, not answered with "no investments": the wizard
+ * then tells the adviser the records did not load.
+ */
+export async function autoPopulateFromProfile(clientId: string) {
+  log.info('📋 Auto-populating Investment INA for client:', { clientId });
+  const { investmentAutoPopulateFromResolver } = await import('./form-prefill-auto-populate.ts');
+  const step1 = await investmentAutoPopulateFromResolver(clientId);
+  const discretionaryInvestments = investmentsFromRegister(
+    await kv.get(`policies:client:${clientId}`),
+  );
+  const total = (field: 'currentValue' | 'monthlyContribution') =>
+    discretionaryInvestments.reduce((sum, investment) => sum + investment[field], 0);
+
   return {
-    currentAge: 0,
-    dateOfBirth: '',
-    householdDependants: 0,
-    grossMonthlyIncome: 0,
-    netMonthlyIncome: 0,
-    clientRiskProfile: 'balanced',
-    longTermInflationRate: economicAssumptions.longTermInflationRate,
-    expectedRealReturns: economicAssumptions.expectedRealReturns,
-    discretionaryInvestments: [],
-    totalDiscretionaryCapitalCurrent: 0,
-    totalDiscretionaryMonthlyContributions: 0,
+    ...step1,
+    ...getDefaultEconomicAssumptions(),
+    discretionaryInvestments,
+    totalDiscretionaryCapitalCurrent: total('currentValue'),
+    totalDiscretionaryMonthlyContributions: total('monthlyContribution'),
     goals: [],
   };
 }
