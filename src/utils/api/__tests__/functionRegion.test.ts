@@ -156,12 +156,26 @@ describe('the interceptor pins Edge Function requests', () => {
   });
 
   it.each([
+    'wills',
+    'notifications',
+    'funds',
+    'operating-manual',
+    'calculators',
+    'reports',
+    'agent-hub',
+  ])('pins the %s function as well', async (name) => {
+    installFunctionRegionInterceptor();
+    await fetch(`https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/${name}/health`);
+    expect(seen[0].headers.get('x-region')).toBe('us-east-1');
+  });
+
+  it.each([
     ['Supabase auth', 'https://vpjmdsltwrnpefzcgdmz.supabase.co/auth/v1/token'],
     ['Supabase storage', 'https://vpjmdsltwrnpefzcgdmz.supabase.co/storage/v1/object/x.pdf'],
     ['PostgREST', 'https://vpjmdsltwrnpefzcgdmz.supabase.co/rest/v1/clients'],
     ['a third party', 'https://api.example.com/v1/things'],
     ['a same-origin asset', '/img/optimized/hero-1280.avif'],
-    ['a different Supabase function', 'https://other.supabase.co/functions/v1/some-other-fn'],
+    ['a function of another project', 'https://other.supabase.co/functions/v1/some-other-fn'],
   ])('leaves %s alone', async (_label, url) => {
     installFunctionRegionInterceptor();
     await fetch(url);

@@ -64,9 +64,10 @@
  * Edge Function and nothing else. New call sites are covered whether or not
  * their author has read this file.
  *
- * `x-region` is on the function's CORS allow-list (see `create-app.ts`, shipped
- * ahead of this change), so it does not trip a preflight.
+ * `x-region` is on every function's CORS allow-list (`create-app.ts` for the
+ * main one, `function-shell.ts` for the others), so it does not trip a preflight.
  */
+import { projectId, supabaseUrl } from '../supabase/info';
 
 /** The region the Postgres database runs in. Reported by `get_project`. */
 export const DATABASE_REGION = 'us-east-2';
@@ -182,11 +183,14 @@ export function withFunctionRegion<T extends Record<string, string>>(
 // ============================================================================
 
 /**
- * URL prefix every Edge Function request shares. Anything else is left alone —
- * this must not touch Supabase auth/storage/PostgREST calls, third-party APIs,
- * Vite's own dev requests, or asset loads.
+ * Where every Edge Function of this project answers, the main one and the small
+ * ones alike; callers use either form. Anything else is left alone — this must
+ * not touch Supabase auth/storage/PostgREST calls, third-party APIs, Vite's own
+ * dev requests, or asset loads.
  */
-const FUNCTION_URL_MARKER = '/functions/v1/make-server-91ed8379';
+const FUNCTION_URLS = [supabaseUrl, `https://${projectId}.supabase.co`].map(
+  (origin) => `${origin}/functions/v1/`,
+);
 
 /** Set once installed, so a double install cannot stack wrappers. */
 let installed = false;
@@ -234,7 +238,9 @@ export function installFunctionRegionInterceptor(region: string | null = FUNCTIO
       return original(input as RequestInfo, init);
     }
 
-    if (!url.includes(FUNCTION_URL_MARKER)) return original(input as RequestInfo, init);
+    if (!FUNCTION_URLS.some((base) => url.startsWith(base))) {
+      return original(input as RequestInfo, init);
+    }
 
     // `Headers` merges correctly across all three input shapes (object,
     // array-of-pairs, Headers) where a spread would silently drop two of them.
