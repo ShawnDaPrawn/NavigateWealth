@@ -33,8 +33,8 @@ import {
   type ArticleNotificationRunResult,
 } from './publications-notification-service.ts';
 import {
-  listArticleIdsFromEmailTrackingKeyScan,
   listArticleEmailTrackingRecords,
+  listArticleEmailTrackingRecordsByArticle,
   summarizeArticleEmailEngagement,
   summarizeTrackedRecipientDeliveries,
 } from './publications-email-engagement-service.ts';
@@ -197,7 +197,7 @@ notificationsRoutes.get(
     const articleMap = new Map(articles.map((article) => [article.id, article]));
     const deletedArticleMap = new Map(deletedArticles.map((article) => [article.id, article]));
 
-    const trackingArticleIds = await listArticleIdsFromEmailTrackingKeyScan();
+    const grouped = await listArticleEmailTrackingRecordsByArticle();
     const latestCampaignByArticle = new Map<string, (typeof campaigns)[number]>();
     for (const campaign of campaigns) {
       if (!latestCampaignByArticle.has(campaign.articleId)) {
@@ -207,26 +207,10 @@ notificationsRoutes.get(
 
     const articleIds = new Set<string>([
       ...articles.map((a) => a.id),
-      ...trackingArticleIds,
+      ...grouped.keys(),
       ...latestCampaignByArticle.keys(),
       ...deletedArticleMap.keys(),
     ]);
-
-    const grouped = new Map<string, Awaited<ReturnType<typeof listArticleEmailTrackingRecords>>>();
-    const articleIdList = [...articleIds];
-    const chunkSize = 10;
-    for (let index = 0; index < articleIdList.length; index += chunkSize) {
-      const chunk = articleIdList.slice(index, index + chunkSize);
-      const rows = await Promise.all(
-        chunk.map((articleId) => listArticleEmailTrackingRecords(articleId)),
-      );
-      chunk.forEach((articleId, offset) => {
-        const articleRecords = rows[offset];
-        if (articleRecords.length > 0) {
-          grouped.set(articleId, articleRecords);
-        }
-      });
-    }
 
     const summaries = [...articleIds]
       .map((articleId) => {

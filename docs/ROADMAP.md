@@ -469,7 +469,8 @@ Sequenced after WS0; runs in parallel with WS1/WS2. The order inside matters:
    handling. Migrate one namespace per PR. Lower the direct call and
    importer baselines as each set of callers moves behind its repository.
    _Gate:_ no unbounded `getByPrefix` on any request path (make this the F9
-   test); a scale test asserts correct behaviour past 1,000 rows.
+   test). Reads past 1,000 rows have been complete since 2026-12-27
+   (`kv-store-paging.test.ts`), so what is left here is their cost.
 2. **Promote entities to Postgres (Stage D).** `clients` → `applications` →
    `tasks` → `policies` → `communications`, each via the proven FNA-intake
    pattern: migration + RLS → dual-write → backfill → read-flag → cutover.

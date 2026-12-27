@@ -1725,10 +1725,11 @@ is work not yet done, not budget.
   or online meetings, and tax through Profin Accounting are in
   `src/config/companyFacts.ts` (owner-confirmed, October 2026). Three copies are
   data, not code:
-  - **Ask Vasco prompt: republished.** `ai:prompt:vasco-public:public:active`
-    and `:draft` now hold the code seed. The previous prompt, which was the
-    untouched old seed, is kept as a version, so the admin AI prompt editor
-    can roll back to it.
+  - **Ask Vasco prompt: republished**, last on 2026-12-27, to say that the firm
+    advises clients nationwide and its office is in Pretoria.
+    `ai:prompt:vasco-public:public:active` and `:draft` hold the code seed word
+    for word. Each earlier prompt is kept as a version, so the admin AI prompt
+    editor can roll back to it.
   - **E-sign platform certificate: retired, replacement pending.** The
     certificate from 2026-02-25 (serial `01c959c39a345859c3`) carried the old
     organisation name and city. Its Vault and KV copies now have `expiresAt`

@@ -205,8 +205,10 @@ export function createKvRepository<T>(namespace: string): KvRepository<T> {
         );
       }
       const prefix = idPrefix ? `${namespace}${idPrefix}` : namespace;
+      // Every match, like `listAll`. This used to ask for one page of 1,000,
+      // which would have dropped the rest of a larger namespace in silence.
       const rows =
-        ((await kv.listByPrefix(prefix, { limit: MAX_PAGE_SIZE })) as Array<{
+        ((await kv.listByPrefix(prefix, { limit: Infinity })) as Array<{
           key: string;
           value: T;
         }>) ?? [];

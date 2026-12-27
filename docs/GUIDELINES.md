@@ -1404,6 +1404,10 @@ neighbours are.
   (`kv.getByPrefixWhereFieldEquals`, or a query against a table). A job that
   runs every minute must not load every record to find none are due.
 - Lists are paginated and say when they are truncated.
+- The data API returns at most 1,000 rows for one request and gives no sign that
+  there were more. The `kv` helpers page past that. A direct table query must
+  page too, or filter until it cannot match that many. Accounts are read with
+  `listAllAuthUsers`, never `auth.admin.listUsers()`, which returns 50.
 
 ### 21.4 Migrations
 

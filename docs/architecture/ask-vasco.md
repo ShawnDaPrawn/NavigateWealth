@@ -28,6 +28,21 @@ builds each turn's instructions from four parts:
 3. a "right now" snapshot (date, who is asking);
 4. passages retrieved from the libraries the place may read.
 
+Two things to know before changing what the website Vasco says:
+
+- **The code holds a starting text; the published prompt is what runs.** The
+  website's house instructions start from `VASCO_SYSTEM_PROMPT` in
+  `vasco-service.ts`. Once a prompt is stored, changing the code changes nothing
+  on the site. Change the code and publish the same text, so that the version
+  history shows it. `replaceUntouchedSeed` records no version, so it suits only a
+  prompt nobody has published.
+- **A topic filter runs before the prompt.** `isVascoPublicTopicAllowed` in
+  `vasco-guardrails.ts` refuses questions that look like general knowledge, and
+  the visitor gets a fixed reply that no instruction can change. Until December
+  2026 it refused "Can you help me if I live in Cape Town?". Test a new kind of
+  question through the route (`vasco-routes.guardrails.test.ts`), not only
+  against the prompt.
+
 Access is defined by the tools a place is given (`vasco-tools.ts`), not by the
 prompt. The website has `search_knowledge` only; the portal adds
 `get_my_record`; the team adds `find_clients`, `get_client_record`,

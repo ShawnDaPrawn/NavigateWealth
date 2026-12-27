@@ -117,13 +117,16 @@ const mockSuperAdmin = {
   user_metadata: { name: 'Shawn Francisco' },
   created_at: '2025-01-01T00:00:00.000Z',
 };
+const mockAccounts = [...Array(60).fill({ id: 'other', email: 'other@test.co' }), mockSuperAdmin];
 
 vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     auth: {
       admin: {
-        listUsers: vi.fn(async () => ({
-          data: { users: [mockSuperAdmin] },
+        // Newest first and 50 to a page unless asked for more, like the real one.
+        // The owner's account is the oldest, so it comes last.
+        listUsers: vi.fn(async ({ page = 1, perPage = 50 } = {}) => ({
+          data: { users: mockAccounts.slice((page - 1) * perPage, page * perPage) },
           error: null,
         })),
         updateUserById: vi.fn(async (_id: string, updates: unknown) => ({
@@ -192,11 +195,6 @@ vi.mock('../client-management-visibility.ts', () => ({
 vi.mock('../profile-application-sync.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../profile-application-sync.ts')>()),
   syncProfileToApplication: vi.fn(async () => {}),
-}));
-
-// ── Auth admin list users stub ────────────────────────────────────────────────
-vi.mock('../auth-admin-list-users.ts', () => ({
-  listAllAuthUsers: vi.fn(async () => [mockSuperAdmin]),
 }));
 
 // ── Application number utils stub ─────────────────────────────────────────────
