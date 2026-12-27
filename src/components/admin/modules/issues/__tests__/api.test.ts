@@ -389,6 +389,23 @@ describe('createQualityIssueRemediationTask', () => {
     expect(result.workflow).toEqual(workflow);
   });
 
+  it('goes on with the task it made when a later step failed, instead of making a second', async () => {
+    const task = { id: 'task-9', title: 'Fix issue' };
+    mockCreateTask.mockResolvedValue(task);
+    mockSaveChecklist.mockRejectedValueOnce(new Error('Checklist failed'));
+    mockApiPatch
+      .mockRejectedValueOnce(new Error('Link failed'))
+      .mockResolvedValue({ success: true, workflow: { fingerprint: 'fp-9', status: 'open' } });
+    const issue = makeIssue({ fingerprint: 'fp-9' });
+    await expect(createQualityIssueRemediationTask(issue)).rejects.toThrow('Checklist failed');
+    await expect(createQualityIssueRemediationTask(issue)).rejects.toThrow('Link failed');
+    expect((await createQualityIssueRemediationTask(issue)).task).toEqual(task);
+    expect(mockCreateTask).toHaveBeenCalledOnce();
+    // Once it is linked, a new request for the same issue is a new task.
+    await createQualityIssueRemediationTask(issue);
+    expect(mockCreateTask).toHaveBeenCalledTimes(2);
+  });
+
   it('propagates errors from task creation', async () => {
     mockCreateTask.mockRejectedValue(new Error('Create task failed'));
     await expect(createQualityIssueRemediationTask(makeIssue())).rejects.toThrow(

@@ -185,9 +185,15 @@ function buildIssueTaskPayload(issue: QualityIssue) {
   };
 }
 
+/** Tasks whose checklist or link to their issue is not stored yet: a second try goes on with them. */
+const unlinkedTasks = new Map<string, Awaited<ReturnType<typeof TasksAPI.createTask>>>();
+
 export async function createQualityIssueRemediationTask(issue: QualityIssue) {
   const taskPlan = buildQualityIssueTaskPlan(issue);
-  const task = await TasksAPI.createTask(buildIssueTaskPayload(issue));
+  const task =
+    unlinkedTasks.get(issue.fingerprint) ??
+    (await TasksAPI.createTask(buildIssueTaskPayload(issue)));
+  unlinkedTasks.set(issue.fingerprint, task);
   await TasksAPI.saveChecklist(
     task.id,
     taskPlan.checklist.map((text, index) => ({
@@ -205,6 +211,7 @@ export async function createQualityIssueRemediationTask(issue: QualityIssue) {
     statusNote: issue.statusNote || taskPlan.statusNote,
     resolutionEvidence: issue.resolutionEvidence || undefined,
   });
+  unlinkedTasks.delete(issue.fingerprint);
 
   return {
     task,
