@@ -118,6 +118,12 @@ export interface SchemaField {
   type?: string;
 }
 
+/** Keys that hold rands a month, which the default schema records as a share of salary. */
+const CONTRIBUTION_IN_RANDS = new Set([
+  'eb_retirement_contribution_employee',
+  'eb_retirement_contribution_employer',
+]);
+
 /**
  * Given a policy's data and the schema fields for its category, return a new
  * data object where every entry that has a keyId is ALSO keyed by that keyId.
@@ -129,6 +135,8 @@ export function normalizePolicyData(
 ): Record<string, unknown> {
   const out = { ...data };
   for (const field of schemaFields) {
+    // 7.5% of salary is not R7.50 a month, so it never reads as a premium.
+    if (field.type === 'percentage' && CONTRIBUTION_IN_RANDS.has(field.keyId ?? '')) continue;
     if (field.keyId && data[field.id] !== undefined) {
       out[field.keyId] = data[field.id];
     }
