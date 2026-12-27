@@ -139,7 +139,10 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
       let savedArticle: Article;
 
       // Prepare API input (mapping formData to what server expects)
-      // Server stores body as 'body', image as 'hero_image_url', schedule as 'scheduled_for'
+      // Server stores body as 'body' and the image as 'hero_image_url'.
+      // `status` and the schedule stay out: the form holds them as they were when the
+      // editor opened, and sending them back undid whatever had happened since. A live
+      // article went back to draft; one taken offline went live and was emailed again.
       const apiInput: Record<string, string | number | boolean | null | undefined> = {
         title: formData.title,
         subtitle: formData.subtitle,
@@ -152,9 +155,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
         thumbnail_image_url: formData.thumbnail_image_url,
         author_name: formData.author_name,
         reading_time_minutes: formData.reading_time_minutes,
-        status: formData.status,
         is_featured: formData.is_featured,
-        scheduled_for: formData.scheduled_publish_at,
         seo_title: formData.meta_title,
         seo_description: formData.meta_description,
         seo_canonical_url: formData.canonical_url,

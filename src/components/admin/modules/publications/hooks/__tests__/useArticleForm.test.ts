@@ -411,6 +411,22 @@ describe('useArticleForm', () => {
     expect(result.current.isSaving).toBe(false);
   });
 
+  it('save leaves the state of an existing article to the server', async () => {
+    // It may have been published, scheduled or taken offline since it was opened.
+    const article = makeArticle({ status: 'scheduled', scheduled_for: '2026-02-01T07:30:00.000Z' });
+    mockUpdateArticle.mockResolvedValueOnce(article);
+    const { result } = renderHook(() => useArticleForm({ article }));
+
+    await act(async () => {
+      await result.current.save();
+    });
+
+    const sent = mockUpdateArticle.mock.calls[0][0];
+    expect(sent).toMatchObject({ id: 'art-1', title: article.title, body: article.body });
+    expect(sent).not.toHaveProperty('status');
+    expect(sent).not.toHaveProperty('scheduled_for');
+  });
+
   // ── reset ─────────────────────────────────────────────────────────────────
 
   it('reset restores formData to DEFAULT_ARTICLE when no article prop is given', async () => {

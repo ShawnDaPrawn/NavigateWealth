@@ -176,7 +176,8 @@ describe('Draft validation and editing', () => {
     click('Update article');
     expect(await screen.findByText('Article saved successfully')).toBeTruthy();
     const live = api.updateArticle.mock.calls[0][0];
-    expect(live).toMatchObject({ status: 'published', title: 'Revised title', slug: 'planning' });
+    expect(live).toMatchObject({ title: 'Revised title', slug: 'planning' });
+    expect(live).not.toHaveProperty('status');
     expect(success).toHaveBeenCalledWith(expect.stringContaining('now live'));
     expect(events.onSaved).not.toHaveBeenCalled();
   });
@@ -341,6 +342,22 @@ describe('Publishing and subscriber consent', () => {
     expect(screen.getByText('12 / 12')).toBeTruthy();
     click('Done');
     expect(events.onSaved).toHaveBeenCalledOnce();
+  });
+
+  it('does not take the article offline again while the summary is on screen', async () => {
+    const done = { ...campaign, status: 'completed' };
+    api.publishArticle.mockResolvedValueOnce({ notificationCampaign: done });
+    api.getNotificationCampaign.mockResolvedValue(done);
+    editor();
+    fill(/Optional subtitle/, 'New details');
+    vi.useFakeTimers();
+    await publish();
+    api.updateArticle.mockClear();
+    await advance(60_000);
+    expect(screen.getByText('Publish summary')).toBeTruthy();
+    expect(api.updateArticle).not.toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'draft' }),
+    );
   });
 
   it.each([true, false])('retries a failed job poll (existing %s)', async (existing) => {
