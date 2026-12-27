@@ -27,6 +27,8 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireCronAuth } from './cron-auth.ts';
 import { withLinkedClient } from './calendar-client-link.ts';
+import type { CalendarEvent } from './calendar-types.ts';
+import { meetingsBetween } from '../../../shared/calendar/recurrence.ts';
 import { getAllClients } from './communication-business-logic.ts';
 import type { CommunicationClient, SupabaseAdminClient } from './communication-types.ts';
 import { sendEmail, createEmailTemplate, getFooterSettings } from './email-service.ts';
@@ -119,8 +121,9 @@ app.post(
     const { data: rawEvents, error } = await getSupabase()
       .from('events')
       .select('*')
-      .gte('start_at', dayStartUtc.toISOString())
       .lt('start_at', dayEndUtc.toISOString())
+      // One that repeats is a single row with the date of its first meeting.
+      .or(`start_at.gte."${dayStartUtc.toISOString()}",recurrence_rule.not.is.null`)
       .neq('status', 'cancelled')
       .order('start_at', { ascending: true });
 
@@ -129,7 +132,10 @@ app.post(
       return c.json({ success: false, error: `DB query failed: ${error.message}` }, 500);
     }
 
-    const events = (rawEvents || []).map(withLinkedClient);
+    const events = ((rawEvents || []) as Array<CalendarEvent & Record<string, unknown>>)
+      .flatMap((event) => meetingsBetween(event, dayStartUtc, dayEndUtc))
+      .sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))
+      .map(withLinkedClient);
 
     const todayFormatted = new Date().toLocaleDateString('en-ZA', {
       weekday: 'long',

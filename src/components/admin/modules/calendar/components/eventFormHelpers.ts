@@ -9,8 +9,27 @@
  * meeting runs, and the end time follows.
  */
 
-import { addMinutes, differenceInMinutes, format, isValid, set, startOfDay } from 'date-fns';
+import {
+  addMinutes,
+  addYears,
+  differenceInMinutes,
+  format,
+  isSameDay,
+  isValid,
+  set,
+  startOfDay,
+} from 'date-fns';
+import {
+  DEFAULT_RECURRENCE,
+  meetingsBetween,
+  parseRecurrenceRule,
+  type RecurrenceFrequency,
+  type RecurrenceState,
+} from '@/shared/calendar/recurrence';
 import type { CalendarEvent, LocationType } from '../types';
+
+export { DEFAULT_RECURRENCE, parseRecurrenceRule };
+export type { RecurrenceFrequency, RecurrenceState };
 
 // ============================================================================
 // TIME SLOTS & DURATIONS
@@ -136,25 +155,44 @@ export function isOutsideBusinessHours(start: Date, end: Date): boolean {
 
 /**
  * First non-cancelled event that overlaps [start, end), ignoring `excludeId`
- * (the event being edited).
+ * (the event being edited). Where either of them repeats, every meeting counts,
+ * and the one returned carries the times of the meeting that is in the way.
  */
 export function findConflict(
   events: CalendarEvent[],
   start: Date,
   end: Date,
   excludeId?: string | null,
+  repeat: RecurrenceState = DEFAULT_RECURRENCE,
 ): CalendarEvent | null {
-  const s = start.getTime();
-  const e = end.getTime();
-  return (
-    events.find((ev) => {
-      if (excludeId && ev.id === excludeId) return false;
-      if (ev.status === 'cancelled') return false;
-      const evStart = new Date(ev.start_at).getTime();
-      const evEnd = new Date(ev.end_at).getTime();
-      return s < evEnd && e > evStart;
-    }) ?? null
-  );
+  const length = end.getTime() - start.getTime();
+  if (!(length > 0)) return null;
+  const wanted = {
+    start_at: start.toISOString(),
+    end_at: end.toISOString(),
+    recurrence_rule: buildRecurrenceRule(repeat),
+  };
+  const horizon = addYears(start, MAX_RECURRENCE_YEARS);
+  const times = meetingsBetween(wanted, start, horizon).map((m) => Date.parse(m.start_at));
+  const until = new Date(times[times.length - 1] + length);
+  for (const event of events) {
+    if (event.id === excludeId || event.status === 'cancelled') continue;
+    const itsLength = Date.parse(event.end_at) - Date.parse(event.start_at);
+    if (!(itsLength > 0)) continue;
+    const inTheWay = meetingsBetween(event, new Date(+start - itsLength), until).find((m) => {
+      const its = Date.parse(m.start_at);
+      return times.some((time) => time < its + itsLength && time + length > its);
+    });
+    if (inTheWay) return inTheWay;
+  }
+  return null;
+}
+
+/** "10:00–11:00", with the day in front when a repeat clashes on another day. */
+export function clashTime(clash: CalendarEvent, start: Date): string {
+  const from = new Date(clash.start_at);
+  const day = isSameDay(from, start) ? '' : format(from, 'd MMM yyyy, ');
+  return `${day}${format(from, 'HH:mm')}–${format(new Date(clash.end_at), 'HH:mm')}`;
 }
 
 /** Accepts a meeting link only when it is an absolute http(s) URL. */
@@ -183,48 +221,8 @@ export function normaliseLocationType(type: LocationType | null | undefined): Fo
 // RECURRENCE
 // ============================================================================
 
-export type RecurrenceFrequency = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly';
-
-export interface RecurrenceState {
-  frequency: RecurrenceFrequency;
-  interval: number;
-  /** `yyyy-MM-dd` or empty. */
-  endDate: string;
-}
-
-export const DEFAULT_RECURRENCE: RecurrenceState = { frequency: 'none', interval: 1, endDate: '' };
-
 /** Longest a recurring series may run from its start date, in years. */
 export const MAX_RECURRENCE_YEARS = 2;
-
-/** Parse the JSON rule the backend stores. Unreadable rules become "none". */
-export function parseRecurrenceRule(rule: string | null | undefined): RecurrenceState {
-  if (!rule) return DEFAULT_RECURRENCE;
-  try {
-    const parsed = JSON.parse(rule) as Partial<{
-      frequency: string;
-      interval: number;
-      endDate: string | null;
-    }>;
-    const frequency = parsed.frequency;
-    if (
-      frequency !== 'daily' &&
-      frequency !== 'weekly' &&
-      frequency !== 'monthly' &&
-      frequency !== 'yearly'
-    ) {
-      return DEFAULT_RECURRENCE;
-    }
-    const interval = Number(parsed.interval);
-    return {
-      frequency,
-      interval: Number.isFinite(interval) && interval >= 1 ? Math.floor(interval) : 1,
-      endDate: typeof parsed.endDate === 'string' ? parsed.endDate : '',
-    };
-  } catch {
-    return DEFAULT_RECURRENCE;
-  }
-}
 
 /** Serialise the form state to the backend's JSON rule, or null for "none". */
 export function buildRecurrenceRule(state: RecurrenceState): string | null {

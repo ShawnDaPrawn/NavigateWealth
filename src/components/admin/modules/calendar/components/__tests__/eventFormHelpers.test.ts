@@ -10,6 +10,7 @@ import {
   splitEventTimes,
   defaultStart,
   isOutsideBusinessHours,
+  clashTime,
   findConflict,
   isValidMeetingLink,
   normaliseLocationType,
@@ -131,6 +132,32 @@ describe('checks', () => {
     expect(findConflict(events, monday(11), monday(12))).toBeNull();
     expect(findConflict(events, monday(14), monday(15))).toBeNull();
     expect(findConflict(events, monday(10), monday(11), 'a')).toBeNull();
+  });
+
+  it('finds a clash with any meeting of an event that repeats, on either side', () => {
+    const weekly = { frequency: 'weekly', interval: 1, endDate: '' } as const;
+    const at = (day: number, h: number) => new Date(2026, 8, day, h);
+    const saved = (id: string, start: Date, end: Date, rule: string | null = null) =>
+      ({
+        id,
+        status: 'scheduled',
+        start_at: start.toISOString(),
+        end_at: end.toISOString(),
+        recurrence_rule: rule,
+      }) as unknown as CalendarEvent;
+    const series = saved('series', at(7, 10), at(7, 11), buildRecurrenceRule(weekly));
+
+    const clash = findConflict([series], at(21, 10), at(21, 12));
+    expect(clash?.id).toBe('series');
+    expect(clashTime(clash!, at(21, 10))).toBe('10:00–11:00');
+    expect(findConflict([series], at(22, 10), at(22, 12))).toBeNull();
+    expect(findConflict([series], at(21, 10), at(21, 12), 'series')).toBeNull();
+
+    const once = saved('once', at(28, 9), at(28, 10));
+    expect(findConflict([once], at(14, 9), at(14, 10))).toBeNull();
+    const later = findConflict([once], at(14, 9), at(14, 10), null, weekly);
+    expect(clashTime(later!, at(14, 9))).toBe('28 Sep 2026, 09:00–10:00');
+    expect(findConflict([once], new Date(NaN), at(14, 10), null, weekly)).toBeNull();
   });
 
   it('accepts only absolute http(s) meeting links', () => {

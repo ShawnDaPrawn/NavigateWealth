@@ -23,7 +23,7 @@ const review = {
   description: 'Bring the statements',
   video_link: 'https://example.test/review',
   location: 'Cape Town',
-  recurrence_rule: null,
+  recurrence_rule: null as string | null,
 } as unknown as CalendarEvent;
 
 const client = { id: 'c1', full_name: 'Lindiwe Dube', email: 'l@x.co' };
@@ -46,7 +46,12 @@ const toastError = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: (m: string) => toastError(m), info: vi.fn() },
 }));
-const ev = vi.hoisted(() => ({ loading: false, error: null as Error | null, linked: false }));
+const ev = vi.hoisted(() => ({
+  loading: false,
+  error: null as Error | null,
+  linked: false,
+  rule: null as string | null,
+}));
 vi.mock('../hooks', () => {
   const mutation = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
   return {
@@ -54,7 +59,7 @@ vi.mock('../hooks', () => {
       data:
         ev.loading || ev.error
           ? []
-          : [review].filter(
+          : [{ ...review, recurrence_rule: ev.rule }].filter(
               (e) =>
                 !filters?.search || e.title.toLowerCase().includes(filters.search.toLowerCase()),
             ),
@@ -118,6 +123,7 @@ afterEach(() => {
   ev.loading = false;
   ev.error = null;
   ev.linked = false;
+  ev.rule = null;
 });
 
 describe('Calendar page', () => {
@@ -147,6 +153,20 @@ describe('Calendar page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Annual review' }));
     expect(screen.getByTestId('search').textContent).toBe('?module=calendar&view=day&event=ev-1');
+  });
+
+  it('shows an event that repeats on its later days too, and opens it from there', async () => {
+    ev.rule = '{"frequency":"weekly","interval":1,"endDate":"2026-12-30"}';
+    renderAt('/admin?module=calendar&view=day&date=2026-12-23');
+    expect(screen.getByText('Annual review')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Annual review' }));
+    cleanup();
+    renderAt('/admin?module=calendar');
+    expect(screen.getAllByRole('button', { name: '10:00 Annual review' })).toHaveLength(3);
+    cleanup();
+    renderAt('/admin?module=calendar&view=day&date=2026-12-24');
+    expect(screen.queryByText('Annual review')).toBeNull();
   });
 
   it('opens Add event as a page at ?event=new and goes back', async () => {

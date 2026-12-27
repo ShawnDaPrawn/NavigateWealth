@@ -24,6 +24,7 @@ vi.stubGlobal('Deno', { env: { get: () => 'test' } });
 const sendEmail = vi.hoisted(() => vi.fn(async () => true));
 const queryResult = vi.hoisted(() => ({ data: [] as unknown[], error: null as unknown }));
 const selectArg = vi.hoisted(() => ({ value: '' }));
+const orArg = vi.hoisted(() => ({ value: '' }));
 
 vi.mock('../email-service.ts', () => ({
   sendEmail: (...a: unknown[]) => sendEmail(...a),
@@ -60,7 +61,10 @@ function makeQueryBuilder() {
       selectArg.value = arg;
       return builder;
     }),
-    gte: vi.fn(() => builder),
+    or: vi.fn((condition: string) => {
+      orArg.value = condition;
+      return builder;
+    }),
     lt: vi.fn(() => builder),
     neq: vi.fn(() => builder),
     order: vi.fn(() => builder),
@@ -111,6 +115,34 @@ describe('the events query', () => {
     expect(status).toBe(500);
     expect(body.success).toBe(false);
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe('events that repeat', () => {
+  const series = (id: string, start_at: string, rule: object | null) => ({
+    id,
+    title: id,
+    start_at,
+    end_at: start_at.replace(':00:00Z', ':45:00Z'),
+    recurrence_rule: rule && JSON.stringify({ interval: 1, endDate: null, ...rule }),
+    status: 'scheduled',
+  });
+
+  it("lists today's meeting of a series that began weeks ago, at its own time", async () => {
+    queryResult.data = [
+      series('Tuesday call', '2026-06-02T06:00:00Z', { frequency: 'weekly' }),
+      series('Ended', '2026-06-01T06:00:00Z', { frequency: 'weekly', endDate: '2026-06-08' }),
+      series('Monday call', '2026-06-01T07:00:00Z', { frequency: 'weekly' }),
+      series('Early start', '2026-06-15T06:00:00Z', null),
+    ];
+    const { body } = await run();
+    expect(orArg.value).toBe('start_at.gte."2026-06-14T22:00:00.000Z",recurrence_rule.not.is.null');
+    expect(body.event_count).toBe(2);
+    const { text } = sendEmail.mock.calls[0][0] as { text: string };
+    expect(text).toMatch(
+      /1\. \[Other\] Early start — 08:00 – 08:45\s+2\. \[Other\] Monday call — 09:00 – 09:45/,
+    );
+    expect(text).not.toMatch(/Tuesday|Ended/);
   });
 });
 

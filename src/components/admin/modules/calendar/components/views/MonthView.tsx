@@ -29,13 +29,12 @@ export function MonthView({
 }: MonthViewProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  // Use cached lookup for better performance
-  const { getEventsOnDate } = useCalendarEvents(events);
-
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(currentDate);
   const calendarStart = startOfWeek(monthStart, { weekStartsOn: 1 });
   const calendarEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
+  // Use cached lookup for better performance
+  const { getEventsOnDate } = useCalendarEvents(events, { start: calendarStart, end: calendarEnd });
   const days = eachDayOfInterval({ start: calendarStart, end: calendarEnd });
 
   // Auto-scroll based on day of month

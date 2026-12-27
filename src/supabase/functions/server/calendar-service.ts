@@ -76,7 +76,9 @@ export class CalendarService {
 
     // Apply filters
     if (filters?.start) {
-      query = query.gte('start_at', filters.start.toISOString());
+      // A series that began earlier can still have meetings from here on.
+      const start = filters.start.toISOString();
+      query = query.or(`start_at.gte."${start}",recurrence_rule.not.is.null`);
     }
 
     if (filters?.end) {

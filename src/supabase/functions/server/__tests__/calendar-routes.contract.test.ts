@@ -89,7 +89,8 @@ it('combines event filters with ownership and resolves only the linked attendee'
   expect(query.eq).toHaveBeenCalledWith('created_by', 'u1');
   expect(query.eq).toHaveBeenCalledWith('client_id', 'c1');
   expect(query.or).toHaveBeenCalledWith('title.ilike."%Sam%",description.ilike."%Sam%"');
-  expect(query.gte).toHaveBeenCalledWith('start_at', start);
+  // A series that began before the window can have meetings in it.
+  expect(query.or).toHaveBeenCalledWith(`start_at.gte."${start}",recurrence_rule.not.is.null`);
   expect(query.lte).toHaveBeenCalledWith('start_at', end);
   expect(query.in).toHaveBeenCalledWith('event_type', ['meeting', 'review']);
   expect(query.in).toHaveBeenCalledWith('status', ['scheduled', 'completed']);

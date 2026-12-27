@@ -17,6 +17,8 @@
 
 import { MAX_TOOL_OUTPUT_CHARS, type VascoTool } from './vasco-engine.ts';
 import { retrieveContext } from './vasco-rag-service.ts';
+import { meetingsBetween } from '../../../shared/calendar/recurrence.ts';
+import type { CalendarEvent } from './calendar-types.ts';
 import {
   CLIENT_RECORD_SECTIONS,
   CLIENT_RECORD_SECTION_HELP,
@@ -555,10 +557,13 @@ export function tasksTool(staff: VascoStaffMember, now: () => Date = () => new D
 // ============================================================================
 
 export interface CalendarReader {
+  /** A series comes back as its first meeting, which can be long before `start`. */
   getEvents: (
     userId: string,
     filters: { start: Date; end: Date },
-  ) => Promise<Array<Record<string, unknown>>>;
+  ) => Promise<
+    Array<Record<string, unknown> & Pick<CalendarEvent, 'start_at' | 'end_at' | 'recurrence_rule'>>
+  >;
   getReminders: (userId: string) => Promise<Array<Record<string, unknown>>>;
 }
 
@@ -597,7 +602,8 @@ export function calendarTool(
 
       const upcoming = events
         .filter((event) => event.status !== 'cancelled')
-        .sort((a, b) => String(a.start_at).localeCompare(String(b.start_at)))
+        .flatMap((event) => meetingsBetween(event, start, end))
+        .sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))
         .slice(0, 40)
         .map((event) => ({
           title: event.title,
@@ -606,7 +612,7 @@ export function calendarTool(
           ends: event.end_at ?? undefined,
           where: event.location ?? event.location_type ?? undefined,
           status: event.status ?? undefined,
-          client: (event.client_name as string | undefined) ?? undefined,
+          client: (event.client as { full_name?: string } | undefined)?.full_name,
         }));
 
       const open = reminders

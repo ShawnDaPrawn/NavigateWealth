@@ -69,6 +69,24 @@ describe('useCalendarEvents — eventsByDate', () => {
     expect(dateEvents[0].id).toBe('e-1');
   });
 
+  it('puts an event that repeats on each of its days on screen', () => {
+    const weekly = {
+      ...makeEvent('e-1', '2026-06-01T09:00:00Z'),
+      recurrence_rule: '{"frequency":"weekly","interval":1,"endDate":"2026-06-22"}',
+    };
+    const june = { start: new Date(2026, 5, 8), end: new Date(2026, 6, 1) };
+    const { result } = renderHook(() => useCalendarEvents([weekly], june));
+    expect(Object.keys(result.current.eventsByDate)).toEqual([
+      '2026-06-08',
+      '2026-06-15',
+      '2026-06-22',
+    ]);
+    expect(result.current.eventsByDate['2026-06-15'][0]).toMatchObject({
+      id: 'e-1',
+      start_at: '2026-06-15T09:00:00.000Z',
+    });
+  });
+
   it('sorts events within a date by start_at ascending', () => {
     const events = [
       makeEvent('e-late', '2026-06-10T14:00:00Z'),

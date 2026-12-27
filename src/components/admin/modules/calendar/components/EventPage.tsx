@@ -74,6 +74,7 @@ import {
   computeEndAt,
   DEFAULT_RECURRENCE,
   defaultStart,
+  clashTime,
   findConflict,
   formatDuration,
   formatTimeLabel,
@@ -472,8 +473,8 @@ export function EventPage({
   const outsideHours = isOutsideBusinessHours(startAt, endAt);
   const inPast = !event && isBefore(startAt, new Date());
   const conflict = useMemo(
-    () => findConflict(events, startAt, endAt, event?.id),
-    [events, startAt, endAt, event?.id],
+    () => findConflict(events, startAt, endAt, event?.id, form.recurrence),
+    [events, startAt, endAt, event?.id, form.recurrence],
   );
   const repeatError = recurrenceError(form.recurrence, startAt);
 
@@ -759,9 +760,8 @@ export function EventPage({
                   <div className="space-y-1 pt-1">
                     {conflict && (
                       <Hint tone="warning">
-                        Clashes with “{conflict.title}” (
-                        {format(new Date(conflict.start_at), 'HH:mm')}–
-                        {format(new Date(conflict.end_at), 'HH:mm')}). You can still save it.
+                        Clashes with “{conflict.title}” ({clashTime(conflict, startAt)}). You can
+                        still save it.
                       </Hint>
                     )}
                     {outsideHours && (

@@ -8,20 +8,30 @@
 
 import { useMemo } from 'react';
 import { format } from 'date-fns';
+import { meetingsBetween } from '@/shared/calendar/recurrence';
 import type { CalendarEvent } from '../types';
 
 /**
  * Hook for organizing and accessing calendar events
  * @param events Array of calendar events
+ * @param shown The first day and the end of the last day on screen. An event
+ *   that repeats is on each of its days between them.
  * @returns Object with eventsByDate map and helper functions
  */
-export function useCalendarEvents(events: CalendarEvent[]) {
+export function useCalendarEvents(events: CalendarEvent[], shown?: { start: Date; end: Date }) {
+  const from = shown?.start.getTime();
+  const to = shown?.end.getTime();
   const eventsByDate = useMemo(() => {
     const map: Record<string, CalendarEvent[]> = {};
 
     // Sort all active events by start time
-    const sortedEvents = [...events]
+    const sortedEvents = events
       .filter((e) => e.status !== 'cancelled')
+      .flatMap((e) =>
+        from === undefined || to === undefined
+          ? e
+          : meetingsBetween(e, new Date(from), new Date(to)),
+      )
       .sort((a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime());
 
     // Group by 'yyyy-MM-dd'
@@ -34,7 +44,7 @@ export function useCalendarEvents(events: CalendarEvent[]) {
     });
 
     return map;
-  }, [events]);
+  }, [events, from, to]);
 
   /**
    * Get all events for a specific date
