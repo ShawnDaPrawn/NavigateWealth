@@ -114,9 +114,11 @@ export function KeyInspectorTab({ selectedClient }: KeyInspectorTabProps) {
     >,
   );
 
-  const hasNonZeroValues = clientKeys.some(
+  const activeKeys = clientKeys.filter(
     (key) => key.value !== null && key.value !== 0 && key.value !== '',
   );
+  const hasNonZeroValues = activeKeys.length > 0;
+  const activeCategories = new Set(activeKeys.map((key) => key.category)).size;
 
   if (error instanceof APIError && error.statusCode === 403) {
     return (
@@ -348,8 +350,9 @@ export function KeyInspectorTab({ selectedClient }: KeyInspectorTabProps) {
               <div>
                 <CardTitle className="text-lg">Summary</CardTitle>
                 <CardDescription>
-                  This client has {clientKeys.filter((k) => k.value && k.value !== 0).length} active
-                  keys across {Object.keys(groupedKeys).length} categories
+                  This client has {activeKeys.length} active{' '}
+                  {activeKeys.length === 1 ? 'key' : 'keys'} in {activeCategories}{' '}
+                  {activeCategories === 1 ? 'category' : 'categories'}
                 </CardDescription>
               </div>
             </div>

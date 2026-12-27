@@ -37,7 +37,7 @@ it('offers another try when the values did not load', async () => {
   open();
   expect(nothing()).toBeNull();
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-  expect(await screen.findByText(/1 active keys/)).toBeTruthy();
+  expect(await screen.findByText('This client has 1 active key in 1 category')).toBeTruthy();
   // When they were worked out is not stored, so no time is shown for it.
   expect(screen.queryByText('Last Updated')).toBeNull();
 });
