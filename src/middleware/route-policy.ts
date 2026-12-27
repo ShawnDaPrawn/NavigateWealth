@@ -32,6 +32,8 @@ const SPA_EXACT_PATHS = new Set([
   '/e-signatures',
   '/products-services',
   '/preview_page.html',
+  // The visitor's will questionnaire (VISITOR_WILL_PATH), under a quote service.
+  '/get-quote/estate-planning/will',
 ]);
 
 /**
