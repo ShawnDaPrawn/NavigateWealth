@@ -196,6 +196,24 @@ describe('SocialMediaTab', () => {
     expect(screen.getByTestId('location').textContent).not.toContain('page=');
   });
 
+  it('keeps the draft when a channel fails, for that channel only', async () => {
+    renderTab('?tab=composer');
+    posts.createPost.mockResolvedValueOnce({
+      created: [{ channelId: 'li-1', postId: 'b1' }],
+      failed: [{ channelId: 'ig-1', error: 'Instagram said no' }],
+    });
+    const request = { channelIds: ['li-1', 'ig-1'], text: 'Hello', mode: 'now' } as ComposeRequest;
+    await act(async () => void (await composer.onSubmit?.(request, [])));
+    // Leaving would drop the text; both channels ticked would post twice on LinkedIn.
+    expect(screen.getByText('Composer body')).toBeDefined();
+    expect(composer.selectedProfiles).toEqual(['ig-1']);
+
+    posts.createPost.mockResolvedValueOnce({ created: [{ channelId: 'ig-1' }], failed: [] });
+    await act(async () => void (await composer.onSubmit?.(request, [])));
+    await waitFor(() => expect(screen.queryByText('Composer body')).toBeNull());
+    expect(screen.getByTestId('location').textContent).toContain('tab=calendar');
+  });
+
   describe('starting a post from an asset', () => {
     const libraryAsset = {
       id: 'cafe0000-0000-4000-8000-000000000001',
