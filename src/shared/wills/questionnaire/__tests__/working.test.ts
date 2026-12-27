@@ -61,6 +61,18 @@ describe('readWorking', () => {
     expect(readWorking(stored)).toEqual(emptyWorking());
   });
 
+  it('discards hidden partner and alternate choices left by an older editor', () => {
+    const w = workingFromAnswers(familyWill());
+    w.marital.status = 'divorced';
+    w.guardians.guardianPersonId = '';
+    w.guardians.alternateGuardianPersonId = 'husband';
+    const reopened = readWorking(kept(w));
+    expect(reopened.marital.partnerPersonIds).toEqual([]);
+    expect(reopened.guardians.alternateGuardianPersonId).toBe('');
+    expect(reopened.people).toEqual(w.people);
+    expect(reopened.residue.heirs).toEqual(w.residue.heirs);
+  });
+
   it('reads a field of the wrong type as not answered', () => {
     const working = readWorking({
       testator: { fullName: 12, idType: 'driving_licence', domicile: 'mars' },
@@ -201,6 +213,18 @@ describe('nextId', () => {
 });
 
 describe('taking a person off the list', () => {
+  it('clears an alternate when removing the guardian, but leaves the alternate in other roles', () => {
+    const w = workingFromAnswers(familyWill());
+    w.guardians.alternateGuardianPersonId = 'husband';
+    const removed = withoutPerson(w, 'sister');
+    expect(removed.guardians).toEqual({
+      otherParentAlive: 'yes',
+      guardianPersonId: '',
+      alternateGuardianPersonId: '',
+    });
+    expect(removed.residue.heirs).toEqual(w.residue.heirs);
+  });
+
   it('lists everywhere the will mentions them', () => {
     expect(mentionsOf(sisterEverywhere(), 'sister')).toEqual([
       'your spouse or partner',

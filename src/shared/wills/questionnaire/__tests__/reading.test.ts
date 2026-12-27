@@ -428,6 +428,30 @@ describe('the answers a will is drafted from', () => {
     expect(answersOf(wanted).coExecutorPersonId).toBe('sister');
   });
 
+  it('reports a missing or invalid substitute on the step where the heir is named', () => {
+    const working = family();
+    for (const substitutes of [[], [{ forPersonId: 'husband', personId: 'husband' }]]) {
+      working.residue.substitutes = substitutes;
+      const result = read(working);
+      expect(result.assessment?.canIssue).toBe(false);
+      expect(result.issues).toContainEqual(
+        expect.objectContaining({
+          section: 'residue',
+          severity: 'blocker',
+          subjectId: 'husband',
+        }),
+      );
+    }
+  });
+
+  it('only excludes an active substitute from the last resort', () => {
+    const w = family();
+    w.residue.fallbackPersonIds = ['daughter'];
+    expect(read(w).assessment?.canIssue).toBe(false);
+    w.residue.ifHeirPredeceases = 'other_heirs';
+    expect(read(w).assessment?.canIssue).toBe(true);
+  });
+
   it('keeps a partner and a marriage only for someone who has one', () => {
     const divorced = changed(family(), (w) => (w.marital.status = 'divorced'));
     expect(answersOf(divorced).marital).toEqual({

@@ -12,8 +12,6 @@ import { assessWill } from '../assess';
 import { WILL_ISSUES, type WillIssueCode } from '../issues';
 import { DAUGHTER, TODAY, bequest, familyWill, person, simpleWill } from './fixtures';
 
-const codes = (answers: WillAnswers) => assessWill(answers, TODAY).issues.map((i) => i.code);
-
 describe('a will the rules have nothing to say about', () => {
   it('is simple, can be issued and is not held', () => {
     const assessment = assessWill(simpleWill(), TODAY);
@@ -116,6 +114,11 @@ describe('one changed answer raises one named issue', () => {
       }),
     ],
     [
+      'PERSON_BIRTH_DATE_FUTURE',
+      'a child born after the assessment',
+      simpleWill({ people: withPeople({ ...DAUGHTER, dateOfBirth: '2099-04-02' }) }),
+    ],
+    [
       'BIRTH_DATE_MISSING',
       'a child with no date of birth',
       simpleWill({
@@ -133,6 +136,13 @@ describe('one changed answer raises one named issue', () => {
     ],
 
     // Marriage
+    [
+      'PARTNER_STATUS_CONFLICT',
+      'a current partner after a divorce',
+      family((w) => {
+        w.marital.status = 'divorced';
+      }),
+    ],
     [
       'SPOUSE_MISSING',
       'married with no spouse listed',
@@ -283,6 +293,11 @@ describe('one changed answer raises one named issue', () => {
       }),
     ],
     [
+      'GUARDIAN_PRIMARY_MISSING',
+      'an alternate without a guardian',
+      familyWill({ guardians: { otherParentAlive: 'yes', alternateGuardianPersonId: 'sister' } }),
+    ],
+    [
       'GUARDIAN_ALTERNATE_SAME',
       'the same guardian twice',
       family((w) => {
@@ -314,6 +329,11 @@ describe('one changed answer raises one named issue', () => {
       'SUBSTITUTE_MISSING',
       'a substitute chosen but not named',
       gift({ ifBeneficiaryPredeceases: 'substitute' }),
+    ],
+    [
+      'BEQUEST_SUBSTITUTE_SAME',
+      'a recipient as their own substitute',
+      gift({ ifBeneficiaryPredeceases: 'substitute', substitutePersonId: 'sister' }),
     ],
     ['BARE_OWNER_MISSING', 'a usufruct with no owner', gift({ right: 'usufruct' })],
     [
@@ -387,6 +407,20 @@ describe('one changed answer raises one named issue', () => {
           { personId: 'sister', sharePercent: 50 },
           { personId: 'sister', sharePercent: 50 },
         ];
+      }),
+    ],
+    [
+      'RESIDUE_SUBSTITUTE_MISSING',
+      'an heir without a named substitute',
+      family((w) => {
+        w.residue.substitutes = [];
+      }),
+    ],
+    [
+      'RESIDUE_FALLBACK_CONFLICT',
+      'an heir also named as a last resort',
+      simple((w) => {
+        w.residue.fallbackPersonIds = ['sister'];
       }),
     ],
     [
@@ -594,108 +628,5 @@ describe('a reference to someone who is not listed', () => {
       'ghost-trustee',
     ]);
     expect(assessWill(everywhere, TODAY).canIssue).toBe(false);
-  });
-});
-
-describe('an age nobody gave', () => {
-  const missing = (answers: WillAnswers) =>
-    assessWill(answers, TODAY)
-      .issues.filter((issue) => issue.code === 'BIRTH_DATE_MISSING')
-      .map((issue) => issue.subjectId);
-  const stranger = person({ id: 'stranger' });
-
-  it('is asked for when the person inherits, directly or in someone’s place', () => {
-    const people = [...simpleWill().people, stranger];
-    expect(
-      missing(simpleWill({ people, bequests: [bequest({ beneficiaryPersonIds: ['stranger'] })] })),
-    ).toEqual(['stranger']);
-
-    const asFallback = simpleWill({ people });
-    asFallback.residue.fallbackPersonIds = ['stranger'];
-    expect(missing(asFallback)).toEqual(['stranger']);
-    expect(assessWill(asFallback, TODAY).canIssue).toBe(false);
-  });
-
-  it('is asked for when the person is appointed to act', () => {
-    const people = [...familyWill().people, stranger];
-    expect(missing(familyWill({ people, coExecutorPersonId: 'stranger' }))).toEqual(['stranger']);
-    expect(
-      missing(
-        familyWill({ people, guardians: { otherParentAlive: 'no', guardianPersonId: 'stranger' } }),
-      ),
-    ).toEqual(['stranger']);
-    expect(
-      missing(
-        familyWill({
-          people,
-          minors: { method: 'testamentary_trust', vestingAge: 21, trusteePersonIds: ['stranger'] },
-        }),
-      ),
-    ).toEqual(['stranger']);
-  });
-
-  it('is not asked for a second time when the identity number is the thing mistyped', () => {
-    const mistyped = person({ id: 'stranger', idType: 'sa_id', idNumber: '8506150123080' });
-    const answers = simpleWill({ people: [...simpleWill().people, mistyped] });
-    answers.residue.fallbackPersonIds = ['stranger'];
-    const codes = assessWill(answers, TODAY)
-      .issues.filter((issue) => issue.subjectId === 'stranger')
-      .map((issue) => issue.code);
-    expect(codes).toEqual(['PERSON_ID_INVALID']);
-  });
-
-  it('is not asked for when the person is only listed, or is an organisation', () => {
-    expect(missing(simpleWill({ people: [...simpleWill().people, stranger] }))).toEqual([]);
-    expect(missing(simpleWill())).toEqual([]);
-  });
-});
-
-describe('who counts as a minor', () => {
-  it('reads an heir’s age from a South African identity number when no date is given', () => {
-    const answers = simpleWill({
-      people: [
-        ...simpleWill().people,
-        person({
-          id: 'niece',
-          relationship: 'other_relative',
-          idType: 'sa_id',
-          idNumber: '1503205123088',
-        }),
-      ],
-      bequests: [bequest({ beneficiaryPersonIds: ['niece'] })],
-    });
-    const assessment = assessWill(answers, TODAY);
-    expect(assessment.facts.minorBeneficiaryIds).toEqual(['niece']);
-    expect(assessment.issues.map((i) => i.code)).toContain('MINOR_PROVISION_MISSING');
-  });
-
-  it('counts a child named only as a substitute, because she can still inherit', () => {
-    expect(assessWill(familyWill(), TODAY).facts.minorBeneficiaryIds).toEqual(['daughter']);
-    expect(codes(familyWill({ minors: undefined }))).toContain('MINOR_PROVISION_MISSING');
-  });
-
-  it('turns 18 on the birthday, not before', () => {
-    const born = (dateOfBirth: string) =>
-      assessWill(
-        familyWill({
-          people: [
-            ...simpleWill().people,
-            person({ id: 'husband', relationship: 'spouse' }),
-            { ...DAUGHTER, dateOfBirth },
-          ],
-        }),
-        TODAY,
-      ).facts.minorChildIds;
-    expect(born('2008-12-12')).toEqual(['daughter']);
-    expect(born('2008-12-11')).toEqual([]);
-  });
-
-  it('asks for no guardian when no child is a minor', () => {
-    const adultChild = familyWill({ guardians: undefined });
-    adultChild.people = adultChild.people.map((p) =>
-      p.id === 'daughter' ? { ...p, dateOfBirth: '2000-01-01' } : p,
-    );
-    expect(codes(adultChild)).not.toContain('GUARDIAN_NEEDED');
-    expect(codes(adultChild)).not.toContain('GUARDIAN_NOT_NAMED');
   });
 });

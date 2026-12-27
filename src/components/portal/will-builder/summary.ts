@@ -3,6 +3,7 @@
  * will is drafted. It reads the working copy, so it can be shown while a
  * question is still open.
  */
+import { hasPartner } from '../../../shared/wills/answers';
 import { PRIMARY_EXECUTOR } from '../../../shared/wills/willLaw';
 import type { QuestionStep } from '../../../shared/wills/questionnaire/reading';
 import type { WillWorking } from '../../../shared/wills/questionnaire/working';
@@ -24,21 +25,20 @@ const DAY = new Intl.DateTimeFormat('en-ZA', {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
-  timeZone: 'UTC',
+  timeZone: 'Africa/Johannesburg',
 });
 
-/** "1 January 1980" for 1980-01-01, or the text as it stands when it is not a date. */
+/** ISO calendar dates and complete record timestamps, on the South African calendar. */
 export function dayInWords(isoDate: string): string {
-  const day = new Date(`${isoDate}T00:00:00Z`);
-  return /^\d{4}-\d{2}-\d{2}$/.test(isoDate) && !Number.isNaN(day.getTime())
-    ? DAY.format(day)
-    : isoDate;
+  if (!/^\d{4}-\d{2}-\d{2}(?:T.+)?$/.test(isoDate)) return isoDate;
+  const day = new Date(isoDate);
+  return Number.isNaN(day.getTime()) ? isoDate : DAY.format(day);
 }
 
 const RAND = new Intl.NumberFormat('en-ZA', {
   style: 'currency',
   currency: 'ZAR',
-  maximumFractionDigits: 0,
+  trailingZeroDisplay: 'stripIfInteger',
 });
 
 // The questionnaire's options speak as the person ("my will"); the summary
@@ -99,7 +99,7 @@ export function summarise(working: WillWorking, step: QuestionStep): string[] {
           : '';
       return [
         `${wordFor(MARITAL_STATUS_OPTIONS, marital.status)}${regime}`,
-        ...(marital.partnerPersonIds.length > 0
+        ...(hasPartner(marital.status) && marital.partnerPersonIds.length > 0
           ? [`Your spouse or partner: ${names(marital.partnerPersonIds)}`]
           : []),
         people.length === 0
@@ -124,7 +124,7 @@ export function summarise(working: WillWorking, step: QuestionStep): string[] {
         guardians.guardianPersonId
           ? `Guardian: ${nameOf(guardians.guardianPersonId)}`
           : 'No guardian named',
-        ...(guardians.alternateGuardianPersonId
+        ...(guardians.guardianPersonId && guardians.alternateGuardianPersonId
           ? [`If they cannot: ${nameOf(guardians.alternateGuardianPersonId)}`]
           : []),
       ];

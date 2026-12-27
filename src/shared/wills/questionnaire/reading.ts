@@ -27,7 +27,7 @@
  *
  * Pure. The caller passes today's date as YYYY-MM-DD.
  */
-import { WillAnswersSchema, WillTestatorSchema, type WillAnswers } from '../answers.ts';
+import { hasPartner, WillAnswersSchema, WillTestatorSchema, type WillAnswers } from '../answers.ts';
 import { assessWill, type WillAssessment } from '../assess.ts';
 import { deriveFacts } from '../facts.ts';
 import type { WillIssue, WillIssueCode, WillSection } from '../issues.ts';
@@ -366,7 +366,7 @@ function bequestOf(bequest: WorkingBequest): WillAnswers['bequests'][number] {
 function baseAnswers(working: WillWorking): WillAnswers {
   const { testator, marital, residue, circumstances, wishes } = working;
   const married = marital.status === 'married';
-  const partnered = married || marital.status === 'life_partner';
+  const partnered = hasPartner(marital.status);
   const funeralNote = wishes.funeralNote.trim();
 
   return {
@@ -432,7 +432,7 @@ function guardiansOf({ guardians }: WillWorking): WillAnswers['guardians'] {
   return {
     otherParentAlive: guardians.otherParentAlive,
     ...(guardians.guardianPersonId ? { guardianPersonId: guardians.guardianPersonId } : {}),
-    ...(guardians.alternateGuardianPersonId
+    ...(guardians.guardianPersonId && guardians.alternateGuardianPersonId
       ? { alternateGuardianPersonId: guardians.alternateGuardianPersonId }
       : {}),
   };

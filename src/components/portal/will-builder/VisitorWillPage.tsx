@@ -51,7 +51,13 @@ function startFromQuote() {
   return working;
 }
 
-function VisitorFinish({ onForget }: { onForget: () => Promise<void> }) {
+function VisitorFinish({
+  onForget,
+  retrySave,
+}: {
+  onForget: () => Promise<void>;
+  retrySave?: () => Promise<boolean>;
+}) {
   const [asking, setAsking] = useState(false);
 
   return (
@@ -59,25 +65,39 @@ function VisitorFinish({ onForget }: { onForget: () => Promise<void> }) {
       <h3 id="will-sign-in-heading" className="text-base font-semibold text-gray-900">
         Have your will drafted
       </h3>
-      <p className="text-sm text-gray-600">
-        Create an account, or log in if you have one, and your will is drafted from these answers.
-        Your answers come with you. Until then they are kept on this device only, for{' '}
-        {VISITOR_WILL_DAYS} days.
-      </p>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Button asChild className="h-[48px] sm:h-10">
-          <Link to={SIGN_UP_HREF}>
-            <UserPlus aria-hidden="true" />
-            Create an account
-          </Link>
-        </Button>
-        <Button asChild variant="outline" className="h-[48px] sm:h-10">
-          <Link to={LOG_IN_HREF}>
-            <LogIn aria-hidden="true" />
-            Log in
-          </Link>
-        </Button>
-      </div>
+      {retrySave ? (
+        <>
+          <p role="alert" className="text-sm text-red-700">
+            This device could not save your latest answers. Stay on this page and try saving again
+            before signing in. Leaving now could lose your changes.
+          </p>
+          <Button type="button" className="h-[48px] sm:h-10" onClick={() => void retrySave()}>
+            Try saving again
+          </Button>
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-gray-600">
+            Create an account, or log in if you have one, and your will is drafted from these
+            answers. Your answers come with you. Until then they are kept on this device only, for{' '}
+            {VISITOR_WILL_DAYS} days.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button asChild className="h-[48px] sm:h-10">
+              <Link to={SIGN_UP_HREF}>
+                <UserPlus aria-hidden="true" />
+                Create an account
+              </Link>
+            </Button>
+            <Button asChild variant="outline" className="h-[48px] sm:h-10">
+              <Link to={LOG_IN_HREF}>
+                <LogIn aria-hidden="true" />
+                Log in
+              </Link>
+            </Button>
+          </div>
+        </>
+      )}
       <div className="border-t border-gray-200 pt-3">
         {asking ? (
           <div className="space-y-2">
@@ -128,7 +148,12 @@ function VisitorWill() {
     <WillQuestionnaireScreen
       questionnaire={questionnaire}
       backTo={TO_QUOTE}
-      visitorFinish={<VisitorFinish onForget={questionnaire.startAgain} />}
+      visitorFinish={
+        <VisitorFinish
+          onForget={questionnaire.startAgain}
+          retrySave={questionnaire.saveState === 'failed' ? questionnaire.saveNow : undefined}
+        />
+      }
     />
   );
 }

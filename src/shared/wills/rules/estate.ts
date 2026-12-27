@@ -54,6 +54,20 @@ function bequestIssuesFor(bequest: WillBequest, facts: WillFacts): WillIssue[] {
     );
   }
 
+  if (
+    bequest.ifBeneficiaryPredeceases === 'substitute' &&
+    bequest.substitutePersonId &&
+    beneficiaries.includes(bequest.substitutePersonId)
+  ) {
+    issues.push(
+      raise(
+        'BEQUEST_SUBSTITUTE_SAME',
+        `Choose someone else to receive ${label} if your first choice dies before you.`,
+        bequest.id,
+      ),
+    );
+  }
+
   if (bequest.right !== 'ownership') {
     if (bequest.bareOwnerPersonIds.length === 0) {
       issues.push(
@@ -172,6 +186,24 @@ export function bequestIssues(answers: WillAnswers, facts: WillFacts): WillIssue
   return issues;
 }
 
+/** A last resort can inherit only if no heir or named substitute survives. */
+export function canInheritLast(
+  residue: {
+    heirs: ReadonlyArray<{ personId: string }>;
+    ifHeirPredeceases: WillAnswers['residue']['ifHeirPredeceases'] | '';
+    substitutes: ReadonlyArray<{ personId: string }>;
+  },
+  personId: string,
+): boolean {
+  return (
+    !residue.heirs.some((heir) => heir.personId === personId) &&
+    !(
+      residue.ifHeirPredeceases === 'named_substitute' &&
+      residue.substitutes.some((substitute) => substitute.personId === personId)
+    )
+  );
+}
+
 export function residueIssues(answers: WillAnswers, facts: WillFacts): WillIssue[] {
   const { residue } = answers;
   if (residue.heirs.length === 0) {
@@ -209,18 +241,32 @@ export function residueIssues(answers: WillAnswers, facts: WillFacts): WillIssue
   }
 
   if (residue.ifHeirPredeceases === 'named_substitute') {
-    const covered = new Set(residue.substitutes.map((substitute) => substitute.forPersonId));
-    for (const personId of heirIds.filter((heirId) => !covered.has(heirId))) {
+    for (const personId of heirIds) {
+      const choices = residue.substitutes.filter(
+        (substitute) => substitute.forPersonId === personId,
+      );
+      if (choices.length === 1 && choices[0].personId !== personId) continue;
       issues.push(
         raise(
-          'SUBSTITUTE_MISSING',
-          `Name who inherits the share of ${facts.byId.get(personId)?.fullName ?? 'this heir'} if they die before you.`,
+          'RESIDUE_SUBSTITUTE_MISSING',
+          `Choose someone else to inherit the share of ${facts.byId.get(personId)?.fullName ?? 'this heir'} if they die before you.`,
           personId,
         ),
       );
     }
   }
 
+  for (const personId of residue.fallbackPersonIds) {
+    if (!canInheritLast(residue, personId)) {
+      issues.push(
+        raise(
+          'RESIDUE_FALLBACK_CONFLICT',
+          `${facts.byId.get(personId)?.fullName ?? 'This person'} is already an heir or a substitute. Remove them from the last choice.`,
+          personId,
+        ),
+      );
+    }
+  }
   if (residue.fallbackPersonIds.length === 0) {
     issues.push(
       raise(

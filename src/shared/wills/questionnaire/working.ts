@@ -17,6 +17,7 @@
  * Pure: no clock, no storage.
  */
 import {
+  hasPartner,
   BEQUEST_TYPES,
   RELATIONSHIPS,
   WILL_ANSWERS_SCHEMA_VERSION,
@@ -293,6 +294,8 @@ export function readWorking(stored: unknown): WillWorking {
   const minors = record(from.minors);
   const circumstances = record(from.circumstances);
   const wishes = record(from.wishes);
+  const status = oneOf(marital.status, MARITAL_STATUSES);
+  const guardianPersonId = id(guardians.guardianPersonId);
   const vestingAge = amount(minors.vestingAge);
 
   return {
@@ -307,17 +310,17 @@ export function readWorking(stored: unknown): WillWorking {
     },
     people: unique(list(from.people, 60).map(readPerson)),
     marital: {
-      status: oneOf(marital.status, MARITAL_STATUSES),
+      status,
       marriageType: oneOf(marital.marriageType, MARRIAGE_TYPES),
       regime: oneOf(marital.regime, MARITAL_REGIMES),
-      partnerPersonIds: ids(marital.partnerPersonIds, 6),
+      partnerPersonIds: hasPartner(status) ? ids(marital.partnerPersonIds, 6) : [],
       maintenanceOrder: yesNo(marital.maintenanceOrder),
     },
     coExecutor: { wanted: yesNo(coExecutor.wanted), personId: id(coExecutor.personId) },
     guardians: {
       otherParentAlive: oneOf(guardians.otherParentAlive, OTHER_PARENT),
-      guardianPersonId: id(guardians.guardianPersonId),
-      alternateGuardianPersonId: id(guardians.alternateGuardianPersonId),
+      guardianPersonId,
+      alternateGuardianPersonId: guardianPersonId ? id(guardians.alternateGuardianPersonId) : '',
     },
     hasBequests: yesNo(from.hasBequests),
     bequests: unique(list(from.bequests, 40).map(readBequest)),
@@ -457,6 +460,7 @@ export function nextId(prefix: string, taken: ReadonlyArray<{ id: string }>): st
 export function withoutPerson(working: WillWorking, personId: string): WillWorking {
   const not = (other: string) => other !== personId;
   const cleared = (other: string) => (other === personId ? '' : other);
+  const guardianPersonId = cleared(working.guardians.guardianPersonId);
   const heirs = working.residue.heirs.filter((heir) => heir.personId !== personId);
   return {
     ...working,
@@ -468,8 +472,10 @@ export function withoutPerson(working: WillWorking, personId: string): WillWorki
     coExecutor: { ...working.coExecutor, personId: cleared(working.coExecutor.personId) },
     guardians: {
       ...working.guardians,
-      guardianPersonId: cleared(working.guardians.guardianPersonId),
-      alternateGuardianPersonId: cleared(working.guardians.alternateGuardianPersonId),
+      guardianPersonId,
+      alternateGuardianPersonId: guardianPersonId
+        ? cleared(working.guardians.alternateGuardianPersonId)
+        : '',
     },
     bequests: working.bequests.map((bequest) => ({
       ...bequest,

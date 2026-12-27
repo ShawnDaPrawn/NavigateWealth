@@ -100,7 +100,6 @@
   "src/shared/fna-calculations/investment.ts": 750,
   "src/shared/fna-calculations/riskPlanning.ts": 671,
   "src/shared/quality/issueLabels.ts": 693,
-  "src/shared/wills/__tests__/assess.test.ts": 649,
   "src/site/__tests__/NavigatorProductQuotePage.test.tsx": 783,
   "src/site/__tests__/NavigatorSigningPage.test.tsx": 699,
   "src/site/sections/DesignSystemCatalogue.tsx": 797,

@@ -82,6 +82,9 @@ export const WillMaritalSchema = z.object({
   maintenanceOrder: z.boolean(),
 });
 
+export const hasPartner = (status: WillAnswers['marital']['status'] | '') =>
+  status === 'married' || status === 'life_partner';
+
 export const WillGuardiansSchema = z.object({
   otherParentAlive: z.enum(['yes', 'no', 'unknown']),
   guardianPersonId: id.optional(),

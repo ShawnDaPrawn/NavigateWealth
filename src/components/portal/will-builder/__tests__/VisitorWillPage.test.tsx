@@ -106,6 +106,28 @@ describe('VisitorWillPage, for a visitor', () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  it('offers sign-in only after the latest edit can be saved on this device', async () => {
+    open();
+    await screen.findByRole('heading', { level: 2 });
+    fireEvent.change(nameField(), { target: { value: 'Earlier Name' } });
+    const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage full', 'QuotaExceededError');
+    });
+    try {
+      fireEvent.change(nameField(), { target: { value: 'Latest Name' } });
+      fireEvent.click(screen.getByRole('button', { name: /Review/ }));
+      await screen.findByText('Latest Name');
+      expect(screen.queryByRole('link', { name: /Log in|Create an account/ })).toBeNull();
+      expect(screen.queryByText(/Your answers come with you/)).toBeNull();
+      expect(loadVisitorWill()?.testator.fullName).toBe('Earlier Name');
+    } finally {
+      blocked.mockRestore();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Try saving again' }));
+    expect(loadVisitorWill()?.testator.fullName).toBe('Latest Name');
+    expect(screen.getByRole('link', { name: 'Log in' })).toBeTruthy();
+  });
+
   it('forgets the answers on the device after a second ask', async () => {
     open();
     await screen.findByRole('heading', { level: 2 });

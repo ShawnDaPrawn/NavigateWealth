@@ -95,15 +95,15 @@ function will(overrides: Partial<WillView> = {}): WillView {
     status: 'ready',
     assessment: { complexity: 'simple', canIssue: true, heldForReview: false, issues: [] },
     will: TEXT,
-    createdAt: '2026-12-12T08:00:00Z',
-    draftedAt: '2026-12-12T08:01:30Z',
+    createdAt: '2026-12-11T22:00:00Z',
+    draftedAt: '2026-12-11T22:01:30Z',
     ...overrides,
   } as WillView;
 }
 
 const ISSUE = {
   code: 'NW-7K2M-9QXT-4HPD',
-  issuedAt: '2026-12-12T08:05:00Z',
+  issuedAt: '2026-12-11T22:05:00Z',
   sha256: 'a'.repeat(64),
   pages: 6,
   bytes: 48_211,
@@ -196,7 +196,7 @@ describe('reaching the review', () => {
           status: 'issued',
           complexity: 'simple',
           issue: { code: ISSUE.code, issuedAt: ISSUE.issuedAt, pages: 6 },
-          createdAt: '2026-12-01T08:00:00Z',
+          createdAt: '2026-11-30T23:00:00Z',
           draftedAt: '2026-12-01T08:01:00Z',
         },
       ],

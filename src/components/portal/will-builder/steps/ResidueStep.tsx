@@ -1,6 +1,7 @@
 /** Step 6: who inherits everything that is left, and in what shares. */
 import { useId, useState } from 'react';
 
+import { canInheritLast } from '../../../../shared/wills/rules/estate';
 import type { WillWorking } from '../../../../shared/wills/questionnaire/working';
 import { Button } from '../../../ui/button';
 import { NumberInputField } from '../../../ui/number-input';
@@ -17,7 +18,12 @@ export function ResidueStep({ working, update, messageFor }: StepProps) {
   const { residue, people } = working;
   const sharesId = useId();
   const set = (change: Partial<Residue>) =>
-    update((current) => ({ ...current, residue: { ...current.residue, ...change } }));
+    update((current) => {
+      const next = { ...current.residue, ...change };
+      // A previous last resort might now be an heir or a named substitute.
+      next.fallbackPersonIds = next.fallbackPersonIds.filter((id) => canInheritLast(next, id));
+      return { ...current, residue: next };
+    });
 
   const heirIds = residue.heirs.map((heir) => heir.personId);
   const nameOf = (personId: string) => {
@@ -152,7 +158,7 @@ export function ResidueStep({ working, update, messageFor }: StepProps) {
               }
               onChange={(personId) => setSubstitute(heir.personId, personId)}
               allow={(person) => person.id !== heir.personId}
-              noneLabel="Nobody named: my other heirs"
+              noneLabel="Choose a substitute"
               organisations
             />
           ))
@@ -165,7 +171,7 @@ export function ResidueStep({ working, update, messageFor }: StepProps) {
         update={update}
         value={residue.fallbackPersonIds}
         onChange={(fallbackPersonIds) => set({ fallbackPersonIds })}
-        allow={(person) => !heirIds.includes(person.id)}
+        allow={(person) => canInheritLast(residue, person.id)}
         max={10}
         organisations
       />

@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { Building2, Pencil, Trash2, User, UserPlus } from 'lucide-react';
 
+import { hasPartner } from '../../../../shared/wills/answers';
 import {
   emptyPerson,
   mentionsOf,
@@ -55,7 +56,7 @@ export function FamilyStep({ working, update, messageFor }: StepProps) {
     update((current) => ({ ...current, marital: { ...current.marital, ...change } }));
 
   const married = marital.status === 'married';
-  const partnered = married || marital.status === 'life_partner';
+  const partnered = hasPartner(marital.status);
   const partnerWord = married ? 'spouse' : 'partner';
   // Only a customary marriage can have more than one spouse.
   const severalSpouses = married && marital.marriageType === 'customary';
@@ -97,7 +98,9 @@ export function FamilyStep({ working, update, messageFor }: StepProps) {
           message={messageFor('marital.status')}
           options={MARITAL_STATUS_OPTIONS}
           value={marital.status}
-          onChange={(status) => setMarital({ status })}
+          onChange={(status) =>
+            setMarital(hasPartner(status) ? { status } : { status, partnerPersonIds: [] })
+          }
           columns={2}
         />
 

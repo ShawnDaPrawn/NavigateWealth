@@ -325,6 +325,26 @@ describe('the people in the will', () => {
     });
   });
 
+  it('clears a current partner after divorce but preserves their share of the estate', async () => {
+    await openWith(workingFromAnswers(familyWill()), onFamily);
+    fireEvent.click(screen.getByLabelText('Divorced'));
+    cleanup();
+    const saved = lastSaved();
+    expect(saved.marital.partnerPersonIds).toEqual([]);
+    expect(saved.people.some((p) => p.id === 'husband')).toBe(true);
+    expect(saved.residue.heirs).toEqual([{ personId: 'husband', sharePercent: 100 }]);
+  });
+
+  it('keeps a future birth date open for correction', async () => {
+    await openWith(workingFromAnswers(familyWill()), onFamily);
+    press('Change Naledi Mokoena');
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Date of birth'), { target: { value: '2099-04-02' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(dialog.getByText('Enter a date of birth on or before today.')).toBeTruthy();
+    expect(saveAnswers).not.toHaveBeenCalled();
+  });
+
   it('adds nothing when the dialog is cancelled', async () => {
     await openWith(workingFromAnswers(simpleWill()), onFamily);
     press('Add an organisation');

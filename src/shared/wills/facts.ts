@@ -56,7 +56,7 @@ export function deriveFacts(answers: WillAnswers, today: string): WillFacts {
   for (const person of answers.people) {
     if (person.kind !== 'person') continue;
     const born = birthDateOf(person, today);
-    if (born) ages.set(person.id, ageOn(born, today));
+    if (born && born <= today) ages.set(person.id, ageOn(born, today));
   }
   const isMinor = (personId: string) => (ages.get(personId) ?? Infinity) < WILL_LAW.majorityAge;
 

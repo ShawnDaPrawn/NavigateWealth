@@ -16,6 +16,11 @@ describe('dayInWords', () => {
     expect(dayInWords('2026-12-31')).toBe('31 December 2026');
   });
 
+  it('reads full timestamps on the South African calendar', () => {
+    expect(dayInWords('2026-12-11T21:59:59Z')).toBe('11 December 2026');
+    expect(dayInWords('2026-12-11T22:00:00Z')).toBe('12 December 2026');
+  });
+
   it('leaves alone what is not a date', () => {
     expect(dayInWords('')).toBe('');
     expect(dayInWords('next year')).toBe('next year');
@@ -99,6 +104,8 @@ describe('summarise', () => {
     expect(summarise(working, 'bequests')[0]).toMatch(
       /^R\s?25\s?000: For her studies, to Lerato Mokoena$/,
     );
+    working.bequests[0].amount = 250.75;
+    expect(summarise(working, 'bequests')[0]).toMatch(/^R\s?250[.,]75:/);
   });
 
   it('says what applies of the circumstances, and the wishes given', () => {
@@ -112,6 +119,15 @@ describe('summarise', () => {
       'Funeral: cremation',
       'You wish to donate your organs and tissue',
     ]);
+  });
+
+  it('does not show a former partner or an alternate without a guardian on older answers', () => {
+    const w = workingFromAnswers(familyWill());
+    w.marital.status = 'divorced';
+    w.guardians.guardianPersonId = '';
+    w.guardians.alternateGuardianPersonId = 'husband';
+    expect(summarise(w, 'family').join(' ')).not.toContain('Your spouse or partner');
+    expect(summarise(w, 'guardians')).toEqual(['No guardian named']);
   });
 
   it('has something to say of every step before anything is answered', () => {

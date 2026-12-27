@@ -6,7 +6,7 @@
  * them changes anything, and none of them knows what day it is: `facts`
  * carries today's date.
  */
-import type { WillAnswers, WillPerson } from '../answers.ts';
+import { hasPartner, type WillAnswers, type WillPerson } from '../answers.ts';
 import type { WillFacts } from '../facts.ts';
 import { raise, type WillIssue } from '../issues.ts';
 import { readSaId, saIdMatchesBirthDate } from '../saId.ts';
@@ -65,6 +65,16 @@ export function peopleIssues(answers: WillAnswers, facts: WillFacts): WillIssue[
     seen.add(person.id);
 
     if (person.kind !== 'person') continue;
+    if (person.dateOfBirth && person.dateOfBirth > facts.today) {
+      issues.push(
+        raise(
+          'PERSON_BIRTH_DATE_FUTURE',
+          `Check the date of birth for ${person.fullName}. It cannot be after today.`,
+          person.id,
+        ),
+      );
+      continue;
+    }
     const idMistyped =
       person.idType === 'sa_id' && person.idNumber ? !readSaId(person.idNumber).valid : false;
     if (idMistyped) {
@@ -125,6 +135,14 @@ export function maritalIssues(answers: WillAnswers, facts: WillFacts): WillIssue
     );
   }
 
+  if (!hasPartner(marital.status) && partners.length) {
+    issues.push(
+      raise(
+        'PARTNER_STATUS_CONFLICT',
+        'Check your marital status before naming a current spouse or partner.',
+      ),
+    );
+  }
   if (marital.status === 'married') {
     if (partners.length === 0) {
       issues.push(
@@ -287,6 +305,11 @@ export function executorIssues(answers: WillAnswers, facts: WillFacts): WillIssu
 }
 
 export function guardianIssues(answers: WillAnswers, facts: WillFacts): WillIssue[] {
+  if (answers.guardians?.alternateGuardianPersonId && !answers.guardians.guardianPersonId) {
+    return [
+      raise('GUARDIAN_PRIMARY_MISSING', 'Choose a guardian or remove the alternate guardian.'),
+    ];
+  }
   if (facts.minorChildIds.length === 0) return [];
   const guardians = answers.guardians;
   const otherParentAlive = guardians?.otherParentAlive === 'yes';

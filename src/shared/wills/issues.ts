@@ -73,6 +73,11 @@ export const WILL_ISSUES = define({
     section: 'family',
     title: 'An identity number and a date of birth disagree',
   },
+  PERSON_BIRTH_DATE_FUTURE: {
+    severity: 'blocker',
+    section: 'family',
+    title: 'A date of birth is in the future',
+  },
   BIRTH_DATE_MISSING: {
     severity: 'blocker',
     section: 'family',
@@ -85,6 +90,11 @@ export const WILL_ISSUES = define({
   },
 
   // ── Marriage ───────────────────────────────────────────────────────
+  PARTNER_STATUS_CONFLICT: {
+    severity: 'blocker',
+    section: 'family',
+    title: 'Check your marital status and partner',
+  },
   SPOUSE_MISSING: {
     severity: 'blocker',
     section: 'family',
@@ -195,6 +205,11 @@ export const WILL_ISSUES = define({
     section: 'guardians',
     title: 'A guardian must be 18 or older',
   },
+  GUARDIAN_PRIMARY_MISSING: {
+    severity: 'blocker',
+    section: 'guardians',
+    title: 'Name a guardian before an alternate',
+  },
   GUARDIAN_ALTERNATE_SAME: {
     severity: 'blocker',
     section: 'guardians',
@@ -227,6 +242,11 @@ export const WILL_ISSUES = define({
     severity: 'blocker',
     section: 'bequests',
     title: 'Name the person who inherits instead',
+  },
+  BEQUEST_SUBSTITUTE_SAME: {
+    severity: 'blocker',
+    section: 'bequests',
+    title: 'Choose a substitute who is not a recipient of this gift',
   },
   BARE_OWNER_MISSING: {
     severity: 'blocker',
@@ -291,6 +311,16 @@ export const WILL_ISSUES = define({
     severity: 'blocker',
     section: 'residue',
     title: 'The same heir is listed twice',
+  },
+  RESIDUE_SUBSTITUTE_MISSING: {
+    severity: 'blocker',
+    section: 'residue',
+    title: 'Choose a substitute for each heir',
+  },
+  RESIDUE_FALLBACK_CONFLICT: {
+    severity: 'blocker',
+    section: 'residue',
+    title: 'Choose someone else as a last resort',
   },
   NO_FINAL_FALLBACK: {
     severity: 'warning',

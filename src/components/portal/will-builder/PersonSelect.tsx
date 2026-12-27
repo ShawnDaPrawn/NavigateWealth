@@ -67,7 +67,7 @@ export function PersonSelect({
     <Question label={label} hint={hint} message={message} htmlFor={id}>
       {choices.length > 0 || noneLabel ? (
         <Select
-          value={value || (noneLabel ? NOBODY : undefined)}
+          value={value || (noneLabel ? NOBODY : '')}
           onValueChange={(chosen) => onChange(chosen === NOBODY ? '' : chosen)}
         >
           <SelectTrigger

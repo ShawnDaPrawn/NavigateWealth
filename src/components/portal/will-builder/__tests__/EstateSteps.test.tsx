@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { familyWill, simpleWill } from '../../../../shared/wills/__tests__/fixtures';
+import { bequest, familyWill, simpleWill } from '../../../../shared/wills/__tests__/fixtures';
 import {
   workingFromAnswers,
   type WillWorking,
@@ -208,6 +208,24 @@ describe('particular gifts', () => {
     expect(dialog.queryByText('Who owns it in the end?')).toBeNull();
   });
 
+  it('asks for a fresh substitute when a substitute becomes the gift recipient', async () => {
+    const working = workingFromAnswers(
+      simpleWill({
+        bequests: [
+          bequest({ ifBeneficiaryPredeceases: 'substitute', substitutePersonId: 'charity' }),
+        ],
+      }),
+    );
+    await openAt('bequests', working);
+    press(/Change the gift/);
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.click(dialog.getByRole('checkbox', { name: /Lerato Mokoena/ }));
+    fireEvent.click(dialog.getByRole('checkbox', { name: /Tshwane Animal Shelter/ }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(dialog.getByText('Say who receives this gift then.')).toBeTruthy();
+    expect(dialog.getByRole('combobox').textContent).not.toContain('Tshwane');
+  });
+
   it('removes a gift', async () => {
     const working = workingFromAnswers(
       simpleWill({
@@ -242,6 +260,17 @@ describe('the rest of the estate', () => {
         'aria-checked',
       ),
     ).toBe('true');
+  });
+
+  it('removes a last resort from that role on promotion to sole heir', async () => {
+    await openAt('residue', workingFromAnswers(simpleWill()));
+    const heirs = question('Who inherits the rest of your estate?');
+    fireEvent.click(heirs.getByRole('checkbox', { name: /Tshwane Animal Shelter/ }));
+    fireEvent.click(heirs.getByRole('checkbox', { name: /Lerato Mokoena/ }));
+    expect(kept().residue).toMatchObject({
+      heirs: [{ personId: 'charity', sharePercent: 100 }],
+      fallbackPersonIds: [],
+    });
   });
 
   it('asks several heirs for shares, and can share equally', async () => {
