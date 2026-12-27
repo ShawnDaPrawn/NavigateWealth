@@ -176,7 +176,7 @@ it.each([34, 35])('uses the right medical history and family fields at age %i', 
     health: {
       has_chronic_conditions: family,
       selected_conditions: family ? ['Asthma'] : [],
-      applies_to_members: family ? ['Main member'] : [],
+      applies_to_members: family ? ['Main'] : [],
       notes: '',
     },
   });
