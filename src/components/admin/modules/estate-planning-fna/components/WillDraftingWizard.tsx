@@ -22,7 +22,13 @@ import { WillWizardPage } from './WillWizardPage';
 import { Button } from '../../../../ui/button';
 import { Loader2, CheckCircle2, Check } from 'lucide-react';
 import { toast } from 'sonner';
-import { PROVINCE_OPTIONS, RELATIONSHIP_OPTIONS, answerLabel } from '@/shared/client-profile';
+import {
+  PROVINCE_OPTIONS,
+  RELATIONSHIP_OPTIONS,
+  answerLabel,
+  isMarried,
+  sameAnswer,
+} from '@/shared/client-profile';
 import { api } from '../../../../../utils/api';
 import { logger } from '../../../../../utils/logger';
 
@@ -228,13 +234,22 @@ export function WillDraftingWizard({
           .filter(Boolean)
           .join(' ');
 
+        const familyMembers: Array<{
+          fullName?: string;
+          idPassportNumber?: string;
+          relationship?: string;
+        }> = pi.familyMembers || profile?.familyMembers || [];
+        const spouse = isMarried(field('maritalStatus'))
+          ? familyMembers.find((person) => sameAnswer(person.relationship, 'spouse'))
+          : undefined;
+
         const preFillPersonalDetails: PersonalDetails = {
           fullName: fullName || clientName || '',
           idNumber: field('idNumber') || field('idPassportNumber') || '',
           dateOfBirth: field('dateOfBirth') || '',
           maritalStatus: willMaritalStatus(field('maritalStatus'), field('maritalRegime')),
-          spouseName: field('spouseName') || '',
-          spouseIdNumber: field('spouseIdNumber') || '',
+          spouseName: field('spouseName') || spouse?.fullName || '',
+          spouseIdNumber: field('spouseIdNumber') || spouse?.idPassportNumber || '',
           physicalAddress: addressStr || '',
         };
 
@@ -252,17 +267,14 @@ export function WillDraftingWizard({
           }));
 
           // ── Pre-fill family members as potential beneficiaries (last will only) ──
-          const familyMembers = pi.familyMembers || profile.familyMembers || [];
           if (familyMembers.length > 0) {
-            const preFillBeneficiaries: Beneficiary[] = familyMembers.map(
-              (fm: { fullName?: string; idPassportNumber?: string; relationship?: string }) => ({
-                id: Date.now().toString() + '-' + Math.random().toString(36).slice(2, 6),
-                name: fm.fullName || '',
-                idNumber: fm.idPassportNumber || '',
-                relationship: answerLabel(RELATIONSHIP_OPTIONS, fm.relationship),
-                percentage: 0,
-              }),
-            );
+            const preFillBeneficiaries: Beneficiary[] = familyMembers.map((fm) => ({
+              id: Date.now().toString() + '-' + Math.random().toString(36).slice(2, 6),
+              name: fm.fullName || '',
+              idNumber: fm.idPassportNumber || '',
+              relationship: answerLabel(RELATIONSHIP_OPTIONS, fm.relationship),
+              percentage: 0,
+            }));
             setWillData((prev) => ({
               ...prev,
               beneficiaries: preFillBeneficiaries,
