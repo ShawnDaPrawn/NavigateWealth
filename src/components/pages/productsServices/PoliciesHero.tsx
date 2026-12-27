@@ -48,7 +48,7 @@ export function PoliciesHero({
   life,
 }: {
   totals: PoliciesView['totals'];
-  /** The client's own life cover, as Home counts it; null while loading. */
+  /** The client's own life cover, as Home counts it; null while it is not known. */
   lifeCover: number | null;
   /** The life cover row of their plan, when an analysis has measured it. */
   life?: PlanRow;

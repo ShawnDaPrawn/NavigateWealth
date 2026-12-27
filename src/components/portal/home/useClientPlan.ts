@@ -32,7 +32,9 @@ export function clientFromUser(user: AppUser): Client {
 
 /**
  * The client's plan and the overview it was read from, or nulls while the
- * overview is still loading. The portfolio schedule reads both.
+ * overview is still loading. The portfolio schedule reads both. There is no
+ * plan either when the policies or the profile could not be read: one worked
+ * out without them would say the client has no cover.
  *
  * `overview.fnaFailed` is true when the needs analyses could not be loaded:
  * the overview's statuses then stay `loading`, and a download says why it
@@ -48,14 +50,14 @@ export function useClientPlanAndOverview(client: Client) {
       loading
         ? { plan: null, overview: null }
         : {
-            plan: deriveHomePlan(deriveHomeFacts(overview)) as HomePlan,
+            plan: overview.loadError ? null : deriveHomePlan(deriveHomeFacts(overview)),
             overview: { ...overview, fnaFailed },
           },
     [loading, overview, fnaFailed],
   );
 }
 
-/** The client's plan, or null while the overview is still loading. */
+/** The client's plan, or null while it is loading or could not be read. */
 export function useClientPlan(client: Client): HomePlan | null {
   return useClientPlanAndOverview(client).plan;
 }

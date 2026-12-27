@@ -60,6 +60,21 @@ describe('ScheduleDownload', () => {
     );
   });
 
+  it('is not made when the policies or the profile could not be read', () => {
+    // The page lists the policies from another request, so the schedule beside
+    // them was issued with no policies, no premiums and no cover.
+    render(
+      <ScheduleDownload
+        clientName="Client"
+        holdings={[]}
+        plan={null}
+        overview={overview({ loadError: new Error('offline') })}
+      />,
+    );
+    expect(button().disabled).toBe(true);
+    expect(screen.getByRole('alert').textContent).toContain('Your plan could not be loaded');
+  });
+
   it('can be pressed once everything has loaded', () => {
     render(
       <ScheduleDownload clientName="Client" holdings={[]} plan={plan} overview={overview()} />,

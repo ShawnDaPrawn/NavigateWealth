@@ -16,7 +16,7 @@ interface Props {
 }
 
 export function ScheduleDownload({ clientName, holdings, plan, overview }: Props) {
-  const readiness = plan && overview ? planReadiness(overview) : 'loading';
+  const readiness = overview ? planReadiness(overview) : 'loading';
   const make =
     readiness === 'ready' && plan && overview
       ? async () => {
