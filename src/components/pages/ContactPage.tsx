@@ -197,7 +197,8 @@ function LegacyContactPage() {
                 </h1>
                 <p className="text-gray-400 text-base sm:text-lg max-w-2xl mx-auto leading-relaxed">
                   Ready to take control of your financial future? Schedule a complimentary
-                  consultation, in person at our Pretoria office or online, in English or Afrikaans.
+                  consultation from anywhere in South Africa, in person, by video or by phone, in
+                  English or Afrikaans.
                 </p>
               </div>
 

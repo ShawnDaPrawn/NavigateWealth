@@ -2,11 +2,10 @@
  * Draws the per-page share images: the 1200×630 pictures WhatsApp, LinkedIn,
  * Facebook, X and iMessage show when a page is linked (og:image).
  *
- * The service pages' images and the site default were drawn from the
- * "Share" boards of the Website Redesign canvas (ShareService and ShareBrand).
- * This script draws the remaining public pages in those same two layouts, so
- * every page a visitor is likely to share gets a picture that says which page
- * it is, not the generic brand card:
+ * The service pages' images were drawn from the "Share" boards of the Website
+ * Redesign canvas (ShareService and ShareBrand). This script draws the site
+ * default and the other public pages in those same two layouts, so every page
+ * a visitor is likely to share gets a picture that says which page it is:
  *
  *   photo  ShareService: the page's own hero kicker, heading and lead on the
  *          left, the page's photograph on the right behind a navy fade.
@@ -16,10 +15,10 @@
  * retirement-planning.png for photo), so the grid, compass, hairline, logo and
  * domain are the board's own pixels; only the page-specific column (and, for
  * photo cards, the photograph) is redrawn, in the site's own fonts
- * (src/site/fonts). That keeps the new cards indistinguishable in style from
- * the canvas ones. The logo in the boards' footer is the True North logo,
- * swapped into their pixels by scripts/brand/swap-share-image-logo.mjs
- * (December 2026); a card drawn from them carries it too.
+ * (src/site/fonts). The site default is redrawn over its own pixels. The logo
+ * in the boards' footer is the True North logo, swapped into their pixels by
+ * scripts/brand/swap-share-image-logo.mjs (December 2026); a card drawn from
+ * them carries it too.
  *
  * MANUAL, like generate-og-image.mjs: run it after changing a card below and
  * commit the PNGs. It is not part of `npm run build`.
@@ -27,9 +26,8 @@
  *   node ./scripts/seo/generate-share-images.mjs            # every card
  *   node ./scripts/seo/generate-share-images.mjs about.png  # just one
  *
- * The copy here is each page's own hero copy, word for word, so the picture
- * matches what the visitor lands on. When a page's hero copy changes, change
- * it here and re-run.
+ * The copy here is each page's own hero copy, so the picture matches what the
+ * visitor lands on. When a page's hero copy changes, change it here and re-run.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -56,9 +54,20 @@ const MAX_BYTES = 300 * 1024;
  * Every card this script owns. `file` is the output under
  * public/brand-assets/share/; `photo` is an image key under
  * public/img/optimized/ (photo layout only); `focus` is the photo's
- * object-position.
+ * object-position. `titleWidth` lets a long heading run wider than the boards'.
  */
 export const SHARE_CARDS = [
+  // The home page's card, the site default and the board every other brand card
+  // starts from: only its text column is redrawn, over its own pixels.
+  {
+    file: 'navigate-wealth.png',
+    layout: 'brand',
+    titleWidth: 718,
+    kicker: 'Independent financial advice · FSP 54606',
+    title: 'Your independent financial advisor,',
+    accent: 'anywhere in South Africa.',
+    lead: 'One advisor for your financial planning: retirement, investments, life cover, medical aid and your estate.',
+  },
   {
     file: 'about.png',
     layout: 'photo',
@@ -133,10 +142,10 @@ export const SHARE_CARDS = [
   {
     file: 'contact.png',
     layout: 'brand',
-    kicker: 'Get in touch · Pretoria',
+    kicker: 'Get in touch',
     title: 'Contact',
     accent: 'Us',
-    lead: 'Book a complimentary consultation — in person at our Pretoria office or online, in English or Afrikaans.',
+    lead: 'Schedule a complimentary consultation from anywhere in South Africa, in person, by video or by phone.',
   },
   {
     file: 'consultation.png',
@@ -290,7 +299,7 @@ function cardHtml(card) {
   }
   .kicker::before { content: ''; width: 24px; height: 1px; background: #707887; flex: none; }
   h1 {
-    margin-top: 24px; max-width: 586px;
+    margin-top: 24px; width: ${card.titleWidth || 586}px;
     font: 400 68px/67px 'Newsreader NW', serif; letter-spacing: -0.012em;
     color: #f6f4ef;
   }

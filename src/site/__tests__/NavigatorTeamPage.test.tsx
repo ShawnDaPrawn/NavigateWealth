@@ -115,10 +115,9 @@ describe('Navigator Team page', () => {
         `${COMPANY.tradingName} is a founder-led practice. ${FOUNDER.name} founded the firm in ${COMPANY.foundedYear} and works with clients directly.`,
       ),
     ).toBeDefined();
-    for (const fact of [`FSP ${COMPANY.fspNumber}`, 'FSCA-authorised', 'Est. 2024']) {
+    for (const fact of [`FSP ${COMPANY.fspNumber}`, 'FSCA-authorised', 'Est. 2024', 'Nationwide']) {
       expect(within(hero).getAllByText(fact).length).toBeGreaterThan(0);
     }
-    expect(within(hero).getByText(COMPANY.headquarters)).toBeDefined();
     const portrait = within(hero).getByAltText(`${FOUNDER.name}, Founder of Navigate Wealth`);
     expect(portrait.getAttribute('fetchpriority')).toBe('high');
     expect(

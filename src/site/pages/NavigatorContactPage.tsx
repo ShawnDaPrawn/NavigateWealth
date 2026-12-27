@@ -140,7 +140,7 @@ export function NavigatorContactPage() {
         badge="Get In Touch"
         title="Contact"
         accent="Us"
-        lead={`Ready to take control of your financial future? Schedule a complimentary consultation, in person at our ${COMPANY.address.city} office or online, in ${COMPANY.languages.join(' or ')}.`}
+        lead={`Ready to take control of your financial future? Schedule a complimentary consultation from anywhere in South Africa, in person, by video or by phone, in ${COMPANY.languages.join(' or ')}.`}
         phone={{ display: PHONE_LOCAL, href: COMPANY.phone.tel }}
         email={COMPANY.email}
         address={COMPANY.addressOneLine}

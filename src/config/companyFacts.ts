@@ -17,7 +17,7 @@
  * totals, retention rates and asset figures stay off the site unless they can
  * be evidenced; if one ever can be, it is added here, once, and read from here.
  */
-import { Building2, Globe, Shield, UserCheck, type LucideIcon } from 'lucide-react';
+import { Globe, MapPin, Shield, UserCheck, type LucideIcon } from 'lucide-react';
 
 export const COMPANY = {
   tradingName: 'Navigate Wealth',
@@ -80,5 +80,7 @@ export const TRUST_FACTS: readonly TrustFact[] = [
   { value: `FSP ${COMPANY.fspNumber}`, label: 'FSCA-authorised', icon: Shield },
   { value: 'Independent', label: 'Not tied to one provider', icon: Globe },
   { value: 'Founder-led', label: 'Advice from the founder', icon: UserCheck },
-  { value: `Est. ${COMPANY.foundedYear}`, label: COMPANY.headquarters, icon: Building2 },
+  // Confirmed by the owner, December 2026: clients anywhere in South Africa. The
+  // office is in Pretoria, but the practice is not a Pretoria-only one.
+  { value: 'Nationwide', label: 'Online or in person', icon: MapPin },
 ];
