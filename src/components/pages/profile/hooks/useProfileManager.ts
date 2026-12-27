@@ -85,14 +85,20 @@ export function useProfileManager({
   updateUser,
 }: UseProfileManagerInput): ProfileManagerState {
   // ── Core state ──────────────────────────────────────────────────
-  const [profileData, setProfileData] = useState<ProfileData>(
+  const [blankProfile] = useState(() =>
     getInitialProfileData(userEmail, userFirstName, userLastName),
   );
+  const [profileData, setProfileData] = useState<ProfileData>(blankProfile);
   const [originalData, setOriginalData] = useState<ProfileData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
   // A failed read must never turn the default form into a replacement profile.
   const [loadedOwnerId, setLoadedOwnerId] = useState<string>();
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const retryLoad = useCallback(() => {
+    setInitialLoading(true);
+    setLoadAttempt((n) => n + 1);
+  }, []);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [assessmentStarted, setAssessmentStarted] = useState(false);
 
@@ -234,7 +240,6 @@ export function useProfileManager({
           setLoadedOwnerId(ownerId);
         } else {
           console.error('Failed to load profile data:', error);
-          toast.error(getUserErrorMessage(error));
         }
       } finally {
         if (!signal.aborted) {
@@ -249,7 +254,7 @@ export function useProfileManager({
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loadAttempt]);
 
   const allQuestionsAnswered = useCallback(() => {
     const a = profileData.riskAssessment;
@@ -476,16 +481,16 @@ export function useProfileManager({
   const { totalAssets, totalLiabilities, netWorth } = calculateTotals(profileData);
 
   // ── isDirty check ───────────────────────────────────────────────
-  const isDirty = useMemo(() => {
-    if (!originalData) return false;
-    return JSON.stringify(profileData) !== JSON.stringify(originalData);
-  }, [profileData, originalData]);
+  // A client with no stored profile yet starts from the blank form.
+  const lastSaved = originalData ?? blankProfile;
+  const isDirty = useMemo(
+    () => JSON.stringify(profileData) !== JSON.stringify(lastSaved),
+    [profileData, lastSaved],
+  );
 
   const handleDiscard = useCallback(() => {
     cancelUpload();
-    if (!originalData) return;
-
-    setProfileData({ ...originalData });
+    setProfileData({ ...lastSaved });
     setSaveSuccess(false);
     setIncomeValidationError('');
     setSelfEmployedInEditMode(false);
@@ -503,7 +508,7 @@ export function useProfileManager({
     employerCrud.resetEditMode();
   }, [
     cancelUpload,
-    originalData,
+    lastSaved,
     bankAccountCrud,
     familyMemberCrud,
     assetCrud,
@@ -523,6 +528,8 @@ export function useProfileManager({
     handleInputChange,
     isLoading: isLoading || uploading,
     initialLoading,
+    loadFailed: !initialLoading && loadedOwnerId === undefined,
+    retryLoad,
     saveSuccess,
     setSaveSuccess,
     handleSave,

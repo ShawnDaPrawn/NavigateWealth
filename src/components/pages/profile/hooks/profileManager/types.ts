@@ -35,6 +35,9 @@ export interface ProfileManagerState {
   handleInputChange: HandleInputChange;
   isLoading: boolean;
   initialLoading: boolean;
+  /** The stored profile could not be read, so the form would be empty and unsaveable. */
+  loadFailed: boolean;
+  retryLoad: () => void;
   saveSuccess: boolean;
   setSaveSuccess: React.Dispatch<React.SetStateAction<boolean>>;
   handleSave: () => Promise<boolean>;
