@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
+import { toast } from 'sonner';
 import { useClientProfile } from '../useClientProfile';
 import type { Client } from '../../types';
 
@@ -233,6 +234,90 @@ describe('residence evidence for the selected client', () => {
     });
     expect(result.current.state.profileData.proofOfResidencePath).toBe('user-001/old.pdf');
     expect(result.current.state.hasChanges).toBe(false);
+  });
+});
+
+describe('a KYC document and a proof of bank for the selected client', () => {
+  const file = new File(['the scanned page'], 'scan.pdf', { type: 'application/pdf' });
+
+  async function openProfile() {
+    mockFetchQuery.mockResolvedValue({
+      identityDocuments: [{ id: 'doc-1', type: 'national-id', number: 'test-id' }],
+      bankAccounts: [{ id: 'bank-1', bankName: 'Example Bank' }],
+    });
+    const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
+    const pickBoth = () =>
+      act(async () => {
+        const event = {
+          target: { files: [file] },
+        } as unknown as React.ChangeEvent<HTMLInputElement>;
+        await result.current.actions.handleDocumentUpload('doc-1', event);
+        await result.current.actions.handleProofOfBankUpload('bank-1', file);
+      });
+    return { result, pickBoth };
+  }
+
+  // The page kept a link into the adviser's own browser, or the file itself,
+  // which the server drops. Both were shown as uploaded, and both were lost.
+  it('sends each file to storage and saves where it was put', async () => {
+    const { result, pickBoth } = await openProfile();
+    upload
+      .mockResolvedValueOnce({ success: true, path: 'user-001/1_scan.pdf' })
+      .mockResolvedValueOnce({ success: true, path: 'user-001/2_scan.pdf' });
+    await pickBoth();
+    expect(upload).toHaveBeenCalledTimes(2);
+    for (const [route, body] of upload.mock.calls) {
+      expect(route).toBe('/profile/upload');
+      expect(body.get('file')).toBe(file);
+      expect(body.get('userId')).toBe('user-001');
+    }
+    await act(async () => {
+      expect(await result.current.actions.handleSave()).toBe(true);
+    });
+    expect(mockUpdateClientProfile.mock.calls[0][1]).toMatchObject({
+      identityDocuments: [{ id: 'doc-1', fileName: 'scan.pdf', fileUrl: 'user-001/1_scan.pdf' }],
+      bankAccounts: [
+        {
+          id: 'bank-1',
+          proofOfBankFileName: 'scan.pdf',
+          proofOfBankDocument: 'user-001/2_scan.pdf',
+        },
+      ],
+    });
+  });
+
+  it('records nothing when a file is not stored, and keeps it to send again', async () => {
+    const { result, pickBoth } = await openProfile();
+    upload.mockRejectedValue(new Error('Storage unavailable'));
+    await pickBoth();
+    expect(toast.error).toHaveBeenCalledTimes(2);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(result.current.state.hasChanges).toBe(false);
+    expect(Object.keys(result.current.state.unstoredFiles)).toEqual(['doc-1', 'bank-1']);
+
+    upload.mockResolvedValue({ success: true, path: 'user-001/1_scan.pdf' });
+    await act(async () => result.current.state.unstoredFiles['doc-1'].retry());
+    expect(upload.mock.lastCall?.[1].get('file')).toBe(file);
+    expect(result.current.state.profileData.identityDocuments[0]).toMatchObject({
+      fileName: 'scan.pdf',
+      fileUrl: 'user-001/1_scan.pdf',
+    });
+    expect(Object.keys(result.current.state.unstoredFiles)).toEqual(['bank-1']);
+  });
+
+  it('does not close a row as saved while its file is still on its way', async () => {
+    const { result } = await openProfile();
+    upload.mockReturnValue(new Promise(() => {}));
+    act(() => result.current.actions.editBankAccount('bank-1'));
+    act(() => void result.current.actions.handleProofOfBankUpload('bank-1', file));
+    await act(async () => {
+      expect(await result.current.actions.saveBankAccount('bank-1')).toBe(false);
+    });
+    expect(result.current.state.bankAccountsInEditMode.has('bank-1')).toBe(true);
+    expect(toast.error).toHaveBeenCalledWith(
+      'A file is still uploading. Save again when it has finished.',
+    );
   });
 });
 

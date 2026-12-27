@@ -19,6 +19,8 @@ import { CreditCard, Plus, Edit2, Trash2, X, Check, Upload, FileText } from 'luc
 import { EmptyState } from '../../pages/profile/EmptyState';
 import { emptyStateConfigs } from '../../pages/profile/emptyStateConfigs';
 import { toast } from 'sonner';
+import type { UnstoredFile } from '../../../hooks/useProofOfResidenceUpload';
+import { StoredFileActions, UnstoredFileNotice } from './StoredFile';
 
 interface BankAccount {
   id: string;
@@ -51,6 +53,8 @@ interface BankingSectionProps {
   removeProofOfBank: () => void;
   setBankAccountToDelete: (value: string | null) => void;
   setProofOfBankToDelete: (value: string | null) => void;
+  userId?: string;
+  unstoredFiles?: Record<string, UnstoredFile>;
   copyToClipboard?: (text: string, fieldName: string) => void;
 }
 
@@ -71,6 +75,8 @@ export function BankingSection({
   removeProofOfBank,
   setBankAccountToDelete,
   setProofOfBankToDelete,
+  userId,
+  unstoredFiles,
 }: BankingSectionProps) {
   return (
     <div className="contents">
@@ -382,7 +388,7 @@ export function BankingSection({
                                   <Upload className="h-8 w-8 text-gray-400 mx-auto mb-2" />
                                   <p className="text-sm text-gray-600 mb-1">Upload Proof of Bank</p>
                                   <p className="text-xs text-gray-500 mb-3">
-                                    PDF, JPG, PNG up to 10MB
+                                    PDF, JPG, PNG up to 5MB
                                   </p>
                                   <Button
                                     variant="outline"
@@ -408,14 +414,15 @@ export function BankingSection({
                               onChange={(e) => {
                                 const file = e.target.files?.[0];
                                 if (file) {
-                                  if (file.size > 10 * 1024 * 1024) {
-                                    toast.error('The file must be smaller than 10 MB.');
+                                  if (file.size > 5 * 1024 * 1024) {
+                                    toast.error('The file must be smaller than 5 MB.');
                                     return;
                                   }
                                   handleProofOfBankUpload(account.id, file);
                                 }
                               }}
                             />
+                            <UnstoredFileNotice file={unstoredFiles?.[account.id]} />
                           </div>
 
                           {/* Primary Account Toggle */}
@@ -473,6 +480,12 @@ export function BankingSection({
                                   Verified
                                 </Badge>
                               </div>
+                              <StoredFileActions
+                                clientId={userId}
+                                recordId={account.id}
+                                path={account.proofOfBankDocument}
+                                fileName={account.proofOfBankFileName}
+                              />
                             </div>
                           )}
                         </div>

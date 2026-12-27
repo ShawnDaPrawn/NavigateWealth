@@ -5,9 +5,11 @@ import {
   CAPACITY_FOR_LOSS_OPTIONS,
   INVESTMENT_KNOWLEDGE_OPTIONS,
   INVESTMENT_PRODUCT_OPTIONS,
+  FILE_NOT_STORED,
   applicationHints,
   employerBenefitLines,
   employerRoleLabel,
+  isStoredFile,
   occupationalDutiesLine,
   primaryEmployerId,
   normalizeProfileExtensionFields,
@@ -162,7 +164,11 @@ export function addressGroups(p: Profile): RowGroup[] {
         { label: 'Country', value: text(p.residentialCountry) },
         {
           label: 'Proof of residence',
-          value: p.proofOfResidenceUploaded ? text(p.proofOfResidenceFileName) || 'Uploaded' : '',
+          value: !p.proofOfResidenceUploaded
+            ? ''
+            : isStoredFile(p.proofOfResidencePath)
+              ? text(p.proofOfResidenceFileName) || 'Uploaded'
+              : FILE_NOT_STORED,
         },
       ],
     },
@@ -344,7 +350,13 @@ export function kycTable(p: Profile): TableSpec {
       text(d.countryOfIssue) || '—',
       date(d.expiryDate) || '—',
       date(d.uploadDate) || '—',
-      d.isVerified ? 'Verified' : d.fileName ? 'Uploaded' : 'Missing',
+      d.fileName && !isStoredFile(d.fileUrl)
+        ? FILE_NOT_STORED
+        : d.isVerified
+          ? 'Verified'
+          : d.fileName
+            ? 'Uploaded'
+            : 'Missing',
     ]),
     emptyText: 'No KYC documents yet.',
   };

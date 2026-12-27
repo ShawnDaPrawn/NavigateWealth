@@ -110,9 +110,9 @@ describe('PATCH — nobody rewrites where the file lives', () => {
     await request(app, '/client-a/doc-1', {
       ...asClientA,
       method: 'PATCH',
-      body: { title: 'Renamed by client', status: 'reviewed' },
+      body: { title: 'Renamed by client', status: 'viewed' },
     });
-    expect(stored()).toMatchObject({ title: 'Policy schedule', status: 'reviewed' });
+    expect(stored()).toMatchObject({ title: 'Policy schedule', status: 'viewed' });
   });
 
   it('lets an admin edit descriptive fields, still not the path', async () => {

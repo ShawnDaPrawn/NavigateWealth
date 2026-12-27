@@ -28,7 +28,7 @@ import type { Context } from 'npm:hono';
 
 import { APIError } from './error.middleware.ts';
 import { requireAuth } from './auth-mw.ts';
-import { clientApplicationsService } from './client-applications-service.ts';
+import { clientApplicationsService, type CompletedBy } from './client-applications-service.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
 const app = new Hono();
@@ -50,6 +50,13 @@ function isAdminCaller(c: Context): boolean {
 function canActFor(c: Context, targetUserId: string): boolean {
   return c.get('userId') === targetUserId || isAdminCaller(c);
 }
+
+/** Who is acting, for the record. From the session: a request can name anyone. */
+const actor = (c: Context): CompletedBy => ({
+  type: isAdminCaller(c) ? 'admin' : 'client',
+  userId: c.get('userId'),
+  timestamp: new Date().toISOString(),
+});
 
 const forbidden = (c: Context) =>
   c.json({ error: 'Forbidden: you may only access your own application', code: 'FORBIDDEN' }, 403);
@@ -159,11 +166,7 @@ app.post('/submit', async (c) => {
     }
 
     // Then submit
-    const result = await clientApplicationsService.submit(applicationId, {
-      type: 'client',
-      userId,
-      timestamp: new Date().toISOString(),
-    });
+    const result = await clientApplicationsService.submit(applicationId, actor(c));
 
     return c.json({ success: true, data: result.application });
   } catch (error: unknown) {
@@ -182,16 +185,16 @@ app.post('/submit', async (c) => {
 
 // ── POST /applications/step/:step ─────────────────────────────────────────────
 // Save a single step's form data with per-step KV persistence.
-// Body: { applicationId, data, completedBy: { type, userId } }
+// Body: { applicationId, data }
 app.post('/step/:step', async (c) => {
   try {
     const stepParam = c.req.param('step')!;
     const step = parseInt(stepParam, 10);
     const body = await c.req.json();
-    const { applicationId, data, completedBy } = body;
+    const { applicationId, data } = body;
 
-    if (!applicationId || !data || !completedBy) {
-      return c.json({ error: 'applicationId, data, and completedBy are required' }, 400);
+    if (!applicationId || !data) {
+      return c.json({ error: 'applicationId and data are required' }, 400);
     }
 
     if (isNaN(step) || step < 1 || step > 5) {
@@ -201,10 +204,7 @@ app.post('/step/:step', async (c) => {
     const accessDenied = await assertApplicationAccess(c, applicationId as string);
     if (accessDenied) return accessDenied;
 
-    const result = await clientApplicationsService.saveStep(applicationId, step, data, {
-      ...completedBy,
-      timestamp: new Date().toISOString(),
-    });
+    const result = await clientApplicationsService.saveStep(applicationId, step, data, actor(c));
 
     return c.json({ success: true, data: result });
   } catch (error: unknown) {

@@ -247,6 +247,8 @@ export function ReviewPage({
   const isIncomplete =
     selectedApplication.status === 'draft' || selectedApplication.status === 'in_progress';
   const isActionable = isPending || isIncomplete;
+  // Not once submitted: the server then refuses every save of the form.
+  const canComplete = selectedApplication.status === 'invited' || isIncomplete;
   const urgencyInfo = data?.urgency ? URGENCY_MAP[data.urgency] : null;
 
   const fullName =
@@ -292,7 +294,7 @@ export function ReviewPage({
   ].join(' · ');
 
   const showMenu =
-    (isActionable && !!onCompleteOnBehalf) ||
+    (canComplete && !!onCompleteOnBehalf) ||
     (selectedApplication.status === 'invited' && !!onResendInvite) ||
     !!onDownloadPdf;
 
@@ -351,7 +353,7 @@ export function ReviewPage({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
-                {isActionable && onCompleteOnBehalf && (
+                {canComplete && onCompleteOnBehalf && (
                   <DropdownMenuItem onSelect={() => onCompleteOnBehalf(selectedApplication)}>
                     Complete on behalf
                   </DropdownMenuItem>

@@ -285,30 +285,24 @@ describe('client document actions', () => {
     vi.restoreAllMocks();
   });
 
-  it('opens links directly and marks a new file viewed only after downloading it', async () => {
+  it('opens a link or a file for staff and leaves it New until the client opens it', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     mockDocuments([link, makeDoc({ status: 'new' })]);
     render(<DocumentsTab selectedClient={client} />);
     await screen.findByText('New');
     action('Open Link');
     expect(open).toHaveBeenCalledWith(link.url, '_blank');
-    expect(api.patch).not.toHaveBeenCalled();
     vi.mocked(api.get).mockRejectedValueOnce(new Error('expired'));
     action('Download');
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to download document'));
-    expect(api.patch).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalledTimes(1);
     const url = 'https://download.example.test/signed';
-    vi.mocked(api.get).mockResolvedValueOnce({ url }).mockResolvedValueOnce({ url });
-    vi.mocked(api.patch).mockResolvedValueOnce({ success: true });
+    vi.mocked(api.get).mockResolvedValueOnce({ url });
     action('Download');
-    await waitFor(() => expect(screen.queryByText('New')).toBeNull());
+    await waitFor(() => expect(open).toHaveBeenCalledWith(url, '_blank'));
     expect(api.get).toHaveBeenCalledWith('/documents/client-1/doc-1/download');
-    expect(open).toHaveBeenCalledWith(url, '_blank');
-    expect(api.patch).toHaveBeenCalledWith('/documents/client-1/doc-1', { status: 'viewed' });
-    action('Download');
-    await waitFor(() => expect(open).toHaveBeenCalledTimes(3));
-    expect(api.patch).toHaveBeenCalledOnce();
+    expect(api.patch).not.toHaveBeenCalled();
+    expect(screen.getByText('New')).toBeTruthy();
   });
 
   it('keeps an unsuccessful email editable, excludes links and resets the selection after success', async () => {
@@ -382,9 +376,10 @@ describe('client document actions', () => {
     await screen.findByText('Welcome');
     action('Resend Pack');
     cc();
-    vi.mocked(api.post).mockRejectedValueOnce(new Error('offline'));
+    const reason = 'Terms.pdf could not be read, so nothing was sent.';
+    vi.mocked(api.post).mockRejectedValueOnce(new Error(reason));
     click('Send Email');
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to resend document pack'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason));
     click('Send Email');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(api.post).toHaveBeenLastCalledWith('/documents/client-1/email', {

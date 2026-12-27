@@ -5,11 +5,21 @@ import { getErrMsg } from './shared-logger-utils.ts';
 import * as kv from './kv_store.tsx';
 import { sendEmail } from './email-service.ts';
 import { createServiceClient } from './client-management-utils.ts';
-import { requireClientAccess } from './client-access.ts';
+import { requireClientAccess, requireStaffClientAccess } from './client-access.ts';
 import { requireAdmin } from './auth-mw.ts';
+import { CLIENT_DOCUMENTS_BUCKET } from './repositories/client-documents-repository.ts';
+import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
 
 const app = new Hono();
 const log = createModuleLogger('client-management-documents');
+
+// The bucket itself takes larger files and Office documents.
+const MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
+const UPLOAD_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'];
+
+/** A path inside this client's own folder, as `/upload` writes them. */
+const isOwnPath = (userId: string, path: unknown): path is string =>
+  typeof path === 'string' && path.startsWith(`${userId}/`) && !path.includes('..');
 
 /**
  * POST /upload
@@ -33,22 +43,11 @@ app.post('/upload', async (c) => {
     }
     const accessDenied = await requireClientAccess(c, userId);
     if (accessDenied) return accessDenied;
-
-    // Create Supabase client
-    const supabase = createServiceClient();
-    const bucketName = 'make-91ed8379-client-documents';
-
-    // Ensure bucket exists
-    const { data: buckets } = await supabase.storage.listBuckets();
-    const bucketExists = buckets?.some((b) => b.name === bucketName);
-
-    if (!bucketExists) {
-      await supabase.storage.createBucket(bucketName, {
-        public: false,
-        fileSizeLimit: 6 * 1024 * 1024, // 6MB
-        allowedMimeTypes: ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'],
-      });
+    if (file.size > MAX_UPLOAD_BYTES || !UPLOAD_TYPES.includes(file.type)) {
+      return c.json({ error: 'Upload a PDF, JPG or PNG file of up to 6 MB.' }, 400);
     }
+
+    const supabase = createServiceClient();
 
     // Generate safe filename
     const timestamp = Date.now();
@@ -56,17 +55,16 @@ app.post('/upload', async (c) => {
     const path = `${userId}/${timestamp}_${safeName}`;
 
     // Upload file
-    const { data, error } = await supabase.storage.from(bucketName).upload(path, file, {
-      contentType: file.type,
-      upsert: false,
-    });
+    const { data, error } = await supabase.storage
+      .from(CLIENT_DOCUMENTS_BUCKET)
+      .upload(path, file, { contentType: file.type, upsert: false });
 
     if (error) {
       log.error('Upload failed', error);
       return c.json({ error: error.message }, 500);
     }
 
-    // Return the path (not Signed URL yet, frontend requests it when needed)
+    // Return the path: `/stored-file` below makes a link when staff open it.
     return c.json({
       success: true,
       path: data.path,
@@ -81,6 +79,42 @@ app.post('/upload', async (c) => {
       },
       500,
     );
+  }
+});
+
+/**
+ * GET /stored-file/:userId/:recordId
+ * A five-minute link to the file on one identity document or bank account, or
+ * on `proof-of-residence`. Staff only. The path comes from the stored profile,
+ * never from the caller, and must still lie in this client's own folder.
+ */
+app.get('/stored-file/:userId/:recordId', async (c) => {
+  try {
+    const { userId, recordId } = c.req.param();
+    const accessDenied = await requireStaffClientAccess(c, userId);
+    if (accessDenied) return accessDenied;
+
+    const profile = await clientProfiles.get(clientProfileId(userId));
+    const records = [profile?.identityDocuments, profile?.bankAccounts].flatMap((list) =>
+      Array.isArray(list) ? list : [],
+    );
+    const record = records.find((item) => item?.id === recordId);
+    const path =
+      recordId === 'proof-of-residence'
+        ? profile?.proofOfResidencePath
+        : (record?.fileUrl ?? record?.proofOfBankDocument);
+    if (!isOwnPath(userId, path)) {
+      return c.json({ error: 'The file was not stored. Upload it again.' }, 404);
+    }
+
+    const { data, error } = await createServiceClient()
+      .storage.from(CLIENT_DOCUMENTS_BUCKET)
+      .createSignedUrl(path, 300);
+    if (error || !data) throw error ?? new Error('Storage returned no link');
+    return c.json({ success: true, url: data.signedUrl });
+  } catch (error) {
+    log.error('Error in GET /stored-file', error);
+    return c.json({ error: 'The file could not be opened. Try again.' }, 500);
   }
 });
 
@@ -140,22 +174,17 @@ app.post('/send-documents', requireAdmin, async (c) => {
 
     // Create ZIP
     const zipWriter = new ZipWriter(new Uint8ArrayWriter());
-    const bucketName = 'make-91ed8379-client-documents';
 
     for (const doc of uploadedDocs) {
       const filePath = doc.fileUrl || doc.path; // Frontend saves path in fileUrl often
-      if (
-        typeof filePath !== 'string' ||
-        !filePath.startsWith(`${userId}/`) ||
-        filePath.includes('..')
-      ) {
+      if (!isOwnPath(userId, filePath)) {
         log.warn('Skipping a document outside the client folder', { userId });
         continue;
       }
 
       // Download file from Storage
       const { data: fileData, error: downloadError } = await supabase.storage
-        .from(bucketName)
+        .from(CLIENT_DOCUMENTS_BUCKET)
         .download(filePath);
 
       if (downloadError) {

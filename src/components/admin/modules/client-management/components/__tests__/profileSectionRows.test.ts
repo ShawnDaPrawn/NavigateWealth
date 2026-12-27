@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  addressGroups,
   bankingTable,
   familyTable,
   healthView,
@@ -54,16 +55,24 @@ it('uses custom banking details when supplied and masks account and family ident
 });
 
 it('distinguishes a verified document from an unverified upload and a missing entry', () => {
+  const lost = { proofOfResidenceUploaded: true, proofOfResidenceFileName: 'lease.pdf' };
   const data = legacyProfile({
+    ...lost,
     identityDocuments: [
       { type: 'passport', countryOfIssue: 'ZA', isVerified: true },
-      { type: 'national-id', fileName: 'scan.png' },
+      { type: 'national-id', fileName: 'scan.png', fileUrl: 'client-1/1_scan.png' },
+      { type: 'utility-bill', fileName: 'bill.pdf', fileUrl: 'blob:https://example.invalid/1' },
       { type: 'Other' },
     ],
   });
+  const residence = (profile: typeof data) =>
+    addressGroups(profile)[0].rows.find((row) => row.label === 'Proof of residence')?.value;
+  expect(residence(data)).toBe('The file was not stored. Upload it again.');
+  expect(residence({ ...data, proofOfResidencePath: 'client-1/1_lease.pdf' })).toBe('lease.pdf');
   expect(kycTable(data).rows).toEqual([
     ['Passport', 'ZA', '—', '—', 'Verified'],
     ['Identity', '—', '—', '—', 'Uploaded'],
+    ['Utility bill', '—', '—', '—', 'The file was not stored. Upload it again.'],
     ['Other', '—', '—', '—', 'Missing'],
   ]);
 });

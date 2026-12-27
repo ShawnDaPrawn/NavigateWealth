@@ -251,7 +251,8 @@ export function ApplicationsTable({
         </DropdownMenuItem>,
       );
     }
-    if ((isSubmitted || isInvited) && onCompleteOnBehalf) {
+    // Not once submitted: the server then refuses every save of the form.
+    if (isInvited && onCompleteOnBehalf) {
       items.push(
         <DropdownMenuItem key="behalf" onSelect={() => onCompleteOnBehalf(app)}>
           Complete on behalf

@@ -17,6 +17,8 @@ import {
 } from '../../ui/alert-dialog';
 import { MapPin, Home, Briefcase, CheckCircle, Edit2, Trash2, Upload, Check } from 'lucide-react';
 import { FieldWithCopy } from '../FieldWithCopy';
+import type { UnstoredFile } from '../../../hooks/useProofOfResidenceUpload';
+import { StoredFileActions, UnstoredFileNotice } from './StoredFile';
 import { PostalAddressFields } from '../../shared/client-profile';
 import { normalizeProfileExtensionFields } from '../../../shared/client-profile';
 
@@ -31,6 +33,8 @@ interface AddressSectionProps {
   saveProofOfResidence: () => void;
   removeProofOfResidence: () => void;
   setProofOfResidenceToDelete: (value: boolean) => void;
+  userId?: string;
+  unstoredFiles?: Record<string, UnstoredFile>;
   /** @deprecated No longer used — FieldWithCopy handles copying internally */
   copyToClipboard?: (text: string, fieldName: string) => void;
 }
@@ -46,6 +50,8 @@ export function AddressSection({
   saveProofOfResidence,
   removeProofOfResidence,
   setProofOfResidenceToDelete,
+  userId,
+  unstoredFiles,
 }: AddressSectionProps) {
   return (
     <div className="contents">
@@ -179,7 +185,12 @@ export function AddressSection({
                         <p className="text-sm text-gray-900">
                           {(profileData.proofOfResidenceFileName as string) || 'Proof of Residence'}
                         </p>
-                        <p className="text-xs text-gray-600">Document uploaded successfully</p>
+                        <StoredFileActions
+                          clientId={userId}
+                          recordId="proof-of-residence"
+                          path={profileData.proofOfResidencePath}
+                          fileName={profileData.proofOfResidenceFileName as string}
+                        />
                       </div>
                     </div>
                     <div className="flex gap-2 flex-wrap">
@@ -218,6 +229,7 @@ export function AddressSection({
                       onChange={handleProofOfResidenceUpload}
                     />
                   </label>
+                  <UnstoredFileNotice file={unstoredFiles?.['proof-of-residence']} />
                   {proofOfResidenceInEditMode && (
                     <Button
                       variant="outline"
