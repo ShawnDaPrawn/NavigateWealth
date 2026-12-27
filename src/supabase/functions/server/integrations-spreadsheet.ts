@@ -202,6 +202,16 @@ export function parseSpreadsheetDateSerial(
   return XLSX.SSF.parse_date_code(raw) || null;
 }
 
+/** A UTF-8 text file's content, else null. Without this "Zoë" reads as "ZoÃ«". */
+function utf8Text(bytes: Uint8Array): string | null {
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) return null; // a zipped workbook
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
 export function readSpreadsheetUpload(
   buffer: ArrayBuffer,
   options: {
@@ -217,8 +227,14 @@ export function readSpreadsheetUpload(
   rawRows: Record<string, unknown>[];
   previewRows: Record<string, unknown>[];
 } {
-  const workbook = XLSX.read(new Uint8Array(buffer), {
-    type: 'array',
+  const bytes = new Uint8Array(buffer);
+  const text = utf8Text(bytes);
+  // `raw` keeps a CSV as it is written. The library's own guesses drop the
+  // zeros in front of a policy number, round a long one, and read 12/03/2026
+  // as 3 December. It changes nothing in a real workbook.
+  const workbook = XLSX.read(text ?? bytes, {
+    type: text === null ? 'array' : 'string',
+    raw: true,
     sheetRows: MAX_INTEGRATION_UPLOAD_ROWS + 2,
   });
   const preferred = (options.preferredSheets || []).find((name) =>
