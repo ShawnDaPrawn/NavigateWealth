@@ -228,6 +228,10 @@ export async function ensureCanAdministerTarget(
   return null;
 }
 
+/**
+ * Whether `currentPassword` is right. Throws when GoTrue could not say: an
+ * outage or a rate limit told people their correct password was wrong.
+ */
 export async function verifyCurrentPassword(
   email: string,
   currentPassword: string,
@@ -243,7 +247,16 @@ export async function verifyCurrentPassword(
     password: currentPassword,
   });
 
-  await verifier.auth.signOut().catch(() => undefined);
+  // End only the session this check opened. The SDK's default scope is
+  // `global`, which signed the person out of every device, this one included.
+  await verifier.auth.signOut({ scope: 'local' }).catch(() => undefined);
+
+  if (error && (!error.status || error.status === 429 || error.status >= 500)) {
+    log.error('Current password could not be checked', error);
+    throw new Error(
+      'We could not check your current password just now. Please try again in a few minutes.',
+    );
+  }
   return !error;
 }
 

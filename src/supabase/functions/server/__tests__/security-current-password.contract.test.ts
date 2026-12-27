@@ -1,0 +1,113 @@
+// @vitest-environment node
+/**
+ * Confirming the current password, before an email change or a new password.
+ *
+ * The check signs in at GoTrue to see whether the password is right. The
+ * stand-in below keeps GoTrue's list of sessions, so these tests see what the
+ * check does to the ones the person already has.
+ */
+import { beforeEach, expect, it, vi } from 'vitest';
+import { kvStore, request, DEFAULT_TEST_USER as owner } from './helpers/contract-harness.ts';
+import app from '../security.ts';
+
+const PASSWORD = 'Invented-Pass-1';
+
+const gotrue = vi.hoisted(() => ({
+  sessions: new Set<string>(),
+  signInError: null as { message: string; status?: number } | null,
+}));
+
+vi.mock('../kv_store.tsx', async () =>
+  (await import('./helpers/contract-harness.ts')).makeKvMock(),
+);
+vi.mock('../stderr-logger.ts', async () =>
+  (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
+);
+vi.mock('../auth-mw.ts', async () => {
+  const { makeRoleGate } = await import('./helpers/contract-harness.ts');
+  const gate = makeRoleGate(['client', 'admin'], 'FORBIDDEN');
+  return { requireAuth: gate, requirePrimaryAuth: gate };
+});
+vi.mock('../admin-audit-service.ts', () => ({ AdminAuditService: { record: vi.fn() } }));
+vi.mock('../email-service.ts', () => ({
+  sendEmail: vi.fn(async () => true),
+  createEmailTemplate: vi.fn(() => ''),
+  getFooterSettings: vi.fn(async () => ({})),
+}));
+vi.mock('../supabase-sdk.ts', () => ({
+  createClient: () => ({
+    auth: {
+      admin: {
+        getUserById: async (id: string) => ({
+          data: { user: { id, email: 'first@example.org' } },
+          error: null,
+        }),
+        updateUserById: async () => ({ data: {}, error: null }),
+        // Called with the caller's own token and `others` once a password changed.
+        signOut: async (_token: string, scope: string) => {
+          if (scope === 'others') gotrue.sessions.delete('phone');
+          return { error: null };
+        },
+      },
+      signInWithPassword: async ({ password }: { password: string }) => {
+        if (gotrue.signInError) return { data: {}, error: gotrue.signInError };
+        if (password !== PASSWORD) {
+          return { data: {}, error: { message: 'Invalid login credentials', status: 400 } };
+        }
+        gotrue.sessions.add('password-check');
+        return { data: {}, error: null };
+      },
+      // The SDK's default scope is `global`: every session the user has.
+      signOut: async ({ scope = 'global' }: { scope?: string } = {}) => {
+        if (scope === 'global') gotrue.sessions.clear();
+        else gotrue.sessions.delete('password-check');
+        return { error: null };
+      },
+    },
+  }),
+}));
+
+const post = (path: string, body: object) =>
+  request(app, `/${owner}${path}`, { method: 'POST', as: 'client', body });
+
+const changeEmail = (currentPassword: string) =>
+  post('/email-change/request', { newEmail: 'second@example.org', currentPassword });
+const changePassword = (currentPassword: string) =>
+  post('/password', { currentPassword, newPassword: 'Another-Pass-2' });
+
+beforeEach(() => {
+  kvStore.clear();
+  vi.stubGlobal('Deno', { env: { get: () => 'test' } });
+  gotrue.signInError = null;
+  gotrue.sessions = new Set(['this-browser', 'phone']);
+});
+
+it('keeps the person signed in everywhere when they start an email change', async () => {
+  expect((await changeEmail(PASSWORD)).status).toBe(200);
+  expect([...gotrue.sessions]).toEqual(['this-browser', 'phone']);
+});
+
+it('ends every session but this one when they change their password', async () => {
+  expect((await changePassword(PASSWORD)).status).toBe(200);
+  expect([...gotrue.sessions]).toEqual(['this-browser']);
+});
+
+it.each([
+  ['an email change', changeEmail],
+  ['a password change', changePassword],
+])('says the password is wrong only when it is, for %s', async (_what, change) => {
+  const wrong = await change('Not-My-Pass-9');
+  expect(wrong.status).toBe(400);
+  expect((await wrong.json()).error).toBe('Current password is incorrect');
+
+  for (const signInError of [
+    { message: 'Request rate limit reached', status: 429 },
+    { message: 'Database error querying schema', status: 500 },
+    { message: 'fetch failed' },
+  ]) {
+    gotrue.signInError = signInError;
+    const failed = await change(PASSWORD);
+    expect(failed.status).toBe(500);
+    expect((await failed.json()).error).toMatch(/could not check your current password/i);
+  }
+});
