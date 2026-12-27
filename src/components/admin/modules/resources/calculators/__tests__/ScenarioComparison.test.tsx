@@ -132,6 +132,23 @@ describe('compareScenarios', () => {
     expect(screen.getByText('No assets entered').closest('td')?.className).toContain('font-medium');
   });
 
+  it('never works a scenario out with a figure of the example', () => {
+    // Saved before the calculator asked for the term, or for anything it still asks.
+    const comparison = compareScenarios(inflation, [
+      { name: 'Earlier', inputs: { amount: 100000, inflation: 5 } },
+      { name: 'Empty', inputs: { years: '10' } },
+      { name: 'Now', inputs: { amount: 100000, years: 20, inflation: 5 } },
+    ]);
+    const term = inflation.fields.find((field) => field.key === 'years')!.label;
+    expect(comparison.scenarios.map(({ problem }) => problem)).toEqual([
+      `Not saved: ${term}.`,
+      expect.stringContaining('Not saved'),
+      null,
+    ]);
+    expect(comparison.inputs.find((row) => row.label === term)?.values[0]).toBe(NOT_IN_SCENARIO);
+    expect(comparison.figures[0].values.slice(0, 2)).toEqual([NOT_IN_SCENARIO, NOT_IN_SCENARIO]);
+  });
+
   it('keeps a scenario that can no longer be calculated, with the reason', () => {
     const comparison = compareScenarios(inflation, [
       { name: 'Fine', inputs: { amount: 100000, years: 20, inflation: 5 } },
