@@ -471,13 +471,13 @@ describe('CategoriesAPI', () => {
   });
 
   describe('reorderCategories', () => {
-    it('posts reorder with POST', async () => {
+    it('saves the place of each one as the signed-in admin', async () => {
       mockFetch.mockResolvedValue(makeOkResponse(null));
       await CategoriesAPI.reorderCategories([{ id: 'cat-001', sort_order: 1 }]);
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.stringContaining('/categories/reorder'),
-        expect.objectContaining({ method: 'POST' }),
-      );
+      const [url, init] = mockFetch.mock.calls[0];
+      expect(url).toMatch(/\/categories\/cat-001$/);
+      expect(init).toMatchObject({ method: 'PUT', body: JSON.stringify({ sort_order: 1 }) });
+      expect(init.headers.Authorization).toBe('Bearer test-token');
     });
   });
 });

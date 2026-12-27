@@ -135,12 +135,7 @@ export const CategoriesAPI = {
    * ```
    */
   async reorderCategories(updates: ReorderUpdate[]): Promise<void> {
-    const response = await fetch(`${BASE_URL}/categories/reorder`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ updates }),
-    });
-    await handleResponse<void>(response);
+    await Promise.all(updates.map((update) => CategoriesAPI.updateCategory(update)));
   },
 };
 
@@ -264,11 +259,6 @@ export const ContentTypesAPI = {
    * ```
    */
   async reorderTypes(updates: ReorderUpdate[]): Promise<void> {
-    const response = await fetch(`${BASE_URL}/types/reorder`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ updates }),
-    });
-    await handleResponse<void>(response);
+    await Promise.all(updates.map((update) => ContentTypesAPI.updateType(update)));
   },
 };
