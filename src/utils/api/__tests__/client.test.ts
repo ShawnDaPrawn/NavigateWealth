@@ -48,6 +48,53 @@ describe('APIClient retry behavior', () => {
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer test-access-token');
   });
 
+  // A save that got no answer may have been stored all the same. Repeated, it
+  // sent the same email, invitation or upload up to four times.
+  describe.each(['post', 'put', 'patch', 'delete'] as const)('a %s', (method) => {
+    const send = (options?: { retryTransientFailures: boolean }) =>
+      method === 'delete'
+        ? api.delete('/tasks/1', options)
+        : api[method]('/tasks/1', { title: 'Call back' }, options);
+
+    it('is sent once when no answer comes back, and says it may have gone through', async () => {
+      const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(send()).rejects.toMatchObject({
+        code: 'NETWORK_ERROR',
+        message: expect.stringContaining('check before you try again'),
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(isRetriedByCaller(fetchMock.mock.calls[0][1])).toBe(false);
+    });
+
+    it('is sent once when the server fails', async () => {
+      const fetchMock = vi.fn(async () => Response.json({ error: 'Busy' }, { status: 503 }));
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(send()).rejects.toMatchObject({ statusCode: 503, message: 'Busy' });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('is repeated when its caller says that this is safe', async () => {
+      vi.useFakeTimers();
+      try {
+        const fetchMock = vi
+          .fn(async () => Response.json({ done: true }))
+          .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const request = send({ retryTransientFailures: true });
+        await vi.runAllTimersAsync();
+
+        expect(await request).toEqual({ done: true });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   it('does not retry non-idempotent requests when retries are disabled', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     vi.stubGlobal('fetch', fetchMock);

@@ -156,6 +156,10 @@ handling.
   read it. Feature code uses `api`.
 - A new endpoint is added as a typed method on the API client, not as a fetch
   in a component or hook.
+- The client repeats a read that got no answer. It sends a write once, because
+  one that got no answer may have been done all the same. Pass
+  `{ retryTransientFailures: true }` for a write only when the server
+  recognises the repeat, or when doing it twice does no harm.
 
 ## 4. Module structure
 

@@ -78,10 +78,12 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.mocked(kv.set).mockReset();
 });
 
 function expectNoChanges() {
   expect(kv.set).not.toHaveBeenCalled();
+  expect(kv.setIfFieldEquals).not.toHaveBeenCalled();
   expect(admin.updateUserById).not.toHaveBeenCalled();
   expect(resetLink).not.toHaveBeenCalled();
   for (const send of Object.values(mail)) expect(send).not.toHaveBeenCalled();
@@ -123,12 +125,57 @@ describe.each([
   );
 
   it('does not update Auth or notify clients when saving the decision fails', async () => {
-    vi.mocked(kv.set).mockRejectedValueOnce(new Error('Write failed'));
+    vi.mocked(kv.setIfFieldEquals).mockRejectedValueOnce(new Error('Write failed'));
     await expect(decide(appId, reviewer)).rejects.toThrow('Write failed');
     expect(kvStore.get(appKey)).toEqual(application);
     expect(admin.updateUserById).not.toHaveBeenCalled();
     for (const send of Object.values(mail)) expect(send).not.toHaveBeenCalled();
   });
+
+  // The failure was swallowed: the client was told, the profile stayed on
+  // "submitted", and a decided application cannot be decided again.
+  it('tells the admin and stays open for another try when the profile cannot be saved', async () => {
+    kvStore.set(profileKey, profile);
+    const write = vi.mocked(kv.set).getMockImplementation()!;
+    vi.mocked(kv.set).mockImplementation(async (key, value) => {
+      if (key === profileKey) throw new Error('Write failed');
+      await write(key, value);
+    });
+    await expect(decide(appId, reviewer)).rejects.toThrow('Write failed');
+    expect(kvStore.get(appKey)).toEqual(application);
+    expect(kvStore.get(profileKey)).toEqual(profile);
+    expect(admin.updateUserById).not.toHaveBeenCalled();
+    for (const send of Object.values(mail)) expect(send).not.toHaveBeenCalled();
+  });
+});
+
+it.each([
+  { name: 'approval', decide: approveApplication, send: mail.sendClientApprovalEmail },
+  { name: 'decline', decide: declineApplication, send: mail.sendClientDeclineEmail },
+])('sends the $name email even if Auth fails right after the decision', async (decision) => {
+  const user = { id: userId, email: contactEmail };
+  admin.getUserById
+    .mockResolvedValueOnce({ data: { user }, error: null })
+    .mockResolvedValue({ data: { user: null }, error: { message: 'Auth unavailable' } });
+  await decision.decide(appId, reviewer);
+  expect(decision.send).toHaveBeenCalledOnce();
+});
+
+it('is decided once when one admin approves while another declines', async () => {
+  kvStore.set(profileKey, profile);
+  const [approved, declined] = await Promise.allSettled([
+    approveApplication(appId, 'reviewer-1'),
+    declineApplication(appId, 'reviewer-2', 'Incomplete'),
+  ]);
+  expect(approved.status).toBe('fulfilled');
+  expect(declined).toMatchObject({
+    status: 'rejected',
+    reason: new Error(ERROR_MESSAGES.APPLICATION.INVALID_STATUS),
+  });
+  expect(kvStore.get(appKey)).toMatchObject({ status: 'approved', reviewed_by: 'reviewer-1' });
+  expect(kvStore.get(profileKey)).toMatchObject({ accountStatus: 'approved' });
+  expect(mail.sendClientApprovalEmail).toHaveBeenCalledOnce();
+  expect(mail.sendClientDeclineEmail).not.toHaveBeenCalled();
 });
 
 describe('approval', () => {
@@ -186,13 +233,104 @@ describe('approval', () => {
     admin.updateUserById.mockRejectedValueOnce(new Error('Auth unavailable'));
     mail.sendClientApprovalEmail.mockRejectedValueOnce(new Error('Mailbox unavailable'));
     await approveApplication(appId, reviewer);
-    expect(kvStore.get(profileKey)).toEqual({
+    expect(kvStore.get(profileKey)).toMatchObject({
       ...profile,
       role: 'client',
       accountStatus: 'approved',
     });
     expect(mail.sendClientApprovalEmail).toHaveBeenCalledOnce();
     expect(mail.sendAdminApprovalNotification).toHaveBeenCalledOnce();
+  });
+
+  it('copies the answers of a client who signed up into the profile sign-up made', async () => {
+    kvStore.set(appKey, {
+      ...application,
+      origin: 'self_service',
+      application_data: {
+        ...data,
+        idType: 'sa_id',
+        idNumber: 'test-id',
+        maritalStatus: 'Married',
+        spouseFirstName: 'Alex',
+        employmentStatus: 'retired',
+        residentialCity: 'Example City',
+        communicationConsent: true,
+      },
+    });
+    kvStore.set(profileKey, {
+      applicationId: appId,
+      taxNumber: 'typed by an adviser',
+      _applicationMeta: { communicationConsentSource: 'admin_backfill' },
+      personalInformation: {
+        firstName: 'Sam',
+        cellphone: 'given at sign-up',
+        maritalStatus: 'single',
+      },
+    });
+    await approveApplication(appId, reviewer);
+    expect(kvStore.get(profileKey)).toMatchObject({
+      applicationId: appId,
+      taxNumber: 'typed by an adviser',
+      email: contactEmail,
+      phoneNumber: data.cellphoneNumber,
+      idNumber: 'test-id',
+      maritalStatus: 'Married',
+      employmentStatus: 'retired',
+      residentialCity: 'Example City',
+      identityDocuments: [{ type: 'national-id', number: 'test-id' }],
+      familyMembers: [{ fullName: 'Alex', relationship: 'Spouse' }],
+      personalInformation: { cellphone: data.cellphoneNumber, maritalStatus: 'Married' },
+      _applicationMeta: {
+        communicationConsent: true,
+        communicationConsentSource: 'admin_backfill',
+      },
+    });
+  });
+
+  it('keeps what an adviser recorded on an imported profile before approving it', async () => {
+    const recorded = {
+      idNumber: 'corrected-id',
+      identityDocuments: [
+        { id: 'doc-1', type: 'national-id', number: 'corrected-id', fileName: 'id.pdf' },
+        { id: 'doc-2', type: 'utility-bill', fileName: 'bill.pdf' },
+      ],
+      employers: [{ id: 'job-1', employerName: 'Example Traders', isPrimary: true }],
+    };
+    const child = { id: 'child-1', fullName: 'Lee Example', relationship: 'child' };
+    kvStore.set(profileKey, { ...profile, ...recorded, familyMembers: [child] });
+    const answers = {
+      ...data,
+      maritalStatus: 'Married',
+      spouseFirstName: 'Alex',
+      employmentStatus: 'employed',
+      employerName: 'example traders',
+    };
+    const approve = async (application_data: Record<string, unknown>) => {
+      kvStore.set(appKey, { ...application, origin: 'admin_import', application_data });
+      await approveApplication(appId, reviewer);
+      expect(kvStore.get(profileKey)).toMatchObject({
+        ...recorded,
+        familyMembers: [child, { fullName: 'Alex', relationship: 'Spouse' }],
+      });
+    };
+    await approve({ ...answers, idType: 'sa_id', idNumber: 'imported-id' });
+    await approve(answers);
+  });
+
+  it('approves an import with a correction that never reached the application', async () => {
+    const submitted_at = '2026-12-01T08:00:00.000Z';
+    kvStore.set(appKey, { ...application, origin: 'admin_import', submitted_at });
+    kvStore.set(profileKey, {
+      ...profile,
+      phoneNumber: '0830000000',
+      _answersChangedAt: { phoneNumber: '2026-12-10T08:00:00.000Z' },
+    });
+    await approveApplication(appId, reviewer);
+    expect(kvStore.get(profileKey)).toMatchObject({ phoneNumber: '0830000000', firstName: 'Sam' });
+    expect(kvStore.get(appKey)).toMatchObject({
+      status: 'approved',
+      application_data: { ...data, cellphoneNumber: '0830000000' },
+    });
   });
 
   it('merges an imported profile, preserves consent provenance and sends setup to the shared inbox', async () => {
@@ -204,7 +342,13 @@ describe('approval', () => {
     kvStore.set(appKey, {
       ...application,
       origin: 'admin_import',
-      application_data: { ...data, ...consent, employmentStatus: 'contract', jobTitle: 'Designer' },
+      application_data: {
+        ...data,
+        ...consent,
+        employmentStatus: 'contract',
+        jobTitle: 'Designer',
+        employerName: 'New Company',
+      },
     });
     const existing = {
       ...profile,
@@ -222,7 +366,7 @@ describe('approval', () => {
       role: 'client',
       accountStatus: 'approved',
       firstName: 'Sam',
-      employers: [{ jobTitle: 'Designer' }],
+      employers: [{ jobTitle: 'Old title' }, { jobTitle: 'Designer' }],
       metadata: { adviser: 'consultant-1', lastMergedFromApplication: expect.any(String) },
       _applicationMeta: consent,
     });
@@ -297,6 +441,19 @@ describe('admin amendment', () => {
     expectNoChanges();
   });
 
+  it('is refused, not saved over the decision, when the application was decided meanwhile', async () => {
+    const read = vi.mocked(kv.get).getMockImplementation()!;
+    vi.mocked(kv.get).mockImplementationOnce(async (key) => {
+      const value = await read(key);
+      kvStore.set(appKey, { ...application, status: 'approved' });
+      return value;
+    });
+    await expect(updateApplicationData(appId, { firstName: 'Alex' }, reviewer)).rejects.toThrow(
+      ERROR_MESSAGES.APPLICATION.INVALID_STATUS,
+    );
+    expect(kvStore.get(appKey)).toEqual({ ...application, status: 'approved' });
+  });
+
   it('appends only changed fields to the audit trail and updates both flat and nested profile data', async () => {
     const prior = { amended_by: 'reviewer-0', fields_changed: ['firstName'] };
     kvStore.set(appKey, {
@@ -329,16 +486,13 @@ describe('admin amendment', () => {
         },
       ],
     });
-    // Application amendments kick off profile sync in the background.
-    await vi.waitFor(() =>
-      expect(kvStore.get(profileKey)).toMatchObject({
-        bankAccounts: profile.bankAccounts,
-        lastName: 'Updated',
-        phoneNumber: '0123456000',
-        personalInformation: { title: 'Dr', cellphone: '0123456000', lastName: 'Updated' },
-        _lastSyncedFrom: 'application_amendment',
-      }),
-    );
+    expect(kvStore.get(profileKey)).toMatchObject({
+      bankAccounts: profile.bankAccounts,
+      lastName: 'Updated',
+      phoneNumber: '0123456000',
+      personalInformation: { title: 'Dr', cellphone: '0123456000', lastName: 'Updated' },
+      _lastSyncedFrom: 'application_amendment',
+    });
     expect(kvStore.get(profileKey)).not.toHaveProperty('accountReasons');
   });
 });

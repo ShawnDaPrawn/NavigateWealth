@@ -1,8 +1,8 @@
 /**
  * Which requests will be tried again by the code that made them.
  *
- * The API client retries a request that failed at the network level up to
- * three times. The fetch wrapper in runtimeIssueReporter.ts sees every attempt,
+ * The API client retries a read that failed at the network level up to three
+ * times. The fetch wrapper in runtimeIssueReporter.ts sees every attempt,
  * and used to file each failed one as an issue, including the ones the next
  * attempt recovered from. The client marks the `RequestInit` of an attempt it
  * will retry; the wrapper leaves those alone and judges only the last attempt,

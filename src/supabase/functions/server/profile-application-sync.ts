@@ -13,6 +13,7 @@
  */
 
 import * as kv from './kv_store.tsx';
+import type { AmendmentRecord } from './applications-types.ts';
 import { latestClientApplication } from './repositories/client-applications.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
@@ -85,6 +86,12 @@ export const FIELD_MAP: FieldMapping[] = [
   { profileKey: 'selfEmployedDescription', appKey: 'selfEmployedDescription' },
 ];
 
+/** Every field kept in step. The application has one ID field for either kind of ID. */
+function syncedFields(appData: Record<string, unknown>): FieldMapping[] {
+  const profileKey = appData.idType === 'passport' ? 'passportNumber' : 'idNumber';
+  return [...FIELD_MAP, { profileKey, appKey: 'idNumber' }];
+}
+
 const SKELETON_FIELDS: Record<string, string> = {
   title: 'title',
   firstName: 'firstName',
@@ -122,8 +129,35 @@ export function mergeProfileChanges(
   return { ...updated, personalInformation: nested };
 }
 
-// Pre-built lookup maps for O(1) access
-const PROFILE_TO_APP = new Map(FIELD_MAP.map((m) => [m.profileKey, m.appKey]));
+// What the profile editor shows for a question nobody has answered
+// (`initialProfile.ts`). It is saved with the rest of the form.
+const FORM_DEFAULTS: Record<string, string> = {
+  nationality: 'South Africa',
+  maritalStatus: 'single',
+  preferredContactMethod: 'email',
+  residentialCountry: 'South Africa',
+  employmentStatus: 'employed',
+};
+
+/** Whether a stored value says something about the client. */
+function isAnswer(profileKey: string, value: unknown): boolean {
+  return value != null && value !== '' && value !== FORM_DEFAULTS[profileKey];
+}
+
+/**
+ * The profile with its answers where every screen reads them. A record made at
+ * sign-up or by an import keeps the client's first details only under
+ * `personalInformation`, the phone number as `cellphone`. Read as stored, those
+ * fields looked blank, and an editor that saves its whole form blanked them.
+ */
+export function flatProfile(profile: Record<string, unknown>): Record<string, unknown> {
+  const nested = (profile.personalInformation ?? {}) as Record<string, unknown>;
+  const flat = { ...profile };
+  for (const [field, key] of Object.entries(SKELETON_FIELDS)) {
+    if (flat[key] === undefined && isAnswer(key, nested[field])) flat[key] = nested[field];
+  }
+  return flat;
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -169,10 +203,69 @@ export function extractUserIdFromProfileKey(key: string): string | null {
 // ---------------------------------------------------------------------------
 
 /**
- * After a profile save, push changed fields into the linked application_data.
+ * When each synced answer was last changed on the profile, by field. It is saved
+ * in one write with the answers, so a copy to the application that failed or was
+ * cut off is known of later: the next save makes it, or else the approval does.
+ */
+export const ANSWERS_CHANGED_AT = '_answersChangedAt';
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The `ANSWERS_CHANGED_AT` of a profile that is about to be saved.
+ *
+ * The profile usually holds less than the application does, and the editor
+ * sends its whole form. So a blank or a form default in a field the profile
+ * never held is not a change: it must not replace what the client answered.
+ */
+export function changeTimes(
+  saved: Record<string, unknown>,
+  previous: Record<string, unknown>,
+): Record<string, string> {
+  const before = flatProfile(previous);
+  const after = flatProfile(saved);
+  const times = { ...(previous[ANSWERS_CHANGED_AT] as Record<string, string>) };
+  for (const key of [...FIELD_MAP.map((field) => field.profileKey), 'idNumber', 'passportNumber']) {
+    if (same(after[key], before[key])) continue;
+    if (isAnswer(key, after[key]) || isAnswer(key, before[key])) {
+      times[key] = String(saved.updatedAt);
+    }
+  }
+  return times;
+}
+
+/**
+ * The answers on the profile that are newer than the application's, by the
+ * application's own field names. One it was sent or amended with later stays.
+ */
+export function answersToCopy(
+  profile: Record<string, unknown>,
+  application: Record<string, unknown>,
+): Record<string, unknown> {
+  const appData = (application.application_data || {}) as Record<string, unknown>;
+  const amendments = (application.amendments || []) as Partial<AmendmentRecord>[];
+  const changedAt = (profile[ANSWERS_CHANGED_AT] || {}) as Record<string, string>;
+  const answers = flatProfile(profile);
+  const updates: Record<string, unknown> = {};
+  for (const { profileKey, appKey } of syncedFields(appData)) {
+    const value = answers[profileKey];
+    if (!changedAt[profileKey] || value === undefined || same(value, appData[appKey])) continue;
+    const answered = [
+      application.submitted_at,
+      ...amendments.filter((a) => a.fields_changed?.includes(appKey)).map((a) => a.amended_at),
+    ];
+    const changed = Date.parse(changedAt[profileKey]);
+    if (!answered.some((at) => Date.parse(String(at)) > changed)) updates[appKey] = value;
+  }
+  return updates;
+}
+
+/**
+ * After a profile save, push the answers it changed into the linked
+ * application_data, with those of an earlier save that never got there.
  *
  * @param userId       The client's user ID
- * @param profileData  The full saved profile object
+ * @param profileData  The full saved profile object, with its `changeTimes`
  * @param adminUserId  (optional) Admin who triggered the save — for audit trail
  */
 export async function syncProfileToApplication(
@@ -188,44 +281,8 @@ export async function syncProfileToApplication(
 
     const { key: appKvKey, application } = found;
     const appData = (application.application_data || {}) as Record<string, unknown>;
-
-    // Determine which mapped fields differ
-    const updates: Record<string, unknown> = {};
-    const changedFields: string[] = [];
-
-    for (const { profileKey, appKey } of FIELD_MAP) {
-      const profileVal = profileData[profileKey];
-      // Skip undefined — the profile may not contain every mapped field
-      if (profileVal === undefined) continue;
-
-      const appVal = appData[appKey];
-      if (JSON.stringify(profileVal) !== JSON.stringify(appVal)) {
-        updates[appKey] = profileVal;
-        changedFields.push(appKey);
-      }
-    }
-
-    // Also check the nested personalInformation object (skeleton profiles use this)
-    const personalInfo = profileData.personalInformation as Record<string, unknown> | undefined;
-    if (personalInfo) {
-      // Map skeleton personalInformation fields to their profile-level equivalents
-      for (const [skeletonKey, profileEquiv] of Object.entries(SKELETON_FIELDS)) {
-        const val = personalInfo[skeletonKey];
-        if (val === undefined) continue;
-
-        const appKey = PROFILE_TO_APP.get(profileEquiv);
-        if (!appKey) continue;
-
-        // Don't overwrite if we already have a value from the top-level profile
-        if (profileData[profileEquiv] !== undefined) continue;
-
-        const appVal = appData[appKey];
-        if (JSON.stringify(val) !== JSON.stringify(appVal)) {
-          updates[appKey] = val;
-          changedFields.push(appKey);
-        }
-      }
-    }
+    const updates = answersToCopy(profileData, application);
+    const changedFields = Object.keys(updates);
 
     if (changedFields.length === 0) {
       return { synced: false, fieldsUpdated: [] };
@@ -241,7 +298,9 @@ export async function syncProfileToApplication(
         ...((application.amendments as unknown[]) || []),
         {
           amended_by: adminUserId || 'profile-sync',
-          amended_at: new Date().toISOString(),
+          // When the answers were given, not when this copy was made: a change
+          // saved in between is newer than the copy, and has to follow it.
+          amended_at: profileData.updatedAt || new Date().toISOString(),
           fields_changed: changedFields,
           notes: 'Auto-synced from profile update',
           source: 'profile_to_app_sync',
@@ -249,7 +308,12 @@ export async function syncProfileToApplication(
       ],
     };
 
-    await kv.set(appKvKey, updatedApplication);
+    // Only while it still has the status read above: this writes the whole
+    // record back, and would undo an approval made in the meantime.
+    const status = String(application.status);
+    if (!(await kv.setIfFieldEquals(appKvKey, updatedApplication, 'status', status))) {
+      return { synced: false, fieldsUpdated: [] };
+    }
     log.info('Profile → Application sync complete', {
       userId,
       fieldsUpdated: changedFields.length,
@@ -306,7 +370,7 @@ export async function syncApplicationToProfile(
     const profileUpdates: Record<string, unknown> = {};
     const changedFields: string[] = [];
 
-    for (const { profileKey: pKey, appKey } of FIELD_MAP) {
+    for (const { profileKey: pKey, appKey } of syncedFields(updatedAppData)) {
       const appVal = updatedAppData[appKey];
       if (appVal === undefined) continue;
 
@@ -349,6 +413,17 @@ export async function syncApplicationToProfile(
 // Merge: Approval-time profile merge (instead of overwrite)
 // ---------------------------------------------------------------------------
 
+/** `held`, plus each entry of `added` whose `field` is not on the list yet. */
+function addMissing(held: unknown, added: unknown, field: string): unknown[] {
+  const list: Record<string, unknown>[] = Array.isArray(held) ? held : [];
+  const name = (item: Record<string, unknown>) => String(item[field] ?? '').toLowerCase();
+  const known = new Set(list.map(name));
+  return [
+    ...list,
+    ...((added ?? []) as Record<string, unknown>[]).filter((item) => !known.has(name(item))),
+  ];
+}
+
 /**
  * Merge application data into the existing profile at approval time.
  *
@@ -357,55 +432,49 @@ export async function syncApplicationToProfile(
  * assets, liabilities, etc.) while updating the core personal/contact/address
  * fields from the (now-authoritative) application data.
  *
+ * An adviser may have recorded documents, family and employers on the profile
+ * alone, and an ID number before the sync carried it. Those stay, and the
+ * application only adds what is missing.
+ *
  * @param existingProfile  The current profile from KV (may be skeleton or enriched)
  * @param appProfile       The profile built by buildClientProfileFromApplication()
+ * @param fillGapsOnly     Keep every answer recorded on the profile since sign-up
  * @returns                The merged profile
  */
 export function mergeProfileOnApproval(
   existingProfile: Record<string, unknown>,
   appProfile: Record<string, unknown>,
+  fillGapsOnly = false,
 ): Record<string, unknown> {
-  // Start from the existing profile to preserve all enriched data
-  const merged = { ...existingProfile };
+  const updates: Record<string, unknown> = {
+    identityDocuments: addMissing(
+      existingProfile.identityDocuments,
+      appProfile.identityDocuments,
+      'type',
+    ),
+    familyMembers: addMissing(
+      existingProfile.familyMembers,
+      appProfile.familyMembers,
+      'relationship',
+    ),
+    employers: addMissing(existingProfile.employers, appProfile.employers, 'employerName'),
+  };
 
-  // Fields from the application that should ALWAYS overwrite the profile
-  // (these are the fields the admin would have edited via the application form)
-  const alwaysOverwriteKeys = FIELD_MAP.map((m) => m.profileKey);
-
-  // Additional non-mapped fields from buildClientProfileFromApplication
-  // that should also be applied
-  const additionalOverwriteKeys = [
-    'idNumber',
-    'idCountry',
-    'passportNumber',
-    'passportCountry',
-    'identityDocuments', // Rebuilt from application ID data
-  ];
-
-  const allOverwriteKeys = new Set([...alwaysOverwriteKeys, ...additionalOverwriteKeys]);
-
-  for (const key of allOverwriteKeys) {
-    const appVal = appProfile[key];
+  for (const key of ['idNumber', 'idCountry', 'passportNumber', 'passportCountry']) {
+    if (!isAnswer(key, existingProfile[key])) updates[key] = appProfile[key];
+  }
+  for (const { profileKey } of FIELD_MAP) {
     // Only overwrite if the application has a non-empty value
-    if (appVal !== undefined && appVal !== null && appVal !== '') {
-      merged[key] = appVal;
-    }
+    const answer = appProfile[profileKey];
+    if (answer == null || answer === '') continue;
+    // What sign-up stored (`personalInformation`) the client gave earlier than
+    // the application, so only an answer recorded on the profile itself counts.
+    if (fillGapsOnly && isAnswer(profileKey, existingProfile[profileKey])) continue;
+    updates[profileKey] = answer;
   }
 
-  // For array fields, prefer application data if non-empty, otherwise keep existing
-  const arrayFields = ['familyMembers', 'employers'];
-  for (const field of arrayFields) {
-    const appArr = appProfile[field] as unknown[] | undefined;
-    if (appArr && appArr.length > 0) {
-      merged[field] = appArr;
-    }
-    // else: keep existing (admin may have added entries)
-  }
-
-  // Preserve fields that ONLY exist in the profile (never in application)
-  // These are automatically preserved because we started from existingProfile.
-  // Examples: bankAccounts, assets, liabilities, chronicConditions, FNA data,
-  //           adviser notes, policy data, risk assessment, etc.
+  // Start from the existing profile to preserve all enriched data
+  const merged = mergeProfileChanges(flatProfile(existingProfile), updates);
 
   // Update metadata timestamp
   if (merged.metadata && typeof merged.metadata === 'object') {
@@ -418,7 +487,10 @@ export function mergeProfileOnApproval(
 
   // Carry over _applicationMeta from the app profile
   if (appProfile._applicationMeta) {
-    merged._applicationMeta = appProfile._applicationMeta;
+    merged._applicationMeta = {
+      ...(appProfile._applicationMeta as Record<string, unknown>),
+      ...(fillGapsOnly ? (existingProfile._applicationMeta as Record<string, unknown>) : {}),
+    };
   }
 
   return merged;

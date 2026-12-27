@@ -25,7 +25,11 @@ import { resolveContactEmail } from './client-email-identity.ts';
 import { ERROR_MESSAGES } from './constants.ts';
 
 import { createModuleLogger } from './stderr-logger.ts';
-import { syncApplicationToProfile, mergeProfileOnApproval } from './profile-application-sync.ts';
+import {
+  answersToCopy,
+  mergeProfileOnApproval,
+  syncApplicationToProfile,
+} from './profile-application-sync.ts';
 import type { AmendmentRecord } from './applications-types.ts';
 import {
   createServiceClient,
@@ -35,6 +39,33 @@ import {
 } from './applications-service-helpers.ts';
 
 const log = createModuleLogger('admin-applications-service');
+
+/**
+ * Store a decision and the client profile that goes with it, or neither.
+ *
+ * The application is written only while it still has the status that was
+ * checked, so two admins cannot both decide it. If the profile then cannot be
+ * saved the application goes back as it was: a decided application cannot be
+ * decided again, so the client would be stuck between the two records.
+ */
+async function recordDecision(
+  applicationId: string,
+  before: Record<string, unknown>,
+  decided: Record<string, unknown> & { status: string },
+  profile: Record<string, unknown> | null,
+): Promise<void> {
+  const key = `application:${applicationId}`;
+  if (!(await kv.setIfFieldEquals(key, decided, 'status', String(before.status)))) {
+    throw new Error(ERROR_MESSAGES.APPLICATION.INVALID_STATUS);
+  }
+  if (!profile) return;
+  try {
+    await kv.set(`user_profile:${before.user_id}:personal_info`, profile);
+  } catch (error) {
+    await kv.setIfFieldEquals(key, before, 'status', decided.status);
+    throw error;
+  }
+}
 
 /**
  * Approve an application
@@ -54,98 +85,62 @@ export async function approveApplication(
   }
 
   const userId = application.user_id;
-  const appData = application.application_data;
 
   // Non-Negotiable guard: verify the user exists in Supabase Auth BEFORE
   // committing any state changes. Approving an application for a non-existent
   // user creates orphaned KV data and violates data integrity (Tier 1).
   const supabase = createServiceClient();
-  await verifyUserExists(supabase, userId, applicationId);
-
-  const updatedApplication = {
-    ...application,
-    status: 'approved',
-    reviewed_at: new Date().toISOString(),
-    reviewed_by: adminUserId,
-  };
-
-  await kv.set(`application:${applicationId}`, updatedApplication);
-
-  await updateUserMetadataSafely(supabase, userId, buildApprovalMetadata(appData));
+  const user = await verifyUserExists(supabase, userId, applicationId);
 
   // Populate the client profile from application data.
   // For admin-onboarded clients, the skeleton was created during onboarding —
   // Phase 3: MERGE (not overwrite) so admin edits to the profile are preserved.
-  // For self-service clients, only create if a profile does not already exist
-  // (don't overwrite admin edits made post-approval).
-  // Held across the try so the notification block below can resolve the
-  // client's contact address without a second read of the same key.
-  let clientProfile: Record<string, unknown> | null = null;
+  const existingProfile = await kv.get(`user_profile:${userId}:personal_info`);
+  // An answer corrected on the profile whose copy failed is not undone here.
+  const appData = {
+    ...application.application_data,
+    ...answersToCopy(existingProfile || {}, application),
+  };
+  let clientProfile: Record<string, unknown>;
 
-  try {
-    const profileKey = `user_profile:${userId}:personal_info`;
-    const isAdminOnboardedProfile = application.origin === 'admin_import';
-    const existingProfile = await kv.get(profileKey);
-    clientProfile = existingProfile;
-
-    if (!existingProfile) {
-      // No profile exists — create from scratch using application data
-      const profileData = buildClientProfileFromApplication(appData);
-      // Non-Negotiable (§5.4): accountStatus MUST be set on the KV profile —
-      // this is the source of truth consumed by loadUserProfile / mapProfileToAppUser.
-      profileData.accountStatus = 'approved';
-      profileData.role = 'client';
-      await kv.set(profileKey, profileData);
-      clientProfile = profileData;
-    } else if (isAdminOnboardedProfile) {
-      // Admin-onboarded: MERGE application data into existing profile
-      // instead of overwriting, preserving any enriched fields (policies,
-      // FNA results, bank accounts, adviser notes, etc.) that the admin
-      // may have added while preparing the client's account.
-      const appProfile = buildClientProfileFromApplication(appData);
-      const mergedProfile = mergeProfileOnApproval(existingProfile, appProfile);
-
-      // Preserve critical identifiers from the skeleton
-      if (existingProfile.applicationNumber) {
-        mergedProfile.applicationNumber = existingProfile.applicationNumber;
-      }
-      if (existingProfile.applicationId) {
-        mergedProfile.applicationId = existingProfile.applicationId;
-      }
-
-      // Non-Negotiable (§5.4): accountStatus MUST be updated on approval
-      mergedProfile.accountStatus = 'approved';
-      mergedProfile.role = mergedProfile.role || 'client';
-
-      await kv.set(profileKey, mergedProfile);
-      clientProfile = mergedProfile;
-      log.info('Approval-time profile merge complete (admin-onboarded)', { userId });
-    } else {
-      // Self-service client with existing profile — update accountStatus and role
-      // without overwriting other profile data (admin may have enriched it).
-      // Non-Negotiable (§5.4, §12.3): Multi-entry consistency — the KV profile
-      // accountStatus MUST match the application status to prevent routing bugs
-      // where the client is stuck on the pending page after approval.
-      const updatedProfile = {
-        ...existingProfile,
-        accountStatus: 'approved',
-        role: existingProfile.role || 'client',
-      };
-      await kv.set(profileKey, updatedProfile);
-      clientProfile = updatedProfile;
-      log.info('Approval-time profile accountStatus updated (self-service)', { userId });
-    }
-  } catch (profileError) {
-    // Non-blocking: profile creation failure should not prevent approval
-    log.warn(`Failed to create client profile for user ${userId} during approval: ${profileError}`);
+  if (!existingProfile) {
+    // No profile exists — create from scratch using application data
+    clientProfile = buildClientProfileFromApplication(appData);
+  } else {
+    // MERGE application data into existing profile instead of overwriting,
+    // preserving any enriched fields (policies, FNA results, bank accounts,
+    // adviser notes, etc.) that the admin may have added while preparing the
+    // client's account. Sign-up gives a self-service client a profile holding
+    // only a name, an email and a phone number, so theirs is filled in here:
+    // what an adviser recorded on it since then stays.
+    const appProfile = buildClientProfileFromApplication(appData);
+    const selfService = application.origin !== 'admin_import';
+    clientProfile = mergeProfileOnApproval(existingProfile, appProfile, selfService);
   }
 
-  // User was already verified above — fetch again for email details
-  const {
-    data: { user },
-  } = await supabase.auth.admin.getUserById(userId);
+  // Non-Negotiable (§5.4, §12.3): accountStatus MUST be set on the KV profile —
+  // it is the source of truth consumed by loadUserProfile / mapProfileToAppUser,
+  // and without it the client is stuck on the pending page after approval.
+  clientProfile.accountStatus = 'approved';
+  clientProfile.role = clientProfile.role || 'client';
 
-  if (user?.email) {
+  await recordDecision(
+    applicationId,
+    application,
+    {
+      ...application,
+      application_data: appData,
+      status: 'approved',
+      reviewed_at: new Date().toISOString(),
+      reviewed_by: adminUserId,
+    },
+    clientProfile,
+  );
+  log.info('Application approved', { applicationId, userId });
+
+  await updateUserMetadataSafely(supabase, userId, buildApprovalMetadata(appData));
+
+  if (user.email) {
     const isAdminOnboarded = application.origin === 'admin_import';
     const clientName = `${appData.firstName || ''} ${appData.lastName || ''}`.trim();
     const appNumber = application.application_number || applicationId;
@@ -155,12 +150,12 @@ export async function approveApplication(
     // for `user.email` — but a client enrolled on a household mailbox signs in
     // with a derived alias, and the mail has to reach the inbox their guardian
     // actually reads. Deliver to the resolved contact address.
-    const deliverTo = resolveContactEmail(user.email, clientProfile) || user.email!;
+    const deliverTo = resolveContactEmail(user.email, clientProfile) || user.email;
 
     if (isAdminOnboarded) {
       // Admin-onboarded client: send welcome email with password-setup link
       try {
-        const resetLink = await AdminClientOnboardingService.generatePasswordResetLink(user.email!);
+        const resetLink = await AdminClientOnboardingService.generatePasswordResetLink(user.email);
         if (resetLink) {
           await sendEmailSafely(
             () =>
@@ -219,53 +214,35 @@ export async function declineApplication(
   // Non-Negotiable guard: verify the user exists in Supabase Auth BEFORE
   // committing any state changes (same rationale as approveApplication).
   const supabase = createServiceClient();
-  await verifyUserExists(supabase, userId, applicationId);
-
-  const updatedApplication = {
-    ...application,
-    status: 'declined',
-    reviewed_at: new Date().toISOString(),
-    reviewed_by: adminUserId,
-    review_notes: reason || '',
-  };
-
-  await kv.set(`application:${applicationId}`, updatedApplication);
-
-  await updateUserMetadataSafely(supabase, userId, buildDeclineMetadata(appData));
+  const user = await verifyUserExists(supabase, userId, applicationId);
 
   // Non-Negotiable (§5.4, §12.3): Multi-entry consistency — update the KV profile's
   // accountStatus to 'declined' so the frontend routes the client correctly.
   // Without this, the KV profile retains 'submitted_for_review' and the client
   // continues to see the pending page instead of the declined page.
-  // Held across the try so the decline notice can be addressed to the client's
-  // contact inbox rather than to their sign-in alias.
-  let clientProfile: Record<string, unknown> | null = null;
+  const existingProfile = await kv.get(`user_profile:${userId}:personal_info`);
+  await recordDecision(
+    applicationId,
+    application,
+    {
+      ...application,
+      status: 'declined',
+      reviewed_at: new Date().toISOString(),
+      reviewed_by: adminUserId,
+      review_notes: reason || '',
+    },
+    existingProfile && {
+      ...existingProfile,
+      accountStatus: 'declined',
+      applicationStatus: 'declined',
+    },
+  );
+  log.info('Application declined', { applicationId, userId });
 
-  try {
-    const profileKey = `user_profile:${userId}:personal_info`;
-    const existingProfile = await kv.get(profileKey);
-    clientProfile = existingProfile;
-    if (existingProfile) {
-      await kv.set(profileKey, {
-        ...existingProfile,
-        accountStatus: 'declined',
-        applicationStatus: 'declined',
-      });
-      log.info('Decline-time profile accountStatus updated', { userId });
-    }
-  } catch (profileError) {
-    log.warn(
-      `Failed to update profile accountStatus on decline for user ${userId}: ${profileError}`,
-    );
-  }
+  await updateUserMetadataSafely(supabase, userId, buildDeclineMetadata(appData));
 
-  // User was already verified above — fetch again for email details
-  const {
-    data: { user },
-  } = await supabase.auth.admin.getUserById(userId);
-
-  if (user?.email) {
-    const deliverTo = resolveContactEmail(user.email, clientProfile) || user.email!;
+  if (user.email) {
+    const deliverTo = resolveContactEmail(user.email, existingProfile) || user.email;
     await sendEmailSafely(
       () =>
         sendClientDeclineEmail(
@@ -323,24 +300,16 @@ export async function updateApplicationData(
     last_amended_by: adminUserId,
   };
 
-  await kv.set(`application:${applicationId}`, updatedApplication);
+  const key = `application:${applicationId}`;
+  if (!(await kv.setIfFieldEquals(key, updatedApplication, 'status', String(application.status)))) {
+    throw new Error(ERROR_MESSAGES.APPLICATION.INVALID_STATUS);
+  }
 
   // ── Phase 2: Application → Profile sync ────────────────────────────
   // Push changed fields into the client profile so both records stay
-  // consistent while the application is in a pre-approval status.
-  // Non-blocking — sync failure must not break the amendment response.
-  syncApplicationToProfile(applicationId, mergedData, adminUserId)
-    .then((result) => {
-      if (result.synced) {
-        log.info('Application → Profile sync triggered after amendment', {
-          applicationId,
-          fieldsUpdated: result.fieldsUpdated,
-        });
-      }
-    })
-    .catch((syncErr) => {
-      log.error('Application → Profile background sync error', syncErr);
-    });
+  // consistent while the application is in a pre-approval status. Awaited, so
+  // it cannot land on top of an approval that follows; it handles its own errors.
+  await syncApplicationToProfile(applicationId, mergedData, adminUserId);
 
   return { amendments_count: amendments.length };
 }

@@ -124,7 +124,10 @@ export async function runClientCleanup(dryRun = false): Promise<CleanupResult> {
           data: { user },
           error,
         } = await supabase.auth.admin.getUserById(uid);
-        return { uid, exists: !error && !!user };
+        // A failed lookup comes back as an error, not a throw. Only 404 says
+        // the account is gone; an outage or a rate limit says nothing.
+        if (error && error.status !== 404) throw error;
+        return { uid, exists: !!user };
       }),
     );
 
@@ -133,7 +136,7 @@ export async function runClientCleanup(dryRun = false): Promise<CleanupResult> {
         authExistence.set(result.value.uid, result.value.exists);
       } else {
         // If the auth check itself fails, assume user exists (conservative)
-        log.info('Auth check failed for user, assuming exists', { error: result.reason });
+        log.warn('Auth check failed for user, assuming exists', { error: result.reason });
       }
     }
   }

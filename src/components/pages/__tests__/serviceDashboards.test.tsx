@@ -10,6 +10,7 @@ import { MedicalAidDashboardPage } from '../MedicalAidDashboardPage';
 import { TaxPlanningDashboardPage } from '../TaxPlanningDashboardPage';
 import { EstatePlanningDashboardPage } from '../EstatePlanningDashboardPage';
 import { ProductsServicesPage } from '../ProductsServicesPage';
+import { renderWithQueryClient } from '../../../test/utils';
 
 vi.mock('@/utils/api', () => ({
   api: {
@@ -74,7 +75,7 @@ it.each([
   'loads the signed-in client’s policies and opens the right quote for %s',
   async (title, Page, category, service) => {
     vi.mocked(api.get).mockClear();
-    render(
+    renderWithQueryClient(
       <MemoryRouter>
         <Page />
       </MemoryRouter>,

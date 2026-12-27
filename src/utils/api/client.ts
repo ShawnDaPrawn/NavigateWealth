@@ -52,6 +52,15 @@ export class APIError extends Error {
 }
 
 export interface APIRequestOptions extends RequestInit {
+  /**
+   * Try again, up to three times, when the server was busy or gave no answer.
+   *
+   * On by default for a read only. A request that got no answer may have been
+   * done all the same, so a repeated save, upload or send does it twice: two
+   * emails, two invitations, two copies of a document. Switch it on for a write
+   * only when the server recognises the repeat, or when doing it twice does no
+   * harm.
+   */
   retryTransientFailures?: boolean;
   /**
    * Send this bearer token instead of reading the session.
@@ -204,7 +213,7 @@ class APIClient {
       : this.baseURL;
     const url = `${base}${normalizedEndpoint}`;
     const {
-      retryTransientFailures = true,
+      retryTransientFailures = method === 'GET',
       accessToken: suppliedToken,
       ...fetchOptions
     } = options ?? {};
@@ -367,9 +376,12 @@ class APIClient {
           throw error;
         }
 
-        // Network error or other unexpected error
+        // Network error or other unexpected error. A write may have been done all
+        // the same, and pressing the button again would do it twice.
         throw new APIError(
-          'Network error. Please check your connection.',
+          method === 'GET'
+            ? 'Network error. Please check your connection.'
+            : 'The connection dropped before an answer came back. This may have gone through, so check before you try again.',
           0,
           'NETWORK_ERROR',
           error, // Pass original error as details

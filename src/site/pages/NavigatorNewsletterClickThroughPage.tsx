@@ -45,11 +45,12 @@ export function NavigatorNewsletterClickThroughPage() {
         return;
       }
       try {
-        const response = await api.post<{ url: string }>('newsletter-studio/track/click', {
-          campaignId,
-          token,
-          linkId,
-        });
+        // Repeated when it fails: the reader is waiting for the page behind the link.
+        const response = await api.post<{ url: string }>(
+          'newsletter-studio/track/click',
+          { campaignId, token, linkId },
+          { retryTransientFailures: true },
+        );
         if (response?.url) {
           setDestination(response.url);
           setState('ready');

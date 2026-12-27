@@ -205,7 +205,7 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
  * `change_request` from the client portal, and makes its own task.
  *
  * The client and their email come from the session; the name the portal
- * shows is kept for display. The policy
+ * shows is kept for display. A policy it names
  * must be one of the client's own active policies. This replaced a raw call
  * to the public POST /submissions with the anon key, which took the client id
  * from the browser and so let anyone file a request against any client.
@@ -232,7 +232,7 @@ app.post(
     const policy = policies.find(
       (p) => p && String(p.id) === input.holdingId && p.archived !== true,
     );
-    if (!policy) {
+    if (input.holdingId && !policy) {
       return c.json(
         { success: false, error: 'We could not find that policy on your record.' },
         404,

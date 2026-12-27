@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { kvStore } from './helpers/contract-harness.ts';
 import * as kv from '../kv_store.tsx';
 import {
+  ANSWERS_CHANGED_AT,
+  answersToCopy,
+  changeTimes,
   extractUserIdFromProfileKey,
   syncApplicationToProfile,
   syncProfileToApplication,
@@ -29,9 +32,22 @@ const application = {
   },
 };
 const unchanged = { synced: false, fieldsUpdated: [] };
+/** A save as the profile route makes it: what changed is noted, then copied. */
+function saveProfile(
+  saved: Record<string, unknown>,
+  previous: Record<string, unknown> = {},
+  updatedAt = new Date().toISOString(),
+) {
+  const record: Record<string, unknown> = { ...saved, updatedAt };
+  record[ANSWERS_CHANGED_AT] = changeTimes(record, previous);
+  return syncProfileToApplication(user, record, 'reviewer-2');
+}
+const writes = () =>
+  vi.mocked(kv.set).mock.calls.length + vi.mocked(kv.setIfFieldEquals).mock.calls.length;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(kv.get).mockReset();
   kvStore.clear();
   kvStore.set(profileKey, profile);
   kvStore.set(appKey, application);
@@ -48,15 +64,14 @@ describe('profile and application synchronization', () => {
   it('pushes mapped fields to the linked application with an audit entry, preferring a changed top-level email over skeleton data', async () => {
     const prior = { amended_by: 'reviewer-1', fields_changed: ['firstName'] };
     kvStore.set(appKey, { ...application, amendments: [prior] });
-    const result = await syncProfileToApplication(
-      user,
+    const result = await saveProfile(
       {
         ...profile,
         email: 'new@example.com',
         personalInformation: { email: 'stale@example.com', cellphone: '0123456000' },
         identityDocuments: [{ number: 'test' }],
       },
-      'reviewer-2',
+      profile,
     );
     expect(result).toEqual({ synced: true, fieldsUpdated: ['emailAddress', 'cellphoneNumber'] });
     expect(kvStore.get(appKey)).toEqual({
@@ -78,6 +93,24 @@ describe('profile and application synchronization', () => {
     });
   });
 
+  it.each([
+    ['sa_id', 'idNumber'],
+    ['passport', 'passportNumber'],
+  ])('keeps the %s number in step both ways', async (idType, profileField) => {
+    const application_data = { idType, idNumber: 'first' };
+    kvStore.set(appKey, { ...application, application_data });
+    await saveProfile({ [profileField]: 'second' }, profile);
+    expect(kvStore.get(appKey)).toMatchObject({ application_data: { idType, idNumber: 'second' } });
+    await syncApplicationToProfile(profile.applicationId, { idType, idNumber: 'third' });
+    expect(kvStore.get(profileKey)).toEqual({
+      ...profile,
+      [profileField]: 'third',
+      updatedAt: expect.any(String),
+      _lastSyncedFrom: 'application_amendment',
+      _lastSyncedAt: expect.any(String),
+    });
+  });
+
   it('keeps explicit clears, ignores complex arrays and prevents a sync loop', async () => {
     const patch = { emailAddress: '', alternativeEmail: 'backup@example.com', assets: [] };
     kvStore.set(profileKey, { ...profile, email: 'old@example.com' });
@@ -94,19 +127,19 @@ describe('profile and application synchronization', () => {
       secondaryEmail: 'backup@example.com',
     });
     expect(await syncApplicationToProfile(profile.applicationId, patch)).toEqual(unchanged);
-    expect(await syncProfileToApplication(user, syncedProfile)).toEqual(unchanged);
-    expect(kv.set).toHaveBeenCalledOnce();
+    expect(await saveProfile(syncedProfile)).toEqual(unchanged);
+    expect(writes()).toBe(1);
   });
 
   it.each(['approved', 'declined', 'draft'])(
     'leaves %s records untouched in both directions',
     async (status) => {
       kvStore.set(appKey, { ...application, status });
-      expect(await syncProfileToApplication(user, { firstName: 'Updated' })).toEqual(unchanged);
+      expect(await saveProfile({ firstName: 'Updated' })).toEqual(unchanged);
       expect(
         await syncApplicationToProfile(profile.applicationId, { firstName: 'Updated' }),
       ).toEqual(unchanged);
-      expect(kv.set).not.toHaveBeenCalled();
+      expect(writes()).toBe(0);
     },
   );
 
@@ -114,10 +147,10 @@ describe('profile and application synchronization', () => {
     kvStore.set(profileKey, { firstName: 'Lee' });
     kvStore.set('application:0', { ...application, id: '0', status: 'approved' });
     kvStore.set('application:1', { ...application, id: '1', user_id: 'another-client' });
-    const update = await syncProfileToApplication(user, { firstName: 'Alex' });
+    const update = await saveProfile({ firstName: 'Alex' });
     expect(update).toEqual({ synced: true, fieldsUpdated: ['firstName'] });
     expect(kvStore.get(appKey)).toMatchObject({ application_data: { firstName: 'Alex' } });
-    expect(kv.set).toHaveBeenCalledOnce();
+    expect(writes()).toBe(1);
   });
 
   it('picks the newest active application without reviving a deprecated one', async () => {
@@ -130,28 +163,28 @@ describe('profile and application synchronization', () => {
       created_at: '2026-04-01',
     });
     kvStore.set('application:current', { ...application, id: 'current', created_at: '2026-03-01' });
-    await syncProfileToApplication(user, { firstName: 'Alex' });
+    await saveProfile({ firstName: 'Alex' });
     expect(kvStore.get('application:current')).toMatchObject({
       application_data: { firstName: 'Alex' },
     });
-    expect(kv.set).toHaveBeenCalledOnce();
+    expect(writes()).toBe(1);
   });
 
   it('leaves linked deprecated applications untouched in both directions', async () => {
     kvStore.set(appKey, { ...application, deprecated: true });
-    expect(await syncProfileToApplication(user, { firstName: 'Alex' })).toEqual(unchanged);
+    expect(await saveProfile({ firstName: 'Alex' })).toEqual(unchanged);
     expect(await syncApplicationToProfile(profile.applicationId, { firstName: 'Alex' })).toEqual(
       unchanged,
     );
-    expect(kv.set).not.toHaveBeenCalled();
+    expect(writes()).toBe(0);
   });
 
   it.each(['client-2', null])(
     'rejects a profile link to an application owned by %s',
     async (owner) => {
       kvStore.set(appKey, { ...application, user_id: owner });
-      expect(await syncProfileToApplication(user, { firstName: 'Alex' })).toEqual(unchanged);
-      expect(kv.set).not.toHaveBeenCalled();
+      expect(await saveProfile({ firstName: 'Alex' })).toEqual(unchanged);
+      expect(writes()).toBe(0);
     },
   );
 
@@ -159,21 +192,21 @@ describe('profile and application synchronization', () => {
     kvStore.delete(profileKey);
     kvStore.set(appKey, { ...application, user_id: 'other' });
     kvStore.set('application:stale', application);
-    expect(await syncProfileToApplication(user, { firstName: 'Alex' })).toEqual(unchanged);
-    expect(kv.set).not.toHaveBeenCalled();
+    expect(await saveProfile({ firstName: 'Alex' })).toEqual(unchanged);
+    expect(writes()).toBe(0);
   });
 
   it('does not resurrect an old skeleton value when the top-level value is already in sync', async () => {
     const data = { firstName: 'Lee', personalInformation: { firstName: 'Old' } };
-    expect(await syncProfileToApplication(user, data)).toEqual(unchanged);
-    expect(kv.set).not.toHaveBeenCalled();
+    expect(await saveProfile(data)).toEqual(unchanged);
+    expect(writes()).toBe(0);
   });
 
   it('does not mix in another client’s application when the profile has no link', async () => {
     kvStore.set(profileKey, { firstName: 'Lee' });
     kvStore.set(appKey, { ...application, user_id: 'client-2' });
-    expect(await syncProfileToApplication(user, { firstName: 'Updated' })).toEqual(unchanged);
-    expect(kv.set).not.toHaveBeenCalled();
+    expect(await saveProfile({ firstName: 'Updated' })).toEqual(unchanged);
+    expect(writes()).toBe(0);
   });
 
   it('skips a missing application or an application with no user ID', async () => {
@@ -181,12 +214,54 @@ describe('profile and application synchronization', () => {
     const patch = { lastName: 'Updated' };
     expect(await syncApplicationToProfile(profile.applicationId, patch)).toEqual(unchanged);
     expect(await syncApplicationToProfile('missing', patch)).toEqual(unchanged);
-    expect(kv.set).not.toHaveBeenCalled();
+    expect(writes()).toBe(0);
+  });
+
+  it('never undoes a decision made while it was copying', async () => {
+    const read = vi.mocked(kv.get).getMockImplementation()!;
+    vi.mocked(kv.get).mockImplementation(async (key) => {
+      const value = await read(key);
+      if (key === appKey) kvStore.set(appKey, { ...application, status: 'approved' });
+      return value;
+    });
+    expect(await saveProfile({ firstName: 'Alex' }, profile)).toEqual(unchanged);
+    expect(kvStore.get(appKey)).toEqual({ ...application, status: 'approved' });
+  });
+
+  it('copies only what was changed after the application last got that answer', () => {
+    const saved = { ...profile, email: 'new@example.com', updatedAt: '2026-12-10T08:00:00.000Z' };
+    const record = { ...saved, [ANSWERS_CHANGED_AT]: changeTimes(saved, profile) };
+    const copy = (submitted_at: string | null, ...amendments: unknown[]) =>
+      answersToCopy(record, { ...application, submitted_at, amendments });
+    const pending = { emailAddress: 'new@example.com' };
+    const later = '2026-12-11T08:00:00.000Z';
+    expect(copy(null)).toEqual(pending);
+    expect(copy('2026-12-09T08:00:00.000Z')).toEqual(pending);
+    expect(copy(null, { amended_at: later, fields_changed: ['gender'] })).toEqual(pending);
+    // The client submitted, or a colleague amended this answer, after the change.
+    expect(copy(later)).toEqual({});
+    expect(copy(null, { amended_at: later, fields_changed: ['emailAddress'] })).toEqual({});
+  });
+
+  it('keeps the newest of two saves, however their copies overlap', async () => {
+    const [first, second] = ['2026-12-10T08:00:00.000Z', '2026-12-10T08:00:00.200Z'];
+    const copied = () => (kvStore.get(appKey) as typeof application).application_data;
+    const [female, male] = [{ gender: 'female' }, { gender: 'male' }];
+    // The second save came in before the copy of the first was written.
+    await saveProfile(female, profile, first);
+    await saveProfile(male, female, second);
+    expect(copied()).toMatchObject(male);
+    // The copy of the first arrives last.
+    await saveProfile(female, profile, first);
+    expect(copied()).toMatchObject(male);
+    // Two saves in one millisecond.
+    await saveProfile(female, male, second);
+    expect(copied()).toMatchObject(female);
   });
 
   it('reports failed secondary writes without disrupting the original save', async () => {
-    vi.mocked(kv.set).mockRejectedValueOnce(new Error('Application unavailable'));
-    expect(await syncProfileToApplication(user, { firstName: 'Updated' })).toEqual(unchanged);
+    vi.mocked(kv.setIfFieldEquals).mockRejectedValueOnce(new Error('Application unavailable'));
+    expect(await saveProfile({ firstName: 'Updated' })).toEqual(unchanged);
     vi.mocked(kv.set).mockRejectedValueOnce(new Error('Profile unavailable'));
     expect(await syncApplicationToProfile(profile.applicationId, { firstName: 'Updated' })).toEqual(
       unchanged,
