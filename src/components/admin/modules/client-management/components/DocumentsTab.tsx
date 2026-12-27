@@ -181,31 +181,11 @@ export function DocumentsTab({ selectedClient }: DocumentsTabProps) {
 
       const data = await api.get<{ url: string }>(`/documents/${doc.userId}/${doc.id}/download`);
 
-      // Open signed URL in new tab
+      // Open signed URL in new tab. It stays New: that means the client has not opened it.
       window.open(data.url, '_blank');
-
-      // Mark as viewed
-      handleMarkAsViewed(doc);
     } catch (error) {
       console.error('❌ Error downloading:', error);
       toast.error('Failed to download document');
-    }
-  };
-
-  const handleMarkAsViewed = async (doc: DocumentItem) => {
-    if (doc.status === 'viewed') return;
-
-    try {
-      const data = await api.patch<{ success?: boolean }>(`/documents/${doc.userId}/${doc.id}`, {
-        status: 'viewed',
-      });
-
-      if (data.success) {
-        setDocuments((prev) => prev.map((d) => (d.id === doc.id ? { ...d, status: 'viewed' } : d)));
-      }
-    } catch (error) {
-      console.error('❌ Error marking as viewed:', error);
-      // Silently fail - this is not critical functionality
     }
   };
 

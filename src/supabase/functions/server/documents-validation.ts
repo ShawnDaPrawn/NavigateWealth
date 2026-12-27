@@ -28,7 +28,8 @@ export const UpdateDocumentSchema = z
     productCategory: z.string().max(100).optional(),
     policyNumber: z.string().max(100).optional(),
     isFavourite: z.boolean().optional(),
-    status: z.enum(['new', 'reviewed', 'archived']).optional(),
+    // `viewed` is what the portal sends once the client has opened a document.
+    status: z.enum(['new', 'viewed', 'archived']).optional(),
   })
   // Unknown keys are STRIPPED, never stored. This was `.passthrough()`, and the
   // handler spreads the result over the stored record — so a client could
