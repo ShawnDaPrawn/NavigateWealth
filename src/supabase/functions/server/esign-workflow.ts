@@ -43,7 +43,7 @@ const getSupabase = () =>
 
 /**
  * Complete an envelope:
- * 1. Mark as completed
+ * 1. Stamp the completion time (the status stays `completing` until step 7)
  * 2. Generate Certificate
  * 3. Burn-in signatures to PDF
  * 4. Merge Certificate
@@ -58,9 +58,6 @@ export async function completeEnvelope(
   try {
     log.info(`Starting completion workflow for envelope ${envelopeId}`);
 
-    // 1. Mark as completed (if not already)
-    // We do this first to prevent race conditions or double completion
-    // But we might want to check status first
     const envelope = await getEnvelopeDetails(envelopeId);
     if (!envelope) throw new Error('Envelope not found');
 
@@ -75,9 +72,13 @@ export async function completeEnvelope(
       return { success: true };
     }
 
+    // 1. Stamp the completion time, which the certificate prints. The envelope
+    // only becomes `completed` in step 7, once the sealed copy is stored: a
+    // signer who pressed "Download Copy" before that was handed an unsealed
+    // PDF, which the public /verify page does not recognise.
     if (envelope.status !== 'completed') {
-      await updateEnvelopeStatus(envelopeId, 'completed', {
-        completed_at: new Date().toISOString(),
+      await updateEnvelopeStatus(envelopeId, 'completing', {
+        completed_at: envelope.completed_at ?? new Date().toISOString(),
       });
     }
 

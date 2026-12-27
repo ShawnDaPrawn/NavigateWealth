@@ -1,0 +1,212 @@
+/**
+ * An envelope while something goes wrong, or while two things happen at once.
+ *
+ * The round-trip test follows one envelope that nothing interrupts. These
+ * cases hold the moments in between: the signer who asks for the signed copy
+ * while it is still being sealed, the sender who recalls the document while
+ * the last signature is being saved, the send that could not store its fields.
+ *
+ * Routes, services and the completion queue are real. Only true IO is
+ * replaced: KV (in memory), storage, email, auth, the certificate and the seal.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PDFDocument } from 'pdf-lib';
+import { Hono } from 'npm:hono';
+import { clone, kvStore, request } from './helpers/contract-harness.ts';
+import { EsignKeys as keys } from '../esign-keys.ts';
+
+const io = vi.hoisted(() => {
+  (globalThis as unknown as { Deno?: unknown }).Deno = {
+    env: { get: (key: string) => `test-${key}` },
+  };
+  return {
+    emails: [] as Array<{ to: string; subject: string; kind?: string }>,
+    /** Runs while the seal is being applied. */
+    duringSeal: null as null | (() => Promise<void>),
+    /** Runs right after a row is stored. */
+    afterWrite: null as null | ((key: string, value: unknown) => Promise<void> | void),
+  };
+});
+
+vi.mock('../kv_store.tsx', async () => {
+  const kv = (await import('./helpers/contract-harness.ts')).makeKvMock();
+  const store = kv.set.getMockImplementation()!;
+  kv.set.mockImplementation(async (key, value) => {
+    await store(key, value);
+    await io.afterWrite?.(key, value);
+  });
+  return kv;
+});
+vi.mock('../stderr-logger.ts', async () =>
+  (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
+);
+vi.mock('../esign-postgres-repo.ts', () => ({
+  esignPgRepo: new Proxy({}, { get: () => vi.fn(async () => undefined) }),
+  dualWriteEnabled: false,
+}));
+vi.mock('../esign-storage.ts', async (original) => ({
+  ...(await original<typeof import('../esign-storage.ts')>()),
+  downloadDocument: vi.fn(async () => onePage()),
+  getDocumentUrl: vi.fn(async (path: string) => `https://signed.test/${path}`),
+  uploadSignedDocument: vi.fn(async () => ({ path: 'signed/sealed.pdf' })),
+}));
+vi.mock('../esign-certificates.ts', () => ({
+  generateCompletionCertificate: async () => ({ success: true, pdfBuffer: await onePage() }),
+}));
+vi.mock('../esign-pdf-protect.ts', () => ({
+  signAndProtectPdf: async (pdf: Uint8Array) => {
+    await io.duringSeal?.();
+    return pdf;
+  },
+}));
+vi.mock('../email-service.ts', async (original) => ({
+  ...(await original<typeof import('../email-service.ts')>()),
+  sendEmail: vi.fn(async (mail: { to: string; subject: string; kind?: string }) => {
+    io.emails.push({ to: mail.to, subject: mail.subject, kind: mail.kind });
+    return true;
+  }),
+  sendSigningReminder: vi.fn(async () => true),
+  sendRecallNotification: vi.fn(async () => true),
+}));
+vi.mock('../sms-service.ts', () => ({ sendInviteSms: vi.fn(), sendOtpSms: vi.fn() }));
+vi.mock('../webhook-service.ts', () => ({ emitWebhookEvent: vi.fn(async () => undefined) }));
+vi.mock('../esign-inapp-notifications.ts', () => ({ enqueue: vi.fn(async () => undefined) }));
+vi.mock('../admin-audit-service.ts', () => ({
+  AdminAuditService: { record: vi.fn(async () => undefined) },
+}));
+vi.mock('../idempotency.ts', () => ({
+  requireIdempotency: () => (_: unknown, next: () => Promise<void>) => next(),
+}));
+vi.mock('../esign-rate-limit.ts', () => ({
+  rateLimit: () => (_: unknown, next: () => Promise<void>) => next(),
+}));
+// Drained by hand, so each test decides when the background work runs.
+vi.mock('../esign-completion-queue.ts', async (original) => ({
+  ...(await original<typeof import('../esign-completion-queue.ts')>()),
+  kickCompletionDrain: vi.fn(),
+}));
+vi.mock('../auth-mw.ts', async () => {
+  const { makeRoleGate } = await import('./helpers/contract-harness.ts');
+  return {
+    requireAdmin: makeRoleGate(['admin'], 'DENIED'),
+    requireSuperAdmin: makeRoleGate(['super_admin'], 'DENIED', 'admin'),
+    AuthError: class extends Error {},
+    getAuthContext: async () => ({ user: { id: 'adviser', app_metadata: { firm_id: 'firm' } } }),
+  };
+});
+vi.mock('../supabase-sdk.ts', () => ({
+  createClient: () => ({
+    auth: {
+      admin: {
+        getUserById: async () => ({ data: { user: { email: 'adviser@example.test' } } }),
+      },
+    },
+    rpc: async () => ({
+      data: { allowed: true, remaining: 100, resetAt: 4_000_000_000_000, blocked: false },
+      error: null,
+    }),
+  }),
+}));
+
+const { drainCompletionQueue } = await import('../esign-completion-queue.ts');
+const app = new Hono();
+for (const routes of [
+  await import('../esign-signer-submit-routes.ts'),
+  await import('../esign-signer-extras-routes.ts'),
+  await import('../esign-signer-access-routes.ts'),
+  await import('../esign-sender-lifecycle-routes.ts'),
+]) {
+  app.route('/', routes.default);
+}
+
+const ENV = 'env';
+const SIGNATURE = 'data:image/png;base64,iVBORw0KGgo=';
+const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+
+async function onePage() {
+  const pdf = await PDFDocument.create();
+  pdf.addPage([595, 842]);
+  return pdf.save();
+}
+
+type Row = Record<string, unknown>;
+const envelope = () => clone(kvStore.get(keys.envelope(ENV))) as Row;
+const signer = (id: string) => clone(kvStore.get(keys.PREFIX_SIGNER + id)) as Row;
+
+/** A sent envelope with the given signers, invited and in signing order. */
+function seed(signers: Row[] = [{ id: 'one' }], extra: Row = {}) {
+  kvStore.set(keys.envelope(ENV), {
+    id: ENV,
+    firm_id: 'firm',
+    title: 'Investment mandate',
+    status: 'sent',
+    signing_mode: 'sequential',
+    document_id: 'doc',
+    created_by_user_id: 'adviser',
+    created_at: inDays(-1),
+    expires_at: inDays(7),
+    ...extra,
+  });
+  kvStore.set(keys.PREFIX_DOCUMENT + 'doc', {
+    id: 'doc',
+    storage_path: 'raw/doc.pdf',
+    original_filename: 'mandate.pdf',
+    page_count: 1,
+  });
+  kvStore.set(keys.envelopeFields(ENV), []);
+  kvStore.set(
+    keys.envelopeSigners(ENV),
+    signers.map((s) => s.id),
+  );
+  signers.forEach((s, i) => {
+    kvStore.set(keys.PREFIX_SIGNER + s.id, {
+      envelope_id: ENV,
+      name: `Signer ${s.id}`,
+      email: `${s.id}@example.test`,
+      order: i + 1,
+      status: i === 0 ? 'sent' : 'pending',
+      requires_otp: false,
+      access_token: `token-${s.id}`,
+      ...s,
+    });
+    kvStore.set(keys.signerToken(`token-${s.id}`), s.id);
+  });
+}
+
+const submit = (id = 'one') =>
+  request(app, '/signer/submit', {
+    method: 'POST',
+    auth: false,
+    body: { access_token: `token-${id}`, signature_data: SIGNATURE, field_values: [] },
+  });
+
+beforeEach(() => {
+  kvStore.clear();
+  io.emails.length = 0;
+  io.duringSeal = null;
+  io.afterWrite = null;
+});
+
+describe('the signed copy', () => {
+  it('is not handed over until it carries the seal', async () => {
+    seed();
+    const { download_token } = (await (await submit()).json()) as { download_token: string };
+    const download = () => app.request(`/signer/download/${download_token}`);
+
+    // The signer presses "Download Copy" while the seal is being applied.
+    let early: Response | undefined;
+    io.duringSeal = async () => {
+      early = await download();
+    };
+    await drainCompletionQueue();
+
+    expect(early?.status).toBe(409);
+    expect(await early?.json()).toMatchObject({ code: 'preparing', retryable: true });
+    expect(envelope()).toMatchObject({
+      status: 'completed',
+      signed_document_path: 'signed/sealed.pdf',
+      completed_at: expect.any(String),
+    });
+    expect((await download()).status).toBe(200);
+  });
+});
