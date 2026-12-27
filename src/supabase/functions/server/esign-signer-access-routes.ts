@@ -4,7 +4,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { rateLimit } from './esign-rate-limit.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { SignerValidateSchema } from './esign-validation.ts';
-import { getRequestMetadata, FieldRecord } from './esign-route-helpers.ts';
+import { audActor, getRequestMetadata, FieldRecord } from './esign-route-helpers.ts';
 import { checkRateLimit } from './rateLimiter.ts';
 import { getEnvelopeDetails, getSignerByToken, logAuditEvent } from './esign-services.ts';
 import { getDocumentUrl } from './esign-storage.ts';
@@ -14,6 +14,8 @@ import { getConsentByVersion } from './esign-consent-registry.ts';
 import { getFirmBranding, toPublicBranding } from './esign-branding-service.ts';
 import { sendEmail } from './email-service.ts';
 import { sendOtpSms } from './sms-service.ts';
+import { emitWebhookEvent } from './webhook-service.ts';
+import { signerRecords } from './repositories/esign-signers-repository.ts';
 import type { Context } from 'npm:hono';
 import type { EsignEnvelope, EsignSigner } from './esign-types.ts';
 import {
@@ -187,6 +189,45 @@ async function autoSendSignerOtp(
   }
 }
 
+/**
+ * The document is in front of the signer for the first time. Only giving a
+ * code used to count, so somebody who signs without one never "opened" it: the
+ * certificate had no time for it, and the sender could be told after a week
+ * that nobody had looked.
+ */
+async function recordOpening(
+  c: Context,
+  envelope: Pick<EsignEnvelope, 'id' | 'title' | 'firm_id'>,
+  signer: EsignSigner,
+): Promise<void> {
+  try {
+    if (!(await signerRecords.opened(signer.id, new Date().toISOString()))) return;
+    const { ip, userAgent } = getRequestMetadata(c);
+    await logAuditEvent({
+      envelopeId: envelope.id,
+      actorType: audActor(signer),
+      actorId: signer.id,
+      action: 'viewed',
+      email: signer.email,
+      ip,
+      userAgent,
+      metadata: { signerId: signer.id },
+    });
+    void emitWebhookEvent({
+      firmId: envelope.firm_id || 'standalone',
+      eventType: 'signer.viewed',
+      envelopeId: envelope.id,
+      payload: {
+        signer: { id: signer.id, name: signer.name, email: signer.email, order: signer.order },
+        envelope: { id: envelope.id, title: envelope.title },
+      },
+    });
+  } catch (error) {
+    // They are here to sign. A record that cannot be written must not stop them.
+    log.warn('Could not record that a document was opened:', { error: String(error) });
+  }
+}
+
 const LAST_DAY_PASSED =
   'The last day to sign this document has passed. Please contact the sender if you still need to sign it.';
 const UNAVAILABLE: Partial<Record<EsignEnvelope['status'], string>> = {
@@ -292,6 +333,8 @@ app.post('/signer/validate', rateLimit('SIGNER_ACCESS'), async (c) => {
         challenge_required: true,
       });
     }
+
+    if (isTurn && !signer.viewed_at) await recordOpening(c, envelope, signer);
 
     // Get document URL
     const documentUrl = envelope.document

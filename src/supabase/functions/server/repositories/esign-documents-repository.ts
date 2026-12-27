@@ -45,6 +45,24 @@ export const documents = {
     throw new Error('The envelope is being changed by someone else');
   },
   /**
+   * Change the signing order of a draft or of a document that nobody has
+   * signed yet. Answers the envelope as it was, or null when it is past that.
+   */
+  async setSigningMode(
+    id: string,
+    mode: EsignEnvelope['signing_mode'],
+  ): Promise<EsignEnvelope | null> {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const was = await documents.envelope(id);
+      if (!was || was.deleted_at || !['draft', 'sent'].includes(was.status)) return null;
+      const next = { ...was, signing_mode: mode, updated_at: new Date().toISOString() };
+      const sameOrder = { signing_mode: was.signing_mode ?? null };
+      if (await kv.setIfFieldEquals(EsignKeys.envelope(id), next, 'status', was.status, sameOrder))
+        return was;
+    }
+    throw new Error('The envelope is being changed by someone else');
+  },
+  /**
    * Give an envelope that completed without a signed copy its copy. Nothing
    * else on the record changes. False when it has one by now.
    */

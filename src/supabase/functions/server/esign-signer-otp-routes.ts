@@ -97,7 +97,8 @@ app.post(
 
       // Update signer status
       await updateSignerStatus(signer.id, 'viewed', {
-        viewed_at: new Date().toISOString(),
+        // Opening it again another day needs a new code. The first time counts.
+        viewed_at: signer.viewed_at ?? new Date().toISOString(),
       });
 
       // Log audit event

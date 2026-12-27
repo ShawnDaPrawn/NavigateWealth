@@ -25,6 +25,7 @@ import {
   Loader2,
   RefreshCw,
   FileDown,
+  Eye,
 } from 'lucide-react';
 import { Button } from '../../../../ui/button';
 import { cn } from '../../../../ui/utils';
@@ -128,6 +129,14 @@ function getAuditDisplayInfo(action: string, metadata?: Record<string, unknown>)
         description: `Signer status changed from "${metadata?.from}" to "${metadata?.to}"`,
         color: 'text-gray-600',
         bgColor: 'bg-gray-50 border-gray-200',
+      };
+    case 'viewed':
+      return {
+        icon: <Eye className="h-4 w-4" />,
+        label: 'Document Opened',
+        description: 'Signer opened the document for the first time',
+        color: 'text-cyan-600',
+        bgColor: 'bg-cyan-50 border-cyan-200',
       };
     case 'signed':
       return {

@@ -11,6 +11,7 @@ import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { CheckCircle2, Download, Mail, Home, Shield, Clock, FileText, Loader2 } from 'lucide-react';
 import type { SignerSessionData } from './types';
+import { afterSigning } from './afterSigning';
 import { useSignedCopyDownload } from './hooks/useSignedCopyDownload';
 
 interface SigningCompletePageProps {
@@ -21,6 +22,7 @@ interface SigningCompletePageProps {
 
 export function SigningCompletePage({ sessionData, onClose, token }: SigningCompletePageProps) {
   const { isDownloading, handleDownload, notice } = useSignedCopyDownload({ sessionData, token });
+  const { email, steps } = afterSigning(sessionData);
   const [_showConfetti, setShowConfetti] = useState(true);
 
   useEffect(() => {
@@ -138,9 +140,7 @@ export function SigningCompletePage({ sessionData, onClose, token }: SigningComp
                     <h3 className="text-sm font-semibold text-gray-900 mb-0.5">
                       Email Confirmation
                     </h3>
-                    <p className="text-xs text-gray-500 leading-relaxed">
-                      A confirmation with the signed document has been sent to your email.
-                    </p>
+                    <p className="text-xs text-gray-500 leading-relaxed">{email}</p>
                   </div>
                 </div>
 
@@ -166,11 +166,7 @@ export function SigningCompletePage({ sessionData, onClose, token }: SigningComp
               >
                 <h3 className="text-sm font-semibold text-gray-700">What happens next?</h3>
                 <div className="text-left space-y-2.5 max-w-md mx-auto">
-                  {[
-                    'The sender will be notified that you have signed the document',
-                    'If other signers are required, they will receive their signing invitations',
-                    'Once all parties have signed, you will receive the final completed document',
-                  ].map((step, i) => (
+                  {steps.map((step, i) => (
                     <div key={i} className="flex items-start gap-2.5">
                       <div className="h-5 w-5 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0 mt-0.5">
                         <span className="text-[10px] font-bold text-indigo-700">{i + 1}</span>

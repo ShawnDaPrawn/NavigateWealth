@@ -43,7 +43,7 @@ const signer: EsignSigner = {
   email: recipient.email,
   access_token: '',
   status: 'signed',
-  otp_required: true,
+  requires_otp: true,
 };
 const template = {
   id: 'tpl1',

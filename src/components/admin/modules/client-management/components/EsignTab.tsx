@@ -446,8 +446,7 @@ export function EsignTab({ selectedClient }: EsignTabProps) {
     if (envelope.status === 'draft') {
       handleResumePrepare(envelope);
     } else {
-      setSelectedEnvelope(envelope);
-      setDetailsDialogOpen(true);
+      handleViewEnvelope(envelope);
     }
   };
 
@@ -837,7 +836,8 @@ export function EsignTab({ selectedClient }: EsignTabProps) {
       <EnvelopeDetailsDialog
         open={detailsDialogOpen}
         onOpenChange={setDetailsDialogOpen}
-        envelope={selectedEnvelope}
+        envelope={envelopes.find((e) => e.id === selectedEnvelope?.id) ?? selectedEnvelope}
+        onChanged={refetch}
         onDownloadDocument={handleDialogDownload}
         onVoidEnvelope={handleDialogVoid}
         onSendReminder={handleDialogSendReminder}

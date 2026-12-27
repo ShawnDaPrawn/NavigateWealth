@@ -107,6 +107,7 @@ interface AuditEventStyle {
   bgColor: string;
 }
 
+/** By the names the server writes. A few were names that nothing ever wrote. */
 const AUDIT_EVENT_CONFIG: Record<string, AuditEventStyle> = {
   envelope_created: {
     label: 'Envelope Created',
@@ -114,55 +115,43 @@ const AUDIT_EVENT_CONFIG: Record<string, AuditEventStyle> = {
     color: 'text-blue-600',
     bgColor: 'bg-blue-50',
   },
-  envelope_sent: {
-    label: 'Envelope Sent',
-    icon: Send,
-    color: 'text-purple-600',
-    bgColor: 'bg-purple-50',
-  },
   envelope_completed: {
     label: 'Envelope Completed',
     icon: CheckCircle2,
     color: 'text-green-600',
     bgColor: 'bg-green-50',
   },
-  envelope_voided: {
-    label: 'Envelope Voided',
+  recalled: {
+    label: 'Envelope Recalled',
     icon: Ban,
     color: 'text-red-600',
     bgColor: 'bg-red-50',
   },
-  envelope_expired: {
+  envelope_expired_auto: {
     label: 'Envelope Expired',
     icon: AlertCircle,
     color: 'text-orange-600',
     bgColor: 'bg-orange-50',
   },
-  signer_invited: {
+  invite_sent: {
     label: 'Signer Invited',
     icon: UserPlus,
     color: 'text-blue-600',
     bgColor: 'bg-blue-50',
   },
-  signer_viewed: {
-    label: 'Document Viewed',
+  viewed: {
+    label: 'Document Opened',
     icon: Eye,
     color: 'text-cyan-600',
     bgColor: 'bg-cyan-50',
   },
-  signer_signed: {
+  signed: {
     label: 'Document Signed',
     icon: PenTool,
     color: 'text-green-600',
     bgColor: 'bg-green-50',
   },
-  signer_rejected: {
-    label: 'Signing Rejected',
-    icon: XCircle,
-    color: 'text-red-600',
-    bgColor: 'bg-red-50',
-  },
-  signer_declined: {
+  declined: {
     label: 'Signing Declined',
     icon: XCircle,
     color: 'text-red-600',
@@ -192,12 +181,6 @@ const AUDIT_EVENT_CONFIG: Record<string, AuditEventStyle> = {
     icon: PenTool,
     color: 'text-gray-600',
     bgColor: 'bg-gray-50',
-  },
-  certificate_generated: {
-    label: 'Certificate Generated',
-    icon: FileText,
-    color: 'text-green-600',
-    bgColor: 'bg-green-50',
   },
 };
 
@@ -233,6 +216,8 @@ interface EnvelopeDetailsDialogProps {
   onVoidEnvelope?: (envelopeId: string, reason: string) => void;
   /** Left out where the viewer has no signed copy to download. */
   onDownloadDocument?: (envelopeId: string) => void;
+  /** Something about the document was changed in here. */
+  onChanged?: () => void;
 }
 
 // ==================== MAIN COMPONENT ====================
@@ -245,6 +230,7 @@ export function EnvelopeDetailsDialog({
   onSendReminder,
   onVoidEnvelope,
   onDownloadDocument,
+  onChanged,
 }: EnvelopeDetailsDialogProps) {
   const [activeTab, setActiveTab] = useState('overview');
   const [voidDialogOpen, setVoidDialogOpen] = useState(false);
@@ -256,29 +242,27 @@ export function EnvelopeDetailsDialog({
   const [auditLoaded, setAuditLoaded] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
 
-  // Reset state when envelope changes or dialog opens
+  // Another document, or opened anew: start at the front.
   useEffect(() => {
-    if (open && envelope) {
-      setActiveTab('overview');
-      setAuditLoaded(false);
-      setAuditEvents([]);
-      setAuditError(null);
-      setCopiedId(false);
-    }
-  }, [open, envelope?.id, envelope]);
+    if (!open) return;
+    setActiveTab('overview');
+    setCopiedId(false);
+  }, [open, envelope?.id]);
+
+  // The same document with news in it keeps its tab, and reads its activity again.
+  useEffect(() => {
+    if (!open || !envelope) return;
+    setAuditLoaded(false);
+    setAuditEvents([]);
+    setAuditError(null);
+  }, [open, envelope]);
 
   // Lazy-load audit events when Activity tab is selected
   const loadAuditEvents = useCallback(async () => {
     if (!envelope || auditLoaded || auditLoading) return;
 
-    // If envelope already has audit_events populated, use them directly
-    if (envelope.audit_events && envelope.audit_events.length > 0) {
-      setAuditEvents(envelope.audit_events);
-      setAuditLoaded(true);
-      return;
-    }
-
-    // Otherwise fetch from API
+    // `envelope.audit_events` holds only the last five. Shown here, they looked
+    // like all that ever happened to the document.
     setAuditLoading(true);
     setAuditError(null);
     try {
@@ -508,6 +492,7 @@ export function EnvelopeDetailsDialog({
                       envelopeId={envelope.id}
                       currentMode={envelope.signing_mode || 'sequential'}
                       envelopeStatus={envelope.status}
+                      onModeChange={onChanged}
                     />
                     <ReminderConfigPanel envelope={envelope} frame="card" />
                   </div>
@@ -549,7 +534,7 @@ export function EnvelopeDetailsDialog({
                                 {signer.email}
                               </span>
                             )}
-                            {signer.otp_required && (
+                            {signer.requires_otp && (
                               <span className="flex items-center gap-1 text-amber-600 shrink-0">
                                 <Shield className="h-3 w-3" />
                                 OTP

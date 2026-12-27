@@ -6,7 +6,9 @@ import {
   requireOwnedEnvelope,
   firmScopeResponse,
 } from './esign-route-helpers.ts';
-import { updateEnvelopeStatus, getAuditTrail, logAuditEvent } from './esign-services.ts';
+import { getAuditTrail, logAuditEvent } from './esign-services.ts';
+import { inviteEverybody, NOBODY } from './esign-invitations.ts';
+import { documents as records } from './repositories/esign-documents-repository.ts';
 import { downloadDocument } from './esign-storage.ts';
 import { makeMissingSignedCopy } from './esign-workflow.ts';
 import { buildEvidencePack } from './esign-evidence-export.ts';
@@ -237,21 +239,31 @@ app.patch('/envelopes/:envelopeId/signing-mode', requireAdmin, async (c) => {
       );
     }
 
-    await updateEnvelopeStatus(envelopeId, envelope.status, { signing_mode });
+    const was = await records.setSigningMode(envelopeId, signing_mode);
+    if (!was) {
+      return c.json({ error: 'The document has moved on. Reload to see where it stands.' }, 409);
+    }
+    const from = was.signing_mode || 'sequential';
+    if (from === signing_mode) return c.json({ success: true, signing_mode, ...NOBODY });
 
-    const { ip, userAgent } = getRequestMetadata(c);
+    const request = getRequestMetadata(c);
     await logAuditEvent({
       envelopeId,
       actorType: 'sender_user',
       actorId: user.id,
       action: 'signing_mode_changed',
-      ip,
-      userAgent,
+      ...request,
       email: user.email,
-      metadata: { from: envelope.signing_mode, to: signing_mode },
+      metadata: { from, to: signing_mode },
     });
 
-    return c.json({ success: true, signing_mode });
+    // Sent one after the other, only the first signer has an invitation. The
+    // others get theirs now, or "any order" would leave them waiting for good.
+    const invitations =
+      was.status === 'sent' && signing_mode === 'parallel'
+        ? await inviteEverybody(was, { senderName: user.email, request })
+        : NOBODY;
+    return c.json({ success: true, signing_mode, ...invitations });
   } catch (error: unknown) {
     log.error('Update signing mode error:', error);
     const forbidden = firmScopeResponse(c, error);
