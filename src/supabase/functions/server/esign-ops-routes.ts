@@ -34,6 +34,7 @@ import {
 import { AdminAuditService } from './admin-audit-service.ts';
 import { constantTimeEqual } from './crypto-utils.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
+import type { EsignEnvelope } from './esign-types.ts';
 
 const log = createModuleLogger('esign-ops-routes');
 
@@ -366,7 +367,7 @@ opsRoutes.post('/maintenance/bulk-void', requireAdmin, rateLimit('SENDER_BULK'),
 
     log.info(`Bulk void requested for ${envelopeIds.length} envelopes (dryRun=${dryRun})`);
 
-    const voidableStatuses = ['sent', 'viewed', 'partially_signed'];
+    const voidableStatuses: EsignEnvelope['status'][] = ['sent', 'viewed', 'partially_signed'];
     const results: Array<{
       envelopeId: string;
       title: string;
@@ -402,10 +403,14 @@ opsRoutes.post('/maintenance/bulk-void', requireAdmin, rateLimit('SENDER_BULK'),
         }
 
         if (!dryRun) {
-          await updateEnvelopeStatus(envelopeId, 'voided', {
-            voided_at: new Date().toISOString(),
-            void_reason: reason,
-          });
+          const voided = await updateEnvelopeStatus(
+            envelopeId,
+            'voided',
+            { voided_at: new Date().toISOString(), void_reason: reason },
+            voidableStatuses,
+          );
+          if (voided === false)
+            throw new Error('It was signed or closed before it could be voided');
           await logAuditEvent({
             envelopeId,
             actorType: 'sender_user',

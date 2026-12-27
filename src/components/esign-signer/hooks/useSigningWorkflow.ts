@@ -27,7 +27,7 @@ export interface SigningWorkflowProps {
   token: string;
   sessionData: SignerSessionData | null;
   onComplete: () => void;
-  onReject: (reason: string) => void;
+  onReject: (reason: string) => Promise<string | undefined> | void;
   submitSignature: (
     token: string,
     signatures: SignatureData[],
@@ -563,10 +563,11 @@ export function useSigningWorkflow(
     }
   }, [consentAccepted, token, signatures, signerFields, ruleState, submitSignature, onComplete]);
 
-  const handleRejectSubmit = useCallback(() => {
+  const handleRejectSubmit = useCallback(async () => {
     if (!rejectReason.trim()) return;
     setShowRejectDialog(false);
-    onReject(rejectReason);
+    const failure = await onReject(rejectReason);
+    if (failure) setError(failure);
   }, [rejectReason, onReject]);
 
   // ==================== PAUSE / SAVE & FINISH LATER ====================

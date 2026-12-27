@@ -3,6 +3,7 @@
 import * as kv from '../kv_store.tsx';
 import { EsignKeys } from '../esign-keys.ts';
 import type {
+  EsignAuditEvent,
   EsignDocument,
   EsignEnvelope,
   EsignField,
@@ -10,9 +11,41 @@ import type {
 } from '../esign-types.ts';
 import type { PageManifest } from '../esign-pdf-transform.ts';
 
+type EnvelopeStatus = EsignEnvelope['status'];
+/** Where an envelope's life ends. Nothing moves it on from here. */
+const ENDED: EnvelopeStatus[] = ['completed', 'voided', 'declined', 'expired'];
+
 export const documents = {
   envelope(id: string): Promise<EsignEnvelope | null> {
     return kv.get(EsignKeys.envelope(id));
+  },
+  /**
+   * Move an envelope to `status` and answer the status it had. Null, with
+   * nothing changed, when it has already ended or is not in `from`.
+   *
+   * The check and the write are one step. A signature, a sweep or a completion
+   * job that was already running when the sender recalled the document used to
+   * write over the recall and set it moving again.
+   */
+  async move(
+    id: string,
+    status: EnvelopeStatus,
+    fields: Partial<EsignEnvelope> = {},
+    from?: EnvelopeStatus[],
+  ): Promise<EnvelopeStatus | null> {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const current = await documents.envelope(id);
+      if (!current) throw new Error('Envelope not found');
+      const was = current.status;
+      const allowed = from ? from.includes(was) : was === status || !ENDED.includes(was);
+      if (!allowed || current.deleted_at) return null;
+      const next = { ...current, status, updated_at: new Date().toISOString(), ...fields };
+      if (await kv.setIfFieldEquals(EsignKeys.envelope(id), next, 'status', was)) return was;
+    }
+    throw new Error('The envelope is being changed by someone else');
+  },
+  auditEvents(id: string): Promise<EsignAuditEvent[]> {
+    return kv.getByPrefixWhereFieldEquals(EsignKeys.PREFIX_AUDIT, 'envelope_id', id);
   },
   document(id: string): Promise<EsignDocument | null> {
     return kv.get(EsignKeys.PREFIX_DOCUMENT + id);

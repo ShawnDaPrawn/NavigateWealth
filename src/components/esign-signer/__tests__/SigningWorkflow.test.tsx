@@ -10,6 +10,7 @@
  * pdf.js (canvas PDF rendering), SignatureCanvas, and the signer service are
  * stubbed; jsdom canvas/observer/scroll gaps the workflow relies on are shimmed.
  */
+import { cloneElement } from 'react';
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@/test/utils';
 import type { SignerSessionData } from '../types';
@@ -256,6 +257,15 @@ describe.each([SigningWorkflow, ESignWorkspace])('signer session lifecycle', (Wo
     expect(screen.getByText('Session Error')).toBeTruthy();
     rerender(view(makeSession(), 'second'));
     expect(await screen.findByRole('button', { name: START })).toBeTruthy();
+  });
+
+  it('says so when the document could not be declined', async () => {
+    const refuse = async () => 'Document has expired';
+    render(cloneElement(view(makeSession()), { onReject: refuse }));
+    fireEvent.click(await screen.findByRole('button', { name: /^decline( to sign)?$/i }));
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Wrong amount' } });
+    fireEvent.click(screen.getByRole('button', { name: /^decline document$/i }));
+    expect(await screen.findByText('Document has expired')).toBeTruthy();
   });
 
   it('keeps the phase on refresh and starts a different session in reading mode', async () => {

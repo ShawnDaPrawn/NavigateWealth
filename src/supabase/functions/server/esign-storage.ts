@@ -3,6 +3,7 @@
  * Handles Supabase Storage operations for documents, signatures, and certificates
  */
 
+import { PDFDocument } from 'npm:pdf-lib@1.17.1';
 import { createClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
@@ -475,26 +476,21 @@ export async function calculateHash(buffer: Uint8Array): Promise<string> {
 }
 
 /**
- * Extract page count from PDF buffer (basic implementation)
+ * How many pages a PDF has. The certificate prints this number and "Manage
+ * pages" offers exactly this many, so pages missed here are left out of the
+ * copy that gets signed.
  */
-export function extractPageCount(buffer: Uint8Array): number {
+export async function extractPageCount(buffer: Uint8Array): Promise<number> {
   try {
-    // Convert buffer to string to search for /Type /Page occurrences
-    const text = new TextDecoder('latin1').decode(buffer);
-
-    // Count /Type /Page or /Type/Page patterns
-    const pageMatches = text.match(/\/Type\s*\/Page[^s]/g);
-
-    if (!pageMatches) {
-      log.warn('Could not determine page count, defaulting to 1');
-      return 1;
-    }
-
-    return pageMatches.length;
+    const pdf = await PDFDocument.load(buffer, { ignoreEncryption: true, updateMetadata: false });
+    return Math.max(1, pdf.getPageCount());
   } catch (error) {
-    log.error('Page count extraction error:', error);
-    return 1; // Default to 1 page on error
+    log.warn('Could not open the PDF to count its pages', { error: String(error) });
   }
+  // Fall back to counting /Type /Page labels. It finds none in a PDF that
+  // stores its objects compressed, which is why it is no longer the first try.
+  const text = new TextDecoder('latin1').decode(buffer);
+  return text.match(/\/Type\s*\/Page[^s]/g)?.length ?? 1;
 }
 
 /**
@@ -517,6 +513,16 @@ export function validateDocument(
       const header = new TextDecoder('latin1').decode(buffer.slice(0, 5));
       if (!header.startsWith('%PDF-')) {
         return { valid: false, error: 'Invalid PDF file: Missing PDF header' };
+      }
+      // Many provider forms are locked with an owner password: they open for
+      // everyone, but nothing can be written into them. Such a file was sent
+      // and signed by everybody, and then its signed copy could not be made.
+      if (/\/Encrypt\s*(?:\d+\s+\d+\s+R|<<)/.test(new TextDecoder('latin1').decode(buffer))) {
+        return {
+          valid: false,
+          error:
+            'This PDF is locked against changes, so signatures cannot be added to it. Open it, print it to a new PDF, and upload the new file.',
+        };
       }
     }
 

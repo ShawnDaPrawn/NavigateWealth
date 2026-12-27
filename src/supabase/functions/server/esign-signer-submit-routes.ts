@@ -94,6 +94,7 @@ app.post(
         if (!isSignerTurn(signingEnvelope, signer)) throw new Error("It is not this signer's turn");
         const missingFactors = getMissingSignerFactors(signingEnvelope, signer);
         if (missingFactors.length > 0) {
+          // The signing page asks for a new code when it reads these words.
           throw new Error(`Required verification incomplete: ${missingFactors.join(', ')}`);
         }
         assertSignerFieldOwnership(signingEnvelope, signer.id, field_values);
@@ -178,12 +179,34 @@ app.post(
       // Check if envelope is complete
       const isComplete = await checkEnvelopeCompletion(signer.envelope_id);
 
+      // P7.5 — the last signature enqueues the expensive completion workflow
+      // (burn-in + certificate + seal + upload) for the background drainer.
+      // The signer request returns immediately; the UI observes a `completing`
+      // envelope until the drainer finishes.
+      const moved = isComplete
+        ? await enqueueCompletion(signer.envelope_id)
+        : await updateEnvelopeStatus(signer.envelope_id, 'partially_signed', {}, [
+            'sent',
+            'partially_signed',
+          ]);
+      if (moved === false) {
+        // Either the last signer finished at the same moment, which is fine, or
+        // the sender recalled the document (or another signer declined it)
+        // while this signature was being saved. Then it stays closed: nobody
+        // else is invited, and the signer is not told that it went through.
+        const status = (await getEnvelopeDetails(signer.envelope_id))?.status;
+        if (status !== 'completing' && status !== 'completed') {
+          return c.json(
+            {
+              error:
+                'This document was withdrawn while you were signing it, so your signature was not used. Please contact the person who sent it to you.',
+            },
+            409,
+          );
+        }
+      }
+
       if (isComplete) {
-        // P7.5 — enqueue the expensive completion workflow (burn-in +
-        // certificate + seal + upload) for the background drainer. The
-        // signer request returns immediately; the UI observes a
-        // `completing` envelope until the drainer finishes.
-        await enqueueCompletion(signer.envelope_id);
         // Run the drain NOW, held open by EdgeRuntime.waitUntil. Leaving it
         // to the scheduler's interval tick lost the job on 2026-11-23: the
         // tick fired after this response, in an isolate the runtime then
@@ -206,9 +229,6 @@ app.post(
         const sorted = [...allSigners].sort((a, b) => (a.order || 0) - (b.order || 0));
         const signedCount = sorted.filter((s) => s.status === 'signed').length;
         const totalSigners = sorted.length;
-
-        // Update envelope to partially_signed
-        await updateEnvelopeStatus(signer.envelope_id, 'partially_signed');
 
         // Sequential mode: notify next pending signer in order
         if (currentMode === 'sequential') {
@@ -410,6 +430,7 @@ app.post(
         if (!isSignerTurn(signingEnvelope, signer)) throw new Error("It is not this signer's turn");
         const missingFactors = getMissingSignerFactors(signingEnvelope, signer);
         if (missingFactors.length > 0) {
+          // The signing page asks for a new code when it reads these words.
           throw new Error(`Required verification incomplete: ${missingFactors.join(', ')}`);
         }
       } catch (guardError) {

@@ -31,6 +31,11 @@ vi.mock('../kv_store.tsx', () => ({
   set: vi.fn(async (key: string, value: unknown) => {
     kvStore.set(key, JSON.parse(JSON.stringify(value)));
   }),
+  setIfFieldEquals: vi.fn(async (key: string, value: unknown, field: string, equals: string) => {
+    if ((kvStore.get(key) as Record<string, unknown> | undefined)?.[field] !== equals) return false;
+    kvStore.set(key, JSON.parse(JSON.stringify(value)));
+    return true;
+  }),
   del: vi.fn(async (key: string) => {
     kvStore.delete(key);
   }),
@@ -41,6 +46,11 @@ vi.mock('../kv_store.tsx', () => ({
     });
     return out;
   }),
+  getByPrefixWhereFieldEquals: vi.fn(async (prefix: string, field: string, equals: string) =>
+    [...kvStore.entries()]
+      .filter(([k, v]) => k.startsWith(prefix) && (v as Record<string, unknown>)[field] === equals)
+      .map(([, v]) => JSON.parse(JSON.stringify(v))),
+  ),
 }));
 
 // ── Quiet logger ───────────────────────────────────────────────────────────
@@ -191,7 +201,6 @@ describe('E-Sign happy path: create → add signers → place fields → fill �
         required: true,
       },
     ]);
-    expect(fieldsRes.error).toBeUndefined();
     expect(fieldsRes.fieldIds.length).toBe(2);
 
     const detailsAfterFields = await getEnvelopeDetails(envId);

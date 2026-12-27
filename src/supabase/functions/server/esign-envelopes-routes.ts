@@ -141,6 +141,19 @@ envelopesRoutes.post('/verify-hash', rateLimit('VERIFY_DOCUMENT'), async (c) => 
     }
     const { envelope: matchedEnvelope, matchType } = match;
 
+    // Only the sealed copy belongs to one envelope. An original can be a blank
+    // form that went to many people, and the envelope found first may be a
+    // stranger's. Naming it told anyone who holds the form who had signed it.
+    if (matchType === 'original') {
+      return c.json({
+        verified: true,
+        matchType,
+        sealed: false,
+        message:
+          'Document verified. This matches the original uploaded document. The signed copy may have additional content (signatures, certificate). Check the signed copy to see who signed it and when.',
+      });
+    }
+
     // Fetch signers
     const rawSIds = await kv.get(EsignKeys.envelopeSigners(matchedEnvelope.id as string));
     const signerIds = Array.isArray(rawSIds) ? rawSIds : [];
@@ -158,7 +171,7 @@ envelopesRoutes.post('/verify-hash', rateLimit('VERIFY_DOCUMENT'), async (c) => 
       matchType,
       // The sealed copy carries the platform's PKCS#7 signature; the original
       // upload does not.
-      sealed: matchType === 'signed',
+      sealed: true,
       envelope: {
         id: matchedEnvelope.id,
         title: matchedEnvelope.title,
@@ -174,9 +187,7 @@ envelopesRoutes.post('/verify-hash', rateLimit('VERIFY_DOCUMENT'), async (c) => 
       })),
       message:
         matchedEnvelope.status === 'completed'
-          ? matchType === 'signed'
-            ? 'Document verified. This is an authentic signed and sealed document from Navigate Wealth.'
-            : 'Document verified. This matches the original uploaded document. The signed copy may have additional content (signatures, certificate).'
+          ? 'Document verified. This is an authentic signed and sealed document from Navigate Wealth.'
           : `Document found but envelope status is "${matchedEnvelope.status}". Signing may not be complete.`,
     });
   } catch (error: unknown) {
@@ -386,34 +397,33 @@ envelopesRoutes.post(
       let finalFileBuffer: Uint8Array;
       let finalFileName: string;
 
-      if (files.length === 1) {
-        const file = files[0];
-        finalFileName = file.name;
-        const arrayBuffer = await file.arrayBuffer();
-        finalFileBuffer = new Uint8Array(arrayBuffer);
-      } else {
-        // Merge files
-        log.info('Merging files for an envelope', { files: files.length });
-        const buffers: Uint8Array[] = [];
-        // Sort files if needed? For now assume client sends them in order.
-        for (const file of files) {
-          const arrayBuffer = await file.arrayBuffer();
-          buffers.push(new Uint8Array(arrayBuffer));
+      // Checked one by one, before they are combined: afterwards the reason no
+      // longer says which file it was.
+      const buffers: Uint8Array[] = [];
+      for (const file of files) {
+        const buffer = new Uint8Array(await file.arrayBuffer());
+        const validation = validateDocument(buffer, file.name);
+        if (!validation.valid) {
+          const which = files.length > 1 ? `${file.name}: ` : '';
+          return c.json({ error: which + validation.error }, 400);
         }
+        buffers.push(buffer);
+      }
+
+      if (files.length === 1) {
+        finalFileName = files[0].name;
+        finalFileBuffer = buffers[0];
+      } else {
+        // Merge files, in the order the client sent them
+        log.info('Merging files for an envelope', { files: files.length });
         finalFileBuffer = await PDFService.mergeDocuments(buffers);
         // Create a meaningful name for the merged file
         finalFileName = `${title.replace(/[^a-zA-Z0-9-_]/g, '_')}.pdf`;
       }
 
-      // Validate Document
-      const validation = validateDocument(finalFileBuffer, finalFileName);
-      if (!validation.valid) {
-        return c.json({ error: validation.error }, 400);
-      }
-
       // Calculate hash and page count
       const hash = await calculateHash(finalFileBuffer);
-      const pageCount = extractPageCount(finalFileBuffer);
+      const pageCount = await extractPageCount(finalFileBuffer);
 
       // Generate IDs. New e-sign records must live in the authenticated
       // sender's firm scope or the dashboard history list will immediately

@@ -24,6 +24,7 @@ import { sendSigningReminder, sendRecallNotification } from './email-service.ts'
 import { emitWebhookEvent } from './webhook-service.ts';
 import { enqueue as enqueueInAppNotification } from './esign-inapp-notifications.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
+import type { EsignEnvelope } from './esign-types.ts';
 
 const log = createModuleLogger('esign-sender-lifecycle-routes');
 
@@ -223,7 +224,7 @@ app.post(
       }
 
       // Only allow recall of sent/viewed/partially_signed envelopes
-      const recallableStatuses = ['sent', 'viewed', 'partially_signed'];
+      const recallableStatuses: EsignEnvelope['status'][] = ['sent', 'viewed', 'partially_signed'];
       if (!recallableStatuses.includes(envelope.status)) {
         return c.json(
           {
@@ -234,10 +235,26 @@ app.post(
       }
 
       // Update envelope status to recalled
-      await updateEnvelopeStatus(envelopeId, 'voided', {
-        voided_at: new Date().toISOString(),
-        void_reason: reason || 'Recalled by admin',
-      });
+      const recalled = await updateEnvelopeStatus(
+        envelopeId,
+        'voided',
+        {
+          voided_at: new Date().toISOString(),
+          void_reason: reason || 'Recalled by admin',
+        },
+        recallableStatuses,
+      );
+      if (!recalled) {
+        // The last signature landed since the check above. Telling the signers
+        // that a completed document was recalled would be untrue.
+        return c.json(
+          {
+            error:
+              'This document was signed or closed before it could be recalled. Refresh the list to see its status.',
+          },
+          409,
+        );
+      }
 
       // Update all pending signers to declined status and rotate their
       // access tokens so stale signing URLs become inert. (P5.6)

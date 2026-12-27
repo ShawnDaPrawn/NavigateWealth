@@ -17,6 +17,7 @@ import type {
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { esignPgRepo } from './esign-postgres-repo.ts';
+import { documents as records } from './repositories/esign-documents-repository.ts';
 import { remapFieldReferences } from '../../../shared/esign/fieldReferences.ts';
 
 const log = createModuleLogger('esign-services');
@@ -479,35 +480,31 @@ export async function getAllEnvelopes(status?: string): Promise<Record<string, u
 }
 
 /**
- * Update envelope status
+ * Update envelope status. Answers false, and changes nothing, when the
+ * envelope has already ended (recalled, declined, expired, completed) or is not
+ * in one of the `from` statuses.
  */
 export async function updateEnvelopeStatus(
   envelopeId: string,
   status: EsignEnvelope['status'],
   additionalFields?: Partial<EsignEnvelope>,
-): Promise<void> {
+  from?: EsignEnvelope['status'][],
+): Promise<boolean> {
   try {
-    const envelope = await kv.get(EsignKeys.envelope(envelopeId));
-    if (!envelope) {
-      throw new Error('Envelope not found');
+    const was = await records.move(envelopeId, status, additionalFields, from);
+    if (!was) {
+      log.warn(`Envelope ${envelopeId} was not moved to ${status}: it has already moved on`);
+      return false;
     }
-
-    const updated = {
-      ...envelope,
-      status,
-      updated_at: new Date().toISOString(),
-      ...additionalFields,
-    };
-
-    await kv.set(EsignKeys.envelope(envelopeId), updated);
 
     // Log status change
     await logAuditEvent({
       envelopeId,
       actorType: 'system',
       action: 'status_changed',
-      metadata: { from: envelope.status, to: status },
+      metadata: { from: was, to: status },
     });
+    return true;
   } catch (error: unknown) {
     log.error('Failed to update envelope status:', error);
     throw error;
@@ -857,7 +854,7 @@ export async function addFieldsToEnvelope(
     /** The id the sender's studio gave the field (draft id). */
     id?: string;
   }>,
-): Promise<{ fieldIds: string[]; error?: string }> {
+): Promise<{ fieldIds: string[] }> {
   try {
     const fieldIds: string[] = [];
 
@@ -911,8 +908,10 @@ export async function addFieldsToEnvelope(
 
     return { fieldIds };
   } catch (error: unknown) {
+    // Thrown, not returned: no caller looked at a returned error, so a failed
+    // write still invited everyone, to a document with nothing on it to sign.
     log.error('Failed to add fields:', error);
-    return { fieldIds: [], error: getErrMsg(error) };
+    throw error;
   }
 }
 
@@ -964,16 +963,9 @@ export async function checkEnvelopeCompletion(envelopeId: string): Promise<boole
       (s: EsignSigner) => s.kind !== 'cc',
     );
 
-    if (signers.length === 0) return false;
-
-    const allSigned = signers.every(
-      (s: EsignSigner) => s.status === 'signed' || s.status === 'declined',
-    );
-
-    const anySigned = signers.some((s: EsignSigner) => s.status === 'signed');
-
-    // Complete if all required signers have acted and at least one signed
-    return allSigned && anySigned;
+    // Signed, every one of them. A signer who declined used to count as done,
+    // so a document that one party refused could be sealed as complete.
+    return signers.length > 0 && signers.every((s: EsignSigner) => s.status === 'signed');
   } catch (error: unknown) {
     log.error('Failed to check completion:', error);
     return false;
@@ -986,23 +978,19 @@ export async function checkEnvelopeCompletion(envelopeId: string): Promise<boole
  * Get audit trail for envelope
  */
 export async function getAuditTrail(envelopeId: string): Promise<EsignAuditEvent[]> {
-  try {
-    const rawAuditIds = await kv.get(EsignKeys.envelopeAudit(envelopeId));
-    const auditIds = Array.isArray(rawAuditIds) ? rawAuditIds : [];
-    const auditEvents = await Promise.all(
-      auditIds.map((id: string) => kv.get(EsignKeys.PREFIX_AUDIT + id)),
-    );
-
-    return auditEvents
-      .filter(Boolean)
-      .sort(
-        (a: EsignAuditEvent, b: EsignAuditEvent) =>
-          new Date(b.at).getTime() - new Date(a.at).getTime(),
-      );
-  } catch (error: unknown) {
-    log.error('Failed to get audit trail:', error);
-    return [];
-  }
+  // Every event rewrites the envelope's id list, so two recorded at the same
+  // moment left one of them off it, and off the sealed certificate. Each event
+  // also names its envelope. The list only orders events that share a time.
+  const [ids, events] = await Promise.all([
+    kv.get(EsignKeys.envelopeAudit(envelopeId)),
+    records.auditEvents(envelopeId),
+  ]);
+  const order: string[] = Array.isArray(ids) ? ids : [];
+  return events.sort(
+    (a, b) =>
+      new Date(b.at).getTime() - new Date(a.at).getTime() ||
+      order.indexOf(a.id) - order.indexOf(b.id),
+  );
 }
 
 // ==================== ADMIN OPERATIONS ====================

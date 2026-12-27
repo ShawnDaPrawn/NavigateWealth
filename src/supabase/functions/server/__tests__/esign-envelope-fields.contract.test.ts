@@ -215,6 +215,20 @@ describe('signature field editing', () => {
     },
   );
 
+  it('leaves the fields of a sent envelope as they are', async () => {
+    // A studio left open in another tab still saves its draft. That used to
+    // replace the fields people were signing, with what they had filled in.
+    const signed = { ...signature, id: 'a', signer_id: 'client', value: 'Signed' };
+    kvStore.set(key, { ...draft, status: 'partially_signed' });
+    kvStore.set(index, ['a']);
+    kvStore.set(keys.field('a'), signed);
+    await put([signature], 409);
+    await call('PATCH', 'fields/a', { value: 'Changed' }, 409);
+    await call('DELETE', 'fields/a', undefined, 409);
+    expect(kvStore.get(index)).toEqual(['a']);
+    expect(kvStore.get(keys.field('a'))).toEqual(signed);
+  });
+
   it('lists hydrated fields and reports a missing indexed record without recreating it', async () => {
     expect(await call('GET', 'fields')).toEqual({ fields: [], count: 0 });
     io.getEnvelopeDetails.mockResolvedValueOnce({ ...draft, fields: [signature] });
@@ -307,7 +321,7 @@ describe('multipart envelope upload', () => {
     );
     expect(await res.json()).toMatchObject({ field_candidates: [], envelope: { id: 'e' } });
     expect(io.mergeDocuments).toHaveBeenCalledWith([first, Uint8Array.of(66)]);
-    expect(io.validateDocument).toHaveBeenCalledWith(Uint8Array.of(1, 2), 'Cover___terms.pdf');
+    expect(io.validateDocument).toHaveBeenCalledWith(first, 'offer.pdf');
     expect(io.createEnvelope).toHaveBeenCalledWith(expect.objectContaining(settings));
   });
 

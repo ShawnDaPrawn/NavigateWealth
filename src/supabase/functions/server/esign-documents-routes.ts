@@ -314,7 +314,7 @@ documentsRoutes.post(
 
       const documentId = crypto.randomUUID();
       const hash = await calculateHash(buffer);
-      const pageCount = extractPageCount(buffer);
+      const pageCount = await extractPageCount(buffer);
       const { path, error: uploadErr } = await uploadDocument(
         envelope.firm_id,
         documentId,

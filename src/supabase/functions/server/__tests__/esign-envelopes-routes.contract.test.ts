@@ -251,6 +251,7 @@ describe('POST /verify-hash', () => {
 
   it('falls back to the ORIGINAL document hash and says the signed copy may differ', async () => {
     seedEnvelope('e1', { firmId: FIRM_A, status: 'completed', docHash: 'sha256:original' });
+    seedSigner('e1', 'sgn-1', 'Thandi Mokoena');
 
     const res = await req('/verify-hash', {
       as: null,
@@ -260,6 +261,10 @@ describe('POST /verify-hash', () => {
     const body = (await json(res)) as unknown as { matchType: string; message: string };
     expect(body.matchType).toBe('original');
     expect(body.message).toContain('may have additional content');
+    // The original can be a blank form sent to many people, so the envelope
+    // found first may be a stranger's: neither it nor its signers are named.
+    expect(body).not.toHaveProperty('envelope');
+    expect(body).not.toHaveProperty('signers');
   });
 
   it('reports an incomplete envelope as found-but-not-complete', async () => {
