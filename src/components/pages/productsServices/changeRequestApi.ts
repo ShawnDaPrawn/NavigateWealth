@@ -9,7 +9,8 @@
 import { api } from '@/utils/api';
 
 export interface ChangeRequestInput {
-  holdingId: string;
+  /** Left out when the request names no policy, such as a claim. */
+  holdingId?: string;
   clientName?: string;
   service: string;
   serviceLabel: string;

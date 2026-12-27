@@ -4,13 +4,17 @@ import { MediaAccessModal } from '../MediaAccessModal';
 import { VideoModal } from '../VideoModal';
 import { PortfolioReportModal } from '../PortfolioReportModal';
 import { ServiceRequestModal, SERVICE_REQUEST_CONFIGS } from '../ServiceRequestModal';
+import { changeRequestKeys } from '../../pages/productsServices/changeRequestApi';
+import { renderWithQueryClient } from '../../../test/utils';
 
-const { user, toast } = vi.hoisted(() => ({
+const { user, toast, post } = vi.hoisted(() => ({
+  post: vi.fn(),
   user: { firstName: 'Sample', lastName: 'Client', email: 'client@example.test' },
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ user }) }));
 vi.mock('sonner', () => ({ toast }));
+vi.mock('@/utils/api', () => ({ api: { post } }));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -19,21 +23,20 @@ afterEach(() => {
 });
 
 it('rejects incomplete or blocked requests, keeps the request available after a failure and submits on retry', async () => {
-  const send = vi
-    .fn()
-    .mockResolvedValueOnce(Response.json({ error: 'Service busy' }, { status: 503 }))
-    .mockResolvedValueOnce(Response.json({ success: true }));
-  vi.stubGlobal('fetch', send);
+  post
+    .mockRejectedValueOnce(new Error('Service busy'))
+    .mockResolvedValueOnce({ success: true, data: { id: 's1', submittedAt: '2026-12-01' } });
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  render(
+  const { queryClient } = renderWithQueryClient(
     <ServiceRequestModal
       isOpen
       config={SERVICE_REQUEST_CONFIGS.general}
       requestType="general"
-      productCategory="Retirement"
+      productCategory="retirement-planning"
       onClose={vi.fn()}
     />,
   );
+  queryClient.setQueryData(changeRequestKeys.mine, []);
   const submit = screen.getByRole('button', { name: 'Send Request' });
   fireEvent.click(submit);
   expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Subject'));
@@ -45,26 +48,27 @@ it('rejects incomplete or blocked requests, keeps the request available after a 
   });
   user.email = 'example@test.com';
   fireEvent.click(submit);
-  expect(send).not.toHaveBeenCalled();
+  expect(post).not.toHaveBeenCalled();
   user.email = 'client@example.test';
   fireEvent.click(submit);
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Service busy'));
   expect(screen.queryByText('Request Submitted')).toBeNull();
+  expect(queryClient.getQueryState(changeRequestKeys.mine)?.isInvalidated).toBe(false);
   fireEvent.click(submit);
   expect(await screen.findByText('Request Submitted')).toBeTruthy();
-  expect(send).toHaveBeenCalledTimes(2);
-  const [url, options] = send.mock.calls[1];
-  expect(url).toMatch(/\/quote-request\/submit$/);
-  expect(options.method).toBe('POST');
-  expect(JSON.parse(options.body)).toMatchObject({
-    email: user.email,
-    service: 'Retirement',
-    productDetails: {
-      requestType: 'general',
-      subject: 'Review',
-      description: 'Adjust contribution',
-    },
-    metadata: { source: 'ClientPortalServiceRequest', status: 'submitted' },
+  // The client is sent to "Your instructions", so that list has to ask again.
+  expect(queryClient.getQueryState(changeRequestKeys.mine)?.isInvalidated).toBe(true);
+  expect(post).toHaveBeenCalledTimes(2);
+  const [url, sent] = post.mock.calls[1];
+  expect(url).toBe('/client-portal/change-requests');
+  // client-change-requests.test.ts sends the route a request of this shape.
+  expect(sent).toEqual({
+    clientName: 'Sample Client',
+    service: 'retirement-planning',
+    serviceLabel: 'Retirement Planning',
+    changeType: 'general',
+    changeTypeLabel: 'General Request',
+    additionalNotes: 'Subject: Review\nDetails: Adjust contribution',
   });
 });
 

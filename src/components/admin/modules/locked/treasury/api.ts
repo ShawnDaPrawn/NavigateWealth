@@ -25,6 +25,9 @@ function rethrow(error: unknown, context: string): never {
   throw error instanceof Error ? error : new Error('An unknown error occurred');
 }
 
+/** A repeat carries the same key, so the money still moves once. */
+const repeatable = { retryTransientFailures: true };
+
 function newIdempotencyKey(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
@@ -74,10 +77,11 @@ export const TreasuryAPI = {
 
   async deposit(input: DepositInput): Promise<MovementResult> {
     try {
-      const data = await api.post<{ transfer: MovementResult }>(ENDPOINTS.DEPOSIT, {
-        ...input,
-        idempotencyKey: newIdempotencyKey(),
-      });
+      const data = await api.post<{ transfer: MovementResult }>(
+        ENDPOINTS.DEPOSIT,
+        { ...input, idempotencyKey: newIdempotencyKey() },
+        repeatable,
+      );
       return data.transfer;
     } catch (error) {
       rethrow(error, 'deposit');
@@ -86,10 +90,11 @@ export const TreasuryAPI = {
 
   async send(input: SendInput): Promise<MovementResult> {
     try {
-      const data = await api.post<{ payment: MovementResult }>(ENDPOINTS.SEND, {
-        ...input,
-        idempotencyKey: newIdempotencyKey(),
-      });
+      const data = await api.post<{ payment: MovementResult }>(
+        ENDPOINTS.SEND,
+        { ...input, idempotencyKey: newIdempotencyKey() },
+        repeatable,
+      );
       return data.payment;
     } catch (error) {
       rethrow(error, 'send');

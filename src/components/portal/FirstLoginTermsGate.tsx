@@ -124,20 +124,25 @@ function AccountTermsGate({
       // Also update the user profile in KV to record consent
       try {
         const profileKey = `user_profile:${userId}:personal_info`;
-        await api.post('/profile/personal-info', {
-          key: profileKey,
-          mode: 'merge',
-          data: {
-            _termsConsent: {
-              termsAccepted: true,
-              popiaConsent: true,
-              faisAcknowledged: true,
-              disclosureAcknowledged: true,
-              acceptedAt: new Date().toISOString(),
-              acceptedVersion: '1.0',
+        await api.post(
+          '/profile/personal-info',
+          {
+            key: profileKey,
+            mode: 'merge',
+            data: {
+              _termsConsent: {
+                termsAccepted: true,
+                popiaConsent: true,
+                faisAcknowledged: true,
+                disclosureAcknowledged: true,
+                acceptedAt: new Date().toISOString(),
+                acceptedVersion: '1.0',
+              },
             },
           },
-        });
+          // The same values each time, and nobody is told when it is lost.
+          { retryTransientFailures: true },
+        );
       } catch {
         // Non-blocking — metadata update is the important one
       }

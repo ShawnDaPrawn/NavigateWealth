@@ -132,6 +132,22 @@ describe('POST /client-portal/change-requests', () => {
     });
   });
 
+  it('takes what ServiceRequestModal sends: a claim that names no policy', async () => {
+    const claim = {
+      clientName: 'Thandi Mokoena',
+      service: 'risk-management',
+      serviceLabel: 'Risk Management',
+      changeType: 'claim',
+      changeTypeLabel: 'Claim Request',
+      additionalNotes: 'Type of claim: Death Claim\nBrief description: Example',
+    };
+    expect((await send('client-a', claim)).status).toBe(201);
+    expect(submissionsStored()[0]).toMatchObject({
+      type: 'change_request',
+      payload: { ...claim, clientId: 'client-a' },
+    });
+  });
+
   it("refuses another client's policy", async () => {
     const res = await send('client-a', body({ holdingId: 'pb' }));
     expect(res.status).toBe(404);

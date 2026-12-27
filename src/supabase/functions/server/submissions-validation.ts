@@ -67,7 +67,8 @@ export const CreateSubmissionSchema = z.object({
 const shortText = (max: number) => z.string().trim().max(max);
 
 export const ClientChangeRequestSchema = z.object({
-  holdingId: z.string().trim().min(1).max(120),
+  /** Left out when the request names no policy, such as a claim. */
+  holdingId: z.string().trim().min(1).max(120).optional(),
   /** The name the portal shows for the client. Display only: the client is the session. */
   clientName: shortText(200).optional().default(''),
   service: shortText(80).min(1),

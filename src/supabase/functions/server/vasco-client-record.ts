@@ -77,7 +77,7 @@ type Row = Record<string, unknown>;
  * platform bookkeeping that says nothing about a person's finances.
  */
 const WITHHELD =
-  /^(idNumber|passportNumber|taxNumber|workPermitNumber|identityDocuments|bankAccounts|accountNumber|password|token|signature|signatureData|_applicationMeta|metadata|extraction|extractionHistory|lastFieldMappingsSnapshot|integrationSyncHistory|document|lockedFields)$/i;
+  /^(idNumber|passportNumber|taxNumber|workPermitNumber|identityDocuments|bankAccounts|accountNumber|password|token|signature|signatureData|_applicationMeta|_answersChangedAt|metadata|extraction|extractionHistory|lastFieldMappingsSnapshot|integrationSyncHistory|document|lockedFields)$/i;
 
 const MAX_STRING = 600;
 const MAX_DEPTH = 6;
