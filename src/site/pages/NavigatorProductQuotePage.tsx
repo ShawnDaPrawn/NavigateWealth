@@ -32,7 +32,11 @@ import {
   getServiceConfig,
   isValidServiceId,
 } from '../../components/pages/quote/constants';
-import { saveGatewaySession } from '../../components/pages/quote/gatewaySession';
+import {
+  clearGatewaySession,
+  loadGatewaySession,
+  saveGatewaySession,
+} from '../../components/pages/quote/gatewaySession';
 import {
   INDEXABLE_QUOTE_SERVICES,
   SESSION_KEY,
@@ -89,12 +93,15 @@ export function NavigatorProductQuotePage() {
   const routerState = location.state as QuoteRouterState | undefined;
   const serviceConfig = service && isValidServiceId(service) ? getServiceConfig(service) : null;
 
-  const [contact, setContact] = useState<QuoteContactDetails>(() => ({
-    firstName: routerState?.contact?.firstName ?? '',
-    lastName: routerState?.contact?.lastName ?? '',
-    email: routerState?.contact?.email ?? '',
-    phone: routerState?.contact?.phone ?? '',
-  }));
+  const [contact, setContact] = useState<QuoteContactDetails>(() => {
+    const given = routerState?.contact ?? loadGatewaySession();
+    return {
+      firstName: given.firstName ?? '',
+      lastName: given.lastName ?? '',
+      email: given.email ?? '',
+      phone: given.phone ?? '',
+    };
+  });
   const [productFields, setProductFields] = useState<Record<string, string>>(() =>
     service ? loadSession(service) : {},
   );
@@ -108,6 +115,13 @@ export function NavigatorProductQuotePage() {
   useEffect(() => {
     if (service) saveSession(service, productFields);
   }, [productFields, service]);
+
+  // The contact details stay in the session until the quote is sent, so that
+  // "Your details" opens as the visitor filled it in when they go back to it.
+  useEffect(() => {
+    if (isSuccess) clearGatewaySession();
+    else saveGatewaySession(contact);
+  }, [contact, isSuccess]);
 
   const onProductFieldChange = useCallback((fieldId: string, value: string) => {
     setProductFields((prev) => ({ ...prev, [fieldId]: value }));
