@@ -38,7 +38,8 @@ describe('computeClientTotals', () => {
     const totals = await computeClientTotals(POLICIES);
     expect(totals.retirement_fund_value_total).toBe(1100);
     expect(totals.risk_life_cover_total).toBe(0);
-    for (const [key] of vi.mocked(kv.get).mock.calls) expect(key).toMatch(/^config:schema:/);
+    // Once for the one category these policies are in, not for every policy and total.
+    expect(vi.mocked(kv.get).mock.calls).toEqual([['config:schema:retirement_pre']]);
     expect(vi.mocked(kv.set)).not.toHaveBeenCalled();
   });
 

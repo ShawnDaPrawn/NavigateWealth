@@ -78,6 +78,23 @@ export async function recalculateClientTotals(clientId: string): Promise<boolean
 }
 
 /**
+ * The product structure of each category these policies are in, read once and
+ * together. Every total used to read it again for every policy, one after the
+ * other: six reads for each risk policy, whenever any policy was saved.
+ */
+async function readSchemas(policies: KvPolicy[]): Promise<Map<string, KvSchema | null>> {
+  const categories = [...new Set(policies.filter((p) => !p.archived).map((p) => p.categoryId))];
+  return new Map(
+    await Promise.all(
+      categories.map(async (id) => {
+        const stored = (await kv.get(`config:schema:${id}`)) as KvSchema | null;
+        return [id, stored || (DEFAULT_SCHEMAS[id] as KvSchema | undefined) || null] as const;
+      }),
+    ),
+  );
+}
+
+/**
  * The totals a client's profile shows, from their policies. Unlike
  * `recalculateClientTotals`, which logs and swallows every error, this throws
  * when it cannot finish (a schema that cannot be read, policies that are not
@@ -90,6 +107,7 @@ export async function computeClientTotals(policies: unknown): Promise<Record<str
   }
   const allPolicies: KvPolicy[] = policies;
   const totals: Record<string, number> = {};
+  const schemas = await readSchemas(allPolicies);
 
   const totalKeyMappings: Record<string, string[]> = {
     risk_life_cover_total: ['risk_life_cover'],
@@ -155,15 +173,7 @@ export async function computeClientTotals(policies: unknown): Promise<Record<str
     for (const policy of categoryPolicies) {
       if (!policy.data) continue;
 
-      const schemaKey = `config:schema:${policy.categoryId}`;
-      let schema = await kv.get(schemaKey);
-
-      if (!schema) {
-        schema = DEFAULT_SCHEMAS[policy.categoryId];
-      }
-
-      const schemaRecord = schema as KvSchema | null;
-      const fields = schemaRecord?.fields ?? [];
+      const fields = schemas.get(policy.categoryId)?.fields ?? [];
       if (PERSONAL_COVER_TOTALS.has(totalKey) && isBusinessCover(policy, fields)) continue;
       // A current schema field takes precedence over an old parent field id.
       const contributedKeyIds = new Set<string>();
