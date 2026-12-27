@@ -88,12 +88,20 @@ it('combines event filters with ownership and resolves only the linked attendee'
   expect(from).toHaveBeenCalledWith('events');
   expect(query.eq).toHaveBeenCalledWith('created_by', 'u1');
   expect(query.eq).toHaveBeenCalledWith('client_id', 'c1');
-  expect(query.or).toHaveBeenCalledWith('title.ilike.%Sam%,description.ilike.%Sam%');
+  expect(query.or).toHaveBeenCalledWith('title.ilike."%Sam%",description.ilike."%Sam%"');
   expect(query.gte).toHaveBeenCalledWith('start_at', start);
   expect(query.lte).toHaveBeenCalledWith('start_at', end);
   expect(query.in).toHaveBeenCalledWith('event_type', ['meeting', 'review']);
   expect(query.in).toHaveBeenCalledWith('status', ['scheduled', 'completed']);
   expect(rows[0].client).toEqual({ id: 'c1', full_name: 'Sam', email: 'sam@example.test' });
+});
+
+it('searches for words with a comma, a bracket or a quote in them', async () => {
+  const query = result([]);
+  await request('events?' + new URLSearchParams({ search: 'Smith, J (the "new" will)' }));
+  // Unquoted, the comma would start a new condition and the database refuses the search.
+  const words = '"%Smith, J (the \\"new\\" will)%"';
+  expect(query.or).toHaveBeenCalledWith(`title.ilike.${words},description.ilike.${words}`);
 });
 
 it('applies creation defaults and recomputes the attendee count when linking clients', async () => {
