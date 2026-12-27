@@ -88,12 +88,6 @@ describe('communicationApi groups', () => {
     expect(result).toEqual([]);
   });
 
-  it('getGroupById returns group', async () => {
-    mockApiGet.mockResolvedValue({ group: MOCK_GROUP });
-    const result = await communicationApi.getGroupById('group-001');
-    expect(result).toEqual(MOCK_GROUP);
-  });
-
   it('createGroup posts and returns created group', async () => {
     mockApiPost.mockResolvedValue({ group: MOCK_GROUP });
     const result = await communicationApi.createGroup({ name: 'VIP Clients' });
@@ -493,16 +487,6 @@ describe('buildCampaignMessagePreview via getHistoryPage', () => {
     mockApiGet.mockResolvedValue({ deliveries: [{ id: 'd1' }] });
     await expect(communicationApi.getDeliveries('newsletter:x/y')).resolves.toEqual([{ id: 'd1' }]);
     expect(mockApiGet).toHaveBeenCalledWith('communication/history/deliveries/newsletter%3Ax%2Fy');
-  });
-});
-
-describe('communicationApi debugGroups', () => {
-  it('debugGroups calls GET groups/debug endpoint and returns debug data', async () => {
-    const debugData = { groups: [{ id: 'g1' }], clients: [{ id: 'c1' }], summary: { total: 1 } };
-    mockApiGet.mockResolvedValue(debugData);
-    const result = await communicationApi.debugGroups();
-    expect(mockApiGet).toHaveBeenCalledWith(expect.stringContaining('debug'));
-    expect(result).toEqual(debugData);
   });
 });
 

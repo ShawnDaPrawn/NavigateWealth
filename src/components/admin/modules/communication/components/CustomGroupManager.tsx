@@ -46,7 +46,6 @@ import { communicationApi } from '../api';
 import { toast } from 'sonner';
 import { Provider } from '../../product-management';
 import { GroupEditor } from './groups/GroupEditor';
-import { logger } from '../../../../../utils/logger';
 
 interface CustomGroupManagerProps {
   /** Shows a back button when the manager is opened from another screen. */
@@ -218,21 +217,6 @@ export function CustomGroupManager({ onClose, onSelectGroup }: CustomGroupManage
     }
   };
 
-  const handleDebug = async () => {
-    try {
-      const debugData = await communicationApi.debugGroups();
-      logger.debug('===== GROUP & CLIENT DEBUG DATA =====');
-      logger.debug(`Groups: ${JSON.stringify(debugData.groups)}`);
-      logger.debug(`Clients: ${JSON.stringify(debugData.clients)}`);
-      logger.debug(`Summary: ${JSON.stringify(debugData.summary)}`);
-      logger.debug('====================================');
-      toast.success('Debug data logged to console');
-    } catch (error) {
-      console.error('Failed to fetch debug data:', error);
-      toast.error('Failed to fetch debug data');
-    }
-  };
-
   const getActiveFilters = (group: ClientGroup): string[] => {
     if (!group.filterConfig) return [];
 
@@ -286,9 +270,6 @@ export function CustomGroupManager({ onClose, onSelectGroup }: CustomGroupManage
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" size="sm" onClick={handleDebug} className="gap-2 hidden">
-            🐛 Debug
-          </Button>
           <Button
             variant="outline"
             onClick={handleRecalculate}

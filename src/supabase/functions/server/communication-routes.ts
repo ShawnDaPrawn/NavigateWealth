@@ -463,55 +463,6 @@ app.post(
   }),
 );
 
-/**
- * GET /communication/groups/debug
- * Debug endpoint to inspect group and client data
- */
-app.get(
-  '/groups/debug',
-  requireAdmin,
-  asyncHandler(async (c) => {
-    const { getAllGroups, fetchMatcherClients } = await import('./communication-repo.ts');
-
-    const allGroups = await getAllGroups();
-    const matcherClients = await fetchMatcherClients();
-
-    return c.json({
-      groups: allGroups.map((g) => ({
-        id: g.id,
-        name: g.name,
-        filterConfig: g.filterConfig,
-        clientIds: g.clientIds,
-        clientCount: g.clientCount,
-        updatedAt: g.updatedAt,
-      })),
-      clients: matcherClients.map((c) => ({
-        id: c.id,
-        gender: c.gender,
-        country: c.country,
-        maritalStatus: c.maritalStatus,
-        employmentStatus: c.employmentStatus,
-        occupations: c.occupations,
-        age: c.age,
-        income: c.income,
-        netWorth: c.netWorth,
-        dependants: c.dependants,
-        retirementAge: c.retirementAge,
-        products: c.products,
-      })),
-      summary: {
-        groupCount: allGroups.length,
-        clientCount: matcherClients.length,
-        clientsWithProducts: matcherClients.filter((c) => c.products && c.products.length > 0)
-          .length,
-        groupsWithFilters: allGroups.filter(
-          (g) => g.filterConfig && Object.keys(g.filterConfig).length > 0,
-        ).length,
-      },
-    });
-  }),
-);
-
 // ============================================================================
 // TEMPLATES
 // ============================================================================
