@@ -269,7 +269,6 @@ const OPEN_FOR_ANOTHER_REASON = {
   'asks for the secret in a link, or the code on a document': [
     'agent-hub PUT /agent-hub/files/:token{[A-Za-z0-9_-]{43}}',
     'main GET /esign/consent/active',
-    'main GET /esign/sign-by-token/:token',
     'main GET /esign/signer/download/:token',
     'main GET /newsletter/confirm',
     'main POST /esign/signer/attachment',

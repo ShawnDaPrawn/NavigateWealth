@@ -71,7 +71,7 @@ const esign = (await import('../esign-routes.ts')).default;
 /** Routes that are NOT staff-only, and why. Matched on method + path pattern. */
 const OPEN: Array<[RegExp, string]> = [
   [/^(ALL|GET) (\/|\/health)?$/, 'service descriptor'],
-  [/^[A-Z]+ \/(signer|sign-by-token)\b/, 'signer access-token flow — the token is the credential'],
+  [/^[A-Z]+ \/signer\b/, 'signer access-token flow — the token is the credential'],
   [/^POST \/verify-hash$/, 'public document-integrity check'],
   [/^GET \/consent\/active$/, 'the consent text shown to every signer'],
   [/^[A-Z]+ \/me\//, "the caller's own notification settings"],
