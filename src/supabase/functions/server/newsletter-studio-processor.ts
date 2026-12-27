@@ -31,6 +31,7 @@
 import { createModuleLogger } from './stderr-logger.ts';
 import { getFooterSettings, sendEmail } from './email-service.ts';
 import type { EmailFooterSettings } from './email-core.ts';
+import { listGroupDeliveries } from './email-delivery-log.ts';
 import { listSubscribers } from './newsletter-service.ts';
 import {
   chunkArray,
@@ -127,17 +128,18 @@ export interface ProcessOptions {
 /**
  * Emails that have explicitly opted out, re-read once per tick so an
  * unsubscribe landing after the audience was frozen still suppresses
- * delivery on every later batch (POPIA — review finding).
+ * delivery on every later batch (POPIA — review finding). While they cannot
+ * be read nothing is sent: the next run tries again.
  */
 async function loadOptedOutEmails(): Promise<Set<string>> {
   try {
     const subscribers = await listSubscribers();
     return new Set(subscribers.filter((s) => s.active === false).map((s) => s.email.toLowerCase()));
   } catch (error) {
-    log.warn('Opt-out re-check scan failed — proceeding with queue-time exclusions only', {
-      error: getErrMsg(error),
-    });
-    return new Set();
+    throw new Error(
+      `Nothing was sent, because the list of people who unsubscribed could not be read. The next run tries again. (${getErrMsg(error)})`,
+      { cause: error },
+    );
   }
 }
 
@@ -203,15 +205,46 @@ function blankRecord(
   };
 }
 
+const campaignBatchId = (campaignId: string) => `newsletter:${campaignId}`;
+
+/** Address → when the provider accepted this newsletter for it, from the email log. */
+async function loadAcceptedSends(campaignId: string): Promise<Map<string, string>> {
+  const rows = await listGroupDeliveries(campaignBatchId(campaignId));
+  return new Map(rows.filter((r) => r.status === 'sent').map((r) => [r.recipient, r.createdAt]));
+}
+
+/** The email is out: from here only this note is tried again, never the email. */
+async function noteSent(
+  record: NewsletterCampaignRecipient,
+  sentAt: string,
+): Promise<DeliveryOutcome> {
+  const id = recipientRecordId(record.campaignId, record.token);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const sent = { ...record, deliveryStatus: 'sent' as const, deliveryError: null, sentAt };
+      await newsletterRecipients.put(id, sent);
+      return { kind: 'sent' };
+    } catch (error) {
+      if (attempt === 3) throw error;
+      await sleep(attempt * 250);
+    }
+  }
+}
+
 async function deliverToRecipient(
   campaign: NewsletterCampaign,
   item: NewsletterAudienceItem,
   existing: NewsletterCampaignRecipient | null,
   optedOut: Set<string>,
+  accepted: Map<string, string>,
   ctx: CampaignSendContext,
 ): Promise<DeliveryOutcome> {
   const recordId = recipientRecordId(campaign.id, item.token);
   const priorAttempts = existing?.attemptCount ?? 0;
+
+  // A run cut off after the email went out, before that was noted.
+  const acceptedAt = accepted.get(item.email.toLowerCase());
+  if (existing?.deliveryStatus === 'sending' && acceptedAt) return noteSent(existing, acceptedAt);
 
   // POPIA: an opt-out recorded after the audience was frozen still wins.
   if (optedOut.has(item.email.toLowerCase())) {
@@ -254,7 +287,7 @@ async function deliverToRecipient(
     try {
       await sendEmail({
         kind: 'newsletter',
-        batchId: `newsletter:${campaign.id}`,
+        batchId: campaignBatchId(campaign.id),
         to: item.email,
         subject: campaign.title,
         html,
@@ -270,13 +303,6 @@ async function deliverToRecipient(
         throwOnError: true,
         timeoutMs: PROVIDER_REQUEST_TIMEOUT_MS,
       });
-      await newsletterRecipients.put(recordId, {
-        ...attemptStarted,
-        deliveryStatus: 'sent',
-        deliveryError: null,
-        sentAt: nowIso(),
-      });
-      return { kind: 'sent' };
     } catch (error) {
       // Our configuration, not this recipient's address. Put the record back
       // exactly as we found it — no attempt consumed, no failure recorded —
@@ -291,7 +317,9 @@ async function deliverToRecipient(
       if (lastFailure.disposition === 'terminal') break;
       const delay = RETRY_DELAYS_MS[attempt - 1];
       if (attempt < MAX_SEND_ATTEMPTS_PER_DELIVERY && delay) await sleep(delay);
+      continue;
     }
+    return noteSent(attemptStarted, nowIso());
   }
 
   const exhaustedBudget = attemptStarted.attemptCount >= MAX_TOTAL_ATTEMPTS;
@@ -412,10 +440,19 @@ async function processOneCampaign(
     }
 
     const batch = readyIndexes.slice(0, batchSize);
+    const cutOff = batch.some((index) => records[index]?.deliveryStatus === 'sending');
+    const accepted = cutOff ? await loadAcceptedSends(campaign.id) : new Map<string, string>();
     const outcomes = await withLeaseHeartbeat(campaign, () =>
       Promise.allSettled(
         batch.map((index) =>
-          deliverToRecipient(campaign, audience.items[index], records[index], optedOut, ctx),
+          deliverToRecipient(
+            campaign,
+            audience.items[index],
+            records[index],
+            optedOut,
+            accepted,
+            ctx,
+          ),
         ),
       ),
     );

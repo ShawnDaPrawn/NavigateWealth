@@ -6,6 +6,7 @@
  * and the Navigator redesign in src/site/pages/NavigatorAskVascoPage.tsx — so
  * the two cannot drift. They were moved here verbatim from AskVascoPage.tsx.
  */
+import { VASCO_PUBLIC_MAX_MESSAGES } from '../../shared/vasco-public-limits';
 import type { VascoChatMessageType as Message } from '../shared/vasco-chat';
 
 export const SUGGESTED_PROMPTS = [
@@ -52,4 +53,12 @@ Tap a suggested topic or ask me anything to get started!`,
 
 export function isWelcomeMessage(message: Message) {
   return message.role === 'assistant' && message.content === VASCO_WELCOME.content;
+}
+
+/** What is sent with a question: the newest messages, as many as one request may carry. */
+export function chatHistoryToSend(messages: Message[]) {
+  return messages
+    .filter((message) => !isWelcomeMessage(message))
+    .slice(-VASCO_PUBLIC_MAX_MESSAGES)
+    .map((message) => ({ role: message.role, content: message.content }));
 }

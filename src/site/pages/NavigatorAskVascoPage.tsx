@@ -34,6 +34,7 @@ import { getSEOData } from '../../components/seo/seo-config';
 import {
   SUGGESTED_PROMPTS,
   VASCO_WELCOME,
+  chatHistoryToSend,
   getOrCreateVascoVisitorId,
   isWelcomeMessage,
 } from '../../components/pages/askVascoData';
@@ -318,11 +319,7 @@ export function NavigatorAskVascoPage() {
       setInput('');
 
       try {
-        const chatHistory = updatedMessages
-          .filter((m) => !isWelcomeMessage(m))
-          .map((m) => ({ role: m.role, content: m.content }));
-
-        const result = await sendStream(chatHistory, sessionId);
+        const result = await sendStream(chatHistoryToSend(updatedMessages), sessionId);
 
         const assistantMessage: Message = {
           role: 'assistant',

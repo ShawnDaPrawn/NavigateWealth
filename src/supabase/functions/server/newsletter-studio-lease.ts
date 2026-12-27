@@ -22,8 +22,13 @@ export const CAMPAIGN_LOCK_SETTLE_MS = 80;
 export const LEASE_HEARTBEAT_MS = 20_000;
 
 export async function acquireCampaignLease(
-  campaign: NewsletterCampaign,
+  scanned: NewsletterCampaign,
 ): Promise<NewsletterCampaign | null> {
+  // The scan can be minutes old once an earlier newsletter has gone out. Claim
+  // the record as it is now, so a cancel written since then stands.
+  const current = await newsletterCampaigns.get(scanned.id);
+  if (!current || !ACTIVE_CAMPAIGN_STATUSES.includes(current.status)) return null;
+  const campaign: NewsletterCampaign = { ...scanned, ...current };
   const expiresAt = campaign.lockExpiresAt ? new Date(campaign.lockExpiresAt).getTime() : 0;
   if (campaign.lockId && expiresAt > Date.now()) return null;
 
@@ -35,7 +40,9 @@ export async function acquireCampaignLease(
     lockId: crypto.randomUUID(),
     lockExpiresAt: new Date(Date.now() + CAMPAIGN_LOCK_TTL_MS).toISOString(),
   };
-  await newsletterCampaigns.put(campaign.id, claimed);
+  if (!(await newsletterCampaigns.putIf(campaign.id, claimed, 'updatedAt', campaign.updatedAt))) {
+    return null;
+  }
   await sleep(CAMPAIGN_LOCK_SETTLE_MS);
 
   const latest = await newsletterCampaigns.get(campaign.id);

@@ -12,6 +12,25 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-27 - Ask Vasco Stopped In The Middle Of An Answer And The Log Called It A Success
+
+- **What was wrong:** Vasco searches the library before it answers and again for
+  every lookup it makes while writing. Each search read and parsed the vectors of
+  all passages again, about 22 MB of JSON. A few searches used up the two seconds
+  of CPU that an Edge Function worker is given, and Supabase stopped the worker
+  while the answer was on its way.
+- **Why it was not caught:** a streamed answer is logged as a `200` when it
+  begins. The end is a separate line, "CPU Time exceeded", which names no route,
+  so issue #598 had listed it as untraced since 3 December. The tests search a
+  library of a few passages. The real one grows with every article the firm
+  publishes.
+- **Fix:** the vectors are read once per worker and kept as numbers
+  (`vasco-library-vectors.ts`). A source is read again as soon as it has been
+  indexed again. `vasco-rag-search.contract.test.ts` counts the reads.
+- **Lesson:** a `200` on a streamed response only says that it began, so look at
+  the shutdown reasons too. Whatever a request reads in full has to be measured
+  at the size it has in production.
+
 ### 2026-12-27 - The Server's Own Log Lines Never Reached The Logs
 
 - **What was wrong:** `stderr-logger.ts` wrote every line to `Deno.stderr`.

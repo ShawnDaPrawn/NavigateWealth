@@ -45,6 +45,7 @@ import { SITE_DESIGN } from '../../site/design';
 import {
   SUGGESTED_PROMPTS,
   VASCO_WELCOME,
+  chatHistoryToSend,
   getOrCreateVascoVisitorId,
   isWelcomeMessage,
 } from './askVascoData';
@@ -421,11 +422,7 @@ function LegacyAskVascoPage() {
       setInput('');
 
       try {
-        const chatHistory = updatedMessages
-          .filter((m) => !isWelcomeMessage(m))
-          .map((m) => ({ role: m.role, content: m.content }));
-
-        const result = await sendStream(chatHistory, sessionId);
+        const result = await sendStream(chatHistoryToSend(updatedMessages), sessionId);
 
         const assistantMessage: Message = {
           role: 'assistant',
