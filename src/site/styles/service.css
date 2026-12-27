@@ -58,7 +58,7 @@
 .nw-site .nws-hero-inner {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
   gap: clamp(36px, 5vw, 56px);
   align-items: center;
   padding-top: clamp(40px, 7vw, 80px);
@@ -142,7 +142,6 @@
 
 .nw-site .nws-stats {
   display: flex;
-  flex-wrap: wrap;
   margin: 44px 0 0;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
@@ -230,6 +229,25 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: 50% 12%;
+}
+/* The service photographs are square, with the faces in the upper part. A box
+   wider than it is tall keeps the top of the picture (object-position above
+   and below), and beside no words it is tall enough to show who is in it. */
+.nw-site.nws .nwp-media img {
+  object-position: 50% 12%;
+}
+@media (min-width: 641px) and (max-width: 920px) {
+  .nw-site.nws .nws-media {
+    height: auto;
+    aspect-ratio: 8 / 5;
+  }
+}
+@media (min-width: 641px) and (max-width: 1049px) {
+  .nw-site.nws .nwp-sec .nwp-media {
+    min-height: 0;
+    aspect-ratio: 8 / 5;
+  }
 }
 .nw-site .nws-media::after {
   content: '';
@@ -379,7 +397,7 @@
 }
 .nw-site.nws .nwp-sec--jump .nwp-feats,
 .nw-site.nws .nwp-sec--risk .nwp-feats {
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(200px, 34%), 1fr));
 }
 .nw-site.nws .nwp-sec--jump .nwp-bens,
 .nw-site.nws .nwp-sec--risk .nwp-bens {
@@ -469,6 +487,12 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 24px;
+}
+@media (min-width: 641px) {
+  .nw-site .nwa-csteps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(14px, 2vw, 24px);
+  }
 }
 .nw-site .nwa-csteps > li {
   display: flex;
@@ -576,6 +600,7 @@
 }
 .nw-site .nwa-cpromise p {
   margin: 0;
+  max-width: 720px;
   font-size: var(--nw-fs-body);
   line-height: 1.65;
   color: var(--nw-line);
@@ -583,7 +608,7 @@
 .nw-site .nwa-cpromise .nw-btn {
   position: relative;
 }
-@media (max-width: 860px) {
+@media (max-width: 640px) {
   .nw-site .nwa-ctrack::before {
     display: none;
   }
@@ -645,7 +670,7 @@
   justify-content: center;
 }
 .nw-site .nwl-logo img {
-  max-width: 120px;
+  max-width: min(120px, 100%);
   max-height: 48px;
   object-fit: contain;
   opacity: 0.8;
@@ -657,6 +682,15 @@
 .nw-site .nwl-logo:hover img {
   opacity: 1;
   filter: none;
+}
+/* One row, however many partners there are. */
+@media (min-width: 641px) {
+  .nw-site .nwl-strip-logos {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: clamp(14px, 2vw, 24px);
+  }
 }
 
 .nw-site .nwl-band {
@@ -772,6 +806,25 @@
 .nw-site .nwl-band--grid .nwl-band-logo img {
   max-width: 120px;
   max-height: 48px;
+}
+/* Tablets: a part row stretches to the full width. Wider: one row. */
+@media (min-width: 641px) {
+  .nw-site .nwl-band--grid .nwl-band-logos {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .nw-site .nwl-band--grid .nwl-band-logos > li {
+    flex: 1 1 22%;
+  }
+}
+@media (min-width: 1001px) {
+  .nw-site .nwl-band--grid .nwl-band-logos {
+    flex-wrap: nowrap;
+  }
+  .nw-site .nwl-band--grid .nwl-band-logos > li {
+    flex: 1 1 0;
+    min-width: 0;
+  }
 }
 .nw-site .nwl-band :is(.nwl-card, .nwl-band-logo) img {
   opacity: 0.85;

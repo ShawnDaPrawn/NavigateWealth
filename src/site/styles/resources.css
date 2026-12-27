@@ -1351,6 +1351,7 @@
   color: var(--nw-ink);
 }
 .nw-site.nwrs .nwrs-issue-p {
+  max-width: 680px;
   margin: 12px 0 0;
   font-size: 15px;
   line-height: 1.65;
@@ -1529,6 +1530,17 @@
 
 /* ── Narrower windows (the board's breakpoints) ── */
 @media (max-width: 1100px) {
+  .nw-site.nwrs .nwrs-agrid {
+    gap: 40px 22px;
+  }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  .nw-site.nwrs .nwrs-acard-t {
+    -webkit-line-clamp: 4;
+  }
+}
+/* The list loads in nines, so it stays three across until a card is too narrow. */
+@media (max-width: 760px) {
   .nw-site.nwrs .nwrs-agrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

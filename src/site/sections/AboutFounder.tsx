@@ -38,7 +38,7 @@ export function AboutFounder({
               src={photo.src}
               imageKey={photo.imageKey}
               alt={photo.alt}
-              sizes="(min-width: 1320px) 572px, (min-width: 920px) 45vw, 100vw"
+              sizes="(min-width: 2560px) 1140px, (min-width: 920px) 46vw, 100vw"
               width={1254}
               height={1254}
             />

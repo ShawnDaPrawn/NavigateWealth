@@ -1,6 +1,8 @@
 /**
  * CalculatorCards — a card per public calculator (CalculatorCardList). With
- * `grouped`, the cards sit under a heading per planning area.
+ * `grouped`, the cards sit under a heading per planning area. The areas with
+ * one calculator come last, where they share a row on wider screens instead of
+ * each leaving most of one empty.
  */
 import {
   groupPublicCalculators,
@@ -17,10 +19,16 @@ export function CalculatorCards({
   grouped?: boolean;
 }) {
   if (!grouped) return <CalculatorCardList calculators={calculators} />;
+  const groups = groupPublicCalculators(calculators);
+  const isSingle = (group: (typeof groups)[number]) => group.calculators.length === 1;
   return (
     <div className="nwcl-groups">
-      {groupPublicCalculators(calculators).map((group) => (
-        <section key={group.area} className="nwcl-group" aria-label={group.label}>
+      {[...groups.filter((group) => !isSingle(group)), ...groups.filter(isSingle)].map((group) => (
+        <section
+          key={group.area}
+          className={isSingle(group) ? 'nwcl-group nwcl-group--one' : 'nwcl-group'}
+          aria-label={group.label}
+        >
           <h3 className="nwcl-group-title">{group.label}</h3>
           <CalculatorCardList calculators={group.calculators} />
         </section>

@@ -186,8 +186,8 @@ export function EnquiryPanel({ options, defaultService }: EnquiryPanelProps) {
                 <MapPin size={17} strokeWidth={1.75} />
               </span>
               <span>
-                <span className="nwen-contact-l nw-mono">Visit us</span>
-                <span className="nwen-contact-v">{COMPANY.address.city}</span>
+                <span className="nwen-contact-l nw-mono">Meet us</span>
+                <span className="nwen-contact-v">Online or in person</span>
               </span>
             </li>
           </ul>

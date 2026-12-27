@@ -77,7 +77,7 @@
 /* Two columns that stack when there is no room for both. */
 .nw-site .nw-wrap.nwfi-split {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
   gap: 48px 72px;
   align-items: center;
 }
@@ -128,7 +128,7 @@
 }
 .nw-site .nwfi-hero-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
   gap: 48px 64px;
   align-items: center;
   padding-top: clamp(48px, 7vw, 88px);
@@ -349,6 +349,11 @@
   grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   gap: 24px 8px;
 }
+@media (min-width: 641px) {
+  .nw-site .nwfi-stops {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
 .nw-site .nwfi-stops::before {
   content: '';
   position: absolute;
@@ -462,7 +467,8 @@
   margin: 48px 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  /* Never more than three across, so the six services fill their rows. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(320px, 30%)), 1fr));
   gap: 20px;
 }
 .nw-site .nwfi-svc-grid > li {
@@ -784,7 +790,8 @@
   margin: 28px 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  /* Never more than two across: four make two full rows. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(220px, 34%)), 1fr));
   gap: 12px;
 }
 .nw-site .nwfi-feat {
@@ -840,6 +847,16 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
   gap: 36px 28px;
+}
+@media (min-width: 641px) {
+  .nw-site .nwfi-legs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1001px) {
+  .nw-site .nwfi-legs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .nw-site .nwfi-leg-mark {
   box-sizing: border-box;
@@ -1001,9 +1018,13 @@
 }
 
 /* ── Narrower screens, as the board's media queries draw them ── */
+@media (max-width: 1000px) {
+  .nw-site .nwfi-legs-track::before {
+    display: none;
+  }
+}
 @media (max-width: 860px) {
   .nw-site .nwfi-indep-art,
-  .nw-site .nwfi-legs-track::before,
   .nw-site .nwfi-cta-art {
     display: none;
   }

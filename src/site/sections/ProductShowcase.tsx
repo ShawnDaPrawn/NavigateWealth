@@ -201,7 +201,7 @@ export function ProductShowcase({
                   src={p.image}
                   imageKey={p.imageKey}
                   alt={p.alt}
-                  sizes="(min-width: 1320px) 640px, (min-width: 900px) 48vw, 100vw"
+                  sizes="(min-width: 2560px) 1170px, (min-width: 1050px) 46vw, 100vw"
                   hiddenBelow={760}
                 />
                 <div className="nwp-cap">

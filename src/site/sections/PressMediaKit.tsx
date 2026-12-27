@@ -40,7 +40,7 @@ function AssetMedia({ media }: { media: PressAssetMedia }) {
           src={getOptimizedFallbackUrl(media.imageKey)}
           imageKey={media.imageKey}
           alt=""
-          sizes="(max-width: 640px) 100vw, 320px"
+          sizes="(min-width: 1180px) 23vw, (min-width: 641px) 46vw, 100vw"
           className="nwpr2-asset-photo"
         />
       </div>

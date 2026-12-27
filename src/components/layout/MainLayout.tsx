@@ -1,5 +1,6 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { SITE_DESIGN } from '../../site/design';
+import { CAN_ENLARGE_PAGE } from '../../site/layout/pageScale';
 import { useAuth } from '../auth/AuthContext';
 import { TopBar } from './TopBar';
 import { Navigation } from './Navigation';
@@ -158,7 +159,10 @@ export function MainLayout({
   // user sees, and the legacy design, take the branch below unchanged.
   if (SITE_DESIGN === 'navigator' && !effectivelyAuthenticated) {
     return (
-      <div className="nw-site min-h-screen flex flex-col">
+      <div
+        className="nw-site nw-frame min-h-screen flex flex-col"
+        data-scales={CAN_ENLARGE_PAGE ? '' : undefined}
+      >
         <Suspense fallback={<div style={{ height: 113 }} aria-hidden="true" />}>
           <NavigatorHeader isScrolled={isScrolled} />
         </Suspense>

@@ -66,7 +66,7 @@ export function BusinessesStages({
               src={image.src}
               imageKey={image.imageKey}
               alt={image.alt}
-              sizes="(max-width: 1000px) 100vw, 600px"
+              sizes="(min-width: 2560px) 1140px, (min-width: 950px) 46vw, 100vw"
               hiddenBelow={760}
             />
           </div>

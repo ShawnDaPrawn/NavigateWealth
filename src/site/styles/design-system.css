@@ -254,7 +254,7 @@
   gap: 16px;
 }
 .nw-site .nwds-grid--420 {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(420px, 34%)), 1fr));
 }
 .nw-site .nwds-grid--280 {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
@@ -1469,6 +1469,11 @@
   gap: 16px;
   margin-top: 36px;
 }
+@media (min-width: 641px) {
+  .nw-site .nwds-partner-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .nw-site .nwds-partner-cards > div {
   padding: 24px;
   border-radius: var(--nw-r-md);
@@ -1499,6 +1504,7 @@
   color: var(--nw-ink);
 }
 .nw-site .nwds-partner-d {
+  max-width: 680px;
   margin: 8px 0 0;
   font-size: 15px;
   line-height: 1.6;

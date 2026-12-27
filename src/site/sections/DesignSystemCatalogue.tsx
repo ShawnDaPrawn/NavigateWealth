@@ -754,9 +754,9 @@ export function SectionsPanel({ control }: { control: CopyControl }) {
         <div>
           <h3 className="nwds-feat-t">Section structure</h3>
           <p>
-            Full-width band → <code className="nwds-code">.nw-wrap</code> container (1320px, 20–48px
-            gutters) → content. Vertical padding comes from{' '}
-            <code className="nwds-code">--nw-sec-lg / md / sm</code>.
+            Full-width band → <code className="nwds-code">.nw-wrap</code> container (the whole
+            screen up to 2560px, 20–96px gutters) → content. From 1700px the page is drawn larger.
+            Vertical padding comes from <code className="nwds-code">--nw-sec-lg / md / sm</code>.
           </p>
         </div>
         <div>
