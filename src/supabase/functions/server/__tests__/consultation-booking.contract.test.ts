@@ -111,8 +111,8 @@ describe('office hours', () => {
 
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.details.join(' ')).toContain('between 08:30 and 16:30');
-    expect(body.details.join(' ')).not.toContain('between 08:00');
+    expect(body.error).toContain('between 08:30 and 16:30');
+    expect(body.error).not.toContain('between 08:00');
     expect(storedConsultations()).toEqual([]);
     expect(submissionsCreate).not.toHaveBeenCalled();
     expect(sent).toEqual([]);
@@ -122,7 +122,7 @@ describe('office hours', () => {
     const res = await post(booking({ preferredTime1: time }));
 
     expect(res.status).toBe(400);
-    expect((await res.json()).details.join(' ')).toContain('between 08:30 and 16:30');
+    expect((await res.json()).error).toContain('between 08:30 and 16:30');
     expect(storedConsultations()).toEqual([]);
     expect(submissionsCreate).not.toHaveBeenCalled();
   });
@@ -131,7 +131,7 @@ describe('office hours', () => {
     const res = await post(booking({ preferredTime1: time }));
 
     expect(res.status).toBe(400);
-    expect((await res.json()).details.join(' ')).toContain('Invalid time format');
+    expect((await res.json()).error).toContain('Invalid time format');
     expect(storedConsultations()).toEqual([]);
   });
 
@@ -173,19 +173,21 @@ describe('how soon a day can be booked', () => {
   it('refuses a weekend, the same day, and the next business day', async () => {
     const weekend = await post(booking({ preferredDate1: '2026-10-24', preferredTime1: '09:00' }));
     expect(weekend.status).toBe(400);
-    expect((await weekend.json()).details.join(' ')).toContain('not available on weekends');
+    expect((await weekend.json()).error).toContain('not available on weekends');
 
     const sameDay = await post(booking({ preferredDate1: '2026-10-19', preferredTime1: '09:00' }));
     expect(sameDay.status).toBe(400);
-    expect((await sameDay.json()).details.join(' ')).toContain(EARLIEST_FROM_MONDAY);
+    expect((await sameDay.json()).error).toContain(EARLIEST_FROM_MONDAY);
 
     const nextBusinessDay = await post(
       booking({ preferredDate1: '2026-10-20', preferredTime1: '09:00' }),
     );
     expect(nextBusinessDay.status).toBe(400);
-    expect((await nextBusinessDay.json()).details.join(' ')).toContain(
-      `earliest available date is ${EARLIEST_FROM_MONDAY}`,
-    );
+    // The visitor reads this: a page left open past midnight sends such a day.
+    expect(await nextBusinessDay.json()).toEqual({
+      error:
+        'Booking date is too soon. The earliest available date is 2026-10-21. Selected: 2026-10-20. Please go back and choose another day or time.',
+    });
     expect(storedConsultations()).toEqual([]);
   });
 
@@ -194,7 +196,7 @@ describe('how soon a day can be booked', () => {
 
     const friday = await post(booking({ preferredDate1: '2026-10-16', preferredTime1: '09:00' }));
     expect(friday.status).toBe(400);
-    expect((await friday.json()).details.join(' ')).toContain('2026-10-19');
+    expect((await friday.json()).error).toContain('2026-10-19');
 
     const monday = await post(booking({ preferredDate1: '2026-10-19', preferredTime1: '09:00' }));
     expect(monday.status).toBe(200);
@@ -206,7 +208,7 @@ describe('how soon a day can be booked', () => {
 
     const monday = await post(booking({ preferredDate1: '2026-10-19', preferredTime1: '09:00' }));
     expect(monday.status).toBe(400);
-    expect((await monday.json()).details.join(' ')).toContain('2026-10-20');
+    expect((await monday.json()).error).toContain('2026-10-20');
 
     const tuesday = await post(booking({ preferredDate1: '2026-10-20', preferredTime1: '09:00' }));
     expect(tuesday.status).toBe(200);
@@ -217,7 +219,7 @@ describe('how soon a day can be booked', () => {
 
     const monday = await post(booking({ preferredDate1: '2026-10-19', preferredTime1: '09:00' }));
     expect(monday.status).toBe(400);
-    expect((await monday.json()).details.join(' ')).toContain('2026-10-20');
+    expect((await monday.json()).error).toContain('2026-10-20');
     expect(storedConsultations()).toEqual([]);
   });
 
@@ -232,9 +234,9 @@ describe('how soon a day can be booked', () => {
     );
 
     expect(res.status).toBe(400);
-    const details = (await res.json()).details.join(' ');
-    expect(details).toContain('Preferred slot 3');
-    expect(details).toContain('not available on weekends');
+    const { error } = await res.json();
+    expect(error).toContain('Preferred slot 3');
+    expect(error).toContain('not available on weekends');
     expect(storedConsultations()).toEqual([]);
     expect(submissionsCreate).not.toHaveBeenCalled();
     expect(sent).toEqual([]);

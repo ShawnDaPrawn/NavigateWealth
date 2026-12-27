@@ -255,7 +255,7 @@ app.post(
     const dateErrors: string[] = [];
 
     const err1 = validateBookingDateTime(preferredDate1, preferredTime1);
-    if (err1) dateErrors.push(`Preferred slot 1: ${err1}`);
+    if (err1) dateErrors.push(err1);
 
     if (preferredDate2 && preferredTime2) {
       const err2 = validateBookingDateTime(preferredDate2, preferredTime2);
@@ -268,12 +268,11 @@ app.post(
     }
 
     if (dateErrors.length > 0) {
-      log.error('Consultation booking date validation failed', { dateErrors });
+      // The booking pages offer only days and times that pass, so what arrives
+      // here is mostly a page left open past midnight. The visitor sees `error`.
+      log.warn('Consultation booking date refused', { dateErrors });
       return c.json(
-        {
-          error: 'Invalid booking date or time',
-          details: dateErrors,
-        },
+        { error: `${dateErrors.join('. ')}. Please go back and choose another day or time.` },
         400,
       );
     }
