@@ -199,6 +199,7 @@ describe('envelope inspector', () => {
       { action: 'invite_sent', at: '2026-06-12', metadata: { signerName: 'Bea' }, ip: 'unknown' },
       { action: 'otp_sent', at: '2026-06-15T10:00:00', metadata: { note: 'Sent by SMS' } },
       { action: 'signed', at: '2026-06-15T11:55:00', metadata: { signerName: 'Alex' } },
+      { action: 'email_failed', metadata: { recipients: ['a@example.test', 'b@example.test'] } },
       {
         id: 'f',
         action: 'invite_send_failed',
@@ -219,6 +220,7 @@ describe('envelope inspector', () => {
     expect(screen.getByText('2 documents merged and uploaded')).toBeTruthy();
     expect(screen.getByText('Signer identity verified via OTP')).toBeTruthy();
     expect(screen.getByText('Sent by SMS')).toBeTruthy();
+    expect(screen.getByText(/emailed to a@example.test, b@example.test\. Please/)).toBeTruthy();
     expect(screen.getByText('Reminder Queued')).toBeTruthy();
     const times = screen.getAllByText(/^(Just now|5m ago|2h ago)$/);
     expect(times.map((t) => t.textContent)).toEqual(['Just now', '5m ago', '2h ago']);

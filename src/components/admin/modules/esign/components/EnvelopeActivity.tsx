@@ -168,7 +168,9 @@ function getAuditDisplayInfo(action: string, metadata?: Record<string, unknown>)
       return {
         icon: <AlertTriangle className="h-4 w-4" />,
         label: 'Email Failed',
-        description: 'Failed to send notification email',
+        description: Array.isArray(metadata?.recipients)
+          ? `The signed copy could not be emailed to ${metadata.recipients.join(', ')}. Please send it to them.`
+          : 'Failed to send notification email',
         color: 'text-amber-600',
         bgColor: 'bg-amber-50 border-amber-200',
       };
