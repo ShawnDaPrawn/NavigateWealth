@@ -174,8 +174,9 @@ describe('client access', () => {
     fireEvent.click(button('Reset password'));
     const dialog = within(screen.getByRole('dialog'));
     const submit = dialog.getByRole<HTMLButtonElement>('button', { name: 'Reset password' });
-    fill('New password', 'short');
+    fill('New password', '11-letters!');
     expect(submit.disabled).toBe(true);
+    dialog.getByText('Password must be at least 12 characters long');
     fill('New password', 'Demo-value-34');
     fireEvent.click(button('Show password'));
     expect(screen.getByLabelText<HTMLInputElement>('New password').type).toBe('text');

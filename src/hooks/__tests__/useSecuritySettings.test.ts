@@ -236,25 +236,29 @@ describe('useSecuritySettings — updatePassword', () => {
     expect(mockUpdatePassword).not.toHaveBeenCalled();
   });
 
-  it('shows toast.error when new password is too short', async () => {
+  it.each([
+    ['Tr0ut!9x', 'at least 12 characters'],
+    ['longbutallsmall', 'at least 3 of'],
+  ])('refuses %s, which sign-up would refuse too', async (password, reason) => {
     const { result } = renderHook(() => useSecuritySettings(USER_ID));
     act(() => {
       result.current.handlePasswordChange('currentPassword', 'OldPass1');
-      result.current.handlePasswordChange('newPassword', 'short');
-      result.current.handlePasswordChange('confirmPassword', 'short');
+      result.current.handlePasswordChange('newPassword', password);
+      result.current.handlePasswordChange('confirmPassword', password);
     });
     await act(async () => {
       await result.current.updatePassword();
     });
-    expect(mockToastError).toHaveBeenCalledWith('Password must be at least 8 characters long');
+    expect(mockToastError).toHaveBeenCalledWith(expect.stringContaining(reason));
+    expect(mockUpdatePassword).not.toHaveBeenCalled();
   });
 
   it('shows toast.error when new password equals current password', async () => {
     const { result } = renderHook(() => useSecuritySettings(USER_ID));
     act(() => {
-      result.current.handlePasswordChange('currentPassword', 'SamePass1');
-      result.current.handlePasswordChange('newPassword', 'SamePass1');
-      result.current.handlePasswordChange('confirmPassword', 'SamePass1');
+      result.current.handlePasswordChange('currentPassword', 'S4me-Kettle-9');
+      result.current.handlePasswordChange('newPassword', 'S4me-Kettle-9');
+      result.current.handlePasswordChange('confirmPassword', 'S4me-Kettle-9');
     });
     await act(async () => {
       await result.current.updatePassword();
@@ -270,14 +274,14 @@ describe('useSecuritySettings — updatePassword', () => {
 
     act(() => {
       result.current.handlePasswordChange('currentPassword', 'OldPass1!');
-      result.current.handlePasswordChange('newPassword', 'NewPass1!');
-      result.current.handlePasswordChange('confirmPassword', 'NewPass1!');
+      result.current.handlePasswordChange('newPassword', 'Kh1mba!Zwelithu#7');
+      result.current.handlePasswordChange('confirmPassword', 'Kh1mba!Zwelithu#7');
     });
     await act(async () => {
       await result.current.updatePassword();
     });
 
-    expect(mockUpdatePassword).toHaveBeenCalledWith(USER_ID, 'OldPass1!', 'NewPass1!');
+    expect(mockUpdatePassword).toHaveBeenCalledWith(USER_ID, 'OldPass1!', 'Kh1mba!Zwelithu#7');
   });
 
   it('clears password fields and shows success toast on success', async () => {
@@ -286,8 +290,8 @@ describe('useSecuritySettings — updatePassword', () => {
 
     act(() => {
       result.current.handlePasswordChange('currentPassword', 'OldPass1!');
-      result.current.handlePasswordChange('newPassword', 'NewPass1!');
-      result.current.handlePasswordChange('confirmPassword', 'NewPass1!');
+      result.current.handlePasswordChange('newPassword', 'Kh1mba!Zwelithu#7');
+      result.current.handlePasswordChange('confirmPassword', 'Kh1mba!Zwelithu#7');
     });
     await act(async () => {
       await result.current.updatePassword();
@@ -308,8 +312,8 @@ describe('useSecuritySettings — updatePassword', () => {
 
     act(() => {
       result.current.handlePasswordChange('currentPassword', 'OldPass1!');
-      result.current.handlePasswordChange('newPassword', 'NewPass1!');
-      result.current.handlePasswordChange('confirmPassword', 'NewPass1!');
+      result.current.handlePasswordChange('newPassword', 'Kh1mba!Zwelithu#7');
+      result.current.handlePasswordChange('confirmPassword', 'Kh1mba!Zwelithu#7');
     });
     await act(async () => {
       await result.current.updatePassword();

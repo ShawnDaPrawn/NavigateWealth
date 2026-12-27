@@ -15,7 +15,8 @@ export const LogActivitySchema = z.object({
 
 export const ChangePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
-  newPassword: z.string().min(8, 'New password must be at least 8 characters'),
+  // How strong it must be is checked in the route, which can say what is wrong.
+  newPassword: z.string().min(1, 'New password is required'),
   emailPassword: z.boolean().optional(),
 });
 
