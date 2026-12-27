@@ -27,7 +27,8 @@
  *   PUT  /vasco/handoffs/:id — Update handoff status
  */
 
-import { Hono } from 'npm:hono';
+import { Hono, type Context } from 'npm:hono';
+import { z } from 'npm:zod@4.6.7';
 import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { createModuleLogger } from './stderr-logger.ts';
@@ -58,11 +59,52 @@ import {
   getAnalyticsSummary,
 } from './vasco-analytics-service.ts';
 import { corsResponseHeaders } from './cors-origin.ts';
-import { checkPublicFormRateLimit } from './public-form-rate-limit.ts';
+import {
+  VASCO_CHAT_IP_LIMIT_PER_HOUR,
+  checkIpOnlyRateLimit,
+  checkPublicFormRateLimit,
+} from './public-form-rate-limit.ts';
+import { body as validBody, validateBody } from './validate.ts';
 import { extractClientIp } from '../../../shared/submissions/blockedIpAddresses.ts';
 
 const app = new Hono();
 const log = createModuleLogger('vasco-routes');
+
+// What a visitor who has not signed in may store: room for the longest real
+// chat (Vasco's answers run to about 3,000 characters), and an end to it.
+const short = z.string().trim().min(1).max(300);
+const FeedbackSchema = z.object({
+  sessionId: short,
+  messageContent: z.string().min(1).max(20_000),
+  rating: z.enum(['positive', 'negative']),
+  comment: z.string().max(2_000).optional(),
+});
+const SaveSessionSchema = z.object({
+  sessionId: short,
+  messages: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string().max(8_000),
+        timestamp: short,
+        citations: z.array(z.object({ title: short, slug: short, url: short })).max(20).optional(),
+      }),
+    )
+    .min(1)
+    .max(60),
+});
+
+/** Refuses an address that has stored too much from the chat this hour. */
+async function overChatLimit(c: Context): Promise<Response | null> {
+  const limit = await checkIpOnlyRateLimit(
+    'vasco-chat',
+    (n) => c.req.header(n),
+    VASCO_CHAT_IP_LIMIT_PER_HOUR,
+  );
+  return limit.allowed
+    ? null
+    : c.json({ error: 'Too many requests from this connection. Please try again later.' }, 429);
+}
 
 // Root handler
 app.get('/', (c) => c.json({ service: 'vasco', status: 'active' }));
@@ -147,24 +189,11 @@ app.post('/chat', asyncHandler(async (c) => {
 // PUBLIC: Submit feedback on a Vasco response
 // ============================================================================
 
-app.post('/feedback', asyncHandler(async (c) => {
-  const body = await c.req.json();
-  const { sessionId, messageContent, rating, comment } = body;
+app.post('/feedback', validateBody(FeedbackSchema), asyncHandler(async (c) => {
+  const overLimit = await overChatLimit(c);
+  if (overLimit) return overLimit;
 
-  if (!sessionId || !messageContent || !rating) {
-    return c.json({ error: 'sessionId, messageContent, and rating are required' }, 400);
-  }
-
-  if (!['positive', 'negative'].includes(rating)) {
-    return c.json({ error: 'rating must be "positive" or "negative"' }, 400);
-  }
-
-  const entry = await submitFeedback({
-    sessionId,
-    messageContent,
-    rating,
-    comment: typeof comment === 'string' ? comment : undefined,
-  });
+  const entry = await submitFeedback(validBody(c, FeedbackSchema));
 
   return c.json({ success: true, feedbackId: entry.id });
 }));
@@ -288,17 +317,14 @@ app.post('/chat/stream', asyncHandler(async (c) => {
 // PUBLIC: Session persistence — save conversation
 // ============================================================================
 
-app.post('/session', asyncHandler(async (c) => {
-  const body = await c.req.json();
-  const { sessionId, messages: sessionMessages } = body;
+app.post('/session', validateBody(SaveSessionSchema), asyncHandler(async (c) => {
+  const overLimit = await overChatLimit(c);
+  if (overLimit) return overLimit;
 
-  if (!sessionId || !sessionMessages) {
-    return c.json({ error: 'sessionId and messages are required' }, 400);
-  }
-
+  const { sessionId, messages } = validBody(c, SaveSessionSchema);
   await saveSession(sessionId, {
     sessionId,
-    messages: sessionMessages,
+    messages,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });
