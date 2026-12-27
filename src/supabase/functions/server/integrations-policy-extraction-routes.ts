@@ -414,17 +414,15 @@ app.post('/policy-extraction/apply', requireAdmin, async (c) => {
       fieldsApplied: appliedFieldIds,
     };
 
-    // Update the policy with the new data and mark extraction as applied
+    // Update the policy with the new data, and mark the extraction as applied
+    // when something was: every field may have been locked.
     (policies as KvPolicy[])[policyIndex] = {
       ...policy,
       data: updatedData,
-      extraction: policy.extraction
-        ? {
-            ...policy.extraction,
-            appliedAt,
-            appliedFields: appliedFieldIds,
-          }
-        : undefined,
+      extraction:
+        policy.extraction && appliedFieldIds.length > 0
+          ? { ...policy.extraction, appliedAt, appliedFields: appliedFieldIds }
+          : policy.extraction,
       ...(appliedFieldIds.length > 0
         ? { integrationSyncHistory: [...syncHistory, historyEntry].slice(-20) }
         : {}),

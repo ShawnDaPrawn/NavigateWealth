@@ -337,21 +337,21 @@ export function PolicyDocumentUpload({
       }>('/integrations/policy-extraction/apply', { policyId, clientId, fieldsToApply });
       // The applied values are now on the policy: refresh every cached view.
       void invalidateClientPolicies(queryClient, clientId);
-      const appliedCount = result.appliedFields?.length || selectedFields.size;
+      const appliedIds = result.appliedFields ?? Object.keys(fieldsToApply);
       const skippedCount = result.skippedLockedFields?.length || 0;
 
       if (skippedCount > 0) {
         toast.warning(
-          `${appliedCount} fields applied, ${skippedCount} locked field${skippedCount > 1 ? 's' : ''} skipped`,
+          `${appliedIds.length} fields applied, ${skippedCount} locked field${skippedCount > 1 ? 's' : ''} skipped`,
           { id: toastId },
         );
       } else {
-        toast.success(`${appliedCount} fields applied to policy`, { id: toastId });
+        toast.success(`${appliedIds.length} fields applied to policy`, { id: toastId });
       }
 
       // Only pass actually applied fields to the parent
       const appliedFieldsToApply: Record<string, unknown> = {};
-      for (const fieldId of result.appliedFields || Object.keys(fieldsToApply)) {
+      for (const fieldId of appliedIds) {
         if (fieldsToApply[fieldId] !== undefined) {
           appliedFieldsToApply[fieldId] = fieldsToApply[fieldId];
         }

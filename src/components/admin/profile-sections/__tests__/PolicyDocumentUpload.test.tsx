@@ -183,6 +183,23 @@ describe('reviewing extracted financial values', () => {
     );
   });
 
+  it('does not claim values were applied when every one of them was locked meanwhile', async () => {
+    api.post
+      .mockResolvedValueOnce({ extraction, fieldMappings })
+      .mockResolvedValueOnce({ appliedFields: [], skippedLockedFields: ['premium', 'cover'] });
+    open(current);
+    click('Extract Data');
+    await screen.findByText('3 of 4 fields selected');
+    click('Apply Selected');
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        '0 fields applied, 2 locked fields skipped',
+        expect.anything(),
+      ),
+    );
+    expect(applied).toHaveBeenCalledWith({});
+  });
+
   it('keeps newly locked values out of both bulk selection actions and allows explicit low-confidence review', async () => {
     api.post
       .mockResolvedValueOnce({ extraction, fieldMappings })
