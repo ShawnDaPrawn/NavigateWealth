@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
     setSession: vi.fn(),
     resend: vi.fn(),
     updateUser: vi.fn(),
+    refreshSession: vi.fn(),
     onAuthStateChange: vi.fn(),
   },
   admin: { signOut: vi.fn() },
@@ -419,6 +420,22 @@ describe('password flows', () => {
     h.auth.getUser.mockResolvedValue({ data: { user: { id: 'u1', email: 'a@b.co' } } });
     await authService.updatePassword('newpw');
     expect(security.logPasswordChange).toHaveBeenCalledWith('a@b.co', 'u1');
+  });
+
+  it('updatePassword leaves a session the server still accepts', async () => {
+    // The server refuses every token issued before it hears of the change.
+    const events: string[] = [];
+    h.auth.updateUser.mockResolvedValue({ error: null });
+    h.auth.getUser.mockResolvedValue({ data: { user: { id: 'u1', email: 'a@b.co' } } });
+    h.auth.refreshSession.mockImplementation(async () => {
+      events.push('new token');
+      return { error: null };
+    });
+    vi.mocked(security.logPasswordChange).mockImplementationOnce(async () => {
+      events.push('older tokens refused');
+    });
+    await authService.updatePassword('newpw');
+    expect(events).toEqual(['older tokens refused', 'new token']);
   });
 
   it('updatePassword surfaces a same-password error', async () => {
