@@ -30,6 +30,9 @@ interface Step1Props {
   intakeMode?: boolean;
   submitLabel?: string;
   onSaveDraft?: (inputs: TaxPlanningInputs) => void;
+  /** Hands over a way to read the form as it stands, so that leaving it keeps
+   * what was typed (the client's own intake). */
+  trackDraft?: (read: () => TaxPlanningInputs) => void;
 }
 
 type TaxStep1Tab = 'profile' | 'financial';
@@ -88,6 +91,7 @@ export function Step1InputForm({
   intakeMode = false,
   submitLabel,
   onSaveDraft,
+  trackDraft,
 }: Step1Props) {
   const [activeTab, setActiveTab] = useState<string>('profile');
   const [prefillStarted, setPrefillStarted] = useState(false);
@@ -120,6 +124,9 @@ export function Step1InputForm({
       void startPrefill();
     }
   }, [clientId, prefillStarted, initialData, startPrefill]);
+
+  // After every render, so the reader always sees what is in the form now.
+  useEffect(() => trackDraft?.(() => formData));
 
   const handleChange = (field: keyof TaxPlanningInputs, value: string | number | boolean) => {
     setFormData((prev) => ({ ...prev, [field]: value }));

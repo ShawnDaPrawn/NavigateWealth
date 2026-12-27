@@ -41,6 +41,9 @@ interface Step1Props {
   intakeMode?: boolean;
   submitLabel?: string;
   onSaveDraft?: (data: InformationGatheringInput) => void;
+  /** Hands over a way to read the form as it stands, so that leaving it keeps
+   * what was typed (the client's own intake). */
+  trackDraft?: (read: () => InformationGatheringInput) => void;
 }
 
 function formatOptionalNumber(value: number | undefined | null, fallback = '0'): string {
@@ -174,6 +177,7 @@ export function Step1InformationGathering({
   intakeMode = false,
   submitLabel,
   onSaveDraft,
+  trackDraft,
 }: Step1Props) {
   // Tab state management
   const [activeTab, setActiveTab] = React.useState<string>('income');
@@ -333,6 +337,9 @@ export function Step1InformationGathering({
       populateFromInitialData(initialData!);
     }
   }, [initialData, populateFromInitialData]);
+
+  // After every render, so the reader always sees what is in the form now.
+  useEffect(() => trackDraft?.(() => transformFormToInput(form.getValues())));
 
   const onSubmit = (formValues: InformationGatheringFormValues) => {
     const inputData = transformFormToInput(formValues);

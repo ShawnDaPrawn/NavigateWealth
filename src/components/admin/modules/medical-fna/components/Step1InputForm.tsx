@@ -58,6 +58,9 @@ interface Step1Props {
   intakeMode?: boolean;
   submitLabel?: string;
   onSaveDraft?: (data: MedicalFNAInputs) => void;
+  /** Hands over a way to read the form as it stands, so that leaving it keeps
+   * what was typed (the client's own intake). */
+  trackDraft?: (read: () => MedicalFNAInputs) => void;
 }
 
 /** The five sections of Step 1 and the fields each holds (to mark problems). */
@@ -117,6 +120,7 @@ export function Step1InputForm({
   intakeMode = false,
   submitLabel,
   onSaveDraft,
+  trackDraft,
 }: Step1Props) {
   const form = useForm<MedicalFNAFormValues>({
     // zodResolver infers its INPUT type from the schema, where every field with
@@ -182,6 +186,10 @@ export function Step1InputForm({
       void startPrefill();
     }
   }, [clientId, initialData, prefillStarted, startPrefill]);
+
+  const answers = () => form.getValues() as MedicalFNAInputs;
+  // After every render, so the reader always sees what is in the form now.
+  React.useEffect(() => trackDraft?.(answers));
 
   const onSubmit = (data: MedicalFNAFormValues) => {
     onNext(data);
@@ -831,11 +839,7 @@ export function Step1InputForm({
           nextLabel={submitLabel ?? (intakeMode ? 'Continue to submit' : undefined)}
           secondaryActions={
             intakeMode && onSaveDraft ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onSaveDraft(form.getValues() as MedicalFNAInputs)}
-              >
+              <Button type="button" variant="outline" onClick={() => onSaveDraft(answers())}>
                 Save progress
               </Button>
             ) : undefined
