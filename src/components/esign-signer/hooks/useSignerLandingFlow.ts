@@ -140,13 +140,31 @@ export function useSignerLandingFlow() {
     setCurrentStep('complete');
   };
 
-  const handleReject = async (reason: string) => {
+  // A code counts for 30 minutes. A signer who read for longer was refused at
+  // Finish, and could not open the link again: it has left the address bar. Go
+  // back to the check instead. What they filled in is kept in this browser and
+  // returns with the document (useInProgressSignatures).
+  const checkAgainIfLapsed = async (error?: string) => {
+    if (error?.startsWith('Required verification incomplete')) await handleChallengeVerified();
+  };
+
+  const handleSubmit: typeof submitSignature = async (...args) => {
+    const result = await submitSignature(...args);
+    if (!result.success) await checkAgainIfLapsed(result.error);
+    return result;
+  };
+
+  /** Answers why the document could not be declined, or nothing when it was. */
+  const handleReject = async (reason: string): Promise<string | undefined> => {
     if (!token) return;
 
     const result = await rejectDocument(token, reason);
     if (result.success) {
       setCurrentStep('rejected');
+      return;
     }
+    await checkAgainIfLapsed(result.error);
+    return result.error || 'The document could not be declined. Please try again.';
   };
 
   return {
@@ -156,7 +174,7 @@ export function useSignerLandingFlow() {
     sessionData,
     verifyOtp,
     verifyKba,
-    submitSignature,
+    submitSignature: handleSubmit,
     resendOtp,
     handleChallengeVerified,
     handleSigningComplete,

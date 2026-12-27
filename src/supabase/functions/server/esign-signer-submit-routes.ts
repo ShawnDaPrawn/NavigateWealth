@@ -94,6 +94,7 @@ app.post(
         if (!isSignerTurn(signingEnvelope, signer)) throw new Error("It is not this signer's turn");
         const missingFactors = getMissingSignerFactors(signingEnvelope, signer);
         if (missingFactors.length > 0) {
+          // The signing page asks for a new code when it reads these words.
           throw new Error(`Required verification incomplete: ${missingFactors.join(', ')}`);
         }
         assertSignerFieldOwnership(signingEnvelope, signer.id, field_values);
@@ -429,6 +430,7 @@ app.post(
         if (!isSignerTurn(signingEnvelope, signer)) throw new Error("It is not this signer's turn");
         const missingFactors = getMissingSignerFactors(signingEnvelope, signer);
         if (missingFactors.length > 0) {
+          // The signing page asks for a new code when it reads these words.
           throw new Error(`Required verification incomplete: ${missingFactors.join(', ')}`);
         }
       } catch (guardError) {
