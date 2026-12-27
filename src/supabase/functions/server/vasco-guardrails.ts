@@ -89,6 +89,24 @@ const OFF_TOPIC_BLOCK_PATTERNS = [
   /\b(chatgpt|gpt wrapper|unlimited ai|unlimited chat)\b/i,
 ];
 
+/**
+ * Questions about where the firm works: where the visitor lives, whom the firm
+ * helps and where its office is. They name no finance topic, so the
+ * general-knowledge check refused "Can you help me if I live in Cape Town?"
+ * until December 2026. Read after the off-topic patterns, so they let nothing
+ * through that those refuse.
+ */
+const FIRM_LOCATION_PATTERNS = [
+  // "if I live in Cape Town", "I'm not based in Gauteng"
+  /\b(i|we) ((do not|don['’]?t) )?(live|stay)\b/i,
+  /\b(i['’]?m|i am|we['’]re|we are) (not )?(based |living |staying )?(in|near|outside|from)\b/i,
+  // "help people outside Pretoria", "meet me in Durban"
+  /\b(help|assist|advise|see|meet) (me|us|people|clients|someone|anyone) (in|near|outside|from)\b/i,
+  // "where are you based", "what areas do you serve", "where is your office"
+  /\b(where (are|do)|areas do|provinces do|cities do) you\b/i,
+  /\byour (office|offices|branch|branches|address)\b/i,
+];
+
 function dayStamp(now: number): string {
   return new Date(now).toISOString().slice(0, 10);
 }
@@ -169,6 +187,8 @@ export function isVascoPublicTopicAllowed(message: string): boolean {
     pattern.test(normalized),
   );
   if (hasExplicitOffTopicSignal) return false;
+
+  if (FIRM_LOCATION_PATTERNS.some((pattern) => pattern.test(normalized))) return true;
 
   const looksLikeGeneralKnowledge =
     /^(who|what|when|where|why|how|can you|please)\b/i.test(normalized) &&
