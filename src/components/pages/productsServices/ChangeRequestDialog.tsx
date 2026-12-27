@@ -161,7 +161,7 @@ export function ChangeRequestDialog({
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button type="button" variant="outline" className="min-h-[44px]" onClick={onClose}>
             Cancel
           </Button>
