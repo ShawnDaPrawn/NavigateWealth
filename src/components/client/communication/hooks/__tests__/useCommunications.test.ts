@@ -146,8 +146,8 @@ describe('useCommunications — queryFn', () => {
   });
 });
 
-describe('useCommunications — retry function', () => {
-  it('returns false for 401 errors regardless of failure count', () => {
+describe('useCommunications — after a failed read', () => {
+  it('leaves the second tries to the API client, so the page can say so at once', () => {
     let captured: Record<string, unknown> = {};
     mockUseQuery.mockImplementationOnce((opts: Record<string, unknown>) => {
       captured = opts;
@@ -156,28 +156,7 @@ describe('useCommunications — retry function', () => {
 
     renderHook(() => useCommunications());
 
-    const authErr = Object.assign(new Error('Unauthorized'), { statusCode: 401 });
-    const retryFn = captured.retry as (failureCount: number, error: unknown) => boolean;
-
-    expect(retryFn(0, authErr)).toBe(false);
-    expect(retryFn(3, authErr)).toBe(false);
-  });
-
-  it('retries up to 2 times for non-401 errors', () => {
-    let captured: Record<string, unknown> = {};
-    mockUseQuery.mockImplementationOnce((opts: Record<string, unknown>) => {
-      captured = opts;
-      return {};
-    });
-
-    renderHook(() => useCommunications());
-
-    const genericErr = new Error('generic');
-    const retryFn = captured.retry as (failureCount: number, error: unknown) => boolean;
-
-    expect(retryFn(0, genericErr)).toBe(true);
-    expect(retryFn(1, genericErr)).toBe(true);
-    expect(retryFn(2, genericErr)).toBe(false);
+    expect(captured.retry).toBe(false);
   });
 });
 

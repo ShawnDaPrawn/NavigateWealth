@@ -21,16 +21,7 @@ export function useCommunications() {
     queryKey: communicationKeys.byUser(user?.id),
     queryFn: () => commApi.fetchInbox(),
     enabled: !!user,
-    retry: (failureCount, error) => {
-      if (
-        error instanceof Error &&
-        'statusCode' in error &&
-        (error as Record<string, unknown>).statusCode === 401
-      ) {
-        return false;
-      }
-      return failureCount < 2;
-    },
+    retry: false, // The shared API client has already tried again by then.
   });
 }
 

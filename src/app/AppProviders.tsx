@@ -17,6 +17,7 @@ import { AppRoutes } from './AppRoutes';
 import { logger } from '../utils/logger';
 import { MAX_AGE_MS } from '../utils/query/persistedQueryCache';
 import { retryOnMount } from '../utils/query/retryOnMount';
+import { retryRead } from '../utils/query/retryRead';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -27,16 +28,7 @@ const queryClient = new QueryClient({
       // at least the persisted cache's MAX_AGE_MS: a query evicted from memory
       // is dropped from the next save too (see utils/query/persistedQueryCache).
       gcTime: MAX_AGE_MS,
-      retry: (failureCount, error) => {
-        // Never retry 401/403 auth errors — the API client already attempted
-        // a session refresh. Retrying wastes network calls and delays the
-        // user seeing a meaningful error or being redirected to login.
-        if (error instanceof Error && 'statusCode' in error) {
-          const status = (error as any).statusCode;
-          if (status === 401 || status === 403) return false;
-        }
-        return failureCount < 1;
-      },
+      retry: retryRead,
       retryOnMount,
       refetchOnWindowFocus: true,
     },
