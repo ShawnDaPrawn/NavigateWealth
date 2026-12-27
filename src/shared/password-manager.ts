@@ -290,6 +290,13 @@ export interface VaultConnection extends Omit<ConnectionInput, 'expiresInDays'> 
   createdAt: string;
   expiresAt: string;
   lastUsed: string | null;
+  /** When its present sign-in ends. Null until it signs in for the first time. */
+  signInEnds?: string | null;
+  /**
+   * It starts the next sign-in by itself, until `expiresAt`. An agent that
+   * signed in before this existed does not: a person signs it in again.
+   */
+  renewsSignIn?: boolean;
   /**
    * How often it runs, in a super admin's words. Empty or absent: it has no
    * schedule and works only when someone asks it to. The schedule itself is in

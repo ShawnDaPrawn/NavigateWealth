@@ -381,7 +381,13 @@ app.post('/connections/:cid/revoke', async (c) => {
     const dead = await sha256Hex(
       Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'),
     );
-    updated = await updateConnection(row, { status: 'revoked', tokenHash: dead, tokenExpires: 0 });
+    updated = await updateConnection(row, {
+      status: 'revoked',
+      tokenHash: dead,
+      tokenExpires: 0,
+      refreshHash: undefined,
+      replacedTokens: undefined,
+    });
   }
   if (!updated) return c.json({ error: 'This agent is busy. Try again.' }, 409);
   const seen = (await allSummaries())
