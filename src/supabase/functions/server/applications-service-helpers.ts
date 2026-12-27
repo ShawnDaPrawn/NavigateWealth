@@ -105,15 +105,18 @@ export function isValidUUID(uuid: string): boolean {
 }
 
 // Helper for safe email sending
+/** Send an email whose failure must not undo the decision. Answers whether it went out. */
 export async function sendEmailSafely(
-  emailFunction: () => Promise<boolean | void>,
-  _emailType: string,
-): Promise<void> {
+  emailFunction: () => Promise<boolean>,
+  emailType: string,
+): Promise<boolean> {
   try {
-    await emailFunction();
-  } catch (_error) {
-    // Silent fail
+    if (await emailFunction()) return true;
+    log.error('Application email was refused', { emailType });
+  } catch (error) {
+    log.error('Application email could not be sent', error, { emailType });
   }
+  return false;
 }
 
 // Helper for safe user metadata update

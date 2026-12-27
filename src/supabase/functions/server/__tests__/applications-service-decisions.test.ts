@@ -161,6 +161,50 @@ it.each([
   expect(decision.send).toHaveBeenCalledOnce();
 });
 
+describe.each([
+  {
+    name: 'an approval',
+    decide: approveApplication,
+    send: mail.sendClientApprovalEmail,
+    origin: 'self',
+  },
+  {
+    name: 'the approval of an import',
+    decide: approveApplication,
+    send: mail.sendAdminOnboardedWelcomeEmail,
+    origin: 'admin_import',
+  },
+  {
+    name: 'a decline',
+    decide: declineApplication,
+    send: mail.sendClientDeclineEmail,
+    origin: 'self',
+  },
+])('the email of $name', ({ decide, send, origin }) => {
+  beforeEach(() => {
+    kvStore.set(appKey, { ...application, origin });
+    resetLink.mockResolvedValue('https://example.com/setup');
+  });
+  afterEach(() => void resetLink.mockReset());
+
+  it.each([
+    ['went out', () => send.mockResolvedValueOnce(true), true],
+    ['was refused', () => send.mockResolvedValueOnce(false), false],
+    ['failed', () => send.mockRejectedValueOnce(new Error('provider down')), false],
+  ])('says whether it %s, and keeps the decision', async (_how, arrange, clientEmailed) => {
+    arrange();
+    expect(await decide(appId, reviewer)).toEqual({ clientEmailed });
+    expect(send).toHaveBeenCalledOnce();
+    expect((kvStore.get(appKey) as { status: string }).status).not.toBe('submitted');
+  });
+});
+
+it('says that an imported client was not emailed when no link could be made', async () => {
+  kvStore.set(appKey, { ...application, origin: 'admin_import' });
+  resetLink.mockResolvedValueOnce(null);
+  expect(await approveApplication(appId, reviewer)).toEqual({ clientEmailed: false });
+});
+
 it('is decided once when one admin approves while another declines', async () => {
   kvStore.set(profileKey, profile);
   const [approved, declined] = await Promise.allSettled([
