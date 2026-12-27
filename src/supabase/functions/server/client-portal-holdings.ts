@@ -5,6 +5,7 @@
  * changed. Split out of client-portal-service.ts, which reads it through
  * `getPortfolioSummary`.
  */
+import { isOpeningLumpSum } from '../../../shared/budget/knownBudgetExpenses.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
 const log = createModuleLogger('client-portal');
@@ -245,6 +246,7 @@ export function extractProductHoldings(policies: PolicyRecord[]): ProductHolding
       // Then the numbered fields of the default schemas.
       if (value === 0 && !SAVINGS_VALUE_FIELDS[bucket]) value = firstFigure(data, COVER_FIELDS);
       if (premium === 0) premium = firstFigure(data, PREMIUM_FIELDS);
+      if (bucket === 'investment' && isOpeningLumpSum(premium, value)) premium = 0;
 
       return {
         id: (p.id as string | undefined) || `ph-${Math.random().toString(36).substring(2, 8)}`,
