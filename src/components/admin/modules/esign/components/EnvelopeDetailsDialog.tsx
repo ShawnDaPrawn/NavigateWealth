@@ -44,7 +44,6 @@ import {
   PenTool,
   UserPlus,
   ExternalLink,
-  Loader2,
   Copy,
   Check,
   AlertCircle,
@@ -59,6 +58,7 @@ import { esignApi } from '../api';
 import { openEnvelopeCertificate, openEnvelopeDocument } from '../utils/openEnvelopeFile';
 import { format, differenceInDays, formatDistanceToNow } from 'date-fns';
 import { VoidEnvelopeDialog } from './VoidEnvelopeDialog';
+import { EnvelopeFileButton } from './EnvelopeFileButton';
 
 // ==================== HELPERS ====================
 
@@ -223,10 +223,15 @@ interface EnvelopeDetailsDialogProps {
   envelope: EsignEnvelope | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Hides reminders, void, and signing/reminder administrator controls — client portal */
+  /**
+   * The client portal: no reminders, void or signing controls, and nothing the
+   * server gives to the practice only (the certificate, the original document
+   * and the activity log).
+   */
   readOnly?: boolean;
   onSendReminder?: (envelopeId: string) => void;
   onVoidEnvelope?: (envelopeId: string, reason: string) => void;
+  /** Left out where the viewer has no signed copy to download. */
   onDownloadDocument?: (envelopeId: string) => void;
 }
 
@@ -243,9 +248,7 @@ export function EnvelopeDetailsDialog({
 }: EnvelopeDetailsDialogProps) {
   const [activeTab, setActiveTab] = useState('overview');
   const [voidDialogOpen, setVoidDialogOpen] = useState(false);
-  const [previewing, setPreviewing] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
-  const [certificateLoading, setCertificateLoading] = useState(false);
 
   // Lazy-loaded audit events
   const [auditEvents, setAuditEvents] = useState<EsignAuditEvent[]>([]);
@@ -331,23 +334,11 @@ export function EnvelopeDetailsDialog({
     }
   };
 
-  const handlePreviewDocument = async () => {
-    setPreviewing(true);
-    await openEnvelopeDocument(envelope.id);
-    setPreviewing(false);
-  };
-
   const handleCopyId = () => {
     navigator.clipboard.writeText(envelope.id).then(() => {
       setCopiedId(true);
       setTimeout(() => setCopiedId(false), 2000);
     });
-  };
-
-  const handleDownloadCertificate = async () => {
-    setCertificateLoading(true);
-    await openEnvelopeCertificate(envelope.id);
-    setCertificateLoading(false);
   };
 
   return (
@@ -357,7 +348,7 @@ export function EnvelopeDetailsDialog({
           {/* ==================== HEADER ==================== */}
           <div className="px-6 pt-6 pb-4 border-b bg-gray-50/50">
             <DialogHeader className="space-y-0">
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex items-start justify-between gap-4 pr-6">
                 <div className="flex-1 min-w-0">
                   <DialogTitle className="text-xl font-semibold leading-tight truncate">
                     {envelope.title}
@@ -385,42 +376,26 @@ export function EnvelopeDetailsDialog({
 
             {/* Action Buttons */}
             <div className="flex items-center gap-2 mt-4 flex-wrap">
-              {isCompleted && (
-                <div className="contents">
-                  <Button onClick={handleDownload} variant="outline" size="sm" className="h-8">
-                    <Download className="h-3.5 w-3.5 mr-1.5" />
-                    Download PDF
-                  </Button>
-                  <Button
-                    onClick={handleDownloadCertificate}
-                    variant="outline"
-                    size="sm"
-                    className="h-8"
-                    disabled={certificateLoading}
-                  >
-                    {certificateLoading ? (
-                      <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                    ) : (
-                      <Award className="h-3.5 w-3.5 mr-1.5" />
-                    )}
-                    Certificate
-                  </Button>
-                </div>
+              {isCompleted && onDownloadDocument && (
+                <Button onClick={handleDownload} variant="outline" size="sm" className="h-8">
+                  <Download className="h-3.5 w-3.5 mr-1.5" />
+                  Download PDF
+                </Button>
               )}
-              <Button
-                onClick={handlePreviewDocument}
-                variant="outline"
-                size="sm"
-                className="h-8"
-                disabled={previewing}
-              >
-                {previewing ? (
-                  <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                ) : (
-                  <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
-                )}
-                Preview Document
-              </Button>
+              {isCompleted && !readOnly && (
+                <EnvelopeFileButton
+                  label="Certificate"
+                  icon={Award}
+                  open={() => openEnvelopeCertificate(envelope.id)}
+                />
+              )}
+              {!readOnly && (
+                <EnvelopeFileButton
+                  label="Preview Document"
+                  icon={ExternalLink}
+                  open={() => openEnvelopeDocument(envelope.id)}
+                />
+              )}
               {isPending && !readOnly && (
                 <div className="contents">
                   <Button onClick={handleSendReminder} variant="outline" size="sm" className="h-8">
@@ -447,7 +422,7 @@ export function EnvelopeDetailsDialog({
               <TabsList className="w-full">
                 <TabsTrigger value="overview">Overview</TabsTrigger>
                 <TabsTrigger value="signers">Signers ({envelope.signers?.length || 0})</TabsTrigger>
-                <TabsTrigger value="activity">Activity</TabsTrigger>
+                {!readOnly && <TabsTrigger value="activity">Activity</TabsTrigger>}
               </TabsList>
 
               {/* ==================== OVERVIEW TAB ==================== */}
@@ -568,10 +543,12 @@ export function EnvelopeDetailsDialog({
                             )}
                           </div>
                           <div className="flex items-center gap-3 mt-0.5 text-xs text-muted-foreground">
-                            <span className="flex items-center gap-1 truncate">
-                              <Mail className="h-3 w-3 shrink-0" />
-                              {signer.email}
-                            </span>
+                            {signer.email && (
+                              <span className="flex items-center gap-1 truncate">
+                                <Mail className="h-3 w-3 shrink-0" />
+                                {signer.email}
+                              </span>
+                            )}
                             {signer.otp_required && (
                               <span className="flex items-center gap-1 text-amber-600 shrink-0">
                                 <Shield className="h-3 w-3" />

@@ -86,14 +86,7 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
   const adviserFirstName = assigned ? adviser?.name.split(' ')[0] : undefined;
 
   const waiting: WaitingItem[] = [
-    ...signaturesWaiting(envelopes, { clientId, email }).map((e) => ({
-      id: `sign-${e.id}`,
-      kind: 'Sign' as const,
-      title: e.title,
-      detail: e.sentAt ? `Sent ${formatDay(e.sentAt)}` : undefined,
-      action: 'Review and sign',
-      href: e.href,
-    })),
+    ...signaturesWaiting(envelopes),
     ...requests
       .filter((r) => OPEN_REQUEST.has(r.status))
       .map((r) => ({

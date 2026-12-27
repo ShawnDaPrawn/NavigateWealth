@@ -197,7 +197,9 @@ export function SigningProgressTimeline({
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-muted-foreground truncate">{signer.email}</p>
+                    {signer.email && (
+                      <p className="text-xs text-muted-foreground truncate">{signer.email}</p>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 flex-shrink-0">
                     <Badge

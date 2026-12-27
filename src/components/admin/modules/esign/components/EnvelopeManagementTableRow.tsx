@@ -15,7 +15,6 @@ import {
   Trash2,
   Undo2,
   Loader2,
-  Pencil,
   Award,
   MoreHorizontal,
 } from 'lucide-react';
@@ -38,18 +37,17 @@ import type { EsignEnvelope } from '../types';
 export interface EnvelopeManagementTableRowProps {
   envelope: EsignEnvelope;
   resuming?: boolean;
-  /** When true, hides draft edit/delete/recall and admin recalls — portal read-only listing */
+  /**
+   * The client portal's list: view and download only. What else the practice
+   * can do, the certificate included, the server keeps to the practice.
+   */
   portalReadOnly?: boolean;
   onRowClick: () => void;
   onView: () => void;
-  onDownload: () => Promise<void>;
-  onDelete: () => void;
-  onRecall: () => void;
-  /**
-   * 'icons' (default): every action as an icon button. 'menu': the most-used
-   * action as a labelled button and the rest under ⋯ (client page E-Sign tab).
-   */
-  actionsLayout?: 'icons' | 'menu';
+  /** Left out where the viewer has no signed copy to download. */
+  onDownload?: () => Promise<void>;
+  onDelete?: () => void;
+  onRecall?: () => void;
 }
 
 export function EnvelopeManagementTableRow({
@@ -61,7 +59,6 @@ export function EnvelopeManagementTableRow({
   onDownload,
   onDelete,
   onRecall,
-  actionsLayout = 'icons',
 }: EnvelopeManagementTableRowProps) {
   const progress = calculateSigningProgress(envelope);
   const expiry = expiryCell(envelope.status, envelope.expires_at);
@@ -76,7 +73,7 @@ export function EnvelopeManagementTableRow({
     e.stopPropagation();
     setDownloadLoading(true);
     try {
-      await onDownload();
+      await onDownload?.();
     } finally {
       setDownloadLoading(false);
     }
@@ -93,7 +90,7 @@ export function EnvelopeManagementTableRow({
     <TableRow
       className="cursor-pointer"
       onClick={(e) => {
-        if ((e.target as HTMLElement).closest('button')) return;
+        if ((e.target as HTMLElement).closest('button, a')) return;
         onRowClick();
       }}
     >
@@ -169,9 +166,50 @@ export function EnvelopeManagementTableRow({
       </TableCell>
 
       <TableCell className="text-right pr-4">
-        {actionsLayout === 'menu' ? (
+        {portalReadOnly ? (
+          <div className="flex items-center justify-end gap-1">
+            {isCompleted && onDownload && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8"
+                    onClick={handleDownloadDocument}
+                    disabled={downloadLoading}
+                    aria-label={`Download signed copy: ${envelope.title}`}
+                  >
+                    {downloadLoading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Download signed copy</TooltipContent>
+              </Tooltip>
+            )}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-8 w-8"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onView();
+                  }}
+                  aria-label={`View details: ${envelope.title}`}
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>View details</TooltipContent>
+            </Tooltip>
+          </div>
+        ) : (
           <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-            {isDraft && !portalReadOnly ? (
+            {isDraft ? (
               <Button size="sm" variant="outline" onClick={onRowClick}>
                 Continue
               </Button>
@@ -185,12 +223,12 @@ export function EnvelopeManagementTableRow({
                 {downloadLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Download PDF
               </Button>
-            ) : !isDraft ? (
+            ) : (
               <Button size="sm" variant="outline" onClick={onView}>
                 View details
               </Button>
-            ) : null}
-            {(isCompleted || (isPending && !portalReadOnly) || (isDraft && !portalReadOnly)) && (
+            )}
+            {(isCompleted || isPending || isDraft) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -218,13 +256,13 @@ export function EnvelopeManagementTableRow({
                       </DropdownMenuItem>
                     </>
                   )}
-                  {isPending && !portalReadOnly && (
+                  {isPending && (
                     <DropdownMenuItem onClick={onRecall}>
                       <Undo2 className="mr-2 h-4 w-4" />
                       Recall
                     </DropdownMenuItem>
                   )}
-                  {isDraft && !portalReadOnly && (
+                  {isDraft && (
                     <DropdownMenuItem
                       className="text-red-700 focus:text-red-700"
                       onClick={onDelete}
@@ -235,130 +273,6 @@ export function EnvelopeManagementTableRow({
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
-            )}
-          </div>
-        ) : (
-          <div className="flex items-center justify-end gap-1">
-            {isDraft && !portalReadOnly && (
-              <div className="contents">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onRowClick();
-                      }}
-                      aria-label="Continue editing"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Continue Editing</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8 text-red-500 hover:text-red-600 hover:bg-red-50"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDelete();
-                      }}
-                      aria-label="Delete envelope"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Delete</TooltipContent>
-                </Tooltip>
-              </div>
-            )}
-
-            {isPending && !portalReadOnly && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8 text-amber-500 hover:text-amber-600 hover:bg-amber-50"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onRecall();
-                    }}
-                    aria-label="Recall envelope"
-                  >
-                    <Undo2 className="h-3.5 w-3.5" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Recall</TooltipContent>
-              </Tooltip>
-            )}
-
-            {isCompleted && (
-              <div className="contents">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8"
-                      onClick={handleDownloadDocument}
-                      disabled={downloadLoading}
-                      aria-label="Download PDF"
-                    >
-                      {downloadLoading ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Download className="h-3.5 w-3.5" />
-                      )}
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Download PDF</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8"
-                      onClick={handleDownloadCertificate}
-                      disabled={certLoading}
-                      aria-label="Download certificate"
-                    >
-                      {certLoading ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Award className="h-3.5 w-3.5" />
-                      )}
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Certificate</TooltipContent>
-                </Tooltip>
-              </div>
-            )}
-
-            {!isDraft && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onView();
-                    }}
-                    aria-label="View details"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>View Details</TooltipContent>
-              </Tooltip>
             )}
           </div>
         )}

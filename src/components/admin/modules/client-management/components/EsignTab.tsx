@@ -806,7 +806,6 @@ export function EsignTab({ selectedClient }: EsignTabProps) {
                     key={envelope.id}
                     envelope={envelope}
                     resuming={resumingEnvelopeId === envelope.id}
-                    actionsLayout="menu"
                     onRowClick={() => handleEnvelopeClick(envelope)}
                     onView={() => handleViewEnvelope(envelope)}
                     onDownload={() => handleDownload(envelope)}

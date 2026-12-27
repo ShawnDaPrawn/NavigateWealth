@@ -74,6 +74,9 @@ describe('envelope details dialog', () => {
     expect(screen.getByText('Check address')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Send Reminder|Void/ })).toBeNull();
     expect(screen.queryByText('Reminder settings')).toBeNull();
+    // The server gives these to the practice only: a client's press was refused.
+    expect(screen.queryByRole('button', { name: /Preview Document|Certificate/ })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Activity' })).toBeNull();
     tab(/Signers/);
     expect(screen.getByText('Witness')).toBeTruthy();
     expect(screen.getByText('#2')).toBeTruthy();

@@ -1,21 +1,21 @@
 /**
- * The envelopes waiting for this client's own signature, and where they sign.
+ * The documents waiting for this client's own signature, and where they sign.
  *
  * An envelope still open can be waiting on someone else (a spouse on a joint
  * record of advice) after the client has signed, so this reads the client's
- * own signer record, matched by client id or address, not the envelope's
- * status alone. The client signs on `/sign` with their own signing token,
- * which the envelopes endpoint returns to them and to no one else
- * (`esign-client-envelope-view.ts`). The e-signature history page is
- * read-only, so it is only the fallback when no token came back.
+ * own signer record, not the envelope's status alone. The envelopes endpoint
+ * marks that record: it returns the client's own signing token and no one
+ * else's, and only while it is their turn (`esign-client-envelope-view.ts`).
+ * That token opens `/sign`.
  */
+import { formatDay } from './homePlan';
+import type { WaitingItem } from './WaitingCard';
 
 const ENVELOPE_OPEN = new Set(['sent', 'viewed', 'partially_signed']);
 const SIGNER_DONE = new Set(['signed', 'rejected', 'declined']);
 
 interface SignerLike {
-  email?: string | null;
-  client_id?: string | null;
+  kind?: string;
   status?: string;
   access_token?: string;
 }
@@ -25,38 +25,34 @@ export interface EnvelopeLike {
   title: string;
   status: string;
   created_at?: string;
+  sent_at?: string;
   signers?: SignerLike[];
 }
 
-export interface SignatureWaiting {
-  id: string;
-  title: string;
-  sentAt?: string;
-  href: string;
-}
-
-const sameAddress = (a?: string | null, b?: string | null) =>
-  !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
-
-export function signaturesWaiting(
-  envelopes: readonly EnvelopeLike[],
-  viewer: { clientId: string; email?: string },
-): SignatureWaiting[] {
+/** Each document waiting for the client's signature, as the portal's lists show it. */
+export function signaturesWaiting(envelopes: readonly EnvelopeLike[]): WaitingItem[] {
   return envelopes.flatMap((envelope) => {
     if (!ENVELOPE_OPEN.has(envelope.status)) return [];
     const own = (envelope.signers ?? []).find(
-      (s) => s.client_id === viewer.clientId || sameAddress(s.email, viewer.email),
+      (s) => s.access_token && s.kind !== 'cc' && !SIGNER_DONE.has(s.status ?? ''),
     );
-    if (!own || SIGNER_DONE.has(own.status ?? '')) return [];
+    if (!own?.access_token) return [];
+    const sentAt = envelope.sent_at ?? envelope.created_at;
     return [
       {
-        id: envelope.id,
+        id: `sign-${envelope.id}`,
+        kind: 'Sign' as const,
         title: envelope.title,
-        sentAt: envelope.created_at,
-        href: own.access_token
-          ? `/sign?token=${encodeURIComponent(own.access_token)}`
-          : '/e-signatures',
+        detail: sentAt ? `Sent ${formatDay(sentAt)}` : undefined,
+        action: 'Review and sign',
+        href: `/sign?token=${encodeURIComponent(own.access_token)}`,
       },
     ];
   });
+}
+
+/** The client's own key to the signed copy, once everyone has signed. */
+export function signedCopyToken(envelope: EnvelopeLike): string | undefined {
+  if (envelope.status !== 'completed') return undefined;
+  return (envelope.signers ?? []).find((s) => s.access_token)?.access_token;
 }

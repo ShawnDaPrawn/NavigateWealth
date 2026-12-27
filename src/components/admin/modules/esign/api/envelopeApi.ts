@@ -22,6 +22,27 @@ import {
   UpdateDraftSettingsResponse,
 } from '../types';
 
+/** Fetch a PDF and save it as `name`, which may be a document's title. */
+async function savePdf(path: string, name: string): Promise<void> {
+  // The API client returns the Response object if content-type is not json
+  const response = await api.get<Response>(path);
+
+  if (!(response instanceof Response)) {
+    logger.error('Expected Response object for download');
+    // Returning quietly here meant no file and no error.
+    throw new Error('Download failed: the server did not return a file');
+  }
+
+  const blobUrl = window.URL.createObjectURL(await response.blob());
+  const a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = /\.pdf$/i.test(name) ? name : `${name}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  window.URL.revokeObjectURL(blobUrl);
+  document.body.removeChild(a);
+}
+
 export const envelopeApi = {
   // ==================== ENVELOPE OPERATIONS ====================
 
@@ -152,25 +173,16 @@ export const envelopeApi = {
   /**
    * Download signed document
    */
-  async downloadDocument(envelopeId: string, filename: string = 'document.pdf'): Promise<void> {
-    // The API client returns the Response object if content-type is not json
-    const response = await api.get<Response>(`/esign/envelopes/${envelopeId}/download`);
+  async downloadDocument(envelopeId: string, filename: string = 'document'): Promise<void> {
+    await savePdf(`/esign/envelopes/${envelopeId}/download`, filename);
+  },
 
-    if (!(response instanceof Response)) {
-      logger.error('Expected Response object for download');
-      // Returning quietly here meant no file and no error.
-      throw new Error('Download failed: the server did not return a file');
-    }
-
-    const blob = await response.blob();
-    const blobUrl = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = blobUrl;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    window.URL.revokeObjectURL(blobUrl);
-    document.body.removeChild(a);
+  /**
+   * The signed copy, for somebody who signed it: the address their signing
+   * page uses. `downloadDocument` above is for the practice only.
+   */
+  async downloadSignedCopy(signerToken: string, filename: string = 'document'): Promise<void> {
+    await savePdf(`/esign/signer/download/${encodeURIComponent(signerToken)}`, filename);
   },
 
   /**
