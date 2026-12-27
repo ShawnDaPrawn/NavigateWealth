@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
@@ -192,6 +193,37 @@ describe('StartReportDialog', () => {
     expect(screen.queryByRole('button', { name: 'Start report' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Continue the draft' }));
     expect(pages.openReport).toHaveBeenCalledWith('draft-7');
+  });
+
+  it('is for the person whose button was pressed, whoever was picked before', async () => {
+    // As the people list uses it: one dialog, and a preset once a button is pressed.
+    function List() {
+      const [person, setPerson] = useState<Person | null>(null);
+      return (
+        <>
+          {people.map((p) => (
+            <button key={p.id} type="button" onClick={() => setPerson(p)}>
+              Report on {p.name}
+            </button>
+          ))}
+          <StartReportDialog
+            open={person !== null}
+            onOpenChange={(next) => !next && setPerson(null)}
+            pages={makePages()}
+            preset={person ?? undefined}
+          />
+        </>
+      );
+    }
+    renderScreen(<List />);
+
+    for (const name of ['Thandi Nkosi', 'Sam Staff']) {
+      fireEvent.click(screen.getByText(`Report on ${name}`));
+      expect(await screen.findByText('Why is this report being done?')).toBeDefined();
+      expect(within(screen.getByRole('dialog')).getByText(name)).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
   });
 
   it('offers to carry over the last finalised answers for a review', async () => {

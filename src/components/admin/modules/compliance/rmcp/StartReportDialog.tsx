@@ -75,7 +75,12 @@ const WORDS: Record<SubjectKind, { one: string; many: string; none: string }> = 
   },
 };
 
-export function StartReportDialog({ open, onOpenChange, pages, preset }: StartReportDialogProps) {
+/** Drawn afresh each time it opens: whoever was picked last is not picked for the next person. */
+export function StartReportDialog(props: StartReportDialogProps) {
+  return props.open ? <StartReport key={props.preset?.id} {...props} /> : null;
+}
+
+function StartReport({ open, onOpenChange, pages, preset }: StartReportDialogProps) {
   const rmcp = useRmcp();
   const reports = useReports();
   const { people, isLoading: peopleLoading, missing } = useSubjects();
