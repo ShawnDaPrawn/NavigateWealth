@@ -29,12 +29,37 @@ describe('splitShareClass', () => {
     ['Ninety One Opportunity Fund - B4', 'Ninety One Opportunity Fund', 'B4'],
     ['iShares Developed World Index Fund (IE)', 'iShares Developed World Index Fund (IE)', null],
     ['Satrix Top 40', 'Satrix Top 40', null],
+    // As Allan Gray's platform list writes them.
+    ['Fairtree Equity Prescient Fund (Class P1)', 'Fairtree Equity Prescient Fund', 'P1'],
+    ['Steer BCI Stable Fund (Class 1)', 'Steer BCI Stable Fund', '1'],
+    ['3B BCI Prudential Fund of Funds (Class 3B1)', '3B BCI Prudential Fund of Funds', '3B1'],
+    ['Orbis Global Equity Fund (USD) (Class RRFA)', 'Orbis Global Equity Fund (USD)', 'RRFA'],
+    [
+      'Peregrine Global High Equity Fund (USD)(Class R)',
+      'Peregrine Global High Equity Fund (USD)',
+      'R',
+    ],
+    ['Anchor Global Equity Fund (Class A) (USD)', 'Anchor Global Equity Fund (USD)', 'A'],
+    [
+      'Contrarius Global Equity Fund (USD) (Class Fixed Fee)',
+      'Contrarius Global Equity Fund (USD)',
+      'Fixed Fee',
+    ],
+    ['Allan Gray Australia Balanced Fund (AUD)', 'Allan Gray Australia Balanced Fund (AUD)', null],
   ])('reads %s', (given, name, shareClass) => {
     expect(splitShareClass(given)).toEqual({ name, shareClass });
   });
 });
 
 describe('readPlatformList', () => {
+  it('takes a column headed only "name" for the name, and never a fee', () => {
+    const list = readPlatformList([
+      ['ISIN number', 'name', 'currency', 'fund_access_fee'],
+      ['IE0000001101', 'Rezco Global Flexible Fund (USD) (Class A)', 'USD', '0.03'],
+    ]);
+    expect(list?.funds.map((f) => f.name)).toEqual(['Rezco Global Flexible Fund (USD) (Class A)']);
+  });
+
   it('finds the table under a title, passes over headings, and prefers the TIC to the TER', () => {
     const list = readPlatformList([
       ['Allan Gray platform funds'],
@@ -193,6 +218,41 @@ describe('comparePlatformList', () => {
       [],
     );
     expect(result.fresh).toHaveLength(1);
+  });
+
+  it('sees past a currency in the name, but not past "hedged" or to another currency', () => {
+    const usd = { currency: 'USD' } as const;
+    const result = comparePlatformList(
+      [
+        listed('Orbis Global Equity Fund (USD) (Class P)', 'IE0000001101', usd),
+        listed('Orbis Global Equity Fund (USD hedged) (Class P)', 'IE0000001119', usd),
+        listed('Orbis Global Equity Fund (GBP) (Class P)', 'IE0000001127', { currency: 'GBP' }),
+      ],
+      'Allan Gray',
+      [fund('f1', { name: 'Orbis Global Equity Fund', isin: 'IE0000001135', currency: 'USD' })],
+      [],
+    );
+    expect(result.alike.map((a) => a.classes.map((c) => c.isin))).toEqual([['IE0000001101']]);
+    expect(result.fresh.map((group) => libraryName(group.classes[0])).sort()).toEqual([
+      'Orbis Global Equity Fund (GBP)',
+      'Orbis Global Equity Fund (USD hedged)',
+    ]);
+  });
+
+  it('saves the dollar and the rand fund of one name under two names', () => {
+    const { fresh } = comparePlatformList(
+      [
+        listed('Example Global Fund (USD) (Class A)', 'IE0000001101', { currency: 'USD' }),
+        listed('Example Global Fund (ZAR) (Class A)', 'IE0000001119', { currency: 'ZAR' }),
+      ],
+      'Allan Gray',
+      [],
+      [],
+    );
+    expect(fresh.map((group) => libraryName(group.classes[0])).sort()).toEqual([
+      'Example Global Fund (USD)',
+      'Example Global Fund (ZAR)',
+    ]);
   });
 
   it('does not count a fund as gone when its line is there but was left out', () => {

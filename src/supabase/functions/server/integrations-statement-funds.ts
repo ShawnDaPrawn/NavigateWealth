@@ -3,8 +3,9 @@
  * "Fund, as it is in the fund library").
  *
  * The model reads each fund on the statement (its name as printed, value and
- * share of contributions) and is shown the library's fund names to say which
- * one it is. The server decides what is kept:
+ * share of contributions) and is shown the library's fund names, numbered from
+ * 1, to say which one it is. A fund's own id is 36 characters, too long to send
+ * for a library of 2,000 funds. The server decides what is kept:
  *
  *   - a name that is the same as a library fund's, ignoring case, spacing and
  *     punctuation (`fundNameKey`), is that fund: "Same name";
@@ -32,9 +33,9 @@ export function fundPromptLines(library: LibraryFundName[]): string[] {
   return [
     '',
     'Funds: list every fund the policy is invested in, as the statement lists them: the name as printed, its value in rand at the statement date, its share of new contributions in percent (null when not stated), the page and how sure you are.',
-    'For each, libraryFundId is the id of the fund below that is the same fund, or null. Choose one only when the names clearly mean the same fund and share class does not change it; matchConfidence is how sure you are of that (0 when null).',
-    'Library funds (id: name):',
-    ...(library.length > 0 ? library.map((fund) => `- ${fund.id}: ${fund.name}`) : ['(none)']),
+    'For each, libraryFund is the number of the fund below that is the same fund, or null. Choose one only when the names clearly mean the same fund and share class does not change it; matchConfidence is how sure you are of that (0 when null).',
+    'Library funds (number: name):',
+    ...(library.length > 0 ? library.map((fund, i) => `${i + 1}: ${fund.name}`) : ['(none)']),
   ];
 }
 
@@ -49,7 +50,7 @@ export const FUNDS_SCHEMA = {
       'contribution',
       'page',
       'confidence',
-      'libraryFundId',
+      'libraryFund',
       'matchConfidence',
     ],
     properties: {
@@ -58,7 +59,7 @@ export const FUNDS_SCHEMA = {
       contribution: { type: ['string', 'null'] },
       page: { type: ['integer', 'null'] },
       confidence: { type: 'number' },
-      libraryFundId: { type: ['string', 'null'] },
+      libraryFund: { type: ['integer', 'null'] },
       matchConfidence: { type: 'number' },
     },
   },
@@ -80,7 +81,6 @@ const amount = (value: unknown): number | null => {
 /** Match the model's fund readings to the library. */
 export function sortFunds(answer: unknown, library: LibraryFundName[]): StatementFund[] {
   const byKey = new Map(library.map((fund) => [fundNameKey(fund.name), fund]));
-  const byId = new Map(library.map((fund) => [fund.id, fund]));
   const funds: StatementFund[] = [];
   for (const entry of Array.isArray(answer) ? answer : []) {
     const item = (entry ?? {}) as Record<string, unknown>;
@@ -92,15 +92,14 @@ export function sortFunds(answer: unknown, library: LibraryFundName[]): Statemen
         : null;
     const same = byKey.get(fundNameKey(printed));
     const pickConfidence = unit(item.matchConfidence);
-    const picked =
-      typeof item.libraryFundId === 'string' ? byId.get(item.libraryFundId) : undefined;
-    const library = same ?? (picked && pickConfidence >= FUND_MATCH_SURE ? picked : undefined);
+    const picked = typeof item.libraryFund === 'number' ? library[item.libraryFund - 1] : undefined;
+    const matched = same ?? (picked && pickConfidence >= FUND_MATCH_SURE ? picked : undefined);
     funds.push({
       printed,
-      fundId: library?.id ?? null,
-      libraryName: library?.name ?? null,
-      match: same ? 'same_name' : library ? 'matched' : 'not_in_library',
-      matchConfidence: !same && library ? pickConfidence : null,
+      fundId: matched?.id ?? null,
+      libraryName: matched?.name ?? null,
+      match: same ? 'same_name' : matched ? 'matched' : 'not_in_library',
+      matchConfidence: !same && matched ? pickConfidence : null,
       value: amount(item.value),
       contribution: amount(item.contribution),
       page,
