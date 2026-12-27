@@ -82,6 +82,13 @@ async function publish() {
     click('Publish now');
   });
 }
+async function scheduleFor(local: string) {
+  schedule();
+  fireEvent.change(screen.getByLabelText(/Publication Date & Time/), { target: { value: local } });
+  await act(async () => {
+    click('Schedule');
+  });
+}
 const advance = (ms: number) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
@@ -396,6 +403,41 @@ it.each([true, false])('schedules without email (existing %s)', async (existing)
   });
   expect(events.onSaved).toHaveBeenCalledOnce();
 });
+
+it('stores what is on screen before scheduling it', async () => {
+  editor({ article });
+  fill(/Optional subtitle/, 'The corrected figures');
+  await scheduleFor('2035-01-01T09:30');
+  const [content, time] = api.updateArticle.mock.calls.map(([sent]) => sent);
+  expect(content).toMatchObject({ id: 'existing', subtitle: 'The corrected figures' });
+  expect(time).toMatchObject({ id: 'existing', status: 'scheduled' });
+});
+
+it('does not schedule the old text when the new text could not be saved', async () => {
+  api.updateArticle.mockRejectedValueOnce(new Error('Permission denied'));
+  editor({ article });
+  fill(/Optional subtitle/, 'The corrected figures');
+  await scheduleFor('2035-01-01T09:30');
+  expect(screen.getAllByText('Permission denied')).not.toHaveLength(0);
+  expect(api.updateArticle).toHaveBeenCalledTimes(1);
+  expect(events.onSaved).not.toHaveBeenCalled();
+});
+
+it.each(['publish', 'schedule'])(
+  'carries on with a new article when its %s failed',
+  async (step) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const refused = step === 'publish' ? api.publishArticle : api.updateArticle;
+    refused.mockRejectedValueOnce(new Error('Connection lost'));
+    const attempt = () => (step === 'publish' ? publish() : scheduleFor('2035-01-01T09:30'));
+    editor(draft);
+    await attempt();
+    expect(screen.getByText('Connection lost')).toBeTruthy();
+    await attempt();
+    expect(events.onSaved).toHaveBeenCalledOnce();
+    expect(api.createArticle).toHaveBeenCalledOnce();
+  },
+);
 
 it('refuses a publication time that has passed, which would publish at once', () => {
   editor({ article });
