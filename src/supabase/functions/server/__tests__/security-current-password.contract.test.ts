@@ -1,6 +1,7 @@
 // @vitest-environment node
 /**
- * Confirming the current password, before an email change or a new password.
+ * Confirming the current password, before an email change or a new password,
+ * and what an administrator is told after resetting somebody's password.
  *
  * The check signs in at GoTrue to see whether the password is right. The
  * stand-in below keeps GoTrue's list of sessions, so these tests see what the
@@ -8,6 +9,8 @@
  */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { kvStore, request, DEFAULT_TEST_USER as owner } from './helpers/contract-harness.ts';
+import { AdminAuditService } from '../admin-audit-service.ts';
+import { sendEmail } from '../email-service.ts';
 import app from '../security.ts';
 
 const PASSWORD = 'Invented-Pass-1';
@@ -15,6 +18,7 @@ const PASSWORD = 'Invented-Pass-1';
 const gotrue = vi.hoisted(() => ({
   sessions: new Set<string>(),
   signInError: null as { message: string; status?: number } | null,
+  recoveryLink: vi.fn(),
 }));
 
 vi.mock('../kv_store.tsx', async () =>
@@ -44,6 +48,7 @@ vi.mock('../supabase-sdk.ts', () => ({
           error: null,
         }),
         updateUserById: async () => ({ data: {}, error: null }),
+        generateLink: gotrue.recoveryLink,
         // Called with the caller's own token and `others` once a password changed.
         signOut: async (_token: string, scope: string) => {
           if (scope === 'others') gotrue.sessions.delete('phone');
@@ -81,6 +86,10 @@ beforeEach(() => {
   vi.stubGlobal('Deno', { env: { get: () => 'test' } });
   gotrue.signInError = null;
   gotrue.sessions = new Set(['this-browser', 'phone']);
+  gotrue.recoveryLink.mockResolvedValue({
+    data: { properties: { action_link: 'https://example.com/recover' } },
+    error: null,
+  });
 });
 
 it('keeps the person signed in everywhere when they start an email change', async () => {
@@ -113,6 +122,33 @@ it('lets staff send the random password that nobody is told', async () => {
     });
   expect((await reset(newPassword)).status).toBe(200);
   expect((await reset('Tr0ut!9x')).status).toBe(400);
+});
+
+it.each([
+  ['went out', () => vi.mocked(sendEmail).mockResolvedValueOnce(true), true],
+  ['was refused', () => vi.mocked(sendEmail).mockResolvedValueOnce(false), false],
+  ['failed', () => vi.mocked(sendEmail).mockRejectedValueOnce(new Error('down')), false],
+  [
+    'had no link to carry',
+    () => gotrue.recoveryLink.mockResolvedValue({ data: null, error: new Error('no') }),
+    false,
+  ],
+])('tells staff whether the email with the reset link %s', async (_how, arrange, linkSent) => {
+  arrange();
+  const reset = await request(app, '/somebody-else/password', {
+    method: 'POST',
+    as: 'admin',
+    body: {
+      currentPassword: 'admin-override',
+      newPassword: 'Kh1mba!Zwelithu#7',
+      emailPassword: true,
+    },
+  });
+  // The password has been changed either way.
+  expect(await reset.json()).toMatchObject({ success: true, linkSent });
+  expect(vi.mocked(AdminAuditService.record)).toHaveBeenLastCalledWith(
+    expect.objectContaining({ metadata: expect.objectContaining({ emailedResetLink: linkSent }) }),
+  );
 });
 
 it.each([

@@ -177,7 +177,7 @@ export function SecurityTab({ selectedClient }: SecurityTabProps) {
 
     try {
       setActiveAction('password');
-      const data = await api.post<{ success: boolean; error?: string }>(
+      const data = await api.post<{ success: boolean; error?: string; linkSent?: boolean }>(
         `/security/${selectedClient.id}/password`,
         {
           currentPassword: 'admin-override',
@@ -190,7 +190,14 @@ export function SecurityTab({ selectedClient }: SecurityTabProps) {
         throw new Error(data.error || 'Failed to reset password');
       }
 
-      toast.success('Password reset successfully');
+      if (data.linkSent === false) {
+        toast.warning(
+          'The password was reset, but the email to the client could not be sent. Their old password no longer works, so reset it again or give them the new one yourself.',
+          { duration: 15000 },
+        );
+      } else {
+        toast.success('Password reset successfully');
+      }
       setResetPasswordDialogOpen(false);
       setNewPassword('');
       setShowPassword(false);

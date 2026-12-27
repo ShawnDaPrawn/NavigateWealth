@@ -581,6 +581,13 @@ describe('staff account access (shared /security routes)', () => {
     await sendPersonnelPasswordReset('per-001');
     expect(mockApiPost.mock.calls[1][1].newPassword).not.toBe(body.newPassword);
   });
+
+  it('does not count a reset as sent when the email was refused', async () => {
+    mockApiPost.mockResolvedValue({ success: true, linkSent: false });
+    await expect(sendPersonnelPasswordReset('per-001')).rejects.toThrow(
+      'Their old password no longer works, so try again.',
+    );
+  });
 });
 
 describe('reassignPersonnelClients', () => {

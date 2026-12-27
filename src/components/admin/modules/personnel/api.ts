@@ -286,12 +286,18 @@ export function makeThrowawayPassword(): string {
  */
 export async function sendPersonnelPasswordReset(id: string): Promise<void> {
   try {
-    const result = await api.post<SecurityResult>(`/security/${id}/password`, {
-      currentPassword: 'admin-override',
-      newPassword: makeThrowawayPassword(),
-      emailPassword: true,
-    });
+    const result = await api.post<SecurityResult & { linkSent?: boolean }>(
+      `/security/${id}/password`,
+      {
+        currentPassword: 'admin-override',
+        newPassword: makeThrowawayPassword(),
+        emailPassword: true,
+      },
+    );
     if (!result?.success) throw new Error(result?.error || 'Could not send the reset link');
+    if (result.linkSent === false) {
+      throw new Error('the email was refused. Their old password no longer works, so try again.');
+    }
   } catch (error) {
     logger.error('[API] Failed to send personnel password reset', error, { id });
     throw error;
