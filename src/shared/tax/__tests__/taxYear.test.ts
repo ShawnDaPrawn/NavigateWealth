@@ -3,6 +3,7 @@
  * against the copies of its figures that cannot import it.
  */
 import { describe, expect, it } from 'vitest';
+import { TAX_YEAR_END } from '../taxPeriod';
 import { RETIREMENT_S11F } from '../../fna-calculations/retirement';
 import {
   additionalMedicalCredit,
@@ -41,6 +42,16 @@ describe('the tax-year table', () => {
 
   // retirement.ts ships inside the Edge Function, which is at its size limit,
   // so it keeps its own copy of the s11F figures instead of importing the table.
+  it('ends on the day the Edge Function takes ages on', () => {
+    const day = new Date(TAX_YEAR_END).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+    expect(TAX_YEAR.endsOn).toBe(day);
+  });
+
   it('agrees with the copy of the retirement deduction the Edge Function ships', () => {
     expect(RETIREMENT_S11F.DEDUCTION_RATE).toBe(TAX_YEAR.retirementFundDeduction.rate);
     expect(RETIREMENT_S11F.ANNUAL_CAP).toBe(TAX_YEAR.retirementFundDeduction.annualCap);

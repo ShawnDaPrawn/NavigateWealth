@@ -12,6 +12,7 @@ import type {
   TemplatePrefillResolveResponse,
 } from '../../../shared/form-prefill/types.ts';
 import { PREFILL_RESOLVER_VERSION } from '../../../shared/form-prefill/types.ts';
+import { TAX_YEAR_END } from '../../../shared/tax/taxPeriod.ts';
 import {
   aggregateInvestmentContribution,
   aggregateRetirementCapital,
@@ -58,6 +59,20 @@ function pickProfile(
   return null;
 }
 
+/**
+ * The people on the client's medical scheme, or null with no scheme on record:
+ * each one earns a tax credit, so a family is not counted as covered. The
+ * scheme's own dependants come first, then the family where it records none.
+ */
+function schemeMembers(sources: ClientDataSources): number | null {
+  const recorded = (key: string) => resolveCanonicalKey(key, sources)?.value;
+  const onScheme =
+    Number(recorded('medical_aid_total_premium')) > 0 || Boolean(recorded('medical_aid_plan_type'));
+  if (!onScheme) return null;
+  const dependants = Number(recorded('medical_aid_dependents') ?? Number.NaN);
+  return 1 + (dependants >= 0 ? dependants : dependantCount(sources.profile));
+}
+
 function resolveCanonicalKey(
   canonicalKey: string,
   sources: ClientDataSources,
@@ -73,9 +88,13 @@ function resolveCanonicalKey(
   if (canonicalKey.startsWith('derived:')) {
     const transform = canonicalKey.replace('derived:', '');
     switch (transform) {
-      case 'age_from_dob': {
+      case 'age_from_dob':
+      case 'age_at_tax_year_end': {
         const dob = profile.dateOfBirth || profile.date_of_birth;
-        const age = calculateAge(dob);
+        const age =
+          transform === 'age_from_dob'
+            ? calculateAge(dob)
+            : calculateAge(dob, new Date(TAX_YEAR_END));
         return age > 0
           ? { value: age, source: 'derived', confidence: 'derived', sourceDetail: `DOB: ${dob}` }
           : null;
@@ -164,12 +183,12 @@ function resolveCanonicalKey(
             }
           : null;
       }
-      case 'medical_scheme_members':
-        return {
-          value: Math.max(1, dependantCount(profile) + 1),
-          source: 'derived',
-          confidence: 'derived',
-        };
+      case 'medical_scheme_members': {
+        const members = schemeMembers(sources);
+        return members === null
+          ? null
+          : { value: members, source: 'derived', confidence: 'derived' };
+      }
       case 'investment_monthly_contribution':
         return {
           value: aggregateInvestmentContribution(sources),

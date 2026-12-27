@@ -197,7 +197,12 @@ export const FORM_FIELD_REGISTRY: Record<FormPrefillId, FormFieldMapping[]> = {
     },
   ],
   'tax-fna-step1': [
-    clientKey('age', 'age'),
+    {
+      formField: 'age',
+      label: 'Age at the end of the tax year',
+      canonicalKey: 'derived:age_at_tax_year_end',
+      group: 'Profile',
+    },
     clientKey('maritalStatus', 'maritalStatus'),
     clientKey('dependantCount', 'numberOfDependants'),
     {

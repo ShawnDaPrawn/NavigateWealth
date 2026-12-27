@@ -65,8 +65,11 @@ describe('FNA client keys', () => {
   it('reads the client’s age in every analysis', () => {
     for (const formId of FNA_FORMS) {
       expect(
-        FORM_FIELD_REGISTRY[formId].some(
-          (m) => m.canonicalKey === FNA_CLIENT_KEYS.age.canonicalKey,
+        FORM_FIELD_REGISTRY[formId].some((m) =>
+          // Tax rebates go by the age on the last day of the tax year.
+          [FNA_CLIENT_KEYS.age.canonicalKey, 'derived:age_at_tax_year_end'].includes(
+            m.canonicalKey,
+          ),
         ),
         formId,
       ).toBe(true);

@@ -4,7 +4,7 @@
  * Every FNA, every calculator and the public service pages read the tables
  * from here, so the Budget is applied once. After a Budget:
  *
- *  1. Change the figures below and `label` / `endsOn`.
+ *  1. Change the figures below, `label` / `endsOn` and the date in `taxPeriod.ts`.
  *  2. Run the suite. `taxYear.test.ts` checks the table against itself (each
  *     bracket's base is the tax on the bracket below it) and against the two
  *     copies that cannot import this file because they ship inside the Edge

@@ -11,6 +11,7 @@ vi.mock('../kv_store.tsx', () => ({
 }));
 
 import {
+  enrichTaxFromDomainSessions,
   estateAutoPopulateFromResolver,
   investmentAutoPopulateFromResolver,
   medicalStep1AutoPopulateFromResolver,
@@ -134,6 +135,31 @@ describe('form-prefill-auto-populate parity', () => {
     resolveFormPrefill.mockResolvedValue({ proposedValues: {} });
     expect((await medicalStep1AutoPopulateFromResolver(clientId)).currentAge).toBeUndefined();
     expect((await riskAutoPopulateFromResolver(clientId)).currentAge).toBeUndefined();
+  });
+
+  it('gives no age or scheme membership the client record does not hold', async () => {
+    // A client with no date of birth was 45 for tax and 30 for retirement, and
+    // everyone was a medical scheme member, in calculators that say the figures
+    // came from the client's profile.
+    resolveFormPrefill.mockResolvedValue({ proposedValues: {} });
+    const tax = await enrichTaxFromDomainSessions(
+      clientId,
+      await taxAutoPopulateFromResolver(clientId),
+    );
+    expect(tax).not.toHaveProperty('age');
+    expect(tax).not.toHaveProperty('medicalSchemeMembers');
+    expect((await retirementAutoPopulateFromResolver(clientId)).currentAge).toBeUndefined();
+  });
+
+  it('keeps the scheme members the resolver found', async () => {
+    resolveFormPrefill.mockResolvedValue({
+      proposedValues: { numberOfDependants: 3, medicalSchemeMembers: 2 },
+    });
+    const tax = await enrichTaxFromDomainSessions(
+      clientId,
+      await taxAutoPopulateFromResolver(clientId),
+    );
+    expect(tax.medicalSchemeMembers).toBe(2);
   });
 
   it('estate adapter applies nested familyInfo from resolver', async () => {

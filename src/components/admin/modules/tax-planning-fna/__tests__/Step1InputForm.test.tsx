@@ -3,8 +3,12 @@ import { fireEvent, render, screen, within } from '@/test/utils';
 import type { TaxPlanningInputs } from '../types';
 import { Step1InputForm } from '../components/Step1InputForm';
 
+const prefill = vi.hoisted(() => ({ options: null as unknown }));
 vi.mock('../../form-prefill', () => ({
-  useFormPrefill: () => ({ PrefillUI: null, startPrefill: vi.fn() }),
+  useFormPrefill: (options: unknown) => {
+    prefill.options = options;
+    return { PrefillUI: null, startPrefill: vi.fn() };
+  },
 }));
 
 beforeAll(() => {
@@ -77,7 +81,7 @@ it('separates income, expenses and deductions in the draft and clears removed am
 
 it('returns to the financial section and accepts a corrected negative income', () => {
   const next = vi.fn();
-  render(<Step1InputForm initialData={{ employmentIncome: -100 }} onNext={next} />);
+  render(<Step1InputForm initialData={{ age: 45, employmentIncome: -100 }} onNext={next} />);
   fireEvent.click(screen.getByText('Run calculation'));
   expect(next).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: /Employment income cannot be negative/ })).toBeTruthy();
@@ -85,4 +89,39 @@ it('returns to the financial section and accepts a corrected negative income', (
   expect(screen.queryByText(/Employment income cannot be negative/)).toBeNull();
   fireEvent.click(screen.getByText('Run calculation'));
   expect(next).toHaveBeenCalledWith(expect.objectContaining({ employmentIncome: 240000 }));
+});
+
+it('starts with no age, dependants or scheme members, so none is calculated on unasked', () => {
+  // It opened at age 45 with 2 dependants and 3 scheme members, which gave a
+  // client with no medical aid three members' tax credits.
+  const next = vi.fn();
+  render(<Step1InputForm clientId="client-1" initialData={{}} onNext={next} />);
+  fireEvent.click(screen.getByText('Run calculation'));
+  expect(next).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: /Enter a valid age/ })).toBeTruthy();
+  enter(/^Age on \d/, '52');
+  fireEvent.click(screen.getByText('Run calculation'));
+  expect(next.mock.calls[0][0]).toMatchObject({
+    age: 52,
+    numberOfDependants: 0,
+    medicalSchemeMembers: 0,
+  });
+});
+
+it('offers the client record for every field nobody has answered', () => {
+  // A starting value sent as an answer made the record's own figure a
+  // "conflict", which is skipped.
+  render(
+    <Step1InputForm
+      clientId="client-1"
+      initialData={{ employmentIncome: 0, interestIncome: 900 }}
+      onNext={vi.fn()}
+    />,
+  );
+  enter('Medical Scheme Members', '2');
+  expect((prefill.options as { currentValues: unknown }).currentValues).toEqual({
+    employmentIncome: 0,
+    interestIncome: 900,
+    medicalSchemeMembers: 2,
+  });
 });
