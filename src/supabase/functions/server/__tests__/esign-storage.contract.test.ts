@@ -15,6 +15,7 @@
  * sniffing — is the real code.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { PDFDocument } from 'pdf-lib';
 
 type StoredObject = { body: Uint8Array; contentType?: string; upsert?: boolean };
 
@@ -584,26 +585,27 @@ describe('calculateHash', () => {
 });
 
 describe('extractPageCount', () => {
-  it('counts page objects and ignores the /Pages tree node', async () => {
+  it('counts the pages of a file that stores its page list compressed', async () => {
+    // Every combined upload is saved this way, and so are many other PDFs.
+    // Searching the bytes found no page in them, so 1 was recorded.
+    const pdf = await PDFDocument.create();
+    for (let page = 0; page < 3; page += 1) pdf.addPage();
+    expect(await extractPageCount(await pdf.save())).toBe(3);
+  });
+
+  it('counts page objects by their label in a file it cannot open', async () => {
     const pdf = bytes(
       '%PDF-1.7\n/Type /Pages /Count 3\n/Type /Page /X\n/Type/Page /Y\n/Type /Page /Z\n',
     );
 
-    expect(extractPageCount(pdf)).toBe(3);
+    expect(await extractPageCount(pdf)).toBe(3);
   });
 
   it('defaults to one page when it cannot tell', async () => {
     // Better to record one page than zero: a zero would make the signing view
     // render nothing at all.
-    expect(extractPageCount(bytes('not a pdf'))).toBe(1);
-    expect(extractPageCount(new Uint8Array(0))).toBe(1);
-  });
-
-  it('does not count a page object that ends the buffer', async () => {
-    // The regex requires a character after "/Page", so a document whose final
-    // bytes are the page object undercounts. Pinned as a known limitation of
-    // the deliberately-basic sniffer rather than presented as correct.
-    expect(extractPageCount(bytes('/Type /Page'))).toBe(1);
+    expect(await extractPageCount(bytes('not a pdf'))).toBe(1);
+    expect(await extractPageCount(new Uint8Array(0))).toBe(1);
   });
 });
 

@@ -482,7 +482,7 @@ async function cloneEnvelopeDocumentsToTemplate(params: {
     }
 
     const createdAt = new Date().toISOString();
-    const pageCount = extractPageCount(bufferToPersist);
+    const pageCount = await extractPageCount(bufferToPersist);
     await createDocument({
       id: documentId,
       firm_id: params.firmId,
@@ -682,7 +682,7 @@ export async function cloneTemplateDocumentsToEnvelope(params: {
     }
 
     const createdAt = new Date().toISOString();
-    const pageCount = templateDoc.pageCount || extractPageCount(buffer);
+    const pageCount = await extractPageCount(buffer);
     await createDocument({
       id: documentId,
       firm_id: params.firmId,

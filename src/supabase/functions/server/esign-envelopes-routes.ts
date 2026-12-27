@@ -413,7 +413,7 @@ envelopesRoutes.post(
 
       // Calculate hash and page count
       const hash = await calculateHash(finalFileBuffer);
-      const pageCount = extractPageCount(finalFileBuffer);
+      const pageCount = await extractPageCount(finalFileBuffer);
 
       // Generate IDs. New e-sign records must live in the authenticated
       // sender's firm scope or the dashboard history list will immediately

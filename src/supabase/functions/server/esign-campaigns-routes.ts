@@ -231,7 +231,7 @@ campaignsRoutes.post(
       if (!validation.valid) return c.json({ error: validation.error }, 400);
 
       const hash = await calculateHash(buffer);
-      const pageCount = extractPageCount(buffer);
+      const pageCount = await extractPageCount(buffer);
       const documentId = crypto.randomUUID();
       const firmId = resolveFirmId(ctx.user);
 
