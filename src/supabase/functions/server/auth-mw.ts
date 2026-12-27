@@ -190,6 +190,29 @@ interface VerifiedAuth {
 }
 
 /**
+ * The user a token belongs to.
+ *
+ * A refused token is an everyday answer: an old tab, or a visitor with only the
+ * public key. A sign-in service that does not answer is not the caller's doing:
+ * they get a 503, which the app asks again, not "your session has expired".
+ */
+async function verifiedUser(token: string) {
+  const { data, error } = await getSupabase().auth.getUser(token);
+  if (data.user && !error) return data.user;
+
+  if (error?.name === 'AuthRetryableFetchError') {
+    logger.error('The sign-in service did not answer', error);
+    throw new AuthError(
+      'Your sign-in could not be checked. Please try again in a minute.',
+      503,
+      'AUTH_UNAVAILABLE',
+    );
+  }
+  logger.warn('Session refused', { reason: error?.message });
+  throw new AuthError('Invalid or expired session', 401, 'AUTH_INVALID');
+}
+
+/**
  * Get auth context manually (for non-middleware use).
  * Throws AuthError on failure — suitable for try/catch patterns in route handlers.
  */
@@ -205,15 +228,7 @@ export async function getAuthContext(c: Context) {
   const verified = c.get(VERIFIED_AUTH) as VerifiedAuth | undefined;
   if (verified && verified.token === token) return verified;
 
-  const {
-    data: { user },
-    error,
-  } = await getSupabase().auth.getUser(token);
-
-  if (error || !user) {
-    logger.error('Auth context check failed', error);
-    throw new AuthError('Invalid or expired session', 401, 'AUTH_INVALID');
-  }
+  const user = await verifiedUser(token);
 
   // Resolve role from trusted sources only (super-admin allowlist,
   // app_metadata, NW_ADMIN_EMAILS) — privileged values in client-editable
@@ -269,37 +284,30 @@ async function resolveAuthUser(
     return { user: verified.user, userId: verified.userId, role: verified.role };
   }
 
-  const {
-    data: { user },
-    error,
-  } = await getSupabase().auth.getUser(token);
-
-  if (error || !user) {
-    logger.error('Auth check failed', error);
-    return c.json({ error: 'Invalid or expired session', code: 'AUTH_INVALID' }, 401);
-  }
-
-  // Resolve role from trusted sources only (super-admin allowlist,
-  // app_metadata, NW_ADMIN_EMAILS) — privileged values in client-editable
-  // user_metadata are NOT honoured. See resolveTrustedRole in constants.ts.
-  const role = resolveTrustedRole(user);
-  if (enforceSecurityState) {
-    try {
+  let user: Awaited<ReturnType<typeof verifiedUser>>;
+  let role: string;
+  try {
+    user = await verifiedUser(token);
+    // Resolve role from trusted sources only (super-admin allowlist,
+    // app_metadata, NW_ADMIN_EMAILS) — privileged values in client-editable
+    // user_metadata are NOT honoured. See resolveTrustedRole in constants.ts.
+    role = resolveTrustedRole(user);
+    if (enforceSecurityState) {
       await enforceAccountSecurity(
         user.id,
         readTokenIssuedAt(token),
         readTokenSessionId(token),
         role,
       );
-    } catch (securityError) {
-      if (securityError instanceof AuthError) {
-        return c.json(
-          { error: securityError.message, code: securityError.code },
-          securityError.statusCode as 401 | 403 | 503,
-        );
-      }
-      throw securityError;
     }
+  } catch (authError) {
+    if (authError instanceof AuthError) {
+      return c.json(
+        { error: authError.message, code: authError.code },
+        authError.statusCode as 401 | 403 | 503,
+      );
+    }
+    throw authError;
   }
 
   // The audit trail reads the verified principal from here (request-context.ts).
