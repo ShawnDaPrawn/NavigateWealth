@@ -48,6 +48,13 @@ import {
 import { toast } from 'sonner';
 import { esignApi } from '../api';
 import type { EsignTemplateRecord, CampaignRecord, CampaignRecipientResult } from '../types';
+import {
+  attachSignerIndexes,
+  buildTemplateFieldsForEnvelope,
+  mapTemplateRecipientsToWizard,
+  toDraftSignerPayload,
+  toInviteSignerPayload,
+} from '../wizardDerivations';
 import { logger } from '../../../../../utils/logger';
 import { communicationApi } from '../../communication';
 import type { Client, ClientGroup } from '../../communication';
@@ -383,57 +390,32 @@ export function BulkSendDialog({
                 },
               })
             : null;
-          const envelopeId = draft?.envelope?.id || upload?.envelope?.id;
-          if (!envelopeId) throw new Error('Upload did not return an envelope id');
+          const envelope = draft?.envelope ?? upload?.envelope;
+          if (!envelope?.id) throw new Error('Upload did not return an envelope id');
+          const envelopeId = envelope.id;
 
           // Persist signers as a draft, then send invites with the
-          // template's field positions resolved per-recipient.
-          await esignApi.saveDraftSigners(
-            envelopeId,
-            row.signers.map((s, idx) => ({
-              name: s.name,
-              email: s.email,
-              role: s.role || 'Signer',
-              order: s.order ?? idx + 1,
-            })),
-          );
+          // template's field positions resolved per-recipient. The wizard's
+          // own mapping keeps the template's rules: the code step, copy-only
+          // people, and fields that depend on another field.
+          const slots = mapTemplateRecipientsToWizard(selectedTemplate);
+          const signers = row.signers.map((s, idx) => ({
+            ...slots[idx],
+            ...s,
+            role: s.role || 'Signer',
+            order: s.order ?? idx + 1,
+          }));
+          await esignApi.saveDraftSigners(envelopeId, toDraftSignerPayload(signers));
 
-          const fields = selectedTemplate.fields
-            .map((tf, idx) => {
-              const recipient = row.signers[tf.recipientIndex];
-              if (!recipient) return null;
-              return {
-                id: `${envelopeId}:tpl:${idx}`,
-                envelope_id: envelopeId,
-                document_id:
-                  (tf.documentId && draft?.documentMap?.[tf.documentId]) ||
-                  draft?.envelope?.document_id ||
-                  upload?.envelope?.document_id,
-                signer_id: recipient.email,
-                signerIndex: tf.recipientIndex,
-                type: tf.type,
-                page: tf.page,
-                x: tf.x,
-                y: tf.y,
-                width: tf.width,
-                height: tf.height,
-                required: tf.required,
-                metadata: tf.metadata ?? {},
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-              };
-            })
-            .filter((f): f is NonNullable<typeof f> => f !== null);
-
+          const fields = buildTemplateFieldsForEnvelope({
+            envelope,
+            template: selectedTemplate,
+            signers,
+            documentMap: draft?.documentMap,
+          });
           await esignApi.sendInvites(envelopeId, {
-            signers: row.signers.map((s, idx) => ({
-              name: s.name,
-              email: s.email,
-              role: s.role,
-              order: s.order ?? idx + 1,
-              requiresOtp: false,
-            })),
-            fields,
+            signers: toInviteSignerPayload(signers),
+            fields: attachSignerIndexes(fields, signers),
             message: created.campaign.message,
             expiryDays: created.campaign.expiryDays,
           });

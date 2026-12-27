@@ -284,6 +284,7 @@ v1Routes.post('/v1/envelopes/from-template', rateLimit('SENDER_MUTATE'), async (
         email,
         phone: typeof r.phone === 'string' ? r.phone : undefined,
         role: slot?.role,
+        kind: slot?.kind,
         requiresOtp: slot?.otpRequired === true,
         smsOptIn: r.smsOptIn === true,
       };
@@ -305,6 +306,7 @@ v1Routes.post('/v1/envelopes/from-template', rateLimit('SENDER_MUTATE'), async (
           const signerId = signerIds[f.recipientIndex];
           if (!signerId) return null;
           return {
+            id: f.key,
             signerId,
             type: f.type,
             page: f.page,
@@ -313,6 +315,7 @@ v1Routes.post('/v1/envelopes/from-template', rateLimit('SENDER_MUTATE'), async (
             width: f.width,
             height: f.height,
             required: f.required,
+            metadata: f.metadata,
           };
         })
         .filter((v): v is NonNullable<typeof v> => v !== null);
