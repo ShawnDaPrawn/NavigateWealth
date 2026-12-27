@@ -75,6 +75,42 @@ it('clears provider details when an applicant reports no existing products', () 
   expect(updateData).toHaveBeenCalledWith('existingProductProviders', {});
 });
 
+it('takes one click on a product for one click, on its words as much as on its box', () => {
+  // The words were counted twice, so clicking them changed nothing.
+  const updateData = vi.fn();
+  render(<Step4Services errors={[]} data={INITIAL_DATA} updateData={updateData} />);
+  fireEvent.click(screen.getByText('Unit Trust'));
+  expect(updateData).toHaveBeenCalledExactlyOnceWith('existingProducts', ['Unit Trust']);
+  updateData.mockClear();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Endowment' }));
+  expect(updateData).toHaveBeenCalledExactlyOnceWith('existingProducts', ['Endowment']);
+});
+
+it('lets somebody without a mouse choose the services and the timeline', () => {
+  // A service is required, and only a mouse could choose one.
+  const updateData = vi.fn();
+  const data = {
+    ...INITIAL_DATA,
+    accountReasons: ['Tax Planning'],
+    urgency: 'immediately' as const,
+  };
+  render(<Step4Services errors={[]} data={data} updateData={updateData} />);
+  const service = screen.getByRole('checkbox', { name: 'Life Assurance' });
+  service.focus();
+  expect(document.activeElement).toBe(service);
+  fireEvent.click(service);
+  expect(updateData).toHaveBeenCalledWith('accountReasons', ['Tax Planning', 'Life Assurance']);
+  const chosen = screen.getByRole('checkbox', { name: 'Tax Planning' });
+  expect(chosen.getAttribute('aria-checked')).toBe('true');
+
+  const soon = screen.getByRole('button', { name: /Within 1 month/ });
+  expect(soon.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(soon);
+  expect(updateData).toHaveBeenCalledWith('urgency', 'within_1_month');
+  const now = screen.getByRole('button', { name: /Immediately/ });
+  expect(now.getAttribute('aria-pressed')).toBe('true');
+});
+
 it('requires all legal names but tolerates case and surrounding spaces in the signature', () => {
   const data = {
     ...INITIAL_DATA,
