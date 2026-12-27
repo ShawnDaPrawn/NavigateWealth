@@ -4,8 +4,7 @@
  * be tested without the screen.
  */
 import {
-  restoreCalculatorValues,
-  visibleFields,
+  openingInputs,
   type CalculatorDefinition,
   type CalculatorNumberFormat,
   type CalculatorValues,
@@ -14,6 +13,8 @@ import {
   formatCalculatorInput,
   formatCalculatorNumber,
 } from '../../../../../../shared/calculators/format';
+import { readScreen } from '../../../../../../shared/calculators/screen';
+import { formatCurrency } from '../../../../../../utils/currencyFormatter';
 
 export interface ComparedScenario {
   name: string;
@@ -42,28 +43,45 @@ export function compareScenarios(
   saved: ReadonlyArray<{ name: string; inputs: Record<string, unknown> }>,
 ): ScenarioComparison {
   const runs = saved.map((scenario) => {
-    const values = restoreCalculatorValues(calculator, scenario.inputs);
-    const problem = calculator.problem(values);
+    // A comparison must ask for the same missing figures as reopening this plan.
+    const inputs = openingInputs(calculator, scenario.inputs);
+    const { facts, assumptions, waiting, problem, result } = readScreen(calculator, inputs);
+    const missing = waiting.map((field) => field.label).join(', ');
     return {
       name: scenario.name,
-      values,
-      shown: new Set(visibleFields(calculator.fields, values).map((field) => field.key)),
-      problem,
-      result: problem ? null : calculator.compute(values),
+      values: inputs.values,
+      shown: new Set(
+        [...facts, ...assumptions]
+          .filter((field) => !waiting.includes(field))
+          .map((field) => field.key),
+      ),
+      problem:
+        problem ??
+        (result ? null : missing ? `Please enter ${missing}.` : 'Enter the missing figures.'),
+      result,
     };
   });
 
-  const inputs = calculator.fields
-    .map((field) => ({
-      // Two fields in different groups can share a label ("Owed" under each debt).
-      label: field.group ? `${field.group}: ${field.label}` : field.label,
-      values: runs.map((run) =>
-        run.shown.has(field.key)
-          ? formatCalculatorInput(field, run.values[field.key])
-          : NOT_IN_SCENARIO,
-      ),
-    }))
-    .filter((row) => new Set(row.values).size > 1);
+  const inputs = calculator.fields.flatMap((field) => {
+    const raw = runs.map((run) => (run.shown.has(field.key) ? run.values[field.key] : undefined));
+    if (new Set(raw).size < 2) return [];
+    // Compare before formatting. Only expand precision when rounding would
+    // make two different amounts or rates look the same.
+    const formatted = raw.map((value) =>
+      value === undefined ? NOT_IN_SCENARIO : formatCalculatorInput(field, value),
+    );
+    const rounded = new Set(formatted).size < new Set(raw).size;
+    const values = raw.map((value, i) => {
+      if (rounded && typeof value === 'number') {
+        if (field.kind === 'currency') return formatCurrency(value);
+        if (field.kind === 'percent') return `${value}%`;
+      }
+      return formatted[i];
+    });
+    // Two fields in different groups can share a label ("Owed" under each debt).
+    const label = field.group ? `${field.group}: ${field.label}` : field.label;
+    return [{ label, values }];
+  });
 
   const formats = new Map<string, CalculatorNumberFormat>();
   for (const run of runs) {

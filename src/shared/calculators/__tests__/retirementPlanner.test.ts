@@ -95,6 +95,35 @@ describe('retirement planner', () => {
     expect(rows(rentalOnly).at(-1)![2]).toBe(0);
   });
 
+  it('rates the first withdrawal using the same year-end timing as the table', () => {
+    const example = {
+      ...base,
+      currentAge: 64,
+      retirementAge: 65,
+      grossMonthlyIncome: 40000,
+      currentRetirementSavings: 8000000,
+      monthlyContribution: 0,
+      replacementRatio: 80,
+      preRetirementReturn: 0,
+      postRetirementReturn: 8,
+      annualFees: 0,
+      salaryEscalation: 0,
+      inflation: 6,
+    };
+    const [opening, first] = rows(example);
+    expect(first[2]).toBeCloseTo(407040, 2);
+    const drawdown = figure(example, 'First-year drawdown');
+    expect(drawdown.value).toBeCloseTo((first[2] / opening[4]) * 100, 5);
+    expect(drawdown.tone).toBe('warn');
+    const justAbove = { ...example, grossMonthlyIncome: 39500 };
+    expect(figure(justAbove, 'First-year drawdown').meta).toMatch(/above 5% before rounding/);
+    expect(planner.compute(justAbove).notes.join(' ')).toContain('just over 5.0%');
+    expect(figure({ ...example, inflation: 0 }, 'First-year drawdown')).toMatchObject({
+      value: 4.8,
+      tone: 'ok',
+    });
+  });
+
   it('distinguishes an impossible drawdown from a plan that needs no withdrawal', () => {
     const empty = { ...base, currentRetirementSavings: 0, monthlyContribution: 0 };
     expect(planner.compute(empty).figures.some((f) => f.label === 'First-year drawdown')).toBe(

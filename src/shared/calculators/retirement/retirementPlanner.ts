@@ -7,6 +7,7 @@
 import {
   RETIREMENT_DEFAULT_ASSUMPTIONS as D,
   RETIREMENT_DRAWDOWN,
+  roundedDrawdownLimit,
   calculateRetirement,
 } from '../../fna-calculations/retirement.ts';
 import { figureValue, type CalculatorDefinition, type CalculatorTable } from '../types.ts';
@@ -14,6 +15,7 @@ import {
   durationText,
   escalationProblem,
   inflationProblem,
+  isAnnuityAge,
   isNumber,
   monthlyEffectiveRate,
   netReturnProblem,
@@ -156,6 +158,7 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
       to: 'living-annuity',
       label: "Draw an income from the capital at retirement, in today's money",
       carry: (v, result) => {
+        if (!isAnnuityAge(v.retirementAge)) return null;
         const atRetirement = figureValue(result, 'Capital at retirement');
         // The living annuity reads its figures as today's money, so the
         // capital goes over at today's value, not in retirement-date rands.
@@ -245,6 +248,7 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
         postRetirementReturn: postReturn,
         salaryEscalation: escalation,
       },
+      'first-year-end',
     );
 
     const yearsTo = r.yearsToRetirement;
@@ -326,6 +330,7 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
     const short = shortfall > 1;
     const lastsToAge = retirementAge + lastsYears;
     const drawdown = r.initialDrawdownRate ?? null;
+    const crossedLimit = drawdown === null ? undefined : roundedDrawdownLimit(drawdown);
 
     const headline = short
       ? `Projected capital of ${rands(r.projectedCapital)} at ${retirementAge} is ${rands(shortfall)} short of the ${rands(r.requiredCapital)} the target income needs. An extra ${rands(r.requiredAdditionalContribution)} a month from now closes the gap.`
@@ -402,7 +407,9 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
               label: 'First-year drawdown',
               value: drawdown * 100,
               format: 'percent',
-              meta: `Above ${percentText(RETIREMENT_DRAWDOWN.SUSTAINABLE_MAX * 100)} is at high risk of running out`,
+              meta: crossedLimit
+                ? `Just above ${percentText(crossedLimit * 100)} before rounding. High risk of running out.`
+                : `Above ${percentText(RETIREMENT_DRAWDOWN.SUSTAINABLE_MAX * 100)} is at high risk of running out`,
               tone:
                 r.drawdownStatus === 'sustainable' || r.drawdownStatus === 'not-required'
                   ? 'ok'

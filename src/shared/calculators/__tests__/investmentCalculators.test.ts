@@ -501,6 +501,30 @@ describe('education funding', () => {
     contributionEscalation: 0,
   };
 
+  it('stops saving after the final payable fee even when a later phase is fully sponsored', () => {
+    const plan = {
+      ...university,
+      childAge: 16,
+      schoolStartAge: 6,
+      schoolYears: 12,
+      schoolCostToday: 60000,
+      universityYears: 4,
+      universityCostToday: 0,
+      educationInflation: 0,
+      savedAlready: 60000,
+    };
+    expect(educationFees(plan)).toEqual([60000, 60000]);
+    expect(education.compute(plan)).toEqual(education.compute({ ...plan, universityYears: 0 }));
+    expect(
+      educationFees({
+        ...plan,
+        universityStartAge: 19,
+        universityYears: 1,
+        universityCostToday: 50000,
+      }),
+    ).toEqual([60000, 60000, 0, 50000]);
+  });
+
   it('grows each fee at education inflation from today', () => {
     const due = educationFees(education.defaults);
     // Ages 3 to 21.

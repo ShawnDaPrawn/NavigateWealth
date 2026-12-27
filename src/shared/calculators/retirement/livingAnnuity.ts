@@ -6,6 +6,7 @@ import { TAX_YEAR } from '../../tax/taxYear';
 import type { CalculatorDefinition } from '../types';
 import {
   inflationProblem,
+  isAnnuityAge,
   isNumber,
   netReturnProblem,
   percentProblem,
@@ -78,7 +79,7 @@ export const livingAnnuityCalculator: CalculatorDefinition<LivingAnnuityValues> 
   },
   problem(v) {
     if (!isNumber(v.capital) || v.capital <= 0) return 'Enter the capital in the living annuity.';
-    if (!isNumber(v.age) || v.age < 40 || v.age > 99) return 'Enter an age between 40 and 99.';
+    if (!isAnnuityAge(v.age)) return 'Enter an age between 40 and 99.';
     return (
       percentProblem(v.drawdownRate, 'a drawdown rate', MIN, MAX) ??
       netReturnProblem(v.annualReturn, v.annualFees) ??

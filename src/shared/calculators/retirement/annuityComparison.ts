@@ -7,6 +7,7 @@ import type { CalculatorDefinition } from '../types';
 import {
   escalationProblem,
   inflationProblem,
+  isAnnuityAge,
   isNumber,
   netReturnProblem,
   percentProblem,
@@ -99,7 +100,7 @@ export const annuityComparisonCalculator: CalculatorDefinition<AnnuityComparison
   },
   problem(v) {
     if (!isNumber(v.capital) || v.capital <= 0) return 'Enter the capital at retirement.';
-    if (!isNumber(v.age) || v.age < 40 || v.age > 99) return 'Enter an age between 40 and 99.';
+    if (!isAnnuityAge(v.age)) return 'Enter an age between 40 and 99.';
     return (
       percentProblem(v.lifeAnnuityRate, 'a life annuity income', 1, 25) ??
       escalationProblem(v.lifeAnnuityIncrease, 'a yearly increase in the life annuity') ??

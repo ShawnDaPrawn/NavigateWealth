@@ -7,6 +7,11 @@
  * quote a nominal rate compounded monthly, so loans use rate ÷ 12.
  */
 
+/** Age range accepted by the annuity projections. */
+export function isAnnuityAge(age: number): boolean {
+  return isNumber(age) && age >= 40 && age <= 99;
+}
+
 /** A typed percentage (7.5) as a decimal rate (0.075). */
 export function rate(percent: number): number {
   return percent / 100;

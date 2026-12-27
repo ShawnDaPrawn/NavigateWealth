@@ -191,6 +191,13 @@ function pct(rate: number, decimals = 1): string {
   return `${(rate * 100).toFixed(decimals)}%`;
 }
 
+/** Flag a crossed boundary that one-decimal percentage rounding would hide. */
+export function roundedDrawdownLimit(rate: number): number | undefined {
+  return [RETIREMENT_DRAWDOWN.SUSTAINABLE_MAX, RETIREMENT_DRAWDOWN.LIVING_ANNUITY_MAX].find(
+    (limit) => rate > limit && pct(rate) === pct(limit),
+  );
+}
+
 function rand(amount: number): string {
   return `R${Math.round(amount)
     .toString()
@@ -214,6 +221,7 @@ export function retirementInputProblem(inputs: { currentAge?: unknown }): string
 export function calculateRetirement(
   inputs: RetirementEngineInputs,
   assumptions: RetirementEngineAssumptions = {},
+  drawdownTiming: 'at-retirement' | 'first-year-end' = 'at-retirement',
 ): RetirementEngineResults {
   const problem = retirementInputProblem(inputs);
   if (problem) throw new RetirementCalculationError(problem);
@@ -294,7 +302,16 @@ export function calculateRetirement(
     initialDrawdownRate = null;
     drawdownStatus = 'exceeds-maximum';
   } else {
-    initialDrawdownRate = annualIncomeFromCapital / projectedCapital;
+    // The FNA quotes the income at retirement. The planner pays at year
+    // end after the first inflation increase, limited to available funds.
+    const firstDraw =
+      drawdownTiming === 'first-year-end'
+        ? Math.min(
+            annualIncomeFromCapital * (1 + inflation),
+            projectedCapital * (1 + postRetReturn),
+          )
+        : annualIncomeFromCapital;
+    initialDrawdownRate = firstDraw / projectedCapital;
     drawdownStatus =
       initialDrawdownRate > RETIREMENT_DRAWDOWN.LIVING_ANNUITY_MAX
         ? 'exceeds-maximum'
@@ -336,10 +353,12 @@ export function calculateRetirement(
     );
   }
   if (drawdownStatus === 'high' || drawdownStatus === 'exceeds-maximum') {
+    const limit =
+      initialDrawdownRate === null ? undefined : roundedDrawdownLimit(initialDrawdownRate);
     assumptionNotes.push(
       initialDrawdownRate === null
         ? 'No capital is projected at retirement to fund the required income.'
-        : `The projected capital would need an initial drawdown of ${pct(initialDrawdownRate)} p.a. Above ${pct(RETIREMENT_DRAWDOWN.SUSTAINABLE_MAX, 0)} a living annuity is at high risk of depletion (regulatory range ${pct(RETIREMENT_DRAWDOWN.LIVING_ANNUITY_MIN)}–${pct(RETIREMENT_DRAWDOWN.LIVING_ANNUITY_MAX)}).`,
+        : `The projected capital would need an initial drawdown of ${limit ? `just over ${pct(limit)}` : pct(initialDrawdownRate)} p.a. Above ${pct(RETIREMENT_DRAWDOWN.SUSTAINABLE_MAX, 0)} a living annuity is at high risk of depletion (regulatory range ${pct(RETIREMENT_DRAWDOWN.LIVING_ANNUITY_MIN)}–${pct(RETIREMENT_DRAWDOWN.LIVING_ANNUITY_MAX)}).`,
     );
   }
   assumptionNotes.push(

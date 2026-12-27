@@ -56,6 +56,9 @@ export function educationFees(v: EducationFundingValues): number[] {
     const today = (atSchool ? v.schoolCostToday : 0) + (atUniversity ? v.universityCostToday : 0);
     fees.push(today * Math.pow(1 + rate(v.educationInflation), age - childAge));
   }
+  // Intervening years still earn growth and contributions. A sponsored
+  // final phase, however, must not extend saving past the last payable fee.
+  while (fees.at(-1) === 0) fees.pop();
   return fees;
 }
 

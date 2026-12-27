@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { retirementPlannerCalculator } from '@/shared/calculators/retirement/retirementPlanner';
 import { budgetCalculator } from '@/shared/calculators/debt/budget';
 import { debtPayoffCalculator } from '@/shared/calculators/debt/debtPayoff';
 import { inflationCalculator } from '@/shared/calculators/utilities/inflation';
@@ -71,6 +72,47 @@ const scenario = (id: string, name: string, inputs: Record<string, unknown>) => 
 });
 
 describe('compareScenarios', () => {
+  it('does not use example income to calculate an incomplete legacy scenario', () => {
+    const { scenarios, inputs } = compareScenarios(
+      retirementPlannerCalculator as unknown as Erased,
+      [
+        {
+          name: 'Earlier',
+          inputs: {
+            currentAge: 35,
+            retirementAge: 60,
+            lifeExpectancyAge: 90,
+            currentSavings: 250000,
+            contributionAmount: 60000,
+            contributionFrequency: 'annually',
+          },
+        },
+        {
+          name: 'New',
+          inputs: { ...retirementPlannerCalculator.defaults, grossMonthlyIncome: 80000 },
+        },
+      ],
+    );
+    expect(scenarios[0].problem).toMatch(/income/i);
+    expect(scenarios[0].headline).toBeNull();
+    expect(scenarios[1].headline).toBeTruthy();
+    expect(inputs.find((row) => row.label === 'Gross monthly income')?.values[0]).not.toBe(
+      'R50,000',
+    );
+  });
+
+  it('shows cents when projections differ despite identical rounded inputs', () => {
+    const comparison = compareScenarios(
+      inflation,
+      [15000.01, 15000.49].map((amount) => ({
+        name: String(amount),
+        inputs: { amount, years: 30, inflation: 7 },
+      })),
+    );
+    expect(comparison.inputs.map((row) => row.values)).toEqual([['R15,000.01', 'R15,000.49']]);
+    expect(comparison.figures[0].values).toEqual(['R114,184', 'R114,188']);
+  });
+
   it('lists only the inputs that differ, and every figure', () => {
     const comparison = compareScenarios(inflation, [
       { name: 'Low', inputs: { amount: 100000, years: 20, inflation: 4 } },

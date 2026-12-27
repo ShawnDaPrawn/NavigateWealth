@@ -73,6 +73,14 @@ describe('hand-offs', () => {
     expect(figure(result, 'Estate duty')).toBe(figure(without, 'Estate duty')! + 400_000);
   });
 
+  it('offers the annuity link only for ages it accepts', () => {
+    for (const retirementAge of [39, 40, 99, 100]) {
+      const next = carry('retirement', 'living-annuity', { currentAge: 32, retirementAge });
+      if (retirementAge === 39 || retirementAge === 100) expect(next).toBeNull();
+      else expect(next?.age).toBe(retirementAge);
+    }
+  });
+
   it('takes the projected capital and the retirement age into a living annuity', () => {
     const planner = findCalculator('retirement');
     const result = planner?.compute(planner.defaults);
