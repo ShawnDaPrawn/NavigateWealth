@@ -319,6 +319,7 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
     const factor =
       Math.abs(realPost) < 0.000001 ? yearsIn : (1 - Math.pow(1 + realPost, -yearsIn)) / realPost;
     const sustainableMonthlyToday = r.projectedCapital / factor / 12 / deflator;
+    const otherMonthlyToday = Math.max(0, v.otherMonthlyRetirementIncome);
 
     const shortfall = r.capitalShortfall;
     // Within a rand of the capital needed is on track, not a shortfall.
@@ -375,22 +376,27 @@ export const retirementPlannerCalculator: CalculatorDefinition<RetirementPlanner
         },
         {
           label: 'Income the capital sustains',
-          value: sustainableMonthlyToday + Math.max(0, v.otherMonthlyRetirementIncome),
+          value: sustainableMonthlyToday,
           format: 'currency',
-          meta: `A month in today's money, for ${durationText(yearsIn * 12)}`,
+          meta: `A month in today's money, for ${durationText(yearsIn * 12)}${otherMonthlyToday > 0 ? `, besides ${rands(otherMonthlyToday)} a month of other income` : ''}`,
         },
-        {
-          label: 'First-year drawdown',
-          value: drawdown === null ? 0 : drawdown * 100,
-          format: 'percent',
-          meta: `Above ${percentText(RETIREMENT_DRAWDOWN.SUSTAINABLE_MAX * 100)} is at high risk of running out`,
-          tone:
-            r.drawdownStatus === 'sustainable' || r.drawdownStatus === 'not-required'
-              ? 'ok'
-              : r.drawdownStatus === 'high'
-                ? 'warn'
-                : 'bad',
-        },
+        // No rate without capital: 0% would read as the safest plan there is.
+        ...(drawdown === null
+          ? []
+          : [
+              {
+                label: 'First-year drawdown',
+                value: drawdown * 100,
+                format: 'percent' as const,
+                meta: `Above ${percentText(RETIREMENT_DRAWDOWN.SUSTAINABLE_MAX * 100)} is at high risk of running out`,
+                tone:
+                  r.drawdownStatus === 'sustainable' || r.drawdownStatus === 'not-required'
+                    ? ('ok' as const)
+                    : r.drawdownStatus === 'high'
+                      ? ('warn' as const)
+                      : ('bad' as const),
+              },
+            ]),
         {
           label: 'Capital lasts to age',
           value: lastsToAge,

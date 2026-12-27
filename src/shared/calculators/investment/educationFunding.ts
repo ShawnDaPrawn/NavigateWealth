@@ -246,6 +246,7 @@ export const educationFundingCalculator: CalculatorDefinition<EducationFundingVa
     const run = runEducationFund(v, fees, saving);
     const total = fees.reduce((sum, fee) => sum + fee, 0);
     const { dueNow } = run;
+    const leftOver = run.years.at(-1)?.balance ?? 0;
     const firstFeeIn = fees.findIndex((fee) => fee > 0);
     const yearsOfSaving = Math.max(0, fees.length - 1);
     const inflation = rate(v.educationInflation);
@@ -268,7 +269,7 @@ export const educationFundingCalculator: CalculatorDefinition<EducationFundingVa
     const notes = [
       `Fees rise ${percentText(v.educationInflation)} a year, usually faster than prices in general. The fund earns ${percentText(v.annualReturn)} less ${percentText(v.annualFees)} in fees, and the saving rises ${percentText(v.contributionEscalation)} a year.`,
       "Each year's fees are paid at the start of the year. Saving runs until the year the last fees are paid.",
-      'The saving shown is the least that pays every fee when it falls due, so the fund is empty after the last one. Where school fees start soon, most of them are met from that saving as it comes in.',
+      `The saving shown is the least that pays every fee when it falls due. The fund ${leftOver >= 1 ? `has ${rands(leftOver)} left` : 'is empty'} after the last one. Where school fees start soon, most of them are met from that saving as it comes in.`,
     ];
     if (dueNow > 0) {
       notes.push(
@@ -279,7 +280,7 @@ export const educationFundingCalculator: CalculatorDefinition<EducationFundingVa
     return {
       headline:
         saving > 0
-          ? `Fees of ${rands(total)} fall due over the next ${durationText(fees.length * 12)}. Saving ${rands(saving)} a month, rising each year, pays every one of them${dueNow > 0 ? " after this year's" : ''}.`
+          ? `Fees of ${rands(total)} fall due over the next ${durationText(fees.length * 12)}. Saving ${rands(saving)} a month${v.contributionEscalation > 0 ? ', rising each year,' : ''} pays every one of them${dueNow > 0 ? " after this year's" : ''}.`
           : dueNow > 0
             ? `Fees of ${rands(total)} fall due and ${rands(dueNow)} of this year's is not covered by what is saved. What is saved covers the rest.`
             : `What is already saved covers the fees of ${rands(total)}: no further saving is needed on these assumptions.`,
