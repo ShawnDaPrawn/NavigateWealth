@@ -39,7 +39,8 @@ import {
   getMemberLabels,
   healthForMembers,
   validHealth,
-  hasMemberAge,
+  hasSpouse,
+  membersComplete,
   loadDraft,
   saveDraft,
 } from './medicalAid/model';
@@ -96,18 +97,7 @@ export function MedicalAidQuoteWizard({
 
   // ── Validation per step ──
 
-  const step1Valid = useMemo(() => {
-    if (!members.membership_type) return false;
-    if (!hasMemberAge(members.main)) return false;
-    const showSpouse =
-      members.membership_type === 'main_spouse' || members.membership_type === 'family';
-    if (showSpouse && !hasMemberAge(members.spouse)) return false;
-    if (members.membership_type === 'family') {
-      if (members.children.length === 0) return false;
-      if (members.children.some((c) => !hasMemberAge(c))) return false;
-    }
-    return true;
-  }, [members]);
+  const step1Valid = membersComplete(members);
 
   const step2Valid = useMemo(() => {
     return Boolean(
@@ -187,7 +177,7 @@ export function MedicalAidQuoteWizard({
         },
       };
 
-      if (members.membership_type === 'main_spouse' || members.membership_type === 'family') {
+      if (hasSpouse(members)) {
         membersPayload.spouse = {
           dob: members.spouse.dob || null,
           age: members.spouse.age ? parseInt(members.spouse.age, 10) : null,

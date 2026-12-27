@@ -214,3 +214,37 @@ it.each([34, 35])('uses the right medical history and family fields at age %i', 
   }
   expect(medical.loadDraft()).toBeNull();
 });
+
+it('sends a family quote for one parent and their child', async () => {
+  medical.saveDraft({
+    currentStep: 1,
+    members: {
+      membership_type: 'family',
+      main: { age: '33', dob: '' },
+      spouse: { age: '', dob: '' },
+      children: [{ age: '4', dob: '' }],
+    },
+    preferences: {
+      cover_type: 'hospital_only',
+      network: 'open_access',
+      budget_band: 'under_2500',
+      province: 'Gauteng',
+    },
+    medical_aid_history: {
+      ...medical.getInitialHistory(),
+      current_status: 'not_currently_on',
+      time_without_sa_medical_aid: 'never_had',
+    },
+    health: { ...medical.getInitialHealth(), has_chronic_conditions: false },
+  });
+  render(<MedicalAidQuoteWizard {...contact} />);
+  screen.getByText('Spouse / Partner (optional)');
+  next();
+  next();
+  next();
+  next();
+  submit();
+  const { members } = (await submission()).productDetails;
+  expect(members.children).toEqual([{ age: 4, dob: null }]);
+  expect(members).not.toHaveProperty('spouse');
+});

@@ -2,8 +2,10 @@ import { afterEach, expect, it } from 'vitest';
 import {
   getInitialHealth,
   getInitialMembers,
+  getMemberLabels,
   healthForMembers,
   loadDraft,
+  membersComplete,
   saveDraft,
   validHealth,
   getInitialHistory,
@@ -50,4 +52,35 @@ it('sends an outdated saved review back to Health instead of sending removed mem
     health,
   });
   expect(loadDraft()).toMatchObject({ currentStep: 4, health: { applies_to_members: [] } });
+});
+
+const aged = (age: string) => ({ dob: '', age });
+const nobody = aged('');
+
+it('lets a parent without a partner ask for a family quote', () => {
+  const alone = { ...family, main: aged('36') };
+  expect(membersComplete(alone)).toBe(true);
+  expect(getMemberLabels(alone)).toEqual(['Main', 'Child 1', 'Child 2']);
+  expect(getMemberLabels({ ...alone, spouse: aged('0') })).toContain('Spouse');
+});
+
+it('still asks for the age of everyone else on the quote', () => {
+  const alone = { ...family, main: aged('36') };
+  expect(membersComplete({ ...alone, main: nobody })).toBe(false);
+  expect(membersComplete({ ...alone, children: [aged('4'), nobody] })).toBe(false);
+  expect(membersComplete({ ...alone, children: [] })).toBe(false);
+  const couple = { ...getInitialMembers(), membership_type: 'main_spouse', main: aged('36') };
+  expect(membersComplete(couple)).toBe(false);
+  expect(membersComplete({ ...couple, spouse: aged('38') })).toBe(true);
+  expect(membersComplete({ ...couple, membership_type: 'main_only' })).toBe(true);
+  expect(membersComplete({ ...couple, membership_type: '' })).toBe(false);
+});
+
+it('asks again about a condition of a partner who was taken off the quote', () => {
+  const both = { ...family, main: aged('36'), spouse: aged('38') };
+  const theirs = { ...health, applies_to_members: ['Spouse'] };
+  expect(healthForMembers(theirs, both, both)).toEqual(theirs);
+  expect(healthForMembers(theirs, { ...both, spouse: nobody }, both).applies_to_members).toEqual(
+    [],
+  );
 });

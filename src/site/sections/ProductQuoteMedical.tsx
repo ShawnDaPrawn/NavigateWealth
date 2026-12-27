@@ -29,7 +29,8 @@ import {
   getMemberLabels,
   healthForMembers,
   validHealth,
-  hasMemberAge,
+  hasSpouse,
+  membersComplete,
   loadDraft,
   saveDraft,
   type HealthState,
@@ -94,18 +95,7 @@ export function ProductQuoteMedical({ contact, parentSubmissionId, onSuccess }: 
   const mainMemberAge = useMemo(() => getMainMemberAge(members.main), [members.main]);
   const memberLabels = useMemo(() => getMemberLabels(members), [members]);
 
-  const step1Valid = useMemo(() => {
-    if (!members.membership_type) return false;
-    if (!hasMemberAge(members.main)) return false;
-    const showSpouse =
-      members.membership_type === 'main_spouse' || members.membership_type === 'family';
-    if (showSpouse && !hasMemberAge(members.spouse)) return false;
-    if (members.membership_type === 'family') {
-      if (members.children.length === 0) return false;
-      if (members.children.some((c) => !hasMemberAge(c))) return false;
-    }
-    return true;
-  }, [members]);
+  const step1Valid = membersComplete(members);
 
   const step2Valid = Boolean(
     preferences.cover_type &&
@@ -282,7 +272,9 @@ function MembersStep({
         </Panel>
       ) : null}
       {showSpouse ? (
-        <Panel title="Spouse / Partner">
+        <Panel
+          title={`Spouse / Partner${members.membership_type === 'family' ? ' (optional)' : ''}`}
+        >
           <MemberFields
             member={members.spouse}
             agePlaceholder="e.g. 32"
@@ -584,7 +576,7 @@ function ReviewStep({
     ],
     ['Main member', v(displayDob(members.main))],
   ];
-  if (members.membership_type === 'main_spouse' || members.membership_type === 'family') {
+  if (hasSpouse(members)) {
     memberRows.push(['Spouse / Partner', v(displayDob(members.spouse))]);
   }
   if (members.membership_type === 'family') {

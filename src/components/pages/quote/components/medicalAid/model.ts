@@ -218,6 +218,20 @@ export function hasMemberAge(m: MemberEntry): boolean {
   return Boolean(m.dob || m.age);
 }
 
+/** Whether a partner is on the quote. A family may be one parent with children. */
+export function hasSpouse({ membership_type, spouse }: MembersState): boolean {
+  return (
+    membership_type === 'main_spouse' || (membership_type === 'family' && hasMemberAge(spouse))
+  );
+}
+
+/** Whether the ages of everyone on the quote are filled in. */
+export function membersComplete({ membership_type, main, spouse, children }: MembersState) {
+  if (!membership_type || !hasMemberAge(main)) return false;
+  if (membership_type === 'main_spouse') return hasMemberAge(spouse);
+  return membership_type !== 'family' || (children.length > 0 && children.every(hasMemberAge));
+}
+
 export function displayDob(m: MemberEntry): string {
   if (m.dob) {
     try {
@@ -291,9 +305,7 @@ export function validHealth(health: HealthState): boolean {
 /** Build list of member labels for the "applies to" multi-select in Step 4 */
 export function getMemberLabels(members: MembersState): string[] {
   const labels: string[] = ['Main'];
-  if (members.membership_type === 'main_spouse' || members.membership_type === 'family') {
-    labels.push('Spouse');
-  }
+  if (hasSpouse(members)) labels.push('Spouse');
   if (members.membership_type === 'family') {
     members.children.forEach((_, i) => labels.push(`Child ${i + 1}`));
   }

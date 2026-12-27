@@ -19,6 +19,7 @@ import {
   TENURE_OFF_OPTIONS,
   TENURE_ON_OPTIONS,
   displayDob,
+  hasSpouse,
 } from './model';
 
 export function Step5Review({
@@ -86,9 +87,7 @@ export function Step5Review({
         <SectionHeader title="Members" step={1} />
         <Row label="Membership type" value={membershipLabel} />
         <Row label="Main member" value={displayDob(members.main)} />
-        {(members.membership_type === 'main_spouse' || members.membership_type === 'family') && (
-          <Row label="Spouse / Partner" value={displayDob(members.spouse)} />
-        )}
+        {hasSpouse(members) && <Row label="Spouse / Partner" value={displayDob(members.spouse)} />}
         {members.membership_type === 'family' &&
           members.children.map((child, i) => (
             <Row key={i} label={`Child ${i + 1}`} value={displayDob(child)} />
