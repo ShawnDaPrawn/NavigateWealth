@@ -276,7 +276,7 @@
 }
 .nw-site .nwqc-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(230px, 34%)), 1fr));
   gap: 18px 16px;
 }
 .nw-site .nwqc-field {
@@ -494,6 +494,7 @@
 }
 .nw-site .nwqc-note {
   margin: 0;
+  max-width: 640px;
   display: flex;
   gap: 10px;
   align-items: flex-start;
@@ -546,6 +547,11 @@
   grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
   border-top: 1px solid var(--nw-line);
   border-left: 1px solid var(--nw-line);
+}
+@media (min-width: 641px) {
+  .nw-site .nwqc-logos {
+    grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  }
 }
 .nw-site .nwqc-logo {
   height: 60px;

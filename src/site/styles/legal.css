@@ -100,7 +100,7 @@
 .nw-site.nwlg .nwlg-hero-grid {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
   gap: 48px 56px;
   align-items: center;
   padding-top: clamp(48px, 7vw, 88px);
@@ -986,7 +986,16 @@
 .nw-site.nwld .nwld-main {
   flex: 1 1 auto;
   min-width: 0;
+  /* A comfortable line to read; wider screens centre it instead of widening it. */
   max-width: 780px;
+  margin-inline: auto;
+}
+@media (min-width: 1680px) {
+  /* As wide as the contents list, so the text sits on the page's centre line. */
+  .nw-site.nwld .nwld-body::after {
+    content: '';
+    flex: 0 0 300px;
+  }
 }
 
 /* Contents above the text, below the laptop layout */
@@ -1261,6 +1270,16 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 16px;
+}
+@media (min-width: 641px) {
+  .nw-site.nwld .nwld-related-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1101px) {
+  .nw-site.nwld .nwld-related-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .nw-site.nwld .nwld-rel {
   display: flex;

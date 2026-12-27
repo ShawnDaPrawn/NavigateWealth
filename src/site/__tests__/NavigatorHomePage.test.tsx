@@ -106,6 +106,9 @@ describe('Navigator home page', () => {
     const hero = screen.getByRole('region', { name: 'Hero' });
     expect(hero.textContent).not.toMatch(/Pretoria|Gauteng/);
     expect(within(hero).getByText('Nationwide')).toBeDefined();
+    const enquiry = screen.getByRole('region', { name: /Take the First Step/ });
+    expect(enquiry.textContent).not.toMatch(/Pretoria|Gauteng/);
+    expect(within(enquiry).getByText('Online or in person')).toBeDefined();
   });
 
   it('links only to routes the site already serves', async () => {

@@ -35,9 +35,6 @@
   background: var(--nw-paper);
   padding: clamp(24px, 3vw, 36px) 0 var(--nw-sec-lg);
 }
-.nw-site.nwni .nwni-wrap {
-  max-width: 1180px;
-}
 
 /* Shared pieces */
 .nw-site.nwni .nwni-label {
@@ -469,9 +466,36 @@
   gap: 10px;
 }
 
+/* ── A laptop and up: the issue, with everything else beside it ── */
+@media (min-width: 1100px) {
+  .nw-site.nwni .nwni-mast,
+  .nw-site.nwni .nwni-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 26vw / var(--nw-scale), 460px);
+    gap: 28px;
+  }
+  .nw-site.nwni .nwni-cols {
+    align-items: start;
+  }
+  .nw-site.nwni .nwni-side {
+    position: sticky;
+    top: calc(73px + 24px);
+  }
+  .nw-site.nwni .nwni-more,
+  .nw-site.nwni .nwni-advice {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .nw-site.nwni .nwni-prev,
+  .nw-site.nwni .nwni-sub,
+  .nw-site.nwni .nwni-advice-p {
+    flex: none;
+  }
+}
+
 /* ── Other states ── */
 .nw-site.nwni .nwni-loading {
-  min-height: 60vh;
+  min-height: calc(60vh / var(--nw-scale));
   display: flex;
   align-items: center;
   justify-content: center;

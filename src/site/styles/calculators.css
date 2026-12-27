@@ -150,8 +150,51 @@
 }
 .nw-site .nwcl-groups {
   display: grid;
-  gap: 40px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px 20px;
   margin: 32px 0 0;
+}
+/* Three across: the areas and the lists hold threes. An area with one
+   calculator takes one column, so those areas share a row. */
+@media (min-width: 641px) {
+  .nw-site .nwcl-cards,
+  .nw-site .nwcl-groups {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .nw-site .nwcl-group {
+    grid-column: 1 / -1;
+  }
+  .nw-site .nwcl-group--one {
+    grid-column: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .nw-site .nwcl-group--one .nwcl-cards {
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Two cards fill the row between them: upright on a tablet, lying down on a
+   laptop, where an upright pair would grow into two banners. */
+@media (min-width: 641px) {
+  .nw-site .nwcl-cards--two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1241px) {
+  .nw-site .nwcl-cards--two .nwcl-card {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto auto 1fr auto;
+    column-gap: 28px;
+    padding: 26px 26px 26px 0;
+  }
+  .nw-site .nwcl-cards--two .nwcl-card-photo {
+    grid-row: 1 / 5;
+    margin: -26px 0;
+    aspect-ratio: auto;
+    min-height: 260px;
+  }
 }
 .nw-site .nwcl-group-title {
   margin: 0;

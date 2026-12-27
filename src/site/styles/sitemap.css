@@ -188,9 +188,13 @@
 }
 .nw-site .nwsm-jumps {
   margin-top: 22px;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 12px;
+}
+/* At most four across, and a part row stretches to the full width. */
+.nw-site .nwsm-jumps > * {
+  flex: 1 1 max(200px, 22%);
 }
 .nw-site .nwsm-jump {
   display: flex;

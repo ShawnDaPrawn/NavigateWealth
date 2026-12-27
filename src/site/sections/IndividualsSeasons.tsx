@@ -64,7 +64,7 @@ export function IndividualsSeasons({
               imageKey={photo.imageKey}
               alt={photo.alt}
               className="nwfi-figure-img"
-              sizes="(max-width: 1320px) 50vw, 576px"
+              sizes="(min-width: 2560px) 1140px, (min-width: 950px) 46vw, 100vw"
               hiddenBelow={760}
             />
           </div>

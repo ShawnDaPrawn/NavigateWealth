@@ -235,6 +235,17 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
   gap: 16px;
 }
+/* Eight services: two or four across, so every row is full. */
+@media (min-width: 641px) {
+  .nw-site .nwgq-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1101px) {
+  .nw-site .nwgq-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 .nw-site .nwgq-card {
   display: flex;
   flex-direction: column;

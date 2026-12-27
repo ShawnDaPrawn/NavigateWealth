@@ -77,7 +77,7 @@ export function CalculatorHero({
               src={photo.src}
               imageKey={photo.imageKey}
               alt=""
-              sizes="(max-width: 1200px) 45vw, 560px"
+              sizes="(min-width: 2560px) 1030px, 42vw"
               width={1440}
               height={1080}
               priority

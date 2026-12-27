@@ -67,7 +67,7 @@
 /* Two columns that stack below ~1000px: journey, support. */
 .nw-site.nwfa .nwfa-split {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
   gap: 48px 72px;
   align-items: center;
 }
@@ -124,7 +124,7 @@
 }
 .nw-site.nwfa .nwfa-hero-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
   gap: 48px 64px;
   align-items: center;
   padding-top: clamp(48px, 7vw, 88px);
@@ -327,6 +327,11 @@
   grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   gap: 24px 8px;
 }
+@media (min-width: 641px) {
+  .nw-site.nwfa .nwfa-stages {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
 .nw-site.nwfa .nwfa-stages::before {
   content: '';
   position: absolute;
@@ -437,7 +442,8 @@
   margin: 48px 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  /* Never more than three across, so the six services fill their rows. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(320px, 30%)), 1fr));
   gap: 20px;
 }
 .nw-site.nwfa .nwfa-cards > li {
@@ -712,7 +718,8 @@
   margin: 28px 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  /* Never more than two across: four make two full rows. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(220px, 34%)), 1fr));
   gap: 12px;
 }
 .nw-site.nwfa .nwfa-feats li {
@@ -768,6 +775,16 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
   gap: 36px 28px;
+}
+@media (min-width: 641px) {
+  .nw-site.nwfa .nwfa-legs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1001px) {
+  .nw-site.nwfa .nwfa-legs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .nw-site.nwfa .nwfa-leg-mark {
   width: 56px;
@@ -927,9 +944,13 @@
 }
 
 /* ── Narrower screens, at the board's breakpoints ── */
-@media (max-width: 860px) {
-  .nw-site.nwfa :is(.nwfa-band-rose, .nwfa-cta-rose),
+@media (max-width: 1000px) {
   .nw-site.nwfa .nwfa-legs-track::before {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  .nw-site.nwfa :is(.nwfa-band-rose, .nwfa-cta-rose) {
     display: none;
   }
 }
