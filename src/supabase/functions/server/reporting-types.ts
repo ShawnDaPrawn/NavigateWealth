@@ -134,22 +134,6 @@ export interface KvReportApplication {
   [key: string]: unknown;
 }
 
-export interface KvReportFna {
-  type?: string;
-  status?: string;
-  clientId?: string;
-  clientName?: string;
-  adviserId?: string;
-  adviserName?: string;
-  createdAt?: string;
-  created_at?: string;
-  updatedAt?: string;
-  updated_at?: string;
-  completedAt?: string;
-  publishedAt?: string;
-  [key: string]: unknown;
-}
-
 // Client growth report result
 export interface ClientGrowthReport {
   data: ClientGrowthDataPoint[];

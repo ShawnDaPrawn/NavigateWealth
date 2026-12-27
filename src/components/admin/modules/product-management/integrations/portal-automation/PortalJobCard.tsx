@@ -198,7 +198,7 @@ export function PortalJobCard({
             <CardDescription>
               {variant === 'active'
                 ? 'GitHub Actions runs the Playwright worker and updates this status automatically.'
-                : `This run finished on ${finishedAtLabel}. Start a new policy update above to run again.`}
+                : `This run ended on ${finishedAtLabel}. Start a new policy update above to run again.`}
             </CardDescription>
           </div>
           <Badge variant="outline" className="border-blue-200 bg-blue-50 text-blue-800">

@@ -3,11 +3,12 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { requireAdmin } from './auth-mw.ts';
+import { normaliseRunMode, uploadPortalLiveView } from './integrations-portal-runtime.ts';
 import {
-  normaliseRunMode,
-  dispatchPortalGitHubAction,
-  uploadPortalLiveView,
-} from './integrations-portal-runtime.ts';
+  portalJobIsUnderWay,
+  portalJobToShow,
+  startPortalWorker,
+} from './integrations-portal-job-state.ts';
 import {
   normalisePolicyScheduleConfig,
   normaliseDocumentArtifactConfigs,
@@ -42,7 +43,6 @@ import { getSchemaForCategory } from './integrations-field-utils.ts';
 import type { KvProvider } from './integrations-types.ts';
 import type {
   PortalJobStatus,
-  PortalAutomationHost,
   PortalSyncJob,
   PortalJobHistoryEntry,
   PortalDiscoveryReport,
@@ -232,21 +232,7 @@ app.post('/portal-jobs', requireAdmin, async (c) => {
       updatedAt: now,
     });
 
-    const dispatchPatch = await dispatchPortalGitHubAction(job).catch((error) => ({
-      automationHost: 'manual' as PortalAutomationHost,
-      actionsDispatchError: getErrMsg(error).slice(0, 500),
-      message: `Portal job queued, but GitHub Actions did not start: ${getErrMsg(error)}`.slice(
-        0,
-        500,
-      ),
-    }));
-    const finalJob: PortalSyncJob = {
-      ...job,
-      ...dispatchPatch,
-      updatedAt: new Date().toISOString(),
-    };
-
-    await kv.set(`portal-job:${job.id}`, finalJob);
+    const finalJob = await startPortalWorker(job);
 
     return c.json({ success: true, job: finalJob, flow: sanitisePortalFlow(flow) });
   } catch (e) {
@@ -300,7 +286,7 @@ app.get('/portal-jobs/latest', requireAdmin, async (c) => {
       await kv.del(`portal-job:latest:${providerId}:${categoryId}`);
       return c.json({ success: true, job: null });
     }
-    return c.json({ success: true, job });
+    return c.json({ success: true, job: portalJobToShow(job) });
   } catch (e) {
     log.error('Latest portal job fetch error:', e);
     return c.json({ error: 'Failed to fetch latest portal job' }, 500);
@@ -331,7 +317,7 @@ app.get('/portal-jobs/history', requireAdmin, async (c) => {
           record.providerId === providerId &&
           record.categoryId === categoryId,
       )
-      .map((record) => record as unknown as PortalSyncJob)
+      .map((record) => portalJobToShow(record as unknown as PortalSyncJob))
       .sort((a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || ''))
       .slice(0, limit)
       .map((job): PortalJobHistoryEntry => ({
@@ -378,7 +364,7 @@ app.get('/portal-jobs/:jobId', requireAdmin, async (c) => {
     if (scopeError) {
       return c.json({ error: scopeError }, 409);
     }
-    return c.json({ success: true, job });
+    return c.json({ success: true, job: portalJobToShow(job) });
   } catch (e) {
     log.error('Portal job fetch error:', e);
     return c.json({ error: 'Failed to fetch portal job' }, 500);
@@ -446,11 +432,17 @@ app.post('/portal-jobs/:jobId/items/:itemId/retry', requireAdmin, async (c) => {
       updatedAt: now,
     };
 
-    const updatedJob = await persistPortalJobItems(job, items, {
-      status: ['staged', 'failed', 'cancelled'].includes(job.status) ? 'queued' : job.status,
+    // A worker still on the job reads the policy next. A job that ended, or
+    // whose worker died or never started, needs a new one.
+    const needsWorker =
+      !portalJobIsUnderWay(job) || (job.status === 'queued' && !!job.actionsDispatchError);
+    const queuedJob = await persistPortalJobItems(job, items, {
+      ...(needsWorker ? { status: 'queued', error: undefined, completedAt: undefined } : {}),
+      actionsDispatchError: undefined,
       currentStep: 'retry_queued',
       message: `Queued ${items[itemIndex].clientName} / ${items[itemIndex].policyNumber} for retry.`,
     });
+    const updatedJob = needsWorker ? await startPortalWorker(queuedJob) : queuedJob;
 
     return c.json({
       success: true,

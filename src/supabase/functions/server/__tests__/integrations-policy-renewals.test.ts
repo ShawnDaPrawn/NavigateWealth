@@ -68,6 +68,11 @@ describe('policy renewal calendar', () => {
     expect(collectPolicyRenewals([invalid], schemas)).toEqual([]);
   });
 
+  it('gives the calendar a day it can read when the date was written out in words', () => {
+    const policy = { categoryId: 'medical_aid', data: { ma_inception: '15 Mar 2010' } };
+    expect(collectPolicyRenewals([[policy]], [])).toMatchObject([{ inceptionDate: '2010-03-15' }]);
+  });
+
   it('honours overrides and limits anniversary fields to retirement plans', () => {
     const fields = [{ id: 'when', name: 'Anniversary Date' }];
     const schemas = ['retirement_pre', 'risk_planning'].map((categoryId) => ({

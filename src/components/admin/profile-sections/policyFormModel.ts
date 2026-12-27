@@ -207,3 +207,11 @@ export function preparePolicyDataForSave(
     structure,
   );
 }
+
+/** The fields whose value is not what the form was opened with. */
+export function changedPolicyFields(opened: unknown, saved: Record<string, unknown>): string[] {
+  const before = (opened as Record<string, unknown> | undefined) || {};
+  return [...new Set([...Object.keys(before), ...Object.keys(saved)])].filter(
+    (id) => JSON.stringify(before[id]) !== JSON.stringify(saved[id]),
+  );
+}

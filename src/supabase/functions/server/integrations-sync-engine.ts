@@ -40,12 +40,10 @@ import {
   getSchemaForCategory,
   getPolicyNumberForPolicy,
   coerceFieldValue,
-  holdIfOvertaken,
   resolveRawPortalValue,
 } from './integrations-field-utils.ts';
-import { clientPolicies } from './repositories/integration-book-repository.ts';
+import { publishClientRows } from './integrations-sync-publish.ts';
 import { categoryMatches, inferPortalRowCategoryId } from './integrations-portal-guards.ts';
-import { recalculateClientTotals } from './integrations-derive.ts';
 import type { KvPolicy, KvSchema, SchemaField, KvProvider } from './integrations-types.ts';
 import type {
   PortalSyncJob,
@@ -587,72 +585,20 @@ export async function publishSyncRun(
     return row.matchStatus === 'matched' && row.policyId && row.clientId && row.diffs.length > 0;
   });
 
-  const clientIds = Array.from(new Set(rowsToPublish.map((row) => row.clientId!).filter(Boolean)));
-  const policiesByClient = new Map<string, KvPolicy[]>();
-
-  for (const clientId of clientIds) {
-    policiesByClient.set(clientId, (await clientPolicies.get(clientId)) || []);
-  }
-
-  const touchedClients = new Set<string>();
-
-  for (const row of rowsToPublish) {
+  for (const clientId of new Set(rowsToPublish.map((row) => row.clientId!))) {
+    const rows = rowsToPublish.filter((row) => row.clientId === clientId);
     try {
-      const policies = policiesByClient.get(row.clientId!);
-      const policyIndex = policies?.findIndex((policy) => policy.id === row.policyId) ?? -1;
-      if (!policies || policyIndex === -1) {
-        row.publishStatus = 'failed';
-        row.warnings = [...row.warnings, 'Matched policy could not be found at publish time'];
-        continue;
-      }
-
-      const policy = policies[policyIndex];
-      if (holdIfOvertaken(row, policy)) continue;
-      const lockedSet = new Set(policy.lockedFields || []);
-      const updatedData = { ...policy.data };
-      const appliedFields: string[] = [];
-
-      for (const diff of row.diffs) {
-        // Locks hold on publish for every source, portal included.
-        if (lockedSet.has(diff.fieldId)) continue;
-        updatedData[diff.fieldId] = diff.newValue;
-        appliedFields.push(diff.fieldId);
-      }
-
-      if (appliedFields.length === 0) {
-        row.publishStatus = 'skipped';
-        continue;
-      }
-
-      policies[policyIndex] = {
-        ...policy,
-        data: updatedData,
-        updatedAt: new Date().toISOString(),
-        integrationSyncHistory: [
-          ...(policy.integrationSyncHistory || []),
-          {
-            runId: run.id,
-            providerId: run.providerId,
-            categoryId: run.categoryId,
-            publishedAt: new Date().toISOString(),
-            source: run.source,
-            fieldsApplied: appliedFields,
-          },
-        ].slice(-20),
-      };
-
-      row.publishStatus = 'published';
-      row.autoPublishEligible = false;
-      touchedClients.add(row.clientId!);
+      await publishClientRows(run, clientId, rows);
     } catch (e) {
-      row.publishStatus = 'failed';
-      row.warnings = [...row.warnings, `Publish failed: ${getErrMsg(e)}`];
+      // Left to accept again: nothing of this client's was written.
+      for (const row of rows) {
+        row.publishStatus = 'pending';
+        row.warnings = [
+          ...row.warnings,
+          `The policy could not be saved, so nothing was written. Try again. (${getErrMsg(e)})`,
+        ];
+      }
     }
-  }
-
-  for (const clientId of touchedClients) {
-    await clientPolicies.put(clientId, policiesByClient.get(clientId) || []);
-    await recalculateClientTotals(clientId);
   }
 
   run.updatedAt = new Date().toISOString();

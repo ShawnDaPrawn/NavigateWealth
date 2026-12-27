@@ -180,15 +180,16 @@ describe('dashboard reads every source it reports on', () => {
     store.set('user_profile:u1', { id: 'u1', createdAt: today });
     store.set('user_profile:u2', { id: 'u2', createdAt: today });
     store.set('application:a1', { id: 'a1', created_at: today });
-    store.set('fna:f1', { id: 'f1' });
-    store.set('fna:f2', { id: 'f2' });
-    store.set('fna:f3', { id: 'f3' });
+    store.set('risk_planning_fna:f1', { id: 'f1', status: 'published' });
+    store.set('risk_planning_fna:u1:latest', { id: 'f1', status: 'published' });
+    store.set('retirement_fna:f2', { id: 'f2', status: 'draft' });
+    store.set('tax-planning-fna:client:u1:f3', { id: 'f3', status: 'draft' });
     store.set('communication_history:c1', { id: 'c1' });
 
     const report = await getDashboardReport();
     expect(report.clients.total).toBe(2);
     expect(report.applications.total).toBe(1);
-    expect(report.fnas.total).toBe(3);
+    expect(report.fnas).toEqual({ total: 3, published: 1, draft: 2 });
     expect(report.activity.communications).toBe(1);
   });
 
@@ -215,7 +216,7 @@ describe('dashboard reads every source it reports on', () => {
       expect(readDashboardProfiles).toHaveBeenCalledTimes(1);
       expect(readDashboardApplications).toHaveBeenCalledTimes(1);
       expect(countCommunicationHistory).toHaveBeenCalledTimes(1);
-      expect(kv.getByPrefix).toHaveBeenCalledWith('fna:');
+      expect(kv.listByPrefix).toHaveBeenCalledWith('risk_planning_fna:', expect.anything());
       expect(kv.getByPrefix).toHaveBeenCalledWith('task:');
       expect(kv.getByPrefix).not.toHaveBeenCalledWith('communication_history:');
     } finally {

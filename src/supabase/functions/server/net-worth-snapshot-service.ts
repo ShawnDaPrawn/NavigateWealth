@@ -12,6 +12,9 @@
 
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
+import { measuresFromPolicies } from './book-insights-core.ts';
+import { loadSchemaFields } from './book-insights-service.ts';
+import type { KvPolicy } from './integrations-types.ts';
 
 const log = createModuleLogger('net-worth-snapshot');
 
@@ -202,29 +205,14 @@ export class NetWorthSnapshotService {
           balance: Number(l.outstandingBalance) || 0,
         }));
 
-      // Policies
-      const policies: Array<{ category?: string; data?: Record<string, unknown> }> = Array.isArray(
-        policiesRaw,
-      )
-        ? policiesRaw
-        : [];
-      const policyCount = policies.length;
-      const monthlyPremiums = policies.reduce(
-        (s: number, p: { data?: Record<string, unknown> }) => {
-          return s + (Number(p.data?.premium || p.data?.monthlyPremium) || 0);
-        },
-        0,
+      // Policies in force, read by product key, as the adviser's own capture reads them
+      const policies = ((Array.isArray(policiesRaw) ? policiesRaw : []) as KvPolicy[]).filter(
+        (policy) => !policy.archived,
       );
-
-      // Retirement & investment values from policies
-      let retirementValue = 0;
-      let investmentValue = 0;
-      for (const pol of policies) {
-        const cat = String(pol.category || '').toLowerCase();
-        const cv = Number(pol.data?.currentValue || pol.data?.fundValue) || 0;
-        if (cat.includes('retirement')) retirementValue += cv;
-        if (cat.includes('investment')) investmentValue += cv;
-      }
+      const measures = measuresFromPolicies(
+        policies,
+        await loadSchemaFields(policies.map((policy) => policy.categoryId)),
+      );
 
       const netWorth = totalAssets - totalLiabilities;
 
@@ -235,10 +223,10 @@ export class NetWorthSnapshotService {
         netWorth,
         assetBreakdown,
         liabilityBreakdown,
-        policyCount,
-        monthlyPremiums,
-        retirementValue,
-        investmentValue,
+        policyCount: policies.length,
+        monthlyPremiums: measures.monthlyPremiums + measures.monthlyContributions,
+        retirementValue: measures.retirementAssets,
+        investmentValue: measures.investmentAssets,
         createdBy: `auto:${triggeredBy}`,
       });
 

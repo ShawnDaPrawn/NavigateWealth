@@ -223,6 +223,7 @@ it('keeps the original policy and typed changes available after a failed update'
     expect.objectContaining({
       ...stored,
       data: { reference: 'Revised', active: false, retained: 'notes' },
+      changedFields: ['reference', 'active'],
     }),
   );
   expect(api.post).not.toHaveBeenCalled();

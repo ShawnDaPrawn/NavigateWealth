@@ -492,6 +492,7 @@ describe('staging', () => {
 
 describe('item retry', () => {
   const RETRY = (itemId = 'item-1') => `/portal-jobs/${JOB}/items/${itemId}/retry`;
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
   const failedItem = (over: Record<string, unknown> = {}) => ({
     id: 'item-1',
@@ -536,11 +537,46 @@ describe('item retry', () => {
     expect(item.warnings).toEqual([]);
   });
 
-  it.each(['staged', 'failed', 'cancelled'])('reopens a %s job back to queued', async (status) => {
-    seedJob(JOB, { status });
+  // The worker of a finished job has gone home. Queueing the policy without
+  // starting another one leaves it queued for good.
+  it.each([
+    ['staged', 1],
+    ['failed', 1],
+    ['cancelled', 1],
+    ['dry_run_ready', 1],
+    // Killed half way: nothing ever wrote that these ended.
+    ['extracting', 20],
+    ['waiting_for_otp', 20],
+    ['queued', 61],
+  ])('starts a worker for a %s job last heard from %i minutes ago', async (status, minutes) => {
+    seedJob(JOB, { status, updatedAt: ago(minutes), completedAt: ago(9), error: 'Login failed' });
     kvStore.set(`portal-job-items:${JOB}`, [failedItem()]);
     const { job } = await (await req(RETRY(), { method: 'POST', body: {} })).json();
-    expect(job.status).toBe('queued');
+    expect(runtime.dispatch).toHaveBeenCalledTimes(1);
+    expect(runtime.dispatch).toHaveBeenCalledWith(expect.objectContaining({ id: JOB }));
+    expect(job).toMatchObject({ status: 'queued', actionsRunUrl: 'https://github.com/run/1' });
+    // The last run's error and end are not this run's.
+    expect(job.error).toBeUndefined();
+    expect(job.completedAt).toBeUndefined();
+    expect(kvStore.get(`portal-job:${JOB}`)).toEqual(job);
+  });
+
+  it('starts one worker for two policies retried after the other', async () => {
+    seedJob(JOB, { status: 'failed' });
+    kvStore.set(`portal-job-items:${JOB}`, [failedItem(), failedItem({ id: 'item-2' })]);
+    await req(RETRY('item-1'), { method: 'POST', body: {} });
+    await req(RETRY('item-2'), { method: 'POST', body: {} });
+    expect(runtime.dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why no worker started, and tries again on the next retry', async () => {
+    runtime.dispatch.mockResolvedValue({ automationHost: 'manual', actionsDispatchError: 'No' });
+    seedJob(JOB, { status: 'failed' });
+    kvStore.set(`portal-job-items:${JOB}`, [failedItem(), failedItem({ id: 'item-2' })]);
+    const { job } = await (await req(RETRY('item-1'), { method: 'POST', body: {} })).json();
+    expect(job.actionsDispatchError).toBe('No');
+    await req(RETRY('item-2'), { method: 'POST', body: {} });
+    expect(runtime.dispatch).toHaveBeenCalledTimes(2);
   });
 
   it.each(['running', 'extracting', 'waiting_for_otp'])(
@@ -548,15 +584,16 @@ describe('item retry', () => {
     async (status) => {
       // Forcing a running job back to queued would make the worker's next
       // status write look like a regression and could double-dispatch it.
-      seedJob(JOB, { status });
+      seedJob(JOB, { status, updatedAt: ago(1) });
       kvStore.set(`portal-job-items:${JOB}`, [failedItem()]);
       const { job } = await (await req(RETRY(), { method: 'POST', body: {} })).json();
       expect(job.status).toBe(status);
+      expect(runtime.dispatch).not.toHaveBeenCalled();
     },
   );
 
   it('names the client and policy it re-queued', async () => {
-    seedJob(JOB, { status: 'failed' });
+    seedJob(JOB, { updatedAt: ago(1) });
     kvStore.set(`portal-job-items:${JOB}`, [failedItem()]);
     const { job } = await (await req(RETRY(), { method: 'POST', body: {} })).json();
     expect(job.message).toBe('Queued Thabo Mokoena / AG-12345 for retry.');

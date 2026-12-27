@@ -59,6 +59,8 @@ interface ServicePageLayoutProps {
   measured: PlanRow[];
   /** The area in the client's plan; absent for an area outside its five. */
   planArea?: PlanArea;
+  /** Set when the policies could not be loaded: offered in place of the sections. */
+  onRetryPolicies?: () => void;
 }
 
 export function ServicePageLayout({
@@ -72,6 +74,7 @@ export function ServicePageLayout({
   topContent,
   measured,
   planArea,
+  onRetryPolicies,
 }: ServicePageLayoutProps) {
   const figures = areaFigures(sections);
   const primary = quickActions.find((a) => a.primary);
@@ -119,9 +122,18 @@ export function ServicePageLayout({
       <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="grid min-w-0 gap-4 sm:gap-5">
           {measured.length > 0 && <AreaPlanCard measured={measured} />}
-          {sections.map((section) => (
-            <AreaSectionCard key={section.id} section={section} onOpen={onOpenPolicy} />
-          ))}
+          {onRetryPolicies ? (
+            <section role="alert" className="ds-card flex flex-col items-start gap-3 px-5 py-6">
+              <p className="font-semibold text-nw-ink">Your policies could not be loaded.</p>
+              <button type="button" onClick={onRetryPolicies} className={BTN_S}>
+                Try again
+              </button>
+            </section>
+          ) : (
+            sections.map((section) => (
+              <AreaSectionCard key={section.id} section={section} onOpen={onOpenPolicy} />
+            ))
+          )}
           {topContent}
         </div>
         <aside

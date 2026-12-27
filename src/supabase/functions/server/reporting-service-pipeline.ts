@@ -8,15 +8,20 @@
  * Fresh file moved to root to fix bundling issues
  */
 
-import * as kv from './kv_store.tsx';
 import {
   readApplicationStatuses,
   applicationExportRows,
 } from './repositories/reporting-applications-repository.ts';
+import { getClientProfiles } from './repositories/integration-book-repository.ts';
+import {
+  listNeedsAnalyses,
+  type NeedsAnalysisArea,
+} from './repositories/needs-analysis-repository.ts';
+import { resolveClientFullName } from './client-display-name.ts';
+import { resolveAdminDisplayNames } from './communication-service-helpers.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import type {
   DateRange,
-  KvReportFna,
   ApplicationsReport,
   FNAReport,
   ApplicationsPipelineRow,
@@ -24,7 +29,6 @@ import type {
 } from './reporting-types.ts';
 
 import { exportDay, inDateRange } from './reporting-days.ts';
-import { getReportingSupabaseClient } from './reporting-service-helpers.ts';
 
 const log = createModuleLogger('reporting-service');
 
@@ -62,26 +66,21 @@ export async function getApplicationsReport(dateRange?: DateRange): Promise<Appl
 export async function getFNAReport(dateRange?: DateRange): Promise<FNAReport> {
   log.info('Generating FNA report', { dateRange });
 
-  const fnas = await kv.getByPrefix('fna:');
-
-  if (!fnas || fnas.length === 0) {
-    return { total: 0, byType: [], byStatus: [] };
-  }
+  const analyses = await listNeedsAnalyses('needs analysis totals');
 
   // Group by type and status
   const byType: Record<string, number> = {};
   const byStatus: Record<string, number> = {};
 
-  fnas.forEach((fna: KvReportFna) => {
-    const type = fna.type || 'unknown';
-    const status = fna.status || 'unknown';
+  analyses.forEach(({ area, row }) => {
+    const status = String(row.status || 'unknown');
 
-    byType[type] = (byType[type] || 0) + 1;
+    byType[area] = (byType[area] || 0) + 1;
     byStatus[status] = (byStatus[status] || 0) + 1;
   });
 
   return {
-    total: fnas.length,
+    total: analyses.length,
     byType: Object.entries(byType).map(([type, count]) => ({ type, count })),
     byStatus: Object.entries(byStatus).map(([status, count]) => ({ status, count })),
   };
@@ -155,95 +154,62 @@ export async function getApplicationsPipelineExport(
   return rows;
 }
 
-/**
- * Export FNA completion data as flat rows for spreadsheet download.
- * Queries all fna: KV entries and flattens to tabular format.
- */
+const AREA_LABELS: Record<NeedsAnalysisArea, string> = {
+  risk: 'Risk Planning',
+  medical: 'Medical Aid',
+  retirement: 'Retirement Planning',
+  estate: 'Estate Planning',
+  tax: 'Tax Planning',
+  investment: 'Investment Analysis',
+};
+const DAY_MS = 1000 * 60 * 60 * 24;
+
+/** Export every saved needs analysis, drafts included, as flat rows for a spreadsheet. */
 export async function getFNACompletionExport(dateRange?: DateRange): Promise<FNACompletionRow[]> {
   log.info('Generating FNA Completion spreadsheet export', { dateRange });
 
-  const supabase = getReportingSupabaseClient();
+  const text = (value: unknown) => (typeof value === 'string' ? value : '');
+  const analyses = (await listNeedsAnalyses('FNA completion report')).filter(({ row }) => {
+    const created = text(row.createdAt);
+    return !created || inDateRange(new Date(created), dateRange);
+  });
 
-  const { data, error } = await supabase
-    .from('kv_store_91ed8379')
-    .select('key, value')
-    .like('key', 'fna:%');
+  // The analyses hold ids. The tax one is signed 'Adviser' and has an adviserId.
+  const adviserOf = (row: Record<string, unknown>) => text(row.adviserId) || text(row.createdBy);
+  const [profiles, staff] = await Promise.all([
+    getClientProfiles(analyses.map(({ row }) => text(row.clientId))),
+    resolveAdminDisplayNames(analyses.map(({ row }) => adviserOf(row))),
+  ]);
 
-  if (error) {
-    log.error('Failed to query FNAs for completion export', { error: error.message });
-    throw new Error(`Failed to fetch FNAs: ${error.message}`);
-  }
+  return analyses.map(({ area, row }) => {
+    const status = text(row.status) || 'unknown';
+    const createdDate = text(row.createdAt);
+    const publishedDate = text(row.publishedAt);
+    const daysUntil = (end: number) => Math.floor((end - new Date(createdDate).getTime()) / DAY_MS);
 
-  if (!data || data.length === 0) {
-    return [];
-  }
-
-  // FNA type label mapping
-  const FNA_TYPE_LABELS: Record<string, string> = {
-    risk: 'Risk Planning',
-    'risk-planning': 'Risk Planning',
-    medical: 'Medical Aid',
-    'medical-aid': 'Medical Aid',
-    retirement: 'Retirement Planning',
-    'retirement-planning': 'Retirement Planning',
-    estate: 'Estate Planning',
-    'estate-planning': 'Estate Planning',
-    tax: 'Tax Planning',
-    'tax-planning': 'Tax Planning',
-    investment: 'Investment Analysis',
-    'investment-ina': 'Investment Analysis',
-  };
-
-  const rows: FNACompletionRow[] = [];
-
-  for (const row of data) {
-    const keyParts = row.key.split(':');
-    const fnaId = keyParts.length >= 2 ? keyParts.slice(1).join(':') : 'Unknown';
-    const f = row.value || {};
-
-    const fnaType = (f.type || f.fnaType || 'unknown') as string;
-    const typeLabel =
-      FNA_TYPE_LABELS[fnaType] || fnaType.charAt(0).toUpperCase() + fnaType.slice(1);
-
-    const status = (f.status || 'unknown') as string;
-    const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
-
-    const createdDate = (f.createdAt || f.created_at || '') as string;
-
-    // Apply date range filter if provided
-    if (createdDate && !inDateRange(new Date(createdDate), dateRange)) continue;
-
-    const updatedDate = (f.updatedAt || f.updated_at || '') as string;
-    const publishedDate = (f.publishedAt || f.published_at || '') as string;
-
-    // Calculate days to complete (created → published, or created → now if still in progress)
+    // Created to published, or to today while it is still a draft.
     let daysToComplete: number | string = '';
-    if (createdDate) {
-      const created = new Date(createdDate);
-      if (publishedDate) {
-        const published = new Date(publishedDate);
-        daysToComplete = Math.floor(
-          (published.getTime() - created.getTime()) / (1000 * 60 * 60 * 24),
-        );
-      } else if (status !== 'published') {
-        const now = new Date();
-        daysToComplete = `${Math.floor((now.getTime() - created.getTime()) / (1000 * 60 * 60 * 24))} (in progress)`;
-      }
+    if (createdDate && publishedDate) {
+      daysToComplete = daysUntil(new Date(publishedDate).getTime());
+    } else if (createdDate && status === 'draft') {
+      daysToComplete = `${daysUntil(Date.now())} (in progress)`;
     }
 
-    rows.push({
-      'FNA ID': fnaId,
-      Type: typeLabel,
-      Status: statusLabel,
-      'Client ID': (f.clientId || f.client_id || '') as string,
-      'Client Name': (f.clientName || f.client_name || '') as string,
-      Adviser: (f.adviserName || f.adviser_name || f.adviserId || '') as string,
+    return {
+      'FNA ID': text(row.id),
+      Type: AREA_LABELS[area],
+      Status: status.charAt(0).toUpperCase() + status.slice(1),
+      'Client ID': text(row.clientId),
+      'Client Name': resolveClientFullName(
+        profiles.get(text(row.clientId)),
+        undefined,
+        text(row.clientName),
+      ),
+      Adviser: staff.get(adviserOf(row)) ?? '',
       'Created Date': exportDay(createdDate),
-      'Last Updated': exportDay(updatedDate),
+      'Last Updated': exportDay(text(row.updatedAt)),
       'Published Date': exportDay(publishedDate),
       'Days to Complete': daysToComplete,
-    });
-  }
-
-  return rows;
+    };
+  });
 }

@@ -144,3 +144,20 @@ export async function readNeedsAnalyses(clientId: string): Promise<ClientNeedsAn
   ]);
   return Object.fromEntries(areas.map((entry) => [entry.area, entry])) as ClientNeedsAnalyses;
 }
+
+/** Every analysis the practice has saved, drafts included, with its area. */
+export async function listNeedsAnalyses(
+  reason: string,
+): Promise<Array<{ area: NeedsAnalysisArea; row: Row }>> {
+  const stores = { risk: riskPlanning, medical, retirement, investment, tax, estate };
+  const areas = await Promise.all(
+    NEEDS_ANALYSIS_AREAS.map(async (area) => {
+      const rows: Array<{ key: string; value: unknown }> = await stores[area].listWithKeys(reason);
+      // `:latest` is a copy of a published analysis, `:list` an array of ids.
+      return rows.flatMap(({ key, value }) =>
+        isRow(value) && !key.endsWith(':latest') ? [{ area, row: value }] : [],
+      );
+    }),
+  );
+  return areas.flat();
+}

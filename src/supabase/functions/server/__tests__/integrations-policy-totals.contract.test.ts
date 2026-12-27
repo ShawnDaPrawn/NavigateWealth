@@ -1,6 +1,6 @@
 /**
- * The figures kept beside the policies: a client's totals, which the profile
- * and needs analyses read, and the counts on the admin dashboard.
+ * What a change to one policy leaves behind: the client's totals, which the
+ * profile and needs analyses read, and the values the change was not about.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as kv from '../kv_store.tsx';
@@ -59,5 +59,32 @@ describe("a client's totals", () => {
     expect(await response.json()).toEqual({
       error: 'The totals could not be recalculated. The old totals are still shown. Try again.',
     });
+  });
+});
+
+describe('editing a policy', () => {
+  const edit = (body: object) =>
+    request(app, '/policies', { method: 'PUT', body: { id: 'p1', clientId: 'c1', ...body } });
+  const stored = () => (kvStore.get('policies:client:c1') as Array<{ data: object }>)[0].data;
+
+  it('keeps what a provider update wrote after the form was opened', async () => {
+    // Opened on cover 2 000 000 and premium 500. An import then raised the cover.
+    kvStore.set('policies:client:c1', [
+      risk('p1', 2_400_000, { data: { rp_2: 2_400_000, rp_6: 500, note: 'x' } }),
+    ]);
+    const opened = { rp_2: 2_000_000, rp_6: 500, note: 'x' };
+
+    const response = await edit({
+      data: { rp_2: opened.rp_2, rp_6: 650 },
+      changedFields: ['rp_6', 'note'],
+    });
+
+    expect(response.status).toBe(200);
+    expect(stored()).toEqual({ rp_2: 2_400_000, rp_6: 650 });
+  });
+
+  it('still saves everything a form sends that does not name its changes', async () => {
+    await edit({ data: { rp_2: 1, rp_6: 2 } });
+    expect(stored()).toEqual({ rp_2: 1, rp_6: 2 });
   });
 });

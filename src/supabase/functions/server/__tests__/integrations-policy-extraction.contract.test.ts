@@ -465,7 +465,13 @@ describe('integrations.ts policy-extraction route contracts', () => {
 
     it('records nothing when every field was locked or empty', async () => {
       kvStore.set('policies:client:c1', [
-        { id: 'p1', clientId: 'c1', data: { field1: 'kept' }, lockedFields: ['field1'] },
+        {
+          id: 'p1',
+          clientId: 'c1',
+          data: { field1: 'kept' },
+          lockedFields: ['field1'],
+          extraction: { status: 'completed' },
+        },
       ]);
       await integrationsApp.request('/policy-extraction/apply', {
         method: 'POST',
@@ -480,6 +486,8 @@ describe('integrations.ts policy-extraction route contracts', () => {
       const stored = kvStore.get('policies:client:c1') as Array<Record<string, unknown>>;
       expect(stored[0].integrationSyncHistory).toBeUndefined();
       expect((stored[0].data as Record<string, unknown>).field1).toBe('kept');
+      // The screen shows `appliedAt` as an "Applied" badge.
+      expect(stored[0].extraction).toEqual({ status: 'completed' });
     });
   });
 

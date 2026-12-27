@@ -466,6 +466,42 @@ describe('latest job', () => {
 const historyPath = (extra = '') =>
   `/portal-jobs/history?providerId=${PROVIDER}&categoryId=${CATEGORY}${extra}`;
 
+describe('a job whose worker is gone', () => {
+  // A worker writes to its job every few seconds, also while it waits for a
+  // one-time PIN. Killed, it writes nothing: the stored status stays "running".
+  const shown = async (status: string, minutes: number) => {
+    const updatedAt = new Date(Date.now() - minutes * 60_000).toISOString();
+    const stored = seedJob(JOB, { status, updatedAt });
+    seedLatestPointer();
+    const latest = (await (await req(latestPath())).json()).job;
+    const one = (await (await req(`/portal-jobs/${JOB}`)).json()).job;
+    const [entry] = (await (await req(historyPath())).json()).jobs;
+    // Only shown differently: a worker that was merely slow carries on.
+    expect(kvStore.get(`portal-job:${JOB}`)).toEqual(stored);
+    return [latest, one, entry];
+  };
+
+  it.each([
+    ['running', 20, 'This run stopped before it finished.'],
+    ['waiting_for_otp', 20, 'This run stopped before it finished.'],
+    ['queued', 61, 'This run never started.'],
+  ])('is shown as failed: %s and silent for %i minutes', async (status, minutes, message) => {
+    for (const job of await shown(status, minutes)) {
+      expect(job).toMatchObject({ id: JOB, status: 'failed', message });
+      expect(job.error).toContain('Start a new run');
+    }
+  });
+
+  it.each([
+    ['running', 14],
+    ['waiting_for_otp', 14],
+    ['queued', 59],
+    ['staged', 9999],
+  ])('is shown as it is: %s, last heard from %i minutes ago', async (status, minutes) => {
+    for (const job of await shown(status, minutes)) expect(job.status).toBe(status);
+  });
+});
+
 describe('job history', () => {
   it('drops the latest-pointer records the prefix scan also returns', async () => {
     // `portal-job:latest:*` shares the `portal-job:` prefix and holds
@@ -543,6 +579,7 @@ describe('job history', () => {
 
   it('returns a summary shape, not the whole job record', async () => {
     seedJob('j1', {
+      updatedAt: new Date().toISOString(),
       warnings: ['older', 'newest'],
       queueSummary: { total: 3, queued: 1, inProgress: 0, completed: 2, failed: 0, skipped: 0 },
       credentialProfileId: 'allan-gray-env',
