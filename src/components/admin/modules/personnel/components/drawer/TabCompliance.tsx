@@ -29,6 +29,7 @@ import { Personnel, type PersonnelDocument, type PersonnelQualifications } from 
 import { useUpdatePersonnel, useUploadPersonnelDocument } from '../../hooks';
 import { useCurrentUserPermissions } from '../../hooks/usePermissions';
 import { personnelApi, type ComplianceDocumentType } from '../../api';
+import { openDocument } from '../../../../../../utils/platform/openDocument';
 
 interface TabComplianceProps {
   selectedPersonnel: Personnel;
@@ -108,10 +109,15 @@ export function TabCompliance({ selectedPersonnel }: TabComplianceProps) {
     );
   };
 
-  const openDocument = async (doc: PersonnelDocument) => {
+  const openStored = async (doc: PersonnelDocument) => {
     try {
-      const url = doc.path ? await personnelApi.documentUrl(selectedPersonnel.id, doc.id) : doc.url;
-      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+      await openDocument(async () => {
+        const url = doc.path
+          ? await personnelApi.documentUrl(selectedPersonnel.id, doc.id)
+          : doc.url;
+        if (!url) throw new Error('the file was not stored');
+        return url;
+      }, doc.name);
     } catch (error) {
       toast.error(
         `Could not open the document: ${error instanceof Error ? error.message : 'unknown error'}`,
@@ -188,7 +194,7 @@ export function TabCompliance({ selectedPersonnel }: TabComplianceProps) {
                       className="h-6 w-6"
                       aria-label={`Open document ${doc.name}`}
                       disabled={!doc.url && !doc.path}
-                      onClick={() => void openDocument(doc)}
+                      onClick={() => void openStored(doc)}
                     >
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
                     </Button>

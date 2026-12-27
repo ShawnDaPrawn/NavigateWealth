@@ -123,12 +123,13 @@ describe('policy document lifecycle', () => {
 
   it('encodes the download request and notifies the parent only after confirmed removal', async () => {
     const url = 'https://files.example.com/requested.pdf';
-    const browser = vi.spyOn(window, 'open').mockReturnValue(null);
+    const tab = { close: vi.fn(), location: { replace: vi.fn() } };
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
     api.get.mockResolvedValueOnce({ url });
     api.delete.mockRejectedValueOnce(new Error('Delete failed')).mockResolvedValueOnce({});
     open(current);
     fireEvent.click(screen.getByTitle('Open in new tab'));
-    await waitFor(() => expect(browser).toHaveBeenCalledWith(url, '_blank'));
+    await waitFor(() => expect(tab.location.replace).toHaveBeenCalledWith(url));
     expect(api.get).toHaveBeenCalledWith(
       '/integrations/policy-documents/download?policyId=policy%2F2&clientId=client-1',
     );

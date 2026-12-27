@@ -1,9 +1,17 @@
 /** Fit and proper: what is ticked is stored, and nothing looks changeable that is not. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Personnel } from '../../../types';
 
-const mocks = vi.hoisted(() => ({ save: vi.fn(), upload: vi.fn(), canDo: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  save: vi.fn(),
+  upload: vi.fn(),
+  canDo: vi.fn(),
+  documentUrl: vi.fn(),
+  failed: vi.fn(),
+}));
+vi.mock('sonner', () => ({ toast: { error: mocks.failed, success: vi.fn() } }));
+vi.mock('../../../api', () => ({ personnelApi: { documentUrl: mocks.documentUrl } }));
 vi.mock('../../../hooks', () => ({
   useUpdatePersonnel: () => ({ mutate: mocks.save, isPending: false }),
   useUploadPersonnelDocument: () => ({ mutate: mocks.upload, isPending: false }),
@@ -23,6 +31,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.resetAllMocks();
 });
 
@@ -65,5 +74,22 @@ describe('TabCompliance', () => {
     expect(screen.getAllByText('RE5.pdf')).toHaveLength(1);
     rerender(<TabCompliance selectedPersonnel={{ ...person, documents: [doc] } as Personnel} />);
     expect(screen.getAllByText('RE5.pdf')).toHaveLength(1);
+  });
+
+  it('opens a document in the tab of the press, and closes that when there is no file', async () => {
+    const tab = { close: vi.fn(), location: { replace: vi.fn() } };
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    mocks.documentUrl
+      .mockRejectedValueOnce(new Error('the link has expired'))
+      .mockResolvedValueOnce('https://files.example.test/re5.pdf');
+    const doc = { id: 'd-1', name: 'RE5.pdf', uploadedAt: '2026-12-27T08:00:00Z', path: 'x' };
+    render(<TabCompliance selectedPersonnel={{ ...person, documents: [doc] } as Personnel} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open document RE5.pdf' }));
+    await waitFor(() => expect(tab.close).toHaveBeenCalledOnce());
+    expect(mocks.failed).toHaveBeenCalledWith('Could not open the document: the link has expired');
+    fireEvent.click(screen.getByRole('button', { name: 'Open document RE5.pdf' }));
+    await waitFor(() =>
+      expect(tab.location.replace).toHaveBeenCalledWith('https://files.example.test/re5.pdf'),
+    );
   });
 });

@@ -292,7 +292,8 @@ describe('client document actions', () => {
   });
 
   it('opens a link or a file for staff and leaves it New until the client opens it', async () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const tab = { close: vi.fn(), location: { replace: vi.fn() } };
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
     mockDocuments([link, makeDoc({ status: 'new' })]);
     render(<DocumentsTab selectedClient={client} />);
     await screen.findByText('New');
@@ -300,12 +301,14 @@ describe('client document actions', () => {
     expect(open).toHaveBeenCalledWith(link.url, '_blank');
     vi.mocked(api.get).mockRejectedValueOnce(new Error('expired'));
     action('Download');
+    // The tab opens with the press, and closes again when there is no file to show.
+    expect(open).toHaveBeenLastCalledWith('', '_blank');
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to download document'));
-    expect(open).toHaveBeenCalledTimes(1);
+    expect(tab.close).toHaveBeenCalledOnce();
     const url = 'https://download.example.test/signed';
     vi.mocked(api.get).mockResolvedValueOnce({ url });
     action('Download');
-    await waitFor(() => expect(open).toHaveBeenCalledWith(url, '_blank'));
+    await waitFor(() => expect(tab.location.replace).toHaveBeenCalledWith(url));
     expect(api.get).toHaveBeenCalledWith('/documents/client-1/doc-1/download');
     expect(api.patch).not.toHaveBeenCalled();
     expect(screen.getByText('New')).toBeTruthy();
