@@ -14,10 +14,10 @@
  * JSX rather than in its data module), word for word; the action labels,
  * section labels, figure caption and solutions panel are the board's.
  */
-import employeeBenefitsTeamImage from 'figma:asset/dc2935371f93dc2f6da2f85cfa093001ca172d63.png';
 import { SEO, createWebPageSchema } from '../../components/seo/SEO';
 import { commonFAQs, getSEOData } from '../../components/seo/seo-config';
 import { solutionItems } from '../../components/layout/navigationData';
+import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
 import { ADVICE_PROCESS } from '../../components/pages/adviceProcess';
 import {
   businessStages,
@@ -55,8 +55,8 @@ import '../styles/for-businesses.css';
 const PAGE_PATH = '/solutions/businesses';
 const CONSULTATION_PATH = '/schedule-consultation';
 const QUOTE_PATH = '/get-quote';
-/** The board's photograph is the Employee Benefits team image (homePageData.tsx). */
-const STAGE_IMAGE_KEY = 'employee-benefits';
+/** From the service pages' photograph series (src/assets/service-pages/). */
+const PHOTO_KEY = 'service-financial-corporate';
 const CHECKS = ['Free consultation', 'No obligation', 'Business expertise'] as const;
 
 /** The board's icon for each item, in the order the shared data lists them. */
@@ -129,9 +129,9 @@ export function NavigatorForBusinessesPage() {
         lead="Every business has unique financial challenges and opportunities. Whether you're a startup looking to establish financial foundations, a growing company needing employee benefits, or an established enterprise with surplus cash to invest — we provide the expertise and solutions to support your journey at every stage."
         stages={STAGES}
         image={{
-          src: employeeBenefitsTeamImage,
-          imageKey: STAGE_IMAGE_KEY,
-          alt: 'Corporate business team discussing financial strategy',
+          src: getOptimizedFallbackUrl(PHOTO_KEY),
+          imageKey: PHOTO_KEY,
+          alt: 'A business team planning together at a whiteboard',
         }}
         caption={{ label: 'Provider comparison', text: 'Options compared across our partners' }}
       />

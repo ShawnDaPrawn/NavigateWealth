@@ -2,10 +2,8 @@
  * Draws the per-page share images: the 1200×630 pictures WhatsApp, LinkedIn,
  * Facebook, X and iMessage show when a page is linked (og:image).
  *
- * The service pages' images were drawn from the "Share" boards of the Website
- * Redesign canvas (ShareService and ShareBrand). This script draws the site
- * default and the other public pages in those same two layouts, so every page
- * a visitor is likely to share gets a picture that says which page it is:
+ * Every public page has one, in one of the two layouts of the "Share" boards of
+ * the Website Redesign canvas, so a link's picture says which page it is:
  *
  *   photo  ShareService: the page's own hero kicker, heading and lead on the
  *          left, the page's photograph on the right behind a navy fade.
@@ -15,8 +13,8 @@
  * retirement-planning.png for photo), so the grid, compass, hairline, logo and
  * domain are the board's own pixels; only the page-specific column (and, for
  * photo cards, the photograph) is redrawn, in the site's own fonts
- * (src/site/fonts). The site default is redrawn over its own pixels. The logo
- * in the boards' footer is the True North logo, swapped into their pixels by
+ * (src/site/fonts). Those two boards are cards themselves, redrawn over their
+ * own pixels. The logo in their footer is the True North logo, swapped in by
  * scripts/brand/swap-share-image-logo.mjs (December 2026); a card drawn from
  * them carries it too.
  *
@@ -27,7 +25,10 @@
  *   node ./scripts/seo/generate-share-images.mjs about.png  # just one
  *
  * The copy here is each page's own hero copy, so the picture matches what the
- * visitor lands on. When a page's hero copy changes, change it here and re-run.
+ * visitor lands on; a service's card names the service instead of repeating its
+ * headline. The photographs are the ones made for this site
+ * (src/assets/service-pages/ and service-cards/), never stock. When a page's
+ * hero copy or photograph changes, change it here and re-run.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -71,7 +72,7 @@ export const SHARE_CARDS = [
   {
     file: 'about.png',
     layout: 'photo',
-    photo: '61c60b4a45c33d3564e85aaf184ff3f3b9db37f8',
+    photo: 'service-employee-benefits-retirement',
     focus: '60% 50%',
     kicker: 'About Navigate Wealth',
     title: 'Your Trusted',
@@ -91,7 +92,7 @@ export const SHARE_CARDS = [
   {
     file: 'why-us.png',
     layout: 'photo',
-    photo: 'investment-consultation',
+    photo: 'service-estate-trusts',
     focus: '45% 50%',
     kicker: 'Independent Financial Advice',
     title: 'Why Choose',
@@ -101,7 +102,7 @@ export const SHARE_CARDS = [
   {
     file: 'services.png',
     layout: 'photo',
-    photo: 'services-menu',
+    photo: 'card-financial',
     focus: '30% 50%',
     kicker: 'Comprehensive Wealth Management',
     title: 'Financial Solutions for',
@@ -110,10 +111,82 @@ export const SHARE_CARDS = [
     lead: 'Independent, unbiased advice — from investment management to estate planning — compared across the providers we work with.',
   },
   {
+    file: 'financial-planning.png',
+    layout: 'photo',
+    photo: 'service-financial-hero',
+    kicker: 'Financial Planning',
+    title: 'Independent Financial Planning',
+    accent: 'in South Africa',
+    lead: 'Financial planning that aligns your money with your life goals, covering investments, retirement, tax, and estate planning.',
+  },
+  {
+    file: 'risk-management.png',
+    layout: 'photo',
+    photo: 'service-risk-hero',
+    kicker: 'Risk Management Solutions',
+    title: 'Life Cover and Risk Management',
+    accent: 'in South Africa',
+    lead: 'We compare cover across the insurers we work with to find protection that fits your needs and budget.',
+  },
+  {
+    file: 'medical-aid.png',
+    layout: 'photo',
+    photo: 'service-medical-hero',
+    kicker: 'Medical Aid Solutions',
+    title: 'Independent Medical Aid Advice',
+    accent: 'in South Africa',
+    lead: 'Comprehensive medical aid solutions for you and your family — tailored to your needs and budget.',
+  },
+  {
+    file: 'retirement-planning.png',
+    layout: 'photo',
+    photo: 'service-retirement-hero',
+    kicker: 'Retirement Planning Solutions',
+    title: 'Retirement Planning',
+    accent: 'in South Africa',
+    lead: 'Comprehensive retirement planning for individuals and businesses — from retirement annuities to pension funds, tailored to your goals.',
+  },
+  {
+    file: 'investment-management.png',
+    layout: 'photo',
+    photo: 'service-investment-hero',
+    kicker: 'Investment Management Solutions',
+    title: 'Investment Management',
+    accent: 'in South Africa',
+    lead: "Expert investment management to build and preserve your wealth over time — with access to South Africa's leading fund managers.",
+  },
+  {
+    file: 'employee-benefits.png',
+    layout: 'photo',
+    photo: 'service-employee-benefits-hero',
+    kicker: 'Employee Benefits Solutions',
+    title: 'Employee Benefits',
+    accent: 'for South African Businesses',
+    lead: 'Tailored employee benefits solutions — from group risk cover and retirement funds to medical aid and wellness programmes.',
+  },
+  {
+    file: 'tax-planning.png',
+    layout: 'photo',
+    photo: 'service-tax-hero',
+    kicker: 'Tax Planning Solutions',
+    title: 'Tax Planning',
+    accent: 'in South Africa',
+    lead: 'Expert tax planning strategies to minimize your tax burden and maximize your wealth — for individuals and businesses.',
+  },
+  {
+    file: 'estate-planning.png',
+    layout: 'photo',
+    photo: 'service-estate-hero',
+    kicker: 'Estate Planning Solutions',
+    title: 'Estate Planning, Wills and Trusts',
+    accent: 'in South Africa',
+    lead: 'Wills, trusts, succession planning, and business continuity through our estate planning partners.',
+  },
+  {
     file: 'individuals.png',
     layout: 'photo',
-    photo: 'solutions-menu',
-    focus: '50% 40%',
+    photo: 'service-financial-comprehensive',
+    focus: '22% 50%',
     kicker: 'Independent Financial Advice',
     title: 'Financial Planning',
     accent: 'for Individuals',
@@ -122,7 +195,7 @@ export const SHARE_CARDS = [
   {
     file: 'businesses.png',
     layout: 'photo',
-    photo: 'employee-benefits-hero',
+    photo: 'service-financial-corporate',
     focus: '50% 50%',
     kicker: 'Corporate Financial Solutions',
     title: 'Financial Solutions',
@@ -132,8 +205,8 @@ export const SHARE_CARDS = [
   {
     file: 'advisers.png',
     layout: 'photo',
-    photo: 'company-menu',
-    focus: '55% 50%',
+    photo: 'service-investment-corporate',
+    focus: '40% 50%',
     kicker: 'Succession & Practice Management',
     title: 'Succession Planning',
     accent: 'for Advisers',

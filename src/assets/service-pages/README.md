@@ -22,6 +22,12 @@ images) in December 2026.
 - The alt text in each page describes the picture actually shown. Change it
   when the picture changes.
 
+Four other pages borrow from the series: Individuals, Businesses, Advisers and
+Why Us. So do the link previews of the service pages and of About
+(`scripts/seo/generate-share-images.mjs`), so redraw a preview after replacing
+its photograph. `src/site/__tests__/sitePhotographs.test.ts` fails if a public
+page or a preview goes back to a stock photograph.
+
 ## Adding or replacing one
 
 1. Generate it with OpenAI's Images API (`gpt-image-2.6-sunburst`, `size`

@@ -1,7 +1,7 @@
 /**
  * The line icons the "Why Us?" board draws, path for path. The board was drawn
  * with an earlier lucide release; the installed one redraws a few of these
- * (Award, Building2, the bar chart), so they are kept here as the board has
+ * (Award, the bar chart), so they are kept here as the board has
  * them rather than imported. All are decorative: the text beside each says
  * what it means.
  */
@@ -102,20 +102,6 @@ export function UserCheckIcon(p: IconProps) {
       <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
       <circle cx="9" cy="7" r="4" />
       <polyline points="16 11 18 13 22 9" />
-    </Icon>
-  );
-}
-
-export function BuildingIcon(p: IconProps) {
-  return (
-    <Icon {...p}>
-      <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
-      <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
-      <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
-      <path d="M10 6h4" />
-      <path d="M10 10h4" />
-      <path d="M10 14h4" />
-      <path d="M10 18h4" />
     </Icon>
   );
 }
