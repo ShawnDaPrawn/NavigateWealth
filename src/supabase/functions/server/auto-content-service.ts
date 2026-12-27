@@ -111,6 +111,15 @@ export const AutoContentService = {
     return updated;
   },
 
+  /**
+   * Counts a finished run. The settings are read again, because a run takes minutes: writing
+   * back the ones it started with would undo a pause or an edit made meanwhile.
+   */
+  async countRun(id: PipelineId, made: number, at = new Date().toISOString()): Promise<void> {
+    const total = (await this.getConfig(id))?.totalGenerated || 0;
+    await this.updateConfig(id, { lastRunAt: at, totalGenerated: total + made });
+  },
+
   async seedConfig(id: PipelineId): Promise<PipelineConfig> {
     const now = new Date().toISOString();
     const defaults: Record<PipelineId, PipelineConfig> = {
@@ -248,14 +257,7 @@ export const AutoContentService = {
 
     await kv.set(runKey(id, runLog.completedAt, runLog.id), runLog);
 
-    // Update config stats
-    const updatedConfig: PipelineConfig = {
-      ...config,
-      lastRunAt: runLog.completedAt,
-      totalGenerated: (config.totalGenerated || 0) + result.articlesGenerated,
-      updated_at: runLog.completedAt,
-    };
-    await kv.set(configKey(id), updatedConfig);
+    await this.countRun(id, result.articlesGenerated, runLog.completedAt);
 
     log.info(`Pipeline ${id} completed`, {
       status: result.status,
@@ -637,14 +639,7 @@ export const AutoContentService = {
       // Update source counters
       await incrementSourceCounters(source, 1);
 
-      // Update pipeline config stats
-      const updatedConfig: PipelineConfig = {
-        ...config,
-        lastRunAt: new Date().toISOString(),
-        totalGenerated: (config.totalGenerated || 0) + 1,
-        updated_at: new Date().toISOString(),
-      };
-      await kv.set(configKey(pipelineId), updatedConfig);
+      await this.countRun(pipelineId, 1);
     } catch (err) {
       const msg = getErrMsg(err);
       errors.push(msg);

@@ -486,21 +486,28 @@ async function checkSourceCapacity(
   return { allowed: true, source: src };
 }
 
-/** Increment source counters after successful article generation */
+/**
+ * Counts articles against a source and marks it as checked. The row is read again, because a
+ * run takes minutes: writing back the one it started with would undo an edit made meanwhile,
+ * or bring back a source that was deleted.
+ */
 export async function incrementSourceCounters(src: ContentSource, count: number): Promise<void> {
-  src.articlesGeneratedToday += count;
-  src.articlesGeneratedThisWeek += count;
-  src.totalGenerated += count;
-  src.lastCheckedAt = new Date().toISOString();
-  src.updated_at = new Date().toISOString();
-  await kv.set(sourceKey(src.id), src);
+  const stored = (await kv.get(sourceKey(src.id))) as ContentSource | null;
+  if (!stored) return;
+  const now = new Date().toISOString();
+  await kv.set(sourceKey(src.id), {
+    ...stored,
+    articlesGeneratedToday: stored.articlesGeneratedToday + count,
+    articlesGeneratedThisWeek: stored.articlesGeneratedThisWeek + count,
+    totalGenerated: stored.totalGenerated + count,
+    lastCheckedAt: now,
+    updated_at: now,
+  });
 }
 
 /** Mark a source as checked (even if no articles were generated) */
 export async function markSourceChecked(src: ContentSource): Promise<void> {
-  src.lastCheckedAt = new Date().toISOString();
-  src.updated_at = new Date().toISOString();
-  await kv.set(sourceKey(src.id), src);
+  await incrementSourceCounters(src, 0);
 }
 
 /** Resolve active sources for a pipeline, falling back to hardcoded defaults */

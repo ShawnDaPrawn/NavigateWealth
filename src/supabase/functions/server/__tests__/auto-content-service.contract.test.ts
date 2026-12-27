@@ -493,6 +493,23 @@ describe('triggerPipeline', () => {
     expect(storedConfig('news_commentary').totalGenerated).toBe(8);
   });
 
+  it('keeps what an administrator changed while it was running', async () => {
+    seedConfigRow({ id: 'news_commentary', totalGenerated: 7 });
+    generateFullArticle.mockImplementationOnce(async () => {
+      await AutoContentService.updateConfig('news_commentary', { enabled: false, tone: 'casual' });
+      return aiArticle();
+    });
+
+    await AutoContentService.triggerPipeline('news_commentary');
+
+    expect(storedConfig('news_commentary')).toMatchObject({
+      enabled: false,
+      tone: 'casual',
+      totalGenerated: 8,
+      lastRunAt: runLogs('news_commentary')[0].completedAt,
+    });
+  });
+
   it('reports an error, and generates nothing, when the AI service fails', async () => {
     generateFullArticle.mockRejectedValue(new Error('OpenAI rate limited'));
 

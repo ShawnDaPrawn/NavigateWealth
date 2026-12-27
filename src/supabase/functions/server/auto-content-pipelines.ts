@@ -1,4 +1,5 @@
 import * as kv from './kv_store.tsx';
+import { createKvRepository } from './repositories/kv-repository.ts';
 import { generateFullArticle } from './publications-ai-service.ts';
 import type { GenerateArticleBrief } from './publications-ai-service.ts';
 import { createModuleLogger } from './stderr-logger.ts';
@@ -10,7 +11,6 @@ import type {
   PipelineTriggerResult,
 } from './auto-content-types.ts';
 import {
-  calendarKey,
   CALENDAR_PREFIX,
   createDraftArticle,
   DEFAULT_NEWS_FEEDS,
@@ -30,6 +30,7 @@ import {
 import type { RSSItem } from './auto-content-pipeline-helpers.ts';
 
 const log = createModuleLogger('auto-content');
+const calendarEvents = createKvRepository<CalendarEvent>(CALENDAR_PREFIX);
 
 // ---------------------------------------------------------------------------
 // Pipeline 1: Market Commentary
@@ -818,17 +819,17 @@ const DEFAULT_CALENDAR_EVENTS: Omit<CalendarEvent, 'id'>[] = [
 ];
 
 export async function seedCalendarEvents(): Promise<CalendarEvent[]> {
-  const existing = await kv.getByPrefix(CALENDAR_PREFIX);
-  if ((existing as CalendarEvent[]).length > 0) {
+  const existing = await calendarEvents.listAll('the calendar is a few dozen events');
+  if (existing.length > 0) {
     log.info('Calendar events already seeded');
-    return existing as CalendarEvent[];
+    return existing;
   }
 
   const events: CalendarEvent[] = [];
   for (const def of DEFAULT_CALENDAR_EVENTS) {
     const id = crypto.randomUUID();
     const event: CalendarEvent = { id, ...def };
-    await kv.set(calendarKey(id), event);
+    await calendarEvents.put(id, event);
     events.push(event);
   }
 
@@ -929,9 +930,11 @@ async function runCalendarContent(config: PipelineConfig): Promise<PipelineTrigg
         articleIds.push(articleId);
         written.push(event.name);
 
-        // Mark event as generated for this year
-        const updated: CalendarEvent = { ...event, lastGeneratedYear: currentYear };
-        await kv.set(calendarKey(event.id), updated);
+        // Mark the event as generated for this year, on the row as it is now
+        const stored = await calendarEvents.get(event.id);
+        if (stored) {
+          await calendarEvents.put(event.id, { ...stored, lastGeneratedYear: currentYear });
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Generation failed';
         errors.push(`Failed for event "${event.name}": ${msg}`);

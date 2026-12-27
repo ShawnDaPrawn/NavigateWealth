@@ -415,6 +415,21 @@ describe('calendar_content', () => {
     });
   });
 
+  it('keeps what an administrator changed on the event while the article was written', async () => {
+    const event = eventOn(5);
+    generateFullArticle.mockImplementationOnce(async () => {
+      await AutoContentService.updateCalendarEvent(event.id, { name: 'Budget Speech (moved)' });
+      return aiArticle();
+    });
+
+    await AutoContentService.triggerPipeline('calendar_content');
+
+    expect(kvStore.get(calendarKey(event.id))).toMatchObject({
+      name: 'Budget Speech (moved)',
+      lastGeneratedYear: new Date().getFullYear(),
+    });
+  });
+
   it('ignores an event beyond the lead time', async () => {
     eventOn(60);
 
