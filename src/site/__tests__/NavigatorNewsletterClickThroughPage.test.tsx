@@ -111,13 +111,13 @@ describe('Navigator newsletter click-through page', () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith(PDF));
     expect(replace).toHaveBeenCalledTimes(1);
     expect(api.post).toHaveBeenCalledTimes(1);
-    expect(api.post).toHaveBeenCalledWith('newsletter-studio/track/click', {
-      campaignId: 'camp-1',
-      token: 'tok-9',
-      linkId: 'link-3',
-    });
+    expect(api.post).toHaveBeenCalledWith(
+      'newsletter-studio/track/click',
+      { campaignId: 'camp-1', token: 'tok-9', linkId: 'link-3' },
+      { retryTransientFailures: true },
+    );
     expect(liveSource).toContain(
-      "api.post<{ url: string }>('newsletter-studio/track/click', { campaignId, token, linkId, });",
+      "api.post<{ url: string }>( 'newsletter-studio/track/click', { campaignId, token, linkId }, { retryTransientFailures: true }, );",
     );
 
     await heading('Taking you to your link…');

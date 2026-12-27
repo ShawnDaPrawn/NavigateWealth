@@ -177,13 +177,17 @@ describe('Deposit', () => {
     expect(pending.disabled).toBe(true);
     fireEvent.click(pending);
     expect(api.post).toHaveBeenCalledTimes(2);
-    expect(api.post).toHaveBeenLastCalledWith('/treasury/deposit', {
-      amount: 1204,
-      currency: 'gbp',
-      originPaymentMethod: 'pm_bank',
-      description: 'Top up',
-      idempotencyKey: expect.stringMatching(/.+/),
-    });
+    expect(api.post).toHaveBeenLastCalledWith(
+      '/treasury/deposit',
+      {
+        amount: 1204,
+        currency: 'gbp',
+        originPaymentMethod: 'pm_bank',
+        description: 'Top up',
+        idempotencyKey: expect.stringMatching(/.+/),
+      },
+      { retryTransientFailures: true },
+    );
     // A manual resubmission is a new action, distinct from transport retries.
     expect(api.post.mock.calls[0][1].idempotencyKey).not.toBe(
       api.post.mock.calls[1][1].idempotencyKey,
@@ -237,14 +241,18 @@ describe('Send payment', () => {
     expect(pending.disabled).toBe(true);
     expect(button('Back').disabled).toBe(true);
     fireEvent.click(pending);
-    expect(api.post).toHaveBeenCalledExactlyOnceWith('/treasury/send', {
-      amount: 1505,
-      currency: 'gbp',
-      destinationPaymentMethod: 'pm_vendor',
-      customer: 'cus_1',
-      description: 'Invoice 7',
-      idempotencyKey: expect.stringMatching(/.+/),
-    });
+    expect(api.post).toHaveBeenCalledExactlyOnceWith(
+      '/treasury/send',
+      {
+        amount: 1505,
+        currency: 'gbp',
+        destinationPaymentMethod: 'pm_vendor',
+        customer: 'cus_1',
+        description: 'Invoice 7',
+        idempotencyKey: expect.stringMatching(/.+/),
+      },
+      { retryTransientFailures: true },
+    );
     serve({
       treasury: { ...balance, cash: 8796 },
       transactions: [

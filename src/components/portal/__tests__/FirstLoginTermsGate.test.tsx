@@ -199,20 +199,24 @@ describe('FirstLoginTermsGate', () => {
     save.resolve(authResponse('client-1', { mustAcceptTerms: false }));
     await screen.findByText(dashboard);
     expect(profile.get).not.toHaveBeenCalled();
-    expect(profile.post).toHaveBeenCalledExactlyOnceWith('/profile/personal-info', {
-      key: 'user_profile:client-1:personal_info',
-      mode: 'merge',
-      data: {
-        _termsConsent: {
-          termsAccepted: true,
-          popiaConsent: true,
-          faisAcknowledged: true,
-          disclosureAcknowledged: true,
-          acceptedAt,
-          acceptedVersion: '1.0',
+    expect(profile.post).toHaveBeenCalledExactlyOnceWith(
+      '/profile/personal-info',
+      {
+        key: 'user_profile:client-1:personal_info',
+        mode: 'merge',
+        data: {
+          _termsConsent: {
+            termsAccepted: true,
+            popiaConsent: true,
+            faisAcknowledged: true,
+            disclosureAcknowledged: true,
+            acceptedAt,
+            acceptedVersion: '1.0',
+          },
         },
       },
-    });
+      { retryTransientFailures: true },
+    );
     expect(refreshUser).toHaveBeenCalledOnce();
   });
 
