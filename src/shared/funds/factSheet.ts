@@ -239,21 +239,8 @@ export const classCode = (value: string | null): string =>
     .replace(/\bCLASS\b/g, '')
     .replace(/[^A-Z0-9]/g, '');
 
-/**
- * The checks a reading passes before its figures replace the fund's: it is
- * this fund's sheet, it is dated, the date is not after `today` and is newer
- * than the library's, and the figures pass the library's own rules. The
- * fund's name, manager, category and link are kept as the library has them;
- * its ISIN, class and inception date are filled in where the library has none.
- *
- * Asset classes that do not add up, or lie outside 0 to 100%, are left as the
- * library has them, with a note, rather than holding back figures that are
- * right; so is a cost outside what the library takes.
- *
- * A sheet for another share class is refused by its ISIN, and one priced in
- * another currency by that: its returns would be another fund's.
- */
-export function checkReading(fund: Fund, reading: FactSheetReading, today: Date): CheckedReading {
+/** Why a sheet is not this fund's: another fund, share class or currency. Empty when it is. */
+export function sheetIdentityProblems(fund: Fund, reading: FactSheetReading): string[] {
   const problems: string[] = [];
   const readIsin = reading.isin ? normaliseIsin(reading.isin) : '';
   const sameIsin = isIsin(readIsin) && readIsin === fund.isin;
@@ -262,20 +249,6 @@ export function checkReading(fund: Fund, reading: FactSheetReading, today: Date)
   else if (!namesAgree(fund.name, reading.fundName, sameIsin)) {
     problems.push(`The fact sheet is for “${reading.fundName.trim()}”, not this fund.`);
   }
-
-  const date = reading.factSheetDate;
-  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    problems.push('The fact sheet’s date could not be read.');
-  } else if (date > today.toISOString().slice(0, 10)) {
-    problems.push(`The fact sheet is dated ${dayLabel(date)}, after today.`);
-  } else if (fund.factSheetDate && date === fund.factSheetDate) {
-    problems.push(`The library already has the fact sheet dated ${dayLabel(date)}.`);
-  } else if (fund.factSheetDate && date < fund.factSheetDate) {
-    problems.push(
-      `The fact sheet is dated ${dayLabel(date)}, older than the library’s ${dayLabel(fund.factSheetDate)}.`,
-    );
-  }
-
   if (fund.isin && isIsin(readIsin) && readIsin !== fund.isin) {
     problems.push(
       `The fact sheet is for ISIN ${readIsin}, another share class; the library has ${fund.isin}.`,
@@ -291,6 +264,39 @@ export function checkReading(fund: Fund, reading: FactSheetReading, today: Date)
   if (reading.currency && reading.currency !== fund.currency) {
     problems.push(
       `The fact sheet is in ${FUND_CURRENCY_LABEL[reading.currency]}; the library has this fund in ${FUND_CURRENCY_LABEL[fund.currency]}.`,
+    );
+  }
+  return problems;
+}
+
+/**
+ * The checks a reading passes before its figures replace the fund's: it is
+ * this fund's sheet, it is dated, the date is not after `today` and is newer
+ * than the library's, and the figures pass the library's own rules. The
+ * fund's name, manager, category and link are kept as the library has them;
+ * its ISIN, class and inception date are filled in where the library has none.
+ *
+ * Asset classes that do not add up, or lie outside 0 to 100%, are left as the
+ * library has them, with a note, rather than holding back figures that are
+ * right; so is a cost outside what the library takes.
+ *
+ * A sheet for another share class is refused by its ISIN, and one priced in
+ * another currency by that: its returns would be another fund's.
+ */
+export function checkReading(fund: Fund, reading: FactSheetReading, today: Date): CheckedReading {
+  const problems = sheetIdentityProblems(fund, reading);
+  const readIsin = reading.isin ? normaliseIsin(reading.isin) : '';
+
+  const date = reading.factSheetDate;
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    problems.push('The fact sheet’s date could not be read.');
+  } else if (date > today.toISOString().slice(0, 10)) {
+    problems.push(`The fact sheet is dated ${dayLabel(date)}, after today.`);
+  } else if (fund.factSheetDate && date === fund.factSheetDate) {
+    problems.push(`The library already has the fact sheet dated ${dayLabel(date)}.`);
+  } else if (fund.factSheetDate && date < fund.factSheetDate) {
+    problems.push(
+      `The fact sheet is dated ${dayLabel(date)}, older than the library’s ${dayLabel(fund.factSheetDate)}.`,
     );
   }
 

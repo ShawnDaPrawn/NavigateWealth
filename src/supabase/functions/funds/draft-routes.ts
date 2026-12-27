@@ -26,7 +26,7 @@ import {
   type PasteAnswer,
 } from '../../../shared/funds/draft.ts';
 import { checkReading, dayLabel, unattendedProblems } from '../../../shared/funds/factSheet.ts';
-import { parseFundInput, type Fund } from '../../../shared/funds/fund.ts';
+import { parseFundInput, type FactSheetCheck, type Fund } from '../../../shared/funds/fund.ts';
 import {
   fundForRow,
   fundIndex,
@@ -58,9 +58,23 @@ export interface DraftRouteDeps {
   store: () => FundStore;
   drafts: () => DraftStore;
   now?: () => Date;
+  warn?: (message: string, detail?: Record<string, unknown>) => void;
 }
 
 const NOT_WAITING = 'These figures are no longer waiting.';
+
+/**
+ * Notes a decision on the fund. The decision stands by then, so a note that
+ * cannot be written is logged, not answered as a decision that failed.
+ */
+async function note(deps: DraftRouteDeps, fundId: string, check: Omit<FactSheetCheck, 'at'>) {
+  try {
+    const at = (deps.now ?? (() => new Date()))().toISOString();
+    await deps.store().recordCheck(fundId, { at, ...check });
+  } catch (error) {
+    deps.warn?.('Fund decision not noted', { fundId, error: String(error) });
+  }
+}
 
 /** Saves one draft; the reason it could not be, or null once it is saved. */
 async function approve(
@@ -80,10 +94,11 @@ async function approve(
     if (outcome === 'changed') return 'The fund was changed at the same moment. Try again.';
   } catch (error) {
     if (error instanceof DuplicateFundError) return `${error.message}.`;
-    throw error;
+    // The others in the batch may be saved already: answer for this one alone.
+    deps.warn?.('Fund approval failed', { fundId: draft.fund.id, error: String(error) });
+    return 'The figures could not be saved. Open this page again before trying once more.';
   }
-  await deps.store().recordCheck(draft.fund.id, {
-    at: (deps.now ?? (() => new Date()))().toISOString(),
+  await note(deps, draft.fund.id, {
     result: 'updated',
     note: `Approved the figures dated ${dayLabel(parsed.value.factSheetDate ?? '')}.`,
   });
@@ -111,7 +126,7 @@ async function addPasted(
     (deps.now ?? (() => new Date()))(),
   );
   if (!checked.input) return checked.problems.join(' ');
-  await deps.drafts().propose({
+  const added = await deps.drafts().propose({
     fundId: fund.id,
     input: checked.input,
     problems: [...checked.notes, ...unattendedProblems(fund, checked.input)],
@@ -119,7 +134,7 @@ async function addPasted(
     linkWas: fund.factSheetUrl,
     userId,
   });
-  return null;
+  return added ? null : 'Figures from a later fact sheet are already waiting for approval.';
 }
 
 export function registerDraftRoutes(
@@ -185,8 +200,7 @@ export function registerDraftRoutes(
     if (!draft || !(await deps.drafts().dismiss(id, signedInUserId(c)))) {
       return c.json({ error: 'These figures are no longer waiting', code: 'NOT_FOUND' }, 404);
     }
-    await deps.store().recordCheck(draft.fund.id, {
-      at: (deps.now ?? (() => new Date()))().toISOString(),
+    await note(deps, draft.fund.id, {
       result: 'current',
       note: `Kept the current figures over those dated ${dayLabel(draft.input.factSheetDate ?? '')}.`,
     });

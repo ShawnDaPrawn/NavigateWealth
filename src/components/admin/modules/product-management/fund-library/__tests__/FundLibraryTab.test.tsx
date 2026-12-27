@@ -219,6 +219,32 @@ describe('FundLibraryTab', () => {
     expect(within(dialog).queryByText(/Filled from the fact sheet/)).toBeNull();
   });
 
+  it('keeps what was typed while the fact sheet was being read', async () => {
+    let answer: (value: unknown) => void = () => {};
+    readFactSheet.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderWithQueryClient(
+      <FundLibraryTab onOpenUpdate={openUpdate} onOpenWebsite={vi.fn()} onOpenPlatform={vi.fn()} />,
+    );
+    await screen.findByText('Allan Gray Balanced');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Allan Gray Balanced' }));
+    const dialog = await screen.findByRole('dialog');
+    const field = (name: string) => within(dialog).getByLabelText<HTMLInputElement>(name);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Read from fact sheet' }));
+    fireEvent.change(field('Annual cost (TIC)'), { target: { value: '0.95' } });
+    answer({
+      reading: {},
+      sourceUrl: fund({}).factSheetUrl,
+      problems: [],
+      input: {
+        ...fund({}),
+        annualCost: 1.38,
+        mix: { equity: 64, bonds: 16, property: 3, cash: 9, other: 8 },
+      },
+    });
+    await within(dialog).findByText(/Filled from the fact sheet/);
+    expect([field('Annual cost (TIC)').value, field('Equity').value]).toEqual(['0.95', '64']);
+  });
+
   it('says why a fact sheet’s figures were not used, and changes nothing', async () => {
     readFactSheet.mockResolvedValue({
       reading: {},

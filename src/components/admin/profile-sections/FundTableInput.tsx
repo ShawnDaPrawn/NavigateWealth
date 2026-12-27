@@ -67,7 +67,9 @@ function FundPicker({ id, holding, funds, loading, searchServer, onPick }: FundP
       ? (remote.data?.funds ?? []).filter((fund) => !fund.archived)
       : funds;
   const searching = loading || (searchServer && typed.length >= 2 && remote.isLoading);
-  const exact = found.some((fund) => fund.name.toLowerCase() === typed.toLowerCase());
+  const exact = found.some(
+    (fund) => fund.name.toLowerCase() === typed.toLowerCase() || fund.isin === typed.toUpperCase(),
+  );
 
   const pick = (fund: { fundId: string | null; name: string }) => {
     onPick(fund);
@@ -112,7 +114,7 @@ function FundPicker({ id, holding, funds, loading, searchServer, onPick }: FundP
               {found.map((fund) => (
                 <CommandItem
                   key={fund.id}
-                  value={`${fund.name} ${fund.manager ?? ''} ${fund.asisaCategory ?? ''}`}
+                  value={`${fund.name} ${fund.manager ?? ''} ${fund.asisaCategory ?? ''} ${fund.isin ?? ''}`}
                   onSelect={() => pick({ fundId: fund.id, name: fund.name })}
                 >
                   <Check

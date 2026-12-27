@@ -30,9 +30,10 @@ export interface NewDraft {
 export interface DraftStore {
   /**
    * Puts figures up for approval, in place of any still waiting for the fund,
-   * and notes the sheet's date on the fund so it is not read again.
+   * and notes the sheet's date on the fund so it is not read again. False, and
+   * nothing changes, when figures from a later sheet are already waiting.
    */
-  propose(draft: NewDraft): Promise<void>;
+  propose(draft: NewDraft): Promise<boolean>;
   /**
    * What is waiting, by fund name: for funds not archived, and newer than the
    * figures the library has. Figures an admin has since typed in themselves
@@ -74,7 +75,8 @@ export function createSupabaseDraftStore(supabase: () => SupabaseClient): DraftS
           .from('fund_drafts')
           .update({ state: 'replaced', decided_at: new Date().toISOString() })
           .eq('fund_id', fundId)
-          .eq('state', 'open');
+          .eq('state', 'open')
+          .lte('sheet_date', input.factSheetDate);
         if (replaceError) throw new Error(`fund drafts write failed: ${replaceError.message}`);
         const { error } = await supabase().from('fund_drafts').insert({
           fund_id: fundId,
@@ -90,6 +92,8 @@ export function createSupabaseDraftStore(supabase: () => SupabaseClient): DraftS
       let error = await replaceAndInsert();
       // Another call put figures up between the two writes: replace those too.
       if (error?.code === UNIQUE_VIOLATION) error = await replaceAndInsert();
+      // A fund has one open draft; one that could not be replaced is from a later sheet.
+      if (error?.code === UNIQUE_VIOLATION) return false;
       if (error) throw new Error(`fund drafts write failed: ${error.message}`);
 
       const { error: seenError } = await supabase()
@@ -97,6 +101,7 @@ export function createSupabaseDraftStore(supabase: () => SupabaseClient): DraftS
         .update({ sheet_seen_date: input.factSheetDate })
         .eq('id', fundId);
       if (seenError) throw new Error(`funds write failed: ${seenError.message}`);
+      return true;
     },
 
     async open(ids) {
