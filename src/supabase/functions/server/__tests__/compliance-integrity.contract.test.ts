@@ -7,7 +7,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const { authUsers } = vi.hoisted(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = {
-    env: { get: (key: string) => (key === 'SUPER_ADMIN_EMAILS' ? '' : `test-${key}`) },
+    env: {
+      get: (key: string) =>
+        ({ SUPER_ADMIN_EMAILS: '', NW_COMPLIANCE_NOTIFY: 'off' })[key] ?? `test-${key}`,
+    },
   };
   return { authUsers: new Map<string, Record<string, unknown>>() };
 });
@@ -278,5 +281,55 @@ describe('answers when a new RMCP version moves them', () => {
     // Another person's report is never the source.
     const other = (await startReport({ subjectId: 'client-2', carryFrom: last.id })) as any;
     expect(other.answers).toEqual({});
+  });
+});
+
+describe('the registers', () => {
+  const rows = async (register: string) =>
+    (await call(records, `/registers/${register}`)).body.entries as Array<{
+      values: Record<string, string>;
+    }>;
+
+  /** A report signed off when the list held nobody of that name. */
+  async function signedOff() {
+    await approveRmcp();
+    await upload('fic-tfs', 'Name\nSomebody Else\n');
+    const report = await startReport();
+    await screenReport(report.id);
+    const key = `compliance:report:${report.id}`;
+    kvStore.set(key, {
+      ...(kvStore.get(key) as object),
+      status: 'finalised',
+      band: 'low',
+      finalisedAt: '2026-01-10T08:00:00.000Z',
+    });
+    expect((await rows('due-diligence'))[0]!.values.sanctions).toBe('No match');
+  }
+
+  it('shows a confirmed sanctions match, not the clean result of an older report', async () => {
+    await signedOff();
+    await upload('fic-tfs', 'Name\nThandi Mokoena\n');
+    const review = await startReport({ reason: 'Periodic review' });
+    const hit = (await screenReport(review.id)).body.report.screening.hits[0];
+    const stopped = await call(app, `/reports/${review.id}/hits/${hit.id}`, {
+      body: { decision: 'confirmed', reason: 'Same date of birth' },
+    });
+    expect(stopped.body.report.status).toBe('stopped');
+
+    const [row] = await rows('due-diligence');
+    expect(row!.values.sanctions).toBe(`Match confirmed: ${review.number}`);
+  });
+
+  it('shows a sanctions match confirmed when everyone was screened again', async () => {
+    await signedOff();
+    await upload('fic-tfs', 'Name\nThandi Mokoena\n');
+    await call(records, '/screening/batch', {
+      body: { listId: 'fic-tfs', subjects: [{ id: 'client-1', name: 'Thandi Mokoena' }] },
+    });
+    const { alerts } = (await call(records, '/lists')).body;
+    await call(records, `/alerts/${alerts[0].id}`, {
+      body: { decision: 'confirmed', reason: 'Same date of birth' },
+    });
+    expect((await rows('due-diligence'))[0]!.values.sanctions).toBe('Match confirmed on screening');
   });
 });

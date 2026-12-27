@@ -28,6 +28,7 @@ import {
   entityCheckOf,
   pepConfirmed,
   pepListChecked,
+  sanctionsChecked,
   type RiskReport,
 } from '../../../shared/compliance/riskReport.ts';
 import { RISK_BAND_LABELS, type SubjectKind } from '../../../shared/compliance/rmcp.ts';
@@ -40,6 +41,7 @@ import {
   fileReviews,
   obligations,
   registerEntries,
+  screeningAlerts,
 } from './repositories/compliance-repository.ts';
 
 const now = () => new Date().toISOString();
@@ -116,7 +118,28 @@ export function beneficialOwnershipRows(
   return rows;
 }
 
-function derived(definition: RegisterDefinition, reports: RiskReport[]): RegisterEntry[] {
+/**
+ * Who has a confirmed sanctions match, and where it was confirmed: on a report
+ * that was stopped, or on a possible match found when everyone was screened
+ * again. Their last finalised report still holds its clean result.
+ */
+async function sanctionsMatches(reports: RiskReport[]): Promise<Map<string, string>> {
+  const alerts = await screeningAlerts.listAll('compliance registers: confirmed sanctions matches');
+  return new Map([
+    ...alerts
+      .filter((a) => a?.status === 'confirmed' && a.listType === 'sanctions')
+      .map((a) => [a.subjectId, 'Match confirmed on screening'] as const),
+    ...reports
+      .filter((r) => r.status === 'stopped')
+      .map((r) => [r.subjectId, `Match confirmed: ${r.number}`] as const),
+  ]);
+}
+
+function derived(
+  definition: RegisterDefinition,
+  reports: RiskReport[],
+  matches: Map<string, string>,
+): RegisterEntry[] {
   const latest = new Map<string, RiskReport>();
   for (const r of reports) {
     if (r.status !== 'finalised' || !r.band) continue;
@@ -133,9 +156,7 @@ function derived(definition: RegisterDefinition, reports: RiskReport[]): Registe
     updatedAt: r.updatedAt,
   });
   const sanctions = (r: RiskReport) =>
-    r.screening?.lists.some((l) => l.type === 'sanctions' && l.entries)
-      ? 'No match'
-      : 'Not screened';
+    matches.get(r.subjectId) ?? (sanctionsChecked(r) ? 'No match' : 'Not screened');
   if (definition.id === 'due-diligence') {
     return rows
       .filter((r) => r.subjectKind !== 'staff')
@@ -200,7 +221,10 @@ function derived(definition: RegisterDefinition, reports: RiskReport[]): Registe
 
 export async function listEntries(registerId: string): Promise<RegisterEntry[]> {
   const definition = requireRegister(registerId);
-  if (definition.source === 'reports') return derived(definition, await listReports());
+  if (definition.source === 'reports') {
+    const reports = await listReports();
+    return derived(definition, reports, await sanctionsMatches(reports));
+  }
   if (definition.source === 'entities') {
     return beneficialOwnershipRows(
       definition,
