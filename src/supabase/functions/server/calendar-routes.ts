@@ -5,6 +5,8 @@
 
 import { Hono, type Context, type Next } from 'npm:hono';
 import { requireAuth } from './auth-mw.ts';
+import { isPlatformAdminRole } from './client-access.ts';
+import { PERSONNEL_ROLES } from './constants.ts';
 import { asyncHandler } from './error.middleware.ts';
 
 import { CalendarService } from './calendar-service.ts';
@@ -25,11 +27,12 @@ const service = new CalendarService();
 app.get('/', (c) => c.json({ service: 'calendar', status: 'active' }));
 
 /**
- * Staff only. Everyone's events go into the email the firm gets each morning,
- * so an account that belongs to a client may not write here.
+ * Named staff roles only, so a client is refused and so is a role nobody knows:
+ * everyone's events go into the email the firm gets each morning.
  */
 async function requireStaff(c: Context, next: Next) {
-  if (c.get('userRole') === 'client') {
+  const role = c.get('userRole');
+  if (!isPlatformAdminRole(role) && !PERSONNEL_ROLES.some((staff) => staff === role)) {
     return c.json({ error: 'Forbidden: Staff access required', code: 'FORBIDDEN_STAFF' }, 403);
   }
   await next();

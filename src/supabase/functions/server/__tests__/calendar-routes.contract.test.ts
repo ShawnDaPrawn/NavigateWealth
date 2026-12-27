@@ -54,13 +54,25 @@ const linked = { ...event, id: 'e1', client_id: 'c1', attendees };
 const reminder = { title: 'Call back', type: 'follow_up', due_at: end };
 const scope = 'assignee_id.eq.u1,created_by.eq.u1';
 
-it('keeps client accounts out of the calendar the morning email is made from', async () => {
-  caller.role = 'client';
-  await request('events', 'POST', event, 403);
-  await request('events/e1', 'PUT', { title: 'Mine' }, 403);
-  await request('reminders', 'POST', reminder, 403);
-  expect(from).not.toHaveBeenCalled();
-});
+it.each(['client', 'partner', ''])(
+  'refuses the role "%s": the morning email is made from this calendar',
+  async (role) => {
+    caller.role = role;
+    await request('events', 'POST', event, 403);
+    await request('events/e1', 'PUT', { title: 'Mine' }, 403);
+    await request('reminders', 'POST', reminder, 403);
+    expect(from).not.toHaveBeenCalled();
+  },
+);
+
+it.each(['super_admin', 'super-admin', 'admin', 'paraplanner', 'compliance'])(
+  'admits staff with the role "%s"',
+  async (role) => {
+    caller.role = role;
+    result([]);
+    expect(await request('events')).toEqual([]);
+  },
+);
 
 it('combines event filters with ownership and resolves only the linked attendee', async () => {
   const query = result([linked]);
