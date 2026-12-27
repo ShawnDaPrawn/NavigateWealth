@@ -199,6 +199,15 @@ export async function bulkAddSubscribers(
         continue;
       }
 
+      // One address typed in is a decision; a row in a spreadsheet is not. The
+      // list may be older than the opt-out, and nobody is shown the difference.
+      if (existing?.active === false && existing.unsubscribedAt) {
+        results.errors.push(
+          `${email} unsubscribed, so was not added. If they asked to come back, use Re-subscribe in the list.`,
+        );
+        continue;
+      }
+
       const normFirstName = sub.firstName?.trim() || '';
       const normSurname = sub.surname?.trim() || '';
       const composedName = composeName(normFirstName, normSurname, sub.name);

@@ -246,13 +246,35 @@ describe('bulkAddSubscribers', () => {
     expect(group.addNewsletterSubscribersBulk).not.toHaveBeenCalled();
   });
 
-  it('reactivates an unsubscribed address, the same as a single admin add', async () => {
+  it('completes a subscription that was never confirmed, the same as a single admin add', async () => {
     seed('lapsed@example.com', { active: false });
 
     const result = await bulkAddSubscribers([{ email: 'lapsed@example.com' }]);
 
     expect(result.added).toBe(1);
     expect(stored('lapsed@example.com')).toMatchObject({ active: true });
+  });
+
+  it('leaves out someone who unsubscribed, and says so', async () => {
+    // Nobody checks a list of 500 rows for people who left since it was made.
+    seed('left@example.com', { active: false, unsubscribedAt: '2026-02-01T00:00:00.000Z' });
+
+    const result = await bulkAddSubscribers([
+      { email: 'Left@Example.com' },
+      { email: 'new@example.com' },
+    ]);
+
+    expect(stored('left@example.com')).toMatchObject({
+      active: false,
+      unsubscribedAt: '2026-02-01T00:00:00.000Z',
+    });
+    expect(result).toMatchObject({ added: 1, skipped: 0 });
+    expect(result.errors).toEqual([
+      'left@example.com unsubscribed, so was not added. If they asked to come back, use Re-subscribe in the list.',
+    ]);
+    expect(group.addNewsletterSubscribersBulk).toHaveBeenCalledWith([
+      { email: 'new@example.com', name: undefined },
+    ]);
   });
 });
 
