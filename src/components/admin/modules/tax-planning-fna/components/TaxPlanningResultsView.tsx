@@ -4,6 +4,14 @@ import { FileText, DollarSign, CheckCircle, Lock } from 'lucide-react';
 import { FinalTaxPlan } from '../types';
 import { formatCurrencyWhole } from '../../../../../utils/currencyFormatter';
 
+/** "2026/2027", from the year recorded on the plan ("2026/27") or else its date. */
+function taxYearLabel(recorded: string | undefined, generatedAt: string): string {
+  const date = new Date(generatedAt);
+  // A tax year runs from 1 March to the end of February.
+  const start = parseInt(recorded ?? '', 10) || date.getFullYear() - (date.getMonth() < 2 ? 1 : 0);
+  return `${start}/${start + 1}`;
+}
+
 interface TaxPlanningResultsViewProps {
   plan: FinalTaxPlan;
 }
@@ -39,9 +47,7 @@ export function TaxPlanningResultsView({ plan }: TaxPlanningResultsViewProps) {
           </p>
         </div>
         <Badge variant="outline" className="text-slate-600 border-slate-300">
-          {((inputs as unknown as Record<string, unknown>).taxYear as string) ||
-            `${new Date(generatedAt).getFullYear()}/${new Date(generatedAt).getFullYear() + 1}`}{' '}
-          Tax Year
+          {taxYearLabel(finalResults.taxYear, generatedAt)} Tax Year
         </Badge>
       </div>
 

@@ -130,7 +130,7 @@ taxPlanningRoutes.post('/save', async (c) => {
     const timestamp = new Date().toISOString();
 
     // Structure as FinalTaxPlan (mostly) but wrapped in session metadata
-    const session = {
+    const saved = {
       id: sessionId,
       clientId,
       adviserId: authUser.id,
@@ -149,6 +149,8 @@ taxPlanningRoutes.post('/save', async (c) => {
       generatedAt: timestamp,
       createdBy: 'Adviser', // Default for now since we don't have user name
     };
+    // Stamped as the publish button does: readers take the newest publish date first.
+    const session = saved.status === 'published' ? withPublished(saved, true, authUser.id) : saved;
 
     const key = `tax-planning-fna:client:${clientId}:${sessionId}`;
     await kv.set(key, session);

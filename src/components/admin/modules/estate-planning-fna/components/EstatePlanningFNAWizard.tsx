@@ -48,7 +48,8 @@ const CLIENT_RECORD_FIELDS = [
   'dependants',
 ] as const satisfies readonly (keyof EstatePlanningInputs)[];
 
-async function loadClientRecords(clientId: string): Promise<Record<string, unknown>> {
+/** The client's records, or null when they could not be loaded. */
+async function loadClientRecords(clientId: string): Promise<Record<string, unknown> | null> {
   try {
     const populated = await EstatePlanningAPI.autoPopulateInputs(clientId);
     const records: Record<string, unknown> = {};
@@ -61,7 +62,7 @@ async function loadClientRecords(clientId: string): Promise<Record<string, unkno
     return records;
   } catch (error) {
     logger.warn('Estate Planning FNA: could not load the client’s estate records', { error });
-    return {};
+    return null;
   }
 }
 
@@ -100,6 +101,8 @@ export function EstatePlanningFNAWizard({
     mergeEstateInputs(buildDefaultEstateInputs(), intake),
   );
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(1);
   const [systemResults, setSystemResults] = useState<EstatePlanningResults | null>(null);
   const [adjustments, setAdjustments] = useState<EstatePlanningAdviserAdjustments>();
   const [finalResults, setFinalResults] = useState<EstatePlanningResults | null>(null);
@@ -110,9 +113,15 @@ export function EstatePlanningFNAWizard({
   // Load the client's estate records once, then open where resolveInitialFNAStep says.
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
     void (async () => {
       const records = await loadClientRecords(clientId);
       if (cancelled) return;
+      setLoadFailed(!records);
+      if (!records) {
+        setLoading(false);
+        return;
+      }
       // The client's answers from their intake, then the adviser's records on
       // top: a list on record replaces the client's rough rows for that list,
       // so nothing is counted twice. A list with no records keeps the intake's.
@@ -135,9 +144,10 @@ export function EstatePlanningFNAWizard({
     return () => {
       cancelled = true;
     };
-    // Runs once per wizard session; the wizard is mounted fresh each time it opens.
+    // Runs once per wizard session, and again only on "Try again"; the wizard is
+    // mounted fresh each time it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loadAttempt]);
 
   const handleStep1Submit = () => {
     setRecordReviewed(true);
@@ -247,6 +257,12 @@ export function EstatePlanningFNAWizard({
       steps={WIZARD_STEPS}
       currentStep={currentStep}
       loading={loading}
+      loadError={
+        loadFailed
+          ? 'The client’s assets, liabilities and policies did not load, so the estate cannot be worked out yet.'
+          : undefined
+      }
+      onRetryLoad={() => setLoadAttempt((attempt) => attempt + 1)}
       isPublishing={isPublishing}
     >
       {renderStep()}

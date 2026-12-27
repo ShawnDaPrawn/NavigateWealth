@@ -58,6 +58,7 @@ const prefill = vi.hoisted(() => ({
 }));
 vi.mock('../form-prefill-auto-populate.ts', () => prefill);
 
+import * as kv from '../kv_store.tsx';
 import { kvStore } from './helpers/contract-harness.ts';
 import { resetFnaHarness, seedFnaUser, fnaAssignments } from './helpers/fna-routes-harness.ts';
 
@@ -505,6 +506,37 @@ describe('publish / unpublish', () => {
     // the case that matters is: the pointer is only cleared when it actually
     // points at the FNA being withdrawn.
     await req(`/unpublish/${newer.id}`, { method: 'POST' });
+    expect(latest(CLIENT_A)).toBeUndefined();
+  });
+});
+
+describe('withdrawing the newest of two published FNAs', () => {
+  // The client portal, Vasco and the adviser overview read only `:latest`.
+  // Deleting it hid the older FNA, which was still published.
+  it.each([
+    ['unpublish', 'POST'],
+    ['archive', 'DELETE'],
+    ['hard-delete', 'DELETE'],
+  ])('%s goes back to the older one', async (action, method) => {
+    const [first, second, newest] = [await create(), await create(), await create()];
+    for (const fna of [second, first, newest]) await req(`/publish/${fna.id}`, { method: 'POST' });
+    // Published last of the older two, though it was made first.
+    kvStore.set(`risk_planning_fna:${first.id}`, {
+      ...record(String(first.id)),
+      publishedAt: '2099-01-01T00:00:00.000Z',
+    });
+
+    expect((await req(`/${action}/${newest.id}`, { method })).status).toBe(200);
+    expect(latest(CLIENT_A)).toMatchObject({ id: first.id, status: 'published' });
+  });
+
+  it('can be tried again when the client’s copy could not be withdrawn', async () => {
+    const fna = await create();
+    await req(`/publish/${fna.id}`, { method: 'POST' });
+    vi.mocked(kv.del).mockRejectedValueOnce(new Error('store offline'));
+
+    expect((await req(`/unpublish/${fna.id}`, { method: 'POST' })).status).toBe(500);
+    expect((await req(`/unpublish/${fna.id}`, { method: 'POST' })).status).toBe(200);
     expect(latest(CLIENT_A)).toBeUndefined();
   });
 });

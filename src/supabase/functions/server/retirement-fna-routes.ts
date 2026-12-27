@@ -10,9 +10,14 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
 import { assertClientAccess, assertRecordClientAccess } from './client-access.ts';
-import { CreateSessionSchema, UpdateInputsSchema } from './fna-validation.ts';
+import {
+  CreateSessionSchema,
+  PUBLISHED_FNA_IS_LOCKED,
+  UpdateInputsSchema,
+} from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { nextVersion } from './fna-versioning.ts';
+import { withdrawFromLatest } from './repositories/needs-analysis-repository.ts';
 import {
   calculateRetirement,
   retirementInputProblem,
@@ -222,6 +227,9 @@ retirementFnaRoutes.put('/:fnaId/inputs', async (c) => {
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
 
     await assertRecordClientAccess(user, session, 'retirement-fna:update-inputs');
+    if (session.status === 'published') {
+      return c.json({ success: false, error: PUBLISHED_FNA_IS_LOCKED }, 400);
+    }
 
     session.inputs = { ...session.inputs, ...inputUpdates };
     session.updatedAt = new Date().toISOString();
@@ -244,8 +252,11 @@ retirementFnaRoutes.post('/:fnaId/calculate', async (c) => {
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
 
     await assertRecordClientAccess(user, session, 'retirement-fna:calculate');
+    if (session.status === 'published') {
+      return c.json({ success: false, error: PUBLISHED_FNA_IS_LOCKED }, 400);
+    }
 
-    log.info(`Calculating FNA ${fnaId} with inputs:`, session.inputs);
+    log.info('Calculating retirement FNA:', { fnaId });
 
     // The engine never invents an age (it used to assume 30).
     const problem = retirementInputProblem(session.inputs ?? {});
@@ -293,33 +304,6 @@ retirementFnaRoutes.put('/:fnaId/publish', async (c) => {
   }
 });
 
-/**
- * Stop the client's `:latest` pointer serving an FNA that is no longer
- * published (withdrawn, archived or deleted).
- *
- * The pointer is not only a cache for GET latest-published. The client portal
- * and the adviser overview read it through batch status and do not scan the
- * list, so deleting it hides every older FNA that is still published. Point it
- * at the same FNA latest-published would fall back to — the last published one
- * still on the list — and delete it only when nothing published remains.
- */
-async function clearLatestIfThis(clientId: string, fnaId: string): Promise<void> {
-  const latestKey = `retirement_fna:${clientId}:latest`;
-  const latest = await kv.get(latestKey);
-  if (!latest || latest.id !== fnaId) return;
-
-  const list = ((await kv.get(`retirement_fna:${clientId}:list`)) as string[] | null) || [];
-  for (let i = list.length - 1; i >= 0; i--) {
-    if (list[i] === fnaId) continue;
-    const session = await loadFna(list[i]);
-    if (session?.status === 'published') {
-      await kv.set(latestKey, session);
-      return;
-    }
-  }
-  await kv.del(latestKey);
-}
-
 /** Take an FNA off the client's list, so it no longer shows in their FNA list. */
 async function removeFromList(clientId: string, fnaId: string): Promise<void> {
   const listKey = `retirement_fna:${clientId}:list`;
@@ -360,8 +344,8 @@ retirementFnaRoutes.put('/:fnaId/unpublish', async (c) => {
       publishedBy: undefined,
       updatedAt: new Date().toISOString(),
     };
+    await withdrawFromLatest('retirement', updated.clientId, fnaId);
     await saveFna(fnaId, updated);
-    await clearLatestIfThis(updated.clientId, fnaId);
 
     return c.json({ success: true, data: updated });
   } catch (error: unknown) {
@@ -387,8 +371,8 @@ retirementFnaRoutes.put('/:fnaId/draft', async (c) => {
       publishedBy: undefined,
       updatedAt: new Date().toISOString(),
     };
+    await withdrawFromLatest('retirement', updated.clientId, fnaId);
     await saveFna(fnaId, updated);
-    await clearLatestIfThis(updated.clientId, fnaId);
 
     return c.json({ success: true, data: updated });
   } catch (error: unknown) {
@@ -407,8 +391,8 @@ retirementFnaRoutes.put('/:fnaId/archive', async (c) => {
 
     const now = new Date().toISOString();
     const updated = { ...session, status: 'archived', archivedAt: now, updatedAt: now };
+    await withdrawFromLatest('retirement', updated.clientId, fnaId);
     await saveFna(fnaId, updated);
-    await clearLatestIfThis(updated.clientId, fnaId);
     await removeFromList(updated.clientId, fnaId);
 
     return c.json({ success: true, data: updated });
@@ -426,8 +410,8 @@ retirementFnaRoutes.delete('/:fnaId', async (c) => {
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
     await assertRecordClientAccess(user, session, 'retirement-fna:delete');
 
+    await withdrawFromLatest('retirement', session.clientId, fnaId);
     await kv.del(`retirement_fna:${fnaId}`);
-    await clearLatestIfThis(session.clientId, fnaId);
     await removeFromList(session.clientId, fnaId);
 
     return c.json({ success: true, data: null });

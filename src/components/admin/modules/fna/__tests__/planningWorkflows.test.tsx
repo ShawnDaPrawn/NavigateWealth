@@ -16,6 +16,7 @@ import { EstatePlanningCalculationService } from '../../estate-planning-fna/util
 import { DEFAULT_ECONOMIC_ASSUMPTIONS } from '../../investment-ina/constants';
 import { InvestmentINAResultsView } from '../../investment-ina/components/InvestmentINAResultsView';
 import type { InvestmentINASession } from '../../investment-ina/types';
+import { formatCurrency } from '@/utils/currencyFormatter';
 
 const endpoints = vi.hoisted(() => {
   const create = (id: string) => vi.fn().mockResolvedValue({ id });
@@ -250,6 +251,32 @@ describe('financial planning, from intake to published results', () => {
     );
     expect(screen.getByText(/Retirement Shortfall Identified/)).toBeTruthy();
     expect(screen.getByText('21')).toBeTruthy();
+  });
+
+  it('works retirement out at the age typed last, and names that age beside the figures', async () => {
+    const inputs = {
+      currentAge: 40,
+      retirementAge: 65,
+      currentMonthlyIncome: 40000,
+      currentMonthlyContribution: 0,
+      currentRetirementSavings: 0,
+    };
+    render(<RetirementFNAWizard {...wizard()} intakePrefill={inputs} />);
+    await click(/Run calculation/);
+    await click(/Next: Adjustments/);
+    await click(/Additional Parameters/);
+    edit(screen.getByLabelText('Target Retirement Age'), '61');
+    await click(/Next: Review & publish/);
+    await click(/Back/);
+    await click(/Back/);
+    expect(screen.getByText('At age 61')).toBeTruthy();
+
+    await click(/Back/);
+    edit(screen.getByLabelText(/Intended Retirement Age/), '63');
+    await click(/Run calculation/);
+    expect(screen.getByText('At age 63')).toBeTruthy();
+    const { requiredCapital } = calculateRetirementFNA({ ...inputs, retirementAge: 63 });
+    expect(screen.getAllByText(formatCurrency(requiredCapital)).length).toBeGreaterThan(0);
   });
 
   it('uses the adjusted salary for tax and records only the chosen recommendations as accepted', async () => {

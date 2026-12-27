@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { kvStore, request } from './helpers/contract-harness.ts';
 import { fnaAssignments, resetFnaHarness, seedFnaUser } from './helpers/fna-routes-harness.ts';
+import * as kv from '../kv_store.tsx';
 import app from '../investment-ina-routes.ts';
 import type { INAGoal, INAInputs } from '../investment-ina-calculations.ts';
 
@@ -80,66 +81,65 @@ describe('investment analysis access and prefill', () => {
     },
   );
 
-  it('loads profile data and totals only the client’s discretionary holdings', async () => {
+  // The register Policy Details writes. The analysis used to read
+  // `policies:{clientId}`, a key nothing writes, so it found no investments.
+  it('loads profile data and the investments in the client’s policy register', async () => {
     kvStore.set('user_profile:alice:personal_info', { dateOfBirth: '1990-09-01' });
-    kvStore.set('policies:alice', {
-      investments: [
-        {
-          id: 'a',
-          name: 'Fund A',
-          isDiscretionary: true,
-          currentValue: '1500.25',
-          contribution: '50',
-        },
-        {
-          id: 'b',
-          productName: 'Fund B',
-          isDiscretionary: true,
-          currentValue: 500,
-          monthlyContribution: 110,
-        },
-        {
-          id: 'c',
-          name: 'Pension',
-          isDiscretionary: false,
-          currentValue: 100_000,
-          contribution: 2500,
-        },
-      ],
-    });
-    kvStore.set('policies:bob', { investments: [{ isDiscretionary: true, currentValue: 400 }] });
+    kvStore.set('policies:client:alice', [
+      {
+        id: 'a',
+        categoryId: 'investments_voluntary',
+        providerName: 'Provider A',
+        data: { inv_vol_2: 'Unit Trust', inv_vol_3: 1500.25, inv_vol_6: '50', inv_3: '900' },
+      },
+      {
+        id: 'b',
+        categoryId: 'investments_guaranteed',
+        providerName: 'Provider B',
+        data: { inv_gua_2: 'Fixed Term', inv_gua_3: 500 },
+      },
+      { id: 'c', categoryId: 'retirement_pre', data: { ret_pre_3: 100_000, ret_pre_6: 2500 } },
+      { id: 'd', categoryId: 'investments_voluntary', archived: true, data: { inv_vol_3: 7 } },
+      // No value captured yet: listed, so the adviser can see it needs one.
+      { id: 'e', categoryId: 'investments_voluntary', data: { inv_vol_1: 'POL-1' } },
+      null,
+    ]);
+    kvStore.set('policies:client:bob', [
+      { id: 'x', categoryId: 'investments_voluntary', data: { inv_vol_3: 400 } },
+    ]);
     const response = await request(app, prefill);
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
-      success: true,
-      data: {
-        currentAge: 35,
-        goals: [],
-        totalDiscretionaryCapitalCurrent: 2000.25,
-        totalDiscretionaryMonthlyContributions: 160,
-        discretionaryInvestments: [
-          { id: 'a', productName: 'Fund A', currentValue: 1500.25, monthlyContribution: 50 },
-          { id: 'b', productName: 'Fund B', currentValue: 500, monthlyContribution: 110 },
-        ],
-      },
+    const { data } = await response.json();
+    expect(data).toMatchObject({
+      currentAge: 35,
+      goals: [],
+      totalDiscretionaryCapitalCurrent: 2000.25,
+      totalDiscretionaryMonthlyContributions: 50,
     });
+    // The id is the policy's own: the policy tables mark a goal's investments by it.
+    expect(data.discretionaryInvestments).toMatchObject([
+      {
+        id: 'a',
+        productName: 'Provider A Unit Trust',
+        provider: 'Provider A',
+        currentValue: 1500.25,
+        monthlyContribution: 50,
+      },
+      { id: 'b', productName: 'Provider B Fixed Term', currentValue: 500, monthlyContribution: 0 },
+      { id: 'e', productName: 'Investment', currentValue: 0, monthlyContribution: 0 },
+    ]);
   });
 
-  it('discards partial balances if a stored investment entry cannot be read', async () => {
-    kvStore.set('policies:alice', {
-      investments: [{ isDiscretionary: true, currentValue: 12500, contribution: 500 }, null],
+  it('says so when the client’s records cannot be read, instead of finding none', async () => {
+    const read = vi.mocked(kv.get).getMockImplementation()!;
+    vi.mocked(kv.get).mockImplementation(async (key: string) => {
+      if (key === 'policies:client:alice') throw new Error('store unavailable');
+      return read(key);
     });
     const response = await request(app, prefill);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
-      data: {
-        discretionaryInvestments: [],
-        totalDiscretionaryCapitalCurrent: 0,
-        totalDiscretionaryMonthlyContributions: 0,
-        goals: [],
-        expectedRealReturns: { balanced: 0.05 },
-      },
-    });
+    vi.mocked(kv.get).mockImplementation(read);
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ success: false });
   });
 
   it('starts a client with no profile or policies with editable defaults', async () => {
@@ -315,15 +315,6 @@ describe('investment session history', () => {
     ]);
     expect(history[0]).not.toHaveProperty('publishedAt');
     expect(await get('/latest-published')).toEqual(history[1]);
-  });
-
-  it('defaults missing balances and contributions instead of counting them as capital', async () => {
-    kvStore.set('policies:alice', { investments: [{ id: 'gap', isDiscretionary: true }] });
-    const initial = await get('/auto-populate');
-    expect(initial.discretionaryInvestments).toMatchObject([
-      { productName: 'Unnamed Investment', currentValue: 0, monthlyContribution: 0 },
-    ]);
-    expect(initial.totalDiscretionaryCapitalCurrent).toBe(0);
   });
 
   it('reports invalid return assumptions to the adviser before saving', async () => {

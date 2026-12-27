@@ -110,6 +110,8 @@ export interface TaxCalculationResults {
   tfsaRemainingThisYear?: number;
   /** What the calculation assumes or does not model for this client. */
   notes?: string[];
+  /** The tax year whose tables were used, as "2026/27". */
+  taxYear?: string;
 }
 
 // ==================== STEP 3: ADJUSTMENTS & SCENARIOS ====================

@@ -100,6 +100,22 @@ it('counts children separately and handles a birthday later this month', () => {
   expect(prefill.hasSpousePartner({ profile_marital_status: 'Married' })).toBe(true);
 });
 
+// Both profile screens save the option's value, in lower case.
+it('counts the children the profile screens save as "child", but not grown ones', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-06-15T10:00:00Z'));
+  const profile = {
+    familyMembers: [
+      { fullName: 'Kim', relationship: 'child', dateOfBirth: '2015-01-01' },
+      { fullName: 'Lee', relationship: 'child', dateOfBirth: '' },
+      { fullName: 'Ash', relationship: 'child', dateOfBirth: '1990-01-01' },
+      { fullName: 'Pat', relationship: 'spouse', dateOfBirth: '1980-01-01' },
+    ],
+  };
+  expect(prefill.childrenDependantCount(profile)).toBe(2);
+  expect(prefill.dependantCount(profile)).toBe(2);
+});
+
 it('retains primary plan details but sums premiums across active medical policies only', () => {
   const medical = (data: unknown) => ({ categoryId: 'medical_aid', data });
   const data = sources({

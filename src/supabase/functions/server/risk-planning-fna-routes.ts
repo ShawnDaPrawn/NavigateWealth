@@ -13,6 +13,7 @@ import { assertClientAccess, assertRecordClientAccess } from './client-access.ts
 import { CreateRiskPlanningFnaSchema, UpdateRiskPlanningFnaSchema } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { nextVersion } from './fna-versioning.ts';
+import { withdrawFromLatest } from './repositories/needs-analysis-repository.ts';
 import {
   calculateRiskAnalysis,
   normaliseRiskInput,
@@ -518,22 +519,9 @@ riskPlanningFnaRoutes.post('/unpublish/:fnaId', async (c) => {
       updatedAt: new Date().toISOString(),
     };
 
-    // Save
+    // The pointer holds a copy still stamped published, so it moves on first.
+    await withdrawFromLatest('risk', fna.clientId, fnaId);
     await kv.set(`risk_planning_fna:${fnaId}`, unpublishedFna);
-
-    // Stop `:latest` serving what was just withdrawn.
-    //
-    // Without this the pointer kept the pre-unpublish SNAPSHOT — still stamped
-    // `status: 'published'` — so `GET /client/:clientId/latest` went on
-    // returning an FNA the adviser had withdrawn, and nothing short of
-    // archiving it would ever clear it. Archive and hard-delete already do
-    // exactly this; unpublish was the one lifecycle transition that did not.
-    const latestKey = `risk_planning_fna:${fna.clientId}:latest`;
-    const currentLatest = await kv.get(latestKey);
-    if (currentLatest && currentLatest.id === fnaId) {
-      await kv.del(latestKey);
-      log.info('Cleared latest published pointer on unpublish:', { fnaId });
-    }
 
     log.info('âœ… Risk Planning FNA unpublished:', { fnaId });
 
@@ -579,16 +567,8 @@ riskPlanningFnaRoutes.delete('/archive/:fnaId', async (c) => {
       updatedAt: new Date().toISOString(),
     };
 
-    // Save archived version
+    await withdrawFromLatest('risk', fna.clientId, fnaId);
     await kv.set(`risk_planning_fna:${fnaId}`, archivedFna);
-
-    // Remove from latest published pointer if this was the latest
-    const latestKey = `risk_planning_fna:${fna.clientId}:latest`;
-    const latest = await kv.get(latestKey);
-    if (latest && latest.id === fnaId) {
-      await kv.del(latestKey);
-      log.info('âœ… Removed from latest published pointer:', { fnaId });
-    }
 
     // Remove from client's FNA list
     const listKey = `risk_planning_fna:${fna.clientId}:list`;
@@ -634,17 +614,8 @@ riskPlanningFnaRoutes.delete('/hard-delete/:fnaId', async (c) => {
 
     await assertRecordClientAccess(user, fna, 'risk-planning-fna:hard-delete');
 
-    // Hard delete the FNA record
+    await withdrawFromLatest('risk', fna.clientId, fnaId);
     await kv.del(`risk_planning_fna:${fnaId}`);
-    log.info('âœ… Deleted FNA record:', { fnaId });
-
-    // Remove from latest published pointer if this was the latest
-    const latestKey = `risk_planning_fna:${fna.clientId}:latest`;
-    const latest = await kv.get(latestKey);
-    if (latest && latest.id === fnaId) {
-      await kv.del(latestKey);
-      log.info('âœ… Removed from latest published pointer:', { fnaId });
-    }
 
     // Remove from client's FNA list
     const listKey = `risk_planning_fna:${fna.clientId}:list`;

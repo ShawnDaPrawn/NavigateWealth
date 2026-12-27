@@ -24,9 +24,12 @@ vi.hoisted(() => {
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
 );
-vi.mock('../stderr-logger.ts', async () =>
-  (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
-);
+const logged = vi.hoisted(() => [] as unknown[]);
+vi.mock('../stderr-logger.ts', () => {
+  const write = (...line: unknown[]) => void logged.push(line);
+  const log = { info: write, warn: write, error: write, debug: write, success: write };
+  return { logger: log, createModuleLogger: () => log };
+});
 vi.mock('../supabase-sdk.ts', async () =>
   (await import('./helpers/fna-routes-harness.ts')).makeFnaSupabaseMock(),
 );
@@ -116,6 +119,7 @@ const INPUTS = {
 
 beforeEach(() => {
   kvStore.clear();
+  logged.length = 0;
   resetFnaHarness();
   for (const [token, user] of Object.entries(TOKENS)) seedFnaUser(token, user);
   fnaAssignments.set(CLIENT_A, ADVISER_A);
@@ -388,6 +392,23 @@ describe('lifecycle', () => {
     expect(stored.results).not.toBeNull();
   });
 
+  it('keeps the client’s income and savings out of the server log', async () => {
+    const fna = await create();
+    await req(`/${fna.id}/inputs`, { method: 'PUT', body: INPUTS });
+    await req(`/${fna.id}/calculate`, { method: 'POST' });
+    await req(`/${fna.id}/publish`, { method: 'PUT' });
+
+    const text = JSON.stringify(logged);
+    expect(text).toContain(fna.id);
+    for (const figure of [
+      INPUTS.currentMonthlyIncome,
+      INPUTS.currentRetirementSavings,
+      INPUTS.currentMonthlyContribution,
+    ]) {
+      expect(text).not.toContain(String(figure));
+    }
+  });
+
   it('refuses to calculate without an age rather than assuming one', async () => {
     const fna = await create();
     const { currentAge: _omit, ...noAge } = INPUTS;
@@ -439,6 +460,27 @@ describe('lifecycle', () => {
     const results = record(String(fna.id))!.results as unknown as Record<string, unknown>;
     expect(results.yearsToRetirement).toBe(15);
     expect(results.incomeBasis).toBe('gross');
+  });
+
+  it.each([
+    ['PUT', 'inputs', { currentAge: 60 }],
+    ['POST', 'calculate', undefined],
+  ])('refuses %s /:id/%s once published, until it is unpublished', async (method, action, body) => {
+    // What was published is the record the client was given. An edit also left
+    // the client's copy (`:latest`) and the adviser's saying different things.
+    const { id } = await create();
+    await req(`/${id}/inputs`, { method: 'PUT', body: INPUTS });
+    await req(`/${id}/calculate`, { method: 'POST' });
+    await req(`/${id}/publish`, { method: 'PUT' });
+    const published = structuredClone(record(id));
+
+    const refused = await req(`/${id}/${action}`, { method, body });
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error).toMatch(/published.*Unpublish it first/);
+    expect(record(id)).toEqual(published);
+
+    await req(`/${id}/unpublish`, { method: 'PUT' });
+    expect((await req(`/${id}/${action}`, { method, body })).status).toBe(200);
   });
 
   it('publishing stamps the record and points :latest at it', async () => {
