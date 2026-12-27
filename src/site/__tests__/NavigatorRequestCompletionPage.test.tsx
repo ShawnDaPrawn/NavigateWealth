@@ -580,8 +580,8 @@ describe('Navigator request completion page', () => {
     ]) {
       expect(rendererSource).toContain(words);
     }
-    expect(liveSource).toContain('gridAnswerKey(block.id, field, idx)');
-    expect(pageSource).toContain('gridAnswerKey(block.id, field, idx)');
+    expect(liveSource).toContain('requestAnswerState(request ?? {}, draft)');
+    expect(pageSource).toContain('requestAnswerState(request ?? {}, draft)');
   });
 
   it('leaves out a block whose "show when" rule does not hold, and does not require it', async () => {
@@ -612,6 +612,19 @@ describe('Navigator request completion page', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
     expect(await screen.findByText('Cigarettes a day')).toBeTruthy();
     expect(screen.getByText('0/1 required')).toBeTruthy();
+    const field = screen.getByLabelText(/Cigarettes a day/);
+    fireEvent.change(field, { target: { value: '   ' } });
+    const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Submit Response' }));
+    submit();
+    expect(document.activeElement).toBe(field);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.change(field, { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'No' }));
+    submit();
+    await screen.findByText('Your response has been successfully submitted.');
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toEqual({
+      responses: { smoker: 'No' },
+    });
   });
 
   it('lays a details grid out one to four questions per row', async () => {

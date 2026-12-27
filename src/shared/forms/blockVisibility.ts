@@ -7,7 +7,7 @@
  * the same thing everywhere. Pure: no React, no I/O.
  */
 
-import { choiceAnswerKey, gridAnswerKey, yesNoAnswerKey } from './answerKeys';
+import { choiceAnswerKey, gridAnswerKey, yesNoAnswerKey } from './answerKeys.ts';
 
 export type VisibilityOperator =
   'equals' | 'not_equals' | 'contains' | 'not_empty' | 'is_empty' | 'greater_than' | 'less_than';
@@ -86,9 +86,17 @@ export function activeRule(block: RuledBlock): VisibilityRule | undefined {
   return conditions.length > 0 ? { matchAny: !!rule.matchAny, conditions } : undefined;
 }
 
+// The server discards blank answers. An untouched, cleared or whitespace-only
+// input must therefore have the same meaning while the user is still typing.
+function answerText(value: unknown): string {
+  const text = value == null ? '' : String(value);
+  return text.trim() ? text : '';
+}
+
 function conditionHolds(condition: VisibilityCondition, answers: Record<string, unknown>): boolean {
-  const answer = answers[condition.fieldKey];
-  const text = answer != null ? String(answer) : '';
+  const text = answerText(
+    Object.hasOwn(answers, condition.fieldKey) ? answers[condition.fieldKey] : undefined,
+  );
   const expected = String(condition.value ?? '');
   switch (condition.operator) {
     case 'equals':
@@ -98,13 +106,13 @@ function conditionHolds(condition: VisibilityCondition, answers: Record<string, 
     case 'contains':
       return text.toLowerCase().includes(expected.toLowerCase());
     case 'not_empty':
-      return text.trim().length > 0;
+      return text.length > 0;
     case 'is_empty':
-      return text.trim().length === 0;
+      return text.length === 0;
     case 'greater_than':
-      return Number(answer) > Number(condition.value ?? 0);
+      return text !== '' && Number(text) > Number(condition.value ?? 0);
     case 'less_than':
-      return Number(answer) < Number(condition.value ?? 0);
+      return text !== '' && Number(text) < Number(condition.value ?? 0);
     default:
       return true;
   }
@@ -124,6 +132,43 @@ export function evaluateVisibility(
 /** Whether a block is shown, given the answers so far. */
 export function isBlockVisible(block: RuledBlock, answers: Record<string, unknown>): boolean {
   return evaluateVisibility(activeRule(block), answers);
+}
+
+/** Request forms also support the original condition on a whole section. */
+export function isRequestBlockVisible(
+  block: RuledBlock,
+  answers: Record<string, unknown>,
+): boolean {
+  if (!isBlockVisible(block, answers)) return false;
+  const { conditionVariable: key, conditionValue, conditionOperator } = block.data ?? {};
+  if (block.type !== 'container' || typeof key !== 'string' || !key) return true;
+  return sectionConditionHolds(
+    conditionOperator,
+    conditionValue,
+    Object.hasOwn(answers, key) ? answers[key] : undefined,
+  );
+}
+
+/** Evaluate a section the same way on a request and on its completed printout. */
+export function sectionConditionHolds(
+  conditionOperator: unknown,
+  conditionValue: unknown,
+  actualValue: unknown,
+): boolean {
+  const answer = answerText(actualValue);
+  const present = answer !== '';
+  switch (conditionOperator ?? 'equals') {
+    case 'equals':
+      return answer === String(conditionValue ?? '');
+    case 'not_equals':
+      return answer !== String(conditionValue ?? '');
+    case 'exists':
+      return present;
+    case 'not_exists':
+      return !present;
+    default:
+      return true;
+  }
 }
 
 /**

@@ -24,8 +24,7 @@ import { Badge } from '../ui/badge';
 import { InteractiveFormRenderer } from '../admin/modules/resources';
 import { PageLoader } from '../ui/page-loader';
 import { COMPANY } from '@/config/companyFacts';
-import { isBlockVisible } from '@/shared/forms/blockVisibility';
-import { gridAnswerKey } from '@/shared/forms/answerKeys';
+import { requestAnswerState } from '@/shared/forms/formAnswers';
 import { SITE_DESIGN } from '../../site/design';
 
 const NavigatorRequestCompletionPage = React.lazy(() =>
@@ -73,7 +72,7 @@ function LegacyRequestCompletionPage() {
   const [request, setRequest] = useState<RequestInstance | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [responses, setResponses] = useState<Record<string, unknown>>({});
+  const [draft, setResponses] = useState<Record<string, unknown>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
@@ -102,35 +101,15 @@ function LegacyRequestCompletionPage() {
     }
   };
 
+  const { responses, missing } = React.useMemo(
+    () => requestAnswerState(request ?? {}, draft),
+    [request, draft],
+  );
+
   const handleSubmit = async () => {
     if (!request) return;
 
-    // Validate required fields
-    let missingFields: string[] = [];
-
-    if (request.blocks && request.blocks.length > 0) {
-      // Validate blocks
-      request.blocks.forEach((block) => {
-        // A block hidden by its "show when" rule asks nothing.
-        if (!isBlockVisible(block, responses)) return;
-        if (block.type === 'field_grid' && block.data.fields) {
-          block.data.fields.forEach(
-            (field: { key?: string; label: string; required?: boolean }, idx: number) => {
-              const key = gridAnswerKey(block.id, field, idx);
-              if (field.required && !responses[key]) {
-                missingFields.push(field.label);
-              }
-            },
-          );
-        }
-      });
-    } else {
-      // Validate legacy fields
-      missingFields = (request.fields ?? [])
-        .filter((f) => f.required && !responses[f.id])
-        .map((f) => f.label);
-    }
-
+    const missingFields = missing.map((f) => f.label);
     if (missingFields.length > 0) {
       toast.error(`Please fill in all required fields: ${missingFields.join(', ')}`);
       return;

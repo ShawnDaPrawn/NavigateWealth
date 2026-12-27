@@ -48,7 +48,7 @@ import {
   yesNoAnswerKey,
   yesNoDetailsKey,
 } from '@/shared/forms/answerKeys';
-import { isBlockVisible } from '@/shared/forms/blockVisibility';
+import { isBlockVisible, sectionConditionHolds } from '@/shared/forms/blockVisibility';
 import type { ResolveFunction } from './renderBlockShared';
 import type { RenderOptions } from './formSheetParts';
 import {
@@ -247,7 +247,11 @@ function renderContainer(
     !options?.blank &&
     data.conditionVariable &&
     formData &&
-    !conditionMet(data, formData, resolveNestedKey)
+    !sectionConditionHolds(
+      data.conditionOperator,
+      data.conditionValue,
+      resolveNestedKey(formData, data.conditionVariable),
+    )
   ) {
     return null;
   }
@@ -258,26 +262,6 @@ function renderContainer(
   }
 
   return null; // Empty container — nothing to render in PDF
-}
-
-function conditionMet(
-  data: ContainerData,
-  formData: Record<string, unknown>,
-  resolveNestedKey: ResolveFunction,
-): boolean {
-  const actualValue = resolveNestedKey(formData, data.conditionVariable ?? '');
-  switch (data.conditionOperator || 'equals') {
-    case 'equals':
-      return String(actualValue) === String(data.conditionValue || '');
-    case 'not_equals':
-      return String(actualValue) !== String(data.conditionValue || '');
-    case 'exists':
-      return actualValue !== undefined && actualValue !== null && actualValue !== '';
-    case 'not_exists':
-      return actualValue === undefined || actualValue === null || actualValue === '';
-    default:
-      return true;
-  }
 }
 
 const OPERATOR_TEXT: Record<string, string> = {

@@ -17,7 +17,7 @@ import { useId, type ReactNode } from 'react';
 import { FieldLabel, GroupLegend, OptionGroup } from './RequestCompletionControls';
 import { SectionHeading } from './RequestCompletionFields';
 import { RequestCompletionIcon } from './RequestCompletionIcons';
-import { isBlockVisible, type VisibilityRule } from '@/shared/forms/blockVisibility';
+import { isRequestBlockVisible, type VisibilityRule } from '@/shared/forms/blockVisibility';
 import { shownTable, tickItemHeader } from '@/shared/forms/shownTable';
 import { answerLines, screenRows } from '@/shared/forms/longAnswer';
 import {
@@ -71,7 +71,7 @@ export function RequestCompletionBlocks(props: BlocksProps) {
 
 function BlockList({ blocks: all, base, ...rest }: BlocksProps & { base: string }) {
   // A block whose "show when" rule does not hold is not asked.
-  const blocks = all.filter((block) => isBlockVisible(block, rest.responses));
+  const blocks = all.filter((block) => isRequestBlockVisible(block, rest.responses));
   return (
     <>
       {blocks.map((block, index) => (
@@ -345,32 +345,6 @@ function Block({ block, base, afterHeading, responses, invalidKeys, onChange }: 
     case 'container': {
       // Conditional container — evaluate condition and render children
       const containerBlocks = (data.blocks as RequestBlock[]) || [];
-      const condVar = data.conditionVariable as string | undefined;
-      const condVal = data.conditionValue;
-      const condOp = (data.conditionOperator as string) || 'equals';
-
-      // Evaluate condition against current responses
-      const actualValue = condVar ? responses[condVar] : undefined;
-      let conditionMet: boolean;
-      switch (condOp) {
-        case 'equals':
-          conditionMet = String(actualValue) === String(condVal);
-          break;
-        case 'not_equals':
-          conditionMet = String(actualValue) !== String(condVal);
-          break;
-        case 'exists':
-          conditionMet = actualValue !== undefined && actualValue !== null && actualValue !== '';
-          break;
-        case 'not_exists':
-          conditionMet = actualValue === undefined || actualValue === null || actualValue === '';
-          break;
-        default:
-          conditionMet = true;
-      }
-
-      if (!conditionMet) return null;
-
       return (
         <div className="nwrc-stack">
           <BlockList

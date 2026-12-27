@@ -55,6 +55,25 @@ describe('block visibility rules', () => {
     expect(isBlockVisible(b, {})).toBe(true);
   });
 
+  it('keeps a cleared numeric answer different from zero', () => {
+    const underAge: VisibilityRule = {
+      matchAny: false,
+      conditions: [{ fieldKey: 'age', operator: 'less_than', value: 18 }],
+    };
+    for (const age of [undefined, null, '', '  ', 18, '19'])
+      expect(evaluateVisibility(underAge, { age })).toBe(false);
+    for (const age of [0, '0', 17]) expect(evaluateVisibility(underAge, { age })).toBe(true);
+    expect(
+      evaluateVisibility(
+        {
+          matchAny: false,
+          conditions: [{ fieldKey: 'amount', operator: 'greater_than', value: -1 }],
+        },
+        { amount: '' },
+      ),
+    ).toBe(false);
+  });
+
   it('matches all or any conditions', () => {
     const all: VisibilityRule = {
       matchAny: false,

@@ -16,6 +16,7 @@ import {
   yesNoAnswerKey,
   yesNoDetailsKey,
 } from './answerKeys.ts';
+import { isRequestBlockVisible, type VisibilityRule } from './blockVisibility.ts';
 
 /** The longest typed answer kept. */
 export const MAX_ANSWER_LENGTH = 10_000;
@@ -29,6 +30,7 @@ const MAX_CHOICES = 100;
 interface AnswerBlock {
   id: string;
   type: string;
+  visibilityRule?: VisibilityRule;
   data?: Record<string, unknown>;
 }
 
@@ -52,7 +54,12 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 /** Every answer key the blocks write, walking into sections, in form order. */
 export function formAnswerSlots(blocks: unknown): Map<string, AnswerSlot> {
+  return answerLayout(blocks).slots;
+}
+
+function answerLayout(blocks: unknown, responses?: Answers) {
   const slots = new Map<string, AnswerSlot>();
+  const required: { key: string; label: string }[] = [];
   const value = (key: string) => {
     if (key) slots.set(key, { kind: 'value' });
   };
@@ -60,11 +67,15 @@ export function formAnswerSlots(blocks: unknown): Map<string, AnswerSlot> {
     for (const block of items) {
       if (!isBlock(block)) continue;
       const data = block.data ?? {};
+      if (responses && !isRequestBlockVisible({ ...block, data }, responses)) continue;
       switch (block.type) {
         case 'field_grid':
-          list(data.fields).forEach((field, i) =>
-            value(gridAnswerKey(block.id, isPlainObject(field) ? field : {}, i)),
-          );
+          list(data.fields).forEach((field, i) => {
+            const item = isPlainObject(field) ? field : {};
+            const key = gridAnswerKey(block.id, item, i);
+            value(key);
+            if (item.required) required.push({ key, label: String(item.label ?? key) });
+          });
           break;
         case 'radio_options':
           value(choiceAnswerKey(block));
@@ -98,7 +109,63 @@ export function formAnswerSlots(blocks: unknown): Map<string, AnswerSlot> {
     }
   };
   walk(list(blocks));
-  return slots;
+  return { slots, required };
+}
+
+interface RequestQuestions {
+  blocks?: unknown;
+  fields?: { id: string; label: string; required?: boolean }[];
+}
+
+function blank(value: unknown): boolean {
+  return (
+    value == null ||
+    (typeof value === 'string' && !value.trim()) ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
+
+/**
+ * The same answers drive the counter, the rendered questions, the POST and the
+ * server's final check. Keep drafts separate so undoing a choice restores text.
+ */
+export function requestAnswerState(request: RequestQuestions, draft: Answers) {
+  if (!Array.isArray(request.blocks) || !request.blocks.length) {
+    const required = (request.fields ?? [])
+      .filter((f) => f.required)
+      .map((f) => ({ key: f.id, label: f.label }));
+    const missing = required.filter(({ key }) => blank(draft[key]) || draft[key] === false);
+    return { responses: draft, required, missing };
+  }
+  const known = formAnswerSlots(request.blocks);
+  const candidates = Object.entries(draft).filter(([key]) => known.has(key));
+  let responses = Object.fromEntries(candidates);
+  let layout = answerLayout(request.blocks, responses);
+  // A hidden answer can hide or reveal another field, including an earlier
+  // one. Reconsider the original values until the visible keys stop changing.
+  // After the longest possible chain, only drop keys so a cyclic rule cannot
+  // keep alternating or submit a hidden answer.
+  for (let pass = 0; ; pass++) {
+    const source = pass < candidates.length ? candidates : Object.entries(responses);
+    const visible = source.filter(([key]) => layout.slots.has(key));
+    if (
+      visible.length === Object.keys(responses).length &&
+      visible.every(([key]) => Object.hasOwn(responses, key))
+    )
+      break;
+    responses = Object.fromEntries(visible);
+    layout = answerLayout(request.blocks, responses);
+  }
+  const { required } = layout;
+  const missing = required.filter(({ key }) => {
+    const value = responses[key];
+    return (
+      !Object.hasOwn(responses, key) ||
+      (typeof value !== 'string' && typeof value !== 'number') ||
+      blank(value)
+    );
+  });
+  return { responses, required, missing };
 }
 
 function cleanValue(value: unknown): unknown | Error {
@@ -152,11 +219,13 @@ export function cleanFormAnswers(
   const kept: Array<[string, unknown]> = [];
   for (const [key, value] of Object.entries(raw)) {
     const slot = slots.get(key);
-    if (!slot || value == null || value === '') continue;
+    if (!slot || value == null || (typeof value === 'string' && !value.trim())) continue;
     const answer = slot.kind === 'table' ? cleanTable(value, slot.columns) : cleanValue(value);
     if (answer instanceof Error) return { error: answer.message };
     if (answer !== undefined) kept.push([key, answer]);
   }
   // fromEntries defines own properties, so even a key named __proto__ stays data.
-  return { answers: Object.fromEntries(kept) as Answers };
+  const { responses, missing } = requestAnswerState({ blocks }, Object.fromEntries(kept));
+  if (missing.length) return { error: 'Please fill in all required fields.' };
+  return { answers: responses };
 }

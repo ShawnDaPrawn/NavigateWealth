@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cleanFormAnswers,
   formAnswerSlots,
+  requestAnswerState,
   MAX_ANSWER_LENGTH,
   MAX_CELL_LENGTH,
   MAX_TABLE_ROWS,
@@ -159,3 +160,93 @@ describe('cleanFormAnswers', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 });
+
+it('requires the visible questions inside a section and removes their answers if it closes', () => {
+  const request = {
+    blocks: [
+      BLOCKS[2],
+      {
+        id: 'section',
+        type: 'container',
+        data: {
+          conditionVariable: 'radio_r',
+          conditionValue: 'Yes',
+          blocks: [
+            {
+              id: 'grid',
+              type: 'field_grid',
+              data: { fields: [{ label: 'How many?', required: true }] },
+            },
+          ],
+        },
+      },
+    ],
+  };
+  const draft = { radio_r: 'Yes', field_grid_0: '  ' };
+  expect(requestAnswerState(request, draft).missing).toEqual([
+    { label: 'How many?', key: 'field_grid_0' },
+  ]);
+  const hidden = requestAnswerState(request, { radio_r: 'No', field_grid_0: '5' });
+  expect(hidden.responses).toEqual({ radio_r: 'No' });
+  expect(hidden.required).toEqual([]);
+  expect(requestAnswerState(request, { ...draft, field_grid_0: 0 }).missing).toEqual([]);
+});
+
+it('accepts a newly visible answer when an earlier condition hides its former dependency', () => {
+  const question = (key: string, fieldKey: string, operator: string) => ({
+    id: key,
+    type: 'field_grid',
+    data: { fields: [{ key, required: true }] },
+    visibilityRule: { conditions: [{ fieldKey, operator, value: 'Yes' }] },
+  });
+  const blocks = [
+    BLOCKS[2],
+    question('spouse', 'radio_r', 'equals'),
+    question('single', 'spouse', 'is_empty'),
+  ];
+  const draft = { radio_r: 'No', spouse: 'Sam', single: 'new response' };
+  expect(requestAnswerState({ blocks }, draft).missing).toEqual([]);
+  expect(cleanFormAnswers(blocks, draft)).toEqual({
+    answers: { radio_r: 'No', single: 'new response' },
+  });
+});
+
+it('stops conflicting rules from posting an answer that hides itself', () => {
+  const blocks = [
+    {
+      id: 'c',
+      type: 'field_grid',
+      data: { fields: [{ key: 'item' }] },
+      visibilityRule: { conditions: [{ fieldKey: 'item', operator: 'is_empty' }] },
+    },
+  ];
+  expect(cleanFormAnswers(blocks, { item: 'hidden' })).toEqual({ answers: {} });
+});
+
+it.each(['', '   ', undefined])(
+  'keeps conditional answers when a blank controller is omitted on save (%j)',
+  (amount) => {
+    const blocks = [
+      BLOCKS[1],
+      {
+        id: 'c',
+        type: 'container',
+        data: {
+          conditionVariable: 'fullName',
+          conditionValue: '',
+          conditionOperator: 'equals',
+          blocks: [
+            { id: 'g2', type: 'field_grid', data: { fields: [{ key: 'reason', required: true }] } },
+          ],
+        },
+      },
+    ];
+    const { responses, missing } = requestAnswerState(
+      { blocks },
+      { fullName: amount, reason: 'Unavailable' },
+    );
+    expect(missing).toEqual([]);
+    expect(responses.reason).toBe('Unavailable');
+    expect(cleanFormAnswers(blocks, responses)).toEqual({ answers: { reason: 'Unavailable' } });
+  },
+);

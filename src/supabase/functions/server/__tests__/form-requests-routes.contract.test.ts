@@ -266,6 +266,38 @@ describe('GET /form-requests/:id (public)', () => {
 });
 
 describe('POST /form-requests/:id/submit (public)', () => {
+  it('leaves the link open for a missing nested field and discards answers to hidden questions', async () => {
+    const blocks = [
+      { id: 'q', type: 'radio_options', data: { key: 'married' } },
+      {
+        id: 'family',
+        type: 'container',
+        data: {
+          conditionVariable: 'married',
+          conditionValue: 'Yes',
+          blocks: [
+            { id: 's', type: 'field_grid', data: { fields: [{ key: 'spouse', required: true }] } },
+          ],
+        },
+      },
+      {
+        id: 'followup',
+        type: 'field_grid',
+        data: { fields: [{ key: 'extra', required: true }] },
+        visibilityRule: { conditions: [{ fieldKey: 'spouse', operator: 'not_empty' }] },
+      },
+    ];
+    seed({ blocks });
+    for (const spouse of [undefined, '   ', []]) {
+      expect((await submit({ responses: { married: 'Yes', spouse } })).status).toBe(400);
+      expect(store.rows.get(ID)?.status).toBe('sent');
+    }
+    expect(
+      (await submit({ responses: { married: 'No', spouse: 'Sam', extra: 'hidden' } })).status,
+    ).toBe(200);
+    expect(store.rows.get(ID)?.answers).toEqual({ married: 'No' });
+  });
+
   it('stores only answers to the form’s questions, once', async () => {
     seed();
     const res = await submit({
