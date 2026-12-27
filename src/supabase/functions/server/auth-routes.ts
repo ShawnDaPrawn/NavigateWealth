@@ -290,6 +290,16 @@ authRoutes.post('/signup-validate', validateBody(SignupValidateSchema), async (c
 authRoutes.post('/login', validateBody(LoginSchema), async (c) => {
   const ip = getClientIP(c);
   const userAgent = getUserAgent(c);
+  // No password was checked, so nobody is told that theirs is wrong. The answer
+  // is the same for every address, known or not.
+  const unavailable = () =>
+    c.json(
+      {
+        error: 'We could not check your sign-in just now. Please try again in a few minutes.',
+        code: 'SIGN_IN_UNAVAILABLE',
+      },
+      503,
+    );
 
   // Same IP block-list that guards signup — applied before any work is done.
   const blockedIpAddress = getBlockedIpAddress(ip);
@@ -364,6 +374,9 @@ authRoutes.post('/login', validateBody(LoginSchema), async (c) => {
         userAgent,
         errorMessage: error?.message ?? 'No session returned',
       });
+      // Out of reach (0), failing (5xx) or turning everybody away (429).
+      const status = error?.status;
+      if (status === 0 || status === 429 || (status ?? 0) >= 500) return unavailable();
       // One message for "no such account" and for "wrong password" — the
       // difference between them is exactly what an enumeration probe is after.
       return c.json({ error: 'Invalid credentials', code: 'INVALID_CREDENTIALS' }, 401);
@@ -384,7 +397,7 @@ authRoutes.post('/login', validateBody(LoginSchema), async (c) => {
       userAgent,
       errorMessage: error instanceof Error ? error.message : 'Unknown error',
     });
-    return c.json({ error: 'Invalid credentials', code: 'INVALID_CREDENTIALS' }, 401);
+    return unavailable();
   }
 });
 

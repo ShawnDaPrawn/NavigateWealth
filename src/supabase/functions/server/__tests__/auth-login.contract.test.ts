@@ -84,3 +84,25 @@ describe("guessing at the owner's password", () => {
     }
   });
 });
+
+describe('when the sign-in service does not answer', () => {
+  it.each([
+    ['cannot be reached', { message: 'error sending request for url', status: 0 }],
+    ['is failing', { message: 'HTTP 503', status: 503 }],
+    ['is turning everybody away', { message: 'Request rate limit reached', status: 429 }],
+  ])('does not call the password wrong because it %s', async (_label, error) => {
+    supa.signInWithPassword.mockResolvedValue({ data: { user: null, session: null }, error });
+    const res = await login(STRANGER, PASSWORDS[STRANGER]);
+    expect(res.status).toBe(503);
+    const known = await res.json();
+    expect(known.code).toBe('SIGN_IN_UNAVAILABLE');
+    expect(JSON.stringify(known)).not.toContain(error.message);
+    // The same words for an address nobody here has.
+    expect(await (await login('nobody@example.com', 'guess')).json()).toEqual(known);
+  });
+
+  it('says the same when the call itself breaks', async () => {
+    supa.signInWithPassword.mockRejectedValue(new TypeError('boom'));
+    expect((await login(STRANGER, PASSWORDS[STRANGER])).status).toBe(503);
+  });
+});
