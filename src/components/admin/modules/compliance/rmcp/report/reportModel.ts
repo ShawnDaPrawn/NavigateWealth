@@ -270,8 +270,8 @@ export function buildReportModel(
     summary += ` The answers score ${score}, and the rating is at least medium because of: ${scored.atLeastMedium[0].toLowerCase()}.`;
   } else if (relevantMedia.length && scoreBand !== 'high') {
     summary += ' A relevant adverse media result makes the rating high.';
-  } else if (exposedBehind && band !== scoreBand) {
-    summary += ` The answers score ${score}, and the rating is ${entityHasForeignPep(entity) ? 'high' : 'at least medium'} because a person behind it is politically exposed.`;
+  } else if ((exposedBehind || pep) && band !== scoreBand) {
+    summary += ` The answers score ${score}, and the rating is ${entityHasForeignPep(entity) ? 'high' : 'at least medium'} because ${entityKind ? 'a person behind it' : firstName} is politically exposed.`;
   }
   if (stopped) {
     summary =

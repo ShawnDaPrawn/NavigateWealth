@@ -11,6 +11,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { isSuperAdminEmail } from './constants.ts';
 import { sendEmail } from './email-service.ts';
 import { escapeHtml } from './shared-validation-utils.ts';
+import { clientBook } from './personnel-client-reassign-service.ts';
 
 const log = createModuleLogger('personnel-service');
 
@@ -423,29 +424,7 @@ export const PersonnelService = {
   async getAssignedClients(viewerRole: UserRole, personnelId: string) {
     // RLS: Only Admin, Compliance, or the Adviser themselves can see their book
     // (Caller should verify viewerId == personnelId if role is adviser, handled in controller/middleware usually)
-
-    // Fetch all client profiles from KV
-    // Prefix is 'user_profile:' based on profileRoutes.tsx
-    const allClientProfiles = await kv.getByPrefix('user_profile:');
-
-    // Filter by adviserId
-    const assignedClients = allClientProfiles.filter((profile: Record<string, unknown>) => {
-      const pi = profile.personalInformation as Record<string, unknown> | undefined;
-      // Check both possible locations for adviserId
-      return profile.adviserId === personnelId || pi?.adviserId === personnelId;
-    });
-
-    return assignedClients.map((p: Record<string, unknown>) => {
-      const pi = p.personalInformation as Record<string, unknown> | undefined;
-      const fin = p.financials as Record<string, unknown> | undefined;
-      return {
-        id: p.userId,
-        name: `${pi?.firstName || ''} ${pi?.lastName || ''}`.trim(),
-        email: (pi?.email as string) || '',
-        status: (p.applicationStatus as string) || 'active',
-        aum: (fin?.totalAssets as number) || 0, // Hypothetical field
-      };
-    });
+    return clientBook(personnelId);
   },
 
   /**

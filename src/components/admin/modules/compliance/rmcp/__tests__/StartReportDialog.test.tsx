@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
@@ -17,6 +18,7 @@ import { makeEntity } from './entityFixtures';
 
 let people: Person[] = [];
 let peopleLoading = false;
+let clientsFailed = false;
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../../../personnel', () => ({
@@ -28,6 +30,7 @@ vi.mock('../../subjects', () => ({
     byId: new Map(people.map((p) => [p.id, p])),
     staffName: () => '',
     isLoading: peopleLoading,
+    clientsFailed,
   }),
 }));
 vi.mock('../../api', async (original) => {
@@ -83,6 +86,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   people = [thandi, pieter, sam];
   peopleLoading = false;
+  clientsFailed = false;
   api.rmcp.mockResolvedValue(rmcpState(liveConfig()));
   api.reports.mockResolvedValue([]);
   api.createReport.mockResolvedValue(created);
@@ -191,6 +195,37 @@ describe('StartReportDialog', () => {
     expect(pages.openReport).toHaveBeenCalledWith('draft-7');
   });
 
+  it('is for the person whose button was pressed, whoever was picked before', async () => {
+    // As the people list uses it: one dialog, and a preset once a button is pressed.
+    function List() {
+      const [person, setPerson] = useState<Person | null>(null);
+      return (
+        <>
+          {people.map((p) => (
+            <button key={p.id} type="button" onClick={() => setPerson(p)}>
+              Report on {p.name}
+            </button>
+          ))}
+          <StartReportDialog
+            open={person !== null}
+            onOpenChange={(next) => !next && setPerson(null)}
+            pages={makePages()}
+            preset={person ?? undefined}
+          />
+        </>
+      );
+    }
+    renderScreen(<List />);
+
+    for (const name of ['Thandi Nkosi', 'Sam Staff']) {
+      fireEvent.click(screen.getByText(`Report on ${name}`));
+      expect(await screen.findByText('Why is this report being done?')).toBeDefined();
+      expect(within(screen.getByRole('dialog')).getByText(name)).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
+  });
+
   it('offers to carry over the last finalised answers for a review', async () => {
     const last: RiskReport = makeReport({
       id: 'old',
@@ -198,7 +233,8 @@ describe('StartReportDialog', () => {
       status: 'finalised',
       band: 'medium',
       finalisedAt: '2025-11-01T10:00:00.000Z',
-      answers: { ...allAnswers(), q1: 2, q99: 1, q5: 9 },
+      rmcpVersion: '0.9',
+      answers: { ...allAnswers(), q1: 2 },
     });
     api.reports.mockResolvedValue([last]);
     open();
@@ -217,6 +253,7 @@ describe('StartReportDialog', () => {
       /Carry over the answers from RR-2025-0003/,
     ) as HTMLInputElement;
     expect(carry.checked).toBe(true);
+    expect(screen.getByText(/changed in RMCP version 1.0 are asked again/)).toBeDefined();
 
     // Only a review carries answers over.
     fireEvent.click(screen.getByLabelText('Trigger event'));
@@ -226,11 +263,10 @@ describe('StartReportDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start report' }));
     await waitFor(() => expect(api.createReport).toHaveBeenCalled());
     const sent = input();
-    // Answers that no longer fit the live questions are left out.
-    const expected: Record<string, number> = { ...allAnswers(), q1: 2 };
-    delete expected.q5;
-    expect(sent.answers).toEqual(expected);
-    expect(sent.prefilled?.sort()).toEqual(Object.keys(expected).sort());
+    // A stored answer is a position, and only the server can read what it meant
+    // under the version that report was scored with. The dialog names the report.
+    expect(sent).toMatchObject({ carryFrom: 'old' });
+    expect(sent.answers).toBeUndefined();
     expect(sent.reason).toBe('Scheduled review');
   });
 
@@ -375,6 +411,18 @@ describe('StartReportDialog', () => {
     expect(await screen.findByText('There are no clients yet.')).toBeDefined();
     fireEvent.change(screen.getByLabelText('Client'), { target: { value: 'zzz' } });
     expect(screen.getByText('No one matches that search.')).toBeDefined();
+  });
+
+  it('never says there are no clients when the client list did not load', async () => {
+    people = [];
+    clientsFailed = true;
+    open();
+    expect(
+      await screen.findByText(
+        'The client records could not be loaded. Reload the page to try again.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByText('There are no clients yet.')).toBeNull();
   });
 
   it('cannot start before the RMCP is approved, or for a framework still in draft', async () => {

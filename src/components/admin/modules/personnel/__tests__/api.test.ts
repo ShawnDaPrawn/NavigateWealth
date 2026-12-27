@@ -299,10 +299,9 @@ describe('fetchPersonnelClients', () => {
     expect(mockApiGet).toHaveBeenCalledWith('personnel/per-001/clients');
   });
 
-  it('returns empty array on API error', async () => {
+  it('reports a failure: an empty book would read as "no clients"', async () => {
     mockApiGet.mockRejectedValue(new Error('Not found'));
-    const result = await fetchPersonnelClients('per-001');
-    expect(result).toEqual([]);
+    await expect(fetchPersonnelClients('per-001')).rejects.toThrow('Not found');
   });
 });
 
@@ -464,10 +463,9 @@ describe('fetchAllPermissions', () => {
     expect(mockApiGet).toHaveBeenCalledWith('personnel/permissions/all');
   });
 
-  it('returns empty array on error', async () => {
+  it('reports a failure: an empty list would read as "No access" for everyone', async () => {
     mockApiGet.mockRejectedValue(new Error('Failed'));
-    const result = await fetchAllPermissions();
-    expect(result).toEqual([]);
+    await expect(fetchAllPermissions()).rejects.toThrow('Failed');
   });
 });
 
@@ -482,10 +480,9 @@ describe('fetchPermissionAudit', () => {
     expect(mockApiGet).toHaveBeenCalledWith('personnel/audit/permissions/per-001');
   });
 
-  it('returns empty array on error', async () => {
+  it('reports a failure: an empty history would read as "no changes"', async () => {
     mockApiGet.mockRejectedValue(new Error('Failed'));
-    const result = await fetchPermissionAudit('per-001');
-    expect(result).toEqual([]);
+    await expect(fetchPermissionAudit('per-001')).rejects.toThrow('Failed');
   });
 });
 

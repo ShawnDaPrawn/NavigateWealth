@@ -88,7 +88,7 @@ async function staleLists(): Promise<NightlySummary['staleLists']> {
   return found;
 }
 
-async function digestFigures(tonight: NightlySummary): Promise<DigestFigures> {
+async function digestFigures(tonight: NightlySummary, failed: string[]): Promise<DigestFigures> {
   // The job runs at 01:30 South African time, when the UTC date is still
   // yesterday's: what is overdue is counted on the South African date.
   const today = saToday();
@@ -118,15 +118,19 @@ async function digestFigures(tonight: NightlySummary): Promise<DigestFigures> {
       (o) => o.nextDue && o.nextDue >= today && o.nextDue <= saDayPlus(7),
     ).length,
     tonight,
+    failed,
   };
 }
 
-async function digest(tonight: NightlySummary): Promise<NightlySummary['digest']> {
+async function digest(
+  tonight: NightlySummary,
+  failed: string[],
+): Promise<NightlySummary['digest']> {
   const marker = `digest:${saToday()}`;
   if (await complianceNotified.get(marker)) {
     return { sent: false, recipients: 0, note: 'Today’s digest has already been sent.' };
   }
-  const outcome = await notifyNightlyDigest(await digestFigures(tonight));
+  const outcome = await notifyNightlyDigest(await digestFigures(tonight, failed));
   if (!outcome.lines) {
     return { sent: false, recipients: 0, note: 'Nothing needs attention, so no digest was sent.' };
   }
@@ -152,6 +156,7 @@ export async function runNightly(
   const startedAt = new Date().toISOString();
   const summary = emptySummary();
   const errors: string[] = [];
+  const failed: string[] = [];
   const step = async <K extends keyof NightlySummary>(
     key: K,
     label: string,
@@ -163,6 +168,7 @@ export async function runNightly(
       // The message of a thrown error here is one this module wrote; it names
       // no person. It is still kept short.
       errors.push(`${label}: ${getErrMsg(error).slice(0, 200)}`);
+      failed.push(label);
       log.error('Nightly compliance step failed', { step: key, error: getErrMsg(error) });
     }
   };
@@ -170,7 +176,7 @@ export async function runNightly(
   await step('reviewDrafts', 'Starting due reviews', dueReviews);
   await step('rescreen', 'Screening everyone again', rescreen);
   await step('staleLists', 'Checking the sanctions list', staleLists);
-  await step('digest', 'Sending the digest', () => digest(summary));
+  await step('digest', 'Sending the digest', () => digest(summary, failed));
 
   const heartbeat: NightlyHeartbeat = {
     startedAt,

@@ -10,12 +10,14 @@
  */
 
 import {
+  clientIdOfProfileKey,
   clientProfileId,
   clientProfiles,
   personnelProfiles,
 } from './repositories/client-adviser-repository.ts';
 import type { ClientProfileRecord } from './repositories/client-adviser-repository.ts';
 import { canHoldClientBook } from './client-access.ts';
+import { resolveClientFullName } from './client-display-name.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
 const log = createModuleLogger('personnel-client-reassign');
@@ -44,6 +46,29 @@ export function currentAdviserId(profile: ClientProfileRecord): string | null {
   if (typeof profile.adviserId === 'string' && profile.adviserId) return profile.adviserId;
   const legacy = profile.personalInformation?.adviserId;
   return typeof legacy === 'string' && legacy ? legacy : null;
+}
+
+/**
+ * The clients assigned to one staff member. Most records keep the name and
+ * email on the top level, older ones inside `personalInformation`; the id
+ * comes from the key, because not every record carries a `userId`.
+ */
+export async function clientBook(adviserId: string) {
+  const rows = await clientProfiles.listWithKeys("a staff member's client book");
+  return rows.flatMap(({ key, value: profile }) => {
+    const id = clientIdOfProfileKey(key);
+    if (!id || currentAdviserId(profile) !== adviserId) return [];
+    const account = profile.accountStatus;
+    const ended = account === 'closed' || account === 'suspended';
+    return [
+      {
+        id,
+        name: resolveClientFullName(profile, null, 'Name not on record'),
+        email: String(profile.email || profile.personalInformation?.email || ''),
+        status: String((ended && account) || profile.applicationStatus || 'active'),
+      },
+    ];
+  });
 }
 
 export async function reassignClients(

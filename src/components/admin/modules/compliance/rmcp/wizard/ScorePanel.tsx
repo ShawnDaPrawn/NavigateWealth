@@ -10,6 +10,8 @@ import { DsCard, DsMeta } from '../../../../layout/page';
 import {
   RISK_BAND_LABELS,
   currentRating,
+  entityHasForeignPep,
+  pepCategoryOf,
   scoreAnswers,
   type FactorScore,
   type ComplianceEntity,
@@ -129,6 +131,12 @@ export function ScorePanel({
             <p className="rounded-[4px] border border-amber-200 bg-nw-amber-100 px-3 py-2 text-[13px] text-nw-amber-700">
               Rated at least Medium whatever the score:{' '}
               {score.atLeastMedium.join('; ').toLowerCase()}.
+            </p>
+          )}
+          {score.band === 'low' && !relevantMedia && pepCategoryOf(report, framework, entity) && (
+            <p className="rounded-[4px] border border-amber-200 bg-nw-amber-100 px-3 py-2 text-[13px] text-nw-amber-700">
+              Rated {entityHasForeignPep(entity) ? 'High' : 'at least Medium'} whatever the score: a
+              politically exposed person is confirmed.
             </p>
           )}
           {relevantMedia && (

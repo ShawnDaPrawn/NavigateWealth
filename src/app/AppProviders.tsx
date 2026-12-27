@@ -16,6 +16,7 @@ import { createAppRouter } from './router/createAppRouter';
 import { AppRoutes } from './AppRoutes';
 import { logger } from '../utils/logger';
 import { MAX_AGE_MS } from '../utils/query/persistedQueryCache';
+import { retryOnMount } from '../utils/query/retryOnMount';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -36,6 +37,7 @@ const queryClient = new QueryClient({
         }
         return failureCount < 1;
       },
+      retryOnMount,
       refetchOnWindowFocus: true,
     },
     mutations: {

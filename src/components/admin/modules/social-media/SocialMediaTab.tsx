@@ -233,6 +233,11 @@ export function SocialMediaTab() {
         if (assetIds.length > 0) {
           markAssetsUsed({ ids: assetIds, bufferPostId: result.created[0]?.postId });
         }
+        if (result.failed.length > 0) {
+          // The draft is still needed: stay on it, for the channels without the post.
+          setSelectedProfiles(result.failed.map((channel) => channel.channelId));
+          return result;
+        }
         clearComposerInitials();
         setActiveTab('calendar');
       }

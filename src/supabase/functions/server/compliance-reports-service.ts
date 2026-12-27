@@ -65,6 +65,7 @@ import {
   saveMeta,
   type Actor,
 } from './compliance-config-service.ts';
+import { answersStillValid, draftUnderLiveVersion } from './compliance-report-answers.ts';
 import { screen, screenParties } from './compliance-screening-service.ts';
 import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
 import {
@@ -94,7 +95,7 @@ export async function listReports(): Promise<RiskReport[]> {
 export async function getReport(id: string): Promise<RiskReport> {
   const report = await riskReports.get(id);
   if (!report) throw new NotFoundError('Risk report not found');
-  return report;
+  return report.status === 'draft' ? draftUnderLiveVersion(report) : report;
 }
 
 /**
@@ -139,9 +140,11 @@ export interface CreateReportInput {
   subjectKind: SubjectKind;
   subjectName: string;
   reason: string;
-  /** Answers to carry over or pre-fill, with the question ids that were pre-filled. */
+  /** Answers to pre-fill, with the question ids that were pre-filled. */
   answers?: RmcpAnswers;
   prefilled?: string[];
+  /** An earlier report on this person whose answers are carried over, where they still fit. */
+  carryFrom?: string;
   identity?: Partial<IdentityCheck>;
 }
 
@@ -195,11 +198,14 @@ export async function createReport(input: CreateReportInput, actor: Actor): Prom
   await saveMeta({ reportSequence: { ...meta.reportSequence, [year]: sequence } });
 
   const known = new Set(framework.factors.flatMap((f) => f.questions.map((q) => q.id)));
-  const fromRecord = entity ? pepAnswerFromRecord(framework, entity) : {};
+  const last = input.carryFrom ? await riskReports.get(input.carryFrom) : null;
+  const carried =
+    last?.subjectId === input.subjectId ? await answersStillValid(last, framework) : {};
+  const found = { ...carried, ...(entity ? pepAnswerFromRecord(framework, entity) : {}) };
   const answers = Object.fromEntries(
-    Object.entries({ ...(input.answers ?? {}), ...fromRecord }).filter(([id]) => known.has(id)),
+    Object.entries({ ...(input.answers ?? {}), ...found }).filter(([id]) => known.has(id)),
   );
-  const prefilled = [...new Set([...(input.prefilled ?? []), ...Object.keys(fromRecord)])];
+  const prefilled = [...new Set([...(input.prefilled ?? []), ...Object.keys(found)])];
   const at = now();
   const report: RiskReport = {
     id: crypto.randomUUID(),
@@ -259,7 +265,7 @@ export async function updateDraft(
   assertDraft(report);
   const config = await requireLiveConfig();
   const framework = config.frameworks[report.subjectKind];
-  let next = { ...report, updatedAt: now() };
+  let next = { ...report, rmcpVersion: config.version, updatedAt: now() };
   if (patch.step != null) next.step = Math.max(0, Math.min(4, patch.step));
   if (patch.answers) {
     next.answers = { ...report.answers, ...patch.answers };
@@ -331,18 +337,20 @@ export async function runScreening(
   subject: ScreeningSubject,
   actor: Actor,
 ): Promise<{ report: RiskReport; emptyLists: string[] }> {
-  const report = await getReport(id);
-  assertDraft(report);
+  const before = await getReport(id);
+  assertDraft(before);
   // A company or trust is screened from its stored record: the entity under
   // its registered and trading names, and every person behind it. What the
   // request says about who to screen is ignored.
-  let parties: ReturnType<typeof entityScreeningSubjects> | null = null;
-  if (isEntityKind(report.subjectKind)) {
-    const entity = await entityOf(report);
-    if (!entity) throw new NotFoundError('Company or trust not found');
-    parties = entityScreeningSubjects(entity);
-  }
+  const entity = await entityOf(before);
+  if (!entity && isEntityKind(before.subjectKind))
+    throw new NotFoundError('Company or trust not found');
+  const parties = entity ? entityScreeningSubjects(entity) : null;
   const outcome = parties ? await screenParties(parties) : await screen(subject);
+  // The check takes seconds, and the adviser can go on working in the draft
+  // meanwhile: the result goes onto the report as it stands now.
+  const report = await getReport(id);
+  assertDraft(report);
   const at = now();
   const next = touch(
     {
@@ -772,9 +780,6 @@ export async function createDueReviews(actor: Actor): Promise<RiskReport[]> {
   for (const last of latest.values()) {
     if (!last.nextReviewOn || last.nextReviewOn > horizon || drafting.has(last.subjectId)) continue;
     if (ended.has(last.subjectId)) continue;
-    const carried = config.automation.copyLastAnswers
-      ? await answersStillValid(last, config.frameworks[last.subjectKind])
-      : {};
     if (config.frameworks[last.subjectKind].status !== 'live') continue;
     // A company or trust that was removed, or whose relationship ended, is not reviewed.
     if (isEntityKind(last.subjectKind)) {
@@ -788,8 +793,7 @@ export async function createDueReviews(actor: Actor): Promise<RiskReport[]> {
           subjectKind: last.subjectKind,
           subjectName: last.subjectName,
           reason: `Review due ${last.nextReviewOn}`,
-          answers: carried,
-          prefilled: Object.keys(carried),
+          ...(config.automation.copyLastAnswers ? { carryFrom: last.id } : {}),
           identity: {
             idType: last.identity.idType,
             idNumber: last.identity.idNumber,
@@ -801,30 +805,6 @@ export async function createDueReviews(actor: Actor): Promise<RiskReport[]> {
     );
   }
   return created;
-}
-
-/**
- * The answers of an earlier report that still mean the same thing. An answer
- * is stored as its position in the question, so it is only carried into a new
- * report when the question's answers read the same, in the same order, as
- * they did in the RMCP version the earlier report was scored under.
- */
-export async function answersStillValid(
-  last: RiskReport,
-  current: RmcpFramework,
-): Promise<RmcpAnswers> {
-  const then = (await getVersion(last.rmcpVersion))?.frameworks[last.subjectKind];
-  if (!then) return {};
-  const labels = (fw: RmcpFramework) =>
-    new Map(
-      fw.factors.flatMap((f) =>
-        f.questions.map((q) => [q.id, q.answers.map((a) => a.label).join('\u0000')] as const),
-      ),
-    );
-  const [before, now] = [labels(then), labels(current)];
-  return Object.fromEntries(
-    Object.entries(last.answers).filter(([id]) => now.has(id) && now.get(id) === before.get(id)),
-  );
 }
 
 // ============================================================================

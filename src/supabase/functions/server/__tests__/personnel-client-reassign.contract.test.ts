@@ -104,6 +104,40 @@ beforeEach(() => {
   authUsers.clear();
 });
 
+describe('GET /:id/clients', () => {
+  it('names every client in the book, and offers an id that can be moved', async () => {
+    await staff('naledi');
+    await staff('ruan');
+    await client('c1', {
+      userId: 'c1',
+      adviserId: 'naledi',
+      applicationStatus: 'approved',
+      personalInformation: { firstName: 'Thabo', lastName: 'Test', email: 'thabo@example.com' },
+    });
+    // How the records of today look: everything on the top level, not always a userId.
+    await client('c2', {
+      adviserId: 'naledi',
+      firstName: 'Annelie',
+      surname: 'Voorbeeld',
+      email: 'annelie@example.com',
+      applicationStatus: 'approved',
+      accountStatus: 'closed',
+    });
+    await client('c3', { adviserId: 'ruan', personalInformation: { adviserId: 'naledi' } });
+
+    const auth = asUser('owner', 'super_admin', SUPER_ADMIN_EMAIL);
+    const { data } = await json(await call('/naledi/clients', { auth }));
+    expect(data).toMatchObject([
+      { id: 'c1', name: 'Thabo Test', email: 'thabo@example.com', status: 'approved' },
+      { id: 'c2', name: 'Annelie Voorbeeld', email: 'annelie@example.com', status: 'closed' },
+    ]);
+
+    const clientIds = data.map((c: { id: string }) => c.id);
+    const moved = await json(await reassign('naledi', { toPersonnelId: 'ruan', clientIds }));
+    expect(moved.data).toEqual({ reassigned: ['c1', 'c2'], skipped: [] });
+  });
+});
+
 describe('POST /:id/clients/reassign', () => {
   it('moves only the clients currently assigned to the source adviser', async () => {
     await staff('naledi');

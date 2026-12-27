@@ -1,7 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import type { Client } from '../../client-management';
+import { createElement, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { renderHook, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fetchClientList, type Client } from '../../client-management';
 import type { Personnel } from '../../personnel';
-import { clientToPerson, staffToPerson } from '../subjects';
+import { clientToPerson, staffToPerson, usePeople } from '../subjects';
+
+vi.mock('../../client-management', () => ({ fetchClientList: vi.fn() }));
+vi.mock('../../personnel', () => ({
+  usePersonnel: () => ({ data: [staff()], isLoading: false, isError: false }),
+}));
 
 const VALID_ID = '8001015009087';
 
@@ -186,5 +194,18 @@ describe('clientToPerson', () => {
     const person = clientToPerson(client({}, { firstName: '', lastName: '', email: '' }));
     expect(person.declared).toEqual([]);
     expect(person.name).toBe('Unnamed client');
+  });
+});
+
+describe('usePeople', () => {
+  it('says that the client list did not load, although the staff did', async () => {
+    vi.mocked(fetchClientList).mockRejectedValue(new Error('offline'));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client }, children);
+    const { result } = renderHook(() => usePeople(), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.people.map((p) => p.name)).toEqual(['Naledi Khumalo']);
+    expect(result.current).toMatchObject({ clientsFailed: true, staffFailed: false });
   });
 });
