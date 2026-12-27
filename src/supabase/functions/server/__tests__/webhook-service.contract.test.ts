@@ -224,6 +224,17 @@ it('clears stale entries while respecting the per-tick limit', async () => {
   expect((await flush()).delivered).toBe(1);
 });
 
+it('sends a new event although a tick of others waits for its next try', async () => {
+  await subscribe();
+  for (let i = 0; i < 25; i++) await emit();
+  send.mockRejectedValue(new Error('Connection refused'));
+  expect(await flush()).toEqual({ ...idle, attempted: 25, retried: 25 });
+  send.mockResolvedValue(new Response(null, { status: 204 }));
+  await emit();
+  expect(await flush()).toEqual({ ...idle, attempted: 1, delivered: 1 });
+  expect(kvStore.get(pending)).toHaveLength(25);
+});
+
 it('keeps storage failures from interrupting the originating signing flow', async () => {
   await subscribe();
   vi.mocked(kv.set).mockRejectedValueOnce(new Error('store offline'));
