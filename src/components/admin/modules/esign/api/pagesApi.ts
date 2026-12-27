@@ -69,7 +69,7 @@ export const pagesApi = {
   async addEnvelopeDocument(
     envelopeId: string,
     file: File,
-    options?: { displayName?: string; idempotencyKey?: string },
+    options?: { displayName?: string },
   ): Promise<{
     documents: EnvelopeDocumentRef[];
     added: { document_id: string; page_count: number };
@@ -80,13 +80,7 @@ export const pagesApi = {
     return api.post<{
       documents: EnvelopeDocumentRef[];
       added: { document_id: string; page_count: number };
-    }>(
-      `/esign/envelopes/${envelopeId}/documents`,
-      fd,
-      options?.idempotencyKey
-        ? { headers: { 'Idempotency-Key': options.idempotencyKey } }
-        : undefined,
-    );
+    }>(`/esign/envelopes/${envelopeId}/documents`, fd);
   },
 
   /**

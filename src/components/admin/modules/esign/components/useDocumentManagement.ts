@@ -133,7 +133,6 @@ export function useDocumentManagement(params: {
       try {
         const result = await esignApi.addEnvelopeDocument(envelopeId, file, {
           displayName: file.name.replace(/\.pdf$/i, ''),
-          idempotencyKey: `add-doc-${envelopeId}-${Date.now()}`,
         });
         setEnvelopeDocuments(result.documents);
         setActiveDocumentId(result.added.document_id);

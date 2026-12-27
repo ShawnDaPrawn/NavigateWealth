@@ -359,6 +359,9 @@ export function createApp(options: CreateAppOptions = {}): Hono {
         'apikey',
         'x-request-id',
         'X-OpenClaw-Secret',
+        // The e-sign routes offer it (idempotency.ts). It was missing here, so
+        // the one page that sent it, to add a document to a draft, never could.
+        'Idempotency-Key',
         // Region pinning (see docs/runbooks/edge-function-latency.md). The
         // Supabase gateway reads `x-region` to choose which region runs this
         // function; the function itself never looks at it. It still has to be
