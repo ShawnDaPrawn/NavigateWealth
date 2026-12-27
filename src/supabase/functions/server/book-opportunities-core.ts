@@ -109,14 +109,14 @@ export const OPPORTUNITY_RULES: readonly OpportunityRule[] = [
     sizeLabel: `Cover short of ${LIFE_COVER_INCOME_YEARS} years of income`,
     needs: 'an income',
     assess: (fact) => {
-      if (!isClient(fact) || !(fact.measures.lifeCover > 0) || notEarning(fact)) return NO;
+      if (!isClient(fact) || !(fact.personal.lifeCover > 0) || notEarning(fact)) return NO;
       if (!(fact.monthlyIncome > 0)) return unknown();
       const screen = fact.monthlyIncome * 12 * LIFE_COVER_INCOME_YEARS;
-      if (fact.measures.lifeCover >= screen) return NO;
+      if (fact.personal.lifeCover >= screen) return NO;
       return {
         applies: true,
-        size: Math.round(screen - fact.measures.lifeCover),
-        detail: `${ageLine(fact)}${shortRand(fact.measures.lifeCover)} cover · ${shortRand(fact.monthlyIncome)} a month income`,
+        size: Math.round(screen - fact.personal.lifeCover),
+        detail: `${ageLine(fact)}${shortRand(fact.personal.lifeCover)} cover · ${shortRand(fact.monthlyIncome)} a month income`,
       };
     },
   },
@@ -128,7 +128,7 @@ export const OPPORTUNITY_RULES: readonly OpportunityRule[] = [
     sizeLabel: null,
     needs: 'a date of birth',
     assess: (fact) => {
-      if (!isClient(fact) || fact.policyCount === 0 || fact.measures.lifeCover > 0) return NO;
+      if (!isClient(fact) || fact.policyCount === 0 || fact.personal.lifeCover > 0) return NO;
       if (fact.age === null) return unknown();
       if (fact.age < 25 || fact.age >= 65) return NO;
       return { applies: true, size: 0, detail: `Age ${fact.age} · no life cover captured` };
@@ -143,7 +143,7 @@ export const OPPORTUNITY_RULES: readonly OpportunityRule[] = [
     needs: 'an employment status',
     assess: (fact) => {
       if (!isClient(fact) || fact.policyCount === 0) return NO;
-      if (fact.measures.incomeProtection > 0 || fact.measures.disabilityCover > 0) return NO;
+      if (fact.personal.incomeProtection > 0 || fact.personal.disabilityCover > 0) return NO;
       if (fact.age !== null && fact.age >= 60) return NO;
       if (fact.dimensions.employmentStatus === NOT_RECORDED) return unknown();
       if (!working(fact)) return NO;
@@ -165,7 +165,7 @@ export const OPPORTUNITY_RULES: readonly OpportunityRule[] = [
     needs: 'a date of birth',
     assess: (fact) => {
       if (!isClient(fact) || fact.policyCount === 0) return NO;
-      if (fact.measures.retirementAssets > 0 || notEarning(fact)) return NO;
+      if (fact.hasRetirementFund || notEarning(fact)) return NO;
       if (fact.age === null) return unknown();
       if (fact.age < 30 || fact.age >= 60) return NO;
       return { applies: true, size: 0, detail: `Age ${fact.age} · no retirement fund captured` };
@@ -191,7 +191,7 @@ export const OPPORTUNITY_RULES: readonly OpportunityRule[] = [
     sizeLabel: null,
     needs: null,
     assess: (fact) => {
-      if (fact.dimensions.relationship !== 'Applicant') return NO;
+      if (fact.dimensions.relationship !== 'Applicant' || !fact.applicationOpen) return NO;
       return { applies: true, size: 0, detail: `${ageLine(fact)}application open` };
     },
   },

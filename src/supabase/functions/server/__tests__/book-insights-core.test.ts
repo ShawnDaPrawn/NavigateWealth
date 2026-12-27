@@ -87,6 +87,19 @@ const policy = (categoryId: string, data: Record<string, unknown>, archived = fa
 
 const NOW = new Date('2026-12-05T10:00:00Z');
 
+it('leaves the opening lump sum of an investment out of the monthly contributions', () => {
+  const investments = [
+    { i_1: 100_000, i_2: 100_000 },
+    { i_1: 45_000, i_2: 50_000 },
+    { i_1: 100_000, i_2: 1_000 },
+    { i_2: 300 },
+  ].map((data) => ({ categoryId: 'investments_voluntary', data }) as unknown as KvPolicy);
+  expect(measuresFromPolicies(investments, FIELDS)).toMatchObject({
+    investmentAssets: 245_000,
+    monthlyContributions: 1_300,
+  });
+});
+
 describe('reading stored amounts', () => {
   it('accepts numbers and the ways amounts get typed', () => {
     expect(toAmount(1250000)).toBe(1250000);
