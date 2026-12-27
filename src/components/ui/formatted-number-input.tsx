@@ -18,7 +18,7 @@ import {
  * It formats as the user types (see formatAmountWhileTyping in
  * utils/currencyFormatter): no leading zeros, an optional "." with a limited
  * number of decimals (a comma typed for it is taken as the "."), and optionally
- * a comma every three digits. The caret stays where the user is typing when
+ * a comma every three digits, which a person may also type. The caret stays where the user is typing when
  * separators move, and Backspace/Delete step over a comma instead of getting
  * stuck on it.
  *
@@ -70,6 +70,8 @@ export const FormattedNumberInput = React.forwardRef<
   const typing = { decimals, grouping, allowNegative };
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const caretRef = React.useRef<number | null>(null);
+  /** The text on screen while its "." is a comma the person typed, else null. */
+  const commaPointRef = React.useRef<string | null>(null);
   const [display, setDisplay] = React.useState(() =>
     formatStoredAmount(value, { ...typing, hideZero, padDecimals }),
   );
@@ -111,8 +113,15 @@ export const FormattedNumberInput = React.forwardRef<
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const node = e.target;
     const caret = node.selectionStart ?? node.value.length;
-    const typed = decimals > 0 ? decimalCommaToPoint(node.value, display, caret) : node.value;
+    const read = decimals > 0 ? decimalCommaToPoint(node.value, display, caret) : node.value;
+    // "1,50" may yet become "1,500": a third digit says the comma stood between
+    // thousands, so the "." it became is a comma again.
+    const commaPoint = commaPointRef.current !== null && commaPointRef.current === display;
+    const thousands =
+      grouping && commaPoint && caret === node.value.length && /\.\d{3}$/.test(read);
+    const typed = thousands ? read.replace('.', ',') : read;
     const next = formatAmountWhileTyping(typed, typing);
+    commaPointRef.current = next.includes('.') && (commaPoint || read !== node.value) ? next : null;
     caretRef.current = caretAfterAmountCharacters(
       next,
       countAmountCharacters(typed.slice(0, caret)),
@@ -154,6 +163,7 @@ export const FormattedNumberInput = React.forwardRef<
   const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
     // What was typed stays as typed (it is already formatted); only a dangling
     // "." or "-" goes. An emptied field shows the value again (0 → the placeholder).
+    commaPointRef.current = null;
     const finished = finishTypedAmount(display, { decimals });
     setDisplay(
       finished === ''

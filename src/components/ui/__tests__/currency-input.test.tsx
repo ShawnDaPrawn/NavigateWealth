@@ -211,6 +211,28 @@ describe('a comma typed for the decimals', () => {
     expect(paste('1,234.5')).toBe('1,234.5');
   });
 
+  it.each([
+    ['1,500,000', '1,500,000', '1500000'],
+    ['12,345,678.9', '12,345,678.9', '12345678.9'],
+    ['1,500,50', '1,500.50', '1500.5'],
+    ['1,50', '1.50', '1.5'],
+  ])('is a comma between thousands once three digits follow it: %s', (typed, shown, stored) => {
+    render(<NumberStateCurrency />);
+    const input = screen.getByLabelText('Amount') as HTMLInputElement;
+    typeInto(input, typed);
+    expect(input.value).toBe(shown);
+    expect(screen.getByTestId('stored').textContent).toBe(stored);
+  });
+
+  it('keeps the cents of an amount the person comes back to', () => {
+    render(<NumberStateCurrency />);
+    const input = screen.getByLabelText('Amount') as HTMLInputElement;
+    typeInto(input, '1234,50');
+    fireEvent.blur(input);
+    typeInto(input, '0');
+    expect(input.value).toBe('1,234.50');
+  });
+
   it('is never read into the commas between thousands when digits are deleted or replaced', () => {
     render(<NumberStateCurrency initial={1234} />);
     const input = screen.getByLabelText('Amount') as HTMLInputElement;
