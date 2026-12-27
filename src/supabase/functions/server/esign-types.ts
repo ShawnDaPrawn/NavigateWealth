@@ -37,7 +37,10 @@ export interface EsignEnvelopeDocumentRef {
 export interface EsignEnvelope {
   id: string;
   firm_id: string;
+  /** Who it is about. Follows the recipients while it is a draft (`clientOfDraft`). */
   client_id: string;
+  /** In whose file it was started. Older records do not say. */
+  file_client_id?: string;
   title: string;
   // P3.4 — `document_id` is the legacy "primary document" and is kept
   // as a mirror of `documents[0].document_id` for backward compatibility

@@ -27,6 +27,8 @@ import { useBreadcrumbTrail } from '../../layout/page';
 import { ArrowRight, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { logger } from '../../../../utils/logger';
+import { recipientsToFinish } from '../../../../shared/esign/recipients';
+import { announceSent } from './announceSent';
 
 import { useEnvelopeActions } from './hooks/useEnvelopeActions';
 import { EsignDashboard } from './components/EsignDashboard';
@@ -216,16 +218,11 @@ export function EsignModule() {
     fields: EsignField[];
     documentMap: Record<string, string>;
   }> => {
-    const primarySystemSigner = wizardData.signers.find(
-      (signer) => signer.isSystemClient && signer.clientId,
-    );
-    const clientId = primarySystemSigner?.clientId;
     const result = await esignApi.materialiseTemplateDraft({
       templateId: template.id,
       title: wizardData.title || template.name,
       message: wizardData.message,
       expiryDays: wizardData.expiryDays,
-      clientId,
       campaignId: options?.campaignId,
       packetRunId: options?.packetRunId,
       packetStepIndex: options?.packetStepIndex,
@@ -450,13 +447,10 @@ export function EsignModule() {
       return null;
     }
 
-    const primarySystemSigner = wizardData.signers.find((s) => s.isSystemClient && s.clientId);
-    const clientId = primarySystemSigner?.clientId;
-
+    // Which client it is about follows from the recipients, which are saved next.
     const result = await uploadDocument({
       files: wizardData.files,
       context: {
-        clientId,
         title: wizardData.title,
         message: wizardData.message,
         expiresAt: new Date(Date.now() + wizardData.expiryDays * 24 * 60 * 60 * 1000).toISOString(),
@@ -610,13 +604,13 @@ export function EsignModule() {
         message: wizardData.message,
         expiryDays: wizardData.expiryDays,
       });
-      // sendInvites reports failure by returning false. Ignoring it announced
+      // sendInvites reports failure by returning null. Ignoring it announced
       // "sent" and cleared the wizard for an envelope that never went out.
       if (!sent) {
         toast.error('The envelope was not sent. Check the recipients and try again.');
         return;
       }
-      toast.success('Document sent for signature!');
+      announceSent(sent.refused);
 
       // All done — clear all wizard/prepare state so the next
       // "Start New Envelope" or "Continue Editing" begins clean.
@@ -711,9 +705,9 @@ export function EsignModule() {
     // Template recipients arrive as empty slots (wizardDerivations), so this
     // is what stops an express send to nobody — or, before slots, to the
     // template's previous client.
-    const missingEmail = wizardData.signers.find((s) => !s.email?.trim());
-    if (missingEmail) {
-      toast.error(`Add the name and email for "${missingEmail.role || 'Signer'}" before sending.`);
+    const unfinished = recipientsToFinish(wizardData.signers);
+    if (unfinished) {
+      toast.error(unfinished);
       return;
     }
     if (templateContext.template.fields.length === 0) {

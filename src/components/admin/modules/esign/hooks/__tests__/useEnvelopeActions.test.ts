@@ -224,8 +224,8 @@ describe('uploadDocument', () => {
 describe('sendInvites', () => {
   const req = { signers: [{ name: 'Alice', email: 'alice@example.com' }] };
 
-  it('returns true on success', async () => {
-    mockSendInvites.mockResolvedValue({});
+  it('hands on whose email could not be sent', async () => {
+    mockSendInvites.mockResolvedValue({ envelopeId: 'env-1', refused: ['Alice'] });
     const { result } = renderHook(() => useEnvelopeActions());
 
     let returned: unknown;
@@ -233,7 +233,7 @@ describe('sendInvites', () => {
       returned = await result.current.sendInvites('env-1', req);
     });
 
-    expect(returned).toBe(true);
+    expect(returned).toEqual({ envelopeId: 'env-1', refused: ['Alice'] });
   });
 
   it('clears loading state after success', async () => {
@@ -247,7 +247,7 @@ describe('sendInvites', () => {
     expect(result.current.sending).toBe(false);
   });
 
-  it('returns false and sets sendError on failure', async () => {
+  it('returns null and sets sendError on failure', async () => {
     mockSendInvites.mockRejectedValue(new Error('Send failed'));
     const { result } = renderHook(() => useEnvelopeActions());
 
@@ -256,7 +256,7 @@ describe('sendInvites', () => {
       returned = await result.current.sendInvites('env-1', req);
     });
 
-    expect(returned).toBe(false);
+    expect(returned).toBeNull();
     expect(result.current.sendError).toBe('Send failed');
     expect(result.current.sending).toBe(false);
   });

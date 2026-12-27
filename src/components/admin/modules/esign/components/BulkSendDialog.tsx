@@ -55,6 +55,7 @@ import {
   toDraftSignerPayload,
   toInviteSignerPayload,
 } from '../wizardDerivations';
+import { bulkOutcome } from '../announceSent';
 import { logger } from '../../../../../utils/logger';
 import type { Client } from '../../communication';
 import { useBulkSendLists } from '../hooks/useBulkSendLists';
@@ -333,8 +334,7 @@ export function BulkSendDialog({
       // keeps the rate limiter happy and surfaces errors row-by-row
       // so the operator can intervene if invites start failing.
       let working = created.campaign;
-      for (const row of created.campaign.results) {
-        if (row.status !== 'queued') continue;
+      for (const row of created.campaign.results.filter((r) => r.status === 'queued')) {
         try {
           const draft = templateHasSavedDocuments
             ? await esignApi.materialiseTemplateDraft({
@@ -384,7 +384,7 @@ export function BulkSendDialog({
             signers,
             documentMap: draft?.documentMap,
           });
-          await esignApi.sendInvites(envelopeId, {
+          const { refused } = await esignApi.sendInvites(envelopeId, {
             signers: toInviteSignerPayload(signers),
             fields: attachSignerIndexes(fields, signers),
             message: created.campaign.message,
@@ -392,7 +392,7 @@ export function BulkSendDialog({
           });
 
           const updated = await esignApi.recordCampaignRowResult(created.campaign.id, row.rowId, {
-            status: 'sent',
+            ...bulkOutcome(refused),
             envelopeId,
           });
           working = updated.campaign;

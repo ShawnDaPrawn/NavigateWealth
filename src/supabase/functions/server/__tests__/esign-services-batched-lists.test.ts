@@ -91,6 +91,12 @@ function seedEnvelope(
 /** Link `envelopeIds` to a client, the way the client-scoped list reads them. */
 function seedClientLink(clientId: string, envelopeIds: string[]) {
   kvStore.set(`esign:client:${clientId}:envelopes`, envelopeIds);
+  for (const id of envelopeIds) changeEnvelope(id, { client_id: clientId });
+}
+
+function changeEnvelope(id: string, fields: Record<string, unknown>) {
+  const envelope = kvStore.get(`esign:envelope:${id}`);
+  if (envelope) kvStore.set(`esign:envelope:${id}`, { ...envelope, ...fields });
 }
 
 beforeEach(() => {
@@ -280,12 +286,23 @@ describe('getClientEnvelopes — payload', () => {
     expect((await getClientEnvelopes('client-1')).map((e) => e.id)).toEqual(['e1']);
   });
 
+  it('drops one that has moved on to another client', async () => {
+    seedEnvelope('e1');
+    seedClientLink('client-1', ['e1']);
+    changeEnvelope('e1', { client_id: 'client-2' });
+    const seen = async (email?: string) =>
+      (await getClientEnvelopes('client-1', email)).map((e) => e.id);
+
+    expect(await seen()).toEqual([]);
+    // It stays with somebody who signs it, and in the file it was started in.
+    expect(await seen('E1-signer-1@example.com')).toEqual(['e1']);
+    changeEnvelope('e1', { file_client_id: 'client-1' });
+    expect(await seen()).toEqual(['e1']);
+  });
+
   it('hides soft-deleted envelopes from the client view', async () => {
     seedEnvelope('e1');
-    kvStore.set('esign:envelope:e1', {
-      ...(kvStore.get('esign:envelope:e1') as Record<string, unknown>),
-      deleted_at: '2026-03-01T00:00:00.000Z',
-    });
+    changeEnvelope('e1', { deleted_at: '2026-03-01T00:00:00.000Z' });
     seedClientLink('client-1', ['e1']);
 
     expect(await getClientEnvelopes('client-1')).toEqual([]);

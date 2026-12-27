@@ -121,6 +121,8 @@ vi.mock('../auth-mw.ts', async () => {
 
 import { kvStore } from './helpers/contract-harness.ts';
 import { EsignKeys } from '../esign-keys.ts';
+import { sendEmail } from '../email-service.ts';
+import * as kv from '../kv_store.tsx';
 
 const app = (await import('../esign-documents-routes.ts')).default;
 const { getAuditTrail } = await import('../esign-services.ts');
@@ -512,6 +514,25 @@ describe('PUT /envelopes/:id/documents/order', () => {
     expect(documents.map((d) => d.document_id)).toEqual(['doc-2', DOC_ID]);
   });
 
+  it('does not turn a document that was sent meanwhile back into a draft', async () => {
+    seedEnvelope();
+    seedSecondDocument();
+    const draft = kvStore.get(EsignKeys.envelope(ENV_ID)) as Record<string, unknown>;
+    const read = vi.mocked(kv.get).getMockImplementation()!;
+    // The save reads the draft, and the document goes out before it is written.
+    vi.mocked(kv.get).mockImplementation(async (key: string) => {
+      if (key !== EsignKeys.envelope(ENV_ID)) return read(key);
+      kvStore.set(key, { ...draft, status: 'sent' });
+      return draft;
+    });
+    await req(`/envelopes/${ENV_ID}/documents/order`, {
+      method: 'PUT',
+      body: { order: ['doc-2', DOC_ID] },
+    });
+    vi.mocked(kv.get).mockImplementation(read);
+    expect(kvStore.get(EsignKeys.envelope(ENV_ID))).toMatchObject({ status: 'sent' });
+  });
+
   it('rejects an order that is not an array of strings', async () => {
     seedEnvelope();
     seedSecondDocument();
@@ -668,11 +689,52 @@ describe('firm scope', () => {
 // ============================================================================
 
 describe('POST /envelopes/:id/invites', () => {
-  const invite = (signers: Array<{ name: string; email: string }>) =>
+  const invite = (
+    signers: Array<{ name?: string; email?: string; role?: string; clientId?: string }>,
+    signingMode?: string,
+  ) =>
     req(`/envelopes/${ENV_ID}/invites`, {
       method: 'POST',
-      body: { signers, fields: [], message: 'Please sign' },
+      body: { signers, fields: [], message: 'Please sign', signingMode },
     });
+  const stored = () => kvStore.get(EsignKeys.envelope(ENV_ID)) as Record<string, unknown>;
+  const jane = { name: 'Jane', email: 'jane@example.com' };
+
+  it('refuses to send while a recipient has no name or address', async () => {
+    // It went out: "sent", with a signer whom no email could reach.
+    seedEnvelope();
+    for (const [missing, who] of [
+      [{ name: '', email: '', role: 'Witness' }, 'Witness'],
+      [{ name: 'Pieter', email: 'pieter@' }, 'Pieter'],
+      [{ email: 'a@b.co' }, 'a@b.co'],
+    ] as const) {
+      const res = await invite([jane, missing]);
+      expect([res.status, await json(res)]).toEqual([
+        400,
+        { error: `Add a name and a valid email address for ${who}.` },
+      ]);
+    }
+    expect(stored().status).toBe('draft');
+    expect(kvStore.has(EsignKeys.envelopeSigners(ENV_ID))).toBe(false);
+  });
+
+  it('belongs to the client it is sent to', async () => {
+    seedEnvelope();
+    expect((await invite([{ ...jane, clientId: 'client-2' }])).status).toBe(200);
+    expect(stored()).toMatchObject({ status: 'sent', client_id: 'client-2' });
+    expect(kvStore.get(EsignKeys.clientEnvelopes('client-2'))).toEqual([ENV_ID]);
+  });
+
+  it('names those whose email could not be sent', async () => {
+    seedEnvelope();
+    vi.mocked(sendEmail).mockResolvedValueOnce(false);
+    const thabo = { name: ' Thabo ', email: ' thabo@example.com ' };
+    const answer = await json(await invite([thabo, jane], 'parallel'));
+    expect(answer).toMatchObject({
+      refused: ['Thabo'],
+      invitesSent: [{ email: 'jane@example.com', success: true }],
+    });
+  });
 
   it('starts a retried send from a clean signer list', async () => {
     // A send that failed after creating its signers left the envelope a

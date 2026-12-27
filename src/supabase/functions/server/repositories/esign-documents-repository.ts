@@ -1,6 +1,7 @@
 /** Draft documents, working fields and the right to issue the first invitations.
  * All records keep their existing keys. Only a short-lived dispatch claim is new. */
 import * as kv from '../kv_store.tsx';
+import { NO_CLIENT } from '../esign-client-link.ts';
 import { EsignKeys } from '../esign-keys.ts';
 import type {
   EsignAuditEvent,
@@ -45,6 +46,37 @@ export const documents = {
     throw new Error('The envelope is being changed by someone else');
   },
   /**
+   * Change a draft, and answer it as it is now. `change` says what to change,
+   * or null for nothing. Null when it is not a draft any more.
+   *
+   * The check and the write are one step. A save that was still on its way
+   * while the document was being sent used to turn it back into a draft, and
+   * two saves at the same moment to undo each other.
+   */
+  async changeDraft(
+    id: string,
+    change: (draft: EsignEnvelope) => Partial<EsignEnvelope> | null,
+  ): Promise<EsignEnvelope | null> {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const draft = await documents.envelope(id);
+      if (!draft || draft.deleted_at || draft.status !== 'draft') return null;
+      const fields = change(draft);
+      if (!fields) return draft;
+      const next = { ...draft, ...fields, updated_at: new Date().toISOString() };
+      const asRead = { updated_at: draft.updated_at ?? null };
+      if (await kv.setIfFieldEquals(EsignKeys.envelope(id), next, 'status', 'draft', asRead))
+        return next;
+    }
+    throw new Error('The envelope is being changed by someone else');
+  },
+  /** So that it is found in the client's file. The list may go on holding one that has moved on. */
+  async listForClient(clientId: string, id: string): Promise<void> {
+    if (clientId === NO_CLIENT) return;
+    const key = EsignKeys.clientEnvelopes(clientId);
+    const ids: string[] = (await kv.get(key)) || [];
+    if (!ids.includes(id)) await kv.set(key, [...ids, id]);
+  },
+  /**
    * Change the signing order of a draft or of a document that nobody has
    * signed yet. Answers the envelope as it was, or null when it is past that.
    */
@@ -83,14 +115,11 @@ export const documents = {
   },
   async saveOrder(id: string, sorted: EsignEnvelopeDocumentRef[]) {
     await kv.set(EsignKeys.envelopeDocuments(id), sorted);
-    const envelope = await documents.envelope(id);
-    if (envelope && sorted.length > 0 && envelope.document_id !== sorted[0].document_id) {
-      await kv.set(EsignKeys.envelope(id), {
-        ...envelope,
-        document_id: sorted[0].document_id,
-        updated_at: new Date().toISOString(),
-      });
-    }
+    const first = sorted[0]?.document_id;
+    if (!first) return;
+    await documents.changeDraft(id, (draft) =>
+      draft.document_id === first ? null : { document_id: first },
+    );
   },
   documentManifest(id: string, documentId: string): Promise<PageManifest | null> {
     return kv.get(EsignKeys.envelopeDocumentManifest(id, documentId));
@@ -159,7 +188,7 @@ interface Claim {
 }
 
 type SentFields = Required<
-  Pick<EsignEnvelope, 'signing_mode' | 'sent_at' | 'expires_at' | 'consent_version'>
+  Pick<EsignEnvelope, 'signing_mode' | 'sent_at' | 'expires_at' | 'consent_version' | 'client_id'>
 >;
 
 /** Take a piece of work that only one worker may do. Null while another has it. */

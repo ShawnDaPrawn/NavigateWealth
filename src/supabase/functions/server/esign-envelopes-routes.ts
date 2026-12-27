@@ -21,6 +21,8 @@ import { formatZodError } from './shared-validation-utils.ts';
 import { DraftSignersSchema } from './esign-validation.ts';
 import { getRequestMetadata, resolveFirmId, ensureStorageBuckets } from './esign-route-helpers.ts';
 import { belongsToFirm } from './esign-firm-scope.ts';
+import { clientOfDraft, NO_CLIENT } from './esign-client-link.ts';
+import { documents as records } from './repositories/esign-documents-repository.ts';
 import {
   createEnvelope,
   createDocument,
@@ -335,9 +337,6 @@ envelopesRoutes.post(
         return c.json({ error: 'title required in context' }, 400);
       }
 
-      // Use 'standalone' as clientId if not provided (for standalone e-sign module)
-      const effectiveClientId = clientId || 'standalone';
-
       // Process files
       let finalFileBuffer: Uint8Array;
       let finalFileName: string;
@@ -403,7 +402,7 @@ envelopesRoutes.post(
       // Create envelope
       const { envelopeId, error: envError } = await createEnvelope({
         firmId,
-        clientId: effectiveClientId,
+        clientId: clientId || NO_CLIENT,
         title,
         documentId,
         createdByUserId: user.id,
@@ -568,7 +567,7 @@ envelopesRoutes.put('/envelopes/:envelopeId/draft-signers', requireAdmin, async 
     const { signers } = parsed.data;
 
     // Fetch the envelope
-    const envelope = await kv.get(EsignKeys.envelope(envelopeId));
+    const envelope = await records.envelope(envelopeId);
     if (!envelope) {
       return c.json({ error: 'Envelope not found' }, 404);
     }
@@ -590,18 +589,14 @@ envelopesRoutes.put('/envelopes/:envelopeId/draft-signers', requireAdmin, async 
     }
 
     // Only allow updates to draft envelopes
-    if (envelope.status !== 'draft') {
+    const draft = await records.changeDraft(envelopeId, (draft) => ({
+      draft_signers: signers,
+      client_id: clientOfDraft(draft, signers),
+    }));
+    if (!draft) {
       return c.json({ error: 'Can only update signers on draft envelopes' }, 400);
     }
-
-    // Persist the draft signer config on the envelope record
-    const updated = {
-      ...envelope,
-      draft_signers: signers,
-      updated_at: new Date().toISOString(),
-    };
-
-    await kv.set(EsignKeys.envelope(envelopeId), updated);
+    await records.listForClient(draft.client_id, envelopeId);
 
     log.info(`Saved ${signers.length} draft signer(s) on envelope ${envelopeId}`);
 
@@ -633,7 +628,7 @@ envelopesRoutes.patch('/envelopes/:envelopeId/draft-settings', requireAdmin, asy
 
     const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
 
-    const envelope = await kv.get(EsignKeys.envelope(envelopeId));
+    const envelope = await records.envelope(envelopeId);
     if (!envelope) {
       return c.json({ error: 'Envelope not found' }, 404);
     }
@@ -647,75 +642,58 @@ envelopesRoutes.patch('/envelopes/:envelopeId/draft-settings', requireAdmin, asy
       });
       return c.json({ error: 'Envelope not found' }, 404);
     }
-    if (envelope.status !== 'draft') {
-      return c.json({ error: 'Can only update settings on draft envelopes' }, 400);
-    }
 
-    const updates: Record<string, unknown> = {};
-    const changed: Record<string, { from: unknown; to: unknown }> = {};
+    const wanted: Record<string, unknown> = {};
 
     if (typeof body.title === 'string') {
       const trimmed = body.title.trim();
       if (trimmed.length < 3 || trimmed.length > 200) {
         return c.json({ error: 'Title must be between 3 and 200 characters' }, 400);
       }
-      if (trimmed !== envelope.title) {
-        changed.title = { from: envelope.title, to: trimmed };
-        updates.title = trimmed;
-      }
+      wanted.title = trimmed;
     }
 
     if (typeof body.message === 'string' || body.message === null) {
-      const next = typeof body.message === 'string' ? body.message.trim().slice(0, 1000) : null;
-      if (next !== (envelope.message ?? null)) {
-        changed.message = { from: envelope.message ?? null, to: next };
-        updates.message = next;
-      }
+      wanted.message = typeof body.message === 'string' ? body.message.trim().slice(0, 1000) : null;
     }
 
     // Accept either an absolute ISO `expires_at` or a relative `expiryDays`
     // (number of days from "now"). The studio uses the relative form.
-    let nextExpiresAt: string | null | undefined;
     if (typeof body.expires_at === 'string') {
       const dt = new Date(body.expires_at);
       if (Number.isNaN(dt.getTime())) {
         return c.json({ error: 'Invalid expires_at' }, 400);
       }
-      nextExpiresAt = dt.toISOString();
+      wanted.expires_at = dt.toISOString();
     } else if (body.expires_at === null) {
-      nextExpiresAt = null;
+      wanted.expires_at = null;
     } else if (typeof body.expiryDays === 'number' && Number.isFinite(body.expiryDays)) {
       const days = Math.max(1, Math.min(365, Math.floor(body.expiryDays)));
-      nextExpiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
-    }
-    if (nextExpiresAt !== undefined && nextExpiresAt !== (envelope.expires_at ?? null)) {
-      changed.expires_at = { from: envelope.expires_at ?? null, to: nextExpiresAt };
-      updates.expires_at = nextExpiresAt;
+      wanted.expires_at = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
     }
 
-    if (
-      typeof body.signing_mode === 'string' &&
-      ['sequential', 'parallel'].includes(body.signing_mode)
-    ) {
-      if (body.signing_mode !== envelope.signing_mode) {
-        changed.signing_mode = {
-          from: envelope.signing_mode ?? 'sequential',
-          to: body.signing_mode,
-        };
-        updates.signing_mode = body.signing_mode;
-      }
+    if (body.signing_mode === 'sequential' || body.signing_mode === 'parallel') {
+      wanted.signing_mode = body.signing_mode;
     }
 
-    if (Object.keys(updates).length === 0) {
-      return c.json({ success: true, changed: {}, envelope });
+    let changed: Record<string, { from: unknown; to: unknown }> = {};
+    const updated = await records.changeDraft(envelopeId, (draft) => {
+      const now: Record<string, unknown> = {
+        title: draft.title,
+        message: draft.message ?? null,
+        expires_at: draft.expires_at ?? null,
+        signing_mode: draft.signing_mode ?? 'sequential',
+      };
+      const news = Object.entries(wanted).filter(([field, to]) => to !== now[field]);
+      changed = Object.fromEntries(news.map(([field, to]) => [field, { from: now[field], to }]));
+      return news.length > 0 ? Object.fromEntries(news) : null;
+    });
+    if (!updated) {
+      return c.json({ error: 'Can only update settings on draft envelopes' }, 400);
     }
-
-    const updated = {
-      ...envelope,
-      ...updates,
-      updated_at: new Date().toISOString(),
-    };
-    await kv.set(EsignKeys.envelope(envelopeId), updated);
+    if (Object.keys(changed).length === 0) {
+      return c.json({ success: true, changed, envelope: updated });
+    }
 
     const { ip, userAgent } = getRequestMetadata(c);
     await logAuditEvent({

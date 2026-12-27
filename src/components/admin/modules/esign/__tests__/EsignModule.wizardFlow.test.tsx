@@ -103,7 +103,7 @@ const spies = vi.hoisted(() => ({
         message: string;
         expiryDays: number;
       },
-    ) => ({ success: true }),
+    ): Promise<{ success: boolean; refused?: string[] }> => ({ success: true }),
   ),
   saveFields: vi.fn(async (_envelopeId: string, _fields: Array<Record<string, unknown>>) => ({
     success: true,
@@ -409,11 +409,9 @@ describe('EsignModule wizard flow', () => {
   it('express send refuses when a recipient has no email', async () => {
     await openTemplate('use-tpl-no-email');
     fireEvent.click(screen.getByRole('button', { name: /send now \(express\)/i }));
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith(
-        'Add the name and email for "Signer" before sending.',
-      );
-    });
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Add a name and a valid email address for Signer.'),
+    );
     expect(spies.materialiseTemplateDraft).not.toHaveBeenCalled();
   });
 
@@ -422,16 +420,13 @@ describe('EsignModule wizard flow', () => {
     fireEvent.click(screen.getByTestId('fill-recipients'));
     fireEvent.click(screen.getByRole('button', { name: /send now \(express\)/i }));
 
-    await waitFor(() => {
-      expect(spies.saveFields).toHaveBeenCalledTimes(1);
-    });
+    await waitFor(() => expect(spies.saveFields).toHaveBeenCalledTimes(1));
 
     expect(spies.materialiseTemplateDraft).toHaveBeenCalledWith({
       templateId: 'tpl-ready',
       title: 'Std Contract',
       message: 'Please sign.',
       expiryDays: 14,
-      clientId: undefined,
       campaignId: undefined,
       packetRunId: undefined,
       packetStepIndex: undefined,
@@ -483,6 +478,18 @@ describe('EsignModule wizard flow', () => {
     expect(toast.success).toHaveBeenCalledWith('Document sent for signature!');
   });
 
+  it('says whose invitation could not be sent, although the document is out', async () => {
+    spies.sendInvites.mockResolvedValueOnce({ success: true, refused: ['Client'] });
+    await openTemplate('use-tpl-ready');
+    fireEvent.click(screen.getByTestId('fill-recipients'));
+    fireEvent.click(screen.getByRole('button', { name: /send now \(express\)/i }));
+    await waitFor(() => screen.getByTestId('esign-dashboard'));
+    expect(toast.error).toHaveBeenCalledWith(
+      'The document is sent, but no email could be sent to Client. Send a reminder to try again.',
+    );
+    expect(toast.success).not.toHaveBeenCalledWith('Document sent for signature!');
+  });
+
   it('shows the three-step stepper and a "Save draft & exit" escape on every wizard step', async () => {
     await openTemplate('use-tpl-ready');
     const stepper = screen.getByTestId('esign-wizard-stepper');
@@ -501,9 +508,7 @@ describe('EsignModule wizard flow', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /save as draft/i }));
 
-    await waitFor(() => {
-      expect(spies.materialiseTemplateDraft).toHaveBeenCalledTimes(1);
-    });
+    await waitFor(() => expect(spies.materialiseTemplateDraft).toHaveBeenCalledTimes(1));
     await waitFor(() => screen.getByTestId('esign-dashboard'));
     expect(toast.success).toHaveBeenCalledWith(
       'Saved as a draft — continue it any time from the dashboard.',
@@ -518,9 +523,7 @@ describe('EsignModule wizard flow', () => {
     await waitFor(() => screen.getByText(/leave without sending\?/i));
     fireEvent.click(screen.getByRole('button', { name: /save as draft/i }));
 
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith('network died');
-    });
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('network died'));
     // Still on the recipients step, with everything intact.
     expect(screen.getByText('Add recipients')).toBeTruthy();
     expect(screen.queryByTestId('esign-dashboard')).toBeNull();
@@ -659,9 +662,7 @@ describe('EsignModule wizard flow', () => {
     await waitFor(() => screen.getByTestId('prepare-step'));
 
     fireEvent.click(screen.getByTestId('studio-send'));
-    await waitFor(() => {
-      expect(spies.sendInvites).toHaveBeenCalledTimes(1);
-    });
+    await waitFor(() => expect(spies.sendInvites).toHaveBeenCalledTimes(1));
 
     const [envelopeId, payload] = spies.sendInvites.mock.calls[0];
     expect(envelopeId).toBe('env-9');

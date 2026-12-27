@@ -107,7 +107,6 @@ export const templatesApi = {
     title?: string;
     message?: string;
     expiryDays?: number;
-    clientId?: string;
     campaignId?: string;
     packetRunId?: string;
     packetStepIndex?: number;
@@ -120,7 +119,6 @@ export const templatesApi = {
       title: input.title,
       message: input.message,
       expiryDays: input.expiryDays,
-      clientId: input.clientId,
       campaignId: input.campaignId,
       packetRunId: input.packetRunId,
       packetStepIndex: input.packetStepIndex,
