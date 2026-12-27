@@ -2,7 +2,7 @@ import * as kv from './kv_store.tsx';
 import type { GenerateArticleResult } from './publications-ai-service.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { officeDayNumber } from './office-time.ts';
-import type { ContentSource, PipelineId } from './auto-content-types.ts';
+import type { ContentSource, PipelineId, PipelineTriggerResult } from './auto-content-types.ts';
 
 const log = createModuleLogger('auto-content');
 
@@ -288,6 +288,26 @@ export async function createDraftArticle(
     },
   );
   return id;
+}
+
+/** The result of a run. Nothing new to write about is a quiet day, not a failure. */
+export function finishedRun(
+  pipelineId: PipelineId,
+  start: number,
+  run: { articleIds: string[]; errors: string[]; wrote: string; quiet: string },
+): PipelineTriggerResult {
+  const made = run.articleIds.length;
+  const failed = run.errors.length > 0;
+  const nothingMade = failed ? 'No articles generated: every attempt failed' : run.quiet;
+  return {
+    pipelineId,
+    status: made > 0 ? (failed ? 'partial' : 'success') : failed ? 'error' : 'skipped',
+    articlesGenerated: made,
+    articleIds: run.articleIds,
+    summary: made > 0 ? run.wrote : nothingMade,
+    errors: run.errors,
+    durationMs: Date.now() - start,
+  };
 }
 
 /** Resolve the "Insights & Education" type ID from KV */
