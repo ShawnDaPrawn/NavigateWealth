@@ -30,18 +30,26 @@ import { useFundDrafts } from './useFundDrafts';
 import { searchFunds } from './fundSearch';
 import { useShowMore } from './ShowMore';
 import { useFundLibrary } from './useFundLibrary';
+import { useFundPlatforms } from './useFundPlatforms';
 
 interface FundLibraryTabProps {
   /** Opens the figures waiting for approval. */
   onOpenUpdate: () => void;
   /** Opens the choice of funds the public page lists. */
   onOpenWebsite: () => void;
+  /** Opens adding a platform's fund list. */
+  onOpenPlatform: () => void;
 }
 
-export function FundLibraryTab({ onOpenUpdate, onOpenWebsite }: FundLibraryTabProps) {
+export function FundLibraryTab({
+  onOpenUpdate,
+  onOpenWebsite,
+  onOpenPlatform,
+}: FundLibraryTabProps) {
   useBreadcrumbTrail([{ label: 'Fund library' }]);
   const { funds, policyCounts, isLoading, error, refetch, save, isSaving } = useFundLibrary();
   const { drafts } = useFundDrafts();
+  const { byFund: platforms } = useFundPlatforms();
   const [search, setSearch] = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<Fund | null>(null);
@@ -87,10 +95,15 @@ export function FundLibraryTab({ onOpenUpdate, onOpenWebsite }: FundLibraryTabPr
             Add the funds your clients&rsquo; policies hold, with the asset mix and cost from each
             fund&rsquo;s fact sheet. Policies pick their funds from this list.
           </p>
-          <Button onClick={() => open(null)}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add fund
-          </Button>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button onClick={() => open(null)}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add fund
+            </Button>
+            <Button variant="outline" onClick={onOpenPlatform}>
+              Add a platform list
+            </Button>
+          </div>
         </div>
       ) : (
         <section className="ds-card overflow-hidden">
@@ -117,6 +130,9 @@ export function FundLibraryTab({ onOpenUpdate, onOpenWebsite }: FundLibraryTabPr
             )}
             <DsButton size="sm" onClick={() => open(null)}>
               Add fund
+            </DsButton>
+            <DsButton size="sm" onClick={onOpenPlatform}>
+              Add a platform list
             </DsButton>
             <DsButton size="sm" onClick={onOpenWebsite}>
               Website
@@ -160,6 +176,7 @@ export function FundLibraryTab({ onOpenUpdate, onOpenWebsite }: FundLibraryTabPr
                       key={fund.id}
                       fund={fund}
                       policies={policyCounts ? (policyCounts[fund.id] ?? 0) : null}
+                      platforms={platforms.get(fund.id)}
                       onEdit={open}
                     />
                   ))

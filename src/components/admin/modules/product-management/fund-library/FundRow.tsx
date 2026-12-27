@@ -44,11 +44,14 @@ function FactSheetCell({ fund }: { fund: Fund }) {
 export function FundRow({
   fund,
   policies,
+  platforms = [],
   onEdit,
 }: {
   fund: Fund;
   /** Policies that hold the fund, or null while the count is not known. */
   policies: number | null;
+  /** The platforms that offer it, by name. */
+  platforms?: string[];
   onEdit: (fund: Fund) => void;
 }) {
   return (
@@ -69,6 +72,7 @@ export function FundRow({
                 {fund.shareClass ? `, class ${fund.shareClass}` : ''}
               </div>
             )}
+            {platforms.length > 0 && <div className="ds-meta">On {platforms.join(', ')}</div>}
           </div>
         </div>
       </TableCell>
