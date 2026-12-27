@@ -23,6 +23,8 @@ interface Deps {
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
   setIdentityDocToDelete: Dispatch<SetStateAction<string | null>>;
   setIdentityDocsInEditMode: Dispatch<SetStateAction<Set<string>>>;
+  /** Each open document as it was when Edit was pressed, for Cancel. */
+  beforeEdit: Map<string, IdentityDocument>;
 }
 
 export function createIdentityDocumentHandlers({
@@ -30,6 +32,7 @@ export function createIdentityDocumentHandlers({
   setProfileData,
   setIdentityDocToDelete,
   setIdentityDocsInEditMode,
+  beforeEdit,
 }: Deps) {
   const hasDocumentType = (type: IdentityDocumentType) =>
     profileData.identityDocuments.some((doc) => doc.type === type);
@@ -126,6 +129,7 @@ export function createIdentityDocumentHandlers({
       ...prev,
       identityDocuments: prev.identityDocuments.filter((doc) => doc.id !== id),
     }));
+    beforeEdit.delete(id);
     setIdentityDocsInEditMode((prev) => {
       const s = new Set(prev);
       s.delete(id);
@@ -142,6 +146,7 @@ export function createIdentityDocumentHandlers({
         return;
       }
     }
+    beforeEdit.delete(id);
     setIdentityDocsInEditMode((prev) => {
       const s = new Set(prev);
       s.delete(id);
@@ -150,7 +155,15 @@ export function createIdentityDocumentHandlers({
   };
 
   const cancelEditIdentityDocument = (id: string) => {
+    const before = beforeEdit.get(id);
+    beforeEdit.delete(id);
     setProfileData((prev) => {
+      if (before) {
+        return {
+          ...prev,
+          identityDocuments: prev.identityDocuments.map((d) => (d.id === id ? before : d)),
+        };
+      }
       const doc = prev.identityDocuments.find((d) => d.id === id);
       if (doc && !doc.number && !doc.fileName) {
         return { ...prev, identityDocuments: prev.identityDocuments.filter((d) => d.id !== id) };
@@ -165,6 +178,8 @@ export function createIdentityDocumentHandlers({
   };
 
   const editIdentityDocument = (id: string) => {
+    const doc = profileData.identityDocuments.find((d) => d.id === id);
+    if (doc) beforeEdit.set(id, doc);
     setIdentityDocsInEditMode((prev) => new Set([...prev, id]));
   };
 

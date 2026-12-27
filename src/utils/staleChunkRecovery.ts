@@ -2,10 +2,15 @@
  * Detect stale-deploy chunk failures and recover with a single reload.
  *
  * After a frontend deploy, an old tab or service-worker shell can import a
- * module graph that no longer exists. React.lazy then resolves to `undefined`
- * and production React throws `Cannot read properties of undefined (reading
- * 'default')`. That is the same class of failure as `ChunkLoadError` — not a
- * product bug — and should reload once instead of filling Issue Manager.
+ * module graph that no longer exists. The browser then says that the module
+ * could not be loaded, each in its own words. That is the same class of failure
+ * as `ChunkLoadError` — not a product bug — and should reload once instead of
+ * filling Issue Manager.
+ *
+ * Bundles built before 27 December 2026 swallowed that error (`App.tsx`
+ * prevented Vite's `vite:preloadError`), so React.lazy resolved to `undefined`
+ * and production React threw `Cannot read properties of undefined (reading
+ * 'default')`. Tabs still running one keep doing so, hence the patterns below.
  *
  * The app's own `.then((m) => ({ default: m.SomeComponent }))` lazy-loading
  * idiom (used throughout, not just for the outer `default`) throws the same

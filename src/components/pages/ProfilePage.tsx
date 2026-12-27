@@ -30,7 +30,7 @@ import { BrandPageLoader } from '../ui/brand-loader';
 import { UnsavedChangesDialog, useUnsavedChangesGuard } from '../shared/unsaved-changes';
 import { Save, CheckCircle, Activity, AlertTriangle, ChevronLeft } from 'lucide-react';
 import { ProfileNav } from '../portal/profile/ProfileNav';
-import { BTN_P, H1, LEDE, PAGE, PILL } from '../portal/ui/nw';
+import { BTN_P, BTN_S, CARD, H1, H2, LEDE, META, PAGE, PILL } from '../portal/ui/nw';
 import {
   profileSectionFromTab,
   profileSectionHint,
@@ -129,6 +129,23 @@ function AccountProfile({
 
   if (pm.initialLoading) {
     return <BrandPageLoader title="Loading your profile" />;
+  }
+
+  if (pm.loadFailed) {
+    return (
+      <div className={PAGE}>
+        <section role="alert" className={`${CARD} flex flex-col items-start gap-3 p-5 sm:p-6`}>
+          <h1 className={H2}>Your profile could not be loaded</h1>
+          <p className={META}>
+            We could not reach your details just now, so no form is shown rather than an empty one.
+            Nothing on your profile has changed. Try again in a moment.
+          </p>
+          <button type="button" className={BTN_S} onClick={pm.retryLoad}>
+            Try again
+          </button>
+        </section>
+      </div>
+    );
   }
 
   return (

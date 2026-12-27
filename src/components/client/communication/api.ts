@@ -9,9 +9,7 @@
  */
 
 import { api } from '../../../utils/api';
-import { createClient } from '../../../utils/supabase/client';
-import { projectId } from '../../../utils/supabase/info';
-import type { Communication, InboxResponse, CommunicationSettings } from './types';
+import type { Communication, InboxResponse } from './types';
 
 // ── Inbox API ───────────────────────────────────────────────────────────────
 
@@ -41,66 +39,4 @@ export async function fetchInbox(): Promise<Communication[]> {
  */
 export async function markAsRead(messageId: string): Promise<void> {
   await api.post(`/communication/read/${messageId}`);
-}
-
-// ── Preferences API ─────────────────────────────────────────────────────────
-
-/**
- * Helper: get the current user's access token via Supabase session.
- */
-async function getAccessToken(): Promise<string | null> {
-  const supabase = createClient();
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  return session?.access_token ?? null;
-}
-
-/**
- * Fetch the user's communication preferences.
- */
-export async function fetchPreferences(): Promise<CommunicationSettings | null> {
-  const token = await getAccessToken();
-  if (!token) return null;
-
-  const res = await fetch(
-    `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/client-portal/comm-prefs`,
-    { headers: { Authorization: `Bearer ${token}` } },
-  );
-  const json = await res.json();
-
-  if (!json.success || !json.data) return null;
-
-  return {
-    transactional: json.data.transactional ?? { email: true, sms: true },
-    marketing: json.data.marketing ?? { email: false, sms: false },
-    frequency: json.data.frequency ?? 'realtime',
-  };
-}
-
-/**
- * Persist updated communication preferences.
- */
-export async function updatePreferences(preferences: CommunicationSettings): Promise<void> {
-  const token = await getAccessToken();
-  if (!token) {
-    throw new Error('Not authenticated — cannot save preferences.');
-  }
-
-  const res = await fetch(
-    `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/client-portal/comm-prefs`,
-    {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(preferences),
-    },
-  );
-  const json = await res.json();
-
-  if (!res.ok) {
-    throw new Error(json.error || 'Failed to save communication preferences.');
-  }
 }

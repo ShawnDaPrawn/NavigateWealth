@@ -6,4 +6,3 @@
  */
 
 export { CommunicationPage } from './CommunicationPage';
-export { CommunicationPreferencesPage } from './CommunicationPreferencesPage';

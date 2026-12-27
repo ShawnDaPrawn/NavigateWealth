@@ -1,9 +1,9 @@
 /**
- * PushDeviceCard — "Notifications on this device", on the client's
- * communication preferences page.
+ * PushDeviceCard — "Notifications on this device", on the client's Sign-in and
+ * security page (`SecuritySettingsPage`).
  *
- * It is a setting of this browser or this app install, not of the account:
- * it acts at once and is not part of the page's Save. It shows only when push
+ * It is a setting of this browser or this app install, not of the account, so
+ * it acts at once, as everything on that page does. It shows only when push
  * is switched on for the platform (`GET /notifications/push/config`). In the
  * store app it registers through the native plugin (`nativePush.ts`); in a
  * browser, through the Firebase JS SDK (`webPush.ts`).
@@ -15,7 +15,7 @@
  * See docs/architecture/push-notifications.md.
  */
 import { useEffect, useState } from 'react';
-import { Bell, BellOff, Smartphone } from 'lucide-react';
+import { BellOff, Smartphone, type LucideIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
@@ -140,19 +140,12 @@ export function PushDeviceCard() {
 
   return (
     <Card className="border-gray-200" data-testid="push-device-card">
-      <CardHeader className="bg-gradient-to-br from-blue-50 to-white">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0">
-            <Bell className="h-5 w-5 text-blue-600" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <CardTitle>Notifications on this device</CardTitle>
-            <CardDescription className="mt-1">
-              A notification on this phone or computer when something in your portal needs you. It
-              never shows your details, only that there is something to look at.
-            </CardDescription>
-          </div>
-        </div>
+      <CardHeader className="border-b border-nw-line-soft">
+        <CardTitle className="ds-h2">Notifications on this device</CardTitle>
+        <CardDescription className="ds-meta">
+          A notification on this phone or computer when something in your portal needs you. It never
+          shows your details, only that there is something to look at.
+        </CardDescription>
       </CardHeader>
       <CardContent className="pt-6 space-y-4">
         {support === 'needs-install' && (
@@ -215,7 +208,7 @@ export function PushDeviceCard() {
   );
 }
 
-function Notice({ icon: Icon, children }: { icon: typeof Bell; children: React.ReactNode }) {
+function Notice({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) {
   return (
     <div className="flex items-start gap-3 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
       <Icon className="h-4 w-4 mt-0.5 flex-shrink-0 text-gray-500" aria-hidden />

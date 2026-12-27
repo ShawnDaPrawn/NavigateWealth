@@ -75,7 +75,9 @@ export const LAZY_EXPORT_SUFFIXES = [
 // These can only mean a file of a replaced build: safe to reload on, and safe
 // to leave unreported.
 const DEFINITIVE_STALE_CHUNK_PATTERNS = [
+  // The same failure in Chrome's, Firefox's and Safari's words.
   /failed to fetch dynamically imported module/i,
+  /error loading dynamically imported module/i,
   /importing a module script failed/i,
   /chunkloaderror/i,
   // Vite's own preload helper, when a chunk's stylesheet is gone.

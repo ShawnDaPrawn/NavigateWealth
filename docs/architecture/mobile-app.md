@@ -126,8 +126,8 @@ Built end to end, and not yet run on a phone.
   The app must ask first.
 - `AppDelegate.swift` passes iOS's push callbacks to the plugin.
 - **The app asks, registers and opens taps** (`src/utils/push/nativePush.ts`).
-  The "Notifications on this device" card on the communication preferences
-  page asks for permission only when the client turns it on, then sends the
+  The "Notifications on this device" card on the client's `/security` page
+  asks for permission only when the client turns it on, then sends the
   plugin's token to the `notifications` function as platform `android` or
   `ios`. A tapped notification opens its portal page (only a portal path);
   a rotated token is registered at once; the token is refreshed daily; and

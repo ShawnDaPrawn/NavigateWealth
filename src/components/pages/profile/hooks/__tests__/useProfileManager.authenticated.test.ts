@@ -205,3 +205,17 @@ it('allows first save when the profile endpoint confirms no record exists', asyn
     data: expect.objectContaining({ firstName: 'Alex' }),
   });
 });
+
+it('warns about unsaved work on a profile that has no record yet, and can discard it', async () => {
+  api.get.mockRejectedValueOnce(Object.assign(new Error('Profile not found'), { statusCode: 404 }));
+  const { result } = renderHook(() => useProfileManager(DEFAULT_INPUT));
+  await waitFor(() => expect(result.current.initialLoading).toBe(false));
+  expect(result.current.isDirty).toBe(false);
+
+  act(() => result.current.handleInputChange('residentialCity', 'Cape Town'));
+  expect(result.current.isDirty).toBe(true);
+
+  act(() => result.current.handleDiscard());
+  expect(result.current.profileData).toMatchObject({ residentialCity: '', firstName: 'Alice' });
+  expect(result.current.isDirty).toBe(false);
+});

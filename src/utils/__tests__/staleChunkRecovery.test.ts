@@ -29,6 +29,12 @@ describe('isStaleChunkLoadFailure', () => {
       true,
     );
     expect(isStaleChunkLoadFailure('Importing a module script failed')).toBe(true);
+    // Firefox's words for the same failure.
+    expect(
+      isStaleChunkLoadFailure(
+        new TypeError('error loading dynamically imported module: https://x/assets/Page-a1.js'),
+      ),
+    ).toBe(true);
     expect(isStaleChunkLoadFailure(new Error('ChunkLoadError: Loading chunk 3 failed'))).toBe(true);
   });
 

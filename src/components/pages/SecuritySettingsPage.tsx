@@ -22,17 +22,14 @@ import { Alert, AlertDescription } from '../ui/alert';
 import { Separator } from '../ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { ActivityLogTable } from '../admin/ActivityLogTable';
+import { PushDeviceCard } from '../client/communication/components/PushDeviceCard';
 import { TwoFactorModal } from '../auth/TwoFactorModal';
+import { PasswordMeter } from '../security/PasswordMeter';
 import { VerificationCodeField } from '../security/VerificationCodeField';
+import { computeSecurityScore, formatLastChanged, getScoreConfig } from '../security/signInScore';
 import { useSecuritySettings } from '../../hooks/useSecuritySettings';
-import {
-  getPasswordStrengthBarWidth,
-  getPasswordStrengthColor,
-  getPasswordStrengthLabel,
-  validatePassword,
-} from '../../utils/auth/passwordValidation';
 import { PortalPageHeader } from '../portal/PortalPageHeader';
-import { RAIL_IDLE, RAIL_OPEN, RAIL_ROW } from '../portal/ui/nw';
+import { BTN_S, CARD, RAIL_IDLE, RAIL_OPEN, RAIL_ROW } from '../portal/ui/nw';
 import { toast } from 'sonner';
 import {
   Shield,
@@ -65,42 +62,16 @@ const NAV_ITEMS = [
 
 type SectionId = (typeof NAV_ITEMS)[number]['id'];
 
-function formatLastChanged(date: string | null): string {
-  if (!date) return 'Never';
-  const d = new Date(date);
-  const now = new Date();
-  const diffDays = Math.floor((now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
-
-  if (diffDays === 0) return 'Today';
-  if (diffDays === 1) return 'Yesterday';
-  if (diffDays < 30) return `${diffDays} days ago`;
-  if (diffDays < 365) return `${Math.floor(diffDays / 30)} months ago`;
-  return `${Math.floor(diffDays / 365)} years ago`;
-}
-
-// ── Security Score ────────────────────────────────────────────────────────────
-
-function computeSecurityScore(
-  twoFactorEnabled: boolean,
-  passwordLastChanged: string | null,
-): number {
-  let score = 40; // base score for having an account with a password
-  if (twoFactorEnabled) score += 35;
-  if (passwordLastChanged) {
-    const daysSinceChange = Math.floor(
-      (Date.now() - new Date(passwordLastChanged).getTime()) / (1000 * 60 * 60 * 24),
-    );
-    if (daysSinceChange < 90) score += 25;
-    else if (daysSinceChange < 180) score += 15;
-    else score += 5;
-  }
-  return Math.min(score, 100);
-}
-
-function getScoreConfig(score: number) {
-  if (score >= 80) return { label: 'Well protected', tone: 'ok' };
-  if (score >= 60) return { label: 'Good', tone: 'warn' };
-  return { label: 'Could be stronger', tone: 'bad' };
+/** Stands where an answer would: "off" or "none" must not stand for "unknown". */
+function CouldNotLoad({ children, onRetry }: { children: string; onRetry: () => void }) {
+  return (
+    <section role="alert" className={`${CARD} flex flex-col items-start gap-3 p-5`}>
+      <p className="text-sm text-nw-text">{children}</p>
+      <button type="button" className={BTN_S} onClick={onRetry}>
+        Try again
+      </button>
+    </section>
+  );
 }
 
 // ── Main Component ────────────────────────────────────────────────────────────
@@ -123,6 +94,11 @@ export function SecuritySettingsPage() {
     requestEmailChange,
     verifyEmailChange,
     resendEmailChangeCodes,
+    chooseAnotherEmail,
+    statusState,
+    refreshStatus,
+    activityFailed,
+    refreshLogs,
   } = useSecuritySettings(user?.id, user?.email);
 
   const [activeSection, setActiveSection] = useState<SectionId>('activity');
@@ -130,15 +106,7 @@ export function SecuritySettingsPage() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [show2FAModal, setShow2FAModal] = useState(false);
-
-  // The meter and the rules of sign-up and reset, which the server applies too.
-  const passwordStrength = validatePassword(passwordData.newPassword || '');
-  const { minLength, characterTypes, notCommon, notPredictable } = passwordStrength.requirements;
-  const passwordRules = [
-    [minLength, 'At least 12 characters'],
-    [characterTypes >= 3, 'At least 3 of: uppercase, lowercase, numbers, special characters'],
-    [notCommon && notPredictable, 'Not a common or predictable password'],
-  ] as const;
+  const [sendingCode, setSendingCode] = useState(false);
 
   const securityScore = useMemo(
     () =>
@@ -148,12 +116,22 @@ export function SecuritySettingsPage() {
   const scoreConfig = getScoreConfig(securityScore);
 
   // ── 2FA Handlers ──────────────────────────────────────────────────────────
-  const handleEnable2FAClick = () => {
+  const handleEnable2FAClick = async () => {
     if (securitySettings.twoFactorEnabled) {
-      toggleTwoFactor(false, securitySettings.twoFactorMethod);
-    } else {
-      sendTwoFactorCode();
+      void toggleTwoFactor(false, securitySettings.twoFactorMethod);
+      return;
+    }
+    // The dialog says a code was sent, so it opens only once one was.
+    setSendingCode(true);
+    try {
+      await sendTwoFactorCode();
       setShow2FAModal(true);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'We could not send your code. Please try again.',
+      );
+    } finally {
+      setSendingCode(false);
     }
   };
 
@@ -163,6 +141,8 @@ export function SecuritySettingsPage() {
   };
 
   const pendingEmailChange = securitySettings.pendingEmailChange;
+  // Staff open this page too, and the server sends push to clients only.
+  const isStaff = user?.role === 'admin' || user?.role === 'super_admin';
 
   const handleConfirmEmailChange = async () => {
     const result = await verifyEmailChange();
@@ -178,7 +158,7 @@ export function SecuritySettingsPage() {
     }
   };
 
-  const scoreCard = (
+  const scoreCard = statusState === 'ready' && (
     <section aria-labelledby="sign-in-score" className="ds-card">
       <div className="ds-card-h">
         <div>
@@ -276,17 +256,30 @@ export function SecuritySettingsPage() {
 
           {/* ── Main Content ────────────────────────────────────────────── */}
           <div className="lg:col-span-3 space-y-6">
+            {statusState === 'failed' && (
+              <CouldNotLoad onRetry={() => void refreshStatus()}>
+                We could not check your security settings just now, so this page does not show
+                whether two-step sign-in is on. Try again in a moment.
+              </CouldNotLoad>
+            )}
+
             {/* ════════════════════ SYSTEM ACTIVITY ════════════════════ */}
             {activeSection === 'activity' && (
               <div className="space-y-6">
                 <div className="lg:hidden">{scoreCard}</div>
-
-                <ActivityLogTable
-                  logs={activityLogs}
-                  isLoading={activityLoading}
-                  title="Sign-in activity"
-                  description="Recent sign-ins and changes to your security settings"
-                />
+                {!isStaff && <PushDeviceCard />}
+                {activityFailed ? (
+                  <CouldNotLoad onRetry={() => void refreshLogs()}>
+                    We could not load your sign-in activity just now. Try again in a moment.
+                  </CouldNotLoad>
+                ) : (
+                  <ActivityLogTable
+                    logs={activityLogs}
+                    isLoading={activityLoading}
+                    title="Sign-in activity"
+                    description="Recent sign-ins and changes to your security settings"
+                  />
+                )}
               </div>
             )}
 
@@ -399,32 +392,7 @@ export function SecuritySettingsPage() {
 
                   {/* Password Strength */}
                   {passwordData.newPassword && (
-                    <div className="space-y-2 p-4 rounded-lg bg-gray-50 border border-gray-100">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium text-gray-600">Password Strength</span>
-                        <span
-                          className={`text-xs font-semibold ${getPasswordStrengthColor(passwordStrength.score)}`}
-                        >
-                          {getPasswordStrengthLabel(passwordStrength.score)}
-                        </span>
-                      </div>
-                      <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${passwordStrength.isValid ? 'bg-green-500' : 'bg-amber-500'}`}
-                          style={{ width: getPasswordStrengthBarWidth(passwordStrength.score) }}
-                        />
-                      </div>
-                      <ul className="text-xs text-gray-500 space-y-0.5 mt-1">
-                        {passwordRules.map(([met, rule]) => (
-                          <li key={rule} className="flex items-center gap-1.5">
-                            <CheckCircle2
-                              className={`h-3 w-3 flex-shrink-0 ${met ? 'text-green-500' : 'text-gray-300'}`}
-                            />
-                            {rule}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
+                    <PasswordMeter password={passwordData.newPassword} />
                   )}
 
                   {/* Password Mismatch Warning */}
@@ -440,7 +408,8 @@ export function SecuritySettingsPage() {
 
                   <div className="flex items-center justify-between pt-2">
                     <p className="text-xs text-gray-500">
-                      Last changed: {formatLastChanged(securitySettings.passwordLastChanged)}
+                      {statusState === 'ready' &&
+                        `Last changed: ${formatLastChanged(securitySettings.passwordLastChanged)}`}
                     </p>
                     <Button
                       onClick={updatePassword}
@@ -601,6 +570,14 @@ export function SecuritySettingsPage() {
                         <>
                           <Button
                             type="button"
+                            variant="ghost"
+                            onClick={chooseAnotherEmail}
+                            disabled={isLoading}
+                          >
+                            Use a different address
+                          </Button>
+                          <Button
+                            type="button"
                             variant="outline"
                             onClick={() => resendEmailChangeCodes('both')}
                             disabled={isLoading}
@@ -665,7 +642,7 @@ export function SecuritySettingsPage() {
               </Card>
             )}
 
-            {activeSection === 'two-factor' && (
+            {activeSection === 'two-factor' && statusState !== 'failed' && (
               <Card className="border-gray-200">
                 <CardHeader className="flex-row items-start justify-between gap-3 border-b border-nw-line-soft">
                   <div>
@@ -714,7 +691,12 @@ export function SecuritySettingsPage() {
                       checked={securitySettings.twoFactorEnabled}
                       onCheckedChange={handleEnable2FAClick}
                       aria-label="Two-factor authentication"
-                      disabled={isLoading || securitySettings.twoFactorRequiredByRole}
+                      disabled={
+                        isLoading ||
+                        sendingCode ||
+                        statusState !== 'ready' ||
+                        securitySettings.twoFactorRequiredByRole
+                      }
                       className="data-[state=checked]:bg-[#6d28d9]"
                     />
                   </div>

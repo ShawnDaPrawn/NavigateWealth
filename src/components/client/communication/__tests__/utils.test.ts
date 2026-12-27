@@ -17,7 +17,6 @@ import {
   formatFullDate,
   filterCommunications,
   deriveInboxStats,
-  countActiveChannels,
 } from '../utils';
 import type { Communication } from '../types';
 
@@ -123,13 +122,5 @@ describe('stats', () => {
       comm({ read: true, category: 'General', priority: 'normal' }),
     ];
     expect(deriveInboxStats(items)).toEqual({ total: 3, unread: 1, important: 2 });
-  });
-  it('countActiveChannels counts enabled channels', () => {
-    expect(
-      countActiveChannels({
-        transactional: { email: true, sms: false },
-        marketing: { email: true, sms: true },
-      }),
-    ).toBe(3);
   });
 });

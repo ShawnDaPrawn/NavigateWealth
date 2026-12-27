@@ -15,6 +15,9 @@ vi.mock('@/utils/api', () => ({ api: { get } }));
 vi.mock('@/utils/supabase/client', () => ({
   createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }),
 }));
+vi.mock('@/components/client/communication/components/PushDeviceCard', () => ({
+  PushDeviceCard: () => null,
+}));
 vi.mock('@/hooks/useSecuritySettings', () => ({
   useSecuritySettings: () => ({
     activityLogs: [],
