@@ -2,7 +2,7 @@
  * What a sender hears about their documents: the choice they made, and the
  * daily summary of everything that was held back for it.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { kvStore } from './helpers/contract-harness.ts';
 
 vi.hoisted(() => {
@@ -55,10 +55,16 @@ const hold = (userId: string, envelopeTitle: string) =>
     body: `Someone signed ${envelopeTitle}`,
   });
 
+const START = Date.parse('2026-12-14T08:00:00Z');
+const HOUR = 60 * 60 * 1000;
+const at = (hours: number) => vi.setSystemTime(START + hours * HOUR);
+
 beforeEach(() => {
   kvStore.clear();
   mail.send.mockReset().mockResolvedValue(true);
+  vi.useFakeTimers({ now: START, toFake: ['Date'] });
 });
+afterEach(() => vi.useRealTimers());
 
 describe('what the sender chose', () => {
   const now = { deliver: true, digest: false };
@@ -98,8 +104,12 @@ describe('what the sender chose', () => {
 describe('the daily summary', () => {
   it('is one email a person with everything that waited, sent once', async () => {
     await hold('sam', 'First document');
-    await hold('sam', 'Second document');
     await hold('kim', 'Third document');
+    at(20);
+    await hold('sam', 'Second document');
+    // A server that has just started looks for waiting digests, at any hour.
+    expect(await flushDigests()).toEqual({ usersNotified: 0, entriesSent: 0 });
+    at(24);
     expect(await flushDigests()).toEqual({ usersNotified: 2, entriesSent: 3 });
     const sam = mail.send.mock.calls.map(([email]) => email).find((e) => e.to.startsWith('sam'));
     expect(sam.subject).toBe('Daily e-signature digest (2 events)');
@@ -122,6 +132,7 @@ describe('the daily summary', () => {
       return false;
     };
     mail.send.mockImplementation(refuse);
+    at(24);
     expect(await flushDigests()).toEqual({ usersNotified: 1, entriesSent: 1 });
     expect(waiting()).toBe(2);
 
