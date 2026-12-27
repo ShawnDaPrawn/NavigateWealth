@@ -268,7 +268,12 @@ export async function syncProfileToApplication(
       ],
     };
 
-    await kv.set(appKvKey, updatedApplication);
+    // Only while it still has the status read above: this writes the whole
+    // record back, and would undo an approval made in the meantime.
+    const status = String(application.status);
+    if (!(await kv.setIfFieldEquals(appKvKey, updatedApplication, 'status', status))) {
+      return { synced: false, fieldsUpdated: [] };
+    }
     log.info('Profile → Application sync complete', {
       userId,
       fieldsUpdated: changedFields.length,

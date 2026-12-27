@@ -425,6 +425,19 @@ describe('admin amendment', () => {
     expectNoChanges();
   });
 
+  it('is refused, not saved over the decision, when the application was decided meanwhile', async () => {
+    const read = vi.mocked(kv.get).getMockImplementation()!;
+    vi.mocked(kv.get).mockImplementationOnce(async (key) => {
+      const value = await read(key);
+      kvStore.set(appKey, { ...application, status: 'approved' });
+      return value;
+    });
+    await expect(updateApplicationData(appId, { firstName: 'Alex' }, reviewer)).rejects.toThrow(
+      ERROR_MESSAGES.APPLICATION.INVALID_STATUS,
+    );
+    expect(kvStore.get(appKey)).toEqual({ ...application, status: 'approved' });
+  });
+
   it('appends only changed fields to the audit trail and updates both flat and nested profile data', async () => {
     const prior = { amended_by: 'reviewer-0', fields_changed: ['firstName'] };
     kvStore.set(appKey, {
@@ -457,16 +470,13 @@ describe('admin amendment', () => {
         },
       ],
     });
-    // Application amendments kick off profile sync in the background.
-    await vi.waitFor(() =>
-      expect(kvStore.get(profileKey)).toMatchObject({
-        bankAccounts: profile.bankAccounts,
-        lastName: 'Updated',
-        phoneNumber: '0123456000',
-        personalInformation: { title: 'Dr', cellphone: '0123456000', lastName: 'Updated' },
-        _lastSyncedFrom: 'application_amendment',
-      }),
-    );
+    expect(kvStore.get(profileKey)).toMatchObject({
+      bankAccounts: profile.bankAccounts,
+      lastName: 'Updated',
+      phoneNumber: '0123456000',
+      personalInformation: { title: 'Dr', cellphone: '0123456000', lastName: 'Updated' },
+      _lastSyncedFrom: 'application_amendment',
+    });
     expect(kvStore.get(profileKey)).not.toHaveProperty('accountReasons');
   });
 });

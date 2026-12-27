@@ -29,9 +29,12 @@ const application = {
   },
 };
 const unchanged = { synced: false, fieldsUpdated: [] };
+const writes = () =>
+  vi.mocked(kv.set).mock.calls.length + vi.mocked(kv.setIfFieldEquals).mock.calls.length;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(kv.get).mockReset();
   kvStore.clear();
   kvStore.set(profileKey, profile);
   kvStore.set(appKey, application);
@@ -114,7 +117,7 @@ describe('profile and application synchronization', () => {
     });
     expect(await syncApplicationToProfile(profile.applicationId, patch)).toEqual(unchanged);
     expect(await syncProfileToApplication(user, syncedProfile)).toEqual(unchanged);
-    expect(kv.set).toHaveBeenCalledOnce();
+    expect(writes()).toBe(1);
   });
 
   it.each(['approved', 'declined', 'draft'])(
@@ -125,7 +128,7 @@ describe('profile and application synchronization', () => {
       expect(
         await syncApplicationToProfile(profile.applicationId, { firstName: 'Updated' }),
       ).toEqual(unchanged);
-      expect(kv.set).not.toHaveBeenCalled();
+      expect(writes()).toBe(0);
     },
   );
 
@@ -136,7 +139,7 @@ describe('profile and application synchronization', () => {
     const update = await syncProfileToApplication(user, { firstName: 'Alex' });
     expect(update).toEqual({ synced: true, fieldsUpdated: ['firstName'] });
     expect(kvStore.get(appKey)).toMatchObject({ application_data: { firstName: 'Alex' } });
-    expect(kv.set).toHaveBeenCalledOnce();
+    expect(writes()).toBe(1);
   });
 
   it('picks the newest active application without reviving a deprecated one', async () => {
@@ -153,7 +156,7 @@ describe('profile and application synchronization', () => {
     expect(kvStore.get('application:current')).toMatchObject({
       application_data: { firstName: 'Alex' },
     });
-    expect(kv.set).toHaveBeenCalledOnce();
+    expect(writes()).toBe(1);
   });
 
   it('leaves linked deprecated applications untouched in both directions', async () => {
@@ -162,7 +165,7 @@ describe('profile and application synchronization', () => {
     expect(await syncApplicationToProfile(profile.applicationId, { firstName: 'Alex' })).toEqual(
       unchanged,
     );
-    expect(kv.set).not.toHaveBeenCalled();
+    expect(writes()).toBe(0);
   });
 
   it.each(['client-2', null])(
@@ -170,7 +173,7 @@ describe('profile and application synchronization', () => {
     async (owner) => {
       kvStore.set(appKey, { ...application, user_id: owner });
       expect(await syncProfileToApplication(user, { firstName: 'Alex' })).toEqual(unchanged);
-      expect(kv.set).not.toHaveBeenCalled();
+      expect(writes()).toBe(0);
     },
   );
 
@@ -179,20 +182,20 @@ describe('profile and application synchronization', () => {
     kvStore.set(appKey, { ...application, user_id: 'other' });
     kvStore.set('application:stale', application);
     expect(await syncProfileToApplication(user, { firstName: 'Alex' })).toEqual(unchanged);
-    expect(kv.set).not.toHaveBeenCalled();
+    expect(writes()).toBe(0);
   });
 
   it('does not resurrect an old skeleton value when the top-level value is already in sync', async () => {
     const data = { firstName: 'Lee', personalInformation: { firstName: 'Old' } };
     expect(await syncProfileToApplication(user, data)).toEqual(unchanged);
-    expect(kv.set).not.toHaveBeenCalled();
+    expect(writes()).toBe(0);
   });
 
   it('does not mix in another client’s application when the profile has no link', async () => {
     kvStore.set(profileKey, { firstName: 'Lee' });
     kvStore.set(appKey, { ...application, user_id: 'client-2' });
     expect(await syncProfileToApplication(user, { firstName: 'Updated' })).toEqual(unchanged);
-    expect(kv.set).not.toHaveBeenCalled();
+    expect(writes()).toBe(0);
   });
 
   it('skips a missing application or an application with no user ID', async () => {
@@ -200,11 +203,22 @@ describe('profile and application synchronization', () => {
     const patch = { lastName: 'Updated' };
     expect(await syncApplicationToProfile(profile.applicationId, patch)).toEqual(unchanged);
     expect(await syncApplicationToProfile('missing', patch)).toEqual(unchanged);
-    expect(kv.set).not.toHaveBeenCalled();
+    expect(writes()).toBe(0);
+  });
+
+  it('never undoes a decision made while it was copying', async () => {
+    const read = vi.mocked(kv.get).getMockImplementation()!;
+    vi.mocked(kv.get).mockImplementation(async (key) => {
+      const value = await read(key);
+      if (key === appKey) kvStore.set(appKey, { ...application, status: 'approved' });
+      return value;
+    });
+    expect(await syncProfileToApplication(user, { firstName: 'Alex' }, profile)).toEqual(unchanged);
+    expect(kvStore.get(appKey)).toEqual({ ...application, status: 'approved' });
   });
 
   it('reports failed secondary writes without disrupting the original save', async () => {
-    vi.mocked(kv.set).mockRejectedValueOnce(new Error('Application unavailable'));
+    vi.mocked(kv.setIfFieldEquals).mockRejectedValueOnce(new Error('Application unavailable'));
     expect(await syncProfileToApplication(user, { firstName: 'Updated' })).toEqual(unchanged);
     vi.mocked(kv.set).mockRejectedValueOnce(new Error('Profile unavailable'));
     expect(await syncApplicationToProfile(profile.applicationId, { firstName: 'Updated' })).toEqual(

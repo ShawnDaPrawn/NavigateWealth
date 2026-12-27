@@ -8,6 +8,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Hono } from 'npm:hono';
 import { kvStore, makeRoleGate, request } from './helpers/contract-harness.ts';
+import * as kv from '../kv_store.tsx';
 
 vi.hoisted(() => vi.stubGlobal('Deno', { env: { get: () => undefined } }));
 vi.mock('../kv_store.tsx', async () =>
@@ -104,6 +105,19 @@ describe('saving the profile of an imported client', () => {
       phoneNumber: '0820000000',
       personalInformation: { cellphone: '0820000000' },
     });
+  });
+
+  // Nothing waited for the copy, so an approval straight after a save could be
+  // decided on the old answers, or be undone when the copy landed after it.
+  it('has reached the application by the time the save is confirmed', async () => {
+    const read = vi.mocked(kv.get).getMockImplementation()!;
+    vi.mocked(kv.get).mockImplementation(async (key) => {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      return read(key);
+    });
+    await editAndSave({ title: 'Dr' });
+    vi.mocked(kv.get).mockReset();
+    expect(application()).toMatchObject({ title: 'Dr' });
   });
 
   it('still carries a new, corrected or cleared answer to the application', async () => {

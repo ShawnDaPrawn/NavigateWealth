@@ -291,24 +291,16 @@ export async function updateApplicationData(
     last_amended_by: adminUserId,
   };
 
-  await kv.set(`application:${applicationId}`, updatedApplication);
+  const key = `application:${applicationId}`;
+  if (!(await kv.setIfFieldEquals(key, updatedApplication, 'status', String(application.status)))) {
+    throw new Error(ERROR_MESSAGES.APPLICATION.INVALID_STATUS);
+  }
 
   // ── Phase 2: Application → Profile sync ────────────────────────────
   // Push changed fields into the client profile so both records stay
-  // consistent while the application is in a pre-approval status.
-  // Non-blocking — sync failure must not break the amendment response.
-  syncApplicationToProfile(applicationId, mergedData, adminUserId)
-    .then((result) => {
-      if (result.synced) {
-        log.info('Application → Profile sync triggered after amendment', {
-          applicationId,
-          fieldsUpdated: result.fieldsUpdated,
-        });
-      }
-    })
-    .catch((syncErr) => {
-      log.error('Application → Profile background sync error', syncErr);
-    });
+  // consistent while the application is in a pre-approval status. Awaited, so
+  // it cannot land on top of an approval that follows; it handles its own errors.
+  await syncApplicationToProfile(applicationId, mergedData, adminUserId);
 
   return { amendments_count: amendments.length };
 }
