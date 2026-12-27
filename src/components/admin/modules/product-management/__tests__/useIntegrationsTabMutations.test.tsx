@@ -145,26 +145,33 @@ it('brings validation errors to review and retains the file until the import is 
 });
 
 it.each([
-  [3, '1 policy row'],
-  [4, '2 policy rows'],
-  [1, '0 policy rows'],
+  ['published', 'success', 'Published 1 policy row.'],
+  // A policy corrected after the run was read is held back by the server.
+  [
+    'pending',
+    'warning',
+    'Published 0 policy rows. 1 row was not published: see the status and warnings below.',
+  ],
 ] as const)(
-  'publishes only pending changed matches and reports the delta for %i total',
-  async (publishedRows, label) => {
+  'publishes only pending changed matches and says how it went when the row is %s',
+  async (publishStatus, kind, message) => {
     const changed = {
       matchStatus: 'matched',
       diffs: [{ fieldId: 'premium' }],
       publishStatus: 'pending',
     };
-    const rows = [
-      { ...changed, id: 'ready' },
+    const others = [
       { ...changed, id: 'same', diffs: [] },
       { ...changed, id: 'unknown', matchStatus: 'unmatched' },
       ...['published', 'failed', 'skipped'].map((id) => ({ ...changed, id, publishStatus: id })),
     ];
-    const run = { id: 'run', summary: { publishedRows: 2 }, rows } as IntegrationSyncRun;
+    const run = {
+      id: 'run',
+      summary: { publishedRows: 1 },
+      rows: [{ ...changed, id: 'ready' }, ...others],
+    } as IntegrationSyncRun;
     const { args, publishRunMutation } = setup({ visibleStagedRunForSelection: run });
-    const next = { ...run, summary: { publishedRows } };
+    const next = { ...run, rows: [{ ...changed, id: 'ready', publishStatus }, ...others] };
     api.publishIntegrationSyncRun.mockResolvedValue(next);
     await act(async () => {
       await publishRunMutation.mutateAsync();
@@ -173,7 +180,8 @@ it.each([
       'ready',
     ]);
     expect(args.setStagedRun).toHaveBeenCalledWith(next);
-    expect(toast.success).toHaveBeenCalledWith('Published ' + label + '.');
+    expect(toast[kind]).toHaveBeenCalledWith(message);
+    expect(vi.mocked(toast.success).mock.calls.length).toBe(kind === 'success' ? 1 : 0);
     expect(invalidateAllClientPolicies).toHaveBeenCalledWith(args.queryClient);
   },
 );

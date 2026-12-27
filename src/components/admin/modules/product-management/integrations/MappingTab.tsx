@@ -41,6 +41,7 @@ interface MappingTabProps {
   onUpdateBinding: (targetFieldId: string, patch: Partial<IntegrationFieldBinding>) => void;
   onUpdateSetting: (key: keyof IntegrationMappingConfig, value: boolean) => void;
   onSave: () => void;
+  isSaving: boolean;
   onDownloadTemplate: () => void;
   isDownloadingTemplate: boolean;
   isLoadingFields: boolean;
@@ -77,6 +78,7 @@ export function MappingTab({
   onUpdateBinding,
   onUpdateSetting,
   onSave,
+  isSaving,
   onDownloadTemplate,
   isDownloadingTemplate,
   isLoadingFields,
@@ -424,9 +426,13 @@ export function MappingTab({
           </div>
 
           <div className="flex justify-end pt-4 border-t">
-            <Button className="bg-purple-600 hover:bg-purple-700" onClick={onSave}>
+            <Button
+              className="bg-purple-600 hover:bg-purple-700"
+              onClick={onSave}
+              disabled={isSaving}
+            >
               <Save className="w-4 h-4 mr-2" />
-              Save Configuration
+              {isSaving ? 'Saving' : 'Save Configuration'}
             </Button>
           </div>
         </CardContent>
