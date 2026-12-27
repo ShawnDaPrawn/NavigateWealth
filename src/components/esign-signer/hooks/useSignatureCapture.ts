@@ -125,32 +125,80 @@ export function useSignatureCapture({
     };
   }, []);
 
-  const initCanvas = useCallback(
-    (canvas: HTMLCanvasElement) => {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
+  /** Gives the pad's bitmap the size it has on the screen. This empties it. */
+  const initCanvas = useCallback((canvas: HTMLCanvasElement) => {
+    const { width, height } = screenPixels(canvas);
+    canvas.width = width;
+    canvas.height = height;
 
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
-      ctx.scale(dpr, dpr);
-      ctx.strokeStyle = inkColor;
-      ctx.lineWidth = 2.5;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-    },
-    [inkColor],
-  );
+    const dpr = window.devicePixelRatio || 1;
+    ctx.scale(dpr, dpr);
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+  }, []);
+
+  /**
+   * Fits the pad's bitmap to its size on the screen when the two differ. A
+   * phone turned on its side makes the pad wider, and a dialog that grows into
+   * place is measured before it is full size. The strokes used to land away
+   * from the finger from then on, and nothing at all was drawn past the old
+   * edge. What is already drawn is carried over at its own size, or smaller
+   * where it no longer fits.
+   */
+  const fitCanvas = useCallback(() => {
+    const canvas = drawCanvasRef.current;
+    if (!canvas) return;
+    const { width, height } = screenPixels(canvas);
+    if (!width || !height || (canvas.width === width && canvas.height === height)) return;
+    if (!canvas.width || !canvas.height) {
+      // Set up while it had no size yet: nothing is drawn on it, and a browser
+      // refuses to copy a canvas without a size.
+      initCanvas(canvas);
+      return;
+    }
+    const drawn = document.createElement('canvas');
+    drawn.width = canvas.width;
+    drawn.height = canvas.height;
+    drawn.getContext('2d')?.drawImage(canvas, 0, 0);
+    initCanvas(canvas);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const fit = Math.min(1, width / drawn.width, height / drawn.height);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(drawn, 0, 0, drawn.width * fit, drawn.height * fit);
+    ctx.restore();
+  }, [initCanvas]);
 
   // Initialize draw canvas
   useEffect(() => {
     if (signatureMode !== 'draw') return;
+    if (drawCanvasRef.current) initCanvas(drawCanvasRef.current);
+    window.addEventListener('resize', fitCanvas);
+    return () => window.removeEventListener('resize', fitCanvas);
+  }, [signatureMode, initCanvas, fitCanvas]);
+
+  /**
+   * Another ink. What is already drawn changes to it, as typed text does. The
+   * pad used to be set up again instead, which wiped the signature and left an
+   * "Adopt" button that did nothing.
+   */
+  const chooseInk = (colour: string) => {
+    setInkColor(colour);
     const canvas = drawCanvasRef.current;
-    if (!canvas) return;
-    initCanvas(canvas);
-  }, [signatureMode, inkColor, initCanvas]);
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = colour;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  };
 
   const renderTypedSignature = useCallback(() => {
     const canvas = typeCanvasRef.current;
@@ -167,17 +215,11 @@ export function useSignatureCapture({
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, rect.width, rect.height);
 
-    // Subtle baseline guide
+    // Only the name goes on this canvas, because all of it is handed over. A
+    // guide line drawn here was printed under the signature, and it reached
+    // from edge to edge, so the crop kept the whole width of the pad and the
+    // name came out small on the signed document.
     const lineY = rect.height * 0.7;
-    ctx.strokeStyle = '#e5e7eb';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(20, lineY);
-    ctx.lineTo(rect.width - 20, lineY);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
     if (typedText) {
       const fontSize = type === 'initials' ? 56 : 44;
       ctx.font = `${fontSize}px ${selectedFont.cssFamily}`;
@@ -216,6 +258,7 @@ export function useSignatureCapture({
 
     const canvas = drawCanvasRef.current;
     if (!canvas) return;
+    fitCanvas();
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -225,6 +268,9 @@ export function useSignatureCapture({
     const { x, y } = getCoords(e);
     ctx.beginPath();
     ctx.moveTo(x, y);
+    // A tap leaves a dot (an i, a full stop) instead of nothing.
+    ctx.lineTo(x + 0.1, y);
+    ctx.stroke();
   };
 
   const draw = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
@@ -328,6 +374,9 @@ export function useSignatureCapture({
     if (signatureMode === 'type') {
       const canvas = typeCanvasRef.current;
       if (!canvas || !typedText.trim()) return;
+      // Drawn again now: until the styles have loaded (up to two seconds) the
+      // canvas is still empty, and an empty image was adopted as the signature.
+      renderTypedSignature();
       onSave(trimmedPng(canvas));
       return;
     }
@@ -380,7 +429,7 @@ export function useSignatureCapture({
     selectedFont,
     setSelectedFont,
     inkColor,
-    setInkColor,
+    setInkColor: chooseInk,
     uploadedImage,
     startDrawing,
     draw,
@@ -392,6 +441,13 @@ export function useSignatureCapture({
     clearAll,
     typeLabel,
   };
+}
+
+/** The canvas's size on the screen, in the whole pixels its bitmap can have. */
+function screenPixels(canvas: HTMLCanvasElement) {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  return { width: Math.trunc(rect.width * dpr), height: Math.trunc(rect.height * dpr) };
 }
 
 /**

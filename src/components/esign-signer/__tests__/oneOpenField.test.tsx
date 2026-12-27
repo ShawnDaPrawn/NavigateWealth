@@ -48,6 +48,9 @@ beforeAll(() => {
   }
 });
 
+// Never started (pdf.js itself is stubbed); stubbing its URL import also keeps
+// the file loadable where node_modules is a symlink.
+vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '' }));
 vi.mock('pdfjs-dist', () => {
   const page = {
     getViewport: () => ({ width: 595, height: 842, scale: 1 }),
