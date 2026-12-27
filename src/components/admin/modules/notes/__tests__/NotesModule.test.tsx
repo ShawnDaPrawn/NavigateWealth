@@ -324,7 +324,7 @@ describe('note presets and bulk changes', () => {
     renderAt();
     click('Select');
     click('Select all (2)');
-    const shown = notesData.list[0].title;
+    const shown = (notesData.list[0] as { title: string }).title;
     fireEvent.change(screen.getByLabelText('Search notes'), { target: { value: shown } });
     expect(screen.getByText('1 selected')).toBeTruthy();
   });
