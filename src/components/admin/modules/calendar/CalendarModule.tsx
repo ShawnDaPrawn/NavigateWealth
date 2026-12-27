@@ -5,6 +5,7 @@ import { EventsCalendar } from './components/EventsCalendar';
 import { EventPage } from './components/EventPage';
 import { CalendarPDFExportModal } from './components/CalendarPDFExportModal';
 import { useClients } from '../../../../hooks/useClients';
+import { calendarCsv } from './calendarCsv';
 import { EVENT_TYPE_LABELS } from './constants';
 import type { CalendarView, EventStatus, EventType } from './types';
 import { moduleSearchParams } from '../../layout/moduleSearchParams';
@@ -390,23 +391,7 @@ export function CalendarModule() {
   // Export handlers
   const handleExportCSV = () => {
     try {
-      const csvRows = [];
-      csvRows.push(['Type', 'Title', 'Date/Time', 'Status', 'Client', 'Description'].join(','));
-
-      allEvents.forEach((event) => {
-        const row = [
-          'Event',
-          `"${event.title}"`,
-          event.start_at,
-          event.status,
-          event.client?.full_name || '',
-          `"${event.description || ''}"`,
-        ].join(',');
-        csvRows.push(row);
-      });
-
-      const csv = csvRows.join('\n');
-      const blob = new Blob([csv], { type: 'text/csv' });
+      const blob = new Blob([calendarCsv(allEvents)], { type: 'text/csv' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
