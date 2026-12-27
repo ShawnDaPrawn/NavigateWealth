@@ -2,13 +2,14 @@
 # PR list shows at a glance which ones change the Edge Function, the database,
 # the SPA, docs or tooling. The rules are in .github/labeler.yml.
 #
-# `pull_request_target` lets the action label PRs from any branch. It runs the
-# workflow and labeler config from `main` and never checks out or runs the
-# PR's own code, which is what makes that trigger safe here.
+# Runs on `pull_request`, not `pull_request_target`: the latter hands a token
+# that can write to pull requests from any fork of this public repository, and
+# since 2 December 2026 GitHub refused to start it here at all (every run ended
+# as `startup_failure`).
 name: Label pull requests
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -20,6 +21,8 @@ permissions:
 
 jobs:
   label:
+    # A pull request from a fork gets a read-only token and cannot be labelled.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

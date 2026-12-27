@@ -264,16 +264,8 @@ jobs:
         # there is no dist/ and this exits 2 (fails CLOSED) rather than looking
         # like a pass — the build gate reports the root cause.
         #
-        # Two known problems this makes visible on every run, both pre-existing
-        # and tracked, neither introduced here:
-        #   * the eager entry graph (~659 KB gzipped) includes vendor-tiptap and
-        #     vendor-jspdf — a rich-text editor and a PDF generator that every
-        #     marketing-page visitor downloads;
-        #   * imageBytes is ~864 MB because `figma:asset` imports resolve to raw
-        #     multi-MB PNGs (remediation plan A7 — the .webp the resolver looks
-        #     for in src/assets is never generated).
-        # Re-baseline with `npm run bundle:check -- --write-baseline` when either
-        # is fixed, so the win is locked in.
+        # When a metric drops, lock the win in with
+        # `npm run bundle:check -- --write-baseline`.
         shell: bash
         run: |
           set +e
