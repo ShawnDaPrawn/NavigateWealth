@@ -209,6 +209,17 @@ describe('how soon a day can be booked', () => {
     expect(storedConsultations()).toEqual([]);
   });
 
+  it.each([
+    ['2027-02-30', '09:00', 'Invalid date'],
+    ['30/02/2027', '09:00', 'Invalid date'],
+    ['2027-02-24', '10:99', 'Invalid time format'],
+  ])('refuses %s at %s, which no calendar has', async (preferredDate1, preferredTime1, reason) => {
+    const res = await post(booking({ preferredDate1, preferredTime1 }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain(reason);
+    expect(storedConsultations()).toEqual([]);
+  });
+
   it('from a Thursday the earliest day is the following Monday', async () => {
     vi.setSystemTime(new Date('2026-10-15T08:00:00.000Z'));
 
