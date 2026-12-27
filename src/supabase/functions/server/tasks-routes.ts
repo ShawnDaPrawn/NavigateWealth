@@ -63,7 +63,8 @@ function nextStamp(current: StoredTask) {
   return new Date(Math.max(Date.now(), previous + 1)).toISOString();
 }
 
-// Every whole-row write must preserve concurrent assignment and completion updates.
+// Every whole-row write must preserve concurrent assignment and completion updates,
+// and a drag, which moves a card without giving it a new update time.
 async function saveIfUnchanged(
   id: string,
   current: StoredTask,
@@ -73,13 +74,15 @@ async function saveIfUnchanged(
   // Bind the verified editor to this version only. Never attribute a later
   // automated change to a previous staff member.
   next = { ...next, _nw_actor: { id: actor, at: next.updated_at } };
+  const place = { sort_order: current.sort_order == null ? null : String(current.sort_order) };
   if (typeof current.updated_at === 'string')
-    return tasks.putIf(id, next, 'updated_at', current.updated_at);
+    return tasks.putIf(id, next, 'updated_at', current.updated_at, place);
   if (typeof current.updatedAt === 'string') {
     delete next.updatedAt;
-    return tasks.putIf(id, next, 'updatedAt', current.updatedAt);
+    return tasks.putIf(id, next, 'updatedAt', current.updatedAt, place);
   }
-  if (typeof current.status === 'string') return tasks.putIf(id, next, 'status', current.status);
+  if (typeof current.status === 'string')
+    return tasks.putIf(id, next, 'status', current.status, place);
   // Older rows with neither field are normalised on their first edit.
   await tasks.put(id, next);
   return true;

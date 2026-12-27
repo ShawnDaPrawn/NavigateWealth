@@ -56,9 +56,15 @@ export interface KvRepository<T> {
   put(id: string, value: T): Promise<void>;
   /**
    * Write `value` only if the stored object's `field` still equals `equals`.
-   * False means someone else already changed that field.
+   * False means someone else already changed that field, or one in `also`.
    */
-  putIf(id: string, value: T, field: string, equals: string): Promise<boolean>;
+  putIf(
+    id: string,
+    value: T,
+    field: string,
+    equals: string,
+    also?: Record<string, string | null>,
+  ): Promise<boolean>;
   /**
    * Write `value` only if nothing is stored under `id` yet. False means
    * someone else created it first, and their value is untouched.
@@ -98,8 +104,8 @@ export function createKvRepository<T>(namespace: string): KvRepository<T> {
       await kv.set(key(id), value);
     },
 
-    async putIf(id: string, value: T, field: string, equals: string): Promise<boolean> {
-      return kv.setIfFieldEquals(key(id), value, field, equals);
+    async putIf(id, value, field, equals, also): Promise<boolean> {
+      return kv.setIfFieldEquals(key(id), value, field, equals, also);
     },
 
     async putIfAbsent(id: string, value: T): Promise<boolean> {

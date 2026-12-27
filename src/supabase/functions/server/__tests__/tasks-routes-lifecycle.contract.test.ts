@@ -543,6 +543,22 @@ describe('POST /reorder', () => {
     expect((await call('/a', { method: 'PATCH', body: JSON.stringify(save) })).status).toBe(200);
   });
 
+  it('survives an edit that had read the card before the drag was stored', async () => {
+    seedTask('a', { sort_order: 0, title: 'Before' });
+    vi.mocked(get).mockImplementationOnce(async (key: string) => {
+      const read = kvStore.get(key) as Record<string, unknown>;
+      kvStore.set(key, { ...read, sort_order: 4 });
+      return read;
+    });
+    const body = JSON.stringify({ title: 'After' });
+    expect((await call('/a', { method: 'PATCH', body })).status).toBe(409);
+    expect(stored('a')).toMatchObject({ sort_order: 4, title: 'Before' });
+
+    // Nothing is lost for the editor either: the same save goes through now.
+    expect((await call('/a', { method: 'PATCH', body })).status).toBe(200);
+    expect(stored('a')).toMatchObject({ sort_order: 4, title: 'After' });
+  });
+
   it('accepts a bare array as well as an { updates } wrapper', async () => {
     seedTask('a');
 
