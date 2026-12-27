@@ -152,6 +152,19 @@ describe('GET /client-record/:userId', () => {
     });
   });
 
+  // Until 2026-12 an approval was written to the account status alone, and the
+  // client list went on showing the client as an application.
+  it('shows a client whose account is approved as approved, whatever the application says', async () => {
+    addClient(AARON, {
+      firstName: 'Aaron',
+      lastName: 'Teng',
+      applicationStatus: 'submitted',
+      accountStatus: 'approved',
+    });
+    const body = (await (await getRecord(AARON.id)).json()) as { user: Record<string, unknown> };
+    expect(body.user.application_status).toBe('approved');
+  });
+
   it('answers 404 for a user that does not exist', async () => {
     const res = await getRecord('00000000-0000-4000-8000-000000000000');
     expect(res.status).toBe(404);
