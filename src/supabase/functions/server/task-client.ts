@@ -36,7 +36,8 @@ export function label(
 /**
  * Everyone on the client list, whether or not their application is approved
  * (the owner's choice, 2026-12-24), except those who are closed, suspended,
- * deleted or declined.
+ * deleted or declined. The database checks the same when it saves a link
+ * (`set_task_client`), so a change here needs a migration too.
  */
 function eligible(client: Client) {
   const { role, profile, accountStatus, applicationStatus } = client;

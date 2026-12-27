@@ -12,6 +12,26 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-27 - Applicants Could Be Found For A To-Do Card But Never Linked
+
+- **What was wrong:** from 24 December the server offered applicants under
+  "Link client", as the owner had chosen, but `set_task_client` in the database
+  still asked for an active or approved account. It refused every applicant, who
+  are nearly everyone on the client list. The screen said "Refresh the task", and
+  a card made with a client already known was made without its link.
+- **Why it was not caught:** the rule was written twice, in `task-client.ts` and
+  in SQL, and only the first was changed. Every test answered for the database
+  with a stand-in that always said yes. Nobody linked an applicant on the live
+  site before it was called done.
+- **How it was found:** the owner asked again, twice, and was twice told that it
+  worked, from reading the code. It showed when real cards were about to be linked.
+- **Fix:** the function now leaves out only people who are closed, suspended,
+  deleted or declined. `quality/task-client-link.test.mjs` asks the real function,
+  in an in-memory PostgreSQL.
+- **Lesson:** when someone asks again for a thing already shipped, do it once on
+  the live system before answering. A test with a stand-in database says nothing
+  about a rule that the database holds.
+
 ### 2026-12-26 - The Hosted Provider Portal Job Stored Its Recordings Where Anyone Could Download Them
 
 - **What was wrong:** from May 2026 the job recorded each session in a
