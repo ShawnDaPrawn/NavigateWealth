@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@/test/utils';
+import { fireEvent, render, screen, waitFor } from '@/test/utils';
 import { FNAManagementView } from '../FNAManagementView';
 
 const ROWS = [
@@ -55,6 +55,16 @@ describe('FNAManagementView', () => {
     expect(named.textContent).toContain('Lerato Dube');
     expect(unnamed.textContent).toContain('—');
     expect(document.body.textContent).not.toContain(code);
+  });
+
+  it('says that the list did not load, not that there is none, and loads it on request', async () => {
+    const loadFNAs = vi.fn().mockRejectedValueOnce(new Error('Offline')).mockResolvedValue(ROWS);
+    renderList({ loadFNAs });
+    expect((await screen.findByRole('alert')).textContent).toContain('could not be loaded');
+    expect(screen.queryByText(/No FNAs yet/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findAllByRole('row')).toHaveLength(3);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('highlights the FNA that was just published', async () => {

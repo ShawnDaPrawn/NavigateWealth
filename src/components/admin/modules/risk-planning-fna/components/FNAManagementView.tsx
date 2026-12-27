@@ -77,6 +77,7 @@ export function FNAManagementView({
   const runName = itemNoun ?? fnaName;
   const [fnas, setFnas] = useState<FNASummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const highlightedRow = useRef<HTMLTableRowElement | null>(null);
   // Loads once per mount (the caller remounts the view to refresh it), so an
   // inline `loadFNAs` from the caller never re-triggers the fetch.
@@ -94,6 +95,7 @@ export function FNAManagementView({
           (a, b) => toTime(b.updatedAt ?? b.createdAt) - toTime(a.updatedAt ?? a.createdAt),
         ),
       );
+      setLoadFailed(false);
       onLoadedRef.current?.(fnaList.length);
     } catch (err) {
       console.error('Error loading FNAs:', err);
@@ -101,6 +103,7 @@ export function FNAManagementView({
         `Failed to load FNAs: ${err instanceof Error ? err.message : 'Unknown error occurred'}`,
       );
       setFnas([]);
+      setLoadFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -149,6 +152,15 @@ export function FNAManagementView({
       {isLoading ? (
         <div className="flex items-center justify-center py-10">
           <Loader2 className="h-6 w-6 animate-spin text-nw-text-3" aria-label="Loading" />
+        </div>
+      ) : loadFailed ? (
+        <div role="alert">
+          <DsState
+            title={`The ${items} could not be loaded`}
+            action={<DsButton onClick={() => void loadFNAs()}>Try again</DsButton>}
+          >
+            Nothing has been lost. Try again in a moment.
+          </DsState>
         </div>
       ) : fnas.length === 0 ? (
         <DsState title={`No ${items} yet`}>
