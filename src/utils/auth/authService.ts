@@ -282,6 +282,9 @@ export async function signOut(): Promise<void> {
 
     if (error) {
       console.error('❌ Sign out error:', error);
+      // Without an answer the session is still stored in this browser, and the
+      // next page load would sign the person back in.
+      await supabase.auth.signOut({ scope: 'local' });
       throw parseAuthError(error);
     }
 

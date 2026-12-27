@@ -324,10 +324,17 @@ describe('signOut', () => {
     expect(h.auth.signOut).toHaveBeenCalled();
   });
 
-  it('throws on a Supabase sign-out error', async () => {
+  it('still ends the session in this browser when the sign-out request fails', async () => {
+    let storedSession: string | null = 'session';
     h.auth.getSession.mockResolvedValue({ data: { session: null } });
-    h.auth.signOut.mockResolvedValue({ error: { message: 'fail' } });
+    // As the SDK does it: without an answer, only a local sign-out clears storage.
+    h.auth.signOut.mockImplementation(async (options?: { scope: string }) => {
+      if (options?.scope !== 'local') return { error: { message: 'Failed to fetch' } };
+      storedSession = null;
+      return { error: null };
+    });
     await expect(authService.signOut()).rejects.toBeInstanceOf(AuthError);
+    expect(storedSession).toBeNull();
   });
 });
 
