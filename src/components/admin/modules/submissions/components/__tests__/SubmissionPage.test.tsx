@@ -333,7 +333,7 @@ it('sends a sign-up to Applications, with nothing to do here', async () => {
   expect(await menu()).toEqual(['Delete']);
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
   fireEvent.click(await screen.findByRole('button', { name: 'View in Applications' }));
-  expect(screen.getByText('?module=applications')).toBeTruthy();
+  expect(screen.getByText('?module=applications&status=incomplete')).toBeTruthy();
   press('Open client profile');
   expect(screen.getByText('?module=clients&clientId=u-1')).toBeTruthy();
 });
@@ -365,4 +365,16 @@ it('asks before it deletes', async () => {
   await screen.findByRole('alertdialog');
   press('Delete');
   await waitFor(() => expect(act.onDelete).toHaveBeenCalledWith('abcd-8f21'));
+});
+
+it.each([
+  [{ applicationId: 'app-1', applicationStatus: 'draft' }, '&status=incomplete&application=app-1'],
+  [{ applicationId: 'app-1', applicationStatus: 'submitted' }, '&application=app-1'],
+  [{ applicationStatus: 'in_progress' }, '&status=incomplete'],
+  [{ applicationId: '../other' }, ''],
+  [{}, ''],
+])('opens the application of the person who signed up (%j)', (payload, address) => {
+  show({ ...signUp, payload });
+  press('View in Applications');
+  expect(screen.getByText('?module=applications' + address)).toBeTruthy();
 });
