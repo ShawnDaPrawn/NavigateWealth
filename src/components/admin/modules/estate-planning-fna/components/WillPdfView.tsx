@@ -318,11 +318,11 @@ export function WillPdfView({ open, onClose, willId, clientName }: WillPdfViewPr
           </div>
           <div>
             <p style="font-size:9px;font-weight:700;margin-bottom:1mm;">WITNESS 2</p>
-            <div className="signature-box" style={{ border: '1px solid #d1d5db', borderRadius: '4px', padding: '4px' }}>
-              <div className="signature-line" style={{ marginTop: '10mm' }}></div>
+            <div class="signature-box" style="border:1px solid #d1d5db;border-radius:4px;padding:4px;">
+              <div class="signature-line" style="margin-top:10mm;"></div>
             </div>
-            <p style={{ fontSize: '8.5px', color: '#6b7280', marginTop: '1mm' }}>Full Name: _______________________________</p>
-            <p style={{ fontSize: '8.5px', color: '#6b7280' }}>ID Number: _______________________________</p>
+            <p style="font-size:8.5px;color:#6b7280;margin-top:1mm;">Full Name: _______________________________</p>
+            <p style="font-size:8.5px;color:#6b7280;">ID Number: _______________________________</p>
           </div>
         </div>
       </div>

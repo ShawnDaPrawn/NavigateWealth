@@ -222,6 +222,11 @@ describe('saved will preview', () => {
     expect(printed.querySelectorAll('b, img:not(.logo)')).toHaveLength(0);
     expect(printed.textContent?.split(typed).length).toBeGreaterThan(20);
   });
+
+  it('gives the testator and both witnesses a line to sign on', async () => {
+    await preview({ ...createDefaultWillData(), personalDetails });
+    expect(printBody().querySelectorAll('.signature-box > .signature-line')).toHaveLength(3);
+  });
 });
 
 describe('living will preview', () => {
