@@ -327,7 +327,7 @@ function* csvRows(text: string, delimiter: string): Generator<string[]> {
 }
 
 const HEADER_KEYS: Array<[keyof ScreeningEntry | 'first' | 'last', RegExp]> = [
-  ['name', /^(full ?name|name|entity ?name|primary ?name|names?)$/],
+  ['name', /^(full ?names?|names?|entity ?name|primary ?name)$/],
   ['first', /^(first ?names?|given ?names?|forenames?)$/],
   ['last', /^(surname|last ?name|family ?name)$/],
   ['aliases', /^(alias(es)?|aka|also known as|other names?)$/],
@@ -350,17 +350,18 @@ function columnMap(header: string[]): Map<string, number> | null {
     const hit = HEADER_KEYS.find(([, re]) => re.test(normaliseName(cell)));
     if (hit && !map.has(hit[0])) map.set(hit[0], i);
   });
-  if (!map.has('name') && !(map.has('first') || map.has('last'))) return null;
-  return map;
+  return map.has('name') || (map.has('first') && map.has('last')) ? map : null;
 }
 
 function namedCsvEntry(row: string[], map: Map<string, number>): ScreeningEntry | null {
   const at = (key: string) => (map.has(key) ? cleanCell(row[map.get(key)!]) : '');
-  const name = at('name') || [at('first'), at('last')].filter(Boolean).join(' ');
+  // “Name” beside “Surname” holds first names: join them, unless the surname is in it already.
+  const [full, last] = [at('name'), at('last')];
+  const whole = full !== last && ` ${normaliseName(full)} `.includes(` ${normaliseName(last)} `);
+  const name = whole ? full : [full || at('first'), last].filter(Boolean).join(' ');
   if (!name) return null;
   const aliases = at('aliases')
-    .split(/[;|]/)
-    .map((a) => a.trim())
+    .split(/\s*[;|]\s*/)
     .filter(Boolean);
   const kind = at('kind');
   return {

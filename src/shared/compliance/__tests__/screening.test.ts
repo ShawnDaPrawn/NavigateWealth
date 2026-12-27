@@ -101,6 +101,32 @@ describe('reading list files', () => {
     expect(entries[0].name).toBe('Sipho Dlamini');
   });
 
+  it('keeps the surname when first names sit in a column called Name or Full names', () => {
+    const names = (header: string, row: string) =>
+      parseListFile(`${header}\n${row}\n`, 'list.csv').entries.map((e) => e.name);
+    expect(names('Name,Surname', 'Sipho,Dlamini')).toEqual(['Sipho Dlamini']);
+    expect(names('Full names;Surname', 'Sipho Themba;Dlamini')).toEqual(['Sipho Themba Dlamini']);
+    // A name column that already carries the surname is left alone.
+    expect(names('Full name,First name,Surname', 'Sipho Dlamini,Sipho,Dlamini')).toEqual([
+      'Sipho Dlamini',
+    ]);
+    expect(names('Name,Surname', '"Dlamini, Sipho",Dlamini')).toEqual(['Dlamini, Sipho']);
+  });
+
+  it('finds a person listed under separate Name and Surname columns', () => {
+    const { entries } = parseListFile('Name,Surname\nSipho,Dlamini\n', 'list.csv');
+    expect(screenSubject({ name: 'Sipho Dlamini' }, entries, options)).toHaveLength(1);
+  });
+
+  it('refuses a file that holds surnames or first names only: nobody could ever match', () => {
+    expect(() => parseListFile('Surname,Office\nDlamini,Mayor\n', 'list.csv')).toThrow(
+      /No name column was found/,
+    );
+    expect(() => parseListFile('First names,Office\nSipho,Mayor\n', 'list.csv')).toThrow(
+      /No name column was found/,
+    );
+  });
+
   it('reads the header-less OFAC format', () => {
     const { entries, format } = parseListFile(
       '36,"AEROCARIBBEAN AIRLINES",-0- ,"CUBA",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- \n306,"DOE, John",individual,"SDGT",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"DOB 1960"\n',
