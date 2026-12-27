@@ -153,6 +153,45 @@ describe('a single goal, monthly compounding', () => {
   });
 });
 
+describe('lump sums the advice counts on', () => {
+  it('ignores a lump sum that arrives days after the target date', () => {
+    // Under a whole month late, which the month count reads as 0 months.
+    const [onTime, late] = calculateINA(
+      inputs({
+        goals: [
+          goal({
+            expectedLumpSums: [
+              { id: 'on-time', amount: 100_000, expectedDate: '2036-11-24' },
+              { id: 'late', amount: 100_000, expectedDate: '2036-12-10' },
+            ],
+          }),
+        ],
+      }),
+      NOW,
+    ).goalResults[0].projectedCapital.lumpSums;
+    expect(onTime).toMatchObject({ arrivesAfterGoal: false, futureValue: 100_000 });
+    expect(late).toMatchObject({ arrivesAfterGoal: true, futureValue: 0 });
+  });
+
+  it('gives the lump sum that goes with the saving it says the budget allows', () => {
+    // 0% real, 120 months, budget 30% × 5,000 = 1,500 a month → 180,000 saved.
+    // 1,000,000 − 180,000 = 820,000, whatever the client saves today.
+    for (const currentContributionToGoal of [0, 2_000]) {
+      const { recommendations } = calculateINA(
+        inputs({
+          clientRiskProfile: 'conservative',
+          grossMonthlyIncome: 5_000,
+          goals: [goal({ currentContributionToGoal })],
+        }),
+        NOW,
+      );
+      const advice = recommendations.find((r) => r.goalId === 'g1' && r.type === 'affordability');
+      expect(advice?.action).toContain('can receive R1,500 of the');
+      expect(advice?.action).toContain('adding a lump sum of R820,000 today');
+    }
+  });
+});
+
 describe('risk profile resolution', () => {
   it("falls back to the client's profile when the goal's has no return", () => {
     const result = calculateINA(

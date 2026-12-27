@@ -604,7 +604,8 @@ function calculateGoal(
     const monthsFromLumpToGoal = targetDate
       ? wholeMonthsBetween(start, targetDate)
       : (targetYear - start.getUTCFullYear()) * 12;
-    const arrivesAfterGoal = monthsFromLumpToGoal < 0;
+    // The month count alone reads a lump sum that is days late as 0 months.
+    const late = monthsFromLumpToGoal < 0 || (!!arrives && !!targetDate && arrives > targetDate);
     const amount = Number(lumpSum.amount) || 0;
     return {
       lumpSumId: lumpSum.id ?? '',
@@ -612,10 +613,8 @@ function calculateGoal(
       lumpSumDate: lumpSum.expectedDate,
       yearsFromLumpToGoal: roundTo(monthsFromLumpToGoal / 12, 1),
       applicableRealReturn: realReturn,
-      futureValue: arrivesAfterGoal
-        ? 0
-        : futureValueOfLumpSum(amount, realReturn, monthsFromLumpToGoal / 12),
-      arrivesAfterGoal,
+      futureValue: late ? 0 : futureValueOfLumpSum(amount, realReturn, monthsFromLumpToGoal / 12),
+      arrivesAfterGoal: late,
     };
   });
   const totalLumpSumFutureValue = lumpSums.reduce((s, l) => s + l.futureValue, 0);
@@ -970,14 +969,17 @@ function buildRecommendations(
       } else if (rc.canMeetGoalReason === 'affordability') {
         type = 'affordability';
         const row = priorityFunding.find((r) => r.goalId === goal.goalId);
+        const allocated = row?.allocatedMonthly ?? 0;
+        // What that saving leaves unfunded, not what the client's saving today does.
+        const funded = (row?.projectedFundingPercentage ?? 0) / 100;
+        const unfunded = Math.max(0, 1 - funded) * goal.fundingGap.goalRequiredReal;
+        const { monthsToGoal } = goal.projectedCapital.monthlyContributions;
+        const lump = presentValueOfLumpSum(unfunded, goal.applicableRealReturn, monthsToGoal / 12);
         action =
-          `Within the affordable budget this goal can receive R${formatRands(
-            row?.allocatedMonthly ?? 0,
-          )} of the R${formatRands(rc.recommendedTotalMonthly)} a month it needs. ` +
+          `Within the affordable budget this goal can receive R${formatRands(allocated)} ` +
+          `of the R${formatRands(rc.recommendedTotalMonthly)} a month it needs. ` +
           'Consider extending the target date, reducing the goal amount' +
-          (rc.alternativeLumpSumToday > 0
-            ? `, or a lump sum of R${formatRands(rc.alternativeLumpSumToday)} today.`
-            : '.');
+          (lump > 0 ? `, or adding a lump sum of R${formatRands(lump)} today.` : '.');
       } else {
         action = `Increase monthly contribution by R${formatRands(rc.requiredAdditionalMonthly)} to meet this goal, or invest a lump sum of R${formatRands(rc.alternativeLumpSumToday)} today.`;
       }
