@@ -46,14 +46,15 @@ export function RetirementResults({ fna }: RetirementResultsProps) {
     );
   }
 
-  // Derive values from actual data shape
+  // The adviser's figures first, a 0 included. The second name of each pair is
+  // what the server filled in from the profile when the draft was created.
   const currentAge = inputs.currentAge || 0;
-  const retirementAge = inputs.intendedRetirementAge || inputs.retirementAge || 65;
+  const retirementAge = inputs.retirementAge ?? inputs.intendedRetirementAge ?? 65;
   const yearsToRetirement = results.yearsToRetirement;
   const currentSavings =
-    inputs.currentRetirementSavings || inputs.totalCurrentRetirementCapital || 0;
+    inputs.currentRetirementSavings ?? inputs.totalCurrentRetirementCapital ?? 0;
   const monthlyContribution =
-    inputs.currentMonthlyContribution || inputs.totalMonthlyContribution || 0;
+    inputs.currentMonthlyContribution ?? inputs.totalMonthlyContribution ?? 0;
 
   return (
     <div className="space-y-6">

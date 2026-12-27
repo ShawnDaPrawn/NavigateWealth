@@ -76,7 +76,7 @@ export async function riskAutoPopulateFromResolver(
     netMonthlyIncome: net,
     netAnnualIncome: net * 12,
     incomeEscalationAssumption: 6,
-    currentAge: proposed.currentAge ?? 30,
+    currentAge: proposed.currentAge,
     retirementAge: proposed.retirementAge ?? 65,
     employmentType: proposed.employmentType ?? 'employed',
     dependants: [],
@@ -114,7 +114,8 @@ export async function medicalStep1AutoPopulateFromResolver(
 ): Promise<Record<string, unknown>> {
   const proposed = await resolveAutoPopulateValues(clientId, 'medical-fna-step1');
   return {
-    currentAge: proposed.currentAge ?? 30,
+    // The late joiner penalty rests on it, so nobody is taken for 30.
+    currentAge: proposed.currentAge,
     spousePartner: proposed.spousePartner ?? false,
     childrenCount: proposed.childrenCount ?? 0,
     grossMonthlyIncome: proposed.grossMonthlyIncome ?? 0,

@@ -146,7 +146,10 @@ describe('Medical Aid Step 1 sections', () => {
   it('shows one section at a time and keeps what was entered in the others', async () => {
     const onNext = vi.fn();
     render(
-      <MedicalStep1 initialData={{ childrenCount: 2, netMonthlyIncome: 40000 }} onNext={onNext} />,
+      <MedicalStep1
+        initialData={{ currentAge: 45, childrenCount: 2, netMonthlyIncome: 40000 }}
+        onNext={onNext}
+      />,
     );
     expect(
       ['Household', 'Health & use', 'Budget', 'Existing cover', 'Late joiner penalty'].map((name) =>

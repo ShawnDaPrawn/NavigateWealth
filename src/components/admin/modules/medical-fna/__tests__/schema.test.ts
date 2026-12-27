@@ -4,14 +4,21 @@ import { MedicalFNAInputSchema } from '../schema';
 // ---------------------------------------------------------------------------
 // MedicalFNAInputSchema
 // ---------------------------------------------------------------------------
+/** The answers a test is about, for a client whose age is known. */
+const parse = (answers: Record<string, unknown>) =>
+  MedicalFNAInputSchema.safeParse({ currentAge: 45, ...answers });
+
 describe('MedicalFNAInputSchema', () => {
-  // All fields have defaults, so an empty object is the minimal valid input.
-  it('accepts an empty object (all fields have defaults)', () => {
-    expect(MedicalFNAInputSchema.safeParse({}).success).toBe(true);
+  it('asks for the age, and for nothing else', () => {
+    expect(parse({}).success).toBe(true);
+    // Someone of unknown age was taken for 30: too young for a late joiner penalty.
+    expect(
+      MedicalFNAInputSchema.safeParse({}).error?.issues.map((i) => [i.path, i.message]),
+    ).toEqual([[['currentAge'], 'Enter the age']]);
   });
 
-  it('produces correct defaults when parsing empty object', () => {
-    const result = MedicalFNAInputSchema.safeParse({});
+  it('produces correct defaults when only the age is given', () => {
+    const result = parse({});
     expect(result.success).toBe(true);
     if (!result.success) return;
     const data = result.data;
@@ -24,12 +31,11 @@ describe('MedicalFNAInputSchema', () => {
     expect(data.providerChoicePreference).toBe('Network OK');
     expect(data.annualDayToDayEstimate).toBe(0);
     expect(data.cashflowSensitivity).toBe('Medium');
-    expect(data.currentAge).toBe(30);
     expect(data.yearsWithoutCoverAfter35).toBe(0);
   });
 
   it('accepts a fully populated valid object', () => {
-    const result = MedicalFNAInputSchema.safeParse({
+    const result = parse({
       spousePartner: true,
       childrenCount: 2,
       adultDependantsCount: 1,
@@ -54,85 +60,77 @@ describe('MedicalFNAInputSchema', () => {
   // --- A. Household ---
 
   it('accepts spousePartner = true', () => {
-    expect(MedicalFNAInputSchema.safeParse({ spousePartner: true }).success).toBe(true);
+    expect(parse({ spousePartner: true }).success).toBe(true);
   });
 
   it('rejects negative childrenCount', () => {
-    expect(MedicalFNAInputSchema.safeParse({ childrenCount: -1 }).success).toBe(false);
+    expect(parse({ childrenCount: -1 }).success).toBe(false);
   });
 
   it('rejects negative adultDependantsCount', () => {
-    expect(MedicalFNAInputSchema.safeParse({ adultDependantsCount: -1 }).success).toBe(false);
+    expect(parse({ adultDependantsCount: -1 }).success).toBe(false);
   });
 
   // --- B. Risk & Utilisation ---
 
   it('rejects negative chronicPmbCount', () => {
-    expect(MedicalFNAInputSchema.safeParse({ chronicPmbCount: -1 }).success).toBe(false);
+    expect(parse({ chronicPmbCount: -1 }).success).toBe(false);
   });
 
   it('accepts all valid specialistVisitFreq values', () => {
     for (const freq of ['0-1', '2-4', '5+'] as const) {
-      expect(MedicalFNAInputSchema.safeParse({ specialistVisitFreq: freq }).success).toBe(true);
+      expect(parse({ specialistVisitFreq: freq }).success).toBe(true);
     }
   });
 
   it('rejects invalid specialistVisitFreq', () => {
-    expect(MedicalFNAInputSchema.safeParse({ specialistVisitFreq: '6+' }).success).toBe(false);
+    expect(parse({ specialistVisitFreq: '6+' }).success).toBe(false);
   });
 
   it('accepts all valid providerChoicePreference values', () => {
     for (const pref of ['Network OK', 'Any provider'] as const) {
-      expect(MedicalFNAInputSchema.safeParse({ providerChoicePreference: pref }).success).toBe(
-        true,
-      );
+      expect(parse({ providerChoicePreference: pref }).success).toBe(true);
     }
   });
 
   it('rejects invalid providerChoicePreference', () => {
-    expect(
-      MedicalFNAInputSchema.safeParse({ providerChoicePreference: 'Preferred network' }).success,
-    ).toBe(false);
+    expect(parse({ providerChoicePreference: 'Preferred network' }).success).toBe(false);
   });
 
   // --- C. Day-to-day ---
 
   it('rejects negative annualDayToDayEstimate', () => {
-    expect(MedicalFNAInputSchema.safeParse({ annualDayToDayEstimate: -500 }).success).toBe(false);
+    expect(parse({ annualDayToDayEstimate: -500 }).success).toBe(false);
   });
 
   it('accepts all valid cashflowSensitivity values', () => {
     for (const sensitivity of ['Low', 'Medium', 'High'] as const) {
-      expect(MedicalFNAInputSchema.safeParse({ cashflowSensitivity: sensitivity }).success).toBe(
-        true,
-      );
+      expect(parse({ cashflowSensitivity: sensitivity }).success).toBe(true);
     }
   });
 
   it('rejects invalid cashflowSensitivity', () => {
-    expect(MedicalFNAInputSchema.safeParse({ cashflowSensitivity: 'Very High' }).success).toBe(
-      false,
-    );
+    expect(parse({ cashflowSensitivity: 'Very High' }).success).toBe(false);
   });
 
   // --- D. LJP ---
 
   it('rejects currentAge above 120', () => {
-    expect(MedicalFNAInputSchema.safeParse({ currentAge: 121 }).success).toBe(false);
+    expect(parse({ currentAge: 121 }).success).toBe(false);
   });
 
   it('rejects negative currentAge', () => {
-    expect(MedicalFNAInputSchema.safeParse({ currentAge: -1 }).success).toBe(false);
+    expect(parse({ currentAge: -1 }).success).toBe(false);
   });
 
   it('rejects negative yearsWithoutCoverAfter35', () => {
-    expect(MedicalFNAInputSchema.safeParse({ yearsWithoutCoverAfter35: -1 }).success).toBe(false);
+    expect(parse({ yearsWithoutCoverAfter35: -1 }).success).toBe(false);
   });
 
   // --- E. Existing Policy (optional) ---
 
   it('accepts all existing-policy fields as undefined', () => {
-    const result = MedicalFNAInputSchema.safeParse({
+    const result = parse({
       existingPlanType: undefined,
       existingTotalPremium: undefined,
       existingMSA: undefined,
@@ -144,18 +142,18 @@ describe('MedicalFNAInputSchema', () => {
   });
 
   it('rejects negative existingTotalPremium', () => {
-    expect(MedicalFNAInputSchema.safeParse({ existingTotalPremium: -100 }).success).toBe(false);
+    expect(parse({ existingTotalPremium: -100 }).success).toBe(false);
   });
 
   it('rejects negative existingMSA', () => {
-    expect(MedicalFNAInputSchema.safeParse({ existingMSA: -1 }).success).toBe(false);
+    expect(parse({ existingMSA: -1 }).success).toBe(false);
   });
 
   it('rejects negative existingLJP', () => {
-    expect(MedicalFNAInputSchema.safeParse({ existingLJP: -1 }).success).toBe(false);
+    expect(parse({ existingLJP: -1 }).success).toBe(false);
   });
 
   it('rejects negative existingDependents', () => {
-    expect(MedicalFNAInputSchema.safeParse({ existingDependents: -1 }).success).toBe(false);
+    expect(parse({ existingDependents: -1 }).success).toBe(false);
   });
 });

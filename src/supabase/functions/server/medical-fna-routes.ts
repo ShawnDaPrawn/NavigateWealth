@@ -35,11 +35,6 @@ interface FnaSession {
   status?: string;
   [key: string]: unknown;
 }
-interface MedicalFNAInputs {
-  currentPlan: { monthlyPremium: number };
-  netMonthlyIncome: number;
-  [key: string]: unknown;
-}
 
 /**
  * Get next Medical FNA version number for a client.
@@ -68,95 +63,6 @@ async function getNextVersionNumber(clientId: string): Promise<number> {
   return highest + 1;
 }
 
-/**
- * Auto-populate Medical FNA inputs from client profile
- */
-async function autoPopulateFromProfile(clientId: string) {
-  try {
-    log.info('📋 Auto-populating Medical FNA for client:', { clientId });
-    const { medicalStep1AutoPopulateFromResolver } =
-      await import('./form-prefill-auto-populate.ts');
-    const step1 = await medicalStep1AutoPopulateFromResolver(clientId);
-    const defaults = getDefaultMedicalFNAInputs();
-    return {
-      ...defaults,
-      clientAge: step1.currentAge ?? defaults.clientAge,
-      spousePartner: step1.spousePartner ?? false,
-      childrenCount: step1.childrenCount ?? 0,
-      grossMonthlyIncome: step1.grossMonthlyIncome ?? 0,
-      existingPlanType: step1.existingPlanType ?? '',
-      existingHospitalCover: step1.existingHospitalCover ?? '',
-      existingTotalPremium: step1.existingTotalPremium ?? 0,
-      existingMSA: step1.existingMSA ?? 0,
-      existingLJP: step1.existingLJP ?? 0,
-      existingDependents: step1.existingDependents ?? 0,
-    };
-  } catch (error) {
-    log.error('❌ Error auto-populating Medical FNA:', error);
-    return getDefaultMedicalFNAInputs();
-  }
-}
-
-/**
- * Default Medical FNA inputs
- */
-function getDefaultMedicalFNAInputs() {
-  return {
-    clientAge: 35,
-    maritalStatus: 'Single',
-    spouseName: undefined,
-    spouseDateOfBirth: undefined,
-    spouseAge: undefined,
-    dependants: [],
-    netMonthlyIncome: 0,
-    totalMonthlyExpenses: 0,
-    currentMedicalExpenses: 0,
-    discretionarySpending: 0,
-    healthNeeds: {
-      expectedGPVisitsPerYear: 4,
-      expectedSpecialistVisitsPerYear: 1,
-      expectedDentistVisitsPerYear: 2,
-      expectedOptometryVisitsPerYear: 1,
-      chronicConditions: [],
-      isPMBQualifying: false,
-      chronicMedicationCostMonthly: 0,
-      requiresDSPCompliance: false,
-      recentHospitalAdmissions: 0,
-      upcomingPlannedProcedures: [],
-      maternityPlanning: false,
-      maternityTimeframe: undefined,
-      highRiskLifestyleFactors: [],
-    },
-    currentPlan: {
-      schemeName: '',
-      planOptionName: '',
-      monthlyPremium: 0,
-      dependantsCovered: 1,
-      planType: 'comprehensive' as const,
-      hospitalBenefitLevel: 200,
-      hospitalNetwork: 'network',
-      hasMedicalSavingsAccount: false,
-      msaAmountAnnual: 0,
-      dayToDayLimits: {},
-      chronicCoverLevel: 'PMB only',
-      chronicFormularyRestrictions: false,
-      hasGapCover: false,
-    },
-    preferences: {
-      networkPreference: 'network-ok' as const,
-      specialistPreference: 'network-only' as const,
-      maxTolerablePremium: 5000,
-      outOfPocketTolerance: 'medium' as const,
-      preferenceDirection: 'balanced' as const,
-      prioritizeHospitalCover: true,
-      prioritizeDayToDay: false,
-      willingToUseGapCover: true,
-    },
-    emergencyFundSavings: 0,
-    severeCriticalIllnessCover: 0,
-  };
-}
-
 // ==================== ROUTES ====================
 
 /**
@@ -174,7 +80,6 @@ medicalFnaRoutes.get('/health', async (c) => {
       'GET /client/:clientId/auto-populate',
       'POST /create',
       'PUT /inputs/:fnaId',
-      'POST /calculate/:fnaId',
       'PUT /draft/:fnaId',
       'POST /publish/:fnaId',
       'POST /unpublish/:fnaId',
@@ -284,7 +189,9 @@ medicalFnaRoutes.get('/client/:clientId/auto-populate', async (c) => {
     const clientId = c.req.param('clientId')!;
     await assertStaffClientAccess(user, clientId, 'medical-fna:auto-populate');
 
-    const inputs = await autoPopulateFromProfile(clientId);
+    const { medicalStep1AutoPopulateFromResolver } =
+      await import('./form-prefill-auto-populate.ts');
+    const inputs = await medicalStep1AutoPopulateFromResolver(clientId);
 
     log.info('✅ Auto-population data generated');
     return c.json({ success: true, data: inputs });
@@ -296,7 +203,7 @@ medicalFnaRoutes.get('/client/:clientId/auto-populate', async (c) => {
 
 /**
  * POST /medical-fna/create
- * Create a new Medical FNA session (auto-populated from client profile)
+ * Create a new Medical FNA session
  */
 medicalFnaRoutes.post('/create', async (c) => {
   try {
@@ -313,14 +220,10 @@ medicalFnaRoutes.post('/create', async (c) => {
 
     const { clientId } = parsed.data;
     // The only create route in the FNA family that never checked the caller
-    // against `clientId`: it reads that client's profile (age, income,
-    // dependants, medical plan) into the response and files an FNA under them.
+    // against `clientId`, although it files an FNA under that client.
     await assertStaffClientAccess(user, clientId, 'medical-fna:create');
 
     log.info('Creating Medical FNA for client:', { clientId });
-
-    // Auto-populate from profile
-    const inputs = await autoPopulateFromProfile(clientId);
 
     // Get next version
     const version = await getNextVersionNumber(clientId);
@@ -340,7 +243,9 @@ medicalFnaRoutes.post('/create', async (c) => {
       clientId,
       version,
       status: 'draft',
-      inputs,
+      // The wizard saves the adviser's answers next. A template of made-up ones stood
+      // here before, and the client was shown those.
+      inputs: {},
       results: null, // Not calculated yet
       createdBy: user.id,
       createdAt: new Date().toISOString(),
@@ -445,47 +350,6 @@ medicalFnaRoutes.put('/results/:fnaId', async (c) => {
     return c.json({ success: true, data: fna });
   } catch (error: unknown) {
     log.error('❌ Error updating Medical FNA results:', error);
-    return fnaErrorResponse(c, error);
-  }
-});
-
-/**
- * POST /medical-fna/calculate/:fnaId
- * Calculate Medical FNA results (runs calculation engine)
- */
-medicalFnaRoutes.post('/calculate/:fnaId', async (c) => {
-  try {
-    log.info('📥 POST /medical-fna/calculate/:fnaId');
-    const user = await authenticateUser(c.req.header('Authorization'));
-
-    const fnaId = c.req.param('fnaId')!;
-    const fna = await kv.get(`medical-fna:${fnaId}`);
-
-    if (!fna) {
-      return c.json({ success: false, error: 'Medical FNA not found' }, 404);
-    }
-
-    await assertStaffRecordAccess(user, fna, 'medical-fna:calculate');
-    if (fna.status === 'published') {
-      return c.json({ success: false, error: PUBLISHED_FNA_IS_LOCKED }, 400);
-    }
-
-    log.info('🧮 Running Medical FNA calculation...');
-
-    // Import calculation service dynamically
-    // Note: In production, this would import the actual calculation service
-    // For now, we'll create a placeholder that returns the structure
-    const results = calculateMedicalFNA(fna.inputs);
-
-    fna.results = results;
-    fna.updatedAt = new Date().toISOString();
-
-    await kv.set(`medical-fna:${fnaId}`, fna);
-
-    log.info('✅ Medical FNA calculation complete');
-    return c.json({ success: true, data: fna });
-  } catch (error: unknown) {
-    log.error('❌ Error calculating Medical FNA:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -672,83 +536,5 @@ medicalFnaRoutes.get('/:fnaId', async (c) => {
     return fnaErrorResponse(c, error);
   }
 });
-
-// ==================== CALCULATION FUNCTION ====================
-
-/**
- * Calculate Medical FNA results
- * This is a server-side implementation of the calculation logic
- */
-function calculateMedicalFNA(inputs: MedicalFNAInputs) {
-  // TODO: Implement full calculation logic here
-  // For now, return placeholder structure
-
-  return {
-    hospitalCover: {
-      requiredTier: 3,
-      requiredTierRationale: 'Based on your health profile and needs.',
-      currentTier: 3,
-      hospitalBenefitAdequacy: 'adequate',
-      networkAdequacy: 'good',
-      specialistReimbursementRisk: 'medium',
-      gapCoverNecessity: 'optional',
-      gapCoverRationale: 'Your current plan provides reasonable coverage.',
-      recommendations: ['Current hospital cover is appropriate'],
-    },
-    dayToDayCare: {
-      expectedAnnualGPCost: 1800,
-      expectedAnnualSpecialistCost: 1200,
-      expectedAnnualDentistCost: 1600,
-      expectedAnnualOptometryCost: 600,
-      expectedAnnualChronicMedication: 0,
-      expectedAnnualOtherCosts: 2000,
-      totalExpectedDayToDayCost: 7200,
-      currentMSAAllowance: 0,
-      currentDayToDayLimits: 0,
-      projectedOutOfPocketCost: 7200,
-      adequacyScore: 'adequate',
-      isOverinsured: false,
-      recommendations: ['Day-to-day benefits align well with expected usage'],
-    },
-    chronicCover: {
-      hasChronicConditions: false,
-      chronicConditionsList: [],
-      isPMBQualifying: false,
-      formularyAdequacy: 'excellent',
-      dspComplianceRequired: false,
-      dspAccessibility: 'easy',
-      chronicCoverAdequacy: 'excellent',
-      identifiedGaps: [],
-      recommendations: ['No chronic conditions - current cover is adequate'],
-    },
-    affordability: {
-      currentTotalPremium: inputs.currentPlan.monthlyPremium,
-      premiumToIncomeRatio: (inputs.currentPlan.monthlyPremium / inputs.netMonthlyIncome) * 100,
-      affordabilityLevel: 'affordable',
-      isSustainable: true,
-      sustainabilityRationale: 'Medical aid premium is within recommended thresholds',
-      potentialSavingsMonthly: 0,
-      downgradeFeasible: false,
-      recommendations: ['Medical aid premium is affordable and sustainable'],
-    },
-    overallRecommendation: {
-      verdict: 'keep-current',
-      verdictRationale: 'Current plan appropriately matches your health needs and budget.',
-      priorityActions: [
-        {
-          action: 'Annual review to ensure continued adequacy',
-          priority: 'low',
-          impact: 'Proactive monitoring of changing health and financial needs',
-        },
-      ],
-      overallScore: 75,
-      strengthsIdentified: [
-        'Strong hospital cover protection',
-        'Premium is sustainable and affordable',
-      ],
-      weaknessesIdentified: [],
-    },
-  };
-}
 
 export default medicalFnaRoutes;

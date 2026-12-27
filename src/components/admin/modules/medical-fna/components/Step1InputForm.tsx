@@ -135,7 +135,8 @@ export function Step1InputForm({
       providerChoicePreference: initialData?.providerChoicePreference ?? 'Network OK',
       annualDayToDayEstimate: initialData?.annualDayToDayEstimate ?? 0,
       cashflowSensitivity: initialData?.cashflowSensitivity ?? 'Medium',
-      currentAge: initialData?.currentAge ?? 30,
+      // Blank until it is known: a client of 58 taken for 30 has no late joiner penalty.
+      currentAge: initialData?.currentAge,
       yearsWithoutCoverAfter35: initialData?.yearsWithoutCoverAfter35 ?? 0,
       creditableCoverageYearsAfter21: initialData?.creditableCoverageYearsAfter21,
       coveredBeforeApril2001: initialData?.coveredBeforeApril2001 ?? false,
@@ -702,7 +703,7 @@ export function Step1InputForm({
                             ref={field.ref}
                             value={field.value}
                             onBlur={field.onBlur}
-                            onValueChange={(v) => field.onChange(v ?? 0)}
+                            onValueChange={(v) => field.onChange(v)}
                           />
                         </FormControl>
                         <div className="text-xs text-muted-foreground">Client's current age</div>

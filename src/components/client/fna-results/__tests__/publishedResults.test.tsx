@@ -1,6 +1,8 @@
 import type { ComponentProps } from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { TaxPlanningCalculationService } from '../../../admin/modules/tax-planning-fna/services/taxPlanningCalculationService';
+import type { TaxPlanningInputs } from '../../../admin/modules/tax-planning-fna/types';
 import { ClientFNAView } from '../../ClientFNAView';
 
 const { getFNA } = vi.hoisted(() => ({ getFNA: vi.fn() }));
@@ -210,6 +212,43 @@ describe('medical cover', () => {
     expect(report).toContain('Tariff gap');
   });
 
+  it('shows what the adviser captured, never the blank template the server stores beside it', async () => {
+    const report = await published('medical', {
+      inputs: {
+        // The server's template, written when the draft is created.
+        clientAge: 30,
+        dependants: [],
+        currentPlan: { planType: 'comprehensive', hospitalBenefitLevel: 200, dependantsCovered: 1 },
+        healthNeeds: { expectedGPVisitsPerYear: 4, expectedDentistVisitsPerYear: 2 },
+        // What the adviser entered.
+        currentAge: 58,
+        spousePartner: true,
+        childrenCount: 2,
+        adultDependantsCount: 1,
+        existingPlanType: 'Classic Saver',
+        existingTotalPremium: 6400,
+      },
+      results: recommendation,
+    });
+    expectValue('Client Age', '58 years');
+    expectValue('Dependants', '4');
+    expectValue('Medical Scheme', 'Classic Saver');
+    expectValue('Monthly Premium', 'R 6 400');
+    expect(report).not.toContain('Current Medical Scheme');
+    expect(report).not.toContain('Health Profile');
+    expect(report).not.toContain('GP Visits/Year');
+  });
+
+  it('says a premium was not specified when the adviser captured none', async () => {
+    await published('medical', {
+      inputs: { currentAge: 41, existingPlanType: '', existingTotalPremium: 0 },
+      results: recommendation,
+    });
+    expectValue('Medical Scheme', 'Not specified');
+    expectValue('Monthly Premium', 'Not specified');
+    expectValue('Dependants', '0');
+  });
+
   it('omits gap advice and chronic warnings when the legacy plan is adequate', async () => {
     const report = await published('medical', {
       inputs: { currentPlan: { hasGapCover: true }, healthNeeds: { chronicConditions: [] } },
@@ -413,4 +452,90 @@ it('separates senior rebates, medical credits and remaining TFSA room on a mixed
   expect(report).toContain('Impact: R 1 800');
   expect(report).toContain('Check annual limits');
   expect(report).toContain('No foreign credits assumed');
+});
+
+it('shows the retirement age and savings the adviser used, not the profile figures stored beside them', async () => {
+  await published('retirement', {
+    inputs: {
+      // Filled in by the server when the draft is created.
+      intendedRetirementAge: 65,
+      totalCurrentRetirementCapital: 130000,
+      totalMonthlyContribution: 3100,
+      // What the adviser entered.
+      currentAge: 40,
+      retirementAge: 60,
+      currentRetirementSavings: 0,
+      currentMonthlyContribution: 0,
+    },
+    results: {
+      yearsToRetirement: 20,
+      yearsInRetirement: 25,
+      hasShortfall: false,
+      requiredAdditionalContribution: 0,
+      realGrowthRate: 0.1,
+      realSalaryGrowth: 0.06,
+    },
+  });
+  expectValue('Retirement Age', '60 years');
+  expectValue('Years to Go', '20 years');
+  expectValue('Current Savings', 'R 0');
+  expectValue('Current Retirement Capital', 'R 0');
+  expectValue('Current Monthly Contribution', 'R 0');
+});
+
+describe('the tax computation', () => {
+  const taxInputs: TaxPlanningInputs = {
+    age: 45,
+    maritalStatus: 'single',
+    taxResidency: 'resident',
+    numberOfDependants: 0,
+    employmentIncome: 600000,
+    variableIncome: 0,
+    businessIncome: 0,
+    rentalIncome: 90000,
+    rentalExpenses: 30000,
+    interestIncome: 50000,
+    dividendIncome: 20000,
+    foreignIncome: 0,
+    capitalGainsRealised: 200000,
+    raContributions: 40000,
+    tfsaContributionsLifetime: 0,
+    medicalSchemeMembers: 1,
+  };
+
+  it('has lines that add up to the taxable income and the total', async () => {
+    const finalResults = TaxPlanningCalculationService.calculate(taxInputs);
+    await published('tax', { inputs: taxInputs, finalResults, recommendations: [] });
+
+    // Every line from "Gross Income" down to the next rule, signed as it reads.
+    const rows = [...document.querySelectorAll('.justify-between')].map((row) => {
+      const [label, value] = [...row.children].map((cell) => cell.textContent ?? '');
+      const amount = Number(value.replace(/[^0-9.]/g, ''));
+      return { label, amount: value.startsWith('(') ? -amount : amount };
+    });
+    const from = (label: string) => rows.findIndex((row) => row.label === label);
+    const sum = (start: string, end: string) =>
+      rows.slice(from(start), from(end)).reduce((total, row) => total + row.amount, 0);
+
+    expect(sum('Gross Income', 'Taxable Income')).toBeCloseTo(finalResults.taxableIncome, -1);
+    expect(finalResults.cgtPayable).toBeGreaterThan(0);
+    expect(sum('Net Income Tax', 'Total Tax Liability')).toBeCloseTo(
+      finalResults.totalTaxLiability,
+      -1,
+    );
+  });
+
+  it('names no taxed gain when a loss is larger than the income and the gain is exempt', async () => {
+    const inputs = {
+      ...taxInputs,
+      employmentIncome: 20000,
+      rentalExpenses: 400000,
+      capitalGainsRealised: 10000,
+    };
+    const finalResults = TaxPlanningCalculationService.calculate(inputs);
+    expect(finalResults.taxableIncome).toBe(0);
+    const report = await published('tax', { inputs, finalResults, recommendations: [] });
+    expect(report).toContain('Less: Rental & Business Expenses');
+    expect(report).not.toContain('Taxable Capital Gain');
+  });
 });

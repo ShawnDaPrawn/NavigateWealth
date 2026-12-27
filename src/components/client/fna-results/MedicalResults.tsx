@@ -3,8 +3,8 @@
  * Read-only view of published Medical Needs Analysis
  *
  * Data source: /supabase/functions/server/medical-fna-routes.ts
- * Backend stores inputs with nested structures: currentPlan, healthNeeds, preferences
- * Results use: hospitalCover, dayToDayCare, chronicCover, affordability
+ * The adviser's wizard stores flat inputs and a flat recommendation. Older
+ * records hold nested ones: currentPlan, healthNeeds, hospitalCover, ...
  */
 
 import { Card, CardContent, CardHeader, CardTitle } from '../../ui/card';
@@ -22,6 +22,7 @@ import {
   DollarSign,
 } from 'lucide-react';
 import { MedicalFNA, formatCurrency } from '../../../services/fna-api';
+import { medicalAnswers } from './medicalAnswers';
 
 interface MedicalResultsProps {
   fna: MedicalFNA;
@@ -30,9 +31,7 @@ interface MedicalResultsProps {
 export function MedicalResults({ fna }: MedicalResultsProps) {
   const { results, inputs } = fna;
 
-  // Safely access nested input structures
-  const currentPlan = inputs?.currentPlan;
-  const healthNeeds = inputs?.healthNeeds;
+  const { age, dependants, scheme, premium, currentPlan, healthNeeds } = medicalAnswers(inputs);
 
   // FNAs published from the admin wizard carry flat recommendation fields,
   // with any adviser overrides in `adjustments`. Gap cover is absent on FNAs
@@ -72,22 +71,22 @@ export function MedicalResults({ fna }: MedicalResultsProps) {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div className="bg-white p-3 rounded-lg border border-red-100">
                   <p className="text-xs text-gray-600 mb-1">Client Age</p>
-                  <p className="text-gray-900">{inputs?.clientAge || 0} years</p>
+                  <p className="text-gray-900">
+                    {age === undefined ? 'Not specified' : `${age} years`}
+                  </p>
                 </div>
                 <div className="bg-white p-3 rounded-lg border border-red-100">
                   <p className="text-xs text-gray-600 mb-1">Dependants</p>
-                  <p className="text-gray-900">{inputs?.dependants?.length || 0}</p>
+                  <p className="text-gray-900">{dependants}</p>
                 </div>
                 <div className="bg-white p-3 rounded-lg border border-red-100">
                   <p className="text-xs text-gray-600 mb-1">Medical Scheme</p>
-                  <p className="text-gray-900 text-xs">
-                    {currentPlan?.schemeName || 'Not specified'}
-                  </p>
+                  <p className="text-gray-900 text-xs">{scheme || 'Not specified'}</p>
                 </div>
                 <div className="bg-white p-3 rounded-lg border border-red-100">
                   <p className="text-xs text-gray-600 mb-1">Monthly Premium</p>
                   <p className="text-gray-900">
-                    {formatCurrency(currentPlan?.monthlyPremium || 0)}
+                    {premium ? formatCurrency(premium) : 'Not specified'}
                   </p>
                 </div>
               </div>
