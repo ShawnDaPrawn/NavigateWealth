@@ -1,8 +1,10 @@
 import { it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen, render, fireEvent } from '@testing-library/react';
+import { screen, render, fireEvent, within } from '@testing-library/react';
 import * as M from '../menubar';
 import * as C from '../context-menu';
+import * as A from '../alert-dialog';
 import * as D from '../drawer';
+import * as O from '../dialog';
 import * as H from '../hover-card';
 import * as K from '../command';
 import { Toaster } from '../sonner';
@@ -79,6 +81,48 @@ it('provides a labelled drawer with a dismiss action', () => {
   expect(screen.getByRole('dialog', { name: 'Details' }).textContent).toContain('Allocation');
   fireEvent.click(screen.getByText('Done'));
   expect(change).toHaveBeenLastCalledWith(false);
+});
+
+it('calls a dialog by the title inside its header, and by nothing else', () => {
+  render(
+    <O.Dialog open>
+      <O.DialogContent>
+        <O.DialogHeader>
+          <O.DialogTitle>Approve the application?</O.DialogTitle>
+          <O.DialogDescription>The client is told by email.</O.DialogDescription>
+        </O.DialogHeader>
+        <O.DialogFooter>
+          <button>Confirm approval</button>
+        </O.DialogFooter>
+      </O.DialogContent>
+    </O.Dialog>,
+  );
+  const dialog = screen.getByRole('dialog', {
+    name: 'Approve the application?',
+    description: 'The client is told by email.',
+  });
+  expect(within(dialog).getAllByRole('heading')).toHaveLength(1);
+});
+
+it('calls a question that needs an answer by its title as well', () => {
+  render(
+    <A.AlertDialog open>
+      <A.AlertDialogContent>
+        <A.AlertDialogHeader>
+          <A.AlertDialogTitle>Delete the draft?</A.AlertDialogTitle>
+          <A.AlertDialogDescription>It cannot be brought back.</A.AlertDialogDescription>
+        </A.AlertDialogHeader>
+        <A.AlertDialogFooter>
+          <A.AlertDialogCancel>Keep it</A.AlertDialogCancel>
+        </A.AlertDialogFooter>
+      </A.AlertDialogContent>
+    </A.AlertDialog>,
+  );
+  const question = screen.getByRole('alertdialog', {
+    name: 'Delete the draft?',
+    description: 'It cannot be brought back.',
+  });
+  expect(within(question).getAllByRole('heading')).toHaveLength(1);
 });
 
 it('portals help text only while its controlled hover card is open', () => {
