@@ -1,12 +1,13 @@
 /**
  * A7 — Figma asset WebP pre-build step.
  *
- * The problem this closes: `src/assets` holds 811 MB of raw Figma exports that
- * are reachable from `figma:asset/<name>` imports, so Vite emits every one of
- * them into `dist/`. They are camera-resolution files — the largest is
- * 8256x5504 (45 megapixels, 31 MB) — rendered into cards and heroes that are
- * never wider than about 1440 CSS px. Users on South African mobile data were
- * downloading tens of megabytes per page.
+ * The problem this closes: a `figma:asset/<name>` import makes Vite emit the
+ * raw Figma export into `dist/`. When this was written those were 811 MB of
+ * camera-resolution files — the largest 8256x5504 (45 megapixels, 31 MB) —
+ * rendered into cards and heroes that are never wider than about 1440 CSS px.
+ * Users on South African mobile data were downloading tens of megabytes per
+ * page. Most of those pictures have since gone from the site, and their
+ * originals from the repository; the next large export would do it again.
  *
  * `vite.config.ts`'s `figmaAssetResolver` has always preferred a `.webp`
  * sibling over the original. Nothing ever generated one, so that branch was
@@ -14,15 +15,14 @@
  * missing half: it emits exactly the `<name>.webp` the resolver looks for.
  *
  * Where the output goes: `node_modules/.cache/figma-webp/`. That keeps
- * generated binaries out of a `.git` that is already ~892 MB (the roadmap is
- * explicit about not committing more), and it is one of the few directories
- * Vercel persists between builds, so the expensive resize is paid once rather
- * than on every deploy.
+ * generated binaries out of git, whose history already carries the old
+ * originals, and it is one of the few directories Vercel persists between
+ * builds, so the expensive resize is paid once rather than on every deploy.
  *
  * A COLD OR FAILED CACHE IS NOT A CORRECTNESS PROBLEM, and it is not a 31 MB
  * one either. The resolver falls through this cache to the optimized siblings
  * already committed beside the originals (`<hash>.jpg`, ~300 KB) and only then
- * to the original itself, so the worst case for the 62 assets that have a
+ * to the original itself, so the worst case for an asset that has a
  * sibling is a 300 KB JPEG rather than a camera-scale PNG. That ladder is
  * asserted by `src/__tests__/figma-asset-weight.test.ts`, which deliberately
  * measures the cold path.
@@ -150,10 +150,10 @@ async function readManifest() {
  *
  * Keyed on file *contents*, deliberately, not mtime: git does not preserve
  * mtimes, so every CI and Vercel build starts from a fresh checkout where all
- * timestamps are new. An mtime-based key would miss on all 68 assets on every
+ * timestamps are new. An mtime-based key would miss on every asset on every
  * deploy and regenerate them, which is exactly the cost the persistent cache
- * exists to avoid. Hashing all 852 MB streams through in ~1.7 s, against ~27 s
- * to re-encode, so contents are both the correct key and the cheaper one.
+ * exists to avoid. Hashing streamed through 852 MB in ~1.7 s, against ~27 s to
+ * re-encode, so contents are both the correct key and the cheaper one.
  */
 async function cacheKey(source, stat) {
   const hash = createHash('sha1');
