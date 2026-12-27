@@ -2,6 +2,7 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { APIError } from './error.middleware.ts';
 import { listClosedClientEmails } from './closed-client-emails.ts';
+import { hasLeftNewsletter } from './newsletter-consent.ts';
 import { backfillLegacyNewsletterSubscribersToGroup } from './newsletter-group-service.ts';
 import {
   chunkArray,
@@ -140,7 +141,7 @@ async function collectRecipientsFromRequestedLegacySubscriptions(
         `${NEWSLETTER_PREFIX}${email}`,
       )) as NewsletterSubscription | null;
       // The group can still hold someone who has unsubscribed.
-      if (subscription?.active === false) recipientMap.delete(email);
+      if (hasLeftNewsletter(subscription)) recipientMap.delete(email);
       if (!subscription?.confirmed || subscription.active === false) continue;
       if (recipientMap.has(email)) continue;
 
@@ -192,7 +193,7 @@ async function collectRecipientsFromAllLegacySubscriptions(
       const email = subscription?.email?.trim().toLowerCase();
       if (!email) continue;
       // The group can still hold someone who has unsubscribed.
-      if (subscription?.active === false) recipientMap.delete(email);
+      if (hasLeftNewsletter(subscription)) recipientMap.delete(email);
       if (!subscription?.confirmed || subscription.active === false) continue;
       if (recipientMap.has(email)) continue;
 

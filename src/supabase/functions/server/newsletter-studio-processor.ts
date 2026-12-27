@@ -32,6 +32,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { getFooterSettings, sendEmail } from './email-service.ts';
 import type { EmailFooterSettings } from './email-core.ts';
 import { listGroupDeliveries } from './email-delivery-log.ts';
+import { hasLeftNewsletter } from './newsletter-consent.ts';
 import { listSubscribers } from './newsletter-service.ts';
 import {
   chunkArray,
@@ -134,7 +135,7 @@ export interface ProcessOptions {
 async function loadOptedOutEmails(): Promise<Set<string>> {
   try {
     const subscribers = await listSubscribers();
-    return new Set(subscribers.filter((s) => s.active === false).map((s) => s.email.toLowerCase()));
+    return new Set(subscribers.filter(hasLeftNewsletter).map((s) => s.email.toLowerCase()));
   } catch (error) {
     throw new Error(
       `Nothing was sent, because the list of people who unsubscribed could not be read. The next run tries again. (${getErrMsg(error)})`,

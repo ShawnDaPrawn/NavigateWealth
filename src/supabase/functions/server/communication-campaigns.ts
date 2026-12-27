@@ -20,6 +20,7 @@ import type {
 import { resolveAdminDisplayNames, stripHtmlForSearch } from './communication-service-helpers.ts';
 import type { SimpleClient } from './communication-service-helpers.ts';
 import { getAllClients, sendMessage } from './communication-messaging.ts';
+import { hasLeftNewsletter } from './newsletter-consent.ts';
 import { listSubscribers } from './newsletter-service.ts';
 import {
   createCampaignOnce,
@@ -428,7 +429,7 @@ async function prepareSend(campaign: Campaign, clients: SimpleClient[]): Promise
   // Every email to a contact who is not a client carries an unsubscribe link.
   // Using it stops the next message too, whichever group they are in.
   if (externalContacts.length > 0) {
-    const left = (await listSubscribers()).filter((s) => !s.active && s.unsubscribedAt);
+    const left = (await listSubscribers()).filter(hasLeftNewsletter);
     const leftEmails = new Set(left.map((s) => emailKey(s.email)));
     externalContacts = externalContacts.filter((c) => !leftEmails.has(emailKey(c.email)));
   }
