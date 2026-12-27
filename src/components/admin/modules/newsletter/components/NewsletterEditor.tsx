@@ -18,6 +18,7 @@ import { DESCRIPTION_MAX_LENGTH, SUBSCRIBER_LIST_ID, TITLE_MAX_LENGTH } from '..
 import {
   useCreateCampaign,
   useStudioLists,
+  useUpdateCampaign,
   useUploadCampaignPdf,
 } from '../hooks/useNewsletterStudio';
 import { currentIssueMonth } from '../utils/issueMonth';
@@ -45,8 +46,9 @@ export function NewsletterEditor({
 
   const lists = useStudioLists();
   const create = useCreateCampaign();
+  const update = useUpdateCampaign();
   const upload = useUploadCampaignPdf();
-  const pending = create.isPending || upload.isPending;
+  const pending = create.isPending || update.isPending || upload.isPending;
 
   const titleOk = title.trim().length > 0 && title.trim().length <= TITLE_MAX_LENGTH;
   const descriptionOk =
@@ -68,15 +70,20 @@ export function NewsletterEditor({
       return;
     }
     setUploadError(null);
+    const details = {
+      title: title.trim(),
+      description: description.trim(),
+      listIds,
+      issueMonth,
+      publishToWebsite,
+    };
     let id = createdId;
-    if (!id) {
-      const draft = await create.mutateAsync({
-        title: title.trim(),
-        description: description.trim(),
-        listIds,
-        issueMonth,
-        publishToWebsite,
-      });
+    if (id) {
+      // A retry after a failed upload: the draft is stored, what changed since is not.
+      const saved = await update.mutateAsync({ id, patch: details }).catch(() => null);
+      if (!saved) return; // the hook says why
+    } else {
+      const draft = await create.mutateAsync(details);
       id = draft.id;
       setCreatedId(id);
     }

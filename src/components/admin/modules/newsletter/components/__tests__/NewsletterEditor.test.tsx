@@ -17,12 +17,14 @@ const hooks = vi.hoisted(() => ({
     isLoading: false,
   },
   create: { mutateAsync: vi.fn(async () => ({ id: 'new-1' })), isPending: false },
+  update: { mutateAsync: vi.fn(async () => ({ id: 'new-1' })), isPending: false },
   upload: { mutateAsync: vi.fn(async () => ({ id: 'new-1' })), isPending: false },
 }));
 
 vi.mock('../../hooks/useNewsletterStudio', () => ({
   useStudioLists: () => hooks.lists,
   useCreateCampaign: () => hooks.create,
+  useUpdateCampaign: () => hooks.update,
   useUploadCampaignPdf: () => hooks.upload,
 }));
 
@@ -124,6 +126,30 @@ describe('NewsletterEditor', () => {
     // The draft was created once; only the upload ran twice.
     expect(hooks.create.mutateAsync).toHaveBeenCalledTimes(1);
     expect(hooks.upload.mutateAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('saves what was changed between the failed upload and the retry', async () => {
+    hooks.upload.mutateAsync.mockRejectedValueOnce(new Error('The file is not a PDF.'));
+    const onCreated = vi.fn();
+    const { container } = render(<NewsletterEditor onCreated={onCreated} onCancel={vi.fn()} />);
+    fill(container);
+    fireEvent.click(screen.getByRole('button', { name: /save draft/i }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/not a PDF/));
+    expect(hooks.update.mutateAsync).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'October issue' } });
+    hooks.update.mutateAsync.mockRejectedValueOnce(new Error('No connection'));
+    fireEvent.click(screen.getByRole('button', { name: /retry pdf upload|save draft/i }));
+    await waitFor(() => expect(hooks.update.mutateAsync).toHaveBeenCalledOnce());
+    expect(onCreated).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /retry pdf upload|save draft/i }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith('new-1'));
+    expect(hooks.update.mutateAsync).toHaveBeenLastCalledWith({
+      id: 'new-1',
+      patch: expect.objectContaining({ title: 'October issue' }),
+    });
+    expect(hooks.create.mutateAsync).toHaveBeenCalledTimes(1);
   });
 
   it('can save a draft without a PDF', async () => {

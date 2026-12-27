@@ -12,6 +12,7 @@ import {
   type UsageKey,
 } from './repositories/vasco-guardrails-repository.ts';
 export type { VascoGuardrailStore } from './repositories/vasco-guardrails-repository.ts';
+import { VASCO_PUBLIC_MAX_MESSAGES } from '../../../shared/vasco-public-limits.ts';
 
 export const VASCO_PUBLIC_LIMITS = {
   visitorDaily: 10,
@@ -20,7 +21,7 @@ export const VASCO_PUBLIC_LIMITS = {
   burstWindowMs: 5 * 60 * 1000,
   dailyEstimatedTokens: 100_000,
   maxUserMessageChars: 1_200,
-  maxSubmittedMessages: 12,
+  maxSubmittedMessages: VASCO_PUBLIC_MAX_MESSAGES,
   maxResponseTokens: 600,
 } as const;
 

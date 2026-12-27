@@ -52,13 +52,14 @@
  * Memory Optimisation:
  *   - 256-dim embeddings (not 1536) → ~1 KB per vector instead of ~6 KB
  *   - Embeddings and text split across two KV entries → retrieval loads only vectors
- *   - Sources processed one-at-a-time during retrieval to avoid bulk loading
+ *   - Vectors read a few batches at a time, once per worker (vasco-library-vectors.ts)
  */
 
 import { createKvRepository } from './repositories/kv-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getAllEntries, type KBEntry } from './kb-service.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
+import { inBatches, passageVectors, type VectorSource } from './vasco-library-vectors.ts';
 
 const log = createModuleLogger('vasco-rag');
 
@@ -376,12 +377,6 @@ async function hashText(text: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function inBatches<T>(items: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
-  return out;
-}
-
 /** The text Vasco should be able to retrieve for an article. */
 function articleToText(article: ArticleRecord): string | null {
   const body = article.body || article.content || '';
@@ -455,7 +450,7 @@ async function embedBatch(texts: string[]): Promise<number[][]> {
 // COSINE SIMILARITY
 // ============================================================================
 
-function cosineSimilarity(a: number[], b: number[]): number {
+function cosineSimilarity(a: ArrayLike<number>, b: ArrayLike<number>): number {
   let dotProduct = 0;
   let normA = 0;
   let normB = 0;
@@ -1160,11 +1155,14 @@ export interface RetrieveOptions {
   agentId?: string;
 }
 
-interface SearchSource {
+interface SearchSource extends VectorSource {
   sourceType: RagSourceType;
   sourceId: string;
-  chunkCount: number;
   boost: number;
+}
+
+function passageId({ source, chunkIndex }: { source: SearchSource; chunkIndex: number }): string {
+  return `${source.key}:${chunkIndex}`;
 }
 
 function isVisibleToAgent(scope: 'all' | string[] | undefined, agentId?: string): boolean {
@@ -1183,7 +1181,7 @@ function priorityBoost(priority: number | undefined): number {
  * articles and live knowledge base entries.
  *
  * Memory strategy:
- *   1. Load ONLY embedding vectors (256 floats each ≈ 2 KB) — no text
+ *   1. Load ONLY embedding vectors (256 floats each ≈ 1 KB) — no text
  *   2. Compute similarity, keep a bounded top-K scoring list
  *   3. Fetch full text ONLY for the top-K winners
  */
@@ -1199,7 +1197,9 @@ export async function retrieveContext(
       .map((s) => ({
         sourceType: s.sourceType,
         sourceId: s.sourceId,
+        key: sourceKey(s.sourceType, s.sourceId),
         chunkCount: s.chunkCount,
+        version: s.contentHash ? `${s.contentHash}@${s.indexedAt}` : '',
         boost: s.sourceType === 'kb' ? priorityBoost(s.priority) : 1,
       }));
     if (sources.length === 0) return [];
@@ -1211,24 +1211,13 @@ export async function retrieveContext(
     const MAX_CANDIDATES = TOP_K * 3;
     let scored: Array<{ source: SearchSource; chunkIndex: number; score: number }> = [];
 
-    // Process ONE source at a time — load its embeddings, score, release
+    const vectors = await passageVectors(sources, (ids) => embRepo.getMany(ids));
     for (const source of sources) {
-      const base = sourceKey(source.sourceType, source.sourceId);
-      const ids = Array.from({ length: source.chunkCount }, (_, i) => `${base}:${i}`);
-      const embeddings: (StoredEmbedding | null)[] = [];
-      for (const batch of inBatches(ids, KV_BATCH)) {
-        embeddings.push(...(await embRepo.getMany(batch)));
-      }
-
-      for (let i = 0; i < embeddings.length; i++) {
-        const emb = embeddings[i];
-        if (!emb?.embedding) continue;
-
-        const score = cosineSimilarity(queryEmbedding, emb.embedding) * source.boost;
-        if (score >= MIN_SIMILARITY) {
-          scored.push({ source, chunkIndex: emb.chunkIndex ?? i, score });
-        }
-      }
+      vectors.get(source.key)!.forEach((vector, chunkIndex) => {
+        if (!vector) return;
+        const score = cosineSimilarity(queryEmbedding, vector) * source.boost;
+        if (score >= MIN_SIMILARITY) scored.push({ source, chunkIndex, score });
+      });
 
       // Prune scored list after each source to keep memory bounded
       if (scored.length > MAX_CANDIDATES) {
@@ -1243,10 +1232,7 @@ export async function retrieveContext(
     if (topK.length === 0) return [];
 
     // NOW fetch only the text for the winning chunks
-    const chunkIds = topK.map(
-      (s) => `${sourceKey(s.source.sourceType, s.source.sourceId)}:${s.chunkIndex}`,
-    );
-    const chunkTexts = await chunkRepo.getMany(chunkIds);
+    const chunkTexts = await chunkRepo.getMany(topK.map(passageId));
 
     const results: RetrievedContext[] = [];
     for (let i = 0; i < topK.length; i++) {
