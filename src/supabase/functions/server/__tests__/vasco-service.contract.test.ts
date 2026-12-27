@@ -54,11 +54,16 @@ const rag = vi.hoisted(() => ({
 }));
 vi.mock('../vasco-rag-service.ts', () => rag);
 
-const prompts = vi.hoisted(() => ({
-  replaceUntouchedSeed: vi.fn(async () => false),
-  ensureSeeded: vi.fn(async () => undefined),
-  getActivePrompt: vi.fn(async () => 'Stored Vasco prompt.'),
-}));
+const prompts = vi.hoisted(() => {
+  const getActivePrompt = vi.fn(async () => 'Stored Vasco prompt.');
+  return {
+    replaceUntouchedSeed: vi.fn(async () => false),
+    ensureSeeded: vi.fn(
+      async (_agentId: string, _context: string, seed: string) => (await getActivePrompt()) ?? seed,
+    ),
+    getActivePrompt,
+  };
+});
 vi.mock('../prompt-service.ts', () => prompts);
 
 import faqs from '../../../../components/seo/faqs.json';
