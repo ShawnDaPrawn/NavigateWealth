@@ -31,6 +31,7 @@ const sent = vi.hoisted(
   () => [] as Array<{ to?: string; subject?: string; html?: string; text?: string }>,
 );
 const submissionsCreate = vi.hoisted(() => vi.fn(async () => ({ id: 'sub_1' })));
+const mail = vi.hoisted(() => ({ configured: true }));
 
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
@@ -41,11 +42,11 @@ vi.mock('../stderr-logger.ts', async () =>
 );
 
 vi.mock('../email-service.ts', () => ({
-  isEmailConfigured: () => true,
+  isEmailConfigured: () => mail.configured,
   sendEmail: vi.fn(
     async (payload: { to?: string; subject?: string; html?: string; text?: string }) => {
-      sent.push(payload);
-      return true;
+      if (mail.configured) sent.push(payload);
+      return mail.configured;
     },
   ),
   getFooterSettings: async () => ({}),
@@ -97,6 +98,7 @@ beforeEach(() => {
   kvStore.clear();
   sent.length = 0;
   submissionsCreate.mockClear();
+  mail.configured = true;
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(MONDAY_10H00_SAST);
 });
@@ -166,6 +168,22 @@ describe('the times in the emails', () => {
       expect(html).toMatch(/Wednesday, 21 October 2026\D+08:30/);
       expect(html).toMatch(/Thursday, 22 October 2026\D+16:30/);
     }
+  });
+});
+
+describe('a booking whose emails cannot be sent', () => {
+  it('is still answered as received, because it is saved', async () => {
+    mail.configured = false;
+    const res = await post(booking());
+
+    expect(storedConsultations()).toHaveLength(1);
+    expect(submissionsCreate).toHaveBeenCalledOnce();
+    // An error here made the visitor book again for a request staff already had.
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      success: true,
+      emailsSent: { admin: false, acknowledgment: false },
+    });
   });
 });
 
