@@ -212,7 +212,7 @@ describe('Inbox review', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Accept changes to 2 policies' }));
     await waitFor(() =>
       expect(toast.warning).toHaveBeenCalledWith(
-        '1 change accepted, 1 not written. Those policies changed after this was read: check the new figures, then accept again.',
+        '1 change accepted, 1 not written. Check the figures now on the policy, then accept again.',
       ),
     );
     expect(toast.success).not.toHaveBeenCalled();

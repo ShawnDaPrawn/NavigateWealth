@@ -4,7 +4,7 @@
  *
  * Extracted verbatim from integrations.ts. Schema lookup + policy-number
  * resolution + field-value coercion + portal-meaning resolution, plus the tiny
- * value/date predicates (isBlank/valuesDiffer/isValidDate). Shared by the
+ * value predicates (isBlank/valuesDiffer). Shared by the
  * spreadsheet-sync routes and the portal extraction path, so it lives in a
  * common module both import from (vs a circular import back into
  * integrations.ts). Behaviour-preserving move.
@@ -21,7 +21,7 @@ import {
   parseFundHoldings,
 } from '../../../shared/funds/holdings.ts';
 import type { SchemaField, KvSchema, KvPolicy } from './integrations-types.ts';
-import type { IntegrationFieldBinding, IntegrationSyncRow } from './integrations-core-types.ts';
+import type { IntegrationFieldBinding } from './integrations-core-types.ts';
 
 export function isBlank(value: unknown): boolean {
   if (Array.isArray(value)) return value.length === 0;
@@ -38,36 +38,6 @@ function comparable(value: unknown): string {
 export function valuesDiffer(oldValue: unknown, newValue: unknown): boolean {
   return comparable(oldValue) !== comparable(newValue);
 }
-
-/**
- * Whether the policy was changed after this row was read, to something else
- * than the row proposes. The row then goes back for review with the figure now
- * on the policy: what was approved was a change from a figure that has since
- * been corrected, or that another row of the same file has replaced.
- */
-export function holdIfOvertaken(row: IntegrationSyncRow, policy: KvPolicy): boolean {
-  const locked = new Set(policy.lockedFields || []);
-  const overtaken = row.diffs.filter((diff) => {
-    const current = policy.data?.[diff.fieldId];
-    return (
-      !locked.has(diff.fieldId) &&
-      valuesDiffer(current, diff.oldValue) &&
-      valuesDiffer(current, diff.newValue)
-    );
-  });
-  if (overtaken.length === 0) return false;
-
-  for (const diff of overtaken) diff.oldValue = policy.data?.[diff.fieldId];
-  row.publishStatus = 'pending';
-  row.autoPublishEligible = false;
-  const names = overtaken.map((diff) => diff.fieldName).join(', ');
-  row.warnings = [
-    ...row.warnings,
-    `${names} changed on the policy after this was read. Check the figures, then try again.`,
-  ];
-  return true;
-}
-
 export function findPolicyNumberField(fields: SchemaField[]): SchemaField | undefined {
   return fields.find((field) => {
     const name = (field.name || '').toLowerCase();
@@ -322,8 +292,4 @@ export function resolveRawPortalValue(params: {
   return semanticMatch
     ? { key: semanticMatch[0], value: semanticMatch[1] }
     : { key: params.sourceHeader, value: undefined };
-}
-export function isValidDate(dateString: string): boolean {
-  const date = new Date(dateString);
-  return !isNaN(date.getTime());
 }

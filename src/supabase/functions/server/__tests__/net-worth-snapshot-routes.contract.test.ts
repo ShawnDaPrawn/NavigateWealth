@@ -132,10 +132,13 @@ describe('automatic net worth snapshots', () => {
         { outstandingBalance: 0 },
       ],
     });
+    // As a policy is stored: its values are under its product's field ids.
+    const retirement = { categoryId: 'retirement_pre' };
     kvStore.set('policies:client:a', [
-      { category: 'Retirement Annuity', data: { currentValue: '100', premium: '45' } },
-      { category: 'INVESTMENT', data: { fundValue: 120, monthlyPremium: '30' } },
-      { category: 'Life cover', data: { currentValue: 500, premium: 5 } },
+      { ...retirement, data: { ret_pre_3: '100', ret_pre_6: '45' } },
+      { categoryId: 'investments_voluntary', data: { inv_vol_3: 120, inv_vol_6: '30' } },
+      { categoryId: 'risk_planning', data: { rp_2: 500, rp_6: 5 } },
+      { ...retirement, archived: true, data: { ret_pre_3: 900, ret_pre_6: 70 } },
     ]);
     const response = await request(app, '/maintenance/auto-snapshot/a', { method: 'POST' });
     expect(response.status).toBe(200);

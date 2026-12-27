@@ -29,10 +29,12 @@ vi.mock('../stderr-logger.ts', async () =>
 );
 
 vi.mock('../integrations-derive.ts', () => ({
-  recalculateClientTotals: vi.fn(async () => undefined),
+  recalculateClientTotals: vi.fn(async () => true),
 }));
 
 const { buildSyncRun, publishSyncRun } = await import('../integrations-sync-engine.ts');
+const { recalculateClientTotals } = await import('../integrations-derive.ts');
+const kv = await import('../kv_store.tsx');
 
 const CLIENT = '11111111-2222-4333-8444-555555555555';
 const PROVIDER = 'allan-gray';
@@ -197,5 +199,43 @@ describe('a policy changed after the run was read', () => {
     const rows = (await publishSyncRun(run)).rows;
     expect(stored()).toBe(250);
     expect(rows.map((row) => row.publishStatus)).toEqual(['published', 'pending']);
+  });
+});
+
+describe('a run over more than one client', () => {
+  const OTHER = 'policies:client:other';
+  const values = () =>
+    [`policies:client:${CLIENT}`, OTHER].map(
+      (key) => (kvStore.get(key) as Array<{ data: Record<string, unknown> }>)[0].data,
+    );
+  const seedBoth = async () => {
+    seedPolicy([]);
+    const [policy] = kvStore.get(`policies:client:${CLIENT}`) as Array<{ data: object }>;
+    const data = { policy_number: 'AG-2', current_value: 100 };
+    kvStore.set(OTHER, [{ ...policy, id: 'pol-2', clientId: 'other', data }]);
+    return buildPortalRun([
+      { 'Policy Number': 'AG-1', 'Current Value': 250 },
+      { 'Policy Number': 'AG-2', 'Current Value': 250 },
+    ]);
+  };
+
+  it('keeps an edit made to one client while another is being written', async () => {
+    const run = await seedBoth();
+    vi.mocked(recalculateClientTotals).mockImplementationOnce(async () => {
+      const [policy] = kvStore.get(OTHER) as Array<{ data: object }>;
+      kvStore.set(OTHER, [{ ...policy, data: { ...policy.data, note: 'Typed just now' } }]);
+      return true;
+    });
+    await publishSyncRun(run);
+    expect(values()[1]).toMatchObject({ current_value: 250, note: 'Typed just now' });
+  });
+
+  it('keeps a row to accept again when its policy could not be saved, and writes the others', async () => {
+    const run = await seedBoth();
+    vi.mocked(kv.set).mockRejectedValueOnce(new Error('store offline'));
+    const { rows } = await publishSyncRun(run);
+    expect(rows.map((row) => row.publishStatus)).toEqual(['pending', 'published']);
+    expect(rows[0].warnings.join()).toContain('could not be saved, so nothing was written');
+    expect(values().map((data) => data.current_value)).toEqual([100, 250]);
   });
 });

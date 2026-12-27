@@ -149,6 +149,37 @@ it('loads the signed-in client’s policies and applies each subcategory schema 
   expect(action).toHaveBeenCalledOnce();
 });
 
+it('says that the policies did not load, not that the client holds nothing', async () => {
+  let online = false;
+  get.mockImplementation(async (path: string) => {
+    if (path.includes('/schemas')) return { fields: [] };
+    if (!online) throw new Error('offline');
+    return { policies: [{ id: '1', categoryId: 'risk_planning', providerName: 'Plan A' }] };
+  });
+  render(
+    <MemoryRouter>
+      <DynamicServicePageWrapper
+        categoryId="risk_planning"
+        title="Risk management"
+        description="Overview"
+        serviceId="risk-management"
+        themeColor="purple"
+        insights={[]}
+        quickActions={[]}
+      />
+    </MemoryRouter>,
+  );
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'Your policies could not be loaded.',
+  );
+  expect(screen.queryByText(/You hold nothing/)).toBeNull();
+
+  online = true;
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('Plan A')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 const analysis = { fnaType: 'risk', title: 'Cover needs', description: 'Supply details' } as const;
 function Section({ clientId }: { clientId?: string }) {
   return useServiceFnaSection({ ...analysis, clientId }).topContent;

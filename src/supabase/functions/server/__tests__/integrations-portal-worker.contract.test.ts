@@ -415,6 +415,30 @@ it.each([0, 1, 2])('stages only completed, valued policies when %i fail', async 
   expect(kvStore.get('sync-run:' + stagedRun.id)).toMatchObject({ summary: { totalRows: 1 } });
 });
 
+it('stages a retried policy without staging again what an earlier run staged', async () => {
+  // Staged again, the first policy's old value would be published over whatever
+  // an adviser has corrected since.
+  seedJob(JOB, { stagedRunId: 'first' });
+  seedCreatePrerequisites();
+  portal.seedMappingConfig();
+  kvStore.set('sync-run:first', { id: 'first', createdAt: '2026-01-01T09:05:00.000Z', rows: [] });
+  const read = (id: string, premium: number, completedAt: string) => ({
+    ...item,
+    id,
+    status: 'completed',
+    rawData: { 'Current value': 'R 2,000', premium },
+    completedAt,
+  });
+  kvStore.set(itemKey, [
+    read('first-time', 210, '2026-01-01T09:00:00.000Z'),
+    read('retried', 310, '2026-01-01T10:00:00.000Z'),
+  ]);
+  const { stagedRun } = await send('stage-items');
+  expect(stagedRun.rows.map((row: { rawData: object }) => row.rawData)).toEqual([
+    expect.objectContaining({ premium: 310 }),
+  ]);
+});
+
 it('rejects missing rows and drops rows containing only metadata before staging', async () => {
   seedJob();
   seedCreatePrerequisites();

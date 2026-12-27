@@ -67,13 +67,14 @@ export function useInboxRun(runId: string | null) {
     onSuccess: (published, rowIds) => {
       const sent = published.rows.filter((row) => rowIds.includes(row.id));
       const written = sent.filter((row) => row.publishStatus === 'published').length;
-      // The server hands a row back when its policy was changed in the meantime.
+      // The server hands a row back when its policy was changed in the meantime,
+      // or could not be saved.
       const back = sent.filter(isReady).length;
       const accepted = `${written} ${written === 1 ? 'change' : 'changes'} accepted`;
       if (back === 0) toast.success(accepted);
       else {
         toast.warning(
-          `${accepted}, ${back} not written. Those policies changed after this was read: check the new figures, then accept again.`,
+          `${accepted}, ${back} not written. Check the figures now on the policy, then accept again.`,
         );
       }
       queryClient.setQueryData(integrationsKeys.syncRun(runId), published);

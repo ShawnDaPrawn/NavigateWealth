@@ -234,6 +234,16 @@ it('ties progress, a retry and the sign-in code to the selected job', async () =
   });
 });
 
+it('says when no worker started for a retried policy', async () => {
+  const m = setup();
+  api.retryPortalJobItem.mockResolvedValue({ job: { ...job, actionsDispatchError: 'Bad token' } });
+  await act(async () => {
+    await m.retryPortalJobItemMutation.mutateAsync(item);
+  });
+  expect(toast.warning).toHaveBeenCalledWith('Bad token');
+  expect(toast.success).not.toHaveBeenCalled();
+});
+
 it('saves explicit and default columns, applies selector edits and refreshes the selected profile', async () => {
   const m = setup();
   await act(async () => {

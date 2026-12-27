@@ -8,12 +8,12 @@
  * Fresh file moved to root to fix bundling issues
  */
 
-import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { readDashboardApplications } from './repositories/reporting-applications-repository.ts';
 import { countCommunicationHistory } from './repositories/reporting-communications-repository.ts';
 import { readDashboardProfiles } from './repositories/reporting-profiles-repository.ts';
 import { listAllTasks } from './repositories/tasks-repository.ts';
+import { listNeedsAnalyses } from './repositories/needs-analysis-repository.ts';
 import type {
   DashboardReport,
   KeyStats,
@@ -21,7 +21,6 @@ import type {
   RevenueReport,
   AUMReport,
   KvReportTask,
-  KvReportFna,
 } from './reporting-types.ts';
 
 const log = createModuleLogger('reporting-service');
@@ -55,10 +54,10 @@ export async function getDashboardReport(): Promise<DashboardReport> {
   // namespace, which rows count as tasks (matching GET /tasks/stats) and the
   // legacy camelCase `dueDate` fallback, so this dashboard cannot become a
   // fourth opinion on any of the three.
-  const [clients, applications, fnas, totalCommunications, tasks] = await Promise.all([
+  const [clients, applications, analyses, totalCommunications, tasks] = await Promise.all([
     readDashboardProfiles(thirtyDaysAgo),
     readDashboardApplications(thirtyDaysAgo, sixtyDaysAgo),
-    kv.getByPrefix('fna:'),
+    listNeedsAnalyses('reporting dashboard'),
     countCommunicationHistory(),
     listAllTasks('reporting dashboard task metrics'),
   ]);
@@ -70,7 +69,8 @@ export async function getDashboardReport(): Promise<DashboardReport> {
     recent: recentApplications,
     previous: previousPeriodApplications,
   } = applications;
-  const totalFNAs = fnas?.length || 0;
+  const analysesWith = (status: string) =>
+    analyses.filter(({ row }) => row.status === status).length;
 
   // Calculate Task Metrics
   const todayStr = today.toISOString().split('T')[0];
@@ -137,9 +137,9 @@ export async function getDashboardReport(): Promise<DashboardReport> {
       approved: applications.approved,
     },
     fnas: {
-      total: totalFNAs,
-      published: fnas?.filter((f: KvReportFna) => f.status === 'published').length || 0,
-      draft: fnas?.filter((f: KvReportFna) => f.status === 'draft').length || 0,
+      total: analyses.length,
+      published: analysesWith('published'),
+      draft: analysesWith('draft'),
     },
     tasks: {
       total: totalTasks,

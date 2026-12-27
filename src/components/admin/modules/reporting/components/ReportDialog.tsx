@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from '../../../../ui/select';
 import { Play, Calendar, X } from 'lucide-react';
+import { REPORT_SOURCES, type ReportDataSource } from '../reportSources';
 import { Report } from '../types';
 
 /**
@@ -93,6 +94,8 @@ export function ReportDialog({ open, onOpenChange, report, onRun, onDelete }: Re
   };
 
   const hasDateFilter = startDate !== '' || endDate !== '';
+  const takesDateRange =
+    REPORT_SOURCES[(report.dataSource ?? report.id) as ReportDataSource]?.dateRange;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -119,8 +122,8 @@ export function ReportDialog({ open, onOpenChange, report, onRun, onDelete }: Re
             </p>
           </div>
 
-          {/* Date Range Filter */}
-          <div className="space-y-3">
+          {/* Date Range Filter: only where the export applies it */}
+          <div className="space-y-3" hidden={!takesDateRange}>
             <div className="flex items-center justify-between">
               <Label className="flex items-center gap-1.5">
                 <Calendar className="h-3.5 w-3.5 text-muted-foreground" />

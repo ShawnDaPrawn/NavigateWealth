@@ -37,15 +37,10 @@ import {
   ReinstatePolicySchema,
   RecalculateTotalsSchema,
 } from './integrations-validation.ts';
-import type {
-  KvPolicy,
-  KvSchema,
-  SchemaField,
-  KvProvider,
-  KvFnaEntry,
-} from './integrations-types.ts';
+import type { KvPolicy, KvSchema, SchemaField, KvProvider } from './integrations-types.ts';
 import { recalculateClientTotals } from './integrations-derive.ts';
 import { collectPolicyRenewals } from './integrations-policy-renewals.ts';
+import { listNeedsAnalyses } from './repositories/needs-analysis-repository.ts';
 import { parseDashboardPeriod, periodWindow } from './dashboard-period.ts';
 import { POLICY_DOC_BUCKET, POLICY_CATEGORY_LABELS } from './integrations-document-storage.ts';
 import { requireClientAccess, requireStaffClientAccess } from './client-access.ts';
@@ -121,11 +116,12 @@ app.get('/policies', requireAuth, async (c) => {
 
     return c.json({ policies });
   } catch (e) {
-    log.error('Error fetching policies, returning empty array:', e as Error, {
+    // Not an empty list: every reader shows that as "this client holds nothing".
+    log.error('Error fetching policies:', e as Error, {
       clientId: c.req.query('clientId'),
       categoryId: c.req.query('categoryId'),
     });
-    return c.json({ policies: [] });
+    return c.json({ error: 'The policies could not be loaded. Try again in a moment.' }, 500);
   }
 });
 
@@ -327,6 +323,24 @@ app.post('/policies', requireAuth, async (c) => {
   }
 });
 
+/**
+ * A policy's values after an edit. The form sends all it was opened with and
+ * names what its user changed. Everything else stays as it is on the policy
+ * now, so a provider update or a colleague's edit made meanwhile is kept.
+ */
+function valuesAfterEdit(
+  stored: KvPolicy['data'],
+  sent: KvPolicy['data'],
+  changedFields: string[],
+): KvPolicy['data'] {
+  const values = { ...stored };
+  for (const fieldId of changedFields) {
+    if (Object.hasOwn(sent, fieldId)) values[fieldId] = sent[fieldId];
+    else delete values[fieldId];
+  }
+  return values;
+}
+
 // PUT /policies
 app.put('/policies', requireAuth, async (c) => {
   try {
@@ -335,7 +349,7 @@ app.put('/policies', requireAuth, async (c) => {
     if (!parsed.success) {
       return c.json({ error: 'Validation failed', ...formatZodError(parsed.error) }, 400);
     }
-    const { id, clientId, categoryId, providerId, providerName, data } = parsed.data;
+    const { id, clientId, categoryId, providerId, providerName, data, changedFields } = parsed.data;
     const denied = await requireStaffClientAccess(c, clientId);
     if (denied) return denied;
 
@@ -366,7 +380,10 @@ app.put('/policies', requireAuth, async (c) => {
       categoryId: categoryId || policies[policyIndex].categoryId,
       providerId: providerId || policies[policyIndex].providerId,
       providerName: newProviderName,
-      data: data || policies[policyIndex].data,
+      data:
+        data && changedFields
+          ? valuesAfterEdit(policies[policyIndex].data, data, changedFields)
+          : data || policies[policyIndex].data,
       updatedAt: new Date().toISOString(),
     };
 
@@ -476,28 +493,15 @@ app.post('/recalculate-totals', requireAuth, async (c) => {
   }
 });
 
-/** Every FNA/INA namespace whose published entries count toward the dashboard total. */
-const FNA_NAMESPACES = [
-  'risk_planning_fna:client:',
-  'medical_fna:client:',
-  'retirement_fna:client:',
-  'investment_ina:client:',
-  'tax_planning_fna:client:',
-  'estate_planning_fna:client:',
-] as const;
-
 // GET /dashboard-stats
 app.get('/dashboard-stats', requireAdmin, async (c) => {
   // ?period=month|30d|year picks the window for "new policies".
   const period = parseDashboardPeriod(c.req.query('period'));
   if (!period) return c.json({ error: 'period must be month, 30d or year' }, 400);
   try {
-    // Seven independent namespace scans. They used to be awaited one at a
-    // time, so this route cost the sum of seven round trips while the admin
-    // dashboard waited on it; issued together it costs the slowest one.
-    const [allPoliciesKeys, ...fnaNamespaces] = await Promise.all([
+    const [allPoliciesKeys, analyses] = await Promise.all([
       getByPrefix('policies:client:'),
-      ...FNA_NAMESPACES.map((prefix) => getByPrefix(prefix)),
+      listNeedsAnalyses('dashboard stats'),
     ]);
 
     let totalActivePolicies = 0;
@@ -515,15 +519,7 @@ app.get('/dashboard-stats', requireAdmin, async (c) => {
       }
     }
 
-    const countPublished = (items: KvFnaEntry[]) => {
-      if (!items || !Array.isArray(items)) return 0;
-      return items.filter((item) => item?.status === 'published').length;
-    };
-
-    let publishedFnasCount = 0;
-    for (const entries of fnaNamespaces) {
-      publishedFnasCount += countPublished(entries as KvFnaEntry[]);
-    }
+    const publishedFnasCount = analyses.filter(({ row }) => row.status === 'published').length;
 
     log.info('Dashboard stats calculated', {
       activePolicies: totalActivePolicies,
@@ -559,7 +555,10 @@ app.get('/policy-renewals', requireAdmin, async (c) => {
     return c.json({ renewals });
   } catch (e) {
     log.error('Error fetching policy renewals:', e);
-    return c.json({ renewals: [] });
+    return c.json(
+      { error: 'The policy renewals could not be loaded. Try again in a moment.' },
+      500,
+    );
   }
 });
 

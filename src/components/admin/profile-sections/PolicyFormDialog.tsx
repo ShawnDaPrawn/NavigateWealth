@@ -28,6 +28,7 @@ import {
   SUBTAB_TO_CATEGORY,
   findFieldByKeyIds,
   hasPolicyValue,
+  changedPolicyFields,
   normalizePolicyDataForStructure,
   preparePolicyDataForSave,
   getApplyableExtractedFields,
@@ -390,13 +391,12 @@ export function PolicyFormDialog({
         providerId: selectedProvider.id,
         providerName: selectedProvider.name,
         data: finalData,
+        // The server leaves the rest as it is on the policy now.
+        changedFields: editingPolicy && changedPolicyFields(editingPolicy.data, finalData),
         createdAt: editingPolicy?.createdAt || new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
       };
 
-      await (editingPolicy
-        ? api.put('/integrations/policies', policyData)
-        : api.post('/integrations/policies', policyData));
+      await api[editingPolicy ? 'put' : 'post']('/integrations/policies', policyData);
       // Every cached view of this client's policies (Overview, Policies tab)
       // refetches now, rather than showing the pre-save values.
       void invalidateClientPolicies(queryClient, clientId);

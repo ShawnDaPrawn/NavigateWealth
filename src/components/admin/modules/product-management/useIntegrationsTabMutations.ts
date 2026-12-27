@@ -332,7 +332,8 @@ export function useIntegrationsTabMutations({
     },
     onSuccess: ({ job }) => {
       setPortalJob(job);
-      toast.success('Policy queued for retry.');
+      if (job.actionsDispatchError) toast.warning(job.actionsDispatchError);
+      else toast.success('Policy queued for retry.');
       queryClient.invalidateQueries({ queryKey: integrationsKeys.portalJobItems(job.id) });
       queryClient.invalidateQueries({
         queryKey: integrationsKeys.latestPortalJob(selectedProviderId, selectedCategoryId),

@@ -40,6 +40,7 @@ import {
 } from './integrations-portal-credentials.ts';
 import { getPortalAutomationCategoryError } from './integrations-portal-guards.ts';
 import { getPortalFlow } from './integrations-portal-flow.ts';
+import { portalJobIsUnderWay } from './integrations-portal-job-state.ts';
 import {
   portalConnections,
   portalJobPointers,
@@ -65,22 +66,8 @@ const TERMINAL_STATUSES = new Set([
   'cancelled',
 ]);
 
-/** Statuses that mean a worker is still in the middle of the attempt. */
-const IN_FLIGHT_STATUSES = new Set([
-  'queued',
-  'running',
-  'waiting_for_otp',
-  'discovering',
-  'extracting',
-  'staging',
-]);
-
 export function portalConnectionId(providerId: string, credentialProfileId: string): string {
   return `${providerId}:${credentialProfileId}`;
-}
-
-export function isPortalConnectionJobInFlight(job: PortalSyncJob): boolean {
-  return IN_FLIGHT_STATUSES.has(job.status);
 }
 
 /**
@@ -167,7 +154,7 @@ export function summarisePortalProviderConnection(input: {
     lastCheckedAt: input.connection?.checkedAt,
   };
 
-  if (input.activeJob?.connectionTest && isPortalConnectionJobInFlight(input.activeJob)) {
+  if (input.activeJob?.connectionTest && portalJobIsUnderWay(input.activeJob)) {
     return {
       ...base,
       state: 'testing',

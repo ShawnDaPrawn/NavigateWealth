@@ -26,6 +26,8 @@ import type {
 } from './integrations-portal-types.ts';
 import { persistPortalLiveViewUpdate } from './integrations-portal-worker-shared.ts';
 import { recordPortalConnectionOutcome } from './integrations-portal-connection.ts';
+import { portalJobs } from './repositories/portal-automation-repository.ts';
+import { syncRuns } from './repositories/integration-book-repository.ts';
 
 const log = createModuleLogger('integrations-portal-worker-routes');
 
@@ -251,10 +253,17 @@ app.post('/portal-worker/jobs/:jobId/stage-items', async (c) => {
   try {
     const jobId = c.req.param('jobId')!;
     const items = await loadPortalJobItems(jobId);
+    // After a retry, an earlier run has staged the job's other policies. Staged
+    // again, their old values would be published over whatever was corrected since.
+    const earlierRunId = (await portalJobs.get(jobId))?.stagedRunId;
+    const stagedAt = earlierRunId ? (await syncRuns.get(earlierRunId))?.createdAt : undefined;
     const rawRows = items
       .filter(
         (item) =>
-          item.status === 'completed' && item.rawData && Object.keys(item.rawData).length > 0,
+          item.status === 'completed' &&
+          item.rawData &&
+          Object.keys(item.rawData).length > 0 &&
+          !(stagedAt && item.completedAt && item.completedAt <= stagedAt),
       )
       .map((item) => ({
         item,
