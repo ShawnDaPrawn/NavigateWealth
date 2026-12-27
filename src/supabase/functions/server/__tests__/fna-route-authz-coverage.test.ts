@@ -35,18 +35,18 @@ const FILES = [
 ];
 
 /**
- * Routes that name a resource but deliberately do not call the shared policy.
- *
- * Each entry is a standing decision, not an oversight. Keep this list short and
- * keep the reason with it — an unexplained exemption is how a gate stops
- * meaning anything.
+ * The reads that the client's own sign-in opens: the published analysis, which
+ * the portal shows. Everything else in these files is the practice's work, and
+ * `practice-records-staff-only.contract.test.ts` proves that a client is refused.
  */
-const EXEMPT: Record<string, string> = {
-  // Empty on purpose. The three `latest-published` reads used to sit here as
-  // "anon-key portal reads with a documented bypass"; the September 2026 auth
-  // review found the bypass let anyone read any client's published FNA with no
-  // login at all, and they now call the shared policy like everything else.
-};
+const READ_BY_THE_CLIENT = [
+  'risk-planning-fna-routes.ts /client/:clientId/latest',
+  'medical-fna-routes.ts /client/:clientId/latest-published',
+  'retirement-fna-routes.ts /client/:clientId/latest-published',
+  'tax-planning-fna-routes.ts /client/:clientId/latest-published',
+  'investment-ina-routes.ts /client/:clientId/latest-published',
+  'estate-planning-fna-session-routes.ts /client/:clientId/latest-published',
+];
 
 const RESOURCE_PARAM = /:(clientId|fnaId|sessionId|willId|docId)\b/;
 /**
@@ -57,7 +57,8 @@ const RESOURCE_PARAM = /:(clientId|fnaId|sessionId|willId|docId)\b/;
  */
 const BODY_CLIENT_ID =
   /\{[^}]*\bclientId\b[^}]*\}\s*=\s*(?:parsed\.data|body|await c\.req\.json\(\))|\b(?:body|parsed\.data)\.clientId\b/;
-const POLICY_CALL = /assert(Client|RecordClient)Access\(/;
+const OWN_OR_STAFF_CALL = /assertClientAccess\(/;
+const STAFF_CALL = /assertStaff(Client|Record)Access\(/;
 const ROUTE = /^(?:app|\w+Routes)\.(get|post|put|patch|delete)\(\s*'([^']*)'/;
 
 interface Handler {
@@ -96,39 +97,29 @@ describe('FNA route ownership coverage', () => {
     expect(new Set(keyed.map((h) => h.file)).size).toBe(FILES.length);
   });
 
-  it('requires a shared-policy call on every resource-keyed handler', () => {
+  it('requires a staff check on every resource-keyed handler', () => {
     const missing = keyed
-      .filter((h) => !POLICY_CALL.test(h.body))
-      .filter((h) => !(`${h.file} ${h.path}` in EXEMPT))
+      .filter((h) => !READ_BY_THE_CLIENT.includes(`${h.file} ${h.path}`))
+      .filter((h) => !STAFF_CALL.test(h.body) || OWN_OR_STAFF_CALL.test(h.body))
       .map((h) => `${h.method} ${h.path}  (${h.file})`);
 
     expect(
       missing,
       `These handlers name a resource but never ask whether the caller may touch it.\n` +
-        `Add assertClientAccess(user, clientId, '<module>:<action>') for a path-supplied\n` +
-        `id, or assertRecordClientAccess(user, record, ...) for an id read off the stored\n` +
-        `record. If the route genuinely needs no check, add it to EXEMPT with the reason.\n\n` +
+        `Add assertStaffClientAccess(user, clientId, '<module>:<action>') for a path-supplied\n` +
+        `id, or assertStaffRecordAccess(user, record, ...) for an id read off the stored\n` +
+        `record.\n\n` +
         `Missing:\n  ${missing.join('\n  ')}`,
     ).toEqual([]);
   });
 
-  it('keeps every exemption pointing at a route that still exists', () => {
-    // A stale exemption is worse than none: it looks like a considered decision
-    // while covering nothing, and silently absolves the next route that
-    // happens to reuse the path.
-    const live = new Set(keyed.map((h) => `${h.file} ${h.path}`));
-    for (const key of Object.keys(EXEMPT)) {
-      expect(live, `exemption "${key}" no longer matches any route`).toContain(key);
-    }
-  });
-
-  it('keeps no exemption for a route that already calls the policy', () => {
-    // The same rot from the other side: once the route gains the check, the
-    // exemption only documents a bypass that no longer exists.
-    const stale = keyed
-      .filter((h) => `${h.file} ${h.path}` in EXEMPT && POLICY_CALL.test(h.body))
+  it('checks the caller on the published reads as well', () => {
+    // The three `latest-published` reads were once open to anybody with the
+    // public key (September 2026 auth review).
+    const checked = keyed
+      .filter((h) => h.method === 'GET' && OWN_OR_STAFF_CALL.test(h.body))
       .map((h) => `${h.file} ${h.path}`);
-    expect(stale).toEqual([]);
+    expect(checked.sort()).toEqual([...READ_BY_THE_CLIENT].sort());
   });
 
   it('covers client ids taken from the request body, not only the path', () => {

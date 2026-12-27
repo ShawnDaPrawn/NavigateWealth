@@ -140,6 +140,10 @@ describe('EstatePlanningFNAWizard', () => {
     // Step 4: publish.
     await waitFor(() => expect(screen.getByText('Final Analysis')).toBeTruthy());
     expect(screen.getByText('Funeral costs: R80,000')).toBeTruthy();
+    // The portal shows these notes, so the adviser is told before writing them.
+    const notes = screen.getByRole('textbox', { name: 'Adviser notes' });
+    const readers = document.getElementById(notes.getAttribute('aria-describedby')!);
+    expect(readers?.textContent).toBe('The client reads these notes with the published analysis.');
     fireEvent.click(screen.getByRole('button', { name: /Publish FNA/ }));
 
     await waitFor(() => expect(onFNAComplete).toHaveBeenCalledWith('estate-1'));

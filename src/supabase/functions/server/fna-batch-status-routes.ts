@@ -10,6 +10,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
 import { assertClientAccess } from './client-access.ts';
 import { getIntakeOverlayForDomain, type FnaIntakeDomain } from './fna-intake-service.ts';
+import { draftAnalysisFor, publishedAnalysisFor } from './needs-analysis-client-view.ts';
 
 const fnaBatchStatusRoutes = new Hono();
 const log = createModuleLogger('fna-batch-status');
@@ -123,9 +124,7 @@ async function resolvePointerModule(
       const overlayData =
         resolved.status === 'client_draft' || resolved.status === 'submitted'
           ? resolved.intakeMeta
-          : baseStatus === 'published'
-            ? latestPtr
-            : latestPtr;
+          : latestPtr;
       return {
         key,
         status: resolved.status,
@@ -176,9 +175,7 @@ async function resolvePrefixModule(
     const overlayData =
       resolved.status === 'client_draft' || resolved.status === 'submitted'
         ? resolved.intakeMeta
-        : resolved.status === 'published'
-          ? data
-          : data;
+        : data;
     return {
       key,
       status: resolved.status,
@@ -262,7 +259,16 @@ fnaBatchStatusRoutes.get('/client/:clientId', async (c) => {
       `✅ Batch FNA status fetched for client ${clientId}: ${results.map((r) => `${r.key}=${r.status}`).join(', ')}`,
     );
 
-    return c.json({ success: true, data: results });
+    return c.json({
+      success: true,
+      data: results.map((result) =>
+        result.status === 'published'
+          ? { ...result, data: publishedAnalysisFor(user, result.data) }
+          : result.status === 'draft'
+            ? { ...result, data: draftAnalysisFor(user, result.data) }
+            : result,
+      ),
+    });
   } catch (error: unknown) {
     log.error('❌ Error fetching batch FNA status:', error);
     return fnaErrorResponse(c, error);

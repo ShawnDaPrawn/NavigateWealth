@@ -26,7 +26,7 @@
 import { Hono } from 'npm:hono';
 import { chargeAiUsage } from './ai-usage-limit.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
-import { assertClientAccess } from './client-access.ts';
+import { assertStaffClientAccess } from './client-access.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import * as service from './tax-agent-service.ts';
@@ -63,7 +63,7 @@ app.post('/create-session', async (c) => {
 
     const body = await c.req.json();
     const { clientId, clientName } = body;
-    await assertClientAccess(user, clientId, 'tax-agent:create-session');
+    await assertStaffClientAccess(user, clientId, 'tax-agent:create-session');
 
     if (!clientId || !clientName) {
       return c.json(
@@ -107,7 +107,7 @@ app.get('/sessions/client/:clientId', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'), 'tax-agent');
 
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'tax-agent:list');
+    await assertStaffClientAccess(user, clientId, 'tax-agent:list');
 
     const sessions = await service.getClientSessions(clientId);
 
@@ -140,7 +140,7 @@ app.get('/sessions/:sessionId', async (c) => {
     const sessionId = c.req.param('sessionId')!;
     // clientId is the prefix of the sessionId before '-ta-'
     const clientId = sessionId.replace(/-ta-\d+$/, '');
-    await assertClientAccess(user, clientId, 'tax-agent:session');
+    await assertStaffClientAccess(user, clientId, 'tax-agent:session');
 
     const session = await service.getSession(clientId, sessionId);
     if (!session) {
@@ -184,7 +184,7 @@ app.post('/sessions/:sessionId/send', async (c) => {
 
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionId.replace(/-ta-\d+$/, '');
-    await assertClientAccess(user, clientId, 'tax-agent:session');
+    await assertStaffClientAccess(user, clientId, 'tax-agent:session');
 
     const body = await c.req.json();
     const { message, previousResponseId } = body;
@@ -226,7 +226,7 @@ app.post('/sessions/:sessionId/save', async (c) => {
 
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionId.replace(/-ta-\d+$/, '');
-    await assertClientAccess(user, clientId, 'tax-agent:session');
+    await assertStaffClientAccess(user, clientId, 'tax-agent:session');
 
     const result = await service.saveSessionOutput(clientId, sessionId, user.id);
     return c.json({ success: true, data: result });
@@ -245,7 +245,7 @@ app.delete('/sessions/:sessionId', async (c) => {
 
     const sessionId = c.req.param('sessionId')!;
     const clientId = sessionId.replace(/-ta-\d+$/, '');
-    await assertClientAccess(user, clientId, 'tax-agent:session');
+    await assertStaffClientAccess(user, clientId, 'tax-agent:session');
 
     await service.deleteSession(clientId, sessionId);
     return c.json({ success: true });

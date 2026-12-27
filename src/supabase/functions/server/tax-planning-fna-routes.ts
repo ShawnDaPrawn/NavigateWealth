@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Tax Planning FNA Routes
  * Backend API endpoints for Tax Planning Financial Needs Analysis
  */
@@ -7,7 +7,12 @@ import { Hono } from 'npm:hono';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
-import { assertClientAccess, assertRecordClientAccess } from './client-access.ts';
+import {
+  assertClientAccess,
+  assertStaffClientAccess,
+  assertStaffRecordAccess,
+} from './client-access.ts';
+import { publishedAnalysisFor } from './needs-analysis-client-view.ts';
 import { SaveTaxPlanningSessionSchema } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { nextVersion, versionSuffix } from './fna-versioning.ts';
@@ -30,7 +35,7 @@ const getSupabase = () =>
 
 const TAX_DOCS_BUCKET = 'make-91ed8379-tax-docs';
 
-// Lazy bucket initialization â€” called on first document request, not at module load time.
+// Lazy bucket initialization — called on first document request, not at module load time.
 let taxDocsBucketInitialized = false;
 async function ensureTaxDocsBucket() {
   if (taxDocsBucketInitialized) return;
@@ -68,7 +73,7 @@ taxPlanningRoutes.post('/client/:clientId/auto-populate', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'tax-planning-fna:auto-populate');
+    await assertStaffClientAccess(user, clientId, 'tax-planning-fna:auto-populate');
 
     const { taxAutoPopulateFromResolver, enrichTaxFromDomainSessions } =
       await import('./form-prefill-auto-populate.ts');
@@ -93,7 +98,7 @@ taxPlanningRoutes.post('/client/:clientId/auto-populate', async (c) => {
  */
 taxPlanningRoutes.post('/save', async (c) => {
   try {
-    log.info('ðŸ“¥ POST /tax-planning-fna/save');
+    log.info('📥 POST /tax-planning-fna/save');
     const authUser = await authenticateUser(c.req.header('Authorization'), 'tax-planning-fna');
 
     const body = await c.req.json();
@@ -101,7 +106,7 @@ taxPlanningRoutes.post('/save', async (c) => {
     const { clientId, inputs, finalResults, adjustments, recommendations, adviserNotes, status } =
       body;
 
-    await assertClientAccess(authUser, clientId, 'tax-planning-fna:save');
+    await assertStaffClientAccess(authUser, clientId, 'tax-planning-fna:save');
 
     // Validate the input data
     const validationResult = SaveTaxPlanningSessionSchema.safeParse(body);
@@ -155,14 +160,14 @@ taxPlanningRoutes.post('/save', async (c) => {
     const key = `tax-planning-fna:client:${clientId}:${sessionId}`;
     await kv.set(key, session);
 
-    log.info('âœ… Tax Planning session saved:', { sessionId });
+    log.info('✅ Tax Planning session saved:', { sessionId });
 
     return c.json({
       success: true,
       data: session,
     });
   } catch (error: unknown) {
-    log.error('âŒ Error saving Tax Planning session:', error);
+    log.error('❌ Error saving Tax Planning session:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -173,11 +178,11 @@ taxPlanningRoutes.post('/save', async (c) => {
  */
 taxPlanningRoutes.get('/client/:clientId', async (c) => {
   try {
-    log.info('ðŸ“¥ GET /tax-planning-fna/client/:clientId');
+    log.info('📥 GET /tax-planning-fna/client/:clientId');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'tax-planning-fna:list');
+    await assertStaffClientAccess(user, clientId, 'tax-planning-fna:list');
 
     const sessions = await kv.getByPrefix(`tax-planning-fna:client:${clientId}:`);
     const sortedSessions = (sessions || []).sort(
@@ -189,7 +194,7 @@ taxPlanningRoutes.get('/client/:clientId', async (c) => {
       data: sortedSessions,
     });
   } catch (error: unknown) {
-    log.error('âŒ Error fetching Tax Planning sessions:', error);
+    log.error('❌ Error fetching Tax Planning sessions:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -208,14 +213,14 @@ taxPlanningRoutes.get('/client/:clientId/latest-published', async (c) => {
       .filter((s: VersionedSession) => s.status === 'published')
       .sort((a: VersionedSession, b: VersionedSession) => b.version - a.version);
 
-    return c.json({ success: true, data: published[0] || null });
+    return c.json({ success: true, data: publishedAnalysisFor(user, published[0]) });
   } catch (error: unknown) {
     return fnaErrorResponse(c, error);
   }
 });
 
 // ==================== TAX DOCUMENTS (AD-HOC TAX DOC UPLOADS) ====================
-// IMPORTANT: Tax document routes registered BEFORE /:fnaId catch-all (per Guidelines Â§14.2)
+// IMPORTANT: Tax document routes registered BEFORE /:fnaId catch-all (per Guidelines §14.2)
 
 /**
  * POST /tax-planning-fna/tax-docs/:clientId/upload
@@ -228,7 +233,7 @@ taxPlanningRoutes.post('/tax-docs/:clientId/upload', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'tax-planning-fna:doc-upload');
+    await assertStaffClientAccess(user, clientId, 'tax-planning-fna:doc-upload');
 
     // After the access check, not before it. `ensureTaxDocsBucket` rethrows, so
     // with the two the other way round a caller who should have received a
@@ -328,7 +333,7 @@ taxPlanningRoutes.get('/tax-docs/:clientId', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
-    await assertClientAccess(user, clientId, 'tax-planning-fna:doc-list');
+    await assertStaffClientAccess(user, clientId, 'tax-planning-fna:doc-list');
 
     const docs = await kv.getByPrefix(`tax_doc:${clientId}:`);
 
@@ -357,7 +362,7 @@ taxPlanningRoutes.get('/tax-docs/:clientId/:docId/download', async (c) => {
 
     const clientId = c.req.param('clientId')!;
     const docId = c.req.param('docId')!;
-    await assertClientAccess(user, clientId, 'tax-planning-fna:doc-download');
+    await assertStaffClientAccess(user, clientId, 'tax-planning-fna:doc-download');
 
     const kvKey = `tax_doc:${clientId}:${docId}`;
     const doc = await kv.get(kvKey);
@@ -398,7 +403,7 @@ taxPlanningRoutes.delete('/tax-docs/:clientId/:docId', async (c) => {
 
     const clientId = c.req.param('clientId')!;
     const docId = c.req.param('docId')!;
-    await assertClientAccess(user, clientId, 'tax-planning-fna:doc-delete');
+    await assertStaffClientAccess(user, clientId, 'tax-planning-fna:doc-delete');
 
     const kvKey = `tax_doc:${clientId}:${docId}`;
     const doc = await kv.get(kvKey);
@@ -454,7 +459,7 @@ taxPlanningRoutes.put('/:fnaId/publish', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
     const fnaId = c.req.param('fnaId')!;
     const clientId = sessionOwner(fnaId, c.req.query('clientId'));
-    await assertClientAccess(user, clientId, 'tax-planning-fna:publish');
+    await assertStaffClientAccess(user, clientId, 'tax-planning-fna:publish');
 
     const session = await readSession(PREFIX, clientId, fnaId);
     if (!session) return c.json({ success: false, error: NOT_FOUND }, 404);
@@ -473,7 +478,7 @@ taxPlanningRoutes.put('/:fnaId/unpublish', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
     const fnaId = c.req.param('fnaId')!;
     const clientId = sessionOwner(fnaId, c.req.query('clientId'));
-    await assertClientAccess(user, clientId, 'tax-planning-fna:unpublish');
+    await assertStaffClientAccess(user, clientId, 'tax-planning-fna:unpublish');
 
     const session = await readSession(PREFIX, clientId, fnaId);
     if (!session) return c.json({ success: false, error: NOT_FOUND }, 404);
@@ -495,7 +500,7 @@ taxPlanningRoutes.delete('/:fnaId', async (c) => {
     const user = await authenticateUser(c.req.header('Authorization'));
     const fnaId = c.req.param('fnaId')!;
     const clientId = sessionOwner(fnaId, c.req.query('clientId'));
-    await assertClientAccess(user, clientId, 'tax-planning-fna:delete');
+    await assertStaffClientAccess(user, clientId, 'tax-planning-fna:delete');
 
     if (!(await removeSession(PREFIX, clientId, fnaId))) {
       return c.json({ success: false, error: NOT_FOUND }, 404);
@@ -533,7 +538,7 @@ taxPlanningRoutes.get('/:fnaId', async (c) => {
       if (fna) {
         // The owner comes from the stored record, not from the id the caller
         // supplied — the two only agree for a caller who already knew both.
-        await assertRecordClientAccess(user, fna, 'tax-planning-fna:read');
+        await assertStaffRecordAccess(user, fna, 'tax-planning-fna:read');
         return c.json({ success: true, data: fna });
       }
     }
@@ -543,7 +548,7 @@ taxPlanningRoutes.get('/:fnaId', async (c) => {
     const found = (allSessions || []).find((s: VersionedSession) => s.id === fnaId);
 
     if (found) {
-      await assertRecordClientAccess(user, found, 'tax-planning-fna:read');
+      await assertStaffRecordAccess(user, found, 'tax-planning-fna:read');
       return c.json({ success: true, data: found });
     }
 

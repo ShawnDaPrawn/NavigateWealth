@@ -77,14 +77,32 @@ describe('combined needs analysis status', () => {
     expect(await statuses()).toEqual([
       { key: 'risk', status: 'published', data: published },
       { key: 'medical', status: 'published', data: latest },
-      { key: 'retirement', status: 'draft', data: { status: 'draft' } },
+      { key: 'retirement', status: 'draft', data: {} },
       { key: 'investment', ...empty },
       { key: 'estate', ...empty },
       { key: 'tax', ...empty },
     ]);
   });
 
+  it('tells the client that a draft exists, and shows its contents to the practice only', async () => {
+    const dates = { createdAt: '2026-01-01', updatedAt: '2026-01-02' };
+    const unfinished = { status: 'draft', ...dates, results: { shortfall: 1 }, notes: 'Ask again' };
+    const why = { reason: 'For the file' };
+    kvStore.set(medical + 'first', unfinished);
+    kvStore.set(risk, { status: 'published', adjustments: { life: { overrideValue: 2, ...why } } });
+    const adjustments = { life: { overrideValue: 2 } };
+    expect(await statuses()).toEqual(
+      expect.arrayContaining([
+        { key: 'medical', status: 'draft', data: dates },
+        { key: 'risk', status: 'published', data: { status: 'published', adjustments } },
+      ]),
+    );
+    seedFnaUser('t', { id: 'adviser', role: 'adviser' });
+    expect(await statuses()).toContainEqual({ key: 'medical', status: 'draft', data: unfinished });
+  });
+
   it('ranks drafts by last edit, falling back to creation date and version', async () => {
+    seedFnaUser('t', { id: 'adviser', role: 'adviser' });
     const prefix = 'investment-ina:client:' + client + ':';
     const first = { status: 'draft', createdAt: '2025-01-01', version: 8 };
     const newer = { ...first, createdAt: '2024-01-01', updatedAt: '2026-01-01', version: 2 };

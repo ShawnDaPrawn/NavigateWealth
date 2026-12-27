@@ -106,6 +106,7 @@ describe('publishing an investment analysis from a reviewed intake', () => {
       base + '/calculate',
       expect.objectContaining(overrides),
     );
+    expect(screen.getByText(/The client does not see these notes/)).toBeTruthy();
     edit(/Adviser notes/, '  Discussed with client  ');
     await click('Publish FNA');
     await waitFor(() => expect(onFNAComplete).toHaveBeenCalledWith('plan-1'));

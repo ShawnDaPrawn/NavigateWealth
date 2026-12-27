@@ -200,9 +200,9 @@ describe('authorization', () => {
     expect((await req(path, { method, as: 'paraplanner' })).status).toBe(403);
   });
 
-  it('admits the assigned adviser and the client themselves', async () => {
+  it('admits the assigned adviser, and not the client themselves', async () => {
     expect((await req(`/client/${CLIENT_A}/list`, { as: 'adviserA' })).status).toBe(200);
-    expect((await req(`/client/${CLIENT_A}/list`, { as: 'clientA' })).status).toBe(200);
+    expect((await req(`/client/${CLIENT_A}/list`, { as: 'clientA' })).status).toBe(403);
   });
 
   const RECORD_SCOPED: Array<[string, (id: string) => string]> = [
