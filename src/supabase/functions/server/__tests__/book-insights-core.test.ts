@@ -180,6 +180,17 @@ describe('one person’s measures', () => {
     });
   });
 
+  it('does not read a percentage of salary as rands a month', () => {
+    const share = FIELDS.get('employee_benefits_retirement')!.map((f) =>
+      f.keyId?.includes('contribution') ? { ...f, type: 'percentage' } : f,
+    );
+    const measures = measuresFromPolicies(
+      [policy('employee_benefits_retirement', { ebt_1: 750_000, ebt_2: 7.5, ebt_3: 7.5 })],
+      new Map([['employee_benefits_retirement', share]]),
+    );
+    expect(measures).toMatchObject({ retirementAssets: 750_000, monthlyContributions: 0 });
+  });
+
   it('counts cover and funds held through an employer', () => {
     const measures = measuresFromPolicies(
       [

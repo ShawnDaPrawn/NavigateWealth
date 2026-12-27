@@ -42,6 +42,23 @@ describe('computeClientTotals', () => {
     expect(vi.mocked(kv.set)).not.toHaveBeenCalled();
   });
 
+  it('leaves out a contribution that is recorded as a percentage of salary', async () => {
+    const structure = (type: string) => ({
+      categoryId: 'employee_benefits_retirement',
+      fields: [
+        { id: 'own', name: 'Employee', type, keyId: 'eb_retirement_contribution_employee' },
+        { id: 'firm', name: 'Employer', type, keyId: 'eb_retirement_contribution_employer' },
+      ],
+    });
+    const held = [
+      { id: 'g', categoryId: 'employee_benefits_retirement', data: { own: '7.5', firm: '7.5' } },
+    ];
+    kvStore.set('config:schema:employee_benefits_retirement', structure('percentage'));
+    expect((await computeClientTotals(held)).eb_total_premium).toBe(0);
+    kvStore.set('config:schema:employee_benefits_retirement', structure('currency'));
+    expect((await computeClientTotals(held)).eb_total_premium).toBe(15);
+  });
+
   it('gives zero totals for no policies', async () => {
     expect((await computeClientTotals([])).retirement_fund_value_total).toBe(0);
   });

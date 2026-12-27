@@ -13,6 +13,7 @@
  *
  * @module reports/policy-summary-model
  */
+import { isShareOfSalary } from '../../../shared/contributionShare.ts';
 import { isBusinessPurpose, isPurposeField, purposeLabel } from '../../../shared/policyPurpose.ts';
 
 export interface SummaryField {
@@ -196,7 +197,7 @@ export class PolicyReader {
   /** The value of the first field carrying one of the keys, current fields before old ids. */
   byKey(keys: readonly string[]): unknown {
     for (const key of keys) {
-      const field = this.fields.find((f) => f.keyId === key);
+      const field = this.fields.find((f) => f.keyId === key && !isShareOfSalary(f));
       const value = field ? this.policy.data[field.id] : undefined;
       if (value !== undefined && value !== null && value !== '') return value;
     }

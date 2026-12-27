@@ -15,6 +15,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { DEFAULT_SCHEMAS } from './default-schemas.ts';
 import type { SchemaField, KvPolicy, KvSchema, CustomKey } from './integrations-types.ts';
 import { isBusinessCover } from '../../../shared/policyPurpose.ts';
+import { isShareOfSalary } from '../../../shared/contributionShare.ts';
 
 /**
  * The cover totals: business cover (key person, buy and sell, contingent
@@ -169,8 +170,9 @@ export async function computeClientTotals(policies: unknown): Promise<Record<str
 
       for (const [fieldId, value] of Object.entries(policy.data)) {
         const fieldDef = fields.find((f: SchemaField) => f.id === fieldId);
+        if (!fieldDef || isShareOfSalary(fieldDef)) continue;
 
-        if (fieldDef?.keyId && individualKeys.includes(fieldDef.keyId)) {
+        if (fieldDef.keyId && individualKeys.includes(fieldDef.keyId)) {
           const numValue = Number(value) || 0;
           if (numValue > 0) {
             total += numValue;
