@@ -82,7 +82,8 @@ export const FACT_SHEET_SCHEMA = {
       fundName: { type: ['string', 'null'], description: 'The fund’s name as the sheet gives it.' },
       factSheetDate: {
         type: ['string', 'null'],
-        description: 'The date the figures are at, as YYYY-MM-DD.',
+        description:
+          'The last day of the period the returns run to, as YYYY-MM-DD: usually a month end, given as “as at”. Not the day the sheet was published or printed.',
       },
       isin: {
         type: ['string', 'null'],
@@ -100,7 +101,7 @@ export const FACT_SHEET_SCHEMA = {
       inceptionDate: {
         type: ['string', 'null'],
         description:
-          'The date the since-inception return starts from, as YYYY-MM-DD. The first of the month if the sheet gives only the month.',
+          'The date the since-inception return in returns.si starts from, as YYYY-MM-DD. Where the sheet gives a start date for the fund and another for the class, the one that return is measured from. The first of the month if the sheet gives only the month.',
       },
       mix: numbersFor(
         ASSET_CLASSES,
@@ -117,7 +118,7 @@ export const FACT_SHEET_SCHEMA = {
       },
       returns: numbersFor(
         RETURN_PERIODS,
-        'Returns after fees in percent: y1 over one year; y3, y5, y10 and si (since inception) a year on average.',
+        'Returns after fees in percent: y1 over one year; y3, y5, y10 and si (since inception) a year on average. Where the sheet gives si since the fund’s start and since the class’s, the class’s.',
       ),
     },
   },
@@ -200,6 +201,25 @@ function isoDay(value: string | null): string | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const date = new Date(`${value}T00:00:00Z`);
   return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value ? null : value;
+}
+
+/** How many days before its month's end a sheet's date may be and still be the month's last working day. */
+const MONTH_END_SLACK = 4;
+
+function daysToMonthEnd(iso: string): number {
+  const [year, month, day] = iso.split('-').map(Number);
+  return new Date(Date.UTC(year, month, 0)).getUTCDate() - day;
+}
+
+/** The longest period, in years, that a return covers but the time from `start` to `end` does not. */
+function longerThanLife(returns: FundReturns, start: string, end: string): number | null {
+  const covered = ([10, 5, 3, 1] as const).find((years) => returns[`y${years}`] !== null);
+  if (!covered) return null;
+  const from = new Date(`${start}T00:00:00Z`);
+  from.setUTCFullYear(from.getUTCFullYear() + covered);
+  // A class that began on the 1st has its full years at a month end, a day short.
+  from.setUTCDate(from.getUTCDate() - 31);
+  return from.toISOString().slice(0, 10) > end ? covered : null;
 }
 
 export interface CheckedReading {
@@ -301,6 +321,24 @@ export function checkReading(fund: Fund, reading: FactSheetReading, today: Date)
     );
   }
 
+  // A month's last working day can be a few days before its end; a day further
+  // in is when the sheet was published, not where its figures stop.
+  if (date && isoDay(date) && daysToMonthEnd(date) > MONTH_END_SLACK) {
+    notes.push(
+      `The fact sheet was read as dated ${dayLabel(date)}, inside a month. Check that its figures run to that day.`,
+    );
+  }
+  // Returns from before the class began are the fund's, and so is its return
+  // since inception: the class's start date would be the wrong one beside it.
+  let started = isoDay(reading.inceptionDate);
+  const tooLong = started && date ? longerThanLife(reading.returns, started, date) : null;
+  if (!fund.inceptionDate && started && tooLong) {
+    notes.push(
+      `The fact sheet gives a ${tooLong}-year return but was read as starting on ${dayLabel(started)}, so the inception date was left out.`,
+    );
+    started = null;
+  }
+
   const parsed = parseFundInput({
     name: fund.name,
     manager: fund.manager,
@@ -309,7 +347,7 @@ export function checkReading(fund: Fund, reading: FactSheetReading, today: Date)
     isin: fund.isin ?? (isIsin(readIsin) ? readIsin : null),
     shareClass: fund.shareClass ?? reading.shareClass?.slice(0, SHARE_CLASS_MAX) ?? null,
     currency: fund.currency,
-    inceptionDate: fund.inceptionDate ?? isoDay(reading.inceptionDate),
+    inceptionDate: fund.inceptionDate ?? started,
     mix: useMix ? reading.mix : fund.mix,
     offshore: useMix ? reading.offshore : fund.offshore,
     annualCost: useCost ? cost : fund.annualCost,

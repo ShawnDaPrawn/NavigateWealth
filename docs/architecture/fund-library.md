@@ -124,7 +124,11 @@ same as typing them.
 
    The fund's name, manager, category, currency and link stay as the library
    has them. Its ISIN, class and inception date are filled in where the
-   library has none; an ISIN that fails its check digit is left out.
+   library has none; an ISIN that fails its check digit is left out. So is a
+   start date the returns are older than: a 5-year return on a class two years
+   old is the fund's, and so is the return since inception beside it. A date
+   inside a month, usually the day the sheet was published, is taken with a
+   note to check it.
 
 ## The monthly refresh
 
