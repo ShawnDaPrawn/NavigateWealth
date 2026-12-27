@@ -7,6 +7,7 @@ const { createCampaign, sendCampaign } = vi.hoisted(() => ({
 }));
 vi.mock('../../../api', () => ({ communicationApi: { createCampaign, sendCampaign } }));
 
+import { APIError } from '../../../../../../../utils/api/client';
 import { Step3Review } from '../Step3Review';
 
 const updateDraft = vi.fn();
@@ -85,4 +86,14 @@ it('presses the same message again after a lost reply', async () => {
     'message-1',
     'message-1',
   ]);
+});
+
+it('says what to do when the message is too large, and keeps it', async () => {
+  createCampaign.mockRejectedValueOnce(new APIError('Request body too large', 413));
+  send();
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'This message is too large to send, so nothing went out.',
+  );
+  expect(sendCampaign).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Send now' })).toBeDefined();
 });

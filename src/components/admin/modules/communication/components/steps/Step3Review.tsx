@@ -122,11 +122,17 @@ export function Step3Review({
       console.error(error);
       const lostReply =
         !(error instanceof APIError) || error.statusCode === 0 || error.statusCode >= 500;
-      setSendError(
-        lostReply
-          ? 'The connection dropped, so we do not know if the message went out. Press the button again to check: nobody is emailed twice.'
-          : error.message,
-      );
+      if (lostReply) {
+        setSendError(
+          'The connection dropped, so we do not know if the message went out. Press the button again to check: nobody is emailed twice.',
+        );
+      } else if (error.statusCode === 413) {
+        setSendError(
+          'This message is too large to send, so nothing went out. Go back, delete the pictures from the text and add them again with the image button.',
+        );
+      } else {
+        setSendError(error.message);
+      }
     } finally {
       setIsSending(false);
     }

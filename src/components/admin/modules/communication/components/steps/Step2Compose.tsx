@@ -18,7 +18,7 @@ import {
 import { CommunicationDraft } from '../../types';
 import { communicationApi } from '../../api';
 import { sanitizeComposerHtml } from '../../composerHtml';
-import { COMPOSER_IMAGE_TYPES, insertEmailImages } from '../../composerImages';
+import { COMPOSER_IMAGE_TYPES, insertEmailImages, storeEmbeddedImages } from '../../composerImages';
 import { renderEmailLayout } from '@/shared/email/emailLayout';
 import {
   EmailPreviewFrame,
@@ -71,7 +71,7 @@ export function Step2Compose({ draft, updateDraft, onNext, onBack }: Step2Props)
         ['link', 'image'],
         ['clean'],
       ],
-      // Every image, picked, pasted or dropped, comes through here.
+      // Every image file, picked, pasted or dropped, comes through here.
       uploader: {
         mimetypes: COMPOSER_IMAGE_TYPES,
         handler(this: { quill: Quill }, range: { index: number; length: number }, files: File[]) {
@@ -83,6 +83,17 @@ export function Step2Compose({ draft, updateDraft, onNext, onBack }: Step2Props)
   );
 
   const formats = ['bold', 'italic', 'underline', 'list', 'align', 'link', 'image'];
+
+  const storingImages = useRef(false);
+  const handleBodyChange = (content: string) => {
+    updateDraft({ bodyHtml: content });
+    const editor = quillRef.current?.getEditor();
+    if (!editor || storingImages.current || !content.includes('src="data:')) return;
+    storingImages.current = true;
+    void whileUploading(() => storeEmbeddedImages(editor)).finally(() => {
+      storingImages.current = false;
+    });
+  };
 
   const handleInsertMergeField = (field: string) => {
     const editor = quillRef.current?.getEditor();
@@ -254,7 +265,7 @@ export function Step2Compose({ draft, updateDraft, onNext, onBack }: Step2Props)
                   ref={quillRef}
                   theme="snow"
                   value={draft.bodyHtml}
-                  onChange={(content) => updateDraft({ bodyHtml: content })}
+                  onChange={handleBodyChange}
                   modules={modules}
                   formats={formats}
                   placeholder="Write your message here…"
