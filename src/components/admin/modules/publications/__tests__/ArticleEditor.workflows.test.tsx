@@ -207,6 +207,7 @@ describe('Draft validation and editing', () => {
       content: article.body,
       featured_image: '/legacy.png',
       seo_description: 'Legacy',
+      updated_at: '2025-03-01',
     });
     editor();
     click('History');
@@ -220,6 +221,7 @@ describe('Draft validation and editing', () => {
       body: article.body,
       hero_image_url: '/legacy.png',
       seo_description: 'Legacy',
+      expected_updated_at: '2025-03-01',
     });
     expect(events.onSaved).toHaveBeenCalledOnce();
   });

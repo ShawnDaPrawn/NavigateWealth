@@ -30,6 +30,7 @@ import {
   type Article,
 } from './publications-route-helpers.ts';
 import articlesReadRoutes from './publications-articles-read-routes.ts';
+import { replaceArticle } from './repositories/articles-repository.ts';
 import { triggerSiteRebuild } from './site-rebuild-trigger.ts';
 import { syncArticleIndexInBackground } from './vasco-index-sync.ts';
 
@@ -166,14 +167,22 @@ articlesRoutes.post('/articles', requireAdmin, async (c) => {
   }
 });
 
+const ARTICLE_CHANGED =
+  'This article was changed while you had it open, so your edits were not saved. Copy them, go back to the list and open the article again.';
+
 articlesRoutes.put('/articles/:id', requireAdmin, async (c) => {
   try {
     const id = c.req.param('id')!;
-    const body = await c.req.json();
+    // The editor names the version it opened. Saving over a newer one would throw away
+    // what somebody else has written since.
+    const { expected_updated_at: opened, ...body } = await c.req.json();
     const existing = await kv.get(`article:${id}`);
 
     if (!existing) {
       return c.json({ success: false, error: 'Article not found' }, 404);
+    }
+    if (opened && opened !== existing.updated_at) {
+      return c.json({ success: false, error: ARTICLE_CHANGED }, 409);
     }
 
     const now = new Date().toISOString();
@@ -228,7 +237,9 @@ articlesRoutes.put('/articles/:id', requireAdmin, async (c) => {
       );
     }
 
-    await kv.set(`article:${id}`, updated);
+    if (!(await replaceArticle(existing, updated))) {
+      return c.json({ success: false, error: ARTICLE_CHANGED }, 409);
+    }
 
     // Rebuild the public site when the update affects what is publicly
     // visible: publishing, unpublishing via status change, or editing a
@@ -381,7 +392,13 @@ articlesRoutes.post('/articles/:id/publish', requireAdmin, async (c) => {
       updated_at: now,
     };
 
-    await kv.set(`article:${id}`, updated);
+    // Published twice at once (two people, or a person and the scheduler), it would also
+    // be emailed twice.
+    if (!(await replaceArticle(article, updated))) {
+      const error =
+        'This article was changed a moment ago, so it was not published. Check it, then try again.';
+      return c.json({ success: false, error }, 409);
+    }
 
     triggerSiteRebuild(`article_published:${id}`);
     await syncArticleIndexInBackground(updated, 'article_published');

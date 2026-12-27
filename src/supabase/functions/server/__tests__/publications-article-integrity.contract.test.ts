@@ -162,3 +162,48 @@ describe('a reader opening an article', () => {
     expect(stored('a1')).toBeUndefined();
   });
 });
+
+describe('two people editing one article', () => {
+  it('refuses a save made from an older copy, and keeps the newer text', async () => {
+    const opened = seed('a1').updated_at;
+    const first = await call('articles', 'PUT', '/articles/a1', {
+      body: '<p>Thandi was here</p>',
+      expected_updated_at: opened,
+    });
+    expect(first.status).toBe(200);
+    expect(stored('a1')).not.toHaveProperty('expected_updated_at');
+
+    const second = await call('articles', 'PUT', '/articles/a1', {
+      body: '<p>First text, one comma more</p>',
+      expected_updated_at: opened,
+    });
+    expect(second.status).toBe(409);
+    expect(second.error).toContain('changed while you had it open');
+    expect(stored('a1')).toMatchObject({ body: '<p>Thandi was here</p>' });
+
+    // The first editor carries on from what the server gave back.
+    const next = await call('articles', 'PUT', '/articles/a1', {
+      title: 'Two-pot withdrawals explained',
+      slug: 'a1',
+      expected_updated_at: first.data.updated_at,
+    });
+    expect(next.status).toBe(200);
+  });
+
+  it('lets only one of two saves through at the same moment', async () => {
+    seed('a1');
+    const saves = await Promise.all([
+      call('articles', 'PUT', '/articles/a1', { excerpt: 'One' }),
+      call('articles', 'PUT', '/articles/a1', { excerpt: 'Two' }),
+    ]);
+    expect(saves.map((save) => save.status).sort()).toEqual([200, 409]);
+  });
+
+  it('emails the subscribers once when both press Publish', async () => {
+    seed('a1', { status: 'draft' });
+    const publish = () => call('articles', 'POST', '/articles/a1/publish', {});
+    const presses = await Promise.all([publish(), publish()]);
+    expect(presses.map((press) => press.status).sort()).toEqual([200, 409]);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+});

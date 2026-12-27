@@ -21,6 +21,7 @@ interface UseArticleFormReturn {
   formData: ArticleFormData;
   /** The article as the server last returned it; null until a new one has been saved. */
   stored: Article | null;
+  setStored: (article: Article) => void;
   isDirty: boolean;
   isSaving: boolean;
   errors: string[];
@@ -168,6 +169,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
         // Update existing article
         savedArticle = await PublicationsAPI.Articles.updateArticle({
           id: stored.id,
+          expected_updated_at: stored.updated_at,
           ...apiInput,
         });
       } else {
@@ -262,6 +264,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
   return {
     formData,
     stored,
+    setStored,
     isDirty,
     isSaving,
     errors,

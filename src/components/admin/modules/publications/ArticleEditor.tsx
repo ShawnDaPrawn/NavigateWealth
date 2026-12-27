@@ -116,7 +116,7 @@ export function ArticleEditor({
     },
   });
   const { formData, stored, errors, isDirty, isSaving, updateField, updateMultipleFields } = form;
-  const { save, saveInPlace, validate } = form;
+  const { save, saveInPlace, setStored, validate } = form;
 
   // Data fetching
   const { categories, isLoading: categoriesLoading } = useCategories({ activeOnly: true });
@@ -173,6 +173,7 @@ export function ArticleEditor({
     if (!article?.id) return;
     try {
       const restoredArticle = await PublicationsAPI.Articles.getArticle(article.id);
+      setStored(restoredArticle);
       // Map restored server data back to the form shape
       updateMultipleFields({
         title: restoredArticle.title,
@@ -199,7 +200,7 @@ export function ArticleEditor({
       setError(msg);
       console.error('Version restore refetch error:', err);
     }
-  }, [article?.id, updateMultipleFields, setHistoryParam]);
+  }, [article?.id, setStored, updateMultipleFields, setHistoryParam]);
 
   // Auto-generate slug from title
   useEffect(() => {
@@ -425,6 +426,7 @@ export function ArticleEditor({
       const publishResult = await PublicationsAPI.Articles.publishArticle(saved.id, {
         notify_subscribers: notifySubscribers,
       });
+      if (publishResult.article) setStored(publishResult.article);
 
       if (publishResult.notificationCampaign) {
         setPublishActivityStep('queueing');

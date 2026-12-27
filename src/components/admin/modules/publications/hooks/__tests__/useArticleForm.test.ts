@@ -427,6 +427,20 @@ describe('useArticleForm', () => {
     expect(sent).not.toHaveProperty('scheduled_for');
   });
 
+  it('tells the server which version it is saving over, so a newer one is not lost', async () => {
+    const article = makeArticle({ updated_at: '2026-01-01T08:00:00.000Z' });
+    mockUpdateArticle.mockResolvedValue({ ...article, updated_at: '2026-01-01T09:00:00.000Z' });
+    const { result } = renderHook(() => useArticleForm({ article }));
+
+    await act(async () => void (await result.current.save()));
+    await act(async () => void (await result.current.save()));
+
+    expect(mockUpdateArticle.mock.calls.map(([sent]) => sent.expected_updated_at)).toEqual([
+      '2026-01-01T08:00:00.000Z',
+      '2026-01-01T09:00:00.000Z',
+    ]);
+  });
+
   it('stays unsaved when more was typed while the save was running', async () => {
     let finish!: (value: Article) => void;
     mockUpdateArticle.mockReturnValueOnce(new Promise<Article>((resolve) => (finish = resolve)));
