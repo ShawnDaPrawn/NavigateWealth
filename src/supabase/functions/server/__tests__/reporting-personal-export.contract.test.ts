@@ -109,6 +109,37 @@ describe('personal client spreadsheet', () => {
     });
   });
 
+  it('fills in what a person gave at sign-up, until their profile has its own answer', async () => {
+    const personalInformation = {
+      title: 'Ms',
+      firstName: 'Signup',
+      lastName: 'Person',
+      dateOfBirth: '1990-02-03',
+      nationality: 'South African',
+      taxNumber: '000',
+      email: 'signup@example.invalid',
+      cellphone: '0000000000',
+      privateNotes: 'internal',
+    };
+    serveExport([
+      { key: key(1), value: { personalInformation } },
+      { key: key(2), value: { personalInformation, firstName: 'Edited', surname: 'Later' } },
+    ]);
+    const { rows } = await (await get(path)).json();
+    expect(rows[0]).toMatchObject({
+      Title: 'Ms',
+      'First Name': 'Signup',
+      'Last Name': 'Person',
+      'Date of Birth': '1990-02-03',
+      Nationality: 'South African',
+      'Tax Number': '000',
+      Email: 'signup@example.invalid',
+      Phone: '0000000000',
+    });
+    expect(rows[1]).toMatchObject({ 'First Name': 'Edited', 'Last Name': 'Later' });
+    expect(JSON.stringify(rows)).not.toContain('internal');
+  });
+
   it('denies a non-admin before building a query', async () => {
     expect((await get(path, 'client')).status).toBe(403);
     expect(read).not.toHaveBeenCalled();
