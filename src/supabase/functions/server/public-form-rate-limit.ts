@@ -60,18 +60,24 @@ import {
 
 const log = createModuleLogger('public-form-rate-limit');
 
-/** Which public form is being limited. Also the KV namespace segment. */
-export type PublicFormScope =
-  | 'contact'
-  | 'quote'
-  | 'consultation'
-  | 'csp-report'
-  | 'runtime-client'
-  | 'newsletter-subscribe'
-  | 'newsletter-unsubscribe'
-  | 'form-request'
-  | 'vasco-handoff'
-  | 'vasco-chat';
+/**
+ * Every public form that is limited, also the KV namespace segment. The nightly
+ * cleanup goes by this list, so a scope added here is cleared there too.
+ */
+export const PUBLIC_FORM_SCOPES = [
+  'contact',
+  'quote',
+  'consultation',
+  'csp-report',
+  'runtime-client',
+  'newsletter-subscribe',
+  'newsletter-unsubscribe',
+  'form-request',
+  'vasco-handoff',
+  'vasco-chat',
+] as const;
+
+export type PublicFormScope = (typeof PUBLIC_FORM_SCOPES)[number];
 
 /** Submissions per email address per window. Matches the previous behaviour. */
 export const EMAIL_LIMIT_PER_HOUR = 5;
@@ -135,10 +141,9 @@ interface RateBucket {
 
 /**
  * Namespace keeps the historical `rate_limit:<scope>:<id>` key shape. That is a
- * contract, not a detail: `kv-cleanup-service.ts` sweeps expired entries by the
- * prefixes `rate_limit:contact:`, `rate_limit:quote:` and
- * `rate_limit:consultation:`, so changing the shape here would orphan every
- * bucket this module writes and leak KV rows forever.
+ * contract, not a detail: `kv-cleanup-service.ts` sweeps expired entries by that
+ * prefix, so changing the shape here would orphan every bucket this module
+ * writes and leak KV rows forever.
  */
 const buckets = createKvRepository<RateBucket>('rate_limit:');
 
