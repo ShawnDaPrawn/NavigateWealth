@@ -77,7 +77,7 @@ export function ServicesRows({ index, title, lead, services }: ServicesRowsProps
                         src={service.image}
                         imageKey={service.imageKey}
                         alt=""
-                        sizes="200px"
+                        sizes="(min-width: 1250px) 16vw, 200px"
                         hiddenBelow={860}
                       />
                     </div>

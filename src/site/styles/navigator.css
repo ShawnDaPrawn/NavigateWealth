@@ -70,6 +70,13 @@
   --nw-sec-md: clamp(56px, 7vw, 88px);
   --nw-sec-sm: clamp(44px, 5.5vw, 72px);
 
+  /* The page runs the full width of the screen: the header, every section and
+     the footer share this side margin, and stop growing at --nw-page. */
+  --nw-gutter: clamp(16px, 4vw, 96px);
+  --nw-page: 2560px;
+  /* How much larger the page is drawn on a big monitor; see "Big monitors". */
+  --nw-scale: 1;
+
   --nw-r-sm: 4px;
   --nw-r-md: 8px;
   /* The publication artwork sizes the article editor asks for: hero
@@ -101,6 +108,45 @@
     --nw-fs-h5: 17.5px;
     --nw-fs-lead: 15.5px;
     --nw-fs-body: 15px;
+  }
+}
+
+/* ── Big monitors ──
+   A page drawn for a laptop looks small on a big monitor, so from 1700px the
+   whole page is drawn larger: words, photographs and cards grow together, as
+   if the visitor had zoomed in. MainLayout marks the page with `data-scales`
+   only where the browser reports positions the standard way inside a zoomed
+   page (Safari does from 26.4); others get the full width at the usual size.
+
+   Lengths in `vw` and `vh` are multiplied too, so anything sized from the
+   screen is divided by --nw-scale. Pop-ups that open outside the page keep
+   their own size, because --nw-scale stays 1 there. */
+.nw-site.nw-frame {
+  zoom: var(--nw-scale);
+  min-height: calc(100vh / var(--nw-scale));
+}
+@media (min-width: 1700px) {
+  .nw-frame[data-scales],
+  .nw-frame[data-scales] .nw-site {
+    --nw-scale: 1.06;
+  }
+}
+@media (min-width: 1860px) {
+  .nw-frame[data-scales],
+  .nw-frame[data-scales] .nw-site {
+    --nw-scale: 1.14;
+  }
+}
+@media (min-width: 2100px) {
+  .nw-frame[data-scales],
+  .nw-frame[data-scales] .nw-site {
+    --nw-scale: 1.24;
+  }
+}
+@media (min-width: 2400px) {
+  .nw-frame[data-scales],
+  .nw-frame[data-scales] .nw-site {
+    --nw-scale: 1.4;
   }
 }
 
@@ -151,9 +197,9 @@
   color: inherit;
 }
 .nw-site .nw-wrap {
-  max-width: 1320px;
+  max-width: calc(var(--nw-page) / var(--nw-scale));
   margin: 0 auto;
-  padding: 0 clamp(20px, 4vw, 48px);
+  padding: 0 calc(max(20px, var(--nw-gutter)) / var(--nw-scale));
   box-sizing: border-box;
 }
 .nw-site .nw-eyebrow {
@@ -306,9 +352,9 @@
   color: var(--nw-ink);
 }
 .nw-site .nwh-wrap {
-  max-width: 1320px;
+  max-width: calc(var(--nw-page) / var(--nw-scale));
   margin: 0 auto;
-  padding: 0 clamp(16px, 4vw, 48px);
+  padding: 0 calc(var(--nw-gutter) / var(--nw-scale));
   box-sizing: border-box;
 }
 .nw-site .nwh-top {
@@ -548,7 +594,7 @@
   left: 0;
   right: 0;
   top: calc(100% + 1px);
-  height: 100vh;
+  height: calc(100vh / var(--nw-scale));
   background: rgba(13, 22, 38, 0.32);
   z-index: 55;
   animation: nwhFade 0.2s ease-out;
@@ -758,9 +804,9 @@
   background: var(--nw-white);
   border-bottom: 1px solid var(--nw-line);
   box-shadow: 0 30px 60px -30px rgba(17, 24, 39, 0.45);
-  padding: 6px clamp(16px, 4vw, 48px) 20px;
+  padding: 6px var(--nw-gutter) 20px;
   z-index: 60;
-  max-height: calc(100vh - 120px);
+  max-height: calc(100vh / var(--nw-scale) - 120px);
   overflow-y: auto;
   box-sizing: border-box;
   animation: nwhPop 0.18s ease-out;
@@ -969,9 +1015,9 @@
 }
 .nw-site .nwf-inner {
   position: relative;
-  max-width: 1320px;
+  max-width: calc(var(--nw-page) / var(--nw-scale));
   margin: 0 auto;
-  padding: 80px clamp(16px, 4vw, 48px) 40px;
+  padding: 80px calc(var(--nw-gutter) / var(--nw-scale)) 40px;
   box-sizing: border-box;
 }
 .nw-site .nwf-news {
@@ -1162,6 +1208,9 @@
   border-color: rgba(246, 244, 239, 0.35);
 }
 .nw-site .nwf-disc {
+  /* Two columns once one line would be too long to follow. */
+  columns: 2 460px;
+  column-gap: clamp(40px, 5vw, 80px);
   margin: 0;
   padding-top: 28px;
   border-top: 1px solid var(--nw-ink-3);

@@ -49,7 +49,7 @@
 .nw-site .nwtm-hero-inner {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
   gap: clamp(40px, 6vw, 72px);
   align-items: center;
   padding-top: clamp(48px, 7vw, 88px);
@@ -111,6 +111,13 @@
   width: 100%;
   max-width: 480px;
   margin: 0;
+}
+/* Beside the words, the photograph and its ring end where the page does. */
+@media (min-width: 940px) {
+  .nw-site .nwtm-figure {
+    justify-self: end;
+    margin-right: 18px;
+  }
 }
 .nw-site .nwtm-ring {
   position: absolute;
@@ -458,7 +465,12 @@
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 36px 32px;
+  gap: 36px clamp(20px, 3vw, 32px);
+}
+@media (min-width: 641px) {
+  .nw-site .nwtm-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .nw-site .nwtm-step {
   display: flex;
@@ -511,7 +523,7 @@
 }
 
 /* ── Narrower screens: the board's media rules ── */
-@media (max-width: 860px) {
+@media (max-width: 640px) {
   .nw-site .nwtm-course {
     display: none;
   }
