@@ -37,6 +37,10 @@ export function ResidueStep({ working, update, messageFor }: StepProps) {
       substitutes: residue.substitutes.filter((substitute) =>
         personIds.includes(substitute.forPersonId),
       ),
+      // An heir is no last resort: they are who the last resort stands in for.
+      fallbackPersonIds: residue.fallbackPersonIds.filter(
+        (personId) => !personIds.includes(personId),
+      ),
     });
   };
   const setShare = (personId: string, sharePercent: number | null) =>
@@ -152,7 +156,6 @@ export function ResidueStep({ working, update, messageFor }: StepProps) {
               }
               onChange={(personId) => setSubstitute(heir.personId, personId)}
               allow={(person) => person.id !== heir.personId}
-              noneLabel="Nobody named: my other heirs"
               organisations
             />
           ))

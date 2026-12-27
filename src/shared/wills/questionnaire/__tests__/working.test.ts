@@ -233,6 +233,19 @@ describe('taking a person off the list', () => {
     expect(mentionsOf(before, 'sister')).toHaveLength(7);
   });
 
+  it('leaves no alternate guardian without a guardian', () => {
+    const working = workingFromAnswers(familyWill());
+    Object.assign(working.guardians, {
+      guardianPersonId: 'sister',
+      alternateGuardianPersonId: 'charity',
+    });
+    expect(withoutPerson(working, 'sister').guardians).toMatchObject({
+      guardianPersonId: '',
+      alternateGuardianPersonId: '',
+    });
+    expect(withoutPerson(working, 'charity').guardians.guardianPersonId).toBe('sister');
+  });
+
   it('gives the one heir left everything, since there is no one to share with', () => {
     const before = sisterEverywhere();
     before.residue.heirs = [

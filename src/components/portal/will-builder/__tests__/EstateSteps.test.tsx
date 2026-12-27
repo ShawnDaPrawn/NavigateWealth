@@ -308,6 +308,52 @@ describe('the rest of the estate', () => {
   });
 });
 
+describe('who inherits instead', () => {
+  it('asks again when the person named instead becomes the one who receives the gift', async () => {
+    const working = workingFromAnswers(
+      simpleWill({
+        bequests: [
+          {
+            id: 'gift-1',
+            type: 'vehicle',
+            description: 'My Toyota Hilux',
+            right: 'ownership',
+            beneficiaryPersonIds: ['charity'],
+            bareOwnerPersonIds: [],
+            ifBeneficiaryPredeceases: 'substitute',
+          },
+        ],
+      }),
+    );
+    await openAt('bequests', working);
+    press('Change the gift: My Toyota Hilux');
+    const dialog = within(screen.getByRole('dialog'));
+    const instead = () => dialog.getByRole('combobox', { name: /Who receives it then/ });
+    fireEvent.keyDown(instead(), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('option', { name: /Lerato Mokoena/ }));
+    expect(instead().textContent).toMatch(/Lerato Mokoena/);
+
+    fireEvent.click(dialog.getByRole('checkbox', { name: /Tshwane Animal Shelter/ }));
+    fireEvent.click(dialog.getByRole('checkbox', { name: /Lerato Mokoena/ }));
+    expect(instead().textContent).toBe('Choose someone');
+  });
+
+  it('takes a new heir off the last resort, and offers no way round naming someone', async () => {
+    const working = workingFromAnswers(simpleWill());
+    working.residue.fallbackPersonIds = ['charity'];
+    await openAt('residue', working);
+    fireEvent.click(screen.getByLabelText('Their share goes to someone I name for each heir'));
+    // The rules want a name for every heir, so nobody is not among the choices.
+    expect(
+      screen.getByRole('combobox', { name: /If Lerato Mokoena dies before you/ }).textContent,
+    ).toBe('Choose someone');
+
+    const heirs = question('Who inherits the rest of your estate?');
+    fireEvent.click(heirs.getByRole('checkbox', { name: /Tshwane Animal Shelter/ }));
+    expect(kept().residue.fallbackPersonIds).toEqual([]);
+  });
+});
+
 describe('equal shares', () => {
   it.each([
     [1, [100]],

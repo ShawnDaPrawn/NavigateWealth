@@ -151,7 +151,15 @@ export function BequestDialog({
           working={working}
           update={update}
           value={draft.beneficiaryPersonIds}
-          onChange={(beneficiaryPersonIds) => set({ beneficiaryPersonIds })}
+          onChange={(beneficiaryPersonIds) =>
+            set({
+              beneficiaryPersonIds,
+              // Whoever receives the gift cannot also stand in for themselves.
+              ...(beneficiaryPersonIds.includes(draft.substitutePersonId)
+                ? { substitutePersonId: '' }
+                : {}),
+            })
+          }
           max={10}
           organisations
         />

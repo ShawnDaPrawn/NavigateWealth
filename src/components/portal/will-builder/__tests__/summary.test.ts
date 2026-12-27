@@ -7,7 +7,11 @@ import { describe, expect, it } from 'vitest';
 
 import { familyWill, simpleWill } from '../../../../shared/wills/__tests__/fixtures';
 import { QUESTION_STEPS } from '../../../../shared/wills/questionnaire/reading';
-import { emptyWorking, workingFromAnswers } from '../../../../shared/wills/questionnaire/working';
+import {
+  emptyBequest,
+  emptyWorking,
+  workingFromAnswers,
+} from '../../../../shared/wills/questionnaire/working';
 import { dayInWords, summarise } from '../summary';
 
 describe('dayInWords', () => {
@@ -20,6 +24,28 @@ describe('dayInWords', () => {
     expect(dayInWords('')).toBe('');
     expect(dayInWords('next year')).toBe('next year');
     expect(dayInWords('2026-13-45')).toBe('2026-13-45');
+  });
+});
+
+describe('what a client reads back', () => {
+  it('dates a will by the day in South Africa', () => {
+    // Half past midnight on 2 December here is still 1 December in UTC.
+    expect(dayInWords('2026-12-01T22:30:00.000Z')).toBe('2 December 2026');
+  });
+
+  it('gives a sum of money to the cent, and names nobody who no longer applies', () => {
+    const working = workingFromAnswers(familyWill());
+    working.hasBequests = true;
+    working.bequests = [
+      { ...emptyBequest('g1'), type: 'cash', description: 'School fees', amount: 1500.5 },
+    ];
+    expect(summarise(working, 'bequests')[0]).toMatch(/1.500[.,]50: School fees/);
+
+    // Divorced since: the husband stays on the list of people, not as the spouse.
+    working.marital.status = 'divorced';
+    working.guardians.guardianPersonId = '';
+    expect(summarise(working, 'family').join(' ')).not.toMatch(/spouse or partner/);
+    expect(summarise(working, 'guardians')).toEqual(['No guardian named']);
   });
 });
 

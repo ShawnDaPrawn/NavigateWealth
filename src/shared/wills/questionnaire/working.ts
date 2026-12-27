@@ -458,6 +458,7 @@ export function withoutPerson(working: WillWorking, personId: string): WillWorki
   const not = (other: string) => other !== personId;
   const cleared = (other: string) => (other === personId ? '' : other);
   const heirs = working.residue.heirs.filter((heir) => heir.personId !== personId);
+  const guardianPersonId = cleared(working.guardians.guardianPersonId);
   return {
     ...working,
     people: working.people.filter((person) => person.id !== personId),
@@ -468,8 +469,11 @@ export function withoutPerson(working: WillWorking, personId: string): WillWorki
     coExecutor: { ...working.coExecutor, personId: cleared(working.coExecutor.personId) },
     guardians: {
       ...working.guardians,
-      guardianPersonId: cleared(working.guardians.guardianPersonId),
-      alternateGuardianPersonId: cleared(working.guardians.alternateGuardianPersonId),
+      guardianPersonId,
+      // With no guardian there is nobody for an alternate to stand in for.
+      alternateGuardianPersonId: guardianPersonId
+        ? cleared(working.guardians.alternateGuardianPersonId)
+        : '',
     },
     bequests: working.bequests.map((bequest) => ({
       ...bequest,

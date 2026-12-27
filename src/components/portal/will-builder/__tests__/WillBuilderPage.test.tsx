@@ -312,6 +312,11 @@ describe('the people in the will', () => {
 
     fireEvent.change(dialog.getByLabelText('Full name'), { target: { value: ' Kabelo Mokoena ' } });
     fireEvent.click(dialog.getByLabelText('Friend'));
+    const born = dialog.getByLabelText('Date of birth');
+    fireEvent.change(born, { target: { value: '2985-03-12' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('Enter a date that is not after today.')).toBeTruthy();
+    fireEvent.change(born, { target: { value: '1985-03-12' } });
     fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
 
     expect(screen.queryByRole('dialog')).toBeNull();
