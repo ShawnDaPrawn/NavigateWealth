@@ -21,9 +21,15 @@ const log = createModuleLogger('vault-store');
 const TABLE = 'kv_store_91ed8379';
 
 export interface StoredConnection extends VaultConnection {
+  /** Changes with every save, so two saves at once cannot undo each other. */
+  revision?: string;
   secretHash: string;
   tokenHash: string;
   tokenExpires: number;
+  /** The refresh token from its last sign-in. It lasts until `expiresAt`. */
+  refreshHash?: string;
+  /** Tokens a renewal has just replaced, good for a few minutes more. */
+  replacedTokens?: { hash: string; expires: number }[];
 }
 export interface StoredApproval extends VaultApproval {
   revision: string;

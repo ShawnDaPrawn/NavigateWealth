@@ -54,6 +54,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // The server's log lines are printed for a failing test only.
+    silent: 'passed-only',
     testTimeout: 15000,
     // Backend suites ONLY — the SPA suites are measured by vitest.config.ts.
     include: ['src/supabase/functions/**/*.{test,spec}.{ts,tsx}'],

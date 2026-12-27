@@ -12,6 +12,46 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-27 - The Server's Own Log Lines Never Reached The Logs
+
+- **What was wrong:** `stderr-logger.ts` wrote every line to `Deno.stderr`.
+  Supabase keeps only what a function writes through `console`, so nothing the
+  server's 2,280 log calls said could be read in production. The function logs
+  held a function starting and stopping, and little else.
+- **What it cost:** STATUS and five runbooks sent people to those logs. An agent
+  that had lost its sign-in (the next entry) was refused on every call for a day
+  without a trace.
+- **Why it was not caught:** the write sat in a `try` that hid any failure, a
+  local run prints stderr in the terminal, and an empty log looks like a quiet
+  day.
+- **Fix:** errors and warnings go through `console.error` and `console.warn`.
+  Ordinary notes are written only while the secret `NW_LOG_LEVEL` is `info`,
+  because Supabase drops lines past 100 in ten seconds. Now that the lines can be
+  read, the logger hides email addresses, phone numbers, identity numbers and
+  file names, and the calls that named a client no longer do.
+  `stderr-logger.test.ts` pins both.
+- **Lesson:** a log, an alert or a report is not working until someone has seen
+  one line of it in the place where it will be read. After the deploy, cause a
+  line and look for it.
+
+### 2026-12-27 - An Outside Agent Lost The Agent Hub After 30 Days While The Screen Said It Was Connected
+
+- **What was wrong:** signing in gave the agent a token for at most 30 days and
+  no way to renew it. After that every call was refused, while **Agents** went on
+  showing the connection as active until its own end date, months later.
+- **What it broke:** one agent stopped on 26 December. A second would have
+  stopped on the 28th.
+- **Why it was not caught:** the tests signed in and called at once, so no test
+  ever stood on day 31. The refusals were ordinary notes in a log nobody could
+  read (the entry above).
+- **Fix:** the sign-in now also gives a renewal that lasts as long as the
+  connection and works only with the agent's own secret. Pausing or
+  disconnecting ends it. **Agents** shows when a sign-in has ended and what to
+  do. An agent that signed in before this fix has to sign in once more.
+  `agent-sign-in-renewal.contract.test.ts` moves the clock past each end.
+- **Lesson:** whatever expires needs a test that stands after the end, and the
+  screen has to show the end that comes first.
+
 ### 2026-12-27 - Applicants Could Be Found For A To-Do Card But Never Linked
 
 - **What was wrong:** from 24 December the server offered applicants under

@@ -204,7 +204,7 @@ app.post('/:userId/upload', async (c) => {
       return c.json({ success: false, error: 'No file provided' }, 400);
     }
 
-    log.info(`📤 Uploading document: ${file.name} for user: ${userId}`);
+    log.info('Uploading document', { userId });
 
     // Generate unique file path
     const timestamp = Date.now();
@@ -291,7 +291,7 @@ app.post('/:userId/link', requireAdmin, async (c) => {
     }
     const { title, url, description, productCategory, policyNumber, uploadedBy } = parsed.data;
 
-    log.info(`🔗 Creating link for user: ${userId} - ${title}`);
+    log.info('Creating document link', { userId });
 
     const timestamp = Date.now();
     const linkId = `link_${timestamp}`;

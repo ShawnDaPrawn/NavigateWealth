@@ -356,6 +356,15 @@ it.each([
   });
 });
 
+it('says why an answer could not be read without quoting the document', async () => {
+  send
+    .mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(chat('Jane Doe holds this policy'));
+  const { errorMessage } = (await extract()).extraction;
+  expect(errorMessage).toContain('Failed to parse AI extraction response: not valid JSON');
+  expect(errorMessage).not.toContain('Jane');
+});
+
 it('stops early for absent files or missing configuration', async () => {
   await expect(extractPolicyDocument({} as KvPolicy)).rejects.toThrow('no attached document');
   download.mockResolvedValueOnce({ data: null });
