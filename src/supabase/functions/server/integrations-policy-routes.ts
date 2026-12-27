@@ -437,6 +437,7 @@ app.delete('/policies', requireAuth, async (c) => {
     }
 
     await kv.set(policiesKey, policies);
+    await recalculateClientTotals(clientId);
 
     return c.json({ success: true });
   } catch (e) {

@@ -1,0 +1,54 @@
+/**
+ * The figures kept beside the policies: a client's totals, which the profile
+ * and needs analyses read, and the counts on the admin dashboard.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as kv from '../kv_store.tsx';
+import { kvStore, request } from './helpers/contract-harness.ts';
+
+vi.hoisted(() => vi.stubGlobal('Deno', { env: { get: () => 'test' } }));
+vi.mock('../kv_store.tsx', async () =>
+  (await import('./helpers/contract-harness.ts')).makeKvMock(),
+);
+vi.mock('../stderr-logger.ts', async () =>
+  (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
+);
+vi.mock('../auth-mw.ts', async () => {
+  const { makeRoleGate } = await import('./helpers/contract-harness.ts');
+  const gate = makeRoleGate(['admin'], 'FORBIDDEN_ADMIN');
+  return { requireAuth: gate, requireAdmin: gate };
+});
+
+import app from '../integrations-policy-routes.ts';
+
+const TOTALS = 'user_profile:c1:client_keys';
+const risk = (id: string, cover: number, over = {}) => ({
+  id,
+  clientId: 'c1',
+  categoryId: 'risk_planning',
+  data: { rp_2: cover, rp_6: 500 },
+  createdAt: '2020-01-01T00:00:00.000Z',
+  ...over,
+});
+const post = (path: string, body: unknown) => request(app, path, { method: 'POST', body });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  kvStore.clear();
+  kvStore.set('policies:client:c1', [risk('p1', 2_000_000), risk('p2', 1_000_000)]);
+});
+
+describe("a client's totals", () => {
+  it('no longer count a policy that was deleted', async () => {
+    await post('/recalculate-totals', { clientId: 'c1' });
+    expect(kvStore.get(TOTALS)).toMatchObject({ risk_life_cover_total: 3_000_000 });
+
+    const response = await request(app, '/policies?id=p1&clientId=c1', { method: 'DELETE' });
+
+    expect(response.status).toBe(200);
+    expect(kvStore.get(TOTALS)).toMatchObject({
+      risk_life_cover_total: 1_000_000,
+      risk_total_premium: 500,
+    });
+  });
+});
