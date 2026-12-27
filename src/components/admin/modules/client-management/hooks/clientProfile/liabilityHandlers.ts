@@ -11,8 +11,10 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { toast } from 'sonner';
 import { ProfileData, Liability } from '../../types';
+import type { EntryEdits } from './entryEdits';
 
 interface Deps {
+  edits: EntryEdits;
   liabilityToDelete: string | null;
   profileData: ProfileData;
   setLiabilitiesInEditMode: Dispatch<SetStateAction<Set<string>>>;
@@ -21,6 +23,7 @@ interface Deps {
 }
 
 export function createLiabilityHandlers({
+  edits,
   liabilityToDelete,
   profileData,
   setLiabilitiesInEditMode,
@@ -38,6 +41,7 @@ export function createLiabilityHandlers({
       monthlyPayment: 0,
       interestRate: 0,
     };
+    edits.added('liabilities', newLiability.id);
     setProfileData((prev) => ({
       ...prev,
       liabilities: [...prev.liabilities, newLiability],
@@ -51,6 +55,7 @@ export function createLiabilityHandlers({
 
   const removeLiability = () => {
     if (!liabilityToDelete) return;
+    edits.forget('liabilities', liabilityToDelete);
     setProfileData((prev) => ({
       ...prev,
       liabilities: prev.liabilities.filter((liability) => liability.id !== liabilityToDelete),
@@ -64,6 +69,7 @@ export function createLiabilityHandlers({
   };
 
   const updateLiability = (id: string, updates: Partial<Liability>) => {
+    edits.keep('liabilities', id);
     setProfileData((prev) => ({
       ...prev,
       liabilities: prev.liabilities.map((liability) =>
@@ -87,6 +93,7 @@ export function createLiabilityHandlers({
       return false;
     }
 
+    edits.forget('liabilities', id);
     setLiabilitiesInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -96,25 +103,16 @@ export function createLiabilityHandlers({
   };
 
   const editLiability = (id: string) => {
+    edits.forget('liabilities', id);
     setLiabilitiesInEditMode((prev) => new Set([...prev, id]));
   };
 
   const cancelEditLiability = (id: string) => {
-    const liability = profileData.liabilities.find((l) => l.id === id);
-
-    if (liability && !liability.type && !liability.name && !liability.provider) {
-      setProfileData((prev) => ({
-        ...prev,
-        liabilities: prev.liabilities.filter((l) => l.id !== id),
-      }));
-      setLiabilitiesInEditMode((prev) => {
-        const newSet = new Set(prev);
-        newSet.delete(id);
-        return newSet;
-      });
-      return;
-    }
-
+    edits.cancel(
+      'liabilities',
+      id,
+      (liability) => !liability.type && !liability.name && !liability.provider,
+    );
     setLiabilitiesInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);

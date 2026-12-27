@@ -12,8 +12,12 @@ import type { Dispatch, SetStateAction } from 'react';
 import { toast } from 'sonner';
 import type { StoreFile } from '@/hooks/useProofOfResidenceUpload';
 import { ProfileData, BankAccount } from '../../types';
+import type { EntryEdits } from './entryEdits';
 
 interface Deps {
+  /** Give up on the file that is being stored for this account. */
+  cancelUpload: (id: string) => void;
+  edits: EntryEdits;
   bankAccountToDelete: string | null;
   profileData: ProfileData;
   proofOfBankToDelete: string | null;
@@ -25,6 +29,8 @@ interface Deps {
 }
 
 export function createBankAccountHandlers({
+  cancelUpload,
+  edits,
   bankAccountToDelete,
   profileData,
   proofOfBankToDelete,
@@ -44,6 +50,7 @@ export function createBankAccountHandlers({
       branchCode: '',
       isPrimary: false,
     };
+    edits.added('bankAccounts', newAccount.id);
     setProfileData((prev) => ({
       ...prev,
       bankAccounts: [...prev.bankAccounts, newAccount],
@@ -57,6 +64,7 @@ export function createBankAccountHandlers({
 
   const removeBankAccount = () => {
     if (!bankAccountToDelete) return;
+    edits.forget('bankAccounts', bankAccountToDelete);
     setProfileData((prev) => ({
       ...prev,
       bankAccounts: prev.bankAccounts.filter((account) => account.id !== bankAccountToDelete),
@@ -70,6 +78,7 @@ export function createBankAccountHandlers({
   };
 
   const updateBankAccount = (id: string, updates: Partial<BankAccount>) => {
+    edits.keep('bankAccounts', id);
     setProfileData((prev) => ({
       ...prev,
       bankAccounts: prev.bankAccounts.map((account) =>
@@ -107,6 +116,7 @@ export function createBankAccountHandlers({
       }
     }
 
+    edits.forget('bankAccounts', id);
     setBankAccountsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -116,31 +126,17 @@ export function createBankAccountHandlers({
   };
 
   const editBankAccount = (id: string) => {
+    edits.forget('bankAccounts', id);
     setBankAccountsInEditMode((prev) => new Set([...prev, id]));
   };
 
   const cancelEditBankAccount = (id: string) => {
-    const account = profileData.bankAccounts.find((a) => a.id === id);
-
-    if (
-      account &&
-      !account.accountHolderName &&
-      !account.bankName &&
-      !account.accountNumber &&
-      !account.accountType
-    ) {
-      setProfileData((prev) => ({
-        ...prev,
-        bankAccounts: prev.bankAccounts.filter((a) => a.id !== id),
-      }));
-      setBankAccountsInEditMode((prev) => {
-        const newSet = new Set(prev);
-        newSet.delete(id);
-        return newSet;
-      });
-      return;
-    }
-
+    cancelUpload(id);
+    edits.cancel(
+      'bankAccounts',
+      id,
+      (account) => !account.accountHolderName && !account.bankName && !account.accountNumber,
+    );
     setBankAccountsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);

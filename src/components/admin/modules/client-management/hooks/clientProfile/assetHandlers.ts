@@ -11,8 +11,10 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { toast } from 'sonner';
 import { ProfileData, Asset } from '../../types';
+import type { EntryEdits } from './entryEdits';
 
 interface Deps {
+  edits: EntryEdits;
   assetToDelete: string | null;
   profileData: ProfileData;
   setAssetToDelete: Dispatch<SetStateAction<string | null>>;
@@ -21,6 +23,7 @@ interface Deps {
 }
 
 export function createAssetHandlers({
+  edits,
   assetToDelete,
   profileData,
   setAssetToDelete,
@@ -37,6 +40,7 @@ export function createAssetHandlers({
       ownershipType: '',
       provider: '',
     };
+    edits.added('assets', newAsset.id);
     setProfileData((prev) => ({
       ...prev,
       assets: [...prev.assets, newAsset],
@@ -50,6 +54,7 @@ export function createAssetHandlers({
 
   const removeAsset = () => {
     if (!assetToDelete) return;
+    edits.forget('assets', assetToDelete);
     setProfileData((prev) => ({
       ...prev,
       assets: prev.assets.filter((asset) => asset.id !== assetToDelete),
@@ -63,6 +68,7 @@ export function createAssetHandlers({
   };
 
   const updateAsset = (id: string, updates: Partial<Asset>) => {
+    edits.keep('assets', id);
     setProfileData((prev) => ({
       ...prev,
       assets: prev.assets.map((asset) => (asset.id === id ? { ...asset, ...updates } : asset)),
@@ -84,6 +90,7 @@ export function createAssetHandlers({
       return false;
     }
 
+    edits.forget('assets', id);
     setAssetsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -93,25 +100,12 @@ export function createAssetHandlers({
   };
 
   const editAsset = (id: string) => {
+    edits.forget('assets', id);
     setAssetsInEditMode((prev) => new Set([...prev, id]));
   };
 
   const cancelEditAsset = (id: string) => {
-    const asset = profileData.assets.find((a) => a.id === id);
-
-    if (asset && !asset.type && !asset.name && !asset.ownershipType) {
-      setProfileData((prev) => ({
-        ...prev,
-        assets: prev.assets.filter((a) => a.id !== id),
-      }));
-      setAssetsInEditMode((prev) => {
-        const newSet = new Set(prev);
-        newSet.delete(id);
-        return newSet;
-      });
-      return;
-    }
-
+    edits.cancel('assets', id, (asset) => !asset.type && !asset.name && !asset.ownershipType);
     setAssetsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);

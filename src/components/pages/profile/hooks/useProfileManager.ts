@@ -474,6 +474,7 @@ export function useProfileManager({
     setIdentityDocsInEditMode,
     beforeEdit: identityDocsBeforeEdit.current,
     storeFile,
+    cancelUpload,
   });
   // ══════════════════════════════════════════════════════════════════
   // Calculated Values (delegated to profileHandlers — §5.4 DRY)
@@ -559,7 +560,10 @@ export function useProfileManager({
     updateBankAccount: bankAccountCrud.update,
     saveBankAccount: bankAccountCrud.save,
     editBankAccount: bankAccountCrud.edit,
-    cancelEditBankAccount: bankAccountCrud.cancelEdit,
+    cancelEditBankAccount: (id: string) => {
+      cancelUpload(id);
+      bankAccountCrud.cancelEdit(id);
+    },
     confirmDeleteBankAccount: bankAccountCrud.confirmDelete,
     removeBankAccount: bankAccountCrud.remove,
     handleProofOfBankUpload,

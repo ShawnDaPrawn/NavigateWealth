@@ -16,6 +16,7 @@ import { createAssetHandlers } from './clientProfile/assetHandlers';
 import { createLiabilityHandlers } from './clientProfile/liabilityHandlers';
 import { initialProfile, extensionFieldsFrom } from './clientProfile/initialProfile';
 import { createProfileSnapshot } from './clientProfile/profileSnapshot';
+import { createEntryEdits } from './clientProfile/entryEdits';
 import { employersOccupationalDutiesError } from '../../../../../shared/client-profile';
 import {
   COMPLIANCE_DECLARATIONS_PROFILE_KEY,
@@ -74,6 +75,11 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
   const [error, setError] = useState<string | null>(null);
 
   const [profileData, setProfileData] = useState<ProfileData>(() => initialProfile(clientData));
+  // For whatever finishes after an await (the loader, a save, an upload) and
+  // must see the profile as it is then, not as it was when it started.
+  const profileDataRef = useRef(profileData);
+  profileDataRef.current = profileData;
+  const [edits] = useState(() => createEntryEdits(profileDataRef, setProfileData));
 
   /**
    * The profile as last loaded or saved: what "unsaved" is measured against,
@@ -89,10 +95,14 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
    * after every save and stayed.
    */
   const [baseline, setBaseline] = useState<ProfileData>(profileData);
-  const settle = useCallback((next: ProfileData) => {
-    setProfileData(next);
-    setBaseline(next);
-  }, []);
+  const settle = useCallback(
+    (next: ProfileData) => {
+      setProfileData(next);
+      setBaseline(next);
+      edits.goBackTo(next);
+    },
+    [edits],
+  );
 
   /**
    * True only when the profile on screen differs from the baseline. Derived,
@@ -104,10 +114,6 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     () => createProfileSnapshot(profileData) !== baselineSnapshot,
     [profileData, baselineSnapshot],
   );
-  // For the loader below, which finishes after an await and must see these as
-  // they are then, not as they were when it started.
-  const profileDataRef = useRef(profileData);
-  profileDataRef.current = profileData;
   const hasChangesRef = useRef(hasChanges);
   hasChangesRef.current = hasChanges;
 
@@ -257,6 +263,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     field: keyof ProfileData,
     value: string | number | boolean | unknown[],
   ) => {
+    edits.keepField(field);
     const updates: Partial<ProfileData> = { [field]: value };
 
     // Auto-calculate annual income from monthly
@@ -289,8 +296,8 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
    * another runs waits for it, then sends what is on screen by then.
    */
   const inFlightRef = useRef<Promise<boolean> | null>(null);
-  // What the last save stored, compared as `comparableSnapshot`.
-  const storedSnapshotRef = useRef<string | null>(null);
+  // What the last save stored.
+  const lastStoredRef = useRef<ProfileData | null>(null);
 
   /** Store `data`. On success the stored copy becomes the baseline. */
   const storeProfile = async (data: ProfileData): Promise<boolean> => {
@@ -319,7 +326,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
 
       await clientApi.updateClientProfile(userId, profilePayload);
       queryClient.setQueryData(getClientProfileQueryOptions(userId).queryKey, profilePayload);
-      storedSnapshotRef.current = comparableSnapshot(profilePayload);
+      lastStoredRef.current = profilePayload;
       setBaseline(profilePayload);
       // Anything edited while the save was on its way stays on screen, unsaved.
       // Replacing it with what was sent lost a second row saved meanwhile.
@@ -344,7 +351,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     }
   };
 
-  const handleSave = async (): Promise<boolean> => {
+  const store = async (): Promise<boolean> => {
     if (uploading) return false;
     if (loading || error !== null) {
       toast.error('Please reload the client profile before saving changes.');
@@ -355,10 +362,15 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
       const stored = await running;
       // Pressed again while saving (a double click, or Save on a second row):
       // send again only if something changed since.
-      if (stored && comparableSnapshot(profileDataRef.current) === storedSnapshotRef.current) {
+      const last = lastStoredRef.current;
+      if (
+        stored &&
+        last &&
+        comparableSnapshot(profileDataRef.current) === comparableSnapshot(last)
+      ) {
         return true;
       }
-      return handleSave();
+      return store();
     }
     const run = storeProfile(profileDataRef.current).finally(() => {
       if (inFlightRef.current === run) inFlightRef.current = null;
@@ -367,8 +379,21 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     return run;
   };
 
+  /**
+   * "Save changes": everything on screen, entries still open included, so from
+   * now on their Cancel goes back to what was stored. A row's own Save stores
+   * the open ones too, but nobody said they were ready: there Cancel still
+   * goes back to how they were before the edit.
+   */
+  const handleSave = async (): Promise<boolean> => {
+    const stored = await store();
+    if (stored && lastStoredRef.current) edits.goBackTo(lastStoredRef.current);
+    return stored;
+  };
+
   const handleDiscard = useCallback(() => {
     cancelUpload();
+    edits.clear();
     setProfileData(baseline);
     setIncomeValidationError('');
     setAssetsInEditMode(new Set());
@@ -389,7 +414,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     setIdentityDocToDelete(null);
     setProofOfResidenceToDelete(false);
     setProofOfBankToDelete(null);
-  }, [baseline, cancelUpload]);
+  }, [baseline, cancelUpload, edits]);
 
   // ── Collection editors ─────────────────────────────────────────────
   // Each group is a plain factory over the state this hook owns; see
@@ -407,6 +432,8 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     getDocumentTypeLabel,
     getDocumentTypeIcon,
   } = createIdentityDocumentHandlers({
+    cancelUpload,
+    edits,
     profileData,
     setIdentityDocToDelete,
     setIdentityDocsInEditMode,
@@ -438,6 +465,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     cancelEditSelfEmployed,
     editSelfEmployed,
   } = createEmployerHandlers({
+    edits,
     employerToDelete,
     profileData,
     setEmployerToDelete,
@@ -455,6 +483,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     editChronicCondition,
     cancelEditChronicCondition,
   } = createChronicConditionHandlers({
+    edits,
     chronicConditionToDelete,
     profileData,
     setChronicConditionToDelete,
@@ -471,6 +500,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     editFamilyMember,
     cancelEditFamilyMember,
   } = createFamilyMemberHandlers({
+    edits,
     familyMemberToDelete,
     profileData,
     setFamilyMemberToDelete,
@@ -490,6 +520,8 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     confirmDeleteProofOfBank,
     removeProofOfBank,
   } = createBankAccountHandlers({
+    cancelUpload,
+    edits,
     bankAccountToDelete,
     profileData,
     proofOfBankToDelete,
@@ -514,6 +546,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     editAsset,
     cancelEditAsset,
   } = createAssetHandlers({
+    edits,
     assetToDelete,
     profileData,
     setAssetToDelete,
@@ -530,6 +563,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     editLiability,
     cancelEditLiability,
   } = createLiabilityHandlers({
+    edits,
     liabilityToDelete,
     profileData,
     setLiabilitiesInEditMode,
@@ -558,7 +592,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
       }
       if (!closeRow(...args)) return false;
       if (!hasChanges) return true;
-      return handleSave();
+      return store();
     };
   const saveIdentityDocument = storeAfter(closeIdentityDocument);
   const saveProofOfResidence = storeAfter(closeProofOfResidence);

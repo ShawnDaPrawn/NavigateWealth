@@ -179,3 +179,36 @@ describe('cancelling an entry that was only just added', () => {
     expect(result.current.profileData.bankAccounts).toHaveLength(2);
   });
 });
+
+describe('a file that is still being stored', () => {
+  const file = new File(['scan'], 'new.pdf', { type: 'application/pdf' });
+
+  it('is not put on an entry after Cancel', async () => {
+    const finish: Array<(answer: object) => void> = [];
+    const result = await loadProfile();
+    api.post.mockImplementation(() => new Promise((resolve) => finish.push(resolve)));
+    act(() => {
+      result.current.editIdentityDocument('passport');
+      result.current.editBankAccount('primary');
+    });
+    act(() => {
+      const target = { files: [file] } as unknown as HTMLInputElement;
+      void result.current.handleDocumentUpload('passport', {
+        target,
+      } as React.ChangeEvent<HTMLInputElement>);
+      void result.current.handleProofOfBankUpload('primary', file);
+    });
+    expect(finish).toHaveLength(2);
+    act(() => {
+      result.current.cancelEditIdentityDocument('passport');
+      result.current.cancelEditBankAccount('primary');
+    });
+    await act(async () =>
+      finish.forEach((answer) => answer({ success: true, path: 'client-1/1_new.pdf' })),
+    );
+
+    expect(result.current.profileData.identityDocuments).toEqual([passport]);
+    expect(result.current.profileData.bankAccounts).toEqual([account]);
+    expect(result.current.isDirty).toBe(false);
+  });
+});
