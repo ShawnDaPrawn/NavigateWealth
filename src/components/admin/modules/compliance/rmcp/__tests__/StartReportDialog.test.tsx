@@ -17,6 +17,7 @@ import { makeEntity } from './entityFixtures';
 
 let people: Person[] = [];
 let peopleLoading = false;
+let clientsFailed = false;
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../../../personnel', () => ({
@@ -28,6 +29,7 @@ vi.mock('../../subjects', () => ({
     byId: new Map(people.map((p) => [p.id, p])),
     staffName: () => '',
     isLoading: peopleLoading,
+    clientsFailed,
   }),
 }));
 vi.mock('../../api', async (original) => {
@@ -83,6 +85,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   people = [thandi, pieter, sam];
   peopleLoading = false;
+  clientsFailed = false;
   api.rmcp.mockResolvedValue(rmcpState(liveConfig()));
   api.reports.mockResolvedValue([]);
   api.createReport.mockResolvedValue(created);
@@ -376,6 +379,18 @@ describe('StartReportDialog', () => {
     expect(await screen.findByText('There are no clients yet.')).toBeDefined();
     fireEvent.change(screen.getByLabelText('Client'), { target: { value: 'zzz' } });
     expect(screen.getByText('No one matches that search.')).toBeDefined();
+  });
+
+  it('never says there are no clients when the client list did not load', async () => {
+    people = [];
+    clientsFailed = true;
+    open();
+    expect(
+      await screen.findByText(
+        'The client records could not be loaded. Reload the page to try again.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByText('There are no clients yet.')).toBeNull();
   });
 
   it('cannot start before the RMCP is approved, or for a framework still in draft', async () => {

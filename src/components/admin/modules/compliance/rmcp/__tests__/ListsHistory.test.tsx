@@ -22,7 +22,10 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../../../personnel', () => ({
   useCurrentUserPermissions: () => ({ isSuperAdmin: false, canDo: () => true }),
 }));
-vi.mock('../../subjects', () => ({ usePeople: () => peopleResult(people) }));
+let failed = {};
+vi.mock('../../subjects', () => ({
+  usePeople: () => ({ ...peopleResult(people), ...failed }),
+}));
 vi.mock('../../api', async (original) => {
   const actual = await original<typeof import('../../api')>();
   return {
@@ -85,6 +88,7 @@ const row = (name: string) => screen.findByLabelText(`Screening history of ${nam
 beforeEach(() => {
   vi.clearAllMocks();
   people = makePeople(3);
+  failed = {};
   api.rmcp.mockResolvedValue(liveState());
   api.entities.mockResolvedValue([]);
 });
@@ -187,6 +191,18 @@ describe('a run started from the browser', () => {
     expect(api.finishScreeningRun).toHaveBeenCalledWith('manual-1', false);
     // The page reads the history again once the run is over.
     await waitFor(() => expect(api.screeningHistory.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it('is not offered while the client list is missing: they would be left out', async () => {
+    people = makePeople(1);
+    failed = { clientsFailed: true };
+    await setup([]);
+    click('Screen everyone against UN Security Council list');
+    expect(
+      screen.getByText(/The client records could not be loaded, so screening now would leave them/),
+    ).toBeTruthy();
+    const start = screen.getByRole('button', { name: 'Screen everyone against this list now' });
+    expect((start as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('closes the run as stopped when a page fails, and still screens when the history is down', async () => {

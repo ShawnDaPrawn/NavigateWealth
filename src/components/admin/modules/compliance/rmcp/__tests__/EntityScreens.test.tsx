@@ -34,7 +34,6 @@ vi.mock('../../subjects', () => ({
     byId: new Map(people.map((p) => [p.id, p])),
     staffName: (id: string) => people.find((p) => p.id === id)?.name ?? '',
     isLoading: false,
-    isError: false,
   }),
 }));
 vi.mock('../StartReportDialog', () => ({
@@ -251,7 +250,8 @@ describe('PeopleList: companies and trusts', () => {
       'The company and trust records could not be loaded',
     );
     kind('Companies');
-    expect(screen.getByText(/No company is on record yet/)).toBeTruthy();
+    expect(screen.getByText('The company and trust records could not be loaded')).toBeTruthy();
+    expect(screen.queryByText(/No company is on record yet/)).toBeNull();
   });
 });
 

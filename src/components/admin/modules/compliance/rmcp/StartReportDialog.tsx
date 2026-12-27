@@ -78,7 +78,7 @@ const WORDS: Record<SubjectKind, { one: string; many: string; none: string }> = 
 export function StartReportDialog({ open, onOpenChange, pages, preset }: StartReportDialogProps) {
   const rmcp = useRmcp();
   const reports = useReports();
-  const { people, isLoading: peopleLoading } = useSubjects();
+  const { people, isLoading: peopleLoading, missing } = useSubjects();
   const [adding, setAdding] = useState<EntityKind | null>(null);
   const create = useComplianceMutation((input: NewReport) => complianceApi.createReport(input));
 
@@ -248,7 +248,11 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
                   <LoadingRows rows={3} label="Loading people" />
                 ) : matches.length === 0 ? (
                   <p className="rounded-md border border-nw-line px-4 py-6 text-center text-sm text-nw-text-3">
-                    {query.trim() ? 'No one matches that search.' : WORDS[kind].none}
+                    {missing && !people.some((p) => p.kind === kind)
+                      ? `The ${missing} records could not be loaded. Reload the page to try again.`
+                      : query.trim()
+                        ? 'No one matches that search.'
+                        : WORDS[kind].none}
                   </p>
                 ) : (
                   <ul

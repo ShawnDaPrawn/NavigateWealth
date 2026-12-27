@@ -8,7 +8,8 @@ import { renderScreen, spyPages } from './b2Harness';
 
 let allowed: string[] = [];
 let people: Person[] = [];
-let peopleFailed = false;
+let clientsFailed = false;
+let staffFailed = false;
 let peopleLoading = false;
 
 vi.mock('../../../personnel', () => ({
@@ -23,7 +24,8 @@ vi.mock('../../subjects', () => ({
     byId: new Map(people.map((p) => [p.id, p])),
     staffName: (id: string) => people.find((p) => p.id === id)?.name ?? '',
     isLoading: peopleLoading,
-    isError: peopleFailed,
+    clientsFailed,
+    staffFailed,
   }),
 }));
 vi.mock('../StartReportDialog', () => ({
@@ -49,7 +51,7 @@ vi.mock('../../api', async (original) => {
   const actual = await original<typeof import('../../api')>();
   return {
     ...actual,
-    complianceApi: { rmcp: vi.fn(), reports: vi.fn(), subjects: vi.fn() },
+    complianceApi: { rmcp: vi.fn(), reports: vi.fn(), subjects: vi.fn(), entities: vi.fn() },
   };
 });
 
@@ -70,7 +72,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-11-29T10:00:00'));
   vi.clearAllMocks();
   allowed = ['view', 'create'];
-  peopleFailed = false;
+  clientsFailed = false;
+  staffFailed = false;
   peopleLoading = false;
   people = [
     person(),
@@ -91,6 +94,7 @@ beforeEach(() => {
     staffPerson(),
   ];
   api.rmcp.mockResolvedValue({ live: liveConfig(), draft: null, versions: [] });
+  api.entities.mockResolvedValue([]);
   api.reports.mockResolvedValue([
     report(),
     report({
@@ -225,9 +229,26 @@ describe('PeopleList', () => {
 
   it('says so when the client and staff lists did not load', async () => {
     people = [];
-    peopleFailed = true;
+    clientsFailed = true;
+    staffFailed = true;
     show();
-    expect(await screen.findByText('The client and staff lists could not be loaded')).toBeTruthy();
+    expect(
+      await screen.findByText('The client and staff records could not be loaded'),
+    ).toBeTruthy();
+  });
+
+  it('never says there are no clients when only the client list did not load', async () => {
+    people = [staffPerson()];
+    clientsFailed = true;
+    show();
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'The client records could not be loaded, so they are missing from this list.',
+    );
+    expect(screen.getByText('The client records could not be loaded')).toBeTruthy();
+    expect(screen.queryByText('No one here yet')).toBeNull();
+    // The staff did load, and stay usable.
+    fireEvent.click(screen.getByRole('button', { name: 'Staff' }));
+    expect(screen.getByText(staffPerson().name)).toBeTruthy();
   });
 
   it('shows a loading state, then a retry when the ratings fail', async () => {

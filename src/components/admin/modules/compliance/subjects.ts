@@ -177,6 +177,8 @@ export function usePeople() {
     /** Name of a staff member by id, for showing a client's adviser. */
     staffName: (id: string) => (id ? (byId.get(id)?.name ?? '') : ''),
     isLoading: clients.isLoading || staff.isLoading,
-    isError: clients.isError && staff.isError,
+    /** Did not load, so those people are missing from `people`. Never read that as "there are none". */
+    clientsFailed: clients.isError && !clients.data,
+    staffFailed: staff.isError && !staff.data,
   };
 }
