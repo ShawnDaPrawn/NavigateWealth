@@ -5,9 +5,9 @@
  *   GET  /statements/:runId/file  — a short-lived link to the statement
  *
  * The model is mocked: these pin what is sent to it (the product's fields and
- * the provider's wording, never our records; `store: false`) and what is done
- * with its answer (matched by policy number, unsure readings held back, never
- * published on its own).
+ * the provider's wording, never our records) and what is done with its answer
+ * (matched by policy number, unsure readings held back, never published on its
+ * own).
  *
  * Run: npx vitest run src/supabase/functions/server/__tests__/integrations-statements.contract.test.ts
  */
@@ -155,7 +155,6 @@ describe('POST /statements', () => {
     // provider's wording; the fund table as a list of funds to read, with
     // the library's names, not as a field; nothing from the policy.
     const call = ai.callResponses.mock.calls[0][0];
-    expect(call.store).toBe(false);
     const prompt = call.messages[0].content as string;
     expect(prompt).toContain('- cv: Current Value (currency; the provider calls it: Market value)');
     expect(prompt).not.toContain('- funds:');

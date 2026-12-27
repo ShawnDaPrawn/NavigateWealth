@@ -1,19 +1,13 @@
 /**
- * policy-extraction-openai.ts — raw OpenAI extraction I/O for the policy
- * extraction pipeline (Phase 7 max-lines split). Extracted verbatim from
- * policy-extraction-service.ts: downloads the PDF from Supabase Storage,
- * calls GPT-4o (Responses API with a Chat Completions fallback), and parses
- * the response into canonical ExtractedPolicyData. The service module imports
- * downloadPdfAsBase64 + callOpenAIExtraction from here.
+ * What the policy extraction pipeline asks the model: downloads the PDF from
+ * Supabase Storage, sends it, and reads the answer into the canonical
+ * ExtractedPolicyData. `policy-extraction-service.ts` runs the pipeline.
  */
 import { createClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
-import {
-  OPENAI_PRIMARY_MODEL,
-  applyChatTokenLimit,
-  isResponsesOnlyModel,
-} from './ai-model-config.ts';
+import { callResponses } from './ai-model-config.ts';
+import { bytesToBase64 } from './base64.ts';
 import type { ExtractedPolicyData } from './policy-extraction-types.ts';
 
 const log = createModuleLogger('policy-extraction-openai');
@@ -26,12 +20,6 @@ const POLICY_DOC_BUCKET = 'make-91ed8379-policy-documents';
 
 const getSupabase = () =>
   createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-
-function getOpenAIKey(): string {
-  const key = Deno.env.get('OPENAI_API_KEY');
-  if (!key) throw new Error('OPENAI_API_KEY not configured on server');
-  return key;
-}
 
 // ---------------------------------------------------------------------------
 // PDF Text Extraction (via OpenAI file processing)
@@ -50,123 +38,26 @@ export async function downloadPdfAsBase64(storageKey: string): Promise<string> {
     throw new Error(`Failed to download policy document: ${error?.message || 'Unknown error'}`);
   }
 
-  const buffer = await data.arrayBuffer();
-  const uint8 = new Uint8Array(buffer);
-
-  // Convert to base64
-  let binary = '';
-  for (let i = 0; i < uint8.length; i++) {
-    binary += String.fromCharCode(uint8[i]);
-  }
-  return btoa(binary);
+  return bytesToBase64(new Uint8Array(await data.arrayBuffer()));
 }
 
 // ---------------------------------------------------------------------------
 // OpenAI Extraction Call
 // ---------------------------------------------------------------------------
 
-/**
- * Send the PDF to OpenAI and extract structured policy data.
- *
- * Strategy:
- *   1. Attempt the Responses API with the PDF as a base64 file attachment
- *   2. Fall back to Chat Completions API if Responses API fails
- */
+/** Send the PDF to the model and read what the policy says out of its answer. */
 export async function callOpenAIExtraction(
   pdfBase64: string,
   systemPrompt: string,
-): Promise<ExtractedPolicyData> {
-  const apiKey = getOpenAIKey();
-
-  // ── Attempt 1: Responses API with file input ──────────────────────
-  try {
-    const responsesBody = {
-      model: OPENAI_PRIMARY_MODEL,
-      input: [
-        {
-          role: 'developer',
-          content: systemPrompt,
-        },
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'file',
-              file: {
-                filename: 'policy_document.pdf',
-                file_data: `data:application/pdf;base64,${pdfBase64}`,
-              },
-            },
-            {
-              type: 'text',
-              text: 'Extract all structured policy data from this document. Return ONLY valid JSON matching the schema described in your instructions.',
-            },
-          ],
-        },
-      ],
-    };
-
-    const res = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify(responsesBody),
-    });
-
-    if (res.ok) {
-      const resJson = await res.json();
-
-      // Extract text from the response output
-      let outputText = '';
-      if (resJson.output && Array.isArray(resJson.output)) {
-        for (const item of resJson.output) {
-          if (item.type === 'message' && item.content) {
-            for (const block of item.content) {
-              if (block.type === 'output_text' || block.type === 'text') {
-                outputText += block.text || '';
-              }
-            }
-          }
-        }
-      }
-
-      if (outputText) {
-        return parseExtractionResponse(outputText);
-      }
-
-      // Never the answer itself: it holds what the document says about the client.
-      log.error('Responses API returned OK but no extractable text', {
-        fields: Object.keys(resJson),
-      });
-    } else {
-      const errBody = await res.text();
-      log.error('Responses API failed, falling back to Chat Completions', {
-        status: res.status,
-        body: errBody.substring(0, 500),
-      });
-    }
-  } catch (err) {
-    log.error('Responses API error, falling back to Chat Completions:', getErrMsg(err));
-  }
-
-  // ── Attempt 2: Chat Completions API ───────────────────────────────
-  try {
-    const chatBody: Record<string, unknown> = {
-      model: OPENAI_PRIMARY_MODEL,
+): Promise<{ data: ExtractedPolicyData; model: string }> {
+  const ask = () =>
+    callResponses({
       messages: [
         { role: 'system', content: systemPrompt },
         {
           role: 'user',
           content: [
-            {
-              type: 'file',
-              file: {
-                filename: 'policy_document.pdf',
-                file_data: `data:application/pdf;base64,${pdfBase64}`,
-              },
-            },
+            { type: 'file', filename: 'policy_document.pdf', dataBase64: pdfBase64 },
             {
               type: 'text',
               text: 'Extract all structured policy data from this document. Return ONLY valid JSON matching the schema described in your instructions.',
@@ -174,35 +65,23 @@ export async function callOpenAIExtraction(
           ],
         },
       ],
-    };
-    // Low temperature for extraction accuracy (only for models that accept it)
-    if (!isResponsesOnlyModel(OPENAI_PRIMARY_MODEL)) chatBody.temperature = 0.1;
-    applyChatTokenLimit(chatBody, OPENAI_PRIMARY_MODEL, 4096);
-
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify(chatBody),
+      maxOutputTokens: 8000,
+      temperature: 0.1,
     });
+  const read = ({ text, model }: { text: string; model: string }) => ({
+    data: parseExtractionResponse(text),
+    model,
+  });
 
-    if (!res.ok) {
-      const errBody = await res.text();
-      throw new Error(`Chat Completions API failed (${res.status}): ${errBody.substring(0, 500)}`);
+  try {
+    const answer = await ask();
+    try {
+      return read(answer);
+    } catch {
+      // An answer that is not JSON is often one the next time.
+      return read(await ask());
     }
-
-    const chatJson = await res.json();
-    const content = chatJson.choices?.[0]?.message?.content || '';
-
-    if (!content) {
-      throw new Error('Chat Completions API returned empty content');
-    }
-
-    return parseExtractionResponse(content);
   } catch (err) {
-    log.error('Chat Completions extraction also failed:', getErrMsg(err));
     throw new Error(`AI extraction failed: ${getErrMsg(err)}`, { cause: err });
   }
 }

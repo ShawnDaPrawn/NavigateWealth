@@ -67,16 +67,9 @@ const COMPLETED_REPLY = [
   '[CONFIRMATION_SUMMARY]: Please confirm the rental figures.',
 ].join('\n');
 
-/**
- * The canonical Responses API shape this module reads: an `output` array of
- * message items, each with `content` blocks. Note that it does NOT read the
- * top-level `output_text` convenience field that will-chat-service uses — the
- * two near-identical modules parse the same API differently.
- */
-const responsesOk = (text: string, id = 'resp-1') =>
+const responsesOk = (text: string) =>
   new Response(
     JSON.stringify({
-      id,
       output: [{ type: 'message', content: [{ type: 'output_text', text }] }],
     }),
     { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -195,7 +188,7 @@ describe('sendAndPersist', () => {
   it('appends both turns and stays active mid-interview', async () => {
     const session = await newSession();
 
-    const result = await sendAndPersist(CLIENT, session.id, 'I earn a salary.', null);
+    const result = await sendAndPersist(CLIENT, session.id, 'I earn a salary.');
 
     expect(result).toMatchObject({
       assistantReply: 'What was your gross salary?',
@@ -214,7 +207,7 @@ describe('sendAndPersist', () => {
     fetchMock.mockImplementation(async () => responsesOk(COMPLETED_REPLY));
     const session = await newSession();
 
-    const result = await sendAndPersist(CLIENT, session.id, 'That is everything.', null);
+    const result = await sendAndPersist(CLIENT, session.id, 'That is everything.');
 
     expect(result).toMatchObject({ status: 'completed', interviewComplete: true });
     expect(result.outputPack).toMatchObject({
@@ -235,7 +228,7 @@ describe('sendAndPersist', () => {
     );
     const session = await newSession();
 
-    const result = await sendAndPersist(CLIENT, session.id, 'Done?', null);
+    const result = await sendAndPersist(CLIENT, session.id, 'Done?');
 
     expect(result).toMatchObject({ interviewComplete: false, status: 'active' });
   });
@@ -248,7 +241,7 @@ describe('sendAndPersist', () => {
     );
     const session = await newSession();
 
-    const result = await sendAndPersist(CLIENT, session.id, 'Done', null);
+    const result = await sendAndPersist(CLIENT, session.id, 'Done');
 
     expect(result.outputPack).toMatchObject({
       submissionType: 'Tax Submission',
@@ -259,31 +252,19 @@ describe('sendAndPersist', () => {
   });
 
   it('refuses a session that does not exist', async () => {
-    await expect(sendAndPersist(CLIENT, 'no-such-session', 'Hello', null)).rejects.toThrow(
+    await expect(sendAndPersist(CLIENT, 'no-such-session', 'Hello')).rejects.toThrow(
       'Tax agent session not found: no-such-session',
     );
   });
 });
 
 describe('an upstream response the extractor does not recognise', () => {
-  it('persists the raw JSON as the assistant reply instead of failing', async () => {
-    // Worth knowing rather than assuming: `extractResponsesText` falls back to
-    // `JSON.stringify(data)`, so a shape change upstream puts a JSON blob into
-    // the client's transcript as the adviser's answer rather than surfacing an
-    // error. Pinned as current behaviour, not endorsed.
-    fetchMock.mockImplementation(
-      async () =>
-        new Response(JSON.stringify({ unexpected: 'shape' }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-    );
+  it('is an error, not a reply in the transcript', async () => {
+    fetchMock.mockImplementation(async () => Response.json({ unexpected: 'shape' }));
     const session = await newSession();
 
-    const result = await sendAndPersist(CLIENT, session.id, 'Hello', null);
-
-    expect(result.assistantReply).toBe('{"unexpected":"shape"}');
-    expect(result.interviewComplete).toBe(false);
+    await expect(sendAndPersist(CLIENT, session.id, 'Hello')).rejects.toThrow(/empty content/);
+    expect(storedSession(session.id)).toEqual(session);
   });
 });
 
@@ -329,7 +310,7 @@ describe('tax interview routes', () => {
     expect(await getClientSessions(CLIENT)).toEqual([]);
   });
 
-  it('resumes a chained exchange without exposing the system prompt in messages or counts', async () => {
+  it('sends the whole exchange each time, and keeps the system prompt out of messages and counts', async () => {
     const profile = {
       lastName: 'Lee',
       dateOfBirth: '1990-01-01',
@@ -342,13 +323,18 @@ describe('tax interview routes', () => {
     const { sessionId, profileContext } = await call('/create-session', start);
     expect(profileContext).toContain('SARS Tax Number: tax-1');
     const path = '/sessions/' + sessionId;
-    const { responseId } = await call(path + '/send', { message: 'Start' });
-    fetchMock.mockResolvedValueOnce(responsesOk(COMPLETED_REPLY, 'resp-2'));
-    const reply = await call(path + '/send', { message: 'Done', previousResponseId: responseId });
-    expect(reply).toMatchObject({ responseId: 'resp-2', interviewComplete: true });
+    await call(path + '/send', { message: 'Start' });
+    fetchMock.mockResolvedValueOnce(responsesOk(COMPLETED_REPLY));
+    const reply = await call(path + '/send', { message: 'Done' });
+    expect(reply).toMatchObject({ interviewComplete: true });
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({
-      previous_response_id: 'resp-1',
-      input: [{ role: 'user', content: 'Done' }],
+      store: false,
+      input: [
+        { role: 'developer', content: expect.stringContaining('SARS Tax Number: tax-1') },
+        { role: 'user', content: 'Start' },
+        { role: 'assistant', content: 'What was your gross salary?' },
+        { role: 'user', content: 'Done' },
+      ],
     });
     expect((await call(path)).messages.map((m: { role: string }) => m.role)).toEqual([
       'user',
@@ -384,9 +370,9 @@ describe('tax interview routes', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('uses chat fallback when the workflow is unavailable, and records no exchange when both fail', async () => {
+  it('uses the chat interface when the first is unavailable, and records no exchange when both fail', async () => {
     const session = await newSession();
-    const send = () => sendAndPersist(CLIENT, session.id, 'Start', null);
+    const send = () => sendAndPersist(CLIENT, session.id, 'Start');
     const unavailable = () => new Response('unavailable', { status: 503 });
     fetchMock.mockResolvedValueOnce(unavailable()).mockResolvedValueOnce(unavailable());
     await expect(send()).rejects.toThrow(/503/);
@@ -395,11 +381,7 @@ describe('tax interview routes', () => {
     fetchMock
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(Response.json({ choices }));
-    expect(await send()).toMatchObject({
-      assistantReply: 'Ready',
-      strategy: 'chat_completions',
-      responseId: null,
-    });
+    expect(await send()).toMatchObject({ assistantReply: 'Ready' });
     expect(storedSession(session.id)?.messages).toHaveLength(3);
   });
 });

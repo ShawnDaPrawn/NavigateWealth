@@ -7,8 +7,7 @@
  * Architecture (server-proxied):
  *   1. Frontend calls server to create a KV session → gets sessionId + profileContext
  *   2. Frontend sends messages to server via POST /sessions/:id/send
- *   3. Server calls OpenAI Responses API using OPENAI_API_KEY, persists exchange, returns reply
- *   4. Conversation chaining via previous_response_id is managed by the server
+ *   3. Server sends the stored conversation to OpenAI, persists the exchange, returns the reply
  *
  * The OPENAI_API_KEY never leaves the server.
  *
@@ -81,8 +80,6 @@ export function WillChatInterface({
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [isLoadingSessions, setIsLoadingSessions] = useState(true);
 
-  // Server-managed conversation chaining
-  const [previousResponseId, setPreviousResponseId] = useState<string | null>(null);
   const [agentConnected, setAgentConnected] = useState(false);
 
   // Chat state
@@ -167,62 +164,40 @@ export function WillChatInterface({
    * (handleSubmit does this; createSession intentionally does not, so the
    * initial hidden prompt never appears in the chat).
    */
-  const sendMessageViaServer = useCallback(
-    async (sid: string, messageText: string) => {
-      const result = await api.post<{
-        success: boolean;
-        data: {
-          assistantReply: string;
-          responseId: string | null;
-          strategy: string;
-          status: string;
-          willReady: boolean;
-          outputPack: OutputPack | null;
-        };
-        error?: string;
-      }>(ENDPOINTS.SEND(sid), {
-        message: messageText,
-        previousResponseId,
-      });
+  const sendMessageViaServer = useCallback(async (sid: string, messageText: string) => {
+    const result = await api.post<{
+      success: boolean;
+      data: {
+        assistantReply: string;
+        status: string;
+        willReady: boolean;
+        outputPack: OutputPack | null;
+      };
+      error?: string;
+    }>(ENDPOINTS.SEND(sid), { message: messageText });
 
-      if (!result.success) {
-        throw new Error(result.error || 'Failed to get agent response');
-      }
+    if (!result.success) {
+      throw new Error(result.error || 'Failed to get agent response');
+    }
 
-      const {
-        assistantReply,
-        responseId,
-        strategy,
-        willReady: isWillReady,
-        outputPack: pack,
-      } = result.data;
+    const { assistantReply, willReady: isWillReady, outputPack: pack } = result.data;
 
-      // Track the response ID for conversation chaining
-      if (responseId) {
-        setPreviousResponseId(responseId);
-      }
+    setAgentConnected(true);
+    logger.info('[WillChat] Agent responded', { replyLen: assistantReply.length });
 
-      setAgentConnected(true);
-      logger.info(`[WillChat] Agent responded via ${strategy}`, {
-        responseId,
-        replyLen: assistantReply.length,
-      });
+    // Add ONLY the assistant reply to the UI
+    setMessages((prev) => [
+      ...prev,
+      { role: 'assistant' as const, content: assistantReply, timestamp: new Date() },
+    ]);
 
-      // Add ONLY the assistant reply to the UI
-      setMessages((prev) => [
-        ...prev,
-        { role: 'assistant' as const, content: assistantReply, timestamp: new Date() },
-      ]);
-
-      // Check for will completion
-      if (isWillReady) {
-        setWillReady(true);
-        setOutputPack(pack);
-        toast.success('Will interview complete! The Last Will & Testament is ready for review.');
-      }
-    },
-    [previousResponseId],
-  );
+    // Check for will completion
+    if (isWillReady) {
+      setWillReady(true);
+      setOutputPack(pack);
+      toast.success('Will interview complete! The Last Will & Testament is ready for review.');
+    }
+  }, []);
 
   /**
    * Create a new session:
@@ -257,7 +232,6 @@ export function WillChatInterface({
       setWillReady(false);
       setOutputPack(null);
       setWillSaved(false);
-      setPreviousResponseId(null);
 
       // Build the hidden initial message: profile context + intro question
       // This is sent to the agent in the background — the user never sees it.
@@ -322,10 +296,6 @@ export function WillChatInterface({
           timestamp: new Date(m.timestamp),
         })),
       );
-
-      // Reset response ID — the server will re-send full conversation context
-      // for resumed sessions since the previous_response_id is no longer valid
-      setPreviousResponseId(null);
 
       setWillReady(result.data.willReady);
       setOutputPack(result.data.outputPack);
@@ -640,7 +610,6 @@ export function WillChatInterface({
             size="sm"
             onClick={() => {
               setSessionId(null);
-              setPreviousResponseId(null);
               setAgentConnected(false);
               loadSessions();
             }}

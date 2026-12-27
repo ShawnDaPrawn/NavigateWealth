@@ -212,7 +212,7 @@ app.get('/sessions/:sessionId', async (c) => {
 //
 // The primary chat endpoint. Accepts a user message, calls OpenAI
 // server-side using OPENAI_API_KEY, persists the exchange to KV,
-// and returns the assistant reply with conversation chaining metadata.
+// and returns the assistant reply.
 
 app.post('/sessions/:sessionId/send', async (c) => {
   try {
@@ -230,25 +230,18 @@ app.post('/sessions/:sessionId/send', async (c) => {
     await assertStaffClientAccess(user, clientId, 'will-chat:session');
 
     const body = await c.req.json();
-    const { message, previousResponseId } = body;
+    const { message } = body;
 
     if (!message || typeof message !== 'string') {
       return c.json({ success: false, error: 'Missing or invalid message' }, 400);
     }
 
-    const result = await service.sendAndPersist(
-      clientId,
-      sessionId,
-      message,
-      previousResponseId || null,
-    );
+    const result = await service.sendAndPersist(clientId, sessionId, message);
 
     return c.json({
       success: true,
       data: {
         assistantReply: result.assistantReply,
-        responseId: result.responseId,
-        strategy: result.strategy,
         status: result.status,
         willReady: result.willReady,
         outputPack: result.outputPack,

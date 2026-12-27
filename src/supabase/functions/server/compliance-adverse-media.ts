@@ -77,6 +77,7 @@ export async function runAdverseMedia(subject: MediaSubject, by: string): Promis
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         model: OPENAI_PRIMARY_MODEL,
+        store: false,
         tools: [{ type: 'web_search' }],
         input: [
           { role: 'system', content: INSTRUCTIONS },

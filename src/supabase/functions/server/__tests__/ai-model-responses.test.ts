@@ -18,7 +18,6 @@ const prompt: CallResponsesOptions = {
       ],
     },
   ],
-  store: false,
 };
 const body = (i: number) => JSON.parse(send.mock.calls[i][1].body);
 beforeEach(() => {
@@ -29,7 +28,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it('opts out of storing document input and joins only visible response text', async () => {
+it('never lets the service keep what it is sent, and joins only visible response text', async () => {
   send.mockResolvedValueOnce(
     Response.json({
       output: [
@@ -73,6 +72,7 @@ it('keeps the attached evidence when the primary service returns no text', async
     .mockResolvedValueOnce(Response.json({ output: [] }))
     .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: 'Fallback' } }] }));
   expect((await callResponses({ ...prompt, fallbackModel: 'gpt-4o' })).text).toBe('Fallback');
+  expect(body(1).store).toBe(false);
   expect(body(1).messages[1].content).toEqual([
     { type: 'text', text: 'Compare' },
     { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AA==' } },

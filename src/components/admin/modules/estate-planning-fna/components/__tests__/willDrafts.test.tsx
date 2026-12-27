@@ -243,11 +243,11 @@ it('threads interview replies without exposing the private profile prompt', asyn
     })
     .mockResolvedValueOnce({
       success: true,
-      data: { assistantReply: 'Who should be executor?', responseId: 'response-1' },
+      data: { assistantReply: 'Who should be executor?' },
     })
     .mockResolvedValueOnce({
       success: true,
-      data: { assistantReply: 'Appointment recorded', responseId: 'response-2' },
+      data: { assistantReply: 'Appointment recorded' },
     });
   const original = HTMLElement.prototype.scrollTo;
   HTMLElement.prototype.scrollTo = vi.fn();
@@ -257,7 +257,6 @@ it('threads interview replies without exposing the private profile prompt', asyn
     expect(await screen.findByText('Who should be executor?')).toBeTruthy();
     expect(api.post).toHaveBeenCalledWith('/will-chat/sessions/chat-1/send', {
       message: expect.stringContaining('Private summary'),
-      previousResponseId: null,
     });
     expect(screen.queryByText(/Private summary/)).toBeNull();
     const composer = screen.getByRole('textbox');
@@ -266,7 +265,6 @@ it('threads interview replies without exposing the private profile prompt', asyn
     expect(await screen.findByText('Appointment recorded')).toBeTruthy();
     expect(api.post).toHaveBeenLastCalledWith('/will-chat/sessions/chat-1/send', {
       message: 'Jo Example',
-      previousResponseId: 'response-1',
     });
   } finally {
     cleanup();

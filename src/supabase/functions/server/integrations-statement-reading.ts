@@ -188,7 +188,6 @@ export async function readStatement(params: {
     // serves first; `OPENAI_STATEMENT_MODEL` pins one.
     model: await resolvePreferredModel(SUMMARY_MODEL_PREFERENCES, 'OPENAI_STATEMENT_MODEL'),
     reasoningEffort: 'low',
-    store: false,
     maxOutputTokens: 8000,
     temperature: 0,
     jsonSchema: { name: 'statement_reading', schema: answerSchema(fieldIds) },

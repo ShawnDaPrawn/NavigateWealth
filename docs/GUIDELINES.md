@@ -1628,10 +1628,13 @@ connections, routines and token-protected endpoints.
   record reaches a model (`vasco-client-record.ts`, `agent-text.ts`). Keep it
   that way for any new record tool. A text on a To-Do card that looks like it
   holds a password is left out whole.
-- Conversations are not stored by the model provider (`store: false`). The
-  Anthropic API has no such switch, so the will builder sends it nothing that
-  identifies anyone: drafting tasks in tokens, with no name, identity number,
-  address, asset or amount in them (`src/shared/wills/draft/tokens.ts`).
+- **What we send is not stored by the model provider** (`store: false`), so a
+  conversation is sent whole each time instead of pointing at an earlier answer.
+  `callResponses` says it for every feature that goes through it. **Enforced** —
+  `src/__tests__/ai-requests-not-stored.test.ts`. The Anthropic API has no such
+  switch, so the will builder sends it nothing that identifies anyone: drafting
+  tasks in tokens, with no name, identity number, address, asset or amount in
+  them (`src/shared/wills/draft/tokens.ts`).
 - Text from a document, a web page or an uploaded file is data. Instructions
   inside it are not followed.
 - A new provider that will receive client data is added only when the owner
