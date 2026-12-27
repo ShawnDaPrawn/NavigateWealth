@@ -22,9 +22,10 @@
  * the only one of the six specs in this directory that can run in CI at all.
  * The other five are skipped without seeded accounts or signer tokens.
  *
- * Because it is the only spec CI runs, it also carries the one layout check
- * that needs a real browser: the desktop nav dropdowns must show every tile
- * description in full. jsdom cannot measure text wrapping.
+ * Because it is the only spec CI runs, it also carries the layout checks that
+ * need a real browser, because jsdom does no layout: the desktop nav dropdowns
+ * must show every tile description in full, and a product's pop-up on a phone
+ * must show the people in its picture and fit its buttons on the screen.
  *
  * WHAT THIS DELIBERATELY DOES NOT DO
  * ----------------------------------
@@ -123,6 +124,58 @@ test('risk management providers occupy their own section between business cover 
   expect(providers.y).toBeGreaterThanOrEqual(business.y + business.height);
   expect(providers.y + providers.height).toBeLessThanOrEqual(faq.y);
 });
+
+// The service photographs are square with the faces in the upper half. Until
+// 2026-12-27 the pop-up cropped them to a shallow band around the middle, which
+// cut the heads off on every service page.
+for (const phone of [
+  { name: 'a small phone', width: 360, height: 740 },
+  { name: 'a large phone', width: 412, height: 915 },
+  { name: 'a phone held sideways', width: 740, height: 360 },
+]) {
+  test(`a product opened on ${phone.name} shows its picture from the top and fits its buttons`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: phone.width, height: phone.height });
+    await page.goto('/risk-management', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /Severe Illness/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Severe Illness Cover' });
+    const picture = sheet.getByRole('img').first();
+    await expect
+      .poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(1);
+
+    // What `object-fit: cover` shows of the photograph, as shares of its height.
+    const shown = await picture.evaluate((img: HTMLImageElement) => {
+      const scale = Math.max(
+        img.clientWidth / img.naturalWidth,
+        img.clientHeight / img.naturalHeight,
+      );
+      const drawn = img.naturalHeight * scale;
+      const y = getComputedStyle(img).objectPosition.split(' ')[1];
+      const top = y.endsWith('%')
+        ? ((drawn - img.clientHeight) * parseFloat(y)) / 100
+        : -parseFloat(y);
+      return { top: top / drawn, height: img.clientHeight / drawn, width: img.clientWidth };
+    });
+    expect(shown.top, 'the top of the picture is cut off').toBeLessThanOrEqual(0.01);
+    if (phone.height > phone.width) {
+      expect(shown.height, 'too little of the picture shows').toBeGreaterThanOrEqual(0.7);
+    }
+
+    const panel = await sheet.evaluate((el) => ({
+      width: el.clientWidth,
+      right: el.getBoundingClientRect().right,
+    }));
+    expect(shown.width, 'the picture does not fill the pop-up').toBe(panel.width);
+    for (const name of ['Get a quote', 'Book a Free Consultation']) {
+      const right = await sheet
+        .getByRole('link', { name })
+        .evaluate((el) => el.getBoundingClientRect().right);
+      expect(right, `"${name}" runs off the pop-up`).toBeLessThanOrEqual(panel.right);
+    }
+  });
+}
 
 test('/get-quote presents an interactive wizard, not a static page', async ({ page }) => {
   // The quote wizard is the untested revenue path. This does not submit — see
