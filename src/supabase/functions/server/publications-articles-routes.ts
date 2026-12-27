@@ -30,7 +30,7 @@ import {
   type Article,
 } from './publications-route-helpers.ts';
 import articlesReadRoutes from './publications-articles-read-routes.ts';
-import { replaceArticle } from './repositories/articles-repository.ts';
+import { findArticleBySlug, replaceArticle } from './repositories/articles-repository.ts';
 import { triggerSiteRebuild } from './site-rebuild-trigger.ts';
 import { syncArticleIndexInBackground } from './vasco-index-sync.ts';
 
@@ -84,8 +84,7 @@ articlesRoutes.post('/articles', requireAdmin, async (c) => {
     const reading_time_minutes = calculateReadingTime(articleBody);
 
     // Check if slug already exists
-    const existingArticles = await kv.getByPrefix('article:');
-    const slugExists = existingArticles.some((a: Article) => a.slug === slug);
+    const slugExists = await findArticleBySlug(slug);
 
     if (slugExists) {
       return c.json(
@@ -185,6 +184,12 @@ articlesRoutes.put('/articles/:id', requireAdmin, async (c) => {
       return c.json({ success: false, error: ARTICLE_CHANGED }, 409);
     }
 
+    // With two articles on one slug the public page shows only the first one stored, and
+    // "not found" when that one is a draft.
+    if (body.slug && body.slug !== existing.slug && (await findArticleBySlug(body.slug))) {
+      return c.json({ success: false, error: 'An article with this slug already exists' }, 409);
+    }
+
     const now = new Date().toISOString();
 
     // Determine reading_time_minutes:
@@ -213,10 +218,9 @@ articlesRoutes.put('/articles/:id', requireAdmin, async (c) => {
       const newSlug = generateSlug(body.title);
 
       // Check if new slug already exists
-      const existingArticles = await kv.getByPrefix('article:');
-      const slugExists = existingArticles.some((a: Article) => a.slug === newSlug && a.id !== id);
+      const match = await findArticleBySlug(newSlug);
 
-      if (!slugExists) {
+      if (!match || match.id === id) {
         updated.slug = newSlug;
       }
     }

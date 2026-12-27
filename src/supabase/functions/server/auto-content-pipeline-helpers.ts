@@ -2,6 +2,7 @@ import * as kv from './kv_store.tsx';
 import type { GenerateArticleResult } from './publications-ai-service.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { officeDayNumber } from './office-time.ts';
+import { freeArticleSlug } from './repositories/articles-repository.ts';
 import type { ContentSource, PipelineId, PipelineTriggerResult } from './auto-content-types.ts';
 
 const log = createModuleLogger('auto-content');
@@ -245,12 +246,13 @@ export async function createDraftArticle(
     id,
     title: result.title,
     subtitle: '',
-    slug:
+    slug: await freeArticleSlug(
       result.suggestedSlug ||
-      result.title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, ''),
+        result.title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, ''),
+    ),
     excerpt: result.excerpt,
     body: result.body,
     category_id: resolvedCategoryId,
