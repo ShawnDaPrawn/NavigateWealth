@@ -110,12 +110,7 @@ const seedConfigRow = (id: PipelineId, overrides: Partial<PipelineConfig> = {}) 
     ...overrides,
   });
 
-/**
- * A calendar event `daysAhead` days from now. The year is stamped explicitly
- * because the runner builds the date as `new Date(event.year || currentYear,
- * …)` — without it, a run in late December would read a January event as
- * eleven months in the past and this test would only fail once a year.
- */
+/** A calendar event `daysAhead` days from now, on that day only unless `year` is left out. */
 const eventOn = (daysAhead: number, overrides: Partial<CalendarEvent> = {}): CalendarEvent => {
   const date = new Date(Date.now() + daysAhead * 86_400_000);
   const event = {
@@ -411,7 +406,7 @@ describe('calendar_content', () => {
     // Stamped so next year's run writes a fresh article and this year's does not
     // write a second one.
     expect(kvStore.get(calendarKey(event.id))).toMatchObject({
-      lastGeneratedYear: new Date().getFullYear(),
+      lastGeneratedYear: event.year,
     });
   });
 
@@ -426,7 +421,7 @@ describe('calendar_content', () => {
 
     expect(kvStore.get(calendarKey(event.id))).toMatchObject({
       name: 'Budget Speech (moved)',
-      lastGeneratedYear: new Date().getFullYear(),
+      lastGeneratedYear: event.year,
     });
   });
 
@@ -457,7 +452,7 @@ describe('calendar_content', () => {
   });
 
   it('ignores an event already written about this year', async () => {
-    eventOn(5, { lastGeneratedYear: new Date().getFullYear() });
+    eventOn(5, { lastGeneratedYear: eventOn(5).year });
 
     const result = await AutoContentService.triggerPipeline('calendar_content');
 
@@ -466,7 +461,7 @@ describe('calendar_content', () => {
   });
 
   it('writes about an event again next year', async () => {
-    eventOn(5, { lastGeneratedYear: new Date().getFullYear() - 1 });
+    eventOn(5, { lastGeneratedYear: Number(eventOn(5).year) - 1 });
 
     const result = await AutoContentService.triggerPipeline('calendar_content');
 
@@ -497,6 +492,21 @@ describe('calendar_content', () => {
     expect(result).toMatchObject({ status: 'partial', articlesGenerated: 1 });
     expect(result.errors[0]).toMatch(/^Failed for event "Budget Speech"/);
     expect(result.summary).toBe('Generated 1 calendar-driven article(s) for: Tax Season Opens');
+  });
+
+  it('writes ahead of an event early in January, and only once although the year turns', async ({
+    onTestFinished,
+  }) => {
+    onTestFinished(() => void vi.useRealTimers());
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-27T08:00:00Z') });
+    eventOn(9, { year: undefined, recurring: true });
+    const inDecember = await AutoContentService.triggerPipeline('calendar_content');
+    expect(inDecember.articlesGenerated).toBe(1);
+    expect(generateFullArticle.mock.calls[0][0].additionalInstructions).toContain('January 2027');
+
+    vi.setSystemTime(new Date('2027-01-03T08:00:00Z'));
+    const inJanuary = await AutoContentService.triggerPipeline('calendar_content');
+    expect(inJanuary.summary).toBe('No upcoming calendar events within the lead time window');
   });
 
   it('seeds the default calendar when none exists, and acts on exactly what is due', async () => {
