@@ -12,7 +12,7 @@ import { toast } from 'sonner';
 import { noteKeys } from './queryKeys';
 import { tasksKeys } from '../../../../../utils/queryKeys';
 import { NotesAPI } from '../api';
-import type { CreateNoteInput, UpdateNoteInput } from '../types';
+import type { CreateNoteInput, Note, UpdateNoteInput } from '../types';
 
 /**
  * Create a new note
@@ -43,13 +43,22 @@ export function useUpdateNote() {
 
   return useMutation({
     mutationFn: (input: UpdateNoteInput) => NotesAPI.updateNote(input),
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      // A note reopened before the lists return must not open with its old text.
+      qc.setQueriesData<unknown>({ queryKey: noteKeys.all }, (held: unknown) =>
+        Array.isArray(held) ? held.map((n: Note) => (n.id === saved.id ? saved : n)) : held,
+      );
       // One prefix covers detail, personnel and both old and new client lists.
       // Separate invalidations cancelled and restarted the same active requests.
       qc.invalidateQueries({ queryKey: noteKeys.all });
     },
     onError: (error: Error) => {
-      toast.error('Failed to update note', { description: error.message });
+      // One message, however often autosave tries, and long enough to read.
+      toast.error('Failed to update note', {
+        id: 'note-not-saved',
+        description: error.message,
+        duration: 12_000,
+      });
     },
   });
 }

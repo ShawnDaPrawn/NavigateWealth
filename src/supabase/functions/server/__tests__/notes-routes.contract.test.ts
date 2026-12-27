@@ -57,6 +57,42 @@ describe('saving adviser notes', () => {
     }
   });
 
+  describe('open in two places at once', () => {
+    const save = async (body: Record<string, unknown>) => {
+      const res = await app.request('/n1', { method: 'PUT', headers, body: JSON.stringify(body) });
+      return { status: res.status, ...(await res.json()) };
+    };
+    const text = () => (kvStore.get('note:n1') as typeof original).content;
+    // Both opened the note before either of them typed.
+    const mine = { editedAt: original.updatedAt, editorId: 'mine' };
+    const theirs = { editedAt: original.updatedAt, editorId: 'theirs' };
+
+    it('refuses to save over text the person has not seen', async () => {
+      expect((await save({ content: 'Theirs', opened: theirs })).status).toBe(200);
+      const refused = await save({ content: 'Mine', opened: mine });
+      expect(refused.status).toBe(409);
+      expect(refused.error).toContain('Copy your text');
+      expect(text()).toBe('Theirs');
+      expect((await save({ content: 'Theirs, longer', opened: theirs })).status).toBe(200);
+      expect(text()).toBe('Theirs, longer');
+    });
+
+    it('lets one editor save again, also when it never heard that a save arrived', async () => {
+      for (const content of ['One', 'One two', 'One two']) {
+        expect((await save({ content, opened: mine })).status).toBe(200);
+      }
+      expect(text()).toBe('One two');
+    });
+
+    it('is not stopped by a pin or a summary made meanwhile', async () => {
+      fetchMock.mockResolvedValue(Response.json({ choices: [{ message: { content: 'Short' } }] }));
+      expect((await save({ isPinned: true })).status).toBe(200);
+      expect((await summarise()).status).toBe(200);
+      expect((await save({ content: 'Mine', opened: mine })).status).toBe(200);
+      expect(kvStore.get('note:n1')).toMatchObject({ content: 'Mine', isPinned: true });
+    });
+  });
+
   it('does not recreate a note deleted after a save read it', async () => {
     vi.spyOn(kvStore, 'get').mockImplementationOnce(() => {
       kvStore.delete('note:n1');
