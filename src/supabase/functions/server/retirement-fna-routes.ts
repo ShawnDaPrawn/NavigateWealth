@@ -256,7 +256,7 @@ retirementFnaRoutes.post('/:fnaId/calculate', async (c) => {
       return c.json({ success: false, error: PUBLISHED_FNA_IS_LOCKED }, 400);
     }
 
-    log.info(`Calculating FNA ${fnaId} with inputs:`, session.inputs);
+    log.info('Calculating retirement FNA:', { fnaId });
 
     // The engine never invents an age (it used to assume 30).
     const problem = retirementInputProblem(session.inputs ?? {});

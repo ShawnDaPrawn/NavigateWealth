@@ -24,9 +24,12 @@ vi.hoisted(() => {
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
 );
-vi.mock('../stderr-logger.ts', async () =>
-  (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
-);
+const logged = vi.hoisted(() => [] as unknown[]);
+vi.mock('../stderr-logger.ts', () => {
+  const write = (...line: unknown[]) => void logged.push(line);
+  const log = { info: write, warn: write, error: write, debug: write, success: write };
+  return { logger: log, createModuleLogger: () => log };
+});
 vi.mock('../supabase-sdk.ts', async () =>
   (await import('./helpers/fna-routes-harness.ts')).makeFnaSupabaseMock(),
 );
@@ -116,6 +119,7 @@ const INPUTS = {
 
 beforeEach(() => {
   kvStore.clear();
+  logged.length = 0;
   resetFnaHarness();
   for (const [token, user] of Object.entries(TOKENS)) seedFnaUser(token, user);
   fnaAssignments.set(CLIENT_A, ADVISER_A);
@@ -386,6 +390,23 @@ describe('lifecycle', () => {
     const stored = record(String(fna.id))!;
     expect(stored.results).toBeTruthy();
     expect(stored.results).not.toBeNull();
+  });
+
+  it('keeps the client’s income and savings out of the server log', async () => {
+    const fna = await create();
+    await req(`/${fna.id}/inputs`, { method: 'PUT', body: INPUTS });
+    await req(`/${fna.id}/calculate`, { method: 'POST' });
+    await req(`/${fna.id}/publish`, { method: 'PUT' });
+
+    const text = JSON.stringify(logged);
+    expect(text).toContain(fna.id);
+    for (const figure of [
+      INPUTS.currentMonthlyIncome,
+      INPUTS.currentRetirementSavings,
+      INPUTS.currentMonthlyContribution,
+    ]) {
+      expect(text).not.toContain(String(figure));
+    }
   });
 
   it('refuses to calculate without an age rather than assuming one', async () => {
