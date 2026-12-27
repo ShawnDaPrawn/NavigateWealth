@@ -25,6 +25,13 @@ const log = createModuleLogger('esign-fields-routes');
 
 const fieldsRoutes = new Hono();
 
+/**
+ * Fields change only while the envelope is a draft. Once it is sent they hold
+ * what people are filling in, and a studio still open in another tab saves its
+ * own copy over them.
+ */
+const ALREADY_SENT = 'This document has already been sent, so its fields can no longer be changed.';
+
 fieldsRoutes.put('/envelopes/:envelopeId/fields', requireAdmin, async (c) => {
   try {
     // Authenticate
@@ -46,6 +53,7 @@ fieldsRoutes.put('/envelopes/:envelopeId/fields', requireAdmin, async (c) => {
     if (!envelope) {
       return c.json({ error: 'Envelope not found' }, 404);
     }
+    if (envelope.status !== 'draft') return c.json({ error: ALREADY_SENT }, 409);
 
     // Get existing field IDs to clean up
     const fieldsListKey = EsignKeys.envelopeFields(envelopeId);
@@ -178,6 +186,7 @@ fieldsRoutes.patch('/envelopes/:envelopeId/fields/:fieldId', requireAdmin, async
     if (!envelope) {
       return c.json({ error: 'Envelope not found' }, 404);
     }
+    if (envelope.status !== 'draft') return c.json({ error: ALREADY_SENT }, 409);
 
     // Retrieve current fields list (IDs or Objects)
     const kvKey = EsignKeys.envelopeFields(envelopeId);
@@ -265,6 +274,7 @@ fieldsRoutes.delete('/envelopes/:envelopeId/fields/:fieldId', requireAdmin, asyn
     if (!envelope) {
       return c.json({ error: 'Envelope not found' }, 404);
     }
+    if (envelope.status !== 'draft') return c.json({ error: ALREADY_SENT }, 409);
 
     // Retrieve current fields list
     const kvKey = EsignKeys.envelopeFields(envelopeId);
