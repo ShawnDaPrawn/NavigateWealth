@@ -9,6 +9,7 @@ import { requireSuperAdmin } from './auth-mw.ts';
 import { generateApplicationNumber } from './application-number-utils.ts';
 import { clientApplicationsService } from './client-applications-service.ts';
 import { createServiceClient, deepSanitize } from './client-management-utils.ts';
+import { findAuthUserByEmail } from './auth-admin-list-users.ts';
 
 const app = new Hono();
 const log = createModuleLogger('client-management-super-admin');
@@ -23,20 +24,7 @@ app.get('/super-admin', requireSuperAdmin, async (c) => {
 
     const supabase = createServiceClient();
 
-    // Get all users and find super admin by email
-    const {
-      data: { users },
-      error,
-    } = await supabase.auth.admin.listUsers();
-
-    if (error) {
-      log.error('Error fetching users from Supabase Auth', error);
-      return c.json({ error: 'Failed to fetch users' }, 500);
-    }
-
-    const superAdminUser = users?.find(
-      (u) => u.email?.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase(),
-    );
+    const superAdminUser = await findAuthUserByEmail(supabase, SUPER_ADMIN_EMAIL);
 
     if (!superAdminUser) {
       log.warn('Super admin user not found', { email: SUPER_ADMIN_EMAIL });
@@ -116,20 +104,7 @@ app.put(
 
     const supabase = createServiceClient();
 
-    // Get all users and find super admin by email
-    const {
-      data: { users },
-      error,
-    } = await supabase.auth.admin.listUsers();
-
-    if (error) {
-      log.error('Error fetching users from Supabase Auth', error);
-      return c.json({ error: 'Failed to fetch users' }, 500);
-    }
-
-    const superAdminUser = users?.find(
-      (u) => u.email?.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase(),
-    );
+    const superAdminUser = await findAuthUserByEmail(supabase, SUPER_ADMIN_EMAIL);
 
     if (!superAdminUser) {
       log.warn('Super admin user not found', { email: SUPER_ADMIN_EMAIL });
@@ -198,19 +173,7 @@ app.post(
     }
 
     const supabase = createServiceClient();
-    const {
-      data: { users },
-      error,
-    } = await supabase.auth.admin.listUsers();
-
-    if (error) {
-      log.error('Error fetching users from Supabase Auth', error);
-      return c.json({ error: 'Failed to fetch users' }, 500);
-    }
-
-    const superAdminUser = users?.find(
-      (u) => u.email?.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase(),
-    );
+    const superAdminUser = await findAuthUserByEmail(supabase, SUPER_ADMIN_EMAIL);
 
     if (!superAdminUser) {
       log.warn('Super admin user not found', { email: SUPER_ADMIN_EMAIL });

@@ -20,6 +20,63 @@ const client = () =>
 
 const prefixUpperBound = (prefix: string): string => `${prefix}\uffff`;
 
+/**
+ * The most rows the data API returns for one request ("Max rows" in the
+ * Supabase API settings). A query that matches more is cut to this many with no
+ * error and no mark on the result, so a read that can match more has to page.
+ * If the setting is ever lowered, lower this with it.
+ */
+const MAX_ROWS_PER_REQUEST = 1000;
+
+type KvRow = { key: string; value: any };
+
+/**
+ * Read the rows under a prefix in key order, as many requests as it takes, up
+ * to `limit` rows. Every page after the first starts from the last key read and
+ * not from a count, so a row written or deleted in between cannot shift the
+ * pages and repeat or skip another.
+ */
+const readPrefixRows = async (
+  prefix: string,
+  options: {
+    limit?: number;
+    offset?: number;
+    startAfter?: string;
+    where?: { field: string; equals: string };
+  } = {},
+): Promise<KvRow[]> => {
+  const supabase = client();
+  const { limit = Infinity, where } = options;
+  let { startAfter, offset = 0 } = options;
+  const rows: KvRow[] = [];
+
+  while (rows.length < limit) {
+    const pageSize = Math.min(MAX_ROWS_PER_REQUEST, limit - rows.length);
+    let query = supabase
+      .from('kv_store_91ed8379')
+      .select('key, value')
+      .gte('key', prefix)
+      .lt('key', prefixUpperBound(prefix));
+    if (where) query = query.eq(`value->>${where.field}`, where.equals);
+    if (startAfter) query = query.gt('key', startAfter);
+
+    const { data, error } = await query
+      .order('key', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    const page = (data ?? []) as KvRow[];
+    rows.push(...page);
+    if (page.length < pageSize) break;
+    startAfter = page[page.length - 1].key;
+    offset = 0;
+  }
+
+  return rows;
+};
+
 // Set stores a key-value pair in the database.
 export const set = async (key: string, value: any): Promise<void> => {
   const supabase = client();
@@ -66,11 +123,17 @@ export const setIfFieldEquals = async (
  */
 export const setIfAbsent = async (key: string, value: any): Promise<boolean> => {
   const supabase = client();
-  const { error } = await supabase.from('kv_store_91ed8379').insert({ key, value });
-  if (!error) return true;
-  // 23505: unique_violation. Someone else holds the key.
-  if (error.code === '23505') return false;
-  throw new Error(error.message);
+  // ON CONFLICT DO NOTHING, which returns only a row it inserted. A plain
+  // insert decides the race just as well, but Postgres logs every lost one as
+  // an error, and those buried the real errors in the production log.
+  const { data, error } = await supabase
+    .from('kv_store_91ed8379')
+    .upsert({ key, value }, { onConflict: 'key', ignoreDuplicates: true })
+    .select('key');
+  if (error) {
+    throw new Error(error.message);
+  }
+  return (data ?? []).length > 0;
 };
 
 /** Release a claim only if this worker still owns it. Never delete a successor's claim. */
@@ -146,20 +209,9 @@ export const mdel = async (keys: string[]): Promise<void> => {
   }
 };
 
-// Search for key-value pairs by prefix.
-export const getByPrefix = async (prefix: string): Promise<any[]> => {
-  const supabase = client();
-  const { data, error } = await supabase
-    .from('kv_store_91ed8379')
-    .select('key, value')
-    .gte('key', prefix)
-    .lt('key', prefixUpperBound(prefix))
-    .order('key', { ascending: true });
-  if (error) {
-    throw new Error(error.message);
-  }
-  return data?.map((d) => d.value) ?? [];
-};
+// Search for key-value pairs by prefix. Returns every match, however many.
+export const getByPrefix = async (prefix: string): Promise<any[]> =>
+  (await readPrefixRows(prefix)).map((row) => row.value);
 
 // Search for key-value pairs by prefix, keeping only those whose JSON `value`
 // has `field` equal to `equals`.
@@ -185,51 +237,20 @@ export const getByPrefixWhereFieldEquals = async (
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(field)) {
     throw new Error(`getByPrefixWhereFieldEquals: unsafe field name ${JSON.stringify(field)}`);
   }
-  const supabase = client();
-  const { data, error } = await supabase
-    .from('kv_store_91ed8379')
-    .select('key, value')
-    .gte('key', prefix)
-    .lt('key', prefixUpperBound(prefix))
-    .eq(`value->>${field}`, equals)
-    .order('key', { ascending: true });
-  if (error) {
-    throw new Error(error.message);
-  }
-  return data?.map((d) => d.value) ?? [];
+  return (await readPrefixRows(prefix, { where: { field, equals } })).map((row) => row.value);
 };
 
-// Lists key/value pairs by prefix with pagination.
+// Lists key/value pairs by prefix with pagination. `limit` defaults to 100 and
+// is met in full: `Infinity` returns every match, with its key.
 export const listByPrefix = async (
   prefix: string,
   options?: { offset?: number; limit?: number; startAfter?: string },
-): Promise<Array<{ key: string; value: any }>> => {
-  const supabase = client();
-  const limit = Math.max(1, options?.limit ?? 100);
-  let query = supabase
-    .from('kv_store_91ed8379')
-    .select('key, value')
-    .gte('key', prefix)
-    .lt('key', prefixUpperBound(prefix))
-    .order('key', { ascending: true });
-
-  if (options?.startAfter) {
-    query = query.gt('key', options.startAfter);
-  } else {
-    const offset = Math.max(0, options?.offset ?? 0);
-    query = query.range(offset, offset + limit - 1);
-  }
-
-  if (options?.startAfter) {
-    query = query.range(0, limit - 1);
-  }
-
-  const { data, error } = await query;
-  if (error) {
-    throw new Error(error.message);
-  }
-  return data ?? [];
-};
+): Promise<Array<{ key: string; value: any }>> =>
+  readPrefixRows(prefix, {
+    limit: Math.max(1, options?.limit ?? 100),
+    startAfter: options?.startAfter,
+    offset: options?.startAfter ? 0 : Math.max(0, options?.offset ?? 0),
+  });
 
 // Deletes the given keys EXCEPT rows whose JSON `value` has `field` equal to
 // `protectedValue`, and returns the keys it actually deleted.

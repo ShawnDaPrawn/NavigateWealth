@@ -319,6 +319,21 @@ describe('confirm email', () => {
     expect(supa.updateUserById).toHaveBeenCalled();
   });
 
+  it('finds an account that is not among the newest 50', async () => {
+    actingAs('super_admin');
+    const accounts = Array.from({ length: 60 }, (_, i) => ({
+      id: `legacy-${i}`,
+      email: `legacy-${i}@example.com`,
+      email_confirmed_at: null,
+    }));
+    supa.listUsers.mockImplementation(async ({ page = 1, perPage = 50 } = {}) => ({
+      data: { users: accounts.slice((page - 1) * perPage, page * perPage) },
+      error: null,
+    }));
+    expect((await confirm('legacy-59@example.com')).status).toBe(200);
+    expect(supa.updateUserById).toHaveBeenCalledWith('legacy-59', { email_confirm: true });
+  });
+
   it('says nothing about an address that has no account', async () => {
     // 200 with `confirmed: false`, not 404 — the same shape a failed update
     // returns, so the response cannot be used to enumerate accounts.

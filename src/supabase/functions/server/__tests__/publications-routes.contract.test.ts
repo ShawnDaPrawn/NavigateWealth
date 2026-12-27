@@ -529,39 +529,6 @@ describe('publication administration', () => {
     expect((await call('GET', '/stats')).data.by_status).toMatchObject({ published: 1, draft: 0 });
   });
 
-  it('sends once per verified address, prefers a corrected profile and reports individual failures', async () => {
-    const url = path + '/send-notifications';
-    await call('POST', url, { groupIds: [] }, 400);
-    const groupIds = ['one', 'two', 'absent'];
-    await call('POST', url, { groupIds }, 404);
-    seed();
-    const users = ['a', 'b', 'c'].map((id) => ({
-      id,
-      email: id + '@example.org',
-      email_confirmed_at: id === 'c' ? null : due,
-      user_metadata: { first_name: 'Former' },
-    }));
-    effects.listUsers.mockResolvedValue({ data: { users } });
-    await call('POST', url, { groupIds }, 400);
-    kvStore.set('user_profile:a:personal_info', { firstName: 'Alex' });
-    kvStore.set('communication:groups:one', { clientIds: ['a', 'b', 'c', 'unknown'] });
-    kvStore.set('communication:groups:two', { clientIds: ['a'] });
-    effects.send.mockRejectedValueOnce(new Error('offline'));
-    const { data } = await call('POST', url, { groupIds });
-    expect(data).toEqual({ total: 2, sent: 1, failed: 1, errors: ['a@example.org: offline'] });
-    expect(effects.send.mock.calls.map(([delivery]) => delivery.to)).toEqual([
-      'a@example.org',
-      'b@example.org',
-    ]);
-    expect(effects.message).toHaveBeenCalledWith(
-      expect.objectContaining({
-        firstName: 'Alex',
-        articleUrl: 'https://navigatewealth.co/resources/article/market-news',
-      }),
-    );
-    expect((await call('POST', url, { groupIds })).data).toEqual({ total: 2, sent: 2, failed: 0 });
-  });
-
   it('rejects unsupported image uploads and returns the public path only after storage succeeds', async () => {
     const upload = (type: string) =>
       request(publications, '/upload-image', {

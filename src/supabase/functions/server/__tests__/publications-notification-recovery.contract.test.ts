@@ -29,6 +29,7 @@ vi.mock('../email-service.ts', () => ({
 }));
 
 import { kvStore } from './helpers/contract-harness.ts';
+import * as kv from '../kv_store.tsx';
 import {
   INTERRUPTED_BLAST_MAX_AGE_MS,
   INTERRUPTED_BLAST_MIN_AGE_MS,
@@ -175,6 +176,43 @@ describe('recoverInterruptedPublishBlasts', () => {
     await seedPending(['a@example.com']);
     const [record] = await listUndeliveredArticleEmailTrackingRecords(ARTICLE.id, 'publish');
     await markArticleEmailDeliverySent(record.token, { providerMessageId: 'provider-1' });
+
+    const now = at(INTERRUPTED_BLAST_MIN_AGE_MS + minutes(10));
+    vi.setSystemTime(now);
+    const result = await recoverInterruptedPublishBlasts(now);
+
+    expect(result.recovered).toEqual([]);
+  });
+
+  it('asks the database for the undelivered rows and never reads the delivered ones', async () => {
+    publishArticle();
+    await seedPending(['stranded@example.com']);
+    for (let n = 0; n < 50; n++) {
+      kvStore.set(`article_email_tracking:old-${n}:t`, {
+        articleId: `old-${n}`,
+        source: 'publish',
+        deliveryStatus: 'sent',
+      });
+    }
+
+    const now = at(INTERRUPTED_BLAST_MIN_AGE_MS + minutes(10));
+    vi.setSystemTime(now);
+    vi.mocked(kv.listByPrefix).mockClear();
+    const result = await recoverInterruptedPublishBlasts(now);
+
+    expect(result.recovered).toHaveLength(1);
+    expect(result.articlesChecked).toBe(1);
+    // Reading the rest came to a third of all database requests in December 2026.
+    expect(kv.listByPrefix).not.toHaveBeenCalledWith('article_email_tracking:', expect.anything());
+  });
+
+  it('leaves an interrupted reshare to the person who sent it', async () => {
+    publishArticle();
+    await createArticleEmailTrackingRecord({
+      article: ARTICLE,
+      recipient: { email: 'a@example.com', firstName: 'Reader', name: 'Reader Person' },
+      source: 'reshare',
+    });
 
     const now = at(INTERRUPTED_BLAST_MIN_AGE_MS + minutes(10));
     vi.setSystemTime(now);
