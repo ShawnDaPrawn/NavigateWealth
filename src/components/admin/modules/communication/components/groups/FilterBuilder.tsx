@@ -22,6 +22,19 @@ import {
   OCCUPATION_OPTIONS,
 } from './constants';
 
+type RangeRow = { min?: number; max?: number };
+type Row = RangeRow | { provider?: string; type?: string };
+type RangeField =
+  | 'netWorthFilters'
+  | 'ageFilters'
+  | 'incomeFilters'
+  | 'dependantCountFilters'
+  | 'retirementAgeFilters';
+type RowField = RangeField | 'productFilters';
+
+/** 'all' stands for "Any provider" and "Any type" in the two lists. */
+const chosen = (value: string) => (value === 'all' ? undefined : value);
+
 interface FilterBuilderProps {
   filterConfig: GroupFilterConfig;
   onChange: (config: GroupFilterConfig) => void;
@@ -37,170 +50,32 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
     return PRODUCT_CATEGORIES.filter((c) => provider.categoryIds.includes(c.id));
   };
 
-  // --- Product Filters ---
-  const updateProductFilter = (index: number, field: 'provider' | 'type', value: string) => {
-    const newFilters = [...(filterConfig.productFilters || [])];
-    if (!newFilters[index]) newFilters[index] = {};
+  const setRows = (field: RowField, rows: Row[]) => onChange({ ...filterConfig, [field]: rows });
+  const addRow = (field: RowField) => setRows(field, [...(filterConfig[field] ?? []), {}]);
 
-    if (value === 'all') delete newFilters[index][field];
-    else newFilters[index][field] = value;
-
-    if (!newFilters[index].provider && !newFilters[index].type) {
-      newFilters.splice(index, 1);
-    }
-    onChange({ ...filterConfig, productFilters: newFilters });
+  /**
+   * Change one row, or drop it once nothing is left in it. The rows are copied:
+   * the ones that came in still belong to the group as it was saved.
+   */
+  const changeRow = (field: RowField, index: number, change: Row) => {
+    const rows = (filterConfig[field] ?? []).map((row, i) =>
+      i === index ? { ...row, ...change } : row,
+    );
+    const isEmpty = Object.values(rows[index]).every((value) => value === undefined);
+    setRows(field, isEmpty ? rows.filter((_, i) => i !== index) : rows);
   };
+  const removeRow = (field: RowField, index: number) =>
+    setRows(
+      field,
+      (filterConfig[field] ?? []).filter((_, i) => i !== index),
+    );
 
-  const addProductFilter = () => {
-    onChange({
-      ...filterConfig,
-      productFilters: [...(filterConfig.productFilters || []), {}],
-    });
-  };
-
-  const removeProductFilter = (index: number) => {
-    const newFilters = [...(filterConfig.productFilters || [])];
-    newFilters.splice(index, 1);
-    onChange({ ...filterConfig, productFilters: newFilters });
-  };
-
-  // --- Net Worth Filters ---
-  const updateNetWorthFilter = (index: number, field: 'min' | 'max', value: number | undefined) => {
-    const newFilters = [...(filterConfig.netWorthFilters || [])];
-    if (!newFilters[index]) newFilters[index] = {};
-
-    newFilters[index][field] = value;
-
-    if (newFilters[index].min === undefined && newFilters[index].max === undefined) {
-      newFilters.splice(index, 1);
-    }
-    onChange({ ...filterConfig, netWorthFilters: newFilters });
-  };
-
-  const addNetWorthFilter = () => {
-    onChange({
-      ...filterConfig,
-      netWorthFilters: [...(filterConfig.netWorthFilters || []), {}],
-    });
-  };
-
-  const removeNetWorthFilter = (index: number) => {
-    const newFilters = [...(filterConfig.netWorthFilters || [])];
-    newFilters.splice(index, 1);
-    onChange({ ...filterConfig, netWorthFilters: newFilters });
-  };
-
-  // --- Age Filters ---
-  const updateAgeFilter = (index: number, field: 'min' | 'max', value: number | undefined) => {
-    const newFilters = [...(filterConfig.ageFilters || [])];
-    if (!newFilters[index]) newFilters[index] = {};
-
-    newFilters[index][field] = value;
-
-    if (newFilters[index].min === undefined && newFilters[index].max === undefined) {
-      newFilters.splice(index, 1);
-    }
-    onChange({ ...filterConfig, ageFilters: newFilters });
-  };
-
-  const addAgeFilter = () => {
-    onChange({
-      ...filterConfig,
-      ageFilters: [...(filterConfig.ageFilters || []), {}],
-    });
-  };
-
-  const removeAgeFilter = (index: number) => {
-    const newFilters = [...(filterConfig.ageFilters || [])];
-    newFilters.splice(index, 1);
-    onChange({ ...filterConfig, ageFilters: newFilters });
-  };
-
-  // --- Income Filters ---
-  const updateIncomeFilter = (index: number, field: 'min' | 'max', value: number | undefined) => {
-    const newFilters = [...(filterConfig.incomeFilters || [])];
-    if (!newFilters[index]) newFilters[index] = {};
-
-    newFilters[index][field] = value;
-
-    if (newFilters[index].min === undefined && newFilters[index].max === undefined) {
-      newFilters.splice(index, 1);
-    }
-    onChange({ ...filterConfig, incomeFilters: newFilters });
-  };
-
-  const addIncomeFilter = () => {
-    onChange({
-      ...filterConfig,
-      incomeFilters: [...(filterConfig.incomeFilters || []), {}],
-    });
-  };
-
-  const removeIncomeFilter = (index: number) => {
-    const newFilters = [...(filterConfig.incomeFilters || [])];
-    newFilters.splice(index, 1);
-    onChange({ ...filterConfig, incomeFilters: newFilters });
-  };
-
-  // --- Dependant Count Filters ---
-  const updateDependantCountFilter = (
-    index: number,
-    field: 'min' | 'max',
-    value: number | undefined,
-  ) => {
-    const newFilters = [...(filterConfig.dependantCountFilters || [])];
-    if (!newFilters[index]) newFilters[index] = {};
-
-    newFilters[index][field] = value;
-
-    if (newFilters[index].min === undefined && newFilters[index].max === undefined) {
-      newFilters.splice(index, 1);
-    }
-    onChange({ ...filterConfig, dependantCountFilters: newFilters });
-  };
-
-  const addDependantCountFilter = () => {
-    onChange({
-      ...filterConfig,
-      dependantCountFilters: [...(filterConfig.dependantCountFilters || []), {}],
-    });
-  };
-
-  const removeDependantCountFilter = (index: number) => {
-    const newFilters = [...(filterConfig.dependantCountFilters || [])];
-    newFilters.splice(index, 1);
-    onChange({ ...filterConfig, dependantCountFilters: newFilters });
-  };
-
-  // --- Retirement Age Filters ---
-  const updateRetirementAgeFilter = (
-    index: number,
-    field: 'min' | 'max',
-    value: number | undefined,
-  ) => {
-    const newFilters = [...(filterConfig.retirementAgeFilters || [])];
-    if (!newFilters[index]) newFilters[index] = {};
-
-    newFilters[index][field] = value;
-
-    if (newFilters[index].min === undefined && newFilters[index].max === undefined) {
-      newFilters.splice(index, 1);
-    }
-    onChange({ ...filterConfig, retirementAgeFilters: newFilters });
-  };
-
-  const addRetirementAgeFilter = () => {
-    onChange({
-      ...filterConfig,
-      retirementAgeFilters: [...(filterConfig.retirementAgeFilters || []), {}],
-    });
-  };
-
-  const removeRetirementAgeFilter = (index: number) => {
-    const newFilters = [...(filterConfig.retirementAgeFilters || [])];
-    newFilters.splice(index, 1);
-    onChange({ ...filterConfig, retirementAgeFilters: newFilters });
-  };
+  const rangeProps = (field: RangeField) => ({
+    rows: filterConfig[field] ?? [],
+    onAdd: () => addRow(field),
+    onChange: (index: number, change: RangeRow) => changeRow(field, index, change),
+    onRemove: (index: number) => removeRow(field, index),
+  });
 
   // --- Status Filters ---
   const toggleStatusFilter = (
@@ -235,7 +110,7 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-medium">Product requirements</h4>
-            <Button variant="outline" size="sm" onClick={addProductFilter}>
+            <Button variant="outline" size="sm" onClick={() => addRow('productFilters')}>
               <Plus className="h-3 w-3 mr-1" /> Add rule
             </Button>
           </div>
@@ -252,7 +127,9 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
                 <label className="text-xs font-medium">Provider</label>
                 <Select
                   value={filter.provider || 'all'}
-                  onValueChange={(val) => updateProductFilter(index, 'provider', val)}
+                  onValueChange={(val) =>
+                    changeRow('productFilters', index, { provider: chosen(val) })
+                  }
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Any provider" />
@@ -271,7 +148,7 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
                 <label className="text-xs font-medium">Product type</label>
                 <Select
                   value={filter.type || 'all'}
-                  onValueChange={(val) => updateProductFilter(index, 'type', val)}
+                  onValueChange={(val) => changeRow('productFilters', index, { type: chosen(val) })}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Any type" />
@@ -289,7 +166,7 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={() => removeProductFilter(index)}
+                onClick={() => removeRow('productFilters', index)}
                 aria-label="Remove product filter"
               >
                 <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
@@ -300,99 +177,24 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
 
         <Separator />
 
-        {/* Net Worth Filters */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h4 className="text-sm font-medium">Net worth range (OR logic)</h4>
-            <Button variant="outline" size="sm" onClick={addNetWorthFilter}>
-              <Plus className="h-3 w-3 mr-1" /> Add range
-            </Button>
-          </div>
-
-          {(filterConfig.netWorthFilters || []).length === 0 && (
-            <p className="text-sm text-muted-foreground italic bg-muted/10 p-2 rounded border border-dashed">
-              No net worth filters applied.
-            </p>
-          )}
-
-          {(filterConfig.netWorthFilters || []).map((filter, index) => (
-            <div key={index} className="flex items-center gap-4 p-3 border rounded-md bg-muted/20">
-              <div className="flex-1">
-                <label className="text-xs font-medium">Min (R)</label>
-                <CurrencyInputField
-                  allowNegative
-                  placeholder="Min (R)"
-                  value={filter.min ?? ''}
-                  onValueChange={(v) => updateNetWorthFilter(index, 'min', v)}
-                />
-              </div>
-              <div className="flex-1">
-                <label className="text-xs font-medium">Max (R)</label>
-                <CurrencyInputField
-                  allowNegative
-                  placeholder="Max (R)"
-                  value={filter.max ?? ''}
-                  onValueChange={(v) => updateNetWorthFilter(index, 'max', v)}
-                />
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => removeNetWorthFilter(index)}
-                className="mt-4"
-                aria-label="Remove net worth filter"
-              >
-                <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
-              </Button>
-            </div>
-          ))}
-        </div>
+        <RangeRules
+          title="Net worth range"
+          name="net worth"
+          label={(end) => `${end} (R)`}
+          placeholder={(end) => `${end} (R)`}
+          input="money"
+          allowNegative
+          {...rangeProps('netWorthFilters')}
+        />
 
         <Separator />
 
-        {/* Age Filters */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h4 className="text-sm font-medium">Age range (OR logic)</h4>
-            <Button variant="outline" size="sm" onClick={addAgeFilter}>
-              <Plus className="h-3 w-3 mr-1" /> Add range
-            </Button>
-          </div>
-
-          {(filterConfig.ageFilters || []).length === 0 && (
-            <p className="text-sm text-muted-foreground italic bg-muted/10 p-2 rounded border border-dashed">
-              No age filters applied.
-            </p>
-          )}
-
-          {(filterConfig.ageFilters || []).map((filter, index) => (
-            <div key={index} className="flex items-center gap-4 p-3 border rounded-md bg-muted/20">
-              <div className="flex-1">
-                <label className="text-xs font-medium">Min age</label>
-                <NumberInputField
-                  value={filter.min ?? ''}
-                  onValueChange={(v) => updateAgeFilter(index, 'min', v)}
-                />
-              </div>
-              <div className="flex-1">
-                <label className="text-xs font-medium">Max age</label>
-                <NumberInputField
-                  value={filter.max ?? ''}
-                  onValueChange={(v) => updateAgeFilter(index, 'max', v)}
-                />
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => removeAgeFilter(index)}
-                className="mt-4"
-                aria-label="Remove age filter"
-              >
-                <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
-              </Button>
-            </div>
-          ))}
-        </div>
+        <RangeRules
+          title="Age range"
+          name="age"
+          label={(end) => `${end} age`}
+          {...rangeProps('ageFilters')}
+        />
 
         <Separator />
 
@@ -437,51 +239,14 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
 
         <Separator />
 
-        {/* Income Range Filters */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h4 className="text-sm font-medium">Monthly income range (OR logic)</h4>
-            <Button variant="outline" size="sm" onClick={addIncomeFilter}>
-              <Plus className="h-3 w-3 mr-1" /> Add range
-            </Button>
-          </div>
-
-          {(filterConfig.incomeFilters || []).length === 0 && (
-            <p className="text-sm text-muted-foreground italic bg-muted/10 p-2 rounded border border-dashed">
-              No income filters applied.
-            </p>
-          )}
-
-          {(filterConfig.incomeFilters || []).map((filter, index) => (
-            <div key={index} className="flex items-center gap-4 p-3 border rounded-md bg-muted/20">
-              <div className="flex-1">
-                <label className="text-xs font-medium">Min (R)</label>
-                <CurrencyInputField
-                  placeholder="Min income"
-                  value={filter.min ?? ''}
-                  onValueChange={(v) => updateIncomeFilter(index, 'min', v)}
-                />
-              </div>
-              <div className="flex-1">
-                <label className="text-xs font-medium">Max (R)</label>
-                <CurrencyInputField
-                  placeholder="Max income"
-                  value={filter.max ?? ''}
-                  onValueChange={(v) => updateIncomeFilter(index, 'max', v)}
-                />
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => removeIncomeFilter(index)}
-                className="mt-4"
-                aria-label="Remove income filter"
-              >
-                <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
-              </Button>
-            </div>
-          ))}
-        </div>
+        <RangeRules
+          title="Monthly income range"
+          name="income"
+          label={(end) => `${end} (R)`}
+          placeholder={(end) => `${end} income`}
+          input="money"
+          {...rangeProps('incomeFilters')}
+        />
 
         <Separator />
 
@@ -543,100 +308,99 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
 
         <Separator />
 
-        {/* Dependant Count Filters */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h4 className="text-sm font-medium">Number of dependants (OR logic)</h4>
-            <Button variant="outline" size="sm" onClick={addDependantCountFilter}>
-              <Plus className="h-3 w-3 mr-1" /> Add range
-            </Button>
-          </div>
-
-          {(filterConfig.dependantCountFilters || []).length === 0 && (
-            <p className="text-sm text-muted-foreground italic bg-muted/10 p-2 rounded border border-dashed">
-              No dependant count filters applied.
-            </p>
-          )}
-
-          {(filterConfig.dependantCountFilters || []).map((filter, index) => (
-            <div key={index} className="flex items-center gap-4 p-3 border rounded-md bg-muted/20">
-              <div className="flex-1">
-                <label className="text-xs font-medium">Min count</label>
-                <NumberInputField
-                  placeholder="Min"
-                  value={filter.min ?? ''}
-                  onValueChange={(v) => updateDependantCountFilter(index, 'min', v)}
-                />
-              </div>
-              <div className="flex-1">
-                <label className="text-xs font-medium">Max count</label>
-                <NumberInputField
-                  placeholder="Max"
-                  value={filter.max ?? ''}
-                  onValueChange={(v) => updateDependantCountFilter(index, 'max', v)}
-                />
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => removeDependantCountFilter(index)}
-                className="mt-4"
-                aria-label="Remove dependant count filter"
-              >
-                <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
-              </Button>
-            </div>
-          ))}
-        </div>
+        <RangeRules
+          title="Number of dependants"
+          name="dependant count"
+          label={(end) => `${end} count`}
+          placeholder={(end) => end}
+          {...rangeProps('dependantCountFilters')}
+        />
 
         <Separator />
 
-        {/* Retirement Age Filters */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h4 className="text-sm font-medium">Expected retirement age (OR logic)</h4>
-            <Button variant="outline" size="sm" onClick={addRetirementAgeFilter}>
-              <Plus className="h-3 w-3 mr-1" /> Add range
-            </Button>
-          </div>
-
-          {(filterConfig.retirementAgeFilters || []).length === 0 && (
-            <p className="text-sm text-muted-foreground italic bg-muted/10 p-2 rounded border border-dashed">
-              No retirement age filters applied.
-            </p>
-          )}
-
-          {(filterConfig.retirementAgeFilters || []).map((filter, index) => (
-            <div key={index} className="flex items-center gap-4 p-3 border rounded-md bg-muted/20">
-              <div className="flex-1">
-                <label className="text-xs font-medium">Min age</label>
-                <NumberInputField
-                  placeholder="Min"
-                  value={filter.min ?? ''}
-                  onValueChange={(v) => updateRetirementAgeFilter(index, 'min', v)}
-                />
-              </div>
-              <div className="flex-1">
-                <label className="text-xs font-medium">Max age</label>
-                <NumberInputField
-                  placeholder="Max"
-                  value={filter.max ?? ''}
-                  onValueChange={(v) => updateRetirementAgeFilter(index, 'max', v)}
-                />
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => removeRetirementAgeFilter(index)}
-                className="mt-4"
-                aria-label="Remove retirement age filter"
-              >
-                <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
-              </Button>
-            </div>
-          ))}
-        </div>
+        <RangeRules
+          title="Expected retirement age"
+          name="retirement age"
+          label={(end) => `${end} age`}
+          placeholder={(end) => end}
+          {...rangeProps('retirementAgeFilters')}
+        />
       </CardContent>
     </Card>
+  );
+}
+
+interface RangeRulesProps {
+  title: string;
+  /** What the range is about, inside a sentence. */
+  name: string;
+  rows: RangeRow[];
+  label: (end: 'Min' | 'Max') => string;
+  placeholder?: (end: 'Min' | 'Max') => string;
+  input?: 'number' | 'money';
+  allowNegative?: boolean;
+  onAdd: () => void;
+  onChange: (index: number, change: RangeRow) => void;
+  onRemove: (index: number) => void;
+}
+
+/** Ranges of one number, such as an age. A client in any one of them matches. */
+function RangeRules({
+  title,
+  name,
+  rows,
+  input = 'number',
+  allowNegative,
+  ...props
+}: RangeRulesProps) {
+  const field = (end: 'Min' | 'Max', value: number | undefined, change: (v?: number) => void) => {
+    const common = {
+      value: value ?? '',
+      placeholder: props.placeholder?.(end),
+      onValueChange: change,
+    };
+    return (
+      <div className="flex-1">
+        <label className="text-xs font-medium">{props.label(end)}</label>
+        {input === 'money' ? (
+          <CurrencyInputField allowNegative={allowNegative} {...common} />
+        ) : (
+          <NumberInputField {...common} />
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h4 className="text-sm font-medium">{title} (OR logic)</h4>
+        <Button variant="outline" size="sm" onClick={props.onAdd}>
+          <Plus className="h-3 w-3 mr-1" /> Add range
+        </Button>
+      </div>
+
+      {rows.length === 0 && (
+        <p className="text-sm text-muted-foreground italic bg-muted/10 p-2 rounded border border-dashed">
+          No {name} filters applied.
+        </p>
+      )}
+
+      {rows.map((row, index) => (
+        <div key={index} className="flex items-center gap-4 p-3 border rounded-md bg-muted/20">
+          {field('Min', row.min, (min) => props.onChange(index, { min }))}
+          {field('Max', row.max, (max) => props.onChange(index, { max }))}
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => props.onRemove(index)}
+            className="mt-4"
+            aria-label={`Remove ${name} filter`}
+          >
+            <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+          </Button>
+        </div>
+      ))}
+    </div>
   );
 }
