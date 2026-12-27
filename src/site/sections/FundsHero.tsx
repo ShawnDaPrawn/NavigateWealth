@@ -1,4 +1,5 @@
 /** The Our Funds page's opening: how wide the range is, and how many funds it lists. */
+import { FUND_RANGE } from '../../config/companyFacts';
 import { countText } from './fundsModel';
 
 export interface FundsHeroCount {
@@ -14,8 +15,7 @@ export function FundsHero({ counts }: { counts: readonly FundsHeroCount[] }) {
         <div className="nwfn-hero-words">
           <p className="nw-eyebrow nwfn-eyebrow">Our Funds</p>
           <h1 className="nwfn-title">
-            One of South Africa’s broadest ranges of{' '}
-            <span className="nw-accent">unit trusts and offshore funds</span>
+            {FUND_RANGE.claim} of <span className="nw-accent">unit trusts and offshore funds</span>
           </h1>
           <p className="nwfn-lead">
             We are independent financial advisers, so we are not tied to one asset manager. Wherever
