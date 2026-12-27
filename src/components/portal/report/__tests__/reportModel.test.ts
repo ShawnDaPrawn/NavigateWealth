@@ -333,6 +333,19 @@ describe('client report', () => {
     expect(income?.slice(2).map((c) => c.text)).toEqual(['R65,000 pm', 'R12,000 pm short']);
   });
 
+  it('says that a shortfall is the analysis’s own, and dates from it', () => {
+    // Someone who holds R2,000,000 today against a need of R6,000,000 can read
+    // "R3,000,000 short": the analysis counted the cover of its own day.
+    const notes = (o: OverviewForReport, plan: HomePlan) =>
+      blocks(page(build(o, plan).sections, 'Protecting your family'), 'notes').flatMap(
+        (b) => b.notes,
+      );
+    expect(notes(published, reviewed)).toContain(
+      'What your plan needs, and the difference, come from your published needs analysis. They are not updated when your cover changes until your adviser reviews it.',
+    );
+    expect(notes(overview(), notReviewed).join(' ')).not.toContain('published needs analysis');
+  });
+
   it('sums up the plan on page 2 from the plan Home shows, pointing each area to its page', () => {
     const g = build(published, reviewed).glance;
     expect(g.points.map((p) => p.lead)).toEqual([

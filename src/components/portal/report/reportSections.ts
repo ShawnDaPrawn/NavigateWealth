@@ -138,6 +138,13 @@ export function protectionPage(
         foot: [],
       },
     });
+    // "You hold" is today's cover and the difference is not, so say so.
+    blocks.push({
+      kind: 'notes',
+      notes: [
+        'What your plan needs, and the difference, come from your published needs analysis. They are not updated when your cover changes until your adviser reviews it.',
+      ],
+    });
     const life = need('life');
     const breakdown = lifeBreakdown(overview.fnaResultsMap.risk, life?.grossNeed ?? 0);
     if (breakdown) {
