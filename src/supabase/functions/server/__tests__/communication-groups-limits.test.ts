@@ -223,6 +223,20 @@ describe('communication group membership', () => {
     expect(await repo.getGroup(id)).toMatchObject({ clientIds: ['three'], clientCount: 1 });
   });
 
+  it('does not undo a group saved while the refresh is reading the clients', async () => {
+    store.set('communication:groups:manual', { id: 'manual', clientIds: ['a'] });
+    store.set('communication:groups:rules', { id: 'rules', filterConfig: { productFilters } });
+    clients.mockImplementation(async () => {
+      store.set('communication:groups:manual', { id: 'manual', clientIds: ['a', 'b'] });
+      store.set('communication:groups:rules', { id: 'rules', name: 'Renamed' });
+      return [];
+    });
+    await repo.recalculateAllGroupMemberships();
+    expect(await repo.getGroup('manual')).toEqual({ id: 'manual', clientIds: ['a', 'b'] });
+    expect(await repo.getGroup('rules')).toEqual({ id: 'rules', name: 'Renamed' });
+    expect(kv.set).not.toHaveBeenCalled();
+  });
+
   it('refreshes a stale dynamic group and provider groups from the same active client snapshot', async () => {
     clients.mockResolvedValue([
       {
