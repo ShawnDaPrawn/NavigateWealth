@@ -254,6 +254,7 @@ export async function createGroup(data: GroupCreate): Promise<Group> {
     );
 
   if (hasFilters) {
+    group.pickedClientIds = clientIds;
     try {
       log.info('Group has filters — recalculating membership on create', {
         groupId,
@@ -304,6 +305,8 @@ export async function updateGroup(groupId: string, updates: Partial<Group>): Pro
   const hasFilters =
     filterConfig &&
     Object.values(filterConfig).some((v) => (Array.isArray(v) ? v.length > 0 : v !== undefined));
+
+  if (hasFilters && updates.clientIds) group.pickedClientIds = updates.clientIds;
 
   if (hasFilters && updates.filterConfig !== undefined) {
     try {

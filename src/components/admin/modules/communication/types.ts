@@ -115,6 +115,8 @@ export interface ClientGroup {
   color?: string;
   type: GroupType;
   clientIds: string[];
+  /** The clients chosen by hand, kept apart when the group also has rules. */
+  pickedClientIds?: string[];
   externalContacts?: ExternalContact[];
   filterConfig?: GroupFilterConfig;
   clientCount: number;
