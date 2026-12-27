@@ -180,6 +180,8 @@ export interface ScreenOptions {
   useDateOfBirth: boolean;
   /** Most matches to return per list. */
   limit?: number;
+  /** Entries already dealt with: left out before `limit` applies, so they cannot hide a new one. */
+  skip?: (entry: ScreeningEntry) => boolean;
 }
 
 /**
@@ -221,7 +223,7 @@ export function screenSubject(
         }
       }
     }
-    if (score < options.threshold) continue;
+    if (score < options.threshold || options.skip?.(entry)) continue;
     if (matchedName !== entry.name) notes.push(`Matched on the alias “${matchedName}”`);
     const entryYear = yearOf(entry.dob);
     if (options.useDateOfBirth && subjectYear && entryYear) {
@@ -234,9 +236,8 @@ export function screenSubject(
     } else if (!entryYear) notes.push('The list gives no date of birth');
     matches.push({ entry, score, matchedName, notes });
   }
-  const limit = options.limit ?? 10;
   const byName = matches.sort((x, y) => y.score - x.score);
-  const kept = byName.slice(0, limit);
+  const kept = byName.slice(0, options.limit ?? 10);
   const dropped = byName.length - kept.length;
   if (dropped > 0 && kept.length > 0) {
     kept[kept.length - 1] = {

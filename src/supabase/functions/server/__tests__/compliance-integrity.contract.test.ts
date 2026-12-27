@@ -155,3 +155,27 @@ describe('a list that cannot be read in full', () => {
     expect(listChunks('watchlist')).toHaveLength(1);
   });
 });
+
+describe('screening everyone again after a list changed', () => {
+  it('raises a new entry although three namesakes were ruled out before', async () => {
+    const rows = (refs: string[]) =>
+      ['Name,Reference', ...refs.map((r) => `Thandi Mokoena,${r}`)].join('\n');
+    const people = { listId: 'fic-tfs', subjects: [{ id: 'c1', name: 'Thandi Mokoena' }] };
+    await upload('fic-tfs', rows(['A1', 'A2', 'A3']));
+    const first = await call(records, '/screening/batch', { body: people });
+    expect(first.body.alerts).toBe(3);
+    for (const alert of (await call(records, '/lists')).body.alerts) {
+      await call(records, `/alerts/${alert.id}`, {
+        body: { decision: 'cleared', reason: 'Different date of birth' },
+      });
+    }
+
+    await upload('fic-tfs', rows(['A1', 'A2', 'A3', 'B9']));
+    const second = await call(records, '/screening/batch', { body: people });
+    expect(second.body.alerts).toBe(1);
+    const open = (await call(records, '/lists')).body.alerts.filter(
+      (a: any) => a.status === 'open',
+    );
+    expect(open.map((a: any) => a.entryKey)).toEqual(['Thandi Mokoena#B9#']);
+  });
+});

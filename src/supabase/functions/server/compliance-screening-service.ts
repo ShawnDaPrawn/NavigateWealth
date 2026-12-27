@@ -505,6 +505,7 @@ export async function screenBatch(
   // reference or date of birth as well as its name, so clearing one namesake
   // never hides a different person of the same name who is listed later.
   const keyOf = (subjectId: string, entryKey: string) => `${subjectId}|${list.id}|${entryKey}`;
+  const entryKeyOf = (e: ScreeningEntry) => [e.name, e.reference ?? '', e.dob ?? ''].join('#');
   // Only this list's alerts count: a match cleared on another list must never
   // hide the same person turning up on this one.
   const seen = new Set(
@@ -514,18 +515,19 @@ export async function screenBatch(
   );
   const alerts: ScreeningAlert[] = [];
   for (const subject of subjects) {
+    const raised = (e: ScreeningEntry) =>
+      seen.has(keyOf(subject.id, entryKeyOf(e))) ||
+      (seen.has(keyOf(subject.id, e.name)) && !e.reference && !e.dob);
     const matches = screenSubject(subject, entries, {
       threshold: settings.matchThreshold,
       useDateOfBirth: settings.useDateOfBirth,
       limit: 3,
+      // Three namesakes ruled out before must not take the place of a new entry.
+      skip: raised,
     });
     for (const m of matches) {
-      const entryKey = [m.entry.name, m.entry.reference ?? '', m.entry.dob ?? ''].join('#');
-      if (
-        seen.has(keyOf(subject.id, entryKey)) ||
-        (seen.has(keyOf(subject.id, m.entry.name)) && !m.entry.reference && !m.entry.dob)
-      )
-        continue;
+      if (raised(m.entry)) continue;
+      const entryKey = entryKeyOf(m.entry);
       seen.add(keyOf(subject.id, entryKey));
       const at = now();
       alerts.push({
