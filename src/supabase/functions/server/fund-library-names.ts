@@ -15,21 +15,33 @@ export interface LibraryFundName {
   name: string;
 }
 
-/** The most funds offered to the model in one statement's prompt. */
-export const LIBRARY_FUNDS_MAX = 600;
+/** The most rows the database gives in one request. */
+const PAGE = 1000;
+/** Far over the library's size, so that a fault cannot read for ever. */
+const PAGES_MAX = 10;
 
-/** The funds not archived, by name. Throws when the table cannot be read. */
+/**
+ * Every fund not archived, by name, however many there are: a fund left out
+ * here can never be matched on a statement. Throws when the table cannot be read.
+ */
 export async function listLibraryFundNames(): Promise<LibraryFundName[]> {
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL')!,
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   );
-  const { data, error } = await supabase
-    .from('funds')
-    .select('id, name')
-    .is('archived_at', null)
-    .order('name')
-    .limit(LIBRARY_FUNDS_MAX);
-  if (error) throw new Error(`The fund library could not be read: ${error.message}`);
-  return ((data ?? []) as LibraryFundName[]).filter((fund) => fund.id && fund.name);
+  const funds: LibraryFundName[] = [];
+  for (let page = 0; page < PAGES_MAX; page += 1) {
+    const { data, error } = await supabase
+      .from('funds')
+      .select('id, name')
+      .is('archived_at', null)
+      .order('name')
+      .order('id')
+      .range(page * PAGE, (page + 1) * PAGE - 1);
+    if (error) throw new Error(`The fund library could not be read: ${error.message}`);
+    const rows = (data ?? []) as LibraryFundName[];
+    funds.push(...rows.filter((fund) => fund.id && fund.name));
+    if (rows.length < PAGE) break;
+  }
+  return funds;
 }
