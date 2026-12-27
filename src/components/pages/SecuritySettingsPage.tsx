@@ -23,14 +23,10 @@ import { Separator } from '../ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { ActivityLogTable } from '../admin/ActivityLogTable';
 import { TwoFactorModal } from '../auth/TwoFactorModal';
+import { PasswordMeter } from '../security/PasswordMeter';
 import { VerificationCodeField } from '../security/VerificationCodeField';
+import { computeSecurityScore, formatLastChanged, getScoreConfig } from '../security/signInScore';
 import { useSecuritySettings } from '../../hooks/useSecuritySettings';
-import {
-  getPasswordStrengthBarWidth,
-  getPasswordStrengthColor,
-  getPasswordStrengthLabel,
-  validatePassword,
-} from '../../utils/auth/passwordValidation';
 import { PortalPageHeader } from '../portal/PortalPageHeader';
 import { RAIL_IDLE, RAIL_OPEN, RAIL_ROW } from '../portal/ui/nw';
 import { toast } from 'sonner';
@@ -65,44 +61,6 @@ const NAV_ITEMS = [
 
 type SectionId = (typeof NAV_ITEMS)[number]['id'];
 
-function formatLastChanged(date: string | null): string {
-  if (!date) return 'Never';
-  const d = new Date(date);
-  const now = new Date();
-  const diffDays = Math.floor((now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
-
-  if (diffDays === 0) return 'Today';
-  if (diffDays === 1) return 'Yesterday';
-  if (diffDays < 30) return `${diffDays} days ago`;
-  if (diffDays < 365) return `${Math.floor(diffDays / 30)} months ago`;
-  return `${Math.floor(diffDays / 365)} years ago`;
-}
-
-// ── Security Score ────────────────────────────────────────────────────────────
-
-function computeSecurityScore(
-  twoFactorEnabled: boolean,
-  passwordLastChanged: string | null,
-): number {
-  let score = 40; // base score for having an account with a password
-  if (twoFactorEnabled) score += 35;
-  if (passwordLastChanged) {
-    const daysSinceChange = Math.floor(
-      (Date.now() - new Date(passwordLastChanged).getTime()) / (1000 * 60 * 60 * 24),
-    );
-    if (daysSinceChange < 90) score += 25;
-    else if (daysSinceChange < 180) score += 15;
-    else score += 5;
-  }
-  return Math.min(score, 100);
-}
-
-function getScoreConfig(score: number) {
-  if (score >= 80) return { label: 'Well protected', tone: 'ok' };
-  if (score >= 60) return { label: 'Good', tone: 'warn' };
-  return { label: 'Could be stronger', tone: 'bad' };
-}
-
 // ── Main Component ────────────────────────────────────────────────────────────
 
 export function SecuritySettingsPage() {
@@ -123,6 +81,7 @@ export function SecuritySettingsPage() {
     requestEmailChange,
     verifyEmailChange,
     resendEmailChangeCodes,
+    chooseAnotherEmail,
   } = useSecuritySettings(user?.id, user?.email);
 
   const [activeSection, setActiveSection] = useState<SectionId>('activity');
@@ -130,15 +89,6 @@ export function SecuritySettingsPage() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [show2FAModal, setShow2FAModal] = useState(false);
-
-  // The meter and the rules of sign-up and reset, which the server applies too.
-  const passwordStrength = validatePassword(passwordData.newPassword || '');
-  const { minLength, characterTypes, notCommon, notPredictable } = passwordStrength.requirements;
-  const passwordRules = [
-    [minLength, 'At least 12 characters'],
-    [characterTypes >= 3, 'At least 3 of: uppercase, lowercase, numbers, special characters'],
-    [notCommon && notPredictable, 'Not a common or predictable password'],
-  ] as const;
 
   const securityScore = useMemo(
     () =>
@@ -399,32 +349,7 @@ export function SecuritySettingsPage() {
 
                   {/* Password Strength */}
                   {passwordData.newPassword && (
-                    <div className="space-y-2 p-4 rounded-lg bg-gray-50 border border-gray-100">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium text-gray-600">Password Strength</span>
-                        <span
-                          className={`text-xs font-semibold ${getPasswordStrengthColor(passwordStrength.score)}`}
-                        >
-                          {getPasswordStrengthLabel(passwordStrength.score)}
-                        </span>
-                      </div>
-                      <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${passwordStrength.isValid ? 'bg-green-500' : 'bg-amber-500'}`}
-                          style={{ width: getPasswordStrengthBarWidth(passwordStrength.score) }}
-                        />
-                      </div>
-                      <ul className="text-xs text-gray-500 space-y-0.5 mt-1">
-                        {passwordRules.map(([met, rule]) => (
-                          <li key={rule} className="flex items-center gap-1.5">
-                            <CheckCircle2
-                              className={`h-3 w-3 flex-shrink-0 ${met ? 'text-green-500' : 'text-gray-300'}`}
-                            />
-                            {rule}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
+                    <PasswordMeter password={passwordData.newPassword} />
                   )}
 
                   {/* Password Mismatch Warning */}
@@ -599,6 +524,14 @@ export function SecuritySettingsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       {pendingEmailChange ? (
                         <>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={chooseAnotherEmail}
+                            disabled={isLoading}
+                          >
+                            Use a different address
+                          </Button>
                           <Button
                             type="button"
                             variant="outline"

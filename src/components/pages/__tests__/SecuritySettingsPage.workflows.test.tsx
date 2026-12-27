@@ -54,8 +54,10 @@ async function open(section: string) {
 it.each([
   [1, 'Yesterday', 65],
   [14, '14 days ago', 65],
+  [31, '1 month ago', 65],
   [90, '3 months ago', 55],
   [180, '6 months ago', 45],
+  [366, '1 year ago', 45],
   [730, '2 years ago', 45],
 ] as const)('reflects a password change %d days ago in the score', async (days, age, score) => {
   service.getSecurityStatus.mockResolvedValue({
@@ -194,4 +196,29 @@ it('resumes a partially verified change without requesting the current address c
     newEmailCode: '444444',
   });
   expect(logout).not.toHaveBeenCalled();
+});
+
+it('goes back to the start when the codes have expired', async () => {
+  service.getSecurityStatus
+    .mockResolvedValueOnce({ pendingEmailChange: pending })
+    .mockResolvedValue({ pendingEmailChange: null });
+  service.verifyEmailChange.mockRejectedValue(new Error('Please start again.'));
+  vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+  await open('Sign-in email');
+  enter('Code sent to your current email', '111111');
+  enter('Code sent to your new email', '222222');
+  click('Confirm Email Change');
+  await screen.findByText('Send Verification Codes');
+  expect(toast.error).toHaveBeenCalledWith('Please start again.');
+  expect(input('New sign-in email').disabled).toBe(false);
+});
+
+it('lets the client correct a mistyped address before the change is confirmed', async () => {
+  service.getSecurityStatus.mockResolvedValue({ pendingEmailChange: pending });
+  await open('Sign-in email');
+  expect(input('New sign-in email').value).toBe('new@example.test');
+  click('Use a different address');
+  expect(input('New sign-in email').disabled).toBe(false);
+  expect(input('New sign-in email').value).toBe('');
+  expect(button('Send Verification Codes')).toBeTruthy();
 });

@@ -291,6 +291,17 @@ export function useSecuritySettings(userId?: string, userEmail?: string) {
     }
   };
 
+  /** Back to the empty form. The next request replaces the one on the server. */
+  const chooseAnotherEmail = () => {
+    setSecuritySettings((prev) => ({ ...prev, pendingEmailChange: null }));
+    setEmailChangeData({
+      newEmail: '',
+      currentPassword: '',
+      currentEmailCode: '',
+      newEmailCode: '',
+    });
+  };
+
   return {
     isLoading,
     activityLoading,
@@ -308,6 +319,7 @@ export function useSecuritySettings(userId?: string, userEmail?: string) {
     requestEmailChange,
     verifyEmailChange,
     resendEmailChangeCodes,
+    chooseAnotherEmail,
     refreshLogs: fetchActivityLogs,
   };
 }

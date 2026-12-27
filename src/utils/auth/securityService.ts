@@ -193,6 +193,7 @@ export const securityService = {
           twoFactorMethod: data.status.twoFactorMethod || 'email',
           loginNotifications: data.status.loginNotifications !== false,
           passwordLastChanged: data.status.passwordLastChanged || null,
+          pendingEmailChange: data.status.pendingEmailChange ?? null,
         };
       }
       return null;

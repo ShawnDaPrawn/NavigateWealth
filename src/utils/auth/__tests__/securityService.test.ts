@@ -164,6 +164,15 @@ describe('securityService object', () => {
       twoFactorMethod: 'sms',
       loginNotifications: false,
       passwordLastChanged: '2026-01-01',
+      pendingEmailChange: null,
+    });
+  });
+
+  it('passes on an email change that is waiting for its codes', async () => {
+    const pendingEmailChange = { requestId: 'change', newEmail: 'new@b.co' };
+    apiGet.mockResolvedValue({ success: true, status: { pendingEmailChange } });
+    await expect(securityService.getSecurityStatus('uid')).resolves.toMatchObject({
+      pendingEmailChange,
     });
   });
 
