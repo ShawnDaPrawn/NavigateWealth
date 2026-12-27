@@ -369,6 +369,29 @@ describe('Navigator Ask Vasco page', () => {
     expect(localStorage.getItem('vasco_session_id')).toBeNull();
   });
 
+  it('carries on a long chat by sending only as many messages as the server takes', async () => {
+    // Six questions asked and answered: one more used to be refused, and every one after it.
+    const saved = Array.from({ length: 12 }, (_, i) => ({
+      role: i % 2 ? 'assistant' : 'user',
+      content: `message ${i + 1}`,
+      timestamp: '2026-11-01T08:00:00Z',
+    }));
+    localStorage.setItem('vasco_session_id', 'sess-9');
+    localStorage.setItem('vasco_session_messages', JSON.stringify(saved));
+    const fetchMock = stubFetch(reply(['The seventh answer.'], 'sess-9', '3'));
+    await renderPage();
+    fireEvent.change(input(), { target: { value: 'And estate duty?' } });
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    await within(log()).findByText('The seventh answer.');
+
+    const { messages } = sentMessages(fetchMock);
+    expect(messages).toHaveLength(12);
+    expect(messages[0]).toEqual({ role: 'assistant', content: 'message 2' });
+    expect(messages[11]).toEqual({ role: 'user', content: 'And estate duty?' });
+    // The visitor still sees all of it.
+    expect(within(log()).getByText('message 1')).toBeDefined();
+  });
+
   it('shows the live "coming soon" message while Vasco is switched off', async () => {
     apiGet.mockResolvedValue({ enabled: false });
     await renderPage();
