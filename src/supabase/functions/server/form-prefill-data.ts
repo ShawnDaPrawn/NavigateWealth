@@ -233,33 +233,36 @@ export function existingCoverSummaryText(sources: ClientDataSources): string {
   return parts.join('; ');
 }
 
+/**
+ * A plain "Married" with the profile's marital regime beside it: the profile
+ * keeps the two in separate fields. The regime left behind on a client who is
+ * no longer married is ignored, as the profile screens hide it.
+ */
+export function withMaritalRegime(status: unknown, regime: unknown): unknown {
+  const married = typeof status === 'string' && status.trim().toLowerCase() === 'married';
+  return married && typeof regime === 'string' ? `${status} ${regime}` : status;
+}
+
+/** Tax Planning's marital status options. */
 export function normalizeMaritalStatusForTax(raw: unknown): string {
-  if (typeof raw !== 'string') return 'single';
-  const lower = raw.toLowerCase();
-  if (lower.includes('community') && lower.includes('in')) return 'married_in_community';
-  if (lower.includes('married') || lower.includes('community')) return 'married_out_community';
-  return 'single';
+  const status = normalizeMaritalStatusForEstate(raw);
+  if (status === 'married_cop') return 'married_in_community';
+  return status.startsWith('married') ? 'married_out_community' : 'single';
 }
 
 /** Estate Planning's marital status options. */
 export function normalizeMaritalStatusForEstate(raw: unknown): string {
   if (typeof raw !== 'string') return 'single';
-  // Accepts profile wording ("Married", "In Community of Property") and intake
-  // enum values ("married_in_community") alike.
-  const lower = raw.toLowerCase().replace(/_/g, ' ');
+  // Accepts profile wording ("Married", "In Community of Property",
+  // "community-of-property") and intake values ("married_in_community") alike.
+  const lower = raw.toLowerCase().replace(/[_-]/g, ' ');
   if (lower.includes('divorc')) return 'divorced';
   if (lower.includes('widow')) return 'widowed';
   if (lower.includes('customary')) return 'married_customary';
   const married = lower.includes('married') || lower.includes('community') || /\banc\b/.test(lower);
   if (!married) return 'single';
-  if (
-    lower.includes('out of community') ||
-    lower.includes('antenuptial') ||
-    /\banc\b/.test(lower)
-  ) {
-    return 'married_anc';
-  }
-  if (lower.includes('in community') || /\bcop\b/.test(lower)) return 'married_cop';
+  if (/\bout\b|antenuptial|\banc\b/.test(lower)) return 'married_anc';
+  if (/\bcommunity\b|\bcop\b/.test(lower)) return 'married_cop';
   // A plain "Married" is taken as out of community, as the tax normaliser does.
   return 'married_anc';
 }
