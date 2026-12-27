@@ -1,3 +1,4 @@
+import { sastIsoDate } from '../../../../shared/esign/fieldText.ts';
 import * as kv from '../kv_store.tsx';
 import { createModuleLogger } from '../stderr-logger.ts';
 import { NotFoundError, ValidationError } from '../error.middleware.ts';
@@ -40,6 +41,18 @@ export const GENERATED_PREFIX = 'roa:generated:';
 export const CLIENT_DOCUMENT_PREFIX = (clientId: string) => `roa:client:${clientId}:document:`;
 export const CLIENT_FILE_PREFIX = (clientId: string) => `roa:client:${clientId}:file:`;
 export const CLIENT_DOCUMENT_REGISTER_PREFIX = (clientId: string) => `document:${clientId}:`;
+
+/** The evidence uploaded for a draft, files that were replaced since included. */
+export function evidenceIdsOf(draft: RoADraftRecord): unknown[] {
+  // By the audit trail as well: a file that was replaced is no longer in
+  // `moduleEvidence`, but it is still stored and still in the client's files.
+  return [
+    ...Object.values(draft.moduleEvidence || {})
+      .flatMap((slice) => Object.values(asRecord(slice)))
+      .map((item) => asRecord(item).id),
+    ...(draft.auditEvents || []).map((event) => asRecord(event.details).evidenceId),
+  ].filter(Boolean);
+}
 
 export async function publishClientDocumentRegisterEntry(
   clientId: string | undefined,
@@ -103,7 +116,7 @@ export async function createDocumentArtifacts(
         : await createCanonicalRoADocx(compiledDraft.compiledOutput, brandKit);
     const sha256 = await sha256Base64(bytes);
     const id = crypto.randomUUID();
-    const fileName = `RoA_${clientName}_${now.slice(0, 10)}_v${compiledDraft.version}${statusSuffix}.${format}`;
+    const fileName = `RoA_${clientName}_${sastIsoDate(new Date(now))}_v${compiledDraft.version}${statusSuffix}.${format}`;
     const storagePath = `${GENERATED_PREFIX}${id}`;
     const document: RoAGeneratedDocument = {
       id,
