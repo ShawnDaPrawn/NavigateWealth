@@ -4,7 +4,7 @@
  * General-purpose stale KV entry purge mechanism.
  * Designed as a dry-run-first admin tool (see Guidelines §14.1).
  *
- * Handles five categories of ephemeral/transient KV data:
+ * Handles six categories of ephemeral/transient KV data:
  *
  * 1. **Rate-limit entries** (`rate_limit:<scope>:*`, for the scopes in `RATE_LIMIT_SCOPES`)
  *    — timestamps older than 1 hour are stale by definition.
@@ -22,6 +22,10 @@
  *
  * 5. **Stale audit trail entries** (`audit:*`)
  *    — suspension-attempt audit logs older than the retention period.
+ *
+ * 6. **Answers kept for a repeated request** (`idempotency:*`)
+ *    — full reply bodies, of use for a day (see `idempotency.ts`). They were only
+ *      taken away when the same key came again, which it hardly ever does.
  *
  * All mutations are idempotent and safe to re-run.
  * Client-profile and security-entry cleanup is handled separately by
@@ -76,6 +80,7 @@ export interface KvCleanupResult {
     oldContactForms: CategoryResult;
     oldQuoteRequests: CategoryResult;
     staleAuditEntries: CategoryResult;
+    expiredReplies: CategoryResult;
   };
   totalKeysFound: number;
   totalKeysDeleted: number;
@@ -314,6 +319,24 @@ async function cleanStaleAuditEntries(
   };
 }
 
+/**
+ * 6. Answers kept for a repeated request, once their day is over.
+ */
+async function cleanExpiredReplies(dryRun: boolean): Promise<CategoryResult> {
+  const now = Date.now();
+  const staleKeys = (await fetchKeyValuesByPrefix('idempotency:'))
+    .filter((row) => !(Number((row.value as { expiresAt?: number } | null)?.expiresAt) > now))
+    .map((row) => row.key);
+
+  if (!dryRun && staleKeys.length > 0) await batchDelete(staleKeys);
+
+  return {
+    keysFound: staleKeys.length,
+    keysDeleted: dryRun ? 0 : staleKeys.length,
+    sampleKeys: sample(staleKeys),
+  };
+}
+
 // ============================================================================
 // Main Entry Point
 // ============================================================================
@@ -341,27 +364,26 @@ export async function runKvCleanup(options: KvCleanupOptions = {}): Promise<KvCl
     oldContactForms,
     oldQuoteRequests,
     staleAuditEntries,
+    expiredReplies,
   ] = await Promise.all([
     cleanRateLimits(dryRun),
     cleanExpiredNewsletterTokens(dryRun),
     cleanOldContactForms(dryRun, retentionDays),
     cleanOldQuoteRequests(dryRun, retentionDays),
     cleanStaleAuditEntries(dryRun, auditRetentionDays),
+    cleanExpiredReplies(dryRun),
   ]);
-
-  const totalKeysFound =
-    rateLimits.keysFound +
-    expiredNewsletterTokens.keysFound +
-    oldContactForms.keysFound +
-    oldQuoteRequests.keysFound +
-    staleAuditEntries.keysFound;
-
-  const totalKeysDeleted =
-    rateLimits.keysDeleted +
-    expiredNewsletterTokens.keysDeleted +
-    oldContactForms.keysDeleted +
-    oldQuoteRequests.keysDeleted +
-    staleAuditEntries.keysDeleted;
+  const categories = {
+    rateLimits,
+    expiredNewsletterTokens,
+    oldContactForms,
+    oldQuoteRequests,
+    staleAuditEntries,
+    expiredReplies,
+  };
+  const all = Object.values(categories);
+  const totalKeysFound = all.reduce((sum, category) => sum + category.keysFound, 0);
+  const totalKeysDeleted = all.reduce((sum, category) => sum + category.keysDeleted, 0);
 
   const durationMs = Date.now() - startTime;
 
@@ -369,13 +391,7 @@ export async function runKvCleanup(options: KvCleanupOptions = {}): Promise<KvCl
     dryRun,
     retentionDays,
     auditRetentionDays,
-    categories: {
-      rateLimits,
-      expiredNewsletterTokens,
-      oldContactForms,
-      oldQuoteRequests,
-      staleAuditEntries,
-    },
+    categories,
     totalKeysFound,
     totalKeysDeleted,
     timestamp: new Date().toISOString(),

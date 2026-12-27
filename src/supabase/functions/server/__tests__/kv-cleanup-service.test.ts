@@ -287,6 +287,28 @@ describe('audit entries', () => {
   });
 });
 
+describe('answers kept for a repeated request', () => {
+  it('takes away the ones whose day is over, and leaves a request that is still running', async () => {
+    state.rows = [
+      { key: 'idempotency:u1:/send:over', value: { body: '{}', expiresAt: NOW } },
+      { key: 'idempotency:u1:/send:crashed', value: { startedAt: 1, expiresAt: NOW - HOUR } },
+      { key: 'idempotency:u1:/send:kept', value: { body: '{}', expiresAt: NOW + 1 } },
+      { key: 'idempotency:u1:/send:running', value: { startedAt: NOW, expiresAt: NOW + 60_000 } },
+      { key: 'idempotency:u1:/send:blank', value: null },
+    ];
+
+    const result = await runKvCleanup({ dryRun: false });
+
+    expect(deletedKeys()).toEqual([
+      'idempotency:u1:/send:over',
+      'idempotency:u1:/send:crashed',
+      'idempotency:u1:/send:blank',
+    ]);
+    expect(result.categories.expiredReplies).toMatchObject({ keysFound: 3, keysDeleted: 3 });
+    expect(result.totalKeysDeleted).toBe(3);
+  });
+});
+
 describe('dry run and last-run status', () => {
   beforeEach(() => {
     state.rows = [{ key: 'rate_limit:contact:stale', value: { timestamps: [NOW - 2 * HOUR] } }];
