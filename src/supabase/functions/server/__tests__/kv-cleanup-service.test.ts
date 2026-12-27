@@ -12,35 +12,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   rows: [] as { key: string; value: unknown }[],
   prefixes: [] as string[],
-  readError: null as { message: string } | null,
+  readError: null as Error | null,
 }));
 
 const kv = vi.hoisted(() => ({
   mdel: vi.fn(async (_keys: string[]) => undefined),
   set: vi.fn(async (_key: string, _value: unknown) => undefined),
   get: vi.fn(async (_key: string) => null as unknown),
-}));
-
-vi.mock('../supabase-sdk.ts', () => ({
-  createClient: () => ({
-    from: (table: string) => {
-      if (table !== 'kv_store_91ed8379') {
-        throw new Error(`unexpected table ${table}`);
-      }
-      return {
-        select: () => ({
-          like: async (_column: string, pattern: string) => {
-            state.prefixes.push(pattern);
-            if (state.readError) return { data: null, error: state.readError };
-            const prefix = pattern.endsWith('%') ? pattern.slice(0, -1) : pattern;
-            return {
-              data: state.rows.filter((row) => row.key.startsWith(prefix)),
-              error: null,
-            };
-          },
-        }),
-      };
-    },
+  listByPrefix: vi.fn(async (prefix: string, options?: { limit?: number }) => {
+    state.prefixes.push(prefix);
+    if (state.readError) throw state.readError;
+    // 100 rows unless asked for more, like the real one.
+    return state.rows.filter((row) => row.key.startsWith(prefix)).slice(0, options?.limit ?? 100);
   }),
 }));
 
@@ -70,11 +53,6 @@ beforeEach(() => {
   kv.set.mockReset();
   kv.set.mockResolvedValue(undefined);
   kv.get.mockReset();
-  vi.stubGlobal('Deno', {
-    env: {
-      get: (name: string) => (name === 'SUPABASE_URL' ? 'https://example.test' : 'service-role'),
-    },
-  });
   vi.spyOn(Date, 'now').mockReturnValue(NOW);
 });
 
@@ -126,14 +104,14 @@ describe('rate-limit buckets', () => {
     expect(result.categories.rateLimits.keysDeleted).toBe(6);
     expect(state.prefixes).toEqual(
       expect.arrayContaining([
-        'rate_limit:contact:%',
-        'rate_limit:quote:%',
-        'rate_limit:submission:%',
-        'rate_limit:consultation:%',
-        'rate_limit:csp-report:%',
-        'rate_limit:runtime-client:%',
-        'rate_limit:newsletter-unsubscribe:%',
-        'rate_limit:vasco-handoff:%',
+        'rate_limit:contact:',
+        'rate_limit:quote:',
+        'rate_limit:submission:',
+        'rate_limit:consultation:',
+        'rate_limit:csp-report:',
+        'rate_limit:runtime-client:',
+        'rate_limit:newsletter-unsubscribe:',
+        'rate_limit:vasco-handoff:',
       ]),
     );
   });
@@ -289,6 +267,17 @@ describe('audit entries', () => {
       ['audit:admin:old', 'audit:suspension_attempt:created', 'audit:admin:blank'].sort(),
     );
   });
+
+  it('checks every entry, not the first thousand', async () => {
+    state.rows = Array.from({ length: 1500 }, (_, i) => ({
+      key: `audit:admin:${i}`,
+      value: { timestamp: iso(NOW - 366 * DAY) },
+    }));
+
+    const result = await runKvCleanup({ dryRun: false });
+
+    expect(result.totalKeysDeleted).toBe(1500);
+  });
 });
 
 describe('dry run and last-run status', () => {
@@ -326,7 +315,7 @@ describe('dry run and last-run status', () => {
   });
 
   it('deletes nothing when a prefix read fails', async () => {
-    state.readError = { message: 'statement timeout' };
+    state.readError = new Error('statement timeout');
 
     await expect(runKvCleanup({ dryRun: false })).rejects.toThrow(
       /KV fetch failed for prefix ".*": statement timeout/,

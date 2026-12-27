@@ -18,7 +18,6 @@ const ARTICLE_EMAIL_LINK_ORIGIN = SITE_ORIGIN_APEX;
 // timing out in production during article publish, so keep batches small.
 const TRACKING_RECORD_PERSIST_BATCH_SIZE = 5;
 const TRACKING_RECORD_LOOKUP_BATCH_SIZE = 100;
-const TRACKING_RECORD_LIST_PAGE_SIZE = 100;
 
 export type ArticleEmailTrackingSource = 'publish' | 'reshare';
 export type ArticleEmailDeliveryStatus =
@@ -112,31 +111,23 @@ function chunkArray<T>(items: T[], size: number): T[][] {
 }
 
 async function listTrackingRecordsByPrefix(prefix: string): Promise<ArticleEmailTrackingRecord[]> {
-  const records: ArticleEmailTrackingRecord[] = [];
-  let startAfter: string | undefined;
+  const rows = (await kv.listByPrefix(prefix, { limit: Infinity })) as Array<{
+    key: string;
+    value: ArticleEmailTrackingRecord | null | undefined;
+  }>;
+  return rows.flatMap((row) => (row.value ? [withTrackingDefaults(row.value)] : []));
+}
 
-  while (true) {
-    const rows = (await kv.listByPrefix(prefix, {
-      startAfter,
-      limit: TRACKING_RECORD_LIST_PAGE_SIZE,
-    })) as Array<{ key: string; value: ArticleEmailTrackingRecord | null | undefined }>;
-
-    if (rows.length === 0) {
-      return records;
-    }
-
-    for (const row of rows) {
-      if (row.value) {
-        records.push(withTrackingDefaults(row.value));
-      }
-    }
-
-    if (rows.length < TRACKING_RECORD_LIST_PAGE_SIZE) {
-      return records;
-    }
-
-    startAfter = rows[rows.length - 1]?.key;
+function byArticle(
+  records: ArticleEmailTrackingRecord[],
+): Map<string, ArticleEmailTrackingRecord[]> {
+  const grouped = new Map<string, ArticleEmailTrackingRecord[]>();
+  for (const record of records) {
+    const existing = grouped.get(record.articleId);
+    if (existing) existing.push(record);
+    else grouped.set(record.articleId, [record]);
   }
+  return grouped;
 }
 
 async function persistTrackingRecord(record: ArticleEmailTrackingRecord): Promise<void> {
@@ -505,34 +496,51 @@ export async function listArticleEmailTrackingRecords(
 }
 
 /**
- * Discover article IDs that have tracking rows by scanning KV keys only (no
- * value payloads). Used for engagement summaries so we do not load every
- * tracking record in one request (which can hang or time out at scale).
+ * Every tracking record, grouped by article, for the engagement report.
+ *
+ * One read for the whole report. It used to scan every record to learn the
+ * article ids and then query again per article, which by December 2026 was
+ * about 750 requests each time an admin opened the page.
  */
-export async function listArticleIdsFromEmailTrackingKeyScan(): Promise<string[]> {
-  const ids = new Set<string>();
-  let startAfter: string | undefined;
+export async function listArticleEmailTrackingRecordsByArticle(): Promise<
+  Map<string, ArticleEmailTrackingRecord[]>
+> {
+  return byArticle(await listTrackingRecordsByPrefix(ARTICLE_EMAIL_TRACKING_PREFIX));
+}
 
-  while (true) {
-    const rows = await kv.listByPrefix(ARTICLE_EMAIL_TRACKING_PREFIX, {
-      startAfter,
-      limit: 500,
-    });
-    if (rows.length === 0) break;
+/** The stored states of a record nobody has finished delivering. */
+const UNDELIVERED_STATUSES: ArticleEmailDeliveryStatus[] = [
+  'pending',
+  'sending',
+  'failed_retryable',
+];
 
-    for (const row of rows) {
-      const key = row.key;
-      if (!key.startsWith(ARTICLE_EMAIL_TRACKING_PREFIX)) continue;
-      const rest = key.slice(ARTICLE_EMAIL_TRACKING_PREFIX.length);
-      const articleId = rest.split(':')[0];
-      if (articleId) ids.add(articleId);
-    }
-
-    startAfter = rows[rows.length - 1]?.key;
-    if (rows.length < 500) break;
-  }
-
-  return [...ids];
+/**
+ * Undelivered records across all articles, grouped by article.
+ *
+ * The match runs in the database. The recovery sweep asks this every ten
+ * minutes, and reading every record ever sent to find the few that are waiting
+ * came to a third of all database requests (docs/INCIDENTS.md, 2026-12-27).
+ */
+export async function listUndeliveredTrackingRecordsByArticle(
+  source: ArticleEmailTrackingSource,
+): Promise<Map<string, ArticleEmailTrackingRecord[]>> {
+  const perStatus = await Promise.all(
+    UNDELIVERED_STATUSES.map(
+      (status) =>
+        kv.getByPrefixWhereFieldEquals(
+          ARTICLE_EMAIL_TRACKING_PREFIX,
+          'deliveryStatus',
+          status,
+        ) as Promise<ArticleEmailTrackingRecord[]>,
+    ),
+  );
+  return byArticle(
+    perStatus
+      .flat()
+      .map(withTrackingDefaults)
+      .filter((record) => record.source === source),
+  );
 }
 
 export async function listUndeliveredArticleEmailTrackingRecords(

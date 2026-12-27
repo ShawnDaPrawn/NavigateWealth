@@ -12,6 +12,33 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-27 - Reads Stopped At 1,000 Rows And Nothing Said So
+
+- **What was wrong:** the data API returns at most 1,000 rows for one request,
+  with no error and nothing on the answer to show it was cut. `kv.getByPrefix`
+  asked once and took that for everything. Supabase Auth does the same with
+  accounts: `listUsers()` without arguments returns the newest 50.
+- **What it broke:** the nightly cleanup checked the first 1,000 audit entries
+  only. The security statistics counted from the 1,000 oldest sign-in events, so
+  "last 24 hours" had read zero since March. The three super admin profile
+  routes answered "Super admin not found", because that account is one of the
+  oldest, and an older account's email address could not be confirmed.
+- **Found with it:** the ten-minute check for interrupted article emails read
+  every tracking row ever written, then asked again for each article. That was a
+  third of all requests to the database. The article email report did the same
+  each time an admin opened it.
+- **Why it was not caught:** a cut answer looks like a complete one, the key
+  families passed 1,000 one at a time, and every test double returned all the
+  rows it held.
+- **Fix:** `kv_store.tsx` asks again until it has every match, and
+  `kv-store-paging.test.ts` holds it to that with a stand-in that cuts its
+  answers as production does. Account lookups go through
+  `auth-admin-list-users.ts`. The check for interrupted emails asks the database
+  for undelivered rows only.
+- **Lesson:** a test double has to keep the limits of the thing it stands in
+  for. A direct table query is still cut at 1,000, so page it, or filter it until
+  it cannot match that many.
+
 ### 2026-12-26 - The Hosted Provider Portal Job Stored Its Recordings Where Anyone Could Download Them
 
 - **What was wrong:** from May 2026 the job recorded each session in a

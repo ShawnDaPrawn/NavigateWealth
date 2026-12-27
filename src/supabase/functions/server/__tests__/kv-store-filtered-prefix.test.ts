@@ -1,7 +1,7 @@
 /**
- * Tests for `getByPrefixWhereFieldEquals` in `kv_store.tsx`.
+ * The exact queries `kv_store.tsx` sends, where the wrong one fails silently.
  *
- * This is the one KV helper that pushes a value filter down to Postgres. The
+ * `getByPrefixWhereFieldEquals` pushes a value filter down to Postgres. The
  * every-minute scheduled-publish job used to read all 165 article records to
  * find the zero that were due (docs/INCIDENTS.md, 2026-09-13), and the fix
  * depends on this emitting the exact PostgREST filter that migration
@@ -22,7 +22,7 @@ let resolveWith: { data: unknown; error: unknown } = { data: [], error: null };
 
 function builder() {
   const chain: Record<string, unknown> = {};
-  for (const method of ['select', 'delete', 'gte', 'lt', 'eq', 'order']) {
+  for (const method of ['select', 'delete', 'upsert', 'gte', 'lt', 'eq', 'order', 'range']) {
     chain[method] = (...args: unknown[]) => {
       recorded.push({ method, args });
       return chain;
@@ -42,7 +42,7 @@ vi.mock('../supabase-sdk.ts', () => ({
   }),
 }));
 
-import { delIfFieldEquals, getByPrefixWhereFieldEquals } from '../kv_store.tsx';
+import { delIfFieldEquals, getByPrefixWhereFieldEquals, setIfAbsent } from '../kv_store.tsx';
 
 const callsTo = (method: string) => recorded.filter((c) => c.method === method).map((c) => c.args);
 
@@ -128,5 +128,24 @@ describe('delIfFieldEquals', () => {
     expect(recorded).toHaveLength(0);
     resolveWith = { data: null, error: { message: 'write failed' } };
     await expect(delIfFieldEquals('claim:one', 'owner', 'abc')).rejects.toThrow('write failed');
+  });
+});
+
+describe('setIfAbsent', () => {
+  it('lets the primary key decide the race without raising an error in Postgres', async () => {
+    resolveWith = { data: [{ key: 'claim:one' }], error: null };
+    await expect(setIfAbsent('claim:one', { owner: 'abc' })).resolves.toBe(true);
+    // A row that lost the race is ignored, and an ignored row is not returned.
+    resolveWith = { data: [], error: null };
+    await expect(setIfAbsent('claim:one', { owner: 'xyz' })).resolves.toBe(false);
+    expect(callsTo('upsert')[1]).toEqual([
+      { key: 'claim:one', value: { owner: 'xyz' } },
+      { onConflict: 'key', ignoreDuplicates: true },
+    ]);
+  });
+
+  it('does not report a failed write as a key someone else holds', async () => {
+    resolveWith = { data: null, error: { message: 'connection lost' } };
+    await expect(setIfAbsent('claim:one', {})).rejects.toThrow('connection lost');
   });
 });

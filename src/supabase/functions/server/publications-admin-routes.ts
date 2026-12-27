@@ -1,24 +1,18 @@
 /**
  * publications-admin-routes.ts — stats, seed/initialize, export/import, draft
- * maintenance, hero-image upload, and the simple send-notifications email
- * (Phase 5c).
+ * maintenance and hero-image upload (Phase 5c).
  * ============================================================================
  *
  * Extracted verbatim from publications-routes.ts; mounted via
  * `publications.route('/', adminRoutes)`. Owns the lazy Supabase client
- * (storage + auth.admin) used only by this admin surface. Behaviour-preserving;
+ * (storage) used only by this admin surface. Behaviour-preserving;
  * the publications route contract suite + `deno check` guard the move.
  */
 import { Hono } from 'npm:hono';
 import { createClient } from './supabase-sdk.ts';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
-import { sendEmail } from './email-service.ts';
-import { createArticleNotificationEmail } from './article-notification-template.ts';
-import { SITE_ORIGIN_APEX } from '../../../utils/siteOrigin.ts';
 import { requireAdmin } from './auth-mw.ts';
-import { mgetBatched } from './kv-batch.ts';
-import { resolveClientFirstName, resolveClientLastName } from './client-display-name.ts';
 import {
   generateSlug,
   type Article,
@@ -373,155 +367,6 @@ adminRoutes.post('/upload-image', requireAdmin, async (c) => {
   } catch (error) {
     log.error('Error uploading image:', error);
     return c.json({ success: false, error: 'Failed to upload image' }, 500);
-  }
-});
-
-// Send article notification to user groups
-adminRoutes.post('/articles/:id/send-notifications', requireAdmin, async (c) => {
-  try {
-    const articleId = c.req.param('id')!;
-    const body = await c.req.json();
-    const { groupIds } = body;
-
-    if (!groupIds || !Array.isArray(groupIds) || groupIds.length === 0) {
-      return c.json({ success: false, error: 'At least one group must be selected' }, 400);
-    }
-
-    // Get article
-    const article = await kv.get(`article:${articleId}`);
-    if (!article) {
-      return c.json({ success: false, error: 'Article not found' }, 404);
-    }
-
-    // Build article URL on the apex origin (NOT www) so the link is outside the
-    // installed PWA's scope and always opens in the browser instead of being
-    // captured into the portal-only app. The apex serves article pages directly
-    // — it must not redirect them to www, because Android hands a redirect into
-    // app scope to the PWA just as it would the original link. See
-    // SITE_ORIGIN_APEX and the apex redirect exclusion in `vercel.json`.
-    const articleUrl = `${SITE_ORIGIN_APEX}/resources/article/${article.slug}`;
-
-    // Get all users from Supabase Auth
-    const {
-      data: { users },
-      error: usersError,
-    } = await getSupabase().auth.admin.listUsers();
-    if (usersError) {
-      log.error('Error fetching users:', usersError);
-      return c.json({ success: false, error: 'Failed to fetch users' }, 500);
-    }
-
-    // Names come from the KV profile, with auth metadata only as a fallback.
-    //
-    // This read `user_metadata` alone, which is written once when the account is
-    // created and never corrected afterwards — so a client renamed on their
-    // profile was greeted by their old name in every article notification. One
-    // batched read of the profiles is the whole cost of getting it right.
-    const profileKeys: string[] = [];
-    for (const user of users) profileKeys.push(`user_profile:${user.id}:personal_info`);
-    // `mgetBatched` returns one slot per key, in key order, so it zips by index.
-    const profiles = await mgetBatched<Record<string, unknown>>(profileKeys);
-
-    // Create a map of users by ID for quick lookup
-    const userMap = new Map<
-      string,
-      { id: string; email: string; emailVerified: boolean; firstName: string; lastName: string }
-    >();
-    for (let i = 0; i < users.length; i++) {
-      const user = users[i];
-      const profile = profiles[i];
-      userMap.set(user.id, {
-        id: user.id,
-        email: user.email ?? '',
-        emailVerified: user.email_confirmed_at !== null,
-        firstName: resolveClientFirstName(profile, user.user_metadata, 'Valued Client'),
-        lastName: resolveClientLastName(profile, user.user_metadata),
-      });
-    }
-
-    // Collect recipients from all groups
-    const recipientMap = new Map();
-
-    for (const groupId of groupIds) {
-      const group = await kv.get(`communication:groups:${groupId}`);
-      if (!group) {
-        log.warn(`Group ${groupId} not found, skipping`);
-        continue;
-      }
-
-      // Get recipients from group clientIds
-      if (group.clientIds && Array.isArray(group.clientIds)) {
-        for (const clientId of group.clientIds) {
-          const user = userMap.get(clientId);
-          if (user && user.email && user.emailVerified) {
-            recipientMap.set(user.email, {
-              email: user.email,
-              firstName: user.firstName,
-            });
-          }
-        }
-      }
-    }
-
-    const recipients = Array.from(recipientMap.values());
-
-    if (recipients.length === 0) {
-      return c.json(
-        {
-          success: false,
-          error: 'No verified recipients found in the selected groups',
-        },
-        400,
-      );
-    }
-
-    // Send emails
-    let successCount = 0;
-    let failedCount = 0;
-    const errors: string[] = [];
-
-    for (const recipient of recipients) {
-      try {
-        const unsubscribeUrl = `https://www.navigatewealth.co/newsletter/unsubscribe?email=${encodeURIComponent(recipient.email)}`;
-        const { html, text } = await createArticleNotificationEmail({
-          firstName: recipient.firstName,
-          articleTitle: article.title,
-          articleExcerpt: article.excerpt,
-          articleUrl,
-          unsubscribeUrl,
-        });
-
-        await sendEmail({
-          kind: 'publication_notification',
-          batchId: `publication:${article.id}`,
-          to: recipient.email,
-          subject: `New article: ${article.title}`,
-          html,
-          text,
-        });
-
-        successCount++;
-        log.info(`✅ Article notification sent to ${recipient.email}`);
-      } catch (err) {
-        failedCount++;
-        const errorMsg = err instanceof Error ? err.message : 'Unknown error';
-        errors.push(`${recipient.email}: ${errorMsg}`);
-        log.error(`❌ Failed to send to ${recipient.email}:`, errorMsg);
-      }
-    }
-
-    return c.json({
-      success: true,
-      data: {
-        total: recipients.length,
-        sent: successCount,
-        failed: failedCount,
-        errors: errors.length > 0 ? errors : undefined,
-      },
-    });
-  } catch (error) {
-    log.error('Error sending article notifications:', error);
-    return c.json({ success: false, error: 'Failed to send notifications' }, 500);
   }
 });
 
