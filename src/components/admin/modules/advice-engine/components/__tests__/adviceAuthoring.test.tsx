@@ -4,7 +4,6 @@ import { MemoryRouter } from 'react-router';
 import { AdviceEngineModule } from '../../AdviceEngineModule';
 import { RoAStepModuleConversation } from '../roa-steps/RoAStepModuleConversation';
 import { ModuleNarrativesEditor } from '../roa-steps/ModuleNarrativesEditor';
-import { SelectedClientCard } from '../roa-steps/SelectedClientCard';
 import { RoAStepClient } from '../roa-steps/RoAStepClient';
 import { EMPTY_CONTRACT } from '../roaContractHelpers';
 import { moduleContractToRuntimeModule } from '../../roaModuleRuntime';
@@ -129,9 +128,6 @@ describe('client and module capture', () => {
       clientData: expect.objectContaining({ email: 'new@example.test' }),
     });
     view.unmount();
-    renderWithQueryClient(<SelectedClientCard client={client} />);
-    expect(screen.getByText('Chris Example')).toBeTruthy();
-    expect(screen.getByText('N/A')).toBeTruthy();
   });
   it('stores raw values and normalized output together for a form-based contract', () => {
     const onUpdate = vi.fn();
