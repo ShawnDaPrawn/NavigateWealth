@@ -17,6 +17,7 @@ export const FOOTER_LINKS: Record<'company' | 'services' | 'resources' | 'legal'
   company: [
     { label: 'About Us', path: '/about' },
     { label: 'Why Us?', path: '/why-us' },
+    { label: 'Our Funds', path: '/our-funds' },
     { label: 'Careers', path: '/careers' },
     { label: 'Press', path: '/press' },
   ],

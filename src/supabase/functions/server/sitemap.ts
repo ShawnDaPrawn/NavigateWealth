@@ -67,6 +67,7 @@ const SITEMAP_URLS: SitemapEntry[] = [
   { loc: '/contact', lastmod: '2026-03-01' },
   { loc: '/schedule-consultation', lastmod: '2026-03-01' },
   { loc: '/why-us', lastmod: '2026-03-01' },
+  { loc: '/our-funds', lastmod: '2026-12-27' },
   { loc: '/risk-management', lastmod: '2026-03-01' },
   { loc: '/retirement-planning', lastmod: '2026-03-01' },
   { loc: '/investment-management', lastmod: '2026-03-01' },

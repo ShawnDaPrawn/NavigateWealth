@@ -73,6 +73,7 @@ export function Footer() {
     company: [
       { label: 'About Us', path: '/about' },
       { label: 'Why Us?', path: '/why-us' },
+      { label: 'Our Funds', path: '/our-funds' },
       { label: 'Careers', path: '/careers' },
       { label: 'Press', path: '/press' },
     ],

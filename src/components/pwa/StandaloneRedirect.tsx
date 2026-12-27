@@ -22,6 +22,7 @@ const MARKETING_EXACT = new Set([
   '/design-system',
   '/ask-vasco',
   '/why-us',
+  '/our-funds',
   '/careers',
   '/press',
   '/links',

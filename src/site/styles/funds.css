@@ -506,6 +506,15 @@
   .nw-site .nwfn-since {
     display: none;
   }
+  /* A fund with no figures yet is its name, and its fact sheet if there is one. */
+  .nw-site .nwfn-table tbody tr[data-bare] > .nwfn-num,
+  .nw-site .nwfn-table tbody tr > .nwfn-c-sheet:empty {
+    display: none;
+  }
+  .nw-site .nwfn-table tbody tr[data-bare] > .nwfn-c-name {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
   .nw-site .nwfn-table tbody tr > .nwfn-c-sheet {
     align-self: end;
     padding-top: 14px;

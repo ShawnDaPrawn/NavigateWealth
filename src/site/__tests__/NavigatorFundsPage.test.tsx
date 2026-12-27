@@ -41,6 +41,8 @@ const WORLD = fund('2', {
   y1: 20,
 });
 
+const BARE = { y1: null, y3: null, si: null, annualFee: null, sheetDate: null };
+
 const renderPage = () =>
   renderWithQueryClient(
     <MemoryRouter>
@@ -69,6 +71,31 @@ describe('NavigatorFundsPage', () => {
       expect(row.getByText(text)).toBeTruthy();
     }
     expect(screen.getByText('asset managers').parentElement?.textContent).toContain('2');
+  });
+
+  it('shows no figure columns while no fund has figures', async () => {
+    fetchPublicFunds.mockResolvedValue({
+      funds: [
+        { ...fund('1'), ...BARE },
+        { ...WORLD, ...BARE, sheetUrl: null },
+      ],
+    });
+    renderPage();
+    const link = await screen.findByRole('link', { name: /^Fact sheet for Balanced Fund 1/ });
+    expect(link.textContent).toContain('Fact sheet');
+    expect(screen.queryByRole('button', { name: /^1 year/ })).toBeNull();
+    expect(screen.queryByText('–')).toBeNull();
+    expect(screen.queryByRole('link', { name: /World Fund/ })).toBeNull();
+    expect(names()).toEqual(['Balanced Fund 1', 'World Fund']);
+    expect(screen.queryByText(/past performance/i)).toBeNull();
+  });
+
+  it('lists the funds with figures first', async () => {
+    fetchPublicFunds.mockResolvedValue({ funds: [{ ...fund('1'), ...BARE }, WORLD] });
+    renderPage();
+    await screen.findByRole('table');
+    expect(names()).toEqual(['World Fund', 'Balanced Fund 1']);
+    expect(screen.getByText(/past performance/i)).toBeTruthy();
   });
 
   it('filters by region, manager and search, and clears them together', async () => {
