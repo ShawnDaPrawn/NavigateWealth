@@ -267,6 +267,17 @@ describe('profile save integrity', () => {
     expect(stored()).toEqual(previous);
   });
 
+  // Staff open these addresses from the client's KYC documents, in a tab that
+  // shares their session.
+  it('never stores a document address that would run as code when opened', async () => {
+    const kept = ['cedar/1_id.pdf', 'https://example.invalid/id.pdf'];
+    const refused = ['javascript:alert(1)', ' java\nscript:alert(1)', 'data:text/html,<p>'];
+    const documents = [...refused, ...kept].map((fileUrl) => ({ fileName: 'id.pdf', fileUrl }));
+    expect((await save({ identityDocuments: documents })).status).toBe(200);
+    const addresses = (stored().identityDocuments as typeof documents).map((doc) => doc.fileUrl);
+    expect(addresses.filter(Boolean)).toEqual(kept);
+  });
+
   it.each([[null], [[]], ['invalid']])(
     'rejects a non-object edit without writing it (%j)',
     async (data) => {
