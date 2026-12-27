@@ -127,3 +127,38 @@ describe.each(['/cron/process-scheduled', '/process-scheduled'])(
     });
   },
 );
+
+describe('a reader opening an article', () => {
+  /** Runs `during` between the page view reading the article and writing it back. */
+  async function viewWhile(during: () => void) {
+    const kv = await import('../kv_store.tsx');
+    vi.mocked(kv.get).mockImplementationOnce(async (key: string) => {
+      const read = structuredClone(kvStore.get(key));
+      during();
+      return read;
+    });
+    return call('lifecycle', 'POST', '/articles/a1/increment-views');
+  }
+
+  it('is counted', async () => {
+    seed('a1', { view_count: 4 });
+    expect((await call('lifecycle', 'POST', '/articles/a1/increment-views')).data).toEqual({
+      view_count: 5,
+    });
+    expect(stored('a1')).toMatchObject({ view_count: 5, body: '<p>First text</p>' });
+  });
+
+  it('cannot put back the text an editor has just corrected', async () => {
+    seed('a1', { view_count: 4 });
+    const corrected = { body: '<p>Corrected</p>', updated_at: '2026-01-01T09:00:00.000Z' };
+    const res = await viewWhile(() => seed('a1', { view_count: 4, ...corrected }));
+    expect(res.status).toBe(200);
+    expect(stored('a1')).toMatchObject(corrected);
+  });
+
+  it('cannot bring back an article that was taken down', async () => {
+    seed('a1');
+    await viewWhile(() => kvStore.delete('article:a1'));
+    expect(stored('a1')).toBeUndefined();
+  });
+});

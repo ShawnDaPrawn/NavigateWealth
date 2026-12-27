@@ -9,7 +9,7 @@
  * public email-open / email-read tracking pings. Behaviour-preserving; the
  * publications route contract suite + `deno check` guard the move.
  */
-import { Hono } from 'npm:hono';
+import { Hono, type Context } from 'npm:hono';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
@@ -29,6 +29,7 @@ import {
   type Article,
   type DeletedArticleRecord,
 } from './publications-route-helpers.ts';
+import { articles, replaceArticle } from './repositories/articles-repository.ts';
 import { triggerSiteRebuild } from './site-rebuild-trigger.ts';
 import { requireAdmin } from './auth-mw.ts';
 import {
@@ -346,43 +347,32 @@ lifecycleRoutes.post('/articles/:id/duplicate', async (c) => {
   }
 });
 
-lifecycleRoutes.post('/articles/:id/increment-views', async (c) => {
+/**
+ * Counts one page view. It is written only over the version that was read: a reader must
+ * never put back text an editor has just corrected, or an article just taken down. A view
+ * that loses that race is not counted.
+ */
+async function countView(c: Context) {
   try {
-    const id = c.req.param('id')!;
-    const article = await kv.get(`article:${id}`);
+    const article = await articles.get(c.req.param('id')!);
 
     if (!article) {
       return c.json({ success: false, error: 'Article not found' }, 404);
     }
 
-    article.view_count = (article.view_count || 0) + 1;
-    await kv.set(`article:${id}`, article);
+    const views = article.view_count || 0;
+    const counted = await replaceArticle(article, { ...article, view_count: views + 1 });
 
-    return c.json({ success: true, data: { view_count: article.view_count } });
+    return c.json({ success: true, data: { view_count: counted ? views + 1 : views } });
   } catch (error) {
     log.error('Error incrementing views', error);
     return c.json({ success: false, error: 'Failed to increment views' }, 500);
   }
-});
+}
 
-lifecycleRoutes.post('/articles/:id/view', async (c) => {
-  try {
-    const id = c.req.param('id')!;
-    const article = await kv.get(`article:${id}`);
+lifecycleRoutes.post('/articles/:id/increment-views', (c) => countView(c));
 
-    if (!article) {
-      return c.json({ success: false, error: 'Article not found' }, 404);
-    }
-
-    article.view_count = (article.view_count || 0) + 1;
-    await kv.set(`article:${id}`, article);
-
-    return c.json({ success: true, data: { view_count: article.view_count } });
-  } catch (error) {
-    log.error('Error incrementing views', error);
-    return c.json({ success: false, error: 'Failed to increment views' }, 500);
-  }
-});
+lifecycleRoutes.post('/articles/:id/view', (c) => countView(c));
 
 lifecycleRoutes.post(
   '/email-engagement/open',
