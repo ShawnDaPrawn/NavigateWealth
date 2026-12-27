@@ -1,5 +1,5 @@
 /**
- * Tests for portfolio hooks: usePortfolioSummary, useBookMeeting, useUploadDocument.
+ * Tests for portfolio hooks: usePortfolioSummary, useUploadDocument.
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -18,18 +18,16 @@ vi.mock('@tanstack/react-query', () => ({
 }));
 
 const mockFetchPortfolioSummary = vi.fn();
-const mockBookMeeting = vi.fn();
 const mockUploadDocument = vi.fn();
 
 vi.mock('../api', () => ({
   fetchPortfolioSummary: (...args: unknown[]) => mockFetchPortfolioSummary(...args),
-  bookMeeting: (...args: unknown[]) => mockBookMeeting(...args),
   uploadDocument: (...args: unknown[]) => mockUploadDocument(...args),
 }));
 
 // ── Import after mocks ────────────────────────────────────────────────────────
 
-import { usePortfolioSummary, useBookMeeting, useUploadDocument, portfolioKeys } from '../hooks';
+import { usePortfolioSummary, useUploadDocument, portfolioKeys } from '../hooks';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -109,37 +107,6 @@ describe('usePortfolioSummary', () => {
     renderHook(() => usePortfolioSummary('client-1'));
     await capturedQueryFn!();
     expect(mockFetchPortfolioSummary).toHaveBeenCalledWith('client-1');
-  });
-});
-
-// ── useBookMeeting ────────────────────────────────────────────────────────────
-
-describe('useBookMeeting', () => {
-  it('mutationFn calls bookMeeting', async () => {
-    let capturedMutationFn: ((input: unknown) => unknown) | undefined;
-    mockUseMutation.mockImplementation((opts: { mutationFn?: (input: unknown) => unknown }) => {
-      capturedMutationFn = opts.mutationFn;
-      return { mutateAsync: vi.fn(), isPending: false };
-    });
-    mockBookMeeting.mockResolvedValue({ success: true });
-
-    renderHook(() => useBookMeeting());
-    await capturedMutationFn!({ date: '2026-01-01' });
-    expect(mockBookMeeting).toHaveBeenCalledWith({ date: '2026-01-01' });
-  });
-
-  it('onSuccess invalidates portfolio queries', () => {
-    let capturedOnSuccess: (() => void) | undefined;
-    mockUseMutation.mockImplementation((opts: { onSuccess?: () => void }) => {
-      capturedOnSuccess = opts.onSuccess;
-      return { mutateAsync: vi.fn(), isPending: false };
-    });
-
-    renderHook(() => useBookMeeting());
-    capturedOnSuccess!();
-    expect(mockInvalidateQueries).toHaveBeenCalledWith(
-      expect.objectContaining({ queryKey: portfolioKeys.all }),
-    );
   });
 });
 

@@ -31,25 +31,8 @@ export function usePortfolioSummary(clientId: string | undefined) {
 // ── Mutation hooks for portfolio actions ──
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { bookMeeting, uploadDocument } from './api';
-import type { BookMeetingInput, UploadDocumentInput } from './api';
-
-/**
- * Book a meeting via the calendar API.
- * On success, invalidates portfolio data to refresh upcoming events.
- *
- * Auth token is resolved internally by the API layer via getAccessToken()
- * — no need to pass it as a hook parameter.
- */
-export function useBookMeeting() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: BookMeetingInput) => bookMeeting(input),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: portfolioKeys.all });
-    },
-  });
-}
+import { uploadDocument } from './api';
+import type { UploadDocumentInput } from './api';
 
 /**
  * Upload a document via the documents API.

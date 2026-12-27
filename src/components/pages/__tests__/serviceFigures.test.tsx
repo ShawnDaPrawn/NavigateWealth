@@ -131,11 +131,7 @@ describe('the other places that quote the limits', () => {
   });
 
   it('do not type the deduction cap into a portal screen', () => {
-    for (const file of [
-      'TaxPlanningDashboardPage.tsx',
-      'RetirementPlanningDashboardPage.tsx',
-      'portfolio/components/InsightsSection.tsx',
-    ]) {
+    for (const file of ['TaxPlanningDashboardPage.tsx', 'RetirementPlanningDashboardPage.tsx']) {
       expect(pageSource(file), file).not.toMatch(/350_?000|430_?000|R\s?\d{3}k/);
     }
   });

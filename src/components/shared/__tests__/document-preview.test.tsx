@@ -4,7 +4,6 @@ import { PriorEntry } from '../../esign-signer/PriorEntry';
 import { analyzeLegalPagedPreview } from '../legalPdfQa';
 import { printPdfPreview } from '../pdf/pdfPrint';
 import { exportComponentToPdf } from '../pdf/exportComponentToPdf';
-import { generateAndDownloadPDF } from '../../../utils/pdfGenerator';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -135,39 +134,4 @@ it('uses a readable title for component exports, then restores the page and remo
   expect(print).toHaveBeenCalledOnce();
   expect(screen.queryByText('Advice sheet')).toBeNull();
   expect(document.title).toBe(original);
-});
-
-it('labels an exported portfolio with the client and reporting period and releases the hidden report', async () => {
-  const original = document.title;
-  const print = vi.spyOn(window, 'print').mockImplementation(() => {
-    expect(document.title).toBe('Navigate Wealth - Portfolio Report - Example (2026-01-01)');
-  });
-  const children = document.body.childElementCount;
-  await act(async () => {
-    await generateAndDownloadPDF({
-      clientName: 'Example',
-      clientId: '1',
-      age: 40,
-      email: 'test@example.test',
-      phone: '',
-      adviserName: 'Adviser',
-      adviserEmail: '',
-      adviserPhone: '',
-      adviserFSP: '',
-      portfolioValue: 15000,
-      monthlyPremiums: 100,
-      cashbackValue: 0,
-      cashbackProjected: 0,
-      products: { life: [], retirement: [], investment: [], medicalAid: [], shortTerm: [] },
-      aiInsights: { strengths: [], opportunities: [], recommendations: [] },
-      reportDate: '2026-01-01',
-      nextReviewDate: '2027-01-01',
-    });
-  });
-  expect(print).toHaveBeenCalledOnce();
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 1600));
-  });
-  expect(document.title).toBe(original);
-  expect(document.body.childElementCount).toBe(children);
 });

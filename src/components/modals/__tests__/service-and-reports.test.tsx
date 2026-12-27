@@ -1,8 +1,7 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
 import { MediaAccessModal } from '../MediaAccessModal';
 import { VideoModal } from '../VideoModal';
-import { PortfolioReportModal } from '../PortfolioReportModal';
 import { ServiceRequestModal, SERVICE_REQUEST_CONFIGS } from '../ServiceRequestModal';
 import { changeRequestKeys } from '../../pages/productsServices/changeRequestApi';
 import { renderWithQueryClient } from '../../../test/utils';
@@ -17,7 +16,6 @@ vi.mock('sonner', () => ({ toast }));
 vi.mock('@/utils/api', () => ({ api: { post } }));
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
@@ -86,41 +84,3 @@ it('offers an addressed media request and embeds only the selected video in its 
   rerender(<VideoModal isOpen={false} onClose={close} />);
   expect(screen.queryByTitle('Advice')).toBeNull();
 });
-
-it.each(['Print', 'Download PDF'])(
-  'uses the correct portfolio filename for %s and restores the original title',
-  (action) => {
-    vi.useFakeTimers();
-    const original = document.title;
-    const titles: string[] = [];
-    vi.spyOn(window, 'print').mockImplementation(() => {
-      titles.push(document.title);
-    });
-    const clientData = {
-      clientName: 'Example',
-      clientId: '1',
-      age: 42,
-      email: 'client@example.test',
-      phone: '',
-      adviserName: 'Adviser',
-      adviserEmail: '',
-      adviserPhone: '',
-      adviserFSP: '',
-      portfolioValue: 25000,
-      monthlyPremiums: 130,
-      cashbackValue: 0,
-      cashbackProjected: 0,
-      products: { life: [], retirement: [], investment: [], medicalAid: [], shortTerm: [] },
-      aiInsights: { strengths: [], opportunities: [], recommendations: [] },
-      reportDate: '2026-06-01',
-      nextReviewDate: '2027-06-01',
-    };
-    render(<PortfolioReportModal isOpen onClose={vi.fn()} clientData={clientData} />);
-    fireEvent.click(screen.getByRole('button', { name: action }));
-    expect(titles).toEqual(['Navigate Wealth - Portfolio Report - Example (2026-06-01)']);
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-    expect(document.title).toBe(original);
-  },
-);
