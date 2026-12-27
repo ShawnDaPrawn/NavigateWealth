@@ -33,7 +33,6 @@ import {
   resourceKeys,
   fnaKeys,
   riskFnaKeys,
-  medicalFnaKeys,
   complianceKeys,
   esignKeys,
   noteKeys,
@@ -353,7 +352,7 @@ describe('calendar / personnel / resources', () => {
 });
 
 describe('fna / compliance / esign / notes', () => {
-  it('fnaKeys + riskFnaKeys + medicalFnaKeys', () => {
+  it('fnaKeys + riskFnaKeys', () => {
     expect(fnaKeys.clientSessions('c1')).toEqual(['fna', 'sessions', 'c1']);
     expect(fnaKeys.latestPublished('c1')).toEqual(['fna', 'latest-published', 'c1']);
     expect(fnaKeys.session('f1')).toEqual(['fna', 'session', 'f1']);
@@ -361,7 +360,6 @@ describe('fna / compliance / esign / notes', () => {
     expect(riskFnaKeys.list('c1')).toEqual(['risk-fna', 'list', 'c1']);
     expect(riskFnaKeys.detail('d1')).toEqual(['risk-fna', 'detail', 'd1']);
     expect(riskFnaKeys.clientProfile('c1')).toEqual(['risk-fna', 'client-profile', 'c1']);
-    expect(medicalFnaKeys.policies('c1')).toEqual(['medical-aid-policies', 'c1']);
   });
   it('complianceKeys + esignKeys + noteKeys', () => {
     expect(complianceKeys.overview()).toEqual(['compliance', 'overview']);

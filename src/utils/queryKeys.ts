@@ -588,11 +588,6 @@ export const riskFnaKeys = {
   clientProfile: (clientId: string) => [...riskFnaKeys.all, 'client-profile', clientId] as const,
 } as const;
 
-export const medicalFnaKeys = {
-  all: ['medical-fna'] as const,
-  policies: (clientId: string) => ['medical-aid-policies', clientId] as const,
-} as const;
-
 // ============================================================================
 // COMPLIANCE
 // ============================================================================
