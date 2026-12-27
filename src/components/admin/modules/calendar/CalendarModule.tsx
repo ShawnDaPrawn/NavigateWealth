@@ -143,13 +143,24 @@ export function CalendarModule() {
   const canEditEvent = canDo('calendar', 'edit');
   const canDeleteEvent = canDo('calendar', 'delete');
 
-  // Fetch data
+  // Filter chips (single choice each; the old Filters dialog allowed lists,
+  // which the chips still honour when a saved state carries several).
+  const typeValue = (filters.eventTypes?.length === 1 ? filters.eventTypes[0] : 'all') as
+    EventType | 'all';
+  const statusValue = (filters.eventStatuses?.length === 1 ? filters.eventStatuses[0] : 'all') as
+    EventStatus | 'all';
+  const clientValue = filters.clientId ?? 'all';
+  const filtersActive =
+    typeValue !== 'all' || statusValue !== 'all' || clientValue !== 'all' || !!filters.search;
+
+  // Fetch data. The open event is checked for clashes with these, so there the
+  // filters, which leave events out, do not count.
   const {
     data: events = [],
     isLoading: isLoadingEvents,
     error: eventsError,
     refetch: refetchEvents,
-  } = useEvents(filters);
+  } = useEvents(filtersActive && !showEventModal ? filters : {});
   const {
     data: birthdayEvents = [],
     isError: birthdaysFailed,
@@ -483,15 +494,6 @@ export function CalendarModule() {
       : [{ label: periodLabel }],
   );
 
-  // Filter chips (single choice each; the old Filters dialog allowed lists,
-  // which the chips still honour when a saved state carries several).
-  const typeValue = (filters.eventTypes?.length === 1 ? filters.eventTypes[0] : 'all') as
-    EventType | 'all';
-  const statusValue = (filters.eventStatuses?.length === 1 ? filters.eventStatuses[0] : 'all') as
-    EventStatus | 'all';
-  const clientValue = filters.clientId ?? 'all';
-  const filtersActive =
-    typeValue !== 'all' || statusValue !== 'all' || clientValue !== 'all' || !!filters.search;
   const clientOptions = useMemo(
     () =>
       (Array.isArray(clientList) ? clientList : [])

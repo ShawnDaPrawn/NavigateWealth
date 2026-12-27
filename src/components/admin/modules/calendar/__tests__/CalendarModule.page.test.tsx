@@ -79,9 +79,14 @@ vi.mock('@/hooks/useClients', () => ({
   useClients: () => ({ data: [client] }),
 }));
 vi.mock('../components/EventPage', () => ({
-  EventPage: (props: { event?: CalendarEvent | null; onClose: () => void }) => (
+  EventPage: (props: {
+    event?: CalendarEvent | null;
+    events?: CalendarEvent[];
+    onClose: () => void;
+  }) => (
     <div>
       <h1>{props.event ? props.event.title : 'New event'}</h1>
+      <p>Checked for clashes with: {props.events?.map((e) => e.title).join(', ')}</p>
       <button onClick={props.onClose}>Back to calendar</button>
     </div>
   ),
@@ -151,6 +156,16 @@ describe('Calendar page', () => {
     expect(screen.getByTestId('search').textContent).toBe('?module=calendar&event=new');
     fireEvent.click(screen.getByRole('button', { name: 'Back to calendar' }));
     await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Calendar' }));
+  });
+
+  it('checks a new event for clashes with the events the filters hide', async () => {
+    renderAt('/admin?module=calendar&view=day');
+    fireEvent.change(screen.getByLabelText('Search events'), { target: { value: 'zzz' } });
+    await waitFor(() => expect(screen.queryByText('Annual review')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Add event' }));
+    expect(await screen.findByText('Checked for clashes with: Annual review')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to calendar' }));
+    expect(await screen.findByText('No events match your filters')).toBeDefined();
   });
 
   it('opens the event named in the address and drops an unknown one', async () => {
