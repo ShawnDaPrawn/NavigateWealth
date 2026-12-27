@@ -160,13 +160,25 @@ export function totalFromAssets(profile: Record<string, unknown>): number {
   }, 0);
 }
 
+/** The profile screens save "child"; older records and imports hold "Child". */
+function isChild(row: Record<string, unknown>): boolean {
+  return String(row.relationship ?? '').toLowerCase() === 'child';
+}
+
+/**
+ * Anyone marked as financially dependent, and any child not known to be grown
+ * up. A grown child only counts when marked: each dependant adds to the
+ * medical tax credit.
+ */
+export function isDependant(row: Record<string, unknown>): boolean {
+  if (row.isFinanciallyDependent) return true;
+  return isChild(row) && (!row.dateOfBirth || calculateAge(row.dateOfBirth) < 18);
+}
+
 export function dependantCount(profile: Record<string, unknown>): number {
   const family = profile.familyMembers;
   if (Array.isArray(family)) {
-    return family.filter((fm) => {
-      const row = fm as Record<string, unknown>;
-      return row.isFinanciallyDependent || row.relationship === 'Child';
-    }).length;
+    return family.filter((fm) => isDependant(fm as Record<string, unknown>)).length;
   }
   const dependants = profile.dependants;
   if (Array.isArray(dependants)) {
@@ -178,11 +190,14 @@ export function dependantCount(profile: Record<string, unknown>): number {
 export function childrenDependantCount(profile: Record<string, unknown>): number {
   const family = profile.familyMembers;
   if (Array.isArray(family)) {
-    return family.filter((fm) => (fm as Record<string, unknown>).relationship === 'Child').length;
+    return family.filter((fm) => {
+      const row = fm as Record<string, unknown>;
+      return isChild(row) && isDependant(row);
+    }).length;
   }
   const dependants = profile.dependants;
   if (Array.isArray(dependants)) {
-    return dependants.filter((d) => (d as Record<string, unknown>).relationship === 'Child').length;
+    return dependants.filter((d) => isChild(d as Record<string, unknown>)).length;
   }
   return 0;
 }

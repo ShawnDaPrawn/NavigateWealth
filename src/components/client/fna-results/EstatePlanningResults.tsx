@@ -276,7 +276,7 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
                         <div>
                           <p className="text-gray-900">{dep.name}</p>
                           <p className="text-gray-600 capitalize">
-                            {dep.relationship} - Age {dep.age}
+                            {dep.relationship} - Age {dep.age ?? 'not recorded'}
                           </p>
                         </div>
                         {!!dep.specialNeeds && (

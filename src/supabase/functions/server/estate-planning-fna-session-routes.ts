@@ -19,13 +19,6 @@ const log = createModuleLogger('estate-planning-fna-session-routes');
 const PREFIX = 'estate-planning-fna';
 const NOT_FOUND = 'Estate Planning session not found';
 
-interface EstateDep {
-  name?: string;
-  age?: number;
-  relationship?: string;
-  specialNeeds?: boolean;
-  [key: string]: unknown;
-}
 interface VersionedSession {
   version: number;
   status?: string;
@@ -48,7 +41,6 @@ app.get('/client/:clientId/auto-populate', async (c) => {
     const { estateAutoPopulateFromResolver } = await import('./form-prefill-auto-populate.ts');
     const resolverInputs = await estateAutoPopulateFromResolver(clientId);
     const familyInfo = (resolverInputs.familyInfo ?? {}) as Record<string, unknown>;
-    const dependants = (resolverInputs.dependants ?? []) as EstateDep[];
     const willInfo = resolverInputs.willInfo ?? {
       hasValidWill: 'unknown' as const,
       executorNominated: 'unknown' as const,
@@ -57,10 +49,11 @@ app.get('/client/:clientId/auto-populate', async (c) => {
       willNeedsUpdate: false,
     };
 
-    // The client's assets and liabilities (Assets & liabilities) and their
-    // policy register (Policy details) — see estate-client-records.ts.
+    // The client's dependants (Family), assets and liabilities (Assets &
+    // liabilities) and policy register (Policy details): estate-client-records.ts.
     const { loadEstateClientRecords } = await import('./estate-client-records.ts');
-    const { assets, liabilities, lifePolicies } = await loadEstateClientRecords(clientId);
+    const { dependants, assets, liabilities, lifePolicies } =
+      await loadEstateClientRecords(clientId);
 
     // Default assumptions. The executor's fee excludes VAT, which the
     // calculation adds; estate duty is 20% to R30m and 25% above it.

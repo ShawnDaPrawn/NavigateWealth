@@ -8,7 +8,8 @@
  * two places, and this module reads them from there:
  *
  *   - `user_profile:{clientId}:personal_info` → `assets` and `liabilities`,
- *     captured in the client's Assets & liabilities section;
+ *     captured in the client's Assets & liabilities section, and
+ *     `familyMembers`, whose dependants the minor children checks run on;
  *   - `policies:client:{clientId}` → the policy register (Policy details):
  *     retirement funds and investments become assets, risk cover becomes
  *     life policies.
@@ -19,6 +20,7 @@
 import { createKvRepository } from './repositories/kv-repository.ts';
 import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
 import { isBusinessPurpose, RISK_POLICY_PURPOSE_KEY } from '../../../shared/policyPurpose.ts';
+import { calculateAge, isDependant } from './form-prefill-data.ts';
 
 type Row = Record<string, unknown>;
 
@@ -71,7 +73,16 @@ export interface EstateRecordLifePolicy {
   isBuyAndSellPolicy: boolean;
 }
 
+export interface EstateRecordDependant {
+  name: string;
+  relationship: string;
+  /** Left out when no date of birth is on record, so no age is made up. */
+  age?: number;
+  specialNeeds: boolean;
+}
+
 export interface EstateClientRecords {
+  dependants: EstateRecordDependant[];
   assets: EstateRecordAsset[];
   liabilities: EstateRecordLiability[];
   lifePolicies: EstateRecordLifePolicy[];
@@ -121,7 +132,20 @@ function liquidityOf(
   return 'illiquid';
 }
 
-// ── profile assets and liabilities ─────────────────────────────────────────
+// ── the profile's family, assets and liabilities ───────────────────────────
+
+export function estateDependantsFromProfile(rows: unknown): EstateRecordDependant[] {
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .filter(isRow)
+    .filter(isDependant)
+    .map((row) => ({
+      name: text(row.fullName) || 'Unnamed dependant',
+      relationship: text(row.relationship),
+      ...(text(row.dateOfBirth) ? { age: calculateAge(row.dateOfBirth) } : {}),
+      specialNeeds: false,
+    }));
+}
 
 /** The Assets & liabilities "Asset type" options, as estate asset kinds. */
 const PROFILE_ASSET_KIND: Record<string, [EstateRecordAsset['type'], string]> = {
@@ -385,20 +409,22 @@ export function estateRecordsFromPolicies(
 
 const policyRegisters = createKvRepository<unknown>('policies:client:');
 
-interface ProfileBalanceSheet {
+interface EstateProfile {
+  familyMembers?: unknown;
   assets?: unknown;
   liabilities?: unknown;
   [key: string]: unknown;
 }
 
-/** The client's assets, liabilities and life policies, ready for the estate FNA. */
+/** The client's dependants, assets, liabilities and life policies, ready for the estate FNA. */
 export async function loadEstateClientRecords(clientId: string): Promise<EstateClientRecords> {
   const [profile, register] = await Promise.all([
-    clientProfiles.get(clientProfileId(clientId)) as Promise<ProfileBalanceSheet | null>,
+    clientProfiles.get(clientProfileId(clientId)) as Promise<EstateProfile | null>,
     policyRegisters.get(clientId),
   ]);
   const fromPolicies = estateRecordsFromPolicies(unwrapPolicyRegister(register));
   return {
+    dependants: estateDependantsFromProfile(profile?.familyMembers),
     assets: [...estateAssetsFromProfile(profile?.assets), ...fromPolicies.assets],
     liabilities: estateLiabilitiesFromProfile(profile?.liabilities),
     lifePolicies: fromPolicies.lifePolicies,

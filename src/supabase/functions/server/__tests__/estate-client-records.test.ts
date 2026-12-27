@@ -230,9 +230,39 @@ describe('loadEstateClientRecords', () => {
 
   it('returns empty lists for a client with no records', async () => {
     expect(await loadEstateClientRecords(clientId)).toEqual({
+      dependants: [],
       assets: [],
       liabilities: [],
       lifePolicies: [],
     });
+  });
+
+  // The guardian and minor-children checks run on this list. It was always
+  // empty, so they never ran for a client with children on record.
+  it('takes the dependants from the client’s Family section', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-15T10:00:00Z'));
+    store.set(`user_profile:${clientId}:personal_info`, {
+      familyMembers: [
+        { fullName: 'Test Child', relationship: 'child', dateOfBirth: '2018-06-16' },
+        { fullName: 'Grown Child', relationship: 'child', dateOfBirth: '1990-06-16' },
+        { fullName: 'Test Spouse', relationship: 'spouse', dateOfBirth: '1990-01-01' },
+        {
+          fullName: 'Test Parent',
+          relationship: 'parent',
+          dateOfBirth: '1950-01-01',
+          isFinanciallyDependent: true,
+        },
+        { fullName: 'No Date', relationship: 'child', dateOfBirth: '' },
+      ],
+    });
+
+    const { dependants } = await loadEstateClientRecords(clientId);
+    vi.useRealTimers();
+    expect(dependants).toEqual([
+      { name: 'Test Child', relationship: 'child', age: 7, specialNeeds: false },
+      { name: 'Test Parent', relationship: 'parent', age: 76, specialNeeds: false },
+      { name: 'No Date', relationship: 'child', specialNeeds: false },
+    ]);
   });
 });
