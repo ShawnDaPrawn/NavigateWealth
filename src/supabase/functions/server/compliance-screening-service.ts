@@ -49,6 +49,9 @@ export const MAX_LIST_FILE_BYTES = 40 * 1024 * 1024;
  */
 export const ONE_SHOT_MAX_BYTES = 1_500_000;
 
+/** The list moved on while it was being read or saved: doing it again puts it right. */
+const LIST_CHANGED = 'LIST_CHANGED';
+
 const now = () => new Date().toISOString();
 const today = () => now().slice(0, 10);
 
@@ -146,12 +149,28 @@ export async function getList(id: string): Promise<StoredList> {
   return list;
 }
 
-export async function readEntries(list: StoredList): Promise<ScreeningEntry[]> {
+/**
+ * Every entry of a list. A missing chunk is refused rather than skipped: a name
+ * checked against half a list would read as clear, and a change saved from half
+ * a list would lose the rest. It happens when the list is replaced while it is
+ * being read, and reading it again puts it right. Only an upload, which replaces
+ * the whole list, may read past a gap (`allowGaps`).
+ */
+export async function readEntries(list: StoredList, allowGaps = false): Promise<ScreeningEntry[]> {
   const ids = Array.from({ length: list.chunks }, (_, i) => `${list.id}:${list.versionKey}:${i}`);
   const entries: ScreeningEntry[] = [];
   for (let start = 0; start < ids.length; start += CHUNK_READ_BATCH) {
     const chunks = await listEntryChunks.getMany(ids.slice(start, start + CHUNK_READ_BATCH));
-    for (const chunk of chunks) if (chunk) entries.push(...chunk);
+    for (const chunk of chunks) {
+      if (chunk) entries.push(...chunk);
+      else if (!allowGaps) {
+        throw new APIError(
+          `“${list.name}” could not be read in full, so nothing was checked against it or changed. Try again. If this keeps happening, load the list again.`,
+          409,
+          LIST_CHANGED,
+        );
+      }
+    }
   }
   return entries;
 }
@@ -199,9 +218,16 @@ async function writeEntries(
       ...list.history,
     ].slice(0, 50),
   };
-  // The new chunks are in place before the pointer moves, so a reader never
-  // sees a list whose entries are missing.
-  await screeningLists.put(list.id, next);
+  // The new chunks are in place before the pointer moves. It moves only from the
+  // version this change was worked out from, so nobody else's change is lost.
+  if (!(await screeningLists.putIf(list.id, next, 'versionKey', previous.versionKey))) {
+    await removeVersionChunks(list.id, versionKey, chunks);
+    throw new APIError(
+      'Someone else changed this list at the same moment. Try again.',
+      409,
+      LIST_CHANGED,
+    );
+  }
   await removeVersionChunks(list.id, previous.versionKey, previous.chunks);
   return next;
 }
@@ -251,7 +277,7 @@ export async function replaceListFromFile(
       'LIST_FILE',
     );
   }
-  const before = await readEntries(list);
+  const before = await readEntries(list, true);
   const { added, removed } = diffEntries(before, parsed.entries);
   const next = await writeEntries(
     list,
@@ -299,54 +325,60 @@ export async function removeList(id: string): Promise<StoredList> {
   return list;
 }
 
+/**
+ * Change an editable list (the watchlist) entry by entry. When someone else
+ * saves first, their version is read and the change is made to that.
+ */
+async function editEntries(
+  listId: string,
+  change: (entries: ScreeningEntry[]) => ScreeningEntry[],
+  counts: { added: number; removed: number },
+  actor: Actor,
+): Promise<StoredList> {
+  for (let attempt = 1; ; attempt += 1) {
+    const list = await getList(listId);
+    if (!list.editable) {
+      throw new APIError(
+        'Entries on this list come from its uploaded file.',
+        400,
+        'LIST_NOT_EDITABLE',
+      );
+    }
+    try {
+      const entries = change(await readEntries(list));
+      return await writeEntries(
+        list,
+        entries,
+        { versionDate: today(), fileName: '', ...counts },
+        actor,
+      );
+    } catch (error) {
+      if (attempt >= 5 || !(error instanceof APIError) || error.code !== LIST_CHANGED) throw error;
+    }
+  }
+}
+
 /** Add one entry to an editable list (the watchlist). */
-export async function addListEntry(
+export function addListEntry(
   listId: string,
   entry: ScreeningEntry,
   actor: Actor,
 ): Promise<StoredList> {
-  const list = await getList(listId);
-  if (!list.editable) {
-    throw new APIError(
-      'Entries on this list come from its uploaded file.',
-      400,
-      'LIST_NOT_EDITABLE',
-    );
-  }
-  const entries = [
-    { ...entry, reference: entry.reference || crypto.randomUUID().slice(0, 8) },
-    ...(await readEntries(list)),
-  ];
-  return writeEntries(
-    list,
-    entries,
-    { versionDate: today(), fileName: '', added: 1, removed: 0 },
-    actor,
-  );
+  const added = { ...entry, reference: entry.reference || crypto.randomUUID().slice(0, 8) };
+  return editEntries(listId, (entries) => [added, ...entries], { added: 1, removed: 0 }, actor);
 }
 
-export async function removeListEntry(
+export function removeListEntry(
   listId: string,
   reference: string,
   actor: Actor,
 ): Promise<StoredList> {
-  const list = await getList(listId);
-  if (!list.editable) {
-    throw new APIError(
-      'Entries on this list come from its uploaded file.',
-      400,
-      'LIST_NOT_EDITABLE',
-    );
-  }
-  const entries = await readEntries(list);
-  const kept = entries.filter((e) => e.reference !== reference);
-  if (kept.length === entries.length) throw new NotFoundError('Entry not found');
-  return writeEntries(
-    list,
-    kept,
-    { versionDate: today(), fileName: '', added: 0, removed: 1 },
-    actor,
-  );
+  const without = (entries: ScreeningEntry[]) => {
+    const kept = entries.filter((e) => e.reference !== reference);
+    if (kept.length === entries.length) throw new NotFoundError('Entry not found');
+    return kept;
+  };
+  return editEntries(listId, without, { added: 0, removed: 1 }, actor);
 }
 
 export async function searchEntries(
@@ -473,6 +505,7 @@ export async function screenBatch(
   // reference or date of birth as well as its name, so clearing one namesake
   // never hides a different person of the same name who is listed later.
   const keyOf = (subjectId: string, entryKey: string) => `${subjectId}|${list.id}|${entryKey}`;
+  const entryKeyOf = (e: ScreeningEntry) => [e.name, e.reference ?? '', e.dob ?? ''].join('#');
   // Only this list's alerts count: a match cleared on another list must never
   // hide the same person turning up on this one.
   const seen = new Set(
@@ -482,18 +515,19 @@ export async function screenBatch(
   );
   const alerts: ScreeningAlert[] = [];
   for (const subject of subjects) {
+    const raised = (e: ScreeningEntry) =>
+      seen.has(keyOf(subject.id, entryKeyOf(e))) ||
+      (seen.has(keyOf(subject.id, e.name)) && !e.reference && !e.dob);
     const matches = screenSubject(subject, entries, {
       threshold: settings.matchThreshold,
       useDateOfBirth: settings.useDateOfBirth,
       limit: 3,
+      // Three namesakes ruled out before must not take the place of a new entry.
+      skip: raised,
     });
     for (const m of matches) {
-      const entryKey = [m.entry.name, m.entry.reference ?? '', m.entry.dob ?? ''].join('#');
-      if (
-        seen.has(keyOf(subject.id, entryKey)) ||
-        (seen.has(keyOf(subject.id, m.entry.name)) && !m.entry.reference && !m.entry.dob)
-      )
-        continue;
+      if (raised(m.entry)) continue;
+      const entryKey = entryKeyOf(m.entry);
       seen.add(keyOf(subject.id, entryKey));
       const at = now();
       alerts.push({

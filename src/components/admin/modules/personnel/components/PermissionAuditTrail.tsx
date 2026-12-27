@@ -8,6 +8,7 @@
  */
 
 import React from 'react';
+import { Button } from '../../../../ui/button';
 import { Badge } from '../../../../ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../ui/card';
 import { ShieldPlus, ShieldMinus, KeyRound, Clock, History } from 'lucide-react';
@@ -58,7 +59,12 @@ const CHANGE_CONFIG: Record<string, { icon: React.ElementType; label: string; co
 };
 
 export function PermissionAuditTrail({ personnelId, enabled = true }: PermissionAuditTrailProps) {
-  const { data: entries = [], isLoading } = usePermissionAudit(personnelId, enabled);
+  const {
+    data: entries = [],
+    isLoading,
+    isError,
+    refetch,
+  } = usePermissionAudit(personnelId, enabled);
 
   if (isLoading) {
     return (
@@ -90,9 +96,18 @@ export function PermissionAuditTrail({ personnelId, enabled = true }: Permission
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-xs text-muted-foreground text-center py-4">
-            No permission changes have been recorded yet.
-          </p>
+          {isError ? (
+            <div role="alert" className="flex items-center justify-center gap-3 py-2 text-xs">
+              The permission history did not load.
+              <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground text-center py-4">
+              No permission changes have been recorded yet.
+            </p>
+          )}
         </CardContent>
       </Card>
     );

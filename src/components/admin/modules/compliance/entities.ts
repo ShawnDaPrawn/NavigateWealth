@@ -38,6 +38,19 @@ export function entityToPerson(entity: ComplianceEntity): Person {
   };
 }
 
+/** The records that did not load, in words: "client", "staff, company and trust". Empty when all did. */
+function missingRecords(
+  base: { clientsFailed: boolean; staffFailed: boolean },
+  entitiesFailed: boolean,
+): string {
+  const names = [
+    ...(base.clientsFailed ? ['client'] : []),
+    ...(base.staffFailed ? ['staff'] : []),
+    ...(entitiesFailed ? ['company', 'trust'] : []),
+  ];
+  return [names.slice(0, -1).join(', '), ...names.slice(-1)].filter(Boolean).join(' and ');
+}
+
 /** Clients, staff, companies and trusts: everyone a report can be about. */
 export function useSubjects() {
   const base = usePeople();
@@ -61,9 +74,8 @@ export function useSubjects() {
     entityById,
     staffName: base.staffName,
     isLoading: base.isLoading || records.isLoading,
-    /** The client and staff lists both failed. Entities are reported separately. */
-    isError: base.isError,
-    entitiesFailed: records.isError,
+    /** Which records did not load and are left out of `people`. Empty when nothing is missing. */
+    missing: missingRecords(base, records.isError),
   };
 }
 
@@ -92,7 +104,7 @@ export function useScreeningPopulation() {
     population,
     clientsAndStaff: base.people.length,
     isLoading: base.isLoading || records.isLoading,
-    /** The entity records did not load: screening now would leave them out. */
-    entitiesFailed: records.isError,
+    /** Which records did not load: screening now would leave those people out. */
+    missing: missingRecords(base, records.isError),
   };
 }

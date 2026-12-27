@@ -316,6 +316,12 @@ describe('the digest', () => {
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
+  it('says which check did not run, so silence is never read as "nobody was found"', () => {
+    expect(digestLines({ ...quiet(), failed: ['Screening everyone again'] })).toEqual([
+      'Screening everyone again did not finish tonight, so its result is missing here. Open Compliance, RMCP, Automation to see why and run it again.',
+    ]);
+  });
+
   it('lists counts and report numbers', async () => {
     const figures: DigestFigures = {
       awaitingApproval: ['RR-2026-0001', 'RR-2026-0002'],

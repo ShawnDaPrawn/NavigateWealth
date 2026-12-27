@@ -146,18 +146,6 @@ export function profileAnswers(
   return { answers, prefilled: Object.keys(answers) };
 }
 
-/** The last report's answers that still fit the live questions. */
-export function carriedAnswers(framework: RmcpFramework, last: RiskReport): RmcpAnswers {
-  const answers: RmcpAnswers = {};
-  for (const question of questionsOf(framework)) {
-    const chosen = last.answers[question.id];
-    if (Number.isInteger(chosen) && chosen >= 0 && chosen < question.answers.length) {
-      answers[question.id] = chosen;
-    }
-  }
-  return answers;
-}
-
 /**
  * Where a pre-filled answer came from. Answers carried over from the last
  * report cover questions the profile cannot answer, which is how the two are

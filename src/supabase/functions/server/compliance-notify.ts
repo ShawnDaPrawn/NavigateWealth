@@ -562,6 +562,8 @@ export interface DigestFigures {
   obligationsOverdue: number;
   obligationsDueSoon: number;
   tonight: NightlySummary;
+  /** Steps of tonight's job that failed. */
+  failed?: string[];
 }
 
 const some = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -602,6 +604,10 @@ export function digestLines(f: DigestFigures): string[] {
         : `${list.name} is ${list.days} days old, older than the RMCP allows. Upload the current version.`,
     );
   }
+  for (const step of f.failed ?? [])
+    lines.push(
+      `${step} did not finish tonight, so its result is missing here. Open Compliance, RMCP, Automation to see why and run it again.`,
+    );
   const t = f.tonight;
   if (t.reviewDrafts.created)
     lines.push(

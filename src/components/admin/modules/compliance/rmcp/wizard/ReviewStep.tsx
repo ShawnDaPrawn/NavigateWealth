@@ -89,10 +89,18 @@ export function ReviewStep({
   const hits = screening?.hits ?? [];
   const openHits = hits.filter((h) => h.decision === 'open').length;
   const cleared = hits.filter((h) => h.decision === 'cleared').length;
+  const matched = hits.filter((h) => h.decision === 'confirmed').length;
   const listsChecked = (screening?.lists ?? []).filter((l) => l.entries > 0).length;
   const emptyLists = (screening?.lists ?? []).filter((l) => l.entries === 0).length;
   const media = report.adverseMedia;
   const relevantMedia = media.findings.filter((f) => f.decision === 'relevant').length;
+  const raisedBy = relevantMedia
+    ? 'a relevant adverse media result'
+    : score.alwaysHigh.length
+      ? 'an always High answer'
+      : score.atLeastMedium.length
+        ? 'an at least Medium answer'
+        : 'a politically exposed person';
   const mediaWaiting = media.findings.filter(
     (f) => f.aiView !== 'not_adverse' && !f.decision,
   ).length;
@@ -198,20 +206,23 @@ export function ReviewStep({
             detail={
               !screening
                 ? 'Not run yet.'
-                : [
-                    `Checked against ${plural(listsChecked, 'list')}`,
-                    emptyLists ? `${plural(emptyLists, 'list')} had no entries` : '',
-                    pep ? 'politically exposed person confirmed' : '',
-                    openHits
-                      ? `${plural(openHits, 'possible match', 'possible matches')} waiting`
-                      : '',
-                    cleared
-                      ? `${plural(cleared, 'possible match', 'possible matches')} ruled out`
-                      : '',
-                    !hits.length ? 'no match' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')
+                : !listsChecked
+                  ? 'No list had any entries, so nothing was checked.'
+                  : [
+                      `Checked against ${plural(listsChecked, 'list')}`,
+                      emptyLists ? `${plural(emptyLists, 'list')} had no entries` : '',
+                      matched ? `${plural(matched, 'match', 'matches')} confirmed` : '',
+                      pep ? 'politically exposed person confirmed' : '',
+                      openHits
+                        ? `${plural(openHits, 'possible match', 'possible matches')} waiting`
+                        : '',
+                      cleared
+                        ? `${plural(cleared, 'possible match', 'possible matches')} ruled out`
+                        : '',
+                      !hits.length ? 'no match' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
             }
             state={
               !screening ? (
@@ -220,6 +231,10 @@ export function ReviewStep({
                 <DsPill tone="warn">Needs a decision</DsPill>
               ) : pep ? (
                 <DsPill tone="warn">PEP</DsPill>
+              ) : matched ? (
+                <DsPill tone="bad">Match confirmed</DsPill>
+              ) : !listsChecked ? (
+                <DsPill tone="warn">Not checked</DsPill>
               ) : (
                 <DsPill tone="ok">Clear</DsPill>
               )
@@ -282,9 +297,7 @@ export function ReviewStep({
             The calculated rating is{' '}
             <span className="font-semibold text-nw-ink">{RISK_BAND_LABELS[calculated]}</span>
             {calculated !== rating.scoreBand
-              ? `. The score alone gives ${RISK_BAND_LABELS[rating.scoreBand]}, and ${
-                  relevantMedia ? 'a relevant adverse media result' : 'an always High answer'
-                } raises it.`
+              ? `. The score alone gives ${RISK_BAND_LABELS[rating.scoreBand]}, and ${raisedBy} raises it.`
               : '.'}
           </p>
 

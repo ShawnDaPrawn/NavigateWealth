@@ -251,9 +251,16 @@ app.put('/:id', async (c) => {
       return c.json({ error: 'Validation failed', ...formatZodError(parsed.error) }, 400);
     }
 
-    // Self-update is always allowed; admin editing others requires 'edit' capability
+    // People keep their own details up to date. Editing others, or the terms you
+    // yourself work on, requires the 'edit' capability.
     const isSelfUpdate = ctx.userId === targetId;
-    if (!isSelfUpdate) {
+    const own = isSelfUpdate
+      ? await PersonnelService.getProfile(ctx.userId, asPersonnelRole(ctx.role), targetId)
+      : null;
+    const changesOwnTerms = (['commissionSplit', 'commissionEntity', 'status'] as const).some(
+      (term) => parsed.data[term] !== undefined && parsed.data[term] !== own?.[term],
+    );
+    if (!isSelfUpdate || changesOwnTerms) {
       requireRole(ctx, ['super_admin', 'admin']);
       await requireCapability(ctx, 'personnel', 'edit');
     }

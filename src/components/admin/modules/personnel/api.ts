@@ -353,7 +353,7 @@ export async function fetchPersonnelClients(personnelId: string): Promise<Client
     return response.data || [];
   } catch (error) {
     logger.error('[API] Failed to fetch personnel clients', error, { personnelId });
-    return [];
+    throw error; // An empty book would read as "no clients assigned".
   }
 }
 
@@ -524,7 +524,7 @@ export async function fetchAllPermissions(): Promise<PermissionSet[]> {
     return response.data || [];
   } catch (error) {
     logger.error('[API] Failed to fetch all permissions', error);
-    return [];
+    throw error; // An empty list would read as "No access" for everyone.
   }
 }
 
@@ -551,7 +551,7 @@ export async function fetchPermissionAudit(personnelId: string): Promise<Permiss
     return response.data || [];
   } catch (error) {
     logger.error('[API] Failed to fetch permission audit trail', error);
-    return [];
+    throw error; // An empty history would read as "never changed".
   }
 }
 

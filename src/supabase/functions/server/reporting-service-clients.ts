@@ -63,6 +63,9 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
     // Application meta sub-object
     const meta = (p._applicationMeta || {}) as Record<string, unknown>;
 
+    // What was given at sign-up stays in this block until the profile is edited.
+    const signup = (p.personalInformation || {}) as Record<string, unknown>;
+
     // Flatten employers array into first employer
     const employer = (
       Array.isArray(p.employers) && p.employers.length > 0 ? (p.employers[0] ?? {}) : {}
@@ -84,30 +87,30 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
 
     rows.push({
       'User ID': userId,
-      Title: p.title || '',
-      'First Name': p.firstName || '',
-      'Middle Name': p.middleName || '',
-      'Last Name': p.lastName || '',
+      Title: p.title || signup.title || '',
+      'First Name': p.firstName || signup.firstName || '',
+      'Middle Name': p.middleName || signup.middleName || '',
+      'Last Name': p.lastName || p.surname || signup.lastName || '',
       'Preferred Name': p.preferredName || '',
-      'Date of Birth': p.dateOfBirth || '',
-      Gender: p.gender || '',
-      Nationality: p.nationality || '',
-      'Marital Status': p.maritalStatus || '',
+      'Date of Birth': p.dateOfBirth || signup.dateOfBirth || '',
+      Gender: p.gender || signup.gender || '',
+      Nationality: p.nationality || signup.nationality || '',
+      'Marital Status': p.maritalStatus || signup.maritalStatus || '',
       'Marital Regime': p.maritalRegime || '',
 
       // Identity
       'ID Number': p.idNumber || '',
       'Passport Number': p.passportNumber || '',
-      'Tax Number': p.taxNumber || '',
+      'Tax Number': p.taxNumber || signup.taxNumber || '',
       'ID Doc Type': idDoc.type || '',
       'ID Doc Number': idDoc.number || '',
       'ID Doc Country': idDoc.countryOfIssue || '',
       'ID Verified': idDoc.isVerified ? 'Yes' : 'No',
 
       // Contact
-      Email: p.email || '',
+      Email: p.email || signup.email || '',
       'Secondary Email': p.secondaryEmail || '',
-      Phone: p.phoneNumber || '',
+      Phone: p.phoneNumber || signup.cellphone || '',
       'Alternative Phone': p.alternativePhone || '',
       'Preferred Contact Method': p.preferredContactMethod || '',
 

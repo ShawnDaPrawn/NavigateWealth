@@ -125,14 +125,7 @@ function NextReview({ row }: { row: PeopleRow }) {
 }
 
 export function PeopleList({ pages }: { pages: CompliancePages }) {
-  const {
-    people,
-    byId,
-    entityById,
-    isLoading: peopleLoading,
-    isError: peopleFailed,
-    entitiesFailed,
-  } = useSubjects();
+  const { people, byId, entityById, isLoading: peopleLoading, missing } = useSubjects();
   const reports = useReports();
   const records = useSubjectRecords();
   const lists = useLists();
@@ -342,10 +335,10 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
           </div>
         )}
       </div>
-      {entitiesFailed && (
+      {missing && (
         <p role="alert" className="text-sm text-red-700">
-          The company and trust records could not be loaded, so they are missing from this list.
-          Reload the page to try again.
+          The {missing} records could not be loaded, so they are missing from this list. Reload the
+          page to try again.
         </p>
       )}
 
@@ -388,8 +381,8 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
           </DsMeta>
         </div>
 
-        {peopleFailed ? (
-          <DsState icon={<Users />} title="The client and staff lists could not be loaded">
+        {missing && ofKind.length === 0 ? (
+          <DsState icon={<Users />} title={`The ${missing} records could not be loaded`}>
             Reload the page to try again. Reports already on file are still under Reports.
           </DsState>
         ) : ofKind.length === 0 ? (

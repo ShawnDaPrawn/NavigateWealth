@@ -144,7 +144,8 @@ export function peopleResult(people: Person[], isLoading = false) {
     byId: new Map(people.map((p) => [p.id, p])),
     staffName: () => '',
     isLoading,
-    isError: false,
+    clientsFailed: false,
+    staffFailed: false,
   };
 }
 

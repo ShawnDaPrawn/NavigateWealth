@@ -491,7 +491,7 @@ describe('the nightly job', () => {
     expect(body.heartbeat.errors).toHaveLength(1);
     expect(body.heartbeat.errors[0]).toContain('Screening everyone again');
     expect(body.heartbeat.summary.staleLists).toHaveLength(1);
-    expect(body.heartbeat.summary.digest.sent).toBe(true);
+    expect(everything(emails('compliance_digest').at(-1)!)).toContain('did not finish tonight');
     const saved = (await call(records, '/screening-runs')).body.nightly;
     expect(saved.errors).toHaveLength(1);
   });

@@ -25,7 +25,14 @@ export interface ClientProfileRecord {
 
 /** Profiles share the `user_profile:` namespace with other facets; the id carries the facet. */
 const PROFILE_NAMESPACE = 'user_profile:';
-export const clientProfileId = (clientId: string) => `${clientId}:personal_info`;
+const PROFILE_FACET = ':personal_info';
+export const clientProfileId = (clientId: string) => `${clientId}${PROFILE_FACET}`;
+
+/** The client a stored key belongs to, or null for another facet. Not every record repeats it. */
+export function clientIdOfProfileKey(key: string): string | null {
+  if (!key.startsWith(PROFILE_NAMESPACE) || !key.endsWith(PROFILE_FACET)) return null;
+  return key.slice(PROFILE_NAMESPACE.length, -PROFILE_FACET.length);
+}
 
 export const clientProfiles = createKvRepository<ClientProfileRecord>(PROFILE_NAMESPACE);
 

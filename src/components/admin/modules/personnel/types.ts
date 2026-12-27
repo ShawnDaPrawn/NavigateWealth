@@ -389,9 +389,6 @@ export interface ClientSummary {
 
   /** Client status */
   status: string;
-
-  /** Assets under management */
-  aum: number;
 }
 
 /**

@@ -261,6 +261,7 @@ const createSchema = z.object({
   reason: text(200),
   answers: answers.optional(),
   prefilled: z.array(z.string().max(60)).max(60).optional(),
+  carryFrom: text(80).optional(),
   identity: identitySchema.optional(),
 });
 const patchSchema = z.object({
@@ -295,10 +296,8 @@ const subjectSchema = z.object({
   dob: text(20).optional(),
   idNumber: text(40).optional(),
 });
-const hitSchema = z.object({
-  decision: z.enum(['open', 'cleared', 'confirmed']),
-  reason: text(1000),
-});
+const hitDecision = z.enum(['open', 'cleared', 'confirmed']);
+const hitSchema = z.object({ decision: hitDecision, reason: text(1000) });
 const mediaSchema = z.object({
   action: z.enum(['run', 'skip', 'manual', 'reset']),
   reason: text(600).optional(),

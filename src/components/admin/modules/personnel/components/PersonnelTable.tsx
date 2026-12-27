@@ -26,7 +26,11 @@ function StatusIndicator({ status }: { status: string }) {
 
 export function PersonnelTable({ data, onRowClick, roles }: PersonnelTableProps) {
   // Bulk-fetch all permission sets for the summary column
-  const { data: allPermissions = [], isLoading: permissionsLoading } = useAllPermissions();
+  const {
+    data: allPermissions = [],
+    isLoading: permissionsLoading,
+    isError: permissionsFailed,
+  } = useAllPermissions();
 
   // Build a lookup map: personnelId → PermissionSet
   const permissionsMap = useMemo(() => {
@@ -107,6 +111,7 @@ export function PersonnelTable({ data, onRowClick, roles }: PersonnelTableProps)
           role={person.role}
           permissionSet={permissionsMap.get(person.id)}
           isLoading={permissionsLoading}
+          failed={permissionsFailed}
         />
       ),
       width: '160px',

@@ -35,7 +35,7 @@ vi.mock('sonner', () => ({
 
 const personnelLoad = vi.hoisted(() => ({ failed: false, refetch: vi.fn() }));
 const clientsQuery = vi.hoisted(() =>
-  vi.fn((_id: string, _enabled: boolean) => ({ data: [], isLoading: false })),
+  vi.fn((_id: string, _enabled: boolean): Record<string, unknown> => ({ data: [] })),
 );
 vi.mock('../hooks', () => {
   const mutation = () => ({ mutate: vi.fn(), mutateAsync: vi.fn() });
@@ -187,6 +187,18 @@ describe('Personnel page', () => {
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Client book' }));
     await waitFor(() => screen.getByText('client book'));
     expect(clientsQuery).toHaveBeenLastCalledWith('p-naledi', true);
+  });
+
+  it('says that the client book did not load, instead of "no clients"', async () => {
+    const refetch = vi.fn();
+    clientsQuery.mockReturnValue({ data: undefined, isError: true, refetch });
+    renderAt('/admin?module=personnel&person=p-naledi&tab=clients');
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Client book' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Couldn’t load the client');
+    expect(screen.queryByText('client book')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(refetch).toHaveBeenCalledOnce();
+    clientsQuery.mockReturnValue({ data: [] });
   });
 
   it('opens the staff member named in the address', async () => {

@@ -267,10 +267,12 @@ export function PersonnelModule() {
 
   // 4. Sub-resource Data (Clients) - Only fetch when needed
   const clientsEnabled = drawerOpen && activeTab === 'clients' && !!selectedPersonnel?.id;
-  const { data: clients = [], isLoading: clientsLoading } = usePersonnelClients(
-    selectedPersonnel?.id || '',
-    clientsEnabled,
-  );
+  const {
+    data: clients = [],
+    isLoading: clientsLoading,
+    isError: clientsFailed,
+    refetch: reloadClients,
+  } = usePersonnelClients(selectedPersonnel?.id || '', clientsEnabled);
 
   // 5. Mutations
   const { mutate: inviteUser } = useInvitePersonnel();
@@ -395,6 +397,7 @@ export function PersonnelModule() {
           activeTab={activeTab}
           clients={clients}
           clientsLoading={clientsLoading}
+          retryClients={clientsFailed ? () => void reloadClients() : undefined}
           onTabChange={handleTabChange}
           onUpdate={handleUpdateProfile}
           onInviteCancelled={() => {

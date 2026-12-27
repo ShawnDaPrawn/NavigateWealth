@@ -45,7 +45,7 @@ export function FileReviewRun({
   onClose: () => void;
   onOpenBreaches: () => void;
 }) {
-  const { people, isLoading } = usePeople();
+  const { people, isLoading, clientsFailed } = usePeople();
   const { confirm, confirmDialog } = useConfirm();
   const save = useComplianceMutation(complianceApi.addFileReview);
 
@@ -242,11 +242,13 @@ export function FileReviewRun({
             <DsMeta>
               {isLoading
                 ? 'Loading clients…'
-                : term
-                  ? 'No client matches that name.'
-                  : pool.length
-                    ? 'Every client here has been picked.'
-                    : 'There are no clients to pick from yet.'}
+                : clientsFailed
+                  ? 'The client records could not be loaded. Reload the page to try again.'
+                  : term
+                    ? 'No client matches that name.'
+                    : pool.length
+                      ? 'Every client here has been picked.'
+                      : 'There are no clients to pick from yet.'}
             </DsMeta>
           )}
           {tried && problems.files && (

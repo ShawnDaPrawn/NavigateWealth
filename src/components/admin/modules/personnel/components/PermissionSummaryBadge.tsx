@@ -25,6 +25,8 @@ interface PermissionSummaryBadgeProps {
   permissionSet?: PermissionSet;
   /** Whether permissions data is still loading */
   isLoading?: boolean;
+  /** Whether the permissions could not be loaded */
+  failed?: boolean;
 }
 
 export function PermissionSummaryBadge({
@@ -32,6 +34,7 @@ export function PermissionSummaryBadge({
   role,
   permissionSet,
   isLoading,
+  failed,
 }: PermissionSummaryBadgeProps) {
   const isSuperAdmin =
     email?.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase() || role === 'super_admin';
@@ -61,6 +64,10 @@ export function PermissionSummaryBadge({
   // ── Loading ────────────────────────────────────────────────────
   if (isLoading) {
     return <span className="ds-pill animate-pulse">Loading…</span>;
+  }
+
+  if (failed && !permissionSet) {
+    return <span className="ds-pill">Did not load</span>;
   }
 
   // ── No permissions set ─────────────────────────────────────────
