@@ -154,9 +154,7 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
   const funeralCosts = storedCosts?.funeralCosts ?? (assumptions?.funeralCostsEstimate || 50000);
   const conveyancingFees = assumptions?.conveyancingFeesPerProperty || 50000;
   const numProperties = assets.filter(
-    (a: EstateAsset) =>
-      (a.type || '').toLowerCase() === 'property' ||
-      (a.subType || '').toLowerCase().includes('property'),
+    (a) => a.includeInEstate !== false && /property/i.test(`${a.type} ${a.subType}`),
   ).length;
   const totalConveyancing = storedCosts?.conveyancingFees ?? conveyancingFees * numProperties;
   const cgtOnDeath = stored.deathBalanceSheet?.cgtOnDeath?.estimatedCGT ?? 0;

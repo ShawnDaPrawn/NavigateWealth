@@ -256,6 +256,7 @@ describe('estate liquidity', () => {
         assets: [
           { name: 'Home', type: 'Property', value: 800000 },
           { type: 'Investment', subType: 'Rental property', currentValue: 200000 },
+          { type: 'property', currentValue: 900000, includeInEstate: false },
         ],
         liabilities: [
           { name: 'Loan', type: 'Bond', amount: 80000 },
