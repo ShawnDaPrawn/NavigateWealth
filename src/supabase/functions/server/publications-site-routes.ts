@@ -15,6 +15,9 @@ import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { TemplateService, VersionService } from './publications-phase4-service.ts';
 import { type Article } from './publications-route-helpers.ts';
+import { replaceArticle } from './repositories/articles-repository.ts';
+import { triggerSiteRebuild } from './site-rebuild-trigger.ts';
+import { syncArticleIndexInBackground } from './vasco-index-sync.ts';
 
 const log = createModuleLogger('publications-site-routes');
 
@@ -159,15 +162,28 @@ siteRoutes.post('/versions/:articleId/:versionId/restore', async (c) => {
     // Save current state as a new version before restoring
     await VersionService.createVersion(articleId, existing, 'system');
 
-    // Restore from snapshot
+    // Restore the text only. A version also records the status, address and featured flag
+    // of its day; putting those back took a live article offline, published one that had
+    // been taken down, and broke links already sent out.
     const restored: Article = {
       ...existing,
       ...version.snapshot,
       id: articleId,
+      status: existing.status,
+      slug: existing.slug,
+      is_featured: existing.is_featured,
       updated_at: new Date().toISOString(),
     };
 
-    await kv.set(`article:${articleId}`, restored);
+    if (!(await replaceArticle(existing, restored))) {
+      const error = 'This article was changed a moment ago, so nothing was restored. Try again.';
+      return c.json({ success: false, error }, 409);
+    }
+
+    if (restored.status === 'published') {
+      triggerSiteRebuild(`article_restored:${articleId}`);
+      await syncArticleIndexInBackground(restored, 'article_restored');
+    }
 
     return c.json({ success: true, data: restored });
   } catch (error) {

@@ -207,3 +207,31 @@ describe('two people editing one article', () => {
     expect(notify).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('restoring an earlier version', () => {
+  async function restoreFirstDraft(extra: Record<string, unknown>) {
+    seed('a1', { status: 'draft', slug: 'working-title', title: 'Working title' });
+    const { data: version } = await call('site', 'POST', '/versions/a1', {});
+    seed('a1', { title: 'Now', updated_at: '2026-01-03T08:00:00.000Z', ...extra });
+    return call('site', 'POST', `/versions/a1/${version.id}/restore`);
+  }
+
+  it('brings back the text of a live article without taking it offline', async () => {
+    const live = { status: 'published', published_at: '2026-01-02T06:00:00.000Z' };
+    const { data } = await restoreFirstDraft({ ...live, is_featured: true });
+    expect(data).toMatchObject({ ...live, title: 'Working title', slug: 'a1', is_featured: true });
+    expect(stored('a1')).toEqual(data);
+    // Search and the sitemap have to follow the text that is now live.
+    expect(effects.rebuild).toHaveBeenCalledWith('article_restored:a1');
+    expect(effects.sync).toHaveBeenCalledWith(data, 'article_restored');
+  });
+
+  it('does not publish an article that has been taken offline', async () => {
+    seed('a1', { status: 'published' });
+    const { data: version } = await call('site', 'POST', '/versions/a1', {});
+    seed('a1', { status: 'draft', title: 'Now', updated_at: '2026-01-03T08:00:00.000Z' });
+    await call('site', 'POST', `/versions/a1/${version.id}/restore`);
+    expect(stored('a1')).toMatchObject({ status: 'draft', title: 'Two-pot withdrawals' });
+    expect(effects.rebuild).not.toHaveBeenCalled();
+  });
+});
