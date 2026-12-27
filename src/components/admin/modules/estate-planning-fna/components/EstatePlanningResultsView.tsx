@@ -16,6 +16,8 @@ import {
   TrendingDown,
   Shield,
 } from 'lucide-react';
+import { AdviserReview } from '../../fna';
+import { describeOverrides } from '../adviserChanges';
 import type { EstatePlanningSession } from '../types';
 import { formatCurrency as formatCurrencyValue } from '../utils';
 
@@ -577,6 +579,13 @@ export function EstatePlanningResultsView({ fna: session }: EstatePlanningResult
           )}
         </CardContent>
       </Card>
+
+      <AdviserReview
+        changes={describeOverrides(session.inputs?.adviserAdjustments)}
+        reason={session.inputs?.adviserAdjustments?.reason}
+        notes={session.adviserNotes}
+        notesLabel="Notes the client reads"
+      />
     </div>
   );
 }

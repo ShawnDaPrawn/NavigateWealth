@@ -18,6 +18,8 @@ import {
   Download,
   Edit,
 } from 'lucide-react';
+import { AdviserReview } from '../../fna';
+import { describeOverrides } from '../adviserChanges';
 import type { InvestmentINASession, GoalCalculationResult } from '../types';
 import { InvestmentINACalculationService } from '../services/investmentINACalculationService';
 import { INAAffordabilityPanel, INAAssumptionsList, INAGoalWarnings } from './INAResultsDetails';
@@ -269,6 +271,13 @@ export function InvestmentINAResultsView({
           <INAAssumptionsList results={results} />
         </CardContent>
       </Card>
+
+      <AdviserReview
+        changes={describeOverrides(session.inputs?.adviserAdjustments)}
+        reason={session.inputs?.adviserAdjustments?.reason}
+        notes={session.inputs?.adviserNotes}
+        notesLabel="Notes for the practice"
+      />
     </div>
   );
 }

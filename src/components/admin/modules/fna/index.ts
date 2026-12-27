@@ -11,6 +11,7 @@
 // ── Components ──────────────────────────────────────────────────────────────
 export { FNACard } from './components/FNACard';
 export { FNAStatusBadge } from './components/FNAStatusBadge';
+export { AdviserReview } from './components/AdviserReview';
 export { FNAWizardShell, FNAWizardStepper } from './wizard/FNAWizardShell';
 export { FNAStepNavigation } from './wizard/FNAStepNavigation';
 export { FNAFormPanel, FNAFormSection, FNAFieldHint } from './wizard/FNAFormSection';

@@ -3,36 +3,12 @@
  */
 
 import { useState } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../ui/card';
 import { Label } from '../../../../ui/label';
 import { Textarea } from '../../../../ui/textarea';
-import { FNAStepNavigation } from '../../fna';
-import type {
-  EstateAdjustableAssumptions,
-  EstatePlanningAdviserAdjustments,
-  EstatePlanningResults,
-} from '../types';
-import { formatCurrency } from '../utils';
+import { AdviserReview, FNAStepNavigation } from '../../fna';
+import { describeOverrides } from '../adviserChanges';
+import type { EstatePlanningAdviserAdjustments, EstatePlanningResults } from '../types';
 import { EstateResultsSummary } from './EstateResultsSummary';
-
-const OVERRIDE_LABELS: Record<keyof EstateAdjustableAssumptions, string> = {
-  executorFeePercentage: 'Executor fee',
-  conveyancingFeesPerProperty: 'Conveyancing per property',
-  masterFeesEstimate: "Master's fees",
-  funeralCostsEstimate: 'Funeral costs',
-  spousalBequest: 'Estate passes to spouse',
-  cgtMarginalRate: 'Marginal rate for CGT on death',
-  predeceasedSpouseUnusedAbatement: "Predeceased spouse's unused abatement",
-};
-
-function describeOverride(key: keyof EstateAdjustableAssumptions, value: unknown): string {
-  if (key === 'spousalBequest') return `${OVERRIDE_LABELS[key]}: ${value ? 'Yes' : 'No'}`;
-  if (key === 'executorFeePercentage') return `${OVERRIDE_LABELS[key]}: ${value}% + VAT`;
-  if (key === 'cgtMarginalRate') {
-    return `${OVERRIDE_LABELS[key]}: ${Math.round(Number(value) * 10000) / 100}%`;
-  }
-  return `${OVERRIDE_LABELS[key]}: R${formatCurrency(Number(value))}`;
-}
 
 interface Step4Props {
   results: EstatePlanningResults;
@@ -52,10 +28,7 @@ export function Step4Finalise({
   isPublishing = false,
 }: Step4Props) {
   const [notes, setNotes] = useState(initialNotes);
-  const overrides = Object.entries(adjustments?.overrides ?? {}) as [
-    keyof EstateAdjustableAssumptions,
-    unknown,
-  ][];
+  const overrides = describeOverrides(adjustments);
 
   return (
     <div className="space-y-6">
@@ -69,28 +42,7 @@ export function Step4Finalise({
         }
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Adviser Adjustments</CardTitle>
-          <CardDescription>Recorded with the published analysis</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2 text-sm">
-          {overrides.length === 0 ? (
-            <p className="text-muted-foreground">No overrides were applied.</p>
-          ) : (
-            <>
-              <ul className="list-disc list-inside space-y-1">
-                {overrides.map(([key, value]) => (
-                  <li key={key}>{describeOverride(key, value)}</li>
-                ))}
-              </ul>
-              <p>
-                <span className="font-medium">Reason:</span> {adjustments?.reason}
-              </p>
-            </>
-          )}
-        </CardContent>
-      </Card>
+      <AdviserReview changes={overrides} reason={adjustments?.reason} />
 
       <div className="space-y-2">
         <Label htmlFor="estate-adviser-notes">Adviser notes</Label>
@@ -99,8 +51,12 @@ export function Step4Finalise({
           rows={4}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
-          placeholder="Context for the client record (optional)"
+          placeholder="Context, caveats or follow-up actions for the client (optional)"
+          aria-describedby="estate-adviser-notes-readers"
         />
+        <p id="estate-adviser-notes-readers" className="text-xs text-muted-foreground">
+          The client reads these notes with the published analysis.
+        </p>
       </div>
 
       <FNAStepNavigation

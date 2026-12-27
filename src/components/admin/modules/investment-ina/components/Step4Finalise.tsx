@@ -3,13 +3,11 @@
  */
 
 import { useState } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../ui/card';
 import { Label } from '../../../../ui/label';
 import { Textarea } from '../../../../ui/textarea';
-import { FNAStepNavigation } from '../../fna';
-import { RISK_PROFILE_LABELS } from '../constants';
-import type { InvestmentINAAdviserAdjustments, InvestmentINAResults, RiskProfile } from '../types';
-import { formatPercentage } from '../services/investmentINACalculationService';
+import { AdviserReview, FNAStepNavigation } from '../../fna';
+import { describeOverrides } from '../adviserChanges';
+import type { InvestmentINAAdviserAdjustments, InvestmentINAResults } from '../types';
 import { INAResultsSummary } from './INAResultsSummary';
 
 interface Step4Props {
@@ -19,21 +17,6 @@ interface Step4Props {
   onPublish: (adviserNotes: string) => void;
   onBack: () => void;
   isPublishing?: boolean;
-}
-
-function describeOverrides(adjustments?: InvestmentINAAdviserAdjustments): string[] {
-  const overrides = adjustments?.overrides ?? {};
-  const lines: string[] = [];
-  if (overrides.clientRiskProfile) {
-    lines.push(`Risk profile: ${RISK_PROFILE_LABELS[overrides.clientRiskProfile as RiskProfile]}`);
-  }
-  if (overrides.longTermInflationRate !== undefined) {
-    lines.push(`Inflation: ${formatPercentage(overrides.longTermInflationRate)}`);
-  }
-  if (overrides.expectedRealReturns) {
-    lines.push('Expected real returns by risk profile');
-  }
-  return lines;
 }
 
 export function Step4Finalise({
@@ -59,28 +42,7 @@ export function Step4Finalise({
         }
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Adviser Adjustments</CardTitle>
-          <CardDescription>Recorded with the published analysis</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2 text-sm">
-          {overrides.length === 0 ? (
-            <p className="text-muted-foreground">No overrides were applied.</p>
-          ) : (
-            <>
-              <ul className="list-disc list-inside space-y-1">
-                {overrides.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-              <p>
-                <span className="font-medium">Reason:</span> {adjustments?.reason}
-              </p>
-            </>
-          )}
-        </CardContent>
-      </Card>
+      <AdviserReview changes={overrides} reason={adjustments?.reason} />
 
       <div className="space-y-2">
         <Label htmlFor="ina-adviser-notes">Adviser notes</Label>
@@ -90,7 +52,11 @@ export function Step4Finalise({
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="Context for the client record (optional)"
+          aria-describedby="ina-adviser-notes-readers"
         />
+        <p id="ina-adviser-notes-readers" className="text-xs text-muted-foreground">
+          Kept with the analysis for the practice. The client does not see these notes.
+        </p>
       </div>
 
       <FNAStepNavigation
