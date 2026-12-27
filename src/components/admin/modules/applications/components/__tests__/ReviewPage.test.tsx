@@ -227,4 +227,14 @@ describe('provider amendments and review actions', () => {
       expect(actions[name as keyof typeof actions]).toHaveBeenCalledWith(application);
     },
   );
+
+  it('does not offer to complete a submitted application, which refuses every save', async () => {
+    renderPage(makeApplication('submitted'), { onCompleteOnBehalf: noop, onDownloadPdf: noop });
+    expect(screen.getByRole('button', { name: 'Amend application' })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More application actions' }), {
+      key: 'ArrowDown',
+    });
+    expect(await screen.findByRole('menuitem', { name: 'Download PDF' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Complete on behalf' })).toBeNull();
+  });
 });

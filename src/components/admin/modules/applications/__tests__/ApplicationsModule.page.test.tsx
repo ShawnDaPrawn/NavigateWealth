@@ -270,11 +270,14 @@ describe('Applications page', () => {
 describe('Applications table actions', () => {
   beforeEach(setup);
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-  async function choose(first: string, name: string) {
+  async function openMenu(first: string) {
     const menu = await screen.findByRole('button', {
       name: 'More actions for ' + first + ' Hendricks',
     });
     fireEvent.pointerDown(menu, { button: 0, ctrlKey: false });
+  }
+  async function choose(first: string, name: string) {
+    await openMenu(first);
     fireEvent.click(await screen.findByRole('menuitem', { name }));
   }
 
@@ -374,11 +377,21 @@ describe('Applications table actions', () => {
     });
   });
 
-  it('opens a submitted application for completion from its row menu', async () => {
+  it('opens an invited application for completion from its row menu', async () => {
+    const invited = app('0193', 'invited', 'Kabelo');
+    api.getApplications.mockResolvedValue([invited]);
+    api.getApplicationDetail.mockResolvedValue(invited);
+    renderAt('/admin?module=applications&status=invited');
+    await choose('Kabelo', 'Complete on behalf');
+    await screen.findByRole('heading', { name: 'Complete application for Kabelo' });
+    await waitFor(() => expect(screen.getByTestId('search').textContent).toContain('behalf=0193'));
+  });
+
+  it('does not offer to complete a submitted application, which refuses every save', async () => {
     renderAt();
-    await choose('Nadia', 'Complete on behalf');
-    await screen.findByRole('heading', { name: 'Complete application for Nadia' });
-    await waitFor(() => expect(screen.getByTestId('search').textContent).toContain('behalf=0190'));
+    await openMenu('Nadia');
+    expect(await screen.findByRole('menuitem', { name: 'Approve' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Complete on behalf' })).toBeNull();
   });
 
   it('falls back to the rejected row if detail is unavailable and reports export failure', async () => {
