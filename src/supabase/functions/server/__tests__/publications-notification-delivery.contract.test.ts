@@ -42,7 +42,6 @@ vi.mock('../email-service.ts', () => ({
 
 import { kvStore } from './helpers/contract-harness.ts';
 import {
-  createAndDeliverTrackingRecord,
   deliverTrackedNotificationRecord,
   resolvePublishedArticleForDelivery,
 } from '../publications-notification-helpers.ts';
@@ -50,6 +49,7 @@ import { runArticleNotificationDelivery } from '../publications-notification-ser
 import {
   createArticleEmailTrackingRecord,
   listArticleEmailTrackingRecords,
+  markArticleEmailDeliverySent,
   type ArticleEmailDeliveryStatus,
   type ArticleEmailTrackingRecord,
 } from '../publications-email-engagement-service.ts';
@@ -161,6 +161,17 @@ describe('deliverTrackedNotificationRecord', () => {
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
+  it('does not email someone another run has reached since the row was read', async () => {
+    publishArticle();
+    const record = await newRecord();
+    await markArticleEmailDeliverySent(record.token);
+
+    await deliverTrackedNotificationRecord(ARTICLE, record);
+
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(await trackingFor(record.recipientEmail)).toMatchObject({ deliveryStatus: 'sent' });
+  });
+
   it('gives up after a single attempt on a terminal provider error', async () => {
     publishArticle();
     const record = await newRecord('bounced@example.com');
@@ -250,37 +261,34 @@ describe('deliverTrackedNotificationRecord', () => {
   });
 });
 
-describe('createAndDeliverTrackingRecord', () => {
-  it('reuses the existing publish record for a recipient instead of minting a second token', async () => {
+describe('runArticleNotificationDelivery', () => {
+  it('reuses the publish record of a recipient, and does not email them twice', async () => {
     publishArticle();
-    const recipient = { email: 'twice@example.com', firstName: 'Twice', name: 'Twice Over' };
+    seedAudience(['twice@example.com']);
 
-    await createAndDeliverTrackingRecord(ARTICLE, recipient, 'publish');
+    await runArticleNotificationDelivery(ARTICLE);
     const first = await trackingFor('twice@example.com');
-    await createAndDeliverTrackingRecord(ARTICLE, recipient, 'publish');
+    await runArticleNotificationDelivery(ARTICLE);
 
     const records = await listArticleEmailTrackingRecords(ARTICLE.id);
     expect(records).toHaveLength(1);
     expect(records[0].token).toBe(first?.token);
-    // Already 'sent' after the first pass, so the second call is a no-op send.
     expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a reshare on its own record, separate from the publish one', async () => {
     publishArticle();
-    const recipient = { email: 'both@example.com', firstName: 'Both', name: 'Both Sources' };
+    seedAudience(['both@example.com']);
 
-    await createAndDeliverTrackingRecord(ARTICLE, recipient, 'publish');
-    await createAndDeliverTrackingRecord(ARTICLE, recipient, 'reshare');
+    await runArticleNotificationDelivery(ARTICLE);
+    await runArticleNotificationDelivery(ARTICLE, { source: 'reshare' });
 
     const records = await listArticleEmailTrackingRecords(ARTICLE.id);
     expect(records.map((r) => r.source).sort()).toEqual(['publish', 'reshare']);
     expect(new Set(records.map((r) => r.token)).size).toBe(2);
     expect(sendEmail).toHaveBeenCalledTimes(2);
   });
-});
 
-describe('runArticleNotificationDelivery', () => {
   it('reports the audience without sending anything on a dry run', async () => {
     // Deliberately left unpublished: a dry run is a preview and must not be
     // blocked by publication state.

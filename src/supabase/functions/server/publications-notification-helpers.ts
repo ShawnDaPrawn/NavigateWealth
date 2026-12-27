@@ -12,7 +12,6 @@ import { createArticleNotificationEmail } from './article-notification-template.
 import { createModuleLogger } from './stderr-logger.ts';
 import {
   buildTrackedArticleUrl,
-  createArticleEmailTrackingRecord,
   isArticleEmailDeliveryTerminalStatus,
   listArticleEmailTrackingRecords,
   markArticleEmailDeliveryAttemptStarted,
@@ -20,7 +19,6 @@ import {
   markArticleEmailDeliverySent,
   summarizeTrackedRecipientDeliveries,
   type ArticleEmailTrackingRecord,
-  type ArticleEmailTrackingSource,
 } from './publications-email-engagement-service.ts';
 import type {
   ArticleNotificationCampaign,
@@ -103,7 +101,9 @@ export async function deliverTrackedNotificationRecord(
 
   for (let attempt = 1; attempt <= MAX_SEND_ATTEMPTS; attempt++) {
     try {
-      await markArticleEmailDeliveryAttemptStarted(record.token);
+      const current = await markArticleEmailDeliveryAttemptStarted(record.token);
+      // Another run may have reached this person since the row was read.
+      if (isArticleEmailDeliveryTerminalStatus(current?.deliveryStatus)) return;
       const articleUrl = buildTrackedArticleUrl(
         publishedArticle.slug || record.articleSlug,
         record.token,
@@ -161,20 +161,6 @@ export async function deliverTrackedNotificationRecord(
     lastFailure.disposition === 'terminal' ? 'failed_terminal' : 'failed_retryable';
   await markArticleEmailDeliveryFailed(record.token, lastFailure.message, failureStatus);
   throw new Error(lastFailure.message);
-}
-
-export async function createAndDeliverTrackingRecord(
-  article: PublishedArticle,
-  recipient: ArticleNotificationRecipient,
-  source: ArticleEmailTrackingSource,
-): Promise<void> {
-  const tracking = await createArticleEmailTrackingRecord({
-    article,
-    recipient,
-    source,
-  });
-
-  await deliverTrackedNotificationRecord(article, tracking);
 }
 
 async function listJobTrackingRecords(
