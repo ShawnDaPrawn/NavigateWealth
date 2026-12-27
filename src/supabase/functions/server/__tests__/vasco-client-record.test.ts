@@ -23,9 +23,14 @@ import {
   CLIENT_RECORD_SECTIONS,
   compact,
   isClientRecordSection,
-  loadClientRecord,
+  loadClientRecord as load,
   loadClientSnapshot,
+  type ClientRecordSection,
 } from '../vasco-client-record.ts';
+
+/** The staff view. What the client's own chat may read: vasco-client-view.test.ts. */
+const loadClientRecord = (clientId: string, sections: ClientRecordSection[]) =>
+  load(clientId, sections, 'staff');
 
 const CLIENT = 'c1';
 const NOW = new Date('2026-12-05T10:00:00Z');
