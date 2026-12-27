@@ -58,6 +58,7 @@ import {
   sendContactFormAcknowledgment,
 } from '../email-senders-misc.ts';
 import * as onboarding from '../email-senders-onboarding.ts';
+import { createArticleNotificationEmail } from '../article-notification-template.ts';
 
 /** A payload that executes if any interpolation site is left unescaped. */
 const XSS = '<script>alert(1)</script>';
@@ -163,6 +164,21 @@ describe('contact form admin notification (real builder)', () => {
 
     expect(sent[0].text).toContain("O'Brien & Co");
     expect(sent[0].text).not.toContain('&amp;');
+    expect(sent[0].subject).toBe("New enquiry from Ben O'Brien & Co");
+  });
+});
+
+describe('article email (real builder)', () => {
+  it('writes the reader, the title and the summary as text', async () => {
+    const { html, text } = await createArticleNotificationEmail({
+      firstName: XSS,
+      articleTitle: 'R&D < 5% of GDP',
+      articleExcerpt: IMG,
+      articleUrl: 'https://www.navigatewealth.co/resources/article/x',
+    });
+    expect(html).not.toMatch(/<(script|img)/);
+    expect(html).toContain('R&amp;D &lt; 5% of GDP');
+    expect(text).toContain('R&D < 5% of GDP');
   });
 });
 

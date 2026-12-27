@@ -10,6 +10,7 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { isSuperAdminEmail } from './constants.ts';
 import { sendEmail } from './email-service.ts';
+import { escapeHtml } from './shared-validation-utils.ts';
 
 const log = createModuleLogger('personnel-service');
 
@@ -763,7 +764,7 @@ function buildInviteEmailHtml(fullName: string, inviteLink: string): string {
             <h1>Navigate Wealth</h1>
           </div>
           <div class="body">
-            <p>Hello <strong>${fullName}</strong>,</p>
+            <p>Hello <strong>${escapeHtml(fullName)}</strong>,</p>
             <p>You have been invited to join the Navigate Wealth platform as a team member. Click the button below to set up your account and get started.</p>
             <a href="${inviteLink}" class="cta">Set Up Your Account</a>
             <p>If the button above doesn't work, copy and paste this link into your browser:</p>

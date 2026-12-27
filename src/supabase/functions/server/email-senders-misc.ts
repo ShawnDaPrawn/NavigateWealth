@@ -149,7 +149,8 @@ export async function sendContactFormAdminNotification(
     </div>
   `;
 
-  const subject = resolve(template.subject);
+  // A subject line is text, not HTML: the name goes in as it was typed.
+  const subject = template.subject.replace(/\{\{ \.Name \}\}/g, () => fullName);
 
   const html = createEmailTemplate(detailsHtml, {
     title: resolve(template.title),
@@ -276,7 +277,8 @@ export async function sendContactFormAcknowledgment(data: ContactFormData): Prom
     <p>Best regards,<br><strong>Navigate Wealth</strong></p>
   `;
 
-  const subject = resolve(template.subject);
+  // A subject line is text, not HTML: the name goes in as it was typed.
+  const subject = template.subject.replace(/\{\{ \.Name \}\}/g, () => fullName);
 
   const html = createEmailTemplate(bodyContent, {
     title: resolve(template.title),
