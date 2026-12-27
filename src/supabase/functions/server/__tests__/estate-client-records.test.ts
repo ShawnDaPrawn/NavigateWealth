@@ -149,6 +149,37 @@ describe('estateRecordsFromPolicies', () => {
       }),
     ]);
   });
+
+  // A policy captured before the "Investments" and "Retirement Planning"
+  // headings were split still carries the old field ids beside the current ones.
+  it('takes the current value, not the one left behind under a retired field id', () => {
+    const { assets } = estateRecordsFromPolicies([
+      {
+        id: 'p1',
+        categoryId: 'investments_voluntary',
+        providerName: 'Provider A',
+        data: { inv_2: 'Endowment', inv_3: '100000', inv_vol_2: 'Unit Trust', inv_vol_3: 540000 },
+      },
+      {
+        id: 'p2',
+        categoryId: 'retirement_pre',
+        providerName: 'Provider B',
+        data: {
+          ret_2: 'Pension Fund',
+          ret_3: 800000,
+          ret_pre_2: 'Retirement Annuity',
+          ret_pre_3: 825000,
+        },
+      },
+      // Only the retired id was ever captured: it is still the value on record.
+      { id: 'p3', categoryId: 'investments_voluntary', data: { inv_3: 70000 } },
+    ]);
+    expect(assets.map((a) => [a.description, a.subType, a.currentValue])).toEqual([
+      ['Provider A Unit Trust', 'unit_trust', 540000],
+      ['Provider B Retirement Annuity', 'ra', 825000],
+      ['Investment', 'unit_trust', 70000],
+    ]);
+  });
 });
 
 describe('unwrapPolicyRegister', () => {

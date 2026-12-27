@@ -248,6 +248,26 @@ const INVESTMENT_CATEGORIES = new Set([
   'investments_guaranteed',
 ]);
 
+/**
+ * An investment policy's figures, or null when the policy is not a current
+ * investment. Read here once for the estate and the goals analysis.
+ *
+ * `inv_*` are the fields of the retired "Investments" parent. A policy
+ * captured before the split still carries them beside the current ones, so
+ * they are read last: first, they would win over a value updated since.
+ */
+export function readInvestmentPolicy(policy: Row) {
+  const data = isRow(policy.data) ? policy.data : null;
+  const category = text(policy.categoryId) || text(policy.category);
+  if (!data || policy.archived === true || !INVESTMENT_CATEGORIES.has(category)) return null;
+  return {
+    provider: text(policy.providerName),
+    productType: firstText(data, ['invest_product_type', 'inv_vol_2', 'inv_gua_2', 'inv_2']),
+    currentValue: firstAmount(data, ['invest_current_value', 'inv_vol_3', 'inv_gua_3', 'inv_3']),
+    monthlyContribution: firstAmount(data, ['invest_monthly_contribution', 'inv_vol_6', 'inv_6']),
+  };
+}
+
 function retirementSubType(productType: string): string {
   const t = productType.toLowerCase();
   if (t.includes('pension')) return 'pension';
@@ -277,22 +297,23 @@ export function estateRecordsFromPolicies(
 
     if (RETIREMENT_CATEGORIES.has(category)) {
       // A fixed (guaranteed life) annuity is not here: it holds no capital.
+      // The retired parent's `ret_*` ids last, as for investments below.
       const currentValue = firstAmount(data, [
         'retirement_fund_value',
         'retirement_current_value',
         'post_retirement_capital_value',
-        'ret_3',
         'ret_pre_3',
         'ret_post_3',
         'eb_ret_4',
+        'ret_3',
       ]);
       if (currentValue <= 0) continue;
       const productType = firstText(data, [
         'retirement_fund_type',
-        'ret_2',
         'ret_pre_2',
         'ret_post_2',
         'eb_ret_3',
+        'ret_2',
       ]);
       const subType = retirementSubType(productType);
       assets.push({
@@ -312,20 +333,10 @@ export function estateRecordsFromPolicies(
       continue;
     }
 
-    if (INVESTMENT_CATEGORIES.has(category)) {
-      const currentValue = firstAmount(data, [
-        'invest_current_value',
-        'inv_3',
-        'inv_vol_3',
-        'inv_gua_3',
-      ]);
+    const investment = readInvestmentPolicy(policy);
+    if (investment) {
+      const { currentValue, productType } = investment;
       if (currentValue <= 0) continue;
-      const productType = firstText(data, [
-        'invest_product_type',
-        'inv_2',
-        'inv_vol_2',
-        'inv_gua_2',
-      ]);
       const subType = productType.toLowerCase().includes('endowment') ? 'endowment' : 'unit_trust';
       assets.push({
         id: `policy-asset:${id}`,
