@@ -51,4 +51,13 @@ describe("a client's totals", () => {
       risk_total_premium: 500,
     });
   });
+
+  it('are not reported as recalculated when they could not be saved', async () => {
+    vi.mocked(kv.set).mockRejectedValueOnce(new Error('store offline'));
+    const response = await post('/recalculate-totals', { clientId: 'c1' });
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: 'The totals could not be recalculated. The old totals are still shown. Try again.',
+    });
+  });
 });
