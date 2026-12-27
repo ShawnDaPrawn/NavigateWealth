@@ -485,13 +485,12 @@ export function createApp(options: CreateAppOptions = {}): Hono {
     const failedMounts = bootFailures.map((failure) => failure.name);
 
     let kv: 'ok' | 'fail' = 'ok';
-    let kvError: string | undefined;
     try {
       const { probeStorage } = await import('./repositories/readiness-repository.ts');
       await probeStorage();
     } catch (error) {
       kv = 'fail';
-      kvError = error instanceof Error ? error.message : 'unknown';
+      console.error('[READY] Storage probe failed:', getErrMsg(error));
     }
 
     if (kv === 'ok' && mountsCheck === 'ok') {
@@ -510,7 +509,6 @@ export function createApp(options: CreateAppOptions = {}): Hono {
         requestId: c.get('requestId'),
         checks: { kv, mounts: mountsCheck },
         ...(failedMounts.length > 0 ? { failedMounts } : {}),
-        ...(kvError ? { error: kvError } : {}),
       },
       503,
     );

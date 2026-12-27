@@ -28,7 +28,6 @@
 
 import { Hono } from 'npm:hono';
 import type { Context } from 'npm:hono';
-import { getErrMsg } from './shared-logger-utils.ts';
 
 const PREFIX = '/make-server-91ed8379';
 
@@ -165,14 +164,10 @@ export function lazy(app: Hono, path: string, load: () => Promise<{ default: Laz
 
       try {
         await pendingImports.get(base);
-      } catch (err: unknown) {
-        return c.json(
-          {
-            error: `Failed to load module: ${path}`,
-            details: getErrMsg(err),
-          },
-          500,
-        );
+      } catch {
+        // Logged above. The reason is not sent: no sign-in check has run yet,
+        // so the caller can be anybody.
+        return c.json({ error: `Failed to load module: ${path}` }, 500);
       }
     }
 

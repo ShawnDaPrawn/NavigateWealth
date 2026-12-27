@@ -179,6 +179,38 @@ describe('POST /auth-signup/signup password strength', () => {
   );
 });
 
+describe('a sign-up that fails', () => {
+  // The form shows `error` as it arrives, to somebody who is not signed in.
+  it.each([
+    ['the sign-in service is down', () => createUser.mockRejectedValue(new Error('ECONNREFUSED'))],
+    [
+      'it reports a fault of its own',
+      () =>
+        createUser.mockResolvedValue({
+          data: { user: null },
+          error: { status: 500, message: 'ECONNREFUSED' },
+        }),
+    ],
+  ])('says what to do, not what broke, when %s', async (_label, breakIt) => {
+    breakIt();
+    const res = await signup('Kh1mba!Zwelithu#7');
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe(
+      'We could not create your account. Please try again in a few minutes.',
+    );
+  });
+
+  it('passes on a refusal the person can act on', async () => {
+    createUser.mockResolvedValue({
+      data: { user: null },
+      error: { status: 400, message: 'Unable to validate email address: invalid format' },
+    });
+    const res = await signup('Kh1mba!Zwelithu#7');
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain('invalid format');
+  });
+});
+
 describe('the route and the signup form agree', () => {
   // If these ever diverge, someone fills in the form, sees every requirement go
   // green, presses the button and is refused by the server with no way to tell

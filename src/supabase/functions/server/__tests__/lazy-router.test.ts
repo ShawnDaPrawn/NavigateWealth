@@ -318,7 +318,9 @@ describe('lazy-router: dispatch is otherwise unchanged', () => {
     expect(seenId).toBe('caller-supplied');
   });
 
-  it('still returns a 500 with details when the module fails to import', async () => {
+  it('answers 500 when the module fails to import, and keeps the reason in the log', async () => {
+    // These paths are reached before any sign-in check, so anyone can ask.
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const parent = makeParent();
     const path = nextPath();
 
@@ -327,10 +329,9 @@ describe('lazy-router: dispatch is otherwise unchanged', () => {
     const res = await parent.fetch(new Request(`http://x${PREFIX}${path}/anything`));
 
     expect(res.status).toBe(500);
-    expect(await res.json()).toMatchObject({
-      error: `Failed to load module: ${path}`,
-      details: 'module blew up',
-    });
+    expect(await res.json()).toEqual({ error: `Failed to load module: ${path}` });
+    expect(log).toHaveBeenCalledWith(expect.stringContaining(path), 'module blew up');
+    log.mockRestore();
   });
 });
 
