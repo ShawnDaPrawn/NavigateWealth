@@ -9,7 +9,7 @@ import { Provider } from '../../../product-management';
 import { FilterBuilder } from './FilterBuilder';
 import { ManualSelection } from './ManualSelection';
 import { toast } from 'sonner';
-import { handPickedClientIds } from '@/shared/communication/handPickedClients';
+import { handPickedClientIds } from '@/shared/communication/groupRules';
 
 interface GroupEditorProps {
   group: Partial<ClientGroup> | null;

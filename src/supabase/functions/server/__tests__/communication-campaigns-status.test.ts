@@ -80,6 +80,7 @@ const { kvStore } = await import('./helpers/contract-harness.ts');
 const { createCampaign, listCampaignsFiltered, sendCampaign } =
   await import('../communication-campaigns.ts');
 const repo = await import('../communication-repo.ts');
+const { ClientsService } = await import('../client-management-service.ts');
 const { createEmailTemplate } = await import('../email-service.ts');
 
 type StoredCampaign = Awaited<ReturnType<typeof repo.getCampaignById>>;
@@ -279,6 +280,33 @@ describe('sendCampaign — who is reached', () => {
     await expect(sendCampaign(id, 'admin-1')).rejects.toThrow('down');
     expect(sendMessageMock).not.toHaveBeenCalled();
     expect((await repo.getCampaignById(id))?.status).toBe('draft');
+  });
+
+  describe('to a group with rules', () => {
+    const rules = { ageFilters: [{ min: 60 }] };
+    const stored = { id: 'g1', name: 'G', type: 'custom', clientIds: ['c1'], filterConfig: rules };
+    const lookUp = vi.spyOn(ClientsService.prototype, 'getAllClients');
+    const born = (id: string, dateOfBirth: string) =>
+      ({ id, profile: { personalInformation: { dateOfBirth } } }) as never;
+    const send = () => {
+      group([]);
+      kvStore.set('communication:groups:g1', stored);
+      return sendCampaign('camp-1', 'admin-1');
+    };
+
+    it('goes to those who match today, and leaves the group as it is stored', async () => {
+      lookUp.mockResolvedValue([born('c1', '1990-01-01'), born('c2', '1950-01-01')]);
+      expect(await send()).toMatchObject({ status: 'completed', sent: 1 });
+      expect(sendMessageMock.mock.calls[0][1].recipients).toEqual(['c2']);
+      expect(kvStore.get('communication:groups:g1')).toEqual(stored);
+    });
+
+    it('goes to nobody while it is not known who matches', async () => {
+      lookUp.mockRejectedValue(new Error('down'));
+      await expect(send()).rejects.toThrow(/Nothing was saved or sent/);
+      expect(sendMessageMock).not.toHaveBeenCalled();
+      expect((await repo.getCampaignById('camp-1'))?.status).toBe('draft');
+    });
   });
 
   it('emails a shared mailbox once, with a portal copy for each client', async () => {

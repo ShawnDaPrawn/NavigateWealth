@@ -9,10 +9,8 @@
  * - Product filters use { provider?, type? } objects matched against client product data
  */
 
-import { createModuleLogger } from './stderr-logger.ts';
+import { filledRules, hasRules } from '../../../shared/communication/groupRules.ts';
 import type { GroupFilterConfig } from './communication-types.ts';
-
-const _log = createModuleLogger('group-matcher');
 
 export interface MatcherClient {
   id: string;
@@ -48,42 +46,6 @@ interface MatcherGroup {
 }
 
 /**
- * Checks whether any active filters exist in the config.
- * Empty arrays and undefined values are not considered active.
- */
-function hasActiveFilters(filterConfig: GroupFilterConfig): boolean {
-  if (!filterConfig) return false;
-
-  const {
-    productFilters,
-    netWorthFilters,
-    ageFilters,
-    incomeFilters,
-    dependantCountFilters,
-    retirementAgeFilters,
-    genderFilters,
-    countryFilters,
-    maritalStatusFilters,
-    employmentStatusFilters,
-    occupationFilters,
-  } = filterConfig;
-
-  if (genderFilters?.length) return true;
-  if (countryFilters?.length) return true;
-  if (maritalStatusFilters?.length) return true;
-  if (employmentStatusFilters?.length) return true;
-  if (occupationFilters?.length) return true;
-  if (productFilters?.length) return true;
-  if (netWorthFilters?.length) return true;
-  if (ageFilters?.length) return true;
-  if (incomeFilters?.length) return true;
-  if (dependantCountFilters?.length) return true;
-  if (retirementAgeFilters?.length) return true;
-
-  return false;
-}
-
-/**
  * Check if a numeric value falls within any of the given { min?, max? } ranges.
  * Uses OR logic: passes if the value matches ANY range.
  */
@@ -106,11 +68,9 @@ function matchesRangeFilter(
  * All active filter categories must pass (AND logic between categories).
  * Within a category, multiple values use OR logic.
  */
-export function clientMatchesFilters(
-  client: MatcherClient,
-  filterConfig: GroupFilterConfig,
-): boolean {
-  if (!filterConfig || !hasActiveFilters(filterConfig)) {
+export function clientMatchesFilters(client: MatcherClient, config: GroupFilterConfig): boolean {
+  const filterConfig = filledRules(config);
+  if (Object.keys(filterConfig).length === 0) {
     return false; // No active filters = manual group, don't auto-assign
   }
 
@@ -245,11 +205,10 @@ export function recalculateSingleGroupMembership(
   group: MatcherGroup,
   clients: MatcherClient[],
 ): MatcherGroup {
-  if (!group.filterConfig || !hasActiveFilters(group.filterConfig)) {
-    return group;
-  }
+  const { filterConfig } = group;
+  if (!filterConfig || !hasRules(filterConfig)) return group;
 
-  const matching = clients.filter((client) => clientMatchesFilters(client, group.filterConfig!));
+  const matching = clients.filter((client) => clientMatchesFilters(client, filterConfig));
   const clientIds = [
     ...new Set([...matching.map((client) => client.id), ...(group.manualClientIds ?? [])]),
   ];
