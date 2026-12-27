@@ -233,13 +233,43 @@ describe('approval', () => {
     admin.updateUserById.mockRejectedValueOnce(new Error('Auth unavailable'));
     mail.sendClientApprovalEmail.mockRejectedValueOnce(new Error('Mailbox unavailable'));
     await approveApplication(appId, reviewer);
-    expect(kvStore.get(profileKey)).toEqual({
+    expect(kvStore.get(profileKey)).toMatchObject({
       ...profile,
       role: 'client',
       accountStatus: 'approved',
     });
     expect(mail.sendClientApprovalEmail).toHaveBeenCalledOnce();
     expect(mail.sendAdminApprovalNotification).toHaveBeenCalledOnce();
+  });
+
+  it('keeps what an adviser recorded on an imported profile before approving it', async () => {
+    const recorded = {
+      idNumber: 'corrected-id',
+      identityDocuments: [
+        { id: 'doc-1', type: 'national-id', number: 'corrected-id', fileName: 'id.pdf' },
+        { id: 'doc-2', type: 'utility-bill', fileName: 'bill.pdf' },
+      ],
+      employers: [{ id: 'job-1', employerName: 'Example Traders', isPrimary: true }],
+    };
+    const child = { id: 'child-1', fullName: 'Lee Example', relationship: 'child' };
+    kvStore.set(profileKey, { ...profile, ...recorded, familyMembers: [child] });
+    const answers = {
+      ...data,
+      maritalStatus: 'Married',
+      spouseFirstName: 'Alex',
+      employmentStatus: 'employed',
+      employerName: 'example traders',
+    };
+    const approve = async (application_data: Record<string, unknown>) => {
+      kvStore.set(appKey, { ...application, origin: 'admin_import', application_data });
+      await approveApplication(appId, reviewer);
+      expect(kvStore.get(profileKey)).toMatchObject({
+        ...recorded,
+        familyMembers: [child, { fullName: 'Alex', relationship: 'Spouse' }],
+      });
+    };
+    await approve({ ...answers, idType: 'sa_id', idNumber: 'imported-id' });
+    await approve(answers);
   });
 
   it('merges an imported profile, preserves consent provenance and sends setup to the shared inbox', async () => {
@@ -251,7 +281,13 @@ describe('approval', () => {
     kvStore.set(appKey, {
       ...application,
       origin: 'admin_import',
-      application_data: { ...data, ...consent, employmentStatus: 'contract', jobTitle: 'Designer' },
+      application_data: {
+        ...data,
+        ...consent,
+        employmentStatus: 'contract',
+        jobTitle: 'Designer',
+        employerName: 'New Company',
+      },
     });
     const existing = {
       ...profile,
@@ -269,7 +305,7 @@ describe('approval', () => {
       role: 'client',
       accountStatus: 'approved',
       firstName: 'Sam',
-      employers: [{ jobTitle: 'Designer' }],
+      employers: [{ jobTitle: 'Old title' }, { jobTitle: 'Designer' }],
       metadata: { adviser: 'consultant-1', lastMergedFromApplication: expect.any(String) },
       _applicationMeta: consent,
     });

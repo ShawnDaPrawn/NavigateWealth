@@ -79,6 +79,24 @@ describe('profile and application synchronization', () => {
     });
   });
 
+  it.each([
+    ['sa_id', 'idNumber'],
+    ['passport', 'passportNumber'],
+  ])('keeps the %s number in step both ways', async (idType, profileField) => {
+    const application_data = { idType, idNumber: 'first' };
+    kvStore.set(appKey, { ...application, application_data });
+    await syncProfileToApplication(user, { [profileField]: 'second' }, profile);
+    expect(kvStore.get(appKey)).toMatchObject({ application_data: { idType, idNumber: 'second' } });
+    await syncApplicationToProfile(profile.applicationId, { idType, idNumber: 'third' });
+    expect(kvStore.get(profileKey)).toEqual({
+      ...profile,
+      [profileField]: 'third',
+      updatedAt: expect.any(String),
+      _lastSyncedFrom: 'application_amendment',
+      _lastSyncedAt: expect.any(String),
+    });
+  });
+
   it('keeps explicit clears, ignores complex arrays and prevents a sync loop', async () => {
     const patch = { emailAddress: '', alternativeEmail: 'backup@example.com', assets: [] };
     kvStore.set(profileKey, { ...profile, email: 'old@example.com' });

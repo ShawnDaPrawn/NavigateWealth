@@ -85,6 +85,12 @@ export const FIELD_MAP: FieldMapping[] = [
   { profileKey: 'selfEmployedDescription', appKey: 'selfEmployedDescription' },
 ];
 
+/** Every field kept in step. The application has one ID field for either kind of ID. */
+function syncedFields(appData: Record<string, unknown>): FieldMapping[] {
+  const profileKey = appData.idType === 'passport' ? 'passportNumber' : 'idNumber';
+  return [...FIELD_MAP, { profileKey, appKey: 'idNumber' }];
+}
+
 const SKELETON_FIELDS: Record<string, string> = {
   title: 'title',
   firstName: 'firstName',
@@ -228,7 +234,7 @@ export async function syncProfileToApplication(
     const before = flatProfile(previous);
     const saved = flatProfile(profileData);
 
-    for (const { profileKey, appKey } of FIELD_MAP) {
+    for (const { profileKey, appKey } of syncedFields(appData)) {
       const value = saved[profileKey];
       if (value === undefined) continue;
       if (JSON.stringify(value) === JSON.stringify(before[profileKey])) continue;
@@ -319,7 +325,7 @@ export async function syncApplicationToProfile(
     const profileUpdates: Record<string, unknown> = {};
     const changedFields: string[] = [];
 
-    for (const { profileKey: pKey, appKey } of FIELD_MAP) {
+    for (const { profileKey: pKey, appKey } of syncedFields(updatedAppData)) {
       const appVal = updatedAppData[appKey];
       if (appVal === undefined) continue;
 
@@ -362,6 +368,17 @@ export async function syncApplicationToProfile(
 // Merge: Approval-time profile merge (instead of overwrite)
 // ---------------------------------------------------------------------------
 
+/** `held`, plus each entry of `added` whose `field` is not on the list yet. */
+function addMissing(held: unknown, added: unknown, field: string): unknown[] {
+  const list: Record<string, unknown>[] = Array.isArray(held) ? held : [];
+  const name = (item: Record<string, unknown>) => String(item[field] ?? '').toLowerCase();
+  const known = new Set(list.map(name));
+  return [
+    ...list,
+    ...((added ?? []) as Record<string, unknown>[]).filter((item) => !known.has(name(item))),
+  ];
+}
+
 /**
  * Merge application data into the existing profile at approval time.
  *
@@ -369,6 +386,10 @@ export async function syncApplicationToProfile(
  * enriched by the admin (policies, FNA results, adviser notes, bank accounts,
  * assets, liabilities, etc.) while updating the core personal/contact/address
  * fields from the (now-authoritative) application data.
+ *
+ * An adviser may have recorded documents, family and employers on the profile
+ * alone, and an ID number before the sync carried it. Those stay, and the
+ * application only adds what is missing.
  *
  * @param existingProfile  The current profile from KV (may be skeleton or enriched)
  * @param appProfile       The profile built by buildClientProfileFromApplication()
@@ -378,47 +399,31 @@ export function mergeProfileOnApproval(
   existingProfile: Record<string, unknown>,
   appProfile: Record<string, unknown>,
 ): Record<string, unknown> {
-  // Start from the existing profile to preserve all enriched data
-  const merged = { ...existingProfile };
+  const updates: Record<string, unknown> = {
+    identityDocuments: addMissing(
+      existingProfile.identityDocuments,
+      appProfile.identityDocuments,
+      'type',
+    ),
+    familyMembers: addMissing(
+      existingProfile.familyMembers,
+      appProfile.familyMembers,
+      'relationship',
+    ),
+    employers: addMissing(existingProfile.employers, appProfile.employers, 'employerName'),
+  };
 
-  // Fields from the application that should ALWAYS overwrite the profile
-  // (these are the fields the admin would have edited via the application form)
-  const alwaysOverwriteKeys = FIELD_MAP.map((m) => m.profileKey);
-
-  // Additional non-mapped fields from buildClientProfileFromApplication
-  // that should also be applied
-  const additionalOverwriteKeys = [
-    'idNumber',
-    'idCountry',
-    'passportNumber',
-    'passportCountry',
-    'identityDocuments', // Rebuilt from application ID data
-  ];
-
-  const allOverwriteKeys = new Set([...alwaysOverwriteKeys, ...additionalOverwriteKeys]);
-
-  for (const key of allOverwriteKeys) {
-    const appVal = appProfile[key];
+  for (const key of ['idNumber', 'idCountry', 'passportNumber', 'passportCountry']) {
+    if (!isAnswer(key, existingProfile[key])) updates[key] = appProfile[key];
+  }
+  for (const { profileKey } of FIELD_MAP) {
     // Only overwrite if the application has a non-empty value
-    if (appVal !== undefined && appVal !== null && appVal !== '') {
-      merged[key] = appVal;
-    }
+    const answer = appProfile[profileKey];
+    if (answer != null && answer !== '') updates[profileKey] = answer;
   }
 
-  // For array fields, prefer application data if non-empty, otherwise keep existing
-  const arrayFields = ['familyMembers', 'employers'];
-  for (const field of arrayFields) {
-    const appArr = appProfile[field] as unknown[] | undefined;
-    if (appArr && appArr.length > 0) {
-      merged[field] = appArr;
-    }
-    // else: keep existing (admin may have added entries)
-  }
-
-  // Preserve fields that ONLY exist in the profile (never in application)
-  // These are automatically preserved because we started from existingProfile.
-  // Examples: bankAccounts, assets, liabilities, chronicConditions, FNA data,
-  //           adviser notes, policy data, risk assessment, etc.
+  // Start from the existing profile to preserve all enriched data
+  const merged = mergeProfileChanges(existingProfile, updates);
 
   // Update metadata timestamp
   if (merged.metadata && typeof merged.metadata === 'object') {
