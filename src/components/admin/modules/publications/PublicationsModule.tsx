@@ -227,12 +227,14 @@ export function PublicationsModule() {
       return params;
     });
   const editingTitle = selectedArticle?.title;
+  // The breadcrumb leaves the way "Back to articles" does, so it asks about unsaved edits.
+  const leaveEditorRef = React.useRef<() => void>(() => {});
   useBreadcrumbTrail(
     showAIGenerator
       ? [{ label: 'New article', onClick: () => handleBackFromAI() }, { label: 'Generate with AI' }]
       : showEditor
         ? [
-            { label: 'Articles', onClick: () => handleBackToListRef.current() },
+            { label: 'Articles', onClick: () => leaveEditorRef.current() },
             { label: editingTitle || 'New article' },
             ...(editorPage === 'history' && editingTitle ? [{ label: 'History' }] : []),
           ]
@@ -324,9 +326,6 @@ export function PublicationsModule() {
     refetchArticles();
     checkInitialization();
   }, [refetchArticles, checkInitialization, clearEditorParams]);
-
-  const handleBackToListRef = React.useRef(handleBackToList);
-  handleBackToListRef.current = handleBackToList;
 
   const handleArticleSaved = useCallback(() => {
     setShowEditor(false);
@@ -439,6 +438,7 @@ export function PublicationsModule() {
           aiGeneratedResult={aiGeneratedResult}
           onBack={handleBackToList}
           onSaved={handleArticleSaved}
+          backRef={leaveEditorRef}
         />
       </div>
     );

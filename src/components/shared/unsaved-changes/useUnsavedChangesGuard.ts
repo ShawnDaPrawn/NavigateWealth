@@ -4,7 +4,16 @@ import type { UnsavedChangesGuardOptions } from './types';
 
 const DEFAULT_MESSAGE = 'You have unsaved changes. Would you like to save before leaving?';
 
+const NONE: readonly string[] = [];
+
 type PendingAction = (() => void) | null;
+
+/** The query string without the parameters a page keeps for its own views. */
+function searchWithout(search: string, params: readonly string[]): string {
+  const rest = new URLSearchParams(search);
+  params.forEach((param) => rest.delete(param));
+  return rest.toString();
+}
 
 export function useUnsavedChangesGuard({
   isDirty,
@@ -12,6 +21,7 @@ export function useUnsavedChangesGuard({
   onDiscard,
   enabled = true,
   message = DEFAULT_MESSAGE,
+  ownParams = NONE,
 }: UnsavedChangesGuardOptions) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -44,11 +54,12 @@ export function useUnsavedChangesGuard({
         if (!enabled || !isDirtyRef.current) return false;
         return (
           currentLocation.pathname !== nextLocation.pathname ||
-          currentLocation.search !== nextLocation.search ||
+          searchWithout(currentLocation.search, ownParams) !==
+            searchWithout(nextLocation.search, ownParams) ||
           currentLocation.hash !== nextLocation.hash
         );
       },
-      [enabled],
+      [enabled, ownParams],
     ),
   );
 
