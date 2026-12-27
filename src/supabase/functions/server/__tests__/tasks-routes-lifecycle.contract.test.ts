@@ -520,6 +520,19 @@ describe('POST /reorder', () => {
     expect(stored('b')).toMatchObject({ sort_order: 2 });
   });
 
+  it('is not an edit: what a colleague has open on the board still saves', async () => {
+    const opened = seedTask('a', { sort_order: 0 });
+    seedTask('b', { sort_order: 1 });
+    const still = seedTask('c', { sort_order: 2 });
+    const order = ['b', 'a', 'c'].map((id, sort_order) => ({ id, sort_order }));
+    await call('/reorder', { method: 'POST', body: JSON.stringify(order) });
+
+    expect(stored('a')).toMatchObject({ sort_order: 1 });
+    expect(stored('c')).toEqual(still);
+    const save = { title: 'After', expected_updated_at: opened.updated_at };
+    expect((await call('/a', { method: 'PATCH', body: JSON.stringify(save) })).status).toBe(200);
+  });
+
   it('accepts a bare array as well as an { updates } wrapper', async () => {
     seedTask('a');
 

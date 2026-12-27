@@ -563,21 +563,16 @@ app.post(
 
       const updates = parsed.data;
 
-      for (const u of updates) {
-        const existing = await tasks.get(u.id);
-        if (existing) {
-          // Skip cards that left the column during the reorder, just like deleted cards.
-          await saveIfUnchanged(
-            u.id,
-            existing,
-            {
-              ...normaliseTask(existing as RawKvTask),
-              sort_order: u.sort_order,
-              updated_at: nextStamp(existing),
-            },
-            c.get('userId'),
-          );
-        }
+      for (const { id, sort_order } of updates) {
+        const existing = await tasks.get(id);
+        if (!existing) continue;
+        const card = normaliseTask(existing as RawKvTask);
+        if (card.sort_order === sort_order) continue;
+        // A new place is not an edit, so the update time stays. One drag sends the
+        // whole column: with a new time on each card, whatever a colleague had
+        // open on any of them was refused as out of date.
+        // A card that left the column meanwhile is skipped, like a deleted one.
+        await saveIfUnchanged(id, existing, { ...card, sort_order }, c.get('userId'));
       }
 
       log.info(`Reordered ${updates.length} tasks`);
