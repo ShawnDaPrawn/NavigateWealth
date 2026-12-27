@@ -52,13 +52,14 @@
  * Memory Optimisation:
  *   - 256-dim embeddings (not 1536) → ~1 KB per vector instead of ~6 KB
  *   - Embeddings and text split across two KV entries → retrieval loads only vectors
- *   - Vectors read a few batches at a time during retrieval to avoid bulk loading
+ *   - Vectors read a few batches at a time, once per worker (vasco-library-vectors.ts)
  */
 
 import { createKvRepository } from './repositories/kv-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getAllEntries, type KBEntry } from './kb-service.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
+import { inBatches, passageVectors, type VectorSource } from './vasco-library-vectors.ts';
 
 const log = createModuleLogger('vasco-rag');
 
@@ -264,8 +265,6 @@ const MAX_CHUNKS_PER_LONG_SOURCE = 1000;
 const EMBEDDING_BATCH = 96;
 /** KV rows written / read / deleted per request. `mget`/`mdel` put keys in the URL. */
 const KV_BATCH = 100;
-/** Batches of vectors a search reads at once: about 2.5 MB held at a time. */
-const SEARCH_READS = 5;
 /** Default budget for one rebuild step — far inside one request's CPU allowance. */
 const DEFAULT_STEP_CHUNK_BUDGET = 150;
 const DEFAULT_STEP_TIME_BUDGET_MS = 25_000;
@@ -378,12 +377,6 @@ async function hashText(text: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function inBatches<T>(items: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
-  return out;
-}
-
 /** The text Vasco should be able to retrieve for an article. */
 function articleToText(article: ArticleRecord): string | null {
   const body = article.body || article.content || '';
@@ -457,7 +450,7 @@ async function embedBatch(texts: string[]): Promise<number[][]> {
 // COSINE SIMILARITY
 // ============================================================================
 
-function cosineSimilarity(a: number[], b: number[]): number {
+function cosineSimilarity(a: ArrayLike<number>, b: ArrayLike<number>): number {
   let dotProduct = 0;
   let normA = 0;
   let normB = 0;
@@ -1162,15 +1155,14 @@ export interface RetrieveOptions {
   agentId?: string;
 }
 
-interface SearchSource {
+interface SearchSource extends VectorSource {
   sourceType: RagSourceType;
   sourceId: string;
-  chunkCount: number;
   boost: number;
 }
 
 function passageId({ source, chunkIndex }: { source: SearchSource; chunkIndex: number }): string {
-  return `${sourceKey(source.sourceType, source.sourceId)}:${chunkIndex}`;
+  return `${source.key}:${chunkIndex}`;
 }
 
 function isVisibleToAgent(scope: 'all' | string[] | undefined, agentId?: string): boolean {
@@ -1189,7 +1181,7 @@ function priorityBoost(priority: number | undefined): number {
  * articles and live knowledge base entries.
  *
  * Memory strategy:
- *   1. Load ONLY embedding vectors (256 floats each ≈ 2 KB) — no text
+ *   1. Load ONLY embedding vectors (256 floats each ≈ 1 KB) — no text
  *   2. Compute similarity, keep a bounded top-K scoring list
  *   3. Fetch full text ONLY for the top-K winners
  */
@@ -1205,7 +1197,9 @@ export async function retrieveContext(
       .map((s) => ({
         sourceType: s.sourceType,
         sourceId: s.sourceId,
+        key: sourceKey(s.sourceType, s.sourceId),
         chunkCount: s.chunkCount,
+        version: s.contentHash ? `${s.contentHash}@${s.indexedAt}` : '',
         boost: s.sourceType === 'kb' ? priorityBoost(s.priority) : 1,
       }));
     if (sources.length === 0) return [];
@@ -1217,20 +1211,15 @@ export async function retrieveContext(
     const MAX_CANDIDATES = TOP_K * 3;
     let scored: Array<{ source: SearchSource; chunkIndex: number; score: number }> = [];
 
-    // Load a few full batches at a time, score, release. A request per source
-    // was one for every published article, in a row, before each answer.
-    const passages = sources.flatMap((source) =>
-      Array.from({ length: source.chunkCount }, (_, chunkIndex) => ({ source, chunkIndex })),
-    );
-    for (const group of inBatches(passages, KV_BATCH * SEARCH_READS)) {
-      const reads = inBatches(group.map(passageId), KV_BATCH).map((ids) => embRepo.getMany(ids));
-      (await Promise.all(reads)).flat().forEach((emb, i) => {
-        if (!emb?.embedding) return;
-        const score = cosineSimilarity(queryEmbedding, emb.embedding) * group[i].source.boost;
-        if (score >= MIN_SIMILARITY) scored.push({ ...group[i], score });
+    const vectors = await passageVectors(sources, (ids) => embRepo.getMany(ids));
+    for (const source of sources) {
+      vectors.get(source.key)!.forEach((vector, chunkIndex) => {
+        if (!vector) return;
+        const score = cosineSimilarity(queryEmbedding, vector) * source.boost;
+        if (score >= MIN_SIMILARITY) scored.push({ source, chunkIndex, score });
       });
 
-      // Prune scored list after each group to keep memory bounded
+      // Prune scored list after each source to keep memory bounded
       if (scored.length > MAX_CANDIDATES) {
         scored.sort((a, b) => b.score - a.score);
         scored = scored.slice(0, TOP_K);
