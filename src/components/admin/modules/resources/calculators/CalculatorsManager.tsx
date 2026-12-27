@@ -3,6 +3,7 @@ import { CALCULATORS, findCalculator } from '../../../../../shared/calculators/c
 import type { CalculatorValues } from '../../../../../shared/calculators/types';
 import { useCurrentUserPermissions } from '../../personnel';
 import { useBreadcrumbTrail, useUrlState } from '../../../layout/page';
+import { TaxTablesNotice } from '../../../layout/page/TaxTablesNotice';
 import { CalculatorsList } from './CalculatorsList';
 import { CalculatorWorkspace } from './framework/CalculatorWorkspace';
 import type { CalculatorCarry, CalculatorSubject } from './framework/subject';
@@ -79,16 +80,24 @@ export function CalculatorsManager() {
     };
     // Keyed so one calculator's inputs never carry into the next unasked.
     return (
-      <CalculatorWorkspace
-        key={definition.id}
-        calculator={definition}
-        carried={carried ?? undefined}
-        backTo={arrived ? arrived.from.title : undefined}
-        onHandOff={handOver}
-        onBack={back}
-      />
+      <div className="flex flex-col gap-5">
+        <TaxTablesNotice />
+        <CalculatorWorkspace
+          key={definition.id}
+          calculator={definition}
+          carried={carried ?? undefined}
+          backTo={arrived ? arrived.from.title : undefined}
+          onHandOff={handOver}
+          onBack={back}
+        />
+      </div>
     );
   }
 
-  return <CalculatorsList showPlanned={isSuperAdmin} onSelectCalculator={open} />;
+  return (
+    <div className="flex flex-col gap-5">
+      <TaxTablesNotice />
+      <CalculatorsList showPlanned={isSuperAdmin} onSelectCalculator={open} />
+    </div>
+  );
 }
