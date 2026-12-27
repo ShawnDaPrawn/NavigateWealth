@@ -68,7 +68,7 @@ function seedDraft(overrides: Record<string, unknown> = {}) {
   kvStore.set('roa:draft:draft-1', draft);
   kvStore.set('roa:client:client-a:draft:draft-1', { draftId: 'draft-1' });
   kvStore.set('roa:conversation:draft-1:cover', { moduleId: 'cover', messages: ['Ann earns'] });
-  kvStore.set('roa:evidence:ev-1', { id: 'ev-1' });
+  kvStore.set('roa:evidence:ev-1', { id: 'ev-1', draftId: 'draft-1' });
   kvStore.set('document:client-a:ev-1', { id: 'ev-1' });
   kvStore.set('document:client-a:doc-1', { id: 'doc-1' });
   return draft;

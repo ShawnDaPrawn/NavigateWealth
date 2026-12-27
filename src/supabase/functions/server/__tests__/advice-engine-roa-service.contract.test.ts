@@ -550,6 +550,40 @@ describe('deleteDraft', () => {
     expect(storage.blobs.has(blobPath)).toBe(true);
   });
 
+  it("keeps a finalised record's evidence when a version branched from it goes", async () => {
+    seedClient();
+    const draft = await service.saveDraft({ clientId: CLIENT }, ADVISER);
+    const { kvKey, blobPath } = seedEvidence(
+      draft.id,
+      'ev-1',
+      `roa/${CLIENT}/${draft.id}/evidence/ev-1.pdf`,
+    );
+    const inClientFiles = [`roa:client:${CLIENT}:file:ev-1`, `document:${CLIENT}:ev-1`];
+    for (const key of inClientFiles) kvStore.set(key, { id: 'ev-1', draftId: draft.id });
+    kvStore.set(DRAFT_KEY(draft.id), {
+      ...draft,
+      moduleEvidence: { risk: { statement: { id: 'ev-1', storagePath: kvKey } } },
+      finalisedAt: '2026-03-01T09:00:00.000Z',
+      lockedAt: '2026-03-01T09:00:00.000Z',
+    });
+
+    const version = await service.cloneDraftFromFinal(draft.id, ADVISER);
+    const own = seedEvidence(version.id, 'ev-2', `roa/${CLIENT}/${version.id}/evidence/ev-2.pdf`);
+    kvStore.set(DRAFT_KEY(version.id), {
+      ...version,
+      moduleEvidence: {
+        risk: { ...version.moduleEvidence?.risk, quote: { id: 'ev-2', storagePath: own.kvKey } },
+      },
+    });
+    await service.deleteDraft(version.id, ADVISER);
+
+    expect(draftRow(version.id)).toBeUndefined();
+    for (const key of [kvKey, ...inClientFiles]) expect(kvStore.has(key), key).toBe(true);
+    expect(storage.removed).toEqual([own.blobPath]);
+    expect(storage.blobs.has(blobPath)).toBe(true);
+    expect(kvStore.has(own.kvKey)).toBe(false);
+  });
+
   it('does not call storage at all for a draft with no blobs', async () => {
     seedClient();
     const draft = await service.saveDraft({ clientId: CLIENT }, ADVISER);

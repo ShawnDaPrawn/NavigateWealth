@@ -552,18 +552,18 @@ export class AdviceEngineRoAService {
       }
     }
 
-    for (const moduleEvidence of Object.values(draft.moduleEvidence || {})) {
-      const slice = asRecord(moduleEvidence);
-      for (const rawItem of Object.values(slice)) {
-        const ev = rawItem as RoAEvidenceItem;
-        const id = readString(ev.id);
-        const storagePath = readString(ev.storagePath);
-        if (storagePath) keysToDelete.push(storagePath);
-        else if (id) keysToDelete.push(`${EVIDENCE_PREFIX}${id}`);
-        if (clientId && id) {
-          keysToDelete.push(`${CLIENT_FILE_PREFIX(clientId)}${id}`);
-          keysToDelete.push(`${CLIENT_DOCUMENT_REGISTER_PREFIX(clientId)}${id}`);
-        }
+    // A version branched from a finalised record shows that record's evidence,
+    // and that stays: only what was uploaded to this draft goes with it.
+    const evidenceIds = Object.values(draft.moduleEvidence || {})
+      .flatMap((slice) => Object.values(asRecord(slice)))
+      .map((item) => readString(asRecord(item).id));
+    const uploaded = await kv.mget(evidenceIds.map((id) => `${EVIDENCE_PREFIX}${id}`));
+    for (const { id, draftId: owner } of uploaded.map(asRecord)) {
+      if (owner !== draftId) continue;
+      keysToDelete.push(`${EVIDENCE_PREFIX}${id}`);
+      if (clientId) {
+        keysToDelete.push(`${CLIENT_FILE_PREFIX(clientId)}${id}`);
+        keysToDelete.push(`${CLIENT_DOCUMENT_REGISTER_PREFIX(clientId)}${id}`);
       }
     }
 
