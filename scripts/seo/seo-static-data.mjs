@@ -235,6 +235,23 @@ export const publicSeoRoutes = [
     ogImage: '/brand-assets/share/team.png',
   },
   {
+    path: '/our-funds',
+    // Out of the sitemap, and the menus, until the first funds are on the page.
+    sitemap: false,
+    lastmod: '2026-12-26',
+    title: 'Compare Unit Trusts and Offshore Funds | Navigate Wealth',
+    description:
+      'Compare returns and fees on unit trusts and offshore funds from many asset managers, with independent advice across South Africa and each latest fact sheet.',
+    keywords:
+      'unit trusts South Africa, compare unit trusts, offshore funds, asset managers South Africa, fund fact sheets, independent financial advisor',
+    ogType: 'website',
+    schema: 'webpage',
+    shareTitle: 'Our Funds | Navigate Wealth',
+    shareDescription:
+      'Compare returns and fees on funds from many different asset managers, and open each latest fact sheet.',
+    ogImage: '/brand-assets/share/our-funds.png',
+  },
+  {
     path: '/contact',
     lastmod: '2026-10-16',
     title: 'Contact a Financial Advisor in Pretoria | Navigate Wealth',
