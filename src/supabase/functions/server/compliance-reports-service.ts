@@ -331,18 +331,20 @@ export async function runScreening(
   subject: ScreeningSubject,
   actor: Actor,
 ): Promise<{ report: RiskReport; emptyLists: string[] }> {
-  const report = await getReport(id);
-  assertDraft(report);
+  const before = await getReport(id);
+  assertDraft(before);
   // A company or trust is screened from its stored record: the entity under
   // its registered and trading names, and every person behind it. What the
   // request says about who to screen is ignored.
-  let parties: ReturnType<typeof entityScreeningSubjects> | null = null;
-  if (isEntityKind(report.subjectKind)) {
-    const entity = await entityOf(report);
-    if (!entity) throw new NotFoundError('Company or trust not found');
-    parties = entityScreeningSubjects(entity);
-  }
+  const entity = await entityOf(before);
+  if (!entity && isEntityKind(before.subjectKind))
+    throw new NotFoundError('Company or trust not found');
+  const parties = entity ? entityScreeningSubjects(entity) : null;
   const outcome = parties ? await screenParties(parties) : await screen(subject);
+  // The check takes seconds, and the adviser can go on working in the draft
+  // meanwhile: the result goes onto the report as it stands now.
+  const report = await getReport(id);
+  assertDraft(report);
   const at = now();
   const next = touch(
     {

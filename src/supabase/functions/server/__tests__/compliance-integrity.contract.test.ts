@@ -50,6 +50,7 @@ vi.mock('../ai-usage-limit.ts', () => ({
 }));
 vi.mock('../compliance-adverse-media.ts', () => ({ runAdverseMedia: vi.fn() }));
 
+import * as kv from '../kv_store.tsx';
 import { kvStore, multipart } from './helpers/contract-harness.ts';
 import app from '../compliance-routes.ts';
 import records from '../compliance-records-routes.ts';
@@ -177,5 +178,34 @@ describe('screening everyone again after a list changed', () => {
       (a: any) => a.status === 'open',
     );
     expect(open.map((a: any) => a.entryKey)).toEqual(['Thandi Mokoena#B9#']);
+  });
+});
+
+describe('a draft that is edited while something else runs', () => {
+  it('keeps an answer saved while screening was still running', async () => {
+    await approveRmcp();
+    await upload('fic-tfs', 'Name\nSomebody Else\n');
+    const report = await startReport();
+    await patch(report.id, { answers: { q1: 0 }, step: 2 });
+
+    // The adviser goes back to step 1 and changes an answer before the check returns.
+    const read = vi.mocked(kv.mget);
+    const original = read.getMockImplementation()!;
+    let edited = false;
+    read.mockImplementation(async (keys) => {
+      if (!edited && keys.some((k) => k.startsWith('compliance:list-entries:'))) {
+        edited = true;
+        await patch(report.id, { answers: { q1: 1 }, step: 0 });
+      }
+      return original(keys);
+    });
+    const screened = await screenReport(report.id);
+    read.mockImplementation(original);
+
+    expect(edited).toBe(true);
+    expect(screened.body.report.screening.lists.length).toBeGreaterThan(0);
+    const stored = (await call(app, `/reports/${report.id}`)).body.report;
+    expect(stored).toMatchObject({ answers: { q1: 1 }, step: 0 });
+    expect(stored.screening).not.toBeNull();
   });
 });
