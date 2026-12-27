@@ -134,6 +134,7 @@ vi.mock('../auto-content-service.ts', () => ({
 import applicationsApp from '../client-applications-routes.ts';
 import statusApp from '../client-management-status-routes.ts';
 import autoContentApp from '../auto-content-routes.ts';
+import { clientApplicationsService } from '../client-applications-service.ts';
 
 const json = { 'Content-Type': 'application/json' };
 const asClient1 = { ...json, Authorization: 'Bearer client-token' };
@@ -239,6 +240,30 @@ describe('client-applications-routes auth enforcement (C-8)', () => {
 
     const getRes = await applicationsApp.request('/client-1', { headers: asAdmin });
     expect(getRes.status).toBe(200);
+  });
+
+  it.each([
+    [asAdmin, { type: 'admin', userId: 'admin-1' }],
+    [asClient1, { type: 'client', userId: 'client-1' }],
+  ])('records who acted from the session, whatever the request says (%#)', async (headers, who) => {
+    const post = (path: string, body: Record<string, unknown>) =>
+      applicationsApp.request(path, { method: 'POST', headers, body: JSON.stringify(body) });
+    const completedBy = { type: 'client', userId: 'client-9' };
+    const recorded = expect.objectContaining(who);
+
+    const submitted = await post('/submit', { userId: 'client-1', completedBy });
+    expect(submitted.status).toBe(200);
+    expect(clientApplicationsService.submit).toHaveBeenLastCalledWith('app-client-1', recorded);
+
+    const data = { occupation: 'Baker' };
+    const saved = await post('/step/2', { applicationId: 'app-client-1', data, completedBy });
+    expect(saved.status).toBe(200);
+    expect(clientApplicationsService.saveStep).toHaveBeenLastCalledWith(
+      'app-client-1',
+      2,
+      data,
+      recorded,
+    );
   });
 });
 
