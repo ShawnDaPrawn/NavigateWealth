@@ -299,11 +299,13 @@ it('recalculates the article ranking and counts by date without changing the 30-
 });
 
 it('shows separate empty states when no categories or published articles exist', () => {
-  render(
+  const { container } = render(
     <MemoryRouter>
       <ContentAnalytics articles={[]} categories={[]} />
     </MemoryRouter>,
   );
+  const axis = container.querySelectorAll('svg.select-none text[text-anchor="end"]');
+  expect([...axis].map((label) => label.textContent)).toEqual(['0', '1']);
   expect(screen.getByText('No category data yet')).toBeTruthy();
   expect(screen.getByText('No published articles yet')).toBeTruthy();
   expect(screen.getByText('+0% vs previous 30 days')).toBeTruthy();
