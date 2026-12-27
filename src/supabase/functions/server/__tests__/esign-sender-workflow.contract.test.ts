@@ -227,11 +227,9 @@ it('hands over the stored signed copy, and never an unsealed one in its place', 
   kvStore.set(doc, original);
   await check('offer_signed.pdf');
 
-  // The stored copy cannot be read, or was never made. The original still can.
-  const sorry = { error: expect.stringContaining('could not be read') };
+  // The stored copy cannot be read. The original still can.
   io.downloadDocument.mockImplementation((p: string) => (p === 'signed' ? null : p));
-  expect(await json('/download', 503)).toEqual(sorry);
-  seed('completed');
+  const sorry = { error: expect.stringContaining('could not be read') };
   expect(await json('/download', 503)).toEqual(sorry);
 });
 

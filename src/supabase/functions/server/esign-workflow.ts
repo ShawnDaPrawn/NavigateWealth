@@ -32,7 +32,8 @@ import { signAndProtectPdf } from './esign-pdf-protect.ts';
 import { advancePacketRunFromCompletion } from './esign-packet-service.ts';
 import * as kv from './kv_store.tsx';
 import { EsignKeys } from './esign-keys.ts';
-import type { EsignEnvelope } from './esign-types.ts';
+import type { EsignEnvelope, EsignEnvelopeDetails } from './esign-types.ts';
+import { claimSignedCopy, documents } from './repositories/esign-documents-repository.ts';
 
 const log = createModuleLogger('esign-workflow');
 
@@ -40,6 +41,121 @@ const log = createModuleLogger('esign-workflow');
 // Must NOT be top-level to avoid deployment crashes in edge functions.
 const getSupabase = () =>
   createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+/** Steps 2 to 6 below: the certificate, the burn-in, the seal and the upload. */
+async function storeSealedCopy(envelope: EsignEnvelopeDetails) {
+  // 2. Generate Certificate
+  // This also saves the certificate PDF to storage
+  const certResult = await generateCompletionCertificate(envelope.id);
+  if (!certResult.success || !certResult.pdfBuffer) {
+    throw new Error(`Failed to generate certificate: ${certResult.error}`);
+  }
+
+  // 3. Prepare for Burn-in
+  // Get original document
+  const documentPath = envelope.document?.storage_path;
+  if (!documentPath) throw new Error('Original document path not found');
+
+  const originalPdfBuffer = await downloadDocument(documentPath);
+  if (!originalPdfBuffer) throw new Error('Failed to download original document');
+
+  // Get signers (for burn-in data)
+  const signers = await getEnvelopeSigners(envelope.id);
+
+  // Burn-in signatures
+  const { pdfBuffer: burnedPdfBuffer } = await PDFService.burnIn(
+    originalPdfBuffer,
+    Array.isArray(envelope.fields) ? envelope.fields : [],
+    signers,
+  );
+
+  // 4. Merge Certificate
+  const finalPdfBuffer = await PDFService.mergeCertificate(burnedPdfBuffer, certResult.pdfBuffer);
+
+  // 5. Apply digital signature (PKCS#7 cryptographic seal)
+  // This embeds an invisible digital signature that Adobe Reader/Acrobat
+  // will display in the Signature Panel. Any modification to the PDF
+  // after this point will invalidate the signature.
+  const sealed = await signAndProtectPdf(finalPdfBuffer, {
+    reason: `All ${signers.length} signer(s) completed — document sealed`,
+    envelopeId: envelope.id,
+    envelopeTitle: envelope.title,
+  });
+
+  // Compute hash of the final sealed PDF so the /verify page can match it
+  const hash = await calculateHash(sealed);
+
+  // 6. Upload final artifact
+  const { path, error } = await uploadSignedDocument(envelope.id, sealed);
+  if (error) throw new Error(`Failed to upload signed document: ${error}`);
+
+  return { sealed, signers, path, hash };
+}
+
+/** Put the seal in the history, and its hash where /verify looks. */
+async function recordSeal(
+  envelopeId: string,
+  { sealed, signers, hash }: { sealed: Uint8Array; signers: EsignSigner[]; hash: string },
+) {
+  // Recorded only now that the sealed copy exists: the certificate of a later
+  // attempt prints the time of the seal from this event.
+  await logAuditEvent({
+    envelopeId,
+    actorType: 'system',
+    action: 'digital_signature_applied',
+    metadata: { signerCount: signers.length, pdfSizeBytes: sealed.length },
+  });
+
+  // Index the sealed hash so the public /verify page answers with a single
+  // read instead of scanning every envelope. Best-effort: verification
+  // falls back to the scan (and backfills this) if the write is lost.
+  try {
+    await kv.set(EsignKeys.verifyHashIndex(hash), {
+      envelope_id: envelopeId,
+      match_type: 'signed',
+    });
+  } catch (indexErr) {
+    log.warn(`Verify index write failed for ${envelopeId}: ${getErrMsg(indexErr)}`);
+  }
+}
+
+/**
+ * Make the signed copy of an envelope that completed without one, the way
+ * completion does. Nobody is told, and its status, dates and signers stay as
+ * they are; the history says who had it made and when.
+ *
+ * Null when it could not be made, or when somebody else is making it now.
+ */
+export async function makeMissingSignedCopy(
+  envelopeId: string,
+  by: { actorId: string; email?: string; ip?: string; userAgent?: string },
+): Promise<Uint8Array | null> {
+  const claim = await claimSignedCopy(envelopeId);
+  if (!claim) return null;
+  try {
+    const envelope = await getEnvelopeDetails(envelopeId);
+    if (!envelope) return null;
+    // Made by somebody else since this download asked for it.
+    if (envelope.signed_document_path) return await downloadDocument(envelope.signed_document_path);
+
+    const copy = await storeSealedCopy(envelope);
+    if (!(await documents.addSignedCopy(envelopeId, copy.path, copy.hash))) return null;
+    await recordSeal(envelopeId, copy);
+    await logAuditEvent({
+      envelopeId,
+      actorType: 'sender_user',
+      action: 'signed_copy_made_later',
+      ...by,
+    });
+    return copy.sealed;
+  } catch (error: unknown) {
+    log.error(`The missing signed copy of envelope ${envelopeId} could not be made:`, error);
+    return null;
+  } finally {
+    // The copy is safe by now; an unreleased claim lapses by itself.
+    await claim.release().catch(() => log.warn(`Signed copy claim not released: ${envelopeId}`));
+  }
+}
 
 /**
  * Complete an envelope:
@@ -85,87 +201,18 @@ export async function completeEnvelope(
       if (!live) return { success: true };
     }
 
-    // 2. Generate Certificate
-    // This also saves the certificate PDF to storage
-    const certResult = await generateCompletionCertificate(envelopeId);
-    if (!certResult.success || !certResult.pdfBuffer) {
-      throw new Error(`Failed to generate certificate: ${certResult.error}`);
-    }
-
-    // 3. Prepare for Burn-in
-    // Get original document
-    const documentPath = envelope.document?.storage_path;
-    if (!documentPath) throw new Error('Original document path not found');
-
-    const originalPdfBuffer = await downloadDocument(documentPath);
-    if (!originalPdfBuffer) throw new Error('Failed to download original document');
-
-    // Get signers (for burn-in data)
-    const signers = await getEnvelopeSigners(envelopeId);
-
-    // Burn-in signatures
-    const { pdfBuffer: burnedPdfBuffer } = await PDFService.burnIn(
-      originalPdfBuffer,
-      Array.isArray(envelope.fields) ? envelope.fields : [],
-      signers,
-    );
-
-    // 4. Merge Certificate
-    const finalPdfBuffer = await PDFService.mergeCertificate(burnedPdfBuffer, certResult.pdfBuffer);
-
-    // 5. Apply digital signature (PKCS#7 cryptographic seal)
-    // This embeds an invisible digital signature that Adobe Reader/Acrobat
-    // will display in the Signature Panel. Any modification to the PDF
-    // after this point will invalidate the signature.
-    const sealedPdfBuffer = await signAndProtectPdf(finalPdfBuffer, {
-      reason: `All ${signers.length} signer(s) completed — document sealed`,
-      envelopeId,
-      envelopeTitle: envelope.title,
-    });
-
-    // Compute hash of the final sealed PDF so the /verify page can match it
-    const sealedHash = await calculateHash(sealedPdfBuffer);
-
-    // 6. Upload final artifact
-    const { path: signedDocPath, error: uploadError } = await uploadSignedDocument(
-      envelopeId,
-      sealedPdfBuffer,
-    );
-
-    if (uploadError) throw new Error(`Failed to upload signed document: ${uploadError}`);
+    // 2 to 6. Make the sealed copy and store it.
+    const { sealed, signers, path, hash } = await storeSealedCopy(envelope);
 
     // 7. Update envelope with artifact path and sealed hash
     const stored = await updateEnvelopeStatus(envelopeId, 'completed', {
-      signed_document_path: signedDocPath,
-      signed_document_hash: sealedHash,
+      signed_document_path: path,
+      signed_document_hash: hash,
     });
     if (!stored) return { success: true };
+    await recordSeal(envelopeId, { sealed, signers, hash });
 
-    // Recorded only now that the sealed copy exists: the certificate of a later
-    // attempt prints the time of the seal from this event.
-    await logAuditEvent({
-      envelopeId,
-      actorType: 'system',
-      action: 'digital_signature_applied',
-      metadata: {
-        signerCount: signers.length,
-        pdfSizeBytes: sealedPdfBuffer.length,
-      },
-    });
-
-    // Index the sealed hash so the public /verify page answers with a single
-    // read instead of scanning every envelope. Best-effort: verification
-    // falls back to the scan (and backfills this) if the write is lost.
-    try {
-      await kv.set(EsignKeys.verifyHashIndex(sealedHash), {
-        envelope_id: envelopeId,
-        match_type: 'signed',
-      });
-    } catch (indexErr) {
-      log.warn(`Verify index write failed for ${envelopeId}: ${getErrMsg(indexErr)}`);
-    }
-
-    log.success(`Envelope ${envelopeId} completion workflow finished. Artifact: ${signedDocPath}`);
+    log.success(`Envelope ${envelopeId} completion workflow finished. Artifact: ${path}`);
 
     // 7.5 P4.8 — If the envelope was spawned from a packet run, advance
     //     the run so step N+1 sends automatically. We re-read the
@@ -189,9 +236,7 @@ export async function completeEnvelope(
     try {
       log.info(`Sending completion emails for envelope ${envelopeId}...`);
 
-      const attachmentContent = btoa(
-        Array.from(sealedPdfBuffer, (b) => String.fromCharCode(b)).join(''),
-      );
+      const attachmentContent = btoa(Array.from(sealed, (b) => String.fromCharCode(b)).join(''));
       const attachmentName =
         envelope.document?.original_filename?.replace('.pdf', '_signed.pdf') ||
         'signed_document.pdf';

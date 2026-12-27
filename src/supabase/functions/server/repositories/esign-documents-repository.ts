@@ -44,6 +44,16 @@ export const documents = {
     }
     throw new Error('The envelope is being changed by someone else');
   },
+  /**
+   * Give an envelope that completed without a signed copy its copy. Nothing
+   * else on the record changes. False when it has one by now.
+   */
+  async addSignedCopy(id: string, path: string, hash: string): Promise<boolean> {
+    const current = await documents.envelope(id);
+    if (!current || current.signed_document_path || current.deleted_at) return false;
+    const next = { ...current, signed_document_path: path, signed_document_hash: hash };
+    return kv.setIfFieldEquals(EsignKeys.envelope(id), next, 'status', 'completed');
+  },
   auditEvents(id: string): Promise<EsignAuditEvent[]> {
     return kv.getByPrefixWhereFieldEquals(EsignKeys.PREFIX_AUDIT, 'envelope_id', id);
   },
@@ -134,8 +144,8 @@ type SentFields = Required<
   Pick<EsignEnvelope, 'signing_mode' | 'sent_at' | 'expires_at' | 'consent_version'>
 >;
 
-export async function claimInvitation(id: string) {
-  const key = EsignKeys.invitationClaim(id);
+/** Take a piece of work that only one worker may do. Null while another has it. */
+async function takeClaim(key: string): Promise<Claim | null> {
   const owner = crypto.randomUUID();
   const claim: Claim = { owner, expiresAt: Date.now() + INVITE_LEASE_MS };
   if (!(await kv.setIfAbsent(key, claim))) {
@@ -145,6 +155,20 @@ export async function claimInvitation(id: string) {
     // A second worker can recover the same stale claim. Only one can win.
     if (!(await kv.setIfFieldEquals(key, claim, 'owner', current.owner))) return null;
   }
+  return claim;
+}
+
+/** The right to make a missing signed copy, so that two people never make two. */
+export async function claimSignedCopy(id: string) {
+  const key = EsignKeys.signedCopyClaim(id);
+  const claim = await takeClaim(key);
+  return claim && { release: () => kv.delIfFieldEquals(key, 'owner', claim.owner) };
+}
+
+export async function claimInvitation(id: string) {
+  const key = EsignKeys.invitationClaim(id);
+  const claim = await takeClaim(key);
+  if (!claim) return null;
 
   let released = false;
   return {
@@ -166,7 +190,7 @@ export async function claimInvitation(id: string) {
     },
     release() {
       released = true;
-      return kv.delIfFieldEquals(key, 'owner', owner);
+      return kv.delIfFieldEquals(key, 'owner', claim.owner);
     },
   };
 }

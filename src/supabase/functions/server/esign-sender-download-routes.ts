@@ -8,6 +8,7 @@ import {
 } from './esign-route-helpers.ts';
 import { updateEnvelopeStatus, getAuditTrail, logAuditEvent } from './esign-services.ts';
 import { downloadDocument } from './esign-storage.ts';
+import { makeMissingSignedCopy } from './esign-workflow.ts';
 import { buildEvidencePack } from './esign-evidence-export.ts';
 import { getReminderConfig, setReminderConfig } from './esign-automation.ts';
 import { corsResponseHeaders } from './cors-origin.ts';
@@ -47,15 +48,21 @@ app.get('/envelopes/:envelopeId/download', async (c) => {
 
     // The sealed copy, or nothing. A copy used to be built here when the stored
     // one could not be read: it had no seal, and /verify did not recognise it.
-    const signedPdfBuffer = envelope.signed_document_path
-      ? await downloadDocument(envelope.signed_document_path)
-      : null;
+    // Only an envelope that never got one is given one, and only once: a second
+    // copy would have another hash, and the first would no longer verify.
+    const { signed_document_path: path } = envelope;
+    const signedPdfBuffer = path
+      ? await downloadDocument(path)
+      : await makeMissingSignedCopy(envelopeId, {
+          actorId: ctx.user.id,
+          email: ctx.user.email,
+          ...getRequestMetadata(c),
+        });
     if (!signedPdfBuffer) {
-      log.error(`The signed copy of envelope ${envelopeId} could not be read`);
+      log.error(`No signed copy of envelope ${envelopeId} to hand over (${path ?? 'not stored'})`);
       return c.json(
         {
-          error:
-            'The signed copy could not be read. Please try again in a few minutes. If it still fails, please report it.',
+          error: `${path ? 'The signed copy could not be read' : 'The signed copy is not ready'}. Please try again in a few minutes. If it still fails, please report it.`,
         },
         503,
       );
