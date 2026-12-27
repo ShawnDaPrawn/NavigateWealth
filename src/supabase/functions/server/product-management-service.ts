@@ -5,7 +5,8 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
-import { ValidationError, NotFoundError } from './error.middleware.ts';
+import { APIError, ValidationError, NotFoundError } from './error.middleware.ts';
+import { clientPolicies } from './repositories/integration-book-repository.ts';
 import type { Provider, Product, Integration, ProductFilters } from './product-management-types.ts';
 
 const log = createModuleLogger('product-management-service');
@@ -138,9 +139,24 @@ export class ProductManagementService {
   }
 
   /**
-   * Delete provider
+   * Delete provider. Refused while a policy names it: statements and portal
+   * updates find their policies through this record, and a provider added again
+   * under the same name is another one.
    */
   async deleteProvider(providerId: string): Promise<void> {
+    const books = await clientPolicies.listAll('is the provider still in use');
+    const inUse = books
+      .flat()
+      .filter((policy) => policy.providerId === providerId && !policy.archived).length;
+    if (inUse > 0) {
+      const policies = inUse === 1 ? '1 policy still uses' : `${inUse} policies still use`;
+      throw new APIError(
+        `${policies} this provider, so it was not deleted. Choose another provider there first.`,
+        409,
+        'PROVIDER_IN_USE',
+      );
+    }
+
     await kv.del(`provider:${providerId}`);
 
     log.success('Provider deleted', { providerId });

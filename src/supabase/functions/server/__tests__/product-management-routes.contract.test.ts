@@ -112,6 +112,35 @@ describe('product management', () => {
     }
   });
 
+  it('keeps a provider that a policy still uses, and says how many do', async () => {
+    kvStore.set('provider:p1', { id: 'p1', name: 'Alpha' });
+    kvStore.set('policies:client:a', [
+      { id: '1', providerId: 'p1' },
+      { id: '2', providerId: 'p2' },
+    ]);
+    kvStore.set('policies:client:b', [
+      { id: '3', providerId: 'p1' },
+      { id: '4', providerId: 'p1', archived: true },
+    ]);
+    const refused = await call('DELETE', '/providers/p1', undefined, 409);
+    expect(refused).toMatchObject({
+      code: 'PROVIDER_IN_USE',
+      error: expect.stringMatching(/^2 policies still use this provider, so it was not deleted/),
+    });
+    expect(kvStore.has('provider:p1')).toBe(true);
+    expect(audit).not.toHaveBeenCalled();
+
+    // Nobody can say that it is free when the policies cannot be read.
+    vi.mocked(kv.getByPrefix).mockRejectedValueOnce(new Error('offline'));
+    expect((await request(app, '/providers/p1', { method: 'DELETE' })).status).toBe(500);
+    expect(kvStore.has('provider:p1')).toBe(true);
+
+    kvStore.set('policies:client:a', []);
+    kvStore.set('policies:client:b', [{ id: '4', providerId: 'p1', archived: true }]);
+    await call('DELETE', '/providers/p1');
+    expect(kvStore.has('provider:p1')).toBe(false);
+  });
+
   it('preserves legacy mappings, reports partial failures and skips previous imports', async () => {
     const migrate = () => call('POST', '/providers/migrate');
     expect((await migrate()).errors).toEqual(['No legacy providers found']);
