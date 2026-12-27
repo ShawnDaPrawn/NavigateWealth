@@ -102,6 +102,7 @@ export function DashboardModule({ onModuleChange, onViewTask }: DashboardModuleP
         onModuleChange={onModuleChange}
         tasksDueToday={tasks.filter((task) => !isTaskOverdue(task)).length}
         tasksDueTodayFailed={errors.tasks}
+        tasksDueTodayLoading={loadingStates.tasks}
       />
 
       {/* ── Practice at a glance ──────────────────────────────────────── */}

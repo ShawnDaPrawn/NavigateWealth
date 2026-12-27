@@ -8,6 +8,8 @@ interface NeedsAttentionCardProps {
   tasksDueToday: number;
   /** The Due today request failed, so the count is unknown. */
   tasksDueTodayFailed?: boolean;
+  /** The Due today request has not answered yet. */
+  tasksDueTodayLoading?: boolean;
 }
 
 interface AttentionTile {
@@ -15,6 +17,8 @@ interface AttentionTile {
   count: number;
   /** The count could not be loaded: show "—", not a misleading 0. */
   failed?: boolean;
+  /** The count has not arrived yet, so it shows "—" too. */
+  loading?: boolean;
   label: (n: number) => string;
   caption: string;
   destination: string;
@@ -31,6 +35,7 @@ export function NeedsAttentionCard({
   onModuleChange,
   tasksDueToday,
   tasksDueTodayFailed = false,
+  tasksDueTodayLoading = false,
 }: NeedsAttentionCardProps) {
   const counts = usePendingCounts();
 
@@ -39,6 +44,7 @@ export function NeedsAttentionCard({
       module: 'applications',
       count: counts.applications?.count ?? 0,
       failed: counts.applications?.failed,
+      loading: counts.applications?.loading,
       label: (n) => (n === 1 ? 'Application to review' : 'Applications to review'),
       caption: 'Pending review',
       destination: 'Applications',
@@ -47,6 +53,7 @@ export function NeedsAttentionCard({
       module: 'submissions',
       count: counts.submissions?.count ?? 0,
       failed: counts.submissions?.failed,
+      loading: counts.submissions?.loading,
       label: (n) => (n === 1 ? 'New submission' : 'New submissions'),
       caption: 'Not picked up yet',
       destination: 'Submissions',
@@ -55,6 +62,7 @@ export function NeedsAttentionCard({
       module: 'tasks',
       count: tasksDueToday,
       failed: tasksDueTodayFailed,
+      loading: tasksDueTodayLoading,
       label: (n) => (n === 1 ? 'Task due today' : 'Tasks due today'),
       caption: 'Due today',
       destination: 'To-Do',
@@ -63,6 +71,7 @@ export function NeedsAttentionCard({
       module: 'issues',
       count: counts.issues?.count ?? 0,
       failed: counts.issues?.failed,
+      loading: counts.issues?.loading,
       label: (n) => (n === 1 ? 'Open issue' : 'Open issues'),
       caption: 'Unresolved',
       destination: 'Issue Manager',
@@ -86,7 +95,7 @@ export function NeedsAttentionCard({
                 tile.urgent && tile.count > 0 && !tile.failed ? { color: '#b91c1c' } : undefined
               }
             >
-              {tile.failed ? '—' : tile.count.toLocaleString()}
+              {tile.failed || tile.loading ? '—' : tile.count.toLocaleString()}
             </span>
             <span className="k">{tile.label(tile.count)}</span>
             <span className="m">

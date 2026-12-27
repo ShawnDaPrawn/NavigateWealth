@@ -31,24 +31,26 @@ const ALL_MODULES: AdminModule[] = [
   'ai-management',
 ];
 
-/** A badge count; `failed` is set when its request failed (the count is then 0). */
+/** A badge count. While it is `loading`, or once it has `failed`, the count is 0. */
 // A type alias (not an interface) so it fits the sidebar's indexed PendingCounts.
 export type PendingCount = {
   count: number;
   failed?: boolean;
+  loading?: boolean;
 };
 
 /** Build a zeroed-out counts record — used as placeholder and fallback */
-function buildEmptyCounts(): Record<AdminModule, PendingCount> {
+function buildEmptyCounts(count: PendingCount = { count: 0 }): Record<AdminModule, PendingCount> {
   const result = {} as Record<AdminModule, PendingCount>;
   for (const mod of ALL_MODULES) {
-    result[mod] = { count: 0 };
+    result[mod] = { ...count };
   }
   return result;
 }
 
-/** Module-level stable placeholder so React Query never re-creates it */
 const EMPTY_COUNTS = buildEmptyCounts();
+/** Module-level stable placeholder so React Query never re-creates it */
+const LOADING_COUNTS = buildEmptyCounts({ count: 0, loading: true });
 
 function safeCount(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
@@ -141,11 +143,10 @@ export function usePendingCounts(): Record<AdminModule, PendingCount> {
     staleTime: 30_000, // 30 seconds
     gcTime: 5 * 60 * 1000, // 5 minutes — clean up when admin panel unmounts
     retry: 1,
-    // Return empty counts on error
-    placeholderData: EMPTY_COUNTS,
+    placeholderData: LOADING_COUNTS,
   });
 
-  // Return data or placeholder
+  // Return empty counts on error
   return data || EMPTY_COUNTS;
 }
 
