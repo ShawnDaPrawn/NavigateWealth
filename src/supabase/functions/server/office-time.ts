@@ -14,6 +14,11 @@ export function workingDaysAfter(from: Date, days: number): string {
   return new Date(at).toISOString().slice(0, 10);
 }
 
+/** The South African calendar day as a running number, so two days can be subtracted. */
+export function officeDayNumber(at: Date): number {
+  return Math.floor((at.getTime() + SAST_OFFSET_MS) / DAY_MS);
+}
+
 /** "5 December 2026 at 14:32", in South African time. */
 export function officeDateTime(at: Date): string {
   const local = new Date(at.getTime() + SAST_OFFSET_MS);

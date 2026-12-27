@@ -4,6 +4,11 @@ export type UnsavedChangesGuardOptions = {
   onDiscard: () => void;
   enabled?: boolean;
   message?: string;
+  /**
+   * Address parameters that only switch the view inside this page. A change to them is not
+   * leaving, so it does not ask. Pass a constant, not a new array on each render.
+   */
+  ownParams?: readonly string[];
 };
 
 export type UnsavedChangesDialogProps = {

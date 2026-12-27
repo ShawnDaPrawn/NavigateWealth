@@ -205,8 +205,7 @@ export function AutoContentPanel({ onArticlesGenerated }: AutoContentPanelProps)
         // Refresh history
         loadHistory(id);
         // Refresh configs for updated stats
-        const data = await PublicationsAPI.AutoContent.getConfigs();
-        setConfigs(data);
+        setConfigs(await PublicationsAPI.AutoContent.getConfigs());
 
         if (result.articlesGenerated > 0) {
           toast.success(`${result.articlesGenerated} draft article(s) generated`);
@@ -233,17 +232,17 @@ export function AutoContentPanel({ onArticlesGenerated }: AutoContentPanelProps)
     try {
       const results = await PublicationsAPI.AutoContent.triggerAll();
       const totalGenerated = results.reduce((sum, r) => sum + r.articlesGenerated, 0);
+      const failed = results.filter((r) => r.status === 'error');
+      if (failed.length > 0) toast.error(failed.map((r) => r.summary).join('. '));
       if (totalGenerated > 0) {
         toast.success(
           `${totalGenerated} draft article(s) generated across ${results.length} pipeline(s)`,
         );
         onArticlesGenerated?.();
-      } else {
+      } else if (failed.length === 0) {
         toast.info('No new articles generated — all pipelines returned no actionable content');
       }
-      // Refresh
-      const data = await PublicationsAPI.AutoContent.getConfigs();
-      setConfigs(data);
+      setConfigs(await PublicationsAPI.AutoContent.getConfigs());
     } catch (err) {
       toast.error('Failed to trigger pipelines');
       console.error('Trigger-all error:', err);

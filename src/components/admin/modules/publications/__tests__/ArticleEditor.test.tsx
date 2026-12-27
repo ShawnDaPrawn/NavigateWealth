@@ -10,10 +10,10 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render as rtlRender, screen } from '@/test/utils';
-import { MemoryRouter } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import type { ReactElement } from 'react';
 
-const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: DataRouter });
 
 const formStub = {
   formData: {

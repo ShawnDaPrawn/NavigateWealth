@@ -22,7 +22,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useEditor, EditorContent } from '@tiptap/react';
+import { useEditor, EditorContent, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Underline } from '@tiptap/extension-underline';
 import { Link as LinkExtension } from '@tiptap/extension-link';
@@ -60,6 +60,12 @@ interface RichTextEditorProps {
   articleCategory?: string;
 }
 
+/** Blocks are counted apart, or the last word of one runs into the first of the next. */
+function countText({ state: { doc } }: Editor) {
+  const words = doc.textBetween(0, doc.content.size, ' ').split(/\s+/).filter(Boolean).length;
+  return { words, characters: doc.textContent.length };
+}
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -84,9 +90,7 @@ export function RichTextEditor({
   // Image dialog
   const [showImageDialog, setShowImageDialog] = useState(false);
 
-  // Word count
-  const [wordCount, setWordCount] = useState(0);
-  const [charCount, setCharCount] = useState(0);
+  const [count, setCount] = useState({ words: 0, characters: 0 });
 
   // AI Writing Panel
   const [showAIPanel, setShowAIPanel] = useState(false);
@@ -185,11 +189,9 @@ export function RichTextEditor({
         onChange(html);
       }
 
-      // Update word & char count
-      const text = ed.state.doc.textContent;
-      setCharCount(text.length);
-      setWordCount(text.trim() ? text.trim().split(/\s+/).length : 0);
+      setCount(countText(ed));
     },
+    onCreate: ({ editor: ed }) => setCount(countText(ed)),
   });
 
   // Sync external value changes (e.g., form reset, load existing article)
@@ -203,6 +205,7 @@ export function RichTextEditor({
       // Tiptap v3: setContent's 2nd argument is an options object, not a
       // positional emitUpdate boolean (emitUpdate now defaults to true).
       editor.commands.setContent(value || '<p></p>', { emitUpdate: false });
+      setCount(countText(editor));
       initialContentRef.current = value;
       setTimeout(() => {
         isExternalUpdateRef.current = false;
@@ -352,11 +355,11 @@ export function RichTextEditor({
       {/* Footer — word count & help */}
       <div className="flex items-center justify-between text-xs text-gray-500 px-1 pt-2">
         <div className="flex items-center gap-4">
-          <span>{wordCount.toLocaleString()} words</span>
-          <span>{charCount.toLocaleString()} characters</span>
-          {wordCount > 0 && (
+          <span>{count.words.toLocaleString()} words</span>
+          <span>{count.characters.toLocaleString()} characters</span>
+          {count.words > 0 && (
             <span className="text-gray-400">
-              ~{Math.max(1, Math.ceil(wordCount / 200))} min read
+              ~{Math.max(1, Math.ceil(count.words / 200))} min read
             </span>
           )}
         </div>

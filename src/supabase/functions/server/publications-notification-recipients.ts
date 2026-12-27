@@ -1,5 +1,6 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
+import { APIError } from './error.middleware.ts';
 import { backfillLegacyNewsletterSubscribersToGroup } from './newsletter-group-service.ts';
 import {
   chunkArray,
@@ -130,17 +131,17 @@ async function collectRecipientsFromRequestedLegacySubscriptions(
   recipientMap: Map<string, ArticleNotificationRecipient>,
   requestedEmails: Set<string>,
 ): Promise<number> {
-  const unresolvedEmails = [...requestedEmails].filter((email) => !recipientMap.has(email));
-  if (unresolvedEmails.length === 0) return 0;
-
   let addedCount = 0;
 
-  for (const email of unresolvedEmails) {
+  for (const email of requestedEmails) {
     try {
       const subscription = (await kv.get(
         `${NEWSLETTER_PREFIX}${email}`,
       )) as NewsletterSubscription | null;
-      if (!subscription || !subscription.confirmed || subscription.active === false) continue;
+      // The group can still hold someone who has unsubscribed.
+      if (subscription?.active === false) recipientMap.delete(email);
+      if (!subscription?.confirmed || subscription.active === false) continue;
+      if (recipientMap.has(email)) continue;
 
       const firstName = subscription.name || extractFirstName(email);
       recipientMap.set(email, {
@@ -150,7 +151,8 @@ async function collectRecipientsFromRequestedLegacySubscriptions(
       });
       addedCount++;
     } catch (error) {
-      log.warn('Failed to resolve legacy newsletter subscription for requested recipient', {
+      recipientMap.delete(email);
+      log.warn('Left out a requested recipient: their consent could not be read', {
         email,
         error: normalizeSendError(error),
       });
@@ -207,6 +209,16 @@ async function collectRecipientsFromAllLegacySubscriptions(
   }
 }
 
+/** Part of the list must not go out as if it were all of it. */
+function audienceUnreadable(err: unknown): APIError {
+  log.error('The article audience could not be read', err);
+  return new APIError(
+    'The subscriber list could not be read, so nobody was emailed. Try again in a few minutes.',
+    503,
+    'AUDIENCE_UNREADABLE',
+  );
+}
+
 export async function collectArticleNotificationRecipients(
   recipientEmails?: string[],
 ): Promise<ArticleNotificationRecipient[]> {
@@ -238,7 +250,7 @@ export async function collectArticleNotificationRecipients(
       totalUniqueRecipients: recipientMap.size,
     });
   } catch (err) {
-    log.error('Failed to fetch Newsletter Contacts group recipients (non-blocking)', err);
+    throw audienceUnreadable(err);
   }
 
   if (requestedEmails) {
@@ -259,7 +271,7 @@ export async function collectArticleNotificationRecipients(
         totalUniqueRecipients: recipientMap.size,
       });
     } catch (err) {
-      log.error('Failed to fetch recipients from legacy newsletter subscriptions', err);
+      throw audienceUnreadable(err);
     }
   }
 
