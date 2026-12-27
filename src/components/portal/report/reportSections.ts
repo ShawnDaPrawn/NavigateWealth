@@ -200,7 +200,9 @@ export function retirementShare(r: HomePlan['retirement']): number | null {
   if (!r.reviewed || !Number.isFinite(r.projected) || !Number.isFinite(r.required)) return null;
   const projected = r.projected ?? 0;
   const required = r.required ?? 0;
-  return required > 0 ? Math.round((projected / required) * 100) : 100;
+  if (projected >= required) return 100;
+  // 99.6% is still short: never say 100% while the analysis shows a gap.
+  return Math.min(Math.round((projected / required) * 100), 99);
 }
 
 export function retirementPage(

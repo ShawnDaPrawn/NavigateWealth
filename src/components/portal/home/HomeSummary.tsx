@@ -195,6 +195,7 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
           overview={{ ...overview, fnaFailed }}
           adviser={assigned ? adviser?.name : undefined}
           waiting={waiting}
+          policyExpenses={portfolio?.policyBudgetExpenses}
           ready={!!portfolio}
         />
       </header>

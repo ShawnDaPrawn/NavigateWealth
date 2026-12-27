@@ -293,6 +293,28 @@ describe('client report', () => {
     expect(none.cover[2]).toMatchObject({ value: '100% on course', tone: 'covered' });
   });
 
+  it('never says on course while the analysis still shows a gap', () => {
+    // At retirement age no monthly amount can close a gap, so there is none to
+    // name; and 99.6% of the need is not all of it.
+    const r = build(published, {
+      ...reviewed,
+      retirement: {
+        ...reviewed.retirement,
+        projected: 9_960_000,
+        required: 10_000_000,
+        extraMonthly: 0,
+      },
+    });
+    expect(r.cover[2]).toMatchObject({
+      value: '99% on course',
+      sub: 'R40,000 short of what your plan needs',
+      tone: 'short',
+    });
+    expect(blocks(page(r.sections, 'Your retirement'), 'bars')[0].heading).toBe(
+      'On course for 99% of what your plan needs',
+    );
+  });
+
   it('weighs income protection against both the temporary and the permanent need', () => {
     const o = overview({
       fnaStatuses: [{ key: 'risk', status: 'published', publishedAt: '2026-09-03T08:00:00Z' }],
