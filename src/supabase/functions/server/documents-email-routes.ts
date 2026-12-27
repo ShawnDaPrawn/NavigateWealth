@@ -158,6 +158,7 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
     }
 
     // 2. Generate ZIPs
+    const unreadable: string[] = [];
     for (const [subcatName, docs] of Object.entries(docsBySubcategory)) {
       const zipWriter = new ZipWriter(new Uint8ArrayWriter(), {
         bufferedWrite: true,
@@ -171,6 +172,7 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
       const folderName = `${safeSubcatName}/`; // Folder inside zip matches subcategory name
 
       let filesAdded = 0;
+      const packedNames = new Set<string>();
 
       for (const docData of docs) {
         // Download file
@@ -182,6 +184,7 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
           log.error('Failed to download a document for the ZIP', downloadError, {
             documentId: docData.id,
           });
+          unreadable.push(docData.fileName || docData.title);
           continue;
         }
 
@@ -198,7 +201,12 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
         if (namePart.length > 50) namePart = namePart.substring(0, 50);
 
         // Path inside zip: Subcategory/Filename.ext
-        const safeFileName = `${folderName}${namePart}${extPart}`;
+        let safeFileName = `${folderName}${namePart}${extPart}`;
+        // The ZIP refuses a name it already holds, and Windows ignores case.
+        for (let copy = 2; packedNames.has(safeFileName.toLowerCase()); copy++) {
+          safeFileName = `${folderName}${namePart}_${copy}${extPart}`;
+        }
+        packedNames.add(safeFileName.toLowerCase());
 
         await zipWriter.add(safeFileName, new Uint8ArrayReader(new Uint8Array(fileBuffer)), {
           level: 0, // No compression needed
@@ -226,8 +234,10 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
       }
     }
 
-    if (attachments.length === 0) {
-      return c.json({ success: false, error: 'Failed to generate any valid ZIP files' }, 500);
+    // The admin chose every one of these files, and is told that they were sent.
+    if (unreadable.length > 0) {
+      const error = `${unreadable.join(', ')} could not be read, so nothing was sent. Try again, or send the other documents without it.`;
+      return c.json({ success: false, error }, 500);
     }
 
     // Get email template and settings

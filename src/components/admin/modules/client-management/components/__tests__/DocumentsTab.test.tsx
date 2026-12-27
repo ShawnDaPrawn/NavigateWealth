@@ -382,9 +382,10 @@ describe('client document actions', () => {
     await screen.findByText('Welcome');
     action('Resend Pack');
     cc();
-    vi.mocked(api.post).mockRejectedValueOnce(new Error('offline'));
+    const reason = 'Terms.pdf could not be read, so nothing was sent.';
+    vi.mocked(api.post).mockRejectedValueOnce(new Error(reason));
     click('Send Email');
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to resend document pack'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason));
     click('Send Email');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(api.post).toHaveBeenLastCalledWith('/documents/client-1/email', {

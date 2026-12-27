@@ -320,7 +320,7 @@ export function DocumentsTab({ selectedClient }: DocumentsTabProps) {
       setCcAdmin(false);
     } catch (error) {
       console.error('❌ Error resending pack:', error);
-      toast.error('Failed to resend document pack');
+      toast.error(error instanceof Error ? error.message : 'Failed to resend document pack');
     } finally {
       setSendingEmail(false);
     }

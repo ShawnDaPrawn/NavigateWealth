@@ -220,20 +220,32 @@ it('uses the supplied contact details if the profile lookup is unavailable', asy
   });
 });
 
-it('omits unavailable files and sends only the successful category on a resend', async () => {
-  add('tax', { subcategory: 'Tax' });
-  io.download.mockResolvedValueOnce({ error: 'missing' });
-  await send({ documentIds: ['tax', 'plan'], emailType: 'resend', email: 'updated@example.test' });
+it('resends to the address the admin has in hand, in the words of a resend', async () => {
+  await send({ emailType: 'resend', email: 'updated@example.test' });
   const message = io.send.mock.calls[0][0];
   expect(message.to).toBe('updated@example.test');
-  expect(message.attachments).toMatchObject([{ filename: 'Risk_planning.zip' }]);
   for (const body of [message.text, message.html])
     expect(body).toContain('documents you requested');
 });
 
-it('never sends an empty archive when storage fails', async () => {
-  io.download.mockResolvedValue({ error: 'offline' });
-  expect(await send({}, 500)).toMatchObject({ error: 'Failed to generate any valid ZIP files' });
+it('packs files that share a name once it is shortened, each under its own', async () => {
+  const name = 'Record of advice on the retirement annuity at Example Life';
+  add('first', { subcategory: 'Advice', fileName: `${name} part 1.pdf` });
+  add('second', { subcategory: 'Advice', fileName: `${name} part 2.pdf` });
+  await send({ documentIds: ['first', 'second'] });
+  const [pack] = io.send.mock.calls[0][0].attachments;
+  const packed = 'Advice/Record_of_advice_on_the_retirement_annuity_at_Exam';
+  expect(await readFiles(pack.content, profile.idNumber)).toEqual({
+    [`${packed}.pdf`]: 'client-a/first',
+    [`${packed}_2.pdf`]: 'client-a/second',
+  });
+});
+
+it('sends nothing when a chosen file cannot be read, and names it', async () => {
+  add('tax', { subcategory: 'Tax', fileName: 'Tax certificate.pdf' });
+  io.download.mockResolvedValueOnce({ error: 'missing' });
+  const { error } = await send({ documentIds: ['tax', 'plan'] }, 500);
+  expect(error).toContain('Tax certificate.pdf could not be read, so nothing was sent.');
   expect(io.send).not.toHaveBeenCalled();
 });
 it('reports delivery failure when the mail provider declines or throws', async () => {
