@@ -43,6 +43,7 @@ import {
   recordSessionTwoFactor,
 } from './repositories/two-factor-session-repository.ts';
 import { loginChallenges } from './repositories/login-challenge-repository.ts';
+import { liftSuspension, storeSuspension } from './repositories/account-suspension-repository.ts';
 import { checkRateLimit } from './rateLimiter.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
 import { stripBearerPrefix } from './bearer-token.ts';
@@ -158,7 +159,7 @@ app.post('/:userId/suspend', requireAuth, async (c) => {
     );
 
     // Get or create security status
-    const securityStatus: UserSecurityStatus = (await kv.get(`security:${userId}`)) || {
+    let securityStatus: UserSecurityStatus = (await kv.get(`security:${userId}`)) || {
       suspended: false,
       twoFactorEnabled: false,
     };
@@ -179,7 +180,10 @@ app.post('/:userId/suspend', requireAuth, async (c) => {
       await kv.del(`2fa_failures:${userId}`);
     }
 
-    await kv.set(`security:${userId}`, securityStatus);
+    // The flag and the profile's status, together (§12.3).
+    securityStatus = suspended
+      ? await storeSuspension(userId, securityStatus)
+      : await liftSuspension(userId, securityStatus);
 
     // Log activity
     const timestamp = new Date().toISOString();
@@ -527,24 +531,7 @@ app.post('/:userId/2fa/verify-code', requirePrimaryAuth, async (c) => {
         securityStatus.suspendedAt = new Date().toISOString();
         securityStatus.suspendedBy = 'system';
         securityStatus.suspendedReason = `Automatic suspension: ${MAX_CUMULATIVE_FAILURES} failed two-factor authentication attempts`;
-        await kv.set(`security:${userId}`, securityStatus);
-
-        // Also update the profile entry if it exists (§12.3 multi-entry consistency)
-        const profileKeys = await kv.getByPrefix(`user_profile:${userId}:`);
-        if (profileKeys && profileKeys.length > 0) {
-          for (const profile of profileKeys) {
-            if (profile && typeof profile === 'object' && 'accountStatus' in profile) {
-              (profile as Record<string, unknown>).accountStatus = 'suspended';
-            }
-          }
-          // Re-persist — we need the key names; getByPrefix returns values only,
-          // so we target the known personal_info facet.
-          const personalInfo = await kv.get(`user_profile:${userId}:personal_info`);
-          if (personalInfo) {
-            personalInfo.accountStatus = 'suspended';
-            await kv.set(`user_profile:${userId}:personal_info`, personalInfo);
-          }
-        }
+        await storeSuspension(userId, securityStatus);
 
         // Delete the current code to prevent further attempts
         await loginChallenges.consume(userId, failed);
