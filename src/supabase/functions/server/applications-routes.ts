@@ -11,7 +11,6 @@ import type { ErrorResponse, SuccessResponse } from './types.ts';
 import { HTTP_STATUS, ERROR_MESSAGES, SUCCESS_MESSAGES } from './constants.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
-import type { KvApplication } from './applications-types.ts';
 import { InviteClientSchema, ResendInviteSchema } from './applications-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { parseDashboardPeriod } from './dashboard-period.ts';
@@ -103,7 +102,7 @@ function auditDestructive(
 /**
  * The only KV namespace this module owns.
  *
- * `deleteApplication` and `deleteKey` are both a bare `kv.del(key)`, so a route
+ * `deleteApplication` is a bare `kv.del(key)`, so a route
  * that forwards a caller-supplied key deletes ANY row in the shared store —
  * a portal credential, a client profile, an e-signature record. The prefix
  * check keeps a route named "delete application" to applications.
@@ -410,31 +409,6 @@ adminApp.get('/stats', async (c) => {
   }
 });
 
-// DELETE /applications/clear
-adminApp.delete('/applications/clear', requireSuperAdminRole, async (c) => {
-  try {
-    const deletedCount = await AdminApplicationsService.clearApplications();
-    await auditDestructive(c, 'applications_cleared', 'All client applications deleted', {
-      deleted: deletedCount,
-    });
-    return c.json({
-      success: true,
-      message:
-        deletedCount === 0 ? 'No applications found' : `Deleted ${deletedCount} applications`,
-      deleted: deletedCount,
-    });
-  } catch (error) {
-    log.error('Clear applications error', error);
-    return c.json(
-      {
-        error: ERROR_MESSAGES.GENERIC.INTERNAL_ERROR,
-        details: getErrMsg(error),
-      } as ErrorResponse,
-      HTTP_STATUS.INTERNAL_SERVER_ERROR,
-    );
-  }
-});
-
 // DELETE /applications/delete
 adminApp.delete('/applications/delete', requireSuperAdminRole, async (c) => {
   try {
@@ -463,34 +437,6 @@ adminApp.delete('/applications/delete', requireSuperAdminRole, async (c) => {
     });
   } catch (error) {
     log.error('Delete application error', error);
-    return c.json(
-      {
-        error: ERROR_MESSAGES.GENERIC.INTERNAL_ERROR,
-        details: getErrMsg(error),
-      } as ErrorResponse,
-      HTTP_STATUS.INTERNAL_SERVER_ERROR,
-    );
-  }
-});
-
-// POST /applications/migrate
-adminApp.post('/applications/migrate', requireSuperAdminRole, async (c) => {
-  try {
-    const result = await AdminApplicationsService.migrateApplications();
-    await auditDestructive(c, 'applications_migrated', 'Application records rewritten in bulk', {
-      migrated: result.migrated,
-      deleted: result.deleted,
-    });
-    return c.json({
-      success: true,
-      message:
-        result.migrated === 0
-          ? 'No applications found to migrate'
-          : `Migrated ${result.migrated} applications`,
-      ...result,
-    });
-  } catch (error) {
-    log.error('Migrate applications error', error);
     return c.json(
       {
         error: ERROR_MESSAGES.GENERIC.INTERNAL_ERROR,
@@ -561,84 +507,13 @@ adminApp.post('/applications/undeprecate', async (c) => {
   }
 });
 
-// ============================================================================
-// DEBUG ROUTES
-// ============================================================================
-
-adminApp.get('/debug/kv', async (c) => {
-  try {
-    const applications = await AdminApplicationsService.getAllKeys('application:');
-    return c.json({
-      total: applications?.length || 0,
-      applications:
-        applications?.map((app: unknown) => {
-          const a = app as KvApplication;
-          return {
-            id: a.id,
-            user_id: a.user_id,
-            status: a.status,
-            created_at: a.created_at,
-            updated_at: a.updated_at,
-            key: `application:${a.id}`,
-          };
-        }) || [],
-    });
-  } catch (error) {
-    log.error('Debug KV error', error);
-    return c.json({ error: 'Debug error', details: String(error) }, 500);
-  }
-});
-
 /**
- * REMOVED: GET /debug/all-keys.
- *
- * It called `getAllKeys('')`, which is `kv.getByPrefix('')` — and
- * `getByPrefix` selects `key, value` with `key >= '' AND key < '\uffff'` and
- * returns `data.map(d => d.value)`. So the route returned EVERY VALUE in the
- * shared `kv_store_91ed8379` table, in one unpaginated response, to any user
- * holding the `admin` role.
- *
- * That table is not application data. It also holds `portal-credential:*`
- * (provider portal usernames and passwords, stored in plaintext by
- * `savePortalCredentialRecord`), `refund-clusters:entity:*` (tax numbers, bank
- * account details, encrypted eFiling passwords), `user_profile:*` and
- * `esign:*`. The refund-cluster routes are deliberately restricted to super
- * admins precisely so that an admin cannot read those records — this route
- * handed the same data to any admin from a different module, which made that
- * gate decorative.
- *
- * It could not do what its name said either: `getByPrefix` returns values, not
- * keys, so the handler string-matched the serialised VALUE to guess a prefix.
- * Nothing in the SPA or the e2e suite called it. Deleted rather than narrowed:
- * an operator who needs to inspect the store has direct database access, and a
- * correct keys-only browser is a feature, not a fix.
+ * Nothing here deletes, rewrites or lists records in bulk, on purpose. Routes that
+ * cleared every application, rewrote them all, listed the store's keys or deleted
+ * any key stood here for years without a screen that used them. The store also holds
+ * portal passwords, tax numbers and client profiles, and one request is too small a
+ * step for something that cannot be undone. Somebody who has to do such work does it
+ * in the database, where they first see what a statement will touch.
  */
-
-/**
- * REMOVED: DELETE /debug/delete-key.
- *
- * A second arbitrary-key delete (`kv.del(key)` with no prefix check), with no
- * caller anywhere in the SPA or the e2e suite. `DELETE /applications/delete`
- * covers the same need, now super-admin gated, scoped to the `application:`
- * namespace and audited. Two doors to the same irreversible operation is one
- * door too many.
- */
-
-adminApp.post('/debug/nuclear-clear', requireSuperAdminRole, async (c) => {
-  try {
-    const count = await AdminApplicationsService.nuclearClear();
-    await auditDestructive(c, 'applications_nuclear_cleared', 'Nuclear clear of application keys', {
-      deleted: count,
-    });
-    return c.json({
-      success: true,
-      message: `Nuclear clear complete: deleted ${count} keys`,
-      deleted: count,
-    });
-  } catch (error) {
-    log.error('Debug nuclear-clear error', error);
-    return c.json({ error: 'Debug error', details: String(error) }, 500);
-  }
-});
 
 export default adminApp;

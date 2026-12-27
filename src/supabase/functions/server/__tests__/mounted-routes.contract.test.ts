@@ -100,7 +100,6 @@ const protectedRoutes = [
   ['/retirement-fna', 'GET', '/client/example'],
   ['/risk-planning-fna', 'GET', '/client/example/latest'],
   ['/security', 'GET', '/example/status'],
-  ['/setup', 'POST', '/database'],
   ['/sitemap', 'POST', '/publish'],
   ['/social-assets', 'GET', '/batches'],
   ['/social-library', 'GET', '/channels'],

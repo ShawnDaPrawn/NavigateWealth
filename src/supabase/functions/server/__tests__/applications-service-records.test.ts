@@ -1,10 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { kvStore } from './helpers/contract-harness.ts';
-import * as kv from '../kv_store.tsx';
 import { getApplicationById, getApplications } from '../applications-service-queries.ts';
 import {
-  clearApplications,
-  migrateApplications,
   deprecateApplications,
   getDeprecatedApplications,
   undeprecateApplications,
@@ -134,55 +131,6 @@ describe('application list and details', () => {
 });
 
 describe('application maintenance', () => {
-  it('migrates old contact fields and preserves review history without rewriting current records', async () => {
-    expect(await migrateApplications()).toEqual({ migrated: 0, deleted: 0, applications: [] });
-    const current = { ...root, id: crypto.randomUUID(), created_at: '2025-01-01' };
-    store(current.id, current);
-    const legacy = { ...personalInfo, email, phone: '123', created_at: '2020-01-01' };
-    store('old', { ...legacy, reviewed_by: 'adviser' });
-    const result = await migrateApplications();
-    expect(result).toMatchObject({
-      migrated: 1,
-      deleted: 1,
-      applications: [{ oldId: 'old', status: 'submitted' }],
-    });
-    const id = result.applications[0].newId;
-    expect(read(id)).toMatchObject({
-      id,
-      user_id: 'unknown',
-      submitted_at: legacy.created_at,
-      reviewed_by: 'adviser',
-      application_data: {
-        ...personalInfo,
-        emailAddress: email,
-        cellphoneNumber: '123',
-        residentialCountry: 'South Africa',
-        accountReasons: [],
-      },
-    });
-    expect(read('old')).toBeUndefined();
-    expect(read(current.id)).toEqual(current);
-    expect((await migrateApplications()).migrated).toBe(0);
-  });
-
-  it('counts successful writes and removals separately and continues after individual storage errors', async () => {
-    store('failed', root);
-    store('retained', root);
-    store('empty', {});
-    vi.mocked(kv.set).mockRejectedValueOnce(new Error('write failed'));
-    vi.mocked(kv.del).mockRejectedValueOnce(new Error('delete failed'));
-    const result = await migrateApplications();
-    expect(result).toMatchObject({ migrated: 2, deleted: 1 });
-    expect(read('failed')).toBeDefined();
-    expect(read('retained')).toBeDefined();
-    expect(read('empty')).toBeUndefined();
-    const [retained, empty] = result.applications;
-    expect(read(retained.newId)).toMatchObject(root);
-    expect(read(empty.newId)).toMatchObject({
-      application_data: { firstName: 'Unknown', lastName: 'User', cellphoneNumber: 'N/A' },
-    });
-  });
-
   it('restores only existing applications, retaining their data and removing deprecation metadata', async () => {
     store('a', root);
     store('b', root);
@@ -192,15 +140,6 @@ describe('application maintenance', () => {
     expect(await undeprecateApplications(ids)).toBe(1);
     expect(await getDeprecatedApplications()).toEqual([]);
     expect(read('a')).toEqual({ id: 'a', ...root });
-  });
-
-  it('limits clearing to applications and safely repeats on an empty collection', async () => {
-    kvStore.set('security:' + userId, { deleted: false });
-    store('a', root);
-    store('b', root);
-    expect(await clearApplications()).toBe(2);
-    expect([...kvStore.keys()]).toEqual(['security:' + userId]);
-    expect(await clearApplications()).toBe(0);
   });
 });
 

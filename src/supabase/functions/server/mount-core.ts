@@ -21,7 +21,6 @@ export function mountCoreRoutes(app: Hono) {
   lazy(app, '/auth', () => import('./auth-routes.ts'));
   lazy(app, '/profile', () => import('./client-management-profile-routes.ts'));
   lazy(app, '/security', () => import('./security.ts'));
-  lazy(app, '/setup', () => import('./setup.ts'));
   lazy(app, '/sitemap', () => import('./sitemap.ts'));
   lazy(app, '/rss-proxy', () => import('./rss-proxy.ts'));
 

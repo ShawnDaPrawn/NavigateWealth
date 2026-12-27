@@ -129,13 +129,3 @@ export interface KvEsignEnvelope {
   status?: string;
   [key: string]: unknown;
 }
-
-// ---------------------------------------------------------------------------
-// Migration helpers
-// ---------------------------------------------------------------------------
-
-export interface MigrationResult {
-  migrated: number;
-  deleted: number;
-  applications: Array<{ oldId: string; newId: string; status: string }>;
-}
