@@ -158,6 +158,34 @@ describe('client name resolution', () => {
   });
 });
 
+describe('text a person typed', () => {
+  it('reaches the email as text, not as HTML', async () => {
+    queryResult.data = [
+      {
+        id: 'ev-3',
+        title: 'Cover < R1m & rising',
+        // The 80th character is an ampersand: it must not be cut in half.
+        description: `<a href="https://example.com">Open</a>${'x'.repeat(41)}& more`,
+        location: '<img src="https://example.com/x.png">',
+        event_type: 'meeting',
+        start_at: '2026-06-15T09:00:00Z',
+        end_at: '2026-06-15T10:00:00Z',
+        client_id: 'user-1',
+        attendees: { 'user-1': { name: '<a href="https://example.com">Jane</a>' } },
+        status: 'scheduled',
+      },
+    ];
+
+    await run();
+
+    const mail = sendEmail.mock.calls[0][0] as { html: string; text: string };
+    expect(mail.html).not.toMatch(/<(a|img)\b/);
+    expect(mail.html).toContain('Cover &lt; R1m &amp; rising');
+    expect(mail.html).toContain('x&amp;…');
+    expect(mail.text).toContain('Cover < R1m & rising');
+  });
+});
+
 describe('no events today', () => {
   it('still sends the clear-day email without querying for a client relation', async () => {
     const { body } = await run();
