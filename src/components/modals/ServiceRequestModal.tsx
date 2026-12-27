@@ -4,8 +4,8 @@
  * Reusable modal for sending structured service requests to the client's adviser.
  * Used for "Submit Claim", "Boost Contribution", "Submit Return", etc.
  *
- * Submits via the quote-request/submit endpoint with requestType metadata
- * so the admin can route it appropriately.
+ * Goes where a change to a policy goes (`sendChangeRequest`): the client comes
+ * from the session, and it makes a submission and a task for their adviser.
  *
  * Guidelines refs: §7 (presentation), §10 (error handling), §12.2 (no PII in logs)
  */
@@ -29,14 +29,14 @@ import {
   Briefcase,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { projectId, publicAnonKey } from '../../utils/supabase/info';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/AuthContext';
+import { changeRequestKeys, sendChangeRequest } from '../pages/productsServices/changeRequestApi';
+import { getServiceConfig } from '../pages/quote/constants';
 import {
   getBlockedEmailDomain,
   getBlockedEmailDomainWarning,
 } from '@/shared/submissions/blockedEmailDomains';
-
-const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379`;
 
 export type ServiceRequestType =
   | 'claim'
@@ -68,6 +68,16 @@ interface RequestField {
   options?: { value: string; label: string }[];
 }
 
+/** What the client filled in, a line for each field, in the words the form shows. */
+const inWords = (fields: RequestField[], values: Record<string, string>) =>
+  fields
+    .filter(({ id }) => values[id]?.trim())
+    .map(({ id, label, options }) => {
+      const value = values[id].trim();
+      return `${label}: ${options?.find((option) => option.value === value)?.label ?? value}`;
+    })
+    .join('\n');
+
 interface ServiceRequestModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -85,6 +95,7 @@ export function ServiceRequestModal({
   productCategory,
 }: ServiceRequestModalProps) {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [formData, setFormData] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -112,43 +123,16 @@ export function ServiceRequestModal({
     setIsSubmitting(true);
 
     try {
-      const response = await fetch(`${API_BASE}/quote-request/submit`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${publicAnonKey}`,
-        },
-        body: JSON.stringify({
-          firstName: user?.firstName || '',
-          lastName: user?.lastName || '',
-          email: user?.email || '',
-          phone: '',
-          service: productCategory,
-          productDetails: {
-            requestType,
-            subjectPrefix: config.subjectPrefix,
-            ...formData,
-          },
-          metadata: {
-            source: 'ClientPortalServiceRequest',
-            requestType,
-            productCategory,
-            submitted_at: new Date().toISOString(),
-            status: 'submitted',
-          },
-        }),
+      await sendChangeRequest({
+        clientName: `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim(),
+        service: productCategory,
+        serviceLabel: getServiceConfig(productCategory)?.label ?? productCategory,
+        changeType: requestType,
+        changeTypeLabel: config.subjectPrefix,
+        additionalNotes: inWords(config.fields, formData),
       });
 
-      if (!response.ok) {
-        const errorBody = await response.json().catch(() => null);
-        console.error('Service request submission failed:', response.status, errorBody);
-        throw new Error(
-          typeof errorBody?.error === 'string'
-            ? errorBody.error
-            : 'Unable to submit your request. Please try again or contact your adviser directly.',
-        );
-      }
-
+      void queryClient.invalidateQueries({ queryKey: changeRequestKeys.mine });
       setIsSubmitted(true);
       toast.success('Request submitted successfully. Your adviser will be in touch.');
     } catch (error) {
@@ -195,8 +179,8 @@ export function ServiceRequestModal({
             </div>
             <h3 className="text-lg font-semibold text-gray-900 mb-2">Request Submitted</h3>
             <p className="text-sm text-gray-600 max-w-sm mx-auto">
-              Your adviser has been notified and will follow up with you shortly. You can track the
-              status on your Communications page.
+              Your adviser has been notified and will follow up with you shortly. You can follow it
+              on your Policies page, under Your instructions.
             </p>
             <Button onClick={handleClose} className="mt-6" variant="outline">
               Close
@@ -229,6 +213,7 @@ export function ServiceRequestModal({
                 {field.type === 'textarea' ? (
                   <textarea
                     id={field.id}
+                    maxLength={1500}
                     placeholder={field.placeholder}
                     value={formData[field.id] || ''}
                     onChange={(e) => handleFieldChange(field.id, e.target.value)}
@@ -252,6 +237,7 @@ export function ServiceRequestModal({
                   <Input
                     id={field.id}
                     type="text"
+                    maxLength={200}
                     placeholder={field.placeholder}
                     value={formData[field.id] || ''}
                     onChange={(e) => handleFieldChange(field.id, e.target.value)}
