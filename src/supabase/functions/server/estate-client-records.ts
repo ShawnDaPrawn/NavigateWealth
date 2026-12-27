@@ -18,6 +18,7 @@
 
 import { createKvRepository } from './repositories/kv-repository.ts';
 import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
+import { isBusinessPurpose, RISK_POLICY_PURPOSE_KEY } from '../../../shared/policyPurpose.ts';
 
 type Row = Record<string, unknown>;
 
@@ -357,6 +358,9 @@ export function estateRecordsFromPolicies(
       const groupLife = category === 'employee_benefits_risk';
       const sumAssured = firstAmount(data, groupLife ? ['eb_risk_4'] : ['rp_2']);
       if (sumAssured <= 0) continue;
+      // Business cover pays a business, a partner or a creditor. It is left
+      // out of the client's own cover, as in the stored cover totals.
+      if (isBusinessPurpose(data.rp_purpose ?? data[RISK_POLICY_PURPOSE_KEY])) continue;
       // The register does not record who the policy pays. An individual
       // policy keeps the estate route's long-standing default (payable to
       // the estate); group life is paid by the fund to its beneficiaries.

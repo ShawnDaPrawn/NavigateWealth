@@ -180,6 +180,20 @@ describe('estateRecordsFromPolicies', () => {
       ['Investment', 'unit_trust', 70000],
     ]);
   });
+
+  it('leaves business cover out: it pays the business, not the estate or the family', () => {
+    const { lifePolicies } = estateRecordsFromPolicies([
+      { id: 'own', categoryId: 'risk_planning', data: { rp_2: 2000000, rp_purpose: 'Personal' } },
+      { id: 'key', categoryId: 'risk_planning', data: { rp_2: 9000000, rp_purpose: 'Key person' } },
+      {
+        id: 'bs',
+        categoryId: 'risk_planning',
+        data: { rp_2: 5000000, rp_purpose: 'Buy and sell' },
+      },
+      { id: 'unmarked', categoryId: 'risk_planning', data: { rp_2: 1000000 } },
+    ]);
+    expect(lifePolicies.map((p) => p.sumAssured)).toEqual([2000000, 1000000]);
+  });
 });
 
 describe('unwrapPolicyRegister', () => {
