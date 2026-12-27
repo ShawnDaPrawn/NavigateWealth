@@ -149,26 +149,6 @@ export const socialMediaAIApi = {
   },
 
   /**
-   * Get a specific image generation record
-   */
-  async getImageGeneration(generationId: string): Promise<APIResponse<AIImageRecord>> {
-    try {
-      const headers = await getAuthHeaders();
-      const response = await fetch(`${SOCIAL_MEDIA_AI_BASE}/image-generation/${generationId}`, {
-        method: 'GET',
-        headers,
-      });
-      return handleResponse<AIImageRecord>(response);
-    } catch (error) {
-      logger.error('Failed to fetch AI image generation record', error);
-      return {
-        success: false,
-        error: getErrorMessage(error) || 'Failed to fetch image generation',
-      };
-    }
-  },
-
-  /**
    * Generate a bundle of content using AI
    */
   async generateBundle(input: GenerateBundleInput): Promise<APIResponse<GenerateBundleResult>> {
@@ -252,26 +232,6 @@ export const socialMediaAIApi = {
       return {
         success: false,
         error: getErrorMessage(error) || 'Failed to delete template',
-      };
-    }
-  },
-
-  /**
-   * Get a custom brand template
-   */
-  async getCustomTemplate(templateId: string): Promise<APIResponse<CustomBrandTemplate>> {
-    try {
-      const headers = await getAuthHeaders();
-      const response = await fetch(`${SOCIAL_MEDIA_AI_BASE}/templates/${templateId}`, {
-        method: 'GET',
-        headers,
-      });
-      return handleResponse<CustomBrandTemplate>(response);
-    } catch (error) {
-      logger.error('Failed to get custom brand template', error);
-      return {
-        success: false,
-        error: getErrorMessage(error) || 'Failed to get template',
       };
     }
   },

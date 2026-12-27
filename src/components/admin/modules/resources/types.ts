@@ -15,22 +15,6 @@ export enum ResourceCategory {
   CALCULATORS = 'Calculators',
 }
 
-export enum ResourceType {
-  FORM = 'Form',
-  TEMPLATE = 'Template',
-  VIDEO = 'Video',
-  DOCUMENT = 'Document',
-  COURSE = 'Course',
-  ARTICLE = 'Article',
-  CALCULATOR = 'Calculator',
-}
-
-export enum TrainingDifficulty {
-  BEGINNER = 'Beginner',
-  INTERMEDIATE = 'Intermediate',
-  ADVANCED = 'Advanced',
-}
-
 // ============================================================================
 // FORM DEFINITIONS
 // ============================================================================
@@ -75,68 +59,6 @@ export interface FormFilters {
   sortDirection: 'asc' | 'desc';
   /** Phase 1 — Status filter */
   status?: string;
-}
-
-// ============================================================================
-// TRAINING RESOURCES
-// ============================================================================
-
-/**
- * Training resource (videos, courses, documents)
- */
-export interface TrainingResource {
-  id: string;
-  title: string;
-  type: 'video' | 'document' | 'course';
-  category: string;
-  duration?: string;
-  description: string;
-  difficulty: TrainingDifficulty;
-  views: number;
-  rating: number;
-  lastUpdated: string;
-  thumbnailUrl?: string;
-  url?: string;
-  tags?: string[];
-}
-
-/**
- * Training filters
- */
-export interface TrainingFilters {
-  search: string;
-  type: 'all' | 'video' | 'document' | 'course';
-  category: string;
-  difficulty: 'all' | TrainingDifficulty;
-}
-
-// ============================================================================
-// KNOWLEDGE BASE
-// ============================================================================
-
-/**
- * Knowledge base article
- */
-export interface KnowledgeArticle {
-  id: string;
-  title: string;
-  category: 'Client Relations' | 'Communication' | 'Calculations' | string;
-  description: string;
-  tags: string[];
-  views: number;
-  helpful: number;
-  lastUpdated: string;
-  content?: string;
-  author?: string;
-}
-
-/**
- * Knowledge base filters
- */
-export interface KnowledgeFilters {
-  search: string;
-  category: string;
-  tags: string[];
 }
 
 // ============================================================================
@@ -329,30 +251,6 @@ export interface ListResourcesFilters {
 // ============================================================================
 // UI STATE TYPES
 // ============================================================================
-
-/**
- * Resources module state
- */
-export interface ResourcesModuleState {
-  // Forms
-  forms: FormDefinition[];
-  selectedForms: string[];
-  formFilters: FormFilters;
-  previewingForm: FormDefinition | null;
-
-  // Training
-  trainingResources: TrainingResource[];
-  trainingFilters: TrainingFilters;
-
-  // Knowledge Base
-  knowledgeArticles: KnowledgeArticle[];
-  knowledgeFilters: KnowledgeFilters;
-
-  // UI State
-  activeTab: 'forms' | 'training' | 'knowledge' | 'tools';
-  loading: boolean;
-  error: string | null;
-}
 
 /**
  * Form builder state

@@ -53,28 +53,8 @@ export type {
   FNAStepDescriptions,
 } from './wizard/fnaWizardFlow';
 
-// ── API ─────────────────────────────────────────────────────────────────────
-export { FNAAPI } from './api';
-
 // ── Types (re-exported for convenience — canonical source is ./types) ──────
-export type {
-  FNAConfig,
-  FNAInputs,
-  FNAResults,
-  FNASession,
-  FNAStatus,
-  FNAWizardProps,
-  FNADependant,
-  FNALiability,
-  FNAAssets,
-  FNAExistingCover,
-  FNAAssumptions,
-  FNAOverrides,
-  LifeCoverBreakdown,
-  SevereIllnessBreakdown,
-  CapitalDisabilityBreakdown,
-  IncomeProtectionBreakdown,
-} from './types';
+export type { FNAConfig, FNAStatus, FNAWizardProps } from './types';
 
 // ── Constants ───────────────────────────────────────────────────────────────
 export { FNA_STATUS_CONFIG, FNA_BADGE_SIZE_CLASSES, FNA_QUERY_KEYS } from './constants';

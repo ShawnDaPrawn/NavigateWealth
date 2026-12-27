@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { resourcesApi, trainingApi, knowledgeApi } from '../api';
+import { resourcesApi } from '../api';
 
 const mockApiGet = vi.fn();
 const mockApiPost = vi.fn();
@@ -23,21 +23,6 @@ const MOCK_RESOURCE = {
   category: ['tax'],
   clientType: 'all',
   status: 'published',
-};
-
-const MOCK_TRAINING = {
-  id: 'train-001',
-  title: 'FAIS Compliance Training',
-  type: 'video',
-  category: 'compliance',
-  difficulty: 'intermediate',
-};
-
-const MOCK_ARTICLE = {
-  id: 'kb-001',
-  title: 'Understanding TCF',
-  category: 'compliance',
-  tags: ['tcf', 'regulatory'],
 };
 
 const MOCK_LEGAL_DOC = {
@@ -131,14 +116,6 @@ describe('resourcesApi', () => {
     const result = await resourcesApi.updateStatus('res-001', 'archived');
     expect(result.status).toBe('archived');
     expect(mockApiPatch).toHaveBeenCalledWith('/resources/res-001/status', { status: 'archived' });
-  });
-
-  it('getStats returns resource statistics', async () => {
-    const stats = { total: 10, byCategory: { tax: 5 }, byClientType: { all: 10 } };
-    mockApiGet.mockResolvedValue(stats);
-    const result = await resourcesApi.getStats();
-    expect(result.total).toBe(10);
-    expect(mockApiGet).toHaveBeenCalledWith('/resources/stats');
   });
 
   it('getLegalDocuments returns documents list', async () => {
@@ -244,107 +221,6 @@ describe('resourcesApi', () => {
     await resourcesApi.duplicateLegalDocumentVersion('terms-of-service', 'v1');
     expect(mockApiPost).toHaveBeenCalledWith(
       '/resources/admin/legal-documents/terms-of-service/versions/v1/duplicate',
-    );
-  });
-});
-
-describe('trainingApi', () => {
-  it('getAll returns training resources without filters', async () => {
-    mockApiGet.mockResolvedValue([MOCK_TRAINING]);
-    const result = await trainingApi.getAll();
-    expect(result).toEqual([MOCK_TRAINING]);
-    expect(mockApiGet).toHaveBeenCalledWith('/resources/training');
-  });
-
-  it('getAll applies type and category filters', async () => {
-    mockApiGet.mockResolvedValue([]);
-    await trainingApi.getAll({ type: 'video', category: 'compliance' });
-    const call = mockApiGet.mock.calls[0][0] as string;
-    expect(call).toContain('type=video');
-    expect(call).toContain('category=compliance');
-  });
-
-  it('getAll applies difficulty and search filters', async () => {
-    mockApiGet.mockResolvedValue([]);
-    await trainingApi.getAll({ difficulty: 'beginner', search: 'FAIS' });
-    const call = mockApiGet.mock.calls[0][0] as string;
-    expect(call).toContain('difficulty=beginner');
-    expect(call).toContain('search=FAIS');
-  });
-
-  it('getById returns single training resource', async () => {
-    mockApiGet.mockResolvedValue(MOCK_TRAINING);
-    const result = await trainingApi.getById('train-001');
-    expect(result).toEqual(MOCK_TRAINING);
-    expect(mockApiGet).toHaveBeenCalledWith('/resources/training/train-001');
-  });
-
-  it('trackView posts view event', async () => {
-    mockApiPost.mockResolvedValue(undefined);
-    await trainingApi.trackView('train-001');
-    expect(mockApiPost).toHaveBeenCalledWith('/resources/training/train-001/view');
-  });
-
-  it('rate posts rating', async () => {
-    mockApiPost.mockResolvedValue(undefined);
-    await trainingApi.rate('train-001', 5);
-    expect(mockApiPost).toHaveBeenCalledWith('/resources/training/train-001/rate', { rating: 5 });
-  });
-});
-
-describe('knowledgeApi', () => {
-  it('getAll returns knowledge articles without filters', async () => {
-    mockApiGet.mockResolvedValue([MOCK_ARTICLE]);
-    const result = await knowledgeApi.getAll();
-    expect(result).toEqual([MOCK_ARTICLE]);
-    expect(mockApiGet).toHaveBeenCalledWith('/resources/knowledge');
-  });
-
-  it('getAll applies category and tags filters', async () => {
-    mockApiGet.mockResolvedValue([]);
-    await knowledgeApi.getAll({ category: 'compliance', tags: ['tcf', 'regulatory'] });
-    const call = mockApiGet.mock.calls[0][0] as string;
-    expect(call).toContain('category=compliance');
-    expect(call).toContain('tags=tcf%2Cregulatory');
-  });
-
-  it('getAll applies search filter', async () => {
-    mockApiGet.mockResolvedValue([]);
-    await knowledgeApi.getAll({ search: 'TCF' });
-    expect(mockApiGet).toHaveBeenCalledWith(expect.stringContaining('search=TCF'));
-  });
-
-  it('getById returns single article', async () => {
-    mockApiGet.mockResolvedValue(MOCK_ARTICLE);
-    const result = await knowledgeApi.getById('kb-001');
-    expect(result).toEqual(MOCK_ARTICLE);
-    expect(mockApiGet).toHaveBeenCalledWith('/resources/knowledge/kb-001');
-  });
-
-  it('trackView posts view event', async () => {
-    mockApiPost.mockResolvedValue(undefined);
-    await knowledgeApi.trackView('kb-001');
-    expect(mockApiPost).toHaveBeenCalledWith('/resources/knowledge/kb-001/view');
-  });
-
-  it('markHelpful posts helpful event', async () => {
-    mockApiPost.mockResolvedValue(undefined);
-    await knowledgeApi.markHelpful('kb-001');
-    expect(mockApiPost).toHaveBeenCalledWith('/resources/knowledge/kb-001/helpful');
-  });
-
-  it('search returns matching articles', async () => {
-    mockApiGet.mockResolvedValue([MOCK_ARTICLE]);
-    const result = await knowledgeApi.search('TCF');
-    expect(result).toEqual([MOCK_ARTICLE]);
-    expect(mockApiGet).toHaveBeenCalledWith('/resources/knowledge/search?q=TCF');
-  });
-
-  it('search encodes special characters in query', async () => {
-    mockApiGet.mockResolvedValue([]);
-    await knowledgeApi.search('tax & levy');
-    expect(mockApiGet).toHaveBeenCalledWith(
-      expect.stringContaining('/resources/knowledge/search?q='),
     );
   });
 });
