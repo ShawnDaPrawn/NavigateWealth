@@ -338,15 +338,16 @@ export function sanctionsConfirmed(report: Pick<RiskReport, 'screening'>): boole
   );
 }
 
+/** Somebody confirmed a match on a list of politically exposed people. */
+const pepMatchConfirmed = (report: Partial<Pick<RiskReport, 'screening'>>): boolean =>
+  Boolean(report.screening?.hits.some((h) => h.listType === 'pep' && h.decision === 'confirmed'));
+
 /**
  * Politically exposed: a confirmed match on a list, or, once the report is
  * finalised, the answer the adviser gave to the politically exposed question.
  */
 export function pepConfirmed(report: Pick<RiskReport, 'screening' | 'pepCategory'>): boolean {
-  return Boolean(
-    report.pepCategory ||
-    report.screening?.hits.some((h) => h.listType === 'pep' && h.decision === 'confirmed'),
-  );
+  return Boolean(report.pepCategory || pepMatchConfirmed(report));
 }
 
 /** Whether screening compared the person with a list of politically exposed people. */
@@ -369,9 +370,7 @@ export function pepCategoryOf(
   const recorded = entityPepCategory(entity);
   if (recorded) return recorded;
   if (declared) return declared;
-  return report.screening?.hits.some((h) => h.listType === 'pep' && h.decision === 'confirmed')
-    ? 'Confirmed match on a list of politically exposed people'
-    : '';
+  return pepMatchConfirmed(report) ? 'Confirmed match on a list of politically exposed people' : '';
 }
 
 export function identityVerified(identity: IdentityCheck): boolean {
@@ -380,7 +379,8 @@ export function identityVerified(identity: IdentityCheck): boolean {
 
 /** The rating a draft would get if finalised now. */
 export function currentRating(
-  report: Pick<RiskReport, 'answers' | 'manualBand' | 'adverseMedia'>,
+  report: Pick<RiskReport, 'answers' | 'manualBand' | 'adverseMedia'> &
+    Partial<Pick<RiskReport, 'screening'>>,
   framework: RmcpFramework,
   /** Company and trust reports: a politically exposed person behind the entity sets a floor. */
   entity?: ComplianceEntity | null,
@@ -388,8 +388,9 @@ export function currentRating(
   const result = scoreAnswers(framework, report.answers);
   const relevantMedia = report.adverseMedia.findings.some((f) => f.decision === 'relevant');
   // FICA s21F–H: foreign exposure is always High, domestic at least Medium,
-  // whatever the answers say.
-  const exposed = Boolean(entityPepCategory(entity));
+  // whatever the answers say. A confirmed list match counts like an answer, or
+  // the report is signed off as Low and nobody can approve it.
+  const exposed = Boolean(entityPepCategory(entity)) || pepMatchConfirmed(report);
   const calculated: RiskBand =
     relevantMedia || entityHasForeignPep(entity)
       ? 'high'

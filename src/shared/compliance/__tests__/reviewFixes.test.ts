@@ -15,6 +15,8 @@ import {
   pepCategoryOf,
   pepConfirmed,
   pepListChecked,
+  type HitDecision,
+  type ScreeningHit,
 } from '../riskReport';
 
 const framework: RmcpFramework = defaultRmcpConfig().frameworks.individual;
@@ -76,6 +78,26 @@ describe('politically exposed is one fact', () => {
         framework,
       ),
     ).toBe('Domestic politically exposed person');
+  });
+
+  it('rates somebody with a confirmed list match at least Medium, whatever was answered', () => {
+    const rate = (decision: HitDecision) =>
+      currentRating(
+        {
+          answers: answers(),
+          manualBand: '',
+          adverseMedia: emptyAdverseMedia(),
+          screening: {
+            ranAt: '',
+            ranBy: '',
+            hits: [{ listType: 'pep', decision } as ScreeningHit],
+            lists: [],
+          },
+        },
+        framework,
+      ).band;
+    expect(rate('cleared')).toBe('low');
+    expect(rate('confirmed')).toBe('medium');
   });
 
   it('reads a finalised report’s category, and tells an empty list from a checked one', () => {

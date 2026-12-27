@@ -94,6 +94,13 @@ export function ReviewStep({
   const emptyLists = (screening?.lists ?? []).filter((l) => l.entries === 0).length;
   const media = report.adverseMedia;
   const relevantMedia = media.findings.filter((f) => f.decision === 'relevant').length;
+  const raisedBy = relevantMedia
+    ? 'a relevant adverse media result'
+    : score.alwaysHigh.length
+      ? 'an always High answer'
+      : score.atLeastMedium.length
+        ? 'an at least Medium answer'
+        : 'a politically exposed person';
   const mediaWaiting = media.findings.filter(
     (f) => f.aiView !== 'not_adverse' && !f.decision,
   ).length;
@@ -290,9 +297,7 @@ export function ReviewStep({
             The calculated rating is{' '}
             <span className="font-semibold text-nw-ink">{RISK_BAND_LABELS[calculated]}</span>
             {calculated !== rating.scoreBand
-              ? `. The score alone gives ${RISK_BAND_LABELS[rating.scoreBand]}, and ${
-                  relevantMedia ? 'a relevant adverse media result' : 'an always High answer'
-                } raises it.`
+              ? `. The score alone gives ${RISK_BAND_LABELS[rating.scoreBand]}, and ${raisedBy} raises it.`
               : '.'}
           </p>
 
