@@ -4,6 +4,7 @@ import { cn } from './utils';
 import {
   caretAfterAmountCharacters,
   countAmountCharacters,
+  decimalCommaToPoint,
   finishTypedAmount,
   formatAmountWhileTyping,
   formatStoredAmount,
@@ -16,9 +17,10 @@ import {
  *
  * It formats as the user types (see formatAmountWhileTyping in
  * utils/currencyFormatter): no leading zeros, an optional "." with a limited
- * number of decimals, and optionally a comma every three digits. The caret
- * stays where the user is typing when separators move, and Backspace/Delete
- * step over a comma instead of getting stuck on it.
+ * number of decimals (a comma typed for it is taken as the "."), and optionally
+ * a comma every three digits. The caret stays where the user is typing when
+ * separators move, and Backspace/Delete step over a comma instead of getting
+ * stuck on it.
  *
  * Two ways to listen, so it drops into either kind of form:
  * - `onChange(event)` with `event.target.value` the raw number string
@@ -109,10 +111,11 @@ export const FormattedNumberInput = React.forwardRef<
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const node = e.target;
     const caret = node.selectionStart ?? node.value.length;
-    const next = formatAmountWhileTyping(node.value, typing);
+    const typed = decimals > 0 ? decimalCommaToPoint(node.value, display, caret) : node.value;
+    const next = formatAmountWhileTyping(typed, typing);
     caretRef.current = caretAfterAmountCharacters(
       next,
-      countAmountCharacters(node.value.slice(0, caret)),
+      countAmountCharacters(typed.slice(0, caret)),
     );
     setDisplay(next);
     rerender(); // place the caret even when the text did not change (a rejected key)
