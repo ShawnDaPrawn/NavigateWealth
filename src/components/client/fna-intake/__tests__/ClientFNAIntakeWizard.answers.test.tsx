@@ -17,9 +17,9 @@ vi.mock('@/services/fna-intake-api', async (original) => ({
   ...(await original<typeof import('@/services/fna-intake-api')>()),
   ...api,
 }));
-vi.mock('../../../admin/modules/form-prefill', () => ({
-  useFormPrefill: () => ({ PrefillUI: null, startPrefill: vi.fn(), refreshFromPolicies: vi.fn() }),
-}));
+// Staff may have the forms filled in from the client's record; a client is refused.
+const prefill = vi.hoisted(() => ({ resolveFormPrefill: vi.fn(), logPrefillAudit: vi.fn() }));
+vi.mock('@/services/form-prefill-api', () => prefill);
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
 
@@ -64,6 +64,7 @@ beforeEach(() => {
     session(domain, inputs),
   );
   api.submitIntakeSession.mockResolvedValue({});
+  prefill.resolveFormPrefill.mockRejectedValue(new Error('Unauthorized access to client intake'));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -166,6 +167,8 @@ describe('leaving the form', () => {
     again.unmount();
     await settle();
     expect(api.saveIntakeDraft).not.toHaveBeenCalled();
+    // Nor did it ask for what only staff may read, and show the refusal.
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it.each<[FnaIntakeDomain, string, string, object]>([

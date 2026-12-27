@@ -104,7 +104,8 @@ export function Step1InputForm({
   const [answered, setAnswered] = useState<readonly string[]>(() => Object.keys(initialData));
 
   const { PrefillUI, startPrefill } = useFormPrefill({
-    clientId,
+    // Only staff may read the record this way; a client's own form was refused.
+    clientId: intakeMode ? undefined : clientId,
     formId: 'tax-fna-step1',
     // Only what has been answered, so the client's record fills in the rest.
     currentValues: Object.fromEntries(

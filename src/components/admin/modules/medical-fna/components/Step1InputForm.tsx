@@ -165,7 +165,8 @@ export function Step1InputForm({
   // Client keys reach this form only through the shared review prefill. The
   // review stays available throughout; only the automatic start is gated.
   const { PrefillUI, startPrefill, refreshFromPolicies, refreshing } = useFormPrefill({
-    clientId,
+    // Only staff may read the record this way; a client's own form was refused.
+    clientId: intakeMode ? undefined : clientId,
     formId: 'medical-fna-step1',
     currentValues: form.getValues() as Record<string, unknown>,
     autoOpenReview: !intakeMode,
