@@ -38,6 +38,8 @@ it('offers another try when the values did not load', async () => {
   expect(nothing()).toBeNull();
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
   expect(await screen.findByText(/1 active keys/)).toBeTruthy();
+  // When they were worked out is not stored, so no time is shown for it.
+  expect(screen.queryByText('Last Updated')).toBeNull();
 });
 
 it('says there is nothing only when the client has no values', async () => {

@@ -67,7 +67,7 @@ describe('useClientKeys', () => {
 
     renderHook(() => useClientKeys('client-123'));
 
-    mockGetClientKeys.mockResolvedValue({ keys: [], lastCalculated: '', totalCategories: 0 });
+    mockGetClientKeys.mockResolvedValue({ keys: [], totalCategories: 0 });
     await (captured.queryFn as () => Promise<unknown>)();
 
     expect(mockGetClientKeys).toHaveBeenCalledWith('client-123');

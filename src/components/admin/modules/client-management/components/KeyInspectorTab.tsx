@@ -16,7 +16,6 @@ import {
   ChevronUp,
   ExternalLink,
   Database,
-  Clock,
 } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../../ui/collapsible';
 import { Alert, AlertDescription, AlertTitle } from '../../../../ui/alert';
@@ -40,7 +39,6 @@ interface ClientKeyValue {
   dataType: 'currency' | 'number' | 'percentage' | 'text' | 'date' | 'boolean';
   category: ProductKeyCategory;
   isCalculated: boolean;
-  lastUpdated?: string;
   contributingPolicies?: ContributingPolicy[];
 }
 
@@ -63,9 +61,6 @@ export function KeyInspectorTab({ selectedClient }: KeyInspectorTabProps) {
 
   // Extract data from the response
   const clientKeys = clientKeysData?.keys || [];
-  const lastCalculation = clientKeysData?.lastCalculated
-    ? new Date(clientKeysData.lastCalculated).toLocaleString()
-    : 'Not known';
 
   const handleRecalculate = () => {
     recalculate(selectedClient.id);
@@ -150,23 +145,14 @@ export function KeyInspectorTab({ selectedClient }: KeyInspectorTabProps) {
                 </CardDescription>
               </div>
             </div>
-            <div className="flex items-center gap-3">
-              <div className="text-right text-sm">
-                <div className="text-muted-foreground">Last Updated</div>
-                <div className="font-medium flex items-center gap-1">
-                  <Clock className="w-3 h-3" />
-                  {lastCalculation}
-                </div>
-              </div>
-              <Button
-                onClick={handleRecalculate}
-                disabled={isRecalculating}
-                className="bg-purple-600 hover:bg-purple-700"
-              >
-                <RefreshCw className={`w-4 h-4 mr-2 ${isRecalculating ? 'animate-spin' : ''}`} />
-                {isRecalculating ? 'Recalculating' : 'Recalculate'}
-              </Button>
-            </div>
+            <Button
+              onClick={handleRecalculate}
+              disabled={isRecalculating}
+              className="bg-purple-600 hover:bg-purple-700"
+            >
+              <RefreshCw className={`w-4 h-4 mr-2 ${isRecalculating ? 'animate-spin' : ''}`} />
+              {isRecalculating ? 'Recalculating' : 'Recalculate'}
+            </Button>
           </div>
         </CardHeader>
       </Card>
