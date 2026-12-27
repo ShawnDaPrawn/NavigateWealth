@@ -131,6 +131,7 @@ for (const routes of [
   await import('../esign-signer-access-routes.ts'),
   await import('../esign-sender-lifecycle-routes.ts'),
   await import('../esign-envelopes-routes.ts'),
+  await import('../esign-documents-routes.ts'),
 ]) {
   app.route('/', routes.default);
 }
@@ -327,5 +328,32 @@ describe('an upload that could never be completed', () => {
     });
     expect(res.status).toBe(400);
     expect(kvStore.size).toBe(0);
+  });
+});
+
+describe('sending', () => {
+  it('invites nobody when the fields could not be stored, and can be tried again', async () => {
+    seed([], { status: 'draft' });
+    const field = { type: 'signature', page: 1, x: 10, y: 10, width: 20, height: 5 };
+    const send = () =>
+      request(app, `/envelopes/${ENV}/invites`, {
+        method: 'POST',
+        body: {
+          signers: [{ name: 'Signer one', email: 'one@example.test' }],
+          fields: [{ ...field, required: true, signerIndex: 0 }],
+        },
+      });
+    io.afterWrite = (key) => {
+      if (key.startsWith(keys.PREFIX_FIELD)) throw new Error('Storage is unavailable');
+    };
+
+    expect((await send()).status).toBe(500);
+    expect(envelope().status).toBe('draft');
+    expect(io.emails).toEqual([]);
+
+    io.afterWrite = null;
+    expect((await send()).status).toBe(200);
+    expect(kvStore.get(keys.envelopeFields(ENV))).toHaveLength(1);
+    expect(io.emails.map((mail) => mail.to)).toEqual(['one@example.test']);
   });
 });

@@ -854,7 +854,7 @@ export async function addFieldsToEnvelope(
     /** The id the sender's studio gave the field (draft id). */
     id?: string;
   }>,
-): Promise<{ fieldIds: string[]; error?: string }> {
+): Promise<{ fieldIds: string[] }> {
   try {
     const fieldIds: string[] = [];
 
@@ -908,8 +908,10 @@ export async function addFieldsToEnvelope(
 
     return { fieldIds };
   } catch (error: unknown) {
+    // Thrown, not returned: no caller looked at a returned error, so a failed
+    // write still invited everyone, to a document with nothing on it to sign.
     log.error('Failed to add fields:', error);
-    return { fieldIds: [], error: getErrMsg(error) };
+    throw error;
   }
 }
 

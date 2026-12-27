@@ -196,7 +196,6 @@ describe('E-Sign happy path: create → add signers → place fields → fill �
         required: true,
       },
     ]);
-    expect(fieldsRes.error).toBeUndefined();
     expect(fieldsRes.fieldIds.length).toBe(2);
 
     const detailsAfterFields = await getEnvelopeDetails(envId);
