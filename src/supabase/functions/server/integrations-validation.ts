@@ -73,6 +73,8 @@ export const UpdatePolicySchema = z.object({
   providerId: z.string().optional(),
   providerName: z.string().optional(),
   data: z.record(z.string(), z.unknown()).optional(),
+  /** The fields the form's user changed. Without it, `data` replaces everything. */
+  changedFields: z.array(z.string().max(200)).max(500).optional(),
 });
 
 export const ArchivePolicySchema = z.object({

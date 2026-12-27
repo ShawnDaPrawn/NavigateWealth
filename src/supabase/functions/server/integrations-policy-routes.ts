@@ -327,6 +327,24 @@ app.post('/policies', requireAuth, async (c) => {
   }
 });
 
+/**
+ * A policy's values after an edit. The form sends all it was opened with and
+ * names what its user changed. Everything else stays as it is on the policy
+ * now, so a provider update or a colleague's edit made meanwhile is kept.
+ */
+function valuesAfterEdit(
+  stored: KvPolicy['data'],
+  sent: KvPolicy['data'],
+  changedFields: string[],
+): KvPolicy['data'] {
+  const values = { ...stored };
+  for (const fieldId of changedFields) {
+    if (Object.hasOwn(sent, fieldId)) values[fieldId] = sent[fieldId];
+    else delete values[fieldId];
+  }
+  return values;
+}
+
 // PUT /policies
 app.put('/policies', requireAuth, async (c) => {
   try {
@@ -335,7 +353,7 @@ app.put('/policies', requireAuth, async (c) => {
     if (!parsed.success) {
       return c.json({ error: 'Validation failed', ...formatZodError(parsed.error) }, 400);
     }
-    const { id, clientId, categoryId, providerId, providerName, data } = parsed.data;
+    const { id, clientId, categoryId, providerId, providerName, data, changedFields } = parsed.data;
     const denied = await requireStaffClientAccess(c, clientId);
     if (denied) return denied;
 
@@ -366,7 +384,10 @@ app.put('/policies', requireAuth, async (c) => {
       categoryId: categoryId || policies[policyIndex].categoryId,
       providerId: providerId || policies[policyIndex].providerId,
       providerName: newProviderName,
-      data: data || policies[policyIndex].data,
+      data:
+        data && changedFields
+          ? valuesAfterEdit(policies[policyIndex].data, data, changedFields)
+          : data || policies[policyIndex].data,
       updatedAt: new Date().toISOString(),
     };
 
