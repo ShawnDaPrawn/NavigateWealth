@@ -319,7 +319,7 @@ export function NavigatorWhyUsPage() {
                 src={getOptimizedFallbackUrl(PHOTO_KEY)}
                 imageKey={PHOTO_KEY}
                 alt="An adviser explaining a plan to a couple at a table"
-                sizes="(max-width: 1080px) 100vw, 360px"
+                sizes="(min-width: 2400px) 504px, (min-width: 1080px) 411px, 100vw"
                 hiddenBelow={760}
               />
               <div className="nwwu-photo-cap">

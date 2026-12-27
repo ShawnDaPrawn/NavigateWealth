@@ -33,7 +33,7 @@
 .nw-site .nwct-hero-grid {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
   gap: 48px;
   align-items: center;
   padding-top: clamp(48px, 7vw, 88px);
@@ -177,6 +177,16 @@
   list-style: none;
   margin: 0;
   padding: 0;
+}
+@media (min-width: 641px) {
+  .nw-site .nwct-routes-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1001px) {
+  .nw-site .nwct-routes-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .nw-site .nwct-route {
   display: flex;

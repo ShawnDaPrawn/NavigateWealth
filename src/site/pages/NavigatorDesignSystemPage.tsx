@@ -19,6 +19,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { copyToClipboard } from '../../utils/clipboard';
+import { pageScale } from '../layout/pageScale';
 import {
   ComponentsPanel,
   DownloadPanel,
@@ -64,7 +65,9 @@ export function NavigatorDesignSystemPage() {
   const navigateToTab = useCallback((next: DsTabId) => {
     setTab(next);
     const hero = heroRef.current;
-    const top = hero ? hero.offsetTop + hero.offsetHeight - HEADER_HEIGHT : 0;
+    const top = hero
+      ? hero.getBoundingClientRect().bottom + window.scrollY - HEADER_HEIGHT * pageScale(hero)
+      : 0;
     window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   }, []);
 

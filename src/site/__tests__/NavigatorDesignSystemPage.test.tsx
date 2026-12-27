@@ -98,6 +98,19 @@ describe('Navigator design system page', () => {
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth' }));
   });
 
+  it('brings the tab bar under the header, also where the page is drawn larger', async () => {
+    await renderPage();
+    const hero = document.querySelector('.nwds-hero') as HTMLElement;
+    hero.getBoundingClientRect = () => ({ bottom: 300 }) as DOMRect;
+    vi.stubGlobal('scrollY', 400);
+    openTab('Colours');
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 628, behavior: 'smooth' });
+    // The 72px header is 90px on a monitor that shows the page 1.25 times larger.
+    Object.defineProperty(hero, 'currentCSSZoom', { value: 1.25 });
+    openTab('Icons');
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 610, behavior: 'smooth' });
+  });
+
   it('moves between tabs with the arrow keys, Home and End', async () => {
     await renderPage();
     const overview = screen.getByRole('tab', { name: 'Overview' });

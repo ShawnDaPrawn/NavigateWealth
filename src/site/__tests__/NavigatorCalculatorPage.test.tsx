@@ -102,7 +102,27 @@ describe('/calculators', () => {
     const hrefs = within(list)
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'));
-    expect(hrefs).toEqual(PUBLIC_CALCULATORS.map((calculator) => calculator.path));
+    expect([...hrefs].sort()).toEqual(PUBLIC_CALCULATORS.map(({ path }) => path).sort());
+  });
+
+  it('ends with the areas that hold one calculator, which share a row on wide screens', () => {
+    renderAt('/calculators');
+    const areas = screen
+      .getAllByRole('region')
+      .filter((region) => region.classList.contains('nwcl-group'))
+      .map((region) => ({
+        cards: within(region).getAllByRole('listitem').length,
+        shares: region.classList.contains('nwcl-group--one'),
+        pair: within(region).getByRole('list').classList.contains('nwcl-cards--two'),
+      }));
+    const singles = areas.filter(({ cards }) => cards === 1);
+    expect(singles.length).toBeGreaterThan(1);
+    expect(areas.slice(-singles.length)).toEqual(singles);
+    for (const area of areas) {
+      expect(area.shares).toBe(area.cards === 1);
+      // Two calculators fill the row between them instead of leaving a gap.
+      expect(area.pair).toBe(area.cards === 2);
+    }
   });
 
   it('offers a consultation', () => {

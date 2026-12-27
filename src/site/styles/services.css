@@ -84,7 +84,7 @@
 .nw-site .nw-wrap.nwsv-hero-inner {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
   gap: 48px;
   align-items: center;
   padding-top: clamp(48px, 7vw, 88px);
@@ -154,7 +154,8 @@
   margin: 0;
   padding: 8px 0 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  /* Never more than two across, so the eight services fill their rows. */
+  grid-template-columns: repeat(auto-fit, minmax(max(220px, 34%), 1fr));
   gap: 2px;
 }
 /* On the board the links are the grid's items, so a link beside a two-line
@@ -228,6 +229,14 @@
 .nw-site .nwsv-row:hover {
   background: var(--nw-paper);
 }
+/* From the width that shows the photograph, a row stays one row. */
+@media (min-width: 861px) {
+  .nw-site .nwsv-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) auto;
+    column-gap: clamp(24px, 3vw, 48px);
+  }
+}
 .nw-site .nwsv-row-text {
   flex: 1 1 380px;
   min-width: 0;
@@ -260,6 +269,11 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 20px;
 }
+@media (min-width: 861px) and (max-width: 1180px) {
+  .nw-site .nwsv-row-hl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .nw-site .nwsv-row-hl li {
   display: flex;
   align-items: center;
@@ -278,8 +292,8 @@
 }
 .nw-site .nwsv-row-media {
   position: relative;
-  width: 200px;
-  height: 136px;
+  width: clamp(200px, 16vw / var(--nw-scale), 320px);
+  aspect-ratio: 25 / 17;
   border-radius: var(--nw-r-sm);
   overflow: hidden;
   background: var(--nw-paper-2);
@@ -340,6 +354,16 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
   gap: 20px;
+}
+@media (min-width: 641px) {
+  .nw-site .nwsv-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1101px) {
+  .nw-site .nwsv-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 /* The board's hover lifts the tile and lightens it. Its border colour stays:
    the board's hover rule also names a lighter border, but the tile's own
@@ -408,6 +432,16 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 40px 32px;
+}
+@media (min-width: 641px) {
+  .nw-site .nwsv-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1001px) {
+  .nw-site .nwsv-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .nw-site .nwsv-step-mark {
   width: 56px;
@@ -509,9 +543,13 @@
 }
 
 /* ── Tablets and phones ── */
-@media (max-width: 860px) {
-  .nw-site .nwsv-row-media,
+@media (max-width: 1000px) {
   .nw-site .nwsv-proc-line {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  .nw-site .nwsv-row-media {
     display: none;
   }
 }
