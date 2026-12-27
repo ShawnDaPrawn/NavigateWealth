@@ -5,8 +5,9 @@
  * client list, the search and every mailing read (docs/GUIDELINES.md §12.3), so
  * it has to follow the flag in both directions.
  */
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { kvStore, request } from './helpers/contract-harness.ts';
+import { sendEmail } from '../email-service.ts';
 import { loginChallenges } from '../repositories/login-challenge-repository.ts';
 import app from '../security.ts';
 
@@ -27,7 +28,7 @@ vi.mock('../jwt-claims.ts', () => ({ readTokenSessionId: () => 'session-a' }));
 vi.mock('../email-service.ts', () => ({
   sendEmail: vi.fn(async () => true),
   sendTwoFactorEmail: vi.fn(async () => true),
-  createEmailTemplate: vi.fn(() => ''),
+  createEmailTemplate: vi.fn((body: string) => body),
   getFooterSettings: vi.fn(async () => ({})),
 }));
 vi.mock('../supabase-sdk.ts', () => ({
@@ -59,9 +60,25 @@ async function setSuspended(suspended: boolean) {
   expect(response.status).toBe(200);
 }
 
+/** One more wrong two-factor code, on an account that has already had 14. */
+async function lastWrongCode() {
+  kvStore.set(`2fa_failures:${CLIENT}`, { count: 14 });
+  await loginChallenges.issue(CLIENT, 'session-a', '111111');
+  await request(app, `/${CLIENT}/2fa/verify-code`, {
+    method: 'POST',
+    as: 'client',
+    user: CLIENT,
+    body: { code: '222222' },
+  });
+}
+
 beforeEach(() => {
   kvStore.clear();
+  vi.mocked(sendEmail).mockClear();
   vi.stubGlobal('Deno', { env: { get: () => undefined } });
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 it('gives a client back the status they had before the suspension', async () => {
@@ -116,18 +133,26 @@ it('suspends a staff account that has no client profile', async () => {
 
 it('can be lifted after the automatic suspension for wrong two-factor codes', async () => {
   kvStore.set(PROFILE, { accountStatus: 'submitted_for_review' });
-  kvStore.set(`2fa_failures:${CLIENT}`, { count: 14 });
-  await loginChallenges.issue(CLIENT, 'session-a', '111111');
-
-  await request(app, `/${CLIENT}/2fa/verify-code`, {
-    method: 'POST',
-    as: 'client',
-    user: CLIENT,
-    body: { code: '222222' },
-  });
+  await lastWrongCode();
   expect(row(SECURITY)).toMatchObject({ suspended: true, suspendedBy: 'system' });
   expect(row(PROFILE).accountStatus).toBe('suspended');
 
   await setSuspended(false);
   expect(row(PROFILE).accountStatus).toBe('submitted_for_review');
+});
+
+it('puts the client into the alert emails as text, with the time in South Africa', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-01T22:30:00Z') });
+  const link = '<a href="https://example.invalid">Lift the suspension</a>';
+  kvStore.set(PROFILE, { firstName: link });
+
+  await lastWrongCode();
+
+  const sent = vi.mocked(sendEmail).mock.calls.map(([email]) => email.html);
+  expect(sent).toHaveLength(2);
+  for (const html of sent) {
+    expect(html).not.toContain(link);
+    expect(html).toContain('Lift the suspension&lt;/a&gt;');
+  }
+  expect(sent[1]).toContain('2026/03/02, 00:30:00');
 });
