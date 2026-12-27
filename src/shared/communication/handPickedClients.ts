@@ -1,6 +1,6 @@
 interface GroupMembers {
   clientIds?: string[];
-  pickedClientIds?: string[];
+  manualClientIds?: string[];
   filterConfig?: object;
 }
 
@@ -12,5 +12,5 @@ export function handPickedClientIds(group: GroupMembers | null | undefined): str
   const hasRules = Object.values(group?.filterConfig ?? {}).some((rule) =>
     Array.isArray(rule) ? rule.length > 0 : rule === true,
   );
-  return (hasRules ? group?.pickedClientIds : group?.clientIds) ?? [];
+  return (hasRules ? group?.manualClientIds : group?.clientIds) ?? [];
 }

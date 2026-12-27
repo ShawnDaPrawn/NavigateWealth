@@ -167,7 +167,7 @@ describe('Group editor page', () => {
 
   it('counts and saves only the chosen clients of a group with rules', async () => {
     api.getGroups.mockResolvedValue([
-      { ...groups[0], clientIds: ['match-1', 'match-2', 'chosen'], pickedClientIds: ['chosen'] },
+      { ...groups[0], clientIds: ['match-1', 'match-2', 'chosen'], manualClientIds: ['chosen'] },
     ]);
     api.updateGroup.mockResolvedValue({});
     wrap(<GroupEditorRoute groupId="g-hnw" onClose={vi.fn()} />);

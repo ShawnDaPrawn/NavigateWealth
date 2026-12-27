@@ -41,7 +41,7 @@ interface MatcherGroup {
   type?: string;
   filterConfig?: GroupFilterConfig;
   clientIds?: string[];
-  pickedClientIds?: string[];
+  manualClientIds?: string[];
   externalContacts?: unknown[];
   clientCount?: number;
   [key: string]: unknown;
@@ -251,7 +251,7 @@ export function recalculateSingleGroupMembership(
 
   const matching = clients.filter((client) => clientMatchesFilters(client, group.filterConfig!));
   const clientIds = [
-    ...new Set([...matching.map((client) => client.id), ...(group.pickedClientIds ?? [])]),
+    ...new Set([...matching.map((client) => client.id), ...(group.manualClientIds ?? [])]),
   ];
 
   return {

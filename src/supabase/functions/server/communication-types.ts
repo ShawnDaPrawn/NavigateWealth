@@ -64,7 +64,7 @@ export interface Group {
   type: 'system' | 'custom';
   clientIds: string[]; // Members who are clients: chosen by hand, matched by the rules, or both
   /** The ones chosen by hand, kept apart when the group also has rules. */
-  pickedClientIds?: string[];
+  manualClientIds?: string[];
   externalContacts?: ExternalContact[]; // Non-client members (newsletter subscribers etc.)
   filterConfig?: GroupFilterConfig; // Dynamic rules
   clientCount: number; // Total calculated count (clients + external)
