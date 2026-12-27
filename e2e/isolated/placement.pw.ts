@@ -52,6 +52,16 @@ test('replacing a document clears stale pages and retry fetches the new file', a
   expect(attempts).toBe(2);
 });
 
+test('a toolbar that needs a second line leaves the signers below it free', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.goto(studio);
+  const send = (await page.getByRole('button', { name: 'Send' }).boundingBox())!;
+  const back = (await page.getByRole('button', { name: 'Back' }).boundingBox())!;
+  expect(send.y).toBeGreaterThan(back.y + back.height);
+  const signers = (await page.getByText('Signers', { exact: true }).boundingBox())!;
+  expect(signers.y).toBeGreaterThan(send.y + send.height);
+});
+
 async function zoomTo(page: Page, goal: number) {
   const percent = page.getByText(/^\d+%$/).first();
   for (let i = 0; i < 14; i++) {
