@@ -64,6 +64,7 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
     zoomMax,
     docRef,
     isSubmitting,
+    isUploading,
     error,
     isFieldsLocked,
     renderedPages,
@@ -347,7 +348,7 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
             type="button"
             className={`nwes-cta nwes-cta--${tone} nwes-act-main`}
             onClick={handlePrimaryCta}
-            disabled={isFieldsLocked || isSubmitting || pdfLoading || !!pdfError}
+            disabled={isFieldsLocked || isSubmitting || isUploading || pdfLoading || !!pdfError}
           >
             {isSubmitting ? (
               <>

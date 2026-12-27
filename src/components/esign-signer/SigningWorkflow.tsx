@@ -81,6 +81,7 @@ function ActiveSigningWorkflow(props: ActiveSigningProps) {
     zoomMax,
     docRef,
     isSubmitting,
+    isUploading,
     error,
     setError,
     showRejectDialog,
@@ -344,7 +345,7 @@ function ActiveSigningWorkflow(props: ActiveSigningProps) {
       </div>
 
       <BottomActionBar
-        documentUnavailable={pdfLoading || !!pdfError}
+        documentUnavailable={pdfLoading || !!pdfError || isUploading}
         isReading={isReading}
         isFieldsLocked={isFieldsLocked}
         isSubmitting={isSubmitting}

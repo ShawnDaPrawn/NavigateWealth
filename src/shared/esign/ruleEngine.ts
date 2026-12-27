@@ -1,5 +1,7 @@
 /**
- * P4.5 / P4.6 — Signer-side rule engine.
+ * P4.5 / P4.6 — The rules between one signer's fields, for the signing page
+ * and for the server that stores what the page sends, so both hide the same
+ * fields. No imports: this file is loaded by both Vite and Deno.
  *
  * Evaluates per-field visibility (conditional fields) and computed
  * values (calculated fields) given the signer's current answers. The
@@ -24,11 +26,16 @@
  * stamp calculated values onto the submission payload.
  */
 
-import type { SignerField } from '../types';
-
 // ---------------------------------------------------------------------------
 // Public types
 // ---------------------------------------------------------------------------
+
+/** What the engine reads of a field, as the browser and the server both hold it. */
+export interface RuleField {
+  id: string;
+  required?: boolean;
+  metadata?: unknown;
+}
 
 export interface ConditionalRule {
   sourceFieldId: string;
@@ -65,8 +72,8 @@ export type RuleState = Record<string, FieldRuleState>;
 // Helpers — metadata extraction
 // ---------------------------------------------------------------------------
 
-function getConditional(field: SignerField): ConditionalMetadata | null {
-  const raw = (field.metadata as Record<string, unknown> | undefined)?.conditional;
+function getConditional(field: RuleField): ConditionalMetadata | null {
+  const raw = (field.metadata as Record<string, unknown> | null | undefined)?.conditional;
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Partial<ConditionalMetadata>;
   if (!Array.isArray(r.rules)) return null;
@@ -79,8 +86,8 @@ function getConditional(field: SignerField): ConditionalMetadata | null {
   };
 }
 
-function getCalculated(field: SignerField): CalculatedMetadata | null {
-  const raw = (field.metadata as Record<string, unknown> | undefined)?.calculated;
+function getCalculated(field: RuleField): CalculatedMetadata | null {
+  const raw = (field.metadata as Record<string, unknown> | null | undefined)?.calculated;
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Partial<CalculatedMetadata>;
   if (typeof r.formula !== 'string' || !r.formula.trim()) return null;
@@ -233,10 +240,7 @@ function evaluateFormula(formula: string, values: Record<string, string>): numbe
  * Visibility is evaluated in two passes (cheap iteration cap) so a
  * conditional that points at another conditional resolves correctly.
  */
-export function evaluateRuleState(
-  fields: SignerField[],
-  values: Record<string, string>,
-): RuleState {
+export function evaluateRuleState(fields: RuleField[], values: Record<string, string>): RuleState {
   const state: RuleState = {};
   const visibility: Record<string, boolean> = {};
 
@@ -259,12 +263,18 @@ export function evaluateRuleState(
     if (!changed) break;
   }
 
+  // A sum counts only what is on the page: an amount typed before its field was
+  // hidden is not on the document either.
+  const onPage = Object.fromEntries(
+    Object.entries(values).filter(([id]) => visibility[id] !== false),
+  );
+
   for (const f of fields) {
     const visible = visibility[f.id];
     const calc = getCalculated(f);
     let calculatedValue: string | null = null;
     if (calc && visible) {
-      const num = evaluateFormula(calc.formula, values);
+      const num = evaluateFormula(calc.formula, onPage);
       if (num !== null) {
         const precision = calc.precision ?? 2;
         const formatted = num.toFixed(precision);
@@ -273,7 +283,7 @@ export function evaluateRuleState(
     }
     state[f.id] = {
       visible,
-      requiredEffective: visible && f.required,
+      requiredEffective: visible && !!f.required,
       calculatedValue,
     };
   }
@@ -287,7 +297,7 @@ export function evaluateRuleState(
  * computing `evaluateRuleState` again to avoid stale data.
  */
 export function pruneHiddenValues(
-  fields: SignerField[],
+  fields: RuleField[],
   values: Record<string, string>,
   state: RuleState,
 ): Record<string, string> {
@@ -305,6 +315,12 @@ export function pruneHiddenValues(
     }
   }
   return next;
+}
+
+/** Whether a formula fills the field. Rules read such a field as empty, on the
+ *  page and on the server alike. */
+export function isCalculated(field: RuleField): boolean {
+  return getCalculated(field) !== null;
 }
 
 // Convenience predicates the SigningWorkflow gate uses directly.

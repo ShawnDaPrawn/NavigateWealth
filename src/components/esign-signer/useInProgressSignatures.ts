@@ -16,6 +16,15 @@ import { inProgressKey } from './signingIdentity';
 
 type WorkflowPhase = 'reading' | 'signing';
 
+/** The link is used up: its answers and signature do not stay on the device. */
+export function forgetProgress(token: string) {
+  try {
+    window.localStorage.removeItem(inProgressKey(token));
+  } catch {
+    // best-effort
+  }
+}
+
 export function useInProgressSignatures({
   token,
   signatures,
