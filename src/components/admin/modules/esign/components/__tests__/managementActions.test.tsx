@@ -180,6 +180,23 @@ describe('e-sign administration', () => {
     click('Reset');
     expect(screen.queryByText(envelope.title)).toBeNull();
   });
+  it('searches whole days, from the first minute of the first to the last of the last', async () => {
+    vi.stubEnv('TZ', 'Africa/Johannesburg');
+    esignApi.searchAudit.mockResolvedValue({ total: 0, scanned: 0, durationMs: 1, hits: [] });
+    render(<AuditLogDialog {...inline()} />);
+    change(screen.getByLabelText('From'), '2026-12-26');
+    change(screen.getByLabelText('To'), '2026-12-27');
+    click('Search');
+    await waitFor(() =>
+      expect(esignApi.searchAudit).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          from: '2026-12-25T22:00:00.000Z',
+          to: '2026-12-27T21:59:59.999Z',
+        }),
+      ),
+    );
+    vi.unstubAllEnvs();
+  });
   it('shows signing durations and opens an idle envelope', async () => {
     esignApi.getMetrics.mockResolvedValue({
       statusCounts: {

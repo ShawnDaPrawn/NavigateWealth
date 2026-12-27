@@ -54,7 +54,8 @@ export function AuditLogDialog({ open, onOpenChange, inline = false, onOpenEnvel
       const data = await esignApi.searchAudit({
         signer_email: signerEmail.trim() || undefined,
         action: action.trim() || undefined,
-        from: from ? new Date(from).toISOString() : undefined,
+        // The time is what makes it a local day: a bare date is read as UTC.
+        from: from ? new Date(`${from}T00:00:00`).toISOString() : undefined,
         to: to ? new Date(`${to}T23:59:59.999`).toISOString() : undefined,
         limit: 500,
       });
