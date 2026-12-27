@@ -458,6 +458,34 @@ describe('ReportWizard: review and finalise', () => {
     expect(await screen.findByText('Finished report RR-2026-0001')).toBeDefined();
   });
 
+  it('calls screening clear only when it checked something and confirmed nothing', async () => {
+    const list = {
+      listId: 'watchlist',
+      name: 'Internal watchlist',
+      type: 'internal' as const,
+      versionDate: '2026-11-20',
+      entries: 1,
+    };
+    const ran = { ranAt: '2026-11-29T08:00:00.000Z', ranBy: 'Tebogo Sithole', input: { name: '' } };
+    const show = async (screening: unknown) => {
+      installServer(makeReport({ step: 4, screening: screening as ScreeningRun }));
+      const view = renderScreen(<WizardHarness pages={makePages()} />);
+      await screen.findByText('Results');
+      const text = document.body.textContent ?? '';
+      view.unmount();
+      return text;
+    };
+    const confirmed = await show({
+      ...ran,
+      lists: [list],
+      hits: [makeHit({ listId: 'watchlist', listType: 'internal', decision: 'confirmed' })],
+    });
+    expect(confirmed).toContain('Checked against 1 list · 1 match confirmedMatch confirmed');
+
+    const nothing = await show({ ...ran, lists: [{ ...list, entries: 0 }], hits: [] });
+    expect(nothing).toContain('No list had any entries, so nothing was checked.Not checked');
+  });
+
   it('lists what still has to be fixed, with a way to each step', async () => {
     installServer(makeReport({ step: 4 }));
     renderScreen(<WizardHarness pages={makePages()} />);
