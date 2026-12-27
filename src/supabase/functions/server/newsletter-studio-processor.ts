@@ -128,17 +128,18 @@ export interface ProcessOptions {
 /**
  * Emails that have explicitly opted out, re-read once per tick so an
  * unsubscribe landing after the audience was frozen still suppresses
- * delivery on every later batch (POPIA — review finding).
+ * delivery on every later batch (POPIA — review finding). While they cannot
+ * be read nothing is sent: the next run tries again.
  */
 async function loadOptedOutEmails(): Promise<Set<string>> {
   try {
     const subscribers = await listSubscribers();
     return new Set(subscribers.filter((s) => s.active === false).map((s) => s.email.toLowerCase()));
   } catch (error) {
-    log.warn('Opt-out re-check scan failed — proceeding with queue-time exclusions only', {
-      error: getErrMsg(error),
-    });
-    return new Set();
+    throw new Error(
+      `Nothing was sent, because the list of people who unsubscribed could not be read. The next run tries again. (${getErrMsg(error)})`,
+      { cause: error },
+    );
   }
 }
 

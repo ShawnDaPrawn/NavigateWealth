@@ -118,3 +118,16 @@ it('asks the email log before it sends again after a run that was cut off', asyn
     sentAt: LONG_AGO,
   });
 });
+
+it('sends nothing while the list of people who opted out cannot be read', async () => {
+  queue('first', '2026-12-01T08:00:00.000Z');
+  listSubscribers.mockRejectedValueOnce(new Error('connection reset'));
+  await processNewsletterCampaigns().catch(() => undefined);
+  expect(recipients()).toEqual([]);
+  expect(status('first')).toBe('queued');
+
+  listSubscribers.mockResolvedValueOnce([{ email: 'first@example.com', active: false }]);
+  await processNewsletterCampaigns();
+  expect(recipients()).toEqual([]);
+  expect(kvStore.get(recipientKey('first'))).toMatchObject({ deliveryStatus: 'failed_terminal' });
+});
