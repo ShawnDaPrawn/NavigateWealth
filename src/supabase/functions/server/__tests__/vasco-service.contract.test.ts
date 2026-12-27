@@ -15,6 +15,8 @@
  * click, and the context is what the model is told is true.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const env = vi.hoisted(() => ({ openaiKey: 'test-openai-key' as string | undefined }));
 vi.hoisted(() => {
@@ -38,6 +40,7 @@ const prompts = vi.hoisted(() => ({
 }));
 vi.mock('../prompt-service.ts', () => prompts);
 
+import { COMPANY } from '../../../../config/companyFacts.ts';
 import { kvStore } from './helpers/contract-harness.ts';
 
 // `Deno.env.get` is read at CALL time inside `chat`, so the key can be varied
@@ -178,6 +181,37 @@ describe('chat', () => {
       'It is a nationwide adviser: it advises clients anywhere in South Africa, online, by phone or in person. Its office is in Pretoria.',
     );
     expect(instructions).not.toContain('based in Pretoria');
+  });
+
+  it('gives the address, phone, email and booking button the website shows', async () => {
+    // The website's facts live in companyFacts.ts, which this server cannot
+    // import, so this is what keeps Vasco in step with them.
+    prompts.getActivePrompt.mockResolvedValueOnce(null as unknown as string);
+    await chat({ messages: [{ role: 'user', content: 'hi' }] });
+
+    const { instructions } = lastPostedBody();
+    expect(instructions).toContain(COMPANY.addressOneLine);
+    expect(instructions).toContain(COMPANY.phone.display);
+    expect(instructions).toContain(COMPANY.email);
+
+    // The chat box (MessageRenderer) draws no links: "[+27 12…](tel:…)" would
+    // reach the visitor with its brackets.
+    expect(instructions).toContain('as plain text, never as Markdown links');
+
+    const page = readFileSync(resolve('src/site/pages/NavigatorAskVascoPage.tsx'), 'utf8');
+    const button = /HAND_OFF_LABEL = '(.+)'/.exec(page)?.[1];
+    expect(instructions).toContain(`the "${button}" button on this page`);
+  });
+
+  it('tells Vasco to turn away what has nothing to do with money or the firm', async () => {
+    // The topic filter lets a chore through when it speaks of "I" or "my", and
+    // before this line Vasco explained how to fix a leaking tap.
+    prompts.getActivePrompt.mockResolvedValueOnce(null as unknown as string);
+    await chat({ messages: [{ role: 'user', content: 'hi' }] });
+
+    expect(lastPostedBody().instructions).toContain(
+      'nothing to do with money, financial planning or Navigate Wealth',
+    );
   });
 
   it('answers from the brief alone when the prompt store cannot be read', async () => {

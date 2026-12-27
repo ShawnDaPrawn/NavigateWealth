@@ -1725,8 +1725,10 @@ is work not yet done, not budget.
   or online meetings, and tax through Profin Accounting are in
   `src/config/companyFacts.ts` (owner-confirmed, October 2026). Three copies are
   data, not code:
-  - **Ask Vasco prompt: republished**, last on 2026-12-27, to say that the firm
-    advises clients nationwide and its office is in Pretoria.
+  - **Ask Vasco prompt: republished**, last on 2026-12-27. It says that the firm
+    advises clients nationwide, gives the office's street address, the phone
+    number, the email address and how to book, and tells Vasco to turn away what
+    has nothing to do with money or the firm.
     `ai:prompt:vasco-public:public:active` and `:draft` hold the code seed word
     for word. Each earlier prompt is kept as a version, so the admin AI prompt
     editor can roll back to it.
