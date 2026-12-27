@@ -157,6 +157,24 @@ it('totals successful runs and loads calendar details only on demand', async () 
     expect(screen.getByText(term)).toBeTruthy();
 });
 
+it('says what failed instead of calling a failed run a quiet one', async () => {
+  const failed = {
+    status: 'error',
+    articlesGenerated: 0,
+    summary: 'No news could be read from the feeds',
+    errors: [],
+  };
+  api.triggerAll.mockResolvedValue([{ status: 'skipped', articlesGenerated: 0 }, failed]);
+  api.getContentSources.mockResolvedValue([source]);
+  api.triggerSource.mockResolvedValue({ totalGenerated: 0, results: [failed] });
+  await open();
+  click('Run All (1)');
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith(failed.summary));
+  fireEvent.click(await screen.findByTitle('Trigger article generation'));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+  expect(toast.info).not.toHaveBeenCalled();
+});
+
 it('validates a new source and saves the selected RSS URL and trimmed keywords', async () => {
   api.discoverFeeds.mockResolvedValue([feed, { ...feed, title: 'Other' }]);
   api.addContentSource.mockResolvedValue(source);

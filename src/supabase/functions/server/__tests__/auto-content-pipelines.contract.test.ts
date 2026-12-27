@@ -6,8 +6,8 @@
  * no human in the loop, so what matters is the *dedup*: every skip branch here
  * exists to stop the same story being written twice on the public site. The
  * status each runner reports also matters, because that is all an admin sees on
- * the dashboard — and one of the four reports a healthy no-op as a failure,
- * which is pinned below rather than quietly accepted.
+ * the dashboard: nothing new to write about is not a failure, and a failure is
+ * not a quiet day.
  *
  * Only the AI service and `fetch` are stubbed; the KV store, the pipeline
  * helpers and the runners themselves are real.
@@ -356,24 +356,38 @@ describe('regulatory_monitor', () => {
     expect(result.errors[0]).toContain('Failed to generate article for "SARB notice two"');
   });
 
-  it('reports a healthy dedup no-op as an ERROR, which is wrong but is what it does', async () => {
-    // Every candidate was already processed, so there was nothing to write and
-    // nothing went wrong — but the runner reports `error` because it only looks
-    // at whether any article came out. `news_commentary` returns `skipped` for
-    // the same situation. Pinned so the inconsistency is visible and so fixing
-    // it is a deliberate change rather than an accident.
+  it('treats a day with nothing new as quiet, not as a failure', async () => {
     vi.stubGlobal('fetch', vi.fn(serveFeed(rssFeed([{ title: 'FSCA notice one' }]))));
     await AutoContentService.triggerPipeline('regulatory_monitor');
     generateFullArticle.mockClear();
 
     const second = await AutoContentService.triggerPipeline('regulatory_monitor');
 
-    expect(second).toMatchObject({ status: 'error', articlesGenerated: 0 });
-    expect(second.summary).toBe(
-      'No articles generated — all items were previously processed or failed',
-    );
-    expect(second.errors).toEqual([]);
+    expect(second).toMatchObject({ status: 'skipped', articlesGenerated: 0, errors: [] });
+    expect(second.summary).toBe('Nothing new: the latest regulatory news was covered before');
     expect(generateFullArticle).not.toHaveBeenCalled();
+    const history = await AutoContentService.getRunHistory('regulatory_monitor');
+    expect(history.map((run) => run.status)).toEqual(['success', 'success']);
+  });
+
+  it('still reports a failure when every article failed', async () => {
+    generateFullArticle.mockRejectedValue(new Error('The AI service is down'));
+    vi.stubGlobal('fetch', vi.fn(serveFeed(rssFeed([{ title: 'FSCA notice one' }]))));
+
+    const result = await AutoContentService.triggerPipeline('regulatory_monitor');
+
+    expect(result).toMatchObject({ status: 'error', articlesGenerated: 0 });
+    expect(result.summary).toBe('No articles generated: every attempt failed');
+    expect(result.errors).toHaveLength(1);
+  });
+
+  it('does not pass off a feed it could not read as a quiet day', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('getaddrinfo ENOTFOUND')));
+
+    const result = await AutoContentService.triggerPipeline('regulatory_monitor');
+
+    expect(result).toMatchObject({ status: 'error', articlesGenerated: 0 });
+    expect(result.summary).toBe('Pipeline failed: no news could be read from the feeds');
   });
 });
 
@@ -397,6 +411,21 @@ describe('calendar_content', () => {
     // Stamped so next year's run writes a fresh article and this year's does not
     // write a second one.
     expect(kvStore.get(calendarKey(event.id))).toMatchObject({
+      lastGeneratedYear: new Date().getFullYear(),
+    });
+  });
+
+  it('keeps what an administrator changed on the event while the article was written', async () => {
+    const event = eventOn(5);
+    generateFullArticle.mockImplementationOnce(async () => {
+      await AutoContentService.updateCalendarEvent(event.id, { name: 'Budget Speech (moved)' });
+      return aiArticle();
+    });
+
+    await AutoContentService.triggerPipeline('calendar_content');
+
+    expect(kvStore.get(calendarKey(event.id))).toMatchObject({
+      name: 'Budget Speech (moved)',
       lastGeneratedYear: new Date().getFullYear(),
     });
   });
@@ -450,23 +479,24 @@ describe('calendar_content', () => {
 
     const result = await AutoContentService.triggerPipeline('calendar_content');
 
-    expect(result.articlesGenerated).toBe(0);
+    expect(result).toMatchObject({ status: 'skipped', articlesGenerated: 0 });
     expect(generateFullArticle).not.toHaveBeenCalled();
     // Not stamped, so it becomes eligible again if the duplicate is removed.
     expect(kvStore.get(calendarKey(event.id))).not.toHaveProperty('lastGeneratedYear');
   });
 
-  it('reports a partial run when one of two events fails', async () => {
+  it('reports a partial run when one of two events fails, and names the one it wrote', async () => {
     eventOn(3, { id: 'evt-a', name: 'Budget Speech' });
     eventOn(6, { id: 'evt-b', name: 'Tax Season Opens', articleTopic: 'Getting ready to file' });
     generateFullArticle
-      .mockResolvedValueOnce(aiArticle())
-      .mockRejectedValueOnce(new Error('OpenAI rate limited'));
+      .mockRejectedValueOnce(new Error('OpenAI rate limited'))
+      .mockResolvedValueOnce(aiArticle());
 
     const result = await AutoContentService.triggerPipeline('calendar_content');
 
     expect(result).toMatchObject({ status: 'partial', articlesGenerated: 1 });
-    expect(result.errors[0]).toMatch(/^Failed for event "/);
+    expect(result.errors[0]).toMatch(/^Failed for event "Budget Speech"/);
+    expect(result.summary).toBe('Generated 1 calendar-driven article(s) for: Tax Season Opens');
   });
 
   it('seeds the default calendar when none exists, and acts on exactly what is due', async () => {

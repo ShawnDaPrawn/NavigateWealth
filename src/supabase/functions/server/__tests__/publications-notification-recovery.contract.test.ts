@@ -33,12 +33,17 @@ import * as kv from '../kv_store.tsx';
 import {
   INTERRUPTED_BLAST_MAX_AGE_MS,
   INTERRUPTED_BLAST_MIN_AGE_MS,
+  processArticleNotificationJobs,
   recoverInterruptedPublishBlasts,
+  runArticleNotificationDelivery,
 } from '../publications-notification-service.ts';
+import { sendEmail } from '../email-service.ts';
 import { getActiveArticleNotificationJob } from '../publications-notification-helpers.ts';
+import { NEWSLETTER_GROUP_KEY } from '../publications-notification-state.ts';
 import {
   createArticleEmailTrackingRecord,
   listUndeliveredArticleEmailTrackingRecords,
+  markArticleEmailDeliveryAttemptStarted,
   markArticleEmailDeliverySent,
 } from '../publications-email-engagement-service.ts';
 
@@ -100,6 +105,49 @@ describe('recoverInterruptedPublishBlasts', () => {
 
     const job = await getActiveArticleNotificationJob(ARTICLE.id, 'publish', 'retry_undelivered');
     expect(job).not.toBeNull();
+  });
+
+  it('leaves nobody out when the worker dies half way through the audience', async () => {
+    publishArticle();
+    const emails = Array.from({ length: 45 }, (_, i) => `reader${i}@example.com`);
+    kvStore.set(NEWSLETTER_GROUP_KEY, { externalContacts: emails.map((email) => ({ email })) });
+    // The worker is killed during the second batch of 20: those sends never come back.
+    vi.mocked(sendEmail).mockImplementation(async () => {
+      const { length } = vi.mocked(sendEmail).mock.calls;
+      return length > 20 ? new Promise(() => {}) : { success: true };
+    });
+    void runArticleNotificationDelivery(ARTICLE);
+    await vi.waitFor(() => expect(sendEmail).toHaveBeenCalledTimes(40));
+
+    const now = at(INTERRUPTED_BLAST_MIN_AGE_MS + minutes(10));
+    vi.setSystemTime(now);
+    const { recovered } = await recoverInterruptedPublishBlasts(now);
+    expect(recovered).toMatchObject([{ recipientCount: 25 }]);
+
+    // The retry job then reaches all of them, and nobody from the first batch again.
+    const reached = vi
+      .mocked(sendEmail)
+      .mock.calls.slice(0, 20)
+      .map(([to]) => to);
+    vi.mocked(sendEmail).mockReset();
+    for (let run = 0; run < 3; run++) await processArticleNotificationJobs({ mode: 'automated' });
+    const finished = vi.mocked(sendEmail).mock.calls.map(([to]) => to);
+    expect([...reached, ...finished].sort()).toEqual([...emails].sort());
+  });
+
+  it('stays out of the way while somebody is sending the article again', async () => {
+    publishArticle();
+    await seedPending(['a@example.com', 'b@example.com']);
+    vi.setSystemTime(at(minutes(29)));
+    const [first] = await listUndeliveredArticleEmailTrackingRecords(ARTICLE.id);
+    await markArticleEmailDeliveryAttemptStarted(first.token);
+
+    // The other row is half an hour old and has no job, but it is next in line.
+    expect((await recoverInterruptedPublishBlasts(at(minutes(30)))).recovered).toEqual([]);
+    // If that run dies too, the sweep takes over ten minutes later.
+    expect((await recoverInterruptedPublishBlasts(at(minutes(40)))).recovered).toMatchObject([
+      { recipientCount: 2 },
+    ]);
   });
 
   it('does nothing outside its sweep minute', async () => {

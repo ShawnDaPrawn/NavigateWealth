@@ -41,6 +41,7 @@ import {
   getDefaultTypeId,
   createDraftArticle,
   fetchRSSItems,
+  isIntervalDue,
   simpleHash,
   processedKey,
   isTopicDuplicate,
@@ -108,6 +109,15 @@ export const AutoContentService = {
     await kv.set(configKey(id), updated);
     log.info('Pipeline config updated', { id });
     return updated;
+  },
+
+  /**
+   * Counts a finished run. The settings are read again, because a run takes minutes: writing
+   * back the ones it started with would undo a pause or an edit made meanwhile.
+   */
+  async countRun(id: PipelineId, made: number, at = new Date().toISOString()): Promise<void> {
+    const total = (await this.getConfig(id))?.totalGenerated || 0;
+    await this.updateConfig(id, { lastRunAt: at, totalGenerated: total + made });
   },
 
   async seedConfig(id: PipelineId): Promise<PipelineConfig> {
@@ -247,14 +257,7 @@ export const AutoContentService = {
 
     await kv.set(runKey(id, runLog.completedAt, runLog.id), runLog);
 
-    // Update config stats
-    const updatedConfig: PipelineConfig = {
-      ...config,
-      lastRunAt: runLog.completedAt,
-      totalGenerated: (config.totalGenerated || 0) + result.articlesGenerated,
-      updated_at: runLog.completedAt,
-    };
-    await kv.set(configKey(id), updatedConfig);
+    await this.countRun(id, result.articlesGenerated, runLog.completedAt);
 
     log.info(`Pipeline ${id} completed`, {
       status: result.status,
@@ -301,27 +304,13 @@ export const AutoContentService = {
       return { processed: [], skippedCount: 0, totalArticlesGenerated: 0 };
     }
 
-    const now = Date.now();
     const dueConfigs: PipelineConfig[] = [];
     let skippedCount = 0;
 
     for (const config of enabledConfigs) {
       // scheduleIntervalHours of 0 means manual-only
       const interval = config.scheduleIntervalHours || 0;
-      if (interval <= 0) {
-        skippedCount++;
-        continue;
-      }
-
-      if (!config.lastRunAt) {
-        // Never run before — it's due
-        dueConfigs.push(config);
-        continue;
-      }
-
-      const lastRun = new Date(config.lastRunAt).getTime();
-      const intervalMs = interval * 60 * 60 * 1000;
-      if (now - lastRun >= intervalMs) {
+      if (interval > 0 && isIntervalDue(config.lastRunAt, interval)) {
         dueConfigs.push(config);
       } else {
         skippedCount++;
@@ -650,14 +639,7 @@ export const AutoContentService = {
       // Update source counters
       await incrementSourceCounters(source, 1);
 
-      // Update pipeline config stats
-      const updatedConfig: PipelineConfig = {
-        ...config,
-        lastRunAt: new Date().toISOString(),
-        totalGenerated: (config.totalGenerated || 0) + 1,
-        updated_at: new Date().toISOString(),
-      };
-      await kv.set(configKey(pipelineId), updatedConfig);
+      await this.countRun(pipelineId, 1);
     } catch (err) {
       const msg = getErrMsg(err);
       errors.push(msg);

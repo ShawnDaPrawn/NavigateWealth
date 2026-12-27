@@ -237,9 +237,9 @@ export function ContentSourcesManager({ onArticlesGenerated }: ContentSourcesMan
           toast.success(`${result.totalGenerated} article(s) generated from "${source.name}"`);
           if (onArticlesGenerated) onArticlesGenerated();
         } else {
-          toast.info(
-            `No new articles generated from "${source.name}" — content may already be processed`,
-          );
+          const [outcome] = result.results ?? [];
+          const notify = outcome?.status === 'error' ? toast.error : toast.info;
+          notify(outcome?.summary ?? `No new articles generated from "${source.name}"`);
         }
         loadSources();
       } catch (err) {

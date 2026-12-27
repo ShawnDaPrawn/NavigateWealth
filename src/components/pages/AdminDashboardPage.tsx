@@ -130,10 +130,10 @@ export function AdminDashboardPage() {
     (module: string) => {
       const applyModuleChange = () => {
         // A fresh address bar: deep-link params belong to the module they
-        // were opened in (see moduleSearchParams).
+        // were opened in (see moduleSearchParams). The module follows the
+        // address and is not switched here: a screen with unsaved edits can
+        // refuse the change, and switching anyway threw the edits away.
         setSearchParams(moduleSearchParams(module), { replace: true });
-
-        setActiveModule(module as AdminModule);
       };
 
       if (unsavedChangesRegistry?.getDirtyEntries().length) {

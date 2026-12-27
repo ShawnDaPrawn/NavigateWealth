@@ -46,8 +46,8 @@ function Overview({
   );
 }
 
-// An editor that participates in both the admin registry and the router blocker.
-function Draft() {
+// An editor behind the router blocker. Most screens stop there; some are in the registry too.
+function Draft({ registered }: { registered: boolean }) {
   const [dirty, setDirty] = useState(false);
   const { register, unregister } = useUnsavedChangesRegistry();
   const { tryAction, dialogProps } = useUnsavedChangesGuard({
@@ -56,9 +56,10 @@ function Draft() {
     onDiscard: discard,
   });
   useEffect(() => {
+    if (!registered) return;
     register({ id: 'draft', isDirty: dirty, tryAction });
     return () => unregister('draft');
-  }, [dirty, register, unregister, tryAction]);
+  }, [dirty, register, registered, unregister, tryAction]);
   return (
     <>
       <button onClick={() => setDirty(true)}>Edit draft</button>
@@ -102,7 +103,8 @@ for (const id of ids) {
       <main>
         <h1>{name}</h1>
         {id === 'dashboard' && <Overview {...props} />}
-        {id === 'clients' && <Draft />}
+        {id === 'clients' && <Draft registered />}
+        {id === 'publications' && <Draft registered={false} />}
       </main>
     ),
   }));
@@ -198,12 +200,17 @@ it('passes a global search selection to the destination without exposing the ID 
   expect(router.state.location.search).toBe('?module=clients');
 });
 
-it.each(['Discard Changes', 'Save & Leave'])(
-  'defers a sidebar change until %s and prompts only once',
-  async (choice) => {
-    const original = '?module=clients&clientId=private';
+it.each([
+  ['Discard Changes', 'clients'],
+  ['Save & Leave', 'clients'],
+  ['Discard Changes', 'publications'],
+  ['Save & Leave', 'publications'],
+] as const)(
+  'defers a sidebar change until %s and prompts only once, in %s',
+  async (choice, module) => {
+    const original = `?module=${module}&clientId=private`;
     const router = visit(original);
-    await destination('clients');
+    await destination(module);
     click('Edit draft');
     click('Open notes');
     click('Stay on Page');

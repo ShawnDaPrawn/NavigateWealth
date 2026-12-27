@@ -493,6 +493,23 @@ describe('triggerPipeline', () => {
     expect(storedConfig('news_commentary').totalGenerated).toBe(8);
   });
 
+  it('keeps what an administrator changed while it was running', async () => {
+    seedConfigRow({ id: 'news_commentary', totalGenerated: 7 });
+    generateFullArticle.mockImplementationOnce(async () => {
+      await AutoContentService.updateConfig('news_commentary', { enabled: false, tone: 'casual' });
+      return aiArticle();
+    });
+
+    await AutoContentService.triggerPipeline('news_commentary');
+
+    expect(storedConfig('news_commentary')).toMatchObject({
+      enabled: false,
+      tone: 'casual',
+      totalGenerated: 8,
+      lastRunAt: runLogs('news_commentary')[0].completedAt,
+    });
+  });
+
   it('reports an error, and generates nothing, when the AI service fails', async () => {
     generateFullArticle.mockRejectedValue(new Error('OpenAI rate limited'));
 
@@ -571,6 +588,67 @@ describe('processDuePipelines', () => {
     const result = await AutoContentService.processDuePipelines();
 
     expect(result.processed.map((r) => r.pipelineId)).toEqual(['news_commentary']);
+  });
+
+  describe('looked at by the scheduled job at 06:00, 10:00, 14:00 and 18:00 on working days', () => {
+    const WORKING_DAYS = [4, 5, 6, 7, 8, 11, 12, 13, 14, 15]; // from Monday 4 January 2027
+
+    it.each([
+      ['twice a day', 12, WORKING_DAYS.flatMap((day) => [`${day} at 6`, `${day} at 18`])],
+      ['every working day', 24, WORKING_DAYS.map((day) => `${day} at 6`)],
+      ['every second day', 48, [4, 6, 8, 11, 13, 15].map((day) => `${day} at 6`)],
+      ['once a week', 168, ['4 at 6', '11 at 6']],
+    ])('writes an article %s at a schedule of %i hours', async (_name, hours, expected) => {
+      seedConfigRow({ id: 'regulatory_monitor', scheduleIntervalHours: hours });
+      await AutoContentService.addContentSource({
+        name: 'A feed with news in it every time',
+        url: 'https://feeds.example.co.za/rss',
+        type: 'rss',
+        pipelines: ['regulatory_monitor'],
+        isActive: true,
+        checkIntervalHours: hours,
+        maxArticlesPerRun: 1,
+        maxArticlesPerDay: 0,
+        maxArticlesPerWeek: 0,
+      });
+      vi.mocked(fetch).mockImplementation(async () =>
+        rssResponse(`<rss><item><title>FSCA notice of ${Date()}</title></item></rss>`),
+      );
+      generateFullArticle.mockImplementation(async () => {
+        vi.setSystemTime(Date.now() + 60_000); // writing an article takes a minute
+        return aiArticle();
+      });
+
+      const wrote: string[] = [];
+      await withFrozenClock(async () => {
+        for (const day of WORKING_DAYS) {
+          for (const hour of [6, 10, 14, 18]) {
+            vi.setSystemTime(Date.UTC(2027, 0, day, hour - 2, 0, 5));
+            const { totalArticlesGenerated } = await AutoContentService.processDuePipelines();
+            if (totalArticlesGenerated > 0) wrote.push(`${day} at ${hour}`);
+          }
+        }
+      });
+
+      expect(wrote).toEqual(expected);
+    });
+  });
+
+  it('counts a day from midnight in South Africa', async () => {
+    await withFrozenClock(async () => {
+      vi.setSystemTime(Date.UTC(2027, 0, 5, 4)); // 06:00 on Tuesday
+      const lastRunAt = '2027-01-04T21:30:00.000Z'; // 23:30 on Monday
+      seedConfigRow({ id: 'regulatory_monitor', scheduleIntervalHours: 24, lastRunAt });
+      expect((await AutoContentService.processDuePipelines()).processed).toHaveLength(1);
+
+      const thisMorning = '2027-01-04T22:30:00.000Z'; // 00:30 on Tuesday
+      seedConfigRow({
+        id: 'regulatory_monitor',
+        scheduleIntervalHours: 24,
+        lastRunAt: thisMorning,
+      });
+      expect((await AutoContentService.processDuePipelines()).processed).toHaveLength(0);
+    });
   });
 
   it('treats a zero interval as manual-only', async () => {

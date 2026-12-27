@@ -347,6 +347,37 @@ describe('triggerSource', () => {
     expect(keysWithPrefix(`${RUN_PREFIX}news_commentary:`)).toHaveLength(1);
   });
 
+  it('keeps what an administrator changed while it was running', async () => {
+    seedSource();
+    fetchMock.mockImplementation(serve(() => xml(rssFeed(['SARB holds the repo rate']))));
+    generateFullArticle.mockImplementationOnce(async () => {
+      await AutoContentService.updateContentSource('src-1', { isActive: false });
+      await AutoContentService.updateConfig('news_commentary', { enabled: false });
+      return aiArticle();
+    });
+
+    await AutoContentService.triggerSource('src-1');
+
+    expect(storedSource()).toMatchObject({ isActive: false, totalGenerated: 1 });
+    expect(kvStore.get(configKey('news_commentary'))).toMatchObject({
+      enabled: false,
+      totalGenerated: 1,
+    });
+  });
+
+  it('does not bring back a source that was deleted while it was running', async () => {
+    seedSource();
+    fetchMock.mockImplementation(serve(() => xml(rssFeed(['SARB holds the repo rate']))));
+    generateFullArticle.mockImplementationOnce(async () => {
+      await AutoContentService.deleteContentSource('src-1');
+      return aiArticle();
+    });
+
+    await AutoContentService.triggerSource('src-1');
+
+    expect(storedSource()).toBeUndefined();
+  });
+
   it('names the article after the single item when there is only one', async () => {
     seedSource();
     fetchMock.mockImplementation(serve(() => xml(rssFeed(['SARB holds the repo rate']))));

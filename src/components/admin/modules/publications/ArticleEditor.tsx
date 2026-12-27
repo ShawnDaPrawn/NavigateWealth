@@ -30,26 +30,11 @@ import {
 } from '../../../ui/dropdown-menu';
 import { Tabs } from '../../../ui/tabs';
 import { NavTabsList, NavTabsTrigger, PageHeader, useUrlState } from '../../layout/page';
-
-/** "2 min ago" / "3 h ago" / a date — for the header's "Saved …" line. */
-function formatSavedAt(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const minutes = Math.floor(diff / 60000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  return new Date(iso).toLocaleDateString('en-ZA', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
+import { UnsavedChangesDialog, useUnsavedChangesGuard } from '../../../shared/unsaved-changes';
 
 // Import from refactored modules
 import { PublicationsAPI } from './api';
-import type { ArticleNotificationCampaign, ArticleNotificationJob } from './types';
-import type { ContentTemplate, GenerateArticleResult } from './types';
+import { DEFAULT_ARTICLE } from './constants';
 import { useArticleForm, useCategories, useTypes, useArticleActions } from './hooks';
 
 import {
@@ -58,14 +43,13 @@ import {
   StatusBadge,
   ErrorList,
   LoadingState,
-  ConfirmDialog,
-  useConfirmDialog,
   ArticlePreview,
 } from './components';
 
-import { generateSlug } from './utils';
+import { formatSavedAt, generateSlug } from './utils';
 
-import { type Article, type ArticleFormData } from './types';
+import type { ArticleNotificationCampaign, ArticleNotificationJob } from './types';
+import type { Article, ArticleFormData, ContentTemplate, GenerateArticleResult } from './types';
 
 import { toast } from 'sonner';
 import { PublishProgressDialog } from './editor/PublishProgressDialog';
@@ -74,6 +58,8 @@ import { EditorTabContent } from './editor/EditorTabContent';
 
 const EDITOR_VIEWS = ['editor', 'preview', 'seo'] as const;
 type EditorView = (typeof EDITOR_VIEWS)[number];
+/** Where the address keeps the open view: switching between them is not leaving. */
+const VIEW_PARAMS = ['editorTab', 'editorPage'] as const;
 
 interface ArticleEditorProps {
   article?: Article | null;
@@ -81,6 +67,8 @@ interface ArticleEditorProps {
   aiGeneratedResult?: (GenerateArticleResult & { categoryId?: string }) | null;
   onBack: () => void;
   onSaved: () => void;
+  /** Set to what "Back to articles" does, so the breadcrumb asks about unsaved edits too. */
+  backRef?: React.MutableRefObject<() => void>;
 }
 
 export function ArticleEditor({
@@ -89,6 +77,7 @@ export function ArticleEditor({
   aiGeneratedResult,
   onBack,
   onSaved,
+  backRef,
 }: ArticleEditorProps) {
   const isEditMode = !!article;
 
@@ -108,6 +97,8 @@ export function ArticleEditor({
         setSuccessMessage(
           isEditMode ? 'Article updated successfully' : 'Article created successfully',
         );
+        // `isDirty` says so a render later, which is too late for this close.
+        guard.markResolved();
         onSaved();
       }
     },
@@ -164,9 +155,6 @@ export function ArticleEditor({
   ]);
   const showVersionHistory = historyParam === 'history';
   const setShowVersionHistory = (open: boolean) => setHistoryParam(open ? 'history' : '');
-
-  // Confirm dialog
-  const confirmDialog = useConfirmDialog();
 
   // Version restore handler — refetches article data and resets form in-place
   const handleVersionRestore = useCallback(async () => {
@@ -272,6 +260,26 @@ export function ArticleEditor({
   }, [aiGeneratedResult, isEditMode, updateMultipleFields]);
 
   const imageUploadInProgress = isHeroImageUploading || isThumbnailUploading;
+
+  // Leaving with unsaved edits asks first, whichever way out is taken. A new article picks
+  // its own type, so that field alone is not an edit: any other one is.
+  const fields = Object.keys(DEFAULT_ARTICLE) as Array<keyof typeof DEFAULT_ARTICLE>;
+  const typed = fields.some((f) => f !== 'type_id' && formData[f] !== DEFAULT_ARTICLE[f]);
+  const guard = useUnsavedChangesGuard({
+    isDirty: isDirty && (!!stored || typed),
+    enabled: !categoriesLoading,
+    onSave: async () => {
+      if (!imageUploadInProgress) return !!(await saveInPlace());
+      setError('Please wait for image uploads to finish before saving.');
+      return false;
+    },
+    onDiscard: () => {},
+    ownParams: VIEW_PARAMS,
+    message:
+      stored?.status === 'published'
+        ? 'Your edits are not on the website yet. Save & Leave puts them live now.'
+        : 'Your edits to this article are not saved. Save them before leaving?',
+  });
 
   const handleSave = async () => {
     setError(null);
@@ -488,17 +496,8 @@ export function ArticleEditor({
     setShowScheduleDialog(false);
   };
 
-  const handleBackClick = () => {
-    if (isDirty) {
-      confirmDialog.open({
-        title: 'Unsaved Changes',
-        description: 'You have unsaved changes. Are you sure you want to leave?',
-        onConfirm: onBack,
-      });
-    } else {
-      onBack();
-    }
-  };
+  const handleBackClick = () => guard.tryAction(onBack);
+  if (backRef) backRef.current = handleBackClick;
 
   const activePublishStatus = publishCampaign?.status ?? publishJob?.status ?? null;
   const activePublishRecipientCount =
@@ -532,16 +531,26 @@ export function ArticleEditor({
   const busy = isProcessing || isSaving || imageUploadInProgress;
   const articleTitle = formData.title?.trim() || article?.title || 'Untitled article';
 
+  const leaveDialog = (
+    <UnsavedChangesDialog
+      {...guard.dialogProps}
+      isSaving={guard.dialogProps.isSaving || isSaving}
+    />
+  );
+
   if (showVersionHistory && article?.id) {
     return (
-      <VersionHistory
-        articleId={article.id}
-        articleTitle={articleTitle}
-        isOpen
-        onClose={() => setShowVersionHistory(false)}
-        onRestore={handleVersionRestore}
-        currentBody={formData.body}
-      />
+      <>
+        <VersionHistory
+          articleId={article.id}
+          articleTitle={articleTitle}
+          isOpen
+          onClose={() => setShowVersionHistory(false)}
+          onRestore={handleVersionRestore}
+          currentBody={formData.body}
+        />
+        {leaveDialog}
+      </>
     );
   }
 
@@ -759,17 +768,7 @@ export function ArticleEditor({
         showScheduleDialog={showScheduleDialog}
       />
 
-      {/* Unsaved Changes Dialog */}
-      {confirmDialog.isOpen && confirmDialog.config && (
-        <ConfirmDialog
-          isOpen={confirmDialog.isOpen}
-          onClose={confirmDialog.close}
-          onConfirm={confirmDialog.confirm}
-          title={confirmDialog.config.title}
-          description={confirmDialog.config.description}
-          variant="warning"
-        />
-      )}
+      {leaveDialog}
     </div>
   );
 }

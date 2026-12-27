@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { MemoryRouter } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArticleEditor } from '../ArticleEditor';
 import type { Article } from '../types';
@@ -68,7 +68,7 @@ const fill = (placeholder: RegExp, value: string) =>
 const tab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }));
 const draft = { aiGeneratedResult: generated };
 function editor(seed: Partial<ComponentProps<typeof ArticleEditor>> = { article }) {
-  render(<ArticleEditor {...events} {...seed} />, { wrapper: MemoryRouter });
+  render(<ArticleEditor {...events} {...seed} />, { wrapper: DataRouter });
 }
 function schedule() {
   fireEvent.keyDown(button('More article actions'), { key: 'Enter' });
@@ -161,10 +161,10 @@ describe('Draft validation and editing', () => {
     expect(button('Save draft').hasAttribute('disabled')).toBe(true);
     fill(/Optional subtitle/, 'Personal goals');
     click('Back to articles');
-    click('Cancel');
+    click('Stay on Page');
     expect(events.onBack).not.toHaveBeenCalled();
     click('Back to articles');
-    click('Confirm');
+    click('Discard Changes');
     expect(events.onBack).toHaveBeenCalledOnce();
   });
 

@@ -26,6 +26,7 @@ import {
   formatDate,
   formatDateTime,
   formatRelativeTime,
+  formatSavedAt,
   truncateText,
   groupByStatus,
   groupByCategory,
@@ -578,6 +579,17 @@ describe('formatRelativeTime', () => {
 });
 
 // ── truncateText ──────────────────────────────────────────────────────────────
+
+describe('formatSavedAt', () => {
+  const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+
+  it('says how long ago an article was saved, and the date after a day', () => {
+    expect(formatSavedAt(minutesAgo(0))).toBe('just now');
+    expect(formatSavedAt(minutesAgo(5))).toBe('5 min ago');
+    expect(formatSavedAt(minutesAgo(3 * 60))).toBe('3 h ago');
+    expect(formatSavedAt('2026-03-05T10:00:00Z')).toBe('05 Mar 2026');
+  });
+});
 
 describe('truncateText', () => {
   it('returns text unchanged when within limit', () => {
