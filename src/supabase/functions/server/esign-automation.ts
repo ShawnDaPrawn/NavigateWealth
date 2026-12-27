@@ -64,16 +64,14 @@ const KEYS = {
 // ==================== REMINDER CONFIG ====================
 
 /**
- * Get reminder config for an envelope (falls back to defaults)
+ * Get reminder config for an envelope (defaults where nothing was saved).
+ *
+ * A read that fails is an error, not the defaults: they switch reminders on,
+ * for a sender who switched them off.
  */
 export async function getReminderConfig(envelopeId: string): Promise<ReminderConfig> {
-  try {
-    const stored = await kv.get(KEYS.envelopeReminderConfig(envelopeId));
-    if (stored) return { ...DEFAULT_REMINDER_CONFIG, ...stored };
-  } catch (_e) {
-    // Fall back to defaults
-  }
-  return DEFAULT_REMINDER_CONFIG;
+  const stored = await kv.get(KEYS.envelopeReminderConfig(envelopeId));
+  return { ...DEFAULT_REMINDER_CONFIG, ...stored };
 }
 
 /**

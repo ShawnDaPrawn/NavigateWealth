@@ -158,12 +158,16 @@ async function takeClaim(key: string): Promise<Claim | null> {
   return claim;
 }
 
-/** The right to make a missing signed copy, so that two people never make two. */
-export async function claimSignedCopy(id: string) {
-  const key = EsignKeys.signedCopyClaim(id);
+async function claimWork(key: string) {
   const claim = await takeClaim(key);
   return claim && { release: () => kv.delIfFieldEquals(key, 'owner', claim.owner) };
 }
+
+/** The right to make a missing signed copy, so that two people never make two. */
+export const claimSignedCopy = (id: string) => claimWork(EsignKeys.signedCopyClaim(id));
+
+/** The right to remind an envelope's signers: every server runs the reminder sweep. */
+export const claimReminderSweep = (id: string) => claimWork(EsignKeys.reminderClaim(id));
 
 export async function claimInvitation(id: string) {
   const key = EsignKeys.invitationClaim(id);
