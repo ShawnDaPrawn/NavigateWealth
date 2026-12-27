@@ -38,7 +38,8 @@ export function RiskManagementDashboardPage() {
 
   // ── Real data for insights ──
   const { data: portfolio } = usePortfolioSummary(user?.id);
-  const [insights, setInsights] = useState<ServicePageInsight[]>([]);
+  // Null until the analysis is read, and when it cannot be: nothing is known then.
+  const [insights, setInsights] = useState<ServicePageInsight[] | null>(null);
 
   useEffect(() => {
     async function fetchInsights() {
@@ -116,6 +117,8 @@ export function RiskManagementDashboardPage() {
         }
       } catch (error) {
         console.error('Failed to fetch risk insights:', error);
+        setInsights(null);
+        return;
       }
 
       setInsights(newInsights);

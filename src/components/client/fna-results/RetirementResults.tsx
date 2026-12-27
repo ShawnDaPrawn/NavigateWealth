@@ -110,7 +110,7 @@ export function RetirementResults({ fna }: RetirementResultsProps) {
                 Shortfall ({results.shortfallPercentage.toFixed(0)}%)
               </Badge>
             ) : (
-              <Badge className="bg-green-600 hover:bg-green-700 gap-1">
+              <Badge className="gap-1 bg-green-600 text-white hover:bg-green-700">
                 <CheckCircle className="h-3 w-3" />
                 On Track
               </Badge>

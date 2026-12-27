@@ -93,7 +93,9 @@ export function PublishFNADialog({
             <span className="text-sm text-gray-700">Current Status</span>
             <Badge
               variant={currentStatus === 'published' ? 'default' : 'secondary'}
-              className={currentStatus === 'published' ? 'bg-green-600 hover:bg-green-700' : ''}
+              className={
+                currentStatus === 'published' ? 'bg-green-600 text-white hover:bg-green-700' : ''
+              }
             >
               {currentStatus === 'published' ? (
                 <div className="contents">

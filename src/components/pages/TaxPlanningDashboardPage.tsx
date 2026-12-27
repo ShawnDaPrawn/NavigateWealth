@@ -36,10 +36,12 @@ export function TaxPlanningDashboardPage() {
   const tax = portfolio?.financialOverview?.tax;
   const retirement = portfolio?.financialOverview?.retirement;
 
-  const insights = useMemo<ServicePageInsight[]>(() => {
+  const insights = useMemo<ServicePageInsight[] | null>(() => {
+    // Loading, or it could not be loaded: nothing is known yet, so nothing is advised.
+    if (!tax) return null;
     const result: ServicePageInsight[] = [];
 
-    if (!tax || tax.status === 'not-assessed') {
+    if (tax.status === 'not-assessed') {
       result.push({
         id: 'tax-no-fna',
         title: 'Get a Tax Assessment',

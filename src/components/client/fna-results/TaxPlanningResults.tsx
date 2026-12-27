@@ -394,7 +394,7 @@ export function TaxPlanningResults({ fna }: TaxPlanningResultsProps) {
                 <CardTitle className="text-base">Tax Planning Recommendations</CardTitle>
               </div>
               {finalResults.raTaxSavingPotential > 0 && (
-                <Badge className="bg-green-600 hover:bg-green-700">
+                <Badge className="bg-green-600 text-white hover:bg-green-700">
                   Potential Savings: {formatCurrency(finalResults.raTaxSavingPotential)}
                 </Badge>
               )}
