@@ -327,6 +327,16 @@ describe('concurrent task completion', () => {
 });
 
 describe('PATCH /:id', () => {
+  it.each(['daily', 'every_2_days', 'weekly'])(
+    'saves the reminder "%s", as the task page offers it',
+    async (reminder_frequency) => {
+      seedTask('t1');
+      const body = JSON.stringify({ title: 'After', reminder_frequency });
+      expect((await call('/t1', { method: 'PATCH', body })).status).toBe(200);
+      expect(stored('t1')).toMatchObject({ title: 'After', reminder_frequency });
+    },
+  );
+
   it('normalises legacy rows that have no status or timestamp on edit', async () => {
     kvStore.set('task:t1', { id: 't1', title: 'Before' });
     const res = await call('/t1', { method: 'PATCH', body: JSON.stringify({ title: 'After' }) });
