@@ -238,10 +238,9 @@ describe('systemHealthApi.getLastCleanupRun', () => {
     expect(result).toBeNull();
   });
 
-  it('returns null on API failure', async () => {
+  it('lets a failed read fail, so it does not pass for "never run"', async () => {
     mockApiGet.mockRejectedValue(new Error('Network fail'));
-    const result = await systemHealthApi.getLastCleanupRun();
-    expect(result).toBeNull();
+    await expect(systemHealthApi.getLastCleanupRun()).rejects.toThrow('Network fail');
   });
 });
 

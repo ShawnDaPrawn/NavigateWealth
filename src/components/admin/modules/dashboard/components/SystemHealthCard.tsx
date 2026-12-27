@@ -18,6 +18,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Badge } from '../../../../ui/badge';
 import { Button } from '../../../../ui/button';
+import { Notice } from '../../../layout/page';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -85,6 +86,7 @@ type CleanupStage = 'idle' | 'previewing' | 'preview_done' | 'executing' | 'done
 export function SystemHealthPanel() {
   const [lastRun, setLastRun] = useState<LastCleanupRun | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const [stage, setStage] = useState<CleanupStage>('idle');
   const [previewResult, setPreviewResult] = useState<CleanupRunResult | null>(null);
@@ -94,12 +96,17 @@ export function SystemHealthPanel() {
 
   useEffect(() => {
     let cancelled = false;
-    systemHealthApi.getLastCleanupRun().then((data) => {
-      if (!cancelled) {
-        setLastRun(data);
-        setLoading(false);
-      }
-    });
+    systemHealthApi
+      .getLastCleanupRun()
+      .then((data) => {
+        if (!cancelled) setLastRun(data);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadFailed(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -213,6 +220,8 @@ export function SystemHealthPanel() {
             </p>
           </div>
         </div>
+      ) : loadFailed ? (
+        <Notice kind="error" title="The last cleanup could not be read." />
       ) : (
         <div className="flex items-center gap-3 rounded-lg bg-blue-50 border border-blue-100 px-3 py-3">
           <div className="p-1.5 rounded-md bg-blue-100">
