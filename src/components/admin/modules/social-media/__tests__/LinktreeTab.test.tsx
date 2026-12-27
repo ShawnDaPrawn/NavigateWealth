@@ -1,25 +1,14 @@
 /**
- * LinktreeTab — Render / Characterization Test (Phase 4)
- * =======================================================
- *
- * Locks the mount contract and the always-visible "Link in Bio" section
- * heading for this 1,124-line Phase 6 decomposition target.
- *
- * api is mocked so no real HTTP calls are made on mount.
+ * The Link in Bio tab: what each button sends to the server, and what the admin
+ * sees when that fails. The API client is mocked, so nothing leaves the test.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { toast } from 'sonner';
 import { fireEvent, render, screen, waitFor, within } from '@/test/utils';
-import { validateLinkForm } from '../linktree/linktreeModel';
+import { CATEGORY_LABELS, QUICK_ADD_TEMPLATES, validateLinkForm } from '../linktree/linktreeModel';
 
-const { mockApiGet } = vi.hoisted(() => ({ mockApiGet: vi.fn() }));
-vi.mock('@/utils/api', () => ({
-  api: {
-    get: mockApiGet,
-    post: vi.fn(),
-    put: vi.fn(),
-    delete: vi.fn(),
-  },
-}));
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }));
+vi.mock('@/utils/api', () => ({ api }));
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -28,10 +17,41 @@ vi.mock('sonner', () => ({
 import { LinktreeTab } from '../LinktreeTab';
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   // Resolve with empty data so the component exits loading state and shows chrome.
-  mockApiGet.mockResolvedValue({ data: [] });
+  api.get.mockResolvedValue({ data: [] });
 });
+
+const news = {
+  id: 'news',
+  title: 'Newsletter',
+  url: 'https://example.test/news',
+  description: 'Every month',
+  enabled: true,
+  order: 0,
+  clicks: 7,
+  createdAt: '2026-01-01',
+  updatedAt: '2026-01-02',
+};
+const book = { ...news, id: 'book', title: 'Book a call', order: 1, clicks: 5, enabled: false };
+const settings = {
+  title: 'Navigate Wealth',
+  bio: 'Advice',
+  theme: 'navy',
+  showBranding: true,
+  socialProfiles: { linkedin: 'https://linkedin.test/firm' },
+};
+
+/** The tab with two links and one social profile. */
+async function openTab() {
+  api.get.mockImplementation(async (path: string) => ({
+    data: path.endsWith('/links') ? [book, news] : settings,
+  }));
+  render(<LinktreeTab />);
+  await screen.findByText('Newsletter');
+}
+const press = (name: string | RegExp, inside = screen.getByRole('dialog')) =>
+  fireEvent.click(within(inside).getByRole('button', { name }));
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
@@ -39,7 +59,7 @@ describe('LinktreeTab', () => {
   it('renders without throwing', async () => {
     const { container } = render(<LinktreeTab />);
     await waitFor(() => {
-      expect(mockApiGet).toHaveBeenCalled();
+      expect(api.get).toHaveBeenCalled();
     });
     expect(container).toBeTruthy();
   });
@@ -71,6 +91,159 @@ describe('LinktreeTab', () => {
       expect(screen.getAllByRole('button', { name: /add link/i }).length).toBeGreaterThan(0);
       expect(screen.getByRole('button', { name: /copy url/i })).toBeTruthy();
     });
+  });
+});
+
+describe('LinktreeTab with links', () => {
+  it('lists them in the order of the public page, with their clicks', async () => {
+    await openTab();
+    const titles = screen.getAllByText(/^(Newsletter|Book a call)$/).map((el) => el.textContent);
+    expect(titles).toEqual(['Newsletter', 'Book a call']);
+    expect(screen.getByText('12')).toBeTruthy();
+    expect(screen.getByText('Hidden')).toBeTruthy();
+    expect(screen.getByTitle('LinkedIn').getAttribute('href')).toBe('https://linkedin.test/firm');
+  });
+
+  it('sends an emptied description, so that the server takes the old one away', async () => {
+    await openTab();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' }).at(-2)!);
+    const dialog = await screen.findByRole('dialog');
+    const description = within(dialog).getByLabelText(/description/i);
+    expect((description as HTMLTextAreaElement).value).toBe('Every month');
+    fireEvent.change(description, { target: { value: '  ' } });
+    press('Save changes');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Link updated'));
+    const sent = { title: news.title, url: news.url, description: '', enabled: true };
+    expect(api.put).toHaveBeenCalledWith('/linktree/links/news', sent);
+    expect(api.get).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps the form open when saving fails', async () => {
+    api.post.mockRejectedValue(new Error('offline'));
+    await openTab();
+    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Title *'), { target: { value: ' Podcast ' } });
+    fireEvent.change(within(dialog).getByLabelText('URL *'), {
+      target: { value: 'https://example.test/podcast' },
+    });
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Visible on public page' }));
+    press('Add link');
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to save link'));
+    expect(api.post).toHaveBeenCalledWith('/linktree/links', {
+      title: 'Podcast',
+      url: 'https://example.test/podcast',
+      description: '',
+      enabled: false,
+    });
+    expect(within(dialog).getByLabelText<HTMLInputElement>('Title *').value).toBe(' Podcast ');
+  });
+
+  it('deletes a link only after the question is answered', async () => {
+    await openTab();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Newsletter' }));
+    press('Cancel', await screen.findByRole('alertdialog'));
+    expect(api.delete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Newsletter' }));
+    press('Delete', await screen.findByRole('alertdialog'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Link deleted'));
+    expect(api.delete).toHaveBeenCalledWith('/linktree/links/news');
+  });
+
+  it('shows, hides and moves a link', async () => {
+    await openTab();
+    fireEvent.click(screen.getByRole('switch', { name: 'Show Book a call on the public page' }));
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(4));
+    expect(api.put).toHaveBeenCalledWith('/linktree/links/book', { enabled: true });
+    expect(await screen.findByRole('button', { name: 'Move Newsletter up' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Move Book a call up' }));
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(6));
+    expect(api.put).toHaveBeenLastCalledWith('/linktree/reorder', { orderedIds: ['book', 'news'] });
+  });
+
+  it('starts a second move from the first one, and stays on the screen meanwhile', async () => {
+    const last = { ...news, id: 'last', title: 'Podcast', order: 2 };
+    api.get.mockImplementation(async (path: string) => ({
+      data: path.endsWith('/links') ? [news, book, last] : settings,
+    }));
+    render(<LinktreeTab />);
+    await screen.findByText('Podcast');
+    api.put.mockReturnValue(new Promise(() => undefined));
+    fireEvent.click(screen.getByRole('button', { name: 'Move Podcast up' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move Podcast up' }));
+    expect(api.put.mock.calls.map(([, sent]) => sent.orderedIds)).toEqual([
+      ['news', 'last', 'book'],
+      ['last', 'news', 'book'],
+    ]);
+    expect(screen.getByText('Newsletter')).toBeTruthy();
+  });
+
+  it.each([
+    ['toggle link', () => screen.getByRole('switch', { name: /^Show Newsletter/ })],
+    ['reorder', () => screen.getByRole('button', { name: 'Move Newsletter down' })],
+  ])('says so when it failed to %s', async (action, control) => {
+    api.put.mockRejectedValue(new Error('offline'));
+    await openTab();
+    fireEvent.click(control());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(`Failed to ${action}`));
+  });
+
+  it('adds a ready-made link, and marks the ones that are there already', async () => {
+    const [website, booking] = QUICK_ADD_TEMPLATES.filter((one) => one.category === 'website');
+    api.get.mockResolvedValue({ data: [{ ...news, title: 'Home', url: website.url }] });
+    render(<LinktreeTab />);
+    await screen.findByText('Home');
+    fireEvent.click(screen.getByRole('button', { name: 'Quick add' }));
+    const dialog = await screen.findByRole('dialog');
+    press(CATEGORY_LABELS.website);
+    expect(within(dialog).getAllByText('Added')).toHaveLength(1);
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Add' })[0]);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(`Added "${booking.title}"`));
+    const { icon: _icon, category: _category, ...link } = booking;
+    expect(api.post).toHaveBeenCalledWith('/linktree/links', { ...link, enabled: true });
+  });
+
+  it('saves the page settings without the profiles that were taken away', async () => {
+    await openTab();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Page Title'), { target: { value: 'Advice' } });
+    fireEvent.change(within(dialog).getByLabelText('Bio / Tagline'), { target: { value: 'Hi' } });
+    press('Remove LinkedIn');
+    fireEvent.change(within(dialog).getByLabelText('Instagram'), {
+      target: { value: 'https://instagram.test/firm' },
+    });
+    press('Save Settings');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Settings saved'));
+    expect(api.put).toHaveBeenCalledWith('/linktree/settings', {
+      title: 'Advice',
+      bio: 'Hi',
+      theme: 'navy',
+      socialProfiles: { instagram: 'https://instagram.test/firm' },
+    });
+  });
+
+  it('says why the links could not be loaded, and tries again', async () => {
+    api.get.mockRejectedValue(new Error('The server is busy'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(<LinktreeTab />);
+    expect(await screen.findByText('Unable to load your link page')).toBeTruthy();
+    api.get.mockResolvedValue({ data: [] });
+    fireEvent.click(screen.getByRole('button', { name: /try again/i }));
+    expect(await screen.findByText('No links yet')).toBeTruthy();
+  });
+
+  it('copies the public address', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    await openTab();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy URL' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Link copied to clipboard'));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/links`);
+    vi.unstubAllGlobals();
   });
 });
 

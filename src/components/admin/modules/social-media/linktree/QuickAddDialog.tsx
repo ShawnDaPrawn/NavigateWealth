@@ -28,7 +28,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from '../../../../ui/dialog';
-import { Link as Plus, Check, Loader2, Zap } from 'lucide-react';
+import { Plus, Check, Loader2, Zap } from 'lucide-react';
 import { BRAND } from '../constants';
 import { CATEGORY_LABELS, type QuickAddTemplate } from './linktreeModel';
 

@@ -20,7 +20,7 @@
  */
 
 import {
-  Link as Globe,
+  Globe,
   Instagram,
   Linkedin,
   Facebook,
@@ -198,22 +198,20 @@ export const CATEGORY_LABELS: Record<string, string> = {
 // API
 // ============================================================================
 
-export const BASE = '/linktree';
+const BASE = '/linktree';
 
-export async function fetchJson<T>(url: string, opts?: RequestInit): Promise<T> {
-  // url is BASE + suffix (e.g. '/linktree/links'); strip to just the suffix
-  const path = url.startsWith('/linktree') ? url : BASE + url.replace(/^.*\/linktree/, '');
-  const method = (opts?.method || 'GET') as 'GET' | 'POST' | 'PUT' | 'DELETE';
-  const body = opts?.body ? JSON.parse(opts.body as string) : undefined;
-  const res = await (method === 'GET'
-    ? api.get<{ data: T }>(path)
-    : method === 'DELETE'
-      ? api.delete<{ data: T }>(path)
-      : method === 'PUT'
-        ? api.put<{ data: T }>(path, body)
-        : api.post<{ data: T }>(path, body));
-  return res.data;
-}
+/** What the add / edit form holds. An empty description takes the old one away. */
+export type LinkFields = Pick<LinktreeLink, 'title' | 'url' | 'enabled'> & { description: string };
+
+export const linktreeApi = {
+  links: async () => (await api.get<{ data?: LinktreeLink[] }>(`${BASE}/links`)).data ?? [],
+  settings: async () => (await api.get<{ data: LinktreeSettings }>(`${BASE}/settings`)).data,
+  add: (link: LinkFields) => api.post(`${BASE}/links`, link),
+  update: (id: string, link: Partial<LinkFields>) => api.put(`${BASE}/links/${id}`, link),
+  remove: (id: string) => api.delete(`${BASE}/links/${id}`),
+  reorder: (orderedIds: string[]) => api.put(`${BASE}/reorder`, { orderedIds }),
+  saveSettings: (settings: Partial<LinktreeSettings>) => api.put(`${BASE}/settings`, settings),
+};
 
 // ============================================================================
 // Component

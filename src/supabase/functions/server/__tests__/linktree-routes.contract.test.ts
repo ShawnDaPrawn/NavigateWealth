@@ -143,6 +143,26 @@ describe('Linktree administration', () => {
     expect(kvStore.get(linksKey)).toEqual([hidden]);
   });
 
+  it('takes a description away when it is emptied, and changes nothing that was not sent', async () => {
+    kvStore.set(linksKey, [{ ...link, description: 'Every month', icon: 'Mail' }]);
+    const res = await request(app, '/links/news', { method: 'PUT', body: { description: '  ' } });
+    expect(res.status).toBe(200);
+    expect(kvStore.get(linksKey)).toEqual([
+      { ...link, icon: 'Mail', updatedAt: expect.any(String) },
+    ]);
+  });
+
+  it('lets an edit change only the fields of the form', async () => {
+    kvStore.set(linksKey, [link]);
+    const body = { enabled: false, clicks: 9000, order: 99, createdAt: 'x', extra: 'y', title: 5 };
+    await request(app, '/links/news', { method: 'PUT', body });
+    expect(kvStore.get(linksKey)).toEqual([
+      { ...link, enabled: false, updatedAt: expect.any(String) },
+    ]);
+    const empty = await request(app, '/links/news', { method: 'PUT', body: { url: ' ' } });
+    expect(empty.status).toBe(400);
+  });
+
   it('reorders selected links and retains omitted links while ignoring unknown ids', async () => {
     kvStore.set(linksKey, [link, hidden, contact]);
     const res = await request(app, '/reorder', {
@@ -162,8 +182,10 @@ describe('public links and settings', () => {
   it('sorts legacy records for both audiences but shows disabled links only to administrators', async () => {
     kvStore.set(linksKey, JSON.stringify([link, hidden, contact]));
     const normalised = { ...contact, url: canonical };
+    const shown = ({ clicks: _, createdAt: _c, updatedAt: _u, ...rest }: typeof link) => rest;
     const res = await publicPage();
-    expect(await res.json()).toMatchObject({ success: true, data: { links: [normalised, link] } });
+    const page = (await res.json()) as { data: { links: unknown } };
+    expect(page.data.links).toEqual([shown(normalised), shown(link)]);
     const admin = await request(app, '/links');
     expect(await admin.json()).toEqual({ success: true, data: [hidden, normalised, link] });
     expect(kv.set).not.toHaveBeenCalled();
@@ -212,8 +234,27 @@ describe('public links and settings', () => {
     kvStore.set(linksKey, [link, hidden]);
     expect(await (await click('news')).json()).toEqual({ success: true });
     expect(await (await click('missing')).json()).toEqual({ success: true });
-    expect(kvStore.get(linksKey)).toEqual([{ ...link, clicks: 8 }, hidden]);
     expect(kv.set).toHaveBeenCalledOnce();
+    await click('news');
+    const { data } = await (await request(app, '/links')).json();
+    expect(data).toEqual([hidden, { ...link, clicks: 9 }]);
+    // The counts are added when the list is read, not stored in it a second time.
+    await request(app, '/links/news', { method: 'PUT', body: { title: 'Letters' } });
+    expect(kvStore.get(linksKey)).toMatchObject([{ title: 'Letters', clicks: 7 }, hidden]);
+    await request(app, '/links/news', { method: 'DELETE' });
+    expect([...kvStore.keys()]).toEqual([linksKey]);
+  });
+
+  it('keeps what an admin saves while a visitor follows a link', async () => {
+    kvStore.set(linksKey, [link]);
+    vi.mocked(kv.get).mockImplementationOnce(async (key: string) => {
+      const before = kvStore.get(key);
+      const added = { title: 'Book a call', url: 'https://example.test/book' };
+      await request(app, '/links', { method: 'POST', body: added });
+      return before;
+    });
+    await click('news');
+    expect(kvStore.get(linksKey)).toMatchObject([{ id: 'news' }, { title: 'Book a call' }]);
   });
 
   it('reports a page outage but keeps click tracking best effort', async () => {

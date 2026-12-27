@@ -45,8 +45,7 @@ import { BRAND } from './constants';
 import {
   QUICK_ADD_TEMPLATES,
   SOCIAL_PLATFORMS,
-  BASE,
-  fetchJson,
+  linktreeApi,
   type LinktreeLink,
   type LinktreeSettings,
   type QuickAddTemplate,
@@ -93,14 +92,13 @@ export function LinktreeTab() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const fetchData = useCallback(async () => {
     try {
-      setLoading(true);
-      setLoadError(null);
       const [linksData, settingsData] = await Promise.all([
-        fetchJson<LinktreeLink[]>(`${BASE}/links`),
-        fetchJson<LinktreeSettings>(`${BASE}/settings`),
+        linktreeApi.links(),
+        linktreeApi.settings(),
       ]);
-      setLinks(linksData || []);
+      setLinks(linksData);
       setSettings(settingsData);
+      setLoadError(null);
     } catch (err) {
       console.error('[LinktreeTab] Failed to load:', err);
       setLoadError(err instanceof Error ? err.message : 'Failed to load the link page');
@@ -126,27 +124,17 @@ export function LinktreeTab() {
     }
     setSaving(true);
     try {
+      const link = {
+        title: formTitle.trim(),
+        url: normalizeNavigateWealthUrl(formUrl),
+        description: formDescription.trim(),
+        enabled: formEnabled,
+      };
       if (editingLink) {
-        await fetchJson(`${BASE}/links/${editingLink.id}`, {
-          method: 'PUT',
-          body: JSON.stringify({
-            title: formTitle.trim(),
-            url: normalizeNavigateWealthUrl(formUrl),
-            description: formDescription.trim() || undefined,
-            enabled: formEnabled,
-          }),
-        });
+        await linktreeApi.update(editingLink.id, link);
         toast.success('Link updated');
       } else {
-        await fetchJson(`${BASE}/links`, {
-          method: 'POST',
-          body: JSON.stringify({
-            title: formTitle.trim(),
-            url: normalizeNavigateWealthUrl(formUrl),
-            description: formDescription.trim() || undefined,
-            enabled: formEnabled,
-          }),
-        });
+        await linktreeApi.add(link);
         toast.success('Link created');
       }
       setEditDialog(false);
@@ -165,14 +153,11 @@ export function LinktreeTab() {
       const templateKey = `${template.title}-${template.url}`;
       setAddingTemplateId(templateKey);
       try {
-        await fetchJson(`${BASE}/links`, {
-          method: 'POST',
-          body: JSON.stringify({
-            title: template.title,
-            url: normalizeNavigateWealthUrl(template.url),
-            description: template.description,
-            enabled: true,
-          }),
+        await linktreeApi.add({
+          title: template.title,
+          url: normalizeNavigateWealthUrl(template.url),
+          description: template.description,
+          enabled: true,
         });
         toast.success(`Added "${template.title}"`);
         await fetchData();
@@ -189,7 +174,7 @@ export function LinktreeTab() {
   const handleDelete = useCallback(
     async (id: string) => {
       try {
-        await fetchJson(`${BASE}/links/${id}`, { method: 'DELETE' });
+        await linktreeApi.remove(id);
         toast.success('Link deleted');
         await fetchData();
       } catch {
@@ -202,10 +187,7 @@ export function LinktreeTab() {
   const handleToggleEnabled = useCallback(
     async (link: LinktreeLink) => {
       try {
-        await fetchJson(`${BASE}/links/${link.id}`, {
-          method: 'PUT',
-          body: JSON.stringify({ enabled: !link.enabled }),
-        });
+        await linktreeApi.update(link.id, { enabled: !link.enabled });
         await fetchData();
       } catch {
         toast.error('Failed to toggle link');
@@ -223,15 +205,14 @@ export function LinktreeTab() {
       const ids = sorted.map((l) => l.id);
       [ids[index], ids[swapIndex]] = [ids[swapIndex], ids[index]];
 
+      // Moved on the screen at once, so that a second press starts from the new order.
+      setLinks(sorted.map((link) => ({ ...link, order: ids.indexOf(link.id) })));
       try {
-        await fetchJson(`${BASE}/reorder`, {
-          method: 'PUT',
-          body: JSON.stringify({ orderedIds: ids }),
-        });
-        await fetchData();
+        await linktreeApi.reorder(ids);
       } catch {
         toast.error('Failed to reorder');
       }
+      await fetchData();
     },
     [links, fetchData],
   );
@@ -245,14 +226,11 @@ export function LinktreeTab() {
         if (val.trim()) cleanProfiles[key] = normalizeNavigateWealthUrl(val);
       }
 
-      await fetchJson(`${BASE}/settings`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          title: sTitle,
-          bio: sBio,
-          theme: sTheme,
-          socialProfiles: cleanProfiles,
-        }),
+      await linktreeApi.saveSettings({
+        title: sTitle,
+        bio: sBio,
+        theme: sTheme,
+        socialProfiles: cleanProfiles,
       });
       setSettingsDialog(false);
       toast.success('Settings saved');
@@ -343,7 +321,10 @@ export function LinktreeTab() {
     return (
       <ErrorState
         title="Unable to load your link page"
-        onRetry={() => void fetchData()}
+        onRetry={() => {
+          setLoading(true);
+          void fetchData();
+        }}
         details={loadError}
       />
     );
@@ -656,8 +637,11 @@ export function LinktreeTab() {
               )}
             </div>
             <div className="space-y-1.5">
-              <Label className="text-sm font-medium">Description (optional)</Label>
+              <Label htmlFor="link-description" className="text-sm font-medium">
+                Description (optional)
+              </Label>
               <Textarea
+                id="link-description"
                 placeholder="Brief description shown below the link"
                 value={formDescription}
                 onChange={(e) => setFormDescription(e.target.value)}
