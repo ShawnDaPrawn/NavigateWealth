@@ -11,8 +11,8 @@
  *   • Called by the reminder sweep scheduler.
  *   • Can be triggered manually via `POST /maintenance/stuck-alert-sweep`.
  *   • Respects the sender's notification preferences
- *     (`shouldDeliverSenderEvent`) — digest/off senders get the bell
- *     and webhook, not the email.
+ *     (`shouldDeliverSenderEvent`) — digest, completion-only and off
+ *     senders get the bell and webhook, not the email.
  */
 
 import * as kv from './kv_store.tsx';
@@ -136,8 +136,8 @@ export async function runStuckAlertSweep(): Promise<StuckSweepResult> {
 
       // Email (respecting notification preferences).
       if (sender && senderId) {
-        const pref = await shouldDeliverSenderEvent(senderId, 'envelope.stuck');
-        if (pref.mode !== 'off' && pref.mode !== 'digest') {
+        const decision = await shouldDeliverSenderEvent(senderId, 'envelope.stuck');
+        if (decision.deliver) {
           const { html, text } = await createStuckEnvelopeEmail({
             senderName: sender.name,
             envelopeId: envelope.id,
@@ -146,7 +146,16 @@ export async function runStuckAlertSweep(): Promise<StuckSweepResult> {
             signerCount: signers.length,
           });
           const subject = `Reminder: "${envelope.title}" has been sitting unopened`;
-          await sendEmail({ to: sender.email, subject, html, text, kind: 'esign_stuck_alert' });
+          // Without `throwOnError` a refused email only returns false, and the
+          // stamp below would keep the sender uninformed for another week.
+          await sendEmail({
+            to: sender.email,
+            subject,
+            html,
+            text,
+            kind: 'esign_stuck_alert',
+            throwOnError: true,
+          });
         }
       }
 

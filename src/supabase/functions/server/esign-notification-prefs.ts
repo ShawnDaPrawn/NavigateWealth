@@ -250,6 +250,9 @@ export async function flushDigests(): Promise<{ usersNotified: number; entriesSe
           subject: `Daily e-signature digest (${entries.length} event${entries.length === 1 ? '' : 's'})`,
           html,
           text,
+          // A refused email otherwise only returns false, and the entries
+          // below would be cleared without ever having been sent.
+          throwOnError: true,
         });
 
         // Clear delivered entries.
