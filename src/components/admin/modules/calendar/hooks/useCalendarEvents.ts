@@ -18,15 +18,19 @@ import type { CalendarEvent } from '../types';
  *   that repeats is on each of its days between them.
  * @returns Object with eventsByDate map and helper functions
  */
-export function useCalendarEvents(events: CalendarEvent[], shown?: { start: Date; end: Date }) {
+export function useCalendarEvents(
+  events: CalendarEvent[],
+  shown?: { start: Date; end: Date; showCancelled?: boolean },
+) {
   const from = shown?.start.getTime();
   const to = shown?.end.getTime();
+  const showCancelled = shown?.showCancelled ?? false;
   const eventsByDate = useMemo(() => {
     const map: Record<string, CalendarEvent[]> = {};
 
     // Sort all active events by start time
     const sortedEvents = events
-      .filter((e) => e.status !== 'cancelled')
+      .filter((e) => showCancelled || e.status !== 'cancelled')
       .flatMap((e) =>
         from === undefined || to === undefined
           ? e
@@ -44,7 +48,7 @@ export function useCalendarEvents(events: CalendarEvent[], shown?: { start: Date
     });
 
     return map;
-  }, [events, from, to]);
+  }, [events, from, to, showCancelled]);
 
   /**
    * Get all events for a specific date

@@ -194,7 +194,7 @@ export function CalendarModule() {
     // Map tasks to calendar events
     if (tasks && tasks.length > 0) {
       tasks.forEach((task: Task) => {
-        if (!task.due_date) return;
+        if (!task.due_date || task.status === 'archived') return;
 
         // Skip if task doesn't match filters
         if (filters.search) {
@@ -215,9 +215,7 @@ export function CalendarModule() {
         }
 
         // Map task status to event status
-        let eventStatus: 'scheduled' | 'completed' | 'cancelled' | 'rescheduled' = 'scheduled';
-        if (task.status === 'completed') eventStatus = 'completed';
-        if (task.status === 'archived') eventStatus = 'cancelled';
+        const eventStatus = task.status === 'completed' ? 'completed' : 'scheduled';
 
         // Filter by status if needed
         if (filters.eventStatuses && filters.eventStatuses.length > 0) {
@@ -249,6 +247,11 @@ export function CalendarModule() {
     if (filters.clientId) {
       filteredBirthdays = filteredBirthdays.filter((e) => e.client_id === filters.clientId);
       filteredRenewals = filteredRenewals.filter((e) => e.client_id === filters.clientId);
+    }
+
+    if (filters.eventStatuses?.length && !filters.eventStatuses.includes('scheduled')) {
+      filteredBirthdays = [];
+      filteredRenewals = [];
     }
 
     if (filters.eventTypes && filters.eventTypes.length > 0) {
@@ -650,6 +653,7 @@ export function CalendarModule() {
           <div>
             <EventsCalendar
               events={allEvents}
+              showCancelled={statusValue === 'cancelled'}
               isLoading={isLoadingEvents}
               currentDate={currentDate}
               onDateChange={setCurrentDate}

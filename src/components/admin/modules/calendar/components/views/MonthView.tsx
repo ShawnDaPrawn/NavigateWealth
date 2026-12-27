@@ -14,6 +14,7 @@ import { useCalendarEvents } from '../../hooks/useCalendarEvents';
 
 interface MonthViewProps {
   events: CalendarEvent[];
+  showCancelled?: boolean;
   currentDate: Date;
   onDateChange: (date: Date) => void;
   onViewChange: (view: CalendarView) => void;
@@ -22,6 +23,7 @@ interface MonthViewProps {
 
 export function MonthView({
   events,
+  showCancelled,
   currentDate,
   onDateChange,
   onViewChange,
@@ -34,7 +36,11 @@ export function MonthView({
   const calendarStart = startOfWeek(monthStart, { weekStartsOn: 1 });
   const calendarEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
   // Use cached lookup for better performance
-  const { getEventsOnDate } = useCalendarEvents(events, { start: calendarStart, end: calendarEnd });
+  const { getEventsOnDate } = useCalendarEvents(events, {
+    start: calendarStart,
+    end: calendarEnd,
+    showCancelled,
+  });
   const days = eachDayOfInterval({ start: calendarStart, end: calendarEnd });
 
   // Auto-scroll based on day of month

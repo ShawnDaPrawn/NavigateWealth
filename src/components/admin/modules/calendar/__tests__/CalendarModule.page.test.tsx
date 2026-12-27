@@ -28,6 +28,7 @@ const review = {
 
 const client = { id: 'c1', full_name: 'Lindiwe Dube', email: 'l@x.co' };
 const linked = { ...review, client, client_id: client.id, video_link: null, description: null };
+const cancelled = { ...review, id: 'ev-2', title: 'Called off', status: 'cancelled' };
 const birthday = { ...linked, id: 'birthday-c1', event_type: 'birthday', title: 'Birthday today' };
 const renewal = { ...linked, id: 'renewal-p2', event_type: 'renewal', title: 'Policy due' };
 const tasks = [
@@ -51,17 +52,20 @@ const ev = vi.hoisted(() => ({
   error: null as Error | null,
   linked: false,
   rule: null as string | null,
+  more: [] as unknown[],
 }));
 vi.mock('../hooks', () => {
   const mutation = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
   return {
-    useEvents: (filters: { search?: string }) => ({
+    useEvents: (filters: { search?: string; eventStatuses?: string[] }) => ({
       data:
         ev.loading || ev.error
           ? []
-          : [{ ...review, recurrence_rule: ev.rule }].filter(
+          : [{ ...review, recurrence_rule: ev.rule }, ...(ev.more as CalendarEvent[])].filter(
               (e) =>
-                !filters?.search || e.title.toLowerCase().includes(filters.search.toLowerCase()),
+                (!filters?.search ||
+                  e.title.toLowerCase().includes(filters.search.toLowerCase())) &&
+                (!filters?.eventStatuses?.length || filters.eventStatuses.includes(e.status)),
             ),
       isLoading: ev.loading,
       error: ev.error,
@@ -102,6 +106,10 @@ import { CalendarModule } from '../CalendarModule';
 function Location() {
   return <output data-testid="search">{useLocation().search}</output>;
 }
+async function choose(chip: string, option: string) {
+  fireEvent.pointerDown(screen.getByRole('button', { name: chip }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole('menuitem', { name: option }));
+}
 function renderAt(url = '/admin?module=calendar') {
   render(
     <MemoryRouter initialEntries={[url]}>
@@ -124,6 +132,7 @@ afterEach(() => {
   ev.error = null;
   ev.linked = false;
   ev.rule = null;
+  ev.more = [];
 });
 
 describe('Calendar page', () => {
@@ -267,6 +276,18 @@ describe('Linked calendar entries', () => {
     click('Policy due', 'Open client');
     expect(screen.getByTestId('search').textContent).toContain('clientId=c1');
   });
+
+  it.each(['month', 'agenda'])(
+    'shows cancelled events in the %s view when the status asks for them, and only those',
+    async (view) => {
+      ev.more = [cancelled];
+      renderAt('/admin?module=calendar&view=' + view);
+      expect(screen.queryByText(/Called off/)).toBeNull();
+      await choose('Filter by status', 'Cancelled');
+      expect(await screen.findByText(/Called off/)).toBeDefined();
+      expect(screen.queryByText(/Annual review|Birthday today|Policy due|Hidden/)).toBeNull();
+    },
+  );
 
   it('searches task descriptions and opens the original task without its calendar prefix', async () => {
     renderAt('/admin?module=calendar&view=week');

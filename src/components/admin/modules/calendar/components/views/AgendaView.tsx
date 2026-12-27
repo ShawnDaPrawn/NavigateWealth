@@ -38,6 +38,7 @@ function metaLine(event: CalendarEvent): string {
 
 interface AgendaViewProps {
   events: CalendarEvent[];
+  showCancelled?: boolean;
   currentDate: Date;
   range: ListRange;
   /** Details: the event's page. */
@@ -52,6 +53,7 @@ interface AgendaViewProps {
 
 export function AgendaView({
   events,
+  showCancelled,
   currentDate,
   range,
   onOpen,
@@ -72,7 +74,11 @@ export function AgendaView({
     range === 'week' ? startOfWeek(currentDate, { weekStartsOn: 1 }) : startOfDay(currentDate);
   const end = range === 'week' ? addDays(start, 6) : range === 'day' ? start : addDays(start, 14);
   const dates = eachDayOfInterval({ start, end });
-  const { getEventsOnDate } = useCalendarEvents(events, { start, end: endOfDay(end) });
+  const { getEventsOnDate } = useCalendarEvents(events, {
+    start,
+    end: endOfDay(end),
+    showCancelled,
+  });
 
   const days = dates
     .map((date) => ({ date, items: getEventsOnDate(date) }))
