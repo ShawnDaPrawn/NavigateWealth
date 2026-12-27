@@ -39,13 +39,25 @@ const SENSITIVE_QUERY_PARAMS = [
   'client_id',
   'userid',
   'user_id',
+  'email',
 ];
 
 /** Replacement value, kept non-empty so the parameter's presence stays visible. */
 const REDACTED = 'redacted';
 
+/** Redact the sensitive values in place. True when there was one. */
+function redact(params: URLSearchParams): boolean {
+  const sensitive = [...params.keys()].filter((key) =>
+    SENSITIVE_QUERY_PARAMS.includes(key.toLowerCase()),
+  );
+  for (const key of sensitive) params.set(key, REDACTED);
+  return sensitive.length > 0;
+}
+
 /**
- * Return `url` with the value of every sensitive query parameter replaced.
+ * Return `url` with the value of every sensitive parameter replaced, in the
+ * query and after the `#`: a password reset or confirmation link carries the
+ * person's whole session there.
  *
  * Accepts absolute URLs and path-relative strings (`/sign?token=…`), because
  * the two analytics SDKs hand over different shapes. Anything unparseable is
@@ -60,15 +72,11 @@ export function scrubSensitiveUrl(url: string): string {
     const isAbsolute = /^[a-z][a-z0-9+.-]*:/i.test(url);
     const parsed = new URL(url, isAbsolute ? undefined : 'https://placeholder.invalid');
 
-    let changed = false;
-    for (const key of [...parsed.searchParams.keys()]) {
-      if (SENSITIVE_QUERY_PARAMS.includes(key.toLowerCase())) {
-        parsed.searchParams.set(key, REDACTED);
-        changed = true;
-      }
-    }
+    const fragment = new URLSearchParams(parsed.hash.slice(1));
+    const fragmentChanged = redact(fragment);
+    if (fragmentChanged) parsed.hash = fragment.toString();
 
-    if (!changed) return url;
+    if (!redact(parsed.searchParams) && !fragmentChanged) return url;
 
     return isAbsolute ? parsed.toString() : `${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {

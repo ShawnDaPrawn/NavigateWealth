@@ -39,6 +39,19 @@ describe('scrubSensitiveUrl', () => {
     expect(result).not.toContain('u-9');
   });
 
+  it('removes the session a password reset or confirmation link carries after the #', () => {
+    const result = scrubSensitiveUrl(
+      `https://www.navigatewealth.co/reset-password#access_token=${TOKEN}&refresh_token=${TOKEN}&type=recovery`,
+    );
+    expect(result).not.toContain(TOKEN);
+    expect(result).toContain('type=recovery');
+  });
+
+  it('removes the email address an unsubscribe link carries', () => {
+    const result = scrubSensitiveUrl('/newsletter/unsubscribe?email=person%40example.org');
+    expect(result).not.toContain('person');
+  });
+
   it('preserves marketing attribution, which must keep working', () => {
     // Over-scrubbing silently degrades attribution, and a safety measure that
     // breaks the marketing site is a safety measure that gets reverted.
