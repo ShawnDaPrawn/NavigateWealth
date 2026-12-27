@@ -273,6 +273,13 @@ export function CommunicationTab({ client }: CommunicationTabProps) {
         toast.error(msg);
         return;
       }
+      if (payload.encryptAttachments && payload.attachments.length > 0 && !payload.sendEmail) {
+        const msg =
+          'Zip & Encrypt sends the files by email. Tick Send Email, or untick Zip & Encrypt.';
+        setError(msg);
+        toast.error(msg);
+        return;
+      }
       sendMutation.mutate(payload);
     },
     [sendMutation],

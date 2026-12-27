@@ -7,7 +7,13 @@ import type { ComposeFormProps } from '../communication/ComposeForm';
 import type { HistoryDialogProps } from '../communication/HistoryDialog';
 
 const logs = vi.hoisted(() => ({ fail: false, subjects: ['Welcome to Navigate Wealth'] }));
-const compose = vi.hoisted(() => ({ attachments: [] as File[] }));
+const compose = vi.hoisted(() => ({ attachments: [] as File[], encrypt: false, sendEmail: true }));
+const post = vi.hoisted(() =>
+  vi.fn(async (path: string, ..._rest: unknown[]) =>
+    path.endsWith('/upload') ? { document: { id: 'doc-1' } } : { success: true },
+  ),
+);
+vi.mock('../../../../../../utils/api', () => ({ api: { post } }));
 vi.mock('../../../communication', () => ({
   communicationApi: {
     getClientLogs: vi.fn(async () => {
@@ -43,9 +49,9 @@ vi.mock('../communication/ComposeForm', () => ({
             message: 'See you next week.',
             category: 'General',
             priority: 'normal',
-            sendEmail: false,
+            sendEmail: compose.sendEmail,
             attachments: compose.attachments,
-            encryptAttachments: false,
+            encryptAttachments: compose.encrypt,
             ccAdmin: false,
             additionalCc: '',
           })
@@ -75,14 +81,20 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   logs.subjects = ['Welcome to Navigate Wealth'];
-  compose.attachments = [];
+  Object.assign(compose, { attachments: [], encrypt: false, sendEmail: true });
 });
 
 function Location() {
   return <output data-testid="search">{useLocation().search}</output>;
 }
 
-const client = { id: 'c1', firstName: 'Elsa', lastName: 'van Wyk', email: 'e@x.co' } as Client;
+const client = {
+  id: 'c1',
+  firstName: 'Elsa',
+  lastName: 'van Wyk',
+  email: 'e@x.co',
+  idNumber: '0000000000000',
+} as Client;
 
 function renderTab(url = '/') {
   return renderWithQueryClient(
@@ -129,6 +141,35 @@ describe('Client communication tab', () => {
         ],
       }),
     );
+  });
+
+  describe('zipped and encrypted files', () => {
+    const send = () => fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const file = new File(['%PDF'], 'policy.pdf');
+
+    it('emails the pack once the files are in the client documents', async () => {
+      Object.assign(compose, { attachments: [file], encrypt: true });
+      renderTab();
+      send();
+      await waitFor(() =>
+        expect(post).toHaveBeenLastCalledWith(
+          '/documents/c1/email',
+          expect.objectContaining({ documentIds: ['doc-1'], email: 'e@x.co' }),
+        ),
+      );
+    });
+
+    it('emails nothing when Send Email is off, and says why', async () => {
+      Object.assign(compose, { attachments: [file], encrypt: true, sendEmail: false });
+      renderTab();
+      send();
+      expect(
+        await screen.findByText(
+          'Zip & Encrypt sends the files by email. Tick Send Email, or untick Zip & Encrypt.',
+        ),
+      ).toBeTruthy();
+      expect(post).not.toHaveBeenCalled();
+    });
   });
 
   it('reads history once after a confirmed deletion and drops the message', async () => {
