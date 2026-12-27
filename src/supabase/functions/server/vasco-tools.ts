@@ -597,7 +597,7 @@ export function calendarTool(
       const reader = await calendar();
       const [events, reminders] = await Promise.all([
         reader.getEvents(staff.id, { start, end }),
-        reader.getReminders(staff.id).catch(() => []),
+        reader.getReminders(staff.id).catch(() => null),
       ]);
 
       const upcoming = events
@@ -616,7 +616,7 @@ export function calendarTool(
         }));
 
       const open = reminders
-        .filter((reminder) => reminder.status !== 'completed' && reminder.status !== 'dismissed')
+        ?.filter((reminder) => reminder.status !== 'completed' && reminder.status !== 'dismissed')
         .filter((reminder) => {
           const due = new Date(String(reminder.due_at)).getTime();
           return !Number.isFinite(due) || due <= end.getTime();
@@ -637,7 +637,7 @@ export function calendarTool(
         to: end.toISOString(),
         note: 'Times are stored in UTC; South Africa is UTC+2. Give times in South African time.',
         events: upcoming,
-        reminders: open,
+        reminders: open ?? { error: 'Reminders could not be loaded just now.' },
       };
     },
   };
@@ -664,18 +664,20 @@ export function practiceOverviewTool(sources: PracticeOverviewSources): VascoToo
     run: async () => {
       const [dashboard, leads] = await Promise.all([
         sources.dashboard().catch(() => null),
-        sources.newLeads().catch(() => [] as Array<Record<string, unknown>>),
+        sources.newLeads().catch(() => null),
       ]);
       return {
         dashboard: dashboard ?? { error: 'The dashboard figures could not be loaded just now.' },
-        websiteLeadsAwaitingContact: {
-          count: leads.length,
-          latest: leads.slice(0, 10).map((lead) => ({
-            name: lead.name,
-            topic: lead.topic ?? lead.reason ?? undefined,
-            received: lead.createdAt,
-          })),
-        },
+        websiteLeadsAwaitingContact: leads
+          ? {
+              count: leads.length,
+              latest: leads.slice(0, 10).map((lead) => ({
+                name: lead.name,
+                topic: lead.topic ?? lead.reason ?? undefined,
+                received: lead.createdAt,
+              })),
+            }
+          : { error: 'Website leads could not be loaded just now.' },
       };
     },
   };
