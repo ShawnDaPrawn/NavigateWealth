@@ -33,7 +33,7 @@ export const templatesApi = {
       return await api.get<{ templates: EsignTemplateRecord[] }>('/esign/templates');
     } catch (error) {
       logger.error('Error fetching templates', error);
-      return { templates: [] };
+      throw error;
     }
   },
 

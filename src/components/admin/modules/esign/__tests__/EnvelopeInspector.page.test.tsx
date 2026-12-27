@@ -2,11 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import type { EsignEnvelope } from '../types';
 
+const getAuditTrail = vi.hoisted(() => vi.fn(async () => ({ events: [] })));
 vi.mock('../api', () => ({
-  esignApi: {
-    getEnvelope: vi.fn(async () => null),
-    getAuditTrail: vi.fn(async () => ({ events: [] })),
-  },
+  esignApi: { getEnvelope: vi.fn(async () => null), getAuditTrail },
 }));
 vi.mock('../components/ReminderSettingsPanel', () => ({ ReminderConfigPanel: () => null }));
 
@@ -32,6 +30,17 @@ describe('EnvelopeInspector as a page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back to envelopes' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('says that the activity did not load, not that nothing was recorded', async () => {
+    getAuditTrail.mockRejectedValueOnce(new Error('Offline'));
+    render(<EnvelopeInspector envelope={envelope} open onOpenChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Activity/ }));
+    expect((await screen.findByRole('alert')).textContent).toContain('could not be loaded');
+    expect(screen.queryByText('No activity recorded')).toBeNull();
+    expect(screen.queryByText('0 events')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByText('No activity recorded');
   });
 
   it('renders nothing when closed', () => {

@@ -4,7 +4,7 @@
  * of starting from scratch or choosing a saved template.
  */
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -16,6 +16,7 @@ import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
 import { Badge } from '../../../../ui/badge';
 import { ScrollArea } from '../../../../ui/scroll-area';
+import { DsButton, Notice } from '../../../layout/page';
 import {
   FileText,
   Search,
@@ -49,21 +50,30 @@ export function TemplatePickerDialog({
 }: TemplatePickerDialogProps) {
   const [templates, setTemplates] = useState<EsignTemplateRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  const loadTemplates = useCallback(() => {
+    setLoading(true);
+    setLoadFailed(false);
+    esignApi
+      .listTemplates()
+      .then((result) => setTemplates(result.templates || []))
+      .catch(() => {
+        setTemplates([]);
+        setLoadFailed(true);
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
   useEffect(() => {
     if (open) {
-      setLoading(true);
       setSearchQuery('');
       setSelectedId(null);
-      esignApi
-        .listTemplates()
-        .then((result) => setTemplates(result.templates || []))
-        .catch(() => setTemplates([]))
-        .finally(() => setLoading(false));
+      loadTemplates();
     }
-  }, [open]);
+  }, [open, loadTemplates]);
 
   const filtered = templates.filter(
     (t) =>
@@ -150,6 +160,12 @@ export function TemplatePickerDialog({
               <Loader2 className="h-5 w-5 animate-spin text-purple-600 mr-2" />
               <span className="text-sm text-muted-foreground">Loading templates...</span>
             </div>
+          ) : loadFailed ? (
+            <Notice
+              kind="error"
+              title="The saved templates could not be loaded."
+              action={<DsButton onClick={loadTemplates}>Try again</DsButton>}
+            />
           ) : filtered.length === 0 ? (
             <div className="text-center py-10 text-muted-foreground">
               <Bookmark className="h-8 w-8 mx-auto mb-2 opacity-30" />

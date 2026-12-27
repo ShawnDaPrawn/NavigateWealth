@@ -142,11 +142,10 @@ export const envelopeApi = {
         : `/esign/clients/${clientId}/envelopes`;
       return await api.get<GetClientEnvelopesResponse>(endpoint);
     } catch (error) {
-      logger.warn('E-Sign backend not available or error fetching client envelopes', {
-        error,
-        clientId,
-      });
-      return { envelopes: [] };
+      // As above: "this client has no documents" is a wrong answer about a
+      // legal record, so a failed load throws.
+      logger.error('Error fetching client envelopes', error, { clientId });
+      throw error;
     }
   },
 
@@ -203,7 +202,7 @@ export const envelopeApi = {
       return await api.get<GetAuditTrailResponse>(`/esign/envelopes/${envelopeId}/audit`);
     } catch (error) {
       logger.error('Error fetching audit trail', error, { envelopeId });
-      return { events: [] };
+      throw error;
     }
   },
 

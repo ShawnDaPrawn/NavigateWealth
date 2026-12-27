@@ -56,8 +56,9 @@ import {
   toInviteSignerPayload,
 } from '../wizardDerivations';
 import { logger } from '../../../../../utils/logger';
-import { communicationApi } from '../../communication';
-import type { Client, ClientGroup } from '../../communication';
+import type { Client } from '../../communication';
+import { useBulkSendLists } from '../hooks/useBulkSendLists';
+import { DsButton, Notice } from '../../../layout/page';
 
 interface BulkSendDialogProps {
   open: boolean;
@@ -76,15 +77,12 @@ export function BulkSendDialog({
   initialTemplate,
   onCompleted,
 }: BulkSendDialogProps) {
-  const [templates, setTemplates] = useState<EsignTemplateRecord[]>([]);
-  const [loadingTemplates, setLoadingTemplates] = useState(false);
-  const [loadingGroups, setLoadingGroups] = useState(false);
+  const { templates, groups, clients, loadingTemplates, loadingGroups, notLoaded, retry } =
+    useBulkSendLists(open, initialTemplate);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(
     initialTemplate?.id ?? null,
   );
   const [sourceMode, setSourceMode] = useState<'group' | 'csv'>('group');
-  const [groups, setGroups] = useState<ClientGroup[]>([]);
-  const [clients, setClients] = useState<Client[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<string>('');
   const [csvText, setCsvText] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -94,33 +92,6 @@ export function BulkSendDialog({
   const [campaign, setCampaign] = useState<CampaignRecord | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [phase, setPhase] = useState<'compose' | 'dispatching' | 'done'>('compose');
-
-  useEffect(() => {
-    if (!open) return;
-    setLoadingTemplates(true);
-    setLoadingGroups(true);
-    esignApi
-      .listTemplates()
-      .then((r) => {
-        setTemplates(r.templates || []);
-        if (initialTemplate?.id && !r.templates?.some((t) => t.id === initialTemplate.id)) {
-          setTemplates((prev) => [initialTemplate, ...prev]);
-        }
-      })
-      .catch(() => setTemplates([]))
-      .finally(() => setLoadingTemplates(false));
-
-    Promise.all([communicationApi.getGroups(1, 200), communicationApi.getClients()])
-      .then(([groupList, clientList]) => {
-        setGroups(groupList || []);
-        setClients(clientList || []);
-      })
-      .catch(() => {
-        setGroups([]);
-        setClients([]);
-      })
-      .finally(() => setLoadingGroups(false));
-  }, [open, initialTemplate]);
 
   const selectedTemplate = useMemo(
     () => templates.find((t) => t.id === selectedTemplateId) ?? initialTemplate ?? null,
@@ -493,6 +464,13 @@ export function BulkSendDialog({
         {phase === 'compose' && (
           <ScrollArea className="flex-1 pr-2">
             <div className="space-y-5 py-2">
+              {notLoaded.length > 0 && (
+                <Notice
+                  kind="error"
+                  title={`The ${notLoaded.join(' and the ')} could not be loaded.`}
+                  action={<DsButton onClick={retry}>Try again</DsButton>}
+                />
+              )}
               <div className="space-y-2">
                 <Label>Template</Label>
                 <Select

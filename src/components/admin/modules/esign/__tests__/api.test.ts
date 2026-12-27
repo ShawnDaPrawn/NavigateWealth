@@ -119,10 +119,9 @@ describe('esignApi envelope operations', () => {
     expect(mockApiGet).toHaveBeenCalledWith(expect.stringContaining('email=alice%40test.com'));
   });
 
-  it('getClientEnvelopes returns empty on failure', async () => {
-    mockApiGet.mockRejectedValue(new Error('Not found'));
-    const result = await esignApi.getClientEnvelopes('client-001');
-    expect(result.envelopes).toEqual([]);
+  it('getClientEnvelopes rethrows, so a client is never said to have no documents', async () => {
+    mockApiGet.mockRejectedValue(new Error('Server error'));
+    await expect(esignApi.getClientEnvelopes('client-001')).rejects.toThrow('Server error');
   });
 
   it('deleteEnvelope calls delete endpoint', async () => {
@@ -173,10 +172,9 @@ describe('esignApi audit and document operations', () => {
     expect(result.events.length).toBe(1);
   });
 
-  it('getAuditTrail returns empty events on failure', async () => {
+  it('getAuditTrail rethrows, so a document is never said to have no activity', async () => {
     mockApiGet.mockRejectedValue(new Error('Audit unavailable'));
-    const result = await esignApi.getAuditTrail('env-001');
-    expect(result.events).toEqual([]);
+    await expect(esignApi.getAuditTrail('env-001')).rejects.toThrow('Audit unavailable');
   });
 
   it('getDocumentUrl returns URL from API', async () => {
@@ -211,10 +209,9 @@ describe('esignApi template operations', () => {
     expect(result.templates.length).toBe(1);
   });
 
-  it('listTemplates returns empty on failure', async () => {
+  it('listTemplates rethrows, so the library can say that it did not load', async () => {
     mockApiGet.mockRejectedValue(new Error('Templates unavailable'));
-    const result = await esignApi.listTemplates();
-    expect(result.templates).toEqual([]);
+    await expect(esignApi.listTemplates()).rejects.toThrow('Templates unavailable');
   });
 
   it('getTemplate returns single template', async () => {

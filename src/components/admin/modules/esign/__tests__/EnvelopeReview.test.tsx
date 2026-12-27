@@ -212,7 +212,7 @@ describe('envelope inspector', () => {
     api.downloadAuditTrailCsv.mockRejectedValue(new Error('offline'));
     render(<EnvelopeInspector {...props} envelope={base} />);
     click('Activity');
-    await screen.findByText('No activity recorded');
+    await screen.findByText('The activity of this document could not be loaded.');
     click('Overview');
     click('Activity');
     await screen.findByText('Signing invitation to Bea could not be sent');

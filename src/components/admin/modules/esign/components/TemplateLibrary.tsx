@@ -4,7 +4,7 @@
  * usage stats, and CRUD operations.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { Card, CardContent } from '../../../../ui/card';
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
@@ -57,6 +57,7 @@ import {
 import { toast } from 'sonner';
 import { esignApi } from '../api';
 import { cn } from '../../../../ui/utils';
+import { ErrorState } from '../../../layout/page';
 import { format } from 'date-fns';
 import { Label } from '../../../../ui/label';
 import { Textarea } from '../../../../ui/textarea';
@@ -70,6 +71,7 @@ import {
 import type { EsignTemplateRecord } from '../types';
 import { TEMPLATE_CATEGORIES } from '../types';
 import { EditTemplateDialog } from './EditTemplateDialog';
+import { useTemplateList } from '../hooks/useTemplateList';
 import { SkeletonCardGrid } from './EsignSkeleton';
 
 interface TemplateLibraryProps {
@@ -87,8 +89,7 @@ export function TemplateLibrary({
   onStartTemplateBuilder,
   onConfigureTemplate,
 }: TemplateLibraryProps) {
-  const [templates, setTemplates] = useState<EsignTemplateRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { templates, setTemplates, loading, loadError, fetchTemplates } = useTemplateList();
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -106,23 +107,6 @@ export function TemplateLibrary({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [templateToDelete, setTemplateToDelete] = useState<EsignTemplateRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
-
-  const fetchTemplates = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await esignApi.listTemplates();
-      setTemplates(result.templates || []);
-    } catch (err: unknown) {
-      console.error('Failed to fetch templates:', err);
-      toast.error(err instanceof Error ? err.message : 'Failed to load templates');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchTemplates();
-  }, [fetchTemplates]);
 
   // Filter templates
   const filteredTemplates = templates.filter((t) => {
@@ -246,6 +230,17 @@ export function TemplateLibrary({
       <div className="space-y-4">
         <SkeletonCardGrid cards={6} />
       </div>
+    );
+  }
+
+  // Nothing to show and no answer: an error, not "No templates yet".
+  if (loadError && templates.length === 0) {
+    return (
+      <ErrorState
+        title="Unable to load templates"
+        onRetry={() => void fetchTemplates()}
+        details={loadError}
+      />
     );
   }
 

@@ -7,20 +7,17 @@
  * client-management the first adopter, and it carries it over legal signature
  * records rather than a directory listing.
  *
- * Two things stack up here. `envelopeApi.getAllEnvelopes` and
- * `getClientEnvelopes` both CATCH their errors and return `{ envelopes: [] }`,
- * and both hooks then read `response.envelopes || []`. So if the server ever
- * renames the list field — exactly the drift that already happened once on
+ * Both hooks read `response.envelopes || []`. So if the server ever renames the
+ * list field — exactly the drift that already happened once on
  * `GetClientsResponse`, where `users` became `clients` — nothing throws,
  * nothing logs, and the UI renders "no envelopes" for a client who has
  * several. On an e-signature history, "you have no documents" is not a
  * degraded view; it is a wrong answer about a legal record.
  *
  * `EnvelopeListSchema` is the line that says otherwise: it requires the
- * `envelopes` field to be present and an array. It cannot tell a genuinely
- * empty list from a fetch the api layer swallowed — that is the api layer's
- * bug to fix, not the schema's — but it does make a renamed or dropped field
- * loud instead of silent.
+ * `envelopes` field to be present and an array, so a renamed or dropped field is
+ * loud instead of silent. A failed fetch never gets this far: the api layer
+ * throws it.
  *
  * WHY `status` IS CHECKED STRICTLY
  * --------------------------------

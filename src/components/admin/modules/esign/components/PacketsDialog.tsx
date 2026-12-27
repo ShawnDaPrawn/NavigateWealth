@@ -16,7 +16,7 @@
  * completes (see esign-packet-service.ts).
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Surface,
   SurfaceDescription,
@@ -32,7 +32,7 @@ import { Textarea } from '../../../../ui/textarea';
 import { ScrollArea } from '../../../../ui/scroll-area';
 import { Badge } from '../../../../ui/badge';
 import { Tabs, TabsContent } from '../../../../ui/tabs';
-import { SegmentedList, SegmentedTrigger } from '../../../layout/page';
+import { DsButton, Notice, SegmentedList, SegmentedTrigger } from '../../../layout/page';
 import {
   Select,
   SelectContent,
@@ -53,9 +53,10 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { esignApi } from '../api';
-import type { EsignTemplateRecord, PacketRecord, PacketRunRecord, PacketStep } from '../types';
+import type { EsignTemplateRecord, PacketRecord, PacketStep } from '../types';
 import { logger } from '../../../../../utils/logger';
 import { useConfirm } from '../../../layout/page';
+import { usePacketLists } from '../hooks/usePacketLists';
 
 interface PacketsDialogProps {
   open: boolean;
@@ -75,10 +76,7 @@ export function PacketsDialog({
   const [tab, setTab] = useState<'library' | 'author' | 'runs'>('library');
 
   // shared data
-  const [templates, setTemplates] = useState<EsignTemplateRecord[]>([]);
-  const [packets, setPackets] = useState<PacketRecord[]>([]);
-  const [runs, setRuns] = useState<PacketRunRecord[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { templates, packets, runs, loading, loadFailed, refresh } = usePacketLists(open);
 
   // author state
   const [authorName, setAuthorName] = useState('');
@@ -94,26 +92,6 @@ export function PacketsDialog({
   const [runMessage, setRunMessage] = useState('');
   const [runExpiry, setRunExpiry] = useState(30);
   const [starting, setStarting] = useState(false);
-
-  const refresh = async () => {
-    setLoading(true);
-    try {
-      const [tplRes, packRes, runRes] = await Promise.all([
-        esignApi.listTemplates(),
-        esignApi.listPackets().catch(() => ({ packets: [] as PacketRecord[] })),
-        esignApi.listPacketRuns().catch(() => ({ runs: [] as PacketRunRecord[] })),
-      ]);
-      setTemplates(tplRes.templates || []);
-      setPackets(packRes.packets || []);
-      setRuns(runRes.runs || []);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (open) void refresh();
-  }, [open]);
 
   const templateById = useMemo(() => {
     const map = new Map<string, EsignTemplateRecord>();
@@ -420,6 +398,14 @@ export function PacketsDialog({
         </SurfaceDescription>
       </SurfaceHeader>
 
+      {loadFailed && !loading && (
+        <Notice
+          kind="error"
+          title="The packets and templates could not be loaded."
+          action={<DsButton onClick={() => void refresh()}>Try again</DsButton>}
+        />
+      )}
+
       <Tabs
         value={tab}
         onValueChange={(v) => setTab(v as typeof tab)}
@@ -436,7 +422,7 @@ export function PacketsDialog({
           <ScrollArea className="h-full pr-2">
             <div className="space-y-2 py-2">
               {loading && <p className="text-xs text-muted-foreground">Loading…</p>}
-              {!loading && packets.length === 0 && (
+              {!loading && !loadFailed && packets.length === 0 && (
                 <div className="border rounded-md bg-gray-50 p-3 text-sm text-muted-foreground">
                   No packets yet. Switch to the <strong>Author</strong> tab to create one.
                 </div>
@@ -512,9 +498,9 @@ export function PacketsDialog({
                   <SelectTrigger>
                     <SelectValue
                       placeholder={
-                        templates.length === 0
-                          ? 'No templates yet — create one first'
-                          : 'Pick a template to append'
+                        templates.length > 0 || loadFailed
+                          ? 'Pick a template to append'
+                          : 'No templates yet — create one first'
                       }
                     />
                   </SelectTrigger>
@@ -584,7 +570,7 @@ export function PacketsDialog({
           <ScrollArea className="h-full pr-2">
             <div className="space-y-2 py-2">
               {loading && <p className="text-xs text-muted-foreground">Loading…</p>}
-              {!loading && runs.length === 0 && (
+              {!loading && !loadFailed && runs.length === 0 && (
                 <div className="border rounded-md bg-gray-50 p-3 text-sm text-muted-foreground">
                   No runs yet — start one from the Library tab.
                 </div>
