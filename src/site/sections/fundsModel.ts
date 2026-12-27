@@ -47,11 +47,22 @@ export const regionCounts = (matching: readonly PublicFund[]): Record<FundRegion
 /** Quicker than localeCompare over a long list, on a phone above all. */
 const inOrder = new Intl.Collator('en').compare;
 
-/** By manager then name, or by the chosen column with missing figures last either way. */
+/** A fund's figures show together or not at all (`figureGaps`). */
+export const hasFigures = (fund: PublicFund): boolean => fund.annualFee !== null;
+
+/**
+ * Funds with figures first, then by manager and name; or by the chosen column,
+ * with missing figures last either way.
+ */
 export function sortedFunds(funds: readonly PublicFund[], sort: FundSort | null): PublicFund[] {
   const byName = (a: PublicFund, b: PublicFund) => inOrder(a.name, b.name);
   if (!sort) {
-    return [...funds].sort((a, b) => inOrder(a.manager, b.manager) || byName(a, b));
+    return [...funds].sort(
+      (a, b) =>
+        Number(hasFigures(b)) - Number(hasFigures(a)) ||
+        inOrder(a.manager, b.manager) ||
+        byName(a, b),
+    );
   }
   const turn = sort.up ? 1 : -1;
   const { key } = sort;
@@ -92,7 +103,8 @@ export function fundManagers(funds: readonly PublicFund[]): FundManager[] {
 export const returnText = (value: number | null): string =>
   value === null ? '–' : `${value.toFixed(1).replace('-', '−')}%`;
 
-export const feeText = (value: number): string => `${value.toFixed(2)}%`;
+export const feeText = (value: number | null): string =>
+  value === null ? '–' : `${value.toFixed(2)}%`;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -110,4 +122,7 @@ export const fundDetail = (fund: PublicFund): string =>
     .filter(Boolean)
     .join(', ');
 
-export const fundsText = (n: number): string => `${n} ${n === 1 ? 'fund' : 'funds'}`;
+/** "1,092", the same in every browser's language. */
+export const countText = (n: number): string => n.toLocaleString('en-US');
+
+export const fundsText = (n: number): string => `${countText(n)} ${n === 1 ? 'fund' : 'funds'}`;

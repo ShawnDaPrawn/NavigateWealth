@@ -7,7 +7,8 @@
  *        Saves a platform's list as the owner settled it on the screen: links
  *        classes to library funds, adds the funds chosen, and removes classes
  *        no longer listed. Super admins only, because a fund left on no
- *        platform comes off the website. Added funds are never on the website.
+ *        platform comes off the website. Added funds go on it, as the page
+ *        lists every fund on offer; their figures follow once approved.
  */
 import type { Hono, MiddlewareHandler } from 'npm:hono';
 
@@ -21,6 +22,7 @@ import {
   type ListedClass,
   type PlatformAnswer,
 } from '../../../shared/funds/platforms.ts';
+import { websiteGaps } from '../../../shared/funds/website.ts';
 import { DuplicateFundError, type FundStore } from './fund-store.ts';
 import type { PlatformStore } from './platform-store.ts';
 import { readBody, signedInUserId, UUID } from './request.ts';
@@ -85,6 +87,7 @@ export function registerPlatformRoutes(
     const linked = save.length;
 
     let added = 0;
+    const show: string[] = [];
     for (const raw of add) {
       const item = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
       const listed = parseListedClass(item);
@@ -108,6 +111,7 @@ export function registerPlatformRoutes(
       try {
         const fund = await deps.store().create(parsed.value, userId);
         added += 1;
+        if (websiteGaps(fund).length === 0) show.push(fund.id);
         const others = (Array.isArray(item.others) ? item.others.slice(0, 20) : [])
           .map(parseListedClass)
           .filter((other): other is ListedClass => other !== null);
@@ -122,6 +126,7 @@ export function registerPlatformRoutes(
     const today = (deps.now ?? (() => new Date()))().toISOString().slice(0, 10);
     const once = [...new Map(save.map((link) => [link.isin, link])).values()];
     await deps.platforms().save(platform, once, today);
+    await deps.store().setOnWebsite(show, true, userId);
 
     const kept = new Set(once.map((link) => link.isin));
     const isins = [...new Set(remove)].filter(

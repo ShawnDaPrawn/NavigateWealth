@@ -98,19 +98,42 @@ describe('GET /funds/website', () => {
     });
   });
 
-  it('leaves out a fund nobody chose, an archived one, and one now missing its sheet', async () => {
+  it('leaves out a fund nobody chose, an archived one, and one now with no manager', async () => {
     const { app, fund, store } = await build();
     const list = async () => (await (await app.request('/funds/website')).json()).funds;
     expect(await list()).toEqual([]);
 
     await store.setOnWebsite([fund.id], true, 'owner-1');
-    await store.update(fund.id, { ...FUND, factSheetUrl: null }, false, 'owner-1');
+    await store.update(fund.id, { ...FUND, manager: null }, false, 'owner-1');
     expect(await list()).toEqual([]);
 
     await store.update(fund.id, FUND, true, 'owner-1');
     await store.update(fund.id, FUND, false, 'owner-1');
     // Brought back from the archive, it stays off until chosen again.
     expect(await list()).toEqual([]);
+  });
+
+  it.each([
+    ['no annual cost', { annualCost: null }],
+    ['no returns', { returns: { y1: null, y3: null, y5: null, y10: null, si: null } }],
+    ['no fact sheet date', { factSheetDate: null }],
+  ])('lists a fund with %s, but none of its figures', async (_what, change) => {
+    const { app, fund, store } = await build();
+    await store.setOnWebsite([fund.id], true, 'owner-1');
+    await store.update(fund.id, { ...FUND, ...change }, false, 'owner-1');
+    const { funds } = await (await app.request('/funds/website')).json();
+    expect(funds).toEqual([
+      expect.objectContaining({
+        name: 'Allan Gray Balanced Fund',
+        manager: 'Allan Gray',
+        y1: null,
+        y3: null,
+        si: null,
+        annualFee: null,
+        sheetDate: null,
+        sheetUrl: 'https://example.com/nov.pdf',
+      }),
+    ]);
   });
 
   it('opens nothing else: the library still needs a session', async () => {
@@ -141,7 +164,7 @@ describe('POST /funds/website', () => {
   it('refuses a fund that is not ready, saying what it needs, and adds the rest', async () => {
     const { fund, send, store } = await build();
     const bare = await store.create(
-      { ...FUND, name: 'Bare Fund', isin: null, annualCost: null },
+      { ...FUND, name: 'Bare Fund', isin: null, manager: null },
       'admin-1',
     );
     const gone = '00000000-0000-4000-8000-000000000999';
@@ -150,7 +173,7 @@ describe('POST /funds/website', () => {
       added: 1,
       removed: 0,
       refused: [
-        { id: bare.id, fund: 'Bare Fund', reason: 'Still needs: annual cost.' },
+        { id: bare.id, fund: 'Bare Fund', reason: 'Still needs: asset manager.' },
         { id: gone, fund: '', reason: 'It is no longer in the library.' },
       ],
     });

@@ -3,6 +3,9 @@
  * fund needs before it can be on it. Shared by the browser and the `funds`
  * Edge Function.
  *
+ * The page lists every fund on offer, so a fund needs only an asset manager.
+ * Its figures show once the set is complete (`figureGaps`).
+ *
  * A super admin decides which funds are on the website, and every figure
  * there is one they approved: another admin cannot change the figures of a
  * fund that is on it (`changesWebsiteFigures`).
@@ -27,9 +30,11 @@ export interface PublicFund {
   y1: number | null;
   y3: number | null;
   si: number | null;
-  annualFee: number;
-  sheetDate: string;
-  sheetUrl: string;
+  /** With the returns above, null until the set is complete. */
+  annualFee: number | null;
+  sheetDate: string | null;
+  /** The manager's latest sheet, which may be known before its figures are. */
+  sheetUrl: string | null;
 }
 
 /** What GET /funds/website answers. */
@@ -39,12 +44,17 @@ export interface PublicFundList {
 
 /**
  * What a fund still needs before it can go on the website, in words; empty
- * when ready. An ISIN is not one of them: visitors are not shown it, and many
- * South African fact sheets do not print it.
+ * when ready.
  */
-export function websiteGaps(fund: Fund): string[] {
+export const websiteGaps = (fund: Fund): string[] => (fund.manager ? [] : ['asset manager']);
+
+/**
+ * What a fund still needs before the website shows its figures. They show
+ * together or not at all: a return is never there without its fee and the
+ * month and fact sheet it comes from.
+ */
+export function figureGaps(fund: Fund): string[] {
   const gaps: string[] = [];
-  if (!fund.manager) gaps.push('asset manager');
   if (fund.annualCost === null) gaps.push('annual cost');
   if (!fund.factSheetUrl) gaps.push('fact sheet link');
   if (!fund.factSheetDate) gaps.push('fact sheet date');
@@ -55,6 +65,7 @@ export function websiteGaps(fund: Fund): string[] {
 /** The fund as the website shows it, or null while it is not ready for it. */
 export function publicFund(fund: Fund): PublicFund | null {
   if (fund.archived || !fund.onWebsite || websiteGaps(fund).length > 0) return null;
+  const figures = figureGaps(fund).length === 0;
   return {
     id: fund.id,
     name: fund.name,
@@ -64,12 +75,12 @@ export function publicFund(fund: Fund): PublicFund | null {
     currency: fund.currency,
     offshore: isOffshoreFund(fund),
     since: fund.inceptionDate ? Number(fund.inceptionDate.slice(0, 4)) : null,
-    y1: fund.returns.y1,
-    y3: fund.returns.y3,
-    si: fund.returns.si,
-    annualFee: fund.annualCost!,
-    sheetDate: fund.factSheetDate!,
-    sheetUrl: fund.factSheetUrl!,
+    y1: figures ? fund.returns.y1 : null,
+    y3: figures ? fund.returns.y3 : null,
+    si: figures ? fund.returns.si : null,
+    annualFee: figures ? fund.annualCost : null,
+    sheetDate: figures ? fund.factSheetDate : null,
+    sheetUrl: fund.factSheetUrl,
   };
 }
 

@@ -7,6 +7,7 @@ import {
   Compass,
   Heart,
   Info,
+  LineChart,
   Newspaper,
   Shield,
   Target,
@@ -126,6 +127,12 @@ export const companyItems: NavMenuItem[] = [
     label: 'Why Us?',
     icon: Award,
     description: 'What sets us apart.',
+  },
+  {
+    path: '/our-funds',
+    label: 'Our Funds',
+    icon: LineChart,
+    description: 'Choose from over 1,000 funds.',
   },
   {
     path: '/careers',

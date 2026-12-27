@@ -10,6 +10,7 @@ import {
   feeText,
   firstDirection,
   fundDetail,
+  hasFigures,
   returnText,
   sheetMonth,
   type FundSort,
@@ -50,18 +51,9 @@ function SortHeading({
   );
 }
 
-function FundRow({ fund, late }: { fund: PublicFund; late: boolean }) {
-  const month = sheetMonth(fund.sheetDate);
-  const detail = fundDetail(fund);
+function FundFigures({ fund }: { fund: PublicFund }) {
   return (
-    <tr role="row" data-late={late || undefined}>
-      <td role="cell" className="nwfn-c-mark">
-        <FundMark manager={fund.manager} />
-      </td>
-      <th scope="row" role="rowheader" className="nwfn-c-name">
-        <span className="nwfn-name">{fund.name}</span>
-        {detail && <span className="nwfn-detail">{detail}</span>}
-      </th>
+    <>
       <td role="cell" className="nwfn-num" data-label="1 year">
         {returnText(fund.y1)}
       </td>
@@ -74,37 +66,63 @@ function FundRow({ fund, late }: { fund: PublicFund; late: boolean }) {
         data-label={fund.since ? `From ${fund.since}` : 'Inception'}
       >
         {returnText(fund.si)}
-        {fund.since && <span className="nwfn-since">from {fund.since}</span>}
+        {fund.since && fund.si !== null && <span className="nwfn-since">from {fund.since}</span>}
       </td>
       <td role="cell" className="nwfn-num" data-label="Fee">
         {feeText(fund.annualFee)}
       </td>
+    </>
+  );
+}
+
+interface FundRowProps {
+  fund: PublicFund;
+  late: boolean;
+  /** Whether the table has figure columns. */
+  figures: boolean;
+}
+
+function FundRow({ fund, late, figures }: FundRowProps) {
+  const month = fund.sheetDate && sheetMonth(fund.sheetDate);
+  const detail = fundDetail(fund);
+  return (
+    <tr role="row" data-late={late || undefined} data-bare={!hasFigures(fund) || undefined}>
+      <td role="cell" className="nwfn-c-mark">
+        <FundMark manager={fund.manager} />
+      </td>
+      <th scope="row" role="rowheader" className="nwfn-c-name">
+        <span className="nwfn-name">{fund.name}</span>
+        {detail && <span className="nwfn-detail">{detail}</span>}
+      </th>
+      {figures && <FundFigures fund={fund} />}
       <td role="cell" className="nwfn-c-sheet">
-        <a
-          className="nwfn-sheet"
-          href={fund.sheetUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Fact sheet for ${fund.name}, ${month} (opens in a new tab)`}
-        >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
+        {fund.sheetUrl && (
+          <a
+            className="nwfn-sheet"
+            href={fund.sheetUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Fact sheet for ${fund.name}${month ? `, ${month}` : ''} (opens in a new tab)`}
           >
-            <path d="M8 2v8M4.8 7 8 10.2 11.2 7M2.5 13.5h11" />
-          </svg>
-          <span>
-            <span className="nwfn-phone-only">Fact sheet, </span>
-            {month}
-          </span>
-        </a>
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M8 2v8M4.8 7 8 10.2 11.2 7M2.5 13.5h11" />
+            </svg>
+            <span>
+              {month && <span className="nwfn-phone-only">Fact sheet, </span>}
+              {month ?? 'Fact sheet'}
+            </span>
+          </a>
+        )}
       </td>
     </tr>
   );
@@ -112,11 +130,13 @@ function FundRow({ fund, late }: { fund: PublicFund; late: boolean }) {
 
 interface FundsTableProps {
   funds: readonly PublicFund[];
+  /** Whether any fund on the page has figures; the columns are left out until one does. */
+  figures: boolean;
   sort: FundSort | null;
   onSort: (sort: FundSort) => void;
 }
 
-export function FundsTable({ funds, sort, onSort }: FundsTableProps) {
+export function FundsTable({ funds, figures, sort, onSort }: FundsTableProps) {
   const first = { funds, opened: false, count: ROWS_STEP };
   const [asked, setAsked] = useState(first);
   // Another filter or order is another list, and starts from its top.
@@ -133,10 +153,14 @@ export function FundsTable({ funds, sort, onSort }: FundsTableProps) {
                 Asset manager
               </th>
               <SortHeading label="Fund" column="name" {...heading} />
-              <SortHeading label="1 year" column="y1" {...heading} />
-              <SortHeading label="3 years" column="y3" {...heading} />
-              <SortHeading label="Since inception" column="si" {...heading} />
-              <SortHeading label="Annual fee" column="annualFee" {...heading} />
+              {figures && (
+                <>
+                  <SortHeading label="1 year" column="y1" {...heading} />
+                  <SortHeading label="3 years" column="y3" {...heading} />
+                  <SortHeading label="Since inception" column="si" {...heading} />
+                  <SortHeading label="Annual fee" column="annualFee" {...heading} />
+                </>
+              )}
               <th scope="col" role="columnheader" className="nwfn-num">
                 Fact sheet
               </th>
@@ -144,7 +168,12 @@ export function FundsTable({ funds, sort, onSort }: FundsTableProps) {
           </thead>
           <tbody role="rowgroup">
             {funds.slice(0, count).map((fund, index) => (
-              <FundRow key={fund.id} fund={fund} late={!opened && index >= PHONE_FIRST} />
+              <FundRow
+                key={fund.id}
+                fund={fund}
+                late={!opened && index >= PHONE_FIRST}
+                figures={figures}
+              />
             ))}
           </tbody>
         </table>

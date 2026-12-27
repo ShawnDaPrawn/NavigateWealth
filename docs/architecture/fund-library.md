@@ -243,11 +243,15 @@ mix keeps the fund's own. A line may bring a new fact sheet link.
 
 ## The website
 
-`funds.on_website` says whether the public "Our Funds" page lists a fund. It
-is off until a super admin turns it on, under **Fund library → Website**, where
-funds are ticked and saved together. A fund needs an asset manager,
-an annual cost, a fact sheet link and date, and a return before it can go on
-(`websiteGaps` in `src/shared/funds/website.ts`). Archiving a fund takes it off.
+`funds.on_website` says whether the public "Our Funds" page lists a fund. The
+page shows the practice's whole range (owner, December 2026): a fund added from
+a platform list goes straight on it, and a super admin ticks any other on or
+off under **Fund library → Website**. A fund needs only an asset manager
+(`websiteGaps` in `src/shared/funds/website.ts`). Its returns, fee and fact sheet date
+show once it has an annual cost, a fact sheet link and date, and a return
+(`figureGaps`); until then the page gives its name, manager, category and any
+fact sheet link. Funds with figures come first, and the figure columns are left
+out while no fund has any. Archiving a fund takes it off.
 
 Every figure on the page is one a super admin approved. Another admin can
 still rename or archive a fund that is on the website, but a save that changes
@@ -255,9 +259,10 @@ its figures, fact sheet, ISIN, share class, start date or currency is refused (`
 add the figures under **Monthly update** and a super admin approves them.
 
 The page is `/our-funds` (`src/site/pages/NavigatorFundsPage.tsx`): a table that
-turns into a card for each fund below 900px. It is served, but stays out of the
-menus and the sitemap (`sitemap: false` in `scripts/seo/seo-static-data.mjs`)
-until funds are on it, and asks search engines to skip it while it is empty.
+turns into a card for each fund below 900px. It is in the Company menu, the
+footer and the sitemap, and asks search engines to skip it while it is empty.
+Its search title, menu line and share image say "over 1,000 funds": change them
+if the range ever falls below that.
 
 The page reads `GET /funds/website`, which needs no session and returns only
 the page's fields (`publicFund`): nothing about policies, checks or who changed
@@ -378,8 +383,6 @@ fund library".
 - **Slice 7:** filling and refreshing the library from statements and portal
   runs, and the Inbox's "funds found but not in the library". Until then,
   admins type the figures in from the fact sheet.
-- **The first 50 to 100 funds on "Our Funds"** (owner, December 2026), then
-  the page's links in the menus and the sitemap. The first 71 funds have their
-  figures waiting for approval. The funds of Allan Gray's platform list joined
-  the library on 27 December 2026 with no figures: most have no fact sheet link
-  yet, and the monthly refresh reads only those that have one.
+- **Figures for the rest of the range.** The first 71 funds have their figures
+  waiting for approval. Most funds from the platform lists have no fact sheet
+  link yet, and the monthly refresh reads only those that have one.

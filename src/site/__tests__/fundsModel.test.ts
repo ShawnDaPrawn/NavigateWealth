@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PublicFund } from '../../shared/funds/website';
 import {
+  countText,
   feeText,
   fundDetail,
   fundManagers,
@@ -40,6 +41,12 @@ describe('shownFunds', () => {
     expect(ids(shownFunds(FUNDS, NO_FILTERS, null))).toBe('cab');
   });
 
+  it('starts with the funds that have figures', () => {
+    const bare = { y1: null, y3: null, si: null, annualFee: null, sheetDate: null };
+    const list = [fund('d', { ...bare, manager: '10X' }), ...FUNDS];
+    expect(ids(shownFunds(list, NO_FILTERS, null))).toBe('cabd');
+  });
+
   it('filters by region, manager and words in any order', () => {
     expect(ids(shownFunds(FUNDS, { ...NO_FILTERS, region: 'offshore' }, null))).toBe('c');
     expect(ids(shownFunds(FUNDS, { ...NO_FILTERS, region: 'onshore' }, null))).toBe('ab');
@@ -72,7 +79,8 @@ it('writes figures, months and the line under a name', () => {
     '0.0%',
     '–',
   ]);
-  expect(feeText(1.5)).toBe('1.50%');
+  expect([feeText(1.5), feeText(null)]).toEqual(['1.50%', '–']);
+  expect(countText(1092)).toBe('1,092');
   expect(sheetMonth('2026-11-30')).toBe('Nov 2026');
   expect(fundDetail(FUNDS[0])).toBe('SA Equity General, class A');
   expect(fundDetail(FUNDS[2])).toBe('class A, US dollar');

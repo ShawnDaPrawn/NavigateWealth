@@ -237,19 +237,17 @@ export const publicSeoRoutes = [
   },
   {
     path: '/our-funds',
-    // Out of the sitemap, and the menus, until the first funds are on the page.
-    sitemap: false,
-    lastmod: '2026-12-26',
-    title: 'Compare Unit Trusts and Offshore Funds | Navigate Wealth',
+    lastmod: '2026-12-27',
+    title: 'Over 1,000 Unit Trusts and Offshore Funds | Navigate Wealth',
     description:
-      'Compare returns and fees on unit trusts and offshore funds from many asset managers, with independent advice across South Africa and each latest fact sheet.',
+      'Choose from over 1,000 unit trusts and offshore funds, one of South Africa’s broadest ranges, with independent financial advice wherever you live.',
     keywords:
       'unit trusts South Africa, compare unit trusts, offshore funds, asset managers South Africa, fund fact sheets, independent financial advisor',
     ogType: 'website',
     schema: 'webpage',
     shareTitle: 'Our Funds | Navigate Wealth',
     shareDescription:
-      'Compare returns and fees on funds from many different asset managers, and open each latest fact sheet.',
+      'Over 1,000 unit trusts and offshore funds from many different asset managers, with independent financial advice.',
     ogImage: '/brand-assets/share/our-funds.png',
   },
   {
@@ -1383,7 +1381,9 @@ const LLMS_SECTIONS = [
   {
     heading: 'About Navigate Wealth',
     includes: (route) =>
-      ['/', '/about', '/team', '/why-us', '/careers', '/press', '/legal'].includes(route.path),
+      ['/', '/about', '/team', '/why-us', '/our-funds', '/careers', '/press', '/legal'].includes(
+        route.path,
+      ),
   },
   {
     heading: 'Resources',
