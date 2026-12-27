@@ -67,6 +67,30 @@ describe('readPlatformList', () => {
     expect(list?.funds.map((f) => f.annualCost)).toEqual([1.52, 0.4]);
   });
 
+  it('takes the unit from the heading, and leaves out costs that could be either', () => {
+    const costs = (heading: string, ...cells: string[]) =>
+      readPlatformList([
+        ['Fund', 'ISIN', heading],
+        ['Fund One', 'ZAE000001012', cells[0]],
+        ['Fund Two', 'ZAE000001020', cells[1]],
+      ])?.funds.map((f) => f.annualCost);
+    // Two cheap index funds: 0.05% and 0.07%, not 5% and 7%.
+    expect(costs('TIC (%)', '0.05', '0.07')).toEqual([0.05, 0.07]);
+    expect(costs('TER percent', '0.0152', '0.07')).toEqual([0.015, 0.07]);
+    expect(costs('TIC', '0.05', '0.07')).toEqual([null, null]);
+  });
+
+  it.each(['ISIN Code', 'ISIN ID', 'ISIN'])('finds the ISINs under “%s”', (heading) => {
+    const list = readPlatformList([
+      ['Fund name', heading, 'Currency code'],
+      ['World Fund', 'IE0000001101', 'USD'],
+    ]);
+    expect(list).toEqual({
+      funds: [expect.objectContaining({ isin: 'IE0000001101', currency: 'USD' })],
+      refused: [],
+    });
+  });
+
   it('says which lines it left out, and never guesses a currency', () => {
     const list = readPlatformList([
       HEADER,
@@ -79,7 +103,12 @@ describe('readPlatformList', () => {
     expect(list?.refused).toEqual([
       { line: 2, fund: 'No Number Fund', reason: 'No ISIN.' },
       { line: 3, fund: 'Mistyped Fund', reason: 'ZAE000001013 is not an ISIN.' },
-      { line: 4, fund: 'World Fund', reason: 'A foreign fund, and the list gives no currency.' },
+      {
+        line: 4,
+        fund: 'World Fund',
+        reason: 'A foreign fund, and the list gives no currency.',
+        isin: 'IE0000001101',
+      },
     ]);
   });
 
@@ -164,6 +193,13 @@ describe('comparePlatformList', () => {
       [],
     );
     expect(result.fresh).toHaveLength(1);
+  });
+
+  it('does not count a fund as gone when its line is there but was left out', () => {
+    const library = [fund('f1', { name: 'World Fund', isin: 'IE0000001101', currency: 'USD' })];
+    const links = [link('INN8', 'IE0000001101', 'f1')];
+    expect(comparePlatformList([], 'INN8', library, links, ['IE0000001101']).gone).toEqual([]);
+    expect(comparePlatformList([], 'INN8', library, links).gone).toHaveLength(1);
   });
 
   it('lists what has left this platform, and where else it is', () => {

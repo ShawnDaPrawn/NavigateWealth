@@ -81,7 +81,16 @@ export function PlatformList({ onBack }: { onBack: () => void }) {
   const platform = names.find((n) => n.toLowerCase() === typed.toLowerCase()) ?? typed;
 
   const compared = useMemo(
-    () => (file ? comparePlatformList(file.list.funds, platform, library.funds, links) : null),
+    () =>
+      file
+        ? comparePlatformList(
+            file.list.funds,
+            platform,
+            library.funds,
+            links,
+            file.list.refused.flatMap((line) => line.isin ?? []),
+          )
+        : null,
     [file, platform, library.funds, links],
   );
   const shownFresh = useMemo(() => {

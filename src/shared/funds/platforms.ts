@@ -105,12 +105,18 @@ const COLUMN: Array<[Column, RegExp]> = [
 /** Best first: the total investment charge, then the total expense ratio. */
 const COST = [/\btic\b|total investment charge/, /\bter\b|total expense ratio/];
 
+/** "Fund code" is not the fund's name; "ISIN code" is its ISIN, and "Currency code" its currency. */
+const NOT_THE_THING = /\b(code|size|type|id)\b/;
+const CODED = new Set<Column>(['isin', 'currency']);
+
 const HEADER_WITHIN = 40;
 
 interface Header {
   at: number;
   column: Partial<Record<Column, number>>;
   cost: number;
+  /** The cost column's heading says percent, so its figures are not fractions. */
+  costInPercent: boolean;
 }
 
 function findHeader(rows: readonly string[][]): Header | null {
@@ -129,11 +135,19 @@ function findHeader(rows: readonly string[][]): Header | null {
       const found = COLUMN.find(([, pattern]) => pattern.test(cell))?.[0];
       // The first column of a kind wins, but "Fund name" beats "Fund code".
       if (found === 'name' && /\bname\b/.test(cell)) column.name = i;
-      else if (found && column[found] === undefined && !/\b(code|size|type|id)\b/.test(cell)) {
+      else if (
+        found &&
+        column[found] === undefined &&
+        (CODED.has(found) || !NOT_THE_THING.test(cell))
+      ) {
         column[found] = i;
       }
     });
-    if (column.name !== undefined) return { at, column, cost: cost ?? -1 };
+    // Without its ISINs a list reads as empty, and every fund on the platform as gone.
+    if (column.name !== undefined && column.isin !== undefined) {
+      const costInPercent = cost !== undefined && /%|\bper ?cent/.test(cells[cost]);
+      return { at, column, cost: cost ?? -1, costInPercent };
+    }
   }
   return null;
 }
@@ -152,20 +166,26 @@ const currencyIn = (text: string): FundCurrency | null =>
   CURRENCY_WORDS.find(([pattern]) => pattern.test(text))?.[1] ?? null;
 
 /**
- * Costs as percentages. A list that stores 1.52% as 0.0152 shows no percent
- * sign and nothing above 0.1, and no fund list has every cost under 0.1%.
+ * Costs as percentages. Where neither the heading nor any cell says percent and
+ * nothing is above 0.1, the list either stores 1.52% as 0.0152 or holds only
+ * very cheap funds. Four decimals mean the first; without them the costs are
+ * left out, and come from the fact sheets.
  */
-function costReader(cells: string[]): (cell: string) => number | null {
+function costReader(cells: string[], inPercent: boolean): (cell: string) => number | null {
   const read = (cell: string): number | null => {
     const match = /^(\d+(?:[.,]\d+)?)\s*%?$/.exec(cell.trim());
     return match ? Number(match[1].replace(',', '.')) : null;
   };
   const values = cells.map(read).filter((v): v is number => v !== null);
-  const fractions =
-    values.length > 0 && !cells.some((c) => c.includes('%')) && Math.max(...values) <= 0.1;
+  const eitherUnit =
+    !inPercent &&
+    values.length > 0 &&
+    !cells.some((c) => c.includes('%')) &&
+    values.every((value) => value <= 0.1);
+  const fractions = eitherUnit && cells.some((c) => /[.,]\d{4}/.test(c));
   return (cell) => {
     const value = read(cell);
-    if (value === null) return null;
+    if (value === null || (eitherUnit && !fractions)) return null;
     const percent = Math.round(value * (fractions ? 100 : 1) * 1000) / 1000;
     return percent <= ANNUAL_COST_MAX ? percent : null;
   };
@@ -174,16 +194,17 @@ function costReader(cells: string[]): (cell: string) => number | null {
 export interface PlatformList {
   funds: ListedFund[];
   /** Lines left out, each with why. */
-  refused: Array<{ line: number; fund: string; reason: string }>;
+  /** Its ISIN is given where that could be read, for the fund is still on the list. */
+  refused: Array<{ line: number; fund: string; reason: string; isin?: string }>;
 }
 
 /** Reads one sheet of a platform's file; null when it holds no list with an ISIN column. */
 export function readPlatformList(rows: readonly string[][]): PlatformList | null {
   const header = findHeader(rows);
   if (!header) return null;
-  const { column, cost } = header;
+  const { column, cost, costInPercent } = header;
   const lines = rows.slice(header.at + 1);
-  const costOf = costReader(cost < 0 ? [] : lines.map((row) => row[cost] ?? ''));
+  const costOf = costReader(cost < 0 ? [] : lines.map((row) => row[cost] ?? ''), costInPercent);
 
   const funds: ListedFund[] = [];
   const refused: PlatformList['refused'] = [];
@@ -197,8 +218,13 @@ export function readPlatformList(rows: readonly string[][]): PlatformList | null
     const isin = normaliseIsin(at('isin'));
     // A heading between groups of funds, or a note under the table.
     if (!name || (!isin && row.filter((cell) => cell.trim()).length < 3)) return;
-    const refuse = (reason: string) =>
-      refused.push({ line: header.at + 2 + i, fund: name.slice(0, 120), reason });
+    const refuse = (reason: string, valid?: string) =>
+      refused.push({
+        line: header.at + 2 + i,
+        fund: name.slice(0, 120),
+        reason,
+        ...(valid && { isin: valid }),
+      });
     if (!isin) return refuse('No ISIN.');
     if (!isIsin(isin)) return refuse(`${isin.slice(0, 20)} is not an ISIN.`);
     if (seen.has(isin)) return;
@@ -206,7 +232,7 @@ export function readPlatformList(rows: readonly string[][]): PlatformList | null
     // Only a South African ISIN says its currency; a foreign fund's must be given.
     const currency =
       currencyIn(at('currency')) ?? currencyIn(name) ?? (isin.startsWith('ZA') ? 'ZAR' : null);
-    if (!currency) return refuse('A foreign fund, and the list gives no currency.');
+    if (!currency) return refuse('A foreign fund, and the list gives no currency.', isin);
     const split = splitShareClass(name);
     const sheet = at('sheet');
     funds.push({
@@ -253,6 +279,8 @@ export function comparePlatformList(
   platform: string,
   library: readonly Fund[],
   links: readonly PlatformLink[],
+  /** ISINs of lines on the list that were left out. */
+  leftOut: readonly string[] = [],
 ): PlatformComparison {
   const funds = library.filter((fund) => !fund.archived);
   const byId = new Map(funds.map((fund) => [fund.id, fund]));
@@ -287,7 +315,7 @@ export function comparePlatformList(
   }
   fresh.sort((a, b) => a.classes[0].name.localeCompare(b.classes[0].name));
 
-  const onList = new Set(listed.map((line) => line.isin));
+  const onList = new Set([...listed.map((line) => line.isin), ...leftOut]);
   const stillHere = new Set(known.map(({ fund }) => fund.id));
   const gone = links.flatMap((link) => {
     const fund = byId.get(link.fundId);

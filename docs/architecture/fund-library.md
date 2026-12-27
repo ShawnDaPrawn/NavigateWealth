@@ -275,11 +275,13 @@ before anything is saved (`src/shared/funds/platforms.ts`):
   Only ticked funds are added, with no returns: those come from the fact
   sheet, through the monthly update.
 - **No longer on the list:** its row is removed. A website fund left on no
-  platform comes off the website.
+  platform comes off the website. A fund whose line was left out below stays on
+  the platform, and a file no fund can be read from is refused.
 
 The file is read in the browser. It needs a fund name and an ISIN column; other
 columns are found by their headings. A foreign fund with no currency given is
-left out and listed, never guessed. `public.fund_platforms` holds one row for
+left out and listed, never guessed. So is a cost that could be a fraction or a
+percentage, though its fund is kept. `public.fund_platforms` holds one row for
 each share class on each platform. A class the owner did not add is not stored.
 
 ## Why a table and a function of its own

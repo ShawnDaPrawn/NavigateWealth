@@ -48,5 +48,11 @@ export async function readPlatformFile(file: File): Promise<PlatformList> {
     throw new Error('The file has no list with a fund name column and an ISIN column.');
   }
   const byIsin = new Map(lists.flatMap((list) => list.funds).map((fund) => [fund.isin, fund]));
-  return { funds: [...byIsin.values()], refused: lists.flatMap((list) => list.refused) };
+  const refused = lists.flatMap((list) => list.refused);
+  // Saving an empty list would take every fund off the platform.
+  if (byIsin.size === 0) {
+    const why = refused.length > 0 ? ` Line ${refused[0].line}: ${refused[0].reason}` : '';
+    throw new Error(`No fund in the file could be read.${why}`);
+  }
+  return { funds: [...byIsin.values()], refused };
 }

@@ -103,6 +103,42 @@ beforeEach(() => {
 });
 
 describe('PlatformList', () => {
+  it('stops at a file no fund could be read from, which would empty the platform', async () => {
+    await openFile(
+      excel([
+        ['Fund name', 'ISIN'],
+        ['Allan Gray Balanced Fund (A)', 'ZAE0000010'],
+      ]),
+    );
+    expect(await screen.findByText(/No fund in the file could be read/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull();
+  });
+
+  it('keeps a fund on the platform when only its currency is missing', async () => {
+    api.platforms.mockResolvedValue({
+      links: [
+        {
+          platform: 'Allan Gray',
+          isin: 'IE0000001101',
+          fundId: 'f1',
+          shareClass: null,
+          annualCost: null,
+          seenOn: '2026-11-01',
+        },
+      ],
+    });
+    await openFile(
+      excel([
+        ['Fund name', 'Manager', 'ISIN'],
+        ['Allan Gray Balanced Fund (A)', 'Allan Gray', 'ZAE000001012'],
+        ['World Fund', 'Orbis', 'IE0000001101'],
+      ]),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.importPlatform).toHaveBeenCalled());
+    expect(api.importPlatform.mock.calls[0][0]).toMatchObject({ remove: [] });
+  });
+
   it('takes no changes while a save runs, so none is lost with it', async () => {
     let finish = (_: unknown) => {};
     api.importPlatform.mockReturnValue(new Promise((resolve) => (finish = resolve)));
