@@ -14,7 +14,7 @@ const day = vi.hoisted(() => (offset: number) => {
 });
 const data = vi.hoisted(() => ({
   errors: { stats: false, tasks: false },
-  refetchStats: vi.fn(),
+  refetchFigures: vi.fn(),
   refetchTasks: vi.fn(),
 }));
 vi.mock('../hooks', () => ({
@@ -30,7 +30,7 @@ vi.mock('../hooks', () => ({
     error: null,
     refetch: vi.fn(),
     errors: data.errors,
-    refetchStats: data.refetchStats,
+    refetchFigures: data.refetchFigures,
     refetchTasks: data.refetchTasks,
     loadingStates: { stats: false, metrics: false, tasks: false, activities: false },
   }),
@@ -180,7 +180,7 @@ describe('Dashboard', () => {
     );
     const retries = screen.getAllByRole('button', { name: /Try again/ });
     retries.forEach((b) => fireEvent.click(b));
-    expect(data.refetchStats).toHaveBeenCalled();
+    expect(data.refetchFigures).toHaveBeenCalled();
     expect(data.refetchTasks).toHaveBeenCalled();
     // The rest of the page still works.
     expect(screen.getByText('Quick actions')).toBeDefined();

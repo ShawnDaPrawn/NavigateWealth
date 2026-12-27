@@ -536,11 +536,7 @@ app.get('/dashboard-stats', requireAdmin, async (c) => {
     });
   } catch (e) {
     log.error('Error fetching dashboard stats:', e);
-    return c.json({
-      activePolicies: 0,
-      newPoliciesCount: 0,
-      publishedFnas: 0,
-    });
+    return c.json({ error: 'Failed to load the policy figures' }, 500);
   }
 });
 

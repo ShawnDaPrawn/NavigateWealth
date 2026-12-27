@@ -39,3 +39,8 @@ it('leaves archived policies out, as the client record does', async () => {
   const body = await (await app.request('/dashboard-stats')).json();
   expect(body).toMatchObject({ activePolicies: 2, newPoliciesCount: 2 });
 });
+
+it('answers with an error when the policies cannot be read, not with zeros', async () => {
+  read.mockResolvedValue({ data: null, error: { message: 'timeout' } });
+  expect((await app.request('/dashboard-stats')).status).toBe(500);
+});

@@ -141,11 +141,12 @@ export function useDashboardKPIs(options: UseDashboardKPIsOptions): UseDashboard
         }
       : {
           title: 'Active policies',
-          value: 0,
+          value: '—',
           change: 0,
           icon: TrendingUp,
           format: 'number',
-          subtitle: '',
+          subtitle: "Couldn't load",
+          hideChange: true,
           loading: metricsLoading,
         };
 

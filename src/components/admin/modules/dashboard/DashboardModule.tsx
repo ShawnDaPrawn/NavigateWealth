@@ -55,7 +55,7 @@ export function DashboardModule({ onModuleChange, onViewTask }: DashboardModuleP
   }, [setSearchParams]);
 
   // Fetch all dashboard data
-  const { stats, metrics, tasks, errors, refetchStats, loadingStates } = useDashboardData(period);
+  const { stats, metrics, tasks, errors, refetchFigures, loadingStates } = useDashboardData(period);
 
   // Open / completed totals for the Tasks figure (was a System Activity tile).
   const { data: taskTotals = null } = useQuery({
@@ -122,7 +122,7 @@ export function DashboardModule({ onModuleChange, onViewTask }: DashboardModuleP
         }
       >
         {errors.stats ? (
-          <CardError title="Couldn't load the practice figures" onRetry={refetchStats} />
+          <CardError title="Couldn't load the practice figures" onRetry={refetchFigures} />
         ) : (
           <KPIGrid kpis={kpis} loading={kpisLoading} columns={4} />
         )}
