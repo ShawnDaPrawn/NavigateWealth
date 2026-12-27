@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { request } from './helpers/contract-harness.ts';
 import app from '../transcription-routes.ts';
+import { MAX_AUDIO_BYTES } from '../../../../shared/transcription.ts';
 
 vi.mock('../auth-mw.ts', async () => ({
   requireAdmin: (await import('./helpers/contract-harness.ts')).makeRoleGate(
@@ -36,8 +37,17 @@ it('rejects unauthorised and invalid requests before sending audio', async () =>
   ]) {
     expect((await transcribe(body)).status).toBe(400);
   }
-  expect((await transcribe({ ...clip, audio: 'A'.repeat(10 * 1024 * 1024 + 1) })).status).toBe(413);
   expect(transmit).not.toHaveBeenCalled();
+});
+
+it('takes a recording of the largest size that the notes page lets through, and no more', async () => {
+  const written = Math.ceil(MAX_AUDIO_BYTES / 3) * 4;
+  transmit.mockResolvedValueOnce(Response.json({ text: 'A long talk' }));
+  expect((await transcribe({ ...clip, audio: 'A'.repeat(written) })).status).toBe(200);
+  const refused = await transcribe({ ...clip, audio: 'A'.repeat(written + 4) });
+  expect(refused.status).toBe(413);
+  expect(await refused.json()).toMatchObject({ error: expect.stringContaining('7.5 MB') });
+  expect(transmit).toHaveBeenCalledTimes(1);
 });
 
 it('forwards decoded audio and language and returns only the text and duration', async () => {

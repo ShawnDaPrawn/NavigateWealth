@@ -116,7 +116,7 @@ describe('usePromptBundle', () => {
 // ============================================================================
 
 describe('useSaveDraftPrompt', () => {
-  it('mutationFn calls promptApi.saveDraft with agentId, context, and prompt', async () => {
+  it('mutationFn sends the text with the text it started from', async () => {
     let captured: Record<string, unknown> = {};
     mockUseMutation.mockImplementationOnce((opts: Record<string, unknown>) => {
       captured = opts;
@@ -126,10 +126,10 @@ describe('useSaveDraftPrompt', () => {
     renderHook(() => useSaveDraftPrompt());
 
     mockSaveDraft.mockResolvedValue(undefined);
-    const input = { agentId: 'agent-1', context: 'initial' as const, prompt: 'Hello' };
+    const input = { agentId: 'agent-1', context: 'initial' as const, prompt: 'Hello', from: 'Hi' };
     await (captured.mutationFn as (input: unknown) => Promise<unknown>)(input);
 
-    expect(mockSaveDraft).toHaveBeenCalledWith('agent-1', 'initial', 'Hello');
+    expect(mockSaveDraft).toHaveBeenCalledWith('agent-1', 'initial', 'Hello', 'Hi');
   });
 
   it('mutationFn returns { success: true }', async () => {

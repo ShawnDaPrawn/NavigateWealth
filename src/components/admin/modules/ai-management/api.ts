@@ -349,8 +349,14 @@ export const promptApi = {
   ): Promise<{ active: string | null; draft: string | null; versions: PromptVersion[] }> {
     return await api.get(ENDPOINTS.PROMPT_BUNDLE(agentId, context));
   },
-  async saveDraft(agentId: string, context: PromptContext, prompt: string): Promise<void> {
-    await api.put(ENDPOINTS.PROMPT_DRAFT(agentId, context), { prompt });
+  /** `from` is the saved text the edit started from; the server refuses to replace a newer one. */
+  async saveDraft(
+    agentId: string,
+    context: PromptContext,
+    prompt: string,
+    from: string,
+  ): Promise<void> {
+    await api.put(ENDPOINTS.PROMPT_DRAFT(agentId, context), { prompt, from });
   },
   async publish(agentId: string, context: PromptContext): Promise<PromptVersion> {
     const res = await api.post<{ version: PromptVersion }>(

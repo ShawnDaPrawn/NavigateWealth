@@ -77,6 +77,10 @@ const editedAtOf = (note: KvNote) => note.editedAt ?? note.updatedAt;
 const words = (note: KvNote) =>
   JSON.stringify([note.title, note.content, note.tags, note.color, note.clientId ?? null]);
 
+/** Stores the note only while it is still the one that was read. */
+const saveIfUnchanged = (note: KvNote, read: KvNote) =>
+  kv.setIfFieldEquals(noteKey(read.id), note, 'updatedAt', read.updatedAt);
+
 // ============================================================================
 // GET /notes — List all notes for the authenticated personnel
 // ============================================================================
@@ -282,7 +286,7 @@ app.put(
     if (edited) updated.editorId = opened?.editorId;
 
     // A delayed autosave must never re-create a deleted note or relink it to a client.
-    if (!(await kv.setIfFieldEquals(noteKey(id), updated, 'updatedAt', existing.updatedAt))) {
+    if (!(await saveIfUnchanged(updated, existing))) {
       return c.json(
         { error: 'Note changed or was deleted during save. Review before retrying.' },
         409,
@@ -454,7 +458,7 @@ Rules:
 
       // Generation may take seconds. A blind upsert here could undo edits or
       // recreate a deleted note. Check the version in the write itself.
-      if (!(await kv.setIfFieldEquals(noteKey(id), updated, 'updatedAt', existing.updatedAt))) {
+      if (!(await saveIfUnchanged(updated, existing))) {
         return c.json(
           {
             success: false,
@@ -534,7 +538,6 @@ app.post(
       sort_order: 0,
     };
 
-    // Save task + update note with reference
     const updated: KvNote = {
       ...existing,
       convertedToTaskId: taskId,
@@ -542,7 +545,19 @@ app.post(
       editedAt: editedAtOf(existing),
     };
 
-    await Promise.all([kv.set(`task:${taskId}`, task), kv.set(noteKey(id), updated)]);
+    // The note first: two presses at the same moment made two tasks.
+    if (!(await saveIfUnchanged(updated, existing))) {
+      return c.json(
+        { error: 'The note changed or has just been converted. Reopen it before trying again.' },
+        409,
+      );
+    }
+    try {
+      await kv.set(`task:${taskId}`, task);
+    } catch (error) {
+      await saveIfUnchanged(existing, updated);
+      throw error;
+    }
     if (existing.clientId) await linkNewTask(taskId, now, actor, existing.clientId);
 
     log.info('Note converted to task', { noteId: id, taskId });

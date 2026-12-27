@@ -455,9 +455,26 @@ app.put(
     const ctx = parsePromptContext(context);
     if (!ctx) return c.json({ error: 'Invalid context' }, 400);
 
-    const body = (await c.req.json()) as { prompt?: string };
+    const body = (await c.req.json()) as { prompt?: string; from?: string };
     if (!body.prompt || typeof body.prompt !== 'string') {
       return c.json({ error: 'prompt is required' }, 400);
+    }
+
+    // `from` is the text the editor started with; browsers loaded before it existed send none.
+    if (typeof body.from === 'string') {
+      const saved =
+        (await promptService.getDraftPrompt(agentId, ctx)) ??
+        (await promptService.getActivePrompt(agentId, ctx)) ??
+        '';
+      if (saved !== body.from && saved !== body.prompt) {
+        return c.json(
+          {
+            error:
+              'These instructions were changed after you opened them, so your version was not saved. Copy your text, then reload the page to see the newer version.',
+          },
+          409,
+        );
+      }
     }
 
     await promptService.setDraftPrompt(agentId, ctx, body.prompt);
