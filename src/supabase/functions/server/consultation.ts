@@ -146,6 +146,23 @@ function validateBookingDateTime(dateStr: string, timeStr: string): string | nul
   return null;
 }
 
+/**
+ * "Wednesday, 21 October 2026 at 08:30". The visitor picked a South African
+ * time, and the server clock is UTC, so the offset has to be said here: without
+ * it every time in the emails and the PDF was two hours late.
+ */
+function formatSlot(date: string, time: string): string {
+  return new Date(`${date}T${time}:00+02:00`).toLocaleString('en-ZA', {
+    timeZone: 'Africa/Johannesburg',
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 // Root handlers
 app.get('/', (c) => c.json({ service: 'consultation', status: 'active' }));
 app.get('', (c) => c.json({ service: 'consultation', status: 'active' }));
@@ -324,49 +341,13 @@ app.post(
     }
 
     // Format preferred times for display
-    const preferredTimes: string[] = [];
-    if (preferredDate1 && preferredTime1) {
-      const date1 = new Date(preferredDate1 + 'T' + preferredTime1);
-      preferredTimes.push(
-        date1.toLocaleString('en-ZA', {
-          timeZone: 'Africa/Johannesburg',
-          weekday: 'long',
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-      );
-    }
-    if (preferredDate2 && preferredTime2) {
-      const date2 = new Date(preferredDate2 + 'T' + preferredTime2);
-      preferredTimes.push(
-        date2.toLocaleString('en-ZA', {
-          timeZone: 'Africa/Johannesburg',
-          weekday: 'long',
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-      );
-    }
-    if (preferredDate3 && preferredTime3) {
-      const date3 = new Date(preferredDate3 + 'T' + preferredTime3);
-      preferredTimes.push(
-        date3.toLocaleString('en-ZA', {
-          timeZone: 'Africa/Johannesburg',
-          weekday: 'long',
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-      );
-    }
+    const preferredTimes = [
+      [preferredDate1, preferredTime1],
+      [preferredDate2, preferredTime2],
+      [preferredDate3, preferredTime3],
+    ]
+      .filter(([date, time]) => date && time)
+      .map(([date, time]) => formatSlot(date, time));
 
     const meetingTypeText =
       meetingType === 'virtual'

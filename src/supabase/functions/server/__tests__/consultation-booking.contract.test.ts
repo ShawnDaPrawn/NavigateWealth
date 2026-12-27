@@ -150,6 +150,25 @@ describe('office hours', () => {
   });
 });
 
+describe('the times in the emails', () => {
+  it('names the times the visitor picked, although the server clock is UTC', async () => {
+    const res = await post(
+      booking({
+        preferredTime1: '08:30',
+        preferredDate2: '2026-10-22',
+        preferredTime2: '16:30',
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    for (const to of ['jane@example.com', 'info@navigatewealth.co']) {
+      const html = sent.find((message) => message.to === to)?.html;
+      expect(html).toMatch(/Wednesday, 21 October 2026\D+08:30/);
+      expect(html).toMatch(/Thursday, 22 October 2026\D+16:30/);
+    }
+  });
+});
+
 describe('how soon a day can be booked', () => {
   it('refuses a weekend, the same day, and the next business day', async () => {
     const weekend = await post(booking({ preferredDate1: '2026-10-24', preferredTime1: '09:00' }));
