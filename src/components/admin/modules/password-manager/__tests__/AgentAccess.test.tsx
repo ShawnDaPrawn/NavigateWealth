@@ -340,3 +340,28 @@ it('warns that ChatGPT can stop for an approval, and offers no instructions with
   expect(screen.queryByRole('button', { name: 'Copy instructions' })).toBeNull();
   expect(screen.getByLabelText('How often it runs')).toBeDefined();
 });
+
+it('marks an agent whose sign-in has ended, and says how to sign it in again', async () => {
+  // Its connection runs to 2099 and its calls are refused: until this was
+  // shown, the list gave no sign of it.
+  const signedOut = {
+    redirectUri: 'https://claude.ai/callback',
+    signInEnds: '2026-12-26T11:49:30Z',
+  };
+  agents = [
+    agent({ ...signedOut, renewsSignIn: false }),
+    agent({ ...signedOut, id: 'c2', name: 'ChatGPT', tool: 'chatgpt', renewsSignIn: true }),
+  ];
+  show('agents');
+  const row = (await screen.findByText('Claude', { selector: 'span' })).closest('li')!;
+  expect(within(row).getByText('Sign in again')).toBeDefined();
+  expect(within(row).getByText(/In Claude, open Settings → Connectors/)).toBeDefined();
+  // The other one renews its sign-in by itself.
+  expect(screen.getAllByText('Sign in again')).toHaveLength(1);
+  // Paused says more than its sign-in does.
+  cleanup();
+  agents = [agent({ ...signedOut, renewsSignIn: false, status: 'paused' })];
+  show('agents');
+  expect(await screen.findByText('Paused')).toBeDefined();
+  expect(screen.queryByText('Sign in again')).toBeNull();
+});

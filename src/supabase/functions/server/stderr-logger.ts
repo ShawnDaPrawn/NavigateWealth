@@ -1,130 +1,107 @@
 /**
- * Stderr Logger Utility
+ * The server's logger.
  *
- * CRITICAL: Supabase Edge Functions parse stdout as JSON response.
- * ALL logging MUST go to stderr to avoid "Unexpected token" errors.
+ * Supabase keeps only what a function writes through `console`. Until
+ * 27 December 2026 this file wrote to `Deno.stderr` instead, so none of the
+ * server's own lines could be read in production (docs/INCIDENTS.md).
+ *
+ * Warnings and errors are always written. The rest is written only while the
+ * secret NW_LOG_LEVEL is `info`: Supabase drops a function's lines past 100 in
+ * ten seconds, and the first to go would be the ones that matter.
+ *
+ * Every line passes through `hidePersonalDetails`. That is a net, not a
+ * licence: a call never passes a name, a file name or a number of a client
+ * (docs/GUIDELINES.md §12.2).
  */
 
 import { ILogger, LogContext, LogLevel } from './shared-logger-types.ts';
-import { sanitizeLogData } from './shared-logger-utils.ts';
+import { hidePersonalDetails, sanitizeLogData } from './shared-logger-utils.ts';
 import { getRequestContext } from './request-context.ts';
 
-class StderrLogger implements ILogger {
-  private isDevelopment: boolean;
+type Level = LogLevel | 'success';
 
-  constructor() {
-    this.isDevelopment = true; // Default to true for stderr visibility in Supabase logs
+/** Supabase cuts a line at 10,000 characters. */
+const MAX_LINE = 9_000;
+
+/** Call sites also pass a bare value or an error where a context belongs. */
+function asContext(context: unknown): LogContext {
+  if (context === undefined || context === null) return {};
+  if (context instanceof Error) return { error: context };
+  if (typeof context !== 'object' || Array.isArray(context)) return { detail: context };
+  return context as LogContext;
+}
+
+function readable(value: unknown): string {
+  try {
+    return JSON.stringify(sanitizeLogData(value)) ?? '';
+  } catch {
+    return '[unreadable]';
   }
+}
 
-  private writeToStderr(message: string): void {
+class ServerLogger implements ILogger {
+  private write(level: Level, message: string, context: LogContext, error?: unknown): void {
+    // Outside the Edge runtime (the test suites) there is no log to write to.
+    if (typeof Deno === 'undefined') return;
+    // A log line must never be the reason a request fails.
     try {
-      const encoder = new TextEncoder();
-      const data = encoder.encode(message + '\n');
-      Deno.stderr.writeSync(data);
+      const always = level === 'error' || level === 'warn';
+      if (!always && Deno.env.get('NW_LOG_LEVEL') !== 'info') return;
+
+      // Ties a request's lines together. Absent outside a request.
+      const requestId = getRequestContext()?.requestId;
+      const request = requestId ? ` [req:${requestId}]` : '';
+      let line = `[${level.toUpperCase()}]${request} ${message}`;
+      if (Object.keys(context).length > 0) line += ` | ${readable(context)}`;
+      if (error) line += ` | ERROR: ${readable(error)}`;
+      line = hidePersonalDetails(line.slice(0, 4 * MAX_LINE)).slice(0, MAX_LINE);
+
+      // Not console.log or console.info: those are sent to console.error
+      // (console-override.ts), which would file every note as an error.
+      if (level === 'error') console.error(line);
+      else console.warn(line);
     } catch {
-      // Fail silently
-    }
-  }
-
-  private formatMessage(
-    level: LogLevel | 'success',
-    message: string,
-    context?: LogContext,
-    error?: unknown,
-  ): string {
-    const timestamp = new Date().toISOString();
-    const emoji = this.getEmoji(level);
-
-    // Sanitize context and error
-    const safeContext = context ? sanitizeLogData(context) : undefined;
-    const safeError = error ? sanitizeLogData(error) : undefined;
-
-    // Request correlation (Stage B / B4). Stamped here because EVERY log line
-    // in the edge function passes through this method, so the ~235 module
-    // loggers get it without a single call-site change. Absent outside a
-    // request, and absent if node:async_hooks is unavailable in the deployed
-    // runtime — in both cases the line is exactly what it was before.
-    const requestId = getRequestContext()?.requestId;
-    const correlation = requestId ? ` [req:${requestId}]` : '';
-
-    let formattedMsg = `${emoji} [${timestamp}] [${level.toUpperCase()}]${correlation} ${message}`;
-
-    if (safeContext) {
-      try {
-        formattedMsg += ` | ${JSON.stringify(safeContext)}`;
-      } catch {
-        formattedMsg += ` | [Context Error]`;
-      }
-    }
-
-    if (safeError) {
-      try {
-        formattedMsg += ` | ERROR: ${JSON.stringify(safeError)}`;
-      } catch {
-        formattedMsg += ` | [Error Serialization Failed]`;
-      }
-    }
-
-    return formattedMsg;
-  }
-
-  private getEmoji(level: LogLevel | 'success'): string {
-    switch (level) {
-      case 'info':
-        return 'ℹ️';
-      case 'warn':
-        return '⚠️';
-      case 'error':
-        return '❌';
-      case 'debug':
-        return '🔍';
-      case 'success':
-        return '✅';
-      default:
-        return '📝';
+      // Nowhere left to report it.
     }
   }
 
   info(message: string, context?: LogContext): void {
-    this.writeToStderr(this.formatMessage('info', message, context));
+    this.write('info', message, asContext(context));
   }
 
   warn(message: string, context?: LogContext): void {
-    this.writeToStderr(this.formatMessage('warn', message, context));
+    this.write('warn', message, asContext(context));
   }
 
   error(message: string, error?: unknown, context?: LogContext): void {
-    this.writeToStderr(this.formatMessage('error', message, context, error));
+    this.write('error', message, asContext(context), error);
   }
 
   debug(message: string, context?: LogContext): void {
-    this.writeToStderr(this.formatMessage('debug', message, context));
+    this.write('debug', message, asContext(context));
   }
 
   success(message: string, context?: LogContext): void {
-    this.writeToStderr(this.formatMessage('success', message, context));
+    this.write('success', message, asContext(context));
   }
 
   /**
    * Create module-scoped logger
    */
   module(moduleName: string) {
+    const named = (context?: LogContext) => ({ ...asContext(context), module: moduleName });
     return {
-      info: (message: string, context?: LogContext) =>
-        this.info(message, { ...context, module: moduleName }),
-      warn: (message: string, context?: LogContext) =>
-        this.warn(message, { ...context, module: moduleName }),
+      info: (message: string, context?: LogContext) => this.info(message, named(context)),
+      warn: (message: string, context?: LogContext) => this.warn(message, named(context)),
       error: (message: string, error?: unknown, context?: LogContext) =>
-        this.error(message, error, { ...context, module: moduleName }),
-      debug: (message: string, context?: LogContext) =>
-        this.debug(message, { ...context, module: moduleName }),
-      success: (message: string, context?: LogContext) =>
-        this.success(message, { ...context, module: moduleName }),
+        this.error(message, error, named(context)),
+      debug: (message: string, context?: LogContext) => this.debug(message, named(context)),
+      success: (message: string, context?: LogContext) => this.success(message, named(context)),
     };
   }
 }
 
-export const logger = new StderrLogger();
+export const logger = new ServerLogger();
 
 export function createModuleLogger(moduleName: string) {
   return logger.module(moduleName);

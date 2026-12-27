@@ -393,7 +393,7 @@ envelopesRoutes.post(
         finalFileBuffer = new Uint8Array(arrayBuffer);
       } else {
         // Merge files
-        log.info(`Merging ${files.length} files for envelope: ${title}`);
+        log.info('Merging files for an envelope', { files: files.length });
         const buffers: Uint8Array[] = [];
         // Sort files if needed? For now assume client sends them in order.
         for (const file of files) {

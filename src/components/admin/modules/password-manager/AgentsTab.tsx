@@ -31,6 +31,7 @@ import { clearConsent, consentApi, errorText, pendingConsent, vaultApi } from '.
 import { useAgents, useServices, useVaultMutation } from './hooks';
 import { CopyButton, Loading } from './parts';
 import { formatDate, formatDateTime } from './format';
+import { signInProblem } from './agentSignIn';
 import { AgentDialog } from './AgentDialog';
 import { AgentRunsDialog } from './AgentRunsDialog';
 
@@ -156,7 +157,7 @@ export function AgentsTab() {
               <div className={ABOUT}>
                 <AgentName
                   name={a.name}
-                  paused={a.status === 'paused'}
+                  problem={a.status === 'paused' ? 'Paused' : signInProblem(a)?.label}
                   open={openTasks(work, a.id)}
                 />
                 <span className="block text-[13px] text-nw-text-3">
@@ -166,6 +167,7 @@ export function AgentsTab() {
                     : 'Every service'}
                 </span>
                 <Abilities name={a.name} labels={accessLabels(a)} />
+                <SignInHelp agent={a} />
                 <p className="text-[13px] text-nw-text-2">
                   {a.runs
                     ? 'Runs ' + runsWhere(a.tool) + ': ' + a.runs
@@ -249,7 +251,11 @@ export function AgentsTab() {
           <li className={ROW}>
             <AgentMark />
             <div className={ABOUT}>
-              <AgentName name="Vasco" paused={paused} open={openTasks(work, VASCO_AGENT_ID)} />
+              <AgentName
+                name="Vasco"
+                problem={paused ? 'Paused' : undefined}
+                open={openTasks(work, VASCO_AGENT_ID)}
+              />
               <span className="block text-[13px] text-nw-text-3">Built in</span>
               <Abilities name="Vasco" labels={['Tasks: drafts only', 'Skills: read']} />
               <p className="text-[13px] text-nw-text-2">
@@ -285,10 +291,17 @@ const AgentMark = () => (
   </span>
 );
 
-const AgentName = ({ name, paused, open }: { name: string; paused: boolean; open: string }) => (
+interface AgentNameProps {
+  name: string;
+  /** Why it can do nothing at the moment. */
+  problem: string | undefined;
+  open: string;
+}
+
+const AgentName = ({ name, problem, open }: AgentNameProps) => (
   <span className="flex flex-wrap items-center gap-2 font-medium text-nw-ink">
     {name}
-    {paused && <DsPill tone="warn">Paused</DsPill>}
+    {problem && <DsPill tone="warn">{problem}</DsPill>}
     <span className="text-[13px] font-normal text-nw-text-2">{open}</span>
   </span>
 );
@@ -302,6 +315,11 @@ const Abilities = ({ name, labels }: { name: string; labels: string[] }) => (
     ))}
   </ul>
 );
+
+const SignInHelp = ({ agent }: { agent: VaultConnection }) => {
+  const problem = signInProblem(agent);
+  return problem && <p className="mb-1.5 text-[13px] text-nw-ink">{problem.help}</p>;
+};
 
 /** The cards it has now: with it in To do, not yet in Review. */
 function openTasks(work: AgentWorkload | null, id: string) {

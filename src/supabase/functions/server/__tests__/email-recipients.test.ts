@@ -15,7 +15,6 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  describeDroppedRecipients,
   describeUndeliveredRecipients,
   isValidEmailAddress,
   normalizeEmailList,
@@ -101,19 +100,6 @@ describe('normalizeEmailList', () => {
     // recipientEmail is optional; an undefined To must not exclude everything.
     const result = normalizeEmailList(['a@example.com'], [undefined, '', null]);
     expect(result.accepted).toEqual(['a@example.com']);
-  });
-});
-
-describe('describeDroppedRecipients', () => {
-  it('is empty when nothing was dropped', () => {
-    expect(describeDroppedRecipients([])).toBe('');
-  });
-
-  it('names each address and why it was dropped', () => {
-    const { dropped } = normalizeEmailList(['nope', 'client@example.com'], ['client@example.com']);
-    const text = describeDroppedRecipients(dropped);
-    expect(text).toContain('nope (not a valid email address)');
-    expect(text).toContain('client@example.com (already the primary recipient)');
   });
 });
 

@@ -136,7 +136,10 @@ export async function callOpenAIExtraction(
         return parseExtractionResponse(outputText);
       }
 
-      log.error('Responses API returned OK but no extractable text', { resJson });
+      // Never the answer itself: it holds what the document says about the client.
+      log.error('Responses API returned OK but no extractable text', {
+        fields: Object.keys(resJson),
+      });
     } else {
       const errBody = await res.text();
       log.error('Responses API failed, falling back to Chat Completions', {
@@ -266,13 +269,10 @@ function parseExtractionResponse(rawText: string): ExtractedPolicyData {
 
     return parsed as ExtractedPolicyData;
   } catch (parseErr) {
-    log.error('Failed to parse extraction JSON:', {
-      error: getErrMsg(parseErr),
-      rawText: cleaned.substring(0, 500),
-    });
-    throw new Error(`Failed to parse AI extraction response: ${getErrMsg(parseErr)}`, {
-      cause: parseErr,
-    });
+    // The parser's own message quotes the answer, and so the client's document.
+    const reason = parseErr instanceof SyntaxError ? 'not valid JSON' : getErrMsg(parseErr);
+    log.error('Failed to parse extraction JSON:', { reason, characters: cleaned.length });
+    throw new Error(`Failed to parse AI extraction response: ${reason}`, { cause: parseErr });
   }
 }
 

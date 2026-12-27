@@ -32,7 +32,7 @@ const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$/;
  * message. `duplicate` and `excluded` mean they do — once, or as the To address
  * — so reporting either as "not copied to" is simply wrong. Only `invalid` and
  * `limit` mean nothing reached them. `describeUndeliveredRecipients` draws that
- * line; `describeDroppedRecipients` reports everything and is for logs.
+ * line.
  */
 export type DroppedRecipientReason = 'invalid' | 'duplicate' | 'excluded' | 'limit';
 
@@ -125,18 +125,11 @@ export function normalizeEmailList(
   return { accepted, dropped };
 }
 
-const REASON_LABEL: Record<DroppedRecipientReason, string> = {
+/** The reasons that mean the person received nothing. */
+const UNDELIVERED: Partial<Record<DroppedRecipientReason, string>> = {
   invalid: 'not a valid email address',
-  duplicate: 'listed more than once',
-  excluded: 'already the primary recipient',
   limit: 'over the CC limit for one message',
 };
-
-/** Every dropped address and why. For server logs — see the type doc above. */
-export function describeDroppedRecipients(dropped: DroppedRecipient[]): string {
-  if (dropped.length === 0) return '';
-  return dropped.map((d) => `${d.value} (${REASON_LABEL[d.reason]})`).join(', ');
-}
 
 /**
  * Only the addresses that genuinely received nothing — the right thing to put
@@ -149,7 +142,8 @@ export function describeDroppedRecipients(dropped: DroppedRecipient[]): string {
  * list and via the ccAdmin flag, so it is always a duplicate.
  */
 export function describeUndeliveredRecipients(dropped: DroppedRecipient[]): string {
-  return describeDroppedRecipients(
-    dropped.filter((d) => d.reason === 'invalid' || d.reason === 'limit'),
-  );
+  return dropped
+    .filter((d) => UNDELIVERED[d.reason])
+    .map((d) => `${d.value} (${UNDELIVERED[d.reason]})`)
+    .join(', ');
 }

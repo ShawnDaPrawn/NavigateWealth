@@ -80,6 +80,8 @@ export default defineConfig({
     // Navigator page tests in src/site/__tests__ mock the switch to 'navigator'.
     env: { VITE_SITE_DESIGN: 'legacy' },
     css: false,
+    // The server's log lines are printed for a failing test only.
+    silent: 'passed-only',
     // v8 coverage instrumentation makes the suite run ~2-3x slower, which pushes
     // a few dialog/interaction tests past the 5s Vitest default and flakes the
     // CI gate (which runs `--coverage`). 15s gives realistic headroom under

@@ -112,7 +112,9 @@ async function requireVaultConnection(c: Context, next: Next) {
   const header = c.req.header('Authorization') ?? '';
   const auth = await authenticateVaultConnection(header);
   // Never the token itself: only whether one came and its scheme and kind.
-  log.info('Vault MCP request', {
+  // A refusal is a warning, so it shows in the logs: an agent whose sign-in has
+  // ended keeps calling, and until 27 December 2026 nothing said so.
+  log[auth.ok ? 'info' : 'warn']('Vault MCP request', {
     method: c.req.method,
     // Allowlisted: a bare token sent without a scheme must never reach the log.
     scheme: /^Bearer /i.test(header)
@@ -122,7 +124,7 @@ async function requireVaultConnection(c: Context, next: Next) {
         : header
           ? 'other'
           : 'none',
-    vaultToken: header.startsWith('Bearer ' + VAULT_TOKEN_PREFIX),
+    issuedHere: header.startsWith('Bearer ' + VAULT_TOKEN_PREFIX),
     outcome: auth.ok ? 'ok' : auth.reason,
     protocolVersion: c.req.header('MCP-Protocol-Version') ?? null,
     accept: c.req.header('Accept') ?? null,

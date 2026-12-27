@@ -12,10 +12,12 @@ import { constantTimeEqual } from './crypto-utils.ts';
 import { sha256Hex } from './sha256.ts';
 import { resourceUrl, OperationError } from './broker-ops-jobs.ts';
 import {
+  newAccessToken,
   oauthConnection,
-  updateConnection as updateVaultConnection,
+  renewAgent,
+  signInAgent,
   vaultResourceUrls,
-  VAULT_TOKEN_PREFIX,
+  type TokenAnswer,
 } from './vault-connections.ts';
 export const random = () =>
   Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
@@ -75,8 +77,12 @@ async function findClient(id: string) {
       row: broker,
       resources: [resourceUrl],
       scope: 'portal.jobs',
-      prefix: 'nwop_',
-      update: (patch: { tokenHash: string; tokenExpires: number }) => updateClient(broker, patch),
+      signIn: async (): Promise<TokenAnswer | null> => {
+        const { answer, stored } = await newAccessToken('nwop_', broker);
+        return (await updateClient(broker, stored)) ? answer : null;
+      },
+      // Broker reporting signs in again when its token ends.
+      renew: async (): Promise<TokenAnswer | null> => null,
     };
   const vault = await oauthConnection(id);
   if (vault)
@@ -85,9 +91,8 @@ async function findClient(id: string) {
       row: vault,
       resources: vaultResourceUrls,
       scope: 'vault',
-      prefix: VAULT_TOKEN_PREFIX,
-      update: async (patch: { tokenHash: string; tokenExpires: number }) =>
-        Boolean(await updateVaultConnection(vault, patch)),
+      signIn: () => signInAgent(id),
+      renew: (refreshToken: string) => renewAgent(id, refreshToken),
     };
   return null;
 }
@@ -184,17 +189,13 @@ export async function approve(input: z.infer<typeof oauthInput>) {
   if (input.state) url.searchParams.set('state', input.state);
   return url.href;
 }
-export async function exchange(data: URLSearchParams) {
-  const id = (data.get('client_id') ?? '').trim(),
-    code = data.get('code') ?? '',
-    verifier = data.get('code_verifier') ?? '';
-  if (
-    !z.uuid().safeParse(id).success ||
-    data.get('grant_type') !== 'authorization_code' ||
-    !/^[-._~A-Za-z0-9]{43,128}$/.test(verifier) ||
-    !/^[A-Za-z0-9_-]{43}$/.test(code)
-  )
-    return null;
+/**
+ * The token endpoint: a code for an agent's first token after a person approved
+ * its sign-in, or its refresh token for the next one. Null refuses either.
+ */
+export async function exchange(data: URLSearchParams): Promise<TokenAnswer | null> {
+  const id = (data.get('client_id') ?? '').trim();
+  if (!z.uuid().safeParse(id).success) return null;
   const target = await findClient(id);
   const row = target?.row;
   if (
@@ -202,6 +203,18 @@ export async function exchange(data: URLSearchParams) {
     !row ||
     Date.parse(row.expiresAt) <= Date.now() ||
     !constantTimeEqual(row.secretHash, await sha256Hex(data.get('client_secret') ?? ''))
+  )
+    return null;
+  if (data.get('grant_type') === 'refresh_token')
+    return !data.has('resource') || matchResource(data.get('resource') ?? '', target.resources)
+      ? target.renew(data.get('refresh_token') ?? '')
+      : null;
+  const code = data.get('code') ?? '',
+    verifier = data.get('code_verifier') ?? '';
+  if (
+    data.get('grant_type') !== 'authorization_code' ||
+    !/^[-._~A-Za-z0-9]{43,128}$/.test(verifier) ||
+    !/^[A-Za-z0-9_-]{43}$/.test(code)
   )
     return null;
   const hash = await sha256Hex(code);
@@ -222,19 +235,10 @@ export async function exchange(data: URLSearchParams) {
     !(await takeGrant(hash))
   )
     return null;
-  const token = target.prefix + id + '.' + random();
-  const ttl = Math.min(30 * 86400, Math.floor((Date.parse(row.expiresAt) - Date.now()) / 1000));
-  if (
-    !(await target.update({
-      tokenHash: await sha256Hex(token),
-      tokenExpires: Date.now() + ttl * 1000,
-    }))
-  )
-    return null;
-  // `scope` is left out on purpose. RFC 6749 §5.1 lets it be omitted when the
+  // `scope` is left out of the answer on purpose. RFC 6749 §5.1 lets it be omitted when the
   // grant matches the request, and MCP clients compare a returned scope with the
   // one they asked for: Claude obtained a token on 2026-11-25 and then never
   // called the server. The scope a token reaches is fixed by its client's kind
   // (`target.kind`), so nothing reads it from the response.
-  return { access_token: token, token_type: 'Bearer', expires_in: ttl };
+  return target.signIn();
 }

@@ -408,16 +408,8 @@ describe('password manager — MCP for outside AI agents', () => {
     // Codex review on #568: logging the header's first word logged a bare token whole.
     const { token } = await connect('never');
     const written: string[] = [];
-    const prior = (globalThis as { Deno?: object }).Deno;
-    vi.stubGlobal('Deno', {
-      ...prior,
-      stderr: {
-        writeSync: (bytes: Uint8Array) => {
-          written.push(new TextDecoder().decode(bytes));
-          return bytes.length;
-        },
-      },
-    });
+    vi.stubGlobal('Deno', { env: { get: (name: string) => name === 'NW_LOG_LEVEL' && 'info' } });
+    vi.spyOn(console, 'warn').mockImplementation((line: string) => void written.push(line));
     try {
       for (const authorization of [token, 'Bearer ' + token, 'Token ' + token])
         await mcp.request('/', {
@@ -427,9 +419,12 @@ describe('password manager — MCP for outside AI agents', () => {
         });
     } finally {
       vi.unstubAllGlobals();
+      vi.restoreAllMocks();
     }
-    const log = written.join('');
-    expect(log).toContain('Vault MCP request');
+    const log = written.join('\n');
+    expect(log.match(/Vault MCP request/g)).toHaveLength(3);
+    // The two refusals are written whatever the level; the answered call is a note.
+    expect(log.match(/\[WARN\]/g)).toHaveLength(2);
     expect(log).not.toContain(token);
     expect(log).not.toContain(token.split('.')[1]);
   });

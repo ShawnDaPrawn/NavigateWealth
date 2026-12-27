@@ -30,9 +30,7 @@ const log = createModuleLogger('pdf-service');
 export async function generateClientOverviewPDF(
   data: ClientOverviewReportData,
 ): Promise<Uint8Array> {
-  log.info('Generating client overview PDF', {
-    client: `${data.client.firstName} ${data.client.lastName}`,
-  });
+  log.info('Generating client overview PDF');
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const ctx = createPdfContext(doc, data.generatedAt);

@@ -69,8 +69,26 @@ function resolveRequestId(c: Context): string | undefined {
     : undefined;
 }
 
+/** An answer the code chose to give, as opposed to a failure nobody expected. */
+function isRefusal(error: unknown): boolean {
+  if (error instanceof ZodError) return true;
+  if (error instanceof APIError) return error.statusCode < 500;
+  return typeof (error as { getResponse?: unknown } | null | undefined)?.getResponse === 'function';
+}
+
 export async function errorHandler(error: Error, c: Context) {
-  logger.error('API Error occurred', error, { path: c.req.url });
+  // Never the whole address: a query string can carry a token or an email.
+  const request = { method: c.req.method, path: new URL(c.req.url).pathname };
+  if (isRefusal(error)) {
+    // Without its message, which is written for the caller and may name them.
+    logger.warn('Request refused', {
+      ...request,
+      kind: error.name,
+      code: (error as Partial<APIError>).code,
+    });
+  } else {
+    logger.error('Request failed', error, request);
+  }
 
   // Hono's built-in handler — the one lazy-router REPLACES on all 77 mounts —
   // honours an error that carries its own Response via `getResponse()`
@@ -91,8 +109,7 @@ export async function errorHandler(error: Error, c: Context) {
   // Checked before the typed branches so a deliberate response is never
   // recorded as an unexpected 500.
   //
-  // Reached via optional chaining because this is now the FIRST thing in the
-  // handler that touches `error`, and `throw null` / `throw undefined` are
+  // Reached via optional chaining because `throw null` / `throw undefined` are
   // legal JavaScript. Nothing in this codebase does that today, but an error
   // handler is the one place that must not become the failure — and
   // recordRuntimeServerIssue below already assumes a possibly-null error
@@ -149,16 +166,8 @@ export async function errorHandler(error: Error, c: Context) {
   // `details`, `errorName` and five frames of stack trace to callers on every
   // unexpected 500. Opting IN to disclosure is the only safe direction for a
   // backend holding client PII, ID documents and e-signatures. Nothing is lost
-  // operationally: the full stack is still written to stderr just below, where
-  // Supabase's logs keep it.
+  // operationally: the full stack was written to Supabase's logs above.
   const isDevelopment = Deno.env.get('DENO_ENV') === 'development';
-
-  // Always log the full error stack to stderr for debugging
-  logger.error('Unhandled error details', {
-    message: error?.message,
-    name: error?.name,
-    stack: error?.stack,
-  });
 
   // Record unexpected 500s into the in-house quality-issues pipeline so backend
   // exceptions surface on the same dashboard as client runtime errors (source:
