@@ -38,7 +38,11 @@ vi.mock('../../personnel', () => ({
   useCurrentUserPermissions: () => ({ canDo: () => true }),
 }));
 vi.mock('../RichTextEditor', () => ({ RichTextEditor: () => null }));
-vi.mock('../ImageUploader', () => ({ ImageUploader: () => null }));
+vi.mock('../ImageUploader', () => ({
+  ImageUploader: (props: { label: string; onChange: (url: string) => void }) => (
+    <button onClick={() => props.onChange('/small.jpg')}>{props.label}</button>
+  ),
+}));
 vi.mock('../ArticlesListView', () => ({ ArticlesListView: () => <p>The list</p> }));
 vi.mock('../components/VersionHistory', () => ({ VersionHistory: () => <h1>History</h1> }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -143,4 +147,22 @@ it('does not ask when there is nothing to lose', async () => {
   await settle(() => router.navigate(-1));
   expect(question()).toBeNull();
   expect(screen.getByText('The list')).toBeDefined();
+});
+
+const type = (field: RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(field), { target: { value } });
+const firstEdits: Array<[string, () => unknown]> = [
+  ['a thumbnail', () => click('Thumbnail Image')],
+  ['an author', () => type(/Author Name/, 'A guest writer')],
+  ['a title for search engines', () => type(/SEO Title/, 'Gap cover in South Africa')],
+];
+
+it.each(firstEdits)('asks before it drops a new article with only %s', async (what, put) => {
+  open('new');
+  if (what.includes('search')) {
+    await settle(() => fireEvent.mouseDown(screen.getByRole('tab', { name: 'SEO & meta' })));
+  }
+  await settle(put);
+  await settle(() => click('Back to articles'));
+  expect(question()?.textContent).toContain('not saved');
 });

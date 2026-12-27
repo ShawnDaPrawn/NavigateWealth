@@ -34,8 +34,7 @@ import { UnsavedChangesDialog, useUnsavedChangesGuard } from '../../../shared/un
 
 // Import from refactored modules
 import { PublicationsAPI } from './api';
-import type { ArticleNotificationCampaign, ArticleNotificationJob } from './types';
-import type { ContentTemplate, GenerateArticleResult } from './types';
+import { DEFAULT_ARTICLE } from './constants';
 import { useArticleForm, useCategories, useTypes, useArticleActions } from './hooks';
 
 import {
@@ -49,7 +48,8 @@ import {
 
 import { formatSavedAt, generateSlug } from './utils';
 
-import { type Article, type ArticleFormData } from './types';
+import type { ArticleNotificationCampaign, ArticleNotificationJob } from './types';
+import type { Article, ArticleFormData, ContentTemplate, GenerateArticleResult } from './types';
 
 import { toast } from 'sonner';
 import { PublishProgressDialog } from './editor/PublishProgressDialog';
@@ -262,10 +262,11 @@ export function ArticleEditor({
   const imageUploadInProgress = isHeroImageUploading || isThumbnailUploading;
 
   // Leaving with unsaved edits asks first, whichever way out is taken. A new article picks
-  // its own type, so it counts as edited only once something is typed or uploaded.
-  const { title, subtitle, excerpt, body, feature_image_url: image } = formData;
+  // its own type, so that field alone is not an edit: any other one is.
+  const fields = Object.keys(DEFAULT_ARTICLE) as Array<keyof typeof DEFAULT_ARTICLE>;
+  const typed = fields.some((f) => f !== 'type_id' && formData[f] !== DEFAULT_ARTICLE[f]);
   const guard = useUnsavedChangesGuard({
-    isDirty: isDirty && !!(stored || title || subtitle || excerpt || body || image),
+    isDirty: isDirty && (!!stored || typed),
     enabled: !categoriesLoading,
     onSave: async () => {
       if (!imageUploadInProgress) return !!(await saveInPlace());
