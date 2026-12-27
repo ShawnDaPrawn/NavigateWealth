@@ -344,7 +344,8 @@ describe('Navigator quote contact lead', () => {
       expect(location()).toBe(live.went.path);
       expect(location()).toBe(`/get-quote/${service}`);
       expect(routerState()).toEqual(live.went.state);
-      expect(routerState().parentSubmissionId).toBe('sub-123');
+      // The id the Submissions Manager knows, so the full quote closes this enquiry.
+      expect(routerState().parentSubmissionId).toBe('entry-9');
       expect(sessionStorage.getItem(QUOTE_GATEWAY_SESSION_KEY)).toBeNull();
     },
   );

@@ -32,8 +32,7 @@ const kvStore = vi.hoisted(() => new Map<string, unknown>());
 const sendEmail = vi.hoisted(() => vi.fn());
 const generateContactPdf = vi.hoisted(() => vi.fn());
 const createSubmission = vi.hoisted(() => vi.fn());
-const getSubmissionById = vi.hoisted(() => vi.fn());
-const updateSubmission = vi.hoisted(() => vi.fn());
+const changeSubmission = vi.hoisted(() => vi.fn());
 
 beforeAll(() => {
   vi.stubGlobal('Deno', { env: { get: () => 'test' } });
@@ -67,8 +66,7 @@ vi.mock('../contact-pdf-generator.ts', () => ({
 vi.mock('../submissions-service.ts', () => ({
   submissionsService: {
     create: (...a: unknown[]) => createSubmission(...a),
-    getById: (...a: unknown[]) => getSubmissionById(...a),
-    update: (...a: unknown[]) => updateSubmission(...a),
+    change: (...a: unknown[]) => changeSubmission(...a),
   },
 }));
 
@@ -100,8 +98,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   generateContactPdf.mockResolvedValue(new Uint8Array([1, 2, 3]));
   createSubmission.mockResolvedValue({ id: 'sub-1' });
-  getSubmissionById.mockResolvedValue(null);
-  updateSubmission.mockResolvedValue(undefined);
+  changeSubmission.mockResolvedValue(null);
   sendEmail.mockResolvedValue({ success: true });
 });
 

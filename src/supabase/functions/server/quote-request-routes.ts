@@ -199,17 +199,17 @@ app.post(
       log.error('Failed to create submission entry for quote request (non-blocking)', subError);
     }
 
-    // --- If this is a full submission, update the parent's status ----------------
+    // --- If this is a full submission, close the enquiry it came from ------------
+    // The id comes from a public form: only the same person's quote is closed,
+    // and what staff wrote on it is kept.
     if (isFullStage && parentSubmissionId) {
+      const note = `Client completed full ${service || 'product'} quote form. Full submission: ${submissionEntryId || submissionId}`;
       try {
-        const parentSubmission = await submissionsService.getById(parentSubmissionId);
-        if (parentSubmission) {
-          await submissionsService.update(parentSubmissionId, {
-            status: 'completed',
-            notes: `Client completed full ${service || 'product'} quote form. Full submission: ${submissionEntryId || submissionId}`,
-          });
-          log.info('Updated parent submission to completed', { parentSubmissionId });
-        }
+        await submissionsService.change(parentSubmissionId, undefined, (parent) =>
+          parent.type === 'quote' && parent.submitterEmail === email && parent.status !== 'archived'
+            ? { status: 'completed', notes: parent.notes ? `${parent.notes}\n\n${note}` : note }
+            : null,
+        );
       } catch (parentError) {
         log.error('Failed to update parent submission (non-blocking)', parentError);
       }
