@@ -184,6 +184,12 @@ describe('signed-in ingest', () => {
     expect(issues[0].affectedUsers).toBe(2);
   });
 
+  it('tells the person reporting nothing about the others it happened to', async () => {
+    await postSignedIn(crash(), 'user-1');
+    const res = await postSignedIn(crash({ breadcrumbs: [] }), 'user-2');
+    expect(await res.json()).toEqual({ success: true });
+  });
+
   it('files handled errors as warnings headlined by the developer’s words', async () => {
     await postSignedIn({
       kind: 'handled-error',
