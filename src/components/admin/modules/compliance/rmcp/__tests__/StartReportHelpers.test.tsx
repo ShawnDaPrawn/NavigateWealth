@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   blockerStep,
-  carriedAnswers,
   draftFor,
   httpsUrl,
   identityFromProfile,
@@ -96,11 +95,6 @@ describe('report helpers', () => {
     const residency = changed.factors[0].questions.find((q) => q.id === 'q3')!;
     residency.answers[1].label = 'South African citizen, living abroad';
     expect(profileAnswers(changed, makePerson()).prefilled).toEqual([]);
-  });
-
-  it('carries over only answers that still fit', () => {
-    const last = makeReport({ answers: { q1: 1, q2: 99, gone: 0, q3: -1 } });
-    expect(carriedAnswers(framework, last)).toEqual({ q1: 1 });
   });
 
   it('tells answers from the profile apart from answers carried over', () => {

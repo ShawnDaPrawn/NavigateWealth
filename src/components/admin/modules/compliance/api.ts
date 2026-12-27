@@ -55,6 +55,8 @@ export interface NewReport {
   reason: string;
   answers?: RmcpAnswers;
   prefilled?: string[];
+  /** An earlier report on this person. The server carries over the answers that still read the same. */
+  carryFrom?: string;
   identity?: Partial<IdentityCheck>;
 }
 

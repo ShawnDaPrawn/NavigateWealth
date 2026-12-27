@@ -198,7 +198,8 @@ describe('StartReportDialog', () => {
       status: 'finalised',
       band: 'medium',
       finalisedAt: '2025-11-01T10:00:00.000Z',
-      answers: { ...allAnswers(), q1: 2, q99: 1, q5: 9 },
+      rmcpVersion: '0.9',
+      answers: { ...allAnswers(), q1: 2 },
     });
     api.reports.mockResolvedValue([last]);
     open();
@@ -217,6 +218,7 @@ describe('StartReportDialog', () => {
       /Carry over the answers from RR-2025-0003/,
     ) as HTMLInputElement;
     expect(carry.checked).toBe(true);
+    expect(screen.getByText(/changed in RMCP version 1.0 are asked again/)).toBeDefined();
 
     // Only a review carries answers over.
     fireEvent.click(screen.getByLabelText('Trigger event'));
@@ -226,11 +228,10 @@ describe('StartReportDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start report' }));
     await waitFor(() => expect(api.createReport).toHaveBeenCalled());
     const sent = input();
-    // Answers that no longer fit the live questions are left out.
-    const expected: Record<string, number> = { ...allAnswers(), q1: 2 };
-    delete expected.q5;
-    expect(sent.answers).toEqual(expected);
-    expect(sent.prefilled?.sort()).toEqual(Object.keys(expected).sort());
+    // A stored answer is a position, and only the server can read what it meant
+    // under the version that report was scored with. The dialog names the report.
+    expect(sent).toMatchObject({ carryFrom: 'old' });
+    expect(sent.answers).toBeUndefined();
     expect(sent.reason).toBe('Scheduled review');
   });
 

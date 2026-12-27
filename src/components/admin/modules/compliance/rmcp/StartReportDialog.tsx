@@ -31,7 +31,6 @@ import type { Person } from '../subjects';
 import { EntityDialog } from './entity/EntityDialog';
 import {
   OTHER_REASON,
-  carriedAnswers,
   draftFor,
   identityFromProfile,
   isReviewReason,
@@ -134,16 +133,15 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
 
   const start = () => {
     if (!picked || !framework || !reasonText) return;
-    const carried = canCarry && carry && last ? carriedAnswers(framework, last) : null;
-    const answers = carried ?? fromProfile?.answers ?? {};
     create.mutate(
       {
         subjectId: picked.id,
         subjectKind: picked.kind,
         subjectName: picked.name,
         reason: reasonText,
-        answers,
-        prefilled: carried ? Object.keys(carried) : (fromProfile?.prefilled ?? []),
+        ...(canCarry && carry && last
+          ? { carryFrom: last.id }
+          : { answers: fromProfile?.answers ?? {}, prefilled: fromProfile?.prefilled ?? [] }),
         // A company or trust has no identity document: step 2 confirms its
         // registration details and the people behind it.
         ...(isEntityKind(picked.kind) ? {} : { identity: identityFromProfile(picked) }),
@@ -417,8 +415,10 @@ export function StartReportDialog({ open, onOpenChange, pages, preset }: StartRe
                         Carry over the answers from {last.number}
                       </span>
                       <span className="block text-[13px] text-nw-text-3">
-                        Each answer is marked so you can confirm or change it. Identity, screening
-                        and adverse media are always done again.
+                        Each answer is marked so you can confirm or change it.
+                        {last.rmcpVersion !== live.version &&
+                          ` Questions whose answers changed in RMCP version ${live.version} are asked again.`}{' '}
+                        Identity, screening and adverse media are always done again.
                       </span>
                     </span>
                   </label>

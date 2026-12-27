@@ -192,6 +192,8 @@ function WizardBody({
   // on screen from then on: answers never jump back while a save is on its way.
   const [step, setStep] = useState(() => clampStep(report.step));
   const [answers, setAnswers] = useState(report.answers);
+  // The first save stamps the draft with the live version: go on saying what it was.
+  const [startedUnder] = useState(report.rmcpVersion);
   const [confirmedIds, setConfirmedIds] = useState<string[]>([]);
   // Worked out once from the draft as it was opened: it must not change as the
   // pre-filled answers are confirmed one by one.
@@ -317,10 +319,10 @@ function WizardBody({
           Changing a risk report needs the edit permission for Compliance.
         </Notice>
       )}
-      {live.version !== report.rmcpVersion && (
+      {live.version !== startedUnder && (
         <Notice kind="attention" title={`RMCP version ${live.version} is live now.`}>
-          This report was started under version {report.rmcpVersion}. It is scored, and will be
-          finalised, under the live version.
+          This report was started under version {startedUnder}. It is scored, and will be finalised,
+          under the live version. A question whose answers changed since then is asked again.
         </Notice>
       )}
 

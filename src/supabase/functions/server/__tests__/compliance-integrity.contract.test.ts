@@ -209,3 +209,74 @@ describe('a draft that is edited while something else runs', () => {
     expect(stored.screening).not.toBeNull();
   });
 });
+
+describe('answers when a new RMCP version moves them', () => {
+  const PEP = 'q2';
+  const question = (config: any) =>
+    config.frameworks.individual.factors
+      .flatMap((f: any) => f.questions)
+      .find((q: any) => q.id === PEP);
+  /** The answers of the politically exposed question, in the opposite order. */
+  async function approveReversed() {
+    const edited = structuredClone((await call(app, '/rmcp')).body.live);
+    question(edited).answers.reverse();
+    await call(app, '/rmcp/draft', { method: 'PUT', body: edited });
+    expect((await approveRmcp('Answers in another order')).status).toBe(200);
+    return edited;
+  }
+  const everyAnswer = async () => {
+    const { live } = (await call(app, '/rmcp')).body;
+    const foreign = question(live).answers.findIndex((a: any) => a.alwaysHigh);
+    const lowest = Object.fromEntries(
+      live.frameworks.individual.factors.flatMap((f: any) =>
+        f.questions.map((q: any) => [q.id, 0]),
+      ),
+    ) as Record<string, number>;
+    return { ...lowest, [PEP]: foreign };
+  };
+
+  it('asks a draft again only what changed, and never signs off on the old position', async () => {
+    await approveRmcp();
+    await upload('fic-tfs', 'Name\nSomebody Else\n');
+    const report = await startReport();
+    const answers = await everyAnswer();
+    await patch(report.id, { answers });
+    await approveReversed();
+
+    const opened = (await call(app, `/reports/${report.id}`)).body.report;
+    const { [PEP]: _asked, ...unchanged } = answers;
+    expect(opened.answers).toEqual(unchanged);
+    const early = await call(app, `/reports/${report.id}/finalise`, { method: 'POST' });
+    expect(early.status).toBe(422);
+    expect(early.body.error).toMatch(/risk question/);
+
+    // The answer given under the new version stays, whatever is saved after it.
+    await patch(report.id, { answers: { [PEP]: 1 } });
+    await patch(report.id, { step: 1 });
+    await screenReport(report.id);
+    const saved = (await call(app, `/reports/${report.id}`)).body.report;
+    expect(saved).toMatchObject({ rmcpVersion: '1.1', answers: { ...unchanged, [PEP]: 1 } });
+  });
+
+  it('carries an earlier report over without the answers that read differently now', async () => {
+    await approveRmcp();
+    const last = await startReport();
+    const answers = await everyAnswer();
+    await patch(last.id, { answers });
+    const key = `compliance:report:${last.id}`;
+    kvStore.set(key, { ...(kvStore.get(key) as object), status: 'finalised', band: 'high' });
+    await approveReversed();
+
+    const { [PEP]: _asked, ...unchanged } = answers;
+    const review = (await startReport({
+      reason: 'Scheduled review',
+      carryFrom: last.id,
+    })) as any;
+    expect(review.answers).toEqual(unchanged);
+    expect(review.prefilled.sort()).toEqual(Object.keys(unchanged).sort());
+
+    // Another person's report is never the source.
+    const other = (await startReport({ subjectId: 'client-2', carryFrom: last.id })) as any;
+    expect(other.answers).toEqual({});
+  });
+});
