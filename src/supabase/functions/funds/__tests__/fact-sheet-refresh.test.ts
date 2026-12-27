@@ -25,7 +25,7 @@ vi.mock('../../server/quality-issues-runtime-server.ts', () => ({
 vi.mock('../../server/kv_store.tsx', () => ({ get: vi.fn(async () => null) }));
 
 import type { FactSheetReading } from '../../../../shared/funds/factSheet';
-import type { FundInput } from '../../../../shared/funds/fund';
+import { isFactSheetStale, type FundInput } from '../../../../shared/funds/fund';
 import { createFundsApp } from '../app';
 import { FactSheetError, SheetUnchangedError } from '../fact-sheet-reader';
 import { READ_AT_ONCE, REFRESH_BATCH, refreshWindow, runRefresh } from '../fact-sheet-refresh';
@@ -84,6 +84,12 @@ async function setup(reading: Partial<FactSheetReading> | Error = {}, funds: Fun
 }
 
 describe('refreshWindow', () => {
+  it('clamps the cutoffs to the last day of the shorter month', () => {
+    expect(refreshWindow(new Date('2026-03-31T01:47:00Z')).sheetBefore).toBe('2026-02-28');
+    expect(refreshWindow(new Date('2024-03-31T01:47:00Z')).sheetBefore).toBe('2024-02-29');
+    expect(isFactSheetStale('2026-03-01', new Date('2026-08-31T01:47:00Z'))).toBe(false);
+  });
+
   it('is due when the sheet is from before a month ago and the last look was over three days ago', () => {
     expect(refreshWindow(NOW)).toEqual({
       sheetBefore: '2026-11-16',
@@ -107,6 +113,43 @@ describe('a link that names its month', () => {
     expect(draft.input).toMatchObject({ factSheetDate: '2026-11-30', factSheetUrl: NOVEMBER });
     expect(draft.fund.factSheetUrl).toBe(OCTOBER);
   });
+
+  it.each(['old', 'unchanged'])(
+    'keeps searching after a guessed URL returns an %s file',
+    async (mode) => {
+      const { fake, read, deps } = await setup({}, [{ ...FUND, factSheetUrl: OCTOBER }]);
+      read.mockImplementation(async (url) => {
+        if (url !== NOVEMBER && mode === 'unchanged') throw new SheetUnchangedError();
+        const reading =
+          url === NOVEMBER ? READING : { ...READING, factSheetDate: FUND.factSheetDate };
+        return { reading, sourceUrl: url, model: 'm', hash: 'h1' };
+      });
+      await runRefresh(deps);
+      expect((await fake.drafts.open())[0].input.factSheetUrl).toBe(NOVEMBER);
+    },
+  );
+
+  it.each([true, false])(
+    'checks past an outdated fallback with November available = %s',
+    async (available) => {
+      const september = 'https://example.com/AGBF%20-%202026-09.pdf';
+      const december = 'https://example.com/AGBF%20-%202026-12.pdf';
+      const { fake, read, deps } = await setup({}, [
+        { ...FUND, factSheetUrl: september, factSheetDate: '2026-09-30' },
+      ]);
+      read.mockImplementation(async (url) => {
+        if (url === NOVEMBER && !available) throw new FactSheetError('That address answered 404.');
+        const reading = url === NOVEMBER ? READING : { ...READING, factSheetDate: '2026-10-31' };
+        return { reading, sourceUrl: url, model: 'm', hash: 'h1' };
+      });
+      await runRefresh(deps);
+      expect(read.mock.calls.map(([url]) => url)).toEqual([december, NOVEMBER]);
+      expect((await fake.drafts.open())[0].input).toMatchObject({
+        factSheetDate: available ? '2026-11-30' : '2026-10-31',
+        factSheetUrl: available ? NOVEMBER : december,
+      });
+    },
+  );
 
   it('is still on the old sheet when no newer month is there yet', async () => {
     const { fake, read, deps } = await setup({}, [{ ...FUND, factSheetUrl: OCTOBER }]);
@@ -194,6 +237,24 @@ describe('runRefresh', () => {
       result: 'current',
       note: 'The sheet at the link is still the one dated 31 Oct 2026.',
     });
+  });
+
+  it('checks identity even when the date is unchanged', async () => {
+    const { fake, deps } = await setup(
+      { factSheetDate: FUND.factSheetDate, isin: 'ZAE000004412' },
+      [{ ...FUND, isin: 'ZAE000001012' }],
+    );
+    expect((await runRefresh(deps)).outcomes[0].result).toBe('held');
+    expect(fake.rows[0].factSheetCheck?.note).toMatch(/ISIN/);
+  });
+
+  it('does not queue dismissed figures again when the file is reissued', async () => {
+    const { fake, deps } = await setup();
+    await runRefresh(deps);
+    await fake.drafts.dismiss(fake.proposed[0].id, 'owner-1');
+    const later = { ...deps, now: () => new Date('2027-01-05T01:47:00Z') };
+    expect((await runRefresh(later)).outcomes[0].result).toBe('current');
+    expect(await fake.drafts.open()).toEqual([]);
   });
 
   it('holds a reading of another fund for an admin', async () => {

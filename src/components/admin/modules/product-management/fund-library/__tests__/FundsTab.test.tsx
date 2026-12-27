@@ -123,7 +123,9 @@ describe('MonthlyUpdate', () => {
     renderAt('&funds=update');
     expect(await screen.findByText('The annual cost moved from 0.4% to 2.1%.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Use new figures for Satrix Top 40' }));
-    await waitFor(() => expect(api.approveDrafts).toHaveBeenCalledWith(['d2']));
+    await waitFor(() =>
+      expect(api.approveDrafts).toHaveBeenCalledWith({ id: 'd2', reviewedAt: FUND.updatedAt }),
+    );
     fireEvent.click(
       await screen.findByRole('button', { name: 'Keep current figures for Satrix Top 40' }),
     );

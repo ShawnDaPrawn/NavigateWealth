@@ -125,7 +125,16 @@ export const fundsApi = {
    * Super admin only: saves these figures onto their funds. The function takes
    * at most APPROVE_LIMIT a request, so more go in batches, one after another.
    */
-  approveDrafts: async (ids: string[]): Promise<ApproveAnswer> => {
+  approveDrafts: async (
+    selection: string[] | { id: string; reviewedAt: string },
+  ): Promise<ApproveAnswer> => {
+    if (!Array.isArray(selection)) {
+      return call<ApproveAnswer>('POST', '/drafts/approve', {
+        ids: [selection.id],
+        reviewedAt: selection.reviewedAt,
+      });
+    }
+    const ids = selection;
     const answer: ApproveAnswer = { approved: [], refused: [] };
     for (let i = 0; i < ids.length; i += APPROVE_LIMIT) {
       const batch = await call<ApproveAnswer>('POST', '/drafts/approve', {

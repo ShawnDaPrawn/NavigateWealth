@@ -36,9 +36,21 @@ before(async () => {
     '20260825004035_revoke_public_execute_on_definer_helpers.sql',
     '20260826073401_close_rls_bypasses_and_over_broad_grants.sql',
     '20260930141042_rls_auth_uid_initplan.sql',
+    '20261213210118_fund_library.sql',
+    '20261216154010_fund_returns.sql',
+    '20261217002941_fund_fact_sheet_refresh.sql',
+    '20261226143806_fund_identity.sql',
+    '20261226145802_fund_drafts.sql',
+    '20261226171917_approve_fund_draft.sql',
+    '20261227070802_propose_fund_draft.sql',
   ]) {
+    const sql = await readFile(
+      new URL('../supabase/migrations/' + filename, import.meta.url),
+      'utf8',
+    );
+    // Keep the refresh's table changes. The cron installation needs hosted services.
     await db.exec(
-      await readFile(new URL('../supabase/migrations/' + filename, import.meta.url), 'utf8'),
+      filename.endsWith('_fund_fact_sheet_refresh.sql') ? sql.split('\ndo $$')[0] : sql,
     );
   }
 });
@@ -139,6 +151,7 @@ for (const role of ['anon', 'authenticated']) {
     await denied("insert into kv_store_91ed8379 values ('key', '{}')");
     await denied('truncate fna_intake_sessions');
     await denied('select public.get_events_today()');
+    await denied('select public.propose_fund_draft(null, null, null, null, null, null)');
     await denied("select public.check_auth_rate_limit_91ed8379('test','example',3,1000,1000)");
   });
 }
@@ -160,4 +173,40 @@ test('service workers retain access to KV, the rate limiter and submission trans
     ).affectedRows,
     1,
   );
+});
+
+test('fund proposals preserve the newest pending draft, its history and dismissed decisions', async () => {
+  await db.exec('set role service_role');
+  const [{ id }] = await rows(
+    "insert into funds(name, name_key) values ('Example','example') returning id",
+  );
+  const propose = async (date, user = null) => {
+    const result = await db.query(
+      "select public.propose_fund_draft($1, $2, '{}', 'sheet', null, $3) as result",
+      [id, JSON.stringify({ factSheetDate: date }), user],
+    );
+    return result.rows[0].result;
+  };
+  const drafts = () =>
+    rows(
+      'select sheet_date::text, state, sheet_seen_date::text from fund_drafts d join funds f on f.id=d.fund_id order by sheet_date',
+    );
+  assert.equal(await propose('2026-10-31'), 'added');
+  const october = await drafts();
+  // Unknown creator fails the insert after the prior draft was marked replaced.
+  await assert.rejects(propose('2026-11-30', '00000000-0000-4000-8000-000000000099'), {
+    code: '23503',
+  });
+  assert.deepEqual(await drafts(), october);
+  assert.equal(await propose('2026-11-30'), 'added');
+  assert.equal(await propose('2026-10-31'), 'pending');
+  assert.deepEqual(await drafts(), [
+    { sheet_date: '2026-10-31', state: 'replaced', sheet_seen_date: '2026-11-30' },
+    { sheet_date: '2026-11-30', state: 'open', sheet_seen_date: '2026-11-30' },
+  ]);
+  await db.query("update fund_drafts set state = 'dismissed' where state = 'open' and fund_id=$1", [
+    id,
+  ]);
+  assert.equal(await propose('2026-11-30'), 'current');
+  assert.equal(await propose('2026-12-31'), 'added');
 });

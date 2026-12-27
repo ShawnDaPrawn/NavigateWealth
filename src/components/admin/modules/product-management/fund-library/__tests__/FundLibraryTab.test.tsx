@@ -182,6 +182,24 @@ describe('FundLibraryTab', () => {
     });
   });
 
+  it('preserves a later manual fee while still filling untouched fields from the sheet', async () => {
+    let finish: (value: unknown) => void = () => {};
+    readFactSheet.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    renderWithQueryClient(<FundLibraryTab onOpenUpdate={openUpdate} onOpenWebsite={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Allan Gray Balanced' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Read from fact sheet' }));
+    fireEvent.change(dialog.getByLabelText('Annual cost (TIC)'), { target: { value: '1.25' } });
+    finish({ input: fund({ annualCost: 1.45, factSheetDate: '2026-11-30' }) });
+    await dialog.findByText(/Filled from the fact sheet/);
+    fireEvent.click(dialog.getByRole('button', { name: 'Save fund' }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    expect(update.mock.calls[0][1]).toMatchObject({
+      annualCost: 1.25,
+      factSheetDate: '2026-11-30',
+    });
+  });
+
   it('drops a fact sheet reading that comes back after the form moved to another fund', async () => {
     let answer: (value: unknown) => void = () => {};
     readFactSheet.mockReturnValue(new Promise((resolve) => (answer = resolve)));

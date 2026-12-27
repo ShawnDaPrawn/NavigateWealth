@@ -172,6 +172,7 @@ describe('new figures and the website', () => {
     await fundsApi.drafts();
     await fundsApi.pasteFigures('isin, sheet_date');
     await fundsApi.approveDrafts(['d1']);
+    await fundsApi.approveDrafts({ id: 'd2', reviewedAt: 'version' });
     await fundsApi.dismissDraft('d/1');
     await fundsApi.setWebsite({ add: ['f1'], remove: [] });
     expect(
@@ -184,6 +185,7 @@ describe('new figures and the website', () => {
       ['GET', '/drafts', undefined],
       ['POST', '/drafts/paste', '{"text":"isin, sheet_date"}'],
       ['POST', '/drafts/approve', '{"ids":["d1"]}'],
+      ['POST', '/drafts/approve', '{"ids":["d2"],"reviewedAt":"version"}'],
       ['POST', '/drafts/d%2F1/dismiss', undefined],
       ['POST', '/website', '{"add":["f1"]}'],
     ]);

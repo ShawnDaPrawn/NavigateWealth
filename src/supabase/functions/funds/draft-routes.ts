@@ -10,7 +10,8 @@
  *        sheet read by the monthly refresh passes, then waits for approval.
  *        Admins only. Answers how many were added, and why any line was not.
  *   POST /funds/drafts/approve
- *        `{ ids }`: saves those figures onto their funds. Super admins only:
+ *        `{ ids, reviewedAt? }`: only a single decision on the reviewed
+ *        fund version may accept a draft with warnings. Super admins only:
  *        the owner decided that new figures go live only when they say so.
  *        Each is saved by itself, so one that is refused holds up no other.
  *   POST /funds/drafts/:id/dismiss
@@ -25,7 +26,12 @@ import {
   type FundDraft,
   type PasteAnswer,
 } from '../../../shared/funds/draft.ts';
-import { checkReading, dayLabel, unattendedProblems } from '../../../shared/funds/factSheet.ts';
+import {
+  checkReading,
+  currentDraftProblems,
+  dayLabel,
+  unattendedProblems,
+} from '../../../shared/funds/factSheet.ts';
 import { parseFundInput, type Fund } from '../../../shared/funds/fund.ts';
 import {
   fundForRow,
@@ -34,6 +40,7 @@ import {
   readingForRow,
   type FundIndex,
 } from '../../../shared/funds/pasted.ts';
+import { createModuleLogger } from '../server/stderr-logger.ts';
 import type { DraftStore } from './draft-store.ts';
 import { DuplicateFundError, type FundStore } from './fund-store.ts';
 import { pool } from './pool.ts';
@@ -60,6 +67,13 @@ export interface DraftRouteDeps {
   now?: () => Date;
 }
 
+const log = createModuleLogger('funds');
+
+/** Retain reader notes and recheck the difference against the fund as it is now. */
+function withCurrentChecks(draft: FundDraft): FundDraft {
+  return { ...draft, problems: currentDraftProblems(draft.fund, draft.input, draft.problems) };
+}
+
 const NOT_WAITING = 'These figures are no longer waiting.';
 
 /** Saves one draft; the reason it could not be, or null once it is saved. */
@@ -67,9 +81,13 @@ async function approve(
   deps: DraftRouteDeps,
   draft: FundDraft,
   userId: string,
+  reviewedAt: unknown,
 ): Promise<string | null> {
   const next = approvedFund(draft.fund, draft.input, draft.linkWas);
   if ('reason' in next) return next.reason;
+  if (withCurrentChecks(draft).problems.length && reviewedAt !== draft.fund.updatedAt) {
+    return 'Check these figures against the current fund and decide them separately.';
+  }
   // The figures were checked when they were read; checked again as they come
   // back from storage, so nothing reaches the library unchecked.
   const parsed = parseFundInput(next.input);
@@ -80,13 +98,20 @@ async function approve(
     if (outcome === 'changed') return 'The fund was changed at the same moment. Try again.';
   } catch (error) {
     if (error instanceof DuplicateFundError) return `${error.message}.`;
-    throw error;
+    log.warn('Fund approval could not be confirmed', { draftId: draft.id });
+    return 'Approval could not be confirmed. Refresh the figures before trying again.';
   }
-  await deps.store().recordCheck(draft.fund.id, {
-    at: (deps.now ?? (() => new Date()))().toISOString(),
-    result: 'updated',
-    note: `Approved the figures dated ${dayLabel(parsed.value.factSheetDate ?? '')}.`,
-  });
+  // The decision has committed. A missing activity note must not turn this or
+  // other successful decisions into an apparent failure of the whole batch.
+  try {
+    await deps.store().recordCheck(draft.fund.id, {
+      at: (deps.now ?? (() => new Date()))().toISOString(),
+      result: 'updated',
+      note: `Approved the figures dated ${dayLabel(parsed.value.factSheetDate ?? '')}.`,
+    });
+  } catch {
+    log.warn('Could not record a fund approval note', { draftId: draft.id });
+  }
   return null;
 }
 
@@ -110,8 +135,8 @@ async function addPasted(
     readingForRow(fund, row),
     (deps.now ?? (() => new Date()))(),
   );
-  if (!checked.input) return checked.problems.join(' ');
-  await deps.drafts().propose({
+  if (!checked.input) return checked.problems.join(' ') || 'Check these figures.';
+  const outcome = await deps.drafts().propose({
     fundId: fund.id,
     input: checked.input,
     problems: [...checked.notes, ...unattendedProblems(fund, checked.input)],
@@ -119,6 +144,8 @@ async function addPasted(
     linkWas: fund.factSheetUrl,
     userId,
   });
+  if (outcome === 'pending') return 'These or newer figures are already waiting for approval.';
+  if (outcome === 'current') return 'This fund no longer needs these figures.';
   return null;
 }
 
@@ -128,7 +155,7 @@ export function registerDraftRoutes(
   deps: DraftRouteDeps,
 ): void {
   app.get('/funds/drafts', guards.admin, async (c) =>
-    c.json({ drafts: await deps.drafts().open() }),
+    c.json({ drafts: (await deps.drafts().open()).map(withCurrentChecks) }),
   );
 
   app.post('/funds/drafts/paste', guards.admin, async (c: Context) => {
@@ -142,7 +169,8 @@ export function registerDraftRoutes(
     const seen = new Set<string>();
     for (const row of rows) {
       const reason = await addPasted(deps, funds, row, seen, signedInUserId(c));
-      if (reason) answer.refused.push({ line: row.line, fund: row.fund ?? row.isin ?? '', reason });
+      if (reason !== null)
+        answer.refused.push({ line: row.line, fund: row.fund ?? row.isin ?? '', reason });
       else answer.added += 1;
     }
     answer.refused.sort((a, b) => a.line - b.line);
@@ -150,7 +178,7 @@ export function registerDraftRoutes(
   });
 
   app.post('/funds/drafts/approve', guards.owner, async (c: Context) => {
-    const body = (await readBody(c)) as { ids?: unknown } | null;
+    const body = (await readBody(c)) as { ids?: unknown; reviewedAt?: unknown } | null;
     const ids = Array.isArray(body?.ids) ? [...new Set(body.ids)] : [];
     if (
       ids.length === 0 ||
@@ -165,7 +193,10 @@ export function registerDraftRoutes(
     const drafts = await deps.drafts().open(ids);
     const answer: ApproveAnswer = { approved: [], refused: [] };
     const userId = signedInUserId(c);
-    const reasons = await pool(drafts, APPROVE_AT_ONCE, (draft) => approve(deps, draft, userId));
+    const reviewedAt = ids.length === 1 ? body?.reviewedAt : undefined;
+    const reasons = await pool(drafts, APPROVE_AT_ONCE, (draft) =>
+      approve(deps, draft, userId, reviewedAt),
+    );
     for (const [i, draft] of drafts.entries()) {
       const reason = reasons[i];
       if (reason) answer.refused.push({ id: draft.id, fund: draft.fund.name, reason });

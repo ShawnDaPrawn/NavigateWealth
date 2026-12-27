@@ -32,8 +32,13 @@
  */
 import type { Hono, MiddlewareHandler } from 'npm:hono';
 
-import { checkReading, dayLabel, unattendedProblems } from '../../../shared/funds/factSheet.ts';
-import type { FactSheetCheck, Fund } from '../../../shared/funds/fund.ts';
+import {
+  checkReading,
+  dayLabel,
+  sheetIdentityProblems,
+  unattendedProblems,
+} from '../../../shared/funds/factSheet.ts';
+import { sheetCutoff, type FactSheetCheck, type Fund } from '../../../shared/funds/fund.ts';
 import {
   FactSheetError,
   SheetUnchangedError,
@@ -83,9 +88,7 @@ export interface RefreshDeps {
 
 /** Which funds are due at `now`: sheets dated before a month ago, not looked at for three days. */
 export function refreshWindow(now: Date): { sheetBefore: string; checkedBefore: string } {
-  const monthAgo = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, now.getUTCDate()),
-  );
+  const monthAgo = sheetCutoff(now, 1);
   return {
     sheetBefore: monthAgo.toISOString().slice(0, 10),
     checkedBefore: new Date(now.getTime() - RECHECK_AFTER_DAYS * DAY_MS).toISOString(),
@@ -103,17 +106,31 @@ async function readNewest(
   elapsed: () => number,
 ): Promise<ReadAt> {
   const link = fund.factSheetUrl ?? '';
-  for (const url of newerMonthLinks(link, now)) {
+  let newest: ReadAt | undefined;
+  for (const [index, url] of newerMonthLinks(link, now).entries()) {
     if (elapsed() > TRY_MONTHS_WITHIN_MS) break;
+    // A guessed link may serve an earlier sheet. Keep it as a fallback
+    // while there are still more recent months to check.
+    const month = sheetCutoff(now, index).toISOString().slice(0, 7);
+    if (newest?.reading.factSheetDate && newest.reading.factSheetDate.slice(0, 7) >= month) break;
     try {
       const { reading, hash } = await read(url, fund, fund.sheetHash);
       // A page that says "not found" politely gives no date.
-      if (reading.factSheetDate) return { reading, hash, url };
+      if (
+        reading.factSheetDate &&
+        reading.factSheetDate > (newest?.reading.factSheetDate ?? fund.factSheetDate ?? '')
+      ) {
+        newest = { reading, hash, url };
+      }
     } catch (error) {
-      // The newest sheet is the one read last time; an older one says nothing more.
-      if (error instanceof SheetUnchangedError || !(error instanceof FactSheetError)) throw error;
+      // A guessed URL can return the old file, even with a matching hash.
+      // Keep a previous hold, otherwise try the next month before giving up.
+      if (error instanceof SheetUnchangedError && fund.factSheetCheck?.result === 'held')
+        throw error;
+      if (!(error instanceof FactSheetError)) throw error;
     }
   }
+  if (newest) return newest;
   const { reading, hash } = await read(link, fund, fund.sheetHash);
   return { reading, hash, url: link };
 }
@@ -156,6 +173,8 @@ export async function refreshFund(
 
   const sheetDate = read.reading.factSheetDate;
   if (sheetDate && fund.factSheetDate && sheetDate <= fund.factSheetDate) {
+    const problems = sheetIdentityProblems(fund, read.reading);
+    if (problems.length) return { check: { at, result: 'held', note: problems.join(' ') }, hash };
     const note = `The sheet at the link is still the one dated ${dayLabel(sheetDate)}.`;
     return { check: { at, result: 'current', note }, hash };
   }
@@ -166,7 +185,7 @@ export async function refreshFund(
   }
   const input = { ...checked.input, factSheetUrl: read.url };
   const problems = [...checked.notes, ...unattendedProblems(fund, input)];
-  await deps.drafts().propose({
+  const outcome = await deps.drafts().propose({
     fundId: fund.id,
     input,
     problems,
@@ -174,6 +193,18 @@ export async function refreshFund(
     linkWas: fund.factSheetUrl,
     userId: null,
   });
+  if (outcome === 'current') {
+    return {
+      check: { at, result: 'current', note: 'The library has already reviewed these figures.' },
+      hash,
+    };
+  }
+  if (outcome === 'pending') {
+    return {
+      check: { at, result: 'waiting', note: 'These or newer figures are awaiting approval.' },
+      hash,
+    };
+  }
   const note = [
     `The figures dated ${dayLabel(input.factSheetDate ?? '')} are waiting for approval.`,
     ...problems,

@@ -201,7 +201,14 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
         return;
       }
       const input = answer.input;
-      setState((prev) => fillFromInput(prev, input));
+      setState((current) => {
+        const filled = fillFromInput(current, input);
+        // The sheet describes the saved link. Keep later edits to individual fields.
+        for (const key of Object.keys(current) as (keyof FormState)[]) {
+          if (current[key] !== state[key]) filled[key] = current[key];
+        }
+        return filled;
+      });
       setErrors({});
       setSheet({ kind: 'filled', date: input.factSheetDate ?? '', notes: answer.notes ?? [] });
     } catch (error) {

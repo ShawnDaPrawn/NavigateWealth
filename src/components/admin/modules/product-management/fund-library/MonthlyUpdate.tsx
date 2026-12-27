@@ -183,9 +183,9 @@ export function MonthlyUpdate({ onBack, onPaste }: { onBack: () => void; onPaste
       setFailed((e as Error).message);
     }
   };
-  const approveAll = (ids: string[]) =>
+  const approveSelection = (selection: Parameters<typeof approve>[0]) =>
     run(async () => {
-      const answer = await approve(ids);
+      const answer = await approve(selection);
       return {
         approved: answer.approved.length,
         refused: answer.refused.map((r) => ({
@@ -236,7 +236,7 @@ export function MonthlyUpdate({ onBack, onPaste }: { onBack: () => void; onPaste
                 <DsButton
                   variant="primary"
                   disabled={isBusy}
-                  onClick={() => void approveAll(ready.map((d) => d.id))}
+                  onClick={() => void approveSelection(ready.map((d) => d.id))}
                 >
                   Approve {fundsText(ready.length)}
                 </DsButton>
@@ -270,7 +270,8 @@ export function MonthlyUpdate({ onBack, onPaste }: { onBack: () => void; onPaste
                   ? {
                       busy: isBusy,
                       keep: () => void keep(draft.id),
-                      use: () => void approveAll([draft.id]),
+                      use: () =>
+                        void approveSelection({ id: draft.id, reviewedAt: draft.fund.updatedAt }),
                     }
                   : undefined
               }

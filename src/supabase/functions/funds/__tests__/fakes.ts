@@ -130,13 +130,23 @@ export function createFakeFundStore() {
   const proposed: Array<NewDraft & { id: string; state: string; decidedBy?: string }> = [];
   const drafts: DraftStore = {
     async propose(draft) {
+      const date = draft.input.factSheetDate!;
+      const existing = proposed.filter((p) => p.fundId === draft.fundId);
+      if (
+        draft.source === 'sheet' &&
+        existing.some((p) => p.state === 'dismissed' && p.input.factSheetDate === date)
+      )
+        return 'current';
+      if (existing.some((p) => p.state === 'open' && p.input.factSheetDate! > date))
+        return 'pending';
       for (const p of proposed) {
         if (p.fundId === draft.fundId && p.state === 'open') p.state = 'replaced';
       }
       const id = `00000000-0000-4000-9000-${String(proposed.length + 1).padStart(12, '0')}`;
       proposed.push({ ...draft, id, state: 'open' });
       const row = rows.find((r) => r.id === draft.fundId);
-      if (row) row.sheetSeen = draft.input.factSheetDate;
+      if (row) row.sheetSeen = date;
+      return 'added';
     },
     async open(ids) {
       return proposed

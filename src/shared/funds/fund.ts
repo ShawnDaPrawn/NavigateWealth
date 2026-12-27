@@ -284,19 +284,19 @@ export function parseFundInput(
   };
 }
 
+/** Clamp to the month's last day instead of rolling 31 March back to 3 March. */
+export function sheetCutoff(today: Date, months: number): Date {
+  const monthEnd = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - months + 1, 0));
+  monthEnd.setUTCDate(Math.min(monthEnd.getUTCDate(), today.getUTCDate()));
+  return monthEnd;
+}
+
 /** Whether a fact sheet is older than {@link FACT_SHEET_STALE_MONTHS} at `today`. */
 export function isFactSheetStale(factSheetDate: string | null, today: Date = new Date()): boolean {
   if (!factSheetDate) return true;
   const sheet = new Date(`${factSheetDate}T00:00:00Z`);
   if (Number.isNaN(sheet.getTime())) return true;
-  const limit = new Date(
-    Date.UTC(
-      today.getUTCFullYear(),
-      today.getUTCMonth() - FACT_SHEET_STALE_MONTHS,
-      today.getUTCDate(),
-    ),
-  );
-  return sheet < limit;
+  return sheet < sheetCutoff(today, FACT_SHEET_STALE_MONTHS);
 }
 
 /** Names compare without case, spacing or punctuation: "Allan Gray Balanced" = "allan-gray  balanced". */

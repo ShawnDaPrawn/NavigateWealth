@@ -95,6 +95,24 @@ describe('GET /funds/drafts', () => {
     });
   });
 
+  it('replaces outdated comparisons while keeping other notes', async () => {
+    const { app, propose, store, fund, post, proposed } = await build();
+    const note = 'The reader could not confirm the class.';
+    await propose(NEW, [
+      note,
+      'The annual cost moved from 0.5% to 1.42%.',
+      'Equity moved from 10% to 60%.',
+      'The return since inception moved from -2.5% to 14%.',
+      'The fact sheet gave no 5 years return; the library has 5%.',
+    ]);
+    await store.update(fund.id, { ...FUND, annualCost: 0.6 }, false, 'admin-2');
+    const { drafts } = await (await app.request('/funds/drafts')).json();
+    expect(drafts[0].problems).toEqual([note, 'The annual cost moved from 0.6% to 1.42%.']);
+    await store.update(fund.id, FUND, false, 'admin-2');
+    const answer = await (await post('/approve', { ids: [proposed[0].id] })).json();
+    expect(answer.approved).toEqual([]);
+  });
+
   it('is for admins', async () => {
     const { app } = await build({ admin: false });
     expect((await app.request('/funds/drafts')).status).toBe(403);
@@ -132,6 +150,43 @@ describe('POST /funds/drafts/approve', () => {
     await store.update(fund.id, { ...FUND, name: 'Allan Gray Balanced' }, false, 'admin-2');
     await post('/approve', { ids: [proposed[0].id] });
     expect(rows[0]).toMatchObject({ name: 'Allan Gray Balanced', annualCost: 1.42 });
+  });
+
+  it('allows normal approval when an edit resolved the only comparison', async () => {
+    const { post, propose, proposed, store, fund } = await build();
+    await store.update(fund.id, { ...FUND, annualCost: 0.5 }, false, 'admin-2');
+    await propose(NEW, ['The annual cost moved from 0.5% to 1.42%.']);
+    await store.update(fund.id, FUND, false, 'admin-2');
+    const ids = [proposed[0].id];
+    expect(await (await post('/approve', { ids })).json()).toEqual({ approved: ids, refused: [] });
+  });
+
+  it('rechecks waiting figures and requires a separate decision against the current version', async () => {
+    const { app, post, propose, proposed, rows, store, fund } = await build();
+    await propose();
+    const ids = [proposed[0].id];
+    const edited = await store.update(fund.id, { ...FUND, annualCost: 0.5 }, false, 'admin-2');
+    const { drafts } = await (await app.request('/funds/drafts')).json();
+    expect(drafts[0].problems).toEqual(['The annual cost moved from 0.5% to 1.42%.']);
+    for (const reviewedAt of [undefined, fund.updatedAt]) {
+      const answer = await (await post('/approve', { ids, reviewedAt })).json();
+      expect(answer.approved).toEqual([]);
+      expect(rows[0].annualCost).toBe(0.5);
+    }
+    const approved = await (await post('/approve', { ids, reviewedAt: edited?.updatedAt })).json();
+    expect(approved.approved).toEqual(ids);
+  });
+
+  it('reports committed approvals even when one activity note fails', async () => {
+    const { post, propose, proposed, rows, store, drafts } = await build();
+    await propose();
+    const second = { ...NEW, name: 'Example Income', isin: 'ZAE000004412' };
+    const other = await store.create({ ...second, factSheetDate: null }, 'admin-1');
+    await drafts.propose({ ...proposed[0], fundId: other.id, input: second });
+    vi.spyOn(store, 'recordCheck').mockRejectedValueOnce(new Error('Temporary failure'));
+    const ids = proposed.map((p) => p.id);
+    expect(await (await post('/approve', { ids })).json()).toEqual({ approved: ids, refused: [] });
+    expect(rows.map((r) => r.factSheetDate)).toEqual(['2026-11-30', '2026-11-30']);
   });
 
   it('refuses one that changed under it, and still saves the others', async () => {
@@ -237,6 +292,7 @@ describe('POST /funds/drafts/paste', () => {
     const reason = async (res: Response) => (await res.json()).refused[0].reason;
     expect(await reason(await line('Coronation Top 20', '2026-11-30'))).toMatch(/not this fund/);
     expect(await reason(await line('Allan Gray Balanced', '2026-09-30'))).toMatch(/older/);
+    expect(await reason(await line('Allan Gray Balanced', '2026-11-31'))).toMatch(/date/);
     expect(await reason(await line('Allan Gray Balanced', '2027-01-31'))).toMatch(/after today/);
     expect(proposed).toHaveLength(0);
   });
@@ -281,22 +337,25 @@ describe('the drafts table', () => {
     userId: null,
   };
 
-  it('replaces what waits, adds the new figures and notes the sheet as seen', async () => {
-    const { client, calls } = recordingClient();
-    await createSupabaseDraftStore(client).propose(draft);
-    expect(calls.filter(([name]) => name === 'from').map(([, args]) => args[0])).toEqual([
-      'fund_drafts',
-      'fund_drafts',
-      'funds',
+  it('submits the figures and their provenance in a single transaction', async () => {
+    const { client, calls } = recordingClient({ data: 'added', error: null });
+    expect(await createSupabaseDraftStore(client).propose(draft)).toBe('added');
+    expect(calls).toEqual([
+      [
+        'rpc',
+        [
+          'propose_fund_draft',
+          {
+            p_fund_id: 'f1',
+            p_input: NEW,
+            p_problems: ['x'],
+            p_source: 'sheet',
+            p_link_was: FUND.factSheetUrl,
+            p_user_id: null,
+          },
+        ],
+      ],
     ]);
-    expect(calls.find(([name]) => name === 'insert')?.[1][0]).toMatchObject({
-      fund_id: 'f1',
-      sheet_date: '2026-11-30',
-      problems: ['x'],
-      link_was: FUND.factSheetUrl,
-      created_by: null,
-    });
-    expect(calls).toContainEqual(['update', [{ sheet_seen_date: '2026-11-30' }]]);
   });
 
   it('reads past the first page when more wait than one answer holds', async () => {
@@ -316,15 +375,14 @@ describe('the drafts table', () => {
     ]);
   });
 
-  it('tries again when other figures got in between, and gives up after that', async () => {
-    const clash = { error: { code: '23505', message: 'duplicate key' } };
-    const once = recordingClient({ error: null }, clash);
-    await createSupabaseDraftStore(once.client).propose(draft);
-    expect(once.calls.filter(([name]) => name === 'insert')).toHaveLength(2);
-    const twice = recordingClient({ error: null }, clash, { error: null }, clash);
-    await expect(createSupabaseDraftStore(twice.client).propose(draft)).rejects.toThrow(
+  it('keeps the database decision on a competing proposal and never retries blindly', async () => {
+    const waiting = recordingClient({ data: 'pending', error: null });
+    expect(await createSupabaseDraftStore(waiting.client).propose(draft)).toBe('pending');
+    const clash = recordingClient({ error: { code: '23505', message: 'duplicate key' } });
+    await expect(createSupabaseDraftStore(clash.client).propose(draft)).rejects.toThrow(
       /duplicate key/,
     );
+    expect(clash.calls).toHaveLength(1);
   });
 
   it('dismisses only what is still open, and says whether it was', async () => {

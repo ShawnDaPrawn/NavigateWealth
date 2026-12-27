@@ -133,30 +133,41 @@ describe('FundTableInput', () => {
     expect(screen.getByText(/New contributions 60%, not 100%/)).toBeTruthy();
   });
 
-  it('searches the server when the library is too big to load whole', async () => {
-    lookup.truncated = true;
-    list.mockResolvedValue({
-      funds: [{ ...funds[0], id: 'zeta', name: 'Zeta Global Fund', asisaCategory: null }],
-      truncated: false,
-    });
-    try {
-      const onChange = vi.fn();
-      render(<Harness onChange={onChange} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Add fund' }));
-      fireEvent.click(screen.getByRole('combobox'));
-      fireEvent.change(screen.getByPlaceholderText('Search the fund library'), {
-        target: { value: 'zeta' },
+  it.each(['zeta', 'ZAE000001012'])(
+    'selects the server hit for %s by name or ISIN',
+    async (query) => {
+      lookup.truncated = true;
+      list.mockResolvedValue({
+        funds: [
+          {
+            ...funds[0],
+            id: 'zeta',
+            name: 'Zeta Global Fund',
+            isin: 'ZAE000001012',
+            asisaCategory: null,
+          },
+        ],
+        truncated: false,
       });
-      fireEvent.click(await screen.findByText('Zeta Global Fund'));
-      expect(list).toHaveBeenCalledWith({ q: 'zeta' });
-      expect(onChange).toHaveBeenLastCalledWith({
-        asAt: null,
-        holdings: [{ fundId: 'zeta', name: 'Zeta Global Fund', value: null, contribution: null }],
-      });
-    } finally {
-      lookup.truncated = false;
-    }
-  });
+      try {
+        const onChange = vi.fn();
+        render(<Harness onChange={onChange} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Add fund' }));
+        fireEvent.click(screen.getByRole('combobox'));
+        fireEvent.change(screen.getByPlaceholderText('Search the fund library'), {
+          target: { value: query },
+        });
+        fireEvent.click(await screen.findByText('Zeta Global Fund'));
+        expect(list).toHaveBeenCalledWith({ q: query });
+        expect(onChange).toHaveBeenLastCalledWith({
+          asAt: null,
+          holdings: [{ fundId: 'zeta', name: 'Zeta Global Fund', value: null, contribution: null }],
+        });
+      } finally {
+        lookup.truncated = false;
+      }
+    },
+  );
 
   it('names a fund that is not in the library, and removes a row', () => {
     const onChange = vi.fn();

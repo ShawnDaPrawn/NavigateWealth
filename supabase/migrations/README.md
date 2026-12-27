@@ -23,6 +23,13 @@ drawn from it is unsafe. Check with:
 select version, name from supabase_migrations.schema_migrations order by version;
 ```
 
+## Pending fund migration
+
+`20261227070802_propose_fund_draft.sql` adds the service-role-only
+`propose_fund_draft` transaction. Apply it before deploying the updated
+`funds` function. It has been tested against local PostgreSQL. Record the
+production version below after application and match the filename to it.
+
 ## Current state — every file, verified
 
 | File                                                          | Applied?             | Source of its SQL                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |

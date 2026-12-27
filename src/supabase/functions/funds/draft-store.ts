@@ -27,12 +27,16 @@ export interface NewDraft {
   userId: string | null;
 }
 
+/** A newer or identical draft may already be pending, or a sheet already decided. */
+const PROPOSE_OUTCOMES = ['added', 'pending', 'current'] as const;
+export type ProposeOutcome = (typeof PROPOSE_OUTCOMES)[number];
+
 export interface DraftStore {
   /**
    * Puts figures up for approval, in place of any still waiting for the fund,
    * and notes the sheet's date on the fund so it is not read again.
    */
-  propose(draft: NewDraft): Promise<void>;
+  propose(draft: NewDraft): Promise<ProposeOutcome>;
   /**
    * What is waiting, by fund name: for funds not archived, and newer than the
    * figures the library has. Figures an admin has since typed in themselves
@@ -69,34 +73,19 @@ interface DraftRow {
 export function createSupabaseDraftStore(supabase: () => SupabaseClient): DraftStore {
   return {
     async propose({ fundId, input, problems, source, linkWas, userId }) {
-      const replaceAndInsert = async () => {
-        const { error: replaceError } = await supabase()
-          .from('fund_drafts')
-          .update({ state: 'replaced', decided_at: new Date().toISOString() })
-          .eq('fund_id', fundId)
-          .eq('state', 'open');
-        if (replaceError) throw new Error(`fund drafts write failed: ${replaceError.message}`);
-        const { error } = await supabase().from('fund_drafts').insert({
-          fund_id: fundId,
-          input,
-          sheet_date: input.factSheetDate,
-          problems,
-          source,
-          link_was: linkWas,
-          created_by: userId,
-        });
-        return error;
-      };
-      let error = await replaceAndInsert();
-      // Another call put figures up between the two writes: replace those too.
-      if (error?.code === UNIQUE_VIOLATION) error = await replaceAndInsert();
-      if (error) throw new Error(`fund drafts write failed: ${error.message}`);
-
-      const { error: seenError } = await supabase()
-        .from('funds')
-        .update({ sheet_seen_date: input.factSheetDate })
-        .eq('id', fundId);
-      if (seenError) throw new Error(`funds write failed: ${seenError.message}`);
+      const { data, error } = await supabase().rpc('propose_fund_draft', {
+        p_fund_id: fundId,
+        p_input: input,
+        p_problems: problems,
+        p_source: source,
+        p_link_was: linkWas,
+        p_user_id: userId,
+      });
+      const outcome = PROPOSE_OUTCOMES.find((known) => known === data);
+      if (error || !outcome) {
+        throw new Error(`fund drafts write failed: ${error?.message ?? 'no answer'}`);
+      }
+      return outcome;
     },
 
     async open(ids) {
