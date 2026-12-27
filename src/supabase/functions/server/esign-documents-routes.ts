@@ -650,6 +650,9 @@ documentsRoutes.post(
       const pinnedConsent =
         (envelope.consent_version as string | undefined) ?? (await getActiveConsent()).id;
 
+      // Read before the status changes, so a failed read leaves a draft to retry.
+      const createdSigners = await getEnvelopeSigners(envelopeId);
+
       // Update envelope status and persist signing mode + consent pin
       const sent = await claim.markSent({
         sent_at: new Date().toISOString(),
@@ -673,7 +676,6 @@ documentsRoutes.post(
       // Determine which signers to invite based on signing mode:
       // - sequential: only first signer (subsequent signers notified when previous completes)
       // - parallel: all signers at once
-      const createdSigners = await getEnvelopeSigners(envelopeId);
       const sortedSigners = [...(createdSigners as unknown as SignerRecord[])].sort(
         (a: SignerRecord, b: SignerRecord) => (a.order || 0) - (b.order || 0),
       );

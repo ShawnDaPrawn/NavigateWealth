@@ -452,6 +452,8 @@ async function materialisePacketStep(
       await addFieldsToEnvelope(envelopeId, envelopeFields);
     }
 
+    const signers = await getEnvelopeSigners(envelopeId);
+
     // 4. Mark envelope sent + invite the first signer (sequential mode
     //    is the only supported mode for packets in v1; sending only the
     //    first signer matches the standard sequential-flow contract).
@@ -460,7 +462,6 @@ async function materialisePacketStep(
       signing_mode: 'sequential',
     });
 
-    const signers = await getEnvelopeSigners(envelopeId);
     const sorted = [...signers].sort((a, b) => (a.order || 0) - (b.order || 0));
     const first = sorted.find((s) => !isCarbonCopy(s));
     if (first) {
