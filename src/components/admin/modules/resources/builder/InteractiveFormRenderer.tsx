@@ -31,7 +31,7 @@ import {
 import { cn } from '../../../../ui/utils';
 import { AlertCircle, Info, Hand, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../../../../ui/button';
-import { isBlockVisible } from '@/shared/forms/blockVisibility';
+import { isRequestBlockVisible } from '@/shared/forms/blockVisibility';
 import { shownTable, tickItemHeader } from '@/shared/forms/shownTable';
 import { answerLines, screenRows } from '@/shared/forms/longAnswer';
 import {
@@ -376,39 +376,12 @@ export const InteractiveFormRenderer = ({
         return <hr className="my-8 border-t-2 border-dashed border-gray-200" />;
 
       case 'container': {
-        // Conditional container — in interactive mode, evaluate condition and render children
         const cData = block.data as ContainerData;
         const containerBlocks: FormBlock[] = (cData.blocks as FormBlock[]) || [];
-        const condVar = cData.conditionVariable as string | undefined;
-        const condVal = cData.conditionValue;
-        const condOp = cData.conditionOperator || 'equals';
-
-        // Evaluate condition against current responses
-        const actualValue = condVar ? responses[condVar] : undefined;
-        let conditionMet: boolean;
-        switch (condOp) {
-          case 'equals':
-            conditionMet = String(actualValue) === String(condVal);
-            break;
-          case 'not_equals':
-            conditionMet = String(actualValue) !== String(condVal);
-            break;
-          case 'exists':
-            conditionMet = actualValue !== undefined && actualValue !== null && actualValue !== '';
-            break;
-          case 'not_exists':
-            conditionMet = actualValue === undefined || actualValue === null || actualValue === '';
-            break;
-          default:
-            conditionMet = true;
-        }
-
-        if (!conditionMet) return null;
-
         return (
           <div className="space-y-2">
             {containerBlocks
-              .filter((child) => isBlockVisible(child, responses))
+              .filter((child) => isRequestBlockVisible(child, responses))
               .map((child) => (
                 <div key={child.id} id={`block-${child.id}`}>
                   {renderBlock(child)}
@@ -569,7 +542,7 @@ export const InteractiveFormRenderer = ({
     <div className="space-y-2">
       {/* A block whose "show when" rule does not hold is not asked. */}
       {blocks
-        .filter((block) => isBlockVisible(block, responses))
+        .filter((block) => isRequestBlockVisible(block, responses))
         .map((block) => (
           <div key={block.id} id={`block-${block.id}`}>
             {renderBlock(block)}

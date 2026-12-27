@@ -16,6 +16,7 @@ import {
   yesNoAnswerKey,
   yesNoDetailsKey,
 } from './answerKeys.ts';
+import { isRequestBlockVisible, type VisibilityRule } from './blockVisibility.ts';
 
 /** The longest typed answer kept. */
 export const MAX_ANSWER_LENGTH = 10_000;
@@ -30,6 +31,7 @@ interface AnswerBlock {
   id: string;
   type: string;
   data?: Record<string, unknown>;
+  visibilityRule?: VisibilityRule;
 }
 
 /** A single answer, or a table the client fills in row by row. */
@@ -101,6 +103,54 @@ export function formAnswerSlots(blocks: unknown): Map<string, AnswerSlot> {
   return slots;
 }
 
+interface RequestQuestions {
+  blocks?: unknown;
+  /** The questions of a request from before forms had blocks. */
+  fields?: Array<{ id: string; label: string; required?: boolean }>;
+}
+
+const isBlank = (value: unknown): boolean =>
+  value == null ||
+  value === false ||
+  (typeof value === 'string' && !value.trim()) ||
+  (Array.isArray(value) && value.length === 0);
+
+/**
+ * The answers that count, and the required questions among those asked. What
+ * a client typed in a question that is hidden by now counts for nothing, also
+ * not in another question's rule. The page draws, counts and sends by this,
+ * and the server keeps by it.
+ */
+export function requestAnswerState(request: RequestQuestions, draft: Answers) {
+  const responses: Answers = { ...draft };
+  const required: Array<{ key: string; label: string }> = [];
+  const ask = (items: unknown[]) => {
+    for (const block of items) {
+      if (!isBlock(block)) continue;
+      const data = block.data ?? {};
+      if (!isRequestBlockVisible({ ...block, data }, responses)) {
+        for (const key of formAnswerSlots([block]).keys()) delete responses[key];
+      } else if (block.type === 'container') {
+        ask(list(data.blocks));
+      } else if (block.type === 'field_grid') {
+        list(data.fields).forEach((item, i) => {
+          const field = isPlainObject(item) ? item : {};
+          const key = gridAnswerKey(block.id, field, i);
+          if (field.required) required.push({ key, label: String(field.label ?? key) });
+        });
+      }
+    }
+  };
+  const blocks = list(request.blocks);
+  if (blocks.length > 0) ask(blocks);
+  else {
+    for (const field of request.fields ?? []) {
+      if (field.required) required.push({ key: field.id, label: field.label });
+    }
+  }
+  return { responses, required, missing: required.filter(({ key }) => isBlank(responses[key])) };
+}
+
 function cleanValue(value: unknown): unknown | Error {
   if (typeof value === 'string') {
     return value.length > MAX_ANSWER_LENGTH ? new Error('An answer is too long.') : value;
@@ -140,8 +190,9 @@ function cleanTable(value: unknown, columns: string[]): unknown | Error {
 
 /**
  * The answers worth keeping: only keys the form asks, each in a shape and
- * size it can hold. Unknown keys and blank answers are left out; an answer of
- * the wrong kind, or too long, refuses the whole submission.
+ * size it can hold. Unknown keys, blank answers and answers to a question that
+ * was hidden are left out; an answer of the wrong kind, or too long, refuses
+ * the whole submission.
  */
 export function cleanFormAnswers(
   blocks: unknown,
@@ -158,5 +209,5 @@ export function cleanFormAnswers(
     if (answer !== undefined) kept.push([key, answer]);
   }
   // fromEntries defines own properties, so even a key named __proto__ stays data.
-  return { answers: Object.fromEntries(kept) as Answers };
+  return { answers: requestAnswerState({ blocks }, Object.fromEntries(kept)).responses };
 }

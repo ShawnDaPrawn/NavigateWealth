@@ -9,6 +9,7 @@ import {
   MAX_ANSWER_LENGTH,
   MAX_CELL_LENGTH,
   MAX_TABLE_ROWS,
+  requestAnswerState,
 } from '../formAnswers';
 
 const BLOCKS = [
@@ -69,6 +70,47 @@ describe('formAnswerSlots', () => {
     expect(formAnswerSlots([BLOCKS[0], BLOCKS[8]]).size).toBe(0);
     expect(formAnswerSlots(null).size).toBe(0);
     expect(formAnswerSlots([null, 'x', { type: 'field_grid' }]).size).toBe(0);
+  });
+});
+
+describe('answers to a question that is hidden by now', () => {
+  const when = (fieldKey: string, value: string) => ({
+    visibilityRule: { matchAny: false, conditions: [{ fieldKey, operator: 'equals', value }] },
+  });
+  const ask = (key: string, extra: object = {}) => ({
+    id: key,
+    type: 'field_grid',
+    data: { fields: [{ key, label: key, required: true }] },
+    ...extra,
+  });
+  const form = [
+    ask('smoker'),
+    ask('brand', when('smoker', 'Yes')),
+    ask('since', when('brand', 'X')),
+  ];
+
+  it('count for nothing, also not in another question’s rule', () => {
+    const typed = { smoker: 'Yes', brand: 'X', since: '2010' };
+    expect(requestAnswerState({ blocks: form }, typed)).toMatchObject({
+      responses: typed,
+      missing: [],
+    });
+    const state = requestAnswerState({ blocks: form }, { ...typed, smoker: 'No' });
+    expect(state.responses).toEqual({ smoker: 'No' });
+    expect(state.required.map((q) => q.key)).toEqual(['smoker']);
+  });
+
+  it('are not kept by the server', () => {
+    expect(cleanFormAnswers(form, { smoker: 'No', brand: 'X', since: '2010' })).toEqual({
+      answers: { smoker: 'No' },
+    });
+  });
+
+  it('leave a required question open while it holds only spaces', () => {
+    expect(requestAnswerState({ blocks: form }, { smoker: '  ' }).missing).toHaveLength(1);
+    expect(
+      requestAnswerState({ fields: [{ id: 'f', label: 'Name', required: true }] }, {}).missing,
+    ).toEqual([{ key: 'f', label: 'Name' }]);
   });
 });
 

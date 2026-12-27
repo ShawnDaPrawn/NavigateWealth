@@ -83,6 +83,16 @@ describe('block visibility rules', () => {
     ).toBe(true);
   });
 
+  it('reads a cleared answer as none, not as nought', () => {
+    const under18: VisibilityRule = {
+      matchAny: false,
+      conditions: [{ fieldKey: 'age', operator: 'less_than', value: '18' }],
+    };
+    expect(evaluateVisibility(under18, { age: '9' })).toBe(true);
+    expect(evaluateVisibility(under18, { age: '' })).toBe(false);
+    expect(evaluateVisibility(under18, {})).toBe(false);
+  });
+
   it('lists every answer a rule can read, with the keys the fill view writes', () => {
     const fields = collectAnswerFields([
       block({
