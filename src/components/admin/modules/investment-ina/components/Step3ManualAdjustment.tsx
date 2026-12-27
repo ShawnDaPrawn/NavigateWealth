@@ -39,7 +39,8 @@ interface Step3Props {
   inputs: Partial<InvestmentINAInputs>;
   initialAdjustments?: InvestmentINAAdviserAdjustments;
   onNext: (adjustments: InvestmentINAAdviserAdjustments) => void;
-  onBack: () => void;
+  /** Hands back what is typed so far, also without its reason. */
+  onBack: (adjustments: InvestmentINAAdviserAdjustments) => void;
   isCalculating?: boolean;
 }
 
@@ -94,18 +95,19 @@ export function Step3ManualAdjustment({
     else setReturns((prev) => ({ ...prev, [id]: value }));
   };
 
-  const handleNext = () => {
-    if (!isOverrideReasonValid(overridden, reason)) {
-      setShowReasonError(true);
-      return;
-    }
+  const typed = (): InvestmentINAAdviserAdjustments => {
     const next: InvestmentINAAdviserAdjustments['overrides'] = {};
     if (profileChanged) next.clientRiskProfile = riskProfile;
     if (Math.abs(inflation - systemInflation) > 1e-9) next.longTermInflationRate = inflation;
     if (RETURN_PROFILES.some((p) => Math.abs(returns[p] - systemReturns[p]) > 1e-9)) {
       next.expectedRealReturns = returns;
     }
-    onNext({ overrides: next, reason: overridden ? reason.trim() : '' });
+    return { overrides: next, reason: overridden ? reason.trim() : '' };
+  };
+
+  const handleNext = () => {
+    if (isOverrideReasonValid(overridden, reason)) onNext(typed());
+    else setShowReasonError(true);
   };
 
   return (
@@ -165,7 +167,12 @@ export function Step3ManualAdjustment({
         </AlertDescription>
       </Alert>
 
-      <FNAStepNavigation step={3} onBack={onBack} onNext={handleNext} isBusy={isCalculating} />
+      <FNAStepNavigation
+        step={3}
+        onBack={() => onBack(typed())}
+        onNext={handleNext}
+        isBusy={isCalculating}
+      />
     </div>
   );
 }

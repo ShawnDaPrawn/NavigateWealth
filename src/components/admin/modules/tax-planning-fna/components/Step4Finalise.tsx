@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../../../ui/card';
 import { Checkbox } from '../../../../ui/checkbox';
 import {
@@ -12,14 +11,23 @@ import { FileText, Lock } from 'lucide-react';
 import { Badge } from '../../../../ui/badge';
 import { Textarea } from '../../../../ui/textarea';
 import { Label } from '../../../../ui/label';
-import { toast } from 'sonner';
+import { useConfirm } from '../../../layout/page';
 import { FNAStepNavigation } from '../../fna';
 import { formatCurrencyWhole } from '../../../../../utils/currencyFormatter';
+
+/** What the adviser has chosen and typed here. The wizard keeps it while they look back. */
+export interface TaxClosing {
+  /** Ids of the recommendations the client will read. */
+  chosen: string[];
+  notes: string;
+}
 
 interface Step4Props {
   finalInputs: TaxPlanningInputs;
   finalResults: TaxCalculationResults;
   adjustments: AdjustmentLog[];
+  closing: TaxClosing;
+  onClosingChange: (closing: TaxClosing) => void;
   onPublish: (finalRecommendations: TaxRecommendation[], adviserNotes: string) => void;
   onBack: () => void;
   isPublishing?: boolean;
@@ -28,46 +36,37 @@ interface Step4Props {
 export function Step4Finalise({
   finalResults,
   adjustments,
+  closing,
+  onClosingChange,
   onPublish,
   onBack,
   isPublishing = false,
 }: Step4Props) {
-  const [recommendations, setRecommendations] = useState<TaxRecommendation[]>([]);
-  const [selectedRecIds, setSelectedRecIds] = useState<string[]>([]);
-  const [adviserNotes, setAdviserNotes] = useState('');
+  const { chosen, notes } = closing;
+  const { confirm, confirmDialog } = useConfirm();
+  const recommendations = TaxPlanningCalculationService.generateRecommendations(finalResults);
 
-  useEffect(() => {
-    const recs = TaxPlanningCalculationService.generateRecommendations(finalResults);
-    // Map to full type
-    const typedRecs: TaxRecommendation[] = recs.map((r) => ({
-      ...r,
-      status: 'pending',
+  const toggleRec = (id: string) =>
+    onClosingChange({
+      ...closing,
+      chosen: chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id],
+    });
+
+  const handlePublish = async () => {
+    const finalRecs = recommendations.map((rec): TaxRecommendation => ({
+      ...rec,
+      status: chosen.includes(rec.id) ? 'accepted' : 'rejected',
     }));
-    setRecommendations(typedRecs);
-    // Auto-select all by default? No, let adviser choose.
-  }, [finalResults]);
-
-  const toggleRec = (id: string) => {
-    if (selectedRecIds.includes(id)) {
-      setSelectedRecIds((prev) => prev.filter((x) => x !== id));
-    } else {
-      setSelectedRecIds((prev) => [...prev, id]);
+    if (finalRecs.length > 0 && finalRecs.every((rec) => rec.status === 'rejected')) {
+      const goOn = await confirm({
+        title: 'Publish without recommendations?',
+        description: 'None is ticked, so the client’s report will hold none of them.',
+        confirmLabel: 'Publish without them',
+        cancelLabel: 'Go back',
+      });
+      if (!goOn) return;
     }
-  };
-
-  const handlePublish = () => {
-    if (selectedRecIds.length === 0 && recommendations.length > 0) {
-      toast.warning("You haven't selected any recommendations. Are you sure?");
-      // allow proceed, but maybe prompt?
-    }
-
-    // Mark selected as accepted
-    const finalRecs = recommendations.map((r) => ({
-      ...r,
-      status: selectedRecIds.includes(r.id) ? 'accepted' : 'rejected',
-    })) as TaxRecommendation[];
-
-    onPublish(finalRecs, adviserNotes);
+    onPublish(finalRecs, notes);
   };
 
   const formatMoney = (val: number) => formatCurrencyWhole(val);
@@ -154,11 +153,11 @@ export function Step4Finalise({
                 recommendations.map((rec) => (
                   <div
                     key={rec.id}
-                    className={`flex items-start gap-4 p-4 rounded-lg border transition-all ${selectedRecIds.includes(rec.id) ? 'bg-green-50 border-green-200 shadow-sm' : 'bg-white border-slate-200 hover:border-slate-300'}`}
+                    className={`flex items-start gap-4 p-4 rounded-lg border transition-all ${chosen.includes(rec.id) ? 'bg-green-50 border-green-200 shadow-sm' : 'bg-white border-slate-200 hover:border-slate-300'}`}
                   >
                     <Checkbox
                       id={rec.id}
-                      checked={selectedRecIds.includes(rec.id)}
+                      checked={chosen.includes(rec.id)}
                       onCheckedChange={() => toggleRec(rec.id)}
                       className="mt-1"
                     />
@@ -206,19 +205,25 @@ export function Step4Finalise({
             <Textarea
               id="adviser-notes"
               placeholder="Add any additional context, caveats, or follow-up actions for the client..."
-              value={adviserNotes}
-              onChange={(e) => setAdviserNotes(e.target.value)}
+              value={notes}
+              onChange={(e) => onClosingChange({ ...closing, notes: e.target.value })}
               rows={4}
               className="resize-y"
             />
             <p className="text-xs text-muted-foreground">
-              {adviserNotes.length > 0 ? `${adviserNotes.length} characters` : 'No notes added'}
+              {notes.length > 0 ? `${notes.length} characters` : 'No notes added'}
             </p>
           </div>
         </CardContent>
       </Card>
 
-      <FNAStepNavigation step={4} onBack={onBack} onNext={handlePublish} isBusy={isPublishing} />
+      <FNAStepNavigation
+        step={4}
+        onBack={onBack}
+        onNext={() => void handlePublish()}
+        isBusy={isPublishing}
+      />
+      {confirmDialog}
     </div>
   );
 }

@@ -44,12 +44,13 @@ it('warns above a 20% change and removes only the requested adjustment', () => {
 
 it('requires a detailed justification and keeps the calculated need alongside the correction', () => {
   const onNext = vi.fn();
+  const onBack = vi.fn();
   render(
     <Step3ManualAdjustment
       initialAdjustments={{ life }}
       calculations={calculations}
       onNext={onNext}
-      onBack={vi.fn()}
+      onBack={onBack}
       adviserName="Kim"
     />,
   );
@@ -72,4 +73,7 @@ it('requires a detailed justification and keeps the calculated need alongside th
       classification: life.classification,
     }),
   });
+  // Looking back at the calculation must not undo the correction.
+  fireEvent.click(screen.getByRole('button', { name: /^Back/ }));
+  expect(onBack).toHaveBeenCalledWith(onNext.mock.calls[0][0]);
 });

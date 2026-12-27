@@ -159,6 +159,40 @@ describe('EstatePlanningFNAWizard', () => {
   });
 });
 
+it('keeps what an adviser typed in the last two steps while they look back', async () => {
+  render(
+    <EstatePlanningFNAWizard
+      open
+      onClose={noop}
+      clientId="c-1"
+      startAtStep={2}
+      intakePrefill={{ familyInfo: { fullName: 'Sam Client', age: 60 } }}
+    />,
+  );
+  const press = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+  const field = (label: RegExp | string) => screen.getByLabelText<HTMLInputElement>(label);
+  const type = (label: RegExp | string, value: string) =>
+    fireEvent.change(field(label), { target: { value } });
+
+  await waitFor(() => expect(screen.getByText('System Calculation')).toBeTruthy());
+  press(/Next: Adjustments/);
+  type('Funeral costs', '80000');
+  type(/Reason for adjustment/, 'Too short');
+  press(/^Back/);
+  press(/Next: Adjustments/);
+  expect(field('Funeral costs').value.replace(/\D/g, '')).toBe('80000');
+  expect(field(/Reason for adjustment/).value).toBe('Too short');
+
+  type(/Reason for adjustment/, 'The family plans a larger funeral');
+  press(/Next: Review & publish/);
+  await waitFor(() => expect(screen.getByText('Final Analysis')).toBeTruthy());
+  type('Adviser notes', 'Bring the original will along.');
+  press(/^Back/);
+  press(/Next: Review & publish/);
+  await waitFor(() => expect(screen.getByText('Final Analysis')).toBeTruthy());
+  expect(field('Adviser notes').value).toBe('Bring the original will along.');
+});
+
 describe('mergeEstateInputs', () => {
   it('keeps nested defaults when a partial object is merged', () => {
     const merged = mergeEstateInputs(buildDefaultEstateInputs(), {
