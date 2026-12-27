@@ -184,6 +184,18 @@ describe('Messages', () => {
     expect(screen.getByText('There are no messages matching your criteria')).toBeTruthy();
   });
 
+  it('shows the last page when the one that was open has gone', () => {
+    messages = Array.from({ length: 11 }, (_, n) => message({ id: `m${n}`, subject: `No ${n}` }));
+    const view = render(<CommunicationPage />, { wrapper: MemoryRouter });
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    expect(screen.getByText('No 10')).toBeTruthy();
+
+    messages = messages.slice(0, 10);
+    view.rerender(<CommunicationPage />);
+    expect(screen.queryByText('You have no new messages at this time')).toBeNull();
+    expect(screen.getByText('No 0')).toBeTruthy();
+  });
+
   it('says that the messages could not be loaded, never that there are none', () => {
     messages = undefined;
     failed = true;

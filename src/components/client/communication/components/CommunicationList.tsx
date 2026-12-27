@@ -24,12 +24,14 @@ export function CommunicationList({
   communications,
   isLoading,
   hasActiveFilters,
-  currentPage,
+  currentPage: openedPage,
   selectedId,
   onPageChange,
   onSelect,
 }: CommunicationListProps) {
-  const totalPages = Math.ceil(communications.length / ITEMS_PER_PAGE);
+  const totalPages = Math.max(1, Math.ceil(communications.length / ITEMS_PER_PAGE));
+  // Messages leave the list by themselves, so the page that was open can be gone.
+  const currentPage = Math.min(openedPage, totalPages);
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
   const endIndex = startIndex + ITEMS_PER_PAGE;
   const page = communications.slice(startIndex, endIndex);
