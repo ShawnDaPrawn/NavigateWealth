@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '../../../../../ui/button';
+import { Badge } from '../../../../../ui/badge';
 import { Checkbox } from '../../../../../ui/checkbox';
-import { Switch } from '../../../../../ui/switch';
 import { Input } from '../../../../../ui/input';
 import { Label } from '../../../../../ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../../ui/card';
@@ -24,8 +24,9 @@ import { Link, useInRouterContext } from 'react-router';
 import { ChevronRight, Shield, Upload, FileText, ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
 import { FormErrorBanner } from '../../../../layout/page';
-import { Personnel, type PersonnelDocument } from '../../types';
-import { useUploadPersonnelDocument } from '../../hooks';
+import { FSCA_STATUS_COLORS, FSCA_STATUS_LABELS } from '../../constants';
+import { Personnel, type PersonnelDocument, type PersonnelQualifications } from '../../types';
+import { useUpdatePersonnel, useUploadPersonnelDocument } from '../../hooks';
 import { useCurrentUserPermissions } from '../../hooks/usePermissions';
 import { personnelApi, type ComplianceDocumentType } from '../../api';
 
@@ -68,18 +69,44 @@ function RiskReportsCard({ personnelId }: { personnelId: string }) {
   );
 }
 
+type QualificationKey = 're5' | 'cfp' | 'cob';
+
+const QUALIFICATIONS: { key: QualificationKey; label: string }[] = [
+  { key: 're5', label: 'RE5 certificate' },
+  { key: 'cfp', label: 'CFP® designation' },
+  { key: 'cob', label: 'Class of business' },
+];
+
 /**
  * Fit & proper status and compliance documents. Upload stores the file in
  * private storage; opening one asks the server for a short-lived link.
  */
 export function TabCompliance({ selectedPersonnel }: TabComplianceProps) {
   const { canDo } = useCurrentUserPermissions();
-  const canUpload = canDo('personnel', 'edit');
+  const canEdit = canDo('personnel', 'edit');
   const { mutate: upload, isPending: uploading } = useUploadPersonnelDocument();
   const [uploadOpen, setUploadOpen] = useState(false);
-  // Uploaded here, shown straight away (the page's record is a snapshot).
+  // Uploaded here: shown until the refreshed record has it too.
   const [added, setAdded] = useState<PersonnelDocument[]>([]);
-  const documents = [...(selectedPersonnel.documents ?? []), ...added];
+  const stored = selectedPersonnel.documents ?? [];
+  const documents = [...stored, ...added.filter((doc) => !stored.some((d) => d.id === doc.id))];
+  const { fscaStatus } = selectedPersonnel;
+  const { mutate: save, isPending: saving } = useUpdatePersonnel();
+  const [qualifications, setQualifications] = useState<PersonnelQualifications>({
+    re5: false,
+    cfp: false,
+    cob: false,
+    ...selectedPersonnel.qualifications,
+  });
+  // A tick is stored at once, and goes back when it could not be.
+  const setQualification = (key: QualificationKey, held: boolean) => {
+    const next = { ...qualifications, [key]: held };
+    setQualifications(next);
+    save(
+      { id: selectedPersonnel.id, qualifications: next },
+      { onError: () => setQualifications(qualifications) },
+    );
+  };
 
   const openDocument = async (doc: PersonnelDocument) => {
     try {
@@ -105,48 +132,38 @@ export function TabCompliance({ selectedPersonnel }: TabComplianceProps) {
         <CardContent className="space-y-6">
           <div className="flex items-center justify-between rounded-lg border bg-muted/50 p-4">
             <div>
-              <div className="font-medium" id="fsp-rep-label">
-                FSP representative
-              </div>
+              <div className="font-medium">FSP representative</div>
               <div className="text-sm text-muted-foreground">Authorised to give advice</div>
             </div>
-            <Switch
-              checked={selectedPersonnel.fscaStatus === 'active'}
-              aria-labelledby="fsp-rep-label"
-            />
+            <Badge
+              variant="outline"
+              className={fscaStatus ? FSCA_STATUS_COLORS[fscaStatus] : undefined}
+            >
+              {fscaStatus ? FSCA_STATUS_LABELS[fscaStatus] : 'Not recorded'}
+            </Badge>
           </div>
 
           <div className="space-y-4">
             <h4 className="text-sm font-medium">Required qualifications</h4>
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex items-center justify-between rounded border p-3">
-                <span className="text-sm">RE5 certificate</span>
-                <Checkbox
-                  checked={selectedPersonnel.qualifications?.re5}
-                  aria-label="RE5 certificate"
-                />
-              </div>
-              <div className="flex items-center justify-between rounded border p-3">
-                <span className="text-sm">CFP® designation</span>
-                <Checkbox
-                  checked={selectedPersonnel.qualifications?.cfp}
-                  aria-label="CFP® designation"
-                />
-              </div>
-              <div className="flex items-center justify-between rounded border p-3">
-                <span className="text-sm">Class of business</span>
-                <Checkbox
-                  checked={selectedPersonnel.qualifications?.cob}
-                  aria-label="Class of business"
-                />
-              </div>
+              {QUALIFICATIONS.map(({ key, label }) => (
+                <div key={key} className="flex items-center justify-between rounded border p-3">
+                  <span className="text-sm">{label}</span>
+                  <Checkbox
+                    checked={qualifications[key]}
+                    onCheckedChange={(checked) => setQualification(key, checked === true)}
+                    disabled={!canEdit || saving}
+                    aria-label={label}
+                  />
+                </div>
+              ))}
             </div>
           </div>
 
           <div>
             <div className="mb-2 flex items-center justify-between">
               <h4 className="text-sm font-medium">Compliance documents</h4>
-              {canUpload && (
+              {canEdit && (
                 <Button size="sm" variant="outline" onClick={() => setUploadOpen(true)}>
                   <Upload className="h-3 w-3" aria-hidden="true" /> Upload
                 </Button>

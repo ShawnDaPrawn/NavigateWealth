@@ -13,6 +13,7 @@ vi.mock('../../../hooks', () => ({
   }),
   useReassignPersonnelClients: () => ({ mutate: reassign, isPending: false }),
   useUploadPersonnelDocument: () => ({ mutate: upload, isPending: false }),
+  useUpdatePersonnel: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock('../../../hooks/usePermissions', () => ({
   useCurrentUserPermissions: () => ({ isSuperAdmin: perms.isSuperAdmin, canDo: () => true }),
