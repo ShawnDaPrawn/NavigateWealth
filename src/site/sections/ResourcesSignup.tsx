@@ -12,9 +12,8 @@
 import { useId, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { api } from '../../utils/api/client';
+import { EMAIL_PATTERN } from './formRules';
 import { SIGNUP_NOTE } from './resourcesModel';
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type SignupOutcome = 'confirm' | 'already' | 'done';
 

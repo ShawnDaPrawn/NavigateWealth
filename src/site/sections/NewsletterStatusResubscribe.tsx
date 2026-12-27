@@ -12,9 +12,8 @@
  */
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { api } from '../../utils/api/client';
+import { EMAIL_PATTERN } from './formRules';
 import { ICON_SUCCESS, NewsletterStatusIcon } from './NewsletterStatusIcons';
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type Outcome = 'confirm' | 'already' | 'done';
 
