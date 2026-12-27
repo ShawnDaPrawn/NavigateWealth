@@ -27,8 +27,10 @@ vi.mock('../../api', async (importOriginal) => {
   };
 });
 vi.mock('../inboxApi', () => ({ inboxApi: inbox }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 vi.mock('../ReadingAccuracy', () => ({ ReadingAccuracy: () => <p>reading accuracy body</p> }));
 
+import { toast } from 'sonner';
 import { InboxTab } from '../InboxTab';
 import { checkReason, resultText, valueText, type InboxItem } from '../inboxModel';
 import type { IntegrationSyncRow, IntegrationSyncRun } from '../../types';
@@ -200,6 +202,20 @@ describe('Inbox review', () => {
     expect(
       await screen.findByText('Changes to 1 policy accepted and written to the policies.'),
     ).toBeTruthy();
+  });
+
+  it('says so when a policy changed in the meantime and its change was not written', async () => {
+    api.publishIntegrationSyncRun.mockResolvedValue(
+      run({ rows: [row('pa', { publishStatus: 'published' }), row('pb')] }),
+    );
+    renderAt('/?tab=inbox&run=r1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept changes to 2 policies' }));
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        '1 change accepted, 1 not written. Those policies changed after this was read: check the new figures, then accept again.',
+      ),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it('rejects after a second click, then returns to the list', async () => {

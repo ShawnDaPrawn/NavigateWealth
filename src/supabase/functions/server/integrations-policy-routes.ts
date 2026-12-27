@@ -437,6 +437,7 @@ app.delete('/policies', requireAuth, async (c) => {
     }
 
     await kv.set(policiesKey, policies);
+    await recalculateClientTotals(clientId);
 
     return c.json({ success: true });
   } catch (e) {
@@ -459,7 +460,14 @@ app.post('/recalculate-totals', requireAuth, async (c) => {
     const denied = await requireStaffClientAccess(c, clientId);
     if (denied) return denied;
 
-    await recalculateClientTotals(clientId);
+    if ((await recalculateClientTotals(clientId)) === false) {
+      return c.json(
+        {
+          error: 'The totals could not be recalculated. The old totals are still shown. Try again.',
+        },
+        500,
+      );
+    }
 
     return c.json({ success: true, message: 'Totals recalculated successfully' });
   } catch (e) {

@@ -1,3 +1,4 @@
+import { saToday } from '../../../../shared/compliance/calendar';
 import { Report, ReportRun } from './types';
 import { reportingApi } from './api';
 
@@ -147,18 +148,27 @@ function isLikelyStatusHeader(header: string): boolean {
   return /(status|state|stage|consent|active|completed|approved|outcome)/i.test(header);
 }
 
+/**
+ * The South African day a value names, at midnight UTC, because ExcelJS writes
+ * a date's UTC day. `Date.parse('2026/02/28')` is midnight on the reader's own
+ * clock, which is 27 February in UTC. Null for text that is not a date.
+ */
+function excelDay(value: string): Date | null {
+  const written = /^(\d{4})[-/](\d{2})[-/](\d{2})(T.+)?$/.exec(value);
+  if (!written) return null;
+  const [, year, month, day, time] = written;
+  const moment = new Date(time ? value : `${year}-${month}-${day}T00:00:00Z`);
+  if (Number.isNaN(moment.getTime())) return null;
+  return time ? new Date(`${saToday(moment)}T00:00:00Z`) : moment;
+}
+
 function toExcelCellValue(
   header: string,
   value: SpreadsheetCellValue,
 ): SpreadsheetCellValue | Date {
   if (typeof value !== 'string' || !value) return value;
 
-  if (isLikelyDateHeader(header)) {
-    const timestamp = Date.parse(value);
-    if (!Number.isNaN(timestamp)) return new Date(timestamp);
-  }
-
-  return value;
+  return (isLikelyDateHeader(header) && excelDay(value)) || value;
 }
 
 function statusPalette(value: unknown): { fill: string; text: string } | null {

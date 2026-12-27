@@ -13,7 +13,7 @@ import { integrationsKeys } from '../../../../../utils/queryKeys';
 import { invalidateAllClientPolicies } from '../../../../../shared/api/clientPolicies';
 import { productManagementApi } from '../api';
 import { inboxApi } from './inboxApi';
-import type { InboxView } from './inboxModel';
+import { isReady, type InboxView } from './inboxModel';
 
 const inboxRoot = [...integrationsKeys.all, 'inbox'] as const;
 
@@ -65,10 +65,17 @@ export function useInboxRun(runId: string | null) {
       );
     },
     onSuccess: (published, rowIds) => {
-      const written = published.rows.filter(
-        (row) => rowIds.includes(row.id) && row.publishStatus === 'published',
-      ).length;
-      toast.success(`${written} ${written === 1 ? 'change' : 'changes'} accepted`);
+      const sent = published.rows.filter((row) => rowIds.includes(row.id));
+      const written = sent.filter((row) => row.publishStatus === 'published').length;
+      // The server hands a row back when its policy was changed in the meantime.
+      const back = sent.filter(isReady).length;
+      const accepted = `${written} ${written === 1 ? 'change' : 'changes'} accepted`;
+      if (back === 0) toast.success(accepted);
+      else {
+        toast.warning(
+          `${accepted}, ${back} not written. Those policies changed after this was read: check the new figures, then accept again.`,
+        );
+      }
       queryClient.setQueryData(integrationsKeys.syncRun(runId), published);
       // A published change lands on client policies and the provider's book.
       void queryClient.invalidateQueries({ queryKey: integrationsKeys.all });

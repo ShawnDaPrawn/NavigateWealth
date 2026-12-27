@@ -23,6 +23,7 @@ import type {
   FNACompletionRow,
 } from './reporting-types.ts';
 
+import { exportDay, inDateRange } from './reporting-days.ts';
 import { getReportingSupabaseClient } from './reporting-service-helpers.ts';
 
 const log = createModuleLogger('reporting-service');
@@ -104,9 +105,6 @@ export async function getApplicationsPipelineExport(
   log.info('Generating Applications Pipeline spreadsheet export', { dateRange });
 
   const now = new Date();
-  const startFilter = dateRange?.startDate ? new Date(dateRange.startDate) : null;
-  const endFilter = dateRange?.endDate ? new Date(dateRange.endDate + 'T23:59:59') : null;
-
   const rows: ApplicationsPipelineRow[] = [];
 
   for await (const a of applicationExportRows()) {
@@ -125,10 +123,7 @@ export async function getApplicationsPipelineExport(
     // Undated applications still appear in a dated spreadsheet. Keep the
     // inclusive end-of-day cutoff distinct from the pipeline summary.
     const submitted = submittedDate ? new Date(submittedDate) : null;
-    if (submitted) {
-      if (startFilter && submitted < startFilter) continue;
-      if (endFilter && submitted > endFilter) continue;
-    }
+    if (submitted && !inDateRange(submitted, dateRange)) continue;
 
     const updatedDate = (a.updated_at || a.updatedAt || '') as string;
 
@@ -151,8 +146,8 @@ export async function getApplicationsPipelineExport(
       Status: statusLabel,
       'Services Requested': servicesRequested,
       Urgency: (meta.urgency || a.urgency || '') as string,
-      'Submitted Date': submitted ? submitted.toLocaleDateString('en-ZA') : '',
-      'Last Updated': updatedDate ? new Date(updatedDate).toLocaleDateString('en-ZA') : '',
+      'Submitted Date': exportDay(submittedDate),
+      'Last Updated': exportDay(updatedDate),
       'Days Since Submission': daysSinceSubmission,
     });
   }
@@ -182,9 +177,6 @@ export async function getFNACompletionExport(dateRange?: DateRange): Promise<FNA
   if (!data || data.length === 0) {
     return [];
   }
-
-  const startFilter = dateRange?.startDate ? new Date(dateRange.startDate) : null;
-  const endFilter = dateRange?.endDate ? new Date(dateRange.endDate + 'T23:59:59') : null;
 
   // FNA type label mapping
   const FNA_TYPE_LABELS: Record<string, string> = {
@@ -219,11 +211,7 @@ export async function getFNACompletionExport(dateRange?: DateRange): Promise<FNA
     const createdDate = (f.createdAt || f.created_at || '') as string;
 
     // Apply date range filter if provided
-    if (createdDate && (startFilter || endFilter)) {
-      const created = new Date(createdDate);
-      if (startFilter && created < startFilter) continue;
-      if (endFilter && created > endFilter) continue;
-    }
+    if (createdDate && !inDateRange(new Date(createdDate), dateRange)) continue;
 
     const updatedDate = (f.updatedAt || f.updated_at || '') as string;
     const publishedDate = (f.publishedAt || f.published_at || '') as string;
@@ -250,9 +238,9 @@ export async function getFNACompletionExport(dateRange?: DateRange): Promise<FNA
       'Client ID': (f.clientId || f.client_id || '') as string,
       'Client Name': (f.clientName || f.client_name || '') as string,
       Adviser: (f.adviserName || f.adviser_name || f.adviserId || '') as string,
-      'Created Date': createdDate ? new Date(createdDate).toLocaleDateString('en-ZA') : '',
-      'Last Updated': updatedDate ? new Date(updatedDate).toLocaleDateString('en-ZA') : '',
-      'Published Date': publishedDate ? new Date(publishedDate).toLocaleDateString('en-ZA') : '',
+      'Created Date': exportDay(createdDate),
+      'Last Updated': exportDay(updatedDate),
+      'Published Date': exportDay(publishedDate),
       'Days to Complete': daysToComplete,
     });
   }

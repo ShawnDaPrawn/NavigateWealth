@@ -11,10 +11,8 @@
  */
 import * as kv from './kv_store.tsx';
 import { DEFAULT_SCHEMAS } from './default-schemas.ts';
-import {
-  isTemplateMetadataColumn,
-  parseSpreadsheetDateSerial,
-} from './integrations-spreadsheet.ts';
+import { isTemplateMetadataColumn } from './integrations-spreadsheet.ts';
+import { parseDay, parseFigure } from './integrations-import-values.ts';
 import { normaliseColumnName } from './integrations-config-utils.ts';
 import { BENEFICIARY_TABLE_TYPE, parseBeneficiaries } from '../../../shared/beneficiaries.ts';
 import {
@@ -23,7 +21,7 @@ import {
   parseFundHoldings,
 } from '../../../shared/funds/holdings.ts';
 import type { SchemaField, KvSchema, KvPolicy } from './integrations-types.ts';
-import type { IntegrationFieldBinding } from './integrations-core-types.ts';
+import type { IntegrationFieldBinding, IntegrationSyncRow } from './integrations-core-types.ts';
 
 export function isBlank(value: unknown): boolean {
   if (Array.isArray(value)) return value.length === 0;
@@ -40,6 +38,36 @@ function comparable(value: unknown): string {
 export function valuesDiffer(oldValue: unknown, newValue: unknown): boolean {
   return comparable(oldValue) !== comparable(newValue);
 }
+
+/**
+ * Whether the policy was changed after this row was read, to something else
+ * than the row proposes. The row then goes back for review with the figure now
+ * on the policy: what was approved was a change from a figure that has since
+ * been corrected, or that another row of the same file has replaced.
+ */
+export function holdIfOvertaken(row: IntegrationSyncRow, policy: KvPolicy): boolean {
+  const locked = new Set(policy.lockedFields || []);
+  const overtaken = row.diffs.filter((diff) => {
+    const current = policy.data?.[diff.fieldId];
+    return (
+      !locked.has(diff.fieldId) &&
+      valuesDiffer(current, diff.oldValue) &&
+      valuesDiffer(current, diff.newValue)
+    );
+  });
+  if (overtaken.length === 0) return false;
+
+  for (const diff of overtaken) diff.oldValue = policy.data?.[diff.fieldId];
+  row.publishStatus = 'pending';
+  row.autoPublishEligible = false;
+  const names = overtaken.map((diff) => diff.fieldName).join(', ');
+  row.warnings = [
+    ...row.warnings,
+    `${names} changed on the policy after this was read. Check the figures, then try again.`,
+  ];
+  return true;
+}
+
 export function findPolicyNumberField(fields: SchemaField[]): SchemaField | undefined {
   return fields.find((field) => {
     const name = (field.name || '').toLowerCase();
@@ -98,8 +126,7 @@ export function coerceFieldValue(
   const raw = typeof value === 'string' ? value.trim() : value;
 
   if (['number', 'currency', 'percentage'].includes(fieldType)) {
-    const cleaned = String(raw).replace(/[R,%\s,]/g, '');
-    const parsed = Number(cleaned);
+    const parsed = parseFigure(raw, fieldType === 'percentage');
     if (Number.isNaN(parsed)) {
       return { value, error: `${field.name} must be a valid ${fieldType}` };
     }
@@ -114,19 +141,9 @@ export function coerceFieldValue(
   }
 
   if (fieldType === 'date') {
-    if (typeof raw === 'number') {
-      const parsed = parseSpreadsheetDateSerial(raw);
-      if (parsed) {
-        return {
-          value: `${parsed.y}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`,
-        };
-      }
-    }
-    const dateText = String(raw);
-    if (!isValidDate(dateText)) {
-      return { value, error: `${field.name} must be a valid date` };
-    }
-    return { value: dateText };
+    const day = parseDay(raw);
+    if (!day) return { value, error: `${field.name} must be a valid date, such as 2026-03-31` };
+    return { value: day };
   }
 
   if (fieldType === BENEFICIARY_TABLE_TYPE) {

@@ -38,8 +38,12 @@ import {
   getProviderTerminology,
   saveProviderTerminology,
   getAllProviderTerminologies,
-  buildHistoryEntry,
 } from './policy-extraction-service.ts';
+import {
+  DOCUMENT_CHANGED_MESSAGE,
+  keepPreviousExtraction,
+  saveExtraction,
+} from './policy-extraction-save.ts';
 import type { ProviderTerminologyMap, FieldDiff } from './policy-extraction-types.ts';
 import { recalculateClientTotals } from './integrations-derive.ts';
 import { OPENAI_PRIMARY_MODEL } from './ai-model-config.ts';
@@ -87,44 +91,9 @@ app.post(
         );
       }
 
-      // Phase 3: Preserve previous extraction in history before overwriting
-      const previousExtraction = policy.extraction;
-
-      if (
-        previousExtraction &&
-        (previousExtraction.status === 'completed' || previousExtraction.status === 'failed')
-      ) {
-        // Pass the stored field mappings snapshot for comparison in history
-        const previousFieldMappings = policy.lastFieldMappingsSnapshot
-          ? policy.lastFieldMappingsSnapshot.map((s) => ({
-              canonicalKey: s.k,
-              schemaFieldId: s.f,
-              schemaFieldName: s.n,
-              value: s.v,
-              confidence: s.c,
-            }))
-          : undefined;
-
-        const historyEntry = buildHistoryEntry(
-          previousExtraction,
-          previousExtraction.appliedFields?.length || 0,
-          policy.document?.fileName,
-          previousFieldMappings,
-        );
-
-        const existingHistory = policy.extractionHistory || [];
-        // Keep last 10 history entries to prevent unbounded growth
-        const trimmedHistory = [...existingHistory, historyEntry].slice(-10);
-
-        (policies as KvPolicy[])[policyIndex] = {
-          ...policy,
-          extractionHistory: trimmedHistory,
-        };
-      }
-
-      // Mark extraction as pending
+      // Mark extraction as pending, keeping the previous one in the history
       (policies as KvPolicy[])[policyIndex] = {
-        ...(policies as KvPolicy[])[policyIndex],
+        ...keepPreviousExtraction(policy),
         extraction: {
           extractedData: null,
           extractedAt: new Date().toISOString(),
@@ -139,11 +108,20 @@ app.post(
       // Run the extraction (this can take 10-30 seconds)
       const { extraction, fieldMappings } = await extractPolicyDocument(policy);
 
+      const saved = await saveExtraction({
+        clientId,
+        policyId,
+        document: policy.document,
+        extraction,
+        fieldMappings,
+      });
+      if (!saved) return c.json({ error: DOCUMENT_CHANGED_MESSAGE }, 409);
+
       // Phase 3: Generate diff comparing new extraction against current policy data
       let diff: FieldDiff[] | undefined;
       if (extraction.status === 'completed') {
         const changedFields = fieldMappings.filter((m) => {
-          const current = policy.data?.[m.schemaFieldId];
+          const current = saved.data?.[m.schemaFieldId];
           return (
             current !== undefined &&
             current !== null &&
@@ -156,7 +134,7 @@ app.post(
           diff = changedFields.map((m) => ({
             schemaFieldId: m.schemaFieldId,
             fieldName: m.schemaFieldName,
-            oldValue: policy.data?.[m.schemaFieldId] ?? null,
+            oldValue: saved.data?.[m.schemaFieldId] ?? null,
             newValue: m.value,
             oldConfidence: 0,
             newConfidence: m.confidence,
@@ -165,27 +143,12 @@ app.post(
         }
       }
 
-      // Save the extraction result and field mappings snapshot for future history comparison
-      (policies as KvPolicy[])[policyIndex] = {
-        ...(policies as KvPolicy[])[policyIndex],
-        extraction,
-        lastFieldMappingsSnapshot: fieldMappings.slice(0, 50).map((fm) => ({
-          k: fm.canonicalKey,
-          f: fm.schemaFieldId,
-          n: fm.schemaFieldName,
-          v: fm.value,
-          c: fm.confidence,
-        })),
-        updatedAt: new Date().toISOString(),
-      };
-      await kv.set(policiesKey, policies);
-
       return c.json({
         success: true,
         extraction,
         fieldMappings,
         diff: diff || [],
-        historyCount: (policies as KvPolicy[])[policyIndex].extractionHistory?.length || 0,
+        historyCount: saved.extractionHistory?.length || 0,
       });
     } catch (e) {
       log.error('Error extracting policy data:', e);
@@ -917,49 +880,15 @@ app.post(
 
               const policy = policies[policyIndex];
 
-              // Preserve previous extraction in history with field mappings snapshot
-              if (
-                policy.extraction &&
-                (policy.extraction.status === 'completed' || policy.extraction.status === 'failed')
-              ) {
-                const prevFM = policy.lastFieldMappingsSnapshot
-                  ? policy.lastFieldMappingsSnapshot.map((s) => ({
-                      canonicalKey: s.k,
-                      schemaFieldId: s.f,
-                      schemaFieldName: s.n,
-                      value: s.v,
-                      confidence: s.c,
-                    }))
-                  : undefined;
-
-                const historyEntry = buildHistoryEntry(
-                  policy.extraction,
-                  policy.extraction.appliedFields?.length || 0,
-                  policy.document?.fileName,
-                  prevFM,
-                );
-                const existingHistory = policy.extractionHistory || [];
-                policies[policyIndex] = {
-                  ...policy,
-                  extractionHistory: [...existingHistory, historyEntry].slice(-10),
-                };
-              }
-
-              const { extraction, fieldMappings: newFM } = await extractPolicyDocument(policy);
-
-              policies[policyIndex] = {
-                ...policies[policyIndex],
+              const { extraction, fieldMappings } = await extractPolicyDocument(policy);
+              const saved = await saveExtraction({
+                clientId: cand.clientId,
+                policyId: cand.policyId,
+                document: policy.document,
                 extraction,
-                lastFieldMappingsSnapshot: newFM.slice(0, 50).map((fm) => ({
-                  k: fm.canonicalKey,
-                  f: fm.schemaFieldId,
-                  n: fm.schemaFieldName,
-                  v: fm.value,
-                  c: fm.confidence,
-                })),
-                updatedAt: new Date().toISOString(),
-              };
-              await kv.set(policiesKey, policies);
+                fieldMappings,
+              });
+              if (!saved) throw new Error(DOCUMENT_CHANGED_MESSAGE);
 
               // A failed read is stored as an extraction result and does not throw.
               if (extraction.status === 'completed') successCount++;
