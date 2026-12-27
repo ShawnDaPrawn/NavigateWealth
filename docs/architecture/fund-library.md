@@ -262,7 +262,9 @@ The page is `/our-funds` (`src/site/pages/NavigatorFundsPage.tsx`): a table that
 turns into a card for each fund below 900px. It is in the Company menu, the
 footer and the sitemap, and asks search engines to skip it while it is empty.
 Its search title, menu line and share image say "over 1,000 funds": change them
-if the range ever falls below that.
+if the range ever falls below that. The home and Investment Management pages
+carry a band that opens it (`FundRangeBand`); its claim and counts are
+`FUND_RANGE` in `src/config/companyFacts.ts`.
 
 The page reads `GET /funds/website`, which needs no session and returns only
 the page's fields (`publicFund`): nothing about policies, checks or who changed
