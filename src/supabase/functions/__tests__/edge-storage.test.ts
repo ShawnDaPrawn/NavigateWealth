@@ -85,7 +85,7 @@ describe('fund library records', () => {
     updated_at: '2026-12-15T12:30:00Z',
   };
 
-  it('keeps the provider statement lookup bounded and excludes archived or incomplete names', async () => {
+  it('offers a provider statement the funds not archived, without incomplete names', async () => {
     transport.mockResolvedValueOnce(
       Response.json([{ id: 'one', name: 'Balanced' }, { id: 'two' }]),
     );
@@ -94,8 +94,19 @@ describe('fund library records', () => {
     expect(url.pathname).toBe('/rest/v1/funds');
     expect(query.get('select')).toBe('id,name');
     expect(query.get('archived_at')).toBe('is.null');
-    expect(query.get('limit')).toBe('600');
-    expect(query.get('order')).toBe('name.asc');
+    expect(query.get('order')).toBe('name.asc,id.asc');
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers a statement every fund of a library of over 2,000', async () => {
+    const all = Array.from({ length: 2100 }, (_, i) => ({ id: `f${i}`, name: `Fund ${i}` }));
+    transport.mockImplementation(async (target) => {
+      const query = new URL(String(target)).searchParams;
+      const from = Number(query.get('offset'));
+      return Response.json(all.slice(from, from + Number(query.get('limit'))));
+    });
+    await expect(listLibraryFundNames()).resolves.toEqual(all);
+    expect(transport).toHaveBeenCalledTimes(3);
   });
 
   it('surfaces a library read failure', async () => {
