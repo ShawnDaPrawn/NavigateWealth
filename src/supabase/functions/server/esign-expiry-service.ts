@@ -2,7 +2,8 @@
  * E-Signature Expiry Sweep Service
  *
  * Scans all active (sent/viewed/partially_signed) envelopes and transitions
- * those past their expiry date to `expired` status.
+ * those past their expiry date to `expired` status. One that everybody has
+ * signed never expires: if its signed copy is still missing, it is queued again.
  *
  * Follows the dry-run-first pattern (§14.1):
  *   - dryRun=true  → reads + audits, no writes
@@ -11,7 +12,14 @@
 
 import * as kv from './kv_store.tsx';
 import { EsignKeys } from './esign-keys.ts';
-import { getEnvelopeSigners, updateEnvelopeStatus, logAuditEvent } from './esign-services.ts';
+import {
+  checkEnvelopeCompletion,
+  getAuditTrail,
+  getEnvelopeSigners,
+  updateEnvelopeStatus,
+  logAuditEvent,
+} from './esign-services.ts';
+import { enqueueCompletion, kickCompletionDrain } from './esign-completion-queue.ts';
 import { sendEmail } from './email-service.ts';
 import { createEnvelopeExpiredEmail } from './esign-email-templates.ts';
 import { shouldDeliverSenderEvent, queueForDigest } from './esign-notification-prefs.ts';
@@ -29,6 +37,26 @@ const getSupabase = () =>
 
 // Statuses that are eligible for automatic expiry
 const EXPIRABLE_STATUSES: EsignEnvelope['status'][] = ['sent', 'viewed', 'partially_signed'];
+
+/** The signed copy takes seconds, and its own retries take minutes. */
+const STALLED_AFTER_MS = 60 * 60 * 1000;
+/** After this many rounds of failed attempts, a person has to look at it. */
+const MAX_ROUNDS = 3;
+
+/**
+ * Everybody has signed and the signed copy is missing. The worker can stop
+ * between the last signature and the queue, the queue can lose a job, and a job
+ * that failed three times is dropped. Nothing tried again after that, and the
+ * document was later marked as expired.
+ */
+async function resumeCompletion(envelope: EsignEnvelope): Promise<void> {
+  if (Date.now() - new Date(envelope.updated_at).getTime() < STALLED_AFTER_MS) return;
+  const trail = await getAuditTrail(envelope.id);
+  if (trail.filter((e) => e.action === 'completion_dead_lettered').length >= MAX_ROUNDS) return;
+  log.warn(`Envelope ${envelope.id} is fully signed but was never completed. Queued again.`);
+  await enqueueCompletion(envelope.id);
+  kickCompletionDrain();
+}
 
 export interface ExpirySweepResult {
   scannedCount: number;
@@ -85,7 +113,7 @@ export async function runExpirySweep(dryRun = true): Promise<ExpirySweepResult> 
 
     // 2. Filter to expirable statuses
     const candidates = envelopes.filter(
-      (e) => EXPIRABLE_STATUSES.includes(e.status) && e.expires_at,
+      (e) => e.status === 'completing' || (EXPIRABLE_STATUSES.includes(e.status) && e.expires_at),
     );
 
     result.scannedCount = candidates.length;
@@ -93,8 +121,10 @@ export async function runExpirySweep(dryRun = true): Promise<ExpirySweepResult> 
 
     for (const envelope of candidates) {
       try {
+        const fullySigned = await checkEnvelopeCompletion(envelope.id);
+        if (fullySigned && !dryRun) await resumeCompletion(envelope);
         const expiresAt = new Date(envelope.expires_at!);
-        if (expiresAt >= now) {
+        if (fullySigned || expiresAt >= now) {
           result.skippedCount++;
           continue;
         }

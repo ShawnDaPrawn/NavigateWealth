@@ -20,6 +20,8 @@ import {
   request,
 } from './helpers/contract-harness.ts';
 import { EsignKeys as keys } from '../esign-keys.ts';
+import { downloadDocument } from '../esign-storage.ts';
+import { enqueue as notifySender } from '../esign-inapp-notifications.ts';
 import * as kv from '../kv_store.tsx';
 
 const io = vi.hoisted(() => {
@@ -208,6 +210,7 @@ function whenSigner(id: string, status: string, act: () => Promise<unknown>) {
 
 beforeEach(() => {
   kvStore.clear();
+  vi.mocked(notifySender).mockClear();
   io.emails.length = 0;
   io.duringSeal = null;
   io.afterWrite = null;
@@ -373,5 +376,38 @@ describe('the audit trail', () => {
     await record('signed');
     vi.mocked(kv.get).mockRejectedValueOnce(new Error('Storage is unavailable'));
     await expect(getAuditTrail(ENV)).rejects.toThrow('Storage is unavailable');
+  });
+});
+
+describe('a document everyone has signed, whose signed copy was never made', () => {
+  const signed = { id: 'one', status: 'signed', signed_at: inDays(-2) };
+
+  it.each(['completing', 'partially_signed'])(
+    'is finished by the sweep when it was left as %s, and never expires',
+    async (status) => {
+      seed([signed], { status, expires_at: inDays(-1), updated_at: inDays(-2) });
+      expect(await runExpirySweep(false)).toMatchObject({ expiredCount: 0 });
+      await drainCompletionQueue();
+      expect(envelope()).toMatchObject({
+        status: 'completed',
+        signed_document_path: 'signed/sealed.pdf',
+      });
+    },
+  );
+
+  it('is reported to the sender, and left alone after three rounds', async () => {
+    vi.mocked(downloadDocument).mockResolvedValue(null);
+    seed([signed], { status: 'partially_signed', expires_at: inDays(-1) });
+    for (let round = 0; round < 5; round += 1) {
+      kvStore.set(keys.envelope(ENV), { ...envelope(), updated_at: inDays(-2) });
+      await runExpirySweep(false);
+      for (let attempt = 0; attempt < 3; attempt += 1) await drainCompletionQueue();
+    }
+    vi.mocked(downloadDocument).mockImplementation(async () => onePage());
+
+    expect(envelope().status).toBe('partially_signed');
+    expect(vi.mocked(notifySender).mock.calls.map(([notice]) => notice)).toEqual(
+      Array(3).fill(expect.objectContaining({ userId: 'adviser', envelopeId: ENV })),
+    );
   });
 });

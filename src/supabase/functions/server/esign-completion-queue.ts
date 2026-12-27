@@ -42,6 +42,8 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { completeEnvelope } from './esign-workflow.ts';
 import { updateEnvelopeStatus, logAuditEvent } from './esign-services.ts';
+import { documents } from './repositories/esign-documents-repository.ts';
+import { enqueue as enqueueInAppNotification } from './esign-inapp-notifications.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 
 const log = createModuleLogger('esign-completion-queue');
@@ -146,7 +148,10 @@ export async function enqueueCompletion(envelopeId: string): Promise<boolean> {
   return true;
 }
 
-/** Give up on a job: back to `partially_signed`, with an audit event an operator can act on. */
+/**
+ * Give up on a job: back to `partially_signed`, with an audit event, and tell
+ * the sender. The expiry sweep starts another round later.
+ */
 async function deadLetter(job: CompletionJob, error: string): Promise<void> {
   try {
     await updateEnvelopeStatus(job.envelopeId, 'partially_signed');
@@ -156,6 +161,16 @@ async function deadLetter(job: CompletionJob, error: string): Promise<void> {
       action: 'completion_dead_lettered',
       metadata: { attempts: job.attempts, error },
     });
+    const envelope = await documents.envelope(job.envelopeId);
+    if (envelope?.created_by_user_id) {
+      await enqueueInAppNotification({
+        userId: envelope.created_by_user_id,
+        type: 'envelope.stuck',
+        title: 'Signed copy not ready',
+        body: `Everyone has signed "${envelope.title}", but the signed copy could not be made. This is tried again within a few hours. If the copy is still missing tomorrow, please report it.`,
+        envelopeId: job.envelopeId,
+      });
+    }
   } catch (logErr) {
     log.error(`Dead-letter audit write failed for ${job.envelopeId}: ${String(logErr)}`);
   }
