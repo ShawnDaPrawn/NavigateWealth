@@ -78,10 +78,12 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.mocked(kv.set).mockReset();
 });
 
 function expectNoChanges() {
   expect(kv.set).not.toHaveBeenCalled();
+  expect(kv.setIfFieldEquals).not.toHaveBeenCalled();
   expect(admin.updateUserById).not.toHaveBeenCalled();
   expect(resetLink).not.toHaveBeenCalled();
   for (const send of Object.values(mail)) expect(send).not.toHaveBeenCalled();
@@ -123,12 +125,57 @@ describe.each([
   );
 
   it('does not update Auth or notify clients when saving the decision fails', async () => {
-    vi.mocked(kv.set).mockRejectedValueOnce(new Error('Write failed'));
+    vi.mocked(kv.setIfFieldEquals).mockRejectedValueOnce(new Error('Write failed'));
     await expect(decide(appId, reviewer)).rejects.toThrow('Write failed');
     expect(kvStore.get(appKey)).toEqual(application);
     expect(admin.updateUserById).not.toHaveBeenCalled();
     for (const send of Object.values(mail)) expect(send).not.toHaveBeenCalled();
   });
+
+  // The failure was swallowed: the client was told, the profile stayed on
+  // "submitted", and a decided application cannot be decided again.
+  it('tells the admin and stays open for another try when the profile cannot be saved', async () => {
+    kvStore.set(profileKey, profile);
+    const write = vi.mocked(kv.set).getMockImplementation()!;
+    vi.mocked(kv.set).mockImplementation(async (key, value) => {
+      if (key === profileKey) throw new Error('Write failed');
+      await write(key, value);
+    });
+    await expect(decide(appId, reviewer)).rejects.toThrow('Write failed');
+    expect(kvStore.get(appKey)).toEqual(application);
+    expect(kvStore.get(profileKey)).toEqual(profile);
+    expect(admin.updateUserById).not.toHaveBeenCalled();
+    for (const send of Object.values(mail)) expect(send).not.toHaveBeenCalled();
+  });
+});
+
+it.each([
+  { name: 'approval', decide: approveApplication, send: mail.sendClientApprovalEmail },
+  { name: 'decline', decide: declineApplication, send: mail.sendClientDeclineEmail },
+])('sends the $name email even if Auth fails right after the decision', async (decision) => {
+  const user = { id: userId, email: contactEmail };
+  admin.getUserById
+    .mockResolvedValueOnce({ data: { user }, error: null })
+    .mockResolvedValue({ data: { user: null }, error: { message: 'Auth unavailable' } });
+  await decision.decide(appId, reviewer);
+  expect(decision.send).toHaveBeenCalledOnce();
+});
+
+it('is decided once when one admin approves while another declines', async () => {
+  kvStore.set(profileKey, profile);
+  const [approved, declined] = await Promise.allSettled([
+    approveApplication(appId, 'reviewer-1'),
+    declineApplication(appId, 'reviewer-2', 'Incomplete'),
+  ]);
+  expect(approved.status).toBe('fulfilled');
+  expect(declined).toMatchObject({
+    status: 'rejected',
+    reason: new Error(ERROR_MESSAGES.APPLICATION.INVALID_STATUS),
+  });
+  expect(kvStore.get(appKey)).toMatchObject({ status: 'approved', reviewed_by: 'reviewer-1' });
+  expect(kvStore.get(profileKey)).toMatchObject({ accountStatus: 'approved' });
+  expect(mail.sendClientApprovalEmail).toHaveBeenCalledOnce();
+  expect(mail.sendClientDeclineEmail).not.toHaveBeenCalled();
 });
 
 describe('approval', () => {

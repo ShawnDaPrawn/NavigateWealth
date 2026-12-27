@@ -135,12 +135,13 @@ export async function updateUserMetadataSafely(
  * Verify that a user exists in Supabase Auth before processing their application.
  * This is a Non-Negotiable guard (Tier 1) — approving or declining an application
  * for a non-existent user creates orphaned KV data and violates data integrity.
+ * Returns the user, so the decision email does not depend on a second lookup.
  */
 export async function verifyUserExists(
   supabase: SupabaseAdminClient,
   userId: string,
   applicationId: string,
-): Promise<void> {
+): Promise<{ email?: string }> {
   const { data, error } = await supabase.auth.admin.getUserById(userId);
 
   if (error || !data?.user) {
@@ -151,4 +152,5 @@ export async function verifyUserExists(
     });
     throw new Error(ERROR_MESSAGES.APPLICATION.USER_NOT_FOUND);
   }
+  return data.user;
 }
