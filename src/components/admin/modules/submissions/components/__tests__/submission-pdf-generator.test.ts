@@ -161,4 +161,26 @@ describe('submission PDF download', () => {
       'Action Required: Please respond to this enquiry within 24 hours.',
     );
   });
+
+  it('prints a message with line breaks, and with letters its font does not have', async () => {
+    const { text } = await download({
+      message: 'Dear adviser,\r\nPlease call me.\n\n\tRegards \u{1F44B} \u0160imon \u017Div\u0107',
+      members: [{ relation: 'Spouse' }],
+    });
+    expect(text).toContain('Dear adviser, Please call me.');
+    expect(text).toMatch(/Regards \? \u0160imon \u017Div(c|\u0107)/);
+    expect(text).toContain('"relation": "Spouse"');
+  });
+
+  it('carries a long message and long notes on to the next page, and breaks a long word', async () => {
+    const lines = (word: string) => Array.from({ length: 90 }, (_, n) => word + n).join('\n');
+    const address = 'https://example.test/' + 'a'.repeat(300) + 'end';
+    const { pages, text } = await download(
+      { message: lines('line'), address },
+      { notes: lines('note') },
+    );
+    expect(pages.length).toBeGreaterThan(4);
+    for (const last of ['line89', 'note89']) expect(text).toContain(last);
+    expect(text.replace(/\s/g, '')).toContain(address);
+  });
 });

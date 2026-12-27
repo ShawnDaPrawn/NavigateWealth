@@ -22,6 +22,7 @@ import {
 } from '../constants';
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { loadBrandLogoPng } from '@/shared/brand/loadBrandLogo';
+import { printable, wrapText } from './submission-pdf-text';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -267,6 +268,8 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
   const FOOTER_TEXT_Y = FOOTER_ZONE - 15;
   const CONTENT_TOP = PAGE_H - HEADER_H - 24;
   const MIN_CONTENT_Y = FOOTER_ZONE + 15;
+  /** What fits on one page. A longer text goes on over the next. */
+  const PAGE_LINES = 48;
 
   // ── Brand colours (identical to esign-certificates.ts) ────────────
   const PURPLE = rgb(109 / 255, 40 / 255, 217 / 255);
@@ -293,31 +296,6 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
   let currentPage = pdfDoc.addPage([PAGE_W, PAGE_H]);
   pages.push(currentPage);
   let y = CONTENT_TOP;
-
-  // ── Text wrapping utility (from system standard) ───────────────────
-  const wrapText = (
-    text: string,
-    fontSize: number,
-    usedFont: typeof font,
-    maxWidth: number,
-  ): string[] => {
-    const words = text.split(' ');
-    const lines: string[] = [];
-    let currentLine = '';
-
-    for (const word of words) {
-      const testLine = currentLine ? `${currentLine} ${word}` : word;
-      const testWidth = usedFont.widthOfTextAtSize(testLine, fontSize);
-      if (testWidth > maxWidth && currentLine) {
-        lines.push(currentLine);
-        currentLine = word;
-      } else {
-        currentLine = testLine;
-      }
-    }
-    if (currentLine) lines.push(currentLine);
-    return lines.length > 0 ? lines : [''];
-  };
 
   // ── Drawing primitives (from system standard) ──────────────────────
 
@@ -442,13 +420,16 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
 
   const formRow = (
     label: string,
-    value: string,
+    value: string | string[],
     options?: { isLast?: boolean; labelWidth?: number; valueBold?: boolean },
   ) => {
     const labelW = options?.labelWidth ?? 140;
     const valueMaxW = CONTENT_W - labelW - 25;
     const valueFont = options?.valueBold ? boldFont : font;
-    const valueLines = wrapText(value || '\u2014', 8.5, valueFont, valueMaxW);
+    const lines = Array.isArray(value)
+      ? value
+      : wrapText(value || '\u2014', 8.5, valueFont, valueMaxW);
+    const valueLines = lines.slice(0, PAGE_LINES);
     const rowH = Math.max(18, valueLines.length * 12 + 6);
 
     y = ensureSpace(rowH + 2);
@@ -505,6 +486,7 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
     });
 
     y -= rowH;
+    if (lines.length > PAGE_LINES) formRow('', lines.slice(PAGE_LINES), options);
   };
 
   // ── Draw header on first page ──────────────────────────────────────
@@ -512,7 +494,7 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
 
   // ── TITLE ROW — submitter name + status ────────────────────────────
   y = ensureSpace(40);
-  const submitterName = submission.submitterName || 'Unknown';
+  const submitterName = printable(submission.submitterName || 'Unknown', boldFont);
   currentPage.drawText(submitterName, {
     x: MARGIN,
     y,
@@ -686,11 +668,7 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
   }
 
   // ── INTERNAL NOTES section ─────────────────────────────────────────
-  if (submission.notes) {
-    y -= 16;
-    sectionHeading('INTERNAL NOTES');
-
-    const noteLines = wrapText(submission.notes, 8.5, font, CONTENT_W - 30);
+  const notesBox = (noteLines: string[]) => {
     const notesH = noteLines.length * 13 + 14;
     y = ensureSpace(notesH + 4);
 
@@ -739,6 +717,14 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
       });
     });
     y -= notesH;
+  };
+  if (submission.notes) {
+    y -= 16;
+    sectionHeading('INTERNAL NOTES');
+    const lines = wrapText(submission.notes, 8.5, font, CONTENT_W - 30);
+    for (let from = 0; from < lines.length; from += PAGE_LINES) {
+      notesBox(lines.slice(from, from + PAGE_LINES));
+    }
   }
 
   // ── ACTION REQUIRED BANNER ─────────────────────────────────────────
