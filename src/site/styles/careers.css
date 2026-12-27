@@ -517,6 +517,16 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
   gap: 20px;
 }
+@media (min-width: 641px) {
+  .nw-site .nwcr-values {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1001px) {
+  .nw-site .nwcr-values {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 .nw-site .nwcr-value {
   padding: 28px;
   border-radius: var(--nw-r-md);
@@ -567,12 +577,21 @@
 }
 .nw-site .nwcr-perk-grid {
   list-style: none;
-  max-width: 1080px;
-  margin: 56px auto 0;
+  margin: 56px 0 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 16px;
+}
+@media (min-width: 641px) {
+  .nw-site .nwcr-perk-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1001px) {
+  .nw-site .nwcr-perk-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .nw-site .nwcr-perk {
   display: flex;

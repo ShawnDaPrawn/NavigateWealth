@@ -46,7 +46,7 @@ export function NavigatorNewsletterIssuePage() {
   if (isLoading) {
     return (
       <div className="nw-site nwni">
-        <div className="nw-wrap nwni-wrap">
+        <div className="nw-wrap">
           <NewsletterIssueLoading />
         </div>
       </div>
@@ -61,7 +61,7 @@ export function NavigatorNewsletterIssuePage() {
           description="This newsletter is no longer available."
           robotsContent="noindex, follow"
         />
-        <div className="nw-wrap nwni-wrap">
+        <div className="nw-wrap">
           <NewsletterIssueMissing failed={Boolean(error)} />
         </div>
       </div>
@@ -80,14 +80,20 @@ export function NavigatorNewsletterIssuePage() {
         canonicalUrl={canonical}
         structuredData={createWebPageSchema(seoTitle, newsletter.description, canonical)}
       />
-      <div className="nw-wrap nwni-wrap">
+      <div className="nw-wrap">
         <NewsletterIssueMasthead newsletter={newsletter} />
-        <NewsletterIssueReader newsletter={newsletter} />
-        <div className="nwni-more">
-          {previous ? <NewsletterIssuePrevious newsletter={previous} /> : null}
-          <NewsletterIssueSubscribe />
+        <div className="nwni-cols">
+          <div className="nwni-read">
+            <NewsletterIssueReader newsletter={newsletter} />
+          </div>
+          <div className="nwni-side">
+            <div className="nwni-more">
+              {previous ? <NewsletterIssuePrevious newsletter={previous} /> : null}
+              <NewsletterIssueSubscribe />
+            </div>
+            <NewsletterIssueAdvice />
+          </div>
         </div>
-        <NewsletterIssueAdvice />
       </div>
     </div>
   );

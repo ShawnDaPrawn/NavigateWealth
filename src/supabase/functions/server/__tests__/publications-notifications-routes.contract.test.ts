@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { kvStore, request } from './helpers/contract-harness.ts';
+import * as kv from '../kv_store.tsx';
 import * as tracking from '../publications-email-engagement-service.ts';
 import app from '../publications-notifications-routes.ts';
 
@@ -199,14 +200,26 @@ it('recovers the article from tracking alone and keeps reshares out of publish r
   expect(io.repair).not.toHaveBeenCalled();
 });
 
-it('pages through a full key scan and ignores missing tracking rows', async () => {
+it('reports on every recipient of every article from one read of the tracking rows', async () => {
   for (let n = 0; n < 500; n++) kvStore.set('article_email_tracking:a:' + n, null);
-  kvStore.set('article_email_tracking:b:t', { articleId: 'b', deliveryStatus: 'failed' });
-  expect(await tracking.listArticleIdsFromEmailTrackingKeyScan()).toEqual(['a', 'b']);
-  expect(await tracking.listArticleEmailTrackingRecords('a')).toEqual([]);
-  expect(await tracking.listArticleEmailTrackingRecords('b')).toMatchObject([
-    { attemptCount: 0, deliveryStatus: 'failed_retryable' },
-  ]);
+  for (let n = 0; n < 1200; n++) {
+    kvStore.set('article_email_tracking:b:' + n, {
+      articleId: 'b',
+      articleTitle: 'Second article',
+      source: 'publish',
+      deliveryStatus: n ? 'sent' : 'failed',
+    });
+  }
+  vi.mocked(kv.listByPrefix).mockClear();
+  const { data } = await call(list);
+  expect(data).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ articleId: 'b', sent: 1199, publishPending: 1 }),
+      expect.objectContaining({ articleId: 'a', sent: 0 }),
+    ]),
+  );
+  const reads = vi.mocked(kv.listByPrefix).mock.calls.map(([prefix]) => prefix);
+  expect(reads.filter((prefix) => prefix.startsWith('article_email_tracking:'))).toHaveLength(1);
 });
 
 it('ignores events for untracked recipients', async () => {

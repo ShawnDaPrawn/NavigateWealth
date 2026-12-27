@@ -167,6 +167,19 @@ describe('chat', () => {
     expect(lastPostedBody().instructions).toContain('inspired by Vasco Da Gama');
   });
 
+  it('says the firm advises clients nationwide, and keeps the office as a fact', async () => {
+    // The owner, December 2026: the firm advises clients anywhere in South
+    // Africa, so Vasco must not make it sound like a practice for Pretoria.
+    prompts.getActivePrompt.mockResolvedValueOnce(null as unknown as string);
+    await chat({ messages: [{ role: 'user', content: 'hi' }] });
+
+    const { instructions } = lastPostedBody();
+    expect(instructions).toContain(
+      'It is a nationwide adviser: it advises clients anywhere in South Africa, online, by phone or in person. Its office is in Pretoria.',
+    );
+    expect(instructions).not.toContain('based in Pretoria');
+  });
+
   it('answers from the brief alone when the prompt store cannot be read', async () => {
     prompts.getActivePrompt.mockRejectedValueOnce(new Error('kv down'));
     const res = await chat({ messages: [{ role: 'user', content: 'hi' }] });

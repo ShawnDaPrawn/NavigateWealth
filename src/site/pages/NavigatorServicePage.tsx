@@ -136,7 +136,7 @@ function Hero({ config, board, quotePath }: HeroProps) {
         src={hero.heroImage}
         imageKey={hero.heroImageKey}
         alt={hero.heroImageAlt}
-        sizes="(min-width: 1320px) 600px, (min-width: 1000px) 46vw, 100vw"
+        sizes="(min-width: 2560px) 1150px, (min-width: 920px) 46vw, 100vw"
         priority
         hiddenBelow={760}
       />

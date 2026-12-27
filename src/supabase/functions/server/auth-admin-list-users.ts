@@ -4,19 +4,19 @@
 
 const PER_PAGE = 1000;
 
-type ListUsersClient = {
+type ListUsersClient<User> = {
   auth: {
     admin: {
       listUsers: (opts?: { page?: number; perPage?: number }) => Promise<{
-        data: { users: unknown[] };
+        data: { users: User[] };
         error: unknown;
       }>;
     };
   };
 };
 
-export async function listAllAuthUsers(supabase: ListUsersClient): Promise<unknown[]> {
-  const merged: unknown[] = [];
+export async function listAllAuthUsers<User>(supabase: ListUsersClient<User>): Promise<User[]> {
+  const merged: User[] = [];
   let page = 1;
 
   for (;;) {
@@ -34,4 +34,16 @@ export async function listAllAuthUsers(supabase: ListUsersClient): Promise<unkno
   }
 
   return merged;
+}
+
+/**
+ * The account that holds an email address. Supabase Auth cannot filter its user
+ * list by email, so this reads all of it.
+ */
+export async function findAuthUserByEmail<User extends { email?: string }>(
+  supabase: ListUsersClient<User>,
+  email: string,
+): Promise<User | undefined> {
+  const wanted = email.toLowerCase();
+  return (await listAllAuthUsers(supabase)).find((user) => user.email?.toLowerCase() === wanted);
 }

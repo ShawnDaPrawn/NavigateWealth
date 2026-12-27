@@ -15,8 +15,8 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import {
   isArticleEmailDeliveryTerminalStatus,
-  listArticleIdsFromEmailTrackingKeyScan,
   listUndeliveredArticleEmailTrackingRecords,
+  listUndeliveredTrackingRecordsByArticle,
   type ArticleEmailTrackingSource,
 } from './publications-email-engagement-service.ts';
 import {
@@ -308,12 +308,11 @@ export async function recoverInterruptedPublishBlasts(
   if (now.getUTCMinutes() % INTERRUPTED_BLAST_SWEEP_EVERY_MINUTES !== 0) return result;
   result.ran = true;
 
-  const articleIds = await listArticleIdsFromEmailTrackingKeyScan();
+  const undeliveredByArticle = await listUndeliveredTrackingRecordsByArticle('publish');
 
-  for (const articleId of articleIds) {
+  for (const [articleId, undelivered] of undeliveredByArticle) {
     result.articlesChecked++;
     try {
-      const undelivered = await listUndeliveredArticleEmailTrackingRecords(articleId, 'publish');
       const stranded = undelivered.filter((record) => {
         const age = now.getTime() - new Date(record.createdAt).getTime();
         return age >= INTERRUPTED_BLAST_MIN_AGE_MS && age <= INTERRUPTED_BLAST_MAX_AGE_MS;

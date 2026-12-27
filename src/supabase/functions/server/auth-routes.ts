@@ -37,6 +37,7 @@ import {
 import { AdminAuditService } from './admin-audit-service.ts';
 import { retryAfterSeconds } from './retry-after.ts';
 import { stripBearerPrefix } from './bearer-token.ts';
+import { findAuthUserByEmail } from './auth-admin-list-users.ts';
 
 const authRoutes = new Hono();
 const log = createModuleLogger('auth-routes');
@@ -633,17 +634,11 @@ authRoutes.post(
 
       const supabase = getSupabase();
 
-      // Find the user by email
-      const {
-        data: { users },
-        error: listError,
-      } = await supabase.auth.admin.listUsers();
-      if (listError) {
+      const user = await findAuthUserByEmail(supabase, email).catch((listError: unknown) => {
         log.error('Error listing users for email confirmation:', listError);
-        return c.json({ error: 'Internal error' }, 500);
-      }
-
-      const user = users?.find((u) => u.email?.toLowerCase() === email.toLowerCase());
+        return null;
+      });
+      if (user === null) return c.json({ error: 'Internal error' }, 500);
       if (!user) {
         // Don't reveal whether the account exists (anti-enumeration)
         return c.json({ confirmed: false }, 200);

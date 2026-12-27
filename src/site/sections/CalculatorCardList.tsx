@@ -26,7 +26,7 @@ export function CalculatorCardList({
   calculators: ReadonlyArray<CalculatorCardData>;
 }) {
   return (
-    <ul className="nwcl-cards">
+    <ul className={calculators.length === 2 ? 'nwcl-cards nwcl-cards--two' : 'nwcl-cards'}>
       {calculators.map((calculator) => {
         const photo = calculatorPhoto(calculator.id);
         return (
@@ -37,7 +37,7 @@ export function CalculatorCardList({
                   src={photo.src}
                   imageKey={photo.imageKey}
                   alt=""
-                  sizes="(max-width: 700px) 100vw, 400px"
+                  sizes="(min-width: 2560px) 780px, (min-width: 641px) 31vw, 100vw"
                   width={1440}
                   height={1080}
                 />
