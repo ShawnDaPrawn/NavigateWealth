@@ -64,7 +64,7 @@ function greeting(now: Date): string {
 export interface HomeSummaryProps {
   overview: ClientOverviewData;
   clientId: string;
-  firstName: string;
+  firstName?: string;
   email?: string;
 }
 
@@ -142,7 +142,10 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
     [portfolio?.clientData?.firstName, portfolio?.clientData?.lastName]
       .map((part) => part?.trim())
       .filter(Boolean)
-      .join(' ') || firstName;
+      .join(' ') ||
+    firstName ||
+    email ||
+    'you';
 
   // What is waiting for the client leads "What's next": a form to sign
   // first, then a request the firm is working on.
@@ -180,7 +183,7 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
         <div className="flex min-w-0 flex-col gap-1.5">
           <p className={LBL}>{format(now, 'EEEE d MMMM yyyy')}</p>
           <h1 className={H1}>
-            {greeting(now)}, {firstName}
+            {greeting(now)}, {firstName || 'there'}
           </h1>
           <p className={LEDE}>
             {planSummary(plan, adviserFirstName)}
