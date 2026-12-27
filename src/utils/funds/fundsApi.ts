@@ -17,6 +17,7 @@ import {
   type PasteAnswer,
 } from '../../shared/funds/draft';
 import type { FactSheetAnswer } from '../../shared/funds/factSheet';
+import type { PlatformAnswer, PlatformImport, PlatformLink } from '../../shared/funds/platforms';
 import type { PublicFundList, WebsiteAnswer } from '../../shared/funds/website';
 
 export const FUNDS_BASE_URL = `${supabaseUrl}/functions/v1/funds`;
@@ -57,6 +58,9 @@ async function call<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unkn
   }
   return json as T;
 }
+
+/** Within the funds function's PLATFORM_ADD_MAX and PLATFORM_LINKS_MAX. */
+const PLATFORM_BATCH = 100;
 
 /** Within the funds function's LIBRARY_LIST_LIMIT, which one change may name. */
 const WEBSITE_BATCH = 300;
@@ -139,6 +143,37 @@ export const fundsApi = {
   /** Super admin only: keeps the fund's current figures. */
   dismissDraft: (id: string) =>
     call<{ dismissed: string }>('POST', `/drafts/${encodeURIComponent(id)}/dismiss`),
+  /** Admin only: which platforms offer each fund. */
+  platforms: () => call<{ links: PlatformLink[] }>('GET', '/platforms'),
+  /**
+   * Super admin only: saves a platform's list as settled on the screen. A
+   * platform can list thousands of funds, so it goes in batches, one after
+   * another. Classes no longer listed go last: whether a fund is still on a
+   * platform is settled once the rest are saved.
+   */
+  importPlatform: async (list: PlatformImport): Promise<PlatformAnswer> => {
+    const answer: PlatformAnswer = {
+      added: 0,
+      linked: 0,
+      removed: 0,
+      offWebsite: [],
+      refused: [],
+    };
+    for (const key of ['links', 'add', 'remove'] as const) {
+      for (let i = 0; i < list[key].length; i += PLATFORM_BATCH) {
+        const batch = await call<PlatformAnswer>('POST', '/platforms', {
+          platform: list.platform,
+          [key]: list[key].slice(i, i + PLATFORM_BATCH),
+        });
+        answer.added += batch.added;
+        answer.linked += batch.linked;
+        answer.removed += batch.removed;
+        answer.offWebsite.push(...batch.offWebsite);
+        answer.refused.push(...batch.refused);
+      }
+    }
+    return answer;
+  },
   /**
    * Super admin only: puts funds on the public page or takes them off, in
    * batches, one after another.

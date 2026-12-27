@@ -340,6 +340,8 @@ export const productKeys = {
   fundUsage: () => [...productKeys.all, 'funds', 'usage'] as const,
   /** New figures waiting for approval (admin only). */
   fundDrafts: () => [...productKeys.all, 'funds', 'drafts'] as const,
+  /** Which platforms offer each fund (admin only). */
+  fundPlatforms: () => [...productKeys.all, 'funds', 'platforms'] as const,
 } as const;
 
 /** The public "Our Funds" page. */

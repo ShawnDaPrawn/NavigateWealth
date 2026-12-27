@@ -142,7 +142,8 @@ stated prerequisite has already caused a production outage once.
   puts new figures up for a super admin to approve (Monthly update, in the
   fund library; nothing is saved to a fund until then); its job route is above the session guard, behind
   the cron token, as is `GET /funds/website`, the public "Our Funds" list,
-  which returns only that page's fields.
+  which returns only that page's fields. A super admin adds a product provider's fund
+  list there from its Excel or CSV file, matched on ISIN so no fund is listed twice.
   The `operating-manual` function follows them.
   It serves the procedures under Agent Hub → Skills (`GET /operating-manual/library`
   lists them all for the hub, at most 500, and searches past that) and a task's "Choose skill". Only
