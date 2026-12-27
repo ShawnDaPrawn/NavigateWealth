@@ -213,7 +213,7 @@ describe('form type badge', () => {
     const out = pdf();
     expect(out).toContain('0.051 0.086 0.149 rg');
     expect(out).toMatch(/q [\d.]+ 0 0 16 \d+ [\d.]+ cm \/Im1 Do Q/);
-    expect(out).toContain('/XObject << /Im1 7 0 R >>');
+    expect(out).toContain('/XObject << /Im1 5 0 R >>');
     expect(out).toContain(
       `/Subtype /Image /Width ${BRAND_LOGO_ON_INK_PNG.width} /Height ${BRAND_LOGO_ON_INK_PNG.height}`,
     );
@@ -365,6 +365,38 @@ describe('fields and message', () => {
     expect(out).toContain('(Message) Tj');
   });
 
+  it('continues on the next page when the answers do not fit, and loses none', () => {
+    const fields = Array.from({ length: 40 }, (_, i) => ({ label: `F${i}`, value: `V${i}.` }));
+    fields.push({
+      label: 'Notes',
+      value: Array.from({ length: 900 }, (_, i) => `n${i}`).join(' '),
+    });
+    const out = pdf({ fields, message: 'Thank you' });
+
+    for (let i = 0; i < 40; i++) expect(out).toContain(`(V${i}.) Tj`);
+    expect(out).toContain('n899) Tj');
+    expect(out).toContain('(Thank you) Tj');
+    // Each page is a page object of its own, and all are listed.
+    const pages = out.match(/\/Type \/Page /g)!.length;
+    expect(pages).toBeGreaterThan(3);
+    expect(out).toContain(`/Count ${pages} `);
+    expect(out.match(/\(Navigate Wealth {2}\|/g)).toHaveLength(pages);
+    // Nothing is drawn into the footer, which starts 85 points up.
+    const rows = [...out.matchAll(/F[12] 10 Tf\n[\d.]+ (-?[\d.]+) Td/g)].map((m) => Number(m[1]));
+    expect(Math.min(...rows)).toBeGreaterThan(85);
+  });
+
+  it('gives a message its own page when the answers end at the foot of one', () => {
+    const fields = Array.from({ length: 16 }, (_, i) => ({ label: `F${i}`, value: `V${i}` }));
+    expect(pdf({ fields })).toContain('/Count 1 ');
+    expect(pdf({ fields, message: 'Thank you' })).toContain('/Count 2 ');
+  });
+
+  it('wraps a long title instead of running off the page', () => {
+    const out = pdf({ title: `Quote Request for ${'Maximilian '.repeat(4)}(Employee Benefits)` });
+    expect(out.match(/\/F2 16 Tf/g)).toHaveLength(2);
+  });
+
   it('preserves blank lines between paragraphs', () => {
     // `wordWrap` pushes an empty line for an empty paragraph, so the shape of a
     // client's message survives.
@@ -407,27 +439,24 @@ describe('character encoding', () => {
     expect(pdf({ fields: [{ label: 'Name', value: 'Thabo Mokoena' }] })).toContain('Thabo Mokoena');
   });
 
-  it('mangles characters outside Latin-1 rather than failing', () => {
-    /**
-     * ⚠️ KNOWN LIMITATION, pinned rather than fixed.
-     *
-     * `encode()` writes `charCodeAt(i) & 0xff`, so anything above U+00FF is
-     * truncated to a single arbitrary byte, and the two standard fonts are
-     * WinAnsi-encoded anyway. A name with a Setswana or isiZulu diacritic
-     * outside Latin-1, a Mandarin name, or an emoji comes out as mojibake in
-     * the attachment the client receives.
-     *
-     * It does not throw and it does not corrupt the file, which is why this has
-     * gone unnoticed. Fixing it properly means embedding a Unicode font subset,
-     * which is a feature rather than a repair — so this test records the
-     * behaviour and will fail loudly if someone does fix it.
-     */
+  it('prints a question mark for a character the fonts do not have', () => {
+    // KNOWN LIMITATION: the two standard fonts are WinAnsi-encoded. A name
+    // outside it needs an embedded Unicode font, which is a feature.
     const out = pdf({ fields: [{ label: 'Name', value: 'Zoë 张伟 🎉' }] });
-    expect(out.trimEnd().endsWith('%%EOF')).toBe(true);
-    // 'ë' is inside Latin-1 and survives; the CJK and emoji code points do not.
-    expect(out).toContain('Zo\u00eb');
-    expect(out).not.toContain('张伟');
-    expect(out).not.toContain('🎉');
+    expect(out).toContain('(Zo\u00eb ?? ?) Tj');
+  });
+
+  it('prints the quotes and dashes a phone types by itself', () => {
+    expect(pdf({ message: 'I’m “set” – 5 % of €9…' })).toContain(
+      '(I\\222m \\223set\\224 \\226 5 % of \\2009\\205) Tj',
+    );
+  });
+
+  it.each(['ĩ', 'Ĩ', 'ŝ', '⨩'])('never lets the last byte of %s act as a bracket', (char) => {
+    // U+0129 ends in 0x29, a closing bracket: the text would end there and the
+    // rest of the visitor's answer would be read as drawing instructions.
+    const out = pdf({ fields: [{ label: 'Name', value: `A${char} Tj ET 0 0 9 9 re f` }] });
+    expect(out).toContain('(A? Tj ET 0 0 9 9 re f) Tj');
   });
 
   it('produces a file that still decodes as base64 with non-ASCII input', () => {
