@@ -465,7 +465,7 @@ export async function executeReport(
     if (!Array.isArray(data) || data.length === 0) {
       callbacks.onError(
         runId,
-        'No client data found. Approve some applications first to populate client profiles.',
+        'There is nothing in this report. If you chose dates, choose a longer period and run it again.',
       );
       return;
     }

@@ -60,3 +60,14 @@ describe('a policy read that fails', () => {
     expect(await response.json()).toEqual({ policies: [] });
   });
 });
+
+it('counts the published needs analyses where the wizards store them, each once', async () => {
+  const analysis = (status: string) => ({ id: 'a', clientId: 'c1', status });
+  kvStore.set('risk_planning_fna:r1', analysis('published'));
+  kvStore.set('risk_planning_fna:c1:latest', analysis('published'));
+  kvStore.set('retirement_fna:t1', analysis('draft'));
+  kvStore.set('medical-fna:client_c1_v1', analysis('published'));
+  kvStore.set('investment-ina:client:c1:i1', analysis('published'));
+  const response = await request(app, '/dashboard-stats', { as: 'admin' });
+  expect(await response.json()).toMatchObject({ publishedFnas: 3 });
+});

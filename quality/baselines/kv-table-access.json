@@ -5,6 +5,5 @@
   "ai-intelligence.ts select ai_intelligence": 1,
   "ai-intelligence.ts select user_profile": 1,
   "client-cleanup-service.ts select user_profile": 1,
-  "integrations-policy-routes.ts select <dynamic>": 1,
-  "reporting-service-pipeline.ts select fna": 1
+  "integrations-policy-routes.ts select <dynamic>": 1
 }

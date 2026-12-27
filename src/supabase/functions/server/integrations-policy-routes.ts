@@ -37,15 +37,10 @@ import {
   ReinstatePolicySchema,
   RecalculateTotalsSchema,
 } from './integrations-validation.ts';
-import type {
-  KvPolicy,
-  KvSchema,
-  SchemaField,
-  KvProvider,
-  KvFnaEntry,
-} from './integrations-types.ts';
+import type { KvPolicy, KvSchema, SchemaField, KvProvider } from './integrations-types.ts';
 import { recalculateClientTotals } from './integrations-derive.ts';
 import { collectPolicyRenewals } from './integrations-policy-renewals.ts';
+import { listNeedsAnalyses } from './repositories/needs-analysis-repository.ts';
 import { parseDashboardPeriod, periodWindow } from './dashboard-period.ts';
 import { POLICY_DOC_BUCKET, POLICY_CATEGORY_LABELS } from './integrations-document-storage.ts';
 import { requireClientAccess, requireStaffClientAccess } from './client-access.ts';
@@ -498,28 +493,15 @@ app.post('/recalculate-totals', requireAuth, async (c) => {
   }
 });
 
-/** Every FNA/INA namespace whose published entries count toward the dashboard total. */
-const FNA_NAMESPACES = [
-  'risk_planning_fna:client:',
-  'medical_fna:client:',
-  'retirement_fna:client:',
-  'investment_ina:client:',
-  'tax_planning_fna:client:',
-  'estate_planning_fna:client:',
-] as const;
-
 // GET /dashboard-stats
 app.get('/dashboard-stats', requireAdmin, async (c) => {
   // ?period=month|30d|year picks the window for "new policies".
   const period = parseDashboardPeriod(c.req.query('period'));
   if (!period) return c.json({ error: 'period must be month, 30d or year' }, 400);
   try {
-    // Seven independent namespace scans. They used to be awaited one at a
-    // time, so this route cost the sum of seven round trips while the admin
-    // dashboard waited on it; issued together it costs the slowest one.
-    const [allPoliciesKeys, ...fnaNamespaces] = await Promise.all([
+    const [allPoliciesKeys, analyses] = await Promise.all([
       getByPrefix('policies:client:'),
-      ...FNA_NAMESPACES.map((prefix) => getByPrefix(prefix)),
+      listNeedsAnalyses('dashboard stats'),
     ]);
 
     let totalActivePolicies = 0;
@@ -537,15 +519,7 @@ app.get('/dashboard-stats', requireAdmin, async (c) => {
       }
     }
 
-    const countPublished = (items: KvFnaEntry[]) => {
-      if (!items || !Array.isArray(items)) return 0;
-      return items.filter((item) => item?.status === 'published').length;
-    };
-
-    let publishedFnasCount = 0;
-    for (const entries of fnaNamespaces) {
-      publishedFnasCount += countPublished(entries as KvFnaEntry[]);
-    }
+    const publishedFnasCount = analyses.filter(({ row }) => row.status === 'published').length;
 
     log.info('Dashboard stats calculated', {
       activePolicies: totalActivePolicies,
