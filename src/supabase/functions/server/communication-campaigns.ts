@@ -18,6 +18,7 @@ import type {
 import { resolveAdminDisplayNames, stripHtmlForSearch } from './communication-service-helpers.ts';
 import type { SimpleClient } from './communication-service-helpers.ts';
 import { getAllClients, sendMessage } from './communication-messaging.ts';
+import { listSubscribers } from './newsletter-service.ts';
 import {
   createCampaignOnce,
   moveCampaignFrom,
@@ -449,6 +450,14 @@ async function prepareSend(campaign: Campaign, clients: SimpleClient[]): Promise
   // duplicate rather than emailing the same address twice.
   const clientEmails = new Set(recipients.map((client) => emailKey(client.email)));
   externalContacts = externalContacts.filter((c) => !clientEmails.has(emailKey(c.email)));
+
+  // Every email to a contact who is not a client carries an unsubscribe link.
+  // Using it stops the next message too, whichever group they are in.
+  if (externalContacts.length > 0) {
+    const left = (await listSubscribers()).filter((s) => !s.active && s.unsubscribedAt);
+    const leftEmails = new Set(left.map((s) => emailKey(s.email)));
+    externalContacts = externalContacts.filter((c) => !leftEmails.has(emailKey(c.email)));
+  }
 
   if (recipients.length === 0 && externalContacts.length === 0) {
     throw new ValidationError('No recipients found for campaign');

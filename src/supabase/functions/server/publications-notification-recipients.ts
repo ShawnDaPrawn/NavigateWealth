@@ -190,7 +190,10 @@ async function collectRecipientsFromAllLegacySubscriptions(
     for (const row of rows) {
       const subscription = row.value as NewsletterSubscription | null;
       const email = subscription?.email?.trim().toLowerCase();
-      if (!email || !subscription?.confirmed || subscription.active === false) continue;
+      if (!email) continue;
+      // The group can still hold someone who has unsubscribed.
+      if (subscription?.active === false) recipientMap.delete(email);
+      if (!subscription?.confirmed || subscription.active === false) continue;
       if (recipientMap.has(email)) continue;
 
       const firstName = subscription.name || extractFirstName(email);
