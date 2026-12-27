@@ -53,7 +53,12 @@ import { ProductQuoteHero } from '../sections/ProductQuoteHero';
 import { ProductQuoteIcon } from '../sections/ProductQuoteIcons';
 import { ProductQuoteInvestment } from '../sections/ProductQuoteInvestment';
 import { ProductQuoteMedical } from '../sections/ProductQuoteMedical';
-import { SEND_FAILED, SEND_UNREACHABLE, submitProductQuote } from '../sections/ProductQuoteModel';
+import {
+  SEND_FAILED,
+  SEND_UNREACHABLE,
+  contactReady,
+  submitProductQuote,
+} from '../sections/ProductQuoteModel';
 import { ProductQuoteRetirement } from '../sections/ProductQuoteRetirement';
 import { ProductQuoteRisk } from '../sections/ProductQuoteRisk';
 import { ProductQuoteStepper } from '../sections/ProductQuoteStepper';
@@ -108,12 +113,7 @@ export function NavigatorProductQuotePage() {
     setProductFields((prev) => ({ ...prev, [fieldId]: value }));
   }, []);
 
-  const contactValid = Boolean(
-    contact.firstName.trim() &&
-    contact.lastName.trim() &&
-    contact.email.trim() &&
-    contact.phone.trim(),
-  );
+  const contactValid = contactReady(contact);
   const requiredProductFields = serviceConfig?.productFields.filter((f) => f.required) ?? [];
   const productFieldsValid = requiredProductFields.every((f) => productFields[f.id]?.trim());
   const isFormValid = contactValid && productFieldsValid;
