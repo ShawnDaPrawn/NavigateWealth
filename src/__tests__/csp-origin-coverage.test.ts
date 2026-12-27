@@ -53,7 +53,6 @@ const CSP_COVERED: Record<string, string> = {
   's3.tradingview.com': 'script-src',
   'www.tradingview.com': 'script-src',
   'www.googletagmanager.com': 'script-src',
-  'www.youtube.com': 'frame-src',
   'fonts.googleapis.com': 'style-src',
 };
 

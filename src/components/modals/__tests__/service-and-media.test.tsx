@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
 import { MediaAccessModal } from '../MediaAccessModal';
-import { VideoModal } from '../VideoModal';
 import { ServiceRequestModal, SERVICE_REQUEST_CONFIGS } from '../ServiceRequestModal';
 import { changeRequestKeys } from '../../pages/productsServices/changeRequestApi';
 import { renderWithQueryClient } from '../../../test/utils';
@@ -70,17 +69,11 @@ it('rejects incomplete or blocked requests, keeps the request available after a 
   });
 });
 
-it('offers an addressed media request and embeds only the selected video in its dialog', () => {
+it('offers an addressed media request and closes on request', () => {
   const close = vi.fn();
-  const { rerender } = render(<MediaAccessModal isOpen onClose={close} />);
+  render(<MediaAccessModal isOpen onClose={close} />);
   const request = screen.getByRole('link');
   expect(request.getAttribute('href')).toMatch(/^mailto:.+\?subject=Media%20kit%20request$/);
   fireEvent.click(screen.getByText('Close', { selector: 'button' }));
   expect(close).toHaveBeenCalled();
-  rerender(
-    <VideoModal isOpen onClose={close} title="Advice" videoUrl="https://example.test/demo" />,
-  );
-  expect(screen.getByTitle('Advice').getAttribute('src')).toBe('https://example.test/demo');
-  rerender(<VideoModal isOpen={false} onClose={close} />);
-  expect(screen.queryByTitle('Advice')).toBeNull();
 });

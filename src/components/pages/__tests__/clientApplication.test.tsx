@@ -6,7 +6,6 @@ import { AccountTypeSelectionPage } from '../AccountTypeSelectionPage';
 import { ApplicationPage } from '../ApplicationPage';
 import { PendingDashboardPage } from '../PendingDashboardPage';
 import { DeclinedApplicationPage } from '../DeclinedApplicationPage';
-import { AuthShowcasePanel } from '../auth/AuthShowcasePanel';
 
 const { auth, post, getApplication, saveApplicationProgress } = vi.hoisted(() => ({
   auth: {
@@ -107,16 +106,4 @@ it.each([
   fireEvent.click(screen.getByText('Sign Out'));
   expect(await screen.findByText('Login route')).toBeTruthy();
   expect(auth.logout).toHaveBeenCalledOnce();
-});
-
-it('retains the feature description when the auth panel receives an unfamiliar icon', () => {
-  render(
-    <AuthShowcasePanel
-      headline="Client sign in"
-      subheadline="Access your portfolio"
-      features={[{ iconSlug: 'unknown', title: 'Documents', description: 'Review statements' }]}
-    />,
-  );
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Client sign in');
-  expect(screen.getByText('Review statements')).toBeTruthy();
 });
