@@ -61,6 +61,24 @@ beforeEach(() => {
 });
 
 // ============================================================================
+// LATEST DOCUMENTS
+// ============================================================================
+
+it('lists the documents on the client’s Documents page, newest first', async () => {
+  const add = (id: string, day: number, over = {}, clientId = CLIENT) =>
+    kvStore.set(`document:${clientId}:${id}`, { id, title: id, uploadDate: iso(day), ...over });
+  add('Policy schedule', -20, { productCategory: 'Risk' });
+  add('Record of advice', -2);
+  add('Attachment staff hid', -1, { isHidden: true });
+  add('Their tax certificate', -1, {}, OTHER);
+  const { recentDocuments } = await getPortfolioSummary(CLIENT);
+  expect(recentDocuments).toMatchObject([
+    { id: 'Record of advice', documentType: 'Record of advice', category: 'General' },
+    { id: 'Policy schedule', documentType: 'Policy schedule', category: 'Risk' },
+  ]);
+});
+
+// ============================================================================
 // CLIENT ISOLATION — the calendar is the only unscoped read
 // ============================================================================
 

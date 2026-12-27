@@ -7,7 +7,7 @@
  *   - user_profile:{userId}:client_keys        (financial key values)
  *   - needs analyses, through needs-analysis-repository.ts (published only:
  *     an adviser's draft is not shown to the client)
- *   - doc:{userId}:*                           (documents)
+ *   - document:{userId}:*                      (documents)
  *   - calendar_event:*                         (calendar events — filtered by clientId)
  *   - policies:client:{userId}                 (per-product policy details)
  *   - application:{applicationId}              (to resolve adviserId)
@@ -283,7 +283,7 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
     kv.get(`user_profile:${clientId}:personal_info`),
     kv.get(`user_profile:${clientId}:client_keys`),
     readNeedsAnalyses(clientId),
-    kv.getByPrefix(`doc:${clientId}:`),
+    kv.getByPrefix(`document:${clientId}:`),
     kv.getByPrefix(`calendar_event:`),
     kv.get(`policies:client:${clientId}`),
   ]);
@@ -536,7 +536,8 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
         const doc = (
           typeof entry === 'object' && entry !== null ? ((entry as KvRecord).value ?? entry) : entry
         ) as KvRecord | null;
-        if (!doc || typeof doc !== 'object') return null;
+        // Hidden ones are not on the client's Documents page either.
+        if (!doc || typeof doc !== 'object' || doc.isHidden) return null;
         return {
           id: String(doc.id || ''),
           documentType: String(doc.title || doc.documentType || 'Document'),
