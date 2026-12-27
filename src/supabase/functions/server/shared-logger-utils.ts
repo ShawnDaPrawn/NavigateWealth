@@ -8,7 +8,8 @@ const HIDDEN_KEYS = SENSITIVE_KEYS.map(plainKey);
 /**
  * Hides what identifies a person in a finished log line: email addresses,
  * phone numbers, South African identity numbers, the name a person gave an
- * uploaded file, and the token in a signer's link.
+ * uploaded file, the words the JSON parser quotes from a text it could not read,
+ * and the token in a signer's link.
  *
  * A name in running text has no shape to look for, so the call that writes the
  * line must leave it out.
@@ -25,6 +26,8 @@ export function hidePersonalDetails(line: string): string {
         '$1$2[file]',
       )
       .replace(/(sign-by-token|signer\/download)\/[^\s"/?]+/g, '$1/[link]')
+      // Unexpected token 'J', "Jane Doe p"... is not valid JSON
+      .replace(/(Unexpected token '[^]{1,6}?', )[^]{1,160}?(?= is not valid JSON)/g, '$1[text]')
       // The check digit tells an identity number from a time in milliseconds.
       .replace(/(?<!\d)\d{6} ?\d{4} ?\d{3}(?!\d)/g, (digits) =>
         isValidSAIdNumber(digits.replaceAll(' ', '')) ? '[id number]' : digits,

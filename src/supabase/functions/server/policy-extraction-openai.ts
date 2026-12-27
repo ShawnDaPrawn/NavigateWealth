@@ -269,13 +269,10 @@ function parseExtractionResponse(rawText: string): ExtractedPolicyData {
 
     return parsed as ExtractedPolicyData;
   } catch (parseErr) {
-    log.error('Failed to parse extraction JSON:', {
-      error: getErrMsg(parseErr),
-      characters: cleaned.length,
-    });
-    throw new Error(`Failed to parse AI extraction response: ${getErrMsg(parseErr)}`, {
-      cause: parseErr,
-    });
+    // The parser's own message quotes the answer, and so the client's document.
+    const reason = parseErr instanceof SyntaxError ? 'not valid JSON' : getErrMsg(parseErr);
+    log.error('Failed to parse extraction JSON:', { reason, characters: cleaned.length });
+    throw new Error(`Failed to parse AI extraction response: ${reason}`, { cause: parseErr });
   }
 }
 

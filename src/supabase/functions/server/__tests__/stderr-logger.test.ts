@@ -135,6 +135,26 @@ describe('personal details stay out', () => {
     );
   });
 
+  it.each([
+    'Jane Doe',
+    'Jane Doe took out this policy in 2019',
+    '{"cover": 100000, "name": Jane Doe, "since": 2019, "active": true}',
+    '{"cover": 100000, "since": 2019, "name": Jane Doe',
+    '{"since": 2019,\n"name":\tJane Doe}',
+  ])('hides the words the JSON parser quotes from %j', (text) => {
+    let unread: unknown;
+    try {
+      JSON.parse(text);
+    } catch (error) {
+      unread = error;
+    }
+    expect(String(unread)).toMatch(/Jane/);
+    logger.error('Could not read the answer', unread);
+    logger.error('Import failed', new Error('The answer is not JSON', { cause: unread }));
+    expect(errors.join()).not.toMatch(/Jane|Doe/);
+    expect(errors[0]).toMatch(/Unexpected token '.{1,2}', \[text] is not valid JSON/);
+  });
+
   it("hides the token in a signer's link", () => {
     expect(hidePersonalDetails('GET /esign/sign-by-token/AbC123xyz?x=1')).toBe(
       'GET /esign/sign-by-token/[link]?x=1',
@@ -148,6 +168,8 @@ describe('personal details stay out', () => {
     'import of @supabase/supabase-js@2.49.1 failed',
     '2026-12-27T02:35:55.000Z R 1,250,000.00',
     'policy 0123-4567',
+    '"undefined" is not valid JSON',
+    'Expected double-quoted property name in JSON at position 23 (line 2 column 1)',
   ])('leaves alone what is not a person: %s', (line) => {
     expect(hidePersonalDetails(line)).toBe(line);
   });

@@ -333,9 +333,10 @@ Client-side permission checks are for UX only. They are never security (§12.4).
   warnings are always written; the other levels only while the secret
   `NW_LOG_LEVEL` is `info`.
 - The logger hides email addresses, phone numbers, identity numbers, the names
-  of stored files and the keys in `SENSITIVE_KEYS`. It cannot recognise a
-  person's name in a sentence, so never pass one. A refusal that someone may
-  have to look into is a `warn`, not an `info`.
+  of stored files, the text a JSON parser quotes in its error and the keys in
+  `SENSITIVE_KEYS`. It cannot recognise a person's name in a sentence, so never
+  pass one. A refusal that someone may have to look into is a `warn`, not an
+  `info`.
 - In the SPA, `console.log` is a lint warning, and warnings fail CI.
   **Enforced** — ESLint `no-console` with the zero-warning ratchet.
 - Decorative logging (emojis, verbose traces) does not reach production.
