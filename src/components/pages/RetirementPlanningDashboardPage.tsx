@@ -76,19 +76,12 @@ export function RetirementPlanningDashboardPage() {
       return result;
     }
 
-    if (retirement.progressToGoal > 0 && retirement.progressToGoal < 60) {
+    if (retirement.progressToGoal > 0 && retirement.progressToGoal < 100) {
       result.push({
         id: 'ret-behind-target',
         title: 'Retirement Savings Behind Target',
-        description: `You're currently at ${retirement.progressToGoal}% of your retirement goal. Consider increasing your monthly contribution to close the gap.`,
+        description: `Your published retirement analysis projects ${retirement.progressToGoal}% of the capital you will need. Speak to your adviser about closing the gap.`,
         severity: retirement.progressToGoal < 30 ? 'high' : 'medium',
-      });
-    } else if (retirement.progressToGoal >= 60 && retirement.progressToGoal < 90) {
-      result.push({
-        id: 'ret-on-track',
-        title: 'Good Progress Toward Retirement',
-        description: `You're ${retirement.progressToGoal}% of the way to your retirement goal. Maintain your current contributions to stay on track.`,
-        severity: 'low',
       });
     }
 

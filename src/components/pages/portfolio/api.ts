@@ -66,9 +66,10 @@ export interface PortfolioFinancialOverview {
   };
   estate: FinancialPillar & {
     willStatus: string;
+    willDate: string;
     trustStatus: string;
     nominationStatus: string;
-    lastUpdated: string;
+    estateDuty: number;
   };
   medicalAid: FinancialPillar & {
     scheme: string;
