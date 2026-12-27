@@ -220,13 +220,25 @@ describe('sections', () => {
   it('reads documents, signatures, messages, beneficiaries and the risk profile', async () => {
     kvStore.set(`doc:${CLIENT}:1`, { name: 'Will.pdf', uploadDate: '2026-10-01' });
     kvStore.set(`document:${CLIENT}:2`, { name: 'Old statement.pdf', uploadDate: '2025-01-01' });
-    kvStore.set(`esign:client:${CLIENT}:e1`, {
+    // The client's row is a list of envelope ids; each envelope has its own row.
+    kvStore.set(`esign:client:${CLIENT}:envelopes`, ['e1', 'e2', 'e3', 'gone']);
+    kvStore.set('esign:envelope:e1', {
       title: 'Record of advice',
-      createdAt: '2026-11-01',
+      status: 'sent',
+      created_at: '2026-11-01',
+    });
+    kvStore.set('esign:envelope:e2', { title: 'Not sent yet', status: 'draft' });
+    kvStore.set('esign:envelope:e3', {
+      title: 'Deleted',
+      status: 'sent',
+      deleted_at: '2026-11-02',
     });
     kvStore.set(`communication_log:${CLIENT}:m1`, { subject: 'Welcome', sentAt: '2026-09-01' });
     kvStore.set(`client:${CLIENT}:beneficiary:b1`, { name: 'Sipho', share: 100, idNumber: '1' });
-    kvStore.set(`client:${CLIENT}:risk_profile`, { profile: 'Moderate' });
+    // The questionnaire is kept on the profile.
+    kvStore.set(`user_profile:${CLIENT}:personal_info`, {
+      riskAssessment: { totalScore: 18, riskCategory: 'Moderate' },
+    });
 
     const record = await loadClientRecord(CLIENT, [
       'documents',
@@ -241,29 +253,35 @@ describe('sections', () => {
         { name: 'Will.pdf', uploadDate: '2026-10-01' },
         { name: 'Old statement.pdf', uploadDate: '2025-01-01' },
       ],
-      forSignature: [{ title: 'Record of advice', createdAt: '2026-11-01' }],
+      forSignature: [{ title: 'Record of advice', status: 'sent', created_at: '2026-11-01' }],
     });
     expect(record.communications).toEqual({
       recent: [{ subject: 'Welcome', sentAt: '2026-09-01' }],
     });
     expect(record.beneficiaries).toEqual({ beneficiaries: [{ name: 'Sipho', share: 100 }] });
-    expect(record.risk_profile).toEqual({ profile: 'Moderate' });
+    expect(record.risk_profile).toEqual({ totalScore: 18, riskCategory: 'Moderate' });
     expect(record.portfolio).toEqual({ netWorth: 1_000_000 });
   });
 
   it('notes a missing risk profile', async () => {
+    // What the profile page saves before the questionnaire is answered.
+    kvStore.set(`user_profile:${CLIENT}:personal_info`, {
+      riskAssessment: { question1: 0, totalScore: 0, riskCategory: '', dateCompleted: '' },
+    });
     const { risk_profile } = await loadClientRecord(CLIENT, ['risk_profile']);
     expect(risk_profile).toEqual({ note: 'No risk profile has been captured.' });
   });
 
   it('reports one failed section in place and still returns the others', async () => {
     portfolio.getPortfolioSummary.mockRejectedValueOnce(new Error('boom'));
-    kvStore.set(`client:${CLIENT}:risk_profile`, { profile: 'Moderate' });
+    kvStore.set(`user_profile:${CLIENT}:personal_info`, {
+      riskAssessment: { riskCategory: 'Moderate' },
+    });
 
     const record = await loadClientRecord(CLIENT, ['portfolio', 'risk_profile', 'portfolio']);
 
     expect(record.portfolio).toEqual({ error: expect.stringContaining('could not be loaded') });
-    expect(record.risk_profile).toEqual({ profile: 'Moderate' });
+    expect(record.risk_profile).toEqual({ riskCategory: 'Moderate' });
     // A section asked for twice is read once.
     expect(portfolio.getPortfolioSummary).toHaveBeenCalledTimes(1);
   });

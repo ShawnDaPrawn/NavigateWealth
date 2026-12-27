@@ -96,6 +96,15 @@ beforeEach(() => {
     attachments: [{ name: 'a.pdf', url: STAFF }],
     ...isNew,
   });
+  kvStore.set(`esign:client:${CLIENT}:envelopes`, ['e1']);
+  kvStore.set('esign:envelope:e1', {
+    id: 'e1',
+    title: 'Record of advice',
+    status: 'sent',
+    sent_at: '2026-11-02',
+    created_by_user_id: STAFF,
+    ...isNew,
+  });
   kvStore.set(`client:${CLIENT}:beneficiary:b1`, { name: 'Child Client', share: 100, ...isNew });
   kvStore.set('config:schema:risk_planning', {
     fields: [
@@ -156,6 +165,7 @@ describe("the portal's own Vasco", () => {
 
   it('still reads what the portal shows the client', async () => {
     const record = await portal(['profile', 'policies', 'documents', 'communications']);
+    const { risk_profile } = await portal(['risk_profile']);
 
     expect(record.profile.profile).toEqual({
       title: 'Ms',
@@ -181,6 +191,10 @@ describe("the portal's own Vasco", () => {
       },
       { title: 'IRP5', documentType: 'irp5', taxYear: '2026', uploadedAt: '2026-08-01' },
     ]);
+    expect(record.documents.forSignature).toEqual([
+      { title: 'Record of advice', status: 'sent', sent_at: '2026-11-02' },
+    ]);
+    expect(risk_profile).toEqual({ riskCategory: 'Moderate', totalScore: 18 });
     expect(record.communications.recent).toEqual([
       {
         subject: 'Your annual review',

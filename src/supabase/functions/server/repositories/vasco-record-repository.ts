@@ -40,7 +40,8 @@ const clientDocumentsLegacy = createKvRepository<Row>('document:');
 // The tax and estate planning modules keep their uploads in their own namespaces.
 const taxPlanningDocuments = createKvRepository<Row>('tax_doc:');
 const estatePlanningDocuments = createKvRepository<Row>('estate_doc:');
-const esignByClient = createKvRepository<Row>('esign:client:');
+const esignByClient = createKvRepository<string[]>('esign:client:');
+const esignEnvelopes = createKvRepository<Row>('esign:envelope:');
 const clientFacets = createKvRepository<Row>('client:');
 
 async function rowsFor(repo: KvRepository<Row>, idPrefix: string, reason: string): Promise<Row[]> {
@@ -63,9 +64,11 @@ export async function listDocuments(clientId: string): Promise<Row[]> {
   return groups.flat();
 }
 
-/** Documents sent to one client for signature. */
-export function listSignatureRequests(clientId: string): Promise<Row[]> {
-  return rowsFor(esignByClient, `${clientId}:`, 'Vasco reads signature requests');
+/** Documents sent to one client for signature. Their row lists envelope ids. */
+export async function listSignatureRequests(clientId: string): Promise<Row[]> {
+  const ids = await esignByClient.get(`${clientId}:envelopes`);
+  const rows = Array.isArray(ids) ? await esignEnvelopes.getMany(ids) : [];
+  return rows.filter((row): row is Row => !!row && !row.deleted_at && row.status !== 'draft');
 }
 
 /** One client's nominated beneficiaries. */
@@ -73,9 +76,11 @@ export function listBeneficiaries(clientId: string): Promise<Row[]> {
   return rowsFor(clientFacets, `${clientId}:beneficiary:`, 'Vasco reads beneficiaries');
 }
 
-/** One client's risk profile, or null when none has been captured. */
-export function getRiskProfile(clientId: string): Promise<Row | null> {
-  return clientFacets.get(`${clientId}:risk_profile`);
+/** One client's risk profile: the questionnaire on their profile, or null until it is done. */
+export async function getRiskProfile(clientId: string): Promise<Row | null> {
+  const profile = await profileFacets.get(`${clientId}:personal_info`);
+  const assessment = profile?.riskAssessment as Row | undefined;
+  return assessment?.riskCategory ? assessment : null;
 }
 
 // ---------------------------------------------------------------------------
