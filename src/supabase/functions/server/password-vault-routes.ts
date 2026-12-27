@@ -76,7 +76,13 @@ app.onError((err, c) =>
 );
 const missing = (c: Context) => c.json({ error: 'Credential not found' }, 404);
 const conflict = (c: Context) =>
-  c.json({ error: 'This credential changed. Refresh the list and try again.' }, 409);
+  c.json(
+    {
+      error:
+        'Someone else changed this login after you opened it, so your changes were not saved. Close it and open it again.',
+    },
+    409,
+  );
 const me = (c: Context) => ({
   actorKind: 'person' as const,
   actorId: c.get('userId') as string,
