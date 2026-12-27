@@ -147,7 +147,11 @@ describe.each(['GET', 'POST'] as const)('%s personal info', (method) => {
       key('cedar'),
       expect.objectContaining({ role: 'client' }),
     );
-    expect(local.sync).toHaveBeenCalledExactlyOnceWith('cedar', expect.any(Object));
+    expect(local.sync).toHaveBeenCalledExactlyOnceWith(
+      'cedar',
+      expect.objectContaining({ personalInformation: { firstName: 'Updated' } }),
+      expect.objectContaining({ personalInformation: { firstName: 'cedar' } }),
+    );
   });
 
   it('rechecks assignment and trusted role on each request', async () => {

@@ -56,6 +56,7 @@ describe('profile and application synchronization', () => {
         personalInformation: { email: 'stale@example.com', cellphone: '0123456000' },
         identityDocuments: [{ number: 'test' }],
       },
+      profile,
       'reviewer-2',
     );
     expect(result).toEqual({ synced: true, fieldsUpdated: ['emailAddress', 'cellphoneNumber'] });

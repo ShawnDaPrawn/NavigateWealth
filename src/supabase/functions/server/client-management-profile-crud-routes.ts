@@ -11,6 +11,7 @@ import {
   CreateDefaultProfileSchema,
 } from './client-management-validation.ts';
 import {
+  flatProfile,
   mergeProfileChanges,
   syncProfileToApplication,
   extractUserIdFromProfileKey,
@@ -123,7 +124,7 @@ app.get(
 
       return c.json({
         success: true,
-        data: profileForCaller(c, extractUserIdFromProfileKey(key), profile),
+        data: profileForCaller(c, extractUserIdFromProfileKey(key), flatProfile(profile)),
       });
     }
 
@@ -264,7 +265,7 @@ app.post(
       // ── Phase 1: Profile → Application sync ──────────────────────────────
       const userId = extractUserIdFromProfileKey(key);
       if (userId) {
-        syncProfileToApplication(userId, finalProfile)
+        syncProfileToApplication(userId, finalProfile, existing)
           .then((result) => {
             if (result.synced) {
               log.info('Profile → Application sync triggered', {

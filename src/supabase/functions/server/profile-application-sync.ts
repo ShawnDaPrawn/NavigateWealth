@@ -122,8 +122,35 @@ export function mergeProfileChanges(
   return { ...updated, personalInformation: nested };
 }
 
-// Pre-built lookup maps for O(1) access
-const PROFILE_TO_APP = new Map(FIELD_MAP.map((m) => [m.profileKey, m.appKey]));
+// What the profile editor shows for a question nobody has answered
+// (`initialProfile.ts`). It is saved with the rest of the form.
+const FORM_DEFAULTS: Record<string, string> = {
+  nationality: 'South Africa',
+  maritalStatus: 'single',
+  preferredContactMethod: 'email',
+  residentialCountry: 'South Africa',
+  employmentStatus: 'employed',
+};
+
+/** Whether a stored value says something about the client. */
+function isAnswer(profileKey: string, value: unknown): boolean {
+  return value != null && value !== '' && value !== FORM_DEFAULTS[profileKey];
+}
+
+/**
+ * The profile with its answers where every screen reads them. A record made at
+ * sign-up or by an import keeps the client's first details only under
+ * `personalInformation`, the phone number as `cellphone`. Read as stored, those
+ * fields looked blank, and an editor that saves its whole form blanked them.
+ */
+export function flatProfile(profile: Record<string, unknown>): Record<string, unknown> {
+  const nested = (profile.personalInformation ?? {}) as Record<string, unknown>;
+  const flat = { ...profile };
+  for (const [field, key] of Object.entries(SKELETON_FIELDS)) {
+    if (flat[key] === undefined && isAnswer(key, nested[field])) flat[key] = nested[field];
+  }
+  return flat;
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -169,15 +196,21 @@ export function extractUserIdFromProfileKey(key: string): string | null {
 // ---------------------------------------------------------------------------
 
 /**
- * After a profile save, push changed fields into the linked application_data.
+ * After a profile save, push the fields it changed into the linked application_data.
+ *
+ * The profile usually holds less than the application does, and the editor
+ * sends its whole form. So a blank or a form default in a field the profile
+ * never held is not a change: it must not replace what the client answered.
  *
  * @param userId       The client's user ID
  * @param profileData  The full saved profile object
+ * @param previous     The profile as it was before the save
  * @param adminUserId  (optional) Admin who triggered the save — for audit trail
  */
 export async function syncProfileToApplication(
   userId: string,
   profileData: Record<string, unknown>,
+  previous: Record<string, unknown> = {},
   adminUserId?: string,
 ): Promise<{ synced: boolean; fieldsUpdated: string[] }> {
   try {
@@ -189,41 +222,21 @@ export async function syncProfileToApplication(
     const { key: appKvKey, application } = found;
     const appData = (application.application_data || {}) as Record<string, unknown>;
 
-    // Determine which mapped fields differ
+    // Determine which mapped fields this save changed
     const updates: Record<string, unknown> = {};
     const changedFields: string[] = [];
+    const before = flatProfile(previous);
+    const saved = flatProfile(profileData);
 
     for (const { profileKey, appKey } of FIELD_MAP) {
-      const profileVal = profileData[profileKey];
-      // Skip undefined — the profile may not contain every mapped field
-      if (profileVal === undefined) continue;
+      const value = saved[profileKey];
+      if (value === undefined) continue;
+      if (JSON.stringify(value) === JSON.stringify(before[profileKey])) continue;
+      if (!isAnswer(profileKey, value) && !isAnswer(profileKey, before[profileKey])) continue;
 
-      const appVal = appData[appKey];
-      if (JSON.stringify(profileVal) !== JSON.stringify(appVal)) {
-        updates[appKey] = profileVal;
+      if (JSON.stringify(value) !== JSON.stringify(appData[appKey])) {
+        updates[appKey] = value;
         changedFields.push(appKey);
-      }
-    }
-
-    // Also check the nested personalInformation object (skeleton profiles use this)
-    const personalInfo = profileData.personalInformation as Record<string, unknown> | undefined;
-    if (personalInfo) {
-      // Map skeleton personalInformation fields to their profile-level equivalents
-      for (const [skeletonKey, profileEquiv] of Object.entries(SKELETON_FIELDS)) {
-        const val = personalInfo[skeletonKey];
-        if (val === undefined) continue;
-
-        const appKey = PROFILE_TO_APP.get(profileEquiv);
-        if (!appKey) continue;
-
-        // Don't overwrite if we already have a value from the top-level profile
-        if (profileData[profileEquiv] !== undefined) continue;
-
-        const appVal = appData[appKey];
-        if (JSON.stringify(val) !== JSON.stringify(appVal)) {
-          updates[appKey] = val;
-          changedFields.push(appKey);
-        }
       }
     }
 
