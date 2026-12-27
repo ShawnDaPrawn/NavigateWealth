@@ -19,7 +19,7 @@ import {
   useClientBirthdays,
 } from './hooks';
 import { usePolicyRenewals } from './hooks/usePolicyRenewals';
-import { useTasks } from '../tasks';
+import { useBoardClients, useTasks } from '../tasks';
 import type { CalendarEvent, CalendarFilters, CreateEventInput } from './types';
 import type { Task } from '../tasks';
 import { toast } from 'sonner';
@@ -173,6 +173,7 @@ export function CalendarModule() {
     isLoading: renewalsLoading,
   } = usePolicyRenewals(currentDate);
   const { data: tasks = [], isError: tasksFailed, isLoading: tasksLoading } = useTasks();
+  const taskClients = useBoardClients(tasks, !!filters.clientId);
   // Birthdays, renewals and task due dates are secondary: the calendar still
   // works without them, so a failure is a toast, not the error state.
   useEffect(() => {
@@ -207,12 +208,8 @@ export function CalendarModule() {
           }
         }
 
-        // Skip if filtering by client (tasks don't explicitly link to clients in the same way events do,
-        // but we could check category if it's 'client' or if description mentions client)
-        if (filters.clientId) {
-          // For now, exclude tasks when filtering by client unless we can link them
-          return;
-        }
+        // Skip if the task is not linked to the client being filtered by
+        if (filters.clientId && taskClients?.get(task.id)?.id !== filters.clientId) return;
 
         // Map task status to event status
         const eventStatus = task.status === 'completed' ? 'completed' : 'scheduled';
@@ -288,7 +285,7 @@ export function CalendarModule() {
     }
 
     return [...events, ...filteredBirthdays, ...filteredRenewals, ...taskEvents];
-  }, [events, birthdayEvents, policyRenewals, tasks, filters]);
+  }, [events, birthdayEvents, policyRenewals, tasks, taskClients, filters]);
 
   // Mutations
   const openEventPage = useCallback((event: CalendarEvent | null) => {

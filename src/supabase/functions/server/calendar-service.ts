@@ -12,6 +12,7 @@ import {
   CLIENT_LINK_ERROR_MESSAGE,
   isClientLinkViolation,
   withLinkedClient,
+  involvesClient,
 } from './calendar-client-link.ts';
 import type {
   CalendarEvent,
@@ -99,10 +100,6 @@ export class CalendarService {
       query = query.in('status', filters.eventStatuses);
     }
 
-    if (filters?.clientId) {
-      query = query.eq('client_id', filters.clientId);
-    }
-
     const { data, error } = await query;
 
     if (error) {
@@ -110,7 +107,10 @@ export class CalendarService {
       throw error;
     }
 
-    return (data || []).map(withLinkedClient);
+    const { clientId } = filters ?? {};
+    return ((data || []) as CalendarEvent[])
+      .filter((event) => !clientId || involvesClient(event, clientId))
+      .map(withLinkedClient);
   }
 
   /**

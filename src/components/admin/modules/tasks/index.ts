@@ -99,6 +99,7 @@ export {
   useArchiveTask,
   useUnarchiveTask,
   useTaskBoard,
+  useBoardClients,
   taskKeys,
 } from './hooks';
 

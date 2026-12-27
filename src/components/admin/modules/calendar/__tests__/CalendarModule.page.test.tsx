@@ -53,6 +53,7 @@ const ev = vi.hoisted(() => ({
   linked: false,
   rule: null as string | null,
   more: [] as unknown[],
+  taskClient: 'c1',
 }));
 vi.mock('../hooks', () => {
   const mutation = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
@@ -80,7 +81,11 @@ vi.mock('../hooks', () => {
 vi.mock('../hooks/usePolicyRenewals', () => ({
   usePolicyRenewals: () => ({ data: ev.linked ? [renewal] : [] }),
 }));
-vi.mock('../../tasks', () => ({ useTasks: () => ({ data: ev.linked ? tasks : [] }) }));
+vi.mock('../../tasks', () => ({
+  useTasks: () => ({ data: ev.linked ? tasks : [] }),
+  useBoardClients: (_: unknown, wanted: boolean) =>
+    wanted ? new Map([['t1', { id: ev.taskClient }]]) : undefined,
+}));
 vi.mock('../../personnel', () => ({
   useCurrentUserPermissions: () => ({ canDo: () => true }),
 }));
@@ -106,7 +111,7 @@ import { CalendarModule } from '../CalendarModule';
 function Location() {
   return <output data-testid="search">{useLocation().search}</output>;
 }
-async function choose(chip: string, option: string) {
+async function choose(chip: string, option: string | RegExp) {
   fireEvent.pointerDown(screen.getByRole('button', { name: chip }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole('menuitem', { name: option }));
 }
@@ -288,6 +293,17 @@ describe('Linked calendar entries', () => {
       expect(screen.queryByText(/Annual review|Birthday today|Policy due|Hidden/)).toBeNull();
     },
   );
+
+  it.each([
+    ['c1', 1],
+    ['c2', 0],
+  ])('filters tasks by their client: a task of %s', async (id, shown) => {
+    ev.taskClient = id;
+    renderAt('/admin?module=calendar&view=agenda');
+    await choose('Filter by client', /Lindiwe Dube/);
+    expect(await screen.findByRole('button', { name: /^Client: / })).toBeDefined();
+    expect(screen.queryAllByText('Send quote')).toHaveLength(shown);
+  });
 
   it('searches task descriptions and opens the original task without its calendar prefix', async () => {
     renderAt('/admin?module=calendar&view=week');

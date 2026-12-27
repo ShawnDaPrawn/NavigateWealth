@@ -87,7 +87,6 @@ it('combines event filters with ownership and resolves only the linked attendee'
   const rows = await request('events?' + params);
   expect(from).toHaveBeenCalledWith('events');
   expect(query.eq).toHaveBeenCalledWith('created_by', 'u1');
-  expect(query.eq).toHaveBeenCalledWith('client_id', 'c1');
   expect(query.or).toHaveBeenCalledWith('title.ilike."%Sam%",description.ilike."%Sam%"');
   // A series that began before the window can have meetings in it.
   expect(query.or).toHaveBeenCalledWith(`start_at.gte."${start}",recurrence_rule.not.is.null`);
@@ -95,6 +94,17 @@ it('combines event filters with ownership and resolves only the linked attendee'
   expect(query.in).toHaveBeenCalledWith('event_type', ['meeting', 'review']);
   expect(query.in).toHaveBeenCalledWith('status', ['scheduled', 'completed']);
   expect(rows[0].client).toEqual({ id: 'c1', full_name: 'Sam', email: 'sam@example.test' });
+});
+
+it.each([
+  ['c1', ['e1']],
+  ['c2', ['e1']],
+  ['c3', ['e2']],
+  ['c4', []],
+])('finds the events of client %s, whether first on them or not', async (clientId, ids) => {
+  result([linked, { ...event, id: 'e2', client_id: 'c3', attendees: null }]);
+  const rows: { id: string }[] = await request('events?clientId=' + clientId);
+  expect(rows.map((row) => row.id)).toEqual(ids);
 });
 
 it('searches for words with a comma, a bracket or a quote in them', async () => {

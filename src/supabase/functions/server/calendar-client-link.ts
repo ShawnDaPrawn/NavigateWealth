@@ -43,6 +43,14 @@ function str(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
+/** Whether a client is on an event: `client_id` holds only the first of them. */
+export function involvesClient(
+  row: { client_id?: string | null; attendees?: unknown },
+  clientId: string,
+): boolean {
+  return row.client_id === clientId || Object.hasOwn(Object(row.attendees ?? {}), clientId);
+}
+
 /**
  * Derive the primary linked client for a row from its `client_id` and its
  * `attendees` JSONB map (`{ "<client-id>": { name, email, type } }`).
