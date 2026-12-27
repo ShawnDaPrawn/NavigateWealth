@@ -265,6 +265,11 @@ describe('profile save integrity', () => {
     expect(local.del).not.toHaveBeenCalled();
     expect(local.sync).not.toHaveBeenCalled();
     expect(stored()).toEqual(previous);
+    // The browser shows this answer to the person, so it holds no internals.
+    expect(await res.json()).toEqual({
+      error: 'We could not save these details. Please try again in a few minutes.',
+      code: 'INTERNAL_ERROR',
+    });
   });
 
   // Staff open these addresses from the client's KYC documents, in a tab that

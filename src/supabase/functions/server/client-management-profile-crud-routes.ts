@@ -280,10 +280,8 @@ app.post(
 
       return c.json(
         {
-          error: 'Server Error',
-          message: `BACKEND_ERROR: ${getErrMsg(error)}`,
+          error: 'We could not save these details. Please try again in a few minutes.',
           code: 'INTERNAL_ERROR',
-          details: error instanceof Error ? error.stack : undefined,
         },
         500,
       );
