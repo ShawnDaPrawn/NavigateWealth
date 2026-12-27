@@ -33,16 +33,17 @@
  * MAX_ATTEMPTS and is dead-lettered rather than retried forever.
  *
  * The interval tick in esign-scheduler.ts stays as a backstop for warm
- * isolates. KV has no compare-and-set, so two isolates draining at the same
- * instant can both take one job; `completeEnvelope` tolerates a second run,
- * so the cost of that race is duplicate work, not lost work.
+ * isolates. Two isolates draining at the same instant can both read the queue
+ * before either has leased a job. The claim on the envelope, one step in the
+ * database, lets only one of them work on it: two would seal the document
+ * twice and email everybody both copies.
  */
 
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { completeEnvelope } from './esign-workflow.ts';
 import { updateEnvelopeStatus, logAuditEvent } from './esign-services.ts';
-import { documents } from './repositories/esign-documents-repository.ts';
+import { claimCompletion, documents } from './repositories/esign-documents-repository.ts';
 import { enqueue as enqueueInAppNotification } from './esign-inapp-notifications.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 
@@ -149,18 +150,22 @@ export async function enqueueCompletion(envelopeId: string): Promise<boolean> {
 }
 
 /**
- * Tell the sender why there is no signed copy. Called at the first failure of a
- * round, because the later attempts can be hours away.
+ * Tell the sender why there is no signed copy, or why not everybody has theirs.
+ * Called at the first failure of a round, because the later attempts can be
+ * hours away.
  */
 async function tellSender(envelopeId: string, reason: string): Promise<void> {
   try {
     const envelope = await documents.envelope(envelopeId);
     if (!envelope?.created_by_user_id) return;
+    const made = !!envelope.signed_document_path;
     await enqueueInAppNotification({
       userId: envelope.created_by_user_id,
       type: 'envelope.stuck',
-      title: 'Signed copy not ready',
-      body: `Everyone has signed "${envelope.title}", but the signed copy could not be made. This is tried again within a few hours. If the copy is still missing tomorrow, please report it with this reason: ${reason}`,
+      title: made ? 'Signed copy not emailed' : 'Signed copy not ready',
+      body: made
+        ? `Everyone has signed "${envelope.title}" and the signed copy is ready to download, but it could not be emailed to everybody. This is tried again in a few minutes. If somebody still has no copy tomorrow, please send it to them.`
+        : `Everyone has signed "${envelope.title}", but the signed copy could not be made. This is tried again within a few hours. If the copy is still missing tomorrow, please report it with this reason: ${reason}`,
       envelopeId,
     });
   } catch (err) {
@@ -205,7 +210,8 @@ export async function drainCompletionQueue(maxJobs = 5): Promise<DrainResult> {
   // whose isolate died on its last try — the failure branch below never ran
   // for it. Dead-letter it here, or a job that kills its isolate every time
   // would be retried forever.
-  const leasedUntil = new Date(now + COMPLETION_LEASE_MS).toISOString();
+  const leaseEnds = now + COMPLETION_LEASE_MS;
+  const leasedUntil = new Date(leaseEnds).toISOString();
   const batch: CompletionJob[] = [];
   const exhausted: CompletionJob[] = [];
   const leased: CompletionJob[] = [];
@@ -239,6 +245,10 @@ export async function drainCompletionQueue(maxJobs = 5): Promise<DrainResult> {
   }
 
   for (const job of batch) {
+    const claim = await claimCompletion(job.envelopeId, leaseEnds);
+    // Another isolate read the queue at the same instant and is working on it.
+    if (!claim) continue;
+
     let error: string | null = null;
     try {
       const result = await completeEnvelope(job.envelopeId);
@@ -246,6 +256,8 @@ export async function drainCompletionQueue(maxJobs = 5): Promise<DrainResult> {
     } catch (err) {
       error = getErrMsg(err);
     }
+    // One that is not released lapses together with the lease.
+    await claim.release().catch(() => log.warn(`Completion claim not released: ${job.envelopeId}`));
 
     if (error === null) {
       processed += 1;

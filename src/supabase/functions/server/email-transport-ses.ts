@@ -13,6 +13,7 @@
  *   NW_SES_ACCESS_KEY_ID      IAM user with ses:SendRawEmail / SendEmail only
  *   NW_SES_SECRET_ACCESS_KEY
  */
+import { bytesToBase64 } from './base64.ts';
 import { sha256Hex } from './sha256.ts';
 import { attachmentHeader, plainFileName } from './file-name-header.ts';
 
@@ -54,15 +55,6 @@ export interface MimeMessageInput {
 }
 
 const CRLF = '\r\n';
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  const CHUNK = 0x8000;
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
-  }
-  return btoa(binary);
-}
 
 function utf8ToBase64(value: string): string {
   return bytesToBase64(new TextEncoder().encode(value));

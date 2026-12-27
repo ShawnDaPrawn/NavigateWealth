@@ -76,6 +76,14 @@ describe('esign completion queue', () => {
     expect(await getQueueDepth()).toBe(0);
   });
 
+  it('lets one of two isolates that drain at the same instant do the work', async () => {
+    await enqueueCompletion('env-1');
+    const [a, b] = await Promise.all([drainCompletionQueue(), drainCompletionQueue()]);
+    expect(work.complete).toHaveBeenCalledTimes(1);
+    expect(a.processed + b.processed).toBe(1);
+    expect(await getQueueDepth()).toBe(0);
+  });
+
   it('retries a job whose isolate died mid-way once its lease expires', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-23T23:52:49Z'));

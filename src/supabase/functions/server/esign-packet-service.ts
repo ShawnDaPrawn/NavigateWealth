@@ -37,6 +37,7 @@ import {
 import { getTemplate, getTemplateVersion } from './esign-template-service.ts';
 import { inviteToSign } from './esign-invitations.ts';
 import { isCarbonCopy } from './esign-signer-guards.ts';
+import { recipientsToFinish } from '../../../shared/esign/recipients.ts';
 import type {
   PacketRecord,
   PacketRecipient,
@@ -176,6 +177,8 @@ export async function startPacketRun(
     if (!params.recipients || params.recipients.length === 0) {
       return { error: 'At least one recipient required' };
     }
+    const unfinished = recipientsToFinish(params.recipients);
+    if (unfinished) return { error: unfinished };
     // A step with too few people puts the missing person's fields on somebody
     // else, so every step is checked before the first one is sent.
     for (const step of packet.steps) {
@@ -326,26 +329,23 @@ export async function advancePacketRunFromCompletion(
       return;
     }
 
-    run.current_step_index = nextIndex;
+    // A completion that is run again must not put a run back that has gone on.
+    run.current_step_index = Math.max(run.current_step_index, nextIndex);
     run.updated_at = new Date().toISOString();
     await kv.set(EsignKeys.packetRun(runId), run);
 
     // Spawn the next envelope. Failures here don't crash the
     // completion of envelope N — they just leave the run in a
     // recoverable 'failed' state the user can retry from.
-    const dispatch = await materialisePacketStep(run, nextIndex);
+    // A completion that was cut off is run again: a step that has its envelope
+    // by then must not be made and sent a second time.
+    const begun = run.steps.find((s) => s.step_index === nextIndex)?.envelope_id;
+    const dispatch = begun
+      ? await becameOfStep(begun)
+      : await materialisePacketStep(run, nextIndex);
     if (dispatch.error) {
-      const fresh = await getPacketRun(runId);
-      if (fresh) {
-        const stepRec = fresh.steps.find((s) => s.step_index === nextIndex);
-        if (stepRec) {
-          stepRec.status = 'failed';
-          stepRec.error = dispatch.error;
-        }
-        fresh.status = 'failed';
-        fresh.updated_at = new Date().toISOString();
-        await kv.set(EsignKeys.packetRun(runId), fresh);
-      }
+      const failed = { status: 'failed' as const, error: dispatch.error };
+      await noteStep(runId, nextIndex, failed, 'failed');
     }
   } catch (error) {
     log.error('advancePacketRunFromCompletion failed:', error);
@@ -368,6 +368,36 @@ interface MaterialiseResult {
   run?: PacketRunRecord;
   envelopeId?: string;
   error?: string;
+}
+
+/** Note on the run, as it is stored now, how far a step has come. */
+async function noteStep(
+  runId: string,
+  stepIndex: number,
+  fields: Partial<PacketRunStepRecord>,
+  status?: PacketRunRecord['status'],
+): Promise<PacketRunRecord | null> {
+  const run = await getPacketRun(runId);
+  if (!run) return null;
+  const next: PacketRunRecord = {
+    ...run,
+    status: status ?? run.status,
+    current_step_index: stepIndex,
+    updated_at: new Date().toISOString(),
+    steps: run.steps.map((s) => (s.step_index === stepIndex ? { ...s, ...fields } : s)),
+  };
+  await kv.set(EsignKeys.packetRun(runId), next);
+  return next;
+}
+
+/** What became of a step whose envelope was made before the run was cut off. */
+async function becameOfStep(envelopeId: string): Promise<MaterialiseResult> {
+  const signers = await getEnvelopeSigners(envelopeId);
+  if (signers.some((signer) => signer.invite_sent_at)) return { envelopeId };
+  return {
+    error:
+      'The document was made, but nobody was invited to sign it. Open it in E-Signature and send it, or send a reminder.',
+  };
 }
 
 /** A step's template: the pinned snapshot for reproducibility, or the live one. */
@@ -412,6 +442,8 @@ async function materialisePacketStep(
     if (created.error || !created.envelopeId)
       return { error: created.error || 'Failed to create envelope' };
     const envelopeId = created.envelopeId;
+    // Noted before anything is sent: see `advancePacketRunFromCompletion`.
+    await noteStep(run.id, stepIndex, { envelope_id: envelopeId });
 
     // 2. Add signers from the packet-run recipient slots. Templates
     //    keep a separate `recipients` array; we map by `order` if it
@@ -472,20 +504,11 @@ async function materialisePacketStep(
     }
 
     // 5. Update the run record.
-    const updatedRun = await getPacketRun(run.id);
-    if (updatedRun) {
-      const target = updatedRun.steps.find((s) => s.step_index === stepIndex);
-      if (target) {
-        target.envelope_id = envelopeId;
-        target.status = 'sent';
-        target.started_at = new Date().toISOString();
-      }
-      updatedRun.current_step_index = stepIndex;
-      updatedRun.updated_at = new Date().toISOString();
-      await kv.set(EsignKeys.packetRun(run.id), updatedRun);
-      return { run: updatedRun, envelopeId };
-    }
-    return { run, envelopeId };
+    const updatedRun = await noteStep(run.id, stepIndex, {
+      status: 'sent',
+      started_at: new Date().toISOString(),
+    });
+    return { run: updatedRun ?? run, envelopeId };
   } catch (error) {
     log.error(`materialisePacketStep failed for run ${run.id} step ${stepIndex}:`, error);
     return { error: getErrMsg(error) };

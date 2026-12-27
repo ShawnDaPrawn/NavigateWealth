@@ -54,14 +54,15 @@ const build = (name: string) => ({
       envelopeTitle: name,
       signedAt: AT,
       certificateAvailable: true,
+      isClient: true,
     }),
   senderComplete: () =>
     emails.createEnvelopeCompleteEmail({
       senderName: name,
+      envelopeId: 'e1',
       envelopeTitle: name,
       completedAt: AT,
       signers: [{ name, signedAt: AT }],
-      downloadLink: 'https://www.navigatewealth.co/portal',
     }),
   progress: () =>
     emails.createSigningProgressEmail({

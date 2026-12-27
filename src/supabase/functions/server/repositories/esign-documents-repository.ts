@@ -192,9 +192,12 @@ type SentFields = Required<
 >;
 
 /** Take a piece of work that only one worker may do. Null while another has it. */
-async function takeClaim(key: string): Promise<Claim | null> {
+async function takeClaim(
+  key: string,
+  expiresAt = Date.now() + INVITE_LEASE_MS,
+): Promise<Claim | null> {
   const owner = crypto.randomUUID();
-  const claim: Claim = { owner, expiresAt: Date.now() + INVITE_LEASE_MS };
+  const claim: Claim = { owner, expiresAt };
   if (!(await kv.setIfAbsent(key, claim))) {
     const current: Claim | null = await kv.get(key);
     if (!current || !Number.isFinite(current.expiresAt) || current.expiresAt > Date.now())
@@ -205,13 +208,17 @@ async function takeClaim(key: string): Promise<Claim | null> {
   return claim;
 }
 
-async function claimWork(key: string) {
-  const claim = await takeClaim(key);
+async function claimWork(key: string, expiresAt?: number) {
+  const claim = await takeClaim(key, expiresAt);
   return claim && { release: () => kv.delIfFieldEquals(key, 'owner', claim.owner) };
 }
 
 /** The right to make a missing signed copy, so that two people never make two. */
 export const claimSignedCopy = (id: string) => claimWork(EsignKeys.signedCopyClaim(id));
+
+/** The right to seal and email a document that everybody has signed, until its job's lease ends. */
+export const claimCompletion = (id: string, until: number) =>
+  claimWork(EsignKeys.completionClaim(id), until);
 
 /** The right to remind an envelope's signers: every server runs the reminder sweep. */
 export const claimReminderSweep = (id: string) => claimWork(EsignKeys.reminderClaim(id));

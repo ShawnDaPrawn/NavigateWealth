@@ -633,13 +633,16 @@ describe('POST /v1/envelopes/from-template', () => {
     [{ documentBase64: '' }, 'documentBase64 required'],
     [{ recipients: [] }, 'At least one recipient is required'],
     [{ recipients: 'not an array' }, 'At least one recipient is required'],
-  ])('rejects %j', async (over, message) => {
+    // Nobody could write to them.
+    [{ recipients: [{ name: 'A', email: 'a@b' }] }, 'Add a name and a valid email address for A.'],
+  ])('rejects %j, and stores nothing', async (over, message) => {
     const t = await makeTemplate();
     const res = await call('POST', '/v1/envelopes/from-template', {
       body: validBody(t.id, over as Record<string, unknown>),
     });
     expect(res.status).toBe(400);
     expect((await json(res)).error).toBe(message);
+    expect([...kvStore.keys()].filter((key) => /^esign:envelope:/.test(key))).toEqual([]);
   });
 
   it('rejects a body that is not JSON', async () => {
