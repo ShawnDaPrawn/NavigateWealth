@@ -135,10 +135,9 @@ export function ApplicationsTable({
   const searchInputGuard = useSearchInputAutofillGuard({ id: 'applications-table-search' });
   const [origin, setOrigin] = useState<OriginFilter>('all');
   const [submitted, setSubmitted] = useState<SubmittedFilter>('all');
-  const [page, setPage] = useState(0);
+  const [openPage, setPage] = useState(0);
 
-  // Rows belong to the open tab (the list may still hold the previous one
-  // for a moment while the next loads).
+  // Rows belong to the open tab.
   const statusMap: Record<TabStatus, string[] | null> = {
     incomplete: ['draft', 'in_progress'],
     pending: ['submitted'],
@@ -182,6 +181,9 @@ export function ApplicationsTable({
   }, [activeTab, origin, submitted, searchQuery]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  // The list can shrink under the open page: approving the only row of the
+  // last page left it blank.
+  const page = Math.min(openPage, pageCount - 1);
   const pageRows = filtered.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
   const filtersActive = origin !== 'all' || submitted !== 'all' || searchQuery.trim() !== '';
 
@@ -553,7 +555,7 @@ export function ApplicationsTable({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
+                onClick={() => setPage(page - 1)}
                 disabled={page === 0}
               >
                 Previous
@@ -561,7 +563,7 @@ export function ApplicationsTable({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+                onClick={() => setPage(page + 1)}
                 disabled={page >= pageCount - 1}
               >
                 Next

@@ -4,7 +4,7 @@
  * and the approve confirmation that says what approval does.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { makeTestQueryClient } from '@/test/utils';
@@ -427,6 +427,82 @@ describe('Applications table actions', () => {
       expect(toastError).toHaveBeenCalledWith('Failed to load application details'),
     );
     expect(api.getApplicationDetail).toHaveBeenCalledWith('25');
+  });
+
+  it('goes back a page when the last row of the last page has been dealt with', async () => {
+    const many = Array.from({ length: 26 }, (_, i) => app(String(i), 'submitted', 'Client' + i));
+    api.getApplications.mockResolvedValueOnce(many).mockResolvedValue(many.slice(0, 25));
+    renderAt();
+    await screen.findByText('Client0 Hendricks');
+    fireEvent.click(screen.getByText('Next'));
+    expect(screen.getByText('Showing 26–26 of 26')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText('Showing 1–25 of 25');
+    expect(screen.getByText('Client24 Hendricks')).toBeTruthy();
+    expect(screen.getByText('Previous').closest('button')?.disabled).toBe(true);
+    expect(screen.getByText('Next').closest('button')?.disabled).toBe(true);
+  });
+
+  const openTab = (name: RegExp) =>
+    fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
+
+  it('ignores a slow answer for a tab that is no longer open', async () => {
+    let answerPending: (list: Application[]) => void = () => undefined;
+    api.getApplications.mockImplementation((tab: string) =>
+      tab === 'pending'
+        ? new Promise<Application[]>((resolve) => {
+            answerPending = resolve;
+          })
+        : Promise.resolve([rows[1]]),
+    );
+    renderAt();
+    openTab(/Approved/);
+    await screen.findByText('Riaan Hendricks');
+    await act(async () => answerPending([rows[0]]));
+    expect(screen.getByText('Riaan Hendricks')).toBeTruthy();
+    expect(screen.queryByText(/No approved/)).toBeNull();
+  });
+
+  it('says that another tab is loading, and does not call it empty meanwhile', async () => {
+    let answerApproved: (list: Application[]) => void = () => undefined;
+    api.getApplications.mockImplementation((tab: string) =>
+      tab === 'approved'
+        ? new Promise<Application[]>((resolve) => {
+            answerApproved = resolve;
+          })
+        : Promise.resolve([rows[0]]),
+    );
+    renderAt();
+    await screen.findByText('Nadia Hendricks');
+    openTab(/Approved/);
+    await screen.findByText('Loading applications, please wait…');
+    expect(screen.queryByText(/No approved/)).toBeNull();
+    await act(async () => answerApproved([rows[1]]));
+    expect(screen.getByText('Riaan Hendricks')).toBeTruthy();
+  });
+
+  it('says that a tab could not be loaded when the tab before it had rows', async () => {
+    api.getApplications.mockImplementation(async (tab: string) => {
+      if (tab === 'approved') throw new Error('Network down');
+      return [rows[0]];
+    });
+    renderAt();
+    await screen.findByText('Nadia Hendricks');
+    openTab(/Approved/);
+    await screen.findByText('Unable to load applications');
+    expect(screen.queryByText(/No approved/)).toBeNull();
+    openTab(/Pending review/);
+    await screen.findByText('Nadia Hendricks');
+    expect(screen.queryByText('Unable to load applications')).toBeNull();
+  });
+
+  it('keeps the rows on the screen when only a refresh of them fails', async () => {
+    api.getApplications.mockResolvedValueOnce([rows[0]]).mockRejectedValue(new Error('Offline'));
+    renderAt();
+    await screen.findByText('Nadia Hendricks');
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Failed to load applications'));
+    expect(screen.getByText('Nadia Hendricks')).toBeTruthy();
   });
 
   it('retries a failed list and reloads both the rows and counts', async () => {
