@@ -85,7 +85,8 @@ type SessionUserLike =
 
 /**
  * Best-effort AppUser when KV/profile loading fails or times out. Uses Supabase
- * session metadata for personnel detection so admin routes are not bricked.
+ * session metadata for personnel detection so admin routes are not bricked. For
+ * a client it says `profileUnavailable`, because their status is not known.
  */
 export function buildAppUserFromAuthSessionFallback(
   userId: string,
@@ -126,6 +127,7 @@ export function buildAppUserFromAuthSessionFallback(
     accountType: undefined,
     adviserAssigned: isSuperAdmin,
     suspended: false,
+    ...(isSuperAdmin ? {} : { profileUnavailable: true }),
   };
 }
 

@@ -12,6 +12,10 @@ const ADMIN_ROLES = new Set(['admin', 'super_admin', 'super-admin']);
 // are admin-only transitions — without this whitelist any caller could
 // self-approve and unlock the portal (SECURITY-AUDIT H-8).
 const SELF_SERVICE_STATUSES = new Set(['application_in_progress', 'submitted_for_review']);
+// What a client may not take back: a decision, an application the firm already
+// has, or a block on the account. Without this an approved client who reached
+// "Choose your account type" lost the portal with one click.
+const SETTLED_STATUSES = new Set(['submitted_for_review', 'approved', 'suspended', 'closed']);
 const VALID_ACCOUNT_TYPES = new Set(['personal', 'business', 'adviser']);
 
 /**
@@ -56,6 +60,17 @@ app.post('/update-status', requireAuth, async (c) => {
     if (!profile) {
       log.warn('No profile found for update-status', { userId });
       return c.json({ error: 'Profile not found' }, 404);
+    }
+
+    const current = profile.accountStatus;
+    if (!isAdmin && current !== accountStatus && SETTLED_STATUSES.has(String(current))) {
+      return c.json(
+        {
+          error: 'Your account already has an application with us. Reload the page to see it.',
+          code: 'STATUS_SETTLED',
+        },
+        409,
+      );
     }
 
     const now = new Date().toISOString();

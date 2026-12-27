@@ -39,6 +39,7 @@ import {
   sessionTwoFactorVerifiedAt,
 } from './repositories/two-factor-session-repository.ts';
 import { stripBearerPrefix } from './bearer-token.ts';
+import { validatePassword } from './passwordValidator.ts';
 
 const app = new Hono();
 const log = createModuleLogger('security');
@@ -68,6 +69,14 @@ app.post('/:userId/password', requireAuth, async (c) => {
       );
     }
     const { currentPassword, newPassword, emailPassword } = parsed.data;
+    const isAdminReset = isAdminRole(userRole) && authUserId !== userId;
+
+    // The rule sign-up and reset use. The staff reset sends a random password
+    // that nobody is told, so what an admin sends is held to its length only.
+    const { errors } = validatePassword(newPassword);
+    if (isAdminReset ? newPassword.length < 12 : errors.length > 0) {
+      return c.json({ success: false, error: errors.join('. ') }, 400);
+    }
 
     log.info(`🔐 Changing password for user: ${userId}`);
 
@@ -78,8 +87,6 @@ app.post('/:userId/password', requireAuth, async (c) => {
       log.error('❌ User not found:', getUserError);
       return c.json({ success: false, error: 'User not found' }, 404);
     }
-
-    const isAdminReset = isAdminRole(userRole) && authUserId !== userId;
 
     if (!isAdminReset) {
       const userEmail = user.user.email;

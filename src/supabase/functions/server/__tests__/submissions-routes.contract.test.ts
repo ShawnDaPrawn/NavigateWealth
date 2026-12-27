@@ -172,6 +172,19 @@ describe('admin invitations', () => {
     });
   });
 
+  it('writes what staff typed as text in the email', async () => {
+    const personalMessage = 'Fees < 1%\n<b>Call me</b>';
+    await invite({ ...body, recipientName: 'Sam <Jnr>', emailSubject: 'Q & A', personalMessage });
+    expect(render.mock.calls[0]).toMatchObject([
+      expect.stringContaining('Fees &lt; 1%<br />&lt;b&gt;Call me&lt;/b&gt;'),
+      { greeting: 'Dear Sam &lt;Jnr&gt;,', subtitle: 'Q &amp; A' },
+    ]);
+    expect(send.mock.calls[0][0]).toMatchObject({
+      subject: 'Q & A',
+      text: expect.stringMatching(/^Dear Sam <Jnr>,/),
+    });
+  });
+
   it('uses the default greeting and reports a failed delivery', async () => {
     send.mockResolvedValueOnce(false);
     expect((await invite(body, 500)).success).toBe(false);

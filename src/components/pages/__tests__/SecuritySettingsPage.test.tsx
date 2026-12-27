@@ -12,11 +12,12 @@ const settings = vi.hoisted(() => ({
   passwordLastChanged: null as string | null,
   pendingEmailChange: null,
 }));
+const typed = vi.hoisted(() => ({ currentPassword: '', newPassword: '', confirmPassword: '' }));
 vi.mock('../../../hooks/useSecuritySettings', () => ({
   useSecuritySettings: () => ({
     isLoading: false,
     activityLoading: false,
-    passwordData: { currentPassword: '', newPassword: '', confirmPassword: '' },
+    passwordData: typed,
     emailChangeData: {},
     securitySettings: settings,
     activityLogs: [],
@@ -52,6 +53,22 @@ describe('Sign-in and security', () => {
     expect(within(card).getByText('not recorded')).toBeTruthy();
     fireEvent.click(within(card).getByRole('button', { name: 'Turn on two-step sign-in' }));
     expect(screen.getByText('Two-step sign-in', { selector: '.ds-h2' })).toBeTruthy();
+  });
+
+  it('does not call a password strong that would be refused', () => {
+    typed.newPassword = 'Tr0ut!9x';
+    const { unmount } = open();
+    const show = () => fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+    show();
+    expect(screen.getByText('At least 12 characters')).toBeTruthy();
+    expect(screen.queryByText(/^(Very )?Strong$/)).toBeNull();
+    unmount();
+
+    typed.newPassword = 'Kh1mba!Zwelithu#7';
+    open();
+    show();
+    expect(screen.getByText('Very Strong')).toBeTruthy();
+    typed.newPassword = '';
   });
 
   it('names its sections in plain words and drops the step once two-step sign-in is on', () => {

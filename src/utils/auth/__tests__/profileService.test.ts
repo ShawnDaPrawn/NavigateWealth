@@ -76,6 +76,16 @@ describe('buildAppUserFromAuthSessionFallback', () => {
     expect(result.role).toBe('client');
     expect(result.accountStatus).not.toBe('approved');
     expect(result.adviserAssigned).toBe(false);
+    // The status above is a default. The route guards must not act on it.
+    expect(result.profileUnavailable).toBe(true);
+  });
+
+  it('does not hold up staff, whose pages do not depend on a client profile', () => {
+    const staff = buildAppUserFromAuthSessionFallback('u-009', 'admin@firm.co', {
+      user_metadata: { role: 'admin' },
+    });
+    const owner = buildAppUserFromAuthSessionFallback('u-super', 'shawn@navigatewealth.co');
+    expect([staff.profileUnavailable, owner.profileUnavailable]).toEqual([undefined, undefined]);
   });
 
   it('returns super_admin AppUser for super admin email', () => {

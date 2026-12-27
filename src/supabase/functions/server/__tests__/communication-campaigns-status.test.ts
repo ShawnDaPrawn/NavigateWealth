@@ -80,6 +80,7 @@ const { kvStore } = await import('./helpers/contract-harness.ts');
 const { createCampaign, listCampaignsFiltered, sendCampaign } =
   await import('../communication-campaigns.ts');
 const repo = await import('../communication-repo.ts');
+const { createEmailTemplate } = await import('../email-service.ts');
 
 type StoredCampaign = Awaited<ReturnType<typeof repo.getCampaignById>>;
 
@@ -392,14 +393,18 @@ describe('sendCampaign — external contacts', () => {
     });
     kvStore.set(`communication:campaigns:${id}`, {
       ...(kvStore.get(`communication:campaigns:${id}`) as object),
-      subject: 'Hi {{first_name}}',
+      subject: 'Hi {{full_name}}',
       bodyHtml: '<p>{{full_name}}</p>',
     });
     await sendCampaign(id, 'admin-1');
     expect(sendEmailMock.mock.calls[0][0]).toMatchObject({
-      subject: 'Hi Zoë',
+      subject: 'Hi Zoë <b> Nel',
       html: '<html><p>Zoë &lt;b&gt; Nel</p>',
     });
+    expect(createEmailTemplate).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ title: 'Hi Zoë &lt;b&gt; Nel' }),
+    );
   });
 
   it('asks the transport to throw so an external rejection can be classified', async () => {

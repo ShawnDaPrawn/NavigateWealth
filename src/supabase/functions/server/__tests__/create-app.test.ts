@@ -170,12 +170,18 @@ describe('createApp: health probes', () => {
 
   it('reports unready with a 503 when the KV store is unreachable', async () => {
     kvState.failing = true;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await get(createApp({ mounts: [] }), `${PREFIX}/health/ready`);
     expect(res.status).toBe(503);
-    await expect(res.json()).resolves.toMatchObject({
+    const body = await res.json();
+    expect(body).toMatchObject({
       status: 'unready',
       checks: { kv: 'fail', mounts: 'ok' },
     });
+    // Which check failed is public. Why it failed is for the log.
+    expect(JSON.stringify(body)).not.toContain('kv unreachable');
+    expect(log).toHaveBeenCalledWith(expect.any(String), 'kv unreachable');
+    log.mockRestore();
   });
 });
 

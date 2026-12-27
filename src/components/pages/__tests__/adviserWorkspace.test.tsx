@@ -21,7 +21,7 @@ vi.mock('@/hooks/useSecuritySettings', () => ({
     securitySettings: { twoFactorEnabled: false, passwordLastChanged: null },
     passwordData: {
       currentPassword: 'original',
-      newPassword: 'Example.123456',
+      newPassword: 'Kh1mba!Zwelithu#7',
       confirmPassword: 'Mismatch',
     },
   }),
@@ -73,7 +73,7 @@ it('blocks mismatched password confirmation even for a strong password and contr
     </MemoryRouter>,
   );
   fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
-  expect(screen.getByText('Strong')).toBeTruthy();
+  expect(screen.getByText('Very Strong')).toBeTruthy();
   expect(screen.getByText('Passwords do not match.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Update Password' }).hasAttribute('disabled')).toBe(
     true,

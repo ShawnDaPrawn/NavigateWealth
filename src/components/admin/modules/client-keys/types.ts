@@ -14,7 +14,6 @@ export interface ClientKeyValue {
   dataType: 'currency' | 'number' | 'percentage' | 'text' | 'date' | 'boolean';
   category: string;
   isCalculated: boolean;
-  lastUpdated?: string;
   contributingPolicies?: ContributingPolicy[];
 }
 
@@ -28,6 +27,5 @@ export interface ContributingPolicy {
 
 export interface ClientKeysResponse {
   keys: ClientKeyValue[];
-  lastCalculated: string;
   totalCategories: number;
 }

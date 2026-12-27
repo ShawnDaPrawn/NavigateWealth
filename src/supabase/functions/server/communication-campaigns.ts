@@ -27,6 +27,7 @@ import { classifyDeliveryFailure } from './email-delivery-classification.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { scheduleProblem } from '../../../shared/communication/schedule.ts';
 import { fillMergeFields, mergeFieldProblem } from '../../../shared/communication/mergeFields.ts';
+import { escapeHtml } from './shared-validation-utils.ts';
 import { getCampaignGroupLabel, getCampaignGroups } from './communication-group-selection.ts';
 
 const log = createModuleLogger('communication-service');
@@ -541,7 +542,7 @@ async function runSend(
         const subject = fillMergeFields(campaign.subject, values);
         const unsubscribeLink = `https://www.navigatewealth.co/newsletter/unsubscribe?email=${encodeURIComponent(extEmail)}`;
         const html = createEmailTemplateFn(fillMergeFields(campaign.bodyHtml, values, 'html'), {
-          title: subject,
+          title: escapeHtml(subject),
           unsubscribeLink,
         });
 

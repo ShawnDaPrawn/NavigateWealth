@@ -15,6 +15,7 @@ import {
   resolveClientPhone,
 } from './client-display-name.ts';
 import { fillMergeFields, hasMergeField } from '../../../shared/communication/mergeFields.ts';
+import { escapeHtml } from './shared-validation-utils.ts';
 import type {
   Message,
   MessageCreate,
@@ -193,7 +194,7 @@ export async function sendMessage(
             cc: ccNormalized.accepted.length > 0 ? ccNormalized.accepted : undefined,
             subject: resolvedSubject,
             html: createEmailTemplate(resolvedContent, {
-              title: resolvedSubject,
+              title: escapeHtml(resolvedSubject),
               footerSettings: await getFooterSettings(),
             }),
             text: resolvedContent.replace(/<[^>]*>/g, ''),

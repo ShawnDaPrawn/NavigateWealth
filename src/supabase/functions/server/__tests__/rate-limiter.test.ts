@@ -47,6 +47,18 @@ describe('atomic authentication rate limiter', () => {
     });
   });
 
+  it.each([
+    [30 * 60_000, 'Too many attempts. Please try again in 30 minutes.'],
+    [20_000, 'Too many attempts. Please try again in 1 minute.'],
+  ])('says how long to wait, not the time on the server (%i ms)', async (left, reason) => {
+    // The server's clock is two hours behind the person who reads this.
+    rpc.mockResolvedValue({
+      data: { allowed: false, remaining: 0, resetAt: Date.now() + left, blocked: true },
+      error: null,
+    });
+    await expect(checkRateLimit('signer-1', 'otp', config)).resolves.toMatchObject({ reason });
+  });
+
   it('fails closed when the database decision is unavailable', async () => {
     rpc.mockResolvedValue({ data: null, error: new Error('database unavailable') });
 

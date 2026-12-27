@@ -74,9 +74,9 @@ it('tracks password strength, independent visibility and clears the fields after
   enter('New Password', 'abc');
   expect(screen.getByText('Weak')).toBeTruthy();
   enter('New Password', 'Testing2');
-  expect(screen.getByText('Medium')).toBeTruthy();
+  expect(screen.getByText('Fair')).toBeTruthy();
   enter('New Password', 'TestFixture!9');
-  expect(screen.getByText('Strong')).toBeTruthy();
+  expect(screen.getByText('Very Strong')).toBeTruthy();
   enter('Confirm New Password', 'TestFixture!9');
   click('Show current password');
   expect(input('Current Password').type).toBe('text');

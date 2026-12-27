@@ -19,6 +19,10 @@ const auth = vi.hoisted(() => ({
   inviteUserByEmail: vi.fn(async () => ({ data: { user: { id: 'new-user' } }, error: null })),
   updateUserById: vi.fn(async () => ({ data: {}, error: null as unknown })),
   deleteUser: vi.fn(async () => ({ data: {}, error: null })),
+  generateLink: vi.fn(async () => ({
+    data: { properties: { action_link: 'https://example.com/invite' } },
+    error: null,
+  })),
 }));
 
 vi.mock('../supabase-sdk.ts', () => ({
@@ -34,6 +38,7 @@ vi.mock('../email-service.ts', () => ({ sendEmail: vi.fn(async () => true) }));
 
 const { kvStore } = await import('./helpers/contract-harness.ts');
 const { PersonnelService } = await import('../client-management-personnel-service.ts');
+const { sendEmail } = await import('../email-service.ts');
 
 const payload = {
   email: 'new.staff@navigatewealth.co',
@@ -62,6 +67,25 @@ describe('inviteUser', () => {
     // Otherwise the admin could neither resend nor cancel it, and a retry
     // would hit "already registered".
     expect(auth.deleteUser).toHaveBeenCalledWith('new-user');
+  });
+});
+
+describe('an invitation sent again', () => {
+  it('greets the person by the name an admin typed, as text', async () => {
+    kvStore.set('personnel:profile:staff-1', {
+      id: 'staff-1',
+      email: 's@x.co',
+      status: 'pending',
+      firstName: 'Sam <Jnr>',
+      lastName: 'Staff',
+    });
+    auth.inviteUserByEmail.mockResolvedValueOnce({
+      data: null,
+      error: { status: 422, message: 'already been registered' },
+    } as never);
+    await PersonnelService.resendInvite('admin', 'staff-1');
+    const [{ html }] = vi.mocked(sendEmail).mock.calls[0] as unknown as [{ html: string }];
+    expect(html).toContain('<strong>Sam &lt;Jnr&gt; Staff</strong>');
   });
 });
 

@@ -38,6 +38,8 @@
  *   at that point.
  * - Sign-out (including the inactivity timeout and a session expiring)
  *   deletes the entry and empties the in-memory cache.
+ * - A page that opens with no staff user signed in deletes every entry: the
+ *   session they were saved in ended while its tab was closed.
  * - Only staff (admin) sessions persist; client-portal sessions do not.
  * - A query can opt out with `meta: { persist: false }`.
  *
@@ -156,6 +158,8 @@ export interface QueryCachePersister {
   start(userId: string): Promise<void>;
   /** Stop saving, delete the user's entry and empty the in-memory cache. */
   signOut(): Promise<void>;
+  /** Delete every saved entry on this device; what is in memory stays. */
+  discardSaved(): Promise<void>;
   /** Write any pending change now (page hidden / unloading). */
   flush(): Promise<void>;
   /** The user currently being persisted, if any. */
@@ -236,6 +240,15 @@ export function createQueryCachePersister(options: {
     dirty = false;
   };
 
+  const deleteEntries = async (keep?: string) => {
+    const keys = await storage.keys();
+    await Promise.all(
+      keys
+        .filter((key) => key.startsWith(ENTRY_PREFIX) && key !== keep)
+        .map((key) => storage.delete(key)),
+    );
+  };
+
   return {
     get userId() {
       return userId;
@@ -252,12 +265,7 @@ export function createQueryCachePersister(options: {
 
       try {
         // Delete every other user's entry: one browser, one persisted user.
-        const keys = await storage.keys();
-        await Promise.all(
-          keys
-            .filter((key) => key.startsWith(ENTRY_PREFIX) && key !== entryKey(nextUserId))
-            .map((key) => storage.delete(key)),
-        );
+        await deleteEntries(entryKey(nextUserId));
 
         const entry = await storage.get(entryKey(nextUserId));
         if (userId !== nextUserId) return; // signed out while reading
@@ -316,6 +324,14 @@ export function createQueryCachePersister(options: {
         } catch (error) {
           logger.debug('Query cache delete failed', { error });
         }
+      }
+    },
+
+    async discardSaved() {
+      try {
+        await deleteEntries();
+      } catch (error) {
+        logger.debug('Query cache delete failed', { error });
       }
     },
 

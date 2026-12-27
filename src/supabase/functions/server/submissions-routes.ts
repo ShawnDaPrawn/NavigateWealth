@@ -37,7 +37,7 @@ import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { sendEmail, createEmailTemplate, getFooterSettings } from './email-service.ts';
 import { createModuleLogger } from './stderr-logger.ts';
-import { formatZodError } from './shared-validation-utils.ts';
+import { escapeHtml, formatZodError } from './shared-validation-utils.ts';
 import {
   CreateSubmissionSchema,
   UpdateSubmissionSchema,
@@ -94,17 +94,17 @@ app.post(
     let bodyContent =
       emailBody || "<p>We'd like to invite you to complete a form on our website.</p>";
     if (personalMessage && personalMessage.trim()) {
-      bodyContent = `<p style="padding: 12px 16px; background: #f3f4f6; border-left: 3px solid #6d28d9; border-radius: 4px; margin-bottom: 16px; font-style: italic; color: #374151;">${personalMessage.replace(/\n/g, '<br />')}</p>${bodyContent}`;
+      bodyContent = `<p style="padding: 12px 16px; background: #f3f4f6; border-left: 3px solid #6d28d9; border-radius: 4px; margin-bottom: 16px; font-style: italic; color: #374151;">${escapeHtml(personalMessage).replace(/\n/g, '<br />')}</p>${bodyContent}`;
     }
 
     const footerSettings = await getFooterSettings();
 
     const html = createEmailTemplate(bodyContent, {
       title: 'Navigate Wealth',
-      subtitle: emailSubject || "You're Invited",
-      greeting,
+      subtitle: escapeHtml(emailSubject || "You're Invited"),
+      greeting: escapeHtml(greeting),
       buttonUrl: formUrl,
-      buttonLabel: emailButtonLabel || 'Get Started',
+      buttonLabel: escapeHtml(emailButtonLabel || 'Get Started'),
       footerNote:
         'This invitation was sent on behalf of Navigate Wealth (FSP 54606). If you did not expect this invitation, you may safely ignore this email.',
       footerSettings,

@@ -283,6 +283,34 @@ describe('update-status auth enforcement (H-8)', () => {
     );
   });
 
+  it.each(['approved', 'submitted_for_review', 'suspended', 'closed'])(
+    'does not let a client take back the status "%s"',
+    async (accountStatus) => {
+      kvStore.set(profileKey, { accountStatus, metadata: {} });
+      const res = await statusApp.request('/update-status', {
+        method: 'POST',
+        headers: asClient1,
+        body: JSON.stringify({ userId: 'client-1', accountStatus: 'application_in_progress' }),
+      });
+      expect(res.status).toBe(409);
+      expect(kvStore.get(profileKey)).toEqual({ accountStatus, metadata: {} });
+    },
+  );
+
+  it.each([undefined, 'no_application', 'declined'])(
+    'lets a client start an application from the status "%s"',
+    async (accountStatus) => {
+      kvStore.set(profileKey, { accountStatus, metadata: {} });
+      const res = await statusApp.request('/update-status', {
+        method: 'POST',
+        headers: asClient1,
+        body: JSON.stringify({ userId: 'client-1', accountStatus: 'application_in_progress' }),
+      });
+      expect(res.status).toBe(200);
+      expect(kvStore.get(profileKey)).toMatchObject({ accountStatus: 'application_in_progress' });
+    },
+  );
+
   it('rejects an invalid accountType from a client', async () => {
     const res = await statusApp.request('/update-status', {
       method: 'POST',

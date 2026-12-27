@@ -49,6 +49,7 @@ import {
   createPlainTextEmail,
 } from './email-service.ts';
 import { listSubscribers } from './newsletter-service.ts';
+import { escapeHtml } from './shared-validation-utils.ts';
 
 const app = new Hono();
 const log = createModuleLogger('client-birthdays');
@@ -221,7 +222,9 @@ app.post(
       }
 
       const firstName = (client.firstName || '').trim() || 'there';
-      const fill = (text: string) => text.replace(/\{\{\s*\.FirstName\s*\}\}/g, firstName);
+      const plain = (text: string) => text.replace(/\{\{\s*\.FirstName\s*\}\}/g, () => firstName);
+      const fill = (text: string) =>
+        text.replace(/\{\{\s*\.FirstName\s*\}\}/g, () => escapeHtml(firstName));
 
       const unsubscribeLink = `https://www.navigatewealth.co/newsletter/unsubscribe?email=${encodeURIComponent(email)}`;
 
@@ -240,7 +243,7 @@ app.post(
       // an admin editing the copy in the UI must not leave the plain-text part
       // saying something different from the HTML.
       const text = createPlainTextEmail(
-        `${fill(template.greeting)}\n\n${htmlToPlainText(fill(template.bodyHtml))}`,
+        `${plain(template.greeting)}\n\n${htmlToPlainText(plain(template.bodyHtml))}`,
         unsubscribeLink,
       );
 
@@ -249,7 +252,7 @@ app.post(
           kind: 'client_birthday',
           clientId: client.id,
           to: email,
-          subject: fill(template.subject),
+          subject: plain(template.subject),
           html,
           text,
         });

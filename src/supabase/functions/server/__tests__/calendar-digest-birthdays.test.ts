@@ -320,6 +320,26 @@ describe('what the advisor is told', () => {
   });
 });
 
+describe('the name a client typed', () => {
+  it('reaches the email as text, not as HTML', async () => {
+    vi.setSystemTime(new Date('2026-06-15T08:00:00Z'));
+    getAllClients.mockResolvedValue([
+      client({
+        firstName: '<a href="https://example.com">Ada</a>',
+        lastName: 'Smith & Co',
+        dateOfBirth: '1990-06-15',
+      }),
+    ]);
+
+    await run();
+
+    const mail = sendEmail.mock.calls[0][0] as { html: string; text: string };
+    expect(mail.html).not.toContain('<a ');
+    expect(mail.html).toContain('Smith &amp; Co');
+    expect(mail.text).toContain('Smith & Co');
+  });
+});
+
 describe('failure handling', () => {
   it('returns 500 rather than a false all-clear when clients cannot be loaded', async () => {
     vi.setSystemTime(new Date('2026-06-15T08:00:00Z'));

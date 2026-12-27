@@ -28,6 +28,7 @@ vi.mock('../auth-mw.ts', async () => {
   const gate = makeRoleGate(['client', 'admin'], 'FORBIDDEN');
   return { requireAuth: gate, requirePrimaryAuth: gate };
 });
+vi.mock('../rateLimiter.ts', () => ({ checkRateLimit: async () => ({ allowed: true }) }));
 vi.mock('../admin-audit-service.ts', () => ({ AdminAuditService: { record: vi.fn() } }));
 vi.mock('../email-service.ts', () => ({
   sendEmail: vi.fn(async () => true),
@@ -72,8 +73,8 @@ const post = (path: string, body: object) =>
 
 const changeEmail = (currentPassword: string) =>
   post('/email-change/request', { newEmail: 'second@example.org', currentPassword });
-const changePassword = (currentPassword: string) =>
-  post('/password', { currentPassword, newPassword: 'Another-Pass-2' });
+const changePassword = (currentPassword: string, newPassword = 'Kh1mba!Zwelithu#7') =>
+  post('/password', { currentPassword, newPassword });
 
 beforeEach(() => {
   kvStore.clear();
@@ -93,8 +94,30 @@ it('ends every session but this one when they change their password', async () =
 });
 
 it.each([
+  ['Tr0ut!9x', 'at least 12 characters'],
+  ['navigatewealth', 'at least 3 of'],
+])('holds a new password to the sign-up rule: %s', async (newPassword, reason) => {
+  const refused = await changePassword(PASSWORD, newPassword);
+  expect(refused.status).toBe(400);
+  expect((await refused.json()).error).toContain(reason);
+});
+
+it('lets staff send the random password that nobody is told', async () => {
+  // Two letters in a row or three alike are chance in a random string.
+  const newPassword = 'Aa1!' + '0123abcddd'.repeat(5);
+  const reset = (value: string) =>
+    request(app, '/somebody-else/password', {
+      method: 'POST',
+      as: 'admin',
+      body: { currentPassword: 'admin-override', newPassword: value },
+    });
+  expect((await reset(newPassword)).status).toBe(200);
+  expect((await reset('Tr0ut!9x')).status).toBe(400);
+});
+
+it.each([
   ['an email change', changeEmail],
-  ['a password change', changePassword],
+  ['a password change', (current: string) => changePassword(current)],
 ])('says the password is wrong only when it is, for %s', async (_what, change) => {
   const wrong = await change('Not-My-Pass-9');
   expect(wrong.status).toBe(400);

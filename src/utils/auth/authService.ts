@@ -173,6 +173,13 @@ export async function authenticateWithPassword(
           'rate_limited',
         );
       }
+      // The service failed, so no password was checked.
+      if (response.status >= 500) {
+        throw new AuthError(
+          'We could not check your sign-in just now. Please try again in a few minutes.',
+          'network_error',
+        );
+      }
       throw new AuthError(result.error || AUTH_ERRORS.INVALID_CREDENTIALS, 'invalid_credentials');
     }
 
