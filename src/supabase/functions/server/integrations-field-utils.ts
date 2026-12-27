@@ -4,7 +4,7 @@
  *
  * Extracted verbatim from integrations.ts. Schema lookup + policy-number
  * resolution + field-value coercion + portal-meaning resolution, plus the tiny
- * value/date predicates (isBlank/valuesDiffer/isValidDate). Shared by the
+ * value predicates (isBlank/valuesDiffer). Shared by the
  * spreadsheet-sync routes and the portal extraction path, so it lives in a
  * common module both import from (vs a circular import back into
  * integrations.ts). Behaviour-preserving move.
@@ -292,8 +292,4 @@ export function resolveRawPortalValue(params: {
   return semanticMatch
     ? { key: semanticMatch[0], value: semanticMatch[1] }
     : { key: params.sourceHeader, value: undefined };
-}
-export function isValidDate(dateString: string): boolean {
-  const date = new Date(dateString);
-  return !isNaN(date.getTime());
 }

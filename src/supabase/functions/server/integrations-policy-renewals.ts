@@ -5,7 +5,7 @@
  * (`GET /integrations/policy-renewals`) reads it.
  */
 import { DEFAULT_SCHEMAS } from './default-schemas.ts';
-import { isValidDate } from './integrations-field-utils.ts';
+import { parseDay } from './integrations-import-values.ts';
 import type { KvSchema, PolicyRenewal, SchemaField } from './integrations-types.ts';
 
 /**
@@ -88,9 +88,9 @@ export function collectPolicyRenewals(
       let inceptionFieldName: string = 'Date of Inception';
 
       for (const { fieldId, fieldName } of fieldsToCheck) {
-        const val = policy.data[fieldId];
-        if (val && isValidDate(val)) {
-          inceptionDate = val;
+        const day = parseDay(policy.data[fieldId]);
+        if (day) {
+          inceptionDate = day;
           inceptionFieldName = fieldName;
           break;
         }
@@ -100,9 +100,9 @@ export function collectPolicyRenewals(
         for (const field of schemaFields) {
           const fieldType = (field.type || '').toLowerCase();
           if (fieldType === 'date_inception') {
-            const val = policy.data[field.id];
-            if (val && isValidDate(val)) {
-              inceptionDate = val;
+            const day = parseDay(policy.data[field.id]);
+            if (day) {
+              inceptionDate = day;
               inceptionFieldName = field.name || 'Date of Inception';
               break;
             }
