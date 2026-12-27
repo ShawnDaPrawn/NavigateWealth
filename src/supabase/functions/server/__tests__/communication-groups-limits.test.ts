@@ -364,13 +364,7 @@ describe('newsletter group changes', () => {
     store.set('communication:groups:' + id, {
       id,
       type: 'system',
-      externalContacts: [
-        outside,
-        contact('unknown@example.com'),
-        contact(retained.email),
-        contact('broken'),
-        contact(''),
-      ],
+      externalContacts: [outside, contact('unknown@example.com'), contact('broken'), contact('')],
     });
     store.set('newsletter:' + outside.email, { ...outside, active: true });
     store.set('newsletter:' + retained.email, {
@@ -408,6 +402,34 @@ describe('newsletter group changes', () => {
       active: true,
     });
     expect([...store.keys()].filter((key) => key.startsWith('newsletter:'))).toHaveLength(3);
+  });
+
+  it('leaves somebody out who unsubscribed while the group was open', async () => {
+    const left = {
+      active: false,
+      unsubscribedAt: '2026-05-01T11:00:00.000Z',
+      removedBy: 'one-click',
+    };
+    const gone = contact('gone@example.com');
+    const listed = contact('listed@example.com');
+    store.set('newsletter:gone@example.com', { email: gone.email, ...left });
+    store.set('newsletter:listed@example.com', { email: listed.email, ...left });
+    // Leaving took one of them off the list. The editor still shows both.
+    store.set('communication:groups:' + id, { id, type: 'system', externalContacts: [listed] });
+    await updateGroup(id, {
+      externalContacts: [gone, { ...listed, name: 'Lee Listed' }, contact('new@example.com')],
+    });
+    expect(store.get('newsletter:gone@example.com')).toMatchObject(left);
+    expect(store.get('newsletter:listed@example.com')).toMatchObject(left);
+    expect(store.get('newsletter:new@example.com')).toMatchObject({ active: true });
+
+    const again = { ...gone, subscribedAt: '2026-05-01T12:00:00.000Z' };
+    store.set('communication:groups:' + id, { id, type: 'system', externalContacts: [] });
+    await updateGroup(id, { externalContacts: [again] });
+    expect(store.get('newsletter:gone@example.com')).toMatchObject({
+      active: true,
+      unsubscribedAt: null,
+    });
   });
 
   it('handles first import, resolves duplicate addresses once and keeps an existing display name', async () => {

@@ -204,6 +204,12 @@ export async function syncNewsletterSubscribersFromGroupUpdate(
   for (const [email, contact] of nextMap) {
     const key = `newsletter:${email}`;
     const existing = (await kv.get(key)) as Record<string, unknown> | null;
+    const before = previousMap.get(email);
+    if (existing && before && before.name === contact.name) continue;
+    // Somebody who left stays out, unless an admin added them again since. The
+    // editor may have been open, with them still in its list, when they left.
+    const leftAt = existing?.active === false ? existing.unsubscribedAt : undefined;
+    if (leftAt && (before || String(contact.subscribedAt ?? now) < String(leftAt))) continue;
     const split = splitFullName(contact.name);
     const existingFirstName = typeof existing?.firstName === 'string' ? existing.firstName : '';
     const existingSurname = typeof existing?.surname === 'string' ? existing.surname : '';
