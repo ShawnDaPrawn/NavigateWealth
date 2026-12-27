@@ -19,7 +19,7 @@ Saturday 06:00 SAST      hourly                 Sunday 16:00 SAST          hourl
 │ (Claude/ChatGPT) │  │ render-images     │  │ (Claude/ChatGPT)     │  │ sync-buffer       │
 │                  │  │                   │  │                      │  │                   │
 │ articles (SQL)   │  │ pending briefs →  │  │ candidates (SQL)     │  │ Buffer status →   │
-│ + web search     │  │ DALL-E → public   │  │ + web search         │  │ published/failed  │
+│ + web search     │  │ image → public    │  │ + web search         │  │ published/failed  │
 │ → social_assets  │  │ bucket → image_url│  │ → Buffer create_post │  │ on social_assets  │
 └──────────────────┘  └──────────────────┘  │ → mark_scheduled     │  └──────────────────┘
                                              └──────────────────────┘
@@ -33,7 +33,7 @@ Two hard facts shaped the design:
   ChatGPT task has no such API access either. Both DO have a **Supabase connector** and a
   **Buffer connector**, so the contract is the database schema plus Buffer's own tools.
 - **A text model cannot make an Instagram image.** The routine writes an `image_brief`; the
-  Edge Function's hourly job renders it with DALL-E 3 into a **public** bucket so Buffer
+  Edge Function's hourly job renders it with `gpt-image-2` into a **public** bucket so Buffer
   can fetch it later. Instagram candidates are only selectable once their image is `ready`.
 
 ## Related: the Assets tab
@@ -189,7 +189,7 @@ from public.social_assets where week_key = '2026-W38' order by channel, selectio
 | -------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | Batch stays `generating`                           | The generation run stopped early.                                         | Re-run it; it continues with the missing assets per channel.                                                  |
 | Instagram skipped: images pending                  | The render job has not run since generation.                              | Check the `social-automation-render-images` cron (query C); or click "Render images now".                     |
-| Image `failed`                                     | DALL-E rejected the brief (content policy) or storage failed.             | Card → "Retry image", or remove the asset.                                                                    |
+| Image `failed`                                     | OpenAI refused the brief (content policy), or storage failed.             | Card → "Retry image", or remove the asset.                                                                    |
 | Asset `failed` with a Buffer error                 | `create_post` rejected (token expired, plan limit, missing image).        | Fix in Buffer (reconnect channel / plan), then re-run scheduling or post manually.                            |
 | Batch `failed` after scheduling                    | Nothing could be scheduled — read `run_report.selection`.                 | Usually Buffer unreachable or all channels skipped.                                                           |
 | `scheduled` never becomes `published`              | `social-automation-sync-buffer` not running.                              | Query C on the cron; "Sync Buffer now" as a stopgap.                                                          |
@@ -197,7 +197,7 @@ from public.social_assets where week_key = '2026-W38' order by channel, selectio
 
 ## Costs
 
-DALL-E 3 standard: roughly $0.04 (1024²) to $0.08 (1792×1024) per image; at five Instagram
-briefs plus a few LinkedIn ones a week that is well under $1/week. Web search and the routines'
+`gpt-image-2` at medium quality, which is what the job asks for: roughly $0.04 to $0.07 per
+image; at five Instagram briefs plus a few LinkedIn ones a week that is under $1/week. Web search and the routines'
 own tokens are billed to the Claude / ChatGPT account. Buffer's Free plan (3 channels,
 10 scheduled posts per channel) covers two posts per channel per week.

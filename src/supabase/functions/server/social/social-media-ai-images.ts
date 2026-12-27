@@ -1,9 +1,10 @@
 /**
- * Social-media AI image generation: brand context, DALL-E prompt building,
+ * Social-media AI image generation: brand context, prompt building,
  * the image bucket + storage upload, and the image history. One slice of
  * social-media-ai-service.ts.
  */
 import * as kv from '../kv_store.tsx';
+import { base64ToBytes } from '../base64.ts';
 import { createModuleLogger } from '../stderr-logger.ts';
 import { getOpenAIKey, getSupabase } from './social-media-ai-shared.ts';
 import type { SocialAIPlatform } from './social-media-ai-text.ts';
@@ -14,7 +15,7 @@ const log = createModuleLogger('social-media-ai');
 export const AI_IMAGES_BUCKET = 'make-91ed8379-social-ai-images';
 
 const NW_BRAND_DEFAULTS = {
-  /** Core visual identity description injected into every DALL-E prompt */
+  /** Core visual identity description injected into every prompt */
   visualIdentity: [
     'Navigate Wealth is a premium South African financial advisory brand.',
     'The visual style is modern, clean, and sophisticated — never cluttered or gimmicky.',
@@ -39,14 +40,13 @@ const NW_BRAND_DEFAULTS = {
   },
 } as const;
 
-/**
- * DALL-E 3 supported sizes and their mapping to social platform formats.
- * DALL-E 3 only supports: 1024x1024, 1024x1792, 1792x1024
- */
-const DALLE_PLATFORM_DIMENSIONS: Record<
-  string,
-  { size: '1024x1024' | '1024x1792' | '1792x1024'; label: string }
-> = {
+/** The model that draws the pictures; `scripts/newsletter/generate-image.mjs` uses the same. */
+const IMAGE_MODEL = 'gpt-image-2';
+
+type ImageSize = '1024x1024' | '1024x1792' | '1792x1024';
+
+/** The size a picture is drawn in for each platform's format. */
+const PLATFORM_DIMENSIONS: Record<string, { size: ImageSize; label: string }> = {
   // LinkedIn: landscape feed posts (1200×627 → 1792x1024)
   linkedin: { size: '1792x1024', label: 'LinkedIn landscape' },
   // Instagram: square feed posts (1080×1080 → 1024x1024)
@@ -67,7 +67,7 @@ export type ImageStyle =
   'photorealistic' | 'editorial' | 'abstract' | 'conceptual' | 'lifestyle' | 'data_visualisation';
 
 export interface GenerateImageInput {
-  /** Target platform(s) — determines DALL-E output dimensions */
+  /** Target platform(s) — determines the output dimensions */
   platform: SocialAIPlatform | 'instagram_story';
   /** Subject / scene description */
   subject: string;
@@ -88,9 +88,9 @@ export interface GeneratedImage {
   signedUrl: string;
   /** Storage path (for later retrieval / deletion) */
   storagePath: string;
-  /** DALL-E dimensions used */
+  /** Width and height it was drawn in */
   dimensions: string;
-  /** The final prompt sent to DALL-E (useful for iteration) */
+  /** The prompt it was drawn from (useful for iteration) */
   revisedPrompt: string;
 }
 
@@ -170,7 +170,7 @@ async function resolveBrandContext(): Promise<BrandContext> {
 }
 
 // ---------------------------------------------------------------------------
-// DALL-E Prompt Builder
+// Prompt Builder
 // ---------------------------------------------------------------------------
 
 const IMAGE_STYLE_DIRECTIVES: Record<ImageStyle, string> = {
@@ -189,11 +189,11 @@ const IMAGE_STYLE_DIRECTIVES: Record<ImageStyle, string> = {
 };
 
 /**
- * Build the DALL-E prompt with Navigate Wealth branding baked in.
+ * Build the prompt with Navigate Wealth branding baked in.
  */
 function buildImagePrompt(input: GenerateImageInput, brand: BrandContext): string {
   const styleDirective = IMAGE_STYLE_DIRECTIVES[input.style] || IMAGE_STYLE_DIRECTIVES.editorial;
-  const platformDims = DALLE_PLATFORM_DIMENSIONS[input.platform];
+  const platformDims = PLATFORM_DIMENSIONS[input.platform];
   const platformContext = platformDims ? `This image is for a ${platformDims.label} post.` : '';
 
   const parts: string[] = [
@@ -258,28 +258,17 @@ async function ensureImageBucket(): Promise<void> {
   }
 }
 
-/**
- * Download image from URL (DALL-E returns a temporary URL) and upload to Supabase Storage.
- */
+/** Keep a picture in the private bucket, and answer with a link to it. */
 async function uploadImageToStorage(
-  imageUrl: string,
+  bytes: Uint8Array,
   storagePath: string,
 ): Promise<{ storagePath: string; signedUrl: string }> {
   const supabase = getSupabase();
 
-  // Download the image from DALL-E's temporary URL
-  const imgResponse = await fetch(imageUrl);
-  if (!imgResponse.ok) {
-    throw new Error(`Failed to download generated image: ${imgResponse.status}`);
-  }
-
-  const imageBuffer = await imgResponse.arrayBuffer();
-  const uint8 = new Uint8Array(imageBuffer);
-
   // Upload to Supabase Storage
   const { error: uploadError } = await supabase.storage
     .from(AI_IMAGES_BUCKET)
-    .upload(storagePath, uint8, {
+    .upload(storagePath, bytes, {
       contentType: 'image/png',
       upsert: true,
     });
@@ -303,23 +292,21 @@ async function uploadImageToStorage(
 }
 
 // ---------------------------------------------------------------------------
-// DALL-E API Call
+// Image API Call
 // ---------------------------------------------------------------------------
 
-/**
- * Call OpenAI DALL-E 3 API to generate an image.
- */
-export async function callDALLE(
+/** Have one picture drawn. OpenAI answers with the picture itself, a PNG. */
+export async function drawImage(
   prompt: string,
-  size: '1024x1024' | '1024x1792' | '1792x1024',
+  size: ImageSize,
   quality: 'standard' | 'hd' = 'standard',
-): Promise<{ url: string; revisedPrompt: string }> {
+): Promise<Uint8Array<ArrayBuffer>> {
   const apiKey = getOpenAIKey();
   if (!apiKey) {
     throw new Error('OPENAI_API_KEY not configured');
   }
 
-  log.info('Calling DALL-E 3 API', { size, quality, promptLength: prompt.length });
+  log.info('Asking for an image', { size, quality, promptLength: prompt.length });
 
   const response = await fetch('https://api.openai.com/v1/images/generations', {
     method: 'POST',
@@ -328,25 +315,24 @@ export async function callDALLE(
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: 'dall-e-3',
+      model: IMAGE_MODEL,
       prompt,
       n: 1,
       size,
-      quality,
-      response_format: 'url',
+      quality: quality === 'hd' ? 'high' : 'medium',
     }),
   });
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    log.error('DALL-E 3 API error', { status: response.status, error });
+    log.error('Image API error', { status: response.status, error });
 
     if (response.status === 429) {
       throw new Error('Image generation rate limit exceeded. Please wait a moment and try again.');
     }
     if (response.status === 400) {
       const msg = error?.error?.message || 'Invalid request';
-      // DALL-E content policy rejections come as 400
+      // A brief the content policy refuses comes as 400
       if (msg.includes('safety') || msg.includes('policy')) {
         throw new Error(
           'The image prompt was rejected by the content safety system. Please adjust the subject or style and try again.',
@@ -355,25 +341,20 @@ export async function callDALLE(
       throw new Error(`Image generation failed: ${msg}`);
     }
     throw new Error(
-      `DALL-E API error: ${response.status} - ${error?.error?.message || 'Unknown error'}`,
+      `Image API error: ${response.status} - ${error?.error?.message || 'Unknown error'}`,
     );
   }
 
   const data = await response.json();
-  const imageData = data.data?.[0];
-
-  if (!imageData?.url) {
-    throw new Error('DALL-E returned no image data');
+  const picture = data.data?.[0]?.b64_json;
+  if (!picture) {
+    throw new Error('The image service returned no image');
   }
-
-  return {
-    url: imageData.url,
-    revisedPrompt: imageData.revised_prompt || prompt,
-  };
+  return base64ToBytes(picture);
 }
 
 /**
- * The branded DALL-E prompt for an input, with the brand context resolved.
+ * The branded prompt for an input, with the brand context resolved.
  * Exported so the social-assets image job can render straight into its own
  * (public) bucket while sharing the brand voice, colour and constraint rules.
  */
@@ -382,9 +363,9 @@ export async function buildBrandedImagePrompt(input: GenerateImageInput): Promis
   return buildImagePrompt(input, brand);
 }
 
-/** DALL-E 3 output size for a platform (falls back to LinkedIn landscape). */
-export function dalleSizeForPlatform(platform: string): '1024x1024' | '1024x1792' | '1792x1024' {
-  return (DALLE_PLATFORM_DIMENSIONS[platform] || DALLE_PLATFORM_DIMENSIONS.linkedin).size;
+/** The size to draw in for a platform (falls back to LinkedIn landscape). */
+export function imageSizeForPlatform(platform: string): ImageSize {
+  return (PLATFORM_DIMENSIONS[platform] || PLATFORM_DIMENSIONS.linkedin).size;
 }
 
 // ---------------------------------------------------------------------------
@@ -394,8 +375,8 @@ export function dalleSizeForPlatform(platform: string): '1024x1024' | '1024x1792
 /**
  * Generate a branded social media image for a specific platform.
  * 1. Resolves brand context from KV store
- * 2. Builds a brand-aware DALL-E prompt
- * 3. Calls DALL-E 3 with platform-correct dimensions
+ * 2. Builds a brand-aware prompt
+ * 3. Has it drawn in the platform's dimensions
  * 4. Uploads result to Supabase Storage
  * 5. Returns signed URL + metadata
  */
@@ -419,26 +400,24 @@ export async function generateImage(
   const prompt = buildImagePrompt(input, brand);
 
   // Determine dimensions
-  const platformDims =
-    DALLE_PLATFORM_DIMENSIONS[input.platform] || DALLE_PLATFORM_DIMENSIONS.linkedin;
+  const size = imageSizeForPlatform(input.platform);
   const quality = input.quality || 'standard';
 
-  // Call DALL-E
-  const { url: tempUrl, revisedPrompt } = await callDALLE(prompt, platformDims.size, quality);
+  const picture = await drawImage(prompt, size, quality);
 
   // Upload to Supabase Storage
   const generationId = crypto.randomUUID();
   const timestamp = Date.now();
   const storagePath = `${userId}/${generationId}_${input.platform}_${timestamp}.png`;
 
-  const { storagePath: finalPath, signedUrl } = await uploadImageToStorage(tempUrl, storagePath);
+  const { storagePath: finalPath, signedUrl } = await uploadImageToStorage(picture, storagePath);
 
   const image: GeneratedImage = {
     platform: input.platform,
     signedUrl,
     storagePath: finalPath,
-    dimensions: platformDims.size,
-    revisedPrompt,
+    dimensions: size,
+    revisedPrompt: prompt,
   };
 
   const result: GenerateImageResult = {
@@ -468,7 +447,7 @@ export async function generateImage(
   log.success('Branded social media image generated', {
     generationId,
     platform: input.platform,
-    dimensions: platformDims.size,
+    dimensions: size,
     quality,
   });
 

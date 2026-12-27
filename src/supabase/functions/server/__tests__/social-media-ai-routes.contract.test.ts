@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { kvStore, request, type RequestOptions } from './helpers/contract-harness.ts';
 import * as kv from '../kv_store.tsx';
+import { bytesToBase64 } from '../base64.ts';
 import app from '../social/social-media-ai-routes.ts';
 import {
   deleteCustomTemplate,
@@ -14,8 +15,8 @@ import {
 import {
   AI_IMAGES_BUCKET,
   buildBrandedImagePrompt,
-  callDALLE,
-  dalleSizeForPlatform,
+  drawImage,
+  imageSizeForPlatform,
 } from '../social/social-media-ai-images.ts';
 
 vi.mock('../auth-mw.ts', async () => ({
@@ -59,9 +60,10 @@ const image: GenerateImageInput = {
   style: 'abstract',
 };
 const output = JSON.stringify({ posts: [{ platform: 'x', content: 'Build an emergency fund.' }] });
-const temp = 'https://images.example.org/temp.png';
 const signedUrl = 'https://images.example.org/private.png';
 const png = new Uint8Array([137, 80, 78, 71]);
+const written = (content: string) => Response.json({ choices: [{ message: { content } }] });
+const drawn = () => Response.json({ data: [{ b64_json: bytesToBase64(png) }] });
 const send = vi.fn();
 const env = vi.fn();
 const failed = { error: { message: 'Unavailable' } };
@@ -78,10 +80,8 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     send.mockImplementation(async (url: string) => {
-      if (url.endsWith('/responses')) return Response.json({ output_text: output });
-      if (url.endsWith('/images/generations'))
-        return Response.json({ data: [{ url: temp, revised_prompt: 'Revised scene' }] });
-      if (url === temp) return new Response(png);
+      if (url.endsWith('/chat/completions')) return written(output);
+      if (url.endsWith('/images/generations')) return drawn();
       throw new Error('Unexpected request: ' + url);
     }),
   );
@@ -139,7 +139,7 @@ describe('Social media AI access and validation', () => {
     env.mockReturnValue(undefined);
     expect(await call('/status')).toEqual({ configured: false });
     await expect(generatePostText(text, 'author')).rejects.toThrow(/not configured/);
-    await expect(callDALLE('scene', '1024x1024')).rejects.toThrow(/not configured/);
+    await expect(drawImage('scene', '1024x1024')).rejects.toThrow(/not configured/);
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -187,7 +187,7 @@ describe('Generated copy', () => {
     const fenced = '```json\n' + JSON.stringify({ posts }) + '\n```';
     send.mockResolvedValueOnce(
       Response.json({
-        output: [{ type: 'message', content: [{ text: fenced }] }],
+        choices: [{ message: { content: fenced } }],
         usage: { total_tokens: 84 },
       }),
     );
@@ -199,9 +199,11 @@ describe('Generated copy', () => {
       articleContent: 'b'.repeat(3000) + 'overflow',
       additionalInstructions: 'Explain terms',
     });
-    expect(providerBody().input).toContain('b'.repeat(3000) + '...[truncated]');
+    const [system, user] = providerBody().messages;
+    expect(system.content).toContain('Never guarantee investment returns');
+    expect(user.content).toContain('b'.repeat(3000) + '...[truncated]');
     for (const phrase of ['Tax year', 'Title: Budget', 'Explain terms', 'max 280 chars'])
-      expect(providerBody().input).toContain(phrase);
+      expect(user.content).toContain(phrase);
     expect(result).toMatchObject({
       tokensUsed: 84,
       posts: [
@@ -222,10 +224,7 @@ describe('Generated copy', () => {
     await call('/generation/missing', {}, 404);
   });
 
-  it('retries with the inline compliance instructions and delivers copy even when history is unavailable', async () => {
-    send
-      .mockResolvedValueOnce(new Response('failed', { status: 503 }))
-      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: output } }] }));
+  it('delivers copy even when history is unavailable', async () => {
     vi.mocked(kv.set).mockRejectedValueOnce(new Error('offline'));
     const result = await post('/generate-post', {
       ...text,
@@ -233,10 +232,8 @@ describe('Generated copy', () => {
       includeHashtags: false,
       includeCTA: false,
     });
-    expect(send.mock.calls[1][0]).toMatch(/chat\/completions$/);
-    const [system, user] = providerBody(1).messages;
-    expect(system.content).toContain('Never guarantee investment returns');
-    expect(user.content).toContain('Include hashtags: No\nInclude CTA: No');
+    expect(send).toHaveBeenCalledOnce();
+    expect(providerBody().messages[1].content).toContain('Include hashtags: No\nInclude CTA: No');
     expect(result).toMatchObject({
       tokensUsed: 0,
       posts: [{ content: 'Build an emergency fund.' }],
@@ -249,11 +246,9 @@ describe('Generated copy', () => {
     [401, /authentication failed/],
     [503, /503 - Unavailable/],
   ] as const)(
-    'surfaces chat failures (%s) without saving a generation',
+    'surfaces provider failures (%s) without saving a generation',
     async (status, message) => {
-      send
-        .mockResolvedValueOnce(Response.json(failed, { status: 404 }))
-        .mockResolvedValueOnce(Response.json(failed, { status }));
+      send.mockResolvedValueOnce(Response.json(failed, { status }));
       await expect(generatePostText(text, 'author')).rejects.toThrow(message);
       expect(kvStore.size).toBe(0);
     },
@@ -262,8 +257,8 @@ describe('Generated copy', () => {
     ['invalid', /invalid response/],
     ['{}', /missing posts/],
     ['{"posts":{}}', /missing posts/],
-  ] as const)('rejects malformed provider output %s', async (output_text, message) => {
-    send.mockResolvedValueOnce(Response.json({ output_text }));
+  ] as const)('rejects malformed provider output %s', async (answer, message) => {
+    send.mockResolvedValueOnce(written(answer));
     await expect(generatePostText(text, 'author')).rejects.toThrow(message);
     expect(kvStore.size).toBe(0);
   });
@@ -284,14 +279,21 @@ describe('Private social images', () => {
       additionalInstructions: 'Muted sky',
     });
     expect(io.createBucket).toHaveBeenCalledWith(AI_IMAGES_BUCKET, { public: false });
-    expect(providerBody()).toMatchObject({ size: '1024x1792', quality: 'hd' });
+    // The service answers 400 to a parameter it does not know, so nothing else goes out.
+    expect(providerBody()).toEqual({
+      model: 'gpt-image-2',
+      prompt: expect.any(String),
+      n: 1,
+      size: '1024x1792',
+      quality: 'high',
+    });
     for (const phrase of ['Green (primary): #123456', 'Mountain trail', 'Saving', 'Muted sky'])
       expect(providerBody().prompt).toContain(phrase);
     const [asset] = result.images;
     expect(asset).toMatchObject({
       signedUrl,
       dimensions: '1024x1792',
-      revisedPrompt: 'Revised scene',
+      revisedPrompt: providerBody().prompt,
     });
     const { storagePath } = asset;
     expect(storagePath).toContain('author/' + result.generationId + '_instagram_story_');
@@ -312,8 +314,8 @@ describe('Private social images', () => {
     const prompt = await buildBrandedImagePrompt({ ...image, platform: 'linkedin' });
     expect(prompt).toContain('COLOUR PALETTE: Primary: deep navy blue');
     expect(prompt).toContain('LinkedIn landscape');
-    expect(dalleSizeForPlatform('linkedin')).toBe('1792x1024');
-    expect(dalleSizeForPlatform('unknown')).toBe('1792x1024');
+    expect(imageSizeForPlatform('linkedin')).toBe('1792x1024');
+    expect(imageSizeForPlatform('unknown')).toBe('1792x1024');
   });
 
   it.each([
@@ -323,17 +325,13 @@ describe('Private social images', () => {
     [503, 'offline', /503 - offline/],
   ] as const)('reports image generation failures (%s %s)', async (status, message, expected) => {
     send.mockResolvedValueOnce(Response.json({ error: { message } }, { status }));
-    await expect(callDALLE('scene', '1024x1024')).rejects.toThrow(expected);
+    await expect(drawImage('scene', '1024x1024')).rejects.toThrow(expected);
     expect(io.upload).not.toHaveBeenCalled();
   });
-  it('never records an image when download, storage or signing fails', async () => {
+  it('never records an image when drawing, storage or signing fails', async () => {
     const run = () => generateImage(image, 'author');
     send.mockResolvedValueOnce(Response.json({ data: [] }));
-    await expect(run()).rejects.toThrow(/no image data/);
-    send
-      .mockResolvedValueOnce(Response.json({ data: [{ url: temp }] }))
-      .mockResolvedValueOnce(new Response(null, { status: 410 }));
-    await expect(run()).rejects.toThrow(/download generated image: 410/);
+    await expect(run()).rejects.toThrow(/returned no image/);
     expect(io.upload).not.toHaveBeenCalled();
     io.upload.mockResolvedValueOnce(failed);
     await expect(run()).rejects.toThrow(/Storage upload failed/);
