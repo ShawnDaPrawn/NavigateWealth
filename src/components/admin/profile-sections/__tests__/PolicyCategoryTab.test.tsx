@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, renderWithQueryClient, screen, waitFor, within } from '@/test/utils';
+import { act, fireEvent, renderWithQueryClient, screen, waitFor, within } from '@/test/utils';
 import { MemoryRouter } from 'react-router';
 import { toast } from 'sonner';
 import { PolicyCategoryTab } from '../PolicyCategoryTab';
@@ -92,6 +92,7 @@ async function chooseAction(name: RegExp, index = 0) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  Element.prototype.scrollIntoView = vi.fn();
   vi.spyOn(console, 'error').mockImplementation(() => {});
   api.get.mockImplementation(async (path: string) => {
     if (path === endpoint + 'false') return { policies: [pre, legacy, post] };
@@ -178,6 +179,90 @@ describe('retirement policy management', () => {
       clientId: 'client-1',
     });
     expect(api.get.mock.calls.filter(([path]) => path === endpoint + 'true')).toHaveLength(2);
+  });
+
+  it('asks for a reason for each policy it archives, not the last one again', async () => {
+    api.post.mockResolvedValue({});
+    renderTab();
+    await screen.findByText(totals);
+    await chooseAction(/Archive/, 0);
+    fireEvent.keyDown(await screen.findByRole('combobox'), { key: 'Enter' });
+    fireEvent.keyDown(await screen.findByRole('option', { name: 'Lapsed' }), { key: 'Enter' });
+    fireEvent.click(button('Archive Policy'));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledExactlyOnceWith('/integrations/policies/archive', {
+        id: 'pre',
+        clientId: 'client-1',
+        reason: 'Lapsed',
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await screen.findByText(totals);
+    await chooseAction(/Archive/, 1);
+    expect((await screen.findByRole('combobox')).textContent).toBe('Select a reason');
+    expect(button('Archive Policy').disabled).toBe(true);
+  });
+
+  it('keeps the archive reason when archiving failed, so it can be tried again', async () => {
+    api.post.mockRejectedValueOnce(new Error('The policy changed. Try again.'));
+    renderTab();
+    await screen.findByText(totals);
+    await chooseAction(/Archive/, 0);
+    fireEvent.keyDown(await screen.findByRole('combobox'), { key: 'Enter' });
+    fireEvent.keyDown(await screen.findByRole('option', { name: 'Other' }), { key: 'Enter' });
+    expect(button('Archive Policy').disabled).toBe(true);
+    fireEvent.change(await screen.findByPlaceholderText(/specific reason/), {
+      target: { value: 'Moved to another adviser' },
+    });
+    fireEvent.click(button('Archive Policy'));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('The policy changed. Try again.', expect.anything()),
+    );
+    fireEvent.click(button('Archive Policy'));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect(api.post.mock.calls[1]![1].reason).toBe('Moved to another adviser');
+  });
+
+  it('shows the active policies when the archived ones arrive after switching back', async () => {
+    const answer = api.get.getMockImplementation()!;
+    let arrive = () => {};
+    api.get.mockImplementation((path: string) =>
+      path === endpoint + 'true'
+        ? new Promise((resolve) => (arrive = () => resolve({ policies: [archived] })))
+        : answer(path),
+    );
+    renderTab();
+    await screen.findByText(totals);
+    fireEvent.click(button('Archived'));
+    fireEvent.click(button('Archived'));
+    await screen.findByText(totals);
+    await act(async () => arrive());
+    expect(screen.queryByText('Former Fund')).toBeNull();
+    screen.getByText(totals);
+  });
+
+  it('tells two policies of one provider apart when choosing which to project', async () => {
+    const answer = api.get.getMockImplementation()!;
+    api.get.mockImplementation(async (path: string) => {
+      if (path === schemas + 'retirement_pre')
+        return { fields: [{ id: 'number', type: 'text', name: 'Policy number' }] };
+      if (path === endpoint + 'false')
+        return {
+          policies: ['RA-1001', 'RA-2002'].map((number) => ({
+            ...pre,
+            id: number,
+            data: { number },
+          })),
+        };
+      return answer(path);
+    });
+    renderTab();
+    await screen.findAllByText('RA-2002');
+    fireEvent.click(button('Assumptions'));
+    const picker = await screen.findByRole('dialog');
+    fireEvent.click(within(picker).getByRole('button', { name: /RA-2002/ }));
+    button('Project RA-2002');
+    expect(picker.textContent).not.toContain('retirement_pre');
   });
 
   it('requires confirmation before permanently removing the selected policy', async () => {

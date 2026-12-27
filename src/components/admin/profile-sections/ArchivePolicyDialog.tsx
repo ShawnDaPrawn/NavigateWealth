@@ -26,7 +26,12 @@ interface ArchivePolicyDialogProps {
 
 const ARCHIVE_REASONS = ['Cancellation', 'Maturity', 'Replacement', 'Lapsed', 'Other'];
 
-export function ArchivePolicyDialog({
+/** The reason belongs to one policy: every opening starts without one. */
+export function ArchivePolicyDialog(props: ArchivePolicyDialogProps) {
+  return <ArchiveReasonDialog key={props.policy?.id ?? 'closed'} {...props} />;
+}
+
+function ArchiveReasonDialog({
   isOpen,
   onClose,
   onArchive,
