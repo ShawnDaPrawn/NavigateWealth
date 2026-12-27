@@ -1,7 +1,6 @@
 /**
  * Prepare Form Studio
  * The professional 3-column editor for placing fields on documents.
- * Replaces the older PrepareFormEditor.
  */
 
 import { useState, useCallback, useEffect, useRef, useMemo, useLayoutEffect } from 'react';

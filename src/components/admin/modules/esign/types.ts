@@ -819,7 +819,7 @@ export function hasSignerRejected(signer: EsignSigner): boolean {
 // STATUS HELPERS (§7.1 — Config-driven, delegated to constants)
 // ============================================================================
 
-import { ENVELOPE_STATUS_CONFIG, SIGNER_STATUS_CONFIG } from './constants';
+import { ENVELOPE_STATUS_CONFIG } from './constants';
 
 export function getEnvelopeStatusColor(status: EnvelopeStatus): string {
   return ENVELOPE_STATUS_CONFIG[status]?.badgeClass ?? 'bg-gray-100 text-gray-800';
@@ -827,14 +827,6 @@ export function getEnvelopeStatusColor(status: EnvelopeStatus): string {
 
 export function getEnvelopeStatusLabel(status: EnvelopeStatus): string {
   return ENVELOPE_STATUS_CONFIG[status]?.label ?? status;
-}
-
-export function getSignerStatusColor(status: SignerStatus): string {
-  return SIGNER_STATUS_CONFIG[status]?.badgeClass ?? 'bg-gray-100 text-gray-800';
-}
-
-export function getSignerStatusLabel(status: SignerStatus): string {
-  return SIGNER_STATUS_CONFIG[status]?.label ?? status;
 }
 
 // ============================================================================
