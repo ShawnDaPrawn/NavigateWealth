@@ -69,6 +69,14 @@ afterEach(() => {
 });
 
 describe('VisitorWillPage, for a visitor', () => {
+  it('names the browser tab, and stays out of search', async () => {
+    document.title = 'The page before';
+    open();
+    await waitFor(() => expect(document.title).toBe('Draft Your Will | Navigate Wealth'));
+    const robots = document.querySelector('meta[name="robots"]');
+    expect(robots?.getAttribute('content')).toBe('noindex, follow');
+  });
+
   it('opens on the name given on the quote page, and keeps answers on the device only', async () => {
     window.sessionStorage.setItem(
       QUOTE_GATEWAY_SESSION_KEY,
