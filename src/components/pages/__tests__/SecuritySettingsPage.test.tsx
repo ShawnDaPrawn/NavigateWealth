@@ -20,6 +20,7 @@ vi.mock('../../../hooks/useSecuritySettings', () => ({
   useSecuritySettings: () => ({
     isLoading: false,
     activityLoading: false,
+    statusState: 'ready',
     passwordData: typed,
     emailChangeData: {},
     securitySettings: settings,

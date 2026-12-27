@@ -50,7 +50,7 @@ vi.mock('sonner', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockGetSecurityStatus.mockResolvedValue(null);
+  mockGetSecurityStatus.mockResolvedValue({ twoFactorEnabled: false, twoFactorMethod: 'email' });
   mockGetActivityLogs.mockResolvedValue([]);
   mockUpdatePassword.mockResolvedValue({ success: true });
   mockToggleTwoFactor.mockResolvedValue({ success: true });

@@ -187,18 +187,20 @@ describe('securityService object', () => {
     });
   });
 
-  it('getSecurityStatus returns null on failure or error', async () => {
-    apiGet.mockResolvedValue({ success: false });
-    expect(await securityService.getSecurityStatus('uid')).toBeNull();
-    apiGet.mockRejectedValue(new Error('boom'));
-    expect(await securityService.getSecurityStatus('uid')).toBeNull();
+  it.each([
+    ['getSecurityStatus', 'an answer without a status', { success: false }],
+    ['getActivityLogs', 'an answer without entries', { success: false }],
+  ] as const)('%s passes a failure on (%s)', async (read, _case, answer) => {
+    // Swallowed, it reached the page as "two-step sign-in: off" or "no activity".
+    apiGet.mockResolvedValue(answer);
+    await expect(securityService[read]('uid')).rejects.toThrow();
+    apiGet.mockRejectedValue(new Error('Network error'));
+    await expect(securityService[read]('uid')).rejects.toThrow('Network error');
   });
 
-  it('getActivityLogs returns logs on success and [] on error', async () => {
+  it('getActivityLogs returns the entries', async () => {
     apiGet.mockResolvedValue({ success: true, logs: [{ id: '1' }] });
     expect(await securityService.getActivityLogs('uid')).toEqual([{ id: '1' }]);
-    apiGet.mockRejectedValue(new Error('boom'));
-    expect(await securityService.getActivityLogs('uid')).toEqual([]);
   });
 
   it('updatePassword returns data on success and throws the server error on failure', async () => {

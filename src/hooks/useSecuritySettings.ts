@@ -35,22 +35,40 @@ export function useSecuritySettings(userId?: string, userEmail?: string) {
     pendingEmailChange: null,
   });
 
+  // Until this is 'ready' the settings above are placeholders, not answers.
+  const [statusState, setStatusState] = useState<'loading' | 'ready' | 'failed'>('loading');
+
   const [activityLogs, setActivityLogs] = useState<ActivityLogEntry[]>([]);
+  const [activityFailed, setActivityFailed] = useState(false);
 
   const fetchSecurityStatus = useCallback(async () => {
     if (!userId) return;
-    const status = await securityService.getSecurityStatus(userId);
-    if (status) {
+    // A refresh that fails keeps what was read before.
+    const unlessRead = (next: 'loading' | 'failed') =>
+      setStatusState((current) => (current === 'ready' ? current : next));
+    unlessRead('loading');
+    try {
+      const status = await securityService.getSecurityStatus(userId);
       setSecuritySettings((prev) => ({ ...prev, ...status }));
+      setStatusState('ready');
+    } catch (error) {
+      console.error('❌ Failed to load security settings:', error);
+      unlessRead('failed');
     }
   }, [userId]);
 
   const fetchActivityLogs = useCallback(async () => {
     if (!userId) return;
     setActivityLoading(true);
-    const logs = await securityService.getActivityLogs(userId);
-    setActivityLogs(logs);
-    setActivityLoading(false);
+    try {
+      setActivityLogs(await securityService.getActivityLogs(userId));
+      setActivityFailed(false);
+    } catch (error) {
+      console.error('❌ Failed to load activity logs:', error);
+      setActivityFailed(true);
+    } finally {
+      setActivityLoading(false);
+    }
   }, [userId]);
 
   // Initial fetch
@@ -320,6 +338,9 @@ export function useSecuritySettings(userId?: string, userEmail?: string) {
     verifyEmailChange,
     resendEmailChangeCodes,
     chooseAnotherEmail,
+    statusState,
+    refreshStatus: fetchSecurityStatus,
+    activityFailed,
     refreshLogs: fetchActivityLogs,
   };
 }

@@ -39,7 +39,10 @@ const enter = (name: string, value: string) => fireEvent.change(input(name), { t
 beforeEach(() => {
   vi.resetAllMocks();
   service.getActivityLogs.mockResolvedValue([]);
-  service.getSecurityStatus.mockResolvedValue(null);
+  service.getSecurityStatus.mockResolvedValue({
+    twoFactorEnabled: false,
+    twoFactorMethod: 'email',
+  });
   logout.mockResolvedValue(undefined);
 });
 afterEach(() => {
@@ -98,6 +101,57 @@ it('tracks password strength, independent visibility and clears the fields after
   expect(input('Confirm New Password').value).toBe('');
 });
 
+it('says that the settings could not be read, instead of showing two-step sign-in as off', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  service.getSecurityStatus
+    .mockRejectedValueOnce(new Error('Network error'))
+    .mockResolvedValue({ twoFactorEnabled: true, twoFactorMethod: 'email' });
+  await open('Two-step sign-in');
+
+  expect(screen.getByRole('alert').textContent).toContain('could not check your security settings');
+  expect(screen.queryByText('off')).toBeNull();
+  expect(screen.queryByText(/out of 100/)).toBeNull();
+  expect(screen.queryByRole('switch')).toBeNull();
+  click('Change password');
+  expect(screen.queryByText(/Last changed/)).toBeNull();
+
+  click('Try again');
+  expect(await screen.findByText('on')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('says that the activity could not be read, instead of "No recent activity found"', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  service.getActivityLogs
+    .mockRejectedValueOnce(new Error('Network error'))
+    .mockResolvedValue([
+      { id: '1', type: 'login', timestamp: '2026-12-01T08:00:00Z', success: true },
+    ]);
+  await open('Sign-in activity');
+
+  expect(screen.getByRole('alert').textContent).toContain('could not load your sign-in activity');
+  expect(screen.queryByText('No recent activity found.')).toBeNull();
+
+  click('Try again');
+  expect(await screen.findByText('Login')).toBeTruthy();
+});
+
+it('does not ask for a code that was never sent', async () => {
+  service.sendTwoFactorCode.mockRejectedValue(
+    new Error('Could not send a verification code. Please try again.'),
+  );
+  await open('Two-step sign-in');
+  fireEvent.click(screen.getByRole('switch'));
+
+  await waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith(
+      'Could not send a verification code. Please try again.',
+    ),
+  );
+  expect(screen.queryByText('Verify Code')).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>('switch').disabled).toBe(false);
+});
+
 it('requires a verified code to enable two-step sign-in and allows the client to turn it off', async () => {
   service.sendTwoFactorCode.mockResolvedValue({ success: true });
   service.verifyTwoFactorCode.mockResolvedValue({ success: true });
@@ -105,7 +159,9 @@ it('requires a verified code to enable two-step sign-in and allows the client to
   const toggle = screen.getByRole('switch');
   fireEvent.click(toggle);
   expect(service.sendTwoFactorCode).toHaveBeenCalledWith('client', 'client@example.test');
-  expect(button('Verify Code').disabled).toBe(true);
+  expect(
+    (await screen.findByRole<HTMLButtonElement>('button', { name: 'Verify Code' })).disabled,
+  ).toBe(true);
   expect(service.toggleTwoFactor).not.toHaveBeenCalled();
   fireEvent.paste(screen.getAllByRole('textbox')[0], {
     clipboardData: { getData: () => '123 456' },

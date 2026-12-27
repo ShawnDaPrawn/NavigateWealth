@@ -177,49 +177,40 @@ export async function logPasswordChange(_email: string, _userId: string): Promis
 
 export const securityService = {
   /**
-   * Fetch security status (2FA, password changed date)
+   * Fetch security status (2FA, password changed date).
+   *
+   * Throws when the account did not answer. "Could not check" must reach the
+   * person as that, never as "two-step sign-in: off".
    */
-  getSecurityStatus: async (userId: string): Promise<SecurityStatus | null> => {
-    try {
-      const data = await api.get<{ success: boolean; status?: SecurityStatus }>(
-        SECURITY_API_ENDPOINTS.STATUS(userId),
-      );
+  getSecurityStatus: async (userId: string): Promise<SecurityStatus> => {
+    const data = await api.get<{ success: boolean; error?: string; status?: SecurityStatus }>(
+      SECURITY_API_ENDPOINTS.STATUS(userId),
+    );
 
-      if (data.success && data.status) {
-        return {
-          twoFactorEnabled:
-            data.status.twoFactorEnabled === true || data.status.twoFactorRequiredByRole === true,
-          twoFactorRequiredByRole: data.status.twoFactorRequiredByRole === true,
-          twoFactorMethod: data.status.twoFactorMethod || 'email',
-          loginNotifications: data.status.loginNotifications !== false,
-          passwordLastChanged: data.status.passwordLastChanged || null,
-          pendingEmailChange: data.status.pendingEmailChange ?? null,
-        };
-      }
-      return null;
-    } catch (error) {
-      console.error('❌ Error fetching security status:', error);
-      return null;
+    if (!data.success || !data.status) {
+      throw new Error(data.error || 'Failed to load security settings');
     }
+    return {
+      twoFactorEnabled:
+        data.status.twoFactorEnabled === true || data.status.twoFactorRequiredByRole === true,
+      twoFactorRequiredByRole: data.status.twoFactorRequiredByRole === true,
+      twoFactorMethod: data.status.twoFactorMethod || 'email',
+      loginNotifications: data.status.loginNotifications !== false,
+      passwordLastChanged: data.status.passwordLastChanged || null,
+      pendingEmailChange: data.status.pendingEmailChange ?? null,
+    };
   },
 
   /**
-   * Fetch activity logs
+   * Fetch activity logs. Throws rather than answering "no activity".
    */
   getActivityLogs: async (userId: string, limit = 20): Promise<ActivityLogEntry[]> => {
-    try {
-      const data = await api.get<{ success: boolean; logs?: ActivityLogEntry[] }>(
-        `${SECURITY_API_ENDPOINTS.ACTIVITY(userId)}?limit=${limit}`,
-      );
+    const data = await api.get<{ success: boolean; error?: string; logs?: ActivityLogEntry[] }>(
+      `${SECURITY_API_ENDPOINTS.ACTIVITY(userId)}?limit=${limit}`,
+    );
 
-      if (data.success) {
-        return data.logs || [];
-      }
-      return [];
-    } catch (error) {
-      console.error('❌ Error fetching activity logs:', error);
-      return [];
-    }
+    if (!data.success) throw new Error(data.error || 'Failed to load activity');
+    return data.logs || [];
   },
 
   /**

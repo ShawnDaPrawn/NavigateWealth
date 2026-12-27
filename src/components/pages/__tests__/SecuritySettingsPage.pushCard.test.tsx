@@ -14,7 +14,10 @@ vi.mock('../../../utils/push/webPush', () => ({
   webPushState: () => 'off',
 }));
 vi.mock('../../../utils/auth/securityService', () => ({
-  securityService: { getSecurityStatus: async () => null, getActivityLogs: async () => [] },
+  securityService: {
+    getSecurityStatus: async () => ({ twoFactorEnabled: false }),
+    getActivityLogs: async () => [],
+  },
 }));
 const account = vi.hoisted(() => ({ role: 'client' }));
 vi.mock('../../auth/AuthContext', () => ({
