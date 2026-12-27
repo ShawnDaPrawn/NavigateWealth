@@ -836,7 +836,7 @@ export async function applyPortfolioRows(
     published.rows.forEach((row, index) => {
       const outcome = outcomes[index];
       if (outcome.status !== 'updated') return;
-      if (row.publishStatus === 'failed') {
+      if (row.publishStatus === 'failed' || row.publishStatus === 'pending') {
         outcome.status = 'failed';
         outcome.warnings = [...row.warnings];
       } else if (row.publishStatus === 'skipped') {
