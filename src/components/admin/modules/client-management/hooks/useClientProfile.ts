@@ -278,13 +278,11 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     setProfileData((prev) => ({ ...prev, ...updates }));
   };
 
-  const { handleProofOfResidenceUpload, uploading, cancelUpload } = useProofOfResidenceUpload(
-    loading || error !== null ? undefined : clientData.id,
-    (proof) => {
+  const { handleProofOfResidenceUpload, storeFile, unstoredFiles, uploading, cancelUpload } =
+    useProofOfResidenceUpload(loading || error !== null ? undefined : clientData.id, (proof) => {
       setProfileData((prev) => ({ ...prev, ...proof }));
       setProofOfResidenceInEditMode(false);
-    },
-  );
+    });
 
   /**
    * The save on its way, if one is. Saves never overlap: one asked for while
@@ -413,6 +411,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     setIdentityDocToDelete,
     setIdentityDocsInEditMode,
     setProfileData,
+    storeFile,
   });
 
   const {
@@ -498,6 +497,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     setBankAccountsInEditMode,
     setProfileData,
     setProofOfBankToDelete,
+    storeFile,
   });
 
   const { updateRiskQuestion, resetRiskAssessment } = createRiskAssessmentHandlers({
@@ -552,6 +552,10 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
   const storeAfter =
     <A extends unknown[]>(closeRow: (...args: A) => boolean) =>
     async (...args: A): Promise<boolean> => {
+      if (uploading) {
+        toast.error('A file is still uploading. Save again when it has finished.');
+        return false;
+      }
       if (!closeRow(...args)) return false;
       if (!hasChanges) return true;
       return handleSave();
@@ -572,6 +576,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
       loading,
       error,
       saving: saving || uploading,
+      unstoredFiles,
       hasChanges,
       assetsInEditMode,
       liabilitiesInEditMode,

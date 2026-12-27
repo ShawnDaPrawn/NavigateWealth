@@ -35,13 +35,14 @@ import {
   Calendar,
   Globe,
   Copy,
-  Eye,
-  Download,
   Home,
   ReceiptText,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { copyToClipboard } from '../../../utils/clipboard';
+import type { UnstoredFile } from '../../../hooks/useProofOfResidenceUpload';
+import { isStoredFile } from '../../../shared/client-profile';
+import { StoredFileActions, UnstoredFileNotice } from './StoredFile';
 
 type IdentityDocumentType =
   | 'national-id'
@@ -82,6 +83,7 @@ interface IdentitySectionProps {
   identityDocToDelete: string | null;
   setIdentityDocToDelete: (id: string | null) => void;
   userId?: string;
+  unstoredFiles?: Record<string, UnstoredFile>;
 }
 
 const DOCUMENT_TYPES: Record<
@@ -179,6 +181,8 @@ export function IdentitySection({
   editIdentityDocument,
   identityDocToDelete,
   setIdentityDocToDelete,
+  userId,
+  unstoredFiles,
 }: IdentitySectionProps) {
   const [addMenuOpen, setAddMenuOpen] = useState(false);
 
@@ -236,24 +240,6 @@ export function IdentitySection({
       console.error('Copy failed:', err);
       toast.error('Failed to copy to clipboard');
     }
-  };
-
-  // Function to download the document
-  const handleDownload = (fileUrl: string, fileName: string) => {
-    const link = document.createElement('a');
-    link.href = fileUrl;
-    link.download = fileName;
-    link.target = '_blank';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('Document download started');
-  };
-
-  // Function to view the document in a new tab
-  const handleView = (fileUrl: string) => {
-    window.open(fileUrl, '_blank');
-    toast.success('Document opened in new tab');
   };
 
   return (
@@ -478,7 +464,8 @@ export function IdentitySection({
                                 className="flex-1"
                               />
                             </div>
-                            {doc.fileName && (
+                            <UnstoredFileNotice file={unstoredFiles?.[doc.id]} />
+                            {doc.fileName && isStoredFile(doc.fileUrl) && (
                               <p className="text-xs text-gray-600 flex items-center gap-1">
                                 <CheckCircle className="h-3 w-3 text-green-600" />
                                 {doc.fileName}
@@ -638,36 +625,14 @@ export function IdentitySection({
                                   >
                                     {doc.fileName}
                                   </p>
-                                  {!doc.fileUrl && (
-                                    <p className="text-xs text-orange-600 mt-1">
-                                      ⚠ File not available for viewing. Please re-upload to enable
-                                      preview.
-                                    </p>
-                                  )}
                                 </div>
                               </div>
-                              {doc.fileUrl && (
-                                <div className="flex gap-2 flex-shrink-0 flex-wrap">
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => handleView(doc.fileUrl ?? '')}
-                                    className="border-[#6d28d9] text-[#6d28d9] hover:bg-[#6d28d9] hover:text-white"
-                                  >
-                                    <Eye className="h-4 w-4 mr-1.5" />
-                                    View
-                                  </Button>
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => handleDownload(doc.fileUrl ?? '', doc.fileName!)}
-                                    className="border-[#6d28d9] text-[#6d28d9] hover:bg-[#6d28d9] hover:text-white"
-                                  >
-                                    <Download className="h-4 w-4 mr-1.5" />
-                                    Download
-                                  </Button>
-                                </div>
-                              )}
+                              <StoredFileActions
+                                clientId={userId}
+                                recordId={doc.id}
+                                path={doc.fileUrl}
+                                fileName={doc.fileName}
+                              />
                             </div>
                           </div>
                         )}

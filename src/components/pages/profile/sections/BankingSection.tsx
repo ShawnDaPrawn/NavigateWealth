@@ -352,7 +352,7 @@ export function BankingSection({
                                 <Upload className="h-8 w-8 text-gray-400 mx-auto mb-2" />
                                 <p className="text-sm text-gray-600 mb-1">Upload Proof of Bank</p>
                                 <p className="text-xs text-gray-500 mb-3">
-                                  PDF, JPG, PNG up to 10MB
+                                  PDF, JPG, PNG up to 5MB
                                 </p>
                                 <Button
                                   variant="outline"
@@ -378,8 +378,8 @@ export function BankingSection({
                             onChange={(e) => {
                               const file = e.target.files?.[0];
                               if (file) {
-                                if (file.size > 10 * 1024 * 1024) {
-                                  alert('File size must be less than 10MB');
+                                if (file.size > 5 * 1024 * 1024) {
+                                  alert('File size must be less than 5MB');
                                   return;
                                 }
                                 handleProofOfBankUpload(account.id, file);

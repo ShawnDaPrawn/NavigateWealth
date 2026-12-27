@@ -10,6 +10,7 @@
  */
 import type { Dispatch, SetStateAction } from 'react';
 import { toast } from 'sonner';
+import type { StoreFile } from '@/hooks/useProofOfResidenceUpload';
 import { ProfileData, BankAccount } from '../../types';
 
 interface Deps {
@@ -20,6 +21,7 @@ interface Deps {
   setBankAccountsInEditMode: Dispatch<SetStateAction<Set<string>>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
   setProofOfBankToDelete: Dispatch<SetStateAction<string | null>>;
+  storeFile: StoreFile;
 }
 
 export function createBankAccountHandlers({
@@ -30,6 +32,7 @@ export function createBankAccountHandlers({
   setBankAccountsInEditMode,
   setProfileData,
   setProofOfBankToDelete,
+  storeFile,
 }: Deps) {
   const addBankAccount = () => {
     const newAccount: BankAccount = {
@@ -145,16 +148,10 @@ export function createBankAccountHandlers({
     });
   };
 
-  const handleProofOfBankUpload = (id: string, file: File) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      updateBankAccount(id, {
-        proofOfBankDocument: reader.result as string,
-        proofOfBankFileName: file.name,
-      });
-    };
-    reader.readAsDataURL(file);
-  };
+  const handleProofOfBankUpload = (id: string, file: File) =>
+    storeFile(id, file, (path) =>
+      updateBankAccount(id, { proofOfBankDocument: path, proofOfBankFileName: file.name }),
+    );
 
   const confirmDeleteProofOfBank = (id: string) => {
     setProofOfBankToDelete(id);

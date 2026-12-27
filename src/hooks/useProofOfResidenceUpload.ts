@@ -8,33 +8,56 @@ interface ResidenceProof {
   proofOfResidenceFileName: string;
 }
 
-/** Keep the previous proof intact until private storage confirms the replacement. */
+/** A picked file that was not stored. It is kept, so that it can be sent again. */
+export interface UnstoredFile {
+  name: string;
+  retry: () => void;
+}
+
+export type StoreFile = (
+  recordId: string,
+  file: File,
+  onStored: (path: string) => void,
+) => Promise<void>;
+
+/**
+ * Keep the previous proof intact until private storage confirms the replacement.
+ * `storeFile` does the same for the other files on a profile.
+ */
 export function useProofOfResidenceUpload(
   ownerId: string | undefined,
   onUploaded: (proof: ResidenceProof) => void,
 ) {
-  const request = useRef<AbortController | null>(null);
+  // By the record each file is for: a newer choice replaces only its own.
+  const requests = useRef(new Map<string, AbortController>());
   const [uploading, setUploading] = useState(false);
+  const [unstoredFiles, setUnstoredFiles] = useState<Record<string, UnstoredFile>>({});
 
   const cancelUpload = useCallback(() => {
-    request.current?.abort();
-    request.current = null;
+    requests.current.forEach((request) => request.abort());
+    requests.current.clear();
     setUploading(false);
+    setUnstoredFiles({});
   }, []);
 
   // Invalidate late responses when the profile closes or its owner changes.
-  useEffect(() => {
-    setUploading(false);
-    return () => {
-      request.current?.abort();
-      request.current = null;
-    };
-  }, [ownerId]);
+  useEffect(() => cancelUpload, [ownerId, cancelUpload]);
 
   const handleProofOfResidenceUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
     if (!file) return;
     event.currentTarget.value = ''; // Permit retrying the same file after an error.
+    await storeFile('proof-of-residence', file, (path) =>
+      onUploaded({
+        proofOfResidenceUploaded: true,
+        proofOfResidencePath: path,
+        proofOfResidenceFileName: file.name,
+      }),
+    );
+  };
+
+  /** Store a file for one record. `onStored` runs only once storage has it. */
+  const storeFile: StoreFile = async (recordId, file, onStored) => {
     if (!ownerId) {
       toast.error('Unable to identify the profile. Please reload and try again.');
       return;
@@ -48,10 +71,11 @@ export function useProofOfResidenceUpload(
       return;
     }
 
-    request.current?.abort();
+    requests.current.get(recordId)?.abort();
     const controller = new AbortController();
-    request.current = controller;
+    requests.current.set(recordId, controller);
     setUploading(true);
+    setUnstoredFiles(({ [recordId]: _sentAgain, ...others }) => others);
     try {
       const body = new FormData();
       body.append('file', file);
@@ -75,21 +99,20 @@ export function useProofOfResidenceUpload(
       ) {
         throw new Error('Invalid upload receipt');
       }
-      onUploaded({
-        proofOfResidenceUploaded: true,
-        proofOfResidencePath: path,
-        proofOfResidenceFileName: file.name,
-      });
+      onStored(path);
     } catch {
-      if (!controller.signal.aborted)
-        toast.error('Proof of residence upload failed. Please try again.');
+      if (controller.signal.aborted) return;
+      const what = recordId === 'proof-of-residence' ? 'Proof of residence' : file.name;
+      toast.error(`${what} upload failed. Please try again.`);
+      const retry = () => void storeFile(recordId, file, onStored);
+      setUnstoredFiles((files) => ({ ...files, [recordId]: { name: file.name, retry } }));
     } finally {
-      if (request.current === controller) {
-        request.current = null;
-        setUploading(false);
+      if (requests.current.get(recordId) === controller) {
+        requests.current.delete(recordId);
+        setUploading(requests.current.size > 0);
       }
     }
   };
 
-  return { handleProofOfResidenceUpload, uploading, cancelUpload };
+  return { handleProofOfResidenceUpload, storeFile, unstoredFiles, uploading, cancelUpload };
 }

@@ -12,12 +12,14 @@ import type { Dispatch, SetStateAction } from 'react';
 import { toast } from 'sonner';
 import { ProfileData, IdentityDocument, IdentityDocumentType } from '../../types';
 import { IdCard, FileText, CreditCard, Home, ReceiptText } from 'lucide-react';
+import type { StoreFile } from '@/hooks/useProofOfResidenceUpload';
 
 interface Deps {
   profileData: ProfileData;
   setIdentityDocToDelete: Dispatch<SetStateAction<string | null>>;
   setIdentityDocsInEditMode: Dispatch<SetStateAction<Set<string>>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
+  storeFile: StoreFile;
 }
 
 export function createIdentityDocumentHandlers({
@@ -25,6 +27,7 @@ export function createIdentityDocumentHandlers({
   setIdentityDocToDelete,
   setIdentityDocsInEditMode,
   setProfileData,
+  storeFile,
 }: Deps) {
   const hasDocumentType = (type: IdentityDocumentType) => {
     return profileData.identityDocuments.some((doc) => doc.type === type);
@@ -61,39 +64,19 @@ export function createIdentityDocumentHandlers({
     setIdentityDocsInEditMode((prev) => new Set([...prev, newDoc.id]));
   };
 
-  const handleDocumentUpload = (id: string, event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleDocumentUpload = async (id: string, event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('File size must be less than 5MB');
-      return;
-    }
-
-    const validTypes = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
-    if (!validTypes.includes(file.type)) {
-      toast.error('Please upload a PDF, JPG, or PNG file');
-      return;
-    }
-
-    const fileUrl = URL.createObjectURL(file);
-
-    setProfileData((prev) => ({
-      ...prev,
-      identityDocuments: prev.identityDocuments.map((doc) =>
-        doc.id === id
-          ? {
-              ...doc,
-              fileName: file.name,
-              fileUrl: fileUrl,
-              fileSize: file.size,
-              uploadDate: new Date().toISOString(),
-              isVerified: false,
-            }
-          : doc,
-      ),
-    }));
-    toast.success(`Document "${file.name}" uploaded successfully`);
+    await storeFile(id, file, (fileUrl) => {
+      updateIdentityDocument(id, {
+        fileName: file.name,
+        fileUrl,
+        fileSize: file.size,
+        uploadDate: new Date().toISOString(),
+        isVerified: false,
+      });
+      toast.success(`Document "${file.name}" uploaded successfully`);
+    });
   };
 
   const updateIdentityDocument = (id: string, updates: Partial<IdentityDocument>) => {

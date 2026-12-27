@@ -11,6 +11,8 @@
  *     (client-editable) profile and mailed them to the profile's (editable)
  *     email. It is admin-only now, and skips any path outside the client's
  *     folder.
+ *   - `GET /stored-file` opens what an upload stored. Staff only, and the path
+ *     comes from the stored profile, which a client can edit, so it is checked.
  *
  * The router sits behind a mount-level `requireAuth`; the stand-in below plays
  * that part from test headers, and `requireAdmin` is role-aware.
@@ -23,8 +25,12 @@ vi.hoisted(() => {
 });
 
 const storage = vi.hoisted(() => ({
-  upload: vi.fn(async (path: string) => ({ data: { path }, error: null })),
+  bucket: vi.fn(),
+  upload: vi.fn(async (path: string, _file: File): Promise<unknown> => ({ data: { path } })),
   download: vi.fn(async () => ({ data: new Blob(['pdf']), error: null })),
+  createSignedUrl: vi.fn(async (path: string, _seconds: number) => ({
+    data: { signedUrl: `https://storage.example.invalid/${path}?token=t` },
+  })),
 }));
 const email = vi.hoisted(() => ({ sendEmail: vi.fn(async () => true) }));
 
@@ -45,9 +51,10 @@ vi.mock('../email-service.ts', () => ({ sendEmail: email.sendEmail }));
 vi.mock('../client-management-utils.ts', () => ({
   createServiceClient: () => ({
     storage: {
-      listBuckets: async () => ({ data: [{ name: 'make-91ed8379-client-documents' }] }),
-      createBucket: async () => ({ error: null }),
-      from: () => ({ upload: storage.upload, download: storage.download }),
+      from: (bucket: string) => {
+        storage.bucket(bucket);
+        return storage;
+      },
     },
   }),
 }));
@@ -79,9 +86,10 @@ const headers = (role: string, user: string) => ({
   'x-test-user': user,
 });
 
-const upload = (fields: Record<string, string>, as: Record<string, string>) => {
+const pdf = { name: 'file', value: '%PDF-1.4', filename: 'id.pdf', type: 'application/pdf' };
+const upload = (fields: Record<string, string>, as: Record<string, string>, file = pdf) => {
   const form = multipart([
-    { name: 'file', value: '%PDF-1.4', filename: 'id.pdf', type: 'application/pdf' },
+    file,
     ...Object.entries(fields).map(([name, value]) => ({ name, value })),
   ]);
   return app.request('/upload', {
@@ -113,6 +121,76 @@ describe('POST /upload', () => {
     const res = await upload({ userId: 'client-a' }, headers('client', 'client-a'));
     expect(res.status).toBe(200);
     expect(storage.upload.mock.calls[0][0]).toMatch(/^client-a\//);
+  });
+
+  it('puts the file itself in the private client documents bucket, and says where', async () => {
+    const res = await upload({ userId: 'client-a' }, headers('admin', 'admin-1'));
+    expect(storage.bucket).toHaveBeenCalledExactlyOnceWith('make-91ed8379-documents');
+    const [path, file] = storage.upload.mock.calls[0];
+    expect(await file.text()).toBe('%PDF-1.4');
+    expect(await res.json()).toMatchObject({ success: true, path });
+  });
+
+  it('never reports a file that storage did not take', async () => {
+    storage.upload.mockResolvedValueOnce({ data: null, error: { message: 'Unavailable' } });
+    const res = await upload({ userId: 'client-a' }, headers('admin', 'admin-1'));
+    expect(res.status).toBe(500);
+    expect(await res.json()).not.toHaveProperty('path');
+  });
+
+  it.each([
+    ['a Word file', { ...pdf, type: 'application/msword' }],
+    ['a file over 6 MB', { ...pdf, value: 'x'.repeat(6 * 1024 * 1024 + 1) }],
+  ])('refuses %s, which this bucket would take', async (_what, file) => {
+    const res = await upload({ userId: 'client-a' }, headers('admin', 'admin-1'), file);
+    expect(res.status).toBe(400);
+    expect(storage.upload).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /stored-file', () => {
+  const link = (record: string, role = 'admin', user = 'admin-1') =>
+    app.request(`/stored-file/client-a/${record}`, { headers: headers(role, user) });
+
+  beforeEach(() => {
+    kvStore.set('user_profile:client-a:personal_info', {
+      proofOfResidencePath: 'client-a/3_bill.pdf',
+      bankAccounts: [{ id: 'bank', proofOfBankDocument: 'client-a/2_letter.pdf' }],
+      identityDocuments: [
+        { id: 'id', fileUrl: 'client-a/1_id.pdf' },
+        { id: 'another-client', fileUrl: 'client-b/1_their-id.pdf' },
+        { id: 'climbing', fileUrl: 'client-a/../client-b/1_their-id.pdf' },
+        { id: 'never-stored', fileUrl: 'blob:https://example.invalid/1' },
+        { id: 'empty' },
+      ],
+    });
+  });
+
+  it.each([
+    ['id', 'client-a/1_id.pdf'],
+    ['bank', 'client-a/2_letter.pdf'],
+    ['proof-of-residence', 'client-a/3_bill.pdf'],
+  ])('gives staff a five-minute link to the file on "%s"', async (record, path) => {
+    const res = await link(record);
+    expect(storage.bucket).toHaveBeenCalledExactlyOnceWith('make-91ed8379-documents');
+    expect(storage.createSignedUrl).toHaveBeenCalledExactlyOnceWith(path, 300);
+    expect(await res.json()).toMatchObject({ url: expect.stringContaining(path) });
+  });
+
+  it.each(['another-client', 'climbing', 'never-stored', 'empty', 'unknown'])(
+    'makes no link for "%s"',
+    async (record) => {
+      expect((await link(record)).status).toBe(404);
+      expect(storage.createSignedUrl).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['client', 'client-a'],
+    ['adviser', 'adviser-of-someone-else'],
+  ])('refuses the %s "%s"', async (role, user) => {
+    expect((await link('id', role, user)).status).toBe(403);
+    expect(storage.createSignedUrl).not.toHaveBeenCalled();
   });
 });
 

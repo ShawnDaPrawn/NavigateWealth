@@ -438,6 +438,7 @@ export function ClientProfileViewerFull({
               identityDocToDelete={state.identityDocToDelete}
               setIdentityDocToDelete={actions.setIdentityDocToDelete}
               userId={clientData.id}
+              unstoredFiles={state.unstoredFiles}
             />
           )}
 
@@ -466,6 +467,8 @@ export function ClientProfileViewerFull({
               removeProofOfResidence={actions.removeProofOfResidence}
               proofOfResidenceToDelete={state.proofOfResidenceToDelete}
               setProofOfResidenceToDelete={actions.setProofOfResidenceToDelete}
+              userId={clientData.id}
+              unstoredFiles={state.unstoredFiles}
               copyToClipboard={(text: string, _fieldName: string) => copyToClipboard(text)}
             />
           )}
@@ -548,6 +551,8 @@ export function ClientProfileViewerFull({
               setBankAccountToDelete={actions.setBankAccountToDelete}
               proofOfBankToDelete={state.proofOfBankToDelete}
               setProofOfBankToDelete={actions.setProofOfBankToDelete}
+              userId={clientData.id}
+              unstoredFiles={state.unstoredFiles}
               copyToClipboard={(text: string, _fieldName: string) => copyToClipboard(text)}
             />
           )}

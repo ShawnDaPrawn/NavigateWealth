@@ -385,7 +385,7 @@ it('rejects oversized proof before upload and requires confirmation to remove an
     click('Choose File');
     expect(choose).toHaveBeenCalledOnce();
     fireEvent.change(input, { target: { files: [large] } });
-    expect(alert).toHaveBeenCalledWith(expect.stringContaining('10MB'));
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining('5MB'));
     expect(request).not.toHaveBeenCalled();
     const pdf = new File(['data'], 'proof.pdf', { type: 'application/pdf' });
     fireEvent.change(input, { target: { files: [pdf] } });
