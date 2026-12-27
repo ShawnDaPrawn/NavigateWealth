@@ -3,8 +3,10 @@
  * Fresh file moved to root to fix bundling issues
  */
 
-import { Hono } from 'npm:hono';
+import { Hono, type Context, type Next } from 'npm:hono';
 import { requireAuth } from './auth-mw.ts';
+import { isPlatformAdminRole } from './client-access.ts';
+import { PERSONNEL_ROLES } from './constants.ts';
 import { asyncHandler } from './error.middleware.ts';
 
 import { CalendarService } from './calendar-service.ts';
@@ -25,12 +27,25 @@ const service = new CalendarService();
 app.get('/', (c) => c.json({ service: 'calendar', status: 'active' }));
 
 /**
+ * Named staff roles only, so a client is refused and so is a role nobody knows:
+ * everyone's events go into the email the firm gets each morning.
+ */
+async function requireStaff(c: Context, next: Next) {
+  const role = c.get('userRole');
+  if (!isPlatformAdminRole(role) && !PERSONNEL_ROLES.some((staff) => staff === role)) {
+    return c.json({ error: 'Forbidden: Staff access required', code: 'FORBIDDEN_STAFF' }, 403);
+  }
+  await next();
+}
+
+/**
  * GET /calendar/events
  * Get calendar events
  */
 app.get(
   '/events',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const start = c.req.query('start');
     const end = c.req.query('end');
@@ -61,6 +76,7 @@ app.get(
 app.post(
   '/events',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const body = await c.req.json();
     const parsed = CreateEventSchema.safeParse(body);
@@ -80,6 +96,7 @@ app.post(
 app.put(
   '/events/:id',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     const body = await c.req.json();
@@ -100,6 +117,7 @@ app.put(
 app.delete(
   '/events/:id',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     const userId = c.get('userId') as string;
@@ -115,6 +133,7 @@ app.delete(
 app.get(
   '/reminders',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const status = c.req.query('status') as ReminderStatus | undefined;
     const userId = c.get('userId') as string;
@@ -131,6 +150,7 @@ app.get(
 app.post(
   '/reminders',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const body = await c.req.json();
     const parsed = CreateReminderSchema.safeParse(body);
@@ -150,6 +170,7 @@ app.post(
 app.put(
   '/reminders/:id',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     const body = await c.req.json();
@@ -170,6 +191,7 @@ app.put(
 app.delete(
   '/reminders/:id',
   requireAuth,
+  requireStaff,
   asyncHandler(async (c) => {
     const id = c.req.param('id')!;
     const userId = c.get('userId') as string;

@@ -16,6 +16,7 @@ import {
   formatTime,
   formatDateTime,
 } from '@/shared/formatting/format';
+import { saToday } from '@/shared/compliance/calendar';
 
 // Canonical formatters now live in the shared formatting layer (Phase 6c);
 // re-exported here so the dashboard's long-standing import paths keep working.
@@ -124,14 +125,14 @@ export function isToday(date: string | Date): boolean {
   );
 }
 
+/** Past its due day in Johannesburg. A task due today is not overdue. */
 export function isOverdue(dueDate: string | Date, status?: string): boolean {
   if (status && ['completed', 'cancelled'].includes(status.toLowerCase())) {
     return false;
   }
 
-  const dateObj = typeof dueDate === 'string' ? new Date(dueDate) : dueDate;
-  const now = new Date();
-  return dateObj < now;
+  const due = new Date(dueDate);
+  return Number.isFinite(due.getTime()) && saToday(due) < saToday();
 }
 
 export function isTaskOverdue(task: TaskDueToday): boolean {

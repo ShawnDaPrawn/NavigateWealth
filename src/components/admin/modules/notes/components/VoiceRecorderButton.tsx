@@ -110,14 +110,18 @@ export function VoiceRecorderButton({ onInsertText, disabled = false }: VoiceRec
   const [showMenu, setShowMenu] = useState(false);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
 
-  // Auto-transcribe when recording stops with audio data
+  // Auto-transcribe when recording stops with audio data, once per recording.
+  // `transcriber` is a new object on every render, so the ref is what stops the
+  // same audio being sent again the moment its answer (or its failure) arrives.
+  const sentRecording = useRef<Blob | null>(null);
   useEffect(() => {
-    if (recorder.status === 'stopped' && recorder.audioBlob && !transcriber.isTranscribing) {
-      transcriber.transcribe({
-        audioBlob: recorder.audioBlob,
-        format: recorder.audioFormat,
-      });
-    }
+    if (recorder.status !== 'stopped' || !recorder.audioBlob) return;
+    if (sentRecording.current === recorder.audioBlob) return;
+    sentRecording.current = recorder.audioBlob;
+    transcriber.transcribe({
+      audioBlob: recorder.audioBlob,
+      format: recorder.audioFormat,
+    });
   }, [recorder.status, recorder.audioBlob, recorder.audioFormat, transcriber]);
 
   // ── File upload handler ─────────────────────────────────────────────────
@@ -174,6 +178,13 @@ export function VoiceRecorderButton({ onInsertText, disabled = false }: VoiceRec
     recorder.reset();
     setUploadedFileName(null);
   }, [transcriber, recorder]);
+
+  // A failed call must not cost the person what they said: send it again.
+  const failedRecording = uploadedFileName ? null : recorder.audioBlob;
+  const handleResend = () => {
+    if (!failedRecording) return;
+    transcriber.transcribe({ audioBlob: failedRecording, format: recorder.audioFormat });
+  };
 
   const handleStartRecording = useCallback(() => {
     setShowMenu(false);
@@ -360,6 +371,15 @@ export function VoiceRecorderButton({ onInsertText, disabled = false }: VoiceRec
           {/* WORKAROUND: iframe-microphone-permission
               When mic is blocked, prominently offer the upload fallback */}
           <div className="flex items-center gap-2">
+            {hasTranscriberError && failedRecording && (
+              <button
+                type="button"
+                onClick={handleResend}
+                className="px-2.5 py-1 text-xs font-medium text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-md transition-colors"
+              >
+                Try again
+              </button>
+            )}
             <button
               type="button"
               onClick={handleUploadClick}

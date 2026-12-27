@@ -7,6 +7,7 @@
  *   3. Surface `status` events — what Vasco is looking up before it answers
  *   4. Parse the `done` event for session ID and citations
  *   5. Turn an `error` event into a thrown VascoStreamError
+ *   6. Do the same when the connection drops, before the answer or part-way
  *
  * Works with every Vasco surface: `/vasco/chat/stream` (website),
  * `/ai-advisor/chat/stream` (client portal) and `/ai-intelligence/chat/stream`
@@ -44,6 +45,17 @@ export class VascoStreamError extends Error {
   remaining?: number;
   limitReached?: boolean;
 }
+
+/**
+ * A dropped connection, in words the person can act on. The browser's own are
+ * "Failed to fetch" or "Load failed". A stream that was aborted is left alone.
+ */
+function connectionError(error: unknown, signal: AbortSignal, message: string): unknown {
+  return signal.aborted ? error : new VascoStreamError(message);
+}
+
+const UNREACHABLE = 'We could not reach Vasco. Please check your connection and try again.';
+const INTERRUPTED = 'Vasco was interrupted before finishing. Please try again.';
 
 export interface VascoStreamCallOverrides {
   authToken?: string;
@@ -119,6 +131,9 @@ export function useVascoStream({
           ...(overrides?.extraBody ?? {}),
         }),
         signal: controller.signal,
+      }).catch((error: unknown) => {
+        if (abortRef.current === controller) setIsStreaming(false);
+        throw connectionError(error, controller.signal, UNREACHABLE);
       });
 
       if (!response.ok) {
@@ -161,10 +176,13 @@ export function useVascoStream({
       let receivedCitations: VascoCitation[] = [];
       let receivedArtifacts: VascoChatArtifact[] = [];
       let buffer = '';
+      let finished = false;
 
       try {
         while (true) {
-          const { done, value } = await reader.read();
+          const { done, value } = await reader.read().catch((error: unknown) => {
+            throw connectionError(error, controller.signal, INTERRUPTED);
+          });
           if (done) break;
 
           buffer += decoder.decode(value, { stream: true });
@@ -198,6 +216,7 @@ export function useVascoStream({
             } else if (data.type === 'status' && typeof data.label === 'string') {
               setStreamingStatus(data.label);
             } else if (data.type === 'done') {
+              finished = true;
               receivedSessionId = data.sessionId || receivedSessionId;
               receivedCitations = data.citations || [];
               receivedArtifacts = Array.isArray(data.artifacts)
@@ -213,6 +232,9 @@ export function useVascoStream({
             }
           }
         }
+        // Every complete answer ends with `done`. Without it the server or the
+        // line went away part-way, and nothing of the answer was saved.
+        if (!finished) throw new VascoStreamError(INTERRUPTED);
       } finally {
         setIsStreaming(false);
         setStreamingContent('');

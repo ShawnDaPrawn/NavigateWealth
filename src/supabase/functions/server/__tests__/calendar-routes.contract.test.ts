@@ -2,10 +2,12 @@ import type { Context, Next } from 'hono';
 import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 
 const from = vi.hoisted(() => vi.fn());
+const caller = vi.hoisted(() => ({ role: 'adviser' }));
 vi.mock('../supabase-sdk.ts', () => ({ createClient: () => ({ from }) }));
 vi.mock('../auth-mw.ts', () => ({
   requireAuth: async (c: Context, next: Next) => {
     c.set('userId', 'u1');
+    c.set('userRole', caller.role);
     await next();
   },
 }));
@@ -17,6 +19,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   from.mockReset();
+  caller.role = 'adviser';
 });
 
 // The service awaits list and delete queries directly and uses single() for a row.
@@ -51,6 +54,26 @@ const linked = { ...event, id: 'e1', client_id: 'c1', attendees };
 const reminder = { title: 'Call back', type: 'follow_up', due_at: end };
 const scope = 'assignee_id.eq.u1,created_by.eq.u1';
 
+it.each(['client', 'partner', ''])(
+  'refuses the role "%s": the morning email is made from this calendar',
+  async (role) => {
+    caller.role = role;
+    await request('events', 'POST', event, 403);
+    await request('events/e1', 'PUT', { title: 'Mine' }, 403);
+    await request('reminders', 'POST', reminder, 403);
+    expect(from).not.toHaveBeenCalled();
+  },
+);
+
+it.each(['super_admin', 'super-admin', 'admin', 'paraplanner', 'compliance'])(
+  'admits staff with the role "%s"',
+  async (role) => {
+    caller.role = role;
+    result([]);
+    expect(await request('events')).toEqual([]);
+  },
+);
+
 it('combines event filters with ownership and resolves only the linked attendee', async () => {
   const query = result([linked]);
   const params = new URLSearchParams({
@@ -65,12 +88,20 @@ it('combines event filters with ownership and resolves only the linked attendee'
   expect(from).toHaveBeenCalledWith('events');
   expect(query.eq).toHaveBeenCalledWith('created_by', 'u1');
   expect(query.eq).toHaveBeenCalledWith('client_id', 'c1');
-  expect(query.or).toHaveBeenCalledWith('title.ilike.%Sam%,description.ilike.%Sam%');
+  expect(query.or).toHaveBeenCalledWith('title.ilike."%Sam%",description.ilike."%Sam%"');
   expect(query.gte).toHaveBeenCalledWith('start_at', start);
   expect(query.lte).toHaveBeenCalledWith('start_at', end);
   expect(query.in).toHaveBeenCalledWith('event_type', ['meeting', 'review']);
   expect(query.in).toHaveBeenCalledWith('status', ['scheduled', 'completed']);
   expect(rows[0].client).toEqual({ id: 'c1', full_name: 'Sam', email: 'sam@example.test' });
+});
+
+it('searches for words with a comma, a bracket or a quote in them', async () => {
+  const query = result([]);
+  await request('events?' + new URLSearchParams({ search: 'Smith, J (the "new" will)' }));
+  // Unquoted, the comma would start a new condition and the database refuses the search.
+  const words = '"%Smith, J (the \\"new\\" will)%"';
+  expect(query.or).toHaveBeenCalledWith(`title.ilike.${words},description.ilike.${words}`);
 });
 
 it('applies creation defaults and recomputes the attendee count when linking clients', async () => {

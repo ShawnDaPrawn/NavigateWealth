@@ -5,7 +5,7 @@
  * trend + task-priority mapping, relative-time rendering, and the date/grouping
  * utilities. Time-based helpers use offsets from now so they stay deterministic.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   formatKPIValue,
   calculateGrowth,
@@ -98,13 +98,15 @@ describe('date helpers', () => {
     expect(isToday(new Date())).toBe(true);
     expect(isToday(ago(24 * 60 * 60 * 1000))).toBe(false);
   });
-  it('isOverdue reflects the due date and ignores completed tasks', () => {
-    expect(isOverdue(ago(60 * 1000))).toBe(true);
-    expect(isOverdue(new Date(Date.now() + 60 * 1000))).toBe(false);
-    expect(isOverdue(ago(60 * 1000), 'completed')).toBe(false);
-  });
-  it('isTaskOverdue delegates to the task fields', () => {
-    expect(isTaskOverdue({ due_date: ago(60 * 1000), status: 'open' } as never)).toBe(true);
+  it('isOverdue starts the day after the due date, in Johannesburg', () => {
+    vi.setSystemTime('2026-12-17T21:30:00Z');
+    expect(isOverdue('2026-12-17')).toBe(false);
+    expect(isOverdue('2026-12-17T06:00:00.000Z')).toBe(false);
+    expect(isOverdue('2026-12-16')).toBe(true);
+    expect(isOverdue('2026-12-16', 'completed')).toBe(false);
+    vi.setSystemTime('2026-12-17T22:30:00Z');
+    expect(isTaskOverdue({ due_date: '2026-12-17', status: 'new' } as never)).toBe(true);
+    vi.useRealTimers();
   });
 });
 

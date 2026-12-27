@@ -25,7 +25,8 @@ export interface UseDashboardDataReturn {
     stats: boolean;
     tasks: boolean;
   };
-  refetchStats: () => void;
+  /** Practice at a glance shows figures from both requests, so its Try again repeats both. */
+  refetchFigures: () => void;
   refetchTasks: () => void;
   loadingStates: {
     stats: boolean;
@@ -130,7 +131,7 @@ export function useDashboardData(period: DashboardPeriod = 'month'): UseDashboar
     error,
     refetch,
     errors: { stats: !!statsError, tasks: !!tasksError },
-    refetchStats: () => void refetchStats(),
+    refetchFigures: () => void Promise.all([refetchStats(), refetchMetrics()]),
     refetchTasks: () => void refetchTasks(),
     loadingStates: {
       stats: statsLoading,

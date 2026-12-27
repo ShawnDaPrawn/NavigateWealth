@@ -45,6 +45,7 @@ import {
   UnarchiveTaskSchema,
 } from './tasks-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
+import { saToday } from '../../../shared/compliance/calendar.ts';
 
 const app = new Hono();
 const log = createModuleLogger('tasks');
@@ -62,7 +63,8 @@ function nextStamp(current: StoredTask) {
   return new Date(Math.max(Date.now(), previous + 1)).toISOString();
 }
 
-// Every whole-row write must preserve concurrent assignment and completion updates.
+// Every whole-row write must preserve concurrent assignment and completion updates,
+// and a drag, which moves a card without giving it a new update time.
 async function saveIfUnchanged(
   id: string,
   current: StoredTask,
@@ -72,13 +74,15 @@ async function saveIfUnchanged(
   // Bind the verified editor to this version only. Never attribute a later
   // automated change to a previous staff member.
   next = { ...next, _nw_actor: { id: actor, at: next.updated_at } };
+  const place = { sort_order: current.sort_order == null ? null : String(current.sort_order) };
   if (typeof current.updated_at === 'string')
-    return tasks.putIf(id, next, 'updated_at', current.updated_at);
+    return tasks.putIf(id, next, 'updated_at', current.updated_at, place);
   if (typeof current.updatedAt === 'string') {
     delete next.updatedAt;
-    return tasks.putIf(id, next, 'updatedAt', current.updatedAt);
+    return tasks.putIf(id, next, 'updatedAt', current.updatedAt, place);
   }
-  if (typeof current.status === 'string') return tasks.putIf(id, next, 'status', current.status);
+  if (typeof current.status === 'string')
+    return tasks.putIf(id, next, 'status', current.status, place);
   // Older rows with neither field are normalised on their first edit.
   await tasks.put(id, next);
   return true;
@@ -166,35 +170,41 @@ app.get(
 );
 
 // ============================================================================
-// GET /tasks/due-today — Dashboard widget
+// GET /tasks/due-today — the dashboard's "Due today"
 // ============================================================================
 
 const weight = { critical: 4, high: 3, medium: 2, low: 1 };
-function byDueDateAndPriority(a: KvTask, b: KvTask) {
-  const first = a.due_date ? Date.parse(a.due_date) : Number.MAX_SAFE_INTEGER;
-  const second = b.due_date ? Date.parse(b.due_date) : Number.MAX_SAFE_INTEGER;
-  if (first !== second) return first - second;
-  return (weight[b.priority] || 0) - (weight[a.priority] || 0);
+/** The day a task is due in Johannesburg, or '' when it has no due date. */
+function dueDay(task: KvTask) {
+  const due = new Date(task.due_date ?? '');
+  return Number.isFinite(due.getTime()) ? saToday(due) : '';
+}
+/** Latest day first, so what is due today comes before what is overdue. */
+function byDueDayAndPriority(a: KvTask, b: KvTask) {
+  return (
+    dueDay(b).localeCompare(dueDay(a)) || (weight[b.priority] || 0) - (weight[a.priority] || 0)
+  );
 }
 
 app.get(
   '/due-today',
   can('view'),
   asyncHandler(async (c) => {
-    log.info('Fetching pending tasks from KV store');
-
     try {
-      // Despite the historical route name, this widget shows the next ten
-      // open tasks, including future dates. Keep at most ten between pages.
-      const tasksDueToday: KvTask[] = [];
+      const today = saToday();
+      const due: KvTask[] = [];
       for await (const row of boardRows()) {
         if (row.status === 'completed' || row.status === 'archived') continue;
-        tasksDueToday.push(normaliseTask(row));
-        tasksDueToday.sort(byDueDateAndPriority);
-        if (tasksDueToday.length > 10) tasksDueToday.pop();
+        const task = normaliseTask(row);
+        const day = dueDay(task);
+        if (day && day <= today) due.push(task);
       }
+      due.sort(byDueDayAndPriority);
 
-      return c.json({ success: true, data: tasksDueToday, count: tasksDueToday.length });
+      // All of today's, however many: the dashboard counts them. Overdue tasks
+      // fill the list up to ten.
+      const count = due.filter((task) => dueDay(task) === today).length;
+      return c.json({ success: true, data: due.slice(0, Math.max(count, 10)), count });
     } catch (error) {
       log.error('Failed to fetch tasks due today', error);
       return c.json({ success: false, error: 'Failed to fetch tasks', data: [], count: 0 }, 500);
@@ -556,21 +566,16 @@ app.post(
 
       const updates = parsed.data;
 
-      for (const u of updates) {
-        const existing = await tasks.get(u.id);
-        if (existing) {
-          // Skip cards that left the column during the reorder, just like deleted cards.
-          await saveIfUnchanged(
-            u.id,
-            existing,
-            {
-              ...normaliseTask(existing as RawKvTask),
-              sort_order: u.sort_order,
-              updated_at: nextStamp(existing),
-            },
-            c.get('userId'),
-          );
-        }
+      for (const { id, sort_order } of updates) {
+        const existing = await tasks.get(id);
+        if (!existing) continue;
+        const card = normaliseTask(existing as RawKvTask);
+        if (card.sort_order === sort_order) continue;
+        // A new place is not an edit, so the update time stays. One drag sends the
+        // whole column: with a new time on each card, whatever a colleague had
+        // open on any of them was refused as out of date.
+        // A card that left the column meanwhile is skipped, like a deleted one.
+        await saveIfUnchanged(id, existing, { ...card, sort_order }, c.get('userId'));
       }
 
       log.info(`Reordered ${updates.length} tasks`);
@@ -600,7 +605,8 @@ app.post(
 
       const norm = normaliseTask(original as RawKvTask);
       // A copy starts in To do: it has not been reviewed.
-      if (isWaiting(norm.status) || norm.status === 'completed') norm.status = 'new';
+      if (isWaiting(norm.status) || ['completed', 'archived'].includes(norm.status))
+        norm.status = 'new';
       delete norm.completedAt;
       const now = new Date().toISOString();
       const newId = crypto.randomUUID();

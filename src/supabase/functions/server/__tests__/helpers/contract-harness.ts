@@ -47,12 +47,23 @@ export function makeKvMock() {
     set: vi.fn(async (key: string, value: unknown) => {
       kvStore.set(key, clone(value));
     }),
-    setIfFieldEquals: vi.fn(async (key: string, value: unknown, field: string, equals: string) => {
-      const current = kvStore.get(key) as Record<string, unknown> | undefined;
-      if (!current || current[field] !== equals) return false;
-      kvStore.set(key, clone(value));
-      return true;
-    }),
+    setIfFieldEquals: vi.fn(
+      async (
+        key: string,
+        value: unknown,
+        field: string,
+        equals: string,
+        also: Record<string, string | null> = {},
+      ) => {
+        const current = kvStore.get(key) as Record<string, unknown> | undefined;
+        if (!current || current[field] !== equals) return false;
+        for (const [name, held] of Object.entries(also)) {
+          if ((current[name] == null ? null : String(current[name])) !== held) return false;
+        }
+        kvStore.set(key, clone(value));
+        return true;
+      },
+    ),
     /**
      * Faithful to `kv_store.tsx`: the check and the write are one step, with no
      * await between them, as the primary key makes them in Postgres.

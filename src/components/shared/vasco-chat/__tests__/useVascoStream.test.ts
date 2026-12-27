@@ -379,6 +379,41 @@ describe('sendStream — SSE error event', () => {
   });
 });
 
+describe('sendStream — the connection drops', () => {
+  it('unlocks the chat and says so in plain words when Vasco cannot be reached', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+
+    const { result } = renderHook(() => useVascoStream({ endpoint: '/vasco/chat/stream' }));
+
+    let caughtError: unknown;
+    await act(async () => {
+      caughtError = await result.current.sendStream(CHAT_HISTORY, null).catch((e) => e);
+    });
+
+    // While this stays true the box is disabled and Vasco is "thinking" for ever.
+    expect(result.current.isStreaming).toBe(false);
+    expect((caughtError as Error).message).toMatch(/could not reach Vasco.*connection/i);
+    vi.unstubAllGlobals();
+  });
+
+  it('does not present an answer that stopped part-way as a finished one', async () => {
+    // The connection closed after some of the answer, with no `done` event.
+    const sseLines = ['data: ' + JSON.stringify({ type: 'chunk', content: 'You are covered for' })];
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(makeSseResponse(sseLines)));
+
+    const { result } = renderHook(() => useVascoStream({ endpoint: '/vasco/chat/stream' }));
+
+    await act(async () => {
+      await expect(result.current.sendStream(CHAT_HISTORY, null)).rejects.toThrow(
+        /interrupted before finishing/i,
+      );
+    });
+
+    expect(result.current.isStreaming).toBe(false);
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('sendStream — status events', () => {
   /** A stream the test feeds one line at a time, so mid-stream state is observable. */
   function makeControlledResponse() {

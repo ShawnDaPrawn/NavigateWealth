@@ -24,6 +24,7 @@ import { PublicationsCard } from './components/PublicationsCard';
 import { useDashboardData, useDashboardKPIs } from './hooks';
 import { dashboardKeys } from './hooks/queryKeys';
 import { taskStatsApi } from './api';
+import { isTaskOverdue } from './utils';
 import type { DashboardModuleProps, DashboardPeriod } from './types';
 
 /** The dashboard home, or the audit trail page (?view=audit). */
@@ -54,7 +55,7 @@ export function DashboardModule({ onModuleChange, onViewTask }: DashboardModuleP
   }, [setSearchParams]);
 
   // Fetch all dashboard data
-  const { stats, metrics, tasks, errors, refetchStats, loadingStates } = useDashboardData(period);
+  const { stats, metrics, tasks, errors, refetchFigures, loadingStates } = useDashboardData(period);
 
   // Open / completed totals for the Tasks figure (was a System Activity tile).
   const { data: taskTotals = null } = useQuery({
@@ -99,8 +100,9 @@ export function DashboardModule({ onModuleChange, onViewTask }: DashboardModuleP
       {/* ── Needs your attention: the sidebar's waiting counts ─────────── */}
       <NeedsAttentionCard
         onModuleChange={onModuleChange}
-        tasksDueToday={tasks.length}
+        tasksDueToday={tasks.filter((task) => !isTaskOverdue(task)).length}
         tasksDueTodayFailed={errors.tasks}
+        tasksDueTodayLoading={loadingStates.tasks}
       />
 
       {/* ── Practice at a glance ──────────────────────────────────────── */}
@@ -121,7 +123,7 @@ export function DashboardModule({ onModuleChange, onViewTask }: DashboardModuleP
         }
       >
         {errors.stats ? (
-          <CardError title="Couldn't load the practice figures" onRetry={refetchStats} />
+          <CardError title="Couldn't load the practice figures" onRetry={refetchFigures} />
         ) : (
           <KPIGrid kpis={kpis} loading={kpisLoading} columns={4} />
         )}

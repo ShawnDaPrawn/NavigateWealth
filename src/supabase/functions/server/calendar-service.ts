@@ -84,7 +84,9 @@ export class CalendarService {
     }
 
     if (filters?.search) {
-      query = query.or(`title.ilike.%${filters.search}%,description.ilike.%${filters.search}%`);
+      // In quotes: a comma or a bracket would otherwise end the condition.
+      const words = `"%${filters.search.replace(/[\\"]/g, '\\$&')}%"`;
+      query = query.or(`title.ilike.${words},description.ilike.${words}`);
     }
 
     if (filters?.eventTypes && filters.eventTypes.length > 0) {

@@ -92,24 +92,32 @@ export const set = async (key: string, value: any): Promise<void> => {
 /**
  * Replace one row only when its JSON `value[field]` currently equals `equals`.
  * One statement, so two callers racing to leave the same status cannot both win.
- * Returns false when the row is missing or the field no longer matches.
+ * `also` names further fields that must still be as they were read (null: not
+ * there), for a row that some writes change without touching `field`.
+ * Returns false when the row is missing or a field no longer matches.
  */
 export const setIfFieldEquals = async (
   key: string,
   value: any,
   field: string,
   equals: string,
+  also: Record<string, string | null> = {},
 ): Promise<boolean> => {
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(field)) {
-    throw new Error(`setIfFieldEquals: unsafe field name ${JSON.stringify(field)}`);
+  const unsafe = [field, ...Object.keys(also)].find((f) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(f));
+  if (unsafe !== undefined) {
+    throw new Error(`setIfFieldEquals: unsafe field name ${JSON.stringify(unsafe)}`);
   }
   const supabase = client();
-  const { data, error } = await supabase
+  let update = supabase
     .from('kv_store_91ed8379')
     .update({ value })
     .eq('key', key)
-    .eq(`value->>${field}`, equals)
-    .select('key');
+    .eq(`value->>${field}`, equals);
+  for (const [name, held] of Object.entries(also)) {
+    update =
+      held === null ? update.is(`value->>${name}`, null) : update.eq(`value->>${name}`, held);
+  }
+  const { data, error } = await update.select('key');
   if (error) {
     throw new Error(error.message);
   }

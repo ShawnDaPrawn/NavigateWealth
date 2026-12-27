@@ -84,6 +84,11 @@ describe('useDashboardKPIs', () => {
     });
   });
 
+  it('says the policy figure could not be loaded rather than showing 0', () => {
+    const { result } = renderHook(() => useDashboardKPIs({ stats: makeStats(), metrics: null }));
+    expect(result.current.kpis[3]).toMatchObject({ value: '—', subtitle: "Couldn't load" });
+  });
+
   // ── loading flag ───────────────────────────────────────────────────────────
 
   describe('top-level loading flag', () => {

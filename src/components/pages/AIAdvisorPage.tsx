@@ -10,7 +10,7 @@
  * `/ai-advisor/chat/stream` endpoint.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { Alert, AlertDescription } from '../ui/alert';
@@ -124,30 +124,12 @@ export function AIAdvisorPage() {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [authToken, setAuthToken] = useState<string | null>(null);
-
-  useEffect(() => {
-    async function getToken() {
-      try {
-        const { createClient } = await import('../../utils/supabase/client');
-        const supabase = createClient();
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        if (session?.access_token) {
-          setAuthToken(session.access_token);
-        }
-      } catch {
-        // Fall back to anon auth inside useVascoStream.
-      }
-    }
-
-    void getToken();
-  }, [user]);
+  // The chat a question is on its way to ('' while that chat is being made).
+  // Until it is answered the screen is ahead of the saved copy.
+  const askingRef = useRef<string | null>(null);
 
   const { streamingContent, streamingStatus, isStreaming, sendStream } = useVascoStream({
     endpoint: '/ai-advisor/chat/stream',
-    authToken: authToken || undefined,
   });
 
   const { data: apiKeyStatus } = useQuery({
@@ -207,7 +189,7 @@ export function AIAdvisorPage() {
       return;
     }
 
-    if (sessionDetailQuery.data) {
+    if (sessionDetailQuery.data && askingRef.current !== activeSessionId) {
       setMessages(mapMessages(sessionDetailQuery.data.messages));
       setError(null);
     }
@@ -221,11 +203,16 @@ export function AIAdvisorPage() {
     mutationFn: async () =>
       api.post<{ session: VascoChatSessionSummary }>('/ai-advisor/sessions', {}),
     onSuccess: ({ session }) => {
+      // Listed at once. A chat missing from the list is taken for a deleted
+      // one, and the page goes back to the newest chat it does know.
+      queryClient.setQueryData<{ sessions: VascoChatSessionSummary[] }>(
+        advisorKeys.sessions(user?.id),
+        (current) => ({ sessions: [session, ...(current?.sessions ?? [])] }),
+      );
       queryClient.invalidateQueries({ queryKey: advisorKeys.sessions(user?.id) });
       setActiveSessionId(session.id);
       setMessages([WELCOME_MESSAGE]);
       setError(null);
-      setInput('');
     },
     onError: () => {
       toast.error('Failed to create a new chat');
@@ -275,11 +262,19 @@ export function AIAdvisorPage() {
   const handleSendMessage = useCallback(
     async (preset?: string) => {
       const content = (preset || input).trim();
-      if (!content || isStreaming) return;
+      if (!content || isStreaming || askingRef.current !== null) return;
 
+      askingRef.current = '';
       setError(null);
 
-      const sessionId = await ensureActiveSession();
+      let sessionId: string;
+      try {
+        sessionId = await ensureActiveSession();
+      } catch {
+        askingRef.current = null; // The mutation has already said so.
+        return;
+      }
+      askingRef.current = sessionId;
       const userMessage: ChatMessage = {
         role: 'user',
         content,
@@ -295,7 +290,9 @@ export function AIAdvisorPage() {
           .filter((message) => !isWelcomeMessage(message))
           .map((message) => ({ role: message.role, content: message.content }));
 
-        const result = await sendStream(chatHistory, sessionId);
+        // Asked for each time: a sign-in token lasts an hour, a page all day.
+        const authToken = (await api.getAccessToken()) ?? undefined;
+        const result = await sendStream(chatHistory, sessionId, { authToken });
 
         const assistantMessage: ChatMessage = {
           role: 'assistant',
@@ -318,6 +315,8 @@ export function AIAdvisorPage() {
             : 'I apologise, but I encountered a temporary issue. Please try again.';
         setError(errorMessage);
         toast.error(errorMessage);
+      } finally {
+        askingRef.current = null;
       }
     },
     [input, isStreaming, ensureActiveSession, messages, sendStream, queryClient, user?.id],

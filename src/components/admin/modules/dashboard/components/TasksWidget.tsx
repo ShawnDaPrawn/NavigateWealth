@@ -13,7 +13,10 @@ const PRIORITY_TONE: Record<TaskPriority, DsTone> = {
   low: 'neutral',
 };
 
-/** Due today (DB-Main board): one row per task, priority first, Open on the right. */
+/**
+ * Due today (DB-Main board): one row per task, priority first, Open on the
+ * right. Overdue tasks follow today's, and say so.
+ */
 export function TasksWidget({
   onNewTask,
   onModuleChange,

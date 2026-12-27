@@ -10,14 +10,14 @@
  * Two things here are behaviour worth knowing rather than behaviour worth
  * assuming, and both are pinned with the reasoning in the test body:
  *
- *   - `/due-today` does not filter by date at all.
+ *   - `/due-today` counts its days in Johannesburg, whatever clock is asking.
  *   - `/by-date` snaps its range to whole days in the SERVER's local timezone.
  *
  * The same in-memory KV and role-aware admin gate as the sibling file, because a
  * header-only mock would pass whether the router carried `requireAdmin` or
  * merely `requireAuth`.
  */
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vitest';
 
 beforeAll(() => {
   vi.stubGlobal('Deno', { env: { get: () => 'test' } });
@@ -157,62 +157,41 @@ describe('GET /stats', () => {
 });
 
 describe('GET /due-today', () => {
-  it('returns open tasks soonest-due first, NOT only those due today', async () => {
-    // The route name promises a date filter and the implementation has none: it
-    // returns every open task, sorted by due date, capped at ten. Pinned as what
-    // it does — a caller that trusts the name will show a client tasks that are
-    // not due today.
-    seedTask('later', { due_date: dayOffset(30) });
+  // Half past midnight on 17 December in Johannesburg; still the 16th in UTC.
+  beforeEach(() => void vi.setSystemTime('2026-12-16T22:30:00Z'));
+  afterEach(() => void vi.useRealTimers());
+
+  it('lists what is due today, then what is overdue, and nothing else', async () => {
+    seedTask('tomorrow', { due_date: '2026-12-18' });
     seedTask('undated');
-    seedTask('sooner', { due_date: dayOffset(1) });
-    seedTask('overdue', { due_date: dayOffset(-5) });
+    seedTask('long-overdue', { due_date: '2026-11-02' });
+    seedTask('yesterday', { due_date: '2026-12-16' });
+    seedTask('today-low', { due_date: '2026-12-17', priority: 'low' });
+    seedTask('today-critical', { due_date: '2026-12-17T06:00:00.000Z', priority: 'critical' });
+    seedTask('done', { due_date: '2026-12-17', status: 'completed' });
+    seedTask('filed', { due_date: '2026-12-17', status: 'archived' });
 
     const body = await json(await call('/due-today'));
 
     expect(body.success).toBe(true);
-    expect(body.data.map((t: Task) => t.id)).toEqual(['overdue', 'sooner', 'later', 'undated']);
-    expect(body.count).toBe(4);
+    expect(body.data.map((t: Task) => t.id)).toEqual([
+      'today-critical',
+      'today-low',
+      'yesterday',
+      'long-overdue',
+    ]);
+    expect(body.count).toBe(2);
   });
 
-  it('puts an undated task last rather than first', async () => {
-    // A null due date sorts as MAX_SAFE_INTEGER. Sorting it as 0 would push
-    // every task with no deadline to the top of the adviser's list.
-    seedTask('undated');
-    seedTask('dated', { due_date: dayOffset(365) });
+  it('leaves out overdue tasks past ten rows, never one that is due today', async () => {
+    for (let index = 0; index < 12; index++) seedTask(`old${index}`, { due_date: '2026-12-01' });
+    expect((await json(await call('/due-today'))).data).toHaveLength(10);
 
+    for (let index = 0; index < 11; index++) seedTask(`now${index}`, { due_date: '2026-12-17' });
     const body = await json(await call('/due-today'));
-
-    expect(body.data.map((t: Task) => t.id)).toEqual(['dated', 'undated']);
-  });
-
-  it('breaks a due-date tie by priority, highest first', async () => {
-    const due = dayOffset(2);
-    seedTask('low', { due_date: due, priority: 'low' });
-    seedTask('critical', { due_date: due, priority: 'critical' });
-    seedTask('medium', { due_date: due, priority: 'medium' });
-
-    const body = await json(await call('/due-today'));
-
-    expect(body.data.map((t: Task) => t.id)).toEqual(['critical', 'medium', 'low']);
-  });
-
-  it('excludes completed and archived tasks', async () => {
-    seedTask('open');
-    seedTask('done', { status: 'completed' });
-    seedTask('filed', { status: 'archived' });
-
-    const body = await json(await call('/due-today'));
-
-    expect(body.data.map((t: Task) => t.id)).toEqual(['open']);
-  });
-
-  it('caps the list at ten', async () => {
-    for (let index = 0; index < 15; index++) seedTask(`t${index}`);
-
-    const body = await json(await call('/due-today'));
-
-    expect(body.data).toHaveLength(10);
-    expect(body.count).toBe(10);
+    expect(body.data.map((t: Task) => t.id).every((id: string) => id.startsWith('now'))).toBe(true);
+    expect(body.data).toHaveLength(11);
+    expect(body.count).toBe(11);
   });
 });
 
@@ -348,6 +327,16 @@ describe('concurrent task completion', () => {
 });
 
 describe('PATCH /:id', () => {
+  it.each(['daily', 'every_2_days', 'weekly'])(
+    'saves the reminder "%s", as the task page offers it',
+    async (reminder_frequency) => {
+      seedTask('t1');
+      const body = JSON.stringify({ title: 'After', reminder_frequency });
+      expect((await call('/t1', { method: 'PATCH', body })).status).toBe(200);
+      expect(stored('t1')).toMatchObject({ title: 'After', reminder_frequency });
+    },
+  );
+
   it('normalises legacy rows that have no status or timestamp on edit', async () => {
     kvStore.set('task:t1', { id: 't1', title: 'Before' });
     const res = await call('/t1', { method: 'PATCH', body: JSON.stringify({ title: 'After' }) });
@@ -541,6 +530,35 @@ describe('POST /reorder', () => {
     expect(stored('b')).toMatchObject({ sort_order: 2 });
   });
 
+  it('is not an edit: what a colleague has open on the board still saves', async () => {
+    const opened = seedTask('a', { sort_order: 0 });
+    seedTask('b', { sort_order: 1 });
+    const still = seedTask('c', { sort_order: 2 });
+    const order = ['b', 'a', 'c'].map((id, sort_order) => ({ id, sort_order }));
+    await call('/reorder', { method: 'POST', body: JSON.stringify(order) });
+
+    expect(stored('a')).toMatchObject({ sort_order: 1 });
+    expect(stored('c')).toEqual(still);
+    const save = { title: 'After', expected_updated_at: opened.updated_at };
+    expect((await call('/a', { method: 'PATCH', body: JSON.stringify(save) })).status).toBe(200);
+  });
+
+  it('survives an edit that had read the card before the drag was stored', async () => {
+    seedTask('a', { sort_order: 0, title: 'Before' });
+    vi.mocked(get).mockImplementationOnce(async (key: string) => {
+      const read = kvStore.get(key) as Record<string, unknown>;
+      kvStore.set(key, { ...read, sort_order: 4 });
+      return read;
+    });
+    const body = JSON.stringify({ title: 'After' });
+    expect((await call('/a', { method: 'PATCH', body })).status).toBe(409);
+    expect(stored('a')).toMatchObject({ sort_order: 4, title: 'Before' });
+
+    // Nothing is lost for the editor either: the same save goes through now.
+    expect((await call('/a', { method: 'PATCH', body })).status).toBe(200);
+    expect(stored('a')).toMatchObject({ sort_order: 4, title: 'After' });
+  });
+
   it('accepts a bare array as well as an { updates } wrapper', async () => {
     seedTask('a');
 
@@ -597,6 +615,11 @@ describe('POST /:id/duplicate', () => {
     expect(body.id).not.toBe('t1');
     expect(body).toMatchObject({ title: 'Quarterly review (Copy)', status: 'in_progress' });
     expect(stored('t1')).toMatchObject({ title: 'Quarterly review' });
+  });
+
+  it('puts a copy of an archived task on the board, not in the archive', async () => {
+    seedTask('t1', { status: 'archived' });
+    expect((await json(await call('/t1/duplicate', { method: 'POST' }))).status).toBe('new');
   });
 
   it('starts the copy uncompleted, whatever the original was', async () => {
