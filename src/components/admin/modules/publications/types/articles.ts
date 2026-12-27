@@ -193,6 +193,9 @@ export interface UpdateArticleInput extends Partial<CreateArticleInput> {
 
   /** Publication timestamp (set when publishing) */
   published_at?: string;
+
+  /** `updated_at` of the copy being edited. The server refuses to save over a newer one. */
+  expected_updated_at?: string;
 }
 
 /**

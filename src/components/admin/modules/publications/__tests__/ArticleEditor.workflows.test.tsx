@@ -82,6 +82,17 @@ async function publish() {
     click('Publish now');
   });
 }
+async function scheduleFor(local: string) {
+  schedule();
+  fireEvent.change(screen.getByLabelText(/Publication Date & Time/), { target: { value: local } });
+  await act(async () => {
+    click('Schedule');
+  });
+}
+const advance = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -172,7 +183,8 @@ describe('Draft validation and editing', () => {
     click('Update article');
     expect(await screen.findByText('Article saved successfully')).toBeTruthy();
     const live = api.updateArticle.mock.calls[0][0];
-    expect(live).toMatchObject({ status: 'published', title: 'Revised title', slug: 'planning' });
+    expect(live).toMatchObject({ title: 'Revised title', slug: 'planning' });
+    expect(live).not.toHaveProperty('status');
     expect(success).toHaveBeenCalledWith(expect.stringContaining('now live'));
     expect(events.onSaved).not.toHaveBeenCalled();
   });
@@ -195,6 +207,7 @@ describe('Draft validation and editing', () => {
       content: article.body,
       featured_image: '/legacy.png',
       seo_description: 'Legacy',
+      updated_at: '2025-03-01',
     });
     editor();
     click('History');
@@ -208,8 +221,49 @@ describe('Draft validation and editing', () => {
       body: article.body,
       hero_image_url: '/legacy.png',
       seo_description: 'Legacy',
+      expected_updated_at: '2025-03-01',
     });
     expect(events.onSaved).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Saving without being asked', () => {
+  beforeEach(() => vi.useFakeTimers());
+
+  it('saves a draft after a pause and leaves the editor open', async () => {
+    api.updateArticle.mockImplementation(async () => ({
+      ...article,
+      updated_at: new Date().toISOString(),
+    }));
+    editor();
+    fill(/Optional subtitle/, 'Half a thought');
+    await advance(30_000);
+    expect(api.updateArticle.mock.calls[0][0]).toMatchObject({
+      id: article.id,
+      subtitle: 'Half a thought',
+    });
+    expect(events.onSaved).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue('Half a thought')).toBeTruthy();
+    expect(button('Save draft').hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText(/Saved just now/)).toBeTruthy();
+  });
+
+  it('leaves a live article alone until the author presses Update article', async () => {
+    editor({ article: { ...article, status: 'published' } });
+    fill(/Optional subtitle/, 'Half a thought');
+    await advance(120_000);
+    expect(api.updateArticle).not.toHaveBeenCalled();
+    expect(button('Update article').hasAttribute('disabled')).toBe(false);
+  });
+
+  it('says so when it cannot save, and keeps the text', async () => {
+    api.updateArticle.mockRejectedValue(new Error('Permission denied'));
+    editor();
+    fill(/Optional subtitle/, 'Half a thought');
+    await advance(30_000);
+    expect(screen.getAllByText('Permission denied')).not.toHaveLength(0);
+    expect(screen.getByDisplayValue('Half a thought')).toBeTruthy();
+    expect(button('Save draft').hasAttribute('disabled')).toBe(false);
   });
 });
 
@@ -268,10 +322,6 @@ describe('Publishing and subscriber consent', () => {
     expect(events.onSaved).not.toHaveBeenCalled();
   });
 
-  const advance = (ms: number) =>
-    act(async () => {
-      await vi.advanceTimersByTimeAsync(ms);
-    });
   const campaign = {
     id: 'campaign',
     intendedRecipientCount: 12,
@@ -301,6 +351,22 @@ describe('Publishing and subscriber consent', () => {
     expect(screen.getByText('12 / 12')).toBeTruthy();
     click('Done');
     expect(events.onSaved).toHaveBeenCalledOnce();
+  });
+
+  it('does not take the article offline again while the summary is on screen', async () => {
+    const done = { ...campaign, status: 'completed' };
+    api.publishArticle.mockResolvedValueOnce({ notificationCampaign: done });
+    api.getNotificationCampaign.mockResolvedValue(done);
+    editor();
+    fill(/Optional subtitle/, 'New details');
+    vi.useFakeTimers();
+    await publish();
+    api.updateArticle.mockClear();
+    await advance(60_000);
+    expect(screen.getByText('Publish summary')).toBeTruthy();
+    expect(api.updateArticle).not.toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'draft' }),
+    );
   });
 
   it.each([true, false])('retries a failed job poll (existing %s)', async (existing) => {
@@ -339,6 +405,41 @@ it.each([true, false])('schedules without email (existing %s)', async (existing)
   });
   expect(events.onSaved).toHaveBeenCalledOnce();
 });
+
+it('stores what is on screen before scheduling it', async () => {
+  editor({ article });
+  fill(/Optional subtitle/, 'The corrected figures');
+  await scheduleFor('2035-01-01T09:30');
+  const [content, time] = api.updateArticle.mock.calls.map(([sent]) => sent);
+  expect(content).toMatchObject({ id: 'existing', subtitle: 'The corrected figures' });
+  expect(time).toMatchObject({ id: 'existing', status: 'scheduled' });
+});
+
+it('does not schedule the old text when the new text could not be saved', async () => {
+  api.updateArticle.mockRejectedValueOnce(new Error('Permission denied'));
+  editor({ article });
+  fill(/Optional subtitle/, 'The corrected figures');
+  await scheduleFor('2035-01-01T09:30');
+  expect(screen.getAllByText('Permission denied')).not.toHaveLength(0);
+  expect(api.updateArticle).toHaveBeenCalledTimes(1);
+  expect(events.onSaved).not.toHaveBeenCalled();
+});
+
+it.each(['publish', 'schedule'])(
+  'carries on with a new article when its %s failed',
+  async (step) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const refused = step === 'publish' ? api.publishArticle : api.updateArticle;
+    refused.mockRejectedValueOnce(new Error('Connection lost'));
+    const attempt = () => (step === 'publish' ? publish() : scheduleFor('2035-01-01T09:30'));
+    editor(draft);
+    await attempt();
+    expect(screen.getByText('Connection lost')).toBeTruthy();
+    await attempt();
+    expect(events.onSaved).toHaveBeenCalledOnce();
+    expect(api.createArticle).toHaveBeenCalledOnce();
+  },
+);
 
 it('refuses a publication time that has passed, which would publish at once', () => {
   editor({ article });

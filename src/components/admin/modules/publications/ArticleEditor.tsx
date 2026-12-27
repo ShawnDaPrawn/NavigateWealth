@@ -48,11 +48,7 @@ function formatSavedAt(iso: string): string {
 
 // Import from refactored modules
 import { PublicationsAPI } from './api';
-import type {
-  ArticleNotificationCampaign,
-  ArticleNotificationJob,
-  CreateArticleInput,
-} from './types';
+import type { ArticleNotificationCampaign, ArticleNotificationJob } from './types';
 import type { ContentTemplate, GenerateArticleResult } from './types';
 import { useArticleForm, useCategories, useTypes, useArticleActions } from './hooks';
 
@@ -97,29 +93,30 @@ export function ArticleEditor({
   const isEditMode = !!article;
 
   // Form management with auto-save
-  const { formData, errors, isDirty, isSaving, updateField, updateMultipleFields, save, validate } =
-    useArticleForm({
-      article: article || null,
-      autoSave: true,
-      onSuccess: (_savedArticle) => {
-        // For published articles being updated: stay in the editor so the user
-        // can continue making changes without being navigated back to the list.
-        // The article remains published — the URL/slug is unchanged.
-        if (isEditMode && article?.status === 'published') {
-          toast.success('Article updated — changes are now live on the website');
-          setSuccessMessage('Article updated successfully. Changes are live.');
-          // Do NOT call onSaved() — we intentionally stay in the editor.
-        } else {
-          setSuccessMessage(
-            isEditMode ? 'Article updated successfully' : 'Article created successfully',
-          );
-          onSaved();
-        }
-      },
-      onError: (error) => {
-        setError(error);
-      },
-    });
+  const form = useArticleForm({
+    article: article || null,
+    autoSave: true,
+    onSuccess: (_savedArticle) => {
+      // For published articles being updated: stay in the editor so the user
+      // can continue making changes without being navigated back to the list.
+      // The article remains published — the URL/slug is unchanged.
+      if (isEditMode && article?.status === 'published') {
+        toast.success('Article updated — changes are now live on the website');
+        setSuccessMessage('Article updated successfully. Changes are live.');
+        // Do NOT call onSaved() — we intentionally stay in the editor.
+      } else {
+        setSuccessMessage(
+          isEditMode ? 'Article updated successfully' : 'Article created successfully',
+        );
+        onSaved();
+      }
+    },
+    onError: (error) => {
+      setError(error);
+    },
+  });
+  const { formData, stored, errors, isDirty, isSaving, updateField, updateMultipleFields } = form;
+  const { save, saveInPlace, setStored, validate } = form;
 
   // Data fetching
   const { categories, isLoading: categoriesLoading } = useCategories({ activeOnly: true });
@@ -176,6 +173,7 @@ export function ArticleEditor({
     if (!article?.id) return;
     try {
       const restoredArticle = await PublicationsAPI.Articles.getArticle(article.id);
+      setStored(restoredArticle);
       // Map restored server data back to the form shape
       updateMultipleFields({
         title: restoredArticle.title,
@@ -202,7 +200,7 @@ export function ArticleEditor({
       setError(msg);
       console.error('Version restore refetch error:', err);
     }
-  }, [article?.id, updateMultipleFields, setHistoryParam]);
+  }, [article?.id, setStored, updateMultipleFields, setHistoryParam]);
 
   // Auto-generate slug from title
   useEffect(() => {
@@ -408,122 +406,63 @@ export function ArticleEditor({
     [onSaved],
   );
 
+  // Publishing and scheduling act on the stored article, so what is on screen is stored
+  // first. A new article is created here once: trying again after the second step failed
+  // carries on with it. Null means it could not be saved, and the reason is on screen.
+  const saveForNextStep = async () => (stored && !isDirty ? stored : saveInPlace());
+
   const handlePublishConfirm = async () => {
     setError(null);
     setIsPublishingNow(true);
-    setPublishActivityStep('preparing');
+    setPublishActivityStep('saving');
     try {
-      // Build server-compatible payload from formData
-      const serverPayload: CreateArticleInput = {
-        title: formData.title,
-        subtitle: formData.subtitle,
-        slug: formData.slug,
-        excerpt: formData.excerpt,
-        body: formData.body,
-        category_id: formData.category_id,
-        type_id: formData.type_id,
-        hero_image_url: formData.feature_image_url,
-        thumbnail_image_url: formData.thumbnail_image_url,
-        author_name: formData.author_name,
-        reading_time_minutes: formData.reading_time_minutes,
-        status: formData.status,
-        is_featured: formData.is_featured,
-        scheduled_for: formData.scheduled_publish_at,
-        seo_title: formData.meta_title,
-        seo_description: formData.meta_description,
-        press_category: formData.press_category || null,
-      };
+      const saved = await saveForNextStep();
+      if (!saved) {
+        setShowPublishDialog(false);
+        return;
+      }
 
-      if (!article?.id && !isEditMode) {
-        setPublishActivityStep('saving');
-        // For new articles: create via API directly, then publish.
-        // We bypass handleCreate from useArticleActions because its onSuccess
-        // calls onSaved() which navigates away before handlePublish can run.
-        const newArticle = await PublicationsAPI.Articles.createArticle(serverPayload);
-        if (newArticle?.id) {
-          setPublishActivityStep('publishing');
-          const publishResult = await PublicationsAPI.Articles.publishArticle(newArticle.id, {
-            notify_subscribers: notifySubscribers,
-          });
+      setPublishActivityStep('publishing');
+      const publishResult = await PublicationsAPI.Articles.publishArticle(saved.id, {
+        notify_subscribers: notifySubscribers,
+      });
+      if (publishResult.article) setStored(publishResult.article);
 
-          if (publishResult.notificationCampaign) {
-            setPublishActivityStep('queueing');
-            setPublishCampaign(publishResult.notificationCampaign);
-            setPublishJob(publishResult.notificationJob);
+      if (publishResult.notificationCampaign) {
+        setPublishActivityStep('queueing');
+        setPublishCampaign(publishResult.notificationCampaign);
+        setPublishJob(publishResult.notificationJob);
 
-            if (publishResult.notificationCampaign.status === 'queue_failed') {
-              setSuccessMessage('Article published, but newsletter delivery could not be queued.');
-              setError(
-                publishResult.notificationError ||
-                  publishResult.notificationCampaign.lastError ||
-                  'Newsletter delivery could not be queued.',
-              );
-            } else if (publishResult.notificationCampaign.status === 'no_recipients') {
-              setSuccessMessage(
-                'Article published. No newsletter recipients were eligible for this send.',
-              );
-            } else {
-              setSuccessMessage('Article published. Newsletter delivery has been queued.');
-            }
-          } else if (publishResult.notificationJob) {
-            setPublishActivityStep('queueing');
-            setSuccessMessage('Article published. Newsletter delivery has been queued.');
-            setPublishJob(publishResult.notificationJob);
-          } else if (publishResult.notificationError) {
-            setPublishActivityStep('queueing');
-            setSuccessMessage('Article published, but newsletter delivery could not be queued.');
-            setError(publishResult.notificationError);
-          } else {
-            setSuccessMessage('Article created and published successfully');
-            closePublishDialog(true);
-          }
-        }
-      } else if (article?.id) {
-        // For existing articles: save any pending changes first, then publish.
-        if (isDirty) {
-          setPublishActivityStep('saving');
-          await PublicationsAPI.Articles.updateArticle({ id: article.id, ...serverPayload });
-        }
-        setPublishActivityStep('publishing');
-        const publishResult = await PublicationsAPI.Articles.publishArticle(article.id, {
-          notify_subscribers: notifySubscribers,
-        });
-
-        if (publishResult.notificationCampaign) {
-          setPublishActivityStep('queueing');
-          setPublishCampaign(publishResult.notificationCampaign);
-          setPublishJob(publishResult.notificationJob);
-
-          if (publishResult.notificationCampaign.status === 'queue_failed') {
-            setSuccessMessage('Article published, but newsletter delivery could not be queued.');
-            setError(
-              publishResult.notificationError ||
-                publishResult.notificationCampaign.lastError ||
-                'Newsletter delivery could not be queued.',
-            );
-          } else if (publishResult.notificationCampaign.status === 'no_recipients') {
-            setSuccessMessage(
-              'Article published. No newsletter recipients were eligible for this send.',
-            );
-          } else {
-            setSuccessMessage('Article published. Newsletter delivery has been queued.');
-          }
-        } else if (publishResult.notificationJob) {
-          setPublishActivityStep('queueing');
-          setSuccessMessage('Article published. Newsletter delivery has been queued.');
-          setPublishJob(publishResult.notificationJob);
-        } else if (publishResult.notificationError) {
-          setPublishActivityStep('queueing');
+        if (publishResult.notificationCampaign.status === 'queue_failed') {
           setSuccessMessage('Article published, but newsletter delivery could not be queued.');
-          setError(publishResult.notificationError);
+          setError(
+            publishResult.notificationError ||
+              publishResult.notificationCampaign.lastError ||
+              'Newsletter delivery could not be queued.',
+          );
+        } else if (publishResult.notificationCampaign.status === 'no_recipients') {
+          setSuccessMessage(
+            'Article published. No newsletter recipients were eligible for this send.',
+          );
         } else {
-          setSuccessMessage('Article published successfully');
-          closePublishDialog(true);
+          setSuccessMessage('Article published. Newsletter delivery has been queued.');
         }
+      } else if (publishResult.notificationJob) {
+        setPublishActivityStep('queueing');
+        setSuccessMessage('Article published. Newsletter delivery has been queued.');
+        setPublishJob(publishResult.notificationJob);
+      } else if (publishResult.notificationError) {
+        setPublishActivityStep('queueing');
+        setSuccessMessage('Article published, but newsletter delivery could not be queued.');
+        setError(publishResult.notificationError);
+      } else {
+        setSuccessMessage('Article published successfully');
+        closePublishDialog(true);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to publish article';
       setError(msg);
+      setShowPublishDialog(false);
       console.error('Publish error:', err);
     } finally {
       setIsPublishingNow(false);
@@ -544,41 +483,8 @@ export function ArticleEditor({
 
   const handleScheduleConfirm = async (publishAt: string) => {
     setError(null);
-    try {
-      if (!article?.id && !isEditMode) {
-        // Build server-compatible payload for new article creation
-        const serverPayload: CreateArticleInput = {
-          title: formData.title,
-          subtitle: formData.subtitle,
-          slug: formData.slug,
-          excerpt: formData.excerpt,
-          body: formData.body,
-          category_id: formData.category_id,
-          type_id: formData.type_id,
-          hero_image_url: formData.feature_image_url,
-          thumbnail_image_url: formData.thumbnail_image_url,
-          author_name: formData.author_name,
-          reading_time_minutes: formData.reading_time_minutes,
-          status: formData.status,
-          is_featured: formData.is_featured,
-          seo_title: formData.meta_title,
-          seo_description: formData.meta_description,
-          press_category: formData.press_category || null,
-        };
-        // For new articles: create via API directly, then schedule.
-        // Bypass handleCreate to avoid onSuccess navigating away prematurely.
-        const newArticle = await PublicationsAPI.Articles.createArticle(serverPayload);
-        if (newArticle?.id) {
-          await handleSchedule(newArticle.id, publishAt, notifyOnScheduledPublish);
-        }
-      } else if (article?.id) {
-        await handleSchedule(article.id, publishAt, notifyOnScheduledPublish);
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to schedule article';
-      setError(msg);
-      console.error('Schedule error:', err);
-    }
+    const saved = await saveForNextStep();
+    if (saved) await handleSchedule(saved.id, publishAt, notifyOnScheduledPublish);
     setShowScheduleDialog(false);
   };
 
@@ -661,8 +567,8 @@ export function ArticleEditor({
               </span>
             ) : isDirty ? (
               <span className="text-xs text-orange-600">· Unsaved changes</span>
-            ) : article?.updated_at ? (
-              <span className="text-xs">· Saved {formatSavedAt(article.updated_at)}</span>
+            ) : stored?.updated_at ? (
+              <span className="text-xs">· Saved {formatSavedAt(stored.updated_at)}</span>
             ) : null}
           </span>
         }
@@ -844,7 +750,7 @@ export function ArticleEditor({
 
       <ScheduleDialog
         handleScheduleConfirm={handleScheduleConfirm}
-        isProcessing={isProcessing}
+        isProcessing={isProcessing || isSaving}
         notifyOnScheduledPublish={notifyOnScheduledPublish}
         scheduledDate={scheduledDate}
         setNotifyOnScheduledPublish={setNotifyOnScheduledPublish}

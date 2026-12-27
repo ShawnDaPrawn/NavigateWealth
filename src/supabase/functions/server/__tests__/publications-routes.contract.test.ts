@@ -475,7 +475,8 @@ describe('scheduled publishing', () => {
       expect(
         notificationService.createArticleNotificationQueueFailedCampaign,
       ).toHaveBeenCalledTimes(1);
-      expect(effects.rebuild).toHaveBeenCalledTimes(1);
+      // Once for each article published; the trigger itself merges calls close together.
+      expect(effects.rebuild).toHaveBeenCalledTimes(5);
       expect(effects.sync).toHaveBeenCalledTimes(5);
     },
   );

@@ -70,12 +70,9 @@ vi.mock('../auth-mw.ts', () => ({
     c.set('userRole', 'admin');
     await next();
   },
-  requireAuth: async (c: any, next: any) => {
-    if (!c.req.header('Authorization')) return c.json({ error: 'Unauthorized' }, 401);
-    c.set('userId', 'admin-1');
-    await next();
-  },
 }));
+vi.mock('../site-rebuild-trigger.ts', () => ({ triggerSiteRebuild: vi.fn() }));
+vi.mock('../vasco-index-sync.ts', () => ({ syncArticleIndexInBackground: vi.fn() }));
 
 // Faithful to the real wrapper: catch and render a 500 envelope.
 vi.mock('../error.middleware.ts', () => ({

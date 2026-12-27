@@ -19,6 +19,9 @@ interface UseArticleFormOptions {
 
 interface UseArticleFormReturn {
   formData: ArticleFormData;
+  /** The article as the server last returned it; null until a new one has been saved. */
+  stored: Article | null;
+  setStored: (article: Article) => void;
   isDirty: boolean;
   isSaving: boolean;
   errors: string[];
@@ -33,6 +36,8 @@ interface UseArticleFormReturn {
 
   // Actions
   save: () => Promise<Article | null>;
+  /** Saves without `onSuccess`, which closes the editor. Errors are still reported. */
+  saveInPlace: () => Promise<Article | null>;
   validate: () => boolean;
   reset: () => void;
 }
@@ -67,6 +72,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
     return DEFAULT_ARTICLE;
   });
 
+  const [stored, setStored] = useState<Article | null>(article ?? null);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -74,10 +80,12 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
   // Auto-save timer
   const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
   const initialFormDataRef = useRef<string>(JSON.stringify(formData));
+  const latestFormDataRef = useRef<string>(initialFormDataRef.current);
 
   // Track if form has changed
   useEffect(() => {
     const currentData = JSON.stringify(formData);
+    latestFormDataRef.current = currentData;
     setIsDirty(currentData !== initialFormDataRef.current);
   }, [formData]);
 
@@ -118,7 +126,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
   }, [formData]);
 
   // Save article
-  const save = useCallback(async (): Promise<Article | null> => {
+  const saveInPlace = useCallback(async (): Promise<Article | null> => {
     // Validate first
     if (!validate()) {
       if (onError) {
@@ -134,7 +142,10 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
       let savedArticle: Article;
 
       // Prepare API input (mapping formData to what server expects)
-      // Server stores body as 'body', image as 'hero_image_url', schedule as 'scheduled_for'
+      // Server stores body as 'body' and the image as 'hero_image_url'.
+      // `status` and the schedule stay out: the form holds them as they were when the
+      // editor opened, and sending them back undid whatever had happened since. A live
+      // article went back to draft; one taken offline went live and was emailed again.
       const apiInput: Record<string, string | number | boolean | null | undefined> = {
         title: formData.title,
         subtitle: formData.subtitle,
@@ -147,19 +158,18 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
         thumbnail_image_url: formData.thumbnail_image_url,
         author_name: formData.author_name,
         reading_time_minutes: formData.reading_time_minutes,
-        status: formData.status,
         is_featured: formData.is_featured,
-        scheduled_for: formData.scheduled_publish_at,
         seo_title: formData.meta_title,
         seo_description: formData.meta_description,
         seo_canonical_url: formData.canonical_url,
         press_category: formData.press_category || null,
       };
 
-      if (article?.id) {
+      if (stored?.id) {
         // Update existing article
         savedArticle = await PublicationsAPI.Articles.updateArticle({
-          id: article.id,
+          id: stored.id,
+          expected_updated_at: stored.updated_at,
           ...apiInput,
         });
       } else {
@@ -169,13 +179,10 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
         );
       }
 
-      // Update initial form data to current state
+      setStored(savedArticle);
+      // What was sent is saved. Anything typed while it was on its way is not.
       initialFormDataRef.current = JSON.stringify(formData);
-      setIsDirty(false);
-
-      if (onSuccess) {
-        onSuccess(savedArticle);
-      }
+      setIsDirty(latestFormDataRef.current !== initialFormDataRef.current);
 
       return savedArticle;
     } catch (err) {
@@ -190,11 +197,20 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
     } finally {
       setIsSaving(false);
     }
-  }, [article, formData, validate, onSuccess, onError]);
+  }, [stored, formData, validate, onError]);
 
-  // Auto-save functionality
+  const save = useCallback(async (): Promise<Article | null> => {
+    const savedArticle = await saveInPlace();
+    if (savedArticle && onSuccess) onSuccess(savedArticle);
+    return savedArticle;
+  }, [saveInPlace, onSuccess]);
+
+  // Auto-save functionality. In place, because the author has not asked to leave.
+  // Never for a live article: readers see its text, so unfinished edits wait for the
+  // author to press "Update article".
+  const autoSaves = autoSave && !!stored && stored.status !== 'published';
   useEffect(() => {
-    if (!autoSave || !isDirty || !article) return;
+    if (!autoSaves || !isDirty) return;
 
     // Clear existing timer
     if (autoSaveTimerRef.current) {
@@ -203,7 +219,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
 
     // Set new timer
     autoSaveTimerRef.current = setTimeout(() => {
-      save();
+      void saveInPlace();
     }, EDITOR_CONFIG.autoSaveInterval);
 
     return () => {
@@ -211,7 +227,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
         clearTimeout(autoSaveTimerRef.current);
       }
     };
-  }, [formData, isDirty, autoSave, article, save]);
+  }, [formData, isDirty, autoSaves, saveInPlace]);
 
   // Reset form
   const reset = useCallback(() => {
@@ -247,6 +263,8 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
 
   return {
     formData,
+    stored,
+    setStored,
     isDirty,
     isSaving,
     errors,
@@ -255,6 +273,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
     generateSlugFromTitle,
     calculateReadingTimeFromBody,
     save,
+    saveInPlace,
     validate,
     reset,
   };

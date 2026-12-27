@@ -4,11 +4,16 @@
  * breadcrumb follows where you are.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { BreadcrumbContext, type Crumb } from '../../../layout/page';
 
-const ARTICLE = { id: 'a-1', title: 'Gap cover explained', status: 'draft' };
+const ARTICLE = {
+  id: 'a-1',
+  title: 'Gap cover explained',
+  status: 'draft',
+  updated_at: '2026-01-02T08:00:00.000Z',
+};
 
 const init = vi.hoisted(() => ({
   state: {
@@ -64,7 +69,10 @@ vi.mock('../components/ContentTemplates', () => ({
   ContentTemplates: () => <div>Template form page</div>,
 }));
 vi.mock('../components/TemplatePickerDialog', () => ({ TemplatePickerDialog: () => null }));
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
+const articlesApi = vi.hoisted(() => ({ publishArticle: vi.fn(), updateArticle: vi.fn() }));
+vi.mock('../api', () => ({ PublicationsAPI: { Articles: articlesApi } }));
 
 import { PublicationsModule } from '../PublicationsModule';
 
@@ -159,6 +167,36 @@ describe('PublicationsModule', () => {
     expect(screen.getByText('Template form page')).toBeDefined();
     expect(screen.queryByRole('heading', { level: 1, name: 'Publications' })).toBeNull();
     expect(crumbs.trail.map((c) => c.label)).toEqual(['Templates', 'New template']);
+  });
+
+  describe('moving a card on the Pipeline board', () => {
+    async function dropOn(column: string) {
+      vi.clearAllMocks();
+      renderAt('?tab=pipeline');
+      await act(async () => {
+        fireEvent.drop(screen.getAllByText(column).at(-1)!, {
+          dataTransfer: { getData: () => ARTICLE.id },
+        });
+      });
+    }
+
+    it('publishes without emailing the subscribers, and says so', async () => {
+      await dropOn('Published');
+      expect(articlesApi.publishArticle).toHaveBeenCalledWith('a-1', { notify_subscribers: false });
+      expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('not emailed'));
+    });
+
+    it('asks for a date and time instead of failing on Scheduled', async () => {
+      await dropOn('Scheduled');
+      expect(articlesApi.updateArticle).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('date and time'));
+    });
+
+    it('moves a card between the other columns', async () => {
+      await dropOn('In review');
+      expect(articlesApi.updateArticle).toHaveBeenCalledWith({ id: 'a-1', status: 'in_review' });
+      expect(toast.success).toHaveBeenCalledWith('Article moved to in review');
+    });
   });
 
   it('has New article as the one primary action and names the tab in the breadcrumb', () => {

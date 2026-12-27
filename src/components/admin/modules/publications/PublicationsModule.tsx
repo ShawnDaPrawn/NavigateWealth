@@ -348,15 +348,24 @@ export function PublicationsModule() {
         toast.error('You do not have permission to publish articles');
         return;
       }
+      if (newStatus === 'scheduled') {
+        toast.error('Open the article and choose Schedule to set its date and time.');
+        return;
+      }
       try {
         if (newStatus === 'published') {
-          await PublicationsAPI.Articles.publishArticle(articleId);
+          // Emailing every subscriber is a choice made in the editor, never by a drag.
+          await PublicationsAPI.Articles.publishArticle(articleId, { notify_subscribers: false });
         } else if (newStatus === 'archived') {
           await PublicationsAPI.Articles.archiveArticle(articleId);
         } else {
           await PublicationsAPI.Articles.updateArticle({ id: articleId, status: newStatus });
         }
-        toast.success(`Article moved to ${newStatus.replace('_', ' ')}`);
+        toast.success(
+          newStatus === 'published'
+            ? 'Article published. Subscribers were not emailed.'
+            : `Article moved to ${newStatus.replace('_', ' ')}`,
+        );
         refetchArticles();
       } catch (err) {
         toast.error('Failed to update article status');

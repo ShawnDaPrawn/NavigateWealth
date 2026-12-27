@@ -411,6 +411,56 @@ describe('useArticleForm', () => {
     expect(result.current.isSaving).toBe(false);
   });
 
+  it('save leaves the state of an existing article to the server', async () => {
+    // It may have been published, scheduled or taken offline since it was opened.
+    const article = makeArticle({ status: 'scheduled', scheduled_for: '2026-02-01T07:30:00.000Z' });
+    mockUpdateArticle.mockResolvedValueOnce(article);
+    const { result } = renderHook(() => useArticleForm({ article }));
+
+    await act(async () => {
+      await result.current.save();
+    });
+
+    const sent = mockUpdateArticle.mock.calls[0][0];
+    expect(sent).toMatchObject({ id: 'art-1', title: article.title, body: article.body });
+    expect(sent).not.toHaveProperty('status');
+    expect(sent).not.toHaveProperty('scheduled_for');
+  });
+
+  it('tells the server which version it is saving over, so a newer one is not lost', async () => {
+    const article = makeArticle({ updated_at: '2026-01-01T08:00:00.000Z' });
+    mockUpdateArticle.mockResolvedValue({ ...article, updated_at: '2026-01-01T09:00:00.000Z' });
+    const { result } = renderHook(() => useArticleForm({ article }));
+
+    await act(async () => void (await result.current.save()));
+    await act(async () => void (await result.current.save()));
+
+    expect(mockUpdateArticle.mock.calls.map(([sent]) => sent.expected_updated_at)).toEqual([
+      '2026-01-01T08:00:00.000Z',
+      '2026-01-01T09:00:00.000Z',
+    ]);
+  });
+
+  it('stays unsaved when more was typed while the save was running', async () => {
+    let finish!: (value: Article) => void;
+    mockUpdateArticle.mockReturnValueOnce(new Promise<Article>((resolve) => (finish = resolve)));
+    const { result } = renderHook(() => useArticleForm({ article: makeArticle() }));
+    act(() => result.current.updateField('title', 'First words'));
+
+    let saving!: Promise<Article | null>;
+    act(() => {
+      saving = result.current.save();
+    });
+    act(() => result.current.updateField('title', 'First words and more'));
+    await act(async () => {
+      finish(makeArticle({ title: 'First words' }));
+      await saving;
+    });
+
+    expect(result.current.formData.title).toBe('First words and more');
+    expect(result.current.isDirty).toBe(true);
+  });
+
   // ── reset ─────────────────────────────────────────────────────────────────
 
   it('reset restores formData to DEFAULT_ARTICLE when no article prop is given', async () => {
