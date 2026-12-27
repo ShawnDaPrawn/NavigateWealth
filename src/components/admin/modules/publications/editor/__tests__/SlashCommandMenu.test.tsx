@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeAll } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { SlashCommandMenu } from '../SlashCommandMenu';
 import type { Editor } from '@tiptap/react';
 
@@ -84,6 +84,8 @@ describe('SlashCommandMenu', () => {
       />,
     );
     expect(container.firstChild).toBeNull();
+    // Nor does it take the keys: Enter still starts a new paragraph.
+    expect(fireEvent.keyDown(document, { key: 'Enter' })).toBe(true);
   });
 
   it('renders non-empty container when open', () => {

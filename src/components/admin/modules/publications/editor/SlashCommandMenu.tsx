@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../../../../ui/utils';
 import type { CalloutType } from './CalloutExtension';
+import type { SlashMenuPlace } from './slashMenuPlace';
 
 interface SlashMenuItem {
   title: string;
@@ -260,7 +261,7 @@ interface SlashCommandMenuProps {
   isOpen: boolean;
   onClose: () => void;
   query: string;
-  position: { top: number; left: number };
+  position: SlashMenuPlace;
 }
 
 export function SlashCommandMenu({
@@ -286,9 +287,11 @@ export function SlashCommandMenu({
     setSelectedIndex(0);
   }, [query]);
 
-  // Keyboard navigation
+  // Keyboard navigation. With nothing to choose from the menu is not drawn, so
+  // the keys stay with the text: Enter used to do nothing there.
+  const nothingToChoose = filteredItems.length === 0;
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || nothingToChoose) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'ArrowDown') {
@@ -311,7 +314,7 @@ export function SlashCommandMenu({
     document.addEventListener('keydown', handleKeyDown, true);
     return () => document.removeEventListener('keydown', handleKeyDown, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, selectedIndex, filteredItems]);
+  }, [isOpen, selectedIndex, filteredItems, nothingToChoose]);
 
   // Scroll selected item into view
   useEffect(() => {
@@ -347,7 +350,7 @@ export function SlashCommandMenu({
     [editor, query, onClose],
   );
 
-  if (!isOpen || filteredItems.length === 0) return null;
+  if (!isOpen || nothingToChoose) return null;
 
   // Group by category
   const categories = [...new Set(filteredItems.map((i) => i.category))];
@@ -356,10 +359,7 @@ export function SlashCommandMenu({
     <div
       ref={menuRef}
       className="fixed bg-white rounded-xl shadow-2xl border border-gray-200 py-2 w-72 max-h-80 overflow-y-auto z-[100] animate-in fade-in slide-in-from-top-2 duration-150"
-      style={{
-        top: `${position.top}px`,
-        left: `${position.left}px`,
-      }}
+      style={position}
     >
       {categories.map((category) => {
         const categoryItems = filteredItems.filter((i) => i.category === category);

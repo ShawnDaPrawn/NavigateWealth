@@ -38,6 +38,7 @@ import { cn } from '../../../ui/utils';
 // Editor sub-components
 import { EditorToolbar } from './editor/EditorToolbar';
 import { SlashCommandMenu } from './editor/SlashCommandMenu';
+import { slashMenuPlace, type SlashMenuPlace } from './editor/slashMenuPlace';
 import { ImageInsertDialog } from './editor/ImageInsertDialog';
 import { CalloutExtension } from './editor/CalloutExtension';
 import { AIWritingPanel } from './editor/AIWritingPanel';
@@ -85,7 +86,7 @@ export function RichTextEditor({
   // Slash command state
   const [slashOpen, setSlashOpen] = useState(false);
   const [slashQuery, setSlashQuery] = useState('');
-  const [slashPos, setSlashPos] = useState({ top: 0, left: 0 });
+  const [slashPos, setSlashPos] = useState<SlashMenuPlace>({ top: 0, left: 0 });
 
   // Image dialog
   const [showImageDialog, setShowImageDialog] = useState(false);
@@ -231,15 +232,13 @@ export function RichTextEditor({
       const $from = state.doc.resolve(from);
       const textBefore = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc');
 
-      const slashMatch = textBefore.match(/\/([a-zA-Z0-9 ]*)$/);
+      // Only a slash in front of a word is a command. In "2025/26", "and/or"
+      // and "savings / tax" it is part of the text.
+      const slashMatch = textBefore.match(/(?:^|\s)\/((?:[a-zA-Z0-9][a-zA-Z0-9 ]*)?)$/);
 
       if (slashMatch) {
         // Get cursor position for the menu
-        const coords = editor.view.coordsAtPos(from);
-        setSlashPos({
-          top: coords.bottom + 8,
-          left: coords.left,
-        });
+        setSlashPos(slashMenuPlace(editor.view.coordsAtPos(from), window));
         setSlashQuery(slashMatch[1] || '');
         setSlashOpen(true);
       } else {
