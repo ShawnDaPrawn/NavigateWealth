@@ -41,6 +41,7 @@ import {
   getDefaultTypeId,
   createDraftArticle,
   fetchRSSItems,
+  isIntervalDue,
   simpleHash,
   processedKey,
   isTopicDuplicate,
@@ -301,27 +302,13 @@ export const AutoContentService = {
       return { processed: [], skippedCount: 0, totalArticlesGenerated: 0 };
     }
 
-    const now = Date.now();
     const dueConfigs: PipelineConfig[] = [];
     let skippedCount = 0;
 
     for (const config of enabledConfigs) {
       // scheduleIntervalHours of 0 means manual-only
       const interval = config.scheduleIntervalHours || 0;
-      if (interval <= 0) {
-        skippedCount++;
-        continue;
-      }
-
-      if (!config.lastRunAt) {
-        // Never run before — it's due
-        dueConfigs.push(config);
-        continue;
-      }
-
-      const lastRun = new Date(config.lastRunAt).getTime();
-      const intervalMs = interval * 60 * 60 * 1000;
-      if (now - lastRun >= intervalMs) {
+      if (interval > 0 && isIntervalDue(config.lastRunAt, interval)) {
         dueConfigs.push(config);
       } else {
         skippedCount++;
