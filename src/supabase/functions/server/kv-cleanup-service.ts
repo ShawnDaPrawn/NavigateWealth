@@ -28,15 +28,23 @@
  * `client-cleanup-service.ts`.
  */
 
-import { createClient } from './supabase-sdk.ts';
 import * as kv from './kv_store.tsx';
+import { createKvRepository } from './repositories/kv-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
 const log = createModuleLogger('kv-cleanup');
 
-function createServiceClient() {
-  return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+/** What the dashboard's System Health card shows about the last live run. */
+interface LastCleanupRun {
+  timestamp: string;
+  totalKeysFound: number;
+  totalKeysDeleted: number;
+  durationMs: number;
+  retentionDays: number;
+  auditRetentionDays: number;
 }
+
+const cleanupState = createKvRepository<LastCleanupRun>('system:kv_cleanup:');
 
 // ============================================================================
 // Types
@@ -79,22 +87,17 @@ export interface KvCleanupResult {
 // ============================================================================
 
 /**
- * Fetch all KV rows whose key matches a given prefix.
- * Returns both key and value (unlike kv.getByPrefix which strips keys).
+ * Every row under a prefix, with its key (`kv.getByPrefix` returns values only).
  */
 async function fetchKeyValuesByPrefix(prefix: string): Promise<{ key: string; value: unknown }[]> {
-  const supabase = createServiceClient();
-  const { data, error } = await supabase
-    .from('kv_store_91ed8379')
-    .select('key, value')
-    .like('key', `${prefix}%`);
-
-  if (error) {
+  try {
+    return await kv.listByPrefix(prefix, { limit: Infinity });
+  } catch (error) {
     log.error(`Failed to fetch KV entries for prefix "${prefix}"`, error);
-    throw new Error(`KV fetch failed for prefix "${prefix}": ${error.message}`);
+    throw new Error(`KV fetch failed for prefix "${prefix}": ${(error as Error).message}`, {
+      cause: error,
+    });
   }
-
-  return (data ?? []) as { key: string; value: unknown }[];
 }
 
 /**
@@ -394,7 +397,7 @@ export async function runKvCleanup(options: KvCleanupOptions = {}): Promise<KvCl
   // Only live runs are persisted (dry runs are previews only).
   if (!dryRun) {
     try {
-      await kv.set('system:kv_cleanup:last_run', {
+      await cleanupState.put('last_run', {
         timestamp: result.timestamp,
         totalKeysFound,
         totalKeysDeleted,
@@ -414,24 +417,9 @@ export async function runKvCleanup(options: KvCleanupOptions = {}): Promise<KvCl
  * Get the last live cleanup run status (for the dashboard System Health card).
  * Returns null if no live run has been performed yet.
  */
-export async function getLastCleanupRun(): Promise<{
-  timestamp: string;
-  totalKeysFound: number;
-  totalKeysDeleted: number;
-  durationMs: number;
-  retentionDays: number;
-  auditRetentionDays: number;
-} | null> {
+export async function getLastCleanupRun(): Promise<LastCleanupRun | null> {
   try {
-    const data = await kv.get('system:kv_cleanup:last_run');
-    return data as {
-      timestamp: string;
-      totalKeysFound: number;
-      totalKeysDeleted: number;
-      durationMs: number;
-      retentionDays: number;
-      auditRetentionDays: number;
-    } | null;
+    return await cleanupState.get('last_run');
   } catch {
     return null;
   }
