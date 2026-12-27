@@ -259,6 +259,31 @@ The page reads `GET /funds/website`, which needs no session and returns only
 the page's fields (`publicFund`): nothing about policies, checks or who changed
 what. Browsers may reuse it for five minutes, so an approval shows within that.
 
+## Platforms
+
+Most funds come from outside asset managers through a product provider's
+platform, and platforms overlap. **Fund library → Add a platform list** takes
+the Excel or CSV list a platform publishes and compares it with the library
+before anything is saved (`src/shared/funds/platforms.ts`):
+
+- **Same ISIN** as a library fund, or as a class linked to one before, on any
+  platform: matched without asking.
+- **Same name without its class, and the same currency:** the owner says "Same
+  fund" or "Separate fund". Same fund links the class, so it is not asked
+  again. The library keeps its own ISIN and figures.
+- **Not in the library:** listed once with its classes, class A offered first.
+  Only ticked funds are added, with no returns: those come from the fact
+  sheet, through the monthly update.
+- **No longer on the list:** its row is removed. A website fund left on no
+  platform comes off the website. A fund whose line was left out below stays on
+  the platform, and a file no fund can be read from is refused.
+
+The file is read in the browser. It needs a fund name and an ISIN column; other
+columns are found by their headings. A foreign fund with no currency given is
+left out and listed, never guessed. So is a cost that could be a fraction or a
+percentage, though its fund is kept. `public.fund_platforms` holds one row for
+each share class on each platform. A class the owner did not add is not stored.
+
 ## Why a table and a function of its own
 
 Funds are searched, counted and joined to policies, so they live in a table
@@ -291,6 +316,8 @@ The table is service-role only: RLS is on, there are no policies, and
 | `POST /funds/library/:id/read-fact-sheet` | Admins, metered as an AI route (surface `fund-fact-sheet`); saves nothing |
 | `GET /funds/website`                      | Anyone, with no session: the public page's funds and fields               |
 | `POST /funds/website`                     | Super admins: puts funds on the page or takes them off                    |
+| `GET /funds/platforms`                    | Admins: which platforms offer each fund                                   |
+| `POST /funds/platforms`                   | Super admins: saves a platform's list                                     |
 | `GET /funds/drafts`                       | Admins: figures waiting for approval                                      |
 | `POST /funds/drafts/paste`                | Admins: puts pasted figures up for approval                               |
 | `POST /funds/drafts/approve`              | Super admins                                                              |
@@ -344,6 +371,5 @@ fund library".
 - **Slice 7:** filling and refreshing the library from statements and portal
   runs, and the Inbox's "funds found but not in the library". Until then,
   admins type the figures in from the fact sheet.
-- **The public "Our Funds" page** (owner, December 2026), in slices after
-  this one: the page itself, and adding a platform's fund list without
-  duplicates.
+- **The first 50 to 100 funds on "Our Funds"** (owner, December 2026), then
+  the page's links in the menus and the sitemap.
