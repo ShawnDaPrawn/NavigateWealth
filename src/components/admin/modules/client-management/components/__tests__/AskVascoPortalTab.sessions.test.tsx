@@ -4,15 +4,15 @@ import { toast } from 'sonner';
 import type { Client } from '../../types';
 import { AskVascoPortalTab } from '../AskVascoPortalTab';
 
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn() }));
+const api = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  delete: vi.fn(),
+  getAccessToken: vi.fn(),
+}));
 vi.mock('@/utils/api', async (original) => ({
   ...(await original<typeof import('@/utils/api')>()),
   api,
-}));
-vi.mock('@/utils/supabase/client', () => ({
-  createClient: () => ({
-    auth: { getSession: async () => ({ data: { session: { access_token: 'staff-test' } } }) },
-  }),
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -36,6 +36,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal('fetch', stream);
   Element.prototype.scrollTo = vi.fn();
+  api.getAccessToken.mockResolvedValue('staff-test');
   api.get.mockImplementation(async (url: string) => {
     if (url.endsWith('/status')) return { configured: false };
     if (url === base + owner) return { sessions: [first, second] };
@@ -125,6 +126,31 @@ it('creates the first chat on send, omits the welcome text and surfaces quota er
   });
   fireEvent.click(screen.getByTitle('Close'));
   expect(screen.getByText('Limit reached')).toBeTruthy();
+});
+
+it('opens the new chat instead of going back to the one that was open', async () => {
+  const get = api.get.getMockImplementation()!;
+  const created = { ...second, id: 'new', title: 'New chat' };
+  let sessions = [first, second];
+  api.get.mockImplementation(async (url: string) => {
+    if (url === base + owner) return { sessions };
+    if (url === base + '/new' + owner) return { messages: [] };
+    return get(url);
+  });
+  api.post.mockImplementation(async () => {
+    sessions = [created, ...sessions];
+    return { session: created };
+  });
+  open();
+  await screen.findByText(saved.content);
+  click('New chat');
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith(base + '/new' + owner));
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: /^New chat.*0 messages/ }).getAttribute('aria-current'),
+    ).toBe('true'),
+  );
+  expect(screen.queryByText(saved.content)).toBeNull();
 });
 
 it('keeps the current chat if a new thread cannot be created', async () => {
