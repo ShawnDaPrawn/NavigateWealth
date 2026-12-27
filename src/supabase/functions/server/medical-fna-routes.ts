@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Medical FNA (Financial Needs Analysis) Backend Routes
  * Handles Medical Aid FNA calculation, storage, and versioning
  */
@@ -72,7 +72,7 @@ async function getNextVersionNumber(clientId: string): Promise<number> {
  */
 async function autoPopulateFromProfile(clientId: string) {
   try {
-    log.info('ðŸ“‹ Auto-populating Medical FNA for client:', { clientId });
+    log.info('📋 Auto-populating Medical FNA for client:', { clientId });
     const { medicalStep1AutoPopulateFromResolver } =
       await import('./form-prefill-auto-populate.ts');
     const step1 = await medicalStep1AutoPopulateFromResolver(clientId);
@@ -91,7 +91,7 @@ async function autoPopulateFromProfile(clientId: string) {
       existingDependents: step1.existingDependents ?? 0,
     };
   } catch (error) {
-    log.error('âŒ Error auto-populating Medical FNA:', error);
+    log.error('❌ Error auto-populating Medical FNA:', error);
     return getDefaultMedicalFNAInputs();
   }
 }
@@ -163,7 +163,7 @@ function getDefaultMedicalFNAInputs() {
  * Health check endpoint for Medical FNA routes
  */
 medicalFnaRoutes.get('/health', async (c) => {
-  log.info('ðŸ“¥ GET /medical-fna/health - Health check');
+  log.info('📥 GET /medical-fna/health - Health check');
   return c.json({
     status: 'ok',
     module: 'medical-fna',
@@ -191,7 +191,7 @@ medicalFnaRoutes.get('/health', async (c) => {
  */
 medicalFnaRoutes.get('/client/:clientId', async (c) => {
   try {
-    log.info('ðŸ“¥ GET /medical-fna/client/:clientId');
+    log.info('📥 GET /medical-fna/client/:clientId');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
@@ -213,7 +213,7 @@ medicalFnaRoutes.get('/client/:clientId', async (c) => {
     log.info(`✅ Found ${fnas.length} Medical FNA sessions`);
     return c.json({ success: true, data: fnas });
   } catch (error: unknown) {
-    log.error('âŒ Error fetching Medical FNAs:', error);
+    log.error('❌ Error fetching Medical FNAs:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -224,7 +224,7 @@ medicalFnaRoutes.get('/client/:clientId', async (c) => {
  */
 medicalFnaRoutes.get('/client/:clientId/latest-published', async (c) => {
   try {
-    log.info('ðŸ“¥ GET /medical-fna/client/:clientId/latest-published');
+    log.info('📥 GET /medical-fna/client/:clientId/latest-published');
     const clientId = c.req.param('clientId')!;
 
     // Authenticated, and scoped to the client — the same gate as the retirement
@@ -266,7 +266,7 @@ medicalFnaRoutes.get('/client/:clientId/latest-published', async (c) => {
     );
     return c.json({ success: true, data: latestPublished });
   } catch (error: unknown) {
-    log.error('âŒ Error fetching latest published Medical FNA:', error);
+    log.error('❌ Error fetching latest published Medical FNA:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -277,7 +277,7 @@ medicalFnaRoutes.get('/client/:clientId/latest-published', async (c) => {
  */
 medicalFnaRoutes.get('/client/:clientId/auto-populate', async (c) => {
   try {
-    log.info('ðŸ“¥ GET /medical-fna/client/:clientId/auto-populate');
+    log.info('📥 GET /medical-fna/client/:clientId/auto-populate');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
@@ -288,7 +288,7 @@ medicalFnaRoutes.get('/client/:clientId/auto-populate', async (c) => {
     log.info('✅ Auto-population data generated');
     return c.json({ success: true, data: inputs });
   } catch (error: unknown) {
-    log.error('âŒ Error auto-populating:', error);
+    log.error('❌ Error auto-populating:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -299,7 +299,7 @@ medicalFnaRoutes.get('/client/:clientId/auto-populate', async (c) => {
  */
 medicalFnaRoutes.post('/create', async (c) => {
   try {
-    log.info('ðŸ“¥ POST /medical-fna/create');
+    log.info('📥 POST /medical-fna/create');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const body = await c.req.json();
@@ -352,7 +352,7 @@ medicalFnaRoutes.post('/create', async (c) => {
     log.info('✅ Medical FNA created:', { fnaId });
     return c.json({ success: true, data: fna });
   } catch (error: unknown) {
-    log.error('âŒ Error creating Medical FNA:', error);
+    log.error('❌ Error creating Medical FNA:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -363,7 +363,7 @@ medicalFnaRoutes.post('/create', async (c) => {
  */
 medicalFnaRoutes.put('/inputs/:fnaId', async (c) => {
   try {
-    log.info('ðŸ“¥ PUT /medical-fna/inputs/:fnaId');
+    log.info('📥 PUT /medical-fna/inputs/:fnaId');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const fnaId = c.req.param('fnaId')!;
@@ -393,7 +393,7 @@ medicalFnaRoutes.put('/inputs/:fnaId', async (c) => {
     log.info('✅ Medical FNA inputs updated');
     return c.json({ success: true, data: fna });
   } catch (error: unknown) {
-    log.error('âŒ Error updating Medical FNA inputs:', error);
+    log.error('❌ Error updating Medical FNA inputs:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -404,7 +404,7 @@ medicalFnaRoutes.put('/inputs/:fnaId', async (c) => {
  */
 medicalFnaRoutes.put('/results/:fnaId', async (c) => {
   try {
-    log.info('ðŸ“¥ PUT /medical-fna/results/:fnaId');
+    log.info('📥 PUT /medical-fna/results/:fnaId');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const fnaId = c.req.param('fnaId')!;
@@ -425,7 +425,7 @@ medicalFnaRoutes.put('/results/:fnaId', async (c) => {
     const validationResult = UpdateResultsSchema.safeParse({ results, adjustments });
     if (!validationResult.success) {
       const errMsg = formatZodError(validationResult.error);
-      log.error('âŒ Validation error updating Medical FNA results:', errMsg);
+      log.error('❌ Validation error updating Medical FNA results:', errMsg);
       return c.json({ success: false, error: errMsg }, 400);
     }
 
@@ -443,7 +443,7 @@ medicalFnaRoutes.put('/results/:fnaId', async (c) => {
     log.info('✅ Medical FNA results updated');
     return c.json({ success: true, data: fna });
   } catch (error: unknown) {
-    log.error('âŒ Error updating Medical FNA results:', error);
+    log.error('❌ Error updating Medical FNA results:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -454,7 +454,7 @@ medicalFnaRoutes.put('/results/:fnaId', async (c) => {
  */
 medicalFnaRoutes.post('/calculate/:fnaId', async (c) => {
   try {
-    log.info('ðŸ“¥ POST /medical-fna/calculate/:fnaId');
+    log.info('📥 POST /medical-fna/calculate/:fnaId');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const fnaId = c.req.param('fnaId')!;
@@ -469,7 +469,7 @@ medicalFnaRoutes.post('/calculate/:fnaId', async (c) => {
       return c.json({ success: false, error: PUBLISHED_FNA_IS_LOCKED }, 400);
     }
 
-    log.info('ðŸ§® Running Medical FNA calculation...');
+    log.info('🧮 Running Medical FNA calculation...');
 
     // Import calculation service dynamically
     // Note: In production, this would import the actual calculation service
@@ -484,7 +484,7 @@ medicalFnaRoutes.post('/calculate/:fnaId', async (c) => {
     log.info('✅ Medical FNA calculation complete');
     return c.json({ success: true, data: fna });
   } catch (error: unknown) {
-    log.error('âŒ Error calculating Medical FNA:', error);
+    log.error('❌ Error calculating Medical FNA:', error);
     return fnaErrorResponse(c, error);
   }
 });

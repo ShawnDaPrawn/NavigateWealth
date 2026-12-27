@@ -1,4 +1,4 @@
-﻿/**
+/**
  * E-Signature Tab (Unified)
  *
  * Uses the SAME wizard flow as the standalone E-Sign module:

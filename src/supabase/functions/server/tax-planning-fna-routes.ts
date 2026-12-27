@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Tax Planning FNA Routes
  * Backend API endpoints for Tax Planning Financial Needs Analysis
  */
@@ -34,7 +34,7 @@ const getSupabase = () =>
 
 const TAX_DOCS_BUCKET = 'make-91ed8379-tax-docs';
 
-// Lazy bucket initialization â€” called on first document request, not at module load time.
+// Lazy bucket initialization — called on first document request, not at module load time.
 let taxDocsBucketInitialized = false;
 async function ensureTaxDocsBucket() {
   if (taxDocsBucketInitialized) return;
@@ -97,7 +97,7 @@ taxPlanningRoutes.post('/client/:clientId/auto-populate', async (c) => {
  */
 taxPlanningRoutes.post('/save', async (c) => {
   try {
-    log.info('ðŸ“¥ POST /tax-planning-fna/save');
+    log.info('📥 POST /tax-planning-fna/save');
     const authUser = await authenticateUser(c.req.header('Authorization'), 'tax-planning-fna');
 
     const body = await c.req.json();
@@ -159,14 +159,14 @@ taxPlanningRoutes.post('/save', async (c) => {
     const key = `tax-planning-fna:client:${clientId}:${sessionId}`;
     await kv.set(key, session);
 
-    log.info('âœ… Tax Planning session saved:', { sessionId });
+    log.info('✅ Tax Planning session saved:', { sessionId });
 
     return c.json({
       success: true,
       data: session,
     });
   } catch (error: unknown) {
-    log.error('âŒ Error saving Tax Planning session:', error);
+    log.error('❌ Error saving Tax Planning session:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -177,7 +177,7 @@ taxPlanningRoutes.post('/save', async (c) => {
  */
 taxPlanningRoutes.get('/client/:clientId', async (c) => {
   try {
-    log.info('ðŸ“¥ GET /tax-planning-fna/client/:clientId');
+    log.info('📥 GET /tax-planning-fna/client/:clientId');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
@@ -193,7 +193,7 @@ taxPlanningRoutes.get('/client/:clientId', async (c) => {
       data: sortedSessions,
     });
   } catch (error: unknown) {
-    log.error('âŒ Error fetching Tax Planning sessions:', error);
+    log.error('❌ Error fetching Tax Planning sessions:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -219,7 +219,7 @@ taxPlanningRoutes.get('/client/:clientId/latest-published', async (c) => {
 });
 
 // ==================== TAX DOCUMENTS (AD-HOC TAX DOC UPLOADS) ====================
-// IMPORTANT: Tax document routes registered BEFORE /:fnaId catch-all (per Guidelines Â§14.2)
+// IMPORTANT: Tax document routes registered BEFORE /:fnaId catch-all (per Guidelines §14.2)
 
 /**
  * POST /tax-planning-fna/tax-docs/:clientId/upload

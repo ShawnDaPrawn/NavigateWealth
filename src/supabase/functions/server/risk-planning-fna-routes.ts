@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Risk Planning FNA (Financial Needs Analysis) Backend Routes
  * Handles Risk Planning FNA calculation, storage, and versioning
  *
@@ -67,7 +67,7 @@ async function getNextVersionNumber(clientId: string): Promise<number> {
  * Auto-populate Risk Planning FNA inputs via unified resolver.
  */
 async function autoPopulateFromProfile(clientId: string) {
-  log.info('ðŸ“‹ Auto-populating Risk Planning FNA for client:', { clientId });
+  log.info('📋 Auto-populating Risk Planning FNA for client:', { clientId });
   const { riskAutoPopulateFromResolver } = await import('./form-prefill-auto-populate.ts');
   return riskAutoPopulateFromResolver(clientId);
 }
@@ -94,7 +94,7 @@ function performCalculations(inputData: unknown, userId: string) {
  */
 riskPlanningFnaRoutes.get('/client-profile/:clientId', async (c) => {
   try {
-    log.info('ðŸ“¥ GET /risk-planning-fna/client-profile/:clientId');
+    log.info('📥 GET /risk-planning-fna/client-profile/:clientId');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
@@ -107,7 +107,7 @@ riskPlanningFnaRoutes.get('/client-profile/:clientId', async (c) => {
       data: profileData,
     });
   } catch (error) {
-    log.error('âŒ Error fetching client profile:', error);
+    log.error('❌ Error fetching client profile:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -118,7 +118,7 @@ riskPlanningFnaRoutes.get('/client-profile/:clientId', async (c) => {
  */
 riskPlanningFnaRoutes.get('/client/:clientId/latest', async (c) => {
   try {
-    log.info('ðŸ“¥ GET /risk-planning-fna/client/:clientId/latest');
+    log.info('📥 GET /risk-planning-fna/client/:clientId/latest');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
@@ -139,7 +139,7 @@ riskPlanningFnaRoutes.get('/client/:clientId/latest', async (c) => {
       data: latest,
     });
   } catch (error) {
-    log.error('âŒ Error fetching latest FNA:', error);
+    log.error('❌ Error fetching latest FNA:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -150,7 +150,7 @@ riskPlanningFnaRoutes.get('/client/:clientId/latest', async (c) => {
  */
 riskPlanningFnaRoutes.get('/client/:clientId/list', async (c) => {
   try {
-    log.info('ðŸ“¥ GET /risk-planning-fna/client/:clientId/list');
+    log.info('📥 GET /risk-planning-fna/client/:clientId/list');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const clientId = c.req.param('clientId')!;
@@ -187,7 +187,7 @@ riskPlanningFnaRoutes.get('/client/:clientId/list', async (c) => {
       data: validFnas,
     });
   } catch (error) {
-    log.error('âŒ Error listing FNAs:', error);
+    log.error('❌ Error listing FNAs:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -198,7 +198,7 @@ riskPlanningFnaRoutes.get('/client/:clientId/list', async (c) => {
  */
 riskPlanningFnaRoutes.post('/create', async (c) => {
   try {
-    log.info('ðŸ“¥ POST /risk-planning-fna/create');
+    log.info('📥 POST /risk-planning-fna/create');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const body = await c.req.json();
@@ -283,14 +283,14 @@ riskPlanningFnaRoutes.post('/create', async (c) => {
     list.push(fnaId);
     await kv.set(listKey, list);
 
-    log.info('âœ… Risk Planning FNA created:', { fnaId, clientId, version });
+    log.info('✅ Risk Planning FNA created:', { fnaId, clientId, version });
 
     return c.json({
       success: true,
       data: fna,
     });
   } catch (error) {
-    log.error('âŒ Error creating FNA:', error);
+    log.error('❌ Error creating FNA:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -301,7 +301,7 @@ riskPlanningFnaRoutes.post('/create', async (c) => {
  */
 riskPlanningFnaRoutes.get('/:fnaId', async (c) => {
   try {
-    log.info('ðŸ“¥ GET /risk-planning-fna/:fnaId');
+    log.info('📥 GET /risk-planning-fna/:fnaId');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const fnaId = c.req.param('fnaId')!;
@@ -324,7 +324,7 @@ riskPlanningFnaRoutes.get('/:fnaId', async (c) => {
       data: fna,
     });
   } catch (error) {
-    log.error('âŒ Error fetching FNA:', error);
+    log.error('❌ Error fetching FNA:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -335,7 +335,7 @@ riskPlanningFnaRoutes.get('/:fnaId', async (c) => {
  */
 riskPlanningFnaRoutes.put('/update/:fnaId', async (c) => {
   try {
-    log.info('ðŸ“¥ PUT /risk-planning-fna/update/:fnaId');
+    log.info('📥 PUT /risk-planning-fna/update/:fnaId');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const fnaId = c.req.param('fnaId')!;
@@ -402,14 +402,14 @@ riskPlanningFnaRoutes.put('/update/:fnaId', async (c) => {
     // Save
     await kv.set(`risk_planning_fna:${fnaId}`, updatedFna);
 
-    log.info('âœ… Risk Planning FNA updated:', { fnaId });
+    log.info('✅ Risk Planning FNA updated:', { fnaId });
 
     return c.json({
       success: true,
       data: updatedFna,
     });
   } catch (error) {
-    log.error('âŒ Error updating FNA:', error);
+    log.error('❌ Error updating FNA:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -420,7 +420,7 @@ riskPlanningFnaRoutes.put('/update/:fnaId', async (c) => {
  */
 riskPlanningFnaRoutes.post('/publish/:fnaId', async (c) => {
   try {
-    log.info('ðŸ“¥ POST /risk-planning-fna/publish/:fnaId');
+    log.info('📥 POST /risk-planning-fna/publish/:fnaId');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const fnaId = c.req.param('fnaId')!;
@@ -463,9 +463,9 @@ riskPlanningFnaRoutes.post('/publish/:fnaId', async (c) => {
     // Update latest published for client
     await kv.set(`risk_planning_fna:${fna.clientId}:latest`, publishedFna);
 
-    log.info('âœ… Risk Planning FNA published:', { fnaId, clientId: fna.clientId });
+    log.info('✅ Risk Planning FNA published:', { fnaId, clientId: fna.clientId });
 
-    // Phase 4: Auto-snapshot net worth on FNA publish (fire-and-forget, Â§13)
+    // Phase 4: Auto-snapshot net worth on FNA publish (fire-and-forget, §13)
     if (fna.clientId) {
       snapshotService.autoSnapshotFromKV(fna.clientId, 'risk-fna-publish').catch(() => {});
     }
@@ -475,7 +475,7 @@ riskPlanningFnaRoutes.post('/publish/:fnaId', async (c) => {
       data: publishedFna,
     });
   } catch (error) {
-    log.error('âŒ Error publishing FNA:', error);
+    log.error('❌ Error publishing FNA:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -486,7 +486,7 @@ riskPlanningFnaRoutes.post('/publish/:fnaId', async (c) => {
  */
 riskPlanningFnaRoutes.post('/unpublish/:fnaId', async (c) => {
   try {
-    log.info('ðŸ”¥ POST /risk-planning-fna/unpublish/:fnaId');
+    log.info('🔥 POST /risk-planning-fna/unpublish/:fnaId');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const fnaId = c.req.param('fnaId')!;
@@ -527,14 +527,14 @@ riskPlanningFnaRoutes.post('/unpublish/:fnaId', async (c) => {
     await withdrawFromLatest('risk', fna.clientId, fnaId);
     await kv.set(`risk_planning_fna:${fnaId}`, unpublishedFna);
 
-    log.info('âœ… Risk Planning FNA unpublished:', { fnaId });
+    log.info('✅ Risk Planning FNA unpublished:', { fnaId });
 
     return c.json({
       success: true,
       data: unpublishedFna,
     });
   } catch (error) {
-    log.error('âŒ Error unpublishing FNA:', error);
+    log.error('❌ Error unpublishing FNA:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -545,7 +545,7 @@ riskPlanningFnaRoutes.post('/unpublish/:fnaId', async (c) => {
  */
 riskPlanningFnaRoutes.delete('/archive/:fnaId', async (c) => {
   try {
-    log.info('ðŸ“¥ DELETE /risk-planning-fna/archive/:fnaId');
+    log.info('📥 DELETE /risk-planning-fna/archive/:fnaId');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const fnaId = c.req.param('fnaId')!;
@@ -579,16 +579,16 @@ riskPlanningFnaRoutes.delete('/archive/:fnaId', async (c) => {
     const list = (await kv.get(listKey)) || [];
     const updatedList = list.filter((id: string) => id !== fnaId);
     await kv.set(listKey, updatedList);
-    log.info('âœ… Removed from client FNA list:', { fnaId });
+    log.info('✅ Removed from client FNA list:', { fnaId });
 
-    log.info('âœ… Risk Planning FNA archived:', { fnaId });
+    log.info('✅ Risk Planning FNA archived:', { fnaId });
 
     return c.json({
       success: true,
       message: 'FNA archived successfully',
     });
   } catch (error) {
-    log.error('âŒ Error archiving FNA:', error);
+    log.error('❌ Error archiving FNA:', error);
     return fnaErrorResponse(c, error);
   }
 });
@@ -600,7 +600,7 @@ riskPlanningFnaRoutes.delete('/archive/:fnaId', async (c) => {
  */
 riskPlanningFnaRoutes.delete('/hard-delete/:fnaId', async (c) => {
   try {
-    log.info('ðŸ“¥ DELETE /risk-planning-fna/hard-delete/:fnaId');
+    log.info('📥 DELETE /risk-planning-fna/hard-delete/:fnaId');
     const user = await authenticateUser(c.req.header('Authorization'));
 
     const fnaId = c.req.param('fnaId')!;
@@ -626,16 +626,16 @@ riskPlanningFnaRoutes.delete('/hard-delete/:fnaId', async (c) => {
     const list = (await kv.get(listKey)) || [];
     const updatedList = list.filter((id: string) => id !== fnaId);
     await kv.set(listKey, updatedList);
-    log.info('âœ… Removed from client FNA list:', { fnaId });
+    log.info('✅ Removed from client FNA list:', { fnaId });
 
-    log.info('âœ… Risk Planning FNA permanently deleted:', { fnaId });
+    log.info('✅ Risk Planning FNA permanently deleted:', { fnaId });
 
     return c.json({
       success: true,
       message: 'FNA permanently deleted',
     });
   } catch (error) {
-    log.error('âŒ Error deleting FNA:', error);
+    log.error('❌ Error deleting FNA:', error);
     return fnaErrorResponse(c, error);
   }
 });
