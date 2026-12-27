@@ -16,11 +16,7 @@ import {
   getFooterSettings,
   getEmailTemplate,
 } from './email-service.ts';
-import {
-  describeDroppedRecipients,
-  describeUndeliveredRecipients,
-  normalizeEmailList,
-} from './email-recipients.ts';
+import { describeUndeliveredRecipients, normalizeEmailList } from './email-recipients.ts';
 import { encodeBase64 } from 'jsr:@std/encoding/base64';
 import type { DocumentMetadata } from './documents.ts';
 import { requireAdmin } from './auth-mw.ts';
@@ -99,9 +95,7 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
         // Always override ID number with DB value to ensure encryption password is correct
         if (profile.idNumber) {
           idNumber = profile.idNumber;
-          log.info(
-            `🔑 Using ID number from profile for encryption: ${idNumber.substring(0, 4)}...`,
-          );
+          log.info('Using ID number from profile for encryption');
         }
         firstName = profile.firstName || 'Client';
       }
@@ -184,7 +178,9 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
           .download(docData.filePath!);
 
         if (downloadError) {
-          log.error(`❌ Failed to download ${docData.fileName}`, downloadError);
+          log.error('Failed to download a document for the ZIP', downloadError, {
+            documentId: docData.id,
+          });
           continue;
         }
 
@@ -342,7 +338,7 @@ ${footerNote}
       [email],
     );
     if (droppedCc.length > 0) {
-      log.warn(`⚠️ Dropped unusable CC addresses: ${describeDroppedRecipients(droppedCc)}`);
+      log.warn('Dropped unusable CC addresses', { reasons: droppedCc.map((d) => d.reason) });
     }
 
     const success = await sendEmail({

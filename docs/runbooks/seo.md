@@ -27,8 +27,8 @@ prerendered or in the sitemap.
    ```
 
 3. Verify: publish a test article in the admin → a Vercel build should start
-   within ~1 minute (the trigger coalesces repeat fires within 30s). The
-   function logs `Site rebuild triggered (article_published:<id>)`.
+   within ~1 minute (the trigger coalesces repeat fires within 30s). A hook that
+   refused or did not answer is in the function logs (`Site rebuild hook …`).
 
 When the secret is unset the trigger is a silent no-op — nothing breaks, but
 article SEO artifacts only refresh on the next code deploy.

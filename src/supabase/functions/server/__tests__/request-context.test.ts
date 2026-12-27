@@ -13,15 +13,15 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 
 beforeAll(() => {
-  vi.stubGlobal('Deno', {
-    env: { get: () => 'test' },
-    stderr: { writeSync: (d: Uint8Array) => captured.push(new TextDecoder().decode(d)) },
-  });
+  // Every level is written, so the tests below can look at each of them.
+  vi.stubGlobal('Deno', { env: { get: (name: string) => name === 'NW_LOG_LEVEL' && 'info' } });
 });
 
 const captured: string[] = [];
 beforeEach(() => {
   captured.length = 0;
+  for (const method of ['warn', 'error'] as const)
+    vi.spyOn(console, method).mockImplementation((line: string) => void captured.push(line));
 });
 
 const { runWithRequestContext, getRequestContext, __resetRequestContextForTests } =

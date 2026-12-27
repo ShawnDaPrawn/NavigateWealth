@@ -159,7 +159,9 @@ app.post('/send-documents', requireAdmin, async (c) => {
         .download(filePath);
 
       if (downloadError) {
-        log.error(`Failed to download file ${doc.fileName}`, downloadError);
+        log.error('Failed to download a document for the ZIP', downloadError, {
+          documentId: doc.id,
+        });
         continue;
       }
 

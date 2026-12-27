@@ -30,29 +30,37 @@ export interface ILogger {
 }
 
 /**
- * sensitiveKeys - List of keys that should be redacted from logs
+ * Keys whose value never reaches a log. A key counts when it contains one of
+ * these, whatever its spelling: `id_number` also covers `idNumber` and
+ * `client-id-number` (shared-logger-utils.ts).
  */
 export const SENSITIVE_KEYS = [
+  // Sign-in and secrets
   'password',
+  'passphrase',
   'token',
   'secret',
   'authorization',
   'cookie',
+  'api_key',
+  'otp',
+  // Payment
   'credit_card',
   'cvv',
-  'ssn',
+  // Who a person is (POPIA)
   'id_number',
-  'account_number',
-  // POPIA-relevant PII / credentials that previously slipped through to logs
-  // (matched as case-insensitive substrings — see shared-logger-utils.ts):
+  'ssn',
   'passport',
-  'dateofbirth',
+  'tax_number',
+  'account_number',
+  'policy_number',
   'date_of_birth',
   'birth_date',
-  'tax_number',
-  'taxnumber',
-  'apikey',
-  'api_key',
-  'passphrase',
-  'otp',
+  'first_name',
+  'last_name',
+  'surname',
+  'full_name',
+  'client_name',
+  // People name their files after themselves
+  'file_name',
 ];

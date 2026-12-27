@@ -546,7 +546,7 @@ export class AdviceEngineRoAConversationService {
         }
       } catch (error) {
         log.warn('Could not load upload for model turn', {
-          fileName: upload.fileName,
+          mimeType: upload.mimeType,
           error: getErrMsg(error),
         });
       }

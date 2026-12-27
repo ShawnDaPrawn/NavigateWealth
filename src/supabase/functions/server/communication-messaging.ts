@@ -25,11 +25,7 @@ import type {
 } from './communication-types.ts';
 
 import { deleteCampaign, getCampaign, saveCampaign } from './communication-repo.ts';
-import {
-  describeDroppedRecipients,
-  describeUndeliveredRecipients,
-  normalizeEmailList,
-} from './email-recipients.ts';
+import { describeUndeliveredRecipients, normalizeEmailList } from './email-recipients.ts';
 import { classifyDeliveryFailure } from './email-delivery-classification.ts';
 import type {
   CommHistoryEntry,
@@ -64,12 +60,13 @@ export async function sendMessage(
   // the To address. Dropping the bad entries and carrying on is the only
   // behaviour where the client still receives their communication.
   const ccNormalized = normalizeEmailList(data.cc, [data.recipientEmail]);
-  // The log gets everything that was dropped; the admin only hears about the
-  // addresses that actually received nothing. A duplicate was still copied
-  // once, and CC'ing the recipient themselves still reaches them as the To.
+  // The log gets the reason for everything that was dropped; the admin only
+  // hears about the addresses that actually received nothing. A duplicate was
+  // still copied once, and CC'ing the recipient themselves still reaches them
+  // as the To.
   if (ccNormalized.dropped.length > 0) {
     log.warn('Dropped unusable CC addresses', {
-      dropped: describeDroppedRecipients(ccNormalized.dropped),
+      reasons: ccNormalized.dropped.map((d) => d.reason),
     });
   }
   const ccWarning = describeUndeliveredRecipients(ccNormalized.dropped);
@@ -104,7 +101,7 @@ export async function sendMessage(
               return uploaded; // Contains URL
             }
           } catch (err) {
-            log.error(`Failed to optimize attachment ${att.name}`, err as Error);
+            log.error('Failed to store an attachment', err as Error);
           }
         }
         // Already stored: file the link, never the bytes, or every recipient's

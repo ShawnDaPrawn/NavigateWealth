@@ -23,7 +23,7 @@ app.post('/', async (c) => {
   );
   const result = await exchange(data);
   // Field names and outcome only: codes, verifiers and secrets are never logged.
-  log.info('Token request', {
+  log[result ? 'info' : 'warn']('Token request', {
     auth: basic?.startsWith('Basic ') ? 'basic' : data.has('client_secret') ? 'post' : 'none',
     grantType: data.get('grant_type'),
     fields,
