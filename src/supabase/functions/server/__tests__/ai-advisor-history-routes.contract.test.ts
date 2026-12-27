@@ -18,7 +18,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { authUsers, chat, inserts } = vi.hoisted(() => {
+const { authUsers, chat, chargeAiUsage, inserts } = vi.hoisted(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = {
     env: {
       get: (key: string) => (key === 'OPENAI_API_KEY' ? 'test-openai-key' : `test-${key}`),
@@ -27,6 +27,7 @@ const { authUsers, chat, inserts } = vi.hoisted(() => {
   return {
     authUsers: new Map<string, Record<string, unknown>>(),
     inserts: [] as Array<{ table: string; row: Record<string, unknown> }>,
+    chargeAiUsage: vi.fn(async (): Promise<Response | null> => null),
     chat: {
       buildAdvisorSseResponse: vi.fn(async () => new Response('data: hi\n\n', { status: 200 })),
       answerAdvisorMessage: vi.fn(async () => 'A considered answer.'),
@@ -43,7 +44,7 @@ vi.mock('../ai-usage-limit.ts', () => ({
   aiUsageLimit: () => async (_c: unknown, next: () => Promise<void>) => {
     await next();
   },
-  chargeAiUsage: async () => null,
+  chargeAiUsage,
 }));
 
 vi.mock('../kv_store.tsx', async () =>
@@ -475,6 +476,25 @@ describe('POST /admin/chat/stream', () => {
       // the client rather than to them.
       { openedByStaff: true },
     );
+  });
+
+  it('charges the staff member who asks, and stops them at their limit', async () => {
+    chargeAiUsage.mockResolvedValueOnce(Response.json({ code: 'AI_USAGE_LIMIT' }, { status: 429 }));
+    const res = await call('/admin/chat/stream', {
+      method: 'POST',
+      auth: asUser(ADVISER, 'adviser'),
+      body: JSON.stringify({
+        messages: [{ role: 'user', content: 'checking in' }],
+        clientUserId: CLIENT,
+      }),
+    });
+
+    expect(res.status).toBe(429);
+    expect(chargeAiUsage).toHaveBeenCalledWith(expect.anything(), {
+      surface: 'ai-advisor',
+      userId: ADVISER,
+    });
+    expect(chat.buildAdvisorSseResponse).not.toHaveBeenCalled();
   });
 
   it('rejects an unauthenticated request with the auth error shape', async () => {
