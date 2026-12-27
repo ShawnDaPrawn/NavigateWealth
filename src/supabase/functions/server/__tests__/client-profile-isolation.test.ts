@@ -149,8 +149,10 @@ describe.each(['GET', 'POST'] as const)('%s personal info', (method) => {
     );
     expect(local.sync).toHaveBeenCalledExactlyOnceWith(
       'cedar',
-      expect.objectContaining({ personalInformation: { firstName: 'Updated' } }),
-      expect.objectContaining({ personalInformation: { firstName: 'cedar' } }),
+      expect.objectContaining({
+        personalInformation: { firstName: 'Updated' },
+        _answersChangedAt: { firstName: expect.any(String) },
+      }),
     );
   });
 

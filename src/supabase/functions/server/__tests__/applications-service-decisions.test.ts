@@ -317,6 +317,22 @@ describe('approval', () => {
     await approve(answers);
   });
 
+  it('approves an import with a correction that never reached the application', async () => {
+    const submitted_at = '2026-12-01T08:00:00.000Z';
+    kvStore.set(appKey, { ...application, origin: 'admin_import', submitted_at });
+    kvStore.set(profileKey, {
+      ...profile,
+      phoneNumber: '0830000000',
+      _answersChangedAt: { phoneNumber: '2026-12-10T08:00:00.000Z' },
+    });
+    await approveApplication(appId, reviewer);
+    expect(kvStore.get(profileKey)).toMatchObject({ phoneNumber: '0830000000', firstName: 'Sam' });
+    expect(kvStore.get(appKey)).toMatchObject({
+      status: 'approved',
+      application_data: { ...data, cellphoneNumber: '0830000000' },
+    });
+  });
+
   it('merges an imported profile, preserves consent provenance and sends setup to the shared inbox', async () => {
     const consent = {
       communicationConsent: true,

@@ -13,6 +13,7 @@
  */
 
 import * as kv from './kv_store.tsx';
+import type { AmendmentRecord } from './applications-types.ts';
 import { latestClientApplication } from './repositories/client-applications.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
@@ -202,21 +203,74 @@ export function extractUserIdFromProfileKey(key: string): string | null {
 // ---------------------------------------------------------------------------
 
 /**
- * After a profile save, push the fields it changed into the linked application_data.
+ * When each synced answer was last changed on the profile, by field. It is saved
+ * in one write with the answers, so a copy to the application that failed or was
+ * cut off is known of later: the next save makes it, or else the approval does.
+ */
+export const ANSWERS_CHANGED_AT = '_answersChangedAt';
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The `ANSWERS_CHANGED_AT` of a profile that is about to be saved.
  *
  * The profile usually holds less than the application does, and the editor
  * sends its whole form. So a blank or a form default in a field the profile
  * never held is not a change: it must not replace what the client answered.
+ */
+export function changeTimes(
+  saved: Record<string, unknown>,
+  previous: Record<string, unknown>,
+): Record<string, string> {
+  const before = flatProfile(previous);
+  const after = flatProfile(saved);
+  const times = { ...(previous[ANSWERS_CHANGED_AT] as Record<string, string>) };
+  for (const key of [...FIELD_MAP.map((field) => field.profileKey), 'idNumber', 'passportNumber']) {
+    if (same(after[key], before[key])) continue;
+    if (isAnswer(key, after[key]) || isAnswer(key, before[key])) {
+      times[key] = String(saved.updatedAt);
+    }
+  }
+  return times;
+}
+
+/**
+ * The answers on the profile that are newer than the application's, by the
+ * application's own field names. One it was sent or amended with later stays.
+ */
+export function answersToCopy(
+  profile: Record<string, unknown>,
+  application: Record<string, unknown>,
+): Record<string, unknown> {
+  const appData = (application.application_data || {}) as Record<string, unknown>;
+  const amendments = (application.amendments || []) as Partial<AmendmentRecord>[];
+  const changedAt = (profile[ANSWERS_CHANGED_AT] || {}) as Record<string, string>;
+  const answers = flatProfile(profile);
+  const updates: Record<string, unknown> = {};
+  for (const { profileKey, appKey } of syncedFields(appData)) {
+    const value = answers[profileKey];
+    if (!changedAt[profileKey] || value === undefined || same(value, appData[appKey])) continue;
+    const answered = [
+      application.submitted_at,
+      ...amendments.filter((a) => a.fields_changed?.includes(appKey)).map((a) => a.amended_at),
+    ];
+    const changed = Date.parse(changedAt[profileKey]);
+    if (!answered.some((at) => Date.parse(String(at)) > changed)) updates[appKey] = value;
+  }
+  return updates;
+}
+
+/**
+ * After a profile save, push the answers it changed into the linked
+ * application_data, with those of an earlier save that never got there.
  *
  * @param userId       The client's user ID
- * @param profileData  The full saved profile object
- * @param previous     The profile as it was before the save
+ * @param profileData  The full saved profile object, with its `changeTimes`
  * @param adminUserId  (optional) Admin who triggered the save — for audit trail
  */
 export async function syncProfileToApplication(
   userId: string,
   profileData: Record<string, unknown>,
-  previous: Record<string, unknown> = {},
   adminUserId?: string,
 ): Promise<{ synced: boolean; fieldsUpdated: string[] }> {
   try {
@@ -227,24 +281,8 @@ export async function syncProfileToApplication(
 
     const { key: appKvKey, application } = found;
     const appData = (application.application_data || {}) as Record<string, unknown>;
-
-    // Determine which mapped fields this save changed
-    const updates: Record<string, unknown> = {};
-    const changedFields: string[] = [];
-    const before = flatProfile(previous);
-    const saved = flatProfile(profileData);
-
-    for (const { profileKey, appKey } of syncedFields(appData)) {
-      const value = saved[profileKey];
-      if (value === undefined) continue;
-      if (JSON.stringify(value) === JSON.stringify(before[profileKey])) continue;
-      if (!isAnswer(profileKey, value) && !isAnswer(profileKey, before[profileKey])) continue;
-
-      if (JSON.stringify(value) !== JSON.stringify(appData[appKey])) {
-        updates[appKey] = value;
-        changedFields.push(appKey);
-      }
-    }
+    const updates = answersToCopy(profileData, application);
+    const changedFields = Object.keys(updates);
 
     if (changedFields.length === 0) {
       return { synced: false, fieldsUpdated: [] };
@@ -260,7 +298,9 @@ export async function syncProfileToApplication(
         ...((application.amendments as unknown[]) || []),
         {
           amended_by: adminUserId || 'profile-sync',
-          amended_at: new Date().toISOString(),
+          // When the answers were given, not when this copy was made: a change
+          // saved in between is newer than the copy, and has to follow it.
+          amended_at: profileData.updatedAt || new Date().toISOString(),
           fields_changed: changedFields,
           notes: 'Auto-synced from profile update',
           source: 'profile_to_app_sync',

@@ -25,7 +25,11 @@ import { resolveContactEmail } from './client-email-identity.ts';
 import { ERROR_MESSAGES } from './constants.ts';
 
 import { createModuleLogger } from './stderr-logger.ts';
-import { syncApplicationToProfile, mergeProfileOnApproval } from './profile-application-sync.ts';
+import {
+  answersToCopy,
+  mergeProfileOnApproval,
+  syncApplicationToProfile,
+} from './profile-application-sync.ts';
 import type { AmendmentRecord } from './applications-types.ts';
 import {
   createServiceClient,
@@ -81,7 +85,6 @@ export async function approveApplication(
   }
 
   const userId = application.user_id;
-  const appData = application.application_data;
 
   // Non-Negotiable guard: verify the user exists in Supabase Auth BEFORE
   // committing any state changes. Approving an application for a non-existent
@@ -93,6 +96,11 @@ export async function approveApplication(
   // For admin-onboarded clients, the skeleton was created during onboarding —
   // Phase 3: MERGE (not overwrite) so admin edits to the profile are preserved.
   const existingProfile = await kv.get(`user_profile:${userId}:personal_info`);
+  // An answer corrected on the profile whose copy failed is not undone here.
+  const appData = {
+    ...application.application_data,
+    ...answersToCopy(existingProfile || {}, application),
+  };
   let clientProfile: Record<string, unknown>;
 
   if (!existingProfile) {
@@ -121,6 +129,7 @@ export async function approveApplication(
     application,
     {
       ...application,
+      application_data: appData,
       status: 'approved',
       reviewed_at: new Date().toISOString(),
       reviewed_by: adminUserId,

@@ -11,6 +11,8 @@ import {
   CreateDefaultProfileSchema,
 } from './client-management-validation.ts';
 import {
+  ANSWERS_CHANGED_AT,
+  changeTimes,
   flatProfile,
   mergeProfileChanges,
   syncProfileToApplication,
@@ -252,6 +254,8 @@ app.post(
         }
       }
 
+      finalProfile[ANSWERS_CHANGED_AT] = changeTimes(finalProfile, existing);
+
       // Save to KV store
       try {
         await kv.set(key, finalProfile);
@@ -265,7 +269,7 @@ app.post(
       // ── Phase 1: Profile → Application sync ──────────────────────────────
       const userId = extractUserIdFromProfileKey(key);
       // Awaited: an approval straight after this save reads the application.
-      if (userId) await syncProfileToApplication(userId, finalProfile, existing);
+      if (userId) await syncProfileToApplication(userId, finalProfile);
 
       return c.json({
         success: true,
