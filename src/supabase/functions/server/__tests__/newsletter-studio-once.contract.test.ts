@@ -40,6 +40,7 @@ vi.mock('../publications-notification-state.ts', async (original) => ({
 import { kvStore } from './helpers/contract-harness.ts';
 import * as kv from '../kv_store.tsx';
 import { processNewsletterCampaigns } from '../newsletter-studio-processor.ts';
+import { cancelCampaign } from '../newsletter-studio-service.ts';
 
 const LONG_AGO = '2026-01-01T00:00:00.000Z';
 const recipientKey = (campaign: string) => `nlstudio:recipient:${campaign}:token-${campaign}`;
@@ -70,6 +71,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   sendEmail.mockImplementation(async () => true);
   listGroupDeliveries.mockResolvedValue([]);
+});
+
+it('does not send a newsletter that was cancelled while an earlier one was going out', async () => {
+  queue('first', '2026-12-01T08:00:00.000Z');
+  queue('second', '2026-12-01T09:00:00.000Z');
+  sendEmail.mockImplementationOnce(async () => {
+    await cancelCampaign('second');
+    return true;
+  });
+  await processNewsletterCampaigns();
+  expect(recipients()).toEqual(['first@example.com']);
+  expect(status('second')).toBe('cancelled');
 });
 
 it('sends once when only the note that it was sent could not be stored', async () => {
