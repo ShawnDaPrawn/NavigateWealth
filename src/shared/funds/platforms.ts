@@ -66,15 +66,33 @@ export interface PlatformAnswer {
 
 // ── Reading a list ──────────────────────────────────────────────────────────
 
+/** "(Class A)", with anything a platform calls a class: "(Class RRFA)", "(Class 1)", "(Class Fixed Fee)". */
+const CLASS_NAMED = /\s*[([]\s*class\s+([a-z0-9][a-z0-9 ]{0,19}?)\s*[)\]]/i;
+/** The currency in brackets, which some lists put after the class. */
+const CURRENCY_AT_END = /\s*[([]\s*(?:ZAR|USD|GBP|EUR|CHF|JPY|AUD)(?:\s+hedged)?\s*[)\]]$/i;
+const PLAIN_CURRENCY = /\s*[([]\s*(?:ZAR|USD|GBP|EUR|CHF|JPY|AUD)\s*[)\]]$/i;
 const CLASS_AT_END = [
-  /\s*[([]\s*(?:class\s+)?([A-Z]\d{0,2})\s*[)\]]$/i,
+  /\s*[([]\s*([A-Z]\d{0,2})\s*[)\]]$/i,
   /[\s,–-]+class\s+([A-Z]{1,3}\d{0,2})$/i,
   /[\s,–-]+([A-Z]\d{0,2})$/,
 ];
 
-/** "Coronation Top 20 Fund (P)" → "Coronation Top 20 Fund" and "P". */
+/** A code in capitals; a word ("Fixed Fee") as the list has it. */
+const classText = (raw: string) => (/[a-z]{3}/.test(raw) ? raw : raw.toUpperCase());
+
+/**
+ * "Coronation Top 20 Fund (P)" → "Coronation Top 20 Fund" and "P". A currency
+ * stays in the name: "Orbis Fund (Class A) (USD)" → "Orbis Fund (USD)" and "A".
+ */
 export function splitShareClass(name: string): { name: string; shareClass: string | null } {
   const trimmed = name.trim().replace(/\s+/g, ' ');
+  const named = CLASS_NAMED.exec(trimmed);
+  if (named && named.index > 3) {
+    const after = trimmed.slice(named.index + named[0].length);
+    if (!after || CURRENCY_AT_END.exec(after)?.index === 0) {
+      return { name: trimmed.slice(0, named.index) + after, shareClass: classText(named[1]) };
+    }
+  }
   for (const pattern of CLASS_AT_END) {
     const match = pattern.exec(trimmed);
     if (match && match.index > 3) {
@@ -84,9 +102,12 @@ export function splitShareClass(name: string): { name: string; shareClass: strin
   return { name: trimmed, shareClass: null };
 }
 
-/** The name without its class or the word "fund", for telling lookalikes. */
+/**
+ * The name without its class, its currency or the word "fund", for telling
+ * lookalikes. "(USD hedged)" stays: that is another fund's return.
+ */
 export const lookalikeKey = (name: string): string =>
-  fundNameKey(splitShareClass(name).name)
+  fundNameKey(splitShareClass(name).name.replace(PLAIN_CURRENCY, ''))
     .split(' ')
     .filter((word) => word !== 'fund' && word !== 'the')
     .join(' ');
@@ -100,13 +121,13 @@ const COLUMN: Array<[Column, RegExp]> = [
   ['category', /category|sector|asset class/],
   ['shareClass', /\bclass\b/],
   ['manager', /manager|management company|\bmanco\b|investment house/],
-  ['name', /\b(fund|portfolio|instrument|investment)\b/],
+  ['name', /\b(fund|portfolio|instrument|investment)\b|^name$/],
 ];
 /** Best first: the total investment charge, then the total expense ratio. */
 const COST = [/\btic\b|total investment charge/, /\bter\b|total expense ratio/];
 
-/** "Fund code" is not the fund's name; "ISIN code" is its ISIN, and "Currency code" its currency. */
-const NOT_THE_THING = /\b(code|size|type|id)\b/;
+/** "Fund code" and "Fund fee" are not the fund's name; "ISIN code" is its ISIN, and "Currency code" its currency. */
+const NOT_THE_THING = /\b(code|size|type|id|fees?|days)\b/;
 const CODED = new Set<Column>(['isin', 'currency']);
 
 const HEADER_WITHIN = 40;
@@ -332,8 +353,13 @@ export function comparePlatformList(
   return { known, alike, fresh, gone };
 }
 
-/** The name to save a listed fund under: without its class, unless told to keep it. */
-export const libraryName = (listed: ListedFund): string => splitShareClass(listed.name).name;
+/**
+ * The name to save a listed fund under: without its class. "(USD)" goes too,
+ * as most foreign funds are in dollars; another currency stays, because two
+ * funds in the library cannot have one name.
+ */
+export const libraryName = (listed: ListedFund): string =>
+  splitShareClass(listed.name).name.replace(/\s*[([]\s*(?:USD|ZAR)\s*[)\]]$/i, '');
 
 export const isPlatformName = (value: unknown): value is string =>
   typeof value === 'string' &&

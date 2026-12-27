@@ -274,7 +274,9 @@ before anything is saved (`src/shared/funds/platforms.ts`):
   platform: matched without asking.
 - **Same name without its class, and the same currency:** the owner says "Same
   fund" or "Separate fund". Same fund links the class, so it is not asked
-  again. The library keeps its own ISIN and figures.
+  again. The library keeps its own ISIN and figures. "(USD)" in a name does not
+  tell two funds apart, as the currency is compared by itself; "(USD hedged)"
+  does, being another fund's return. A dollar fund is saved without "(USD)".
 - **Not in the library:** listed once with its classes, class A offered first.
   Only ticked funds are added, with no returns: those come from the fact
   sheet, through the monthly update.
@@ -376,4 +378,7 @@ fund library".
   runs, and the Inbox's "funds found but not in the library". Until then,
   admins type the figures in from the fact sheet.
 - **The first 50 to 100 funds on "Our Funds"** (owner, December 2026), then
-  the page's links in the menus and the sitemap.
+  the page's links in the menus and the sitemap. The first 71 funds have their
+  figures waiting for approval. The funds of Allan Gray's platform list joined
+  the library on 27 December 2026 with no figures: most have no fact sheet link
+  yet, and the monthly refresh reads only those that have one.
