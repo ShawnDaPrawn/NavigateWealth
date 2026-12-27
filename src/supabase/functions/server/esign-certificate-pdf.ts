@@ -52,6 +52,7 @@ type Fonts = { regular: PDFFont; bold: PDFFont; mono: PDFFont; serif: PDFFont };
 // ============================================================================
 
 export interface CertificateSigner {
+  id: string;
   order: number;
   name: string;
   email: string;
@@ -92,6 +93,8 @@ export interface CertificateAuditEvent {
   actor_id?: string;
   /** Resolved name of that person, when the data layer could find one. */
   actor_name?: string;
+  /** The signer it is about, if any (`signerOf`). */
+  signer_id?: string;
   email?: string;
   ip?: string;
   metadata?: Record<string, unknown>;
@@ -380,7 +383,7 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
   const signers = data.signers;
   const events = data.audit_events;
   const sealEvent = events.find((e) => e.action === 'digital_signature_applied');
-  const nameByEmail = new Map(signers.map((s) => [s.email.toLowerCase(), s]));
+  const signerFor = (e: CertificateAuditEvent) => signers.find((s) => s.id === e.signer_id);
   const docPages = data.document?.page_count;
 
   // ════════════════════════════════════════════════════════════════════════
@@ -962,16 +965,13 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
 
   const actorFor = (e: CertificateAuditEvent) =>
     auditActor(e, {
-      signerByEmail: nameByEmail,
+      signer: signerFor(e),
       senderName: data.sender_name,
       senderEmail: data.sender_email,
       senderUserId: data.sender_user_id,
     });
 
-  const detailFor = (e: CertificateAuditEvent): string => {
-    const em = e.email?.toLowerCase();
-    return auditDetail(e, em ? nameByEmail.get(em)?.name : undefined);
-  };
+  const detailFor = (e: CertificateAuditEvent) => auditDetail(e, signerFor(e)?.name);
 
   {
     const cols = [

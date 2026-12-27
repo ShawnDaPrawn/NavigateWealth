@@ -258,21 +258,36 @@ export function describeAction(action: string): string {
 }
 
 /**
+ * The ways a one-time PIN went out. One that is sent by itself can go by email
+ * and SMS together; one that is asked for again is recorded once per way.
+ */
+export function pinChannels(metadata: Record<string, unknown> = {}): string[] {
+  const { channels } = metadata;
+  if (channels && typeof channels === 'object') {
+    return Object.entries(channels).flatMap(([way, sent]) => (sent === true ? [way] : []));
+  }
+  const way = metadata.channel ?? metadata.method;
+  return [typeof way === 'string' ? way : 'email'];
+}
+
+/**
  * The second line under an audit event: the channel, the recipient or the
- * reason, when the event records one. `signerName` is the signer the event's
- * email belongs to, if any.
+ * reason, when the event records one. `signerName` is the signer the event is
+ * about, if any.
  */
 export function auditDetail(
   e: { action: string; actor_type?: string; metadata?: Record<string, unknown> },
   signerName?: string,
 ): string {
   const md = e.metadata ?? {};
-  const ch = (md.channel ?? md.method) as string | undefined;
   const bySystem = e.actor_type === 'system';
   switch (e.action) {
     case 'otp_sent':
-    case 'otp_resent':
-      return `By ${channelLabel(ch || 'email')}${signerName && bySystem ? ` to ${signerName}` : ''}`;
+    case 'otp_resent': {
+      const ways = pinChannels(md).map(channelLabel);
+      const how = ways.length > 0 ? `By ${joinWords(ways)}` : 'Not delivered';
+      return signerName && bySystem ? `${how} to ${signerName}` : how;
+    }
     case 'invite_sent':
     case 'invite_sms_sent':
     case 'reminder_sent':
@@ -444,6 +459,24 @@ interface ActorSigner {
 }
 
 /**
+ * The signer an audit event is about. Two signers can share an address (a
+ * couple, say), so the signer's id decides. The oldest events carry only an
+ * address: one that several signers share then names nobody, rather than put
+ * one person's evidence on the other's card.
+ */
+export function signerOf<T extends { id: string; email: string }>(
+  e: ActorEvent & { metadata?: Record<string, unknown> },
+  signers: readonly T[],
+): T | undefined {
+  const ids = [e.metadata?.signerId, e.actor_id];
+  const named = signers.find((s) => ids.includes(s.id));
+  if (named) return named;
+  const email = e.email?.toLowerCase();
+  const sharing = email ? signers.filter((s) => s.email.toLowerCase() === email) : [];
+  return sharing.length === 1 ? sharing[0] : undefined;
+}
+
+/**
  * Who an audit event is credited to. The platform's own events are the
  * platform's. Envelopes are firm-scoped, so a staff action is credited to
  * whoever actually acted, and to the sender only when it was the sender.
@@ -451,7 +484,8 @@ interface ActorSigner {
 export function auditActor(
   e: ActorEvent,
   ctx: {
-    signerByEmail: Map<string, ActorSigner>;
+    /** Whom the event is about, when that is a signer. */
+    signer?: ActorSigner;
     senderName: string;
     senderEmail?: string;
     senderUserId?: string;
@@ -467,7 +501,7 @@ export function auditActor(
     if (isSender) return { who: ctx.senderName, role: 'Sender' };
     return { who: e.actor_name || e.email || 'Staff member', role: 'Navigate Wealth staff' };
   }
-  const signer = em ? ctx.signerByEmail.get(em) : undefined;
+  const { signer } = ctx;
   if (signer) {
     const kind = signer.kind === 'witness' ? 'Witness' : 'Signer';
     return {
