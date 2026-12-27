@@ -24,6 +24,10 @@
 // ADMIN — DASHBOARD & SHARED
 // ============================================================================
 
+export const adminStatsKeys = {
+  all: ['admin-stats'] as const,
+} as const;
+
 export const pendingCountsKeys = {
   all: ['pendingCounts'] as const,
 } as const;
@@ -586,6 +590,11 @@ export const riskFnaKeys = {
   details: () => [...riskFnaKeys.all, 'detail'] as const,
   detail: (id: string) => [...riskFnaKeys.details(), id] as const,
   clientProfile: (clientId: string) => [...riskFnaKeys.all, 'client-profile', clientId] as const,
+} as const;
+
+export const medicalFnaKeys = {
+  all: ['medical-fna'] as const,
+  policies: (clientId: string) => ['medical-aid-policies', clientId] as const,
 } as const;
 
 // ============================================================================

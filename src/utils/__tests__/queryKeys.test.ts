@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  adminStatsKeys,
   pendingCountsKeys,
   dashboardKeys,
   aiManagementKeys,
@@ -33,6 +34,7 @@ import {
   resourceKeys,
   fnaKeys,
   riskFnaKeys,
+  medicalFnaKeys,
   complianceKeys,
   esignKeys,
   noteKeys,
@@ -40,6 +42,7 @@ import {
 
 describe('admin / dashboard keys', () => {
   it('root prefixes', () => {
+    expect(adminStatsKeys.all).toEqual(['admin-stats']);
     expect(pendingCountsKeys.all).toEqual(['pendingCounts']);
   });
   it('dashboardKeys', () => {
@@ -352,7 +355,7 @@ describe('calendar / personnel / resources', () => {
 });
 
 describe('fna / compliance / esign / notes', () => {
-  it('fnaKeys + riskFnaKeys', () => {
+  it('fnaKeys + riskFnaKeys + medicalFnaKeys', () => {
     expect(fnaKeys.clientSessions('c1')).toEqual(['fna', 'sessions', 'c1']);
     expect(fnaKeys.latestPublished('c1')).toEqual(['fna', 'latest-published', 'c1']);
     expect(fnaKeys.session('f1')).toEqual(['fna', 'session', 'f1']);
@@ -360,6 +363,7 @@ describe('fna / compliance / esign / notes', () => {
     expect(riskFnaKeys.list('c1')).toEqual(['risk-fna', 'list', 'c1']);
     expect(riskFnaKeys.detail('d1')).toEqual(['risk-fna', 'detail', 'd1']);
     expect(riskFnaKeys.clientProfile('c1')).toEqual(['risk-fna', 'client-profile', 'c1']);
+    expect(medicalFnaKeys.policies('c1')).toEqual(['medical-aid-policies', 'c1']);
   });
   it('complianceKeys + esignKeys + noteKeys', () => {
     expect(complianceKeys.overview()).toEqual(['compliance', 'overview']);
