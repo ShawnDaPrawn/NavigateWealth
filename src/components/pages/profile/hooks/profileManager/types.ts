@@ -34,6 +34,8 @@ export interface ProfileManagerState {
   setProfileData: React.Dispatch<React.SetStateAction<ProfileData>>;
   handleInputChange: HandleInputChange;
   isLoading: boolean;
+  /** A file is on its way to storage. The profile is not saved until it is there. */
+  uploading: boolean;
   initialLoading: boolean;
   /** The stored profile could not be read, so the form would be empty and unsaveable. */
   loadFailed: boolean;

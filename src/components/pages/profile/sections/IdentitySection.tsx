@@ -35,6 +35,7 @@ interface IdentitySectionProps {
   confirmDeleteIdentityDocument: (id: string) => void;
   removeIdentityDocument: (id: string) => void;
   handleDocumentUpload: (id: string, event: React.ChangeEvent<HTMLInputElement>) => void;
+  uploading: boolean;
   getDocumentTypeLabel: (type: IdentityDocumentType) => string;
   getDocumentTypeIcon: (type: IdentityDocumentType) => {
     icon: React.ComponentType<{ className?: string }>;
@@ -56,6 +57,7 @@ export function IdentitySection({
   confirmDeleteIdentityDocument,
   removeIdentityDocument,
   handleDocumentUpload,
+  uploading,
   getDocumentTypeLabel,
   getDocumentTypeIcon,
 }: IdentitySectionProps) {
@@ -323,7 +325,9 @@ export function IdentitySection({
                                     updateIdentityDocument(doc.id, {
                                       fileName: undefined,
                                       fileSize: undefined,
+                                      fileUrl: undefined,
                                       uploadDate: undefined,
+                                      isVerified: false,
                                     })
                                   }
                                   className="flex-shrink-0 border-red-600 text-red-600 hover:bg-red-50"
@@ -339,7 +343,9 @@ export function IdentitySection({
                                 <Upload className="h-8 w-8 text-gray-400" />
                                 <div className="text-center">
                                   <p className="text-sm text-gray-700">
-                                    Click to upload {getDocumentTypeLabel(doc.type).toLowerCase()}
+                                    {uploading
+                                      ? 'Uploading'
+                                      : `Click to upload ${getDocumentTypeLabel(doc.type).toLowerCase()}`}
                                   </p>
                                   <p className="text-xs text-gray-500 mt-1">
                                     PDF, JPG, PNG (max 5MB)
@@ -349,6 +355,7 @@ export function IdentitySection({
                                   type="file"
                                   className="hidden"
                                   accept=".pdf,.jpg,.jpeg,.png"
+                                  disabled={uploading}
                                   onChange={(e) => handleDocumentUpload(doc.id, e)}
                                 />
                               </label>

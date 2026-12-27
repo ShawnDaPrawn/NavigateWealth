@@ -8,8 +8,7 @@
  */
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { toast } from 'sonner';
-import { projectId } from '../../../../../utils/supabase/info';
-import { getSession } from '../../../../../utils/auth/authService';
+import type { StoreFile } from '@/hooks/useProofOfResidenceUpload';
 import type { ProfileData } from '../../types';
 import { selfEmployedDetails, type SelfEmployedDetails } from './profileData';
 
@@ -22,6 +21,7 @@ interface Deps {
   setProofOfResidenceToDelete: Dispatch<SetStateAction<boolean>>;
   /** The details as they were when Edit was pressed, for Cancel. */
   selfEmployedBeforeEdit: MutableRefObject<SelfEmployedDetails | null>;
+  storeFile: StoreFile;
 }
 
 export function createProofDocumentHandlers({
@@ -32,42 +32,18 @@ export function createProofDocumentHandlers({
   setProofOfResidenceInEditMode,
   setProofOfResidenceToDelete,
   selfEmployedBeforeEdit,
+  storeFile,
 }: Deps) {
-  const handleProofOfBankUpload = async (id: string, file: File) => {
-    try {
-      const session = await getSession();
-      if (!session) {
-        toast.error('You must be logged in to upload files');
-        return;
-      }
-      toast.info('Uploading document...');
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('userId', session.user.id);
-      const response = await fetch(
-        `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/profile/upload`,
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${session.access_token}` },
-          body: formData,
-        },
-      );
-      if (!response.ok) throw new Error('Upload failed');
-      const result = await response.json();
+  const handleProofOfBankUpload = (id: string, file: File) =>
+    storeFile(id, file, (path) => {
       setProfileData((prev) => ({
         ...prev,
         bankAccounts: prev.bankAccounts.map((a) =>
-          a.id === id
-            ? { ...a, proofOfBankDocument: result.path, proofOfBankFileName: file.name }
-            : a,
+          a.id === id ? { ...a, proofOfBankDocument: path, proofOfBankFileName: file.name } : a,
         ),
       }));
       toast.success('Document uploaded successfully');
-    } catch (error) {
-      console.error('Upload error:', error);
-      toast.error('Failed to upload document');
-    }
-  };
+    });
 
   const confirmDeleteProofOfBank = (id: string) => {
     setProofOfBankToDelete(id);

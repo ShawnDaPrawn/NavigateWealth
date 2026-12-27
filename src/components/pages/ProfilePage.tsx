@@ -173,7 +173,7 @@ function AccountProfile({
               {pm.isLoading ? (
                 <>
                   <Activity aria-hidden="true" className="h-4 w-4 animate-spin" />
-                  Saving
+                  {pm.uploading ? 'Uploading' : 'Saving'}
                 </>
               ) : (
                 <>
@@ -236,6 +236,7 @@ function AccountProfile({
                 confirmDeleteIdentityDocument={pm.confirmDeleteIdentityDocument}
                 removeIdentityDocument={pm.removeIdentityDocument}
                 handleDocumentUpload={pm.handleDocumentUpload}
+                uploading={pm.uploading}
                 getDocumentTypeLabel={pm.getDocumentTypeLabel}
                 getDocumentTypeIcon={
                   pm.getDocumentTypeIcon as unknown as (
@@ -331,6 +332,7 @@ function AccountProfile({
                 confirmDeleteBankAccount={pm.confirmDeleteBankAccount}
                 removeBankAccount={pm.removeBankAccount}
                 handleProofOfBankUpload={pm.handleProofOfBankUpload}
+                uploading={pm.uploading}
                 confirmDeleteProofOfBank={pm.confirmDeleteProofOfBank}
                 removeProofOfBank={pm.removeProofOfBank}
               />
