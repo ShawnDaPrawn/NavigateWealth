@@ -354,12 +354,11 @@ export function comparePlatformList(
 }
 
 /**
- * The name to save a listed fund under: without its class. "(USD)" goes too,
- * as most foreign funds are in dollars; another currency stays, because two
- * funds in the library cannot have one name.
+ * The name to save a listed fund under: without its class, unless told to keep
+ * it. A currency in it stays: the dollar and the rand fund of one name are two
+ * funds, and two funds in the library cannot have one name.
  */
-export const libraryName = (listed: ListedFund): string =>
-  splitShareClass(listed.name).name.replace(/\s*[([]\s*(?:USD|ZAR)\s*[)\]]$/i, '');
+export const libraryName = (listed: ListedFund): string => splitShareClass(listed.name).name;
 
 export const isPlatformName = (value: unknown): value is string =>
   typeof value === 'string' &&

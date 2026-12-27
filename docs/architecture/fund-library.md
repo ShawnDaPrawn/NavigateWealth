@@ -276,7 +276,8 @@ before anything is saved (`src/shared/funds/platforms.ts`):
   fund" or "Separate fund". Same fund links the class, so it is not asked
   again. The library keeps its own ISIN and figures. "(USD)" in a name does not
   tell two funds apart, as the currency is compared by itself; "(USD hedged)"
-  does, being another fund's return. A dollar fund is saved without "(USD)".
+  does, being another fund's return. The currency stays in the name a new fund is
+  saved under, as two funds cannot have one name.
 - **Not in the library:** listed once with its classes, class A offered first.
   Only ticked funds are added, with no returns: those come from the fact
   sheet, through the monthly update.

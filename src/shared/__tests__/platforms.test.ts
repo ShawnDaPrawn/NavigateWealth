@@ -239,10 +239,20 @@ describe('comparePlatformList', () => {
     ]);
   });
 
-  it('saves a dollar fund without its currency', () => {
-    expect(libraryName(listed('Seed Global Fund (USD) (Class A)', 'IE0000001101'))).toBe(
-      'Seed Global Fund',
+  it('saves the dollar and the rand fund of one name under two names', () => {
+    const { fresh } = comparePlatformList(
+      [
+        listed('Example Global Fund (USD) (Class A)', 'IE0000001101', { currency: 'USD' }),
+        listed('Example Global Fund (ZAR) (Class A)', 'IE0000001119', { currency: 'ZAR' }),
+      ],
+      'Allan Gray',
+      [],
+      [],
     );
+    expect(fresh.map((group) => libraryName(group.classes[0])).sort()).toEqual([
+      'Example Global Fund (USD)',
+      'Example Global Fund (ZAR)',
+    ]);
   });
 
   it('does not count a fund as gone when its line is there but was left out', () => {
