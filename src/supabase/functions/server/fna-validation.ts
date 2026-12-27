@@ -79,6 +79,10 @@ export const UpdateInputsSchema = z
     message: 'Input update must contain at least one field',
   });
 
+/** Why a write to a published analysis is refused: it is the record the client was given. */
+export const PUBLISHED_FNA_IS_LOCKED =
+  'This analysis is published, so it cannot be changed. Unpublish it first, then make the change.';
+
 /**
  * PUT /results/:fnaId — Update results and/or adjustments (medical-fna).
  */

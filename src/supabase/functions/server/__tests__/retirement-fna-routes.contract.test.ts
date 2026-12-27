@@ -441,6 +441,27 @@ describe('lifecycle', () => {
     expect(results.incomeBasis).toBe('gross');
   });
 
+  it.each([
+    ['PUT', 'inputs', { currentAge: 60 }],
+    ['POST', 'calculate', undefined],
+  ])('refuses %s /:id/%s once published, until it is unpublished', async (method, action, body) => {
+    // What was published is the record the client was given. An edit also left
+    // the client's copy (`:latest`) and the adviser's saying different things.
+    const { id } = await create();
+    await req(`/${id}/inputs`, { method: 'PUT', body: INPUTS });
+    await req(`/${id}/calculate`, { method: 'POST' });
+    await req(`/${id}/publish`, { method: 'PUT' });
+    const published = structuredClone(record(id));
+
+    const refused = await req(`/${id}/${action}`, { method, body });
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error).toMatch(/published.*Unpublish it first/);
+    expect(record(id)).toEqual(published);
+
+    await req(`/${id}/unpublish`, { method: 'PUT' });
+    expect((await req(`/${id}/${action}`, { method, body })).status).toBe(200);
+  });
+
   it('publishing stamps the record and points :latest at it', async () => {
     const fna = await create();
     const res = await req(`/${fna.id}/publish`, { method: 'PUT' });

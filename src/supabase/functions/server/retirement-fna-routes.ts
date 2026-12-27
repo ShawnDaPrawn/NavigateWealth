@@ -10,7 +10,11 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
 import { assertClientAccess, assertRecordClientAccess } from './client-access.ts';
-import { CreateSessionSchema, UpdateInputsSchema } from './fna-validation.ts';
+import {
+  CreateSessionSchema,
+  PUBLISHED_FNA_IS_LOCKED,
+  UpdateInputsSchema,
+} from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { nextVersion } from './fna-versioning.ts';
 import {
@@ -222,6 +226,9 @@ retirementFnaRoutes.put('/:fnaId/inputs', async (c) => {
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
 
     await assertRecordClientAccess(user, session, 'retirement-fna:update-inputs');
+    if (session.status === 'published') {
+      return c.json({ success: false, error: PUBLISHED_FNA_IS_LOCKED }, 400);
+    }
 
     session.inputs = { ...session.inputs, ...inputUpdates };
     session.updatedAt = new Date().toISOString();
@@ -244,6 +251,9 @@ retirementFnaRoutes.post('/:fnaId/calculate', async (c) => {
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
 
     await assertRecordClientAccess(user, session, 'retirement-fna:calculate');
+    if (session.status === 'published') {
+      return c.json({ success: false, error: PUBLISHED_FNA_IS_LOCKED }, 400);
+    }
 
     log.info(`Calculating FNA ${fnaId} with inputs:`, session.inputs);
 

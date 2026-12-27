@@ -124,6 +124,23 @@ describe('medical needs analysis', () => {
     expect(kvStore.get(key)).toMatchObject({ results, calculations: results, adjustments });
   });
 
+  it.each([
+    ['PUT', 'inputs', { netMonthlyIncome: 1 }],
+    ['PUT', 'results', { results: { recommendedPremium: 1 } }],
+    ['POST', 'calculate', undefined],
+  ])('refuses %s /%s once published, until it is unpublished', async (method, action, body) => {
+    const { id } = await call('POST', '/create', { clientId });
+    const published = await call('POST', '/publish/' + id);
+
+    const refused = await request(app, `/${action}/${id}`, { method, body });
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error).toMatch(/published.*Unpublish it first/);
+    expect(kvStore.get('medical-fna:' + id)).toEqual(published);
+
+    await call('POST', '/unpublish/' + id);
+    await call(method, `/${action}/${id}`, body);
+  });
+
   it('publishes despite a snapshot outage and excludes archived sessions from latest-published', async () => {
     snapshot.mockRejectedValueOnce(new Error('offline'));
     const created = await call('POST', '/create', { clientId });
