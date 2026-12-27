@@ -141,6 +141,20 @@ describe('medical needs analysis', () => {
     await call(method, `/${action}/${id}`, body);
   });
 
+  it.each([
+    ['POST', 'unpublish'],
+    ['PUT', 'draft'],
+  ])('%s /%s takes the publication date off with the status', async (method, action) => {
+    // The overview card prints "Published: <date>" whenever there is a date.
+    const { id } = await call('POST', '/create', { clientId });
+    expect((await call('POST', '/publish/' + id)).publishedAt).toBeTruthy();
+
+    const withdrawn = await call(method, `/${action}/${id}`);
+    expect(withdrawn.status).toBe('draft');
+    expect(withdrawn).not.toHaveProperty('publishedAt');
+    expect(withdrawn).not.toHaveProperty('publishedBy');
+  });
+
   it('publishes despite a snapshot outage and excludes archived sessions from latest-published', async () => {
     snapshot.mockRejectedValueOnce(new Error('offline'));
     const created = await call('POST', '/create', { clientId });

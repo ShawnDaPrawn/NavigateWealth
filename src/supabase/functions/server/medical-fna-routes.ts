@@ -520,6 +520,8 @@ medicalFnaRoutes.put('/draft/:fnaId', async (c) => {
     await assertRecordClientAccess(user, fna, 'medical-fna:draft');
 
     fna.status = 'draft';
+    delete fna.publishedAt;
+    delete fna.publishedBy;
     fna.updatedAt = new Date().toISOString();
     await kv.set(key, fna);
 
@@ -583,6 +585,8 @@ medicalFnaRoutes.post('/unpublish/:fnaId', async (c) => {
     await assertRecordClientAccess(user, fna, 'medical-fna:unpublish');
 
     fna.status = 'draft';
+    delete fna.publishedAt;
+    delete fna.publishedBy;
     fna.updatedAt = new Date().toISOString();
     await kv.set(key, fna);
 
