@@ -7,6 +7,7 @@
  * The layout is the "Main" board of the Website Redesign canvas. Beyond it:
  * - the hero is one message over one film, not the board's rotating slides. The
  *   firm advises clients anywhere in South Africa, so the hero names no city;
+ * - a band on the fund range, above the partners, opens /our-funds;
  * - the FAQ answers stay in the document while collapsed, matching the FAQPage data;
  * - the lead form's errors show beside each field, and its confirmation in place.
  */
@@ -32,6 +33,7 @@ import { PUBLISHED_REVIEWS } from '../../config/publishedReviews';
 import { AudiencePaths } from '../sections/AudiencePaths';
 import { EnquiryPanel } from '../sections/EnquiryPanel';
 import { FaqRail } from '../sections/FaqRail';
+import { FundRangeBand } from '../sections/FundRangeBand';
 import { HomeHero } from '../sections/HomeHero';
 import { InsightCards } from '../sections/InsightCards';
 import { PartnerWall } from '../sections/PartnerWall';
@@ -109,6 +111,8 @@ export function NavigatorHomePage() {
         steps={ADVICE_PROCESS}
         action={{ label: 'Book a Free Consultation', to: CONSULTATION_PATH }}
       />
+
+      <FundRangeBand />
 
       <PartnerWall
         index={indexOf('partners') ?? ''}

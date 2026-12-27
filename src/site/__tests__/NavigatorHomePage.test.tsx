@@ -111,6 +111,15 @@ describe('Navigator home page', () => {
     expect(within(enquiry).getByText('Online or in person')).toBeDefined();
   });
 
+  it('says how wide the fund range is, and opens the list', async () => {
+    await renderPage();
+    const band = within(screen.getByRole('region', { name: /broadest ranges of unit trusts/ }));
+    expect(band.getByText('1,000+')).toBeDefined();
+    expect(band.getByRole('link', { name: 'See our funds' }).getAttribute('href')).toBe(
+      '/our-funds',
+    );
+  });
+
   it('links only to routes the site already serves', async () => {
     await renderPage();
     await screen.findByRole('link', { name: /Most read/ });
@@ -135,6 +144,7 @@ describe('Navigator home page', () => {
         '/resources/article/less-read',
         '/resources/article/third',
         '/ask-vasco',
+        '/our-funds',
         '/contact',
         'tel:+27126672505',
         'mailto:info@navigatewealth.co',

@@ -22,6 +22,7 @@ import { ApproachSteps } from '../sections/ApproachSteps';
 import { CalculatorCardList } from '../sections/CalculatorCardList';
 import { CallbackForm } from '../sections/CallbackForm';
 import { FaqRail } from '../sections/FaqRail';
+import { FundRangeBand } from '../sections/FundRangeBand';
 import { PartnerTiles } from '../sections/PartnerTiles';
 import { ProductShowcase, type ShowcaseProduct } from '../sections/ProductShowcase';
 import { serviceCalculators } from '../sections/serviceCalculators';
@@ -215,6 +216,8 @@ export function NavigatorServicePage({ config, seoData, children }: ServicePageT
         consultationLink={CONSULTATION_PATH}
         ariaLabel={individuals.ariaLabel}
       />
+
+      {config.seoKey === 'investment-management' ? <FundRangeBand /> : null}
 
       <ProductShowcase
         id="businesses"
