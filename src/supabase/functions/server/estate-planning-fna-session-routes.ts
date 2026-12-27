@@ -129,7 +129,7 @@ app.post('/save', async (c) => {
     const sessionId = `${clientId}-v${version}-${versionSuffix()}`;
     const timestamp = new Date().toISOString();
 
-    const session = {
+    const saved = {
       id: sessionId,
       clientId,
       adviserId: authUser.id,
@@ -141,6 +141,8 @@ app.post('/save', async (c) => {
       createdAt: timestamp,
       updatedAt: timestamp,
     };
+    // Stamped as the publish button does: readers take the newest publish date first.
+    const session = saved.status === 'published' ? withPublished(saved, true, authUser.id) : saved;
 
     const key = `estate-planning-fna:client:${clientId}:${sessionId}`;
     await kv.set(key, session);

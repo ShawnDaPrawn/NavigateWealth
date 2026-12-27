@@ -39,6 +39,7 @@ vi.mock('../auth-mw.ts', async () =>
 import { kvStore } from './helpers/contract-harness.ts';
 import { resetFnaHarness, seedFnaUser, fnaAssignments } from './helpers/fna-routes-harness.ts';
 
+const { latestPublished } = await import('../repositories/needs-analysis-repository.ts');
 const investment = (await import('../investment-ina-routes.ts')).default;
 const estate = (await import('../estate-planning-fna-session-routes.ts')).default;
 const tax = (await import('../tax-planning-fna-routes.ts')).default;
@@ -54,8 +55,13 @@ function req(
   method: string,
   path: string,
   as = 'admin',
+  body?: unknown,
 ) {
-  return app.request(path, { method, headers: { Authorization: `Bearer ${as}` } });
+  return app.request(path, {
+    method,
+    headers: { Authorization: `Bearer ${as}` },
+    body: body && JSON.stringify(body),
+  });
 }
 
 beforeEach(() => {
@@ -195,6 +201,22 @@ describe.each(CASES)('%s', (_label, app, prefix, at) => {
     expect(stored(WIZARD_ID)?.status).toBe('published');
   });
 });
+
+it.each([
+  ['Estate Planning', estate, 'estate-planning-fna', { results: {} }],
+  ['Tax Planning', tax, 'tax-planning-fna', { finalResults: {} }],
+] as const)(
+  '%s published from the wizard replaces an older one that was published again',
+  async (_label, app, prefix, results) => {
+    const at = `${prefix}:client:${CLIENT_A}:`;
+    kvStore.set(`${at}old`, { version: 1, status: 'published', publishedAt: '2026-01-01' });
+    const body = { clientId: CLIENT_A, inputs: { age: 45 }, status: 'published', ...results };
+    const { data } = await (await req(app, 'POST', '/save', 'admin', body)).json();
+    expect(data).toMatchObject({ version: 2, publishedBy: 'admin-1' });
+    const stored = [...kvStore.entries()].filter(([key]) => key.startsWith(at));
+    expect(latestPublished(stored.map(([, value]) => value))).toMatchObject({ version: 2 });
+  },
+);
 
 describe('Medical FNA created from a client intake', () => {
   const key = `medical-fna:client:${CLIENT_A}:${INTAKE_ID}`;
