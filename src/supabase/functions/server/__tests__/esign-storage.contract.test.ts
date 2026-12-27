@@ -614,6 +614,21 @@ describe('validateDocument', () => {
     expect(validateDocument(pdfBuffer(), 'mandate.pdf')).toEqual({ valid: true });
   });
 
+  it('rejects a PDF that is locked against changes', async () => {
+    // Anyone can open such a file, so everyone signed it. Completion then
+    // failed every time: nothing can be written into it.
+    const pdf = await PDFDocument.create();
+    for (let page = 0; page < 40; page += 1) pdf.addPage();
+    pdf.context.trailerInfo.Encrypt = pdf.context.obj({ Filter: 'Standard', V: 2, R: 3 });
+    const locked = await pdf.save({ useObjectStreams: false });
+    await expect(PDFDocument.load(locked)).rejects.toThrow('is encrypted');
+
+    expect(validateDocument(locked, 'form.pdf')).toEqual({
+      valid: false,
+      error: expect.stringContaining('locked against changes'),
+    });
+  });
+
   it('rejects a file too small to be a document', () => {
     expect(validateDocument(bytes('%PDF-1.7'), 'tiny.pdf')).toEqual({
       valid: false,

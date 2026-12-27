@@ -514,6 +514,16 @@ export function validateDocument(
       if (!header.startsWith('%PDF-')) {
         return { valid: false, error: 'Invalid PDF file: Missing PDF header' };
       }
+      // Many provider forms are locked with an owner password: they open for
+      // everyone, but nothing can be written into them. Such a file was sent
+      // and signed by everybody, and then its signed copy could not be made.
+      if (/\/Encrypt\s*(?:\d+\s+\d+\s+R|<<)/.test(new TextDecoder('latin1').decode(buffer))) {
+        return {
+          valid: false,
+          error:
+            'This PDF is locked against changes, so signatures cannot be added to it. Open it, print it to a new PDF, and upload the new file.',
+        };
+      }
     }
 
     // Word Validation (Basic check)

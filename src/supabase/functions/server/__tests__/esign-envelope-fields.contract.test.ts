@@ -307,7 +307,7 @@ describe('multipart envelope upload', () => {
     );
     expect(await res.json()).toMatchObject({ field_candidates: [], envelope: { id: 'e' } });
     expect(io.mergeDocuments).toHaveBeenCalledWith([first, Uint8Array.of(66)]);
-    expect(io.validateDocument).toHaveBeenCalledWith(Uint8Array.of(1, 2), 'Cover___terms.pdf');
+    expect(io.validateDocument).toHaveBeenCalledWith(first, 'offer.pdf');
     expect(io.createEnvelope).toHaveBeenCalledWith(expect.objectContaining(settings));
   });
 

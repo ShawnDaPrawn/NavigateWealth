@@ -386,29 +386,28 @@ envelopesRoutes.post(
       let finalFileBuffer: Uint8Array;
       let finalFileName: string;
 
-      if (files.length === 1) {
-        const file = files[0];
-        finalFileName = file.name;
-        const arrayBuffer = await file.arrayBuffer();
-        finalFileBuffer = new Uint8Array(arrayBuffer);
-      } else {
-        // Merge files
-        log.info('Merging files for an envelope', { files: files.length });
-        const buffers: Uint8Array[] = [];
-        // Sort files if needed? For now assume client sends them in order.
-        for (const file of files) {
-          const arrayBuffer = await file.arrayBuffer();
-          buffers.push(new Uint8Array(arrayBuffer));
+      // Checked one by one, before they are combined: afterwards the reason no
+      // longer says which file it was.
+      const buffers: Uint8Array[] = [];
+      for (const file of files) {
+        const buffer = new Uint8Array(await file.arrayBuffer());
+        const validation = validateDocument(buffer, file.name);
+        if (!validation.valid) {
+          const which = files.length > 1 ? `${file.name}: ` : '';
+          return c.json({ error: which + validation.error }, 400);
         }
+        buffers.push(buffer);
+      }
+
+      if (files.length === 1) {
+        finalFileName = files[0].name;
+        finalFileBuffer = buffers[0];
+      } else {
+        // Merge files, in the order the client sent them
+        log.info('Merging files for an envelope', { files: files.length });
         finalFileBuffer = await PDFService.mergeDocuments(buffers);
         // Create a meaningful name for the merged file
         finalFileName = `${title.replace(/[^a-zA-Z0-9-_]/g, '_')}.pdf`;
-      }
-
-      // Validate Document
-      const validation = validateDocument(finalFileBuffer, finalFileName);
-      if (!validation.valid) {
-        return c.json({ error: validation.error }, 400);
       }
 
       // Calculate hash and page count

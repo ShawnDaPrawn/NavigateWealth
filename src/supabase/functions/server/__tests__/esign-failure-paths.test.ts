@@ -12,7 +12,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 import { Hono } from 'npm:hono';
-import { clone, kvStore, request } from './helpers/contract-harness.ts';
+import {
+  alignFileGlobal,
+  clone,
+  kvStore,
+  multipartBinary,
+  request,
+} from './helpers/contract-harness.ts';
 import { EsignKeys as keys } from '../esign-keys.ts';
 import * as kv from '../kv_store.tsx';
 
@@ -53,6 +59,7 @@ vi.mock('../esign-postgres-repo.ts', () => ({
 }));
 vi.mock('../esign-storage.ts', async (original) => ({
   ...(await original<typeof import('../esign-storage.ts')>()),
+  initializeStorageBuckets: vi.fn(),
   downloadDocument: vi.fn(async () => onePage()),
   getDocumentUrl: vi.fn(async (path: string) => `https://signed.test/${path}`),
   uploadSignedDocument: vi.fn(async () => ({ path: 'signed/sealed.pdf' })),
@@ -123,6 +130,7 @@ for (const routes of [
   await import('../esign-signer-extras-routes.ts'),
   await import('../esign-signer-access-routes.ts'),
   await import('../esign-sender-lifecycle-routes.ts'),
+  await import('../esign-envelopes-routes.ts'),
 ]) {
   app.route('/', routes.default);
 }
@@ -288,5 +296,36 @@ describe('an envelope that is closed while someone is signing', () => {
 
     expect(await runExpirySweep(false)).toMatchObject({ expiredCount: 1, skippedCount: 1 });
     expect(envelope().status).toBe('voided');
+  });
+});
+
+describe('an upload that could never be completed', () => {
+  it('is refused before anything is stored, naming the file', async () => {
+    const originalFile = globalThis.File;
+    await alignFileGlobal();
+    const pdf = await PDFDocument.create();
+    for (let page = 0; page < 40; page += 1) pdf.addPage();
+    const open = await pdf.save({ useObjectStreams: false });
+    pdf.context.trailerInfo.Encrypt = pdf.context.obj({ Filter: 'Standard' });
+    const locked = await pdf.save({ useObjectStreams: false });
+
+    const file = { name: 'files', type: 'application/pdf' };
+    const { body, contentType } = multipartBinary([
+      { ...file, filename: 'cover.pdf', value: open },
+      { ...file, filename: 'switch-form.pdf', value: locked },
+      { name: 'context', value: JSON.stringify({ title: 'Investment mandate' }) },
+    ]);
+    const res = await app.request('/envelopes/upload', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer t', 'Content-Type': contentType },
+      body: body as unknown as BodyInit,
+    });
+    globalThis.File = originalFile;
+
+    expect(await res.json()).toEqual({
+      error: expect.stringMatching(/^switch-form\.pdf: This PDF is locked against changes/),
+    });
+    expect(res.status).toBe(400);
+    expect(kvStore.size).toBe(0);
   });
 });
