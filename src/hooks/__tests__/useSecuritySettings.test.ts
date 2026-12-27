@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import { useSecuritySettings } from '../useSecuritySettings';
 
 // ── Mocks ──────────────────────────────────────────────────────────────────────
@@ -554,6 +554,28 @@ describe('useSecuritySettings — verifyEmailChange', () => {
     });
 
     expect(mockToastError).toHaveBeenCalledWith('Enter the code sent to your new email address');
+  });
+});
+
+describe('useSecuritySettings — a request the server has ended', () => {
+  it.each([
+    ['verifyEmailChange', mockVerifyEmailChange],
+    ['resendEmailChangeCodes', mockResendEmailChangeCodes],
+  ] as const)('gives the form back after %s is refused', async (step, service) => {
+    const pendingEmailChange = { requestId: 'req-1', newEmail: 'new@example.com' };
+    mockGetSecurityStatus.mockResolvedValueOnce({ pendingEmailChange });
+    const { result } = renderHook(() => useSecuritySettings(USER_ID, USER_EMAIL));
+    await waitFor(() =>
+      expect(result.current.securitySettings.pendingEmailChange).toEqual(pendingEmailChange),
+    );
+    act(() => result.current.handleEmailChangeField('newEmailCode', '123456'));
+
+    mockGetSecurityStatus.mockResolvedValueOnce({ pendingEmailChange: null });
+    service.mockRejectedValueOnce(new Error('Please start again.'));
+    await act(async () => void (await result.current[step]()));
+
+    expect(mockToastError).toHaveBeenCalledWith('Please start again.');
+    await waitFor(() => expect(result.current.securitySettings.pendingEmailChange).toBeNull());
   });
 });
 

@@ -196,7 +196,32 @@ describe('client access', () => {
   });
 });
 
+const pendingChange = (requestId: string, newEmail: string) => ({
+  requestId,
+  newEmail,
+  initiatedAt: '2026-01-04T17:00:00Z',
+  expiresAt: '2026-01-04T17:15:00Z',
+  requiresCurrentEmailCode: false,
+  currentEmailVerified: false,
+  newEmailVerified: false,
+});
+
 describe('changing the sign-in address', () => {
+  it.each(['Resend code', 'Confirm email change'])(
+    'can start again when "%s" finds that the server ended the change',
+    async (step) => {
+      serve({ ...active, pendingEmailChange: pendingChange('change-1', 'alex.new@example.com') });
+      api.post.mockResolvedValueOnce({ success: false, error: 'Please start again.' });
+      await openTab();
+      fireEvent.click(button('Enter code'));
+      fill('Verification code from the new email', '123456');
+      serve();
+      fireEvent.click(button(step));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Please start again.'));
+      await screen.findByRole('button', { name: 'Change email' });
+    },
+  );
+
   it('displays and validates the sign-in alias even when mail goes to a shared address', async () => {
     const signInEmail = 'alex+client@example.com';
     render(<SecurityTab selectedClient={{ ...client, signInEmail }} />);
@@ -231,7 +256,7 @@ describe('changing the sign-in address', () => {
   it('keeps the alias through failed requests and removes the mailbox notice only after verification', async () => {
     const signInEmail = 'alex+client@example.com';
     const newEmail = 'personal@example.com';
-    const pendingEmailChange = { requestId: 'personal-1', newEmail };
+    const pendingEmailChange = pendingChange('personal-1', newEmail);
     api.post
       .mockResolvedValueOnce({ success: false, error: 'Address unavailable' })
       .mockResolvedValueOnce({ success: true, pendingEmailChange })
@@ -244,6 +269,7 @@ describe('changing the sign-in address', () => {
     fireEvent.click(button('Send verification code'));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Address unavailable'));
     expect(screen.getByLabelText<HTMLInputElement>('New sign-in email').value).toBe(newEmail);
+    serve({ ...active, pendingEmailChange });
     fireEvent.click(button('Send verification code'));
     const code = await screen.findByLabelText('Verification code from the new email');
     fireEvent.click(button('Resend code'));
@@ -251,6 +277,7 @@ describe('changing the sign-in address', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Current sign-in email').value).toBe(
       signInEmail,
     );
+    serve();
     fireEvent.change(code, { target: { value: '234567' } });
     fireEvent.click(button('Confirm email change'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -265,7 +292,7 @@ describe('changing the sign-in address', () => {
 
   it('rejects an unchanged email and keeps the current address until the new one is verified', async () => {
     const newEmail = 'alex.new@example.com';
-    const pendingEmailChange = { requestId: 'change-1', newEmail };
+    const pendingEmailChange = pendingChange('change-1', newEmail);
     api.post
       .mockResolvedValueOnce({ success: true, pendingEmailChange })
       .mockResolvedValueOnce({ success: true })
@@ -278,6 +305,7 @@ describe('changing the sign-in address', () => {
     expect(toast.error).toHaveBeenCalledWith('New email must be different from the current email');
     expect(api.post).not.toHaveBeenCalled();
     fill('New sign-in email', newEmail.toUpperCase());
+    serve({ ...active, pendingEmailChange });
     fireEvent.click(button('Send verification code'));
     const code = await screen.findByLabelText('Verification code from the new email');
     expect(api.post).toHaveBeenCalledExactlyOnceWith(root + '/email-change/request', { newEmail });
@@ -296,6 +324,7 @@ describe('changing the sign-in address', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Current sign-in email').value).toBe(
       client.email,
     );
+    serve();
     fireEvent.change(code, { target: { value: '654321' } });
     fireEvent.click(button('Confirm email change'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

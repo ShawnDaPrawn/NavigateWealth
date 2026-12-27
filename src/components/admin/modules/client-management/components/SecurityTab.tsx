@@ -303,6 +303,8 @@ export function SecurityTab({ selectedClient }: SecurityTabProps) {
     } catch (error) {
       console.error('Failed to verify email change:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to verify email change');
+      // Too many wrong codes end the change, and the card must not stay on it.
+      void fetchSecurityStatus();
     } finally {
       setActiveAction(null);
     }
@@ -326,6 +328,7 @@ export function SecurityTab({ selectedClient }: SecurityTabProps) {
     } catch (error) {
       console.error('Failed to resend email change code:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to resend verification code');
+      void fetchSecurityStatus();
     } finally {
       setActiveAction(null);
     }

@@ -252,6 +252,8 @@ export function useSecuritySettings(userId?: string, userEmail?: string) {
     } catch (error) {
       console.error('❌ Failed to verify email change:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to verify email change');
+      // Too many wrong codes end the request, and the form must not stay on it.
+      void fetchSecurityStatus();
       return null;
     } finally {
       setIsLoading(false);
@@ -282,6 +284,7 @@ export function useSecuritySettings(userId?: string, userEmail?: string) {
     } catch (error) {
       console.error('❌ Failed to resend email change codes:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to resend verification code');
+      void fetchSecurityStatus();
       return null;
     } finally {
       setIsLoading(false);

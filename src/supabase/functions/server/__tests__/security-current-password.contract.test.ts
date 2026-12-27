@@ -28,6 +28,7 @@ vi.mock('../auth-mw.ts', async () => {
   const gate = makeRoleGate(['client', 'admin'], 'FORBIDDEN');
   return { requireAuth: gate, requirePrimaryAuth: gate };
 });
+vi.mock('../rateLimiter.ts', () => ({ checkRateLimit: async () => ({ allowed: true }) }));
 vi.mock('../admin-audit-service.ts', () => ({ AdminAuditService: { record: vi.fn() } }));
 vi.mock('../email-service.ts', () => ({
   sendEmail: vi.fn(async () => true),
