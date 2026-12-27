@@ -82,6 +82,10 @@ async function publish() {
     click('Publish now');
   });
 }
+const advance = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -213,6 +217,46 @@ describe('Draft validation and editing', () => {
   });
 });
 
+describe('Saving without being asked', () => {
+  beforeEach(() => vi.useFakeTimers());
+
+  it('saves a draft after a pause and leaves the editor open', async () => {
+    api.updateArticle.mockImplementation(async () => ({
+      ...article,
+      updated_at: new Date().toISOString(),
+    }));
+    editor();
+    fill(/Optional subtitle/, 'Half a thought');
+    await advance(30_000);
+    expect(api.updateArticle.mock.calls[0][0]).toMatchObject({
+      id: article.id,
+      subtitle: 'Half a thought',
+    });
+    expect(events.onSaved).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue('Half a thought')).toBeTruthy();
+    expect(button('Save draft').hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText(/Saved just now/)).toBeTruthy();
+  });
+
+  it('leaves a live article alone until the author presses Update article', async () => {
+    editor({ article: { ...article, status: 'published' } });
+    fill(/Optional subtitle/, 'Half a thought');
+    await advance(120_000);
+    expect(api.updateArticle).not.toHaveBeenCalled();
+    expect(button('Update article').hasAttribute('disabled')).toBe(false);
+  });
+
+  it('says so when it cannot save, and keeps the text', async () => {
+    api.updateArticle.mockRejectedValue(new Error('Permission denied'));
+    editor();
+    fill(/Optional subtitle/, 'Half a thought');
+    await advance(30_000);
+    expect(screen.getAllByText('Permission denied')).not.toHaveLength(0);
+    expect(screen.getByDisplayValue('Half a thought')).toBeTruthy();
+    expect(button('Save draft').hasAttribute('disabled')).toBe(false);
+  });
+});
+
 describe('Publishing and subscriber consent', () => {
   it('saves pending edits first, clearing an earlier opt-in when the author cancels', async () => {
     editor();
@@ -268,10 +312,6 @@ describe('Publishing and subscriber consent', () => {
     expect(events.onSaved).not.toHaveBeenCalled();
   });
 
-  const advance = (ms: number) =>
-    act(async () => {
-      await vi.advanceTimersByTimeAsync(ms);
-    });
   const campaign = {
     id: 'campaign',
     intendedRecipientCount: 12,

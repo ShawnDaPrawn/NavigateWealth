@@ -19,6 +19,8 @@ interface UseArticleFormOptions {
 
 interface UseArticleFormReturn {
   formData: ArticleFormData;
+  /** The article as the server last returned it; null until a new one has been saved. */
+  stored: Article | null;
   isDirty: boolean;
   isSaving: boolean;
   errors: string[];
@@ -33,6 +35,8 @@ interface UseArticleFormReturn {
 
   // Actions
   save: () => Promise<Article | null>;
+  /** Saves without `onSuccess`, which closes the editor. Errors are still reported. */
+  saveInPlace: () => Promise<Article | null>;
   validate: () => boolean;
   reset: () => void;
 }
@@ -67,6 +71,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
     return DEFAULT_ARTICLE;
   });
 
+  const [stored, setStored] = useState<Article | null>(article ?? null);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -118,7 +123,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
   }, [formData]);
 
   // Save article
-  const save = useCallback(async (): Promise<Article | null> => {
+  const saveInPlace = useCallback(async (): Promise<Article | null> => {
     // Validate first
     if (!validate()) {
       if (onError) {
@@ -156,10 +161,10 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
         press_category: formData.press_category || null,
       };
 
-      if (article?.id) {
+      if (stored?.id) {
         // Update existing article
         savedArticle = await PublicationsAPI.Articles.updateArticle({
-          id: article.id,
+          id: stored.id,
           ...apiInput,
         });
       } else {
@@ -169,13 +174,10 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
         );
       }
 
+      setStored(savedArticle);
       // Update initial form data to current state
       initialFormDataRef.current = JSON.stringify(formData);
       setIsDirty(false);
-
-      if (onSuccess) {
-        onSuccess(savedArticle);
-      }
 
       return savedArticle;
     } catch (err) {
@@ -190,11 +192,20 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
     } finally {
       setIsSaving(false);
     }
-  }, [article, formData, validate, onSuccess, onError]);
+  }, [stored, formData, validate, onError]);
 
-  // Auto-save functionality
+  const save = useCallback(async (): Promise<Article | null> => {
+    const savedArticle = await saveInPlace();
+    if (savedArticle && onSuccess) onSuccess(savedArticle);
+    return savedArticle;
+  }, [saveInPlace, onSuccess]);
+
+  // Auto-save functionality. In place, because the author has not asked to leave.
+  // Never for a live article: readers see its text, so unfinished edits wait for the
+  // author to press "Update article".
+  const autoSaves = autoSave && !!stored && stored.status !== 'published';
   useEffect(() => {
-    if (!autoSave || !isDirty || !article) return;
+    if (!autoSaves || !isDirty) return;
 
     // Clear existing timer
     if (autoSaveTimerRef.current) {
@@ -203,7 +214,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
 
     // Set new timer
     autoSaveTimerRef.current = setTimeout(() => {
-      save();
+      void saveInPlace();
     }, EDITOR_CONFIG.autoSaveInterval);
 
     return () => {
@@ -211,7 +222,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
         clearTimeout(autoSaveTimerRef.current);
       }
     };
-  }, [formData, isDirty, autoSave, article, save]);
+  }, [formData, isDirty, autoSaves, saveInPlace]);
 
   // Reset form
   const reset = useCallback(() => {
@@ -247,6 +258,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
 
   return {
     formData,
+    stored,
     isDirty,
     isSaving,
     errors,
@@ -255,6 +267,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
     generateSlugFromTitle,
     calculateReadingTimeFromBody,
     save,
+    saveInPlace,
     validate,
     reset,
   };
