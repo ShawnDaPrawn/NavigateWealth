@@ -10,7 +10,7 @@ import { Separator } from '../../../../ui/separator';
 import { Alert, AlertDescription } from '../../../../ui/alert';
 import { CheckCircle2, AlertTriangle, TrendingUp, TrendingDown, Info } from 'lucide-react';
 import { formatCurrency } from '../../../../../utils/currencyFormatter';
-import type { RetirementFNASession } from '../types';
+import type { RetirementFNAAdjustments, RetirementFNASession } from '../types';
 import { RetirementAnalysisDetails } from './RetirementAnalysisDetails';
 
 interface RetirementFNAResultsViewProps {
@@ -30,7 +30,9 @@ export function RetirementFNAResultsView({ fna }: RetirementFNAResultsViewProps)
     );
   }
 
-  const { results, inputs, adjustments = {} } = fna;
+  const { results, inputs } = fna;
+  // Publishing saves the adviser's changes and notes merged into the inputs.
+  const adjustments: RetirementFNAAdjustments = { ...inputs, ...fna.adjustments };
 
   const {
     targetMonthlyIncome,
@@ -237,7 +239,7 @@ export function RetirementFNAResultsView({ fna }: RetirementFNAResultsViewProps)
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Years to Retirement:</span>
-                  <span className="font-medium">{effectiveRetirementAge - inputs.currentAge}</span>
+                  <span className="font-medium">{results.yearsToRetirement}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Years in Retirement:</span>
