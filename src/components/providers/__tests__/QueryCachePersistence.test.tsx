@@ -22,7 +22,10 @@ const persister = {
   flush: vi.fn(),
   userId: null,
 };
-const mockAuth: { user: { id: string } | null } = { user: null };
+const mockAuth: { user: { id: string } | null; isLoading: boolean } = {
+  user: null,
+  isLoading: false,
+};
 
 vi.mock('../../auth/AuthContext', () => ({
   useAuth: () => mockAuth,
@@ -79,6 +82,8 @@ beforeEach(() => {
   persister.flush.mockReset();
   mockUnsubscribe.mockReset();
   mockAuth.user = null;
+  mockAuth.isLoading = false;
+  sessionStorage.clear();
 });
 
 afterEach(() => {
@@ -191,6 +196,49 @@ describe('QueryCachePersistence', () => {
     window.dispatchEvent(new Event('pagehide'));
     expect(persister.flush).toHaveBeenCalledTimes(2);
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+  });
+
+  describe('half-filled quote answers', () => {
+    const DRAFT = 'nw_risk_quote_draft';
+    const healthAnswers = JSON.stringify({ health_disclosures: { free_text: 'Asthma' } });
+
+    it('are gone when the person signs out', () => {
+      mockAuth.user = { id: 'client-1' };
+      const { rerender } = mount();
+      sessionStorage.setItem(DRAFT, healthAnswers);
+
+      mockAuth.user = null;
+      rerender(tree());
+
+      expect(sessionStorage.getItem(DRAFT)).toBeNull();
+    });
+
+    it('are gone when someone else signs in', () => {
+      mockAuth.user = { id: 'client-1' };
+      const { rerender } = mount();
+      sessionStorage.setItem(DRAFT, healthAnswers);
+
+      mockAuth.user = { id: 'client-2' };
+      rerender(tree());
+
+      expect(sessionStorage.getItem(DRAFT)).toBeNull();
+    });
+
+    it('survive a reload by the person who gave them', () => {
+      mockAuth.user = { id: 'client-1' };
+      mount().unmount();
+      sessionStorage.setItem(DRAFT, healthAnswers);
+
+      // A page load starts with nobody, until the session has been read.
+      mockAuth.user = null;
+      mockAuth.isLoading = true;
+      const { rerender } = mount();
+      mockAuth.user = { id: 'client-1' };
+      mockAuth.isLoading = false;
+      rerender(tree());
+
+      expect(sessionStorage.getItem(DRAFT)).toBe(healthAnswers);
+    });
   });
 
   it('unsubscribes on unmount', () => {

@@ -46,6 +46,7 @@ import {
   createQueryCachePersister,
   type QueryCachePersister,
 } from '../../utils/query/persistedQueryCache';
+import { keepQuoteAnswersFor } from '../pages/quote/quoteAnswerStorage';
 
 const STAFF_ROLES = new Set(['admin', 'super_admin', 'super-admin']);
 
@@ -111,7 +112,7 @@ export function QueryCachePersistence() {
   }, [queryClient]);
 
   // The app's own sign-out signal — see "two signals" in the header.
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
   const appUserId = user?.id ?? null;
   const previousAppUserIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -119,6 +120,12 @@ export function QueryCachePersistence() {
     previousAppUserIdRef.current = appUserId;
     if (previous && !appUserId) void persisterRef.current?.signOut();
   }, [appUserId]);
+
+  // Not while a page load is still finding out who is signed in: that would
+  // drop a person's own answers on every reload.
+  useEffect(() => {
+    if (appUserId || !isLoading) keepQuoteAnswersFor(appUserId);
+  }, [appUserId, isLoading]);
 
   return null;
 }
