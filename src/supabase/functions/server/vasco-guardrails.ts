@@ -91,22 +91,48 @@ const OFF_TOPIC_BLOCK_PATTERNS = [
 ];
 
 /**
- * Questions about where the firm works: where the visitor lives, whom the firm
- * helps and where its office is. They name no finance topic, so the
- * general-knowledge check refused "Can you help me if I live in Cape Town?"
- * until December 2026. Read after the off-topic patterns, so they let nothing
- * through that those refuse.
+ * What else makes a question one for Vasco: the money words the list above
+ * lacks, the firm itself, and asking for help or for a person. Read after the
+ * off-topic patterns, so they let nothing through that those refuse.
  */
-const FIRM_LOCATION_PATTERNS = [
-  // "if I live in Cape Town", "I'm not based in Gauteng"
-  /\b(i|we) ((do not|don['’]?t) )?(live|stay)\b/i,
-  /\b(i['’]?m|i am|we['’]re|we are) (not )?(based |living |staying )?(in|near|outside|from)\b/i,
-  // "help people outside Pretoria", "meet me in Durban"
-  /\b(help|assist|advise|see|meet) (me|us|people|clients|someone|anyone) (in|near|outside|from)\b/i,
-  // "where are you based", "what areas do you serve", "where is your office"
-  /\b(where (are|do)|areas do|provinces do|cities do) you\b/i,
-  /\byour (office|offices|branch|branches|address)\b/i,
+const EVERYDAY_PATTERNS = [
+  // Cover and products, plurals included: "What is life insurance?", "What are ETFs?"
+  /\b(insur(e|ed|ers?|ance)|assurance|cover|polic(y|ies)|premiums?|claims?|excess|medical|funeral|risks?)\b/i,
+  /\b(ras?|tfsas?|etfs?|unit trusts|funds?|shares?|stocks?|bonds?|dividends?|assets?|jse)\b/i,
+  /\b(endowments?|annuities|pensions?|provident|two[- ]pot|stokvels?|brokers?)\b/i,
+  // Money itself
+  /\b(invest(ing|ed|ments|ors?)|sav(e|es|ed)|spend(ing)?|earn(s|ed|ings?)?|salar(y|ies)|wages?|incomes?)\b/i,
+  /\b(debts?|loans?|credit|mortgages?|budget(s|ing)?|inflation|interest|rates?|offshore|bitcoin|crypto\w*)\b/i,
+  /\b(banks?|rands?|fees?|charges?|costs?|prices?|pricing|property|house)\b/i,
+  // Tax, estates and the events that lead to them
+  /\b(tax(es|ed|able)|vat|paye|uif|deductions|wills|estates|trusts|trustees?|inherit(s|ed)?|heirs?|executors|beneficiaries)\b/i,
+  /\b(dies?|died|death|divorced?|retrench(ed|ment)|resign(s|ed|ation)?)\b/i,
+  // The firm, and getting hold of it: "Who is behind the company?", "Please call me"
+  /\b(vasco|services|consultations?|appointments?|meetings?|offices?|branch(es)?|afrikaans)\b/i,
+  /\bthe (company|firm|practice|business|team|founder|owner)\b/i,
+  /\b(call|phone|contact|email|whatsapp|message|meet) (me|us)\b/i,
+  /\b((phone|telephone|contact|whatsapp) (numbers?|details)|email address|get(ting)? started|sign(ing)? up)\b/i,
+  /\b(to|with) (someone|somebody|(a|an) (real )?(human|person|consultant|planner|expert))\b/i,
+  /\b(help|assist|advise|see|meet) (people|clients|someone|anyone|(me|us) (in|near|outside|from))\b/i,
+  /\bhelp( me| us)?( out)?( please)?\W*$/i,
 ];
+
+/**
+ * A question that speaks of the visitor or the firm ("my", "you"), or leans on
+ * what was just said ("that", "it"), is part of the conversation and not general
+ * knowledge. "Where do I start?" names no topic, so no list of topics lets it
+ * through. Chores in the same words ("How do I fix a tap?") get through as well;
+ * Vasco's instructions tell it to turn those away.
+ */
+const CONVERSATION_WORDS =
+  /\b(i|im|me|my|we|our|you|u|your|ur|it|this|that|these|those|they|them)\b/i;
+
+/** "Can you tell me…" speaks of "you" and "me" whatever is asked, so it is read without them. */
+const REQUEST_OPENING = /^(can you|please)\b((\s+\w+){1,3}?\s+me\b)?/i;
+
+/** "Why?", "What else?", "How much roughly?", "What about Durban?", "Please tell me more" */
+const FOLLOW_ON =
+  /^((who|what|when|where|why|how( much| many| long| soon)?)( \w+)?|(what|how) about .+|what happens next|.*\b(explain|example|more)( please)?)\W*$/i;
 
 function dayStamp(now: number): string {
   return new Date(now).toISOString().slice(0, 10);
@@ -189,15 +215,16 @@ export function isVascoPublicTopicAllowed(message: string): boolean {
   );
   if (hasExplicitOffTopicSignal) return false;
 
-  if (FIRM_LOCATION_PATTERNS.some((pattern) => pattern.test(normalized))) return true;
+  const opensLikeGeneralKnowledge = /^(who|what|when|where|why|how|can you|please)\b/i.test(
+    normalized,
+  );
+  if (!opensLikeGeneralKnowledge) return true;
 
-  const looksLikeGeneralKnowledge =
-    /^(who|what|when|where|why|how|can you|please)\b/i.test(normalized) &&
-    !/\b(cover|tax|estate|retire|invest|medical|risk|wealth|fna|adviser|advisor)\b/i.test(
-      normalized,
-    );
-
-  return !looksLikeGeneralKnowledge;
+  return (
+    EVERYDAY_PATTERNS.some((pattern) => pattern.test(normalized)) ||
+    CONVERSATION_WORDS.test(normalized.replace(REQUEST_OPENING, '')) ||
+    FOLLOW_ON.test(normalized)
+  );
 }
 
 function denied(params: {
