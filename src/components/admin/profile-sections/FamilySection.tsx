@@ -1,9 +1,10 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/card';
 import { Input } from '../../ui/input';
 import { Label } from '../../ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
 import { Button } from '../../ui/button';
 import { Checkbox } from '../../ui/checkbox';
+import { AnswerSelect } from '../../shared/client-profile';
+import { GENDER_OPTIONS, RELATIONSHIP_OPTIONS } from '../../../shared/client-profile';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -194,23 +195,16 @@ export function FamilySection({
 
                           <div>
                             <Label htmlFor={`relationship-${member.id}`}>Relationship *</Label>
-                            <Select
-                              value={member.relationship}
-                              onValueChange={(value) =>
+                            <AnswerSelect
+                              id={`relationship-${member.id}`}
+                              options={RELATIONSHIP_OPTIONS}
+                              answer={member.relationship}
+                              onChange={(value) =>
                                 updateFamilyMember(member.id, { relationship: value })
                               }
-                            >
-                              <SelectTrigger id={`relationship-${member.id}`} className="mt-1.5">
-                                <SelectValue placeholder="Select relationship" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="spouse">Spouse</SelectItem>
-                                <SelectItem value="child">Child</SelectItem>
-                                <SelectItem value="parent">Parent</SelectItem>
-                                <SelectItem value="sibling">Sibling</SelectItem>
-                                <SelectItem value="other">Other</SelectItem>
-                              </SelectContent>
-                            </Select>
+                              placeholder="Select relationship"
+                              className="mt-1.5"
+                            />
                           </div>
 
                           <div>
@@ -228,21 +222,14 @@ export function FamilySection({
 
                           <div>
                             <Label htmlFor={`gender-${member.id}`}>Gender</Label>
-                            <Select
-                              value={member.gender}
-                              onValueChange={(value) =>
-                                updateFamilyMember(member.id, { gender: value })
-                              }
-                            >
-                              <SelectTrigger id={`gender-${member.id}`} className="mt-1.5">
-                                <SelectValue placeholder="Select gender" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="male">Male</SelectItem>
-                                <SelectItem value="female">Female</SelectItem>
-                                <SelectItem value="other">Other</SelectItem>
-                              </SelectContent>
-                            </Select>
+                            <AnswerSelect
+                              id={`gender-${member.id}`}
+                              options={GENDER_OPTIONS}
+                              answer={member.gender}
+                              onChange={(value) => updateFamilyMember(member.id, { gender: value })}
+                              placeholder="Select gender"
+                              className="mt-1.5"
+                            />
                           </div>
 
                           <div>

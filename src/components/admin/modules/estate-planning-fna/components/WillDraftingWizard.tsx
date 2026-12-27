@@ -22,6 +22,7 @@ import { WillWizardPage } from './WillWizardPage';
 import { Button } from '../../../../ui/button';
 import { Loader2, CheckCircle2, Check } from 'lucide-react';
 import { toast } from 'sonner';
+import { PROVINCE_OPTIONS, RELATIONSHIP_OPTIONS, answerLabel } from '@/shared/client-profile';
 import { api } from '../../../../../utils/api';
 import { logger } from '../../../../../utils/logger';
 
@@ -57,6 +58,7 @@ export type { WillDraftingWizardProps } from './WillDraftingTypes';
 import { getWizardSteps } from './willWizardSteps';
 import { validateWizardStep, validateWillForSubmit } from './willWizardValidation';
 import { createWillCollectionHandlers } from './createWillCollectionHandlers';
+import { willMaritalStatus } from './willMaritalStatus';
 
 // ═══════════════════════════════════════════════════════
 // Component
@@ -204,31 +206,13 @@ export function WillDraftingWizard({
           title: field('title'),
         });
 
-        // ── Map marital status ──────────────────────────────
-        const mapMaritalStatus = (status?: string): PersonalDetails['maritalStatus'] => {
-          if (!status) return 'single';
-          const lower = status.toLowerCase();
-          if (lower.includes('community')) return 'married_cop';
-          if (
-            lower.includes('anc') ||
-            lower.includes('accrual') ||
-            lower.includes('out of community')
-          )
-            return 'married_anc';
-          if (lower.includes('customary')) return 'married_customary';
-          if (lower.includes('divorced')) return 'divorced';
-          if (lower.includes('widowed')) return 'widowed';
-          if (lower.includes('married') || lower.includes('civil union')) return 'married_cop';
-          return 'single';
-        };
-
         // ── Build residential address string ────────────────
         const addressParts = [
           field('residentialAddressLine1'),
           field('residentialAddressLine2'),
           field('residentialSuburb'),
           field('residentialCity'),
-          field('residentialProvince'),
+          answerLabel(PROVINCE_OPTIONS, field('residentialProvince')),
           field('residentialPostalCode'),
           field('residentialCountry'),
         ].filter(Boolean);
@@ -248,7 +232,7 @@ export function WillDraftingWizard({
           fullName: fullName || clientName || '',
           idNumber: field('idNumber') || field('idPassportNumber') || '',
           dateOfBirth: field('dateOfBirth') || '',
-          maritalStatus: mapMaritalStatus(field('maritalStatus') || field('maritalRegime')),
+          maritalStatus: willMaritalStatus(field('maritalStatus'), field('maritalRegime')),
           spouseName: field('spouseName') || '',
           spouseIdNumber: field('spouseIdNumber') || '',
           physicalAddress: addressStr || '',
@@ -275,7 +259,7 @@ export function WillDraftingWizard({
                 id: Date.now().toString() + '-' + Math.random().toString(36).slice(2, 6),
                 name: fm.fullName || '',
                 idNumber: fm.idPassportNumber || '',
-                relationship: fm.relationship || '',
+                relationship: answerLabel(RELATIONSHIP_OPTIONS, fm.relationship),
                 percentage: 0,
               }),
             );

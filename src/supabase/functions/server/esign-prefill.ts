@@ -7,6 +7,11 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { resolveCanonicalValueForClient } from './form-prefill-resolver.ts';
 import type { EsignField, EsignSigner } from './esign-types.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
+import {
+  MARITAL_STATUS_OPTIONS,
+  PROVINCE_OPTIONS,
+  answerLabel,
+} from '../../../shared/client-profile/profileAnswers.ts';
 
 const log = createModuleLogger('esign-prefill');
 
@@ -73,7 +78,7 @@ async function loadClientFields(clientId: string | undefined): Promise<Record<st
         profile.residentialAddressLine1,
         profile.residentialSuburb,
         profile.residentialCity,
-        profile.residentialProvince,
+        answerLabel(PROVINCE_OPTIONS, profile.residentialProvince),
         profile.residentialPostalCode,
       ].filter(Boolean);
 
@@ -84,7 +89,10 @@ async function loadClientFields(clientId: string | undefined): Promise<Record<st
         id_number: profile.idNumber || profile.profile_id_number,
         tax_number: profile.taxNumber || profile.profile_tax_number,
         date_of_birth: profile.dateOfBirth || profile.profile_date_of_birth,
-        marital_status: profile.maritalStatus || profile.profile_marital_status,
+        marital_status: answerLabel(
+          MARITAL_STATUS_OPTIONS,
+          profile.maritalStatus || profile.profile_marital_status,
+        ),
         address: addressParts.join(', ') || profile.residentialAddress,
         profile,
       };
@@ -115,6 +123,9 @@ async function resolveToken(
   if (token.startsWith('key:')) {
     const canonicalKey = token.replace('key:', '');
     const resolved = await resolveCanonicalValueForClient(source.client_id ?? '', canonicalKey);
+    if (canonicalKey === 'profile_marital_status') {
+      return answerLabel(MARITAL_STATUS_OPTIONS, resolved?.value);
+    }
     return resolved?.value !== undefined && resolved?.value !== null ? String(resolved.value) : '';
   }
 

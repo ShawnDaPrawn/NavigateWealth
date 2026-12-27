@@ -66,6 +66,7 @@ import {
   validateEmployer,
   isEmployerEmpty,
 } from './entityConfigs';
+import { isSelfEmployed } from '../../../../shared/client-profile';
 import { formatCurrency } from '../../../../utils/currencyFormatter';
 import { deepSanitize } from '../../../../utils/sanitization';
 import { logger } from '../../../../utils/logger';
@@ -282,7 +283,7 @@ export function useProfileManager({
   // ── Auto-enable self-employed edit mode if empty ────────────────
   useEffect(() => {
     if (
-      profileData.employmentStatus === 'self-employed' &&
+      isSelfEmployed(profileData.employmentStatus) &&
       !profileData.selfEmployedIndustry &&
       !profileData.selfEmployedDescription
     ) {

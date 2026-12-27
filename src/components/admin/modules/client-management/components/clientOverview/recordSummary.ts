@@ -6,6 +6,11 @@
  * Nothing is invented: a figure the record does not hold reads "Not recorded"
  * or "—", never a zero dressed up as a value.
  */
+import {
+  EMPLOYMENT_STATUS_OPTIONS,
+  MARITAL_STATUS_OPTIONS,
+  answerLabel,
+} from '@/shared/client-profile';
 import type { ProfileData } from '../../types';
 import { fmt } from './format';
 
@@ -90,18 +95,11 @@ export interface GlanceFact {
 
 const NOT_RECORDED = 'Not recorded';
 
-/** "domestic-partnership" -> "Domestic partnership". */
-function readable(value: string | undefined | null): string {
-  const text = (value ?? '').trim().replace(/[-_]+/g, ' ');
-  if (!text) return '';
-  return text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
-}
-
 function occupation(p: Partial<ProfileData>): string {
   const employers = p.employers ?? [];
   const primary = employers.find((e) => e.isPrimary === true) ?? employers[0];
   if (primary?.jobTitle?.trim()) return primary.jobTitle.trim();
-  return readable(p.employmentStatus) || NOT_RECORDED;
+  return answerLabel(EMPLOYMENT_STATUS_OPTIONS, p.employmentStatus) || NOT_RECORDED;
 }
 
 function perMonth(amount: number | undefined): string {
@@ -118,7 +116,10 @@ export function glanceFacts(
   const smoker = p.smokerStatus === true ? 'Yes' : p.smokerStatus === false ? 'No' : NOT_RECORDED;
   return [
     { label: 'Age', value: age === null ? NOT_RECORDED : String(age) },
-    { label: 'Marital status', value: readable(p.maritalStatus) || NOT_RECORDED },
+    {
+      label: 'Marital status',
+      value: answerLabel(MARITAL_STATUS_OPTIONS, p.maritalStatus) || NOT_RECORDED,
+    },
     { label: 'Occupation', value: occupation(p) },
     { label: 'Dependants', value: dependants === 0 ? 'None' : String(dependants) },
     { label: 'Gross income', value: perMonth(p.grossMonthlyIncome || p.grossIncome) },

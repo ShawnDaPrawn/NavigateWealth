@@ -100,6 +100,10 @@ describe('prefillFromProfile', () => {
     ['antenuptial', 'no_accrual', ''],
     ['antenuptial-with-accrual', 'accrual', ''],
     ['customary-marriage', '', 'customary'],
+    // The staff editor's codes, and the words of the application form.
+    ['in_community', 'in_community', ''],
+    ['out_community_no_accrual', 'no_accrual', ''],
+    ['Out of Community of Property (with accrual)', 'accrual', ''],
     ['something else', '', ''],
   ])('reads the profile’s "%s" as regime "%s", marriage "%s"', (regime, expected, marriage) => {
     const { marital } = prefillFromProfile({ ...PROFILE, maritalRegime: regime });
@@ -115,6 +119,18 @@ describe('prefillFromProfile', () => {
       partnerPersonIds: ['person-1'],
     });
     expect(working.people[0].relationship).toBe('life_partner');
+  });
+
+  it('reads the answers of an approved application', () => {
+    const working = prefillFromProfile({
+      ...PROFILE,
+      maritalStatus: 'Married',
+      residentialProvince: 'western-cape',
+      familyMembers: [{ id: 's', fullName: 'Sipho Mokoena', relationship: 'Spouse' }],
+    });
+    expect(working.marital).toMatchObject({ status: 'married', partnerPersonIds: ['person-1'] });
+    expect(working.people[0].relationship).toBe('spouse');
+    expect(working.testator.address).toContain('Western Cape');
   });
 
   it('names no partner, and no marriage, for someone who is not in one', () => {

@@ -162,6 +162,18 @@ describe('Your family and estate', () => {
     );
   });
 
+  it.each([
+    ['Married', 'In Community of Property', 'married in community of property'],
+    ['married', 'out_community_no_accrual', 'married by antenuptial contract'],
+    ['Married', '', 'married'],
+    ['Life Partner', 'in_community', 'life partner'],
+  ])('reads a marriage recorded as "%s", "%s"', (maritalStatus, maritalRegime, words) => {
+    const page = familyPage(
+      input(overview({ profile: { ...profile, maritalStatus, maritalRegime } })),
+    )!;
+    expect(texts(page.blocks)).toContain(`Your profile records you as ${words}.`);
+  });
+
   it('shows the estate figures only as the published analysis stored them', () => {
     const o = overview({
       fnaStatuses: [{ key: 'estate', status: 'published', publishedAt: '2026-10-01T09:00:00Z' }],

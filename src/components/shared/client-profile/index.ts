@@ -5,6 +5,7 @@
  * onChange, and an `audience` where the wording differs, so neither editor's
  * hook or types leak in here.
  */
+export { AnswerSelect } from './AnswerSelect';
 export { ComplianceDeclarationsCard } from './ComplianceDeclarationsCard';
 export { ComplianceIndicatorList, ComplianceReviewCard } from './ComplianceReviewCard';
 export { PlanningSection } from './PlanningSection';

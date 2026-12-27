@@ -3,6 +3,7 @@
  * Shared helper functions to reduce code duplication
  */
 
+import { hasEmployer, hasPartner } from '../../../shared/client-profile/profileAnswers.ts';
 import type {
   ApplicationData,
   BackendApplicationStatus,
@@ -85,10 +86,7 @@ export function buildClientProfileFromApplication(
   // Build employers array from application employment data
   const employers: Array<{ id: string; jobTitle: string; employerName: string; industry: string }> =
     [];
-  if (
-    (appData.employmentStatus === 'employed' || appData.employmentStatus === 'contract') &&
-    (appData.jobTitle || appData.employerName)
-  ) {
+  if (hasEmployer(appData.employmentStatus) && (appData.jobTitle || appData.employerName)) {
     employers.push({
       id: crypto.randomUUID(),
       jobTitle: appData.jobTitle || '',
@@ -119,14 +117,11 @@ export function buildClientProfileFromApplication(
 
   // Build family members from spouse data
   const familyMembers: Array<Record<string, unknown>> = [];
-  if (
-    (appData.maritalStatus === 'Married' || appData.maritalStatus === 'Life Partner') &&
-    appData.spouseFirstName
-  ) {
+  if (hasPartner(appData.maritalStatus) && appData.spouseFirstName) {
     familyMembers.push({
       id: crypto.randomUUID(),
       fullName: `${appData.spouseFirstName} ${appData.spouseLastName || ''}`.trim(),
-      relationship: 'Spouse',
+      relationship: 'spouse',
       dateOfBirth: appData.spouseDateOfBirth || '',
       gender: '',
       idPassportNumber: '',

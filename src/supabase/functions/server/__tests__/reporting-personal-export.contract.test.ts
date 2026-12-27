@@ -109,6 +109,32 @@ describe('personal client spreadsheet', () => {
     });
   });
 
+  it('writes the answers in words, and finds the spouse the profile editors stored', async () => {
+    const answers = {
+      gender: 'male',
+      maritalStatus: 'married',
+      maritalRegime: 'out_community_accrual',
+      preferredContactMethod: 'phone',
+      residentialProvince: 'kwazulu-natal',
+      employmentStatus: 'contract',
+      familyMembers: [
+        { relationship: 'child', fullName: 'First' },
+        { relationship: 'spouse', fullName: 'Second' },
+      ],
+    };
+    serveExport([{ key: key(1), value: answers }]);
+    const { rows } = await (await get(path)).json();
+    expect(rows[0]).toMatchObject({
+      Gender: 'Male',
+      'Marital Status': 'Married',
+      'Marital Regime': 'Out of Community of Property (with accrual)',
+      'Preferred Contact Method': 'Phone',
+      Province: 'KwaZulu-Natal',
+      'Employment Status': 'Contract Worker',
+      'Spouse Name': 'Second',
+    });
+  });
+
   it('fills in what a person gave at sign-up, until their profile has its own answer', async () => {
     const personalInformation = {
       title: 'Ms',

@@ -102,14 +102,7 @@ export interface WillRecord {
   data: WillDataPayload | LivingWillDataPayload;
 }
 
-export const MARITAL_STATUS_LABELS: Record<string, string> = {
-  single: 'Single',
-  married_cop: 'Married in Community of Property',
-  married_anc: 'Married ANC with Accrual',
-  married_customary: 'Married under Customary Law',
-  divorced: 'Divorced',
-  widowed: 'Widowed',
-};
+export { MARITAL_STATUS_LABELS } from '../WillDraftingConstants';
 
 export const formatDate = (dateString: string): string => {
   if (!dateString) return 'N/A';

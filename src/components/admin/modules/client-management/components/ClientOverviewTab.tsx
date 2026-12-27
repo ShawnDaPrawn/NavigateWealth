@@ -38,8 +38,9 @@
  */
 
 import { Button } from '../../../../ui/button';
+import { RELATIONSHIP_OPTIONS, answerLabel } from '@/shared/client-profile';
 import type { Client } from '../types';
-import type { DashboardMode } from './clientOverviewConstants';
+import { FNA_MODULES, type DashboardMode } from './clientOverviewConstants';
 import { Separator } from '../../../../ui/separator';
 import { Badge } from '../../../../ui/badge';
 import { Skeleton } from '../../../../ui/skeleton';
@@ -80,7 +81,6 @@ import {
 import { DocumentsChecklist } from './overview/DocumentsChecklist';
 import { CategoryPolicyKPIs } from './overview/CategoryPolicyKPIs';
 import { NetWorthHistory } from './overview/NetWorthHistory';
-import { FNA_MODULES } from './clientOverviewConstants';
 import { WelcomeBanner } from './overview/WelcomeBanner';
 import { PillarGrid } from './overview/PillarCard';
 import { UnifiedActionItems } from './overview/ActionItems';
@@ -716,7 +716,7 @@ export function ClientOverviewTab({
                                 {m.fullName}
                               </TableCell>
                               <TableCell className="text-xs text-gray-600">
-                                {m.relationship || '-'}
+                                {answerLabel(RELATIONSHIP_OPTIONS, m.relationship) || '-'}
                               </TableCell>
                               <TableCell className="text-xs text-gray-600">
                                 {memberAge !== null ? `${memberAge} yrs` : '-'}

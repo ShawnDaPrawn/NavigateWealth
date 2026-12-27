@@ -1,4 +1,5 @@
 import { MapPin, Globe } from 'lucide-react';
+import { PROVINCE_OPTIONS, answerLabel } from '../../../../../../shared/client-profile';
 import { ReviewSection, EditField, EditSelect, SyncIndicator, SectionProps } from './shared';
 import { PROVINCES } from './reviewDialogOptions';
 
@@ -78,7 +79,7 @@ export function AddressSection({ isEditing, fv, updateField, data }: SectionProp
                 {[
                   data?.residentialSuburb,
                   data?.residentialCity,
-                  data?.residentialProvince,
+                  answerLabel(PROVINCE_OPTIONS, data?.residentialProvince),
                   data?.residentialPostalCode,
                 ]
                   .filter(Boolean)

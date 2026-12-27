@@ -215,7 +215,7 @@ describe('approval', () => {
       phoneNumber: data.cellphoneNumber,
       identityDocuments: [{ type: 'national-id', number: 'test-id', isVerified: false }],
       employers: [{ employerName: 'Test Company' }],
-      familyMembers: [{ fullName: 'Alex', relationship: 'Spouse' }],
+      familyMembers: [{ fullName: 'Alex', relationship: 'spouse' }],
     });
     expect(mail.sendClientApprovalEmail).toHaveBeenCalledExactlyOnceWith({
       to: contactEmail,
@@ -278,7 +278,7 @@ describe('approval', () => {
       employmentStatus: 'retired',
       residentialCity: 'Example City',
       identityDocuments: [{ type: 'national-id', number: 'test-id' }],
-      familyMembers: [{ fullName: 'Alex', relationship: 'Spouse' }],
+      familyMembers: [{ fullName: 'Alex', relationship: 'spouse' }],
       personalInformation: { cellphone: data.cellphoneNumber, maritalStatus: 'Married' },
       _applicationMeta: {
         communicationConsent: true,
@@ -310,7 +310,7 @@ describe('approval', () => {
       await approveApplication(appId, reviewer);
       expect(kvStore.get(profileKey)).toMatchObject({
         ...recorded,
-        familyMembers: [child, { fullName: 'Alex', relationship: 'Spouse' }],
+        familyMembers: [child, { fullName: 'Alex', relationship: 'spouse' }],
       });
     };
     await approve({ ...answers, idType: 'sa_id', idNumber: 'imported-id' });

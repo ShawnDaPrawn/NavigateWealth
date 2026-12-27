@@ -1,7 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/card';
 import { Input } from '../../ui/input';
 import { Label } from '../../ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
 import { Button } from '../../ui/button';
 import { Separator } from '../../ui/separator';
 import { Badge } from '../../ui/badge';
@@ -18,13 +17,17 @@ import {
 } from '../../ui/alert-dialog';
 import { Briefcase, Plus, Edit2, Trash2, X, Check, Building2, Factory, Star } from 'lucide-react';
 import {
+  AnswerSelect,
   EmployerBenefitsFields,
   OccupationalDutiesFields,
   OccupationalDutiesSummary,
 } from '../../shared/client-profile';
 import {
+  EMPLOYMENT_STATUS_OPTIONS,
   employerBenefitLines,
   employerRoleLabel,
+  hasEmployer,
+  isSelfEmployed,
   occupationalDutiesError,
   primaryEmployerId,
   type EmployerBenefits,
@@ -105,25 +108,18 @@ export function EmploymentSection({
         <CardContent className="space-y-6">
           <div>
             <Label htmlFor="employmentStatus">Employment Status</Label>
-            <Select
-              value={profileData.employmentStatus as string}
-              onValueChange={(value) => handleInputChange('employmentStatus', value)}
-            >
-              <SelectTrigger id="employmentStatus" className="mt-1.5">
-                <SelectValue placeholder="Select status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="employed">Employed</SelectItem>
-                <SelectItem value="self-employed">Self-Employed</SelectItem>
-                <SelectItem value="unemployed">Unemployed</SelectItem>
-                <SelectItem value="retired">Retired</SelectItem>
-                <SelectItem value="student">Student</SelectItem>
-              </SelectContent>
-            </Select>
+            <AnswerSelect
+              id="employmentStatus"
+              options={EMPLOYMENT_STATUS_OPTIONS}
+              answer={profileData.employmentStatus}
+              onChange={(value) => handleInputChange('employmentStatus', value)}
+              placeholder="Select status"
+              className="mt-1.5"
+            />
           </div>
 
           {/* Employed Section */}
-          {profileData.employmentStatus === 'employed' && (
+          {hasEmployer(profileData.employmentStatus) && (
             <div className="contents">
               <Separator />
               <div className="space-y-4">
@@ -440,7 +436,7 @@ export function EmploymentSection({
           )}
 
           {/* Self-Employed Section */}
-          {profileData.employmentStatus === 'self-employed' && (
+          {isSelfEmployed(profileData.employmentStatus) && (
             <div className="contents">
               <Separator />
               <div className="space-y-4">

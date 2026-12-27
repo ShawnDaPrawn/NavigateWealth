@@ -4,10 +4,10 @@
  * prop (state/actions come from useClientProfile at the root).
  */
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../../ui/card';
-import { SelectItem } from '../../../../../ui/select';
 import { Separator } from '../../../../../ui/separator';
 import { Phone } from 'lucide-react';
 import { InputWithCopy, SelectWithCopy } from './ProfileFieldsWithCopy';
+import { CONTACT_METHOD_OPTIONS } from '../../../../../../shared/client-profile';
 import type { ClientProfileHook } from './clientProfileHook';
 
 interface ClientProfileContactCardProps {
@@ -86,11 +86,8 @@ export function ClientProfileContactCard({ state, actions }: ClientProfileContac
               onValueChange={(value) => actions.handleInputChange('preferredContactMethod', value)}
               placeholder="Select method"
               id="preferredContactMethod"
-            >
-              <SelectItem value="email">Email</SelectItem>
-              <SelectItem value="phone">Phone</SelectItem>
-              <SelectItem value="whatsapp">WhatsApp</SelectItem>
-            </SelectWithCopy>
+              options={CONTACT_METHOD_OPTIONS}
+            />
           </div>
         </div>
 

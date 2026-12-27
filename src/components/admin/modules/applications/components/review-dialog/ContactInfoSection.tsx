@@ -1,5 +1,7 @@
 import { Mail, Phone, MessageSquare, Clock } from 'lucide-react';
+import { CONTACT_METHOD_OPTIONS, answerLabel } from '../../../../../../shared/client-profile';
 import { ReviewSection, ViewField, EditField, EditSelect, SectionProps } from './shared';
+import { CONTACT_METHODS } from './reviewDialogOptions';
 
 export function ContactInfoSection({
   isEditing,
@@ -53,7 +55,7 @@ export function ContactInfoSection({
               label="Preferred Contact Method"
               value={fv('preferredContactMethod')}
               onChange={(v) => updateField('preferredContactMethod', v)}
-              options={['Email', 'Phone', 'WhatsApp', 'SMS']}
+              options={CONTACT_METHODS}
             />
           </div>
         </div>
@@ -93,7 +95,7 @@ export function ContactInfoSection({
           {data?.preferredContactMethod && (
             <ViewField
               label="Preferred Contact Method"
-              value={data.preferredContactMethod}
+              value={answerLabel(CONTACT_METHOD_OPTIONS, data.preferredContactMethod)}
               syncField="preferredContactMethod"
             />
           )}

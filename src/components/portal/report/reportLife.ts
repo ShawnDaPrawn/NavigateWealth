@@ -8,6 +8,12 @@
  * only as the published analysis gives them.
  */
 import { differenceInYears } from 'date-fns';
+import {
+  MARITAL_REGIME_OPTIONS,
+  MARITAL_STATUS_OPTIONS,
+  answerLabel,
+  answerOption,
+} from '@/shared/client-profile';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
 import { formatDay } from '../home/homePlan';
 import { publishedOn } from './reportSections';
@@ -233,9 +239,9 @@ export function moneyPage(
 // ── Your family and estate ──────────────────────────────────────────────────
 
 const REGIME: Record<string, string> = {
-  'community-of-property': 'in community of property',
-  antenuptial: 'by antenuptial contract',
-  'antenuptial-with-accrual': 'by antenuptial contract, with accrual',
+  in_community: 'in community of property',
+  out_community_no_accrual: 'by antenuptial contract',
+  out_community_accrual: 'by antenuptial contract, with accrual',
   'customary-marriage': 'by customary marriage',
 };
 
@@ -335,15 +341,15 @@ export function familyPage(input: ReportInput): ReportPage | null {
   if (family.length === 0 && !estateOn) return null;
 
   const blocks: Block[] = [];
-  const status = sentence(profile?.maritalStatus);
-  const regime = REGIME[profile?.maritalRegime ?? ''];
+  const status = answerLabel(MARITAL_STATUS_OPTIONS, profile?.maritalStatus).toLowerCase();
+  const regime = REGIME[answerOption(MARITAL_REGIME_OPTIONS, profile?.maritalRegime)?.value ?? ''];
   if (status) {
     blocks.push({
       kind: 'text',
       paragraphs: [
-        regime && status === 'Married'
+        regime && status === 'married'
           ? `Your profile records you as married ${regime}.`
-          : `Your profile records you as ${status.toLowerCase()}.`,
+          : `Your profile records you as ${status}.`,
       ],
     });
   }

@@ -16,6 +16,16 @@ import {
   readRetentionCounts,
 } from './repositories/reporting-profiles-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
+import {
+  CONTACT_METHOD_OPTIONS,
+  EMPLOYMENT_STATUS_OPTIONS,
+  GENDER_OPTIONS,
+  MARITAL_REGIME_OPTIONS,
+  MARITAL_STATUS_OPTIONS,
+  PROVINCE_OPTIONS,
+  answerLabel,
+  sameAnswer,
+} from '../../../shared/client-profile/profileAnswers.ts';
 import type {
   ReportPeriod,
   KvReportClient,
@@ -74,7 +84,9 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
     // Flatten family members into spouse
     const spouse = (
       Array.isArray(p.familyMembers) && p.familyMembers.length > 0
-        ? p.familyMembers.find((f: Record<string, unknown>) => f?.relationship === 'Spouse') || {}
+        ? p.familyMembers.find((f: Record<string, unknown>) =>
+            sameAnswer(f?.relationship, 'spouse'),
+          ) || {}
         : {}
     ) as Record<string, unknown>;
 
@@ -93,10 +105,13 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
       'Last Name': p.lastName || p.surname || signup.lastName || '',
       'Preferred Name': p.preferredName || '',
       'Date of Birth': p.dateOfBirth || signup.dateOfBirth || '',
-      Gender: p.gender || signup.gender || '',
+      Gender: answerLabel(GENDER_OPTIONS, p.gender || signup.gender),
       Nationality: p.nationality || signup.nationality || '',
-      'Marital Status': p.maritalStatus || signup.maritalStatus || '',
-      'Marital Regime': p.maritalRegime || '',
+      'Marital Status': answerLabel(
+        MARITAL_STATUS_OPTIONS,
+        p.maritalStatus || signup.maritalStatus,
+      ),
+      'Marital Regime': answerLabel(MARITAL_REGIME_OPTIONS, p.maritalRegime),
 
       // Identity
       'ID Number': p.idNumber || '',
@@ -112,19 +127,19 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
       'Secondary Email': p.secondaryEmail || '',
       Phone: p.phoneNumber || signup.cellphone || '',
       'Alternative Phone': p.alternativePhone || '',
-      'Preferred Contact Method': p.preferredContactMethod || '',
+      'Preferred Contact Method': answerLabel(CONTACT_METHOD_OPTIONS, p.preferredContactMethod),
 
       // Residential Address
       'Address Line 1': p.residentialAddressLine1 || '',
       'Address Line 2': p.residentialAddressLine2 || '',
       Suburb: p.residentialSuburb || '',
       City: p.residentialCity || '',
-      Province: p.residentialProvince || '',
+      Province: answerLabel(PROVINCE_OPTIONS, p.residentialProvince),
       'Postal Code': p.residentialPostalCode || '',
       Country: p.residentialCountry || '',
 
       // Employment
-      'Employment Status': p.employmentStatus || '',
+      'Employment Status': answerLabel(EMPLOYMENT_STATUS_OPTIONS, p.employmentStatus),
       'Job Title': employer.jobTitle || '',
       Employer: employer.employerName || '',
       Industry: employer.industry || '',

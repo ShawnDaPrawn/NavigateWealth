@@ -2,7 +2,6 @@ import React from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/card';
 import { Input } from '../../ui/input';
 import { Label } from '../../ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
 import { Button } from '../../ui/button';
 import { Separator } from '../../ui/separator';
 import {
@@ -19,8 +18,8 @@ import { MapPin, Home, Briefcase, CheckCircle, Edit2, Trash2, Upload, Check } fr
 import { FieldWithCopy } from '../FieldWithCopy';
 import type { UnstoredFile } from '../../../hooks/useProofOfResidenceUpload';
 import { StoredFileActions, UnstoredFileNotice } from './StoredFile';
-import { PostalAddressFields } from '../../shared/client-profile';
-import { normalizeProfileExtensionFields } from '../../../shared/client-profile';
+import { AnswerSelect, PostalAddressFields } from '../../shared/client-profile';
+import { normalizeProfileExtensionFields, PROVINCE_OPTIONS } from '../../../shared/client-profile';
 
 interface AddressSectionProps {
   profileData: Record<string, unknown>;
@@ -122,25 +121,14 @@ export function AddressSection({
 
                 <div>
                   <Label htmlFor="residentialProvince">Province</Label>
-                  <Select
-                    value={profileData.residentialProvince as string}
-                    onValueChange={(value) => handleInputChange('residentialProvince', value)}
-                  >
-                    <SelectTrigger id="residentialProvince" className="mt-1.5">
-                      <SelectValue placeholder="Select province" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="eastern-cape">Eastern Cape</SelectItem>
-                      <SelectItem value="free-state">Free State</SelectItem>
-                      <SelectItem value="gauteng">Gauteng</SelectItem>
-                      <SelectItem value="kwazulu-natal">KwaZulu-Natal</SelectItem>
-                      <SelectItem value="limpopo">Limpopo</SelectItem>
-                      <SelectItem value="mpumalanga">Mpumalanga</SelectItem>
-                      <SelectItem value="north-west">North West</SelectItem>
-                      <SelectItem value="northern-cape">Northern Cape</SelectItem>
-                      <SelectItem value="western-cape">Western Cape</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <AnswerSelect
+                    id="residentialProvince"
+                    options={PROVINCE_OPTIONS}
+                    answer={profileData.residentialProvince}
+                    onChange={(value) => handleInputChange('residentialProvince', value)}
+                    placeholder="Select province"
+                    className="mt-1.5"
+                  />
                 </div>
 
                 <div>
@@ -310,25 +298,14 @@ export function AddressSection({
 
                 <div>
                   <Label htmlFor="workProvince">Province</Label>
-                  <Select
-                    value={profileData.workProvince as string}
-                    onValueChange={(value) => handleInputChange('workProvince', value)}
-                  >
-                    <SelectTrigger id="workProvince" className="mt-1.5">
-                      <SelectValue placeholder="Select province" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="eastern-cape">Eastern Cape</SelectItem>
-                      <SelectItem value="free-state">Free State</SelectItem>
-                      <SelectItem value="gauteng">Gauteng</SelectItem>
-                      <SelectItem value="kwazulu-natal">KwaZulu-Natal</SelectItem>
-                      <SelectItem value="limpopo">Limpopo</SelectItem>
-                      <SelectItem value="mpumalanga">Mpumalanga</SelectItem>
-                      <SelectItem value="north-west">North West</SelectItem>
-                      <SelectItem value="northern-cape">Northern Cape</SelectItem>
-                      <SelectItem value="western-cape">Western Cape</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <AnswerSelect
+                    id="workProvince"
+                    options={PROVINCE_OPTIONS}
+                    answer={profileData.workProvince}
+                    onChange={(value) => handleInputChange('workProvince', value)}
+                    placeholder="Select province"
+                    className="mt-1.5"
+                  />
                 </div>
 
                 <div>
