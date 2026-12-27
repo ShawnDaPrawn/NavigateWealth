@@ -232,8 +232,9 @@ describe('Navigator Resources page', () => {
     const hrefs = within(section)
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'));
-    expect(hrefs).toEqual(
-      PUBLIC_CALCULATORS.map((calculator) => publicCalculatorPath(calculator.id)),
+    // The order, areas with one calculator last, is the calculators page's test.
+    expect([...hrefs].sort()).toEqual(
+      PUBLIC_CALCULATORS.map((calculator) => publicCalculatorPath(calculator.id)).sort(),
     );
   });
 

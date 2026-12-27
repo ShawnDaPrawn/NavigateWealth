@@ -13,14 +13,15 @@
  *
  * WHO MAY CALL IT
  * ---------------
- * The health probe and the monthly refresh's job route are the only routes
- * registered above the session guard. The job route is called by pg_cron with
- * the cron token and no session, and its own `cronGuard` (by default
- * `requireCronAuth`) refuses everything else. Every other route passes
+ * Three routes are registered above the session guard: the health probe; the
+ * monthly refresh's job route, called by pg_cron with the cron token and no
+ * session, whose own `cronGuard` (by default `requireCronAuth`) refuses
+ * everything else; and `GET /funds/website`, the public "Our Funds" page's
+ * list, which returns only what that page shows. Every other route passes
  * `guard` first: by default the main function's
  * `requireAuth`, which also applies the account-state checks. Writes then pass
- * `adminGuard` (by default `requireAdmin`), and approving new figures passes
- * `ownerGuard` (by default `requireSuperAdmin`). `supabase/config.toml` leaves the
+ * `adminGuard` (by default `requireAdmin`), and approving new figures or
+ * choosing what is on the website passes `ownerGuard` (by default `requireSuperAdmin`). `supabase/config.toml` leaves the
  * gateway's own JWT check off for this function, as for the others, so these
  * guards are the boundary. A new route goes below the `app.use` that installs
  * the guard, never above.
@@ -41,6 +42,7 @@ import { registerRefreshJob } from './fact-sheet-refresh.ts';
 import { registerFactSheetRoutes } from './fact-sheet-routes.ts';
 import { createSupabaseFundStore, serviceClient, type FundStore } from './fund-store.ts';
 import { registerLibraryRoutes } from './library-routes.ts';
+import { registerPublicFunds, registerWebsiteRoutes } from './website-routes.ts';
 
 /** Reported by the health probe. */
 export const FUNDS_VERSION = '1.0.0';
@@ -92,11 +94,12 @@ export function createFundsApp(options: FundsAppOptions = {}): Hono {
 
   const store = options.store ?? defaultStore();
   const drafts = options.drafts ?? defaultDrafts();
-  const read: ReadSheet = options.readFactSheet ?? ((url, wanted) => readFactSheet(url, wanted));
+  const read: ReadSheet =
+    options.readFactSheet ?? ((url, wanted, seenHash) => readFactSheet(url, wanted, seenHash));
   const log = createModuleLogger('funds');
 
-  // The one route above the session guard: Postgres calls it, with the cron
-  // token and no session. Its own guard refuses everything else.
+  // Above the session guard. Postgres calls the job, with the cron token and
+  // no session; its own guard refuses everything else.
   registerRefreshJob(app, options.cronGuard ?? requireCronAuth, {
     store,
     drafts,
@@ -105,10 +108,15 @@ export function createFundsApp(options: FundsAppOptions = {}): Hono {
     warn: (message, detail) => log.warn(message, detail),
   });
 
+  // Also above it: the website reads this without signing in.
+  registerPublicFunds(app, { store });
+
   // Everything registered from here on is behind the session guard.
   app.use(`${FUNDS_PREFIX}/*`, options.guard ?? requireAuth);
   const adminGuard = options.adminGuard ?? requireAdmin;
-  registerLibraryRoutes(app, adminGuard, { store });
+  const ownerGuard = options.ownerGuard ?? requireSuperAdmin;
+  registerLibraryRoutes(app, { admin: adminGuard, owner: ownerGuard }, { store });
+  registerWebsiteRoutes(app, ownerGuard, { store });
   registerFactSheetRoutes(app, adminGuard, {
     store,
     read,
@@ -117,7 +125,7 @@ export function createFundsApp(options: FundsAppOptions = {}): Hono {
 
   registerDraftRoutes(
     app,
-    { admin: adminGuard, owner: options.ownerGuard ?? requireSuperAdmin },
+    { admin: adminGuard, owner: ownerGuard },
     { store, drafts, now: options.now },
   );
 

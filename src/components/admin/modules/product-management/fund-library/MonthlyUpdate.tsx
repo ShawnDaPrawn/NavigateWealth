@@ -25,6 +25,7 @@ import { ManagerMark } from './FundMarks';
 import { Refusals, type Refusal } from './Refusals';
 import { costPct, factSheetLabel, pct } from './fundFormat';
 import { CELL, FIGURE, LABELLED, ROW } from './phoneRow';
+import { useShowMore } from './ShowMore';
 import { useFundDrafts } from './useFundDrafts';
 
 const fundsText = (n: number) => `${n} ${n === 1 ? 'fund' : 'funds'}`;
@@ -123,7 +124,16 @@ function DraftRow({
   );
 }
 
-function DraftTable({ title, children }: { title: string; children: React.ReactNode }) {
+function DraftTable({
+  title,
+  drafts,
+  row,
+}: {
+  title: string;
+  drafts: FundDraft[];
+  row: (draft: FundDraft) => React.ReactNode;
+}) {
+  const { visible, more } = useShowMore(drafts, title);
   return (
     <section className="ds-card overflow-hidden">
       <h2 className="border-b border-nw-line-soft px-4 py-3 text-[15px] font-semibold text-nw-ink">
@@ -142,8 +152,9 @@ function DraftTable({ title, children }: { title: string; children: React.ReactN
             <TableHead className="w-[104px] text-right">Fact sheet</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody className="max-md:block">{children}</TableBody>
+        <TableBody className="max-md:block">{visible.map(row)}</TableBody>
       </Table>
+      {more}
     </section>
   );
 }
@@ -153,7 +164,7 @@ interface Outcome {
   refused: Refusal[];
 }
 
-export function MonthlyUpdate({ onBack }: { onBack: () => void }) {
+export function MonthlyUpdate({ onBack, onPaste }: { onBack: () => void; onPaste: () => void }) {
   useBreadcrumbTrail([{ label: 'Fund library', onClick: onBack }, { label: 'Monthly update' }]);
   const { isSuperAdmin } = useCurrentUserPermissions();
   const { drafts, isLoading, error, refetch, approve, dismiss, isBusy } = useFundDrafts();
@@ -220,6 +231,7 @@ export function MonthlyUpdate({ onBack }: { onBack: () => void }) {
           }
           actions={
             <>
+              <DsButton onClick={onPaste}>Add figures by hand</DsButton>
               {isSuperAdmin && ready.length > 0 && (
                 <DsButton
                   variant="primary"
@@ -246,8 +258,10 @@ export function MonthlyUpdate({ onBack }: { onBack: () => void }) {
       {outcome && <Refusals title="Not approved" refused={outcome.refused} />}
 
       {toCheck.length > 0 && (
-        <DraftTable title="To check">
-          {toCheck.map((draft) => (
+        <DraftTable
+          title="To check"
+          drafts={toCheck}
+          row={(draft) => (
             <DraftRow
               key={draft.id}
               draft={draft}
@@ -261,15 +275,15 @@ export function MonthlyUpdate({ onBack }: { onBack: () => void }) {
                   : undefined
               }
             />
-          ))}
-        </DraftTable>
+          )}
+        />
       )}
       {ready.length > 0 && (
-        <DraftTable title="Ready">
-          {ready.map((draft) => (
-            <DraftRow key={draft.id} draft={draft} />
-          ))}
-        </DraftTable>
+        <DraftTable
+          title="Ready"
+          drafts={ready}
+          row={(draft) => <DraftRow key={draft.id} draft={draft} />}
+        />
       )}
     </div>
   );

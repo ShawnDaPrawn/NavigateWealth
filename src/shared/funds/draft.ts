@@ -1,7 +1,7 @@
 /**
  * New figures for a fund that wait for the owner to approve them
  * (`public.fund_drafts`): read from its fact sheet by the monthly refresh, or
- * pasted in by an admin (the next slice). Shared by the browser and the `funds` Edge Function.
+ * pasted in by an admin. Shared by the browser and the `funds` Edge Function.
  *
  * See docs/architecture/fund-library.md, "Approving new figures".
  */
@@ -26,12 +26,19 @@ export interface FundDraft {
 }
 
 /** Drafts approved in one request; the browser sends more in batches. */
-export const APPROVE_LIMIT = 200;
+export const APPROVE_LIMIT = 100;
 
 /** What POST /funds/drafts/approve answers. */
 export interface ApproveAnswer {
   approved: string[];
   refused: Array<{ id: string; fund: string; reason: string }>;
+}
+
+/** What POST /funds/drafts/paste answers. */
+export interface PasteAnswer {
+  /** Funds with new figures now waiting. */
+  added: number;
+  refused: Array<{ line: number; fund: string; reason: string }>;
 }
 
 /**

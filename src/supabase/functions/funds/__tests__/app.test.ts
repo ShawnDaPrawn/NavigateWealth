@@ -148,6 +148,11 @@ describe('reading the library', () => {
     const list = await (await app.request('/funds/library')).json();
     expect(list.funds).toHaveLength(LIBRARY_LIST_LIMIT);
     expect(list.truncated).toBe(true);
+    const next = await app.request(`/funds/library?offset=${LIBRARY_LIST_LIMIT}`);
+    const rest = await next.json();
+    expect(rest.funds.map((f: { name: string }) => f.name)).toEqual(['Fund 0500']);
+    expect(rest.truncated).toBe(false);
+    expect((await app.request('/funds/library?offset=-1')).status).toBe(400);
   });
 });
 
@@ -325,6 +330,7 @@ describe('fund store queries', () => {
       'not',
       'or',
       'order',
+      'range',
       'limit',
       'update',
       'eq',
@@ -343,11 +349,12 @@ describe('fund store queries', () => {
     const rows = ['Growth Income A', 'Growth Income B'].map((name) => ({
       ...rowFromInput({ ...BALANCED, name }),
       archived_at: null,
+      on_website: false,
     }));
     const { client, calls } = recordingClient({ data: rows, error: null });
     const page = await createSupabaseFundStore(client).list({ q: 'Growth & Income', limit: 1 });
     expect(calls).toContainEqual(['is', ['archived_at', null]]);
-    expect(calls).toContainEqual(['limit', [2]]);
+    expect(calls).toContainEqual(['range', [0, 1]]);
     expect(calls).toContainEqual([
       'or',
       [
@@ -425,6 +432,20 @@ describe('fund store queries', () => {
       ['eq', ['id', 'f1']],
     ]);
   });
+
+  it('keeps the file that was read only if the fund has not changed since', async () => {
+    const { client, calls } = recordingClient({ data: null, error: null });
+    await createSupabaseFundStore(client).recordCheck(
+      'f1',
+      { at: '2026-12-16T01:47:00.000Z', result: 'held', note: 'Another class.' },
+      { hash: 'h1', fundUpdatedAt: '2026-12-01T00:00:00+00:00' },
+    );
+    expect(calls.slice(-3)).toEqual([
+      ['update', [{ sheet_hash: 'h1' }]],
+      ['eq', ['id', 'f1']],
+      ['eq', ['updated_at', '2026-12-01T00:00:00+00:00']],
+    ]);
+  });
 });
 
 describe('the store mapping', () => {
@@ -451,6 +472,7 @@ describe('the store mapping', () => {
       fact_sheet_check: null,
       fact_sheet_check_note: null,
       archived_at: null,
+      on_website: false,
       updated_at: '2026-12-13T00:00:00Z',
     };
     expect(fundFromRow(row)).toMatchObject({
@@ -472,6 +494,7 @@ describe('the store mapping', () => {
       fact_sheet_check: 'held',
       fact_sheet_check_note: 'Left for an admin to check: Equity moved from 60% to 30%.',
       archived_at: null,
+      on_website: false,
       updated_at: '2026-12-13T00:00:00Z',
     } as FundRow;
     expect(fundFromRow(row).factSheetCheck).toEqual({

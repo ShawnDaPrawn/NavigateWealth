@@ -27,8 +27,8 @@ vi.mock('../../server/kv_store.tsx', () => ({ get: vi.fn(async () => null) }));
 import type { FactSheetReading } from '../../../../shared/funds/factSheet';
 import type { FundInput } from '../../../../shared/funds/fund';
 import { createFundsApp } from '../app';
-import { FactSheetError } from '../fact-sheet-reader';
-import { REFRESH_BATCH, refreshWindow, runRefresh } from '../fact-sheet-refresh';
+import { FactSheetError, SheetUnchangedError } from '../fact-sheet-reader';
+import { READ_AT_ONCE, REFRESH_BATCH, refreshWindow, runRefresh } from '../fact-sheet-refresh';
 import { createFakeFundStore } from './fakes';
 
 const NOW = new Date('2026-12-16T01:47:00Z');
@@ -67,7 +67,12 @@ async function setup(reading: Partial<FactSheetReading> | Error = {}, funds: Fun
   for (const f of funds) await fake.store.create(f, 'admin-1');
   const read = vi.fn(async (url: string) => {
     if (reading instanceof Error) throw reading;
-    return { reading: { ...READING, ...reading }, sourceUrl: url, model: 'model-under-test' };
+    return {
+      reading: { ...READING, ...reading },
+      sourceUrl: url,
+      model: 'model-under-test',
+      hash: 'h1',
+    };
   });
   const deps = {
     store: () => fake.store,
@@ -84,6 +89,66 @@ describe('refreshWindow', () => {
       sheetBefore: '2026-11-16',
       checkedBefore: '2026-12-13T01:47:00.000Z',
     });
+  });
+});
+
+describe('a link that names its month', () => {
+  const OCTOBER = 'https://example.com/AGBF%20-%202026-10.pdf';
+  const NOVEMBER = 'https://example.com/AGBF%20-%202026-11.pdf';
+
+  it('finds the new month’s sheet and puts its link up with the figures', async () => {
+    const { fake, read, deps } = await setup({}, [{ ...FUND, factSheetUrl: OCTOBER }]);
+    read.mockImplementation(async (url: string) => {
+      if (url !== NOVEMBER) throw new FactSheetError('That address answered 404.');
+      return { reading: READING, sourceUrl: url, model: 'model-under-test', hash: 'h1' };
+    });
+    expect((await runRefresh(deps)).outcomes[0].result).toBe('waiting');
+    const [draft] = await fake.drafts.open();
+    expect(draft.input).toMatchObject({ factSheetDate: '2026-11-30', factSheetUrl: NOVEMBER });
+    expect(draft.fund.factSheetUrl).toBe(OCTOBER);
+  });
+
+  it('is still on the old sheet when no newer month is there yet', async () => {
+    const { fake, read, deps } = await setup({}, [{ ...FUND, factSheetUrl: OCTOBER }]);
+    read.mockImplementation(async (url: string) => {
+      const factSheetDate = url === OCTOBER ? '2026-10-31' : null;
+      return { reading: { ...READING, factSheetDate }, sourceUrl: url, model: 'm', hash: 'h1' };
+    });
+    expect((await runRefresh(deps)).outcomes[0].result).toBe('current');
+    expect(await fake.drafts.open()).toEqual([]);
+  });
+
+  it('stops at a newer month’s sheet it has read before, and keeps what it was held for', async () => {
+    const { fake, read, deps } = await setup({ fundName: 'Coronation Top 20 Fund' }, [
+      { ...FUND, factSheetUrl: OCTOBER },
+    ]);
+    await runRefresh(deps);
+    const { note } = fake.rows[0].factSheetCheck!;
+    read.mockImplementation(async (url: string) => {
+      if (url === NOVEMBER) throw new SheetUnchangedError();
+      if (url !== OCTOBER) throw new FactSheetError('That address answered 404.');
+      const reading = { ...READING, factSheetDate: '2026-10-31' };
+      return { reading, sourceUrl: url, model: 'm', hash: 'h0' };
+    });
+    await runRefresh({ ...deps, now: () => new Date('2026-12-20T01:47:00Z') });
+    expect(fake.rows[0].factSheetCheck).toMatchObject({ result: 'held', note });
+    expect(fake.rows[0].sheetHash).toBe('h1');
+  });
+
+  it('keeps a site that does not answer within the time one call has', async () => {
+    const JULY = 'https://example.com/AGBF%20-%202026-07.pdf';
+    const slow = { ...FUND, factSheetUrl: JULY };
+    const { read, deps } = await setup({}, [slow]);
+    let ms = 0;
+    read.mockImplementation(async () => {
+      ms += 20_000;
+      throw new FactSheetError('That address did not answer.');
+    });
+    // Already half a minute in when this fund is started.
+    const clock = vi.fn(() => ms + 30_000).mockReturnValueOnce(0);
+    await runRefresh({ ...deps, clock });
+    expect(read).toHaveBeenCalledTimes(4);
+    expect(read).toHaveBeenLastCalledWith(JULY, expect.anything(), null);
   });
 });
 
@@ -158,6 +223,18 @@ describe('runRefresh', () => {
     });
   });
 
+  it('puts the returns up for approval, marked, when the asset mix does not add up', async () => {
+    const { fake, deps } = await setup({
+      mix: { equity: 62, bonds: 18, property: 3, cash: 9, other: null },
+    });
+    await runRefresh(deps);
+    expect(fake.proposed[0].input).toMatchObject({
+      annualCost: 1.42,
+      mix: { equity: 60, other: 8 },
+    });
+    expect(fake.proposed[0].problems).toEqual([expect.stringMatching(/92%.*not changed/)]);
+  });
+
   it("records the reader's own words when the sheet cannot be read", async () => {
     const { fake, deps } = await setup(new FactSheetError('The fact sheet link did not answer.'));
     await runRefresh(deps);
@@ -217,13 +294,76 @@ describe('runRefresh', () => {
   });
 
   it(`reads at most ${REFRESH_BATCH} funds a call, never-looked-at first`, async () => {
-    const funds = ['A', 'B', 'C', 'D', 'E'].map((n) => ({ ...FUND, name: `Fund ${n} Balanced` }));
+    const funds = Array.from({ length: REFRESH_BATCH + 1 }, (_, n) => ({
+      ...FUND,
+      name: `Fund ${n} Balanced`,
+    }));
     const { fake, deps } = await setup(new FactSheetError('Not yet.'), funds);
     fake.rows[0].factSheetCheck = { at: '2026-11-01T01:47:00.000Z', result: 'failed', note: '' };
 
     const run = await runRefresh(deps);
     expect(run.checked).toBe(REFRESH_BATCH);
     expect(run.outcomes.map((o) => o.id)).not.toContain(fake.rows[0].id);
+  });
+});
+
+describe('a large library', () => {
+  const many = Array.from({ length: 10 }, (_, n) => ({ ...FUND, name: `Fund ${n} Balanced` }));
+
+  it('reads a few at once, and starts no more once the call has run a while', async () => {
+    const { fake, read, deps } = await setup({}, many);
+    let ms = 0;
+    let open = 0;
+    let most = 0;
+    read.mockImplementation(async () => {
+      open += 1;
+      most = Math.max(most, open);
+      await Promise.resolve();
+      open -= 1;
+      ms += 12_000;
+      throw new FactSheetError('Not yet.');
+    });
+    const run = await runRefresh({ ...deps, clock: () => ms });
+    expect(most).toBe(READ_AT_ONCE);
+    expect(run.checked).toBeLessThan(many.length);
+    // The rest were not looked at, so the next call takes them.
+    expect(fake.rows.filter((row) => row.factSheetCheck)).toHaveLength(run.checked);
+  });
+
+  it('passes on the file read last time, and leaves an unchanged one', async () => {
+    const { fake, read, deps } = await setup({ factSheetDate: '2026-10-31' });
+    await runRefresh(deps);
+    expect(fake.rows[0].sheetHash).toBe('h1');
+
+    read.mockRejectedValue(new SheetUnchangedError());
+    const later = { ...deps, now: () => new Date('2026-12-20T01:47:00Z') };
+    await runRefresh(later);
+    expect(read).toHaveBeenLastCalledWith(FUND.factSheetUrl, expect.anything(), 'h1');
+    expect(fake.rows[0].factSheetCheck).toEqual({
+      at: '2026-12-20T01:47:00.000Z',
+      result: 'current',
+      note: 'The sheet at the link has not changed.',
+    });
+  });
+
+  it('reads a sheet again when the fund was corrected while it was read', async () => {
+    const { fake, read, deps } = await setup();
+    read.mockImplementation(async (url: string) => {
+      fake.rows[0].updatedAt = 'corrected';
+      return { reading: READING, sourceUrl: url, model: 'm', hash: 'h1' };
+    });
+    await runRefresh(deps);
+    expect(fake.rows[0].factSheetCheck).toBeTruthy();
+    expect(fake.rows[0].sheetHash ?? null).toBeNull();
+  });
+
+  it('still says what an unchanged sheet was held for', async () => {
+    const { fake, read, deps } = await setup({ fundName: 'Coronation Top 20 Fund' });
+    await runRefresh(deps);
+    const { note } = fake.rows[0].factSheetCheck!;
+    read.mockRejectedValue(new SheetUnchangedError());
+    await runRefresh({ ...deps, now: () => new Date('2026-12-20T01:47:00Z') });
+    expect(fake.rows[0].factSheetCheck).toMatchObject({ result: 'held', note });
   });
 });
 

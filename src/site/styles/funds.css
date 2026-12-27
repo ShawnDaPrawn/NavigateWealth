@@ -1,0 +1,527 @@
+/*
+ * Navigator Our Funds page (/our-funds). Scoped to `.nw-site`, like
+ * navigator.css; every class is prefixed `nwfn-`.
+ *
+ * One table for both sizes. Below 900px each row is a card: logo, name, four
+ * figures under their own labels (`data-label`), and a full-width fact sheet
+ * button.
+ */
+
+/* ── Page ── */
+.nw-site.nwfn {
+  color: var(--nw-text);
+  background: var(--nw-white);
+}
+:where(.nw-site.nwfn) :where(p, h1, h2, button, input, select, th, td, dt, dd) {
+  line-height: normal;
+}
+.nw-site .nwfn-phone-only {
+  display: none;
+}
+
+/* ── Hero ── */
+.nw-site .nwfn-hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--nw-ink);
+  color: var(--nw-paper);
+}
+.nw-site .nwfn-hero-inner {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px 64px;
+  padding-top: clamp(44px, 6vw, 80px);
+  padding-bottom: clamp(36px, 5.6vw, 76px);
+}
+.nw-site .nwfn-hero-words {
+  flex: 1 1 480px;
+  max-width: 640px;
+  min-width: 0;
+}
+.nw-site .nwfn-eyebrow {
+  margin: 0;
+  color: var(--nw-on-dark-muted);
+}
+.nw-site .nwfn-title {
+  margin: 16px 0 0;
+  font-size: var(--nw-fs-display);
+  line-height: 1.07;
+  color: var(--nw-paper);
+}
+.nw-site .nwfn-lead {
+  margin: 20px 0 0;
+  max-width: 540px;
+  font-size: var(--nw-fs-lead);
+  line-height: 1.6;
+  color: var(--nw-on-dark);
+}
+.nw-site .nwfn-counts {
+  display: flex;
+  gap: 44px;
+  margin: 0;
+}
+.nw-site .nwfn-counts > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 10px;
+}
+.nw-site .nwfn-counts > div + div {
+  border-left: 1px solid rgba(246, 244, 239, 0.2);
+  padding-left: 44px;
+}
+.nw-site .nwfn-counts dt {
+  font-size: 14px;
+  color: var(--nw-on-dark);
+}
+.nw-site .nwfn-counts dd {
+  margin: 0;
+  font-family: var(--nw-font-serif);
+  font-size: 52px;
+  line-height: 1;
+}
+
+/* ── Asset managers ── */
+.nw-site .nwfn-tiles {
+  background: var(--nw-paper);
+  border-bottom: 1px solid var(--nw-line);
+}
+.nw-site .nwfn-tiles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  padding-top: 32px;
+  padding-bottom: 32px;
+}
+.nw-site .nwfn-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 76px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--nw-line);
+  border-radius: var(--nw-r-md);
+  background: var(--nw-white);
+  font: 600 14.5px var(--nw-font-sans);
+  color: var(--nw-ink);
+  cursor: pointer;
+}
+.nw-site .nwfn-tile:hover {
+  border-color: var(--nw-ink);
+}
+.nw-site .nwfn-tile[aria-pressed='true'],
+.nw-site .nwfn-tile[data-on] {
+  border-color: var(--nw-ink);
+  box-shadow: inset 0 0 0 1px var(--nw-ink);
+}
+
+/* ── Logos ── */
+.nw-site .nwfn-mark {
+  display: flex;
+  align-items: center;
+  width: 112px;
+  height: 56px;
+}
+.nw-site .nwfn-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.nw-site .nwfn-mark--text {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  color: var(--nw-ink);
+}
+
+/* ── Filters ── */
+.nw-site .nwfn-list {
+  padding-top: 40px;
+  padding-bottom: clamp(48px, 7vw, 88px);
+}
+.nw-site .nwfn-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-bottom: 20px;
+}
+.nw-site .nwfn-regions {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid #8c8577;
+  border-radius: var(--nw-r-sm);
+}
+.nw-site .nwfn-regions button {
+  height: 46px;
+  padding: 0 20px;
+  border: 0;
+  background: var(--nw-white);
+  font: 600 14.5px var(--nw-font-sans);
+  color: var(--nw-ink);
+  cursor: pointer;
+}
+.nw-site .nwfn-regions button + button {
+  border-left: 1px solid #8c8577;
+}
+.nw-site .nwfn-regions button:hover {
+  background: var(--nw-paper);
+}
+.nw-site .nwfn-regions button[aria-pressed='true'] {
+  background: var(--nw-ink);
+  color: var(--nw-white);
+}
+.nw-site .nwfn-regions button:focus-visible {
+  outline-offset: -4px;
+}
+.nw-site .nwfn-regions button[aria-pressed='true']:focus-visible {
+  outline-color: var(--nw-white);
+}
+.nw-site .nwfn-regions span {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.nw-site .nwfn-field {
+  height: 48px;
+  min-width: 0;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border: 1px solid #8c8577;
+  border-radius: var(--nw-r-sm);
+  background: var(--nw-white);
+  /* 16px: iOS zooms the page into a field with smaller text. */
+  font: 400 16px var(--nw-font-sans);
+  color: var(--nw-ink);
+}
+.nw-site .nwfn-search {
+  flex: 1 1 240px;
+  max-width: 360px;
+}
+.nw-site .nwfn-search::placeholder {
+  color: var(--nw-muted);
+}
+.nw-site .nwfn-count {
+  margin: 0 0 0 auto;
+  font-size: 14.5px;
+  color: var(--nw-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Table ── */
+.nw-site .nwfn-frame {
+  overflow-x: auto;
+  border: 1px solid var(--nw-line);
+  border-radius: var(--nw-r-md);
+}
+.nw-site .nwfn-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.nw-site .nwfn-table thead th {
+  height: 52px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--nw-line);
+  background: var(--nw-paper);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--nw-text);
+}
+.nw-site .nwfn-table thead button {
+  height: 52px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.nw-site .nwfn-table thead button:hover {
+  color: var(--nw-ink);
+}
+.nw-site .nwfn-table tbody :is(th, td) {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--nw-line-soft);
+  font-size: 16px;
+  font-weight: 400;
+  text-align: left;
+  color: var(--nw-ink);
+}
+.nw-site .nwfn-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.nw-site .nwfn-table tbody tr:hover > * {
+  background: var(--nw-paper-3);
+}
+@media (min-width: 900px) {
+  .nw-site .nwfn-table :is(thead, tbody) tr > :first-child {
+    padding-left: 24px;
+  }
+  .nw-site .nwfn-table :is(thead, tbody) tr > :last-child {
+    padding-right: 24px;
+  }
+}
+.nw-site .nwfn-table :is(th, td).nwfn-num,
+.nw-site .nwfn-table .nwfn-c-sheet {
+  text-align: right;
+  white-space: nowrap;
+}
+.nw-site .nwfn-name {
+  display: block;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.nw-site :is(.nwfn-detail, .nwfn-since) {
+  display: block;
+  margin-top: 3px;
+  font-size: 13.5px;
+  color: var(--nw-muted);
+}
+.nw-site .nwfn-sheet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border: 1px solid var(--nw-ink);
+  border-radius: var(--nw-r-sm);
+  background: var(--nw-white);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--nw-ink);
+}
+.nw-site .nwfn-sheet:hover {
+  background: var(--nw-ink);
+  color: var(--nw-white);
+}
+.nw-site .nwfn-more {
+  display: flex;
+  margin: 20px auto 0;
+}
+.nw-site .nwfn-more[data-phone] {
+  display: none;
+}
+
+/* ── No funds to show ── */
+.nw-site .nwfn-none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 56px 24px;
+  border: 1px solid var(--nw-line);
+  border-radius: var(--nw-r-md);
+  text-align: center;
+}
+.nw-site .nwfn-none p {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--nw-ink);
+}
+
+/* ── Notes ── */
+.nw-site .nwfn-notes {
+  max-width: 900px;
+  margin-top: 24px;
+}
+.nw-site .nwfn-notes p {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--nw-muted);
+}
+
+/* ── Closing ── */
+.nw-site .nwfn-cta {
+  background: var(--nw-ink-2);
+  color: var(--nw-paper);
+}
+.nw-site .nwfn-cta-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px 64px;
+  padding-top: clamp(44px, 5.4vw, 72px);
+  padding-bottom: clamp(44px, 5.4vw, 72px);
+}
+.nw-site .nwfn-cta-inner > div {
+  flex: 1 1 440px;
+  max-width: 620px;
+}
+.nw-site .nwfn-cta h2 {
+  margin: 0;
+  font-size: var(--nw-fs-h2);
+  line-height: 1.1;
+  color: var(--nw-paper);
+}
+.nw-site .nwfn-cta p {
+  margin: 16px 0 0;
+  font-size: var(--nw-fs-lead);
+  line-height: 1.6;
+  color: var(--nw-on-dark);
+}
+
+/* ── Phones and small tablets: a card for each fund ── */
+@media (max-width: 899px) {
+  .nw-site .nwfn-phone-only {
+    display: inline;
+  }
+  .nw-site .nwfn-hero-words,
+  .nw-site .nwfn-cta-inner > div {
+    flex-basis: 100%;
+  }
+  .nw-site .nwfn-counts {
+    gap: 20px;
+  }
+  .nw-site .nwfn-counts > div {
+    gap: 6px;
+  }
+  .nw-site .nwfn-counts > div + div {
+    padding-left: 20px;
+  }
+  .nw-site .nwfn-counts dt {
+    font-size: 13px;
+  }
+  .nw-site .nwfn-counts dd {
+    font-size: 32px;
+  }
+  .nw-site .nwfn-tiles {
+    display: none;
+  }
+
+  .nw-site .nwfn-list {
+    padding-top: 20px;
+  }
+  .nw-site .nwfn-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .nw-site .nwfn-regions,
+  .nw-site .nwfn-search,
+  .nw-site .nwfn-count {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+  .nw-site .nwfn-regions button {
+    flex: 1 1 0;
+    padding: 0 4px;
+    font-size: 14px;
+  }
+  .nw-site .nwfn-bar select {
+    display: block;
+    width: 100%;
+    padding: 0 10px;
+  }
+  .nw-site .nwfn-count {
+    margin: 0;
+  }
+
+  .nw-site .nwfn-frame {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+  }
+  .nw-site .nwfn-table,
+  .nw-site .nwfn-table tbody {
+    display: block;
+  }
+  .nw-site .nwfn-table thead {
+    display: none;
+  }
+  .nw-site .nwfn-table tbody {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: 12px;
+  }
+  .nw-site .nwfn-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-content: start;
+    column-gap: 8px;
+    padding: 14px 16px 16px;
+    border: 1px solid var(--nw-line);
+    border-radius: var(--nw-r-md);
+  }
+  .nw-site .nwfn-table tbody tr[data-late] {
+    display: none;
+  }
+  .nw-site .nwfn-table tbody tr > :is(th, td) {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .nw-site .nwfn-table tbody tr > :is(.nwfn-c-mark, .nwfn-c-name, .nwfn-c-sheet) {
+    grid-column: 1 / -1;
+  }
+  .nw-site .nwfn-c-mark .nwfn-mark {
+    width: 96px;
+    height: 48px;
+  }
+  /* The logo files have clear space around the mark; this lines it up with the name. */
+  .nw-site .nwfn-c-mark .nwfn-mark:not(.nwfn-mark--text) {
+    margin-left: -5px;
+  }
+  .nw-site .nwfn-c-mark .nwfn-mark--text {
+    width: auto;
+  }
+  .nw-site .nwfn-table tbody tr > .nwfn-c-name {
+    margin-top: 6px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--nw-line-soft);
+  }
+  .nw-site .nwfn-name {
+    font-size: 16.5px;
+  }
+  .nw-site .nwfn-table tbody tr > .nwfn-num {
+    padding-top: 12px;
+    font-weight: 600;
+    text-align: left;
+  }
+  .nw-site .nwfn-table tbody .nwfn-num::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--nw-muted);
+  }
+  .nw-site .nwfn-since {
+    display: none;
+  }
+  .nw-site .nwfn-table tbody tr > .nwfn-c-sheet {
+    align-self: end;
+    padding-top: 14px;
+  }
+  .nw-site .nwfn-sheet {
+    width: 100%;
+    height: 46px;
+    font-size: 14.5px;
+  }
+  .nw-site .nwfn-more,
+  .nw-site .nwfn-more[data-phone] {
+    display: flex;
+    width: 100%;
+    margin-top: 12px;
+  }
+  .nw-site .nwfn-cta .nw-btn {
+    width: 100%;
+  }
+}

@@ -99,6 +99,8 @@ export interface Fund {
   /** The monthly refresh's last look at the sheet; null before its first. */
   factSheetCheck: FactSheetCheck | null;
   archived: boolean;
+  /** Whether the public "Our Funds" page lists it. */
+  onWebsite: boolean;
   updatedAt: string;
 }
 

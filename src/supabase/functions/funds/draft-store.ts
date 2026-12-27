@@ -53,8 +53,8 @@ export interface DraftStore {
 const APPROVE_OUTCOMES = ['approved', 'gone', 'changed'] as const;
 export type ApproveOutcome = (typeof APPROVE_OUTCOMES)[number];
 
-/** More than the library's list ever holds open at once. */
-const OPEN_LIMIT = 500;
+/** Drafts read at a time; PostgREST answers at most 1,000 rows. */
+const OPEN_PAGE = 500;
 
 interface DraftRow {
   id: string;
@@ -100,18 +100,25 @@ export function createSupabaseDraftStore(supabase: () => SupabaseClient): DraftS
     },
 
     async open(ids) {
-      let query = supabase()
-        .from('fund_drafts')
-        .select(
-          `id, input, problems, source, link_was, created_at, fund:funds!inner(${FUND_COLUMNS})`,
-        )
-        .eq('state', 'open')
-        .is('fund.archived_at', null)
-        .limit(OPEN_LIMIT);
-      if (ids) query = query.in('id', ids);
-      const { data, error } = await query;
-      if (error) throw new Error(`fund drafts read failed: ${error.message}`);
-      return ((data ?? []) as unknown as DraftRow[])
+      const rows: DraftRow[] = [];
+      for (;;) {
+        let query = supabase()
+          .from('fund_drafts')
+          .select(
+            `id, input, problems, source, link_was, created_at, fund:funds!inner(${FUND_COLUMNS})`,
+          )
+          .eq('state', 'open')
+          .is('fund.archived_at', null)
+          .order('id', { ascending: true })
+          .range(rows.length, rows.length + OPEN_PAGE - 1);
+        if (ids) query = query.in('id', ids);
+        const { data, error } = await query;
+        if (error) throw new Error(`fund drafts read failed: ${error.message}`);
+        const page = (data ?? []) as unknown as DraftRow[];
+        rows.push(...page);
+        if (page.length < OPEN_PAGE) break;
+      }
+      return rows
         .map((row) => ({
           id: row.id,
           fund: fundFromRow(row.fund),

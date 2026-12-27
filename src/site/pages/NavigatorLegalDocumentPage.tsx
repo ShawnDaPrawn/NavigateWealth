@@ -29,6 +29,7 @@ import {
 import { normalizeLegalDocumentAnchors, sanitizeLegalDocumentHtml } from '../../utils/legalHtml';
 import { siteAbsoluteUrl } from '@/utils/siteOrigin';
 import { LegalDocAside, LegalDocMobileToc, type LegalTocEntry } from '../sections/LegalDocContents';
+import { pageScale } from '../layout/pageScale';
 import { LegalDocFacts, LegalDocHeader } from '../sections/LegalDocHeader';
 import { LegalDocPdfDialog } from '../sections/LegalDocPdfDialog';
 import { LegalDocRelated } from '../sections/LegalDocRelated';
@@ -138,7 +139,8 @@ export function NavigatorLegalDocumentPage() {
       for (const entry of toc) {
         const heading = window.document.getElementById(entry.id);
         if (!heading) continue;
-        if (heading.getBoundingClientRect().top <= HEADING_OFFSET + 1) current = entry.id;
+        const line = HEADING_OFFSET * pageScale(heading);
+        if (heading.getBoundingClientRect().top <= line + 1) current = entry.id;
         else break;
       }
       setActiveId(current);
@@ -168,7 +170,8 @@ export function NavigatorLegalDocumentPage() {
     window.requestAnimationFrame(() => {
       const target = window.document.getElementById(id);
       if (!target) return;
-      const top = target.getBoundingClientRect().top + window.scrollY - HEADING_OFFSET;
+      const line = HEADING_OFFSET * pageScale(target);
+      const top = target.getBoundingClientRect().top + window.scrollY - line;
       window.history.replaceState(null, '', `#${id}`);
       window.scrollTo({ top: Math.max(top, 0), behavior: scrollBehaviour() });
     });

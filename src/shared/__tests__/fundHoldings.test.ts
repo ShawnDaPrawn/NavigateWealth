@@ -37,6 +37,7 @@ function fund(
     returns: { y1: null, y3: null, y5: null, y10: null, si: null },
     factSheetCheck: null,
     archived: false,
+    onWebsite: false,
     updatedAt: '2026-12-13T00:00:00Z',
   };
 }

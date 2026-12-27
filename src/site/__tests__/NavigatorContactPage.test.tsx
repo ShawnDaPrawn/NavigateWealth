@@ -105,7 +105,7 @@ describe('Navigator contact page', () => {
     await renderPage();
     const seo = getSEOData('contact');
     await waitFor(() => expect(document.title).toBe(seo.title));
-    expect(seo.title).toBe('Contact a Financial Advisor in Pretoria | Navigate Wealth');
+    expect(seo.title).toBe('Contact an Independent Financial Advisor | Navigate Wealth');
     expect(document.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
       seo.canonicalUrl,
     );

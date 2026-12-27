@@ -111,15 +111,16 @@ same as typing them.
    reaches the model (GUIDELINES §24.2). The model is the server's primary
    model, or the one `OPENAI_FUND_FACT_SHEET_MODEL` names.
 3. **Check.** `checkReading` refuses the reading, with the reasons, when:
-   - the sheet does not name the fund, or names another (every telling word
-     of the shorter name must be in the longer: "Coronation Balanced Plus" is
-     not "Coronation Balanced Defensive");
+   - the sheet does not name the fund, or names another (both names must have the
+     same telling words: "Coronation Balanced Plus" is not "Coronation Balanced
+     Defensive". Wording about the class's currency, such as "USD Hedged", is
+     passed over when the ISINs match);
    - its date cannot be read, is after today, or is not newer than the
      library's;
    - its ISIN is not the fund's, or it is priced in another currency: the
      figures are another share class's or another fund's;
-   - its figures break the library's own rules (the mix adds up to 100%,
-     percentages in range).
+   - its figures break the library's own rules, such as percentages in
+     range (but see the asset mix and the cost, below).
 
    The fund's name, manager, category, currency and link stay as the library
    has them. Its ISIN, class and inception date are filled in where the
@@ -128,13 +129,26 @@ same as typing them.
 ## The monthly refresh
 
 pg_cron job `fund-fact-sheet-refresh` (migration
-`20261217002941_fund_fact_sheet_refresh`) calls `POST /funds/jobs/refresh-fact-sheets`
-at 01:47, 02:47 … 06:47 UTC with the Vault cron token (`requireCronAuth`).
+`20261226191413_fund_refresh_scale`) calls `POST /funds/jobs/refresh-fact-sheets`
+every ten minutes from 01:03 to 06:53 UTC with the Vault cron token (`requireCronAuth`).
 It is the one route above the session guard. Each call
-(`funds/fact-sheet-refresh.ts`) reads at most three funds that are due:
+(`funds/fact-sheet-refresh.ts`) reads at most twelve funds that are due, four at once:
 not archived, with a link, a sheet dated before a month ago or none, and not
 looked at in the last three days, the longest-unlooked first. So each fund is
-read about once a month, soon after its manager publishes the new sheet.
+read about once a month, soon after its manager publishes the new sheet. A call
+has 150 seconds, so once 45 have passed it starts no further fund; those stay
+due for the next call. The owner expects over 2,000 funds, which takes five
+nights.
+
+A sheet not replaced yet is looked for every three days. `funds.sheet_hash` is
+the file read last, so the same file is not sent to the model again; an admin's
+change to the fund clears it, since that may be what the reading was held for.
+
+Some managers publish each month's sheet as a new file with the month in its
+name or folder (`AGBF - 2026-11.pdf`), and the old link keeps serving the old sheet.
+For such a link the refresh first tries the later months' names, newest first
+(`funds/dated-link.ts`). Figures found that way carry their new link, which
+becomes the fund's when the owner approves them.
 
 Each fund is read and checked as in the form. Nothing it reads is saved to
 the fund: the owner decided in December 2026 that new figures go live only
@@ -144,9 +158,15 @@ when they approve them. So each look comes to one of these:
 | --------- | ---------------------------------------------------------------------------------------- | ------------------------------------- |
 | `waiting` | the sheet is newer and `checkReading` passes                                             | its figures wait for approval (below) |
 | `current` | the sheet at the link is not newer than the library's, or the owner kept the old figures | nothing; looked for in 3 days         |
-| `held`    | a check fails: another fund's sheet, another share class, a mix that does not add up     | nothing; an admin reads it            |
+| `held`    | a check fails: another fund's sheet, another share class, another currency               | nothing; an admin reads it            |
 | `failed`  | the sheet could not be fetched or read, or its figures could not be put up               | nothing; tried again in 3 days        |
 | `updated` | the owner approved the figures                                                           | the figures are the fund's            |
+
+Asset classes that do not add up to 100%, or lie outside 0 to 100%, do not hold
+a sheet back, and neither does an annual cost outside 0 to 10% (Orbis pays
+performance fees back, so its cost can fall below nothing). The other figures
+go up for approval with the library's own mix or cost kept, and the draft says
+so, so it is approved on its own.
 
 `funds.sheet_seen_date` is the newest sheet already read, approved or not, so
 a sheet is not read again while its figures wait or after they were turned
@@ -200,6 +220,45 @@ select f.name, d.sheet_date, d.source, d.state, d.decided_at, d.decided_by
   order by d.created_at desc limit 20;
 ```
 
+## Adding figures by hand
+
+Some managers' sheets cannot be read at a link: they are behind a script, or
+the link changes each month. **Monthly update → Add figures by hand** gives a
+request to paste into Claude or ChatGPT. It lists the funds whose newer sheet
+is due and names the columns to answer in (`figuresRequest` in
+`src/shared/funds/pasted.ts`), 50 funds to a request, one manager's together,
+because a longer list gets lines skipped. The reply is pasted back whole: a sentence or
+a code fence around the table is passed over, and commas, tabs and Markdown
+tables all read.
+
+Each line is matched to a fund by its ISIN, or by its name where the fund has
+none, and passes the same `checkReading` as a sheet the refresh read. Then it
+waits for approval like the rest. A line that fails is listed with its line
+number and the reason, and the reply stays in the box. A table with no asset
+mix keeps the fund's own. A line may bring a new fact sheet link.
+
+## The website
+
+`funds.on_website` says whether the public "Our Funds" page lists a fund. It
+is off until a super admin turns it on, under **Fund library → Website**, where
+funds are ticked and saved together. A fund needs an asset manager,
+an annual cost, a fact sheet link and date, and a return before it can go on
+(`websiteGaps` in `src/shared/funds/website.ts`). Archiving a fund takes it off.
+
+Every figure on the page is one a super admin approved. Another admin can
+still rename or archive a fund that is on the website, but a save that changes
+its figures, fact sheet, ISIN, share class, start date or currency is refused (`WEBSITE_FIGURES`); they
+add the figures under **Monthly update** and a super admin approves them.
+
+The page is `/our-funds` (`src/site/pages/NavigatorFundsPage.tsx`): a table that
+turns into a card for each fund below 900px. It is served, but stays out of the
+menus and the sitemap (`sitemap: false` in `scripts/seo/seo-static-data.mjs`)
+until funds are on it, and asks search engines to skip it while it is empty.
+
+The page reads `GET /funds/website`, which needs no session and returns only
+the page's fields (`publicFund`): nothing about policies, checks or who changed
+what. Browsers may reuse it for five minutes, so an approval shows within that.
+
 ## Why a table and a function of its own
 
 Funds are searched, counted and joined to policies, so they live in a table
@@ -230,16 +289,20 @@ The table is service-role only: RLS is on, there are no policies, and
 | `POST /funds/library`                     | Admins (`requireAdmin`)                                                   |
 | `PUT /funds/library/:id`                  | Admins; `archived: true` archives, `false` brings back                    |
 | `POST /funds/library/:id/read-fact-sheet` | Admins, metered as an AI route (surface `fund-fact-sheet`); saves nothing |
+| `GET /funds/website`                      | Anyone, with no session: the public page's funds and fields               |
+| `POST /funds/website`                     | Super admins: puts funds on the page or takes them off                    |
 | `GET /funds/drafts`                       | Admins: figures waiting for approval                                      |
+| `POST /funds/drafts/paste`                | Admins: puts pasted figures up for approval                               |
 | `POST /funds/drafts/approve`              | Super admins                                                              |
 | `POST /funds/drafts/:id/dismiss`          | Super admins                                                              |
 
 Reads are open to any signed-in user because a policy's funds are shown
 wherever the policy is shown.
 
-The list returns at most 300 funds by name. It sets `truncated` when the
-library holds more. The screen reads the whole list once and searches it in
-the browser. Past 300, a policy's Funds blocks fetch any fund they hold that
+The list returns at most 500 funds by name. It sets `truncated` when the
+library holds more, and `offset` asks for the next page. The library's screens
+read every page and search in the browser, and draw 100 rows at a time
+(`ShowMore.tsx`). Past 500, a policy's Funds blocks fetch any fund they hold that
 the list lacks by id (`useFundLookup`, in batches of 100), and the policy form's picker searches
 on the server, so a fund beyond the first page is never shown as "Not in the
 fund library".

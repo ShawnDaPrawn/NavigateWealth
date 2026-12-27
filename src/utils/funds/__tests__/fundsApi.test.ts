@@ -10,7 +10,7 @@ vi.mock('../../api/client', () => ({
   api: { getAccessToken: () => Promise.resolve(token.value) },
 }));
 
-import { fundsApi, FUNDS_BASE_URL } from '../fundsApi';
+import { fetchPublicFunds, fundsApi, FUNDS_BASE_URL } from '../fundsApi';
 
 const fetchMock = vi.fn();
 
@@ -61,9 +61,27 @@ describe('fundsApi.approveDrafts', () => {
     });
     const answer = await fundsApi.approveDrafts(Array.from({ length: 450 }, (_, n) => idFor(n)));
     const sizes = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).ids.length);
-    expect(sizes).toEqual([200, 200, 50]);
-    expect(answer.approved).toHaveLength(447);
-    expect(answer.refused.map((r) => r.id)).toEqual([idFor(0), idFor(200), idFor(400)]);
+    expect(sizes).toEqual([100, 100, 100, 100, 50]);
+    expect(answer.approved).toHaveLength(445);
+    expect(answer.refused.map((r) => r.id)).toEqual([0, 100, 200, 300, 400].map(idFor));
+  });
+});
+
+describe('fundsApi.setWebsite', () => {
+  it('sends a long choice in batches and adds up the answers', async () => {
+    fetchMock.mockImplementation((_url: string, init: { body: string }) => {
+      const { add = [], remove = [] } = JSON.parse(init.body);
+      return Promise.resolve(
+        Response.json({ added: add.length, removed: remove.length, refused: [] }),
+      );
+    });
+    const add = Array.from({ length: 650 }, (_, n) => idFor(n));
+    expect(await fundsApi.setWebsite({ add, remove: ['r'] })).toEqual({
+      added: 650,
+      removed: 1,
+      refused: [],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });
 
@@ -140,5 +158,45 @@ describe('fund library', () => {
     token.value = null;
     await expect(fundsApi.usage()).rejects.toMatchObject({ code: 'AUTH_REQUIRED', status: 401 });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('new figures and the website', () => {
+  const answerWith = (body: unknown, status = 200) =>
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify(body), { status })),
+    );
+
+  it('sends each request to its own route', async () => {
+    answerWith({ approved: [], refused: [] });
+    await fundsApi.drafts();
+    await fundsApi.pasteFigures('isin, sheet_date');
+    await fundsApi.approveDrafts(['d1']);
+    await fundsApi.dismissDraft('d/1');
+    await fundsApi.setWebsite({ add: ['f1'], remove: [] });
+    expect(
+      fetchMock.mock.calls.map(([url, init]) => [
+        init.method,
+        url.replace(FUNDS_BASE_URL, ''),
+        init.body,
+      ]),
+    ).toEqual([
+      ['GET', '/drafts', undefined],
+      ['POST', '/drafts/paste', '{"text":"isin, sheet_date"}'],
+      ['POST', '/drafts/approve', '{"ids":["d1"]}'],
+      ['POST', '/drafts/d%2F1/dismiss', undefined],
+      ['POST', '/website', '{"add":["f1"]}'],
+    ]);
+  });
+
+  it('reads the public list without a session, and refuses an answer that is not one', async () => {
+    token.value = null;
+    answerWith({ funds: [{ id: 'f1' }] });
+    expect(await fetchPublicFunds()).toEqual({ funds: [{ id: 'f1' }] });
+    expect(fetchMock.mock.calls[0][1].headers).toBeUndefined();
+    answerWith({ error: 'x' }, 500);
+    await expect(fetchPublicFunds()).rejects.toThrow('The fund list did not load');
+    answerWith({});
+    await expect(fetchPublicFunds()).rejects.toThrow('The fund list did not load');
   });
 });

@@ -7,11 +7,14 @@
  * imports only the fund model. See docs/architecture/fund-library.md.
  */
 import {
+  ANNUAL_COST_MAX,
   ASSET_CLASSES,
   ASSET_CLASS_LABEL,
   RETURN_PERIODS,
   RETURN_PERIOD_LABEL,
   fundNameKey,
+  MIX_TOLERANCE,
+  mixTotal,
   parseFundInput,
   type AssetMix,
   type Fund,
@@ -101,7 +104,7 @@ export const FACT_SHEET_SCHEMA = {
       },
       mix: numbersFor(
         ASSET_CLASSES,
-        'Asset allocation in percent. Offshore holdings go in their class; listed property in property.',
+        'Asset allocation in percent, adding up to 100. Count offshore holdings in their class: where the sheet has a local and a foreign line for a class, give the two added up. Listed property goes in property, inflation-linked bonds in bonds. Every other line, such as hedged equities, commodities and preference shares, goes in other.',
       ),
       offshore: {
         ...NUMBER_OR_NULL,
@@ -109,7 +112,8 @@ export const FACT_SHEET_SCHEMA = {
       },
       annualCost: {
         ...NUMBER_OR_NULL,
-        description: 'Total investment charge (TIC) in percent a year; the TER if no TIC is given.',
+        description:
+          'Total investment charge (TIC) in percent a year; the TER if no TIC is given. Where the sheet gives one-year and three-year figures, the three-year one.',
       },
       returns: numbersFor(
         RETURN_PERIODS,
@@ -127,11 +131,17 @@ const FILLER = new Set(['fund', 'the', 'class', 'unit', 'trust', 'of', 'and', 'i
 /** A share class letter, with or without its number: "A", "B2", "R". */
 const CLASS_MARK = /^[a-z][0-9]?$/;
 
-function nameWords(name: string): Set<string> {
+/** Words for the currency a class is priced in: "USD Hedged", "(Yen)". */
+const CURRENCY_WORDS = new Set(
+  'usd us dollar eur euro gbp sterling jpy yen zar rand aud chf hedged unhedged'.split(' '),
+);
+
+function nameWords(name: string, sameIsin: boolean): Set<string> {
   return new Set(
     fundNameKey(name)
       .split(' ')
-      .filter((word) => word && !FILLER.has(word) && !CLASS_MARK.test(word)),
+      .filter((word) => word && !FILLER.has(word) && !CLASS_MARK.test(word))
+      .filter((word) => !(sameIsin && CURRENCY_WORDS.has(word))),
   );
 }
 
@@ -140,10 +150,15 @@ function nameWords(name: string): Set<string> {
  * any order. "Allan Gray Balanced" is "Allan Gray Balanced Fund (RF) Class
  * A1"; "Coronation Balanced" is not "Coronation Balanced Plus", because a word
  * one name has and the other lacks names a different strategy.
+ *
+ * With the same ISIN on both sides (`sameIsin`) the class is settled, so
+ * wording about its currency is passed over too. The strategy's words still
+ * count: the reader is told which ISIN to look for, so an ISIN alone proves
+ * less than it seems to.
  */
-export function namesAgree(ours: string, theirs: string): boolean {
-  const a = nameWords(ours);
-  const b = nameWords(theirs);
+export function namesAgree(ours: string, theirs: string, sameIsin = false): boolean {
+  const a = nameWords(ours, sameIsin);
+  const b = nameWords(theirs, sameIsin);
   if (a.size === 0 || a.size !== b.size) return false;
   return [...a].every((word) => b.has(word));
 }
@@ -191,7 +206,11 @@ export interface CheckedReading {
   /** The fund as it would be saved; null when any problem stands. */
   input: FundInput | null;
   problems: string[];
+  /** What was left as the library has it, for a person to look at. */
+  notes: string[];
 }
+
+const pctText = (value: number) => `${Number(value.toFixed(3))}%`;
 
 /** "Class A", "a class" and "A" are one class: "A". */
 export const classCode = (value: string | null): string =>
@@ -207,14 +226,20 @@ export const classCode = (value: string | null): string =>
  * fund's name, manager, category and link are kept as the library has them;
  * its ISIN, class and inception date are filled in where the library has none.
  *
+ * Asset classes that do not add up, or lie outside 0 to 100%, are left as the
+ * library has them, with a note, rather than holding back figures that are
+ * right; so is a cost outside what the library takes.
+ *
  * A sheet for another share class is refused by its ISIN, and one priced in
  * another currency by that: its returns would be another fund's.
  */
 export function checkReading(fund: Fund, reading: FactSheetReading, today: Date): CheckedReading {
   const problems: string[] = [];
+  const readIsin = reading.isin ? normaliseIsin(reading.isin) : '';
+  const sameIsin = isIsin(readIsin) && readIsin === fund.isin;
 
   if (!reading.fundName?.trim()) problems.push('The fact sheet does not name the fund.');
-  else if (!namesAgree(fund.name, reading.fundName)) {
+  else if (!namesAgree(fund.name, reading.fundName, sameIsin)) {
     problems.push(`The fact sheet is for “${reading.fundName.trim()}”, not this fund.`);
   }
 
@@ -231,7 +256,6 @@ export function checkReading(fund: Fund, reading: FactSheetReading, today: Date)
     );
   }
 
-  const readIsin = reading.isin ? normaliseIsin(reading.isin) : '';
   if (fund.isin && isIsin(readIsin) && readIsin !== fund.isin) {
     problems.push(
       `The fact sheet is for ISIN ${readIsin}, another share class; the library has ${fund.isin}.`,
@@ -250,6 +274,33 @@ export function checkReading(fund: Fund, reading: FactSheetReading, today: Date)
     );
   }
 
+  const notes: string[] = [];
+  const total = mixTotal(reading.mix);
+  // A fund that has borrowed or used futures can show cash under 0% or equity over 100%.
+  const outside = ASSET_CLASSES.find((key) => {
+    const value = reading.mix[key];
+    return value !== null && (value < 0 || value > 100);
+  });
+  const addsUp = total === null || Math.abs(total - 100) <= MIX_TOLERANCE;
+  if (outside) {
+    notes.push(
+      `The fact sheet gives ${pctText(reading.mix[outside] ?? 0)} for ${ASSET_CLASS_LABEL[outside].toLowerCase()}, so the asset mix was not changed.`,
+    );
+  } else if (!addsUp) {
+    notes.push(
+      `The asset classes on the fact sheet were read as ${pctText(total ?? 0)}, not 100%, so the asset mix was not changed.`,
+    );
+  }
+  const useMix = addsUp && !outside;
+  const cost = reading.annualCost;
+  const useCost = cost === null || (cost >= 0 && cost <= ANNUAL_COST_MAX);
+  // A fund that is paying performance fees back can cost less than nothing for a while.
+  if (!useCost) {
+    notes.push(
+      `The fact sheet gives an annual cost of ${pctText(cost)}, outside 0% to ${ANNUAL_COST_MAX}%, so the cost was not changed.`,
+    );
+  }
+
   const parsed = parseFundInput({
     name: fund.name,
     manager: fund.manager,
@@ -259,9 +310,9 @@ export function checkReading(fund: Fund, reading: FactSheetReading, today: Date)
     shareClass: fund.shareClass ?? reading.shareClass?.slice(0, SHARE_CLASS_MAX) ?? null,
     currency: fund.currency,
     inceptionDate: fund.inceptionDate ?? isoDay(reading.inceptionDate),
-    mix: reading.mix,
-    offshore: reading.offshore,
-    annualCost: reading.annualCost,
+    mix: useMix ? reading.mix : fund.mix,
+    offshore: useMix ? reading.offshore : fund.offshore,
+    annualCost: useCost ? cost : fund.annualCost,
     factSheetDate: date,
     factSheetUrl: fund.factSheetUrl,
     returns: reading.returns,
@@ -273,7 +324,7 @@ export function checkReading(fund: Fund, reading: FactSheetReading, today: Date)
     }
   }
 
-  return { input: problems.length === 0 && parsed.ok ? parsed.value : null, problems };
+  return { input: problems.length === 0 && parsed.ok ? parsed.value : null, problems, notes };
 }
 
 /** A cost that moves more than this in a month is held for an admin, in percentage points. */
@@ -283,8 +334,6 @@ export const UNATTENDED_CLASS_JUMP = 25;
 
 /** A since-inception return that moves more than this in a month is another class's, or misread. */
 export const UNATTENDED_SI_JUMP = 5;
-
-const pctText = (value: number) => `${Number(value.toFixed(3))}%`;
 
 /**
  * What looks like a misread in figures that passed `checkReading`: a figure

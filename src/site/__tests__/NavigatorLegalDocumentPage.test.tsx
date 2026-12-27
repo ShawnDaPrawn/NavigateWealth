@@ -274,6 +274,22 @@ describe('Navigator legal document page', () => {
     expect(links[2].getAttribute('aria-current')).toBe('location');
   });
 
+  it('jumps clear of the header where a big monitor draws the page larger', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 1000,
+    } as DOMRect);
+    await renderLoaded();
+    const nav = screen.getAllByRole('navigation', { name: 'On this page' })[0];
+    const heading = document.getElementById('purpose') as HTMLElement;
+    // jsdom has no enlarged pages: 1.5 times the usual size, so the 96px the
+    // header and its breathing space take are 144px on the screen.
+    Object.defineProperty(heading, 'currentCSSZoom', { value: 1.5 });
+    heading.getBoundingClientRect = () => ({ top: 500 }) as DOMRect;
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 1000 });
+    fireEvent.click(within(nav).getAllByRole('link')[2]);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1356, behavior: 'smooth' });
+  });
+
   it('folds the contents above the text on smaller screens, and folds it after a jump', async () => {
     await renderLoaded();
     const toggle = screen.getByRole('button', { name: /On this page/ });

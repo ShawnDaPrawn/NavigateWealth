@@ -2,11 +2,11 @@
  * The site's share images: the 1200×630 pictures social networks and
  * messaging apps show when a page is linked (og:image / twitter:image).
  *
- * The PNGs live in public/brand-assets/share/. They are drawn from the
- * "Share" boards of the Website Redesign canvas — ShareBrand for the site
+ * The PNGs live in public/brand-assets/share/, in the two layouts of the
+ * "Share" boards of the Website Redesign canvas: ShareBrand for the site
  * default, ShareService for each service page, filled with that page's own
- * hero kicker, heading and description — and rendered with the canvas's
- * runtime, so they are static files, not generated per request.
+ * hero kicker, heading and description. They are static files, not generated
+ * per request.
  *
  * Every card is named with its fingerprint (`?v=…`, versionShareImageUrl), as
  * the prerendered head names it.
@@ -50,6 +50,7 @@ export const PAGE_SHARE_IMAGE_PATHS: Readonly<Record<string, string>> = {
   '/resources': `${SHARE_IMAGE_DIR}/resources.png`,
   '/about': `${SHARE_IMAGE_DIR}/about.png`,
   '/team': `${SHARE_IMAGE_DIR}/team.png`,
+  '/our-funds': `${SHARE_IMAGE_DIR}/our-funds.png`,
   '/contact': `${SHARE_IMAGE_DIR}/contact.png`,
   '/schedule-consultation': `${SHARE_IMAGE_DIR}/consultation.png`,
   '/contact/consultation': `${SHARE_IMAGE_DIR}/consultation.png`,

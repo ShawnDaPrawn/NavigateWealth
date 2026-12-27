@@ -12,6 +12,7 @@ interface FakeRow extends Fund {
   createdBy: string;
   updatedBy: string;
   sheetSeen?: string | null;
+  sheetHash?: string | null;
 }
 
 const toFund = ({
@@ -19,6 +20,7 @@ const toFund = ({
   createdBy: _c,
   updatedBy: _u,
   sheetSeen: _s,
+  sheetHash: _h,
   ...fund
 }: FakeRow): Fund => fund;
 
@@ -39,7 +41,7 @@ export function createFakeFundStore() {
   };
 
   const store: FundStore = {
-    async list({ q, limit, includeArchived }) {
+    async list({ q, limit, offset = 0, includeArchived }) {
       const term = searchTerm(q);
       const words = term ? term.split(' ') : [];
       const matches = rows
@@ -53,8 +55,8 @@ export function createFakeFundStore() {
         })
         .sort((a, b) => a.name.localeCompare(b.name));
       return {
-        funds: matches.slice(0, limit).map(toFund),
-        truncated: matches.length > limit,
+        funds: matches.slice(offset, offset + limit).map(toFund),
+        truncated: matches.length > offset + limit,
       };
     },
     async byIds(ids) {
@@ -67,6 +69,7 @@ export function createFakeFundStore() {
         id,
         ...input,
         archived: false,
+        onWebsite: false,
         updatedAt: stamp(),
         factSheetCheck: null,
         nameKey: fundNameKey(input.name),
@@ -82,6 +85,8 @@ export function createFakeFundStore() {
       if (!archived) refuseClash(input, id);
       Object.assign(row, input, {
         archived,
+        sheetHash: null,
+        ...(archived ? { onWebsite: false } : {}),
         nameKey: fundNameKey(input.name),
         updatedBy: userId ?? '',
         updatedAt: stamp(),
@@ -96,11 +101,25 @@ export function createFakeFundStore() {
         .filter((r) => !r.factSheetCheck || r.factSheetCheck.at < checkedBefore)
         .sort((a, b) => (a.factSheetCheck?.at ?? '').localeCompare(b.factSheetCheck?.at ?? ''))
         .slice(0, limit)
-        .map(toFund);
+        .map((r) => ({ ...toFund(r), sheetHash: r.sheetHash ?? null }));
     },
-    async recordCheck(id, check) {
+    async recordCheck(id, check, file) {
       const row = rows.find((r) => r.id === id);
       if (row) row.factSheetCheck = { ...check };
+      if (row && file && row.updatedAt === file.fundUpdatedAt) row.sheetHash = file.hash;
+    },
+    async onWebsite() {
+      return rows
+        .filter((r) => r.onWebsite && !r.archived)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(toFund);
+    },
+    async setOnWebsite(ids, on, userId) {
+      const changed = rows.filter((r) => ids.includes(r.id) && r.onWebsite !== on && !r.archived);
+      for (const row of changed) {
+        Object.assign(row, { onWebsite: on, updatedBy: userId, updatedAt: stamp() });
+      }
+      return changed.length;
     },
     async policyCounts() {
       return { ...counts };

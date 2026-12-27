@@ -9,8 +9,7 @@
  */
 import type { ComponentType } from 'react';
 import { Link } from 'react-router';
-import { Building2, Globe, Shield, UserCheck, type LucideIcon } from 'lucide-react';
-import consultationImage from 'figma:asset/61c60b4a45c33d3564e85aaf184ff3f3b9db37f8.png';
+import { Globe, Shield, UserCheck, type LucideIcon } from 'lucide-react';
 import { SEO, createWebPageSchema } from '../../components/seo/SEO';
 import { getSEOData } from '../../components/seo/seo-config';
 import { PROVIDER_GROUPS } from '../../components/shared/providerGroups';
@@ -22,7 +21,6 @@ import {
   ArrowIcon,
   AwardIcon,
   BarChartIcon,
-  BuildingIcon,
   CheckIcon,
   GlobeIcon,
   HandshakeIcon,
@@ -33,6 +31,7 @@ import {
   UserCheckIcon,
 } from '../sections/WhyUsIcons';
 import { WhyUsPartnersDialog } from '../sections/WhyUsPartnersDialog';
+import { getOptimizedFallbackUrl } from '../../utils/optimizedImages';
 import '../styles/navigator.css';
 import '../styles/sections.css';
 import '../styles/why-us.css';
@@ -40,7 +39,8 @@ import '../styles/why-us.css';
 const CONSULTATION_PATH = '/schedule-consultation';
 const QUOTE_PATH = '/get-quote';
 const SERVICES_PATH = '/services';
-const CONSULTATION_IMAGE_KEY = '61c60b4a45c33d3564e85aaf184ff3f3b9db37f8';
+/** From the service pages' photograph series (src/assets/service-pages/). */
+const PHOTO_KEY = 'service-estate-trusts';
 
 type BoardIcon = ComponentType<{ size: number; stroke?: string }>;
 
@@ -49,7 +49,6 @@ const TRUST_ICONS = new Map<LucideIcon, BoardIcon>([
   [Shield, ShieldIcon],
   [Globe, GlobeIcon],
   [UserCheck, UserCheckIcon],
-  [Building2, BuildingIcon],
 ]);
 
 function TrustIcon({ icon: Lucide }: { icon: LucideIcon }) {
@@ -317,10 +316,10 @@ export function NavigatorWhyUsPage() {
           <aside className="nwwu-aside">
             <div className="nwwu-photo">
               <NwImage
-                src={consultationImage}
-                imageKey={CONSULTATION_IMAGE_KEY}
-                alt="Financial planning consultation"
-                sizes="(max-width: 1080px) 100vw, 360px"
+                src={getOptimizedFallbackUrl(PHOTO_KEY)}
+                imageKey={PHOTO_KEY}
+                alt="An adviser explaining a plan to a couple at a table"
+                sizes="(min-width: 2400px) 504px, (min-width: 1080px) 411px, 100vw"
                 hiddenBelow={760}
               />
               <div className="nwwu-photo-cap">

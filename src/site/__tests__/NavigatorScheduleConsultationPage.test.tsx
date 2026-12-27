@@ -175,7 +175,7 @@ describe('Navigator booking page', () => {
     expect(document.getElementById('booking')).not.toBeNull();
   });
 
-  it("takes the firm's phone, email, hours, office and languages from companyFacts", async () => {
+  it("takes the firm's phone, email, hours and languages from companyFacts", async () => {
     await renderPage();
     const hours = `Monday – Friday, ${COMPANY.officeHours.open} – ${COMPANY.officeHours.close}`;
     expect(screen.getByText(hours)).toBeDefined();
@@ -186,7 +186,7 @@ describe('Navigator booking page', () => {
     ).toBeDefined();
     expect(
       screen.getByText(
-        `We meet — in person at our ${COMPANY.address.city} office, by video or by phone, in ${COMPANY.languages.join(' or ')}.`,
+        `We meet — in person, by video or by phone, in ${COMPANY.languages.join(' or ')}.`,
       ),
     ).toBeDefined();
     const phone = screen.getByRole('link', { name: '+27 (0)12 667 2505' });

@@ -69,7 +69,7 @@ export function AdvisersJourney({
               src={photo.src}
               imageKey={photo.imageKey}
               alt={photo.alt}
-              sizes="(min-width: 1320px) 576px, 50vw"
+              sizes="(min-width: 2560px) 1140px, (min-width: 950px) 46vw, 100vw"
               hiddenBelow={760}
             />
           </div>

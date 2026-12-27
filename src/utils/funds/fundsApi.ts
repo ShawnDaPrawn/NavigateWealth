@@ -10,8 +10,14 @@
 import { api } from '../api/client';
 import { supabaseUrl } from '../supabase/info';
 import type { Fund, FundInput, FundInputErrors } from '../../shared/funds/fund';
-import { APPROVE_LIMIT, type ApproveAnswer, type FundDraft } from '../../shared/funds/draft';
+import {
+  APPROVE_LIMIT,
+  type ApproveAnswer,
+  type FundDraft,
+  type PasteAnswer,
+} from '../../shared/funds/draft';
 import type { FactSheetAnswer } from '../../shared/funds/factSheet';
+import type { PublicFundList, WebsiteAnswer } from '../../shared/funds/website';
 
 export const FUNDS_BASE_URL = `${supabaseUrl}/functions/v1/funds`;
 
@@ -52,6 +58,9 @@ async function call<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unkn
   return json as T;
 }
 
+/** Within the funds function's LIBRARY_LIST_LIMIT, which one change may name. */
+const WEBSITE_BATCH = 300;
+
 /** The funds function's LIBRARY_IDS_LIMIT: ids it takes in one request. */
 const BY_IDS_BATCH = 100;
 
@@ -61,11 +70,22 @@ export interface FundList {
   truncated: boolean;
 }
 
+/** The public page's list. No session, so no token is sent. */
+export async function fetchPublicFunds(signal?: AbortSignal): Promise<PublicFundList> {
+  const response = await fetch(`${FUNDS_BASE_URL}/website`, { signal });
+  const json = (await response.json().catch(() => null)) as Partial<PublicFundList> | null;
+  if (!response.ok || !Array.isArray(json?.funds)) {
+    throw new FundsApiError('The fund list did not load', response.status, 'REQUEST_FAILED');
+  }
+  return { funds: json.funds };
+}
+
 export const fundsApi = {
-  list: (options: { q?: string; includeArchived?: boolean } = {}) => {
+  list: (options: { q?: string; includeArchived?: boolean; offset?: number } = {}) => {
     const params = new URLSearchParams();
     if (options.q) params.set('q', options.q);
     if (options.includeArchived) params.set('archived', '1');
+    if (options.offset) params.set('offset', String(options.offset));
     const query = params.toString();
     return call<FundList>('GET', `/library${query ? `?${query}` : ''}`);
   },
@@ -99,6 +119,8 @@ export const fundsApi = {
     call<FactSheetAnswer>('POST', `/library/${encodeURIComponent(id)}/read-fact-sheet`),
   /** Admin only: new figures waiting for approval. */
   drafts: () => call<{ drafts: FundDraft[] }>('GET', '/drafts'),
+  /** Admin only: puts the figures in Claude's or ChatGPT's reply up for approval. */
+  pasteFigures: (text: string) => call<PasteAnswer>('POST', '/drafts/paste', { text }),
   /**
    * Super admin only: saves these figures onto their funds. The function takes
    * at most APPROVE_LIMIT a request, so more go in batches, one after another.
@@ -117,4 +139,21 @@ export const fundsApi = {
   /** Super admin only: keeps the fund's current figures. */
   dismissDraft: (id: string) =>
     call<{ dismissed: string }>('POST', `/drafts/${encodeURIComponent(id)}/dismiss`),
+  /**
+   * Super admin only: puts funds on the public page or takes them off, in
+   * batches, one after another.
+   */
+  setWebsite: async (change: { add: string[]; remove: string[] }): Promise<WebsiteAnswer> => {
+    const answer: WebsiteAnswer = { added: 0, removed: 0, refused: [] };
+    for (const key of ['add', 'remove'] as const) {
+      for (let i = 0; i < change[key].length; i += WEBSITE_BATCH) {
+        const ids = change[key].slice(i, i + WEBSITE_BATCH);
+        const batch = await call<WebsiteAnswer>('POST', '/website', { [key]: ids });
+        answer.added += batch.added;
+        answer.removed += batch.removed;
+        answer.refused.push(...batch.refused);
+      }
+    }
+    return answer;
+  },
 };

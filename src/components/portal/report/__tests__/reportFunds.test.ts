@@ -26,6 +26,7 @@ const fund = (id: string, over: Partial<Fund> = {}): Fund => ({
   factSheetUrl: null,
   returns: { y1: 12.4, y3: 9.1, y5: -1.25, y10: null, si: null },
   archived: false,
+  onWebsite: false,
   factSheetCheck: null,
   updatedAt: '2026-12-01T00:00:00Z',
   ...over,

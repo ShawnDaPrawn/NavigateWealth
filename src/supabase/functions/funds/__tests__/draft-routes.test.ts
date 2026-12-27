@@ -1,5 +1,5 @@
 /**
- * Approving new figures: who may do it, what reaches
+ * Approving new figures and pasting them in: who may do each, what reaches
  * the fund, and what is refused with a reason.
  */
 import { readFileSync } from 'node:fs';
@@ -195,12 +195,75 @@ describe('POST /funds/drafts/:id/dismiss', () => {
   });
 });
 
+describe('POST /funds/drafts/paste', () => {
+  const HEADER =
+    'fund, isin, sheet_date, sheet_link, return_1y, return_3y, return_since_inception, annual_fee';
+
+  it('puts good lines up for approval and says why the rest were not', async () => {
+    const { post, proposed, rows } = await build();
+    const text = [
+      HEADER,
+      'Allan Gray Balanced Fund, ZAE000001012, 2026-11-30, https://example.com/nov.pdf, 14.2, 11, 14.1, 1.42',
+      // The same fund again, by its name alone.
+      'Allan Gray Balanced Fund, , 2026-11-30, https://example.com/nov.pdf, 1, 1, 1, 1',
+      'Unknown Fund, ZAE000004412, 2026-11-30, https://example.com/x.pdf, 1, 1, 1, 1',
+    ].join('\n');
+    const answer = await (await post('/paste', { text })).json();
+
+    expect(answer.added).toBe(1);
+    expect(answer.refused).toEqual([
+      {
+        line: 3,
+        fund: 'Allan Gray Balanced Fund',
+        reason: 'Listed twice; the first line was used.',
+      },
+      { line: 4, fund: 'Unknown Fund', reason: 'Not in the fund library.' },
+    ]);
+    expect(proposed).toHaveLength(1);
+    expect(proposed[0]).toMatchObject({
+      source: 'paste',
+      userId: 'owner-1',
+      problems: [],
+      // The month's sheet may be at a new address, and the mix is kept.
+      input: { factSheetUrl: 'https://example.com/nov.pdf', mix: FUND.mix, returns: { y1: 14.2 } },
+    });
+    expect(rows[0].returns.y1).toBe(12);
+  });
+
+  it('holds a pasted line to the fact sheet checks', async () => {
+    const { post, proposed } = await build();
+    const line = (name: string, date: string) =>
+      post('/paste', { text: `${HEADER}\n${name}, ZAE000001012, ${date}, , 14, 11, 14, 1.4` });
+    const reason = async (res: Response) => (await res.json()).refused[0].reason;
+    expect(await reason(await line('Coronation Top 20', '2026-11-30'))).toMatch(/not this fund/);
+    expect(await reason(await line('Allan Gray Balanced', '2026-09-30'))).toMatch(/older/);
+    expect(await reason(await line('Allan Gray Balanced', '2027-01-31'))).toMatch(/after today/);
+    expect(proposed).toHaveLength(0);
+  });
+
+  it('is for admins, and needs some text', async () => {
+    expect((await (await build({ admin: false })).post('/paste', { text: 'x' })).status).toBe(403);
+    expect((await (await build()).post('/paste', { text: ' ' })).status).toBe(400);
+  });
+});
+
 describe('the drafts table', () => {
   /** Answers each query in turn, and records every call. */
   function recordingClient(...answers: unknown[]) {
     const calls: Array<[string, unknown[]]> = [];
     const builder: Record<string, unknown> = {};
-    for (const name of ['from', 'select', 'insert', 'update', 'eq', 'is', 'in', 'limit', 'rpc']) {
+    for (const name of [
+      'from',
+      'select',
+      'insert',
+      'update',
+      'eq',
+      'is',
+      'in',
+      'order',
+      'range',
+      'rpc',
+    ]) {
       builder[name] = (...args: unknown[]) => {
         calls.push([name, args]);
         return builder;
@@ -234,6 +297,23 @@ describe('the drafts table', () => {
       created_by: null,
     });
     expect(calls).toContainEqual(['update', [{ sheet_seen_date: '2026-11-30' }]]);
+  });
+
+  it('reads past the first page when more wait than one answer holds', async () => {
+    const row = (n: number) => ({
+      id: `d${n}`,
+      input: NEW,
+      source: 'sheet',
+      fund: { id: `f${n}`, name: `Fund ${n}`, fact_sheet_date: null },
+    });
+    const page = Array.from({ length: 500 }, (_, n) => row(n));
+    const { client, calls } = recordingClient({ data: page }, { data: [row(500)] });
+    expect(await createSupabaseDraftStore(client).open()).toHaveLength(501);
+    const ranges = calls.filter(([name]) => name === 'range').map(([, args]) => args);
+    expect(ranges).toEqual([
+      [0, 499],
+      [500, 999],
+    ]);
   });
 
   it('tries again when other figures got in between, and gives up after that', async () => {

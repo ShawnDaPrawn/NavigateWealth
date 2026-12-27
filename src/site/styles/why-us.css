@@ -73,7 +73,7 @@
 .nw-site .nw-wrap.nwwu-hero-inner {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
   gap: 48px 64px;
   align-items: center;
   padding-top: clamp(48px, 7vw, 88px);
@@ -320,7 +320,8 @@
   margin: 28px 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  /* Never more than two across: four make two full rows. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(210px, 34%)), 1fr));
   gap: 10px;
 }
 .nw-site .nwwu-panel-feats li {
@@ -369,6 +370,16 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 20px;
+}
+@media (min-width: 641px) {
+  .nw-site .nwwu-adv-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1101px) {
+  .nw-site .nwwu-adv-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .nw-site .nwwu-card {
   padding: 28px;
@@ -533,6 +544,7 @@
   color: var(--nw-white);
 }
 .nw-site .nwwu-step-d {
+  max-width: 640px;
   margin: 8px 0 0;
   font-size: 15px;
   font-weight: 400;

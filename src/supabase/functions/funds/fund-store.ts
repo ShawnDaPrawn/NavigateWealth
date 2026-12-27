@@ -37,8 +37,13 @@ export interface FundListQuery {
   /** Matched against name, manager, category and ISIN; letters and digits only. */
   q?: string;
   limit: number;
+  /** Funds to pass over first, for the pages after the first. */
+  offset?: number;
   includeArchived?: boolean;
 }
+
+/** A fund whose sheet is due, with the hash of the file read last time. */
+export type DueFund = Fund & { sheetHash: string | null };
 
 export interface FundStore {
   /** Funds by name; one more than `limit` is asked for, to tell the caller there are more. */
@@ -62,15 +67,27 @@ export interface FundStore {
     sheetBefore: string;
     checkedBefore: string;
     limit: number;
-  }): Promise<Fund[]>;
-  /** Records the refresh's look at a fund's sheet. */
-  recordCheck(id: string, check: FactSheetCheck): Promise<void>;
+  }): Promise<DueFund[]>;
+  /**
+   * Records the refresh's look at a fund's sheet, and the file it read, if it
+   * read one. The file is not kept if the fund changed after `fundUpdatedAt`:
+   * what was corrected may be what the sheet was held for, so it is read again.
+   */
+  recordCheck(
+    id: string,
+    check: FactSheetCheck,
+    file?: { hash: string; fundUpdatedAt: string },
+  ): Promise<void>;
   /**
    * How many active policies hold each fund, by fund id
    * (`fund_policy_counts()`, migration 20261213235035). Funds no policy holds
    * are left out.
    */
   policyCounts(): Promise<Record<string, number>>;
+  /** The funds the public page lists, by name. */
+  onWebsite(): Promise<Fund[]>;
+  /** Puts funds on the website or takes them off; how many changed. Archived funds are left alone. */
+  setOnWebsite(ids: string[], on: boolean, userId: string): Promise<number>;
 }
 
 export interface FundRow {
@@ -100,11 +117,12 @@ export interface FundRow {
   fact_sheet_check: string | null;
   fact_sheet_check_note: string | null;
   archived_at: string | null;
+  on_website: boolean;
   updated_at: string;
 }
 
 export const FUND_COLUMNS =
-  'id, name, manager, asisa_category, isin, share_class, currency, inception_date, equity, bonds, property, cash, other, offshore, annual_cost, fact_sheet_date, fact_sheet_url, return_1y, return_3y, return_5y, return_10y, return_since_inception, fact_sheet_checked_at, fact_sheet_check, fact_sheet_check_note, archived_at, updated_at';
+  'id, name, manager, asisa_category, isin, share_class, currency, inception_date, equity, bonds, property, cash, other, offshore, annual_cost, fact_sheet_date, fact_sheet_url, return_1y, return_3y, return_5y, return_10y, return_since_inception, fact_sheet_checked_at, fact_sheet_check, fact_sheet_check_note, archived_at, on_website, updated_at';
 
 /** Postgres numerics can come back as strings. */
 function num(value: number | string | null): number | null {
@@ -152,6 +170,7 @@ export function fundFromRow(row: FundRow): Fund {
           }
         : null,
     archived: row.archived_at !== null,
+    onWebsite: row.on_website === true,
     updatedAt: row.updated_at,
   };
 }
@@ -177,6 +196,16 @@ export function rowFromInput(input: FundInput): Record<string, unknown> {
     return_10y: input.returns.y10,
     return_since_inception: input.returns.si,
   };
+}
+
+/** PostgREST answers at most this many rows. */
+const ROWS_PER_REQUEST = 1000;
+
+/** Ids go in a request's address, which has a limit. */
+const IDS_PER_REQUEST = 100;
+
+function* batches(ids: readonly string[]): Generator<string[]> {
+  for (let i = 0; i < ids.length; i += IDS_PER_REQUEST) yield ids.slice(i, i + IDS_PER_REQUEST);
 }
 
 /** What a search may contain: the name key's letters, digits and spaces. */
@@ -205,12 +234,13 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
   const supabase = (): SupabaseClient => client ?? serviceClient();
 
   return {
-    async list({ q, limit, includeArchived }) {
+    async list({ q, limit, offset = 0, includeArchived }) {
       let query = supabase()
         .from('funds')
         .select(FUND_COLUMNS)
         .order('name', { ascending: true })
-        .limit(limit + 1);
+        .order('id', { ascending: true })
+        .range(offset, offset + limit);
       if (!includeArchived) query = query.is('archived_at', null);
       const term = searchTerm(q);
       if (term) {
@@ -228,14 +258,13 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
     },
 
     async byIds(ids) {
-      if (ids.length === 0) return [];
-      const { data, error } = await supabase()
-        .from('funds')
-        .select(FUND_COLUMNS)
-        .in('id', ids)
-        .order('name', { ascending: true });
-      if (error) throw new Error(`funds read failed: ${error.message}`);
-      return ((data ?? []) as FundRow[]).map(fundFromRow);
+      const funds: Fund[] = [];
+      for (const batch of batches(ids)) {
+        const { data, error } = await supabase().from('funds').select(FUND_COLUMNS).in('id', batch);
+        if (error) throw new Error(`funds read failed: ${error.message}`);
+        funds.push(...((data ?? []) as FundRow[]).map(fundFromRow));
+      }
+      return funds.sort((a, b) => a.name.localeCompare(b.name));
     },
 
     async create(input, userId) {
@@ -266,6 +295,10 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
           ...rowFromInput(input),
           // Keep the first archive time when an archived fund is edited.
           archived_at: archived ? (wasArchivedAt ?? now) : null,
+          // What an admin corrected may be what the last reading was held for.
+          sheet_hash: null,
+          // An archived fund comes off the website, and stays off if it comes back.
+          ...(archived ? { on_website: false } : {}),
           // A new link is a sheet not read yet.
           ...(before.fact_sheet_url === input.factSheetUrl ? {} : { sheet_seen_date: null }),
           updated_at: now,
@@ -282,7 +315,7 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
     async dueForCheck({ sheetBefore, checkedBefore, limit }) {
       const { data, error } = await supabase()
         .from('funds')
-        .select(FUND_COLUMNS)
+        .select(`${FUND_COLUMNS}, sheet_hash`)
         .is('archived_at', null)
         .not('fact_sheet_url', 'is', null)
         // Both values are dates this module was handed by the job, quoted so
@@ -293,10 +326,13 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
         .order('fact_sheet_checked_at', { ascending: true, nullsFirst: true })
         .limit(limit);
       if (error) throw new Error(`funds read failed: ${error.message}`);
-      return ((data ?? []) as FundRow[]).map(fundFromRow);
+      return ((data ?? []) as Array<FundRow & { sheet_hash: string | null }>).map((row) => ({
+        ...fundFromRow(row),
+        sheetHash: row.sheet_hash,
+      }));
     },
 
-    async recordCheck(id, check) {
+    async recordCheck(id, check, file) {
       const { error } = await supabase()
         .from('funds')
         .update({
@@ -306,6 +342,47 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
         })
         .eq('id', id);
       if (error) throw new Error(`funds write failed: ${error.message}`);
+      if (!file) return;
+      const { error: fileError } = await supabase()
+        .from('funds')
+        .update({ sheet_hash: file.hash })
+        .eq('id', id)
+        .eq('updated_at', file.fundUpdatedAt);
+      if (fileError) throw new Error(`funds write failed: ${fileError.message}`);
+    },
+
+    async onWebsite() {
+      const funds: Fund[] = [];
+      for (;;) {
+        const { data, error } = await supabase()
+          .from('funds')
+          .select(FUND_COLUMNS)
+          .eq('on_website', true)
+          .is('archived_at', null)
+          .order('name', { ascending: true })
+          .order('id', { ascending: true })
+          .range(funds.length, funds.length + ROWS_PER_REQUEST - 1);
+        if (error) throw new Error(`funds read failed: ${error.message}`);
+        const rows = (data ?? []) as FundRow[];
+        funds.push(...rows.map(fundFromRow));
+        if (rows.length < ROWS_PER_REQUEST) return funds;
+      }
+    },
+
+    async setOnWebsite(ids, on, userId) {
+      let changed = 0;
+      for (const batch of batches(ids)) {
+        const { data, error } = await supabase()
+          .from('funds')
+          .update({ on_website: on, updated_at: new Date().toISOString(), updated_by: userId })
+          .in('id', batch)
+          .eq('on_website', !on)
+          .is('archived_at', null)
+          .select('id');
+        if (error) throw new Error(`funds write failed: ${error.message}`);
+        changed += (data ?? []).length;
+      }
+      return changed;
     },
 
     async policyCounts() {

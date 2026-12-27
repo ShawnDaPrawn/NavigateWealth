@@ -41,7 +41,7 @@ const NOTICE = "Bookings require at least one full business day's notice.";
 const NEXT_STEPS = [
   'We receive your request and send a confirmation to your email.',
   'We contact you within 24 hours on business days to confirm your appointment.',
-  `We meet — in person at our ${COMPANY.address.city} office, by video or by phone, in ${COMPANY.languages.join(' or ')}.`,
+  `We meet — in person, by video or by phone, in ${COMPANY.languages.join(' or ')}.`,
 ] as const;
 
 const MARKS = [

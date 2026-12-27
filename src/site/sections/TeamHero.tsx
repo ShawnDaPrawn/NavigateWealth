@@ -85,7 +85,7 @@ export function TeamHero({
               src={portrait.src}
               imageKey={portrait.imageKey}
               alt={portrait.alt}
-              sizes="(min-width: 540px) 480px, 100vw"
+              sizes="(min-width: 2400px) 672px, (min-width: 1700px) 548px, (min-width: 540px) 480px, 100vw"
               width={1254}
               height={1254}
               priority
