@@ -260,6 +260,24 @@ describe('GET /portal-connections', () => {
     expect(entry.message).toContain('password has expired');
   });
 
+  it.each([
+    [1, 'testing'],
+    [20, 'untested'],
+  ])('a sign-in test last heard from %i minutes ago reads as %s', async (minutes, state) => {
+    seedListablePrerequisites();
+    const updatedAt = new Date(Date.now() - minutes * 60_000).toISOString();
+    kvStore.set(`portal-job:latest:${PROVIDER}:${CATEGORY}`, { jobId: 'test', updatedAt });
+    kvStore.set('portal-job:test', {
+      id: 'test',
+      connectionTest: true,
+      status: 'running',
+      updatedAt,
+    });
+    const body = await (await req('/portal-connections')).json();
+    const entry = body.connections.find((c: { providerId: string }) => c.providerId === PROVIDER);
+    expect(entry.state).toBe(state);
+  });
+
   it('asks for credentials before asking anyone to test them', async () => {
     seedListablePrerequisites({ credentials: null });
     const body = await (await req('/portal-connections')).json();
