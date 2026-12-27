@@ -74,8 +74,9 @@ export function makeKvMock() {
       return true;
     }),
     delIfFieldEquals: vi.fn(async (key: string, field: string, equals: string) => {
+      // Compared as text, as `value->>field` is.
       const current = kvStore.get(key) as Record<string, unknown> | undefined;
-      if (current?.[field] === equals) kvStore.delete(key);
+      if (current?.[field] != null && String(current[field]) === equals) kvStore.delete(key);
     }),
     mdelUnlessFieldEquals: vi.fn(async (keys: string[], field: string, value: string) =>
       keys.filter((key) => {
