@@ -3,6 +3,7 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
 import { assertClientAccess, assertStaffClientAccess } from './client-access.ts';
+import { publishedAnalysisFor } from './needs-analysis-client-view.ts';
 import { SaveSessionSchema } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { nextVersion, versionSuffix } from './fna-versioning.ts';
@@ -214,7 +215,7 @@ app.get('/client/:clientId/latest-published', async (c) => {
         ? `✅ Latest published Estate Planning session found: ${latest.id}`
         : '⚠️ No published Estate Planning FNA',
     );
-    return c.json({ success: true, data: latest });
+    return c.json({ success: true, data: publishedAnalysisFor(user, latest) });
   } catch (error: unknown) {
     log.error('❌ Error fetching latest published Estate Planning FNA:', error);
     return fnaErrorResponse(c, error);

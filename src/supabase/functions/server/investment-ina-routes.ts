@@ -8,6 +8,7 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
 import { assertClientAccess, assertStaffClientAccess } from './client-access.ts';
+import { publishedAnalysisFor } from './needs-analysis-client-view.ts';
 import { SaveInvestmentSessionSchema } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { versionSuffix } from './fna-versioning.ts';
@@ -196,7 +197,7 @@ investmentInaRoutes.get('/client/:clientId/latest-published', async (c) => {
         ? `✅ Latest published Investment INA found: ${latest.id}`
         : '⚠️ No published Investment INA',
     );
-    return c.json({ success: true, data: latest });
+    return c.json({ success: true, data: publishedAnalysisFor(user, latest) });
   } catch (error: unknown) {
     log.error('❌ Error fetching latest published Investment INA:', error);
     // fnaErrorResponse, not a flat 500: this route now authenticates, and an

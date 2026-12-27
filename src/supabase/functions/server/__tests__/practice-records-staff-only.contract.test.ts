@@ -31,6 +31,8 @@ import { request, routeRegistrations } from './helpers/contract-harness.ts';
 const CLIENT = '11111111-1111-4111-8111-111111111111';
 
 const caller = vi.hoisted(() => ({ role: 'client' }));
+/** What every key holds, beside whose it is. */
+const stored = vi.hoisted(() => ({ status: 'published', adjustments: {} as object }));
 const storage = vi.hoisted(() => vi.fn());
 
 vi.mock('../stderr-logger.ts', async () => {
@@ -47,12 +49,12 @@ vi.mock('../fna-auth.ts', async (original) => ({
   ...(await original<typeof import('../fna-auth.ts')>()),
   authenticateUser: vi.fn(async () => ({ id: CLIENT, email: 'me@example.test', ...caller })),
 }));
-/** Every key holds the client's own published record. */
+/** Every key holds the client's own record. */
 vi.mock('../kv_store.tsx', () => {
   const own = () => ({
     id: '11111111-1111-4111-8111-111111111111-v1',
     clientId: '11111111-1111-4111-8111-111111111111',
-    status: 'published',
+    ...stored,
     version: 1,
     inputs: {},
     results: {},
@@ -138,6 +140,7 @@ beforeEach(() => {
   vi.stubGlobal('Deno', { env: { get: () => 'set' } });
   vi.clearAllMocks();
   caller.role = 'client';
+  Object.assign(stored, { status: 'published', adjustments: {} });
 });
 
 describe("a client's own sign-in", () => {
@@ -157,13 +160,25 @@ describe("a client's own sign-in", () => {
     expect(storage).not.toHaveBeenCalled();
   });
 
-  it.each(routes.filter(({ name }) => READ_BY_THE_CLIENT.includes(name)))(
+  describe.each(routes.filter(({ name }) => READ_BY_THE_CLIENT.includes(name)))(
     'opens $name',
-    async (route) => {
-      const res = await ask(route);
+    (route) => {
+      it('without the reasons for what the adviser changed', async () => {
+        stored.adjustments = { figure: 2, reason: 'For the file', notes: 'For the file' };
+        const res = await ask(route);
 
-      expect(res.status).toBe(200);
-      expect((await res.json()).data).toMatchObject({ clientId: CLIENT, status: 'published' });
+        expect(res.status).toBe(200);
+        const { data } = await res.json();
+        expect(data).toMatchObject({ clientId: CLIENT, status: 'published' });
+        expect(data.adjustments).toEqual({ figure: 2 });
+      });
+
+      it('once it is published', async () => {
+        stored.status = 'draft';
+        const res = await ask(route);
+
+        expect([res.status, (await res.json()).data]).toEqual([200, null]);
+      });
     },
   );
 });

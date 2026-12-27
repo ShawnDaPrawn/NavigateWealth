@@ -12,6 +12,7 @@ import {
   assertStaffClientAccess,
   assertStaffRecordAccess,
 } from './client-access.ts';
+import { publishedAnalysisFor } from './needs-analysis-client-view.ts';
 import { SaveTaxPlanningSessionSchema } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { nextVersion, versionSuffix } from './fna-versioning.ts';
@@ -212,7 +213,7 @@ taxPlanningRoutes.get('/client/:clientId/latest-published', async (c) => {
       .filter((s: VersionedSession) => s.status === 'published')
       .sort((a: VersionedSession, b: VersionedSession) => b.version - a.version);
 
-    return c.json({ success: true, data: published[0] || null });
+    return c.json({ success: true, data: publishedAnalysisFor(user, published[0]) });
   } catch (error: unknown) {
     return fnaErrorResponse(c, error);
   }

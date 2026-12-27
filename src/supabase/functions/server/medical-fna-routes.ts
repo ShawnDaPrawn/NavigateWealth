@@ -12,6 +12,7 @@ import {
   assertStaffClientAccess,
   assertStaffRecordAccess,
 } from './client-access.ts';
+import { publishedAnalysisFor } from './needs-analysis-client-view.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import {
   CreateSessionSchema,
@@ -264,7 +265,7 @@ medicalFnaRoutes.get('/client/:clientId/latest-published', async (c) => {
         ? `✅ Latest published Medical FNA found: ${latestPublished.id}`
         : '⚠️ No published Medical FNA',
     );
-    return c.json({ success: true, data: latestPublished });
+    return c.json({ success: true, data: publishedAnalysisFor(user, latestPublished) });
   } catch (error: unknown) {
     log.error('❌ Error fetching latest published Medical FNA:', error);
     return fnaErrorResponse(c, error);

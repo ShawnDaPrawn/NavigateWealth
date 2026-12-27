@@ -14,6 +14,7 @@ import {
   assertStaffClientAccess,
   assertStaffRecordAccess,
 } from './client-access.ts';
+import { publishedAnalysisFor } from './needs-analysis-client-view.ts';
 import { CreateRiskPlanningFnaSchema, UpdateRiskPlanningFnaSchema } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { nextVersion } from './fna-versioning.ts';
@@ -127,17 +128,7 @@ riskPlanningFnaRoutes.get('/client/:clientId/latest', async (c) => {
     const latestKey = `risk_planning_fna:${clientId}:latest`;
     const latest = await kv.get(latestKey);
 
-    if (!latest) {
-      return c.json({
-        success: true,
-        data: null,
-      });
-    }
-
-    return c.json({
-      success: true,
-      data: latest,
-    });
+    return c.json({ success: true, data: publishedAnalysisFor(user, latest) });
   } catch (error) {
     log.error('❌ Error fetching latest FNA:', error);
     return fnaErrorResponse(c, error);

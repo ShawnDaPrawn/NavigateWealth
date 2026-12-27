@@ -14,6 +14,7 @@ import {
   assertStaffClientAccess,
   assertStaffRecordAccess,
 } from './client-access.ts';
+import { publishedAnalysisFor } from './needs-analysis-client-view.ts';
 import {
   CreateSessionSchema,
   PUBLISHED_FNA_IS_LOCKED,
@@ -444,13 +445,13 @@ retirementFnaRoutes.get('/client/:clientId/latest-published', async (c) => {
       for (let i = list.length - 1; i >= 0; i--) {
         const session = await kv.get(`retirement_fna:${list[i]}`);
         if (session && session.status === 'published') {
-          return c.json({ success: true, data: session });
+          return c.json({ success: true, data: publishedAnalysisFor(user, session) });
         }
       }
       return c.json({ success: true, data: null }); // No published found
     }
 
-    return c.json({ success: true, data: latest });
+    return c.json({ success: true, data: publishedAnalysisFor(user, latest) });
   } catch (error: unknown) {
     return fnaErrorResponse(c, error);
   }
