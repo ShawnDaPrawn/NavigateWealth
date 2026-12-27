@@ -26,7 +26,7 @@ import {
   SelectValue,
 } from '../../../../../ui/select';
 import { EmailPreview } from '../EmailPreview';
-import { findRecipient, recipientIdOf } from '../../recipientIdentity';
+import { findRecipient, recipientIdOf, recipientLabel } from '../../recipientIdentity';
 
 interface StudioPreviewDialogProps {
   documentUrl: string | undefined;
@@ -88,7 +88,7 @@ export function StudioPreviewDialog({
                         className="w-2.5 h-2.5 rounded-full ring-1 ring-black/10"
                         style={{ backgroundColor: color }}
                       />
-                      {s.name}
+                      {recipientLabel(s)}
                     </span>
                   </SelectItem>
                 );

@@ -37,7 +37,12 @@ import {
 } from 'lucide-react';
 import type { EsignField, FieldType, SignerFormData } from '../types';
 import { SIGNER_COLORS } from '../constants';
-import { findRecipient, findRecipientIndex, recipientIdOf } from '../recipientIdentity';
+import {
+  findRecipient,
+  findRecipientIndex,
+  recipientIdOf,
+  recipientLabel,
+} from '../recipientIdentity';
 
 interface FieldPaletteProps {
   signers: SignerFormData[];
@@ -316,7 +321,7 @@ export function FieldPalette({
 
   // Get signer name
   const getSignerName = (signerId: string): string =>
-    findRecipient(signers, signerId)?.name || 'No recipient';
+    recipientLabel(findRecipient(signers, signerId));
 
   // Handle drag start
   const handleDragStart = (e: React.DragEvent, template: FieldTemplate) => {

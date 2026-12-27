@@ -31,6 +31,7 @@ import { recipientsToFinish } from '../../../../shared/esign/recipients';
 import { announceSent } from './announceSent';
 
 import { useEnvelopeActions } from './hooks/useEnvelopeActions';
+import { useTemplateFields } from './hooks/useTemplateFields';
 import { EsignDashboard } from './components/EsignDashboard';
 import { StepFallback } from './components/StepFallback';
 import { RecipientsStepView } from './components/RecipientsStepView';
@@ -48,15 +49,15 @@ import { describeDraftDocumentSync, syncDraftDocuments } from './draftDocuments'
 import {
   canExpressSend,
   templateHasSavedDocuments,
-  mapTemplateRecipientsToWizard,
+  wizardDataFromTemplate,
   toDraftSignerPayload,
-  buildTemplateFieldsForEnvelope,
   attachSignerIndexes,
   toInviteSignerPayload,
   signersFromResumedEnvelope,
   deriveExpiryDays,
   type TemplateContext,
   type TemplateBuilderContext,
+  type WizardData,
 } from './wizardDerivations';
 
 import type { EsignEnvelope, SignerFormData, EsignField, EsignTemplateRecord } from './types';
@@ -99,13 +100,7 @@ export function EsignModule() {
   const canDelete = canDo('esign', 'delete');
 
   // Wizard State
-  const [wizardData, setWizardData] = useState<{
-    files: File[];
-    title: string;
-    message: string;
-    expiryDays: number;
-    signers: SignerFormData[];
-  }>({
+  const [wizardData, setWizardData] = useState<WizardData>({
     files: [],
     title: '',
     message: '',
@@ -124,13 +119,17 @@ export function EsignModule() {
     sendInvites,
     voidEnvelope,
     deleteEnvelope,
-    saveFields,
+    saveFields: storeFields,
     downloadDocument,
     getLastUploadError,
     uploading,
     sending,
     savingFields,
   } = useEnvelopeActions();
+  const { saveFields, placeTemplateFields, storeWaitingFields } = useTemplateFields(
+    storeFields,
+    setActiveEnvelope,
+  );
 
   // ==================== NAVIGATION HANDLERS ====================
 
@@ -188,55 +187,45 @@ export function EsignModule() {
     await esignApi.saveDraftSigners(envelopeId, toDraftSignerPayload(signers));
   };
 
-  const hydrateTemplateFieldsOntoEnvelope = async (params: {
-    envelope: EsignEnvelope;
-    template: EsignTemplateRecord;
-    signers: SignerFormData[];
-    documentMap?: Record<string, string>;
-  }): Promise<EsignField[]> => {
-    const fields = buildTemplateFieldsForEnvelope(params);
-
-    if (fields.length > 0) {
-      await saveFields(params.envelope.id, fields);
-      setActiveEnvelope({ ...params.envelope, fields });
-    }
-
-    return fields;
-  };
-
   const materialiseTemplateDraftForWizard = async (
     template: EsignTemplateRecord,
     options?: {
-      campaignId?: string;
-      packetRunId?: string;
-      packetStepIndex?: number;
+      /**
+       * What the wizard holds, when it was set in the same press: `wizardData`
+       * is then still that of the render before. "Edit template" read it all
+       * the same, and opened without the template's fields and recipients.
+       */
+      wizard?: WizardData;
       /** See `materialiseEnvelopeFromWizard`: the exit path cannot swallow this. */
       strict?: boolean;
     },
-  ): Promise<{
-    envelope: EsignEnvelope;
-    fields: EsignField[];
-    documentMap: Record<string, string>;
-  }> => {
+  ): Promise<{ envelope: EsignEnvelope; fields: EsignField[] }> => {
+    const { files, title, message, expiryDays, signers } = options?.wizard ?? wizardData;
     const result = await esignApi.materialiseTemplateDraft({
       templateId: template.id,
-      title: wizardData.title || template.name,
-      message: wizardData.message,
-      expiryDays: wizardData.expiryDays,
-      campaignId: options?.campaignId,
-      packetRunId: options?.packetRunId,
-      packetStepIndex: options?.packetStepIndex,
+      title: title || template.name,
+      message,
+      expiryDays,
     });
 
     setPendingEnvelopes([]);
     setActiveEnvelope(result.envelope);
-    uploadedFilesRef.current = [...wizardData.files];
+    uploadedFilesRef.current = [...files];
     sessionDraftIdRef.current = result.envelope.id;
     const url = result.envelope.document?.url || result.envelope.documentUrl;
     if (url) setDocumentUrl(url);
 
+    // Before the recipients: a draft that is there already gets those again on
+    // the next try, but not the fields of the template.
+    const fields = await placeTemplateFields({
+      envelope: result.envelope,
+      template,
+      signers,
+      documentMap: result.documentMap,
+    });
+
     try {
-      await syncDraftSigners(result.envelope.id, wizardData.signers);
+      await syncDraftSigners(result.envelope.id, signers);
     } catch (draftErr) {
       if (options?.strict) throw draftErr;
       logger.warn('Failed to persist draft signers on template draft (non-critical):', {
@@ -244,18 +233,7 @@ export function EsignModule() {
       });
     }
 
-    const hydratedFields = await hydrateTemplateFieldsOntoEnvelope({
-      envelope: result.envelope,
-      template,
-      signers: wizardData.signers,
-      documentMap: result.documentMap,
-    });
-
-    return {
-      envelope: { ...result.envelope, fields: hydratedFields },
-      fields: hydratedFields,
-      documentMap: result.documentMap,
-    };
+    return { envelope: { ...result.envelope, fields }, fields };
   };
 
   /**
@@ -274,13 +252,7 @@ export function EsignModule() {
     // Map template recipients → SignerFormData slots. Names default to
     // the template's recipient name (e.g. "Client", "Adviser") so the
     // user just has to fill in the email; this is the express-wizard win.
-    setWizardData({
-      files: [],
-      title: template.name,
-      message: template.defaultMessage || '',
-      expiryDays: template.defaultExpiryDays ?? 30,
-      signers: mapTemplateRecipientsToWizard(template),
-    });
+    setWizardData(wizardDataFromTemplate(template));
     setView(templateHasSavedDocuments(template) ? 'wizard-recipients' : 'wizard-upload');
   };
 
@@ -345,13 +317,8 @@ export function EsignModule() {
       category: template.category,
     });
     setTemplateContext({ template, version: template.version ?? 1 });
-    setWizardData({
-      files: [],
-      title: template.name,
-      message: template.defaultMessage || '',
-      expiryDays: template.defaultExpiryDays ?? 30,
-      signers: mapTemplateRecipientsToWizard(template),
-    });
+    const wizard = wizardDataFromTemplate(template);
+    setWizardData(wizard);
 
     if (!templateHasSavedDocuments(template)) {
       setView('wizard-upload');
@@ -359,11 +326,13 @@ export function EsignModule() {
     }
 
     try {
-      await materialiseTemplateDraftForWizard(template);
+      // Strict: a template saved from a draft without recipients has none.
+      await materialiseTemplateDraftForWizard(template, { wizard, strict: true });
       setView('prepare');
       toast.success(`Template "${template.name}" loaded for editing.`);
     } catch (error: unknown) {
       logger.error('Failed to open template builder:', error);
+      if (sessionDraftIdRef.current) await deleteEnvelope(sessionDraftIdRef.current);
       resetWizardState();
       toast.error(error instanceof Error ? error.message : 'Failed to load template builder');
     }
@@ -431,6 +400,7 @@ export function EsignModule() {
           error: draftErr,
         });
       }
+      await storeWaitingFields(activeEnvelope.id);
       await syncWizardFilesIntoDraft(activeEnvelope.id);
       return { envelope: activeEnvelope, fields: activeEnvelope.fields ?? [] };
     }
@@ -478,6 +448,14 @@ export function EsignModule() {
     const url = result.document?.url || result.documentUrl;
     if (url) setDocumentUrl(url);
 
+    const fields = templateContext
+      ? await placeTemplateFields({
+          envelope: result,
+          template: templateContext.template,
+          signers: wizardData.signers,
+        })
+      : [];
+
     try {
       await syncDraftSigners(result.id, wizardData.signers);
     } catch (draftErr) {
@@ -485,20 +463,7 @@ export function EsignModule() {
       logger.warn('Failed to persist draft signers (non-critical):', { error: draftErr });
     }
 
-    let hydratedFields: EsignField[] = [];
-    if (templateContext && templateContext.template.fields.length > 0) {
-      try {
-        hydratedFields = await hydrateTemplateFieldsOntoEnvelope({
-          envelope: result,
-          template: templateContext.template,
-          signers: wizardData.signers,
-        });
-      } catch (hydrateErr) {
-        logger.warn('Failed to hydrate template fields (non-critical):', { error: hydrateErr });
-      }
-    }
-
-    return { envelope: { ...result, fields: hydratedFields }, fields: hydratedFields };
+    return { envelope: { ...result, fields }, fields };
   };
 
   const handleRecipientsNext = async () => {
@@ -527,11 +492,11 @@ export function EsignModule() {
           expiryDays: wizardData.expiryDays,
         });
         await syncDraftSigners(activeEnvelope.id, wizardData.signers);
+        await storeWaitingFields(activeEnvelope.id);
       } catch (draftErr) {
-        logger.warn('Failed to update the existing draft (non-critical):', {
-          error: draftErr,
-        });
+        logger.error('Failed to update the existing draft:', draftErr);
         toast.error('Some changes could not be saved to the draft. Please try again.');
+        return;
       }
       await syncWizardFilesIntoDraft(activeEnvelope.id);
       setActiveEnvelope((prev) =>

@@ -20,6 +20,8 @@ import { UpdateFieldsSchema } from './esign-validation.ts';
 import { getRequestMetadata, FieldRecord } from './esign-route-helpers.ts';
 import { logAuditEvent } from './esign-services.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
+import { mgetBatched } from './kv-batch.ts';
+import { putTogether } from './repositories/kv-repository.ts';
 
 const log = createModuleLogger('esign-fields-routes');
 
@@ -55,23 +57,10 @@ fieldsRoutes.put('/envelopes/:envelopeId/fields', requireAdmin, async (c) => {
     }
     if (envelope.status !== 'draft') return c.json({ error: ALREADY_SENT }, 409);
 
-    // Get existing field IDs to clean up
     const fieldsListKey = EsignKeys.envelopeFields(envelopeId);
-    const existingFieldIds = await kv.get(fieldsListKey);
+    const listed = await kv.get(fieldsListKey);
 
-    // If existingFieldIds is an array of strings (correct format), delete those fields
-    if (Array.isArray(existingFieldIds)) {
-      for (const item of existingFieldIds) {
-        if (typeof item === 'string') {
-          await kv.del(EsignKeys.field(item));
-        }
-      }
-    }
-
-    // Prepare new fields
-    const newFieldIds: string[] = [];
-    const fieldsToReturn: FieldRecord[] = [];
-
+    const saved = new Map<string, FieldRecord>();
     for (const field of fields) {
       const fieldId =
         (field.id as string | undefined) ||
@@ -100,13 +89,26 @@ fieldsRoutes.put('/envelopes/:envelopeId/fields', requireAdmin, async (c) => {
         updated_at: new Date().toISOString(),
       };
 
-      await kv.set(EsignKeys.field(fieldId), fieldData);
-      newFieldIds.push(fieldId);
-      fieldsToReturn.push(fieldData);
+      saved.set(fieldId, fieldData);
     }
 
-    // Save list of IDs
-    await kv.set(fieldsListKey, newFieldIds);
+    // The ids come from the browser: one of another envelope's fields is not ours to write.
+    const known = await mgetBatched<FieldRecord>([...saved.keys()].map(EsignKeys.field));
+    if (known.some((field) => field?.envelope_id && field.envelope_id !== envelopeId)) {
+      return c.json({ error: 'A field belongs to another document' }, 409);
+    }
+
+    // All in one write, and only then what the list no longer names. The old
+    // fields used to be deleted first, so a save that was cut off half way
+    // left the draft without them.
+    await putTogether([
+      ...[...saved].map(([id, field]) => [EsignKeys.field(id), field] as const),
+      [fieldsListKey, [...saved.keys()]],
+    ]);
+    for (const id of Array.isArray(listed) ? listed : []) {
+      if (typeof id === 'string' && !saved.has(id)) await kv.del(EsignKeys.field(id));
+    }
+    const fieldsToReturn = [...saved.values()];
 
     // Log audit event
     const { ip, userAgent } = getRequestMetadata(c);
@@ -118,7 +120,7 @@ fieldsRoutes.put('/envelopes/:envelopeId/fields', requireAdmin, async (c) => {
       ip,
       userAgent,
       email: user.email,
-      metadata: { fieldCount: newFieldIds.length },
+      metadata: { fieldCount: saved.size },
     });
 
     return c.json({

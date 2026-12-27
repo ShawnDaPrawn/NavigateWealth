@@ -105,9 +105,7 @@ const spies = vi.hoisted(() => ({
       },
     ): Promise<{ success: boolean; refused?: string[] }> => ({ success: true }),
   ),
-  saveFields: vi.fn(async (_envelopeId: string, _fields: Array<Record<string, unknown>>) => ({
-    success: true,
-  })),
+  saveFields: vi.fn(async (_envelopeId: string, _fields: Array<Record<string, unknown>>) => true),
   voidEnvelope: vi.fn(async () => ({ success: true })),
   deleteEnvelope: vi.fn(async () => ({ success: true })),
   downloadDocument: vi.fn(),

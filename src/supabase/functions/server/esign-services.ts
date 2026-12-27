@@ -475,7 +475,7 @@ export async function getAllEnvelopes(status?: string): Promise<Record<string, u
     );
   } catch (error: unknown) {
     log.error('Failed to get all envelopes:', error);
-    return [];
+    throw error;
   }
 }
 
@@ -663,8 +663,10 @@ export async function getEnvelopeSigners(envelopeId: string): Promise<EsignSigne
 }
 
 /**
- * Get signer by token
+ * The signer a link belongs to, or null for a link that nobody knows. A failed
+ * read is neither: "no signer" told people that their good link was unavailable.
  */
+const LINK_NOT_CHECKED = 'The link could not be checked just now. Please try again.';
 export async function getSignerByToken(token: string): Promise<EsignSigner | null> {
   try {
     const signerId = await kv.get(EsignKeys.signerToken(token));
@@ -674,7 +676,7 @@ export async function getSignerByToken(token: string): Promise<EsignSigner | nul
     return signer || null;
   } catch (error: unknown) {
     log.error('Failed to get signer by token:', error);
-    return null;
+    throw new Error(LINK_NOT_CHECKED, { cause: error });
   }
 }
 
@@ -722,7 +724,7 @@ export async function getSignerByDownloadGrant(grant: string): Promise<EsignSign
     return signer && signer.envelope_id === record.envelope_id ? signer : null;
   } catch (error: unknown) {
     log.error('Failed to resolve signer download grant:', error);
-    return null;
+    throw new Error(LINK_NOT_CHECKED, { cause: error });
   }
 }
 

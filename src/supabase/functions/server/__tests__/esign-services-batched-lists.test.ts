@@ -185,6 +185,12 @@ describe('getAllEnvelopes — payload', () => {
 
     expect((await getAllEnvelopes()).map((e) => e.id)).toEqual(['e1']);
   });
+
+  it('does not pass a list that could not be read off as an empty one', async () => {
+    seedEnvelope('e1');
+    vi.mocked(kv.getByPrefix).mockRejectedValueOnce(new Error('connection lost'));
+    await expect(getAllEnvelopes()).rejects.toThrow('connection lost');
+  });
 });
 
 describe('getAllEnvelopes — read shape', () => {

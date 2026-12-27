@@ -21,7 +21,7 @@ import {
   resizeRect,
   type ResizeHandle,
 } from './placementMath';
-import { findRecipientIndex, findRecipient } from '../recipientIdentity';
+import { findRecipientIndex, findRecipient, recipientLabel } from '../recipientIdentity';
 import { PdfZoomToolbar } from './PdfZoomToolbar';
 import { usePdfZoom } from './usePdfZoom';
 import { usePdfDocument, type PageInfo } from './usePdfDocument';
@@ -609,7 +609,7 @@ function DocumentViewer({
   );
 
   const getSignerName = useCallback(
-    (signerId: string): string => findRecipient(signers, signerId)?.name || 'No recipient',
+    (signerId: string): string => recipientLabel(findRecipient(signers, signerId)),
     [signers],
   );
 
