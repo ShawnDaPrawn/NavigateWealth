@@ -25,7 +25,14 @@ import type {
   ScreeningAlert,
   StoredList,
 } from '../../../../shared/compliance/stored.ts';
-import { createKvRepository } from './kv-repository.ts';
+import { createKvRepository, type KvRepository } from './kv-repository.ts';
+import {
+  clientProfileId,
+  clientProfiles,
+  type ClientProfileRecord,
+} from './client-adviser-repository.ts';
+import * as kv from '../kv_store.tsx';
+import { createModuleLogger } from '../stderr-logger.ts';
 
 /** Ids: `live`, `draft`, and `v:<version>` for every version that was ever live. */
 export const rmcpConfigs = createKvRepository<RmcpConfig>('compliance:rmcp:');
@@ -101,7 +108,7 @@ export const obligations = createKvRepository<Obligation>('compliance:obligation
 export const fileReviews = createKvRepository<FileReview>('compliance:file-review:');
 
 export interface ComplianceMeta {
-  /** Running number for report references, per year. */
+  /** Last report numbers before the move to separate annual counters. */
   reportSequence: Record<string, number>;
   fileChecks: string[];
   obligationsSeeded: boolean;
@@ -149,3 +156,114 @@ export type {
   ScreeningAlert,
   StoredList,
 } from '../../../../shared/compliance/stored.ts';
+
+// Several Edge workers can take requests for the same person. The primary key
+// serialises the check for an existing draft with publishing a new one.
+// An abandoned claim expires after the maximum life of an Edge worker.
+const claims = createKvRepository<{ owner: string; expiresAt: number }>('compliance:claim:');
+const log = createModuleLogger('compliance-repository');
+
+export async function withComplianceClaim<T>(
+  id: 'complaints' | `subject:${string}` | `decision:${string}`,
+  action: () => Promise<T>,
+): Promise<T | null> {
+  const owner = crypto.randomUUID();
+  for (let attempt = 0; attempt < 16; attempt++) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, Math.min(attempt * 25, 250)));
+    const claim = { owner, expiresAt: Date.now() + 7 * 60_000 };
+    if (!(await claims.putIfAbsent(id, claim))) {
+      const held = await claims.get(id);
+      if (
+        !held ||
+        held.expiresAt > Date.now() ||
+        !(await claims.putIf(id, claim, 'owner', held.owner))
+      )
+        continue;
+    }
+    try {
+      return await action();
+    } finally {
+      // A release error must not turn a completed write into a failed request.
+      await kv.delIfFieldEquals(claims.key(id), 'owner', owner).catch(() => {
+        log.warn('Could not release a compliance claim. It will expire.');
+      });
+    }
+  }
+  return null;
+}
+
+/** A settings save cannot roll back the sequence. PostgREST compares JSON fields as text. */
+const counters = createKvRepository<{ last: string }>('compliance:sequence:');
+
+export async function reserveSequence(
+  series: string,
+  minimum: number | (() => Promise<number>),
+): Promise<number> {
+  let floor = typeof minimum === 'number' ? minimum : undefined;
+  for (let attempt = 0; attempt < 16; attempt++) {
+    const current = await counters.get(series);
+    if (!current && typeof minimum === 'function') floor ??= await minimum();
+    const last = Math.max(Number(current?.last ?? 0), floor ?? 0);
+    if (!Number.isSafeInteger(last + 1) || last < 0) throw new Error('Invalid compliance sequence');
+    const next = { last: String(last + 1) };
+    const reserved = current
+      ? await counters.putIf(series, next, 'last', current.last)
+      : await counters.putIfAbsent(series, next);
+    if (reserved) return last + 1;
+  }
+  throw new Error('Could not reserve a compliance reference');
+}
+
+/** Seed legacy counters in bounded pages. A truncated register cannot safely allocate a number. */
+export async function highestReference<T>(
+  source: KvRepository<T>,
+  prefix: string,
+  reference: (row: T) => string,
+): Promise<number> {
+  let last = 0;
+  let after: string | undefined;
+  do {
+    const page = await source.list({ limit: 250, startAfter: after });
+    for (const row of page.items) {
+      const value = reference(row);
+      if (!value?.startsWith(prefix)) continue;
+      const suffix = value.slice(prefix.length);
+      if (/^\d+$/.test(suffix) && Number.isSafeInteger(Number(suffix)))
+        last = Math.max(last, Number(suffix));
+    }
+    after = page.nextCursor ?? undefined;
+  } while (after);
+  return last;
+}
+
+export const complaints = createKvRepository<RegisterEntry>(registerEntries.key('complaints:'));
+
+export async function reportsForSubject(subjectId: string): Promise<RiskReport[]> {
+  return kv.getByPrefixWhereFieldEquals(riskReports.key(''), 'subjectId', subjectId);
+}
+
+/** One Postgres upsert per operation. A failed write leaves every row unchanged. */
+export async function storeFileReview(review: FileReview, breach: RegisterEntry): Promise<void> {
+  await kv.mset(
+    [fileReviews.key(review.id), registerEntries.key(`breaches:${breach.id}`)],
+    [review, breach],
+  );
+}
+
+export async function storeSignOff(
+  report: RiskReport,
+  profile?: ClientProfileRecord,
+  relationship?: SubjectRecord,
+): Promise<void> {
+  const keys = [riskReports.key(report.id)];
+  const values: unknown[] = [report];
+  if (profile) {
+    keys.push(clientProfiles.key(clientProfileId(report.subjectId)));
+    values.push(profile);
+  }
+  if (relationship) {
+    keys.push(subjectRecords.key(report.subjectId));
+    values.push(relationship);
+  }
+  await kv.mset(keys, values);
+}

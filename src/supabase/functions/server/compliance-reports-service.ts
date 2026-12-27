@@ -9,11 +9,6 @@
  */
 
 import {
-  COMPLIANCE_REVIEW_PROFILE_KEY,
-  normalizeComplianceReview,
-  type ComplianceReview,
-} from '../../../shared/compliance/clientComplianceReview.ts';
-import {
   entityHasForeignPep,
   entityPepCategory,
   entityScreeningSubjects,
@@ -35,7 +30,6 @@ import {
   relationshipOf,
   reportNumber,
   requirementRows,
-  sanctionsChecked,
   sanctionsConfirmed,
   type AdverseMedia,
   type EntityCheck,
@@ -56,22 +50,27 @@ import {
   type SubjectKind,
 } from '../../../shared/compliance/rmcp.ts';
 import { checkSaIdNumber, type ScreeningSubject } from '../../../shared/compliance/screening.ts';
-import { saDayPlus } from '../../../shared/compliance/calendar.ts';
+import { saDate, saDayPlus } from '../../../shared/compliance/calendar.ts';
 import { APIError, NotFoundError } from './error.middleware.ts';
-import {
-  getMeta,
-  getVersion,
-  requireLiveConfig,
-  saveMeta,
-  type Actor,
-} from './compliance-config-service.ts';
+import { getMeta, getVersion, requireLiveConfig, type Actor } from './compliance-config-service.ts';
 import { screen, screenParties } from './compliance-screening-service.ts';
-import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
+import {
+  clearSanctionsMatch,
+  markSanctionsMatch,
+  profileWithRating,
+} from './compliance-profile-service.ts';
 import {
   complianceEntities,
+  highestReference,
+  reportsForSubject,
+  reserveSequence,
   riskReports,
+  storeSignOff,
   subjectRecords,
+  withComplianceClaim,
 } from './repositories/compliance-repository.ts';
+
+export { markSanctionsMatch };
 
 const now = () => new Date().toISOString();
 
@@ -170,15 +169,29 @@ export async function createReport(input: CreateReportInput, actor: Actor): Prom
       );
     }
   }
-  const open = (await listReports()).find(
-    (r) => r.subjectId === input.subjectId && r.status === 'draft',
+  const created = await withComplianceClaim(`subject:${input.subjectId}`, () =>
+    openReport(input, actor, framework, config.version, entity),
   );
+  if (!created)
+    throw new APIError(
+      'A report for this person is being opened. Try again.',
+      409,
+      'REPORT_IN_PROGRESS',
+    );
+  return created;
+}
+
+async function openReport(
+  input: CreateReportInput,
+  actor: Actor,
+  framework: RmcpFramework,
+  version: string,
+  entity: ComplianceEntity | null,
+): Promise<RiskReport> {
+  const reports = await reportsForSubject(input.subjectId);
+  const open = reports.find((r) => r.status === 'draft');
   if (open) return open;
-  const waiting = (await listReports()).find(
-    (r) =>
-      r.subjectId === input.subjectId &&
-      (r.status === 'awaiting_approval' || r.status === 'stopped'),
-  );
+  const waiting = reports.find((r) => r.status === 'awaiting_approval' || r.status === 'stopped');
   if (waiting) {
     throw new APIError(
       waiting.status === 'stopped'
@@ -189,10 +202,13 @@ export async function createReport(input: CreateReportInput, actor: Actor): Prom
     );
   }
 
-  const meta = await getMeta();
-  const year = String(new Date().getUTCFullYear());
-  const sequence = (meta.reportSequence[year] ?? 0) + 1;
-  await saveMeta({ reportSequence: { ...meta.reportSequence, [year]: sequence } });
+  const at = now();
+  const year = saDate(at).slice(0, 4);
+  const sequence = await reserveSequence(`RR-${year}`, async () => {
+    const legacy = (await getMeta()).reportSequence[year] ?? 0;
+    const issued = await highestReference(riskReports, `RR-${year}-`, (row) => row.number);
+    return Math.max(legacy, issued);
+  });
 
   const known = new Set(framework.factors.flatMap((f) => f.questions.map((q) => q.id)));
   const fromRecord = entity ? pepAnswerFromRecord(framework, entity) : {};
@@ -200,7 +216,6 @@ export async function createReport(input: CreateReportInput, actor: Actor): Prom
     Object.entries({ ...(input.answers ?? {}), ...fromRecord }).filter(([id]) => known.has(id)),
   );
   const prefilled = [...new Set([...(input.prefilled ?? []), ...Object.keys(fromRecord)])];
-  const at = now();
   const report: RiskReport = {
     id: crypto.randomUUID(),
     number: reportNumber(Number(year), sequence),
@@ -209,7 +224,7 @@ export async function createReport(input: CreateReportInput, actor: Actor): Prom
     subjectName: entity?.name ?? input.subjectName,
     status: 'draft',
     step: 0,
-    rmcpVersion: config.version,
+    rmcpVersion: version,
     answers,
     prefilled: prefilled.filter((id) => id in answers),
     // A company or trust has no identity document of its own: step 2 confirms
@@ -490,12 +505,14 @@ export async function finalise(id: string, actor: Actor): Promise<RiskReport> {
     finalisedBy: actor.name,
     nextReviewOn: nextReviewDate(framework, rating.band, at),
   };
-  // What the report recorded about the relationship goes onto the person's
-  // record first, so the frozen copy below includes it.
+  // Snapshot the proposed relationship, then commit all affected rows together.
   const record = await recordRelationship(next, actor);
   next.snapshot = takeSnapshot(next, framework, record, config.settings.retentionYears, entity);
-  await riskReports.put(id, next);
-  if (!needsApproval) await writeToProfile(next);
+  await storeSignOff(
+    next,
+    needsApproval ? undefined : await profileWithRating(next),
+    asksRelationship(next.subjectKind) ? record : undefined,
+  );
   return next;
 }
 
@@ -521,7 +538,7 @@ async function recordRelationship(report: RiskReport, actor: Actor): Promise<Sub
       status: 'done',
       evidence: `Recorded in ${report.number}`,
       recordedBy: actor.name,
-      recordedAt: at.slice(0, 10),
+      recordedAt: saDate(at),
       ...(documents?.length ? { documents } : {}),
     };
   }
@@ -534,7 +551,6 @@ async function recordRelationship(report: RiskReport, actor: Actor): Promise<Sub
     requirements,
     updatedAt: at,
   };
-  await subjectRecords.put(report.subjectId, next);
   return next;
 }
 
@@ -571,15 +587,34 @@ function takeSnapshot(
   };
 }
 
-export async function approve(
+/** Only one approver can decide a pending report. Read its status under the claim. */
+async function decideWaiting(
   id: string,
-  input: { note: string; band?: RiskBand },
+  decide: (report: RiskReport) => Promise<RiskReport>,
+): Promise<RiskReport> {
+  const result = await withComplianceClaim(`decision:${id}`, async () => {
+    const report = await getReport(id);
+    if (report.status !== 'awaiting_approval') {
+      throw new APIError('This report is not waiting for approval.', 409, 'REPORT_NOT_WAITING');
+    }
+    return decide(report);
+  });
+  if (!result)
+    throw new APIError('A decision is in progress. Try again.', 409, 'REPORT_IN_PROGRESS');
+  return result;
+}
+
+type Approval = { note: string; band?: RiskBand };
+
+export async function approve(id: string, input: Approval, actor: Actor): Promise<RiskReport> {
+  return decideWaiting(id, (report) => approveWaiting(report, input, actor));
+}
+
+async function approveWaiting(
+  report: RiskReport,
+  input: Approval,
   actor: Actor,
 ): Promise<RiskReport> {
-  const report = await getReport(id);
-  if (report.status !== 'awaiting_approval') {
-    throw new APIError('This report is not waiting for approval.', 409, 'REPORT_NOT_WAITING');
-  }
   if (!input.note.trim()) throw new APIError('Say why you are satisfied.', 400, 'APPROVAL_NOTE');
   const config = await requireLiveConfig();
   // The answers are read against the RMCP version the report was scored
@@ -638,32 +673,29 @@ export async function approve(
     // Approval does not look at the entity again: what was frozen at sign-off stands.
     frozenEntity,
   );
-  await riskReports.put(id, next);
-  await writeToProfile(next);
+  await storeSignOff(next, await profileWithRating(next));
   return next;
 }
 
 export async function sendBack(id: string, note: string, actor: Actor): Promise<RiskReport> {
-  const report = await getReport(id);
-  if (report.status !== 'awaiting_approval') {
-    throw new APIError('This report is not waiting for approval.', 409, 'REPORT_NOT_WAITING');
-  }
-  if (!note.trim()) throw new APIError('Say what needs to change.', 400, 'SEND_BACK_NOTE');
-  const next: RiskReport = {
-    ...touch(report, actor, `Sent back: ${note}`),
-    status: 'draft',
-    score: null,
-    scoreBand: null,
-    band: null,
-    pepCategory: '',
-    finalisedAt: '',
-    finalisedBy: '',
-    nextReviewOn: '',
-    // A draft has no frozen record: the next sign-off takes a new one.
-    snapshot: undefined,
-  };
-  await riskReports.put(id, next);
-  return next;
+  return decideWaiting(id, async (report) => {
+    if (!note.trim()) throw new APIError('Say what needs to change.', 400, 'SEND_BACK_NOTE');
+    const next: RiskReport = {
+      ...touch(report, actor, `Sent back: ${note}`),
+      status: 'draft',
+      score: null,
+      scoreBand: null,
+      band: null,
+      pepCategory: '',
+      finalisedAt: '',
+      finalisedBy: '',
+      nextReviewOn: '',
+      // A draft has no frozen record: the next sign-off takes a new one.
+      snapshot: undefined,
+    };
+    await riskReports.put(id, next);
+    return next;
+  });
 }
 
 export async function deleteDraft(id: string): Promise<RiskReport> {
@@ -671,79 +703,6 @@ export async function deleteDraft(id: string): Promise<RiskReport> {
   assertDraft(report);
   await riskReports.remove(id);
   return report;
-}
-
-/**
- * Put the outcome on the client's profile, where the client drawer's Compliance
- * tab and the rest of the app read it. Staff reports stay in this module.
- */
-async function writeToProfile(report: RiskReport): Promise<void> {
-  if (report.subjectKind !== 'individual' || !report.band) return;
-  const key = clientProfileId(report.subjectId);
-  const profile = await clientProfiles.get(key);
-  if (!profile) return;
-  const current = normalizeComplianceReview(profile[COMPLIANCE_REVIEW_PROFILE_KEY]);
-  const on = (report.approvedAt || report.finalisedAt).slice(0, 10);
-  const review: ComplianceReview = {
-    ...current,
-    riskRating: report.band,
-    riskRatingReason: `Risk report ${report.number}, score ${report.score} under RMCP version ${report.rmcpVersion}`,
-    riskRatedAt: on,
-    // Never record a clearance that no populated sanctions list stands behind.
-    ...(sanctionsChecked(report)
-      ? {
-          sanctionsResult: 'clear' as const,
-          sanctionsScreenedAt: (report.screening?.ranAt ?? '').slice(0, 10),
-          sanctionsReference: report.number,
-        }
-      : {}),
-    lastKycReviewDate: on,
-    nextKycReviewDate: report.nextReviewOn,
-  };
-  await clientProfiles.put(key, { ...profile, [COMPLIANCE_REVIEW_PROFILE_KEY]: review });
-}
-
-/** A stop that was reopened: take the "confirmed match" this report put on the profile back off. */
-async function clearSanctionsMatch(report: RiskReport): Promise<void> {
-  if (report.subjectKind !== 'individual') return;
-  const key = clientProfileId(report.subjectId);
-  const profile = await clientProfiles.get(key);
-  if (!profile) return;
-  const current = normalizeComplianceReview(profile[COMPLIANCE_REVIEW_PROFILE_KEY]);
-  if (current.sanctionsResult !== 'confirmed-match' || current.sanctionsReference !== report.number)
-    return;
-  await clientProfiles.put(key, {
-    ...profile,
-    [COMPLIANCE_REVIEW_PROFILE_KEY]: {
-      ...current,
-      sanctionsResult: '',
-      sanctionsScreenedAt: '',
-      sanctionsReference: '',
-    } satisfies ComplianceReview,
-  });
-}
-
-/**
- * Put a confirmed sanctions match on a client's profile. Used when a report
- * stops and when a match found by re-screening is confirmed.
- */
-export async function markSanctionsMatch(
-  report: Pick<RiskReport, 'subjectKind' | 'subjectId' | 'number'>,
-): Promise<void> {
-  if (report.subjectKind !== 'individual') return;
-  const key = clientProfileId(report.subjectId);
-  const profile = await clientProfiles.get(key);
-  if (!profile) return;
-  const current = normalizeComplianceReview(profile[COMPLIANCE_REVIEW_PROFILE_KEY]);
-  await clientProfiles.put(key, {
-    ...profile,
-    [COMPLIANCE_REVIEW_PROFILE_KEY]: {
-      ...current,
-      sanctionsResult: 'confirmed-match',
-      sanctionsScreenedAt: now().slice(0, 10),
-      sanctionsReference: report.number,
-    } satisfies ComplianceReview,
-  });
 }
 
 // ============================================================================
@@ -870,7 +829,7 @@ export async function updateSubject(
       [patch.requirement.id]: {
         ...patch.requirement.state,
         recordedBy: actor.name,
-        recordedAt: patch.requirement.state.recordedAt || at.slice(0, 10),
+        recordedAt: patch.requirement.state.recordedAt || saDate(at),
         documents: documents?.length ? documents : undefined,
       },
     };

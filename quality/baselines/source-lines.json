@@ -132,7 +132,7 @@
   "src/supabase/functions/server/client-management-service.ts": 611,
   "src/supabase/functions/server/client-portal-service.ts": 767,
   "src/supabase/functions/server/compliance-records-routes.ts": 666,
-  "src/supabase/functions/server/compliance-reports-service.ts": 768,
+  "src/supabase/functions/server/compliance-reports-service.ts": 734,
   "src/supabase/functions/server/compliance-routes.ts": 686,
   "src/supabase/functions/server/esign-certificate-pdf.ts": 1000,
   "src/supabase/functions/server/esign-documents-routes.ts": 622,

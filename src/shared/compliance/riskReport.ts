@@ -9,6 +9,7 @@
  * Imported by the SPA and by the Deno edge function: no aliases, no runtime
  * imports.
  */
+import { saDate } from './calendar.ts';
 import {
   addMonths,
   isRaise,
@@ -561,7 +562,7 @@ export function needsSourceOfWealth(band: RiskBand | null, politicallyExposed: b
 }
 
 export function nextReviewDate(framework: RmcpFramework, band: RiskBand, from: string): string {
-  return addMonths(from.slice(0, 10), framework.bandRules[band].reviewMonths);
+  return addMonths(saDate(from), framework.bandRules[band].reviewMonths);
 }
 
 /** "RR-2026-0042" from a year and a running number. */

@@ -7,11 +7,10 @@
  * off the reports each time, so they cannot drift from their source.
  */
 
-import { saToday } from '../../../shared/compliance/calendar.ts';
+import { saDate, saToday } from '../../../shared/compliance/calendar.ts';
 import {
   addBusinessDays,
   DEFAULT_OBLIGATIONS,
-  entryYear,
   FIC_DEADLINE_DAYS,
   registerById,
   validateEntry,
@@ -38,9 +37,13 @@ import { listReports } from './compliance-reports-service.ts';
 import {
   complianceEntities,
   complianceSetup,
+  complaints,
   fileReviews,
   obligations,
   registerEntries,
+  reserveSequence,
+  storeFileReview,
+  withComplianceClaim,
 } from './repositories/compliance-repository.ts';
 
 const now = () => new Date().toISOString();
@@ -109,7 +112,7 @@ export function beneficialOwnershipRows(
             : identityAccounted(p)
               ? `Not verified: ${p.notVerifiedReason}`
               : 'Not verified',
-          identified: p.addedAt.slice(0, 10),
+          identified: saDate(p.addedAt),
         }),
       );
     }
@@ -148,9 +151,9 @@ function derived(definition: RegisterDefinition, reports: RiskReport[]): Registe
           rating: RISK_BAND_LABELS[r.band!],
           // A company or trust has its registration details confirmed instead.
           identity: r.identity.verifiedAt
-            ? `${r.identity.documentSeen}, ${r.identity.verifiedAt.slice(0, 10)}`
+            ? `${r.identity.documentSeen}, ${saDate(r.identity.verifiedAt)}`
             : entityCheckOf(r).confirmed
-              ? `${entityCheckOf(r).documentType}, ${entityCheckOf(r).confirmedAt.slice(0, 10)}`
+              ? `${entityCheckOf(r).documentType}, ${saDate(entityCheckOf(r).confirmedAt)}`
               : '',
           pep: pepConfirmed(r)
             ? `Politically exposed${r.pepCategory ? `: ${r.pepCategory}` : ''}`
@@ -179,7 +182,7 @@ function derived(definition: RegisterDefinition, reports: RiskReport[]): Registe
             'Politically exposed',
           approvedBy: r.approvedBy,
           report: r.number,
-          since: (r.approvedAt || r.finalisedAt).slice(0, 10),
+          since: saDate(r.approvedAt || r.finalisedAt),
           nextReview: r.nextReviewOn,
         });
       });
@@ -193,7 +196,7 @@ function derived(definition: RegisterDefinition, reports: RiskReport[]): Registe
         rating: RISK_BAND_LABELS[r.band!],
         sanctions: sanctions(r),
         report: r.number,
-        screened: r.finalisedAt.slice(0, 10),
+        screened: saDate(r.finalisedAt),
         nextReview: r.nextReviewOn,
       }),
     );
@@ -244,29 +247,22 @@ function assertManual(definition: RegisterDefinition): void {
   }
 }
 
-export async function addEntry(
+function prepareEntry(
   registerId: string,
   values: Record<string, string>,
   actor: Actor,
-): Promise<RegisterEntry> {
+): RegisterEntry {
   const definition = requireRegister(registerId);
   assertManual(definition);
   const cleaned = clean(definition, values);
   const missing = validateEntry(definition, cleaned);
   if (missing.length)
     throw new APIError(`Fill in: ${missing.join(', ')}.`, 400, 'ENTRY_INCOMPLETE');
-  if (registerId === 'complaints' && !cleaned.reference) {
-    const year = cleaned.received.slice(0, 4) || String(new Date().getUTCFullYear());
-    const count = (await listEntries(registerId)).filter(
-      (e) => entryYear(definition, e) === Number(year),
-    ).length;
-    cleaned.reference = `CP-${year}-${String(count + 1).padStart(3, '0')}`;
-  }
   if (registerId === 'fic-reports' && !cleaned.deadline && cleaned.found) {
     cleaned.deadline = addBusinessDays(cleaned.found, FIC_DEADLINE_DAYS[cleaned.type] ?? 15);
   }
   const at = now();
-  const entry: RegisterEntry = {
+  return {
     id: crypto.randomUUID(),
     registerId,
     values: cleaned,
@@ -275,8 +271,59 @@ export async function addEntry(
     createdAt: at,
     updatedAt: at,
   };
-  await registerEntries.put(`${registerId}:${entry.id}`, entry);
-  return entry;
+}
+
+/** Take the claim before reading, even for an edit that keeps its reference.
+ * Otherwise an edit in flight can restore a deleted or reassigned number. */
+async function writeRegister(
+  registerId: string,
+  write: () => Promise<RegisterEntry>,
+): Promise<RegisterEntry> {
+  if (registerId !== 'complaints') return write();
+  const saved = await withComplianceClaim('complaints', write);
+  if (!saved) throw new APIError('A complaint is being saved. Try again.', 409, 'REGISTER_BUSY');
+  return saved;
+}
+
+/** Imported references remain valid. Exclude this entry when checking edits. */
+async function assignComplaintReference(entry: RegisterEntry): Promise<void> {
+  const { received, reference } = entry.values;
+  const year = /^\d{4}/.exec(received)?.[0] ?? saToday().slice(0, 4);
+  const series = `CP-${year}`;
+  let after: string | undefined;
+  let highest = 0;
+  do {
+    const page = await complaints.list({ limit: 250, startAfter: after });
+    for (const row of page.items) {
+      const value = row.values.reference;
+      if (!value) continue;
+      if (reference && row.id !== entry.id && value.toUpperCase() === reference.toUpperCase()) {
+        throw new APIError('This complaint reference is already in use.', 409, 'REFERENCE_IN_USE');
+      }
+      const match = /^CP-(\d{4})-(\d+)$/i.exec(value);
+      if (match?.[1] === year && Number.isSafeInteger(Number(match[2]))) {
+        highest = Math.max(highest, Number(match[2]));
+      }
+    }
+    after = page.nextCursor ?? undefined;
+  } while (after);
+  if (!reference) {
+    const next = await reserveSequence(series, highest);
+    entry.values.reference = `${series}-${String(next).padStart(3, '0')}`;
+  }
+}
+
+export async function addEntry(
+  registerId: string,
+  values: Record<string, string>,
+  actor: Actor,
+): Promise<RegisterEntry> {
+  const entry = prepareEntry(registerId, values, actor);
+  return writeRegister(registerId, async () => {
+    if (registerId === 'complaints') await assignComplaintReference(entry);
+    await registerEntries.put(`${registerId}:${entry.id}`, entry);
+    return entry;
+  });
 }
 
 export async function updateEntry(
@@ -286,23 +333,29 @@ export async function updateEntry(
 ): Promise<RegisterEntry> {
   const definition = requireRegister(registerId);
   assertManual(definition);
-  const existing = await registerEntries.get(`${registerId}:${entryId}`);
-  if (!existing) throw new NotFoundError('Entry not found');
-  const cleaned = clean(definition, { ...existing.values, ...values });
-  const missing = validateEntry(definition, cleaned);
-  if (missing.length)
-    throw new APIError(`Fill in: ${missing.join(', ')}.`, 400, 'ENTRY_INCOMPLETE');
-  const next = { ...existing, values: cleaned, updatedAt: now() };
-  await registerEntries.put(`${registerId}:${entryId}`, next);
-  return next;
+  return writeRegister(registerId, async () => {
+    const existing = await registerEntries.get(`${registerId}:${entryId}`);
+    if (!existing) throw new NotFoundError('Entry not found');
+    const cleaned = clean(definition, { ...existing.values, ...values });
+    const missing = validateEntry(definition, cleaned);
+    if (missing.length)
+      throw new APIError(`Fill in: ${missing.join(', ')}.`, 400, 'ENTRY_INCOMPLETE');
+    const next = { ...existing, values: cleaned, updatedAt: now() };
+    if (registerId === 'complaints' && cleaned.reference !== existing.values.reference)
+      await assignComplaintReference(next);
+    await registerEntries.put(`${registerId}:${entryId}`, next);
+    return next;
+  });
 }
 
 export async function removeEntry(registerId: string, entryId: string): Promise<RegisterEntry> {
   assertManual(requireRegister(registerId));
-  const existing = await registerEntries.get(`${registerId}:${entryId}`);
-  if (!existing) throw new NotFoundError('Entry not found');
-  await registerEntries.remove(`${registerId}:${entryId}`);
-  return existing;
+  return writeRegister(registerId, async () => {
+    const existing = await registerEntries.get(`${registerId}:${entryId}`);
+    if (!existing) throw new NotFoundError('Entry not found');
+    await registerEntries.remove(`${registerId}:${entryId}`);
+    return existing;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -362,10 +415,9 @@ export async function addFileReview(
     createdBy: actor.name,
     createdAt: now(),
   };
-  await fileReviews.put(review.id, review);
   const findings = review.files.reduce((n, f) => n + f.failed.length, 0);
   if (findings) {
-    await addEntry(
+    const breach = prepareEntry(
       'breaches',
       {
         found: saToday(new Date(review.createdAt)),
@@ -378,6 +430,9 @@ export async function addFileReview(
       },
       actor,
     );
+    await storeFileReview(review, breach);
+  } else {
+    await fileReviews.put(review.id, review);
   }
   return review;
 }

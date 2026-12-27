@@ -25,6 +25,13 @@ export function saToday(now: Date = new Date()): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
+/** Convert an instant without shifting a stored calendar date or inventing a missing one. */
+export function saDate(value: string): string {
+  if (!value || value.length === 10) return value;
+  const instant = new Date(value);
+  return Number.isFinite(instant.getTime()) ? saToday(instant) : '';
+}
+
 /** The South African date `days` calendar days from today (negative for earlier). */
 export function saDayPlus(days: number, now: Date = new Date()): string {
   const [year, month, day] = saToday(now).split('-').map(Number);

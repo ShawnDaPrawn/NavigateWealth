@@ -15,6 +15,7 @@ import {
   FIC_DEADLINE_DAYS,
   addBusinessDays,
   isEntityKind,
+  saDate,
   type RiskReport,
 } from '../../../../../../shared/compliance';
 import { complianceApi, errorText } from '../../api';
@@ -70,7 +71,7 @@ export function SanctionsStop({
       .filter(Boolean)
       .sort()[0] ?? '';
   const steps = stepsFor(
-    confirmedAt ? formatDate(addBusinessDays(confirmedAt.slice(0, 10), DEADLINE_DAYS)) : '',
+    confirmedAt ? formatDate(addBusinessDays(saDate(confirmedAt), DEADLINE_DAYS)) : '',
     isEntityKind(report.subjectKind)
       ? `this ${report.subjectKind}, or for the person the match is about`
       : undefined,
@@ -114,7 +115,7 @@ export function SanctionsStop({
       </DsCard>
 
       <DsCard>
-        <DsCardHead title="Who was told" />
+        <DsCardHead title="Internal alerts" />
         <DsCardBody className="grid gap-2 text-sm text-nw-text-2">
           <p>
             The match is written to the audit log as a critical event
@@ -123,9 +124,12 @@ export function SanctionsStop({
               : '.'}
           </p>
           <p>
-            <span className="font-semibold text-nw-ink">No one is told automatically.</span> Tell
-            the compliance officer{officer ? `, ${officer},` : ''} now so the report to the FIC is
-            made in time.
+            When alerts are enabled, confirming a match requests tasks and email for compliance
+            approvers. Delivery is not guaranteed. The system does not file the FIC report.
+          </p>
+          <p className="font-semibold text-nw-ink">
+            Tell the compliance officer{officer ? `, ${officer},` : ''} now so the report to the FIC
+            is made in time.
           </p>
         </DsCardBody>
       </DsCard>
