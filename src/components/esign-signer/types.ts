@@ -119,6 +119,8 @@ export interface SignerSessionValidation {
   success: boolean;
   data?: SignerSessionData;
   error?: string;
+  /** Nothing is wrong with the link: the server could not be reached or could not answer. */
+  retryable?: boolean;
 }
 
 export interface OtpVerificationResult {

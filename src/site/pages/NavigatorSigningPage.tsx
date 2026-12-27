@@ -26,10 +26,12 @@ import { useSignerBranding } from '../../components/esign-signer/hooks/useSigner
 import { normaliseLang, t } from '../../components/esign-signer/i18n';
 import { COMPANY } from '../../config/companyFacts';
 import {
+  ESignAlreadySigned,
   ESignCardPage,
   ESignExpired,
   ESignLoading,
   ESignRejected,
+  ESignUnreachable,
   ESignWaiting,
 } from '../sections/ESignCard';
 import { ESignComplete } from '../sections/ESignComplete';
@@ -53,6 +55,7 @@ export function NavigatorSigningPage() {
     handleSigningComplete,
     handleReject,
     checkAgainIfLapsed,
+    tryAgain,
   } = useSignerLandingFlow();
 
   // P8.6 / P8.7 — firm branding and the signer's language, as live. A firm
@@ -82,6 +85,24 @@ export function NavigatorSigningPage() {
       return (
         <ESignCardPage {...card} label={t('expired.title', lang)} band="danger">
           <ESignExpired lang={lang} message={errorMessage} onHome={goHome} />
+        </ESignCardPage>
+      );
+
+    case 'unreachable':
+      return (
+        <ESignCardPage {...card} label={t('unreachable.title', lang)} band="warn">
+          <ESignUnreachable lang={lang} message={errorMessage} onRetry={tryAgain} />
+        </ESignCardPage>
+      );
+
+    case 'already_signed':
+      return (
+        <ESignCardPage {...card} label={t('signed.title', lang)} band="ink">
+          <ESignAlreadySigned
+            lang={lang}
+            title={sessionData?.envelope_title || 'this document'}
+            onHome={goHome}
+          />
         </ESignCardPage>
       );
 

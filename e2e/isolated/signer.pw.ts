@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { test, expect } from './fixture';
 import { APP } from './origins';
@@ -34,15 +35,19 @@ const session = {
   ],
 };
 
-test('signing a document requires explicit consent and submits the adopted signature once', async ({
-  page,
-}) => {
+async function serveTheDocument(page: Page) {
   const pdf = await PDFDocument.create();
   pdf.addPage([595, 842]).drawText(session.envelope_title, { x: 60, y: 760 });
   const body = Buffer.from(await pdf.save());
   await page.route(session.document_url, (route) =>
     route.fulfill({ contentType: 'application/pdf', body }),
   );
+}
+
+test('signing a document requires explicit consent and submits the adopted signature once', async ({
+  page,
+}) => {
+  await serveTheDocument(page);
   await interceptPost(page, '/esign/signer/validate', (request) => {
     expect(request).toEqual({ access_token: token });
     return { status: 200, json: session };
@@ -85,6 +90,33 @@ test('signing a document requires explicit consent and submits the adopted signa
       field_values: [{ field_id: 'signature-1', value: adopted }],
     },
   ]);
+});
+
+// The link leaves the address bar at once. A phone loads the tab again when it
+// was left to read the code in the mailbox, and the page then called the link
+// expired.
+test('a tab that is loaded again opens the document again, and says so once it is signed', async ({
+  page,
+}) => {
+  await serveTheDocument(page);
+  const asked: unknown[] = [];
+  let answer: object = session;
+  await interceptPost(page, '/esign/signer/validate', (request) => {
+    asked.push(request);
+    return { status: 200, json: answer };
+  });
+  const start = page.getByRole('button', { name: 'Start', exact: true });
+
+  await page.goto('/sign?token=' + token);
+  await expect(start).toBeEnabled();
+  expect(page.url()).toBe(APP + '/sign');
+  await page.reload();
+  await expect(start).toBeEnabled();
+
+  answer = { ...session, signer_status: 'signed', fields: undefined, document_url: undefined };
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'You have already signed' })).toBeVisible();
+  expect(asked).toEqual([1, 2, 3].map(() => ({ access_token: token })));
 });
 
 test('an expired invitation never opens the document', async ({ page }) => {

@@ -40,6 +40,7 @@ import { emitWebhookEvent } from './webhook-service.ts';
 import { enqueue as enqueueInAppNotification } from './esign-inapp-notifications.ts';
 import { enqueueCompletion, kickCompletionDrain } from './esign-completion-queue.ts';
 import { assertSignerFieldOwnership, signingRefusal } from './esign-signer-guards.ts';
+import { rememberUsedLink } from './esign-used-links.ts';
 
 const log = createModuleLogger('esign-signer-submit-routes');
 
@@ -162,6 +163,7 @@ app.post(
       // not communicated anywhere, effectively burning the URL.
       try {
         await rotateSignerToken(signer.id, 'post_submit');
+        await rememberUsedLink(access_token, signer);
       } catch {
         /* best-effort */
       }

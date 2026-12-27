@@ -5,11 +5,13 @@
  *
  * Flow: loading → otp → signing → complete
  *       loading → waiting (sequential signing)
+ *       loading → already_signed (the link opened again after signing)
  *       loading → expired (invalid token)
+ *       loading → unreachable (no answer from the server)
  *       signing → rejected (signer declines)
  */
 
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { motion } from 'motion/react';
 import { Loader2, AlertCircle, ShieldCheck, Clock, CheckCircle2, XCircle } from 'lucide-react';
@@ -49,6 +51,87 @@ export function SignerLandingPage() {
   return <LegacySignerLandingPage />;
 }
 
+const STATE_TONES = {
+  danger: {
+    page: 'to-red-50/20',
+    strip: 'from-red-400 to-orange-400',
+    badge: 'bg-red-100 text-red-600',
+    Icon: AlertCircle,
+    role: 'alert',
+  },
+  warning: {
+    page: 'to-amber-50/20',
+    strip: 'from-amber-400 to-yellow-400',
+    badge: 'bg-amber-100 text-amber-600',
+    Icon: AlertCircle,
+    role: 'alert',
+  },
+  done: {
+    page: 'to-green-50/20',
+    strip: 'from-green-400 to-emerald-400',
+    badge: 'bg-green-100 text-green-700',
+    Icon: CheckCircle2,
+    role: 'status',
+  },
+  declined: {
+    page: 'to-orange-50/20',
+    strip: 'from-orange-400 to-amber-400',
+    badge: 'bg-orange-100 text-orange-600',
+    Icon: XCircle,
+    role: 'status',
+  },
+} as const;
+
+/** The card of every state that is one message and one button. */
+function StateCard({
+  tone,
+  title,
+  action,
+  onAction,
+  children,
+}: {
+  tone: keyof typeof STATE_TONES;
+  title: string;
+  action: string;
+  onAction: () => void;
+  children: ReactNode;
+}) {
+  const { page, strip, badge, Icon, role } = STATE_TONES[tone];
+  return (
+    <main
+      role="main"
+      aria-label={title}
+      className={`min-h-screen bg-gradient-to-br from-gray-50 via-white ${page} flex items-center justify-center p-4`}
+    >
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="w-full max-w-md"
+      >
+        <Card className="overflow-hidden shadow-lg border-0">
+          <div className={`bg-gradient-to-r ${strip} h-1.5`} />
+          <div className="p-8 flex flex-col items-center text-center space-y-5">
+            <div className={`h-16 w-16 rounded-full ${badge} flex items-center justify-center`}>
+              <Icon className="h-8 w-8" aria-hidden="true" />
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-xl font-bold text-gray-900">{title}</h2>
+              <p className="text-gray-500 text-sm leading-relaxed" role={role}>
+                {children}
+              </p>
+            </div>
+            <div className="w-full pt-2">
+              <Button onClick={onAction} variant="outline" className="w-full">
+                {action}
+              </Button>
+            </div>
+          </div>
+        </Card>
+      </motion.div>
+    </main>
+  );
+}
+
 function LegacySignerLandingPage() {
   const navigate = useNavigate();
   const {
@@ -64,6 +147,7 @@ function LegacySignerLandingPage() {
     handleSigningComplete,
     handleReject,
     checkAgainIfLapsed,
+    tryAgain,
   } = useSignerLandingFlow();
 
   // P8.6 / P8.7 — derive firm branding + signer-preferred language
@@ -119,79 +203,59 @@ function LegacySignerLandingPage() {
     );
   }
 
-  // ==================== EXPIRED/INVALID TOKEN STATE ====================
+  // ==================== PLAIN STATES: ONE CARD, ONE BUTTON ====================
+  const goHome = () => navigate('/');
+  const title = sessionData?.envelope_title || 'this document';
+
   if (currentStep === 'expired') {
     return (
-      <main
-        role="main"
-        aria-label={t('expired.title', lang)}
-        className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-red-50/20 flex items-center justify-center p-4"
+      <StateCard
+        tone="danger"
+        title={t('expired.title', lang)}
+        action={t('expired.return', lang)}
+        onAction={goHome}
       >
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="w-full max-w-md"
-        >
-          <Card className="overflow-hidden shadow-lg border-0">
-            <div className="bg-gradient-to-r from-red-400 to-orange-400 h-1.5" />
-            <div className="p-8 flex flex-col items-center text-center space-y-5">
-              <div className="h-16 w-16 rounded-full bg-red-100 flex items-center justify-center">
-                <AlertCircle className="h-8 w-8 text-red-600" aria-hidden="true" />
-              </div>
-              <div className="space-y-2">
-                <h2 className="text-xl font-bold text-gray-900">{t('expired.title', lang)}</h2>
-                <p className="text-gray-500 text-sm leading-relaxed" role="alert">
-                  {errorMessage || t('expired.fallback', lang)}
-                </p>
-              </div>
-              <div className="w-full pt-2">
-                <Button onClick={() => navigate('/')} variant="outline" className="w-full">
-                  {t('expired.return', lang)}
-                </Button>
-              </div>
-            </div>
-          </Card>
-        </motion.div>
-      </main>
+        {errorMessage || `${t('expired.fallback', lang)} ${t('expired.newest', lang)}`}
+      </StateCard>
     );
   }
 
-  // ==================== REJECTED STATE ====================
+  if (currentStep === 'unreachable') {
+    return (
+      <StateCard
+        tone="warning"
+        title={t('unreachable.title', lang)}
+        action={t('unreachable.retry', lang)}
+        onAction={tryAgain}
+      >
+        {errorMessage || t('unreachable.body', lang)}
+      </StateCard>
+    );
+  }
+
+  if (currentStep === 'already_signed') {
+    return (
+      <StateCard
+        tone="done"
+        title={t('signed.title', lang)}
+        action={t('rejected.close', lang)}
+        onAction={goHome}
+      >
+        {t('signed.body', lang, { title })}
+      </StateCard>
+    );
+  }
+
   if (currentStep === 'rejected') {
     return (
-      <main
-        role="main"
-        aria-label={t('rejected.title', lang)}
-        className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-orange-50/20 flex items-center justify-center p-4"
+      <StateCard
+        tone="declined"
+        title={t('rejected.title', lang)}
+        action={t('rejected.close', lang)}
+        onAction={goHome}
       >
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="w-full max-w-md"
-        >
-          <Card className="overflow-hidden shadow-lg border-0">
-            <div className="bg-gradient-to-r from-orange-400 to-amber-400 h-1.5" />
-            <div className="p-8 flex flex-col items-center text-center space-y-5">
-              <div className="h-16 w-16 rounded-full bg-orange-100 flex items-center justify-center">
-                <XCircle className="h-8 w-8 text-orange-600" aria-hidden="true" />
-              </div>
-              <div className="space-y-2">
-                <h2 className="text-xl font-bold text-gray-900">{t('rejected.title', lang)}</h2>
-                <p className="text-gray-500 text-sm leading-relaxed" role="status">
-                  {t('rejected.body', lang, {
-                    title: sessionData?.envelope_title || 'this document',
-                  })}
-                </p>
-              </div>
-              <div className="w-full pt-2">
-                <Button onClick={() => navigate('/')} variant="outline" className="w-full">
-                  {t('rejected.close', lang)}
-                </Button>
-              </div>
-            </div>
-          </Card>
-        </motion.div>
-      </main>
+        {t('rejected.body', lang, { title })}
+      </StateCard>
     );
   }
 

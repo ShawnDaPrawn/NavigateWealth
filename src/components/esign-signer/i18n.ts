@@ -60,6 +60,12 @@ export const SIGNER_DICTIONARY = {
     af: "Hierdie tekenskakel het verval of is nie meer geldig nie. Kontak die sender vir 'n nuwe skakel.",
     zu: 'Lesi sixhumanisi sokusayina siphelelwe yisikhathi noma asisasebenzi. Sicela uxhumane nomthumeli ukuthola isixhumanisi esisha.',
   },
+  // A reminder carries a new link and ends the earlier one.
+  'expired.newest': {
+    en: 'If you received more than one email about this document, use the link in the newest one.',
+    af: 'As jy meer as een e-pos oor hierdie dokument ontvang het, gebruik die skakel in die nuutste een.',
+    zu: 'Uma uthole ama-imeyili angaphezu kweyodwa ngale dokhumenti, sebenzisa isixhumanisi esikweyakamuva.',
+  },
   'expired.return': {
     en: 'Return to Home',
     af: 'Keer Terug Tuis',
@@ -81,6 +87,35 @@ export const SIGNER_DICTIONARY = {
     en: 'Close',
     af: 'Sluit',
     zu: 'Vala',
+  },
+
+  // The link opened again after signing
+  'signed.title': {
+    en: 'You have already signed',
+    af: 'Jy het reeds geteken',
+    zu: 'Usuvele usayinile',
+  },
+  'signed.body': {
+    en: 'Your signature on {title} has been received. The signed copy is emailed to you once everyone has signed.',
+    af: 'Jou handtekening op {title} is ontvang. Die getekende kopie word per e-pos aan jou gestuur sodra almal geteken het.',
+    zu: 'Isiginesha yakho ku-{title} yamukelwe. Ikhophi esayiniwe ithunyelwa kuwe nge-imeyili uma bonke sebesayinile.',
+  },
+
+  // The server could not be reached, so nothing is known about the link
+  'unreachable.title': {
+    en: 'Could Not Open the Document',
+    af: 'Kon Nie die Dokument Oopmaak Nie',
+    zu: 'Idokhumenti Ayivulekanga',
+  },
+  'unreachable.body': {
+    en: 'The server did not answer. Please check your internet connection and try again.',
+    af: 'Die bediener het nie geantwoord nie. Gaan asseblief jou internetverbinding na en probeer weer.',
+    zu: 'Iseva ayiphendulanga. Sicela uhlole uxhumano lwakho lwe-inthanethi bese uzama futhi.',
+  },
+  'unreachable.retry': {
+    en: 'Try again',
+    af: 'Probeer weer',
+    zu: 'Zama futhi',
   },
 
   // Waiting (sequential)

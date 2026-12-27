@@ -24,6 +24,7 @@ import * as kv from './kv_store.tsx';
 import { EsignKeys } from './esign-keys.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import type { EsignEnvelope } from './esign-types.ts';
+import { forgetUsedLinks } from './esign-used-links.ts';
 
 const log = createModuleLogger('esign-recovery-bin');
 
@@ -113,6 +114,7 @@ export async function hardDeleteEnvelope(envelopeId: string): Promise<void> {
     }
     try {
       await kv.del(EsignKeys.envelopeSigners(envelopeId));
+      await forgetUsedLinks(envelopeId);
     } catch {
       /* ignore */
     }
