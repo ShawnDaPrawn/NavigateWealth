@@ -315,19 +315,20 @@ authRoutes.post('/login', validateBody(LoginSchema), async (c) => {
     // to skip both, which gave anyone unlimited password guesses against the
     // single most privileged account on the platform. See SECURITY-AUDIT A10
     // for why this stays the single hardcoded address and not the allowlist.
+    //
+    // Guesses at the owner therefore count per IP in a bucket of their own. The
+    // plain IP bucket is not enough: any successful sign-in clears it, so
+    // someone with an ordinary account could sign in to that every few guesses
+    // and never be stopped.
     const isOwnerAddress = accountKey === SUPER_ADMIN_EMAIL.toLowerCase();
+    const accountBucket = isOwnerAddress
+      ? ([ip, 'login_owner', 'owner'] as const)
+      : ([accountKey, 'login', 'email'] as const);
 
     // IP first, so a single attacker cannot walk a dictionary of addresses to
     // get a fresh bucket per guess.
-    const dimensions: ReadonlyArray<readonly [string, 'ip' | 'email']> = isOwnerAddress
-      ? [[ip, 'ip']]
-      : [
-          [ip, 'ip'],
-          [accountKey, 'email'],
-        ];
-
-    for (const [identifier, label] of dimensions) {
-      const limit = await checkRateLimit(identifier, 'login', RATE_LIMITS.LOGIN);
+    for (const [identifier, action, label] of [[ip, 'login', 'ip'] as const, accountBucket]) {
+      const limit = await checkRateLimit(identifier, action, RATE_LIMITS.LOGIN);
       if (!limit.allowed) {
         await logAuthEvent('login_attempt', email, false, {
           ip,
@@ -371,7 +372,7 @@ authRoutes.post('/login', validateBody(LoginSchema), async (c) => {
     // Correct credentials clear the counters, so a user who mistyped four
     // times and then succeeded is not one slip away from a 30-minute lockout.
     await clearRateLimit(ip, 'login');
-    await clearRateLimit(accountKey, 'login');
+    await clearRateLimit(accountBucket[0], accountBucket[1]);
 
     await logAuthEvent('login_success', email, true, { userId: data.user.id, ip, userAgent });
 
