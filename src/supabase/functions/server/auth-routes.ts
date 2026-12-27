@@ -8,6 +8,7 @@ import {
   clearRateLimit,
   normalizeRateLimitEmail,
   RATE_LIMITS,
+  returnAttempt,
 } from './rateLimiter.ts';
 import { logAuthEvent } from './authLogger.ts';
 import {
@@ -292,14 +293,18 @@ authRoutes.post('/login', validateBody(LoginSchema), async (c) => {
   const userAgent = getUserAgent(c);
   // No password was checked, so nobody is told that theirs is wrong. The answer
   // is the same for every address, known or not.
-  const unavailable = () =>
-    c.json(
+  // It asks people to try again, so the attempt does not count.
+  const counted: Array<readonly [string, string]> = [];
+  const unavailable = async () => {
+    for (const [identifier, action] of counted) await returnAttempt(identifier, action);
+    return c.json(
       {
         error: 'We could not check your sign-in just now. Please try again in a few minutes.',
         code: 'SIGN_IN_UNAVAILABLE',
       },
       503,
     );
+  };
 
   // Same IP block-list that guards signup — applied before any work is done.
   const blockedIpAddress = getBlockedIpAddress(ip);
@@ -363,6 +368,7 @@ authRoutes.post('/login', validateBody(LoginSchema), async (c) => {
           429,
         );
       }
+      counted.push([identifier, action]);
     }
 
     // Authenticate as the browser would: anon key, no elevated privilege.
