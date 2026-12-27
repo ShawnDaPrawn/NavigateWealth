@@ -20,12 +20,15 @@ import { CommunicationFilters } from './components/CommunicationFilters';
 import { CommunicationList } from './components/CommunicationList';
 import { MessageReader } from './components/MessageReader';
 import type { Communication, CommunicationFilters as Filters } from './types';
-import { BTN_P, BTN_S, H1, LEDE, PAGE } from '../../portal/ui/nw';
+import { BTN_P, BTN_S, H1, LEDE, META, PAGE } from '../../portal/ui/nw';
 
 const NO_FILTERS: Filters = { search: '', category: 'all', dateRange: 'all' };
 
 export function CommunicationPage() {
-  const { data: communications = [], isLoading, refetch } = useCommunications();
+  const { data, isLoading, isError, refetch } = useCommunications();
+  const communications = useMemo(() => data ?? [], [data]);
+  // Nothing to show and no answer: say so, never "you have no messages".
+  const unavailable = isError && !data;
   const markAsRead = useMarkAsRead();
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -103,7 +106,7 @@ export function CommunicationPage() {
                   <div className="ds-meta" aria-live="polite">
                     {isLoading ? (
                       <BrandInlineLoader label="Loading messages..." />
-                    ) : (
+                    ) : unavailable ? null : (
                       <span>
                         Showing {filtered.length} messages
                         {unread > 0 && <span> · {unread} unread</span>}
@@ -149,15 +152,29 @@ export function CommunicationPage() {
                 />
               </div>
 
-              <CommunicationList
-                communications={filtered}
-                isLoading={isLoading}
-                hasActiveFilters={hasActiveFilters}
-                currentPage={currentPage}
-                selectedId={selectedId}
-                onPageChange={setCurrentPage}
-                onSelect={handleSelect}
-              />
+              {unavailable ? (
+                <div role="alert" className="flex flex-col items-start gap-3 px-6 py-10">
+                  <h3 className="text-base font-medium text-[#0d1626]">
+                    Your messages could not be loaded
+                  </h3>
+                  <p className={META}>
+                    We could not reach them just now. Nothing has been lost. Try again in a moment.
+                  </p>
+                  <button type="button" className={BTN_S} onClick={() => void refetch()}>
+                    Try again
+                  </button>
+                </div>
+              ) : (
+                <CommunicationList
+                  communications={filtered}
+                  isLoading={isLoading}
+                  hasActiveFilters={hasActiveFilters}
+                  currentPage={currentPage}
+                  selectedId={selectedId}
+                  onPageChange={setCurrentPage}
+                  onSelect={handleSelect}
+                />
+              )}
             </section>
 
             <p className="text-[12px] text-[#5e6676]">
@@ -174,11 +191,13 @@ export function CommunicationPage() {
                 <p className="text-[15px] font-semibold text-nw-ink">
                   Choose a message to read it here.
                 </p>
-                <p className="ds-meta max-w-xs">
-                  {unread > 0
-                    ? `${unread} unread, marked with a dot in your inbox.`
-                    : 'You have read everything we have sent you.'}
-                </p>
+                {!unavailable && (
+                  <p className="ds-meta max-w-xs">
+                    {unread > 0
+                      ? `${unread} unread, marked with a dot in your inbox.`
+                      : 'You have read everything we have sent you.'}
+                  </p>
+                )}
               </div>
             )}
           </div>
