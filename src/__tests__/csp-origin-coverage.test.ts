@@ -57,6 +57,19 @@ const CSP_COVERED: Record<string, string> = {
 };
 
 /**
+ * Origins that appear in no source file, because the address arrives in an
+ * answer at run time, and that the browser requests all the same. The scan
+ * below cannot find these, so each says where it comes from.
+ */
+const FROM_DATA: Record<string, string> = {
+  // Social media → Channels shows the picture Buffer gives for each connected
+  // account (`profile.avatar` in ChannelsPanel): its own copy, or X's default
+  // picture for an account without one.
+  'buffer-channel-avatars-bucket.s3.amazonaws.com': 'img-src',
+  'abs.twimg.com': 'img-src',
+};
+
+/**
  * Origins that appear in client source but are never fetched by the browser.
  *
  * The reason is the load-bearing part. "It is fine" is not a reason; each entry
@@ -244,6 +257,14 @@ describe('the policy actually covers what the browser fetches', () => {
         `is blocked the moment the policy is enforced.`,
     ).toBe(true);
   });
+
+  it.each(Object.entries(FROM_DATA))(
+    '%s, which arrives as data, is under %s',
+    (host, directive) => {
+      const sources = POLICY.split(';').filter((part) => part.trim().startsWith(`${directive} `));
+      expect(sources.join(' ')).toContain(`https://${host}`);
+    },
+  );
 
   it('covers the Supabase origin by wildcard, since the ref is interpolated', () => {
     // `https://${projectId}.supabase.co` cannot be matched literally, so the
