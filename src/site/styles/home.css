@@ -1468,6 +1468,16 @@
   font-weight: 500;
   color: var(--nw-ink);
 }
+/* Beside the form on a laptop, the three ways to reach the firm do not fit one
+   row, so they take the same two columns as the points above them. */
+@media (min-width: 1035px) and (max-width: 1500px) {
+  .nw-site .nwen-points,
+  .nw-site .nwen-contact {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+}
 .nw-site .nwen-form {
   display: flex;
   flex-direction: column;
