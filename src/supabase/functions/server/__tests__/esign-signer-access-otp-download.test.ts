@@ -214,6 +214,19 @@ describe('downloading the signed copy after submitting', () => {
     expect(vi.mocked(downloadDocument)).toHaveBeenCalledWith('signed/mandate.pdf');
   });
 
+  it('opens a document whose name holds a long dash or a curly apostrophe', async () => {
+    seed({ status: 'completed', signed_document_path: 'signed/x.pdf', document_id: 'doc' });
+    kvStore.set(EsignKeys.PREFIX_DOCUMENT + 'doc', {
+      id: 'doc',
+      original_filename: 'Thandi’s mandate – 2026.pdf',
+    });
+    const res = await app.request('/signer/download/tok-live');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Disposition')).toBe(
+      `attachment; filename="Thandi's mandate - 2026_signed.pdf"; filename*=UTF-8''Thandi%E2%80%99s%20mandate%20%E2%80%93%202026_signed.pdf`,
+    );
+  });
+
   it('asks the client to wait, and restarts the drain, while the copy is being sealed', async () => {
     seed({ status: 'completing' });
     const grant = await issueSignerDownloadGrant(SIGNER, ENV);

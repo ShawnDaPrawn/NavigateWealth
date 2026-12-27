@@ -12,6 +12,7 @@ import { makeMissingSignedCopy } from './esign-workflow.ts';
 import { buildEvidencePack } from './esign-evidence-export.ts';
 import { getReminderConfig, setReminderConfig } from './esign-automation.ts';
 import { corsResponseHeaders } from './cors-origin.ts';
+import { attachmentHeader, signedCopyName } from './file-name-header.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
 
 const log = createModuleLogger('esign-sender-download-routes');
@@ -71,7 +72,9 @@ app.get('/envelopes/:envelopeId/download', async (c) => {
     return new Response(signedPdfBuffer as unknown as ArrayBuffer, {
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="${envelope.document?.original_filename?.replace('.pdf', '_signed.pdf') || 'signed_document.pdf'}"`,
+        'Content-Disposition': attachmentHeader(
+          signedCopyName(envelope.document?.original_filename),
+        ),
       },
     });
   } catch (error: unknown) {
@@ -112,7 +115,7 @@ app.get('/envelopes/:envelopeId/evidence-pack', requireAdmin, async (c) => {
     return new Response(pack.zip as unknown as ArrayBuffer, {
       headers: {
         'Content-Type': 'application/zip',
-        'Content-Disposition': `attachment; filename="${pack.filename}"`,
+        'Content-Disposition': attachmentHeader(pack.filename),
         'Cache-Control': 'no-store',
       },
     });
@@ -303,7 +306,7 @@ app.get('/envelopes/:envelopeId/audit/export', requireAdmin, async (c) => {
     return new Response(csv, {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="audit-trail-${envelopeId.slice(0, 8)}.csv"`,
+        'Content-Disposition': attachmentHeader(`audit-trail-${envelopeId.slice(0, 8)}.csv`),
         // Allow-list, not '*' — this CSV is a signing audit trail (signer
         // emails, IP addresses). The method/header lines the '*' came with are
         // preflight concerns and are answered by the cors() middleware in

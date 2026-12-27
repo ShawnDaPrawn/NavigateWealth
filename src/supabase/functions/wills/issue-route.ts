@@ -31,6 +31,7 @@
 import type { Hono } from 'npm:hono';
 
 import { AdminAuditService, type AuditLogInput } from '../server/admin-audit-service.ts';
+import { attachmentHeader } from '../server/file-name-header.ts';
 import { scheduleRuntimeServerIssue } from '../server/quality-issues-runtime-server.ts';
 import { caller, notSignedIn, UUID, willNotFound } from './caller.ts';
 import { IssueUnconfirmedError, maySee, type IssueOutcome, type WillStore } from './store.ts';
@@ -243,7 +244,7 @@ export function registerIssueRoutes(app: Hono, options: IssueRouteOptions): void
 
     return c.body(file, 200, {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="last-will-${will.issue.code}.pdf"`,
+      'Content-Disposition': attachmentHeader(`last-will-${will.issue.code}.pdf`),
       'Cache-Control': 'private, no-store',
     });
   });

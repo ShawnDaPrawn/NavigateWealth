@@ -12,6 +12,7 @@
 import { Hono } from 'npm:hono';
 import { createModuleLogger } from './stderr-logger.ts';
 import { rateLimit } from './esign-rate-limit.ts';
+import { attachmentHeader } from './file-name-header.ts';
 import { requireApiKey } from './esign-route-helpers.ts';
 import {
   createEnvelope,
@@ -116,7 +117,7 @@ v1Routes.get('/v1/envelopes/:id/signed-pdf', async (c) => {
     return new Response(buf as unknown as ArrayBuffer, {
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="envelope_${id}_signed.pdf"`,
+        'Content-Disposition': attachmentHeader(`envelope_${id}_signed.pdf`),
       },
     });
   } catch (error: unknown) {
