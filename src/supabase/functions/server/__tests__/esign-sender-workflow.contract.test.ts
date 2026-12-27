@@ -270,10 +270,17 @@ it('exports chronological CSV with legacy timestamps and escaped metadata', asyn
   await call('/audit/export', 404);
   kvStore.set(keys.envelopeAudit('e'), ['a', 'b', 'c']);
   const actor = { actor_type: 'sender', email: 'a@example.test', ip: '127.0.0.1' };
-  const first = { ...actor, at: '2025', action: 'invitation_sent', metadata: { copies: 2 } };
+  const row = { envelope_id: 'e' };
+  const first = {
+    ...row,
+    ...actor,
+    at: '2025',
+    action: 'invitation_sent',
+    metadata: { copies: 2 },
+  };
   kvStore.set(keys.PREFIX_AUDIT + 'a', first);
-  kvStore.set(keys.PREFIX_AUDIT + 'b', { created_at: '2024' });
-  kvStore.set(keys.PREFIX_AUDIT + 'c', {});
+  kvStore.set(keys.PREFIX_AUDIT + 'b', { ...row, created_at: '2024' });
+  kvStore.set(keys.PREFIX_AUDIT + 'c', row);
   const csv = await (await call('/audit/export')).text();
   expect(csv.split('\n').slice(1)).toEqual([
     '"","","","","",""',

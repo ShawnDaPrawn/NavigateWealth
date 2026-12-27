@@ -3,6 +3,7 @@
 import * as kv from '../kv_store.tsx';
 import { EsignKeys } from '../esign-keys.ts';
 import type {
+  EsignAuditEvent,
   EsignDocument,
   EsignEnvelope,
   EsignField,
@@ -42,6 +43,9 @@ export const documents = {
       if (await kv.setIfFieldEquals(EsignKeys.envelope(id), next, 'status', was)) return was;
     }
     throw new Error('The envelope is being changed by someone else');
+  },
+  auditEvents(id: string): Promise<EsignAuditEvent[]> {
+    return kv.getByPrefixWhereFieldEquals(EsignKeys.PREFIX_AUDIT, 'envelope_id', id);
   },
   document(id: string): Promise<EsignDocument | null> {
     return kv.get(EsignKeys.PREFIX_DOCUMENT + id);

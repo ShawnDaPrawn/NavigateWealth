@@ -124,6 +124,7 @@ vi.mock('../supabase-sdk.ts', () => ({
 
 const { drainCompletionQueue } = await import('../esign-completion-queue.ts');
 const { runExpirySweep } = await import('../esign-expiry-service.ts');
+const { getAuditTrail, logAuditEvent } = await import('../esign-services.ts');
 const app = new Hono();
 for (const routes of [
   await import('../esign-signer-submit-routes.ts'),
@@ -355,5 +356,22 @@ describe('sending', () => {
     expect((await send()).status).toBe(200);
     expect(kvStore.get(keys.envelopeFields(ENV))).toHaveLength(1);
     expect(io.emails.map((mail) => mail.to)).toEqual(['one@example.test']);
+  });
+});
+
+describe('the audit trail', () => {
+  const record = (action: string) =>
+    logAuditEvent({ envelopeId: ENV, actorType: 'system', action });
+
+  it('keeps both events when two are recorded at the same moment', async () => {
+    await Promise.all([record('signed'), record('reminder_sent')]);
+    const trail = await getAuditTrail(ENV);
+    expect(trail.map((event) => event.action).sort()).toEqual(['reminder_sent', 'signed']);
+  });
+
+  it('is an error when it cannot be read, so no certificate is sealed without it', async () => {
+    await record('signed');
+    vi.mocked(kv.get).mockRejectedValueOnce(new Error('Storage is unavailable'));
+    await expect(getAuditTrail(ENV)).rejects.toThrow('Storage is unavailable');
   });
 });

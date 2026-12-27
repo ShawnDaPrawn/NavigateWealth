@@ -978,23 +978,19 @@ export async function checkEnvelopeCompletion(envelopeId: string): Promise<boole
  * Get audit trail for envelope
  */
 export async function getAuditTrail(envelopeId: string): Promise<EsignAuditEvent[]> {
-  try {
-    const rawAuditIds = await kv.get(EsignKeys.envelopeAudit(envelopeId));
-    const auditIds = Array.isArray(rawAuditIds) ? rawAuditIds : [];
-    const auditEvents = await Promise.all(
-      auditIds.map((id: string) => kv.get(EsignKeys.PREFIX_AUDIT + id)),
-    );
-
-    return auditEvents
-      .filter(Boolean)
-      .sort(
-        (a: EsignAuditEvent, b: EsignAuditEvent) =>
-          new Date(b.at).getTime() - new Date(a.at).getTime(),
-      );
-  } catch (error: unknown) {
-    log.error('Failed to get audit trail:', error);
-    return [];
-  }
+  // Every event rewrites the envelope's id list, so two recorded at the same
+  // moment left one of them off it, and off the sealed certificate. Each event
+  // also names its envelope. The list only orders events that share a time.
+  const [ids, events] = await Promise.all([
+    kv.get(EsignKeys.envelopeAudit(envelopeId)),
+    records.auditEvents(envelopeId),
+  ]);
+  const order: string[] = Array.isArray(ids) ? ids : [];
+  return events.sort(
+    (a, b) =>
+      new Date(b.at).getTime() - new Date(a.at).getTime() ||
+      order.indexOf(a.id) - order.indexOf(b.id),
+  );
 }
 
 // ==================== ADMIN OPERATIONS ====================

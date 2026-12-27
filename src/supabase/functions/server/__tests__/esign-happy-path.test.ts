@@ -46,6 +46,11 @@ vi.mock('../kv_store.tsx', () => ({
     });
     return out;
   }),
+  getByPrefixWhereFieldEquals: vi.fn(async (prefix: string, field: string, equals: string) =>
+    [...kvStore.entries()]
+      .filter(([k, v]) => k.startsWith(prefix) && (v as Record<string, unknown>)[field] === equals)
+      .map(([, v]) => JSON.parse(JSON.stringify(v))),
+  ),
 }));
 
 // ── Quiet logger ───────────────────────────────────────────────────────────
