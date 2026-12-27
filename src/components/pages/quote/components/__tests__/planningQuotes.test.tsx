@@ -192,8 +192,7 @@ describe('Estate planning quote', () => {
       expect(existingDocuments.has_valid_will_id).toBe('yes');
     });
 
-    // The review hides the excluded document but the request still sends both previous answers.
-    it.fails('leaves the Living Will fields unset in the request', () => {
+    it('leaves the Living Will fields unset in the request', () => {
       expect(existingDocuments).toMatchObject({
         has_living_will_id: '',
         replace_existing_living_will_id: null,

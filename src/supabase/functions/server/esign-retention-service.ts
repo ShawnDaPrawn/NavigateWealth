@@ -143,16 +143,12 @@ function isEnvelopeRecord(item: unknown): item is EsignEnvelope {
 }
 
 function terminalTimestamp(envelope: EsignEnvelope): number | null {
-  const candidates: string[] = [];
   const rec = envelope as unknown as Record<string, unknown>;
-  for (const key of ['completed_at', 'expired_at', 'declined_at', 'recalled_at', 'voided_at']) {
-    const value = rec[key];
-    if (typeof value === 'string') candidates.push(value);
-  }
-  if (!candidates.length) return null;
-  return Math.max(
-    ...candidates.map((iso) => new Date(iso).getTime()).filter((t) => Number.isFinite(t)),
-  );
+  const times = ['completed_at', 'expired_at', 'declined_at', 'recalled_at', 'voided_at']
+    .map((key) => (typeof rec[key] === 'string' ? Date.parse(rec[key]) : NaN))
+    .filter(Number.isFinite);
+  // No date that can be read: never old enough to delete.
+  return times.length ? Math.max(...times) : null;
 }
 
 function draftIdleTimestamp(envelope: EsignEnvelope): number | null {

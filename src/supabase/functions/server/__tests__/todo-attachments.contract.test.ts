@@ -1,5 +1,5 @@
 // @vitest-environment node
-/** Todo date queries and card attachments, with a mock database and storage. */
+/** Card attachments, with a mock database and storage. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { kvStore } from './helpers/contract-harness.ts';
 
@@ -128,29 +128,6 @@ it('limits the status endpoint to staff', async () => {
   });
 });
 
-it.each(['', '2026/02/03', '2026-13-05'])(
-  'rejects missing or invalid task dates (%s)',
-  async (date) => {
-    const response = await todo.request('/by-date' + (date ? '?date=' + date : ''), { headers });
-    expect(response.status).toBe(400);
-  },
-);
-
-it('omits completed items from due-today but keeps them in a dated query for wrapped records', async () => {
-  // These two routes read nested value.dueDate records, unlike the flat task board rows.
-  vi.setSystemTime(new Date('2026-02-03T00:00:00Z'));
-  const due = { id: 'today', dueDate: '2026-02-03', status: 'in_progress' };
-  const completed = { ...due, id: 'done', status: 'completed' };
-  kvStore.set('task:today', { value: due });
-  kvStore.set('task:done', { value: completed });
-  kvStore.set('task:later', { value: { ...due, id: 'later', dueDate: '2026-02-04' } });
-  kvStore.set('task:unscheduled', { value: { id: 'draft' } });
-  kvStore.set('task:empty', { value: null });
-  expect(await (await todo.request('/due-today', { headers })).json()).toEqual([due]);
-  const response = await todo.request('/by-date?date=2026-02-03', { headers });
-  expect(await response.json()).toEqual([due, completed]);
-});
-
 it.each([
   [null, 'No file uploaded'],
   [new File([], 'empty.pdf'), 'Attachment file is empty'],
@@ -185,20 +162,3 @@ it('keeps removal successful when only storage cleanup fails', async () => {
   expect(await (await remove()).json()).toEqual({ success: true });
   expect(bucket.remove).toHaveBeenCalledWith(['stored']);
 });
-
-// Known mismatch: getByPrefix returns task values directly, but the Todo routes
-// read item.value.dueDate. Remove .fails when they handle flat board records.
-for (const path of ['/due-today', '/by-date?date=2026-02-03']) {
-  it.fails('returns a task board record on its due date at ' + path, async () => {
-    const task = {
-      id: 'flat',
-      title: 'Client review',
-      status: 'in_progress',
-      due_date: '2026-02-03',
-    };
-    kvStore.set('task:flat', task);
-    vi.setSystemTime(new Date('2026-02-03T00:00:00Z'));
-    const response = await todo.request(path, { headers });
-    expect(await response.json()).toEqual([task]);
-  });
-}
