@@ -97,6 +97,7 @@ export function DynamicServicePageWrapper({
   // Map of categoryId → schema fields
   const [schemas, setSchemas] = useState<Record<string, SchemaField[]>>({});
   const [policies, setPolicies] = useState<PolicyRecord[]>([]);
+  const [policiesFailed, setPoliciesFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedPolicy, setSelectedPolicy] = useState<PolicyRecord | null>(null);
   const [showPolicyModal, setShowPolicyModal] = useState(false);
@@ -156,8 +157,11 @@ export function DynamicServicePageWrapper({
           `/integrations/policies?clientId=${user?.id}&categoryId=${categoryId}`,
         );
         setPolicies((data?.policies || []) as typeof policies);
+        setPoliciesFailed(false);
       } catch (e) {
         console.error('Error fetching policies:', e);
+        setPolicies([]);
+        setPoliciesFailed(true);
       }
     } catch (err) {
       console.error('Error loading page data:', err);
@@ -221,6 +225,7 @@ export function DynamicServicePageWrapper({
         topContent={topContent}
         measured={measured}
         planArea={planArea}
+        onRetryPolicies={policiesFailed ? () => void fetchData() : undefined}
         onOpenPolicy={(policy) => {
           setSelectedPolicy(policy);
           setShowPolicyModal(true);

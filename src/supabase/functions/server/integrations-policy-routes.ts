@@ -121,11 +121,12 @@ app.get('/policies', requireAuth, async (c) => {
 
     return c.json({ policies });
   } catch (e) {
-    log.error('Error fetching policies, returning empty array:', e as Error, {
+    // Not an empty list: every reader shows that as "this client holds nothing".
+    log.error('Error fetching policies:', e as Error, {
       clientId: c.req.query('clientId'),
       categoryId: c.req.query('categoryId'),
     });
-    return c.json({ policies: [] });
+    return c.json({ error: 'The policies could not be loaded. Try again in a moment.' }, 500);
   }
 });
 
@@ -580,7 +581,10 @@ app.get('/policy-renewals', requireAdmin, async (c) => {
     return c.json({ renewals });
   } catch (e) {
     log.error('Error fetching policy renewals:', e);
-    return c.json({ renewals: [] });
+    return c.json(
+      { error: 'The policy renewals could not be loaded. Try again in a moment.' },
+      500,
+    );
   }
 });
 
