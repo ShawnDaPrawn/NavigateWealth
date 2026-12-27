@@ -393,11 +393,13 @@ function addMissing(held: unknown, added: unknown, field: string): unknown[] {
  *
  * @param existingProfile  The current profile from KV (may be skeleton or enriched)
  * @param appProfile       The profile built by buildClientProfileFromApplication()
+ * @param fillGapsOnly     Keep every answer recorded on the profile since sign-up
  * @returns                The merged profile
  */
 export function mergeProfileOnApproval(
   existingProfile: Record<string, unknown>,
   appProfile: Record<string, unknown>,
+  fillGapsOnly = false,
 ): Record<string, unknown> {
   const updates: Record<string, unknown> = {
     identityDocuments: addMissing(
@@ -419,11 +421,15 @@ export function mergeProfileOnApproval(
   for (const { profileKey } of FIELD_MAP) {
     // Only overwrite if the application has a non-empty value
     const answer = appProfile[profileKey];
-    if (answer != null && answer !== '') updates[profileKey] = answer;
+    if (answer == null || answer === '') continue;
+    // What sign-up stored (`personalInformation`) the client gave earlier than
+    // the application, so only an answer recorded on the profile itself counts.
+    if (fillGapsOnly && isAnswer(profileKey, existingProfile[profileKey])) continue;
+    updates[profileKey] = answer;
   }
 
   // Start from the existing profile to preserve all enriched data
-  const merged = mergeProfileChanges(existingProfile, updates);
+  const merged = mergeProfileChanges(flatProfile(existingProfile), updates);
 
   // Update metadata timestamp
   if (merged.metadata && typeof merged.metadata === 'object') {
@@ -436,7 +442,10 @@ export function mergeProfileOnApproval(
 
   // Carry over _applicationMeta from the app profile
   if (appProfile._applicationMeta) {
-    merged._applicationMeta = appProfile._applicationMeta;
+    merged._applicationMeta = {
+      ...(appProfile._applicationMeta as Record<string, unknown>),
+      ...(fillGapsOnly ? (existingProfile._applicationMeta as Record<string, unknown>) : {}),
+    };
   }
 
   return merged;

@@ -242,6 +242,51 @@ describe('approval', () => {
     expect(mail.sendAdminApprovalNotification).toHaveBeenCalledOnce();
   });
 
+  it('copies the answers of a client who signed up into the profile sign-up made', async () => {
+    kvStore.set(appKey, {
+      ...application,
+      origin: 'self_service',
+      application_data: {
+        ...data,
+        idType: 'sa_id',
+        idNumber: 'test-id',
+        maritalStatus: 'Married',
+        spouseFirstName: 'Alex',
+        employmentStatus: 'retired',
+        residentialCity: 'Example City',
+        communicationConsent: true,
+      },
+    });
+    kvStore.set(profileKey, {
+      applicationId: appId,
+      taxNumber: 'typed by an adviser',
+      _applicationMeta: { communicationConsentSource: 'admin_backfill' },
+      personalInformation: {
+        firstName: 'Sam',
+        cellphone: 'given at sign-up',
+        maritalStatus: 'single',
+      },
+    });
+    await approveApplication(appId, reviewer);
+    expect(kvStore.get(profileKey)).toMatchObject({
+      applicationId: appId,
+      taxNumber: 'typed by an adviser',
+      email: contactEmail,
+      phoneNumber: data.cellphoneNumber,
+      idNumber: 'test-id',
+      maritalStatus: 'Married',
+      employmentStatus: 'retired',
+      residentialCity: 'Example City',
+      identityDocuments: [{ type: 'national-id', number: 'test-id' }],
+      familyMembers: [{ fullName: 'Alex', relationship: 'Spouse' }],
+      personalInformation: { cellphone: data.cellphoneNumber, maritalStatus: 'Married' },
+      _applicationMeta: {
+        communicationConsent: true,
+        communicationConsentSource: 'admin_backfill',
+      },
+    });
+  });
+
   it('keeps what an adviser recorded on an imported profile before approving it', async () => {
     const recorded = {
       idNumber: 'corrected-id',

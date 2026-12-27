@@ -92,25 +92,22 @@ export async function approveApplication(
   // Populate the client profile from application data.
   // For admin-onboarded clients, the skeleton was created during onboarding —
   // Phase 3: MERGE (not overwrite) so admin edits to the profile are preserved.
-  // For self-service clients, only create if a profile does not already exist
-  // (don't overwrite admin edits made post-approval).
   const existingProfile = await kv.get(`user_profile:${userId}:personal_info`);
   let clientProfile: Record<string, unknown>;
 
   if (!existingProfile) {
     // No profile exists — create from scratch using application data
     clientProfile = buildClientProfileFromApplication(appData);
-  } else if (application.origin === 'admin_import') {
-    // Admin-onboarded: MERGE application data into existing profile
-    // instead of overwriting, preserving any enriched fields (policies,
-    // FNA results, bank accounts, adviser notes, etc.) that the admin
-    // may have added while preparing the client's account.
-    const appProfile = buildClientProfileFromApplication(appData);
-    clientProfile = mergeProfileOnApproval(existingProfile, appProfile);
   } else {
-    // Self-service client with existing profile — update accountStatus and role
-    // without overwriting other profile data (admin may have enriched it).
-    clientProfile = { ...existingProfile };
+    // MERGE application data into existing profile instead of overwriting,
+    // preserving any enriched fields (policies, FNA results, bank accounts,
+    // adviser notes, etc.) that the admin may have added while preparing the
+    // client's account. Sign-up gives a self-service client a profile holding
+    // only a name, an email and a phone number, so theirs is filled in here:
+    // what an adviser recorded on it since then stays.
+    const appProfile = buildClientProfileFromApplication(appData);
+    const selfService = application.origin !== 'admin_import';
+    clientProfile = mergeProfileOnApproval(existingProfile, appProfile, selfService);
   }
 
   // Non-Negotiable (§5.4, §12.3): accountStatus MUST be set on the KV profile —
