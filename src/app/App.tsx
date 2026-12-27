@@ -133,7 +133,12 @@ export default function App() {
     };
     window.addEventListener('unhandledrejection', handleUnhandledRejection);
     const handleVitePreloadError = (event: Event) => {
-      event.preventDefault();
+      // Preventing the event makes Vite resolve the import to `undefined`. That
+      // suits a stylesheet: the screen opens without it until the reload. A
+      // missing script must fail with the browser's own error, which is what
+      // staleChunkRecovery recognises in every browser.
+      const cause = (event as Event & { payload?: Error }).payload;
+      if (/preload css/i.test(cause?.message ?? '')) event.preventDefault();
       reloadOnceForStaleChunk();
     };
     window.addEventListener('vite:preloadError', handleVitePreloadError);

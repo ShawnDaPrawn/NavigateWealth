@@ -161,15 +161,25 @@ it('reloads missing bundles, reports ambiguous React errors and ignores injected
   expect(error('', new Error(missing))).toBe(true);
   expect(reject(new Error(missing))).toBe(true);
   expect(reject({ toString: () => missing })).toBe(true);
-  const event = new Event('vite:preloadError', { cancelable: true });
-  preload(event);
-  expect(event.defaultPrevented).toBe(true);
-  expect(io.reload).toHaveBeenCalledTimes(5);
+  const preloadFailure = (message: string) => {
+    const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), {
+      payload: new TypeError(message),
+    });
+    preload(event);
+    return event.defaultPrevented;
+  };
+  // Vite resolves a prevented import to `undefined`. The screen then failed with
+  // whatever that browser says about reading a property of it, and only Chrome's
+  // words were recognised as a replaced build.
+  expect(preloadFailure(missing)).toBe(false);
+  // A screen without its stylesheet still works until the reload.
+  expect(preloadFailure('Unable to preload CSS for /assets/page.css')).toBe(true);
+  expect(io.reload).toHaveBeenCalledTimes(6);
   expect(io.report).not.toHaveBeenCalled();
 
   expect(error(lazy)).toBe(true);
   expect(reject(lazy)).toBe(true);
-  expect(io.reload).toHaveBeenCalledTimes(7);
+  expect(io.reload).toHaveBeenCalledTimes(8);
   expect(io.report).toHaveBeenCalledWith({ kind: 'unhandled-rejection', reason: lazy });
   expect(io.report).toHaveBeenCalledWith(
     expect.objectContaining({ title: 'Window error', message: lazy }),
