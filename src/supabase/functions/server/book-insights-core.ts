@@ -356,7 +356,7 @@ export function ageFromDateOfBirth(value: string, now: Date): number | null {
   return age >= 0 && age <= 120 ? age : null;
 }
 
-function monthlyIncome(profile: Profile): number {
+export function monthlyIncome(profile: Profile): number {
   const monthly = toAmount(profile.grossMonthlyIncome);
   if (monthly > 0) return monthly;
   const annual = toAmount(profile.grossAnnualIncome);

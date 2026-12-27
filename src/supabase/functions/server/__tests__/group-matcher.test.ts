@@ -12,7 +12,7 @@ const client = {
   country: 'South Africa',
   maritalStatus: 'Single',
   employmentStatus: 'Employed',
-  occupation: 'Teacher',
+  occupations: ['Teacher'],
 };
 
 it.each([
@@ -20,7 +20,6 @@ it.each([
   ['country', 'countryFilters'],
   ['maritalStatus', 'maritalStatusFilters'],
   ['employmentStatus', 'employmentStatusFilters'],
-  ['occupation', 'occupationFilters'],
 ] as const)(
   'matches %s case-insensitively and excludes absent or unrelated values',
   (field, filter) => {
@@ -30,6 +29,36 @@ it.each([
     expect(clientMatchesFilters({ id: 'unknown' }, rules)).toBe(false);
   },
 );
+
+it.each([
+  // What the rule says, and how the same answer stands in a client's record.
+  ['genderFilters', 'Male', 'gender', 'male'],
+  ['maritalStatusFilters', 'Life Partner', 'maritalStatus', 'life-partner'],
+  // Chosen before the list was drawn from the forms.
+  ['maritalStatusFilters', 'Common Law', 'maritalStatus', 'Life Partner'],
+  ['employmentStatusFilters', 'Self-Employed', 'employmentStatus', 'self_employed'],
+  ['employmentStatusFilters', 'Contract Worker', 'employmentStatus', 'contract'],
+  ['countryFilters', 'South Africa', 'country', 'South African'],
+  ['countryFilters', 'United Kingdom', 'country', 'British'],
+])('takes %s "%s" for a client whose %s is "%s"', (rule, choice, field, recorded) => {
+  expect(clientMatchesFilters({ ...client, [field]: recorded }, { [rule]: [choice] })).toBe(true);
+});
+
+it.each([
+  ['Engineer', 'Senior Software Engineer', true],
+  ['Engineer', 'Engineering student', false],
+  ['IT Professional', 'IT professional', true],
+  ['Manager', 'manager: sales', true],
+  ['Artist/Creative', 'Creative director', true],
+  ['Artist/Creative', 'Make-up artist', true],
+  ['Artist/Creative', 'Art teacher', false],
+])('looks for the occupation "%s" among the words of "%s"', (occupation, title, found) => {
+  const rules = { occupationFilters: [occupation] };
+  expect(clientMatchesFilters({ id: 'c', occupations: [title] }, rules)).toBe(found);
+  expect(clientMatchesFilters({ id: 'c', occupations: ['Farmer', title] }, rules)).toBe(found);
+  expect(clientMatchesFilters({ id: 'c', occupations: [] }, rules)).toBe(false);
+  expect(clientMatchesFilters({ id: 'c' }, rules)).toBe(false);
+});
 
 it.each([
   ['netWorth', 'netWorthFilters'],

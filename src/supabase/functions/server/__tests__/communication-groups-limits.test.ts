@@ -101,22 +101,15 @@ describe('communication group membership', () => {
       grossIncome: 50000,
       netIncome: 40000,
     };
-    const job = { occupation: 'Teacher', employmentStatus: 'employed' };
-    const extra = { dependants: 2, retirementAge: 65 };
     clients.mockResolvedValue([
       {
         id: 'flat',
         firstName: 'Ana',
-        profile: { ...personal, ...job, ...extra, netWorth: 300000 },
+        profile: { ...personal, employers: [{ jobTitle: 'Teacher' }] },
       },
       {
         id: 'nested',
-        profile: {
-          personalInformation: { ...personal, grossIncome: undefined },
-          employmentInformation: job,
-          financialInformation: { netWorth: 200000 },
-          additionalInformation: extra,
-        },
+        profile: { personalInformation: { ...personal, grossIncome: undefined } },
       },
       { id: 'legacy' },
       { id: 'archived' },
@@ -137,8 +130,6 @@ describe('communication group membership', () => {
     expect(mget).toHaveBeenCalledWith(rows.map((r) => 'policies:client:' + r.id));
     for (const row of rows.slice(0, 2)) {
       expect(row).toMatchObject({
-        ...job,
-        ...extra,
         country: 'ZA',
         maritalStatus: 'married',
         gender: 'female',
@@ -147,12 +138,12 @@ describe('communication group membership', () => {
     }
     expect(rows[0]).toMatchObject({
       income: 50000,
-      netWorth: 300000,
+      occupations: ['Teacher'],
       products: [{ provider: 'Acme', type: 'Risk' }],
     });
     expect(rows[1]).toMatchObject({
       income: 40000,
-      netWorth: 200000,
+      occupations: [],
       products: [{ provider: 'Beta', type: 'Health' }],
     });
     expect(rows[2].products).toEqual([{ provider: 'Gamma', type: 'Life' }]);
@@ -160,7 +151,10 @@ describe('communication group membership', () => {
   });
 
   it('recalculates changed filters while preserving outside contacts and leaves manual edits intact', async () => {
-    clients.mockResolvedValue([{ id: 'one' }, { id: 'two', profile: { occupation: 'teacher' } }]);
+    clients.mockResolvedValue([
+      { id: 'one' },
+      { id: 'two', profile: { employers: [{ jobTitle: 'Maths teacher' }] } },
+    ]);
     store.set('policies:client:one', [{ providerName: 'Acme', categoryId: 'RISK' }]);
     const group = await createGroup({
       name: 'Advice',

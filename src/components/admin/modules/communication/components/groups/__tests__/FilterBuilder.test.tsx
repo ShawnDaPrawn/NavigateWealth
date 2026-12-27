@@ -163,3 +163,18 @@ it('combines demographic selections and removes a single choice without losing o
   fireEvent.click(screen.getByText('Canada'));
   expect(onChange).toHaveBeenLastCalledWith({ ...choices, countryFilters: ['South Africa'] });
 });
+
+it('says which answers are chosen, also one saved under an older word', () => {
+  const onChange = editGroup({ maritalStatusFilters: ['Common Law', 'Widowed'] });
+  const statuses = within(screen.getByRole('group', { name: 'Marital status' }));
+  const pressed = () =>
+    statuses
+      .getAllByRole('button', { pressed: true })
+      .map((button) => button.textContent)
+      .sort();
+  expect(pressed()).toEqual(['Life Partner', 'Widowed']);
+
+  fireEvent.click(statuses.getByRole('button', { name: 'Life Partner' }));
+  expect(onChange).toHaveBeenLastCalledWith({ maritalStatusFilters: ['Widowed'] });
+  expect(pressed()).toEqual(['Widowed']);
+});

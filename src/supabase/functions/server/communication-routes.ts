@@ -491,7 +491,7 @@ app.get(
         country: c.country,
         maritalStatus: c.maritalStatus,
         employmentStatus: c.employmentStatus,
-        occupation: c.occupation,
+        occupations: c.occupations,
         age: c.age,
         income: c.income,
         netWorth: c.netWorth,
