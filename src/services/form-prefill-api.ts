@@ -31,25 +31,6 @@ export async function logPrefillAudit(request: PrefillApplyAuditRequest): Promis
   await api.post('/prefill/apply-audit', request);
 }
 
-export interface PrefillAuditRecord {
-  timestamp?: string;
-  formId?: string;
-  appliedFields?: string[];
-  adminUserId?: string;
-  resolverVersion?: string;
-  clientId?: string;
-}
-
-export async function fetchPrefillAudit(
-  clientId: string,
-  limit = 50,
-): Promise<PrefillAuditRecord[]> {
-  const response = await api.get<{ success: boolean; data: PrefillAuditRecord[] }>(
-    `/prefill/audit/${encodeURIComponent(clientId)}?limit=${limit}`,
-  );
-  return response.data;
-}
-
 export async function normalizeIntakeInputs(
   domain: string,
   inputs: Record<string, unknown>,

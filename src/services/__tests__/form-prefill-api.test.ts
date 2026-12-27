@@ -3,7 +3,6 @@ import {
   listPrefillForms,
   resolveFormPrefill,
   logPrefillAudit,
-  fetchPrefillAudit,
   normalizeIntakeInputs,
   listFormTemplates,
   uploadFormTemplate,
@@ -55,22 +54,6 @@ describe('logPrefillAudit', () => {
     const request = { formId: 'risk-form', clientId: 'c-001', appliedFields: ['name'] } as never;
     await expect(logPrefillAudit(request)).resolves.toBeUndefined();
     expect(mockApiPost).toHaveBeenCalledWith('/prefill/apply-audit', request);
-  });
-});
-
-describe('fetchPrefillAudit', () => {
-  it('fetches audit records for client with default limit', async () => {
-    const records = [{ formId: 'risk-form', timestamp: '2025-01-01' }];
-    mockApiGet.mockResolvedValue({ success: true, data: records });
-    const result = await fetchPrefillAudit('c-001');
-    expect(result).toEqual(records);
-    expect(mockApiGet).toHaveBeenCalledWith('/prefill/audit/c-001?limit=50');
-  });
-
-  it('fetches audit records with custom limit', async () => {
-    mockApiGet.mockResolvedValue({ success: true, data: [] });
-    await fetchPrefillAudit('c-001', 10);
-    expect(mockApiGet).toHaveBeenCalledWith('/prefill/audit/c-001?limit=10');
   });
 });
 

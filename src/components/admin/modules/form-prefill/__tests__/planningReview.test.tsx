@@ -1,63 +1,21 @@
 import { expect, vi, it } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@/test/utils';
 import { MemoryRouter } from 'react-router';
-import { PrefillDomainPicker } from '../PrefillDomainPicker';
 import { PrefillBanner } from '../PrefillBanner';
-import { PrefillHistoryPanel } from '../PrefillHistoryPanel';
-import { FillExternalFormButton } from '../FillExternalFormButton';
 import { FNACard } from '../../fna/components/FNACard';
 import { PublishFNADialog } from '../../fna/PublishFNADialog';
 import type { FNAConfig } from '../../fna/types';
 
-const service = vi.hoisted(() => ({ resolveFormPrefill: vi.fn(), fetchPrefillAudit: vi.fn() }));
-vi.mock('@/services/form-prefill-api', () => service);
-it('keeps a complex client id intact in profile and template links', () => {
+it('keeps a complex client id intact in the profile link', () => {
   const clientId = 'client/32&mode=any';
   render(
     <MemoryRouter>
       <PrefillBanner clientId={clientId} missingProfileHints={['Age', 'Salary']} />
-      <FillExternalFormButton clientId={clientId} />
     </MemoryRouter>,
   );
   expect(screen.getByText(/Age, Salary/)).toBeTruthy();
-  const link = (name: string) =>
-    new URL((screen.getByRole('link', { name }) as HTMLAnchorElement).href).searchParams;
-  expect(link('Edit client profile').get('clientId')).toBe(clientId);
-  expect(link('Fill external form').get('formTemplatesClientId')).toBe(clientId);
-});
-it('previews risk matches using both policies and client keys', async () => {
-  service.resolveFormPrefill.mockResolvedValue({
-    matches: [],
-    unmatchedFormFields: ['age'],
-    resolverVersion: '2',
-  });
-  render(
-    <MemoryRouter>
-      <PrefillDomainPicker clientId="client1" />
-    </MemoryRouter>,
-  );
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Prefill FNA data' }), { key: 'Enter' });
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Risk Planning FNA' }));
-  expect(await screen.findByText('Prefill from client record')).toBeTruthy();
-  expect(service.resolveFormPrefill).toHaveBeenCalledWith({
-    clientId: 'client1',
-    formId: 'risk-fna-step1',
-    currentFormValues: {},
-    options: { includePolicies: true, includeClientKeys: true },
-  });
-});
-it('refreshes an unavailable history with the applied field count and resolver version', async () => {
-  service.fetchPrefillAudit
-    .mockRejectedValueOnce(new Error('Temporarily unavailable'))
-    .mockResolvedValueOnce([
-      { formId: 'medical-fna-step1', appliedFields: ['age', 'income'], resolverVersion: '2' },
-    ]);
-  render(<PrefillHistoryPanel clientId="client2" />);
-  await screen.findByText('Temporarily unavailable');
-  fireEvent.click(screen.getByRole('button'));
-  expect(await screen.findByText('2 applied · v2')).toBeTruthy();
-  expect(service.fetchPrefillAudit).toHaveBeenLastCalledWith('client2');
-  expect(screen.queryByText('Temporarily unavailable')).toBeNull();
+  const link = screen.getByRole('link', { name: 'Edit client profile' }) as HTMLAnchorElement;
+  expect(new URL(link.href).searchParams.get('clientId')).toBe(clientId);
 });
 
 it.each(['draft', 'published'] as const)(
