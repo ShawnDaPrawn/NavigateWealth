@@ -662,7 +662,9 @@ export function CalendarModule() {
                   openTask(event.id.slice('task-'.length));
                   return;
                 }
-                openEventPage(event);
+                // A later day of an event that repeats carries that day's times.
+                // The page edits the event itself, so it opens that.
+                openEventPage(allEvents.find((e) => e.id === event.id) ?? event);
               }}
               onOpenTask={openTask}
               onOpenClient={openClient}

@@ -52,6 +52,8 @@ const ev = vi.hoisted(() => ({
   error: null as Error | null,
   linked: false,
   rule: null as string | null,
+  /** The whole list is not there; only a filtered one is. */
+  unfilteredMissing: false,
   more: [] as unknown[],
   taskClient: 'c1',
 }));
@@ -60,7 +62,7 @@ vi.mock('../hooks', () => {
   return {
     useEvents: (filters: { search?: string; eventStatuses?: string[] }) => ({
       data:
-        ev.loading || ev.error
+        ev.loading || ev.error || (ev.unfilteredMissing && !filters?.search)
           ? []
           : [{ ...review, recurrence_rule: ev.rule }, ...(ev.more as CalendarEvent[])].filter(
               (e) =>
@@ -100,6 +102,7 @@ vi.mock('../components/EventPage', () => ({
   }) => (
     <div>
       <h1>{props.event ? props.event.title : 'New event'}</h1>
+      <p>Starts {props.event?.start_at}</p>
       <p>Checked for clashes with: {props.events?.map((e) => e.title).join(', ')}</p>
       <button onClick={props.onClose}>Back to calendar</button>
     </div>
@@ -137,6 +140,7 @@ afterEach(() => {
   ev.error = null;
   ev.linked = false;
   ev.rule = null;
+  ev.unfilteredMissing = false;
   ev.more = [];
 });
 
@@ -181,6 +185,18 @@ describe('Calendar page', () => {
     cleanup();
     renderAt('/admin?module=calendar&view=day&date=2026-12-24');
     expect(screen.queryByText('Annual review')).toBeNull();
+  });
+
+  it('opens the event itself from a later day, so that saving it does not move its first day', async () => {
+    ev.rule = '{"frequency":"weekly","interval":1,"endDate":"2026-12-30"}';
+    renderAt('/admin?module=calendar&view=day&date=2026-12-23');
+    fireEvent.change(screen.getByLabelText('Search events'), { target: { value: 'annual' } });
+    await waitFor(() => screen.getByRole('button', { name: 'Clear filters' }));
+    // The page asks for the list without the filters, which may be a while.
+    ev.unfilteredMissing = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Annual review' }));
+    expect(screen.getByText(`Starts ${at(10)}`)).toBeDefined();
   });
 
   it('opens Add event as a page at ?event=new and goes back', async () => {
