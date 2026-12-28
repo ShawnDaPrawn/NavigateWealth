@@ -267,7 +267,9 @@ export function SignatureCanvas({
             </div>
           </div>
 
-          <div className="border-2 border-dashed border-gray-300 rounded-lg bg-white overflow-hidden">
+          <div className="relative border-2 border-dashed border-gray-300 rounded-lg bg-white overflow-hidden">
+            {/* A guide for the eye, beside the canvas: the canvas is what prints. */}
+            <div className="absolute bottom-[30%] left-5 right-5 border-b border-dashed border-gray-200 pointer-events-none" />
             <canvas ref={typeCanvasRef} className="w-full h-32" />
           </div>
         </TabsContent>

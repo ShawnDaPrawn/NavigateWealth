@@ -37,6 +37,9 @@ interface Step1InputFormProps {
   hideAssumptionsTab?: boolean;
   submitLabel?: string;
   onSaveDraft?: (data: RetirementFNAInputs, assumptions: RetirementFNAAdjustments) => void;
+  /** Hands over a way to read the form as it stands, so that leaving it keeps
+   * what was typed (the client's own intake). */
+  trackDraft?: (read: () => [RetirementFNAInputs, RetirementFNAAdjustments]) => void;
 }
 
 // Backend response shape for auto-population (legacy field names)
@@ -106,6 +109,7 @@ export function Step1InputForm({
   hideAssumptionsTab = false,
   submitLabel,
   onSaveDraft,
+  trackDraft,
 }: Step1InputFormProps) {
   const [data, setData] = useState<Partial<RetirementFNAInputs>>(initialData);
 
@@ -152,6 +156,9 @@ export function Step1InputForm({
       void startPrefill();
     }
   }, [clientId, intakeMode, prefillStarted, initialData, startPrefill]);
+
+  // After every render, so the reader always sees what is in the form now.
+  useEffect(() => trackDraft?.(() => [data as RetirementFNAInputs, assumptions]));
 
   const handleChange = (field: keyof RetirementFNAInputs, value: string | number | boolean) => {
     setData((prev) => ({ ...prev, [field]: value }));

@@ -2,7 +2,7 @@
  * Client investment intake — goals and risk profile (no product selection).
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { CurrencyInputField } from '@/components/ui/currency-input';
@@ -33,6 +33,9 @@ interface InvestmentIntakeStep1Props {
   initialInputs?: Record<string, unknown>;
   onContinue: (inputs: Record<string, unknown>) => void;
   onSaveDraft: (inputs: Record<string, unknown>) => void;
+  /** Hands over a way to read the form as it stands, so that leaving it keeps
+   * what was typed (the client's own intake). */
+  trackDraft?: (read: () => Record<string, unknown>) => void;
   isSaving?: boolean;
   readOnly?: boolean;
 }
@@ -66,6 +69,7 @@ export function InvestmentIntakeStep1({
   initialInputs = {},
   onContinue,
   onSaveDraft,
+  trackDraft,
   isSaving = false,
   readOnly = false,
 }: InvestmentIntakeStep1Props) {
@@ -101,6 +105,9 @@ export function InvestmentIntakeStep1({
     },
     planningNotes: notes,
   });
+
+  // After every render, so the reader always sees what is in the form now.
+  useEffect(() => trackDraft?.(buildInputs));
 
   const updateGoal = (index: number, patch: Partial<GoalRow>) => {
     setGoals((prev) => prev.map((g, i) => (i === index ? { ...g, ...patch } : g)));

@@ -2,7 +2,7 @@
  * Fields can name OTHER fields: a conditional rule's source
  * (`metadata.conditional.rules[].sourceFieldId`) and `{field:<id>}` tokens in
  * a calculated formula (`metadata.calculated.formula`) — the shapes
- * `esign-signer/services/ruleEngine.ts` reads.
+ * `ruleEngine.ts` beside this file reads.
  *
  * Whenever fields are copied under new ids — sending an envelope, or applying
  * a saved template to a new one — those references must be rewritten too, or
