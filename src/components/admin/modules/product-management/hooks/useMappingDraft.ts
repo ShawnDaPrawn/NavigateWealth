@@ -29,6 +29,12 @@ export function useMappingDraft(
   const edits = useRef({ made: 0, stored: 0 });
 
   const chosen = !!providerId && !!categoryId;
+  // Which mapping `bindings` and `settings` hold. The server's answer is copied
+  // into them just after the page is drawn with it and with the product's
+  // fields, so until then they are still empty, or the previous provider's.
+  const mappingKey = `${providerId}/${categoryId}`;
+  const [heldKey, setHeldKey] = useState<string | null>(null);
+  const hasFields = categoryFields.length > 0;
   const {
     data: saved,
     isPending,
@@ -48,7 +54,9 @@ export function useMappingDraft(
   }, [providerId, categoryId]);
 
   useEffect(() => {
-    if (!saved || edits.current.made !== edits.current.stored) return;
+    if (!saved) return;
+    if (hasFields) setHeldKey(mappingKey);
+    if (edits.current.made !== edits.current.stored) return;
     setBindings(
       buildIntegrationBindingsForFields(
         categoryFields,
@@ -62,7 +70,7 @@ export function useMappingDraft(
       strictMode: !!saved.settings?.strictMode,
       autoPublish: !!saved.settings?.autoPublish,
     });
-  }, [categoryFields, saved]);
+  }, [categoryFields, hasFields, mappingKey, saved]);
 
   const updateBinding = (targetFieldId: string, patch: Partial<IntegrationFieldBinding>) => {
     edits.current.made += 1;
@@ -107,7 +115,7 @@ export function useMappingDraft(
     updateSetting,
     beginSave,
     /** Also while the load waits for the connection or the window: `isLoading` is false then. */
-    isLoading: chosen && isPending,
+    isLoading: chosen && (isPending || (!!saved && hasFields && heldKey !== mappingKey)),
     /** Set only when there is no mapping to show; a failed refetch keeps the last one. */
     loadError: saved ? null : (error as Error | null),
     refetch,

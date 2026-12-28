@@ -13,6 +13,7 @@ vi.mock('../../api', () => ({ productManagementApi: api }));
 import { useMappingDraft } from '../useMappingDraft';
 
 const FIELDS = [{ id: 'value', name: 'Fund value', type: 'currency' as const, required: true }];
+const NO_FIELDS: typeof FIELDS = [];
 
 function draftOf(providerId: string | null) {
   const client = new QueryClient();
@@ -70,5 +71,60 @@ describe('useMappingDraft', () => {
     await waitFor(() =>
       expect(result.current.bindings[0]).toMatchObject({ columnName: 'Fund total' }),
     );
+  });
+
+  it('is loading until the mapping it shows is the one that was opened', async () => {
+    const stored: Record<string, string> = { alpha: 'Market value', beta: 'Fund total' };
+    api.fetchIntegrationConfig.mockImplementation(async (providerId: string) => ({
+      fieldBindings: [{ targetFieldId: 'value', columnName: stored[providerId] }],
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    // What the page is given each time it is drawn, not only at the end.
+    const drawn: { providerId: string; columnName: string | undefined }[] = [];
+    const { result, rerender } = renderHook(
+      (providerId: string) => {
+        const draft = useMappingDraft(providerId, 'retirement_pre', FIELDS);
+        if (!draft.isLoading) {
+          drawn.push({ providerId, columnName: draft.bindings[0]?.columnName });
+        }
+        return draft;
+      },
+      { wrapper, initialProps: 'alpha' },
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    rerender('beta');
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    // Already fetched, so its answer is there at once.
+    rerender('alpha');
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(new Set(drawn.map(({ providerId }) => providerId))).toEqual(new Set(['alpha', 'beta']));
+    for (const { providerId, columnName } of drawn) expect(columnName).toBe(stored[providerId]);
+  });
+
+  it('is loading until the mapping is matched to fields that arrived after it', async () => {
+    // An older mapping, stored by column name: only the fields give it a shape.
+    api.fetchIntegrationConfig.mockResolvedValue({ fieldMapping: { 'Market value': 'value' } });
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const drawn: (string | undefined)[] = [];
+    const { result, rerender } = renderHook(
+      (fields: typeof FIELDS) => {
+        const draft = useMappingDraft('alpha', 'retirement_pre', fields);
+        if (fields.length > 0 && !draft.isLoading) drawn.push(draft.bindings[0]?.columnName);
+        return draft;
+      },
+      { wrapper, initialProps: NO_FIELDS },
+    );
+    // A product without fields has nothing to wait for.
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    rerender(FIELDS);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(new Set(drawn)).toEqual(new Set(['Market value']));
   });
 });
