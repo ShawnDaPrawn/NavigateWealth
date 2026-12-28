@@ -23,6 +23,23 @@ function resolvePrintTitleSuffix(options: PdfExportOptions): string {
   return 'Document';
 }
 
+const PRINT_LAYER = 'nw-print-layer';
+
+/**
+ * On paper the exported document is the whole page. A layer fixed to the window
+ * is cut after the first sheet, and the screen below it is printed as well. A
+ * document with its own `@page` rule brings it along, and that one wins.
+ */
+const PRINT_CSS = `
+@page { size: A4; margin: 12mm; }
+@media print {
+  html, body { height: auto !important; min-height: 0 !important; overflow: visible !important; }
+  body > :not(.${PRINT_LAYER}) { display: none !important; }
+  .${PRINT_LAYER} { position: static !important; width: auto !important; height: auto !important; }
+  .${PRINT_LAYER} [data-slot='card-header'] { break-after: avoid; }
+  .${PRINT_LAYER} [data-slot='card-content'] > * { break-inside: avoid; }
+}`;
+
 export async function exportComponentToPdf(
   component: React.ReactElement,
   options: PdfExportOptions = {},
@@ -31,6 +48,7 @@ export async function exportComponentToPdf(
     try {
       // Create a temporary container
       const printContainer = document.createElement('div');
+      printContainer.className = PRINT_LAYER;
       printContainer.style.position = 'fixed';
       printContainer.style.top = '0';
       printContainer.style.left = '0';
@@ -40,6 +58,9 @@ export async function exportComponentToPdf(
       printContainer.style.backgroundColor = 'white';
       printContainer.style.overflow = 'visible'; // Changed from 'auto' to 'visible' to prevent scrollbars
 
+      const printRules = document.createElement('style');
+      printRules.textContent = PRINT_CSS;
+      document.head.appendChild(printRules);
       document.body.appendChild(printContainer);
 
       // Render the React component
@@ -55,7 +76,8 @@ export async function exportComponentToPdf(
         // Cleanup after print
         setTimeout(() => {
           root.unmount();
-          document.body.removeChild(printContainer);
+          printContainer.remove();
+          printRules.remove();
           resolve();
         }, 500);
       }, 1500); // Increased from 1000ms to 1500ms for better rendering

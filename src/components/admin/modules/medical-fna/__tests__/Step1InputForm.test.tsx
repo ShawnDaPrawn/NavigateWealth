@@ -35,6 +35,8 @@ it('applies policy details without overwriting unrelated household and premium e
   fireEvent.click(screen.getByText('Load from Policies'));
   expect(screen.getByDisplayValue('Savings plan')).toBeTruthy();
   enter(/Total Monthly Premium/, '2850.50');
+  tab('Late joiner penalty');
+  enter('Current Age', '44');
   fireEvent.click(screen.getByText('Run calculation'));
   await waitFor(() => expect(next).toHaveBeenCalledOnce());
   expect(startPrefill).toHaveBeenCalledOnce();
@@ -47,6 +49,30 @@ it('applies policy details without overwriting unrelated household and premium e
     existingMSA: 6300,
     existingDependents: 3,
   });
+});
+
+it('asks for an age that is not on file, instead of taking the client for 30', async () => {
+  const next = vi.fn();
+  render(<Step1InputForm clientId="c1" onNext={next} />);
+
+  fireEvent.click(screen.getByText('Run calculation'));
+
+  // The section with the missing answer opens by itself.
+  expect(await screen.findByText('Enter the age')).toBeTruthy();
+  const age = screen.getByLabelText<HTMLInputElement>('Current Age');
+  expect(age.value).toBe('');
+  expect(next).not.toHaveBeenCalled();
+
+  enter('Current Age', '58');
+  enter('Current Age', '');
+  fireEvent.click(screen.getByText('Run calculation'));
+  expect(await screen.findByText('Enter the age')).toBeTruthy();
+  expect(next).not.toHaveBeenCalled();
+
+  enter('Current Age', '58');
+  fireEvent.click(screen.getByText('Run calculation'));
+  await waitFor(() => expect(next).toHaveBeenCalledOnce());
+  expect(next.mock.calls[0][0]).toMatchObject({ currentAge: 58 });
 });
 
 it('saves utilisation and budget across tabs and switches between late joiner inputs', async () => {

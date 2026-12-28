@@ -89,6 +89,19 @@ function hasCalculatedResults(fna: Record<string, unknown>): boolean {
   return RESULT_FIELDS.some((field) => fna[field] !== null && fna[field] !== undefined);
 }
 
+/** e.g. "Sam Example · Published · 02 Nov 2026 · version 1" */
+function reportLine(fna: Record<string, unknown>, status: string, clientName?: string): string {
+  const date = (fna.publishedAt || fna.updatedAt || fna.createdAt) as string | undefined;
+  return [
+    clientName,
+    status,
+    date ? formatDate(date, { day: '2-digit', month: 'short', year: 'numeric' }) : null,
+    fna.version ? `version ${fna.version as string}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 // ==================== COMPONENT ====================
 
 export function ViewPublishedFNADialog({
@@ -222,10 +235,18 @@ export function ViewPublishedFNADialog({
     if (!fnaData || !ResultsView) return;
     setIsExporting(true);
     try {
-      const clientName = (fnaData.clientName as string) || 'Client';
+      const clientName = resume?.clientName || (fnaData.clientName as string) || 'Client';
       const dateStr = new Date().toISOString().split('T')[0];
       await exportComponentToPdf(
-        <ResultsView fna={fnaData} results={fnaData} session={fnaData} plan={fnaData} />,
+        <div>
+          <div className="mb-6">
+            <div className="text-xl font-semibold">{fnaTypeName}</div>
+            <div className="text-sm text-gray-600">
+              {reportLine(fnaData, statusLabel, clientName)}
+            </div>
+          </div>
+          <ResultsView fna={fnaData} results={fnaData} session={fnaData} plan={fnaData} />
+        </div>,
         { printTitle: `${fnaTypeName} - ${clientName} (${dateStr})` },
       );
       toast.success('PDF export complete');
@@ -267,24 +288,9 @@ export function ViewPublishedFNADialog({
   }
 
   const canExport = !!(fnaData && ResultsView && hasCalculatedResults(fnaData));
-  const dateValue = (fnaData?.publishedAt || fnaData?.updatedAt || fnaData?.createdAt) as
-    string | undefined;
-  const description = fnaData
-    ? [
-        handoff?.clientName || (fnaData.clientName as string) || undefined,
-        statusLabel,
-        [
-          dateValue
-            ? formatDate(dateValue, { day: '2-digit', month: 'short', year: 'numeric' })
-            : null,
-          fnaData.version ? `version ${fnaData.version as string}` : null,
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : undefined;
+  const description =
+    fnaData &&
+    reportLine(fnaData, statusLabel, handoff?.clientName || (fnaData.clientName as string));
 
   return (
     <div className="flex flex-col gap-5">

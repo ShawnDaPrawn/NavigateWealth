@@ -14,6 +14,7 @@ import {
   withPublished,
   writeSession,
 } from './fna-client-scoped-sessions.ts';
+import { withStaffNames } from './needs-analysis-staff-names.ts';
 
 const app = new Hono();
 const log = createModuleLogger('estate-planning-fna-session-routes');
@@ -179,7 +180,7 @@ app.get('/client/:clientId/sessions', async (c) => {
 
     return c.json({
       success: true,
-      data: sortedSessions,
+      data: await withStaffNames(sortedSessions),
     });
   } catch (error: unknown) {
     log.error('❌ Error fetching Estate Planning sessions:', error);

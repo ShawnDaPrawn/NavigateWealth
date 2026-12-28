@@ -23,6 +23,7 @@ import {
   withPublished,
   writeSession,
 } from './fna-client-scoped-sessions.ts';
+import { withStaffNames } from './needs-analysis-staff-names.ts';
 import { createClient } from './supabase-sdk.ts';
 
 const taxPlanningRoutes = new Hono();
@@ -191,7 +192,7 @@ taxPlanningRoutes.get('/client/:clientId', async (c) => {
 
     return c.json({
       success: true,
-      data: sortedSessions,
+      data: await withStaffNames(sortedSessions),
     });
   } catch (error: unknown) {
     log.error('❌ Error fetching Tax Planning sessions:', error);

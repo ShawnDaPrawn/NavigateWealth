@@ -46,6 +46,21 @@ const inputs: TaxPlanningInputs = {
 const button = (name: RegExp) => screen.getByRole('button', { name });
 const raField = () => screen.getByLabelText('RA Contributions') as HTMLInputElement;
 
+/** Opens the last step. These figures give more than one recommendation. */
+function openReview() {
+  render(
+    <TaxPlanningFNAWizard
+      open
+      onClose={vi.fn()}
+      clientId="c-1"
+      startAtStep={2}
+      intakePrefill={{ ...inputs, interestIncome: 90_000 }}
+    />,
+  );
+  fireEvent.click(button(/Next: Adjustments/));
+  fireEvent.click(button(/Next: Review/));
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   saveSessionMock.mockResolvedValue({ id: 'tax-1' });
@@ -73,6 +88,7 @@ describe('TaxPlanningFNAWizard', () => {
     fireEvent.click(button(/Next: Adjustments/));
     expect(raField().value.replace(/\D/g, '')).toBe('60000');
     fireEvent.click(button(/Next: Review/));
+    fireEvent.click(screen.getAllByRole('checkbox')[0]);
     fireEvent.click(button(/Publish/));
 
     await waitFor(() => expect(saveSessionMock).toHaveBeenCalledTimes(1));
@@ -80,6 +96,37 @@ describe('TaxPlanningFNAWizard', () => {
     expect(saved.inputs.raContributions).toBe(60_000);
     expect(saved.finalResults.actualRADeduction).toBe(60_000);
     expect(saved.adjustments).toHaveLength(1);
+  });
+
+  it('keeps the chosen recommendations and the notes while the adviser looks back', async () => {
+    openReview();
+    fireEvent.click(screen.getAllByRole('checkbox')[1]);
+    fireEvent.change(screen.getByLabelText('Adviser Notes'), { target: { value: 'Ask for IT3b' } });
+    fireEvent.click(button(/^Back/));
+    fireEvent.click(button(/Next: Review/));
+
+    const ticks = screen.getAllByRole('checkbox').map((box) => box.getAttribute('aria-checked'));
+    expect(ticks.filter((tick) => tick === 'true')).toHaveLength(1);
+    expect(ticks[1]).toBe('true');
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Adviser Notes').value).toBe('Ask for IT3b');
+  });
+
+  it('asks before it publishes a report without any recommendation', async () => {
+    openReview();
+    fireEvent.click(button(/Publish FNA/));
+    await screen.findByText('Publish without recommendations?');
+    fireEvent.click(button(/Go back/));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(saveSessionMock).not.toHaveBeenCalled();
+
+    fireEvent.click(button(/Publish FNA/));
+    await screen.findByText('Publish without recommendations?');
+    fireEvent.click(button(/Publish without them/));
+    await waitFor(() => expect(saveSessionMock).toHaveBeenCalledTimes(1));
+    const { recommendations } = saveSessionMock.mock.calls[0][1];
+    expect(recommendations.map((rec: { status: string }) => rec.status)).toEqual(
+      recommendations.map(() => 'rejected'),
+    );
   });
 });
 

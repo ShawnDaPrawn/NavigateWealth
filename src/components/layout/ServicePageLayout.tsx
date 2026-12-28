@@ -52,7 +52,8 @@ interface ServicePageLayoutProps {
   sections: AreaSection[];
   onOpenPolicy: (policy: PolicyRecord) => void;
   quickActions: ServicePageAction[];
-  insights: ServicePageInsight[];
+  /** Null while what the client has is not known: then nothing is said about it. */
+  insights: ServicePageInsight[] | null;
   /** The area's needs analysis (the inline discovery panel), under the policies. */
   topContent?: React.ReactNode;
   /** The area's rows of the client's plan, measured by a published analysis. */
@@ -82,7 +83,7 @@ export function ServicePageLayout({
     ...quickActions.filter((a) => !a.primary),
     ...quickActions.filter((a) => a.primary),
   ];
-  const insightsInWords = insights.map((i) => ({ ...i, title: sentenceCase(i.title) }));
+  const insightsInWords = insights?.map((i) => ({ ...i, title: sentenceCase(i.title) }));
 
   return (
     <div className={PAGE}>
@@ -146,7 +147,7 @@ export function ServicePageLayout({
               onReview={topContent ? primary?.onClick : undefined}
             />
           )}
-          <WorthALookCard insights={insightsInWords} />
+          {insightsInWords && <WorthALookCard insights={insightsInWords} />}
         </aside>
       </div>
     </div>

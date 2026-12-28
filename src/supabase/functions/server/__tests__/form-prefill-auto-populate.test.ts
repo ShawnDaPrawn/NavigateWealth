@@ -129,6 +129,13 @@ describe('form-prefill-auto-populate parity', () => {
     expect(result.employmentIncome).toBe(600000);
   });
 
+  it('gives the medical and risk forms no age when no date of birth is on file', async () => {
+    // It was 30 for such a client, so a medical analysis said that no late joiner penalty applies.
+    resolveFormPrefill.mockResolvedValue({ proposedValues: {} });
+    expect((await medicalStep1AutoPopulateFromResolver(clientId)).currentAge).toBeUndefined();
+    expect((await riskAutoPopulateFromResolver(clientId)).currentAge).toBeUndefined();
+  });
+
   it('estate adapter applies nested familyInfo from resolver', async () => {
     const result = await estateAutoPopulateFromResolver(clientId);
     const family = result.familyInfo as Record<string, unknown>;

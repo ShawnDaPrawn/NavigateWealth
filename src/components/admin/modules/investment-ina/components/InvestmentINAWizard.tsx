@@ -108,6 +108,7 @@ export function InvestmentINAWizard({
   const [finalResults, setFinalResults] = useState<InvestmentINAResults | null>(null);
   // An accepted intake has already been reviewed by the client and adviser.
   const [recordReviewed, setRecordReviewed] = useState(hasIntake);
+  const [notes, setNotes] = useState('');
 
   const { isPublishing, publish } = useFNAPublish({
     fnaType: 'investment',
@@ -194,8 +195,9 @@ export function InvestmentINAWizard({
     setCurrentStep(4);
   };
 
-  const handlePublish = (adviserNotes: string) => {
+  const handlePublish = () => {
     if (!finalResults) return;
+    const adviserNotes = notes.trim();
     const adviserAdjustments: InvestmentINAAdviserAdjustments | undefined = hasOverrides(
       adjustments,
     )
@@ -248,7 +250,10 @@ export function InvestmentINAWizard({
             inputs={inputs}
             initialAdjustments={adjustments}
             onNext={(next) => void handleStep3Submit(next)}
-            onBack={() => setCurrentStep(2)}
+            onBack={(typed) => {
+              setAdjustments(typed);
+              setCurrentStep(2);
+            }}
             isCalculating={calculating}
           />
         );
@@ -258,6 +263,8 @@ export function InvestmentINAWizard({
           <Step4Finalise
             results={finalResults}
             adjustments={adjustments}
+            notes={notes}
+            onNotesChange={setNotes}
             onPublish={handlePublish}
             onBack={() => setCurrentStep(3)}
             isPublishing={isPublishing}

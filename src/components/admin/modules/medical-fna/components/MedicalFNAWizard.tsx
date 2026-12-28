@@ -49,9 +49,8 @@ export function MedicalFNAWizard(props: FNAWizardProps) {
     setState((prev) => ({ ...prev, inputs, calculations, currentStep: 2 }));
   };
 
-  const handleStep3Submit = (adjustments: MedicalFNAAdjustments) => {
-    setState((prev) => ({ ...prev, adjustments, currentStep: 4 }));
-  };
+  const leaveStep3 = (to: FNAWizardStepNumber) => (adjustments: MedicalFNAAdjustments) =>
+    setState((prev) => ({ ...prev, adjustments, currentStep: to }));
 
   const handlePublish = () => {
     const { inputs, calculations, adjustments } = state;
@@ -93,8 +92,8 @@ export function MedicalFNAWizard(props: FNAWizardProps) {
           <Step3ManualAdjustment
             calculations={state.calculations}
             initialAdjustments={state.adjustments}
-            onNext={handleStep3Submit}
-            onBack={() => goTo(2)}
+            onNext={leaveStep3(4)}
+            onBack={leaveStep3(2)}
           />
         );
       case 4:

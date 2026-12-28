@@ -26,13 +26,15 @@ export function EmployeeBenefitsDashboardPage() {
   // Check if client has any employee benefit holdings
   const ebHoldings = useMemo(
     () =>
-      (portfolio?.productHoldings ?? []).filter(
+      portfolio?.productHoldings.filter(
         (h) => h.category === 'employeeBenefits' && h.status !== 'Archived',
       ),
     [portfolio?.productHoldings],
   );
 
-  const insights = useMemo<ServicePageInsight[]>(() => {
+  const insights = useMemo<ServicePageInsight[] | null>(() => {
+    // Loading, or it could not be loaded: nothing is known yet, so nothing is advised.
+    if (!ebHoldings) return null;
     const result: ServicePageInsight[] = [];
 
     if (ebHoldings.length === 0) {

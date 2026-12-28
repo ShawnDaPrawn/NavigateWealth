@@ -164,6 +164,29 @@ describe('publishing an investment analysis from a reviewed intake', () => {
     });
   });
 
+  it('keeps what an adviser typed in the last two steps while they look back', async () => {
+    api.post.mockResolvedValue({ data: updated });
+    openIntake();
+    const value = (label: RegExp) =>
+      screen.getByLabelText<HTMLInputElement>(label, { selector: 'input, textarea' }).value;
+    await click('Next: Adjustments');
+    edit(/Long-term inflation/, '4.5');
+    edit(/Reason for adjustment/, 'short');
+    await click('Back');
+    await click('Next: Adjustments');
+    expect(value(/Long-term inflation/)).toBe('4.5');
+    expect(value(/Reason for adjustment/)).toBe('short');
+
+    edit(/Reason for adjustment/, 'Updated client mandate');
+    await click('Next: Review & publish');
+    expect(await screen.findByText('Excellent')).toBeTruthy();
+    edit(/Adviser notes/, 'Discussed with client');
+    await click('Back');
+    await click('Next: Review & publish');
+    expect(await screen.findByText('Excellent')).toBeTruthy();
+    expect(value(/Adviser notes/)).toBe('Discussed with client');
+  });
+
   it('stays on the adjustment step if recalculation fails, without offering stale results for publication', async () => {
     api.post.mockRejectedValueOnce(new Error('calculation unavailable'));
     openIntake();

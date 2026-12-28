@@ -58,6 +58,11 @@ function wizard() {
 async function click(name: RegExp) {
   fireEvent.click(await screen.findByRole('button', { name }));
 }
+/** From the adjustments to the calculation and back: what was typed must still stand. */
+async function lookBack() {
+  await click(/^Back/);
+  await click(/Next: Adjustments/);
+}
 async function publish(props: ReturnType<typeof wizard>, id: string) {
   await click(/Next: Review & publish/);
   await click(/Publish FNA/);
@@ -70,7 +75,15 @@ function edit(input: HTMLElement, value: string) {
 }
 
 describe('financial planning, from intake to published results', () => {
-  it('records the reviewed cover and distinguishes the adviser override in the PDF', async () => {
+  it('records the reviewed cover and distinguishes the adviser override in the PDF', async ({
+    onTestFinished,
+  }) => {
+    // jsdom has no layout, and the list of classifications scrolls to its first item.
+    const { scrollIntoView } = Element.prototype;
+    Element.prototype.scrollIntoView = vi.fn();
+    onTestFinished(() => {
+      Element.prototype.scrollIntoView = scrollIntoView;
+    });
     const props = wizard();
     const empty = { personal: 0, group: 0 };
     const intake = {
@@ -113,6 +126,13 @@ describe('financial planning, from intake to published results', () => {
     }
     await click(/Next: Adjustments/);
     expect(screen.getAllByRole('button', { name: 'Override' })).toHaveLength(5);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Override' })[0]);
+    edit(screen.getByLabelText(/Reason/), 'Premium exceeds the budget');
+    fireEvent.keyDown(screen.getByLabelText(/Classification/), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Affordability Constraint' }));
+    await click(/Save Override/);
+    await lookBack();
+    await click(/Reset/);
     await publish(props, 'cover');
     const [client, record] = endpoints.risk.create.mock.calls[0];
     expect(client).toBe('c1');
@@ -132,12 +152,14 @@ describe('financial planning, from intake to published results', () => {
           ...metadata,
           ...record,
           id: 'cover',
-          publishedBy: 'Kay',
+          publishedBy: '99999999-8888-4777-8666-555555555555',
+          publishedByName: 'Kay',
           publishedAt: metadata.updatedAt,
         }}
       />,
     );
-    expect(screen.getByText(/by Kay/)).toBeTruthy();
+    expect(screen.getByText(/^Published on .* by Kay$/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('99999999-8888');
     expect(screen.getAllByText('Life Cover (Death)').length).toBeGreaterThan(0);
     expect(screen.queryByText('Overridden')).toBeNull();
     read.unmount();
@@ -159,6 +181,11 @@ describe('financial planning, from intake to published results', () => {
     );
     expect(screen.getByText(/Premium exceeds monthly budget/)).toBeTruthy();
     expect(screen.getAllByText(/230[ ,]000/).length).toBeGreaterThan(0);
+    // Under the summary the assumptions ran past the end of the sheet, behind the next one.
+    const sheets = [...document.querySelectorAll('.pdf-page')].map((sheet) => sheet.textContent);
+    expect(sheets[0]).toContain('Executive Summary');
+    expect(sheets[0]).not.toContain('Key Assumptions');
+    expect(sheets[1]).toContain('Key Assumptions Used in Analysis');
   });
 
   it('keeps a new dependant and the derived annual income when switching cover tabs', async ({
@@ -202,6 +229,8 @@ describe('financial planning, from intake to published results', () => {
     await click(/Next: Adjustments/);
     const note = 'Review family benefits after school enrolment';
     edit(screen.getByPlaceholderText(/Explain any adjustments/), note);
+    await lookBack();
+    expect(screen.getByDisplayValue(note)).toBeTruthy();
     await publish(props, 'medical');
     const [, inputs] = endpoints.medical.updateMedicalFNAInputs.mock.calls[0];
     const [id, calculations, adjustments] = endpoints.medical.updateMedicalFNAResults.mock.calls[0];
@@ -231,7 +260,16 @@ describe('financial planning, from intake to published results', () => {
     expect(await screen.findByText('System Analysis')).toBeTruthy();
     await click(/Next: Adjustments/);
     await click(/Additional Parameters/);
-    edit(screen.getByLabelText('Target Retirement Age'), '61');
+    const age = () => screen.getByLabelText<HTMLInputElement>('Target Retirement Age');
+    edit(age(), '61');
+    await lookBack();
+    await click(/Additional Parameters/);
+    expect(age().value).toBe('61');
+    // An age before today's cannot be worked with: going back keeps the last good one.
+    edit(age(), '30');
+    await click(/^Back/);
+    expect(screen.getByText('At age 61')).toBeTruthy();
+    await click(/Next: Adjustments/);
     await publish(props, 'pension');
     const [id, adjusted] = endpoints.retirement.updateInputs.mock.calls[0];
     expect(id).toBe('pension');

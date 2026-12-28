@@ -66,6 +66,35 @@ describe('readNeedsAnalyses', () => {
     expect(medical).toMatchObject({ saved: 2, published: { id: 'new' } });
   });
 
+  it('leaves the stand-ins out that a medical analysis was once stored on', async () => {
+    // Both sets of answers are in every medical analysis made before December 2026.
+    const standIns = {
+      clientAge: 35,
+      maritalStatus: 'Single',
+      dependants: [],
+      totalMonthlyExpenses: 0,
+      healthNeeds: { expectedGPVisitsPerYear: 4 },
+      currentPlan: { planType: 'comprehensive', hospitalBenefitLevel: 200 },
+      preferences: { maxTolerablePremium: 5000 },
+    };
+    const entered = { currentAge: 58, spousePartner: true, childrenCount: 2, netMonthlyIncome: 0 };
+    const published = { status: 'published', publishedAt: '2026-01-01' };
+    kvStore.set(`medical-fna:client_${CLIENT}_v1`, {
+      ...published,
+      results: { hospitalCover: '100%' },
+      inputs: { ...standIns, ...entered },
+    });
+    expect((await readNeedsAnalyses(CLIENT)).medical.published).toEqual({
+      ...published,
+      results: { hospitalCover: '100%' },
+      inputs: entered,
+    });
+
+    // An older analysis has its answers under those names, and nowhere else.
+    kvStore.set(`medical-fna:client:old:v1`, { ...published, inputs: standIns });
+    expect((await readNeedsAnalyses('old')).medical.published?.inputs).toEqual(standIns);
+  });
+
   it('reads only this client, not one whose id starts the same', async () => {
     kvStore.set(`investment-ina:client:${CLIENT}0:x`, { id: 'x', status: 'published' });
     kvStore.set(`medical-fna:client_${CLIENT}0_v1`, { id: 'y', status: 'published' });

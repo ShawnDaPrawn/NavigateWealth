@@ -19,6 +19,7 @@ import {
   withPublished,
   writeSession,
 } from './fna-client-scoped-sessions.ts';
+import { withStaffNames } from './needs-analysis-staff-names.ts';
 import {
   getNextVersionNumber,
   autoPopulateFromProfile,
@@ -159,7 +160,7 @@ investmentInaRoutes.get('/client/:clientId/sessions', async (c) => {
       (a: VersionedSession, b: VersionedSession) => b.version - a.version,
     );
 
-    return c.json({ success: true, data: sorted });
+    return c.json({ success: true, data: await withStaffNames(sorted) });
   } catch (error: unknown) {
     log.error('❌ Error fetching Investment INA sessions:', error);
     return fnaErrorResponse(c, error);

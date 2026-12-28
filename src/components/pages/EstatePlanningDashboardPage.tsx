@@ -40,10 +40,12 @@ export function EstatePlanningDashboardPage() {
   const { data: portfolio } = usePortfolioSummary(user?.id);
   const estate = portfolio?.financialOverview?.estate;
 
-  const insights = useMemo<ServicePageInsight[]>(() => {
+  const insights = useMemo<ServicePageInsight[] | null>(() => {
+    // Loading, or it could not be loaded: nothing is known yet, so nothing is advised.
+    if (!estate) return null;
     const result: ServicePageInsight[] = [];
 
-    if (!estate || estate.status === 'not-assessed') {
+    if (estate.status === 'not-assessed') {
       result.push({
         id: 'est-no-fna',
         title: 'Complete Your Estate Assessment',

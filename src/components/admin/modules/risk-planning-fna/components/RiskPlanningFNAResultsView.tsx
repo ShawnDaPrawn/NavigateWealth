@@ -11,10 +11,18 @@ import { Badge } from '../../../../ui/badge';
 import { Separator } from '../../../../ui/separator';
 import { Shield, HeartPulse, Briefcase } from 'lucide-react';
 import { formatCurrency } from '../utils';
+import { formatDate } from '../../../../../shared/formatting/format';
 import type { PublishedFNA } from '../types';
 
 interface RiskPlanningFNAResultsViewProps {
   fna: PublishedFNA;
+}
+
+/** When it was published and by whom; a draft or an older record may lack either. */
+function publishedLine({ publishedAt, publishedByName }: PublishedFNA): string {
+  if (!publishedAt) return 'Not published';
+  const date = formatDate(publishedAt, { day: 'numeric', month: 'long', year: 'numeric' });
+  return `Published on ${date}${publishedByName ? ` by ${publishedByName}` : ''}`;
 }
 
 export function RiskPlanningFNAResultsView({ fna }: RiskPlanningFNAResultsViewProps) {
@@ -149,10 +157,8 @@ export function RiskPlanningFNAResultsView({ fna }: RiskPlanningFNAResultsViewPr
         <CardHeader>
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <CardTitle className="text-green-900">Risk Planning FNA - Published</CardTitle>
-              <CardDescription className="text-green-700">
-                Published on {new Date(fna.publishedAt!).toLocaleDateString()} by {fna.publishedBy}
-              </CardDescription>
+              <CardTitle className="text-green-900">Risk Planning FNA</CardTitle>
+              <CardDescription className="text-green-700">{publishedLine(fna)}</CardDescription>
             </div>
             <Badge variant="outline" className="bg-green-100 text-green-800 border-green-300">
               {fna.status}

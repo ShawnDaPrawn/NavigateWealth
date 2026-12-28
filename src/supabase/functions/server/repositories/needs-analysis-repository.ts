@@ -81,6 +81,26 @@ export function latestPublished(rows: readonly unknown[]): Row | null {
   })[0];
 }
 
+/**
+ * Until December 2026 a new medical analysis was stored on a template of
+ * made-up answers (35 years old, single, four doctor's visits a year, a
+ * comprehensive plan at 200%). The adviser's own answers stand beside it under
+ * other names, and `currentAge` is always one of them.
+ */
+const MEDICAL_TEMPLATE = new Set(
+  (
+    'clientAge maritalStatus dependants totalMonthlyExpenses currentMedicalExpenses ' +
+    'discretionarySpending emergencyFundSavings severeCriticalIllnessCover ' +
+    'healthNeeds currentPlan preferences'
+  ).split(' '),
+);
+
+function withoutMedicalTemplate(analysis: Row | null): Row | null {
+  if (!isRow(analysis?.inputs) || analysis.inputs.currentAge === undefined) return analysis;
+  const entered = Object.entries(analysis.inputs).filter(([name]) => !MEDICAL_TEMPLATE.has(name));
+  return { ...analysis, inputs: Object.fromEntries(entered) };
+}
+
 async function pointerArea(
   area: NeedsAnalysisArea,
   repo: typeof riskPlanning,
@@ -142,7 +162,11 @@ export async function readNeedsAnalyses(clientId: string): Promise<ClientNeedsAn
     prefixArea('tax', [tax.listWithKeys(reason, `${clientId}:`)]),
     prefixArea('estate', [estate.listWithKeys(reason, `${clientId}:`)]),
   ]);
-  return Object.fromEntries(areas.map((entry) => [entry.area, entry])) as ClientNeedsAnalyses;
+  const byArea = Object.fromEntries(
+    areas.map((entry) => [entry.area, entry]),
+  ) as ClientNeedsAnalyses;
+  byArea.medical.published = withoutMedicalTemplate(byArea.medical.published);
+  return byArea;
 }
 
 /** Every analysis the practice has saved, drafts included, with its area. */

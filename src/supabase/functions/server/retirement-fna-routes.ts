@@ -22,6 +22,7 @@ import {
 } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { nextVersion } from './fna-versioning.ts';
+import { withStaffNames } from './needs-analysis-staff-names.ts';
 import { withdrawFromLatest } from './repositories/needs-analysis-repository.ts';
 import {
   calculateRetirement,
@@ -143,7 +144,7 @@ retirementFnaRoutes.get('/client/:clientId', async (c) => {
     // Sort by updated at desc
     sessions.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
 
-    return c.json({ success: true, data: sessions });
+    return c.json({ success: true, data: await withStaffNames(sessions) });
   } catch (error: unknown) {
     log.error('Error fetching sessions:', error);
     return fnaErrorResponse(c, error);

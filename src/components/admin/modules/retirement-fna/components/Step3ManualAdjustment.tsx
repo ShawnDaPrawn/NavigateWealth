@@ -37,7 +37,8 @@ interface Step3ManualAdjustmentProps {
   calculations: RetirementCalculationResults;
   initialAdjustments: RetirementFNAAdjustments;
   onNext: (adjustments: RetirementFNAAdjustments) => void;
-  onBack: () => void;
+  /** Hands back what is typed so far. */
+  onBack: (adjustments: RetirementFNAAdjustments) => void;
 }
 
 export function Step3ManualAdjustment({
@@ -61,6 +62,13 @@ export function Step3ManualAdjustment({
     setChecked(true);
     setOpenSection('advanced');
   };
+  // An age that cannot be used stays behind: the figures of Step 2 are worked out again.
+  const handleBack = () =>
+    onBack(
+      ageProblem
+        ? { ...adjustments, retirementAge: initialAdjustments.retirementAge }
+        : adjustments,
+    );
 
   // Standard assumptions. Contribution escalation has no standard of its own:
   // contributions are a percentage of salary, so they follow salary escalation.
@@ -334,7 +342,7 @@ export function Step3ManualAdjustment({
         </CardContent>
       </Card>
 
-      <FNAStepNavigation step={3} onBack={onBack} onNext={handleNext} />
+      <FNAStepNavigation step={3} onBack={handleBack} onNext={handleNext} />
     </div>
   );
 }

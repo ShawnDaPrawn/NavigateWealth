@@ -12,8 +12,7 @@ import { formatCurrencyWhole as formatCurrency } from '../../../../../utils/curr
 interface RiskPlanningFNAPdfExportProps {
   calculations: RiskCalculations;
   adjustments: Adjustments;
-  clientName?: string;
-  clientId?: string;
+  clientName: string;
 }
 
 const formatDate = (dateString: string): string => {
@@ -24,11 +23,19 @@ const formatDate = (dateString: string): string => {
   });
 };
 
+/** Not an `h3`: the document's base styles give that the size of the text around it. */
+function SubHeading({ children }: { children: React.ReactNode }) {
+  return (
+    <div role="heading" aria-level={3} className="mb-1 text-[10px] font-bold uppercase">
+      {children}
+    </div>
+  );
+}
+
 export const RiskPlanningFNAPdfExport = ({
   calculations,
   adjustments,
-  clientName = 'Client',
-  clientId,
+  clientName,
 }: RiskPlanningFNAPdfExportProps) => {
   if (!calculations) {
     return null;
@@ -177,15 +184,11 @@ export const RiskPlanningFNAPdfExport = ({
               <td>{clientName}</td>
             </tr>
             <tr>
-              <th>FNA Version</th>
-              <td>{calculations.metadata.systemVersion}</td>
-            </tr>
-            <tr>
-              <th>Publication Date</th>
+              <th>Prepared On</th>
               <td>{formatDate(calculations.metadata.calculatedAt)}</td>
             </tr>
             <tr>
-              <th>Published By</th>
+              <th>Prepared By</th>
               <td>{calculations.metadata.calculatedBy}</td>
             </tr>
           </tbody>
@@ -193,7 +196,7 @@ export const RiskPlanningFNAPdfExport = ({
 
         {/* Recommended Cover Summary */}
         <div className="mt-6">
-          <h3 className="text-[10px] font-bold mb-2 uppercase">Recommended Cover Summary</h3>
+          <SubHeading>Recommended Cover Summary</SubHeading>
           <table className="w-full">
             <thead>
               <tr>
@@ -262,8 +265,13 @@ export const RiskPlanningFNAPdfExport = ({
           </table>
         </div>
       </section>
+    </div>,
+  );
 
-      {/* Key Assumptions Used in Analysis */}
+  // ==================== PAGE 2: Assumptions ====================
+  // Below the summary they ran past the end of the page, behind the next one.
+  pages.push(
+    <div key="assumptions">
       <section className="section">
         <div className="section-head">
           <span className="num">2.</span>
@@ -273,9 +281,7 @@ export const RiskPlanningFNAPdfExport = ({
         {/* Life Cover Assumptions */}
         {lifeCover && lifeCover.assumptions.length > 0 && (
           <div className="mb-4">
-            <h3 className="text-[9.5px] font-bold mb-1 uppercase text-gray-700">
-              Life Cover (Death)
-            </h3>
+            <SubHeading>Life Cover (Death)</SubHeading>
             <ul
               className="text-[8.5px] leading-relaxed"
               style={{ margin: '0', paddingLeft: '15px' }}
@@ -292,9 +298,7 @@ export const RiskPlanningFNAPdfExport = ({
         {/* Disability Cover Assumptions */}
         {disabilityCover && disabilityCover.assumptions.length > 0 && (
           <div className="mb-4">
-            <h3 className="text-[9.5px] font-bold mb-1 uppercase text-gray-700">
-              Lump Sum Disability Cover
-            </h3>
+            <SubHeading>Lump Sum Disability Cover</SubHeading>
             <ul
               className="text-[8.5px] leading-relaxed"
               style={{ margin: '0', paddingLeft: '15px' }}
@@ -311,9 +315,7 @@ export const RiskPlanningFNAPdfExport = ({
         {/* Severe Illness Assumptions */}
         {severeIllnessCover && severeIllnessCover.assumptions.length > 0 && (
           <div className="mb-4">
-            <h3 className="text-[9.5px] font-bold mb-1 uppercase text-gray-700">
-              Severe Illness Cover
-            </h3>
+            <SubHeading>Severe Illness Cover</SubHeading>
             <ul
               className="text-[8.5px] leading-relaxed"
               style={{ margin: '0', paddingLeft: '15px' }}
@@ -332,9 +334,7 @@ export const RiskPlanningFNAPdfExport = ({
           ipTemporary?.assumptions &&
           ipTemporary.assumptions.length > 0 && (
             <div className="mb-4">
-              <h3 className="text-[9.5px] font-bold mb-1 uppercase text-gray-700">
-                Income Protection
-              </h3>
+              <SubHeading>Income Protection</SubHeading>
               <ul
                 className="text-[8.5px] leading-relaxed"
                 style={{ margin: '0', paddingLeft: '15px' }}
@@ -351,7 +351,7 @@ export const RiskPlanningFNAPdfExport = ({
     </div>,
   );
 
-  // ==================== PAGE 2: Life Cover Analysis ====================
+  // ==================== PAGE 3: Life Cover Analysis ====================
   pages.push(
     <div key="page-2">
       <section className="section">
@@ -451,7 +451,7 @@ export const RiskPlanningFNAPdfExport = ({
 
             {/* Risk Notes */}
             <div className="mt-4">
-              <h3 className="text-[9.5px] font-bold mb-1 uppercase">Risk Notes</h3>
+              <SubHeading>Risk Notes</SubHeading>
               <ul
                 className="text-[8.5px] leading-relaxed"
                 style={{ margin: '0', paddingLeft: '15px' }}
@@ -472,7 +472,7 @@ export const RiskPlanningFNAPdfExport = ({
     </div>,
   );
 
-  // ==================== PAGE 3: Disability Cover Analysis ====================
+  // ==================== PAGE 4: Disability Cover Analysis ====================
   pages.push(
     <div key="page-3">
       <section className="section">
@@ -572,7 +572,7 @@ export const RiskPlanningFNAPdfExport = ({
 
             {/* Risk Notes */}
             <div className="mt-4">
-              <h3 className="text-[9.5px] font-bold mb-1 uppercase">Risk Notes</h3>
+              <SubHeading>Risk Notes</SubHeading>
               <ul
                 className="text-[8.5px] leading-relaxed"
                 style={{ margin: '0', paddingLeft: '15px' }}
@@ -593,7 +593,7 @@ export const RiskPlanningFNAPdfExport = ({
     </div>,
   );
 
-  // ==================== PAGE 4: Severe Illness & Income Protection ====================
+  // ==================== PAGE 5: Severe Illness & Income Protection ====================
   pages.push(
     <div key="page-4">
       {/* Severe Illness Cover */}
@@ -632,7 +632,7 @@ export const RiskPlanningFNAPdfExport = ({
           </table>
 
           <div className="mt-3">
-            <h3 className="text-[9.5px] font-bold mb-1 uppercase">Assumptions</h3>
+            <SubHeading>Assumptions</SubHeading>
             <ul
               className="text-[8.5px] leading-relaxed"
               style={{ margin: '0', paddingLeft: '15px' }}
@@ -657,7 +657,7 @@ export const RiskPlanningFNAPdfExport = ({
 
           {ipTemporary && (
             <div className="mb-4">
-              <h3 className="text-[9.5px] font-bold mb-2 uppercase">Temporary Income Protection</h3>
+              <SubHeading>Temporary Income Protection</SubHeading>
               <table className="w-full">
                 <tbody>
                   <tr>
@@ -685,7 +685,7 @@ export const RiskPlanningFNAPdfExport = ({
 
           {ipPermanent && (
             <div>
-              <h3 className="text-[9.5px] font-bold mb-2 uppercase">Permanent Income Protection</h3>
+              <SubHeading>Permanent Income Protection</SubHeading>
               <table className="w-full">
                 <tbody>
                   <tr>
@@ -715,7 +715,7 @@ export const RiskPlanningFNAPdfExport = ({
     </div>,
   );
 
-  // ==================== PAGE 5: Compliance & Disclaimers ====================
+  // ==================== PAGE 6: Compliance & Disclaimers ====================
   pages.push(
     <div key="page-5">
       <section className="section">
@@ -743,10 +743,6 @@ export const RiskPlanningFNAPdfExport = ({
 
         <table className="w-full">
           <tbody>
-            <tr>
-              <th>Client ID</th>
-              <td>{clientId || 'N/A'}</td>
-            </tr>
             <tr>
               <th>Created</th>
               <td>{formatDate(calculations.metadata.calculatedAt)}</td>

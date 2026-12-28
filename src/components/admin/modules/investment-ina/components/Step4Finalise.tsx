@@ -2,7 +2,6 @@
  * Investment INA — Step 4: Finalise & Publish
  */
 
-import { useState } from 'react';
 import { Label } from '../../../../ui/label';
 import { Textarea } from '../../../../ui/textarea';
 import { AdviserReview, FNAStepNavigation } from '../../fna';
@@ -13,8 +12,9 @@ import { INAResultsSummary } from './INAResultsSummary';
 interface Step4Props {
   results: InvestmentINAResults;
   adjustments?: InvestmentINAAdviserAdjustments;
-  initialNotes?: string;
-  onPublish: (adviserNotes: string) => void;
+  notes: string;
+  onNotesChange: (notes: string) => void;
+  onPublish: () => void;
   onBack: () => void;
   isPublishing?: boolean;
 }
@@ -22,12 +22,12 @@ interface Step4Props {
 export function Step4Finalise({
   results,
   adjustments,
-  initialNotes = '',
+  notes,
+  onNotesChange,
   onPublish,
   onBack,
   isPublishing = false,
 }: Step4Props) {
-  const [notes, setNotes] = useState(initialNotes);
   const overrides = describeOverrides(adjustments);
 
   return (
@@ -50,7 +50,7 @@ export function Step4Finalise({
           id="ina-adviser-notes"
           rows={4}
           value={notes}
-          onChange={(e) => setNotes(e.target.value)}
+          onChange={(e) => onNotesChange(e.target.value)}
           placeholder="Context for the client record (optional)"
           aria-describedby="ina-adviser-notes-readers"
         />
@@ -59,12 +59,7 @@ export function Step4Finalise({
         </p>
       </div>
 
-      <FNAStepNavigation
-        step={4}
-        onBack={onBack}
-        onNext={() => onPublish(notes.trim())}
-        isBusy={isPublishing}
-      />
+      <FNAStepNavigation step={4} onBack={onBack} onNext={onPublish} isBusy={isPublishing} />
     </div>
   );
 }

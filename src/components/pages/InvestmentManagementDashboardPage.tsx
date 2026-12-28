@@ -51,10 +51,12 @@ export function InvestmentManagementDashboardPage() {
   const { data: portfolio } = usePortfolioSummary(user?.id);
   const investment = portfolio?.financialOverview?.investment;
 
-  const insights = useMemo<ServicePageInsight[]>(() => {
+  const insights = useMemo<ServicePageInsight[] | null>(() => {
+    // Loading, or it could not be loaded: nothing is known yet, so nothing is advised.
+    if (!investment) return null;
     const result: ServicePageInsight[] = [];
 
-    if (!investment || investment.status === 'not-assessed') {
+    if (investment.status === 'not-assessed') {
       result.push({
         id: 'inv-no-fna',
         title: 'Complete Your Investment Assessment',

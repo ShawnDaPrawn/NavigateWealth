@@ -266,7 +266,7 @@ export function ClientFNAView({ clientId, fnaType }: ClientFNAViewProps) {
                 </p>
               </div>
             </div>
-            <Badge className="bg-green-600 hover:bg-green-700">
+            <Badge className="bg-green-600 text-white hover:bg-green-700">
               <CheckCircle className="h-3 w-3 mr-1" />
               Published
             </Badge>

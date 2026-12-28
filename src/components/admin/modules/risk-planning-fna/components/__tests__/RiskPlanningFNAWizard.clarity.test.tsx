@@ -32,6 +32,11 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
+const exportPdf = vi.hoisted(() => vi.fn());
+vi.mock('@/components/shared/pdf/exportComponentToPdf', () => ({
+  exportComponentToPdf: exportPdf,
+}));
+
 import { Step1InformationGathering } from '../Step1InformationGathering';
 import { RiskPlanningFNAWizard } from '../RiskPlanningFNAWizard';
 
@@ -102,7 +107,7 @@ describe('Risk Step 1: running the calculation with details missing', () => {
 });
 
 describe('Risk wizard: who calculated and adjusted', () => {
-  it('names the signed-in adviser, not "Current User"', () => {
+  it('names the signed-in adviser and the client, not "Current User" and "Client"', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <RiskPlanningFNAWizard
@@ -122,5 +127,12 @@ describe('Risk wizard: who calculated and adjusted', () => {
 
     expect(screen.getByText('Calculated by: Thandi Mokoena')).toBeTruthy();
     expect(screen.queryByText(/Current User/)).toBeNull();
+
+    // The document said that it was prepared for "Client", with "Client ID: N/A".
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }));
+    expect(exportPdf.mock.calls[0][1].printTitle).toMatch(/^Risk Planning FNA - Jane Client \(/);
+    const exported = render(exportPdf.mock.calls[0][0]);
+    expect(exported.getByRole('cell', { name: 'Jane Client' })).toBeTruthy();
+    expect(exported.queryByText('Client ID')).toBeNull();
   });
 });

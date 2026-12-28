@@ -44,6 +44,16 @@ export function TaxPlanningResults({ fna }: TaxPlanningResultsProps) {
     );
   }
 
+  // Gross income holds all the interest and none of the capital gain. What is
+  // left between it and taxable income is the part of the gain that is taxed.
+  // After a loss larger than the income there is no such difference to read.
+  const incomeBeforeGain =
+    finalResults.grossIncome -
+    (finalResults.allowableExpenses ?? 0) -
+    (finalResults.interestExemption ?? 0) -
+    finalResults.actualRADeduction;
+  const taxableGain = incomeBeforeGain < 0 ? 0 : finalResults.taxableIncome - incomeBeforeGain;
+
   return (
     <div className="space-y-6">
       {/* Summary Banner */}
@@ -142,12 +152,18 @@ export function TaxPlanningResults({ fna }: TaxPlanningResultsProps) {
                   </span>
                 </div>
               )}
-              {finalResults.taxableInterest > 0 && (
+              {finalResults.interestExemption > 0 && (
                 <div className="flex justify-between text-xs">
-                  <span className="text-gray-600">Add: Taxable Interest (above exemption)</span>
-                  <span className="text-gray-900">
-                    {formatCurrency(finalResults.taxableInterest)}
+                  <span className="text-gray-600">Less: Interest Exemption</span>
+                  <span className="text-green-700">
+                    ({formatCurrency(finalResults.interestExemption)})
                   </span>
+                </div>
+              )}
+              {inputs.capitalGainsRealised > 0 && taxableGain > 0 && (
+                <div className="flex justify-between text-xs">
+                  <span className="text-gray-600">Add: Taxable Capital Gain</span>
+                  <span className="text-gray-900">{formatCurrency(taxableGain)}</span>
                 </div>
               )}
               <Separator />
@@ -215,10 +231,10 @@ export function TaxPlanningResults({ fna }: TaxPlanningResultsProps) {
                 </div>
               )}
               {finalResults.cgtPayable > 0 && (
-                <div className="flex justify-between text-xs">
-                  <span className="text-gray-600">Capital Gains Tax</span>
-                  <span className="text-gray-900">{formatCurrency(finalResults.cgtPayable)}</span>
-                </div>
+                <p className="text-xs text-gray-600">
+                  Net income tax includes {formatCurrency(finalResults.cgtPayable)} of capital gains
+                  tax.
+                </p>
               )}
               <Separator />
               <div className="flex justify-between text-sm font-bold">
@@ -378,7 +394,7 @@ export function TaxPlanningResults({ fna }: TaxPlanningResultsProps) {
                 <CardTitle className="text-base">Tax Planning Recommendations</CardTitle>
               </div>
               {finalResults.raTaxSavingPotential > 0 && (
-                <Badge className="bg-green-600 hover:bg-green-700">
+                <Badge className="bg-green-600 text-white hover:bg-green-700">
                   Potential Savings: {formatCurrency(finalResults.raTaxSavingPotential)}
                 </Badge>
               )}

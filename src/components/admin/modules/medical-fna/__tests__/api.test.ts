@@ -159,23 +159,6 @@ describe('MedicalFnaAPI', () => {
     });
   });
 
-  describe('calculateMedicalFNA', () => {
-    it('triggers calculation and returns session', async () => {
-      const calculated = { ...MOCK_SESSION, status: 'calculated' };
-      mockApiPost.mockResolvedValue({ success: true, data: calculated });
-      const result = await MedicalFnaAPI.calculateMedicalFNA('mfna-001');
-      expect(result.status).toBe('calculated');
-      expect(mockApiPost).toHaveBeenCalledWith('/medical-fna/calculate/mfna-001');
-    });
-
-    it('throws on API error', async () => {
-      mockApiPost.mockRejectedValue(new Error('Calculation failed'));
-      await expect(MedicalFnaAPI.calculateMedicalFNA('mfna-001')).rejects.toThrow(
-        'Calculation failed',
-      );
-    });
-  });
-
   describe('saveDraft', () => {
     it('saves as draft and returns session', async () => {
       mockApiPut.mockResolvedValue({ success: true, data: MOCK_SESSION });

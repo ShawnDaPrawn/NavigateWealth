@@ -59,10 +59,12 @@ export function RetirementPlanningDashboardPage() {
   const { data: portfolio } = usePortfolioSummary(user?.id);
   const retirement = portfolio?.financialOverview?.retirement;
 
-  const insights = useMemo<ServicePageInsight[]>(() => {
+  const insights = useMemo<ServicePageInsight[] | null>(() => {
+    // Loading, or it could not be loaded: nothing is known yet, so nothing is advised.
+    if (!retirement) return null;
     const result: ServicePageInsight[] = [];
 
-    if (!retirement || retirement.status === 'not-assessed') {
+    if (retirement.status === 'not-assessed') {
       result.push({
         id: 'ret-no-fna',
         title: 'Complete Your Retirement Assessment',

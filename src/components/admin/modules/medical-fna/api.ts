@@ -76,7 +76,7 @@ export const MedicalFnaAPI = {
   },
 
   /**
-   * Create a new Medical FNA session (auto-populated from client profile)
+   * Create a new Medical FNA session
    */
   async createMedicalFNA(clientId: string): Promise<MedicalFNASession> {
     logger.debug('[MedicalFnaAPI] Creating Medical FNA', { clientId });
@@ -129,22 +129,6 @@ export const MedicalFnaAPI = {
       return response.data;
     } catch (error) {
       logger.error('Failed to update Medical FNA results', error);
-      throw error;
-    }
-  },
-
-  /**
-   * Calculate Medical FNA results (runs calculation engine)
-   */
-  async calculateMedicalFNA(fnaId: string): Promise<MedicalFNASession> {
-    logger.debug('[MedicalFnaAPI] Calculating', { fnaId });
-    try {
-      const response = await api.post<{ success: boolean; data: MedicalFNASession }>(
-        `/medical-fna/calculate/${fnaId}`,
-      );
-      return response.data;
-    } catch (error) {
-      logger.error('Failed to calculate Medical FNA', error);
       throw error;
     }
   },

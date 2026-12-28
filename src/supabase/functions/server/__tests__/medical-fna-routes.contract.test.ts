@@ -34,7 +34,7 @@ vi.mock('../net-worth-snapshot-service.ts', () => ({
 const clientId = '10000000-0000-4000-8000-000000000001';
 const client = '/client/' + clientId;
 const latest = client + '/latest-published';
-const draft = { clientId, status: 'draft', inputs: { clientAge: 40 } };
+const draft = { clientId, status: 'draft', inputs: { currentAge: 40 } };
 
 async function call(method: string, path: string, body?: unknown, status = 200) {
   const res = await request(app, path, { method, body });
@@ -53,26 +53,33 @@ beforeEach(() => {
 });
 
 describe('medical needs analysis', () => {
-  it('starts a draft with client details and uses editable defaults when prefill fails', async () => {
-    const plan = { existingPlanType: 'Hospital', existingTotalPremium: 1200, childrenCount: 2 };
-    prefill.mockResolvedValueOnce({ currentAge: 42, ...plan });
+  it('starts a draft without a single answer that nobody gave', async () => {
+    // A draft used to start from a made-up client: 35 years old, single, four doctor's
+    // visits a year, a comprehensive plan. The client was shown those as their own.
     const created = await call('POST', '/create', { clientId });
     expect(created).toMatchObject({
       clientId,
       createdBy: 'staff',
       version: 1,
       status: 'draft',
-      inputs: { ...plan, clientAge: 42 },
+      inputs: {},
+      results: null,
     });
+    expect(created.inputs).toEqual({});
     expect(kvStore.get('medical-fna:' + created.id)).toEqual(created);
+
+    const answers = { currentAge: 42, existingPlanType: 'Hospital', childrenCount: 2 };
+    expect((await call('PUT', '/inputs/' + created.id, answers)).inputs).toEqual(answers);
+  });
+
+  it('offers what is on file for the first step, and says so when that cannot be read', async () => {
+    const onFile = { currentAge: 42, existingTotalPremium: 1200, childrenCount: 2 };
+    prefill.mockResolvedValueOnce({ ...onFile, existingPlanType: undefined });
+    expect(await call('GET', client + '/auto-populate')).toEqual(onFile);
     expect(prefill).toHaveBeenCalledWith(clientId);
+
     prefill.mockRejectedValueOnce(new Error('offline'));
-    const defaults = await call('GET', client + '/auto-populate');
-    expect(defaults).toMatchObject({
-      clientAge: 35,
-      currentPlan: { monthlyPremium: 0 },
-      dependants: [],
-    });
+    await call('GET', client + '/auto-populate', undefined, 500);
   });
 
   it('validates identity and assignment before reading medical data or writing records', async () => {
@@ -102,21 +109,14 @@ describe('medical needs analysis', () => {
     expect(await call('GET', latest)).toEqual(higher);
   });
 
-  it('preserves inputs through calculation and saves adjustments separately from replacement results', async () => {
+  it('merges the answers, and saves adjustments apart from the results', async () => {
     const key = 'medical-fna:case';
     kvStore.set(key, draft);
-    const patch = { currentPlan: { monthlyPremium: 2400 }, netMonthlyIncome: 20000 };
-    expect((await call('PUT', '/inputs/case', patch)).inputs).toEqual({
-      ...draft.inputs,
-      ...patch,
-    });
-    const calculated = await call('POST', '/calculate/case');
-    expect(calculated.results.affordability).toMatchObject({
-      currentTotalPremium: 2400,
-      premiumToIncomeRatio: 12,
-    });
+    const patch = { existingTotalPremium: 2400, netMonthlyIncome: 20000 };
+    const answered = await call('PUT', '/inputs/case', patch);
+    expect(answered.inputs).toEqual({ ...draft.inputs, ...patch });
     await call('PUT', '/results/case', {}, 400);
-    expect(kvStore.get(key)).toEqual(calculated);
+    expect(kvStore.get(key)).toEqual(answered);
     const results = { recommendedPremium: 2200 };
     const adjustments = { notes: 'Review dependants' };
     await call('PUT', '/results/case', { results });
@@ -127,7 +127,6 @@ describe('medical needs analysis', () => {
   it.each([
     ['PUT', 'inputs', { netMonthlyIncome: 1 }],
     ['PUT', 'results', { results: { recommendedPremium: 1 } }],
-    ['POST', 'calculate', undefined],
   ])('refuses %s /%s once published, until it is unpublished', async (method, action, body) => {
     const { id } = await call('POST', '/create', { clientId });
     const published = await call('POST', '/publish/' + id);
@@ -165,10 +164,10 @@ describe('medical needs analysis', () => {
     expect(await call('GET', latest)).toBeNull();
   });
 
-  it.each(['inputs', 'results', 'calculate', 'archive', 'draft', 'unpublish'])(
+  it.each(['inputs', 'results', 'archive', 'draft', 'unpublish'])(
     'blocks missing and unassigned sessions on %s',
     async (action) => {
-      const method = ['calculate', 'unpublish'].includes(action) ? 'POST' : 'PUT';
+      const method = action === 'unpublish' ? 'POST' : 'PUT';
       const path = '/' + action + '/case';
       await call(method, path, {}, 404);
       kvStore.set('medical-fna:case', draft);

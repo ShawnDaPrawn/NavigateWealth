@@ -21,7 +21,7 @@ export const MedicalFNAInputSchema = z.object({
   cashflowSensitivity: z.enum(['Low', 'Medium', 'High']).default('Medium'),
 
   // D. LJP
-  currentAge: z.number().min(0).max(120).default(30),
+  currentAge: z.number({ error: 'Enter the age' }).min(0).max(120),
   yearsWithoutCoverAfter35: z.number().min(0).default(0),
   // Regulation 13 inputs — optional so FNAs saved before them still validate
   creditableCoverageYearsAfter21: z.number().min(0).max(100).optional(),

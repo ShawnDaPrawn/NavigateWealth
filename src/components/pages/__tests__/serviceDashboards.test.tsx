@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { api } from '@/utils/api';
 import { EmployeeBenefitsDashboardPage } from '../EmployeeBenefitsDashboardPage';
@@ -29,12 +29,15 @@ vi.mock('@/components/auth/AuthContext', () => ({
 vi.mock('@/components/admin/modules/client-management', () => ({ planRowsFor: () => [] }));
 vi.mock('@/components/admin/modules/risk-planning-fna', () => ({
   RiskPlanningFnaAPI: {
-    getLatestPublished: async () => ({
-      finalNeeds: [
-        { label: 'Income', finalRecommendedCover: 300 },
-        { label: 'Life', finalRecommendedCover: 0 },
-      ],
-    }),
+    getLatestPublished: async () => {
+      if (known.riskAnalysisFails) throw new Error('offline');
+      return {
+        finalNeeds: [
+          { label: 'Income', finalRecommendedCover: 300 },
+          { label: 'Life', finalRecommendedCover: 0 },
+        ],
+      };
+    },
   },
 }));
 vi.mock('@/components/portal/useServiceFnaSection', () => ({ useServiceFnaSection: () => ({}) }));
@@ -48,9 +51,14 @@ vi.mock('@/components/portal/home/useClientPlan', () => ({
   clientFromUser: (user: unknown) => user,
   useClientPlanAndOverview: () => ({ plan: null, overview: null }),
 }));
-vi.mock('../portfolio/hooks', () => {
-  const data = { productHoldings: [] };
-  return { usePortfolioSummary: () => ({ data }) };
+const known = vi.hoisted(() => ({ portfolio: undefined as unknown, riskAnalysisFails: false }));
+vi.mock('../portfolio/hooks', () => ({
+  usePortfolioSummary: () => ({ data: known.portfolio }),
+}));
+
+beforeEach(() => {
+  known.portfolio = { productHoldings: [] };
+  known.riskAnalysisFails = false;
 });
 
 it.each([
@@ -88,6 +96,74 @@ it.each([
     expect(screen.getByRole('dialog').textContent).toBe(service);
   },
 );
+
+describe('what is worth a look', () => {
+  const show = (Page: () => JSX.Element) =>
+    renderWithQueryClient(
+      <MemoryRouter>
+        <Page />
+      </MemoryRouter>,
+    );
+  const overview = (area: string, status: string) => ({
+    productHoldings: [],
+    financialOverview: { [area]: { status } },
+  });
+
+  it.each([
+    ['investment', InvestmentManagementDashboardPage, /Complete your investment assessment/i],
+    ['retirement', RetirementPlanningDashboardPage, /Complete your retirement assessment/i],
+    ['medicalAid', MedicalAidDashboardPage, /Complete your medical aid assessment/i],
+    ['tax', TaxPlanningDashboardPage, /Get a tax assessment/i],
+    ['estate', EstatePlanningDashboardPage, /Complete your estate assessment/i],
+  ] as const)(
+    'asks for an assessment of %s only when it is known that there is none',
+    async (area, Page, advice) => {
+      // A client with a published analysis was told to complete one whenever the
+      // summary was still loading, and for good when it could not be loaded.
+      known.portfolio = undefined;
+      const loading = show(Page);
+      expect(await screen.findByRole('heading', { level: 1 })).toBeTruthy();
+      expect(screen.queryByText(advice)).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Worth a look' })).toBeNull();
+      loading.unmount();
+
+      known.portfolio = overview(area, 'not-assessed');
+      const missing = show(Page);
+      expect(await screen.findByText(advice)).toBeTruthy();
+      missing.unmount();
+
+      known.portfolio = overview(area, 'on-track');
+      show(Page);
+      expect(await screen.findByRole('heading', { name: 'Worth a look' })).toBeTruthy();
+      expect(screen.queryByText(advice)).toBeNull();
+    },
+  );
+
+  it('does not say that there are no employee benefits before that is known', async () => {
+    known.portfolio = undefined;
+    const loading = show(EmployeeBenefitsDashboardPage);
+    expect(await screen.findByRole('heading', { name: 'Employee benefits' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Worth a look' })).toBeNull();
+    loading.unmount();
+
+    known.portfolio = { productHoldings: [] };
+    show(EmployeeBenefitsDashboardPage);
+    expect(await screen.findByText(/No employee benefits on record/i)).toBeTruthy();
+  });
+
+  it('does not say that nothing needs the client when the risk analysis cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    known.riskAnalysisFails = true;
+    const failed = show(RiskManagementDashboardPage);
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalled());
+    expect(screen.queryByRole('heading', { name: 'Worth a look' })).toBeNull();
+    failed.unmount();
+
+    known.riskAnalysisFails = false;
+    show(RiskManagementDashboardPage);
+    expect(await screen.findByText(/1 coverage gap identified/i)).toBeTruthy();
+  });
+});
 
 it('filters the service directory case insensitively and handles no match', () => {
   render(

@@ -44,7 +44,8 @@ interface Step3Props {
   /** Recorded on each override as "Overridden by"; the signed-in adviser. */
   adviserName?: string;
   onNext: (adjustments: Adjustments) => void;
-  onBack: () => void;
+  /** Hands back what is typed so far. */
+  onBack: (adjustments: Adjustments) => void;
 }
 
 type OverrideType =
@@ -311,7 +312,7 @@ export function Step3ManualAdjustment({
         true,
       )}
 
-      <FNAStepNavigation step={3} onBack={onBack} onNext={handleProceed} />
+      <FNAStepNavigation step={3} onBack={() => onBack(adjustments)} onNext={handleProceed} />
 
       {/* Override Dialog */}
       <Dialog open={!!editingType} onOpenChange={() => setEditingType(null)}>

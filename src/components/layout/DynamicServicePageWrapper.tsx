@@ -47,7 +47,7 @@ interface DynamicServicePageWrapperProps {
   description: string;
   themeColor: 'purple' | 'blue' | 'green' | 'red' | 'orange' | 'indigo';
   quickActions: ServicePageAction[];
-  insights: ServicePageInsight[];
+  insights: ServicePageInsight[] | null;
   backPath?: string;
   topContent?: React.ReactNode;
   /**

@@ -124,10 +124,14 @@ it('uses a readable title for component exports, then restores the page and remo
     pending = exportComponentToPdf(<p>Advice sheet</p>, { filename: 'Advice_Record.pdf' });
   });
   expect(screen.getByText('Advice sheet')).toBeTruthy();
+  // The rules that hide the rest of the app on paper last as long as the document.
+  const rules = () => document.head.textContent!.includes('body > :not(.nw-print-layer)');
+  expect(rules()).toBe(true);
   act(() => {
     vi.advanceTimersByTime(3000);
   });
   await pending!;
+  expect(rules()).toBe(false);
   expect(print).toHaveBeenCalledOnce();
   expect(screen.queryByText('Advice sheet')).toBeNull();
   expect(document.title).toBe(original);

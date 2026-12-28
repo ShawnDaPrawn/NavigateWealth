@@ -13,6 +13,8 @@ import type { FNAConfig, FNAWizardProps } from '../types';
 import { resumeIntakeDraft } from '../wizard/intakeHandoff';
 
 vi.mock('sonner', () => ({ toast: { warning: vi.fn(), error: vi.fn(), success: vi.fn() } }));
+const exportPdf = vi.hoisted(() => vi.fn());
+vi.mock('../../../../shared/pdf/exportComponentToPdf', () => ({ exportComponentToPdf: exportPdf }));
 
 function ResultsView({ fna }: { fna?: { id?: string } }) {
   return <div>Results for {fna?.id}</div>;
@@ -101,6 +103,43 @@ describe('ViewPublishedFNADialog', () => {
     fireEvent.click(confirmButtons[confirmButtons.length - 1]);
     await waitFor(() => expect(unpublishFn).toHaveBeenCalledWith('fna-9'));
     await waitFor(() => expect(onUnpublished).toHaveBeenCalled());
+  });
+
+  it('names the exported file after the client whose file is open', async () => {
+    // Only a risk analysis stores the name: the others were all saved as "Client".
+    render(
+      <ViewPublishedFNADialog
+        open
+        onOpenChange={vi.fn()}
+        fnaType="medical"
+        fnaTypeName="Medical Needs Analysis"
+        fnaId="fna-9"
+        loadFn={async () => ({
+          id: 'fna-9',
+          status: 'published',
+          publishedAt: '2026-11-02T08:00:00.000Z',
+          version: 3,
+          results: {},
+        })}
+        ResultsView={ResultsView as never}
+        resume={{
+          config: {} as FNAConfig,
+          clientId: 'c1',
+          clientName: 'Alex Field',
+          onPublished: vi.fn(),
+        }}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Export PDF/ }));
+    await waitFor(() => expect(exportPdf).toHaveBeenCalled());
+    expect(exportPdf.mock.calls[0][1].printTitle).toMatch(
+      /^Medical Needs Analysis - Alex Field \(/,
+    );
+    // The pages say it too: a printed sheet has no file name.
+    const paper = render(exportPdf.mock.calls[0][0]).container.textContent;
+    expect(paper).toMatch(
+      /^Medical Needs AnalysisAlex Field · Published · 02 Nov 2026 · version 3/,
+    );
   });
 
   it('renders nothing while closed', () => {

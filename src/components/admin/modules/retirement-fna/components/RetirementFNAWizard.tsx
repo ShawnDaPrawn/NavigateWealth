@@ -73,9 +73,9 @@ export function RetirementFNAWizard(props: FNAWizardProps) {
     setState((prev) => ({ ...prev, inputs, adjustments, calculations, currentStep: 2 }));
   };
 
-  const handleStep3Submit = (adjustments: RetirementFNAAdjustments) => {
+  const leaveStep3 = (to: FNAWizardStepNumber) => (adjustments: RetirementFNAAdjustments) => {
     const calculations = calculateRetirementFNA(state.inputs, adjustments);
-    setState((prev) => ({ ...prev, adjustments, calculations, currentStep: 4 }));
+    setState((prev) => ({ ...prev, adjustments, calculations, currentStep: to }));
   };
 
   const handlePublish = () => {
@@ -121,8 +121,8 @@ export function RetirementFNAWizard(props: FNAWizardProps) {
             inputs={state.inputs}
             calculations={state.calculations}
             initialAdjustments={state.adjustments}
-            onNext={handleStep3Submit}
-            onBack={() => goTo(2)}
+            onNext={leaveStep3(4)}
+            onBack={leaveStep3(2)}
           />
         );
       case 4:

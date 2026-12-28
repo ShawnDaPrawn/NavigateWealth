@@ -46,14 +46,15 @@ export function RetirementResults({ fna }: RetirementResultsProps) {
     );
   }
 
-  // Derive values from actual data shape
+  // The adviser's figures first, a 0 included. The second name of each pair is
+  // what the server filled in from the profile when the draft was created.
   const currentAge = inputs.currentAge || 0;
-  const retirementAge = inputs.intendedRetirementAge || inputs.retirementAge || 65;
+  const retirementAge = inputs.retirementAge ?? inputs.intendedRetirementAge ?? 65;
   const yearsToRetirement = results.yearsToRetirement;
   const currentSavings =
-    inputs.currentRetirementSavings || inputs.totalCurrentRetirementCapital || 0;
+    inputs.currentRetirementSavings ?? inputs.totalCurrentRetirementCapital ?? 0;
   const monthlyContribution =
-    inputs.currentMonthlyContribution || inputs.totalMonthlyContribution || 0;
+    inputs.currentMonthlyContribution ?? inputs.totalMonthlyContribution ?? 0;
 
   return (
     <div className="space-y-6">
@@ -109,7 +110,7 @@ export function RetirementResults({ fna }: RetirementResultsProps) {
                 Shortfall ({results.shortfallPercentage.toFixed(0)}%)
               </Badge>
             ) : (
-              <Badge className="bg-green-600 hover:bg-green-700 gap-1">
+              <Badge className="gap-1 bg-green-600 text-white hover:bg-green-700">
                 <CheckCircle className="h-3 w-3" />
                 On Track
               </Badge>

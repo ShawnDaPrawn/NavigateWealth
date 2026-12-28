@@ -34,10 +34,12 @@ export function MedicalAidDashboardPage() {
   const { data: portfolio } = usePortfolioSummary(user?.id);
   const medicalAid = portfolio?.financialOverview?.medicalAid;
 
-  const insights = useMemo<ServicePageInsight[]>(() => {
+  const insights = useMemo<ServicePageInsight[] | null>(() => {
+    // Loading, or it could not be loaded: nothing is known yet, so nothing is advised.
+    if (!medicalAid) return null;
     const result: ServicePageInsight[] = [];
 
-    if (!medicalAid || medicalAid.status === 'not-assessed') {
+    if (medicalAid.status === 'not-assessed') {
       result.push({
         id: 'med-no-fna',
         title: 'Complete Your Medical Aid Assessment',

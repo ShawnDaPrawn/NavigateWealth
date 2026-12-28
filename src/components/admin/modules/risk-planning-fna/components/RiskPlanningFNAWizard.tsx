@@ -63,9 +63,8 @@ export function RiskPlanningFNAWizard(props: FNAWizardProps) {
     setState((prev) => ({ ...prev, inputData, calculations, currentStep: 2 }));
   };
 
-  const handleStep3Submit = (adjustments: Adjustments) => {
-    setState((prev) => ({ ...prev, adjustments, currentStep: 4 }));
-  };
+  const leaveStep3 = (to: FNAWizardStepNumber) => (adjustments: Adjustments) =>
+    setState((prev) => ({ ...prev, adjustments, currentStep: to }));
 
   const handlePublish = (finalNeeds: FinalRiskNeed[]) => {
     const { inputData, calculations, adjustments } = state;
@@ -110,8 +109,8 @@ export function RiskPlanningFNAWizard(props: FNAWizardProps) {
             calculations={state.calculations}
             initialAdjustments={state.adjustments}
             adviserName={adviserName}
-            onNext={handleStep3Submit}
-            onBack={() => goTo(2)}
+            onNext={leaveStep3(4)}
+            onBack={leaveStep3(2)}
           />
         );
       case 4:
@@ -120,6 +119,7 @@ export function RiskPlanningFNAWizard(props: FNAWizardProps) {
           <Step4Finalise
             calculations={state.calculations}
             adjustments={state.adjustments}
+            clientName={clientName || 'Client'}
             onPublish={handlePublish}
             onBack={() => goTo(3)}
             isPublishing={isPublishing}

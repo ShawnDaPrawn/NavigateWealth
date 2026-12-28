@@ -119,6 +119,8 @@ export interface PublishedFNA {
   publishedAt?: string;
   createdBy: string;
   publishedBy?: string;
+  /** The publisher's name; the two above are sign-in ids. */
+  publishedByName?: string;
   version: number;
 }
 

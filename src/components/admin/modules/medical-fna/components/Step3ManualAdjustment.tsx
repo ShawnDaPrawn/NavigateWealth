@@ -29,7 +29,8 @@ interface Step3Props {
   calculations: MedicalFNAResults;
   initialAdjustments: MedicalFNAAdjustments;
   onNext: (adjustments: MedicalFNAAdjustments) => void;
-  onBack: () => void;
+  /** Hands back what is typed so far. */
+  onBack: (adjustments: MedicalFNAAdjustments) => void;
 }
 
 export function Step3ManualAdjustment({
@@ -202,7 +203,11 @@ export function Step3ManualAdjustment({
         </CardContent>
       </Card>
 
-      <FNAStepNavigation step={3} onBack={onBack} onNext={() => onNext(adjustments)} />
+      <FNAStepNavigation
+        step={3}
+        onBack={() => onBack(adjustments)}
+        onNext={() => onNext(adjustments)}
+      />
     </div>
   );
 }

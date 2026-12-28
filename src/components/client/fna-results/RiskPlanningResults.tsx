@@ -196,7 +196,7 @@ export function RiskPlanningResults({ fna }: RiskPlanningResultsProps) {
                           <Badge variant="destructive">Shortfall</Badge>
                         )}
                         {need.netShortfall === 0 && !isOverinsured && (
-                          <Badge className="bg-green-600">Adequate</Badge>
+                          <Badge className="bg-green-600 text-white">Adequate</Badge>
                         )}
                       </div>
                     </div>

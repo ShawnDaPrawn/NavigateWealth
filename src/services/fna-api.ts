@@ -221,18 +221,27 @@ export interface TaxPlanningFNA extends FNABase {
 // Source of truth: /supabase/functions/server/medical-fna-routes.ts
 // KV key: medical-fna:{fnaId}
 // Response format: { success, data } wrapper
-// Note: Backend stores inputs from autoPopulateFromProfile() which uses
-// nested structures: currentPlan, healthNeeds, preferences
+// Note: the wizard stores what the adviser captured, flat. Until December 2026 a
+// draft also held a template of stand-ins under the older, nested names, and
+// analyses published before then still do. Where both exist, only the flat ones count.
 
 export interface MedicalFNA extends FNABase {
   inputs: {
-    // Personal & Household
-    clientAge: number;
-    maritalStatus: string;
+    // Captured in the adviser's wizard (absent on older records)
+    currentAge?: number;
+    spousePartner?: boolean;
+    childrenCount?: number;
+    adultDependantsCount?: number;
+    existingPlanType?: string;
+    existingTotalPremium?: number;
+    netMonthlyIncome?: number;
+    // Older records only, from here on: personal and household
+    clientAge?: number;
+    maritalStatus?: string;
     spouseName?: string;
     spouseDateOfBirth?: string;
     spouseAge?: number;
-    dependants: Array<{
+    dependants?: Array<{
       name: string;
       dateOfBirth: string;
       age: number;
@@ -242,12 +251,11 @@ export interface MedicalFNA extends FNABase {
       specialHealthcareNeeds: string;
     }>;
     // Income & Affordability
-    netMonthlyIncome: number;
-    totalMonthlyExpenses: number;
-    currentMedicalExpenses: number;
-    discretionarySpending: number;
+    totalMonthlyExpenses?: number;
+    currentMedicalExpenses?: number;
+    discretionarySpending?: number;
     // Health & Medical Needs
-    healthNeeds: {
+    healthNeeds?: {
       expectedGPVisitsPerYear: number;
       expectedSpecialistVisitsPerYear: number;
       expectedDentistVisitsPerYear: number;
@@ -263,7 +271,7 @@ export interface MedicalFNA extends FNABase {
       highRiskLifestyleFactors: string[];
     };
     // Current Medical Aid Policy
-    currentPlan: {
+    currentPlan?: {
       schemeName: string;
       planOptionName: string;
       monthlyPremium: number;
@@ -282,7 +290,7 @@ export interface MedicalFNA extends FNABase {
       gapCoverMonthlyPremium?: number;
     };
     // Preferences
-    preferences: {
+    preferences?: {
       networkPreference: string;
       specialistPreference: string;
       maxTolerablePremium: number;
@@ -293,11 +301,11 @@ export interface MedicalFNA extends FNABase {
       willingToUseGapCover: boolean;
     };
     // Assets
-    emergencyFundSavings: number;
-    severeCriticalIllnessCover: number;
+    emergencyFundSavings?: number;
+    severeCriticalIllnessCover?: number;
   };
-  // Results from calculateMedicalFNA() on the backend (legacy shape), or
-  // from the admin wizard's client-side calculation (the flat fields below).
+  // Older records hold the shape further down; the wizard's calculation gives
+  // the flat fields.
   results: {
     // Admin-wizard recommendation fields. Gap cover and affordability are
     // absent on FNAs published before they were assessed.

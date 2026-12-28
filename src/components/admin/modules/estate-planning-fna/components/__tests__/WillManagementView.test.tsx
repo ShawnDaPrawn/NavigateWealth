@@ -53,6 +53,21 @@ function show() {
   return onViewWill;
 }
 
+it('names who drafted a will, never by their sign-in code', async () => {
+  api.get.mockResolvedValueOnce({
+    success: true,
+    data: [
+      { ...final, createdBy: 'code-1', createdByName: 'Lerato Dube' },
+      { ...draft, createdBy: 'code-2' },
+    ],
+  });
+  show();
+  expect((await screen.findByRole('row', { name: /Finalized/ })).textContent).toContain(
+    'Lerato Dube',
+  );
+  expect(screen.queryByText(/code-/)).toBeNull();
+});
+
 it('sorts newest first, filters by type and refreshes only after discarding the selected draft', async () => {
   api.get
     .mockResolvedValueOnce({ success: true, data: [draft, final] })

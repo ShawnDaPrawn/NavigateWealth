@@ -54,7 +54,8 @@ interface Step3Props {
   inputs: EstatePlanningInputs;
   initialAdjustments?: EstatePlanningAdviserAdjustments;
   onNext: (adjustments: EstatePlanningAdviserAdjustments) => void;
-  onBack: () => void;
+  /** Hands back what is typed so far, also without its reason. */
+  onBack: (adjustments: EstatePlanningAdviserAdjustments) => void;
 }
 
 export function Step3ManualAdjustment({ inputs, initialAdjustments, onNext, onBack }: Step3Props) {
@@ -83,17 +84,18 @@ export function Step3ManualAdjustment({ inputs, initialAdjustments, onNext, onBa
   const spousalChanged = spousalBequest !== system.spousalBequest;
   const overridden = spousalChanged || hasAssumptionOverrides(rows);
 
-  const handleNext = () => {
-    if (!isOverrideReasonValid(overridden, reason)) {
-      setShowReasonError(true);
-      return;
-    }
+  const typed = (): EstatePlanningAdviserAdjustments => {
     const next: EstatePlanningAdviserAdjustments['overrides'] = {};
     for (const { id } of NUMERIC_ASSUMPTIONS) {
       if (Math.abs(values[id] - system[id]) > 1e-9) next[id] = values[id];
     }
     if (spousalChanged) next.spousalBequest = spousalBequest;
-    onNext({ overrides: next, reason: overridden ? reason.trim() : '' });
+    return { overrides: next, reason: overridden ? reason.trim() : '' };
+  };
+
+  const handleNext = () => {
+    if (isOverrideReasonValid(overridden, reason)) onNext(typed());
+    else setShowReasonError(true);
   };
 
   return (
@@ -150,7 +152,7 @@ export function Step3ManualAdjustment({ inputs, initialAdjustments, onNext, onBa
         </AlertDescription>
       </Alert>
 
-      <FNAStepNavigation step={3} onBack={onBack} onNext={handleNext} />
+      <FNAStepNavigation step={3} onBack={() => onBack(typed())} onNext={handleNext} />
     </div>
   );
 }

@@ -107,6 +107,9 @@ export function EstatePlanningFNAWizard({
   const [adjustments, setAdjustments] = useState<EstatePlanningAdviserAdjustments>();
   const [finalResults, setFinalResults] = useState<EstatePlanningResults | null>(null);
   const [recordReviewed, setRecordReviewed] = useState(hasIntake);
+  // Undefined until somebody types: then the notes on record stand there.
+  const [typedNotes, setTypedNotes] = useState<string>();
+  const notes = typedNotes ?? inputs.planningNotes ?? '';
 
   const { isPublishing, publish } = useFNAPublish({ fnaType: 'estate', onFNAComplete, onClose });
 
@@ -170,8 +173,9 @@ export function EstatePlanningFNAWizard({
     setCurrentStep(4);
   };
 
-  const handlePublish = (adviserNotes: string) => {
+  const handlePublish = () => {
     if (!finalResults) return;
+    const adviserNotes = notes.trim();
     const overridden = !!adjustments && Object.keys(adjustments.overrides).length > 0;
     const adviserAdjustments: EstatePlanningAdviserAdjustments | undefined = overridden
       ? {
@@ -228,7 +232,10 @@ export function EstatePlanningFNAWizard({
             inputs={inputs}
             initialAdjustments={adjustments}
             onNext={handleStep3Submit}
-            onBack={() => setCurrentStep(2)}
+            onBack={(typed) => {
+              setAdjustments(typed);
+              setCurrentStep(2);
+            }}
           />
         );
       case 4:
@@ -237,7 +244,8 @@ export function EstatePlanningFNAWizard({
           <Step4Finalise
             results={finalResults}
             adjustments={adjustments}
-            initialNotes={inputs.planningNotes}
+            notes={notes}
+            onNotesChange={setTypedNotes}
             onPublish={handlePublish}
             onBack={() => setCurrentStep(3)}
             isPublishing={isPublishing}
