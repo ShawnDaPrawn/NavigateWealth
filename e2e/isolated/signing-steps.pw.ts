@@ -223,8 +223,12 @@ test('on a phone each field is asked in the sheet, with Back and Next', async ({
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('#field-agree')).toBeFocused();
   await expect(page.locator('#field-agree')).toBeInViewport();
-  await expect(page.locator('#field-name')).toHaveAccessibleName('text field, completed');
-  await expect(page.locator('#field-email')).toHaveAccessibleName('text field, completed');
+  await expect(page.locator('#field-name')).toHaveAccessibleName(
+    'text field, completed: Step Signer',
+  );
+  await expect(page.locator('#field-email')).toHaveAccessibleName(
+    /^text field, completed: \S+@\S+$/,
+  );
   await page.locator('#field-agree').click();
 
   // 5. The signature and initials open in their own sheets, as on a desktop.

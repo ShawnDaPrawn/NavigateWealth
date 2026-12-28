@@ -103,7 +103,7 @@ export function NewslettersTab({
               <Button
                 variant={olderSelected ? 'default' : 'outline'}
                 size="sm"
-                aria-label="Older years"
+                aria-label={olderSelected ? `Older years: ${selectedYear}` : 'Older years'}
               >
                 {olderSelected ? selectedYear : 'Older'}
                 <ChevronDown className="ml-1 h-4 w-4" />

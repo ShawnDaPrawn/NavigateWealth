@@ -17,6 +17,7 @@ import {
   placeholderByFormat,
   titleByFormat,
 } from '../../components/esign-signer/steps/textFieldFormats';
+import { useReturnFocus } from '../../components/ui/useReturnFocus';
 import { sastIsoDate } from '../../shared/esign/fieldText';
 import { ESignAdopt } from './ESignAdopt';
 
@@ -31,12 +32,17 @@ function Sheet({
   padded?: boolean;
   children: ReactNode;
 }) {
+  const { placeBefore, onCloseAutoFocus } = useReturnFocus();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <div className="nw-site nwes-portal">
           <Dialog.Overlay className="nwes-overlay">
-            <Dialog.Content className={`nwes-sheet${padded ? ' nwes-sheet--padded' : ''}`}>
+            <Dialog.Content
+              className={`nwes-sheet${padded ? ' nwes-sheet--padded' : ''}`}
+              onCloseAutoFocus={onCloseAutoFocus}
+            >
+              {placeBefore}
               {children}
             </Dialog.Content>
           </Dialog.Overlay>
@@ -297,7 +303,7 @@ export function ESignDialogs(p: ESignDialogsProps) {
             ? String(field.metadata.placeholder)
             : 'Choose one of the available options below.'}
         </Dialog.Description>
-        <div className="nwes-options" role={isRadio ? 'radiogroup' : undefined}>
+        <div className="nwes-options" role={isRadio ? 'radiogroup' : 'group'} aria-label="Options">
           {options.map((option, idx) => {
             const on = p.dropdownValue === option;
             return (

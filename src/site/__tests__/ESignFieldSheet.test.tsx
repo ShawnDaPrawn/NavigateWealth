@@ -5,7 +5,7 @@
  * empty; Back is there only when there is a field to go back to.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import axe from 'axe-core';
 import { ESignFieldSheet } from '../sections/ESignFieldSheet';
 import type { SignerField } from '../../components/esign-signer/types';
@@ -120,6 +120,39 @@ describe('ESignFieldSheet', () => {
     expect(document.querySelector('input[type="date"]')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /use today/i }));
     expect(p.onChange).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+  });
+
+  it('gives the keyboard back to the field on the page, after any number of fields', async () => {
+    const noop = vi.fn();
+    const page = (over: Partial<Parameters<typeof ESignFieldSheet>[0]>) => (
+      <>
+        <button>Sign here</button>
+        <button>Full name</button>
+        <ESignFieldSheet
+          field={field()}
+          open
+          required
+          value=""
+          error={null}
+          canGoBack={false}
+          onChange={noop}
+          onBack={noop}
+          onNext={noop}
+          onClose={noop}
+          {...over}
+        />
+      </>
+    );
+    const { rerender } = render(page({ open: false }));
+    const pressed = screen.getByRole('button', { name: 'Full name' });
+    act(() => pressed.focus());
+    rerender(page({}));
+    // Next brings a fresh sheet for each field.
+    rerender(page({ field: field({ id: 'f-2' }) }));
+    rerender(page({ field: field({ id: 'f-3' }) }));
+    expect(document.activeElement).toBe(screen.getByRole('textbox'));
+    rerender(page({ open: false }));
+    await waitFor(() => expect(document.activeElement).toBe(pressed));
   });
 
   it('has no axe violations', async () => {

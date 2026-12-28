@@ -120,6 +120,7 @@ export function TableOfContents({ contentRef }: TableOfContentsProps) {
           {entries.map((entry) => (
             <li key={entry.id}>
               <button
+                aria-current={activeId === entry.id ? 'location' : undefined}
                 onClick={() => handleClick(entry.id)}
                 className={cn(
                   'block w-full text-left text-sm leading-snug py-1.5 transition-colors duration-150',

@@ -267,6 +267,7 @@ export function AssetsPanel({
                           Edit
                         </Button>
                         <Button
+                          aria-label={`Remove ${asset.name || 'this asset'}`}
                           variant="outline"
                           size="sm"
                           onClick={() => confirmDeleteAsset(asset.id)}

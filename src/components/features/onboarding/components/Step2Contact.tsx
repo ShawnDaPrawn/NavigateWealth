@@ -197,6 +197,7 @@ export function Step2Contact({ data, updateData }: StepProps) {
             </Label>
             <div className="mt-1.5">
               <CountrySelect
+                id="residentialCountry"
                 value={data.residentialCountry}
                 onValueChange={(value) => {
                   updateData('residentialCountry', value);

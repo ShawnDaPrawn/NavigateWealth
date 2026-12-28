@@ -208,6 +208,7 @@ export function EmploymentSection({
                                     Edit
                                   </Button>
                                   <Button
+                                    aria-label="Remove employer"
                                     variant="outline"
                                     size="sm"
                                     onClick={() => confirmDeleteEmployer(employer.id)}
@@ -228,11 +229,9 @@ export function EmploymentSection({
                                     Cancel
                                   </Button>
                                   <Button
-                                    variant="outline"
                                     size="sm"
                                     onClick={() => saveEmployer(employer.id)}
                                     disabled={!isValid}
-                                    className={`${!isValid ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-[#6d28d9] text-white hover:bg-[#5b21b6]'} border-[#6d28d9]`}
                                   >
                                     <Check className="h-4 w-4 mr-1" />
                                     Save
@@ -360,14 +359,12 @@ export function EmploymentSection({
                           Cancel
                         </Button>
                         <Button
-                          variant="outline"
                           size="sm"
                           onClick={saveSelfEmployed}
                           disabled={
                             !profileData.selfEmployedIndustry ||
                             !profileData.selfEmployedDescription
                           }
-                          className={`${!profileData.selfEmployedIndustry || !profileData.selfEmployedDescription ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-[#6d28d9] text-white hover:bg-[#5b21b6]'} border-[#6d28d9]`}
                         >
                           <Check className="h-4 w-4 mr-1" />
                           Save

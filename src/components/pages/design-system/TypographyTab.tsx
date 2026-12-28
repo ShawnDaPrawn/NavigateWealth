@@ -360,10 +360,11 @@ export function TypographyTab() {
                         <code>{entry.code}</code>
                       </pre>
                       <Button
+                        aria-label={`Copy the code of ${entry.name}`}
                         size="sm"
                         variant="secondary"
                         onClick={() => copyCode(entry.code, `${entry.id}-code`)}
-                        className="absolute top-2 right-2 opacity-0 group-hover/code:opacity-100 transition-opacity bg-gray-800 hover:bg-gray-700 text-white border-gray-600"
+                        className="absolute top-2 right-2 opacity-0 focus-visible:opacity-100 group-hover/code:opacity-100 transition-opacity [@media(hover:none)]:opacity-100 bg-gray-800 hover:bg-gray-700 text-white hover:text-white border-gray-600"
                       >
                         {copiedCode === `${entry.id}-code` ? (
                           <CheckCircle className="h-3 w-3" />
@@ -409,6 +410,7 @@ export function TypographyTab() {
                     </div>
                   </div>
                   <button
+                    aria-label={`Copy the code of ${fw.name}`}
                     onClick={() => copyCode(fw.tailwind, `fw-${fw.name}`)}
                     className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
                   >
@@ -520,6 +522,7 @@ h4 { font-size: 1.25rem; font-weight: 500; line-height: 1.4; }
 p  { font-size: 1.125rem; font-weight: 400; line-height: 1.6; }`}</code>
               </pre>
               <Button
+                aria-label="Copy the variables"
                 size="sm"
                 variant="secondary"
                 onClick={() =>
@@ -528,7 +531,7 @@ p  { font-size: 1.125rem; font-weight: 400; line-height: 1.6; }`}</code>
                     'css-vars',
                   )
                 }
-                className="absolute top-2 right-2 opacity-0 group-hover/code:opacity-100 transition-opacity bg-gray-800 hover:bg-gray-700 text-white border-gray-600"
+                className="absolute top-2 right-2 opacity-0 focus-visible:opacity-100 group-hover/code:opacity-100 transition-opacity [@media(hover:none)]:opacity-100 bg-gray-800 hover:bg-gray-700 text-white hover:text-white border-gray-600"
               >
                 {copiedCode === 'css-vars' ? (
                   <CheckCircle className="h-3 w-3" />

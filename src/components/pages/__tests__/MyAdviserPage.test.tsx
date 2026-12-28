@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { COMPANY, FOUNDER } from '@/config/companyFacts';
 
@@ -15,6 +15,8 @@ function open() {
     </MemoryRouter>,
   );
 }
+
+afterEach(() => vi.useRealTimers());
 
 describe('My adviser', () => {
   it('shows the adviser beside how to reach them, every action a full-size tap', () => {
@@ -34,6 +36,25 @@ describe('My adviser', () => {
     }
     // No tabs of meetings and messages that were never recorded.
     expect(screen.queryByRole('tab')).toBeNull();
+  });
+
+  // Counted seven days on from today, the five days ran into a weekend.
+  it.each([
+    ['a Monday', '2026-11-02', '9 Nov'],
+    ['a Thursday', '2026-11-05', '9 Nov'],
+    ['a Sunday', '2026-11-08', '9 Nov'],
+  ])('offers the working days of next week on %s, up to three times', (_, today, monday) => {
+    vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date(`${today}T08:00:00`));
+    auth.user.adviserAssigned = true;
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Schedule a meeting' }));
+    const slots = within(screen.getByRole('group', { name: 'Available time slots' }));
+    const times = slots.getAllByRole('button');
+    expect(times).toHaveLength(40);
+    expect(times[0].textContent).toContain(monday);
+    expect(slots.queryByRole('button', { name: /Saturday|Sunday/ })).toBeNull();
+    for (const time of times.slice(0, 4)) fireEvent.click(time);
+    expect(slots.getAllByRole('button', { pressed: true })).toEqual(times.slice(0, 3));
   });
 
   it('says the adviser is being assigned, with no one shown, before one is', () => {

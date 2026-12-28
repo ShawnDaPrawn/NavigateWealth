@@ -52,7 +52,7 @@ export function NewsletterStatusShell({
         <span className="nwnl-label nwnl-mono">{label}</span>
       </header>
 
-      <main className="nwnl-main">
+      <main id="main-content" className="nwnl-main">
         <div className={`nwnl-card${narrow ? ' nwnl-card--narrow' : ''}`}>
           {accent === 'track' ? (
             <div className="nwnl-rule nwnl-rule--track" aria-hidden="true">

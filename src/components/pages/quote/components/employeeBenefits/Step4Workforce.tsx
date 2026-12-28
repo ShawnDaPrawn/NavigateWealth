@@ -4,6 +4,8 @@
  */
 import { Label } from '../../../../ui/label';
 import { AGE_BAND_OPTIONS, WORKFORCE_TYPE_OPTIONS, type WorkforceState } from './model';
+import { Choices } from '../Choices';
+import { YES_OR_NO } from '../yesOrNo';
 
 export function Step4Workforce({
   workforce,
@@ -26,22 +28,11 @@ export function Step4Workforce({
         <Label className="text-sm font-medium text-gray-700">
           Average employee age band <span className="text-red-500">*</span>
         </Label>
-        <div className="flex flex-wrap gap-2">
-          {AGE_BAND_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...workforce, average_age_band: opt.value })}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                workforce.average_age_band === opt.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={AGE_BAND_OPTIONS}
+          value={workforce.average_age_band}
+          onChange={(value) => onChange({ ...workforce, average_age_band: value })}
+        />
       </div>
 
       {/* Workforce type */}
@@ -49,22 +40,13 @@ export function Step4Workforce({
         <Label className="text-sm font-medium text-gray-700">
           Are employees primarily: <span className="text-red-500">*</span>
         </Label>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          {WORKFORCE_TYPE_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...workforce, workforce_type: opt.value })}
-              className={`flex items-center justify-center p-3 rounded-xl border-2 text-sm font-medium transition-all ${
-                workforce.workforce_type === opt.value
-                  ? 'border-primary/50 bg-primary/[0.03] text-gray-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          look="boxes"
+          className="grid-cols-1 sm:grid-cols-3"
+          options={WORKFORCE_TYPE_OPTIONS}
+          value={workforce.workforce_type}
+          onChange={(value) => onChange({ ...workforce, workforce_type: value })}
+        />
       </div>
 
       {/* Existing benefits */}
@@ -73,33 +55,18 @@ export function Step4Workforce({
           Do you currently have any employee benefits in place?{' '}
           <span className="text-red-500">*</span>
         </Label>
-        <div className="grid grid-cols-2 gap-2">
-          {[
-            { value: true, label: 'Yes' },
-            { value: false, label: 'No' },
-          ].map((opt) => (
-            <button
-              key={String(opt.value)}
-              type="button"
-              onClick={() =>
-                onChange({
-                  ...workforce,
-                  has_existing_benefits: opt.value,
-                  existing_benefits_description: opt.value
-                    ? workforce.existing_benefits_description
-                    : '',
-                })
-              }
-              className={`flex items-center justify-center p-3 rounded-xl border-2 text-sm font-medium transition-all ${
-                workforce.has_existing_benefits === opt.value
-                  ? 'border-primary/50 bg-primary/[0.03] text-gray-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={YES_OR_NO}
+          value={workforce.has_existing_benefits}
+          onChange={(value) =>
+            onChange({
+              ...workforce,
+              has_existing_benefits: value,
+              existing_benefits_description: value ? workforce.existing_benefits_description : '',
+            })
+          }
+          look="boxes"
+        />
       </div>
 
       {workforce.has_existing_benefits === true && (

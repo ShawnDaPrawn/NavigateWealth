@@ -35,15 +35,16 @@ export function ResumeApplicationBanner() {
           </div>
 
           {/* Right — CTA */}
-          <Link to="/application/personal-client" className="shrink-0">
-            <Button
-              size="sm"
-              className="bg-white text-[#6d28d9] hover:bg-white/90 font-semibold shadow-sm text-xs sm:text-sm gap-1.5 cursor-pointer"
-            >
+          <Button
+            asChild
+            size="sm"
+            className="shrink-0 bg-white text-[#6d28d9] hover:bg-white/90 font-semibold shadow-sm text-xs sm:text-sm gap-1.5 cursor-pointer"
+          >
+            <Link to="/application/personal-client">
               Resume Application
               <ArrowRight className="h-3.5 w-3.5" />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
       </div>
     </div>

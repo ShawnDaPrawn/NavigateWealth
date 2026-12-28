@@ -73,6 +73,7 @@ export function VascoChatInput({
           disabled={isLoading || disabled}
         />
         <Button
+          aria-label="Send message"
           onClick={onSubmit}
           disabled={!value.trim() || isLoading || disabled}
           className="absolute right-2 bottom-2 h-9 w-9 p-0 rounded-lg bg-primary hover:bg-primary/90 shadow-sm transition-all"

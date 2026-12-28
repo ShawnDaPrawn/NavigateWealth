@@ -32,7 +32,7 @@ import { api } from '../../utils/api';
 import { useQuery } from '@tanstack/react-query';
 import { vascoKeys } from '../../utils/queryKeys';
 import { toast } from 'sonner';
-import { ConfirmDialog } from '../admin/modules/publications';
+import { useConfirm } from '../shared/useConfirm';
 import { HeroPageHeader } from '@/site/components/HeroPageHeader';
 import {
   VascoAvatar,
@@ -107,6 +107,7 @@ function HandoffModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
       <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
         <button
+          aria-label="Close"
           onClick={onClose}
           className="absolute right-4 top-4 p-1 text-gray-400 hover:text-gray-600"
         >
@@ -260,7 +261,8 @@ function LegacyAskVascoPage() {
   });
   const [remaining, setRemaining] = useState<number | null>(null);
   const [limitReached, setLimitReached] = useState(false);
-  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const { confirm, confirmDialog } = useConfirm();
+  const [askingToClear, setAskingToClear] = useState(false);
   const [showHandoff, setShowHandoff] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const expandedChatRef = useRef<HTMLDivElement>(null);
@@ -269,7 +271,7 @@ function LegacyAskVascoPage() {
   // When a child modal (adviser handoff / clear-confirm) is open over the
   // expanded chat, suspend the dialog focus trap and Escape-to-collapse so the
   // modal can own keyboard focus. Mirrored to a ref for use inside listeners.
-  const childModalOpen = showHandoff || showClearConfirm;
+  const childModalOpen = showHandoff || askingToClear;
   const childModalOpenRef = useRef(childModalOpen);
   childModalOpenRef.current = childModalOpen;
   const vascoExtraBody = useMemo(() => ({ visitorId }), [visitorId]);
@@ -499,6 +501,17 @@ function LegacyAskVascoPage() {
     } catch {
       // Ignore localStorage errors
     }
+  };
+
+  const handleClearChat = async () => {
+    setAskingToClear(true);
+    const question = {
+      title: 'Clear conversation?',
+      description: 'This clears the whole Ask Vasco conversation. It cannot be undone.',
+      confirmLabel: 'Clear chat',
+    };
+    if (await confirm({ ...question, destructive: true })) performClearChat();
+    setAskingToClear(false);
   };
 
   const userMessageCount = messages.filter((m) => m.role === 'user').length;
@@ -734,7 +747,7 @@ function LegacyAskVascoPage() {
                   streamingStatus={streamingStatus}
                   onInputChange={setInput}
                   onSendMessage={() => void sendMessage()}
-                  onClear={() => setShowClearConfirm(true)}
+                  onClear={() => void handleClearChat()}
                   showNewChat={false}
                   showExpand
                   isExpanded={isExpanded}
@@ -843,19 +856,7 @@ function LegacyAskVascoPage() {
         conversationSummary={conversationSummary}
       />
 
-      <ConfirmDialog
-        isOpen={showClearConfirm}
-        onClose={() => setShowClearConfirm(false)}
-        onConfirm={() => {
-          setShowClearConfirm(false);
-          performClearChat();
-        }}
-        title="Clear conversation?"
-        description="Are you sure you want to clear this Ask Vasco conversation? This will reset the session and cannot be undone."
-        confirmLabel="Clear chat"
-        cancelLabel="Cancel"
-        variant="danger"
-      />
+      {confirmDialog}
     </div>
   );
 }

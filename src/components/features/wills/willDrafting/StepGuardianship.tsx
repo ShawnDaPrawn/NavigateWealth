@@ -40,11 +40,12 @@ export function StepGuardianship({
         <Label className="text-sm font-medium text-gray-900">
           Do you have minor children (under 18)? <span className="text-red-500">*</span>
         </Label>
-        <div className="flex gap-3">
+        <div role="group" className="flex gap-3">
           <Button
             type="button"
             variant={hasMinorChildren === true ? 'default' : 'outline'}
             size="sm"
+            aria-pressed={hasMinorChildren === true}
             onClick={() => {
               setHasMinorChildren(true);
               if (guardians.length === 0) addGuardian(false);
@@ -60,6 +61,7 @@ export function StepGuardianship({
             type="button"
             variant={hasMinorChildren === false ? 'default' : 'outline'}
             size="sm"
+            aria-pressed={hasMinorChildren === false}
             onClick={() => {
               setHasMinorChildren(false);
               setGuardians([]);
@@ -106,6 +108,7 @@ export function StepGuardianship({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-gray-500">Guardian {idx + 1}</span>
                   <Button
+                    aria-label={`Remove guardian ${idx + 1}`}
                     type="button"
                     variant="ghost"
                     size="sm"

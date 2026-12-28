@@ -292,20 +292,22 @@ function LegacyResetPasswordPage() {
                   </p>
                   <p className="text-xs">Go to Supabase Dashboard and add these URLs:</p>
                   <div className="mt-2 space-y-1">
-                    <code
+                    <button
+                      type="button"
                       onClick={() => copyToClipboard(`${window.location.origin}/reset-password`)}
-                      className="block bg-yellow-100 px-2 py-1 rounded text-xs cursor-pointer hover:bg-yellow-200 font-mono"
+                      className="block w-full text-left bg-yellow-100 px-2 py-1 rounded text-xs hover:bg-yellow-200 font-mono"
                       title="Click to copy"
                     >
                       {window.location.origin}/reset-password
-                    </code>
-                    <code
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => copyToClipboard(`${window.location.origin}/**`)}
-                      className="block bg-yellow-100 px-2 py-1 rounded text-xs cursor-pointer hover:bg-yellow-200 font-mono"
+                      className="block w-full text-left bg-yellow-100 px-2 py-1 rounded text-xs hover:bg-yellow-200 font-mono"
                       title="Click to copy"
                     >
                       {window.location.origin}/**
-                    </code>
+                    </button>
                   </div>
                   <p className="text-xs mt-2">
                     <strong>Location:</strong> Authentication → URL Configuration → Redirect URLs
@@ -422,6 +424,7 @@ function LegacyResetPasswordPage() {
                   placeholder="Enter your new password"
                 />
                 <button
+                  aria-label={showNewPassword ? 'Hide password' : 'Show password'}
                   type="button"
                   onClick={() => setShowNewPassword(!showNewPassword)}
                   className="absolute inset-y-0 right-0 pr-3 flex items-center"
@@ -516,6 +519,7 @@ function LegacyResetPasswordPage() {
                   placeholder="Re-enter your new password"
                 />
                 <button
+                  aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                   className="absolute inset-y-0 right-0 pr-3 flex items-center"

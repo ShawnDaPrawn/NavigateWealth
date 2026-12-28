@@ -9,6 +9,8 @@ import { Input } from '../../../../ui/input';
 import { NumberInputField } from '../../../../ui/number-input';
 import { Label } from '../../../../ui/label';
 import { type TimelineState } from './model';
+import { Choices } from '../Choices';
+import { YES_OR_NO } from '../yesOrNo';
 
 export function Step3Timeline({
   timeline,
@@ -56,31 +58,18 @@ export function Step3Timeline({
         <Label className="text-sm font-medium text-gray-700">
           Are you currently a member of any retirement fund?
         </Label>
-        <div className="grid grid-cols-2 gap-2">
-          {[
-            { value: true, label: 'Yes' },
-            { value: false, label: 'No' },
-          ].map((opt) => (
-            <button
-              key={String(opt.value)}
-              type="button"
-              onClick={() =>
-                onChange({
-                  ...timeline,
-                  member_of_retirement_fund: opt.value,
-                  fund_details: opt.value ? timeline.fund_details : '',
-                })
-              }
-              className={`flex items-center justify-center p-3 rounded-xl border-2 text-sm font-medium transition-all ${
-                timeline.member_of_retirement_fund === opt.value
-                  ? 'border-primary/50 bg-primary/[0.03] text-gray-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={YES_OR_NO}
+          value={timeline.member_of_retirement_fund}
+          onChange={(value) =>
+            onChange({
+              ...timeline,
+              member_of_retirement_fund: value,
+              fund_details: value ? timeline.fund_details : '',
+            })
+          }
+          look="boxes"
+        />
       </div>
 
       {timeline.member_of_retirement_fund === true && (

@@ -459,6 +459,7 @@ describe('Navigator Resources page', () => {
     expect(screen.queryByRole('menu')).toBeNull();
     expect(screen.getByRole('heading', { level: 3, name: 'May 2021' })).toBeDefined();
     expect(older.textContent).toBe('2021');
+    expect(older.getAttribute('aria-label')).toBe('Older years: 2021');
   });
 
   it('"Read past issues" opens the newsletter archive', async () => {

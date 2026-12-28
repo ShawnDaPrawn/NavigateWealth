@@ -167,6 +167,11 @@ it('connects descriptions and validation errors to the input and clears the erro
   expect(screen.queryByText('Name required')).toBeNull();
 });
 
+it('hands its name to the part that is moved', () => {
+  render(<Slider aria-label="Font size" defaultValue={[12]} />);
+  expect(screen.getByRole('slider', { name: 'Font size' })).toBeTruthy();
+});
+
 it('exposes both ends of a range and increments by the configured step', () => {
   const change = vi.fn();
   render(<Slider min={0} max={100} step={5} defaultValue={[20, 80]} onValueChange={change} />);

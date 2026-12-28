@@ -37,7 +37,7 @@ export function ESignCardPage({
 }: ESignCardPageProps) {
   return (
     <div className="nw-site nwes">
-      <main className="nwes-cardpage" aria-label={label}>
+      <main id="main-content" className="nwes-cardpage" aria-label={label}>
         <img className="nwes-logo" src={BRAND_LOGO.svg.light} alt="Navigate Wealth" />
         <div className="nwes-card">
           <div className={`nwes-band nwes-band--${band}`} style={bandStyle} aria-hidden="true" />

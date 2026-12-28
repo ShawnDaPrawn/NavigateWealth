@@ -341,13 +341,13 @@ function LegacyCareersPage() {
               return (
                 <button
                   key={category.id}
+                  aria-pressed={isActive}
                   onClick={() => {
                     setActiveCategory(category.id);
                     setExpandedJob(null);
                   }}
                   className={`
-                    flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-medium
-                    transition-all duration-200 border
+                    flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-medium transition-all duration-200 border
                     ${
                       isActive
                         ? 'bg-[#1a1e36] text-white border-[#1a1e36] shadow-md shadow-[#1a1e36]/15'

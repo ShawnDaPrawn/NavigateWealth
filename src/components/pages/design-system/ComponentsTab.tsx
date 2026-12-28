@@ -81,7 +81,7 @@ export function ComponentsTab() {
             />
           </div>
           <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-            <SelectTrigger className="w-full sm:w-48">
+            <SelectTrigger aria-label="Category" className="w-full sm:w-48">
               <SelectValue placeholder="All Categories" />
             </SelectTrigger>
             <SelectContent>
@@ -102,6 +102,7 @@ export function ComponentsTab() {
             return (
               <button
                 key={cat}
+                aria-pressed={selectedCategory === cat}
                 onClick={() => setSelectedCategory(cat)}
                 className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${selectedCategory === cat ? 'bg-primary text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
               >
@@ -198,10 +199,11 @@ export function ComponentsTab() {
                       <code>{component.code}</code>
                     </pre>
                     <Button
+                      aria-label={`Copy the code of ${component.name}`}
                       size="sm"
                       variant="secondary"
                       onClick={() => copyToClipboard(component.code, `${component.id}-code`)}
-                      className="absolute top-2 right-2 opacity-0 group-hover/code:opacity-100 transition-opacity bg-gray-800 hover:bg-gray-700 text-white border-gray-600"
+                      className="absolute top-2 right-2 opacity-0 focus-visible:opacity-100 group-hover/code:opacity-100 transition-opacity [@media(hover:none)]:opacity-100 bg-gray-800 hover:bg-gray-700 text-white hover:text-white border-gray-600"
                     >
                       {copiedCode === `${component.id}-code` ? (
                         <CheckCircle className="h-3 w-3" />

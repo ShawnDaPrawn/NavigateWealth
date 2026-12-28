@@ -76,7 +76,7 @@ export function AdviserQuickActionDialogs({
             <div>
               <Label htmlFor="purpose">Meeting Purpose *</Label>
               <Select value={meetingPurpose} onValueChange={setMeetingPurpose}>
-                <SelectTrigger>
+                <SelectTrigger id="purpose">
                   <SelectValue placeholder="Select meeting purpose" />
                 </SelectTrigger>
                 <SelectContent>
@@ -100,11 +100,17 @@ export function AdviserQuickActionDialogs({
               <p className="text-sm text-gray-600 mb-3">
                 Selected: {selectedTimeSlots.length}/3 time slots
               </p>
-              <div className="grid grid-cols-1 gap-2 max-h-60 overflow-y-auto">
+              <div
+                role="group"
+                aria-label="Available time slots"
+                className="grid grid-cols-1 gap-2 max-h-60 overflow-y-auto"
+              >
                 {timeSlots.map((slot) => (
-                  <div
+                  <button
                     key={slot}
-                    className={`p-3 border rounded-lg cursor-pointer transition-all ${
+                    type="button"
+                    aria-pressed={selectedTimeSlots.includes(slot)}
+                    className={`p-3 text-left border rounded-lg cursor-pointer transition-all ${
                       selectedTimeSlots.includes(slot)
                         ? 'border-purple-300 bg-purple-50'
                         : 'border-gray-200 hover:border-gray-300'
@@ -117,7 +123,7 @@ export function AdviserQuickActionDialogs({
                         <CheckCircle className="h-4 w-4 text-purple-600" />
                       )}
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>

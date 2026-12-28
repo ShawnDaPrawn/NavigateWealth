@@ -16,10 +16,6 @@ vi.mock('@/utils/supabase/info', () => ({ projectId: 'fixture', publicAnonKey: '
 vi.mock('@/utils/api', () => ({ api: io }));
 vi.mock('sonner', () => ({ toast: io }));
 vi.mock('../../seo/SEO', () => ({ SEO: () => null, createWebPageSchema: () => ({}) }));
-vi.mock(
-  '../../admin/modules/publications',
-  () => import('../../admin/modules/publications/components/ConfirmDialog'),
-);
 
 const session = 'vasco_session_id';
 const history = 'vasco_session_messages';
@@ -179,7 +175,7 @@ describe('Legacy public Ask Vasco', () => {
     expect(screen.getByText('How often?')).toBeDefined();
     click('Clear');
     click('Clear chat');
-    expect(screen.getByText('Try asking')).toBeDefined();
+    expect(await screen.findByText('Try asking')).toBeDefined();
     expect(input().disabled).toBe(false);
     expect(localStorage.getItem(session)).toBeNull();
     expect(localStorage.getItem(history)).toBeNull();
@@ -200,7 +196,7 @@ describe('Legacy public Ask Vasco', () => {
     expect(request()).toMatchObject({ visitorId: 'anonymous', sessionId: null });
     click('Clear');
     click('Clear chat');
-    expect(screen.queryByText('Options?')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('Options?')).toBeNull());
     expect(input().disabled).toBe(false);
   });
 

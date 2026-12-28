@@ -19,6 +19,7 @@
  *   prompt's does (the board only draws the desktop "Install").
  */
 import * as Dialog from '@radix-ui/react-dialog';
+import { useReturnFocus } from '../../components/ui/useReturnFocus';
 import '../styles/navigator.css';
 import '../styles/install-prompt.css';
 
@@ -111,6 +112,7 @@ export default function NavigatorInstallPrompt({
   onDismiss,
 }: NavigatorInstallPromptProps) {
   const preparing = notice?.kind === 'loading';
+  const { placeBefore, onCloseAutoFocus } = useReturnFocus();
 
   return (
     <div className="nw-site nwip">
@@ -153,7 +155,8 @@ export default function NavigatorInstallPrompt({
         <Dialog.Portal>
           <div className="nw-site nwip">
             <Dialog.Overlay className="nwip-overlay">
-              <Dialog.Content className="nwip-sheet">
+              <Dialog.Content className="nwip-sheet" onCloseAutoFocus={onCloseAutoFocus}>
+                {placeBefore}
                 <div className="nwip-sheet-inner">
                   <div className="nwip-handle" aria-hidden="true" />
                   <div className="nwip-sheet-head">

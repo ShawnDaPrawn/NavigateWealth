@@ -6,6 +6,8 @@ import { Input } from '../../../../ui/input';
 import { CurrencyInputField } from '../../../../ui/currency-input';
 import { Label } from '../../../../ui/label';
 import { TAX_BRACKET_OPTIONS, formatCurrency, type FinancialState } from './model';
+import { Choices } from '../Choices';
+import { YES_OR_NO } from '../yesOrNo';
 
 export function Step4Financial({
   financial,
@@ -70,46 +72,22 @@ export function Step4Financial({
         <Label className="text-sm font-medium text-gray-700">
           Do you currently have a retirement annuity?
         </Label>
-        <div className="grid grid-cols-2 gap-2">
-          {[
-            { value: true, label: 'Yes' },
-            { value: false, label: 'No' },
-          ].map((opt) => (
-            <button
-              key={String(opt.value)}
-              type="button"
-              onClick={() => update('has_retirement_annuity', opt.value)}
-              className={`flex items-center justify-center gap-2 p-3 rounded-xl border-2 text-sm font-medium transition-all ${
-                financial.has_retirement_annuity === opt.value
-                  ? 'border-primary/50 bg-primary/[0.03] text-gray-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={YES_OR_NO}
+          value={financial.has_retirement_annuity}
+          onChange={(value) => update('has_retirement_annuity', value)}
+          look="boxes"
+        />
       </div>
 
       {/* Tax bracket */}
       <div className="space-y-2">
         <Label className="text-sm font-medium text-gray-700">Tax bracket (optional)</Label>
-        <div className="flex flex-wrap gap-2">
-          {TAX_BRACKET_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => update('tax_bracket', opt.value)}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                financial.tax_bracket === opt.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={TAX_BRACKET_OPTIONS}
+          value={financial.tax_bracket}
+          onChange={(value) => update('tax_bracket', value)}
+        />
       </div>
     </div>
   );

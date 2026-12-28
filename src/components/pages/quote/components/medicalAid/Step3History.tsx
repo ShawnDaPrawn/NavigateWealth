@@ -22,6 +22,7 @@ import {
   TENURE_OFF_OPTIONS,
   TENURE_ON_OPTIONS,
 } from './model';
+import { Choices } from '../Choices';
 
 export function Step3History({
   history,
@@ -67,7 +68,7 @@ export function Step3History({
         <Label className="text-sm font-medium text-gray-700">
           Current cover status <span className="text-red-500">*</span>
         </Label>
-        <div className="grid gap-2">
+        <div role="group" className="grid gap-2">
           {[
             { value: 'currently_on', label: 'I am currently on a South African medical aid' },
             {
@@ -78,6 +79,7 @@ export function Step3History({
             <button
               key={opt.value}
               type="button"
+              aria-pressed={history.current_status === opt.value}
               onClick={() => setStatus(opt.value)}
               className={`flex items-center gap-3 p-3 rounded-xl border-2 text-left transition-all ${
                 history.current_status === opt.value
@@ -141,22 +143,11 @@ export function Step3History({
             <Label className="text-sm font-medium text-gray-700">
               How long have you been on this scheme? <span className="text-red-500">*</span>
             </Label>
-            <div className="flex flex-wrap gap-2">
-              {TENURE_ON_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => update('current_tenure_band', opt.value)}
-                  className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                    history.current_tenure_band === opt.value
-                      ? 'border-primary bg-primary/10 text-primary'
-                      : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            <Choices
+              options={TENURE_ON_OPTIONS}
+              value={history.current_tenure_band}
+              onChange={(value) => update('current_tenure_band', value)}
+            />
           </div>
         </div>
       )}
@@ -168,22 +159,11 @@ export function Step3History({
             How long have you been without a South African medical aid?{' '}
             <span className="text-red-500">*</span>
           </Label>
-          <div className="flex flex-wrap gap-2">
-            {TENURE_OFF_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => update('time_without_sa_medical_aid', opt.value)}
-                className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                  history.time_without_sa_medical_aid === opt.value
-                    ? 'border-primary bg-primary/10 text-primary'
-                    : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <Choices
+            options={TENURE_OFF_OPTIONS}
+            value={history.time_without_sa_medical_aid}
+            onChange={(value) => update('time_without_sa_medical_aid', value)}
+          />
         </div>
       )}
 
@@ -208,6 +188,7 @@ export function Step3History({
               <button
                 key={opt.value}
                 type="button"
+                aria-pressed={history.lpj_time_off_since_35 === opt.value}
                 onClick={() => update('lpj_time_off_since_35', opt.value)}
                 className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
                   history.lpj_time_off_since_35 === opt.value

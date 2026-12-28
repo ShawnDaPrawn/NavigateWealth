@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { projectId, publicAnonKey } from '../../../../utils/supabase/info';
 import { StepIndicator, type WizardStep } from './wizard/StepIndicator';
+import { Choices } from './Choices';
 
 // ── Constants (§5.3) ────────────────────────────────────────────────────────────
 
@@ -217,6 +218,7 @@ function Step1DocumentType({
             <button
               key={opt.id}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => onChange(opt.id)}
               className={`w-full flex items-start gap-3 p-3.5 rounded-xl border-2 text-left transition-all ${
                 isSelected
@@ -281,51 +283,29 @@ function Step2ExistingDocs({
             Do you currently have a valid Last Will & Testament?{' '}
             <span className="text-red-500">*</span>
           </Label>
-          <div className="flex flex-wrap gap-2">
-            {YES_NO_NOTSURE.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() =>
-                  onChange({
-                    ...existingDocs,
-                    has_valid_will: opt.value,
-                    replace_existing_will:
-                      opt.value !== 'yes' ? '' : existingDocs.replace_existing_will,
-                  })
-                }
-                className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                  existingDocs.has_valid_will === opt.value
-                    ? 'border-primary bg-primary/10 text-primary'
-                    : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <Choices
+            options={YES_NO_NOTSURE}
+            value={existingDocs.has_valid_will}
+            onChange={(value) =>
+              onChange({
+                ...existingDocs,
+                has_valid_will: value,
+                replace_existing_will: value !== 'yes' ? '' : existingDocs.replace_existing_will,
+              })
+            }
+          />
 
           {existingDocs.has_valid_will === 'yes' && (
             <div className="ml-4 pl-3 border-l-2 border-gray-200 space-y-2">
               <Label className="text-xs font-medium text-gray-600">
                 Do you want to replace your existing Will? <span className="text-red-500">*</span>
               </Label>
-              <div className="flex flex-wrap gap-2">
-                {YES_NO_NOTSURE.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => onChange({ ...existingDocs, replace_existing_will: opt.value })}
-                    className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${
-                      existingDocs.replace_existing_will === opt.value
-                        ? 'border-primary bg-primary/10 text-primary'
-                        : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+              <Choices
+                options={YES_NO_NOTSURE}
+                value={existingDocs.replace_existing_will}
+                onChange={(value) => onChange({ ...existingDocs, replace_existing_will: value })}
+                look="small"
+              />
             </div>
           )}
         </div>
@@ -337,29 +317,18 @@ function Step2ExistingDocs({
           <Label className="text-sm font-medium text-gray-700">
             Do you currently have a Living Will? <span className="text-red-500">*</span>
           </Label>
-          <div className="flex flex-wrap gap-2">
-            {YES_NO_NOTSURE.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() =>
-                  onChange({
-                    ...existingDocs,
-                    has_living_will: opt.value,
-                    replace_existing_living_will:
-                      opt.value !== 'yes' ? '' : existingDocs.replace_existing_living_will,
-                  })
-                }
-                className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                  existingDocs.has_living_will === opt.value
-                    ? 'border-primary bg-primary/10 text-primary'
-                    : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <Choices
+            options={YES_NO_NOTSURE}
+            value={existingDocs.has_living_will}
+            onChange={(value) =>
+              onChange({
+                ...existingDocs,
+                has_living_will: value,
+                replace_existing_living_will:
+                  value !== 'yes' ? '' : existingDocs.replace_existing_living_will,
+              })
+            }
+          />
 
           {existingDocs.has_living_will === 'yes' && (
             <div className="ml-4 pl-3 border-l-2 border-gray-200 space-y-2">
@@ -367,24 +336,14 @@ function Step2ExistingDocs({
                 Do you want to replace your existing Living Will?{' '}
                 <span className="text-red-500">*</span>
               </Label>
-              <div className="flex flex-wrap gap-2">
-                {YES_NO_NOTSURE.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() =>
-                      onChange({ ...existingDocs, replace_existing_living_will: opt.value })
-                    }
-                    className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${
-                      existingDocs.replace_existing_living_will === opt.value
-                        ? 'border-primary bg-primary/10 text-primary'
-                        : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+              <Choices
+                options={YES_NO_NOTSURE}
+                value={existingDocs.replace_existing_living_will}
+                onChange={(value) =>
+                  onChange({ ...existingDocs, replace_existing_living_will: value })
+                }
+                look="small"
+              />
             </div>
           )}
         </div>
@@ -416,28 +375,17 @@ function Step3Context({
         <Label className="text-sm font-medium text-gray-700">
           Marital status <span className="text-red-500">*</span>
         </Label>
-        <div className="flex flex-wrap gap-2">
-          {MARITAL_STATUS_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() =>
-                onChange({
-                  ...context,
-                  marital_status: opt.value,
-                  married_in_community: opt.value === 'married' ? context.married_in_community : '',
-                })
-              }
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                context.marital_status === opt.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={MARITAL_STATUS_OPTIONS}
+          value={context.marital_status}
+          onChange={(value) =>
+            onChange({
+              ...context,
+              marital_status: value,
+              married_in_community: value === 'married' ? context.married_in_community : '',
+            })
+          }
+        />
       </div>
 
       {/* Community of property (conditional) */}
@@ -446,22 +394,11 @@ function Step3Context({
           <Label className="text-sm font-medium text-gray-700">
             Are you married in community of property? <span className="text-red-500">*</span>
           </Label>
-          <div className="flex flex-wrap gap-2">
-            {YES_NO_NOTSURE.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => onChange({ ...context, married_in_community: opt.value })}
-                className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                  context.married_in_community === opt.value
-                    ? 'border-primary bg-primary/10 text-primary'
-                    : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <Choices
+            options={YES_NO_NOTSURE}
+            value={context.married_in_community}
+            onChange={(value) => onChange({ ...context, married_in_community: value })}
+          />
         </div>
       )}
 
@@ -470,22 +407,13 @@ function Step3Context({
         <Label className="text-sm font-medium text-gray-700">
           Do you have minor children? <span className="text-red-500">*</span>
         </Label>
-        <div className="grid grid-cols-2 gap-2 max-w-xs">
-          {YES_NO.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...context, has_minor_children: opt.value })}
-              className={`flex items-center justify-center p-3 rounded-xl border-2 text-sm font-medium transition-all ${
-                context.has_minor_children === opt.value
-                  ? 'border-primary/50 bg-primary/[0.03] text-gray-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={YES_NO}
+          value={context.has_minor_children}
+          onChange={(value) => onChange({ ...context, has_minor_children: value })}
+          look="boxes"
+          className="max-w-xs"
+        />
       </div>
 
       {/* Trusts */}
@@ -493,22 +421,13 @@ function Step3Context({
         <Label className="text-sm font-medium text-gray-700">
           Do you currently have any trusts in place? <span className="text-red-500">*</span>
         </Label>
-        <div className="grid grid-cols-2 gap-2 max-w-xs">
-          {YES_NO.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...context, has_trusts: opt.value })}
-              className={`flex items-center justify-center p-3 rounded-xl border-2 text-sm font-medium transition-all ${
-                context.has_trusts === opt.value
-                  ? 'border-primary/50 bg-primary/[0.03] text-gray-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={YES_NO}
+          value={context.has_trusts}
+          onChange={(value) => onChange({ ...context, has_trusts: value })}
+          look="boxes"
+          className="max-w-xs"
+        />
       </div>
 
       {/* Offshore assets */}
@@ -516,22 +435,13 @@ function Step3Context({
         <Label className="text-sm font-medium text-gray-700">
           Do you have significant offshore assets? <span className="text-red-500">*</span>
         </Label>
-        <div className="grid grid-cols-2 gap-2 max-w-xs">
-          {YES_NO.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...context, has_offshore_assets: opt.value })}
-              className={`flex items-center justify-center p-3 rounded-xl border-2 text-sm font-medium transition-all ${
-                context.has_offshore_assets === opt.value
-                  ? 'border-primary/50 bg-primary/[0.03] text-gray-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={YES_NO}
+          value={context.has_offshore_assets}
+          onChange={(value) => onChange({ ...context, has_offshore_assets: value })}
+          look="boxes"
+          className="max-w-xs"
+        />
       </div>
     </div>
   );

@@ -8,8 +8,8 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '../../../ui/alert-dialog';
-import { cn } from '../../../ui/utils';
+} from '../ui/alert-dialog';
+import { cn } from '../ui/utils';
 
 export interface ConfirmOptions {
   title: string;
@@ -32,7 +32,9 @@ export interface ConfirmOptions {
  * ```
  */
 export function useConfirm() {
+  // The words stay while the window fades out, so `open` is a state of its own.
   const [options, setOptions] = useState<ConfirmOptions | null>(null);
+  const [open, setOpen] = useState(false);
   const resolver = useRef<((ok: boolean) => void) | null>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -40,13 +42,14 @@ export function useConfirm() {
   const settle = useCallback((ok: boolean) => {
     resolver.current?.(ok);
     resolver.current = null;
-    setOptions(null);
+    setOpen(false);
   }, []);
 
   const confirm = useCallback((next: ConfirmOptions) => {
     // A second request answers the first with "no" rather than leaving it hanging.
     resolver.current?.(false);
     setOptions(next);
+    setOpen(true);
     return new Promise<boolean>((resolve) => {
       resolver.current = resolve;
     });
@@ -54,9 +57,9 @@ export function useConfirm() {
 
   const confirmDialog = (
     <AlertDialog
-      open={options !== null}
-      onOpenChange={(open) => {
-        if (!open) settle(false);
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) settle(false);
       }}
     >
       {/* Explicit ids: the title sits inside the header, where the content's

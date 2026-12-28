@@ -344,15 +344,16 @@ function LegacyArticleDetailPage() {
         <header className="bg-[rgb(49,54,83)] pt-16 pb-14 print:bg-white print:text-black print:pb-6 print:pt-4">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             {/* Back link */}
-            <Link to="/resources" className="print:hidden">
-              <Button
-                variant="ghost"
-                className="text-white/80 hover:text-white hover:bg-white/10 mb-8 -ml-2 text-sm"
-              >
+            <Button
+              asChild
+              variant="ghost"
+              className="print:hidden text-white/80 hover:text-white hover:bg-white/10 mb-8 -ml-2 text-sm"
+            >
+              <Link to="/resources">
                 <ArrowLeft className="mr-2 h-4 w-4" />
                 Back to Resources
-              </Button>
-            </Link>
+              </Link>
+            </Button>
 
             {/* Badges */}
             <div className="flex flex-wrap items-center gap-2.5 mb-5">
@@ -522,15 +523,16 @@ function LegacyArticleDetailPage() {
 
               {/* Bottom CTA */}
               <div className="mt-16 text-center print:hidden">
-                <Link to="/resources">
-                  <Button
-                    size="lg"
-                    className="bg-purple-600 hover:bg-purple-700 text-white shadow-lg shadow-purple-600/20 px-8"
-                  >
+                <Button
+                  asChild
+                  size="lg"
+                  className="bg-purple-600 hover:bg-purple-700 text-white shadow-lg shadow-purple-600/20 px-8"
+                >
+                  <Link to="/resources">
                     <BookOpen className="mr-2 h-4 w-4" />
                     Explore More Insights
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </div>
             </div>
           </div>

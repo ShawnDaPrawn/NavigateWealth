@@ -24,7 +24,7 @@ import { Switch } from '../../../../ui/switch';
 import { cn } from '../../../../ui/utils';
 import { DsButton, DsSegmented } from '../../../layout/page/ds';
 import { ErrorState } from '../../../layout/page/ErrorState';
-import { useConfirm } from '../../../layout/page/useConfirm';
+import { useConfirm } from '../../../../shared/useConfirm';
 import { esignApi } from '../api';
 import { useReminderConfig, useSaveReminderConfig } from '../hooks/useReminderConfig';
 import type { ReminderConfig, SigningMode } from '../types';

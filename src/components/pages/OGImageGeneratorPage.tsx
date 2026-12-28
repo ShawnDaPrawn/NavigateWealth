@@ -17,6 +17,7 @@
  *   - Create the corresponding <OGImage*> component
  */
 
+import { ExternalLink } from 'lucide-react';
 import React, { useState } from 'react';
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { ImageWithFallback } from '../shared/ImageWithFallback';
@@ -684,6 +685,7 @@ export function OGImageGeneratorPage() {
               {OG_VARIANTS.map((v) => (
                 <button
                   key={v.id}
+                  aria-pressed={activeVariant === v.id}
                   onClick={() => setActiveVariant(v.id)}
                   className={`w-full text-left rounded-xl px-4 py-3 border transition-all duration-150 ${
                     activeVariant === v.id
@@ -756,17 +758,7 @@ export function OGImageGeneratorPage() {
             onClick={() => setShowRaw(true)}
             className="w-full bg-purple-600 hover:bg-purple-700 text-white font-semibold text-sm rounded-xl py-3 transition-colors duration-150 flex items-center justify-center gap-2"
           >
-            <svg
-              className="w-4 h-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6" />
-              <polyline points="15 3 21 3 21 9" />
-              <line x1="10" y1="14" x2="21" y2="3" />
-            </svg>
+            <ExternalLink className="w-4 h-4" />
             Open full size
           </button>
         </div>
@@ -839,6 +831,7 @@ export function OGImageGeneratorPage() {
                 </span>
               </div>
               <button
+                aria-label="Close"
                 onClick={() => setShowRaw(false)}
                 className="text-gray-400 hover:text-white ml-6 flex-shrink-0 text-lg leading-none"
               >

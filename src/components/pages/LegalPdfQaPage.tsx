@@ -433,6 +433,7 @@ export function LegalPdfQaPage() {
                     <button
                       key={fixture.slug}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => {
                         setActiveSlug(fixture.slug);
                         if (documentCache[fixture.slug]) {

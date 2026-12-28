@@ -307,6 +307,7 @@ function LegacyPressPage() {
               {CATEGORY_TABS.map((category) => (
                 <Button
                   key={category}
+                  aria-pressed={selectedCategory === category}
                   variant={selectedCategory === category ? 'default' : 'outline'}
                   size="sm"
                   onClick={() => setSelectedCategory(category)}

@@ -78,7 +78,7 @@ export function SectionsTab() {
             />
           </div>
           <Select value={selectedSectionType} onValueChange={setSelectedSectionType}>
-            <SelectTrigger className="w-full sm:w-48">
+            <SelectTrigger aria-label="Category" className="w-full sm:w-48">
               <SelectValue placeholder="All Types" />
             </SelectTrigger>
             <SelectContent>
@@ -97,6 +97,7 @@ export function SectionsTab() {
             return (
               <button
                 key={type}
+                aria-pressed={selectedSectionType === type}
                 onClick={() => setSelectedSectionType(type)}
                 className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${selectedSectionType === type ? 'bg-primary text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
               >
@@ -239,10 +240,11 @@ export function SectionsTab() {
                       <code>{section.code}</code>
                     </pre>
                     <Button
+                      aria-label={`Copy the code of ${section.name}`}
                       size="sm"
                       variant="secondary"
                       onClick={() => copyToClipboard(section.code, `${section.id}-code`)}
-                      className="absolute top-2 right-2 opacity-0 group-hover/code:opacity-100 transition-opacity bg-gray-800 hover:bg-gray-700 text-white border-gray-600"
+                      className="absolute top-2 right-2 opacity-0 focus-visible:opacity-100 group-hover/code:opacity-100 transition-opacity [@media(hover:none)]:opacity-100 bg-gray-800 hover:bg-gray-700 text-white hover:text-white border-gray-600"
                     >
                       {copiedCode === `${section.id}-code` ? (
                         <CheckCircle className="h-3 w-3" />

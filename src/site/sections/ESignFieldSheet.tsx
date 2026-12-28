@@ -19,6 +19,7 @@ import {
   placeholderByFormat,
   titleByFormat,
 } from '../../components/esign-signer/steps/textFieldFormats';
+import { useReturnFocus } from '../../components/ui/useReturnFocus';
 import { sastIsoDate } from '../../shared/esign/fieldText';
 import { ESignIcon } from './ESignIcons';
 
@@ -60,6 +61,7 @@ export function ESignFieldSheet(p: ESignFieldSheetProps) {
   const nextLabel = filled ? 'Next' : p.required ? 'Skip for now' : 'Skip';
   const keyboard = keyboardFor(format);
   const describedBy = p.error || help ? HELP_ID : undefined;
+  const { placeBefore, onCloseAutoFocus } = useReturnFocus();
 
   return (
     <Dialog.Root open={p.open} onOpenChange={(open) => !open && p.onClose()}>
@@ -71,7 +73,9 @@ export function ESignFieldSheet(p: ESignFieldSheetProps) {
               key={p.field?.id}
               className="nwes-sheet nwes-sheet--padded nwes-ask"
               aria-describedby={describedBy}
+              onCloseAutoFocus={onCloseAutoFocus}
             >
+              {placeBefore}
               <div className="nwes-ask-head">
                 <div className="nwes-ask-heading">
                   <span className={`nwes-ask-chip${p.required ? ' nwes-ask-chip--req' : ''}`}>

@@ -350,7 +350,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
               Select Service
             </Label>
             <Select>
-              <SelectTrigger className="mt-1">
+              <SelectTrigger id="ds-service" className="mt-1">
                 <SelectValue placeholder="Choose a service" />
               </SelectTrigger>
               <SelectContent>
@@ -397,7 +397,7 @@ const progress = (currentStep / totalSteps) * 100;
     <span>Progress</span>
     <span>{Math.round(progress)}% Complete</span>
   </div>
-  <Progress value={progress} className="h-2" />
+  <Progress aria-label="Progress of the steps" value={progress} className="h-2" />
   <Badge className="bg-primary text-primary-foreground">Step 2 of 4</Badge>
 </div>`,
       component: (
@@ -406,7 +406,7 @@ const progress = (currentStep / totalSteps) * 100;
             <span>Progress</span>
             <span>50% Complete</span>
           </div>
-          <Progress value={50} className="h-2" />
+          <Progress aria-label="Progress of the steps" value={50} className="h-2" />
           <Badge className="bg-primary text-primary-foreground">Step 2 of 4</Badge>
         </div>
       ),
@@ -487,7 +487,7 @@ const progress = (currentStep / totalSteps) * 100;
             <Tooltip>
               <TooltipTrigger asChild>
                 <button className="p-2 rounded-lg hover:bg-gray-100 transition-colors">
-                  <Info className="h-5 w-5 text-gray-400" />
+                  <Info className="h-5 w-5 text-gray-400" aria-label="More information" />
                 </button>
               </TooltipTrigger>
               <TooltipContent>

@@ -229,6 +229,8 @@ export function ProductsServicesPage() {
                 </div>
                 <div className="flex bg-gray-100 p-1 rounded-lg border border-gray-200">
                   <button
+                    aria-label="Show as a grid"
+                    aria-pressed={viewMode === 'grid'}
                     onClick={() => setViewMode('grid')}
                     className={`p-2 rounded-md transition-all ${
                       viewMode === 'grid'
@@ -239,6 +241,8 @@ export function ProductsServicesPage() {
                     <LayoutGrid className="h-4 w-4" />
                   </button>
                   <button
+                    aria-label="Show as a list"
+                    aria-pressed={viewMode === 'list'}
                     onClick={() => setViewMode('list')}
                     className={`p-2 rounded-md transition-all ${
                       viewMode === 'list'

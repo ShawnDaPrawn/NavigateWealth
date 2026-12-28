@@ -4,6 +4,7 @@ import { Badge } from '../../ui/badge';
 import { Alert, AlertDescription, AlertTitle } from '../../ui/alert';
 import { Palette, Shield, Copy, CheckCircle, AlertCircle, X } from 'lucide-react';
 import { copyToClipboard as copyToClipboardUtil } from '../../../utils/clipboard';
+import { pressable } from '@/utils/pressable';
 
 const colorPalette = [
   {
@@ -156,10 +157,11 @@ export function ColorsTab() {
                     <div
                       className="w-full h-28 md:h-24 relative cursor-pointer transition-all duration-300 group-hover:h-32 md:group-hover:h-28"
                       style={{ backgroundColor: color.value }}
-                      onClick={() => copyToClipboard(color.value, color.name)}
+                      {...pressable(() => copyToClipboard(color.value, color.name))}
+                      aria-label={`Copy ${color.name}`}
                     >
                       <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-all duration-200 flex items-center justify-center">
-                        <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                        <div className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-200">
                           <div className="bg-white/90 backdrop-blur-sm rounded-lg px-3 py-2 shadow-lg">
                             {copiedCode === color.name ? (
                               <div className="flex items-center space-x-2 text-green-600">

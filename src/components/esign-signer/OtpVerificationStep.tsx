@@ -115,16 +115,21 @@ export function OtpVerificationStep({
             {/* OTP Input */}
             {sessionData?.otp_required && (
               <div className="mb-5">
-                <label className="block text-sm text-gray-600 mb-3 text-center font-medium">
+                <p id="signing-code" className="text-sm text-gray-600 mb-3 text-center font-medium">
                   Enter Verification Code
-                </label>
-                <div className="flex gap-2.5 justify-center">
+                </p>
+                <div
+                  role="group"
+                  aria-labelledby="signing-code"
+                  className="flex gap-2.5 justify-center"
+                >
                   {otp.map((digit, index) => (
                     <Input
                       key={index}
                       ref={(el) => (inputRefs.current[index] = el)}
                       type="text"
                       inputMode="numeric"
+                      aria-label={`Digit ${index + 1} of 6`}
                       maxLength={1}
                       value={digit}
                       onChange={(e) => handleOtpChange(index, e.target.value)}

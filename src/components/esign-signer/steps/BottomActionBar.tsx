@@ -67,7 +67,7 @@ export function BottomActionBar({
         {!isReading && (
           <div className="flex-1 min-w-0 md:hidden">
             <div className="flex items-center gap-2">
-              <Progress value={progress} className="h-1.5 flex-1" />
+              <Progress aria-label="Fields done" value={progress} className="h-1.5 flex-1" />
               <span className="text-[11px] font-medium text-gray-600 whitespace-nowrap">
                 {completedCount}/{requiredCount}
               </span>

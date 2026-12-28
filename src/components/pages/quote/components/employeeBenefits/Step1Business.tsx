@@ -12,6 +12,7 @@ import {
   SA_PROVINCES,
   type BusinessState,
 } from './model';
+import { Choices } from '../Choices';
 
 export function Step1Business({
   business,
@@ -59,12 +60,14 @@ export function Step1Business({
 
       {/* Industry sector dropdown */}
       <div className="space-y-1.5">
-        <Label className="text-sm font-medium text-gray-700">
+        <Label id="sector-label" className="text-sm font-medium text-gray-700">
           Industry sector <span className="text-red-500">*</span>
         </Label>
         <div className="relative">
           <button
             type="button"
+            aria-labelledby="sector-label sector-chosen"
+            aria-expanded={sectorOpen}
             onClick={() => setSectorOpen(!sectorOpen)}
             className={`w-full flex items-center justify-between h-11 px-3 rounded-md border text-sm text-left transition-colors ${
               business.industry_sector
@@ -72,7 +75,7 @@ export function Step1Business({
                 : 'border-gray-300 bg-white text-gray-400'
             }`}
           >
-            {business.industry_sector || 'Select industry sector'}
+            <span id="sector-chosen">{business.industry_sector || 'Select industry sector'}</span>
             <ChevronDown
               className={`h-4 w-4 text-gray-400 transition-transform ${sectorOpen ? 'rotate-180' : ''}`}
             />
@@ -83,6 +86,7 @@ export function Step1Business({
                 <button
                   key={sector}
                   type="button"
+                  aria-pressed={business.industry_sector === sector}
                   onClick={() => {
                     onChange({ ...business, industry_sector: sector });
                     setSectorOpen(false);
@@ -106,22 +110,11 @@ export function Step1Business({
         <Label className="text-sm font-medium text-gray-700">
           Number of employees <span className="text-red-500">*</span>
         </Label>
-        <div className="flex flex-wrap gap-2">
-          {EMPLOYEE_COUNT_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...business, employee_count: opt.value })}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                business.employee_count === opt.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={EMPLOYEE_COUNT_OPTIONS}
+          value={business.employee_count}
+          onChange={(value) => onChange({ ...business, employee_count: value })}
+        />
       </div>
 
       {/* Province */}
@@ -129,22 +122,11 @@ export function Step1Business({
         <Label className="text-sm font-medium text-gray-700">
           Location (Province) <span className="text-red-500">*</span>
         </Label>
-        <div className="flex flex-wrap gap-2">
-          {SA_PROVINCES.map((prov) => (
-            <button
-              key={prov}
-              type="button"
-              onClick={() => onChange({ ...business, province: prov })}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                business.province === prov
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {prov}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={SA_PROVINCES.map((name) => ({ value: name, label: name }))}
+          value={business.province}
+          onChange={(value) => onChange({ ...business, province: value })}
+        />
       </div>
     </div>
   );

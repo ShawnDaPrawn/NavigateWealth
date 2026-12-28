@@ -44,6 +44,7 @@ import {
   type FinancialScopeState,
   type TaxpayerContextState,
 } from './taxPlanning/model';
+import { Choices } from './Choices';
 
 // ── Props ───────────────────────────────────────────────────────────────────────
 
@@ -97,6 +98,7 @@ function Step1TaxType({
             <button
               key={opt.id}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => toggle(opt.id)}
               className={`w-full flex items-start gap-3 p-3.5 rounded-xl border-2 text-left transition-all ${
                 isSelected
@@ -149,22 +151,11 @@ function Step2TaxpayerContext({
         <Label className="text-sm font-medium text-gray-700">
           Taxpayer type <span className="text-red-500">*</span>
         </Label>
-        <div className="flex flex-wrap gap-2">
-          {TAXPAYER_TYPE_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...context, taxpayer_type: opt.value })}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                context.taxpayer_type === opt.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={TAXPAYER_TYPE_OPTIONS}
+          value={context.taxpayer_type}
+          onChange={(value) => onChange({ ...context, taxpayer_type: value })}
+        />
       </div>
 
       {/* SARS registered */}
@@ -173,22 +164,11 @@ function Step2TaxpayerContext({
           Are you currently registered with SARS for this tax type?{' '}
           <span className="text-red-500">*</span>
         </Label>
-        <div className="flex flex-wrap gap-2">
-          {YES_NO_NOTSURE.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...context, sars_registered: opt.value })}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                context.sars_registered === opt.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={YES_NO_NOTSURE}
+          value={context.sars_registered}
+          onChange={(value) => onChange({ ...context, sars_registered: value })}
+        />
       </div>
 
       {/* Submission status */}
@@ -197,31 +177,12 @@ function Step2TaxpayerContext({
           Is this a new submission or are there outstanding returns?{' '}
           <span className="text-red-500">*</span>
         </Label>
-        <div className="space-y-2">
-          {SUBMISSION_STATUS_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...context, submission_status: opt.value })}
-              className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 text-left text-sm font-medium transition-all ${
-                context.submission_status === opt.value
-                  ? 'border-primary/50 bg-primary/[0.03] text-gray-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              <div
-                className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
-                  context.submission_status === opt.value ? 'border-primary' : 'border-gray-300'
-                }`}
-              >
-                {context.submission_status === opt.value && (
-                  <div className="w-2 h-2 rounded-full bg-primary" />
-                )}
-              </div>
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          look="list"
+          options={SUBMISSION_STATUS_OPTIONS}
+          value={context.submission_status}
+          onChange={(value) => onChange({ ...context, submission_status: value })}
+        />
       </div>
 
       {/* Tax years */}
@@ -229,22 +190,11 @@ function Step2TaxpayerContext({
         <Label className="text-sm font-medium text-gray-700">
           Tax year(s) involved <span className="text-red-500">*</span>
         </Label>
-        <div className="flex flex-wrap gap-2">
-          {TAX_YEAR_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...context, tax_years: opt.value })}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                context.tax_years === opt.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={TAX_YEAR_OPTIONS}
+          value={context.tax_years}
+          onChange={(value) => onChange({ ...context, tax_years: value })}
+        />
       </div>
     </div>
   );
@@ -273,22 +223,11 @@ function Step3FinancialScope({
         <Label className="text-sm font-medium text-gray-700">
           Estimated annual turnover or income <span className="text-red-500">*</span>
         </Label>
-        <div className="flex flex-wrap gap-2">
-          {TURNOVER_BAND_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...scope, turnover_band: opt.value })}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                scope.turnover_band === opt.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={TURNOVER_BAND_OPTIONS}
+          value={scope.turnover_band}
+          onChange={(value) => onChange({ ...scope, turnover_band: value })}
+        />
       </div>
 
       {/* Foreign income */}
@@ -296,22 +235,13 @@ function Step3FinancialScope({
         <Label className="text-sm font-medium text-gray-700">
           Do you have foreign income or offshore assets? <span className="text-red-500">*</span>
         </Label>
-        <div className="grid grid-cols-2 gap-2 max-w-xs">
-          {YES_NO.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...scope, has_foreign_income: opt.value })}
-              className={`flex items-center justify-center p-3 rounded-xl border-2 text-sm font-medium transition-all ${
-                scope.has_foreign_income === opt.value
-                  ? 'border-primary/50 bg-primary/[0.03] text-gray-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={YES_NO}
+          value={scope.has_foreign_income}
+          onChange={(value) => onChange({ ...scope, has_foreign_income: value })}
+          look="boxes"
+          className="max-w-xs"
+        />
       </div>
 
       {/* Under SARS audit */}
@@ -320,22 +250,13 @@ function Step3FinancialScope({
           Are you currently under SARS audit or verification?{' '}
           <span className="text-red-500">*</span>
         </Label>
-        <div className="grid grid-cols-2 gap-2 max-w-xs">
-          {YES_NO.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...scope, under_sars_audit: opt.value })}
-              className={`flex items-center justify-center p-3 rounded-xl border-2 text-sm font-medium transition-all ${
-                scope.under_sars_audit === opt.value
-                  ? 'border-primary/50 bg-primary/[0.03] text-gray-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={YES_NO}
+          value={scope.under_sars_audit}
+          onChange={(value) => onChange({ ...scope, under_sars_audit: value })}
+          look="boxes"
+          className="max-w-xs"
+        />
       </div>
 
       {/* Penalties */}
@@ -343,22 +264,11 @@ function Step3FinancialScope({
         <Label className="text-sm font-medium text-gray-700">
           Have penalties or interest been raised? <span className="text-red-500">*</span>
         </Label>
-        <div className="flex flex-wrap gap-2">
-          {YES_NO_NOTSURE.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...scope, has_penalties: opt.value })}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                scope.has_penalties === opt.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={YES_NO_NOTSURE}
+          value={scope.has_penalties}
+          onChange={(value) => onChange({ ...scope, has_penalties: value })}
+        />
       </div>
     </div>
   );

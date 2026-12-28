@@ -28,7 +28,7 @@ export function ESignComplete({ sessionData, token, onClose }: ESignCompleteProp
 
   return (
     <div className="nw-site nwes">
-      <main className="nwes-donepage" aria-label="Signing complete">
+      <main id="main-content" className="nwes-donepage" aria-label="Signing complete">
         <div className="nwes-done">
           <div className="nwes-done-head">
             <div className="nwes-done-grid" aria-hidden="true" />

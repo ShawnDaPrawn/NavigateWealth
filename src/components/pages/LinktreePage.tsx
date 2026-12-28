@@ -254,7 +254,10 @@ function LegacyLinktreePage() {
       <div className="relative min-h-screen overflow-hidden bg-[#f8f7fc] text-[#313653]">
         <PageBackground />
 
-        <main className="relative z-10 mx-auto flex min-h-screen w-full max-w-[640px] flex-col px-5 py-7 sm:px-8 sm:py-9">
+        <main
+          id="main-content"
+          className="relative z-10 mx-auto flex min-h-screen w-full max-w-[640px] flex-col px-5 py-7 sm:px-8 sm:py-9"
+        >
           <header className="flex flex-col items-center text-center">
             <img
               src={BRAND_LOGO_STACKED.svg.light}

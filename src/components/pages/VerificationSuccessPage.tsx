@@ -106,12 +106,15 @@ function LegacyVerificationSuccessPage() {
           {/* Divider */}
           <div className="mt-8 border-t border-gray-200 pt-8">
             {/* Login Button */}
-            <Link to={ctaPath}>
-              <Button className="w-full bg-purple-700 hover:bg-purple-800 flex items-center justify-center gap-2 group">
+            <Button
+              asChild
+              className="w-full bg-purple-700 hover:bg-purple-800 flex items-center justify-center gap-2 group"
+            >
+              <Link to={ctaPath}>
                 <span>{ctaText}</span>
                 <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
-              </Button>
-            </Link>
+              </Link>
+            </Button>
 
             {/* Auto-redirect Notice */}
             <p className="mt-4 text-center text-sm text-gray-500">

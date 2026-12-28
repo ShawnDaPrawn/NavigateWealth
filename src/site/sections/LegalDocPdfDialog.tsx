@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { toast } from 'sonner';
+import { useReturnFocus } from '../../components/ui/useReturnFocus';
 import {
   LegalDocumentPdfLayout,
   type LegalPdfDocumentData,
@@ -69,6 +70,7 @@ interface LegalDocPdfDialogProps {
 
 export function LegalDocPdfDialog({ open, onOpenChange, document }: LegalDocPdfDialogProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const { placeBefore, onCloseAutoFocus } = useReturnFocus();
 
   return (
     <Dialog.Root open={open && Boolean(document)} onOpenChange={onOpenChange}>
@@ -83,7 +85,9 @@ export function LegalDocPdfDialog({ open, onOpenChange, document }: LegalDocPdfD
                 event.preventDefault();
                 scrollRef.current?.focus({ preventScroll: true });
               }}
+              onCloseAutoFocus={onCloseAutoFocus}
             >
+              {placeBefore}
               <PdfViewerBody document={document} scrollRef={scrollRef} />
             </Dialog.Content>
           </Dialog.Overlay>

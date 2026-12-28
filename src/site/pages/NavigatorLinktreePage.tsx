@@ -215,7 +215,7 @@ export function NavigatorLinktreePage() {
         />
       </svg>
 
-      <main className="nwlk-main">
+      <main id="main-content" className="nwlk-main">
         <header className="nwlk-header">
           {logoIsHeading ? <h1 className="nwlk-logo-h">{logo}</h1> : logo}
           <div className="nwlk-bar" aria-hidden="true" />

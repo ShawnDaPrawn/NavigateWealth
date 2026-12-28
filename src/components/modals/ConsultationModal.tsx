@@ -323,6 +323,7 @@ export function ConsultationModal({ isOpen, onClose, open, onOpenChange }: Consu
                           return (
                             <button
                               key={opt.id}
+                              aria-pressed={selected}
                               onClick={() => setSelectedMeetingType(opt.id)}
                               className={`
                                 relative p-3.5 sm:p-5 rounded-xl border-2 transition-all duration-200 text-left
@@ -505,6 +506,7 @@ export function ConsultationModal({ isOpen, onClose, open, onOpenChange }: Consu
                             return (
                               <button
                                 key={time}
+                                aria-pressed={isSelected}
                                 onClick={() => setSelectedTime(time)}
                                 className={`
                                   py-2.5 px-2 rounded-lg border transition-all duration-150 text-center
@@ -526,9 +528,7 @@ export function ConsultationModal({ isOpen, onClose, open, onOpenChange }: Consu
                           <p className="text-sm text-gray-600 font-medium">
                             No available time slots
                           </p>
-                          <p className="text-xs text-gray-400 mt-1">
-                            Please select a different date.
-                          </p>
+                          <p className="text-xs text-gray-400 mt-1">Please choose another date.</p>
                         </div>
                       )}
                     </div>

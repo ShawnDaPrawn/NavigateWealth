@@ -273,6 +273,7 @@ export function GetQuoteModal({
 
               <div className="px-4">
                 <Slider
+                  aria-label={coverageLabel}
                   value={[formData.coverage]}
                   onValueChange={(value) =>
                     setFormData((prev) => ({ ...prev, coverage: value[0] }))
@@ -317,6 +318,7 @@ export function GetQuoteModal({
             </div>
 
             <RadioGroup
+              aria-label="Preferred provider"
               value={formData.preferredProvider}
               onValueChange={(value) =>
                 setFormData((prev) => ({ ...prev, preferredProvider: value }))
@@ -441,7 +443,7 @@ export function GetQuoteModal({
             </span>
             <span>{Math.round(progress)}% Complete</span>
           </div>
-          <Progress value={progress} className="w-full" />
+          <Progress aria-label="Progress of the questions" value={progress} className="w-full" />
         </div>
 
         <div className="py-4">{renderStep()}</div>

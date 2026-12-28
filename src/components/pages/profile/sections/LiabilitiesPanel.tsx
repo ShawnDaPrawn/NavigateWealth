@@ -169,6 +169,7 @@ export function LiabilitiesPanel({
                           Edit
                         </Button>
                         <Button
+                          aria-label={`Remove ${liability.name || 'this debt'}`}
                           variant="outline"
                           size="sm"
                           onClick={() => confirmDeleteLiability(liability.id)}

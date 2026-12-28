@@ -21,6 +21,7 @@ import {
   type PreferencesState,
   SA_PROVINCES,
 } from './model';
+import { Choices } from '../Choices';
 
 export function Step2Preferences({
   preferences,
@@ -45,11 +46,12 @@ export function Step2Preferences({
         <Label className="text-sm font-medium text-gray-700">
           Cover type <span className="text-red-500">*</span>
         </Label>
-        <div className="grid gap-2">
+        <div role="group" className="grid gap-2">
           {COVER_TYPES.map((ct) => (
             <button
               key={ct.value}
               type="button"
+              aria-pressed={preferences.cover_type === ct.value}
               onClick={() => update('cover_type', ct.value)}
               className={`flex items-start gap-3 p-3 rounded-xl border-2 text-left transition-all ${
                 preferences.cover_type === ct.value
@@ -83,11 +85,12 @@ export function Step2Preferences({
         <Label className="text-sm font-medium text-gray-700">
           Network preference <span className="text-red-500">*</span>
         </Label>
-        <div className="grid gap-2">
+        <div role="group" className="grid gap-2">
           {NETWORK_OPTIONS.map((opt) => (
             <button
               key={opt.value}
               type="button"
+              aria-pressed={preferences.network === opt.value}
               onClick={() => update('network', opt.value)}
               className={`flex items-center gap-3 p-3 rounded-xl border-2 text-left transition-all ${
                 preferences.network === opt.value
@@ -115,22 +118,11 @@ export function Step2Preferences({
         <Label className="text-sm font-medium text-gray-700">
           Monthly budget <span className="text-red-500">*</span>
         </Label>
-        <div className="flex flex-wrap gap-2">
-          {BUDGET_BANDS.map((band) => (
-            <button
-              key={band.value}
-              type="button"
-              onClick={() => update('budget_band', band.value)}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                preferences.budget_band === band.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {band.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={BUDGET_BANDS}
+          value={preferences.budget_band}
+          onChange={(value) => update('budget_band', value)}
+        />
       </div>
 
       {/* Province */}

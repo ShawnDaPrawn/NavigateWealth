@@ -29,7 +29,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { advisorKeys } from '../../utils/queryKeys';
 import { H1, LEDE, PAGE } from '../portal/ui/nw';
 import { toast } from 'sonner';
-import { ConfirmDialog } from '../admin/modules/publications';
+import { useConfirm } from '../shared/useConfirm';
 import { VascoInlineChatCard, VascoSessionWorkspace, useVascoStream } from '../shared/vasco-chat';
 import { AskAdviserAction } from '../portal/ask-adviser/AskAdviserAction';
 import { useAdviserRequests } from '../portal/ask-adviser/useAdviserRequests';
@@ -121,8 +121,7 @@ export function AIAdvisorPage() {
   const [input, setInput] = useState(() => (searchParams.get('ask') ?? '').slice(0, 500));
   const [error, setError] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
-  const [showClearConfirm, setShowClearConfirm] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const { confirm, confirmDialog } = useConfirm();
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   // The chat a question is on its way to ('' while that chat is being made).
   // Until it is answered the screen is ahead of the saved copy.
@@ -253,6 +252,28 @@ export function AIAdvisorPage() {
     },
   });
 
+  const handleClearChat = async () => {
+    if (!activeSessionId) return;
+    const ok = await confirm({
+      title: 'Clear current chat?',
+      description: 'This keeps the chat in your history list but removes all messages inside it.',
+      confirmLabel: 'Clear chat',
+      destructive: true,
+    });
+    if (ok) clearChatMutation.mutate(activeSessionId);
+  };
+
+  const handleDeleteChat = async () => {
+    if (!activeSessionId) return;
+    const ok = await confirm({
+      title: 'Delete this chat?',
+      description: 'This removes the current Ask Vasco thread from your chat history.',
+      confirmLabel: 'Delete chat',
+      destructive: true,
+    });
+    if (ok) deleteSessionMutation.mutate(activeSessionId);
+  };
+
   const ensureActiveSession = useCallback(async () => {
     if (activeSessionId) return activeSessionId;
     const created = await createSessionMutation.mutateAsync();
@@ -380,7 +401,7 @@ export function AIAdvisorPage() {
               onInputChange={setInput}
               onSendMessage={() => void handleSendMessage()}
               onExpand={() => setIsExpanded(true)}
-              onClear={() => setShowClearConfirm(true)}
+              onClear={() => void handleClearChat()}
               onNewChat={() => createSessionMutation.mutate()}
               disableActions={isStreaming}
               disableClear={!activeSession}
@@ -501,8 +522,8 @@ export function AIAdvisorPage() {
             onSendMessage={() => void handleSendMessage()}
             onSelectSession={setActiveSessionId}
             onCreateSession={() => createSessionMutation.mutate()}
-            onClearSession={() => setShowClearConfirm(true)}
-            onDeleteSession={() => setShowDeleteConfirm(true)}
+            onClearSession={() => void handleClearChat()}
+            onDeleteSession={() => void handleDeleteChat()}
             onClose={() => setIsExpanded(false)}
             disableSessionActions={isStreaming}
             renderMessageFooter={renderAskAdviser}
@@ -510,37 +531,7 @@ export function AIAdvisorPage() {
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog
-        isOpen={showClearConfirm}
-        onClose={() => setShowClearConfirm(false)}
-        onConfirm={() => {
-          if (!activeSessionId) return;
-          setShowClearConfirm(false);
-          clearChatMutation.mutate(activeSessionId);
-        }}
-        title="Clear current chat?"
-        description="This keeps the chat in your history list but removes all messages inside it."
-        confirmLabel="Clear chat"
-        cancelLabel="Cancel"
-        variant="danger"
-        isLoading={clearChatMutation.isPending}
-      />
-
-      <ConfirmDialog
-        isOpen={showDeleteConfirm}
-        onClose={() => setShowDeleteConfirm(false)}
-        onConfirm={() => {
-          if (!activeSessionId) return;
-          setShowDeleteConfirm(false);
-          deleteSessionMutation.mutate(activeSessionId);
-        }}
-        title="Delete this chat?"
-        description="This removes the current Ask Vasco thread from your chat history."
-        confirmLabel="Delete chat"
-        cancelLabel="Cancel"
-        variant="danger"
-        isLoading={deleteSessionMutation.isPending}
-      />
+      {confirmDialog}
     </div>
   );
 }

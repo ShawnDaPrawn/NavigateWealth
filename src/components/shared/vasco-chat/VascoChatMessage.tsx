@@ -136,6 +136,7 @@ export function VascoChatMessage({
             {onFeedback && (
               <>
                 <button
+                  aria-pressed={message.feedback === 'positive'}
                   onClick={() => onFeedback('positive')}
                   disabled={message.feedback !== undefined && message.feedback !== null}
                   className={`p-1 rounded transition-colors ${
@@ -150,6 +151,7 @@ export function VascoChatMessage({
                   <ThumbsUp className="h-3.5 w-3.5" />
                 </button>
                 <button
+                  aria-pressed={message.feedback === 'negative'}
                   onClick={() => onFeedback('negative')}
                   disabled={message.feedback !== undefined && message.feedback !== null}
                   className={`p-1 rounded transition-colors ${

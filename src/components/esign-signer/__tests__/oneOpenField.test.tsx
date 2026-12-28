@@ -214,9 +214,9 @@ describe.each([
     fireEvent.click(screen.getByRole('button', { name: 'text field, required' }));
 
     await waitFor(() => expect(textboxes()).toHaveLength(1));
-    expect(screen.getByRole('button', { name: 'text field, completed' }).textContent).toContain(
-      '082 555 0100',
-    );
+    // Its name carries the text, or a screen reader could not say what was filled in.
+    const filled = screen.getByRole('button', { name: 'text field, completed: 082 555 0100' });
+    expect(filled.textContent).toContain('082 555 0100');
 
     // And a third: still only one open.
     fireEvent.click(screen.getByRole('button', { name: 'text field' }));
