@@ -213,7 +213,7 @@ export interface HealthSubScores {
 /**
  * Derive health sub-scores — pure function (§7.1).
  *
- * Maps to the 5 strategic pillars displayed as Pillar Cards:
+ * One for each of the five planning areas:
  *   - Risk: gap analysis (risk cover adequacy)
  *   - Medical Aid: medical FNA status + policy coverage
  *   - Retirement: retirement savings adequacy (shortfall analysis)

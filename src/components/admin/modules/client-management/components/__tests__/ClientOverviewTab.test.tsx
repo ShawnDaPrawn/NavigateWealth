@@ -1,16 +1,6 @@
-/**
- * ClientOverviewTab — Adviser-Mode Characterization Test (Phase 4)
- * ================================================================
- *
- * Locks adviser-mode rendering for the 2,944-line ClientOverviewTab before the
- * Phase 6 decomposition. Covers the Risk pillar card (absent from the
- * client-mode characterization batch) and the full five-pillar set.
- *
- * PillarCard renders `pillar.title`; derivePillars assigns:
- *   'Risk' | 'Medical Aid' | 'Retirement' | 'Investments' | 'Estate'
- * Mock setup mirrors ClientOverviewTab.clientMode.test.tsx exactly.
- */
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+/** The Overview tab of a client's file: what it shows, and what it says when a read fails. */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClientOverviewTab } from '@/components/admin/modules/client-management/components/ClientOverviewTab';
@@ -72,98 +62,33 @@ const mockClient: Client = {
   suspended: false,
 };
 
-function renderAdviser() {
+function renderOverview(props: Partial<ComponentProps<typeof ClientOverviewTab>> = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   global.fetch = vi.fn().mockResolvedValue({
     ok: true,
     json: async () => ({ policies: [], logs: [] }),
   }) as typeof fetch;
-
   return render(
     <QueryClientProvider client={qc}>
-      <ClientOverviewTab client={mockClient} mode="adviser" />
+      <ClientOverviewTab client={mockClient} onRegisterActions={vi.fn()} {...props} />
     </QueryClientProvider>,
   );
 }
 
-describe('ClientOverviewTab adviser mode', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
-  it('renders without throwing and shows the Portfolio summary card header', async () => {
-    renderAdviser();
-    await waitFor(() => {
-      expect(screen.getAllByText('Portfolio summary').length).toBeGreaterThan(0);
-    });
-  });
-
-  it('shows the Financial Reviews intake section', async () => {
-    renderAdviser();
-    await waitFor(() => {
-      expect(screen.getByText('Financial reviews')).toBeTruthy();
-    });
-  });
-
-  it('renders all five pillar cards including the Risk pillar', async () => {
-    renderAdviser();
-    // derivePillars title values: 'Risk', 'Medical Aid', 'Retirement',
-    // 'Investments', 'Estate'. The client-mode batch only checked the last four.
-    await waitFor(() => {
-      expect(screen.getAllByText('Risk').length).toBeGreaterThan(0);
-    });
-    expect(screen.getAllByText('Medical Aid').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Retirement').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Investments').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Estate').length).toBeGreaterThan(0);
-  });
-
-  it('does not show the client welcome greeting in adviser mode', async () => {
-    renderAdviser();
-    await waitFor(() => {
-      expect(screen.getAllByText('Financial reviews').length).toBeGreaterThan(0);
-    });
-    expect(screen.queryAllByText(/welcome back/i).length).toBe(0);
-  });
-
-  it('hides client-only accordion labels in adviser mode', async () => {
-    renderAdviser();
-    await waitFor(() => {
-      expect(screen.getAllByText('Portfolio summary').length).toBeGreaterThan(0);
-    });
-    expect(screen.queryAllByText('My Policies').length).toBe(0);
-    expect(screen.queryAllByText('My Net Worth').length).toBe(0);
-  });
-
-  it('shows an error, not zero figures, when the policies read fails', async () => {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={qc}>
-        <ClientOverviewTab client={{ ...mockClient, id: 'client-fails' }} mode="adviser" />
-      </QueryClientProvider>,
-    );
-    expect(await screen.findByText("Couldn't load the overview")).toBeTruthy();
-    expect(screen.queryByText('Portfolio summary')).toBeNull();
-  });
+it('shows an error, not zero figures, when the policies read fails', async () => {
+  renderOverview({ client: { ...mockClient, id: 'client-fails' } });
+  expect(await screen.findByText("Couldn't load the overview")).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Financial position' })).toBeNull();
 });
 
 describe('ClientOverviewTab header actions', () => {
   it('hands up Download PDF only once the profile and policies have loaded', async () => {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ policies: [], logs: [] }),
-    }) as typeof fetch;
     const onRegisterActions = vi.fn();
-    render(
-      <QueryClientProvider client={qc}>
-        <ClientOverviewTab
-          client={mockClient}
-          mode="adviser"
-          onRegisterActions={onRegisterActions}
-        />
-      </QueryClientProvider>,
-    );
+    const view = renderOverview({ onRegisterActions });
     // While loading, nothing that could export an empty report is registered.
     expect(onRegisterActions.mock.calls[0]?.[0] ?? null).toBeNull();
     await waitFor(() =>
@@ -171,27 +96,16 @@ describe('ClientOverviewTab header actions', () => {
         expect.objectContaining({ downloadPdf: expect.any(Function) }),
       ),
     );
+    // Taken back when the tab closes: the header must not act for another client.
+    view.unmount();
+    expect(onRegisterActions).toHaveBeenLastCalledWith(null);
   });
 });
 
 describe('ClientOverviewTab on the client record page', () => {
   it('leads with the position, then the work column beside the client rail', async () => {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ policies: [], logs: [] }),
-    }) as typeof fetch;
     const onOpenTab = vi.fn();
-    render(
-      <QueryClientProvider client={qc}>
-        <ClientOverviewTab
-          client={mockClient}
-          mode="adviser"
-          onRegisterActions={vi.fn()}
-          onOpenTab={onOpenTab}
-        />
-      </QueryClientProvider>,
-    );
+    renderOverview({ onOpenTab });
 
     // One card for where the client stands: net worth, portfolio, premiums
     // and the health score with the indicators it is made of.
@@ -252,10 +166,7 @@ describe('ClientOverviewTab on the client record page', () => {
     expect(within(docs).getByText('Risk Planning FNA')).toBeTruthy();
     expect(within(rail).getByRole('region', { name: 'Recent activity' })).toBeTruthy();
 
-    // The old cards are gone; the charts and the needs analyses stay one
-    // click away, closed.
-    expect(screen.queryByRole('region', { name: 'Key figures' })).toBeNull();
-    expect(screen.queryByText('Health indicators & charts')).toBeNull();
+    // The charts and the needs analyses are one click away, closed.
     expect(screen.getByRole('button', { name: /^Charts/ }).getAttribute('aria-expanded')).toBe(
       'false',
     );

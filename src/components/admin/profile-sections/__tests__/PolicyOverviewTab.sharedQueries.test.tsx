@@ -60,7 +60,7 @@ describe('PolicyOverviewTab shared queries', () => {
   it('makes one policies request and one schema request for all seven sections', async () => {
     render(
       <QueryClientProvider client={makeTestQueryClient()}>
-        <PolicyOverviewTab clientId="client-1" variant="embedded" />
+        <PolicyOverviewTab clientId="client-1" />
       </QueryClientProvider>,
     );
 
@@ -80,7 +80,7 @@ describe('PolicyOverviewTab shared queries', () => {
     const queryClient = makeTestQueryClient();
     render(
       <QueryClientProvider client={queryClient}>
-        <PolicyOverviewTab clientId="client-1" variant="embedded" />
+        <PolicyOverviewTab clientId="client-1" />
       </QueryClientProvider>,
     );
     expect(await screen.findByText('Cover A')).toBeTruthy();
@@ -98,14 +98,14 @@ describe('PolicyOverviewTab shared queries', () => {
   const policyRequests = () =>
     mockGet.mock.calls.filter((call) => String(call[0]).startsWith('/integrations/policies?'));
 
-  it('reuses a policies fetch that has just landed (the Overview mounting it embedded)', async () => {
-    // The client Overview fetches policies, then mounts this view the moment
+  it('reuses a policies fetch that has just landed', async () => {
+    // The page around it fetches policies, then mounts this view the moment
     // they arrive. That mount must not fetch the same policies again.
     const queryClient = makeTestQueryClient();
     queryClient.setQueryData(clientPolicyKeys.list('client-1', false), SEEDED);
     render(
       <QueryClientProvider client={queryClient}>
-        <PolicyOverviewTab clientId="client-1" variant="embedded" />
+        <PolicyOverviewTab clientId="client-1" />
       </QueryClientProvider>,
     );
 
@@ -120,7 +120,7 @@ describe('PolicyOverviewTab shared queries', () => {
     });
     render(
       <QueryClientProvider client={queryClient}>
-        <PolicyOverviewTab clientId="client-1" variant="embedded" />
+        <PolicyOverviewTab clientId="client-1" />
       </QueryClientProvider>,
     );
 

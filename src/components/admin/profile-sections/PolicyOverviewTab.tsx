@@ -1,7 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
-import { Badge } from '../../ui/badge';
 import {
   Shield,
   Heart,
@@ -101,8 +100,6 @@ interface PolicyOverviewTabProps {
   onAddPolicy?: (categoryId: string) => void;
   /** Open the category. */
   onViewDetails?: (categoryId: string) => void;
-  /** 'full' (default) renders standalone with header; 'embedded' omits header and tightens spacing for use inside another panel */
-  variant?: 'full' | 'embedded';
   /** Show the cross-policy comparison under the header (off when it has its own view). */
   showComparison?: boolean;
 }
@@ -113,29 +110,12 @@ export function PolicyOverviewTab({
   onRunFNA,
   onAddPolicy,
   onViewDetails,
-  variant = 'full',
   showComparison = true,
 }: PolicyOverviewTabProps) {
-  const isEmbedded = variant === 'embedded';
   // The shared policies query (one request for every section): the full
   // overview needs it up front to tell the categories with policies from the
   // ones without.
   const policiesQuery = useQuery(clientPoliciesQueryOptions(clientId));
-
-  if (isEmbedded) {
-    return (
-      <div className="space-y-4">
-        {SECTIONS.map((section) => (
-          <OverviewSection
-            key={section.id}
-            section={section}
-            clientId={clientId}
-            variant={variant}
-          />
-        ))}
-      </div>
-    );
-  }
 
   const allPolicies = (policiesQuery.data ?? EMPTY_POLICIES) as unknown as PolicyRecord[];
   const withPolicies = SECTIONS.filter(
@@ -181,7 +161,6 @@ export function PolicyOverviewTab({
               key={section.id}
               section={section}
               clientId={clientId}
-              variant={variant}
               {...sectionActions(section)}
             />
           ))}
@@ -224,7 +203,6 @@ interface SectionActions {
 interface OverviewSectionProps extends SectionActions {
   section: OverviewSectionConfig;
   clientId: string;
-  variant: 'full' | 'embedded';
 }
 
 const EMPTY_POLICIES: PolicyRecord[] = [];
@@ -294,15 +272,14 @@ function useLatestPublishedFna(sectionId: string, clientId: string) {
   });
 }
 
-function OverviewSection({ section, clientId, onOpen, onOpenFna, variant }: OverviewSectionProps) {
+function OverviewSection({ section, clientId, onOpen, onOpenFna }: OverviewSectionProps) {
   const Icon = section.icon;
-  const isEmbedded = variant === 'embedded';
 
   // Three independent reads, in parallel. They used to run one after another —
   // schema, then sub-schemas, then policies, then goals, then the FNA — so each
   // section waited for up to five Edge Function round trips (~2 s each from
   // South Africa) before it could draw. Schemas and policies come from the
-  // shared queries the Overview tab also uses (one request per client for all
+  // shared queries the client's Overview also uses (one request per client for all
   // seven sections); policies refetch on every open and on every write
   // (shared/api/clientPolicies.ts).
   const schemasQuery = useQuery(policySchemasQueryOptions());
@@ -678,15 +655,6 @@ function OverviewSection({ section, clientId, onOpen, onOpenFna, variant }: Over
   };
 
   if (loading) {
-    if (isEmbedded) {
-      return (
-        <div className="flex items-center gap-3 py-3 px-4 border border-gray-100 rounded-lg bg-gray-50/50">
-          <div className="h-5 w-5 bg-gray-200 rounded animate-pulse flex-shrink-0" />
-          <div className="h-4 w-28 bg-gray-200 rounded animate-pulse" />
-          <Loader2 className="h-4 w-4 animate-spin text-gray-300 ml-auto" />
-        </div>
-      );
-    }
     return (
       <section className="ds-card overflow-hidden" aria-busy="true">
         <div className="ds-card-h">
@@ -696,36 +664,6 @@ function OverviewSection({ section, clientId, onOpen, onOpenFna, variant }: Over
           <Loader2 className="h-6 w-6 animate-spin text-nw-text-3" aria-label="Loading" />
         </div>
       </section>
-    );
-  }
-
-  // In embedded mode, skip sections with no policies (keeps the overview clean)
-  if (isEmbedded && policies.length === 0) {
-    return null;
-  }
-
-  if (isEmbedded) {
-    return (
-      <div className="border border-gray-200 rounded-lg overflow-hidden bg-white">
-        {/* Compact header */}
-        <div className="flex items-center gap-2.5 px-4 py-2.5 bg-gray-50/60 border-b border-gray-100">
-          <div className="flex items-center justify-center h-6 w-6 rounded-md bg-white shadow-sm border border-gray-100 flex-shrink-0">
-            <Icon className={`h-3.5 w-3.5 ${section.color}`} />
-          </div>
-          <span className="text-sm font-semibold text-gray-800">{section.label}</span>
-          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-5 ml-auto">
-            {policies.length} {policies.length === 1 ? 'policy' : 'policies'}
-          </Badge>
-        </div>
-        {/* Content */}
-        <div className="px-0 py-0">
-          {hasError ? (
-            <div className="text-center py-4 text-sm text-red-500">Failed to load data.</div>
-          ) : (
-            renderContent()
-          )}
-        </div>
-      </div>
     );
   }
 

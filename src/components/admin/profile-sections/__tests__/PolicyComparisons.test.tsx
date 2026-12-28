@@ -258,7 +258,7 @@ function overview(policies: object[], schemas: object) {
   );
   render(
     <QueryClientProvider client={makeTestQueryClient()}>
-      <PolicyOverviewTab clientId="client" variant="embedded" />
+      <PolicyOverviewTab clientId="client" />
     </QueryClientProvider>,
   );
 }

@@ -20,7 +20,6 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../../ui/card';
 import { Badge } from '../../../../../ui/badge';
 import { Shield, Heart, PiggyBank, TrendingUp, Briefcase, Landmark, BarChart3 } from 'lucide-react';
-import type { DashboardMode } from '../clientOverviewConstants';
 import { personalRiskCover } from '../clientOverview/policyFields';
 
 // ── Types ───────────────────────────────────────────────────────────────
@@ -73,12 +72,9 @@ const CATEGORY_ICON_MAP: Record<
 
 interface CategoryPolicyKPIsProps {
   categories: CategoryKPI[];
-  mode?: DashboardMode;
 }
 
-export function CategoryPolicyKPIs({ categories, mode = 'adviser' }: CategoryPolicyKPIsProps) {
-  const isClient = mode === 'client';
-
+export function CategoryPolicyKPIs({ categories }: CategoryPolicyKPIsProps) {
   // Filter to only categories with policies or meaningful data
   const activeCats = categories.filter((c) => c.policyCount > 0 || c.monthlyPremium > 0);
 
@@ -97,7 +93,7 @@ export function CategoryPolicyKPIs({ categories, mode = 'adviser' }: CategoryPol
             <BarChart3 className="h-3.5 w-3.5 text-[#6d28d9]" />
           </div>
           <CardTitle className="text-sm font-semibold text-gray-800 !leading-none">
-            {isClient ? 'My Coverage by Category' : 'Policy KPIs by Category'}
+            Policy KPIs by Category
           </CardTitle>
           <div className="flex items-center gap-2 ml-auto">
             <Badge
@@ -118,7 +114,7 @@ export function CategoryPolicyKPIs({ categories, mode = 'adviser' }: CategoryPol
       <CardContent className="pt-4 pb-3 px-5">
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {activeCats.map((cat) => (
-            <CategoryKPICard key={cat.categoryId} category={cat} mode={mode} />
+            <CategoryKPICard key={cat.categoryId} category={cat} />
           ))}
         </div>
       </CardContent>
@@ -128,7 +124,7 @@ export function CategoryPolicyKPIs({ categories, mode = 'adviser' }: CategoryPol
 
 // ── Category KPI Card ───────────────────────────────────────────────────
 
-function CategoryKPICard({ category }: { category: CategoryKPI; mode?: DashboardMode }) {
+function CategoryKPICard({ category }: { category: CategoryKPI }) {
   const iconCfg = CATEGORY_ICON_MAP[category.categoryId] || {
     icon: Briefcase,
     colorClass: 'text-gray-500',

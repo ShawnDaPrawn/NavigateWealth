@@ -55,55 +55,6 @@ export const ACCOUNT_STATUS_FILTER_OPTIONS = [
   { value: 'closed', label: 'Closed' },
 ] as const;
 
-// ── Health Score Sub-Categories ──────────────────────────────────────────
-
-/**
- * Health score sub-categories — aligned with the five strategic pillars
- * displayed as Pillar Cards in the Client Overview (§8/§9).
- *
- * Each sub-score maps 1:1 to a pillar card: Risk, Medical Aid,
- * Retirement, Investments, Estate Planning.
- */
-export const HEALTH_SUB_SCORE_CONFIG = {
-  risk: {
-    label: 'Risk',
-    description: 'Risk cover adequacy relative to FNA recommendations',
-    color: '#6d28d9', // brand purple
-    bgClass: 'bg-[#6d28d9]/10',
-    textClass: 'text-[#6d28d9]',
-  },
-  medicalAid: {
-    label: 'Medical Aid',
-    description: 'Medical aid coverage and FNA completeness',
-    color: '#2563eb', // blue-600
-    bgClass: 'bg-blue-50',
-    textClass: 'text-blue-600',
-  },
-  retirement: {
-    label: 'Retirement',
-    description: 'Retirement funding adequacy and shortfall analysis',
-    color: '#16a34a', // green-600
-    bgClass: 'bg-green-50',
-    textClass: 'text-green-600',
-  },
-  investments: {
-    label: 'Investments',
-    description: 'Investment planning and portfolio coverage',
-    color: '#f59e0b', // amber-500
-    bgClass: 'bg-amber-50',
-    textClass: 'text-amber-600',
-  },
-  estatePlanning: {
-    label: 'Estate',
-    description: 'Estate planning completeness and coverage',
-    color: '#64748b', // slate-500
-    bgClass: 'bg-slate-50',
-    textClass: 'text-slate-600',
-  },
-} as const;
-
-export type HealthSubCategory = keyof typeof HEALTH_SUB_SCORE_CONFIG;
-
 /**
  * KPI definitions for the Monthly Summary table (spec §20/§54).
  * Each KPI has a target/benchmark and status derivation logic.

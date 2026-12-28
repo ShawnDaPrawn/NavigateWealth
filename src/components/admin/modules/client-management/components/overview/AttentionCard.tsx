@@ -17,8 +17,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { cn } from '../../../../../ui/utils';
 import { DsButton } from '../../../../layout/page';
-import type { ActionItem } from '../clientOverview/actionItems';
-import type { ActionItemAction } from './ActionItems';
+import type { ActionItem, ActionItemAction } from '../clientOverview/actionItems';
 
 const MISSING_FNA = 'fna-missing-';
 
