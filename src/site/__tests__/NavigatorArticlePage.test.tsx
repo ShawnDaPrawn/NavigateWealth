@@ -443,7 +443,7 @@ describe('Navigator article page', () => {
     expect(html).toContain('<title>Navigate Wealth - The will you signed may not be valid</title>');
     expect(html).toContain('Section 2(1)(a) of the Wills Act is prescriptive.');
     expect(html).toContain('The errors are small and common.');
-    expect(html).toContain('Navigate Wealth  |  October 12, 2026  |  4 min read  |  7 views');
+    expect(html).toContain('Navigate Wealth  |  12 October 2026  |  4 min read  |  7 views');
 
     windowOpen.mockReturnValueOnce(null);
     fireEvent.click(screen.getByRole('button', { name: 'Print' }));

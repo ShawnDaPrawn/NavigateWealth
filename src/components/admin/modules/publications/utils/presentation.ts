@@ -17,11 +17,11 @@ import type { Article, ArticleFormData, ArticleStatus } from '../types';
  *
  * @example
  * ```typescript
- * formatPublishDate('2026-01-05'); // 'Jan 5, 2026'
+ * formatPublishDate('2026-01-05'); // '05 Jan 2026'
  * ```
  */
 export function formatPublishDate(date: string): string {
-  return new Date(date).toLocaleDateString('en-US', {
+  return new Date(date).toLocaleDateString('en-ZA', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -36,13 +36,13 @@ export function formatPublishDate(date: string): string {
  *
  * @example
  * ```typescript
- * formatDate('2026-01-05'); // 'Jan 5, 2026'
- * formatDate(new Date()); // 'Jan 5, 2026'
+ * formatDate('2026-01-05'); // '05 Jan 2026'
+ * formatDate(new Date()); // '05 Jan 2026'
  * ```
  */
 export function formatDate(date: string | Date): string {
   const dateObj = typeof date === 'string' ? new Date(date) : date;
-  return dateObj.toLocaleDateString('en-US', {
+  return dateObj.toLocaleDateString('en-ZA', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -57,12 +57,12 @@ export function formatDate(date: string | Date): string {
  *
  * @example
  * ```typescript
- * formatDateTime('2026-01-05T14:30:00'); // 'Jan 5, 2026 at 2:30 PM'
+ * formatDateTime('2026-01-05T14:30:00'); // '05 Jan 2026, 14:30'
  * ```
  */
 export function formatDateTime(date: string | Date): string {
   const dateObj = typeof date === 'string' ? new Date(date) : date;
-  return dateObj.toLocaleDateString('en-US', {
+  return dateObj.toLocaleDateString('en-ZA', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',

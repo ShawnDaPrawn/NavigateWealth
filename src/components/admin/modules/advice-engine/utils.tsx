@@ -368,10 +368,10 @@ export function canSubmitDraft(draft: RoADraft, requiredFields: string[]): boole
  * @returns Formatted date string
  *
  * @example
- * formatDate(new Date()); // "Jan 4, 2026"
+ * formatDate(new Date()); // "04 Jan 2026"
  */
 export function formatDate(date: Date): string {
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString('en-ZA', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -385,7 +385,7 @@ export function formatDate(date: Date): string {
  * @returns Formatted date/time string
  *
  * @example
- * formatDateTime(new Date()); // "Jan 4, 2026 at 2:30 PM"
+ * formatDateTime(new Date()); // "04 Jan 2026 at 2:30 PM"
  */
 export function formatDateTime(date: Date): string {
   const dateStr = formatDate(date);

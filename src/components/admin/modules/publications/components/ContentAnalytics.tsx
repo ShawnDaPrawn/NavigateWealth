@@ -62,7 +62,7 @@ function daysAgo(n: number): Date {
 }
 
 function monthLabel(d: Date): string {
-  return d.toLocaleDateString('en-US', { month: 'short' });
+  return d.toLocaleDateString('en-ZA', { month: 'short' });
 }
 
 // ── Component ────────────────────────────────────────────────────────────

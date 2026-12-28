@@ -19,7 +19,7 @@ export function formatDate(date: string | Date, options?: Intl.DateTimeFormatOpt
       day: 'numeric',
       ...options,
     };
-    return dateObj.toLocaleDateString('en-US', defaultOptions);
+    return dateObj.toLocaleDateString('en-ZA', defaultOptions);
   } catch {
     return 'Invalid date';
   }

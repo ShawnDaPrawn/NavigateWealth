@@ -41,7 +41,7 @@ interface RelatedArticlesProps {
 
 function formatDate(date: string): string {
   try {
-    return new Date(date).toLocaleDateString('en-US', {
+    return new Date(date).toLocaleDateString('en-ZA', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',

@@ -41,6 +41,8 @@ interface PreviewArticle {
   featured_image_url?: string | null;
   featured_image?: string | null;
   reading_time_minutes?: number;
+  /** Before it is published, the preview shows today. */
+  published_at?: string | null;
 }
 
 interface PreviewCategory {
@@ -266,7 +268,7 @@ export function ArticlePreview({ article, categories, types, onClose }: ArticleP
                   <div className="flex items-center gap-2">
                     <Calendar className="h-4 w-4" />
                     <span>
-                      {new Date().toLocaleDateString('en-US', {
+                      {new Date(article.published_at || Date.now()).toLocaleDateString('en-ZA', {
                         year: 'numeric',
                         month: 'long',
                         day: 'numeric',
