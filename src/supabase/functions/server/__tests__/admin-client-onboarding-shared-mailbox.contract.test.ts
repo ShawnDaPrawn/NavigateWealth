@@ -74,6 +74,8 @@ const duplicateEmailError = () =>
 const findByEmail = (email: string) =>
   [...authUsers.values()].find((u) => u.email === email.trim().toLowerCase());
 
+const listUsers = async () => ({ data: { users: [...authUsers.values()] }, error: null });
+
 const admin = {
   createUser: vi.fn(async (opts: { email: string; user_metadata?: Record<string, unknown> }) => {
     const email = opts.email.trim().toLowerCase();
@@ -109,7 +111,7 @@ const admin = {
     },
   ),
 
-  listUsers: vi.fn(async () => ({ data: { users: [...authUsers.values()] }, error: null })),
+  listUsers: vi.fn(listUsers),
 };
 
 vi.mock('../supabase-sdk.ts', () => ({
@@ -412,6 +414,36 @@ describe('bulkAddClients — the same file a second time', () => {
       `A user with email ${MICHAEL_EMAIL} already exists`,
       `Charlotte Page Wood already shares ${MICHAEL_EMAIL}`,
     ]);
+  });
+});
+
+describe('bulkAddClients — two people whose names make the same sign-in name', () => {
+  // A sign-in name is made of plain letters, so both become "linked".
+  const wife = { ...michael, firstName: '李', lastName: '雷' };
+  const sister = { ...michael, firstName: '王', lastName: '芳' };
+  const add = () =>
+    AdminClientOnboardingService.bulkAddClients([michael, wife, sister], ADMIN_ID, {
+      linkDuplicateEmails: true,
+    });
+
+  it('adds both, and neither a second time', async () => {
+    const { results } = await add();
+    expect(results.map((r) => r.signInEmail)).toEqual([
+      undefined,
+      'michael.wood+linked@gmail.com',
+      'michael.wood+linked-2@gmail.com',
+    ]);
+    expect((await add()).results.map((r) => r.status)).toEqual(['skipped', 'skipped', 'skipped']);
+    expect(authUsers.size).toBe(3);
+  });
+
+  it('adds nobody while it cannot be told who has the address', async () => {
+    await add();
+    admin.listUsers.mockRejectedValue(new Error('Auth is not answering'));
+    const { results } = await add();
+    admin.listUsers.mockImplementation(listUsers);
+    expect(results.map((r) => r.status)).toEqual(['skipped', 'skipped', 'skipped']);
+    expect(authUsers.size).toBe(3);
   });
 });
 

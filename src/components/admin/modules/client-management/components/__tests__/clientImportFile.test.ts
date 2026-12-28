@@ -101,6 +101,12 @@ describe('a number that lost its first digits', () => {
     expect(long).toMatchObject({ valid: true, data: { idNumber: '101015000084' } });
   });
 
+  // The first of these would be a real identity number with a zero in front.
+  it.each([101015000082, '010101 5000 082'])('leaves a passport number alone: %s', async (cell) => {
+    const row = await readOne({ 'ID Type': 'Foreign passport', 'ID Number': cell });
+    expect(row).toMatchObject({ valid: true, data: { idType: 'passport', idNumber: `${cell}` } });
+  });
+
   it('takes the spaces out of an identity number', async () => {
     const row = await readOne({ 'ID Type': 'sa_id', 'ID Number': '010101 5000 082' });
     expect(row).toMatchObject({ valid: true, data: { idNumber: '0101015000082' } });

@@ -317,7 +317,7 @@ export class AdminClientOnboardingService {
   static async addClient(
     input: AdminAddClientInput,
     adminUserId: string,
-    maxAliasAttempts = MAX_ALIAS_ATTEMPTS,
+    { sameNameIsSamePerson = false } = {},
   ): Promise<AddClientResult> {
     const supabase = createServiceClient();
     const email = normalizeEmail(input.emailAddress);
@@ -375,7 +375,7 @@ export class AdminClientOnboardingService {
     // One attempt when the client owns the mailbox; more when it is shared,
     // because a second Charlotte on the same address would slugify onto the
     // first one's alias.
-    const attempts = isShared ? maxAliasAttempts : 1;
+    const attempts = isShared ? MAX_ALIAS_ATTEMPTS : 1;
 
     for (let attempt = 0; attempt < attempts; attempt++) {
       const candidate = isShared ? buildSignInAlias(email, firstName, lastName, attempt) : email;
@@ -406,6 +406,18 @@ export class AdminClientOnboardingService {
       // Only a duplicate is worth another candidate — any other auth failure
       // will repeat identically, and retrying it just burns round trips.
       if (!isDuplicateEmailError(userError)) break;
+
+      // Two names can make one alias, so the alias alone does not say who has
+      // it. As long as that is not known, nobody is added a second time.
+      if (isShared && sameNameIsSamePerson) {
+        const holder = await findAuthUserByEmail(supabase, candidate);
+        if (!holder || isSameName(holder.name, metadata.fullName)) {
+          const error = holder
+            ? `${metadata.fullName} already shares ${email}`
+            : `A user with email ${candidate} already exists`;
+          return { success: false, error, errorCode: 'EMAIL_EXISTS' };
+        }
+      }
     }
 
     if (!userId) {
@@ -413,10 +425,7 @@ export class AdminClientOnboardingService {
         if (isShared) {
           return {
             success: false,
-            error:
-              attempts === 1
-                ? `${metadata.fullName} already shares ${email}`
-                : `Could not derive a free sign-in address from ${email} after ${attempts} attempts`,
+            error: `Could not derive a free sign-in address from ${email} after ${attempts} attempts`,
             errorCode: 'EMAIL_EXISTS',
           };
         }
@@ -646,13 +655,14 @@ export class AdminClientOnboardingService {
           result.errorCode === 'EMAIL_EXISTS' &&
           options?.linkDuplicateEmails &&
           !client.emailIsShared &&
-          !isSameName(result.conflictingClient?.name, name)
+          result.conflictingClient &&
+          !isSameName(result.conflictingClient.name, name)
         ) {
-          const sharedEmailOwnerUserId = result.conflictingClient?.id;
+          const sharedEmailOwnerUserId = result.conflictingClient.id;
           result = await AdminClientOnboardingService.addClient(
             { ...client, emailIsShared: true, sharedEmailOwnerUserId },
             adminUserId,
-            1,
+            { sameNameIsSamePerson: true },
           );
         }
 

@@ -231,9 +231,12 @@ function identityNumber(cell: Cell, text: string): string {
   return /^\d{13}$/.test(plain) ? plain : text;
 }
 
+const lettersOf = (written = '') => written.toLowerCase().replace(/[^a-z]/g, '');
+const isPassport = (written?: string) => lettersOf(written).includes('passport');
+
 function identityType(written: string, idNumber: string): string | null {
-  const words = written.toLowerCase().replace(/[^a-z]/g, '');
-  if (words.includes('passport')) return 'passport';
+  if (isPassport(written)) return 'passport';
+  const words = lettersOf(written);
   if (/^(sa|rsa|southafrican|national)?(id|identity)(number|document|card|book)?$/.test(words)) {
     return 'sa_id';
   }
@@ -245,7 +248,6 @@ function identityType(written: string, idNumber: string): string | null {
 function cellText(field: string, cell: Cell): string {
   const text = cell == null ? '' : String(cell).trim();
   const isNumber = typeof cell === 'number';
-  if (field === 'idNumber') return identityNumber(cell, text);
   if (field === 'cellphoneNumber' || field === 'whatsappNumber') return phoneNumber(text);
   if (field === 'taxNumber' && isNumber) return text.padStart(10, '0');
   if (field === 'residentialPostalCode' && isNumber) return text.padStart(4, '0');
@@ -262,6 +264,10 @@ function readRow(
   const data: Record<string, string> = {};
   const errors: string[] = [];
   for (const [field, index] of columns) data[field] = cellText(field, cells[index]);
+  // A passport's number has no form to go by: it stays as it was typed.
+  if (data.idNumber && !isPassport(data.idType)) {
+    data.idNumber = identityNumber(cells[columns.get('idNumber')!], data.idNumber);
+  }
 
   if (!data.firstName) errors.push('First name is required');
   if (!data.lastName) errors.push('Last name is required');
