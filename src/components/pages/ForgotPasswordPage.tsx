@@ -94,9 +94,7 @@ function LegacyForgotPasswordPage() {
             <p className="text-sm text-gray-600 mb-3">
               Didn't receive the email? Check your spam folder or try again.
             </p>
-            <p className="text-xs text-gray-500">
-              The reset link will expire in 15 minutes for security reasons.
-            </p>
+            <p className="text-xs text-gray-500">The link works once, and only for a short time.</p>
           </div>
         </div>
 
@@ -294,7 +292,7 @@ function LegacyForgotPasswordPage() {
               <div>
                 <h3 className="text-white mb-1 text-[15px]">Time-Limited Tokens</h3>
                 <p className="text-purple-100 text-[12px]">
-                  Reset links expire after 15 minutes to prevent unauthorized access.
+                  A reset link works once, and only for a short time.
                 </p>
               </div>
             </div>

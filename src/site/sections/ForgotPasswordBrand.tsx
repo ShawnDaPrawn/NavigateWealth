@@ -18,7 +18,7 @@ const SAFEGUARDS: readonly { icon: ForgotPasswordIconName; title: string; text: 
   {
     icon: 'clock',
     title: 'Time-Limited Tokens',
-    text: 'Reset links expire after 15 minutes to prevent unauthorized access.',
+    text: 'A reset link works once, and only for a short time.',
   },
   {
     icon: 'userCheck',

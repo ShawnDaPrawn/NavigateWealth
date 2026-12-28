@@ -268,15 +268,12 @@ function LegacyResetPasswordPage() {
               <AlertDescription className="text-orange-800">
                 <div className="space-y-2">
                   <p className="font-medium">
-                    Password reset links expire after 24 hours for security reasons.
+                    For your security, a reset link works only for a short time.
                   </p>
-                  <p className="text-sm">
-                    Each link can only be used once and becomes invalid after:
-                  </p>
+                  <p className="text-sm">It also stops working once:</p>
                   <ul className="text-sm list-disc list-inside ml-2 space-y-1">
-                    <li>24 hours from when it was sent</li>
-                    <li>Being used to reset your password</li>
-                    <li>A new reset link is requested</li>
+                    <li>It has been used to set a new password</li>
+                    <li>A newer link has been requested</li>
                   </ul>
                 </div>
               </AlertDescription>

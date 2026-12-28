@@ -26,13 +26,12 @@ export function ResetPasswordExpired() {
       </div>
       <div className="nwrp-warn">
         <p className="nwrp-warn-lead">
-          Password reset links expire after 24 hours for security reasons.
+          For your security, a reset link works only for a short time.
         </p>
-        <p className="nwrp-warn-text">Each link can only be used once and becomes invalid after:</p>
+        <p className="nwrp-warn-text">It also stops working once:</p>
         <ul className="nwrp-warn-list">
-          <li>24 hours from when it was sent</li>
-          <li>Being used to reset your password</li>
-          <li>A new reset link is requested</li>
+          <li>It has been used to set a new password</li>
+          <li>A newer link has been requested</li>
         </ul>
       </div>
       <div className="nwrp-actions">

@@ -278,11 +278,10 @@ describe('Navigator reset-password page', () => {
     const text = document.body.textContent ?? '';
     for (const phrase of [
       'This password reset link has expired or has already been used.',
-      'Password reset links expire after 24 hours for security reasons.',
-      'Each link can only be used once and becomes invalid after:',
-      '24 hours from when it was sent',
-      'Being used to reset your password',
-      'A new reset link is requested',
+      'For your security, a reset link works only for a short time.',
+      'It also stops working once:',
+      'It has been used to set a new password',
+      'A newer link has been requested',
       'Need help?',
     ]) {
       expect(text).toContain(phrase);

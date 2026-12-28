@@ -227,7 +227,7 @@ describe('Navigator verify-email page: the same behaviour as the live page', () 
 
       const status = screen.getByText(ALREADY_VERIFIED);
       expect(screen.queryByText('Check Your Email')).toBeNull();
-      expect(screen.queryByText('The verification link will expire in 24 hours')).toBeNull();
+      expect(screen.queryByText('The link works once, and only for a limited time')).toBeNull();
       await act(async () => {
         vi.advanceTimersByTime(1999);
       });
@@ -428,10 +428,10 @@ describe('Navigator verify-email page: the board', () => {
     expect(items[1].getAttribute('aria-current')).toBe('step');
   });
 
-  it('says the link expires in 24 hours and names the FSP from companyFacts', async () => {
+  it('says that the link does not last and names the FSP from companyFacts', async () => {
     await renderPage('navigator', { email: 'thandi@example.com' });
-    expect(screen.getByText('The verification link will expire in 24 hours')).toBeTruthy();
-    expect(liveSource).toContain('The verification link will expire in 24 hours');
+    expect(screen.getByText('The link works once, and only for a limited time')).toBeTruthy();
+    expect(liveSource).toContain('The link works once, and only for a limited time');
     expect(screen.getByText(`Proudly South African · FSP No. ${COMPANY.fspNumber}`)).toBeTruthy();
   });
 
