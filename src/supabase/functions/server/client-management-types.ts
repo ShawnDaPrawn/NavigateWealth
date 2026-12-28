@@ -124,23 +124,6 @@ export interface ClientUpdate {
   profile?: Partial<ClientProfile>;
 }
 
-// Group matcher data (returned by clientToMatcherFormat)
-export interface GroupMatcherData {
-  id: string;
-  gender?: unknown;
-  country?: unknown;
-  maritalStatus?: unknown;
-  dateOfBirth?: unknown;
-  occupation?: unknown;
-  employmentStatus?: unknown;
-  income?: unknown;
-  netWorth?: unknown;
-  dependants?: unknown;
-  retirementAge?: unknown;
-  age?: number;
-  productIds: unknown[];
-}
-
 // Communication record (loosely-typed KV entry)
 export interface CommunicationRecord {
   id?: string;

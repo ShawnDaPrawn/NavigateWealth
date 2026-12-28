@@ -7,8 +7,11 @@
  * - Range filters (netWorth, age, income, dependants, retirementAge) use { min?, max? } objects
  * - String filters (gender, country, maritalStatus, employmentStatus, occupation) use string[]
  * - Product filters use { provider?, type? } objects matched against client product data
+ *
+ * What a client's record says about each of them: group-matcher-profile.ts.
  */
 
+import { sameAnswer } from '../../../shared/client-profile/profileAnswers.ts';
 import { filledRules, hasRules } from '../../../shared/communication/groupRules.ts';
 import type { GroupFilterConfig } from './communication-types.ts';
 
@@ -19,9 +22,12 @@ export interface MatcherClient {
   lastName?: string;
   email?: string;
   gender?: string;
+  /** The country of the client's nationality. */
   country?: string;
+  /** Rand a month. */
   income?: number;
-  occupation?: string;
+  /** Job titles and trades, in the client's own words. */
+  occupations?: string[];
   dependants?: number;
   retirementAge?: number;
   age?: number;
@@ -63,6 +69,33 @@ function matchesRangeFilter(
   });
 }
 
+const SINGLE_ANSWERS = [
+  ['genderFilters', 'gender'],
+  ['countryFilters', 'country'],
+  ['maritalStatusFilters', 'maritalStatus'],
+  ['employmentStatusFilters', 'employmentStatus'],
+] as const;
+
+const FIGURES = [
+  ['netWorthFilters', 'netWorth'],
+  ['ageFilters', 'age'],
+  ['incomeFilters', 'income'],
+  ['dependantCountFilters', 'dependants'],
+  ['retirementAgeFilters', 'retirementAge'],
+] as const;
+
+const wordsOf = (text: string) =>
+  ` ${text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `;
+
+/** Whether a job title names this job: a "Senior Software Engineer" is an "Engineer". */
+function isJob(title: string, job: string): boolean {
+  // "Artist/Creative" is either of the two.
+  return job.split('/').some((name) => wordsOf(title).includes(wordsOf(name)));
+}
+
 /**
  * Check if a client matches a group's filter configuration.
  * All active filter categories must pass (AND logic between categories).
@@ -74,84 +107,21 @@ export function clientMatchesFilters(client: MatcherClient, config: GroupFilterC
     return false; // No active filters = manual group, don't auto-assign
   }
 
-  // Gender filter (OR within, AND with other categories)
-  if (filterConfig.genderFilters?.length) {
-    if (!client.gender) return false;
-    const matches = filterConfig.genderFilters.some(
-      (f) => f.toLowerCase() === client.gender!.toLowerCase(),
-    );
-    if (!matches) return false;
+  // One answer out of a list, looked up by what it means: the record may hold
+  // "life-partner" where the rule says "Life Partner".
+  for (const [rule, answer] of SINGLE_ANSWERS) {
+    const wanted = filterConfig[rule];
+    if (wanted && !wanted.some((choice) => sameAnswer(choice, client[answer]))) return false;
   }
 
-  // Country filter
-  if (filterConfig.countryFilters?.length) {
-    if (!client.country) return false;
-    const matches = filterConfig.countryFilters.some(
-      (f) => f.toLowerCase() === client.country!.toLowerCase(),
-    );
-    if (!matches) return false;
+  const jobs = filterConfig.occupationFilters;
+  if (jobs && !jobs.some((job) => client.occupations?.some((title) => isJob(title, job)))) {
+    return false;
   }
 
-  // Marital status filter
-  if (filterConfig.maritalStatusFilters?.length) {
-    if (!client.maritalStatus) return false;
-    const matches = filterConfig.maritalStatusFilters.some(
-      (f) => f.toLowerCase() === client.maritalStatus!.toLowerCase(),
-    );
-    if (!matches) return false;
-  }
-
-  // Employment status filter
-  if (filterConfig.employmentStatusFilters?.length) {
-    if (!client.employmentStatus) return false;
-    const matches = filterConfig.employmentStatusFilters.some(
-      (f) => f.toLowerCase() === client.employmentStatus!.toLowerCase(),
-    );
-    if (!matches) return false;
-  }
-
-  // Occupation filter
-  if (filterConfig.occupationFilters?.length) {
-    if (!client.occupation) return false;
-    const matches = filterConfig.occupationFilters.some(
-      (f) => f.toLowerCase() === client.occupation!.toLowerCase(),
-    );
-    if (!matches) return false;
-  }
-
-  // Net Worth filter (range objects)
-  if (filterConfig.netWorthFilters?.length) {
-    if (!matchesRangeFilter(client.netWorth, filterConfig.netWorthFilters)) {
-      return false;
-    }
-  }
-
-  // Age filter (range objects)
-  if (filterConfig.ageFilters?.length) {
-    if (!matchesRangeFilter(client.age, filterConfig.ageFilters)) {
-      return false;
-    }
-  }
-
-  // Income filter (range objects)
-  if (filterConfig.incomeFilters?.length) {
-    if (!matchesRangeFilter(client.income, filterConfig.incomeFilters)) {
-      return false;
-    }
-  }
-
-  // Dependant count filter (range objects)
-  if (filterConfig.dependantCountFilters?.length) {
-    if (!matchesRangeFilter(client.dependants, filterConfig.dependantCountFilters)) {
-      return false;
-    }
-  }
-
-  // Retirement age filter (range objects)
-  if (filterConfig.retirementAgeFilters?.length) {
-    if (!matchesRangeFilter(client.retirementAge, filterConfig.retirementAgeFilters)) {
-      return false;
-    }
+  for (const [rule, figure] of FIGURES) {
+    const ranges = filterConfig[rule];
+    if (ranges && !matchesRangeFilter(client[figure], ranges)) return false;
   }
 
   // Product filter — matches against client.products array

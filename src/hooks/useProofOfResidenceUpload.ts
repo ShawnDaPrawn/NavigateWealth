@@ -33,11 +33,17 @@ export function useProofOfResidenceUpload(
   const [uploading, setUploading] = useState(false);
   const [unstoredFiles, setUnstoredFiles] = useState<Record<string, UnstoredFile>>({});
 
-  const cancelUpload = useCallback(() => {
-    requests.current.forEach((request) => request.abort());
-    requests.current.clear();
-    setUploading(false);
-    setUnstoredFiles({});
+  /** Give up on what is being stored, and on what was refused: one record's, or all. */
+  const cancelUpload = useCallback((recordId?: string) => {
+    for (const [id, request] of [...requests.current]) {
+      if (recordId !== undefined && id !== recordId) continue;
+      request.abort();
+      requests.current.delete(id);
+    }
+    setUploading(requests.current.size > 0);
+    setUnstoredFiles((files) =>
+      Object.fromEntries(Object.entries(files).filter(([id]) => recordId && id !== recordId)),
+    );
   }, []);
 
   // Invalidate late responses when the profile closes or its owner changes.

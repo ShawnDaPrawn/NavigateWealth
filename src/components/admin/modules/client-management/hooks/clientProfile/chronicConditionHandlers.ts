@@ -11,8 +11,10 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { toast } from 'sonner';
 import { ProfileData, ChronicCondition } from '../../types';
+import type { EntryEdits } from './entryEdits';
 
 interface Deps {
+  edits: EntryEdits;
   chronicConditionToDelete: string | null;
   profileData: ProfileData;
   setChronicConditionToDelete: Dispatch<SetStateAction<string | null>>;
@@ -21,6 +23,7 @@ interface Deps {
 }
 
 export function createChronicConditionHandlers({
+  edits,
   chronicConditionToDelete,
   profileData,
   setChronicConditionToDelete,
@@ -36,6 +39,9 @@ export function createChronicConditionHandlers({
       onTreatment: false,
       treatingDoctor: '',
     };
+    edits.added('chronicConditions', newCondition.id, {
+      hasChronicConditions: profileData.hasChronicConditions,
+    });
     setProfileData((prev) => ({
       ...prev,
       // The list only shows while this is on: "Add condition" on the Health
@@ -52,6 +58,7 @@ export function createChronicConditionHandlers({
 
   const removeChronicCondition = () => {
     if (!chronicConditionToDelete) return;
+    edits.forget('chronicConditions', chronicConditionToDelete);
     setProfileData((prev) => ({
       ...prev,
       chronicConditions: prev.chronicConditions.filter(
@@ -67,6 +74,7 @@ export function createChronicConditionHandlers({
   };
 
   const updateChronicCondition = (id: string, updates: Partial<ChronicCondition>) => {
+    edits.keep('chronicConditions', id);
     setProfileData((prev) => ({
       ...prev,
       chronicConditions: prev.chronicConditions.map((condition) =>
@@ -83,6 +91,7 @@ export function createChronicConditionHandlers({
       return false;
     }
 
+    edits.forget('chronicConditions', id);
     setChronicConditionsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -92,25 +101,12 @@ export function createChronicConditionHandlers({
   };
 
   const editChronicCondition = (id: string) => {
+    edits.forget('chronicConditions', id);
     setChronicConditionsInEditMode((prev) => new Set([...prev, id]));
   };
 
   const cancelEditChronicCondition = (id: string) => {
-    const condition = profileData.chronicConditions.find((c) => c.id === id);
-
-    if (condition && !condition.conditionName) {
-      setProfileData((prev) => ({
-        ...prev,
-        chronicConditions: prev.chronicConditions.filter((c) => c.id !== id),
-      }));
-      setChronicConditionsInEditMode((prev) => {
-        const newSet = new Set(prev);
-        newSet.delete(id);
-        return newSet;
-      });
-      return;
-    }
-
+    edits.cancel('chronicConditions', id, (condition) => !condition.conditionName);
     setChronicConditionsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);

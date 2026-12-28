@@ -135,4 +135,28 @@ describe('ApplicationStatusGuard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
     expect(await screen.findByText('Dashboard content')).toBeTruthy();
   });
+
+  it.each([
+    ['approved', null, 'Dashboard content'],
+    ['approved', 'submitted', 'Application Under Review'],
+    ['submitted_for_review', null, 'Application Under Review'],
+  ])(
+    'account %s with an application that is %s: shows "%s"',
+    async (accountStatus, applicationStatus, shown) => {
+      vi.mocked(useAuth).mockReturnValue({
+        user: { ...mockUser, email: 'client@example.test', role: 'client' },
+      } as unknown as ReturnType<typeof useAuth>);
+      const application = applicationStatus && { status: applicationStatus };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) =>
+          String(input).includes('/applications/')
+            ? new Response(JSON.stringify({ success: true, data: application }))
+            : new Response(JSON.stringify({ success: true, data: { accountStatus } })),
+        ),
+      );
+      render(<ApplicationStatusGuard>Dashboard content</ApplicationStatusGuard>);
+      expect(await screen.findByText(shown)).toBeTruthy();
+    },
+  );
 });

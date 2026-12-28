@@ -25,6 +25,8 @@ interface Deps {
   /** Each open document as it was when Edit was pressed, for Cancel. */
   beforeEdit: Map<string, IdentityDocument>;
   storeFile: StoreFile;
+  /** Give up on the file that is being stored for this document. */
+  cancelUpload: (id: string) => void;
 }
 
 export function createIdentityDocumentHandlers({
@@ -34,6 +36,7 @@ export function createIdentityDocumentHandlers({
   setIdentityDocsInEditMode,
   beforeEdit,
   storeFile,
+  cancelUpload,
 }: Deps) {
   const hasDocumentType = (type: IdentityDocumentType) =>
     profileData.identityDocuments.some((doc) => doc.type === type);
@@ -120,6 +123,7 @@ export function createIdentityDocumentHandlers({
   const cancelEditIdentityDocument = (id: string) => {
     const before = beforeEdit.get(id);
     beforeEdit.delete(id);
+    cancelUpload(id);
     setProfileData((prev) => {
       if (before) {
         return {

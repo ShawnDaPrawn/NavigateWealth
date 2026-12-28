@@ -6,9 +6,9 @@
  */
 import { filledRules, hasRules } from '../../../shared/communication/groupRules.ts';
 import { sastIsoDate } from '../../../shared/esign/fieldText.ts';
-import { ageFromDateOfBirth } from './book-insights-core.ts';
 import type { Group } from './communication-types.ts';
 import { APIError } from './error.middleware.ts';
+import { matcherAnswers } from './group-matcher-profile.ts';
 import { type MatcherClient, recalculateGroupMembership } from './group-matcher.ts';
 import { mgetBatched } from './kv-batch.ts';
 import { createModuleLogger } from './stderr-logger.ts';
@@ -92,48 +92,15 @@ export async function fetchMatcherClients(withPolicies = true): Promise<MatcherC
   });
 
   const today = new Date(sastIsoDate());
-  return activeClients.map((c) => {
-    const profile = (c.profile as Record<string, unknown>) || {};
-
-    // Extract fields — try flat first, then nested (handles both profile shapes)
-    const pi = (profile.personalInformation || {}) as Record<string, unknown>;
-    const ei = (profile.employmentInformation || {}) as Record<string, unknown>;
-    const fi = (profile.financialInformation || {}) as Record<string, unknown>;
-    const ai = (profile.additionalInformation || {}) as Record<string, unknown>;
-
-    const gender = (profile.gender || pi.gender) as string | undefined;
-    const nationality = (profile.nationality || pi.nationality) as string | undefined;
-    const maritalStatus = (profile.maritalStatus || pi.maritalStatus) as string | undefined;
-    const dateOfBirth = (profile.dateOfBirth || pi.dateOfBirth) as string | undefined;
-    const occupation = (profile.occupation || ei.occupation) as string | undefined;
-    const employmentStatus = (profile.employmentStatus || ei.employmentStatus) as
-      string | undefined;
-    const grossIncome = (profile.grossIncome || pi.grossIncome) as number | undefined;
-    const netIncome = (profile.netIncome || pi.netIncome) as number | undefined;
-    const netWorth = (profile.netWorth || fi.netWorth) as number | undefined;
-    const dependants = (profile.dependants || ai.dependants) as number | undefined;
-    const retirementAge = (profile.retirementAge || ai.retirementAge) as number | undefined;
-
-    return {
-      id: c.id as string,
-      // For showing who matched (group preview); the matcher ignores them.
-      firstName: c.firstName,
-      lastName: c.lastName,
-      email: c.email,
-      gender,
-      country: nationality,
-      maritalStatus,
-      dateOfBirth,
-      occupation,
-      employmentStatus,
-      income: grossIncome || netIncome,
-      netWorth,
-      dependants,
-      retirementAge,
-      age: ageFromDateOfBirth(dateOfBirth ?? '', today) ?? undefined,
-      products: clientProductsMap.get(c.id as string) || [],
-    };
-  });
+  return activeClients.map((c) => ({
+    id: c.id as string,
+    // For showing who matched (group preview); the matcher ignores them.
+    firstName: c.firstName,
+    lastName: c.lastName,
+    email: c.email,
+    ...matcherAnswers((c.profile as Record<string, unknown>) || {}, today),
+    products: clientProductsMap.get(c.id as string) || [],
+  }));
 }
 
 /**

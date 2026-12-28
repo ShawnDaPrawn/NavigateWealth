@@ -385,6 +385,7 @@ const passport = {
   id: 'passport',
   number: 'P000123',
   expiryDate: '2035-03-01',
+  fileUrl: 'client-1/passport.pdf',
   isVerified: true,
 };
 

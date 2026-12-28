@@ -106,6 +106,7 @@ describe('clientToPerson', () => {
         residentialPostalCode: '1804',
         residentialCountry: 'South Africa',
         proofOfResidenceUploaded: true,
+        proofOfResidencePath: 'client-1/1766000000000_bill.pdf',
         adviserId: 'staff-1',
       }),
     );
@@ -125,6 +126,15 @@ describe('clientToPerson', () => {
       adviserId: 'staff-1',
       proofOfAddressOnFile: true,
     });
+  });
+
+  it('does not count a proof of address whose file was never stored', () => {
+    for (const proofOfResidencePath of [undefined, '', 'blob:https://example.test/1']) {
+      const person = clientToPerson(
+        client({ proofOfResidenceUploaded: true, proofOfResidencePath }),
+      );
+      expect(person.proofOfAddressOnFile).toBe(false);
+    }
   });
 
   it('keeps a passport holder apart: passport number set, ID number empty', () => {

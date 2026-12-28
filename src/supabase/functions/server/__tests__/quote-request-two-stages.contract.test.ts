@@ -30,7 +30,7 @@ vi.mock('../contact-pdf-generator.ts', () => ({ generateContactPdf: () => 'cGRm'
 
 const app = (await import('../quote-request-routes.ts')).default;
 
-async function submit(overrides: Record<string, unknown>) {
+async function submit(overrides: Record<string, unknown>, status = 200) {
   const res = await app.request('/submit', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -43,7 +43,7 @@ async function submit(overrides: Record<string, unknown>) {
       ...overrides,
     }),
   });
-  expect(res.status).toBe(200);
+  expect(res.status).toBe(status);
   return (await res.json()) as { submissionEntryId: string };
 }
 
@@ -75,5 +75,16 @@ describe('finishing the full quote form', () => {
 
     expect(entry(theirs.submissionEntryId)).toMatchObject({ status: 'new' });
     expect(entry(theirs.submissionEntryId).notes).toBeUndefined();
+  });
+
+  it('is possible for each of the five quotes a person may ask for in an hour', async () => {
+    for (let quote = 1; quote <= 5; quote++) {
+      const { submissionEntryId } = await submit({ stage: 'initial' });
+      await submit({ stage: 'full', parentSubmissionId: submissionEntryId });
+    }
+
+    // Both halves have a limit of their own.
+    await submit({ stage: 'initial' }, 429);
+    await submit({ stage: 'full' }, 429);
   });
 });

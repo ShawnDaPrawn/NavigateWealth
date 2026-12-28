@@ -178,14 +178,6 @@ export const resourcesApi = {
   },
 
   /**
-   * Get a single resource by ID
-   */
-  async getById(id: string): Promise<ResourceResponse> {
-    const response = await api.get<{ resource: ResourceResponse }>(`/resources/${id}`);
-    return response.resource;
-  },
-
-  /**
    * Create a new resource
    */
   async create(resource: CreateResourceRequest): Promise<ResourceResponse> {

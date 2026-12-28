@@ -3,6 +3,8 @@ import type { ProfileData, IdentityDocument, IdentityDocumentType } from '../typ
 import { CountrySelect } from '../CountrySelect';
 import { EmptyState } from '../EmptyState';
 import { emptyStateConfigs } from '../emptyStateConfigs';
+import { FileNotStored } from '../FileNotStored';
+import { isStoredFile } from '../../../../shared/client-profile';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui/card';
 import { Input } from '../../../ui/input';
 import { Label } from '../../../ui/label';
@@ -185,7 +187,8 @@ export function IdentitySection({
                   hover: 'hover:bg-gray-50',
                 };
 
-                const isValid = doc.type === 'national-id' ? doc.number && doc.fileName : true;
+                const isStored = Boolean(doc.fileName) && isStoredFile(doc.fileUrl);
+                const isValid = doc.type === 'national-id' ? doc.number && isStored : true;
 
                 return (
                   <div
@@ -305,8 +308,9 @@ export function IdentitySection({
                         </div>
                         <div>
                           <Label>Upload Document {doc.type === 'national-id' && '*'}</Label>
-                          <div className="mt-1.5">
-                            {doc.fileName ? (
+                          <div className="mt-1.5 space-y-1.5">
+                            {doc.fileName && !isStored && <FileNotStored name={doc.fileName} />}
+                            {isStored ? (
                               <div className="flex items-center gap-3 p-4 rounded-lg border-2 border-green-200 bg-green-50">
                                 <div className="flex items-center justify-center h-10 w-10 rounded-lg bg-green-100">
                                   <CheckCircle className="h-6 w-6 text-green-600" />
@@ -379,7 +383,8 @@ export function IdentitySection({
                             </div>
                           )}
                         </div>
-                        {doc.fileName && (
+                        {doc.fileName && !isStored && <FileNotStored name={doc.fileName} />}
+                        {isStored && (
                           <div className="flex items-center gap-3 p-3 rounded-lg bg-gray-50 border border-gray-200">
                             <FileText className={`h-8 w-8 ${colorClasses.text}`} />
                             <div className="flex-1 min-w-0">

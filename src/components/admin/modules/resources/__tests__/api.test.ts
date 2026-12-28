@@ -75,13 +75,6 @@ describe('resourcesApi', () => {
     expect(result).toEqual([]);
   });
 
-  it('getById returns single resource', async () => {
-    mockApiGet.mockResolvedValue({ resource: MOCK_RESOURCE });
-    const result = await resourcesApi.getById('res-001');
-    expect(result).toEqual(MOCK_RESOURCE);
-    expect(mockApiGet).toHaveBeenCalledWith('/resources/res-001');
-  });
-
   it('create posts resource and returns it', async () => {
     mockApiPost.mockResolvedValue({ resource: MOCK_RESOURCE });
     const result = await resourcesApi.create({ title: 'Tax Planning Guide' } as never);

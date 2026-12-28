@@ -12,6 +12,7 @@ import {
 } from '../../../../../ui/select';
 import { Badge } from '../../../../../ui/badge';
 import { Separator } from '../../../../../ui/separator';
+import { sameAnswer } from '@/shared/client-profile';
 import { GroupFilterConfig } from '../../types';
 import { Provider, PRODUCT_CATEGORIES } from '../../../product-management';
 import {
@@ -31,6 +32,12 @@ type RangeField =
   | 'dependantCountFilters'
   | 'retirementAgeFilters';
 type RowField = RangeField | 'productFilters';
+type ChoiceField =
+  | 'maritalStatusFilters'
+  | 'employmentStatusFilters'
+  | 'genderFilters'
+  | 'countryFilters'
+  | 'occupationFilters';
 
 /** 'all' stands for "Any provider" and "Any type" in the two lists. */
 const chosen = (value: string) => (value === 'all' ? undefined : value);
@@ -77,25 +84,10 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
     onRemove: (index: number) => removeRow(field, index),
   });
 
-  // --- Status Filters ---
-  const toggleStatusFilter = (
-    field:
-      | 'maritalStatusFilters'
-      | 'employmentStatusFilters'
-      | 'genderFilters'
-      | 'countryFilters'
-      | 'occupationFilters',
-    value: string,
-  ) => {
-    const current = filterConfig[field] || [];
-    let updated;
-    if (current.includes(value)) {
-      updated = current.filter((v) => v !== value);
-    } else {
-      updated = [...current, value];
-    }
-    onChange({ ...filterConfig, [field]: updated });
-  };
+  const choiceProps = (field: ChoiceField) => ({
+    chosen: filterConfig[field] ?? [],
+    onChange: (chosen: string[]) => onChange({ ...filterConfig, [field]: chosen }),
+  });
 
   return (
     <Card>
@@ -198,43 +190,17 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
 
         <Separator />
 
-        {/* Additional Demographics */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="space-y-3">
-            <h4 className="text-sm font-medium">Marital status</h4>
-            <div className="flex flex-wrap gap-2">
-              {MARITAL_STATUS_OPTIONS.map((status) => (
-                <Badge
-                  key={status}
-                  variant={
-                    filterConfig.maritalStatusFilters?.includes(status) ? 'default' : 'outline'
-                  }
-                  className="cursor-pointer hover:bg-primary/90 hover:text-primary-foreground"
-                  onClick={() => toggleStatusFilter('maritalStatusFilters', status)}
-                >
-                  {status}
-                </Badge>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <h4 className="text-sm font-medium">Employment status</h4>
-            <div className="flex flex-wrap gap-2">
-              {EMPLOYMENT_STATUS_OPTIONS.map((status) => (
-                <Badge
-                  key={status}
-                  variant={
-                    filterConfig.employmentStatusFilters?.includes(status) ? 'default' : 'outline'
-                  }
-                  className="cursor-pointer hover:bg-primary/90 hover:text-primary-foreground"
-                  onClick={() => toggleStatusFilter('employmentStatusFilters', status)}
-                >
-                  {status}
-                </Badge>
-              ))}
-            </div>
-          </div>
+          <Choices
+            title="Marital status"
+            options={MARITAL_STATUS_OPTIONS}
+            {...choiceProps('maritalStatusFilters')}
+          />
+          <Choices
+            title="Employment status"
+            options={EMPLOYMENT_STATUS_OPTIONS}
+            {...choiceProps('employmentStatusFilters')}
+          />
         </div>
 
         <Separator />
@@ -250,61 +216,18 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
 
         <Separator />
 
-        {/* Gender and Country Filters */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="space-y-3">
-            <h4 className="text-sm font-medium">Gender</h4>
-            <div className="flex flex-wrap gap-2">
-              {GENDER_OPTIONS.map((gender) => (
-                <Badge
-                  key={gender}
-                  variant={filterConfig.genderFilters?.includes(gender) ? 'default' : 'outline'}
-                  className="cursor-pointer hover:bg-primary/90 hover:text-primary-foreground"
-                  onClick={() => toggleStatusFilter('genderFilters', gender)}
-                >
-                  {gender}
-                </Badge>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <h4 className="text-sm font-medium">Country</h4>
-            <div className="flex flex-wrap gap-2">
-              {COUNTRY_OPTIONS.map((country) => (
-                <Badge
-                  key={country}
-                  variant={filterConfig.countryFilters?.includes(country) ? 'default' : 'outline'}
-                  className="cursor-pointer hover:bg-primary/90 hover:text-primary-foreground"
-                  onClick={() => toggleStatusFilter('countryFilters', country)}
-                >
-                  {country}
-                </Badge>
-              ))}
-            </div>
-          </div>
+          <Choices title="Gender" options={GENDER_OPTIONS} {...choiceProps('genderFilters')} />
+          <Choices title="Country" options={COUNTRY_OPTIONS} {...choiceProps('countryFilters')} />
         </div>
 
         <Separator />
 
-        {/* Occupation Filter */}
-        <div className="space-y-3">
-          <h4 className="text-sm font-medium">Occupation</h4>
-          <div className="flex flex-wrap gap-2">
-            {OCCUPATION_OPTIONS.map((occupation) => (
-              <Badge
-                key={occupation}
-                variant={
-                  filterConfig.occupationFilters?.includes(occupation) ? 'default' : 'outline'
-                }
-                className="cursor-pointer hover:bg-primary/90 hover:text-primary-foreground"
-                onClick={() => toggleStatusFilter('occupationFilters', occupation)}
-              >
-                {occupation}
-              </Badge>
-            ))}
-          </div>
-        </div>
+        <Choices
+          title="Occupation"
+          options={OCCUPATION_OPTIONS}
+          {...choiceProps('occupationFilters')}
+        />
 
         <Separator />
 
@@ -327,6 +250,45 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
         />
       </CardContent>
     </Card>
+  );
+}
+
+interface ChoicesProps {
+  title: string;
+  options: string[];
+  chosen: string[];
+  onChange: (chosen: string[]) => void;
+}
+
+/** Answers to choose from. A client who gave any of the chosen ones matches. */
+function Choices({ title, options, chosen, onChange }: ChoicesProps) {
+  return (
+    <div className="space-y-3">
+      <h4 className="text-sm font-medium">{title}</h4>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={title}>
+        {options.map((option) => {
+          // A group saved before 2027 may hold an older word for the same answer.
+          const others = chosen.filter((choice) => !sameAnswer(choice, option));
+          const isChosen = others.length < chosen.length;
+          return (
+            <Badge
+              key={option}
+              asChild
+              variant={isChosen ? 'default' : 'outline'}
+              className="cursor-pointer hover:bg-primary/90 hover:text-primary-foreground"
+            >
+              <button
+                type="button"
+                aria-pressed={isChosen}
+                onClick={() => onChange(isChosen ? others : [...chosen, option])}
+              >
+                {option}
+              </button>
+            </Badge>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

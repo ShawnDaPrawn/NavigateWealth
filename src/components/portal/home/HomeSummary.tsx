@@ -49,9 +49,6 @@ import { H1, LBL, LEDE } from '../ui/nw';
 import { budgetSplit, ownBudgetLines } from '@/shared/budget/budgetSplit';
 import { deriveLiabilityBudgetExpenses } from '@/shared/budget/knownBudgetExpenses';
 
-/** The adviser the portfolio summary names when none is assigned. */
-const UNASSIGNED_ADVISER = 'Your Navigate Wealth Adviser';
-
 const OPEN_REQUEST = new Set(['new', 'pending']);
 
 function greeting(now: Date): string {
@@ -85,7 +82,7 @@ export function HomeSummary({ overview, clientId, firstName, email }: HomeSummar
   const plan = useMemo(() => deriveHomePlan(deriveHomeFacts(overview)), [overview]);
 
   const adviser = portfolio?.adviserDetails;
-  const assigned = !!adviser?.name && adviser.name !== UNASSIGNED_ADVISER;
+  const assigned = adviser?.assigned === true;
   const adviserFirstName = assigned ? adviser?.name.split(' ')[0] : undefined;
 
   const waiting: WaitingItem[] = [

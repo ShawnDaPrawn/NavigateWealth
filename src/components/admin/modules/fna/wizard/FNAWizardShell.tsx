@@ -16,6 +16,7 @@ import { Button } from '../../../../ui/button';
 import { Card } from '../../../../ui/card';
 import { PageHeader } from '../../../layout/page';
 import { useAppendBreadcrumb } from '../../../layout/page';
+import { TaxTablesNotice } from '../../../layout/page/TaxTablesNotice';
 import {
   FNA_WIZARD_TITLES,
   type FNAWizardFlowStep,
@@ -149,6 +150,9 @@ const FNA_BACK_LABELS: Record<FNAWizardType, string> = {
   estate: 'Estate planning',
 };
 
+/** The analyses whose figures come from the tax tables. */
+const USES_TAX_TABLES: readonly FNAWizardType[] = ['tax', 'estate', 'retirement'];
+
 export function FNAWizardShell({
   open,
   onClose,
@@ -208,6 +212,8 @@ export function FNAWizardShell({
       />
 
       <FNAWizardStepper steps={steps} currentStep={currentStep} />
+
+      {USES_TAX_TABLES.includes(fnaType) && <TaxTablesNotice />}
 
       <div className="rounded-lg border border-nw-line bg-white p-4 sm:p-6">
         {loading ? (

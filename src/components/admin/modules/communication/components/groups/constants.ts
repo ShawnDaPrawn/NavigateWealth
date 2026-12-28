@@ -1,14 +1,18 @@
-export const MARITAL_STATUS_OPTIONS = ['Single', 'Married', 'Divorced', 'Widowed', 'Common Law'];
-export const EMPLOYMENT_STATUS_OPTIONS = [
-  'Employed',
-  'Self-Employed',
-  'Unemployed',
-  'Retired',
-  'Student',
-];
+import {
+  type AnswerOption,
+  EMPLOYMENT_STATUS_OPTIONS as EMPLOYMENT_STATUSES,
+  GENDER_OPTIONS as GENDERS,
+  MARITAL_STATUS_OPTIONS as MARITAL_STATUSES,
+} from '@/shared/client-profile';
 
-export const GENDER_OPTIONS = ['Male', 'Female', 'Other', 'Prefer not to say'];
+const words = (options: readonly AnswerOption[]) => options.map((option) => option.label);
 
+export const MARITAL_STATUS_OPTIONS = words(MARITAL_STATUSES);
+export const EMPLOYMENT_STATUS_OPTIONS = words(EMPLOYMENT_STATUSES);
+export const GENDER_OPTIONS = words(GENDERS);
+
+// No "Other" here or among the occupations: nobody's record says "Other", so a
+// rule on it would find nobody.
 export const COUNTRY_OPTIONS = [
   'South Africa',
   'United Kingdom',
@@ -21,10 +25,9 @@ export const COUNTRY_OPTIONS = [
   'France',
   'Netherlands',
   'Switzerland',
-  'Other',
 ];
 
-// Common occupations for filtering
+// Common occupations for filtering, looked up in the client's job title
 export const OCCUPATION_OPTIONS = [
   'Doctor',
   'Lawyer',
@@ -41,5 +44,4 @@ export const OCCUPATION_OPTIONS = [
   'Tradesperson',
   'Artist/Creative',
   'Retired',
-  'Other',
 ];

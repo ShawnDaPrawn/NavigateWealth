@@ -8,6 +8,19 @@ import {
 } from '../constants';
 
 describe('communication/groups constants', () => {
+  it('offers every answer that a client can give, in the words of the forms', () => {
+    expect(MARITAL_STATUS_OPTIONS).toEqual([
+      'Single',
+      'Married',
+      'Divorced',
+      'Widowed',
+      'Life Partner',
+    ]);
+    expect(EMPLOYMENT_STATUS_OPTIONS).toContain('Contract Worker');
+    // A record never says "Other" here, so the rule would find nobody.
+    expect([...COUNTRY_OPTIONS, ...OCCUPATION_OPTIONS]).not.toContain('Other');
+  });
+
   it('MARITAL_STATUS_OPTIONS is a non-empty array', () => {
     expect(MARITAL_STATUS_OPTIONS.length).toBeGreaterThan(0);
     expect(MARITAL_STATUS_OPTIONS).toContain('Single');

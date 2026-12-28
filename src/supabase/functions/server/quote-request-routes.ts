@@ -127,8 +127,13 @@ app.post(
     // alone, which the caller chooses — rotating one character reset the bucket
     // and the limit bounded nothing. See public-form-rate-limit.ts for the
     // per-dimension budgets and the (deliberate) fail-open posture.
-    const rateLimit = await checkPublicFormRateLimit('quote', email, (headerName) =>
-      c.req.header(headerName),
+    // The two halves of a quote are counted apart: together, the third quote
+    // within an hour was refused at its last step, with the long form filled in.
+    const isFullStage = stage === 'full';
+    const rateLimit = await checkPublicFormRateLimit(
+      isFullStage ? 'quote-details' : 'quote',
+      email,
+      (headerName) => c.req.header(headerName),
     );
     if (!rateLimit.allowed) {
       log.info('Quote request rate limit exceeded', { limitedBy: rateLimit.limitedBy });
@@ -140,7 +145,6 @@ app.post(
       );
     }
 
-    const isFullStage = stage === 'full';
     const fullName = `${firstName} ${lastName}`.trim();
 
     // --- Persist raw quote request to KV ----------------------------------------

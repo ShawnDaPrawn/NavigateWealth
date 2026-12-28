@@ -11,12 +11,14 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { toast } from 'sonner';
 import { ProfileData, Employer } from '../../types';
+import { asBefore, type EntryEdits } from './entryEdits';
 import {
   occupationalDutiesError,
   withPrimaryEmployer,
 } from '../../../../../../shared/client-profile';
 
 interface Deps {
+  edits: EntryEdits;
   employerToDelete: string | null;
   profileData: ProfileData;
   setEmployerToDelete: Dispatch<SetStateAction<string | null>>;
@@ -26,6 +28,7 @@ interface Deps {
 }
 
 export function createEmployerHandlers({
+  edits,
   employerToDelete,
   profileData,
   setEmployerToDelete,
@@ -40,6 +43,7 @@ export function createEmployerHandlers({
       employerName: '',
       industry: '',
     };
+    edits.added('employers', newEmployer.id);
     setProfileData((prev) => ({
       ...prev,
       employers: withPrimaryEmployer([...prev.employers, newEmployer]),
@@ -53,6 +57,7 @@ export function createEmployerHandlers({
 
   const removeEmployer = () => {
     if (!employerToDelete) return;
+    edits.forget('employers', employerToDelete);
     setProfileData((prev) => ({
       ...prev,
       // Deleting the primary employer promotes the next one.
@@ -69,6 +74,7 @@ export function createEmployerHandlers({
   };
 
   const updateEmployer = (id: string, updates: Partial<Employer>) => {
+    edits.keep('employers', id);
     setProfileData((prev) => ({
       ...prev,
       employers: prev.employers.map((employer) =>
@@ -101,6 +107,7 @@ export function createEmployerHandlers({
       return false;
     }
 
+    edits.forget('employers', id);
     setEmployersInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -110,25 +117,25 @@ export function createEmployerHandlers({
   };
 
   const editEmployer = (id: string) => {
+    edits.forget('employers', id);
     setEmployersInEditMode((prev) => new Set([...prev, id]));
   };
 
   const cancelEditEmployer = (id: string) => {
-    const employer = profileData.employers.find((e) => e.id === id);
-
-    if (employer && !employer.employerName && !employer.jobTitle && !employer.industry) {
-      setProfileData((prev) => ({
-        ...prev,
-        employers: withPrimaryEmployer(prev.employers.filter((e) => e.id !== id)),
-      }));
-      setEmployersInEditMode((prev) => {
-        const newSet = new Set(prev);
-        newSet.delete(id);
-        return newSet;
-      });
-      return;
-    }
-
+    const before = edits.takeEntry('employers', id);
+    setProfileData((prev) => {
+      // Which employer is the primary one has its own button, for the list as a
+      // whole: it is not part of the edit, and stays as it is now.
+      const isPrimary = prev.employers.find((employer) => employer.id === id)?.isPrimary;
+      const employers = asBefore(
+        prev.employers,
+        id,
+        before && { ...before, isPrimary },
+        (employer) => !employer.employerName && !employer.jobTitle && !employer.industry,
+      );
+      const removed = employers.length < prev.employers.length;
+      return { ...prev, employers: removed ? withPrimaryEmployer(employers) : employers };
+    });
     setEmployersInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -143,15 +150,18 @@ export function createEmployerHandlers({
       );
       return false;
     }
+    edits.forgetSelfEmployment();
     setSelfEmployedInEditMode(false);
     return true;
   };
 
   const cancelEditSelfEmployed = () => {
+    edits.cancelSelfEmployment();
     setSelfEmployedInEditMode(false);
   };
 
   const editSelfEmployed = () => {
+    edits.forgetSelfEmployment();
     setSelfEmployedInEditMode(true);
   };
 

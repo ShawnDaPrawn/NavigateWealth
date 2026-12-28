@@ -20,6 +20,7 @@ import { EmptyState } from '../../pages/profile/EmptyState';
 import { emptyStateConfigs } from '../../pages/profile/emptyStateConfigs';
 import { toast } from 'sonner';
 import type { UnstoredFile } from '../../../hooks/useProofOfResidenceUpload';
+import { isStoredFile } from '../../../shared/client-profile';
 import { StoredFileActions, UnstoredFileNotice } from './StoredFile';
 
 interface BankAccount {
@@ -473,12 +474,14 @@ export function BankingSection({
                                 <p className="text-sm text-gray-900">
                                   {account.proofOfBankFileName}
                                 </p>
-                                <Badge
-                                  variant="outline"
-                                  className="text-green-600 border-green-600"
-                                >
-                                  Verified
-                                </Badge>
+                                {isStoredFile(account.proofOfBankDocument) && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-green-600 border-green-600"
+                                  >
+                                    Uploaded
+                                  </Badge>
+                                )}
                               </div>
                               <StoredFileActions
                                 clientId={userId}

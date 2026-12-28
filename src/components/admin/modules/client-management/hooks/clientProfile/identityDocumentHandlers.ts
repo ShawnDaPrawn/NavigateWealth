@@ -13,8 +13,12 @@ import { toast } from 'sonner';
 import { ProfileData, IdentityDocument, IdentityDocumentType } from '../../types';
 import { IdCard, FileText, CreditCard, Home, ReceiptText } from 'lucide-react';
 import type { StoreFile } from '@/hooks/useProofOfResidenceUpload';
+import type { EntryEdits } from './entryEdits';
 
 interface Deps {
+  /** Give up on the file that is being stored for this document. */
+  cancelUpload: (id: string) => void;
+  edits: EntryEdits;
   profileData: ProfileData;
   setIdentityDocToDelete: Dispatch<SetStateAction<string | null>>;
   setIdentityDocsInEditMode: Dispatch<SetStateAction<Set<string>>>;
@@ -23,6 +27,8 @@ interface Deps {
 }
 
 export function createIdentityDocumentHandlers({
+  cancelUpload,
+  edits,
   profileData,
   setIdentityDocToDelete,
   setIdentityDocsInEditMode,
@@ -57,6 +63,7 @@ export function createIdentityDocumentHandlers({
       expiryDate: '',
       isVerified: false,
     };
+    edits.added('identityDocuments', newDoc.id);
     setProfileData((prev) => ({
       ...prev,
       identityDocuments: [...prev.identityDocuments, newDoc],
@@ -80,6 +87,7 @@ export function createIdentityDocumentHandlers({
   };
 
   const updateIdentityDocument = (id: string, updates: Partial<IdentityDocument>) => {
+    edits.keep('identityDocuments', id);
     setProfileData((prev) => ({
       ...prev,
       identityDocuments: prev.identityDocuments.map((doc) =>
@@ -93,6 +101,7 @@ export function createIdentityDocumentHandlers({
   };
 
   const removeIdentityDocument = (id: string) => {
+    edits.forget('identityDocuments', id);
     setProfileData((prev) => ({
       ...prev,
       identityDocuments: prev.identityDocuments.filter((doc) => doc.id !== id),
@@ -124,6 +133,7 @@ export function createIdentityDocumentHandlers({
       return false;
     }
 
+    edits.forget('identityDocuments', id);
     setIdentityDocsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -133,13 +143,8 @@ export function createIdentityDocumentHandlers({
   };
 
   const cancelEditIdentityDocument = (id: string) => {
-    const doc = profileData.identityDocuments.find((d) => d.id === id);
-
-    if (doc && !doc.number && !doc.fileName) {
-      removeIdentityDocument(id);
-      return;
-    }
-
+    cancelUpload(id);
+    edits.cancel('identityDocuments', id, (doc) => !doc.number && !doc.fileName);
     setIdentityDocsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -148,6 +153,7 @@ export function createIdentityDocumentHandlers({
   };
 
   const editIdentityDocument = (id: string) => {
+    edits.forget('identityDocuments', id);
     setIdentityDocsInEditMode((prev) => new Set([...prev, id]));
   };
 
