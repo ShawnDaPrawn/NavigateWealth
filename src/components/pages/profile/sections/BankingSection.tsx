@@ -36,6 +36,7 @@ interface BankingSectionProps {
   confirmDeleteBankAccount: (id: string) => void;
   removeBankAccount: (id: string) => void;
   handleProofOfBankUpload: (id: string, file: File) => void;
+  uploading: boolean;
   confirmDeleteProofOfBank: (id: string) => void;
   removeProofOfBank: (id: string) => void;
 }
@@ -55,6 +56,7 @@ export function BankingSection({
   confirmDeleteBankAccount,
   removeBankAccount,
   handleProofOfBankUpload,
+  uploading,
   confirmDeleteProofOfBank,
   removeProofOfBank,
 }: BankingSectionProps) {
@@ -331,9 +333,10 @@ export function BankingSection({
                                       ) as HTMLInputElement;
                                       input?.click();
                                     }}
+                                    disabled={uploading}
                                     className="border-[#6d28d9] text-[#6d28d9]"
                                   >
-                                    Replace
+                                    {uploading ? 'Uploading' : 'Replace'}
                                   </Button>
                                   <Button
                                     variant="outline"
@@ -363,9 +366,10 @@ export function BankingSection({
                                     ) as HTMLInputElement;
                                     input?.click();
                                   }}
+                                  disabled={uploading}
                                   className="border-[#6d28d9] text-[#6d28d9]"
                                 >
-                                  Choose File
+                                  {uploading ? 'Uploading' : 'Choose File'}
                                 </Button>
                               </div>
                             </div>
@@ -377,13 +381,9 @@ export function BankingSection({
                             className="hidden"
                             onChange={(e) => {
                               const file = e.target.files?.[0];
-                              if (file) {
-                                if (file.size > 5 * 1024 * 1024) {
-                                  alert('File size must be less than 5MB');
-                                  return;
-                                }
-                                handleProofOfBankUpload(account.id, file);
-                              }
+                              if (!file) return;
+                              e.target.value = ''; // Permit choosing the same file again after an error.
+                              void handleProofOfBankUpload(account.id, file);
                             }}
                           />
                         </div>

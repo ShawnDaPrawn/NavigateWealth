@@ -10,9 +10,8 @@ import type { Dispatch, SetStateAction } from 'react';
 import { IdCard, FileText, CreditCard } from 'lucide-react';
 import type { ProfileData, IdentityDocument, IdentityDocumentType } from '../../types';
 import { createIdentityDocument } from '../../profileHandlers';
-import { getSession } from '../../../../../utils/auth/authService';
+import type { StoreFile } from '@/hooks/useProofOfResidenceUpload';
 import { toast } from 'sonner';
-import { projectId } from '../../../../../utils/supabase/info';
 
 // ============================================================================
 // Hook Input
@@ -25,6 +24,7 @@ interface Deps {
   setIdentityDocsInEditMode: Dispatch<SetStateAction<Set<string>>>;
   /** Each open document as it was when Edit was pressed, for Cancel. */
   beforeEdit: Map<string, IdentityDocument>;
+  storeFile: StoreFile;
 }
 
 export function createIdentityDocumentHandlers({
@@ -33,6 +33,7 @@ export function createIdentityDocumentHandlers({
   setIdentityDocToDelete,
   setIdentityDocsInEditMode,
   beforeEdit,
+  storeFile,
 }: Deps) {
   const hasDocumentType = (type: IdentityDocumentType) =>
     profileData.identityDocuments.some((doc) => doc.type === type);
@@ -60,55 +61,17 @@ export function createIdentityDocumentHandlers({
   const handleDocumentUpload = async (id: string, event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('File size must be less than 5MB');
-      return;
-    }
-    const validTypes = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
-    if (!validTypes.includes(file.type)) {
-      toast.error('Please upload a PDF, JPG, or PNG file');
-      return;
-    }
-    try {
-      const session = await getSession();
-      if (!session) {
-        toast.error('You must be logged in to upload files');
-        return;
-      }
-      toast.info('Uploading document...');
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('userId', session.user.id);
-      const response = await fetch(
-        `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/profile/upload`,
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${session.access_token}` },
-          body: formData,
-        },
-      );
-      if (!response.ok) throw new Error('Upload failed');
-      const result = await response.json();
-      setProfileData((prev) => ({
-        ...prev,
-        identityDocuments: prev.identityDocuments.map((doc) =>
-          doc.id === id
-            ? {
-                ...doc,
-                fileName: file.name,
-                fileSize: file.size,
-                fileUrl: result.path,
-                uploadDate: new Date().toISOString(),
-                isVerified: false,
-              }
-            : doc,
-        ),
-      }));
+    event.target.value = ''; // Permit choosing the same file again after an error.
+    await storeFile(id, file, (fileUrl) => {
+      updateIdentityDocument(id, {
+        fileName: file.name,
+        fileSize: file.size,
+        fileUrl,
+        uploadDate: new Date().toISOString(),
+        isVerified: false,
+      });
       toast.success('Document uploaded successfully');
-    } catch (error) {
-      console.error('Upload error:', error);
-      toast.error('Failed to upload document');
-    }
+    });
   };
 
   const updateIdentityDocument = (id: string, updates: Partial<IdentityDocument>) => {

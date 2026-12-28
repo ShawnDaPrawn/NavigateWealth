@@ -143,22 +143,27 @@ export function useIntegrationsTabMutations({
             row.publishStatus !== 'skipped',
         )
         .map((row) => row.id);
-      return productManagementApi.publishIntegrationSyncRun(
+      const run = await productManagementApi.publishIntegrationSyncRun(
         visibleStagedRunForSelection.id,
         selectedProviderId!,
         selectedCategoryId,
         rowIds,
       );
+      return { run, rowIds };
     },
-    onSuccess: (run) => {
-      const newlyPublishedRows = Math.max(
-        0,
-        run.summary.publishedRows - (visibleStagedRunForSelection?.summary.publishedRows || 0),
-      );
+    onSuccess: ({ run, rowIds }) => {
+      const asked = run.rows.filter((row) => rowIds.includes(row.id));
+      const published = asked.filter((row) => row.publishStatus === 'published').length;
+      // A policy corrected since, one that is gone, or one whose fields are
+      // locked is not written, and the server says so on its row.
+      const left = asked.length - published;
       setStagedRun(run);
-      toast.success(
-        `Published ${newlyPublishedRows} policy row${newlyPublishedRows === 1 ? '' : 's'}.`,
-      );
+      const text = `Published ${published} policy row${published === 1 ? '' : 's'}.`;
+      if (left === 0) toast.success(text);
+      else {
+        const leftText = left === 1 ? '1 row was' : `${left} rows were`;
+        toast.warning(`${text} ${leftText} not published: see the status and warnings below.`);
+      }
       queryClient.invalidateQueries({
         queryKey: integrationsKeys.history(selectedProviderId, selectedCategoryId),
       });
@@ -442,6 +447,9 @@ export function useIntegrationsTabMutations({
 
   // Save Config Mutation
   const saveConfigMutation = useMutation({
+    // Without a key of its own, a save that ends after another product was opened
+    // would be handled as a save of that one.
+    mutationKey: integrationsKeys.config(selectedProviderId, selectedCategoryId),
     mutationFn: async () => {
       if (!selectedProviderId || !selectedCategoryId) throw new Error('Missing selection');
       const fieldBindings = buildIntegrationBindingsForFields(

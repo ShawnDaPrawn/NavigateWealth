@@ -20,6 +20,7 @@ import { formatCurrency } from '../../utils/currencyFormatter';
 import { projectId, publicAnonKey } from '../../utils/supabase/info';
 import { toast } from 'sonner';
 import { getSupabaseClient } from '../../utils/supabase/client';
+import { openDocument } from '../../utils/platform/openDocument';
 import { structuredFieldText } from '@/shared/policyFieldText';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/integrations`;
@@ -203,28 +204,18 @@ export function PolicyDetailModal({
 
     setDownloading(true);
     try {
-      const supabase = getSupabaseClient();
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData?.session?.access_token || publicAnonKey;
-
-      const res = await fetch(
-        `${API_BASE}/policy-documents/download?policyId=${policyId}&clientId=${clientId}`,
-        { headers: { Authorization: `Bearer ${token}` } },
-      );
-
-      if (!res.ok) {
-        const errorBody = await res.text().catch(() => '');
-        console.error('Document download failed:', res.status, errorBody);
-        toast.error('Unable to download document. Please try again.');
-        return;
-      }
-
-      const data = await res.json();
-      if (data.url) {
-        window.open(data.url, '_blank');
-      } else {
-        toast.error('Download URL not available.');
-      }
+      await openDocument(async () => {
+        const supabase = getSupabaseClient();
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token || publicAnonKey;
+        const res = await fetch(
+          `${API_BASE}/policy-documents/download?policyId=${policyId}&clientId=${clientId}`,
+          { headers: { Authorization: `Bearer ${token}` } },
+        );
+        if (!res.ok) throw new Error(`The server answered ${res.status}`);
+        const { url } = (await res.json()) as { url: string };
+        return url;
+      }, document?.fileName ?? '');
     } catch (error) {
       console.error('Error downloading policy document:', error);
       toast.error('Unable to download document. Please try again.');

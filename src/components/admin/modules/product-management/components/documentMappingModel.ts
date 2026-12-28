@@ -22,6 +22,8 @@ export interface BulkResults {
   totalProcessed: number;
   successCount: number;
   failCount: number;
+  /** Documents never reached, when the run was cut off before its end. */
+  unreadCount?: number;
   results: Array<{ policyId: string; status: string; confidence?: number; error?: string }>;
 }
 

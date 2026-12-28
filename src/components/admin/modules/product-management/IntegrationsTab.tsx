@@ -8,8 +8,8 @@ import {
   PortalProviderConnection,
   PortalSyncJob,
   ProductCategoryId,
+  type IntegrationStats,
   getPortalAutomationCategoryOptions,
-  DEFAULT_MAPPING_SETTINGS,
 } from './types';
 import { productManagementApi } from './api';
 import { GuidedSignInDialog } from './integrations/connections/GuidedSignInDialog';
@@ -35,9 +35,15 @@ import { toast } from 'sonner';
 import { ChevronLeft, Loader2 } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { integrationsKeys } from '../../../../utils/queryKeys';
+import { useMappingDraft } from './hooks/useMappingDraft';
 import { useProductSchema } from './hooks/useProductSchema';
 import { useIntegrationsTabMutations } from './useIntegrationsTabMutations';
-import { buildIntegrationBindingsForFields } from '@/shared/integrations/binding-utils';
+
+const NO_SYNC_YET: IntegrationStats = {
+  lastAttempted: '-',
+  lastUpdateStatus: null,
+  lastSuccessful: '-',
+};
 
 export function IntegrationsTab() {
   const queryClient = useQueryClient();
@@ -70,10 +76,6 @@ export function IntegrationsTab() {
   const [selectedPortalCredentialProfileId, setSelectedPortalCredentialProfileId] = useState('');
   /** The provider whose guided sign-in is open, or null when it is closed. */
   const [guidedSignInProviderId, setGuidedSignInProviderId] = useState<string | null>(null);
-
-  // Mapping Configuration State (Local Mutable)
-  const [configBindings, setConfigBindings] = useState<IntegrationFieldBinding[]>([]);
-  const [configSettings, setConfigSettings] = useState(DEFAULT_MAPPING_SETTINGS);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -153,44 +155,47 @@ export function IntegrationsTab() {
           ],
   );
 
-  // Reset UI when provider changes
+  // Another provider: nothing in hand belongs to it. Only then, and not when
+  // the list of providers is fetched again: a colleague's upload changes that
+  // list, and it threw away the product, the spreadsheet and the run in hand.
   useEffect(() => {
-    if (selectedProvider) {
-      const options = getPortalAutomationCategoryOptions(selectedProvider.categoryIds);
-      setSelectedCategoryId(openingCategory(options, askedCategory));
+    setSelectedCategoryId('');
+    setUploadedFile(null);
+    setRawFile(null);
+    setShowUploadPreview(false);
+    setPreviewData(null);
+    setStagedRun(null);
+    setPortalJob(null);
+  }, [selectedProviderId]);
 
-      setUploadedFile(null);
-      setRawFile(null);
-      setShowUploadPreview(false);
-      setPreviewData(null);
-      setStagedRun(null);
-      setPortalJob(null);
-      setConfigBindings([]);
-      setConfigSettings(DEFAULT_MAPPING_SETTINGS);
-    }
-  }, [selectedProviderId, providers, selectedProvider, askedCategory]);
+  useEffect(() => {
+    if (!selectedProvider) return;
+    const options = getPortalAutomationCategoryOptions(selectedProvider.categoryIds);
+    setSelectedCategoryId((current) =>
+      (options as string[]).includes(current) ? current : openingCategory(options, askedCategory),
+    );
+  }, [selectedProvider, askedCategory]);
 
   // 2. Fetch History & Stats
-  const { data: integrationStats } = useQuery({
+  const { data: integrationStats = NO_SYNC_YET } = useQuery({
     queryKey: integrationsKeys.history(selectedProviderId, selectedCategoryId),
     enabled: !!selectedProviderId && !!selectedCategoryId,
     queryFn: () =>
       productManagementApi.fetchIntegrationHistory(selectedProviderId!, selectedCategoryId),
-    initialData: { lastAttempted: '-', lastUpdateStatus: null, lastSuccessful: '-' },
   });
 
-  // 3. Fetch Config
-  const { data: serverConfig } = useQuery({
-    queryKey: integrationsKeys.config(selectedProviderId, selectedCategoryId),
-    enabled: !!selectedProviderId && !!selectedCategoryId,
-    queryFn: () =>
-      productManagementApi.fetchIntegrationConfig(selectedProviderId!, selectedCategoryId),
-  });
+  const {
+    currentFields: categoryFields,
+    isLoading: isLoadingCategoryFields,
+    error: fieldsError,
+    refetch: refetchFields,
+  } = useProductSchema((selectedCategoryId || '') as ProductCategoryId | '');
 
-  const { currentFields: categoryFields, isLoading: isLoadingCategoryFields } = useProductSchema(
-    (selectedCategoryId || '') as ProductCategoryId | '',
-  );
+  // 3. The mapping: the saved one, with the adviser's edits on top
+  const mapping = useMappingDraft(selectedProviderId, selectedCategoryId, categoryFields);
+  const { bindings: configBindings, settings: configSettings } = mapping;
   const mappingBindings: IntegrationFieldBinding[] = configBindings;
+  const mappingError = mapping.loadError ?? (categoryFields.length === 0 ? fieldsError : null);
 
   const { data: portalFlow, isLoading: isLoadingPortalFlow } = useQuery({
     queryKey: integrationsKeys.portalFlow(selectedProviderId, selectedCategoryId),
@@ -404,28 +409,6 @@ export function IntegrationsTab() {
     );
   }, [selectedCategoryId, selectedProviderId]);
 
-  // Sync server config to local state
-  useEffect(() => {
-    if (!serverConfig) {
-      if (!selectedCategoryId) {
-        setConfigBindings([]);
-      }
-      return;
-    }
-    setConfigBindings(
-      buildIntegrationBindingsForFields(
-        categoryFields,
-        serverConfig.fieldBindings || [],
-        serverConfig.fieldMapping || {},
-      ) as IntegrationFieldBinding[],
-    );
-    setConfigSettings({
-      autoMap: !!serverConfig.settings?.autoMap,
-      ignoreUnmatched: !!serverConfig.settings?.ignoreUnmatched,
-      strictMode: !!serverConfig.settings?.strictMode,
-      autoPublish: !!serverConfig.settings?.autoPublish,
-    });
-  }, [categoryFields, selectedCategoryId, serverConfig]);
   const {
     processFileMutation,
     publishRunMutation,
@@ -470,9 +453,10 @@ export function IntegrationsTab() {
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      processSelectedFile(e.target.files[0]);
-    }
+    const file = e.target.files?.[0];
+    // Emptied, or choosing the corrected file under the same name does nothing.
+    e.target.value = '';
+    if (file) processSelectedFile(file);
   };
 
   const processSelectedFile = (file: File) => {
@@ -499,35 +483,8 @@ export function IntegrationsTab() {
     });
   };
 
-  const handleUpdateBinding = (targetFieldId: string, patch: Partial<IntegrationFieldBinding>) => {
-    setConfigBindings((currentBindings) => {
-      const nextBindings = currentBindings.map((binding) =>
-        binding.targetFieldId === targetFieldId ? { ...binding, ...patch, targetFieldId } : binding,
-      );
-
-      if (nextBindings.some((binding) => binding.targetFieldId === targetFieldId)) {
-        return nextBindings;
-      }
-
-      return [
-        ...nextBindings,
-        {
-          targetFieldId,
-          targetFieldName: targetFieldId,
-          columnName: '',
-          blankBehavior: 'ignore',
-          ...patch,
-        },
-      ];
-    });
-  };
-
-  const handleSettingChange = (key: keyof typeof configSettings, value: boolean) => {
-    setConfigSettings((prev) => ({ ...prev, [key]: value }));
-  };
-
   const handleSaveConfiguration = () => {
-    saveConfigMutation.mutate();
+    saveConfigMutation.mutate(undefined, { onSuccess: mapping.beginSave() });
   };
 
   const handleCategoryChange = (categoryId: string) => {
@@ -816,19 +773,31 @@ export function IntegrationsTab() {
 
         {/* Tab: Mapping Configuration */}
         <TabsContent value="mapping" className="m-0 focus-visible:outline-none">
-          <MappingTab
-            provider={selectedProvider}
-            selectedCategoryId={selectedCategoryId}
-            categoryFields={categoryFields}
-            configBindings={configBindings}
-            configSettings={configSettings}
-            onUpdateBinding={handleUpdateBinding}
-            onUpdateSetting={handleSettingChange}
-            onSave={handleSaveConfiguration}
-            onDownloadTemplate={() => downloadTemplateMutation.mutate()}
-            isDownloadingTemplate={downloadTemplateMutation.isPending}
-            isLoadingFields={isLoadingCategoryFields}
-          />
+          {mappingError ? (
+            <ErrorState
+              title="Unable to load this mapping"
+              onRetry={() => {
+                void mapping.refetch();
+                void refetchFields();
+              }}
+              details={mappingError.message}
+            />
+          ) : (
+            <MappingTab
+              provider={selectedProvider}
+              selectedCategoryId={selectedCategoryId}
+              categoryFields={categoryFields}
+              configBindings={configBindings}
+              configSettings={configSettings}
+              onUpdateBinding={mapping.updateBinding}
+              onUpdateSetting={mapping.updateSetting}
+              onSave={handleSaveConfiguration}
+              isSaving={saveConfigMutation.isPending}
+              onDownloadTemplate={() => downloadTemplateMutation.mutate()}
+              isDownloadingTemplate={downloadTemplateMutation.isPending}
+              isLoadingFields={isLoadingCategoryFields || mapping.isLoading}
+            />
+          )}
         </TabsContent>
 
         {/* Tab: Portal Automation */}

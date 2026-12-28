@@ -233,10 +233,8 @@ export function BulkReextractDialog({
                                 )}
                                 {result.status === 'completed' ? (
                                   <Check className="h-3 w-3 text-green-600" />
-                                ) : result.status === 'failed' ? (
-                                  <XCircle className="h-3 w-3 text-red-500" />
                                 ) : (
-                                  <Loader2 className="h-3 w-3 animate-spin text-gray-400" />
+                                  <XCircle className="h-3 w-3 text-red-500" />
                                 )}
                               </div>
                             </div>
@@ -250,6 +248,16 @@ export function BulkReextractDialog({
               {/* Results Mode */}
               {bulkResults && !bulkProgress && (
                 <div className="space-y-3">
+                  {!!bulkResults.unreadCount && (
+                    <div className="flex items-start gap-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5">
+                      <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" />
+                      <span>
+                        The run stopped before the end: {bulkResults.unreadCount} of{' '}
+                        {bulkResults.totalProcessed + bulkResults.unreadCount} documents were not
+                        read. Run it again to read them.
+                      </span>
+                    </div>
+                  )}
                   <div className="grid grid-cols-3 gap-3">
                     <div className="bg-gray-50 rounded-lg p-3 text-center">
                       <p className="text-lg font-bold text-gray-900">

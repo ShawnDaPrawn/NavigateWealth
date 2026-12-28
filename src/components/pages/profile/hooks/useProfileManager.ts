@@ -114,14 +114,12 @@ export function useProfileManager({
   const [proofOfBankToDelete, setProofOfBankToDelete] = useState<string | null>(null);
   const [proofOfResidenceToDelete, setProofOfResidenceToDelete] = useState(false);
 
-  const { handleProofOfResidenceUpload, uploading, cancelUpload } = useProofOfResidenceUpload(
-    loadedOwnerId,
-    (proof) => {
+  const { handleProofOfResidenceUpload, storeFile, uploading, cancelUpload } =
+    useProofOfResidenceUpload(loadedOwnerId, (proof) => {
       setProfileData((prev) => ({ ...prev, ...proof }));
       setProofOfResidenceInEditMode(false);
       setSaveSuccess(false);
-    },
-  );
+    });
 
   // ── Validation state ────────────────────────────────────────────
   const [incomeValidationError, setIncomeValidationError] = useState('');
@@ -447,6 +445,7 @@ export function useProfileManager({
     setProofOfResidenceInEditMode,
     setProofOfResidenceToDelete,
     selfEmployedBeforeEdit,
+    storeFile,
   });
 
   const { updateRiskQuestion, resetRiskAssessment } = createRiskAssessmentHandlers({
@@ -474,6 +473,7 @@ export function useProfileManager({
     setIdentityDocToDelete,
     setIdentityDocsInEditMode,
     beforeEdit: identityDocsBeforeEdit.current,
+    storeFile,
   });
   // ══════════════════════════════════════════════════════════════════
   // Calculated Values (delegated to profileHandlers — §5.4 DRY)
@@ -528,6 +528,7 @@ export function useProfileManager({
     setProfileData,
     handleInputChange,
     isLoading: isLoading || uploading,
+    uploading,
     initialLoading,
     loadFailed: !initialLoading && loadedOwnerId === undefined,
     retryLoad,

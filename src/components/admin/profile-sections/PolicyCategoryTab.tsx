@@ -3,7 +3,7 @@
  * Displays and manages policies for a specific category with dynamic forms
  */
 
-import React, { useState, useEffect, Suspense, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, Suspense, useCallback, useMemo, useRef } from 'react';
 import { Plus, Loader2, FileBarChart, Calculator } from 'lucide-react';
 import { PolicyFormDialog } from './PolicyFormDialog';
 import {
@@ -16,6 +16,7 @@ import {
   useUrlState,
 } from '../layout/page';
 import { ArchivePolicyDialog } from './ArchivePolicyDialog';
+import { AssumptionsPolicyPicker } from './AssumptionsPolicyPicker';
 import { toast } from 'sonner';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../utils/api';
@@ -31,13 +32,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../ui/alert-dialog';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '../../ui/dialog';
 import { getFNAConfig, hasFNASupport } from './fna-config';
 import { useFNAManagement } from '../modules/fna';
 import { useInvalidateFnaBatchStatus } from '@/shared/fna-intake/hooks/useFnaBatchStatus';
@@ -258,20 +252,26 @@ export function PolicyCategoryTab({
   }, [categoryId]);
 
   const [policiesError, setPoliciesError] = useState<string | null>(null);
+  // Only the newest request fills the list: with "Archived" pressed twice, the
+  // archived answer can arrive last.
+  const newestLoad = useRef(0);
   const loadPolicies = useCallback(async () => {
+    const load = ++newestLoad.current;
     setIsLoading(true);
     try {
       const data = await api.get<{ policies?: PolicyRecord[] }>(
         `/integrations/policies?clientId=${clientId}&categoryId=${categoryId}&includeArchived=${showArchived}`,
       );
+      if (load !== newestLoad.current) return;
       setPolicies(data.policies || []);
       setPoliciesError(null);
     } catch (err) {
       console.error('Error loading policies:', err);
+      if (load !== newestLoad.current) return;
       // An error state in place of the table, not "No policies added".
       setPoliciesError(err instanceof Error ? err.message : String(err));
     } finally {
-      setIsLoading(false);
+      if (load === newestLoad.current) setIsLoading(false);
     }
   }, [clientId, categoryId, showArchived]);
 
@@ -717,35 +717,13 @@ export function PolicyCategoryTab({
         )}
       </Suspense>
 
-      {/* Assumptions: which policy to project */}
-      <Dialog open={assumptionsPickerOpen} onOpenChange={setAssumptionsPickerOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Assumptions</DialogTitle>
-            <DialogDescription>
-              Choose the policy whose maturity value you want to project.
-            </DialogDescription>
-          </DialogHeader>
-          <ul className="divide-y divide-gray-100 rounded-lg border">
-            {activePolicies.map((policy, i) => (
-              <li key={policy.id}>
-                <button
-                  type="button"
-                  className="w-full px-3 py-2.5 text-left text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
-                  onClick={() => openPolicyAssumptions(policy)}
-                >
-                  <span className="font-medium text-nw-ink">
-                    {String(policy.providerName ?? `Policy ${i + 1}`)}
-                  </span>
-                  {typeof policy.categoryId === 'string' && (
-                    <span className="ml-2 text-xs text-nw-text-3">{policy.categoryId}</span>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </DialogContent>
-      </Dialog>
+      <AssumptionsPolicyPicker
+        open={assumptionsPickerOpen}
+        onOpenChange={setAssumptionsPickerOpen}
+        policies={activePolicies}
+        structureOf={(policy) => subCategorySchemas[String(policy.categoryId)] ?? tableStructure}
+        onPick={openPolicyAssumptions}
+      />
 
       {/* Archive Policy Dialog */}
       <ArchivePolicyDialog

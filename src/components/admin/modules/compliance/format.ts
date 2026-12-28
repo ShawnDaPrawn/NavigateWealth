@@ -1,6 +1,11 @@
 /** Dates, tones and wording shared by the Compliance screens. */
 import type { DsTone } from '../../layout/page';
-import { saToday, type ReportStatus, type RiskBand } from '../../../../shared/compliance';
+import {
+  daysUntil,
+  saToday,
+  type ReportStatus,
+  type RiskBand,
+} from '../../../../shared/compliance';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -28,12 +33,7 @@ export function formatDateTime(value: string | null | undefined): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** Whole days from today to a date. Negative when it has passed. */
-export function daysUntil(date: string, from = today()): number {
-  const a = Date.parse(from.slice(0, 10) + 'T00:00:00Z');
-  const b = Date.parse(date.slice(0, 10) + 'T00:00:00Z');
-  return Math.round((b - a) / 86_400_000);
-}
+export { daysUntil };
 
 /** "in 12 days", "today", "3 days overdue". */
 export function dueText(date: string): string {
