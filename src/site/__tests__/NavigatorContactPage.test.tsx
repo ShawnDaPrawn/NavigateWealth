@@ -348,6 +348,22 @@ describe('Navigator contact form', () => {
     await waitFor(() => expect(document.activeElement).toBe(firstName));
   });
 
+  it('does not claim a confirmation email that could not be sent', async () => {
+    stubFetch({
+      ok: true,
+      body: { success: true, emailsSent: { admin: true, acknowledgment: false } },
+    });
+    await renderPage();
+    fill(VALID);
+    await act(async () => {
+      fireEvent.click(within(form()).getByRole('button', { name: /Send Enquiry/ }));
+    });
+    const done = await screen.findByRole('status');
+    expect(done.textContent).toContain('Thank you, Thandi. Your message is with us.');
+    expect(done.textContent).toContain("We couldn't send a confirmation to thandi@example.com.");
+    expect(done.textContent).not.toContain('A confirmation has been sent');
+  });
+
   it("passes on the honeypot's value, as the live page does", async () => {
     await renderPage();
     fill(VALID);

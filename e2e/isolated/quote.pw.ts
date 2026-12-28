@@ -39,10 +39,12 @@ test('a tax planning quote validates, retains a failed request and retries again
   await proceed.click();
   await expect(page).toHaveURL(/\/get-quote\/tax-planning$/);
   expect(requests).toEqual([{ ...contact, stage: 'initial', website: '' }]);
-  expect(await page.evaluate(() => sessionStorage.getItem('nw_quote_gateway'))).toBeNull();
 
   const next = page.getByRole('button', { name: 'Next', exact: true });
   await expect(next).toBeDisabled();
+  // Kept while the questions are open, so that going back finds "Your details" filled in.
+  const keptContact = () => page.evaluate(() => sessionStorage.getItem('nw_quote_gateway'));
+  await expect.poll(keptContact).toContain(contact.email);
   await page.getByRole('button', { name: /Individual Income Tax Return/ }).click();
   await next.click();
   const choose = (question: string, name: string) =>
@@ -95,4 +97,5 @@ test('a tax planning quote validates, retains a failed request and retries again
   expect(requests).toHaveLength(3);
   expect(requests[2]).toMatchObject(fullQuote);
   expect(await draft()).toBeNull();
+  await expect.poll(keptContact).toBeNull();
 });

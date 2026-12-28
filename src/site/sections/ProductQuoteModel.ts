@@ -85,8 +85,13 @@ import {
   type FinancialScopeState,
   type TaxpayerContextState,
 } from '../../components/pages/quote/components/taxPlanning/model';
+import { emailError, phoneError } from './formRules';
 
 export const QUOTE_SUBMIT_URL = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/quote-request/submit`;
+
+/** Whether the server accepts these details, so a refusal never waits for the last step. */
+export const contactReady = ({ firstName, lastName, email, phone }: QuoteContactDetails): boolean =>
+  Boolean(firstName.trim() && lastName.trim()) && !emailError(email) && !phoneError(phone);
 
 export interface ProductQuoteRequest {
   contact: QuoteContactDetails;

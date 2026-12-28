@@ -88,7 +88,11 @@ export function ContactForm({
   const [tried, setTried] = useState(false);
   const [failure, setFailure] = useState('');
   const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState<{ firstName: string; email: string } | null>(null);
+  const [sent, setSent] = useState<{
+    firstName: string;
+    email: string;
+    confirmed?: boolean;
+  } | null>(null);
   const doneTitle = useRef<HTMLHeadingElement>(null);
   const reopened = useRef(false);
 
@@ -138,7 +142,11 @@ export function ContactForm({
       setFailure(result.error);
       return;
     }
-    setSent({ firstName: values.firstName.trim(), email: values.email.trim() });
+    setSent({
+      firstName: values.firstName.trim(),
+      email: values.email.trim(),
+      confirmed: result.confirmed,
+    });
     setValues(EMPTY);
     setWebsite('');
     setTried(false);
@@ -160,7 +168,11 @@ export function ContactForm({
             Thank you, {sent.firstName}. Your message is with us.
           </h3>
           <p className="nwct-done-text">
-            A confirmation has been sent to {sent.email}. Here&apos;s what happens next:
+            {/* The message is saved either way; its confirmation email may not have gone out. */}
+            {sent.confirmed === false
+              ? `We couldn't send a confirmation to ${sent.email}.`
+              : `A confirmation has been sent to ${sent.email}.`}{' '}
+            Here&apos;s what happens next:
           </p>
         </div>
         <ol className="nwct-steps">

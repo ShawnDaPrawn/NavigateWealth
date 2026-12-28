@@ -15,12 +15,11 @@ import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { COMPANY } from '../../config/companyFacts';
 import { XIcon, NAVIGATE_WEALTH_X_URL } from '../../components/shared/XIcon';
 import { api } from '../../utils/api/client';
+import { EMAIL_PATTERN } from '../sections/formRules';
 import { FOOTER_LINKS, PHONE_HREF, type FooterLink } from '../siteLinks';
 
 /** The footer board writes the number in international form. */
 const FOOTER_PHONE = '(+27) 12-667-2505';
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function NewsletterForm() {
   const [email, setEmail] = useState('');

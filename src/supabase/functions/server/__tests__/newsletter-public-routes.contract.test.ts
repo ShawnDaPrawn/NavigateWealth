@@ -319,6 +319,24 @@ describe('POST /subscribe — an opt-out must not block a later signup', () => {
     expect(group.addNewsletterSubscriber).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['is refused', () => email.sendEmail.mockResolvedValueOnce(false)],
+    ['fails', () => email.sendEmail.mockRejectedValueOnce(new Error('provider down'))],
+  ])('does not say a confirmation link was sent when the email %s', async (_how, arrange) => {
+    arrange();
+    const res = await subscribe('thandi@example.com');
+
+    // Double opt-in: without the link nobody can finish signing up, so the
+    // visitor has to be asked to try again.
+    expect(res.status).toBe(502);
+    const body = await res.json();
+    expect(body.success).toBeUndefined();
+    expect(body.error).toContain('could not send the confirmation email');
+    expect(stored('thandi@example.com')).toMatchObject({ confirmed: false, active: false });
+
+    expect((await subscribe('thandi@example.com')).status).toBe(200);
+  });
+
   it('still short-circuits a genuinely active subscriber', async () => {
     seed('thandi@example.com', { confirmed: true, active: true });
 

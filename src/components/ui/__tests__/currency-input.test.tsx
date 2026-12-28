@@ -164,3 +164,88 @@ describe('NumberInputField', () => {
     expect(input.value).toBe('12345.67');
   });
 });
+
+// A phone set to South Africa may offer a comma and no point on its number pad.
+describe('a comma typed for the decimals', () => {
+  it('starts the decimals of a percentage instead of making it a hundred times bigger', () => {
+    const onValueChange = vi.fn();
+    render(
+      <NumberInputField aria-label="Rate" value={0} decimals={2} onValueChange={onValueChange} />,
+    );
+    const input = screen.getByLabelText('Rate') as HTMLInputElement;
+    typeInto(input, '10,75');
+    expect(input.value).toBe('10.75');
+    expect(onValueChange).toHaveBeenLastCalledWith(10.75);
+  });
+
+  it('starts the cents of an amount that has commas between its thousands', () => {
+    render(<NumberStateCurrency />);
+    const input = screen.getByLabelText('Amount') as HTMLInputElement;
+    typeInto(input, '1234567,89');
+    expect(input.value).toBe('1,234,567.89');
+    expect(screen.getByTestId('stored').textContent).toBe('1234567.89');
+  });
+
+  it('puts the caret after the point it became, wherever it was typed', () => {
+    render(<NumberStateCurrency initial={123450} />);
+    const input = screen.getByLabelText('Amount') as HTMLInputElement;
+    input.focus();
+    // "123,4|50" with a comma typed at the caret.
+    fireEvent.change(input, {
+      target: { value: '123,4,50', selectionStart: 6, selectionEnd: 6 },
+    });
+    expect(input.value).toBe('1,234.50');
+    expect(input.selectionStart).toBe(6);
+  });
+
+  it('is read in a pasted amount, and a comma between thousands is not', () => {
+    render(<NumberStateCurrency initial={1500000} />);
+    const input = screen.getByLabelText('Amount') as HTMLInputElement;
+    const paste = (value: string) => {
+      fireEvent.change(input, { target: { value } });
+      return input.value;
+    };
+    expect(paste('R 1 234,50')).toBe('1,234.50');
+    expect(paste('')).toBe('');
+    expect(paste('1,234')).toBe('1,234');
+    expect(paste('1,234.5')).toBe('1,234.5');
+  });
+
+  it.each([
+    ['1,500,000', '1,500,000', '1500000'],
+    ['12,345,678.9', '12,345,678.9', '12345678.9'],
+    ['1,500,50', '1,500.50', '1500.5'],
+    ['1,50', '1.50', '1.5'],
+  ])('is a comma between thousands once three digits follow it: %s', (typed, shown, stored) => {
+    render(<NumberStateCurrency />);
+    const input = screen.getByLabelText('Amount') as HTMLInputElement;
+    typeInto(input, typed);
+    expect(input.value).toBe(shown);
+    expect(screen.getByTestId('stored').textContent).toBe(stored);
+  });
+
+  it('keeps the cents of an amount the person comes back to', () => {
+    render(<NumberStateCurrency />);
+    const input = screen.getByLabelText('Amount') as HTMLInputElement;
+    typeInto(input, '1234,50');
+    fireEvent.blur(input);
+    typeInto(input, '0');
+    expect(input.value).toBe('1,234.50');
+  });
+
+  it('is never read into the commas between thousands when digits are deleted or replaced', () => {
+    render(<NumberStateCurrency initial={1234} />);
+    const input = screen.getByLabelText('Amount') as HTMLInputElement;
+    const edit = (value: string, caret = value.length) => {
+      fireEvent.change(input, { target: { value: '1,234' } });
+      fireEvent.change(input, {
+        target: { value, selectionStart: caret, selectionEnd: caret },
+      });
+      return input.value;
+    };
+    expect(edit('1,23')).toBe('123');
+    expect(edit('1,')).toBe('1');
+    expect(edit(',234', 0)).toBe('234');
+    expect(edit('1,25')).toBe('125');
+  });
+});

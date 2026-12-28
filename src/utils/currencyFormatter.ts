@@ -143,7 +143,8 @@ export function cleanCurrencyInput(value: string | number | undefined | null): s
 // so an amount looks the same while it is typed as when it is displayed:
 //
 //   - digits only, with a comma between every three digits of the rands;
-//   - one "." starts the cents, at most `decimals` digits after it;
+//   - one "." starts the cents, at most `decimals` digits after it, and a comma
+//     typed for the decimals becomes that "." (`decimalCommaToPoint`);
 //   - no leading zeros: typing 265 into an empty or zero field gives 265, never
 //     0265, and "." on its own becomes "0.";
 //   - a leading "-" only where the field allows negative numbers.
@@ -187,6 +188,24 @@ export function formatAmountWhileTyping(input: string, options: AmountTypingOpti
     .replace(/\./g, '')
     .slice(0, decimals);
   return `${sign}${grouping ? groupThousands(integer || '0') : integer || '0'}.${fraction}`;
+}
+
+/**
+ * `text` with a comma that starts the decimals written as the "." the field
+ * keeps. A phone set to South Africa may offer a comma and no point, and
+ * dropping it read 10,75% as 1075%.
+ *
+ * The field writes commas of its own between thousands, so only a comma in what
+ * was typed or pasted just now counts, and only with at most two digits after
+ * it: "1 234,50" has cents, "1,234" does not.
+ */
+export function decimalCommaToPoint(text: string, previous: string, caret: number): string {
+  let start = 0;
+  while (start < caret && text[start] === previous[start]) start += 1;
+  const comma = text.slice(0, caret).lastIndexOf(',');
+  const decimals = /^\d{0,2}\s*$/.test(text.slice(comma + 1, caret));
+  if (comma < start || !decimals || text.includes('.')) return text;
+  return `${text.slice(0, comma)}.${text.slice(comma + 1)}`;
 }
 
 /** The number in a typed amount, or undefined while nothing has been typed. */

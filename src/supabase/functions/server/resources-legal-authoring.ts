@@ -306,6 +306,11 @@ export async function duplicateLegalDocumentVersionToDraft(
     throw new NotFoundError('Legal document version not found');
   }
 
+  const live = definition.currentPublishedVersionId
+    ? (await listLegalDocumentVersions(slug)).find(
+        (version) => version.id === definition.currentPublishedVersionId,
+      )
+    : undefined;
   const now = new Date().toISOString();
   const nextDraftId = crypto.randomUUID();
   const normalizedLegacyCopy =
@@ -317,6 +322,10 @@ export async function duplicateLegalDocumentVersionToDraft(
   const nextDraft: LegalDocumentVersion = {
     ...sourceVersion,
     id: nextDraftId,
+    // A copy is a new version: it takes the number after the live one, as any
+    // new draft does, and publishing asks for its own date.
+    versionNumber: live ? incrementLegalVersion(live.versionNumber) : sourceVersion.versionNumber,
+    effectiveDate: null,
     status: 'draft',
     contentFormat: normalizedLegacyCopy ? 'normalized_rich_text' : sourceVersion.contentFormat,
     createdAt: now,

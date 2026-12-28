@@ -3,7 +3,13 @@
  * POST /contact-form/submit accepts, so a form never sends something the
  * server will refuse and the visitor learns what is wrong beside the field.
  */
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * The server's own rule for an address (zod's `z.string().email()`), so that
+ * "thandi@example.com." is caught here and not after the form is sent.
+ */
+export const EMAIL_PATTERN =
+  /^(?:[\w'+-]+\.)*[\w'+-]*[\w+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
 const PHONE_PATTERN = /^[\d\s\-+()]+$/;
 
 /** An error message, or undefined when the value is acceptable. */

@@ -135,8 +135,12 @@ it('books an eligible SAST slot and allows the applicant to correct a blocked em
     }),
     { retryTransientFailures: false },
   );
+  post.mockResolvedValueOnce({ success: true, emailsSent: { acknowledgment: false } });
   click('Confirm Booking');
   expect(await screen.findByText('2:30 PM (SAST)')).toBeTruthy();
+  expect(screen.getByText(/request but couldn't send a confirmation to/).textContent).toContain(
+    'kim@example.test',
+  );
   fireEvent.click(await screen.findByText('Done'));
   expect(close).toHaveBeenCalledWith(false);
 });

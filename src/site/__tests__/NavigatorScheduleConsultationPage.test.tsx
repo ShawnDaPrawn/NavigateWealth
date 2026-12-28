@@ -97,7 +97,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-19T08:00:00Z'));
   post().mockReset();
-  post().mockResolvedValue({ success: true });
+  post().mockResolvedValue({ success: true, emailsSent: { admin: true, acknowledgment: true } });
   vi.mocked(trackConsultationFlowStarted).mockClear();
 });
 
@@ -440,6 +440,24 @@ describe('Navigator booking details and sending', () => {
     ).toBe('true');
     const summary = screen.getByRole('complementary', { name: 'Your booking' });
     expect(within(summary).getAllByText('Not selected yet')).toHaveLength(2);
+  });
+
+  it('says so when the request is saved but its confirmation email did not go out', async () => {
+    post().mockResolvedValue({
+      success: true,
+      emailsSent: { admin: true, acknowledgment: false },
+    });
+    await renderPage();
+    toDetails();
+    fill(VALID);
+    pressContinue();
+    await act(async () => {
+      fireEvent.click(within(card()).getByRole('button', { name: /Confirm Booking/ }));
+    });
+    expect(await screen.findByRole('heading', { name: 'Request Received!' })).toBeDefined();
+    expect(card().textContent).toContain(
+      "We've received your request but couldn't send a confirmation to thandi@example.com.",
+    );
   });
 
   it('disables Confirm Booking while sending', async () => {

@@ -21,7 +21,9 @@ export interface ContactEnquiry {
   website?: string;
 }
 
-export type ContactEnquiryResult = { ok: true } | { ok: false; error: string };
+export type ContactEnquiryResult =
+  /** `confirmed`: whether the confirmation email to the person went out. */
+  { ok: true; confirmed?: boolean } | { ok: false; error: string };
 
 export async function submitContactEnquiry(enquiry: ContactEnquiry): Promise<ContactEnquiryResult> {
   try {
@@ -41,7 +43,7 @@ export async function submitContactEnquiry(enquiry: ContactEnquiry): Promise<Con
       console.error('Contact form submission error:', result);
       return { ok: false, error: result.error || 'Something went wrong. Please try again.' };
     }
-    return { ok: true };
+    return { ok: true, confirmed: result.emailsSent?.acknowledgment };
   } catch (error) {
     console.error('Contact form network error:', error);
     return {

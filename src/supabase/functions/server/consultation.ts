@@ -21,7 +21,6 @@ import * as kv from './kv_store.tsx';
 import {
   createPlainTextEmail,
   createEmailTemplate,
-  isEmailConfigured,
   sendEmail,
   getFooterSettings,
 } from './email-service.ts';
@@ -327,17 +326,10 @@ app.post(
       );
     }
 
-    // --- Send emails (fire-and-forget, do not block the response) ----------------
-    if (!isEmailConfigured()) {
-      log.error('Email provider not configured. Emails will not be sent.');
-      return c.json(
-        {
-          error: 'Email service not configured',
-          consultationId,
-        },
-        500,
-      );
-    }
+    // --- Write the emails --------------------------------------------------------
+    // The request is saved by now, so whatever becomes of its emails it is
+    // answered as received: an error here had the visitor book a second time.
+    // `emailsSent` says which went out.
 
     // Format preferred times for display
     const preferredTimes = [

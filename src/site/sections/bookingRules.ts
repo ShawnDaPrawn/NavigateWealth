@@ -4,6 +4,8 @@
  * sends something the server will refuse) and how the arrow keys move through
  * a radio group.
  */
+import { EMAIL_PATTERN } from './formRules';
+
 export type DetailsField = 'name' | 'email' | 'phone' | 'notes';
 export type DetailsValues = Record<DetailsField, string>;
 export type DetailsErrors = Partial<Record<Exclude<DetailsField, 'notes'>, string>>;
@@ -13,7 +15,6 @@ export const DETAILS_ORDER = ['name', 'email', 'phone'] as const;
 /** The fields' element ids, so the page can move focus to the first error. */
 export const fieldId = (field: DetailsField) => `nwbk-${field}`;
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** POST /consultation/request's own phone rule (consultation-validation.ts). */
 const PHONE_PATTERN = /^[\d\s\-+()]{7,}$/;
 /** The longest values the endpoint accepts. */
