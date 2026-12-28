@@ -82,6 +82,21 @@ describe('a published analysis, for the client', () => {
     });
   });
 
+  it('leaves out the recommendations the adviser decided against', () => {
+    const recommendations = [
+      { title: 'Use the allowance', status: 'accepted' },
+      { title: 'Sell the flat', status: 'rejected' },
+      { title: 'From before there was a choice' },
+      null,
+    ];
+    expect(shown({ recommendations })).toEqual({
+      ...published,
+      recommendations: [recommendations[0], recommendations[2], null],
+    });
+    const stored = { ...published, recommendations };
+    expect(publishedAnalysisFor(adviser, stored)).toBe(stored);
+  });
+
   it('is nothing at all while it is not published', () => {
     expect(shown({ status: 'draft', results: { shortfall: 1 } })).toBeNull();
     expect(shown({ status: 'archived' })).toBeNull();

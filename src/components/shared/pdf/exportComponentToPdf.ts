@@ -38,6 +38,7 @@ const PRINT_CSS = `
   .${PRINT_LAYER} { position: static !important; width: auto !important; height: auto !important; }
   .${PRINT_LAYER} [data-slot='card-header'] { break-inside: avoid; break-after: avoid; }
   .${PRINT_LAYER} [data-slot='card-content'] > * { break-inside: avoid; }
+  .${PRINT_LAYER} .grid > [data-slot='card'] { break-inside: avoid; }
 }`;
 
 export async function exportComponentToPdf(

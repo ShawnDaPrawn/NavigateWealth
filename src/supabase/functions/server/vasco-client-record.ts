@@ -39,6 +39,7 @@ import {
 import { loadSchemaFields } from './book-insights-service.ts';
 import { ageFromDateOfBirth, measuresFromPolicies, toAmount } from './book-insights-core.ts';
 import { getPortfolioSummary } from './client-portal-service.ts';
+import { withoutLeftOut } from './needs-analysis-client-view.ts';
 import {
   CLIENT_POLICY_FIELD_TYPES,
   CLIENT_VIEW,
@@ -272,7 +273,8 @@ async function needsAnalysesSection(clientId: string, view: RecordView): Promise
           note: 'A draft is in progress; nothing is published yet.',
         };
       }
-      const latest = read(published, CLIENT_VIEW.analysis[area], view);
+      const told = view === 'staff' ? published : withoutLeftOut(published);
+      const latest = read(told, CLIENT_VIEW.analysis[area], view);
       const serialised = JSON.stringify(latest ?? {});
       return {
         area,

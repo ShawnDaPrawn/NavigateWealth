@@ -29,6 +29,7 @@ import type { FNAStep1Problem } from '../../fna';
 import { useFormPrefill } from '../../form-prefill';
 import type { EstatePlanningInputs, FamilyInformation, WillInformation } from '../types';
 import { formatCurrencyWhole } from '../../../../../utils/currencyFormatter';
+import { ESTATE_MARITAL_STATUS_LABELS } from '../../../../../shared/fna-calculations/words';
 import {
   buildDefaultEstateInputs,
   ESTATE_STEP1_TAB_LABELS,
@@ -36,15 +37,6 @@ import {
   mergePrefillIntoEstateInputs,
   type EstateStep1Tab,
 } from './estateWizardInputs';
-
-const MARITAL_STATUS_LABELS: Record<FamilyInformation['maritalStatus'], string> = {
-  single: 'Single',
-  married_cop: 'Married in community of property',
-  married_anc: 'Married out of community (ANC)',
-  married_customary: 'Customary marriage',
-  divorced: 'Divorced',
-  widowed: 'Widowed',
-};
 
 const WILL_OPTIONS: Record<WillInformation['hasValidWill'], string> = {
   yes: 'Yes',
@@ -190,7 +182,7 @@ export function Step1InformationGathering({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {Object.entries(MARITAL_STATUS_LABELS).map(([value, label]) => (
+                    {Object.entries(ESTATE_MARITAL_STATUS_LABELS).map(([value, label]) => (
                       <SelectItem key={value} value={value}>
                         {label}
                       </SelectItem>

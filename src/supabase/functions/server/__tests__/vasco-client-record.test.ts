@@ -216,6 +216,23 @@ describe('sections', () => {
     expect(none.needs_analyses).toMatchObject({ analyses: [], note: expect.any(String) });
   });
 
+  it('tells a client no recommendation that the adviser left out of their report', async () => {
+    kvStore.set(`tax-planning-fna:client:${CLIENT}:t1`, {
+      id: 't1',
+      status: 'published',
+      recommendations: [
+        { title: 'Use the tax-free allowance', status: 'accepted' },
+        { title: 'Sell the flat', status: 'rejected' },
+      ],
+    });
+    const told = JSON.stringify(await load(CLIENT, ['needs_analyses'], 'client'));
+    expect(told).toContain('Use the tax-free allowance');
+    expect(told).not.toContain('Sell the flat');
+
+    const staff = JSON.stringify(await load(CLIENT, ['needs_analyses'], 'staff'));
+    expect(staff).toContain('Sell the flat');
+  });
+
   it('includes documents uploaded through the tax and estate planning modules', async () => {
     kvStore.set(`doc:${CLIENT}:1`, { name: 'Will.pdf', uploadDate: '2026-10-01' });
     kvStore.set(`tax_doc:${CLIENT}:t1`, { name: 'IRP5 2026.pdf', uploadDate: '2026-08-01' });
