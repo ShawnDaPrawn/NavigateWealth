@@ -15,12 +15,10 @@ import {
 } from '../../components/seo/SEO';
 import { buildArticleTitle } from '../../components/seo/seo-config';
 import { knownArticleCanonicalUrl } from '../../components/seo/articleCanonical';
-import {
-  estimateReadingTime,
-  formatDate,
-} from '../../components/pages/articleDetail/articleHelpers';
+import { formatDate } from '../../components/pages/articleDetail/articleHelpers';
 import type { ArticleDisplay } from '../../components/pages/articleDetail/articleTypes';
 import { formatNumber } from '../../shared/formatting/format';
+import { readingMinutes } from '../../shared/publications/articleText';
 
 // ── Fields, resolved as the live page resolves them ─────────────────────────
 
@@ -63,7 +61,7 @@ export function articleFacts(article: ArticleDisplay): ArticleFacts {
       article.thumbnail_image_url ||
       '',
     author: article.author_name || 'Navigate Wealth',
-    readingTime: article.reading_time_minutes || estimateReadingTime(body),
+    readingTime: article.reading_time_minutes || readingMinutes(body),
     published,
     updated: updated && updated !== published ? updated : '',
     views:

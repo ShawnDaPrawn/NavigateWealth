@@ -107,7 +107,7 @@ export function ArticleEditor({
     },
   });
   const { formData, stored, errors, isDirty, isSaving, updateField, updateMultipleFields } = form;
-  const { save, saveInPlace, setStored, validate } = form;
+  const { save, saveInPlace, setStored, showStored, validate } = form;
 
   // Data fetching
   const { categories, isLoading: categoriesLoading } = useCategories({ activeOnly: true });
@@ -156,39 +156,17 @@ export function ArticleEditor({
   const showVersionHistory = historyParam === 'history';
   const setShowVersionHistory = (open: boolean) => setHistoryParam(open ? 'history' : '');
 
-  // Version restore handler — refetches article data and resets form in-place
   const handleVersionRestore = useCallback(async () => {
     if (!article?.id) return;
     try {
-      const restoredArticle = await PublicationsAPI.Articles.getArticle(article.id);
-      setStored(restoredArticle);
-      // Map restored server data back to the form shape
-      updateMultipleFields({
-        title: restoredArticle.title,
-        subtitle: restoredArticle.subtitle || '',
-        slug: restoredArticle.slug,
-        excerpt: restoredArticle.excerpt,
-        body: restoredArticle.body || restoredArticle.content || '',
-        category_id: restoredArticle.category_id,
-        type_id: restoredArticle.type_id,
-        feature_image_url: restoredArticle.hero_image_url || restoredArticle.featured_image || '',
-        thumbnail_image_url: restoredArticle.thumbnail_image_url || '',
-        author_name: restoredArticle.author_name || '',
-        reading_time_minutes: restoredArticle.reading_time_minutes || 5,
-        status: restoredArticle.status,
-        is_featured: restoredArticle.is_featured,
-        scheduled_publish_at: restoredArticle.scheduled_for || '',
-        meta_title: restoredArticle.seo_title || '',
-        meta_description: restoredArticle.meta_description || restoredArticle.seo_description || '',
-      });
+      showStored(await PublicationsAPI.Articles.getArticle(article.id));
       setHistoryParam('');
-      toast.success('Version restored — editor updated with restored content');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to refetch restored article';
       setError(msg);
       console.error('Version restore refetch error:', err);
     }
-  }, [article?.id, setStored, updateMultipleFields, setHistoryParam]);
+  }, [article?.id, showStored, setHistoryParam]);
 
   // Auto-generate slug from title
   useEffect(() => {
@@ -265,8 +243,9 @@ export function ArticleEditor({
   // its own type, so that field alone is not an edit: any other one is.
   const fields = Object.keys(DEFAULT_ARTICLE) as Array<keyof typeof DEFAULT_ARTICLE>;
   const typed = fields.some((f) => f !== 'type_id' && formData[f] !== DEFAULT_ARTICLE[f]);
+  const unsaved = isDirty && (!!stored || typed);
   const guard = useUnsavedChangesGuard({
-    isDirty: isDirty && (!!stored || typed),
+    isDirty: unsaved,
     enabled: !categoriesLoading,
     onSave: async () => {
       if (!imageUploadInProgress) return !!(await saveInPlace());
@@ -289,11 +268,6 @@ export function ArticleEditor({
       return;
     }
 
-    if (!validate()) {
-      setError('Please fix validation errors before saving');
-      return;
-    }
-
     // Use the form hook's save() which correctly maps field names to server expectations
     const savedArticle = await save();
     if (savedArticle) {
@@ -306,10 +280,8 @@ export function ArticleEditor({
       setError('Please wait for image uploads to finish before publishing.');
       return;
     }
-    if (!validate()) {
-      setError('Please fix validation errors before publishing');
-      return;
-    }
+    setError(null);
+    if (!validate()) return;
     setPublishJob(null);
     setPublishCampaign(null);
     // Emailing subscribers is opt-in: the box starts unticked every time.
@@ -482,10 +454,8 @@ export function ArticleEditor({
       setError('Please wait for image uploads to finish before scheduling.');
       return;
     }
-    if (!validate()) {
-      setError('Please fix validation errors before scheduling');
-      return;
-    }
+    setError(null);
+    if (!validate()) return;
     setShowScheduleDialog(true);
   };
 
@@ -547,7 +517,7 @@ export function ArticleEditor({
           isOpen
           onClose={() => setShowVersionHistory(false)}
           onRestore={handleVersionRestore}
-          currentBody={formData.body}
+          unsaved={unsaved}
         />
         {leaveDialog}
       </>
@@ -574,8 +544,8 @@ export function ArticleEditor({
                 <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
                 Saving…
               </span>
-            ) : isDirty ? (
-              <span className="text-xs text-orange-600">· Unsaved changes</span>
+            ) : unsaved ? (
+              <span className="text-xs text-orange-600">{article ? '· ' : ''}Unsaved changes</span>
             ) : stored?.updated_at ? (
               <span className="text-xs">· Saved {formatSavedAt(stored.updated_at)}</span>
             ) : null}
@@ -591,7 +561,7 @@ export function ArticleEditor({
             )}
             {article?.status !== 'published' ? (
               <>
-                <Button variant="outline" onClick={handleSave} disabled={busy || !isDirty}>
+                <Button variant="outline" onClick={handleSave} disabled={busy || !unsaved}>
                   <Save className="h-4 w-4" aria-hidden="true" />
                   {saveLabel}
                 </Button>
@@ -650,7 +620,7 @@ export function ArticleEditor({
       )}
 
       {/* Validation Errors */}
-      {errors.length > 0 && <ErrorList errors={errors} title="Please fix the following errors:" />}
+      <ErrorList errors={errors} />
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as EditorView)}>

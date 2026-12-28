@@ -114,10 +114,12 @@ describe('Draft validation and editing', () => {
     expect(screen.getByText(/Article body must be/)).toBeTruthy();
     expect(screen.getByText(/Please select a category/)).toBeTruthy();
     click('Publish');
-    expect(screen.getByText(/validation errors before publishing/)).toBeTruthy();
     schedule();
-    expect(screen.getByText(/validation errors before scheduling/)).toBeTruthy();
     expect(screen.queryByText('Schedule Publication')).toBeNull();
+    // Each line goes when what it asks for is there.
+    fill(/Enter article title/, 'A title');
+    expect(screen.getByRole('alert').textContent).toMatch(/Article body must be/);
+    expect(screen.queryByText(/Title must be at least/)).toBeNull();
     expect(api.publishArticle).not.toHaveBeenCalled();
     expect(api.createArticle).not.toHaveBeenCalled();
   });
@@ -199,7 +201,7 @@ describe('Draft validation and editing', () => {
     expect(events.onSaved).not.toHaveBeenCalled();
   });
 
-  it('refetches restored content and maps legacy aliases before saving the revision', async () => {
+  it('shows a restored version as saved, and saves later edits over it', async () => {
     api.getArticle.mockResolvedValue({
       ...article,
       title: 'Restored',
@@ -214,10 +216,14 @@ describe('Draft validation and editing', () => {
     click('Restore');
     expect(await screen.findByDisplayValue('Restored')).toBeTruthy();
     expect(api.getArticle).toHaveBeenCalledWith(article.id);
+    expect(screen.queryByText(/Unsaved changes/)).toBeNull();
+    expect(button('Save draft').hasAttribute('disabled')).toBe(true);
+    fill(/Enter article title/, 'Restored, then edited');
     click('Save draft');
     expect(await screen.findByText('Article saved successfully')).toBeTruthy();
     expect(api.updateArticle.mock.calls[0][0]).toMatchObject({
       id: article.id,
+      title: 'Restored, then edited',
       body: article.body,
       hero_image_url: '/legacy.png',
       seo_description: 'Legacy',

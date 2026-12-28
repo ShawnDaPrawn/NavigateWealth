@@ -352,10 +352,10 @@ describe('article version history', () => {
   });
 
   it('strips HTML for the word and char counts', async () => {
-    kvStore.set('article:a1', article({ body: '<p>Hello <b>world</b> again</p>' }));
+    kvStore.set('article:a1', article({ body: '<h2>Hello</h2><p>w<b>orld</b> &amp; again</p>' }));
     const { data } = await json(await call('POST', '/versions/a1', { body: {} }));
-    expect(data.word_count).toBe(3);
-    expect(data.char_count).toBe('Hello world again'.length);
+    expect(data.word_count).toBe(4);
+    expect(data.char_count).toBe('Hello world & again'.length);
   });
 
   it('counts an empty body as zero words', async () => {

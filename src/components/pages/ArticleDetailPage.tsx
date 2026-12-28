@@ -41,7 +41,6 @@ import { BackToTop } from './article-detail/BackToTop';
 import { ArticleErrorState, ArticleLoadingState } from './articleDetail/ArticleStates';
 import { ShareActions } from './articleDetail/ShareActions';
 import {
-  estimateReadingTime,
   formatDate,
   getEmailTrackingTokenFromUrl,
   getSessionFlag,
@@ -53,6 +52,7 @@ import { type ArticleDisplay } from './articleDetail/articleTypes';
 import { useArticleBySlug } from './articleDetail/useArticleBySlug';
 import { SITE_DESIGN } from '../../site/design';
 import { formatNumber } from '../../shared/formatting/format';
+import { readingMinutes } from '../../shared/publications/articleText';
 
 const NavigatorArticlePage = lazy(() =>
   import('../../site/pages/NavigatorArticlePage').then((m) => ({
@@ -279,7 +279,7 @@ function LegacyArticleDetailPage() {
     '';
   const publishedDate = article.published_at ? formatDate(article.published_at) : '';
   const updatedDate = article.updated_at ? formatDate(article.updated_at) : '';
-  const readingTime = article.reading_time_minutes || estimateReadingTime(articleBody);
+  const readingTime = article.reading_time_minutes || readingMinutes(articleBody);
   const authorName = article.author_name || 'Navigate Wealth';
 
   const enhancedHtml = articleElements(articleBody, 'article').innerHTML;

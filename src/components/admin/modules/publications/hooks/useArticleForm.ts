@@ -4,9 +4,9 @@
  * Hook for managing article form state with validation and auto-save.
  */
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { PublicationsAPI } from '../api';
-import { generateSlug, calculateReadingTime, validateArticleForm } from '../utils';
+import { validateArticleForm } from '../utils';
 import { DEFAULT_ARTICLE, EDITOR_CONFIG } from '../constants';
 import type { Article, ArticleFormData } from '../types';
 
@@ -22,60 +22,61 @@ interface UseArticleFormReturn {
   /** The article as the server last returned it; null until a new one has been saved. */
   stored: Article | null;
   setStored: (article: Article) => void;
+  /** Fills the form with what the server holds now, in place of what stood in it. */
+  showStored: (article: Article) => void;
   isDirty: boolean;
   isSaving: boolean;
+  /** What still keeps the article from being saved, once that was tried. */
   errors: string[];
 
   // Form field updates
   updateField: <K extends keyof ArticleFormData>(field: K, value: ArticleFormData[K]) => void;
   updateMultipleFields: (updates: Partial<ArticleFormData>) => void;
 
-  // Utilities
-  generateSlugFromTitle: () => void;
-  calculateReadingTimeFromBody: () => void;
-
   // Actions
   save: () => Promise<Article | null>;
   /** Saves without `onSuccess`, which closes the editor. Errors are still reported. */
   saveInPlace: () => Promise<Article | null>;
   validate: () => boolean;
-  reset: () => void;
+}
+
+/** The form's fields as the server holds them. */
+function fieldsOf(article: Article): ArticleFormData {
+  return {
+    title: article.title,
+    subtitle: article.subtitle || '',
+    slug: article.slug,
+    excerpt: article.excerpt,
+    body: article.body || article.content || '',
+    category_id: article.category_id,
+    type_id: article.type_id,
+    feature_image_url: article.hero_image_url || article.featured_image || '',
+    thumbnail_image_url: article.thumbnail_image_url || '',
+    author_name: article.author_name || '',
+    reading_time_minutes: article.reading_time_minutes || 5,
+    tags: [],
+    status: article.status,
+    is_featured: article.is_featured,
+    scheduled_publish_at: article.scheduled_for || '',
+    meta_title: article.seo_title || '',
+    meta_description: article.meta_description || article.seo_description || '',
+    press_category: article.press_category || null,
+  };
 }
 
 export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleFormReturn {
   const { article, onSuccess, onError, autoSave = false } = options;
 
-  // Initialize form data
-  const [formData, setFormData] = useState<ArticleFormData>(() => {
-    if (article) {
-      return {
-        title: article.title,
-        subtitle: article.subtitle || '',
-        slug: article.slug,
-        excerpt: article.excerpt,
-        body: article.body || article.content || '',
-        category_id: article.category_id,
-        type_id: article.type_id,
-        feature_image_url: article.hero_image_url || article.featured_image || '',
-        thumbnail_image_url: article.thumbnail_image_url || '',
-        author_name: article.author_name || '',
-        reading_time_minutes: article.reading_time_minutes || 5,
-        tags: [],
-        status: article.status,
-        is_featured: article.is_featured,
-        scheduled_publish_at: article.scheduled_for || '',
-        meta_title: article.seo_title || '',
-        meta_description: article.meta_description || article.seo_description || '',
-        press_category: article.press_category || null,
-      };
-    }
-    return DEFAULT_ARTICLE;
-  });
+  const [formData, setFormData] = useState<ArticleFormData>(() =>
+    article ? fieldsOf(article) : DEFAULT_ARTICLE,
+  );
 
   const [stored, setStored] = useState<Article | null>(article ?? null);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [errors, setErrors] = useState<string[]>([]);
+  // Said once a save was tried, and only for as long as it is true.
+  const [checked, setChecked] = useState(false);
+  const problems = useMemo(() => validateArticleForm(formData), [formData]);
 
   // Auto-save timer
   const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -102,41 +103,24 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
     setFormData((prev) => ({ ...prev, ...updates }));
   }, []);
 
-  // Generate slug from title
-  const generateSlugFromTitle = useCallback(() => {
-    if (formData.title) {
-      const slug = generateSlug(formData.title);
-      updateField('slug', slug);
-    }
-  }, [formData.title, updateField]);
-
-  // Calculate reading time from body
-  const calculateReadingTimeFromBody = useCallback(() => {
-    if (formData.body) {
-      const minutes = calculateReadingTime(formData.body);
-      updateField('reading_time_minutes', minutes);
-    }
-  }, [formData.body, updateField]);
+  const showStored = useCallback((next: Article) => {
+    const fields = fieldsOf(next);
+    initialFormDataRef.current = JSON.stringify(fields);
+    setStored(next);
+    setFormData(fields);
+  }, []);
 
   // Validate form
   const validate = useCallback((): boolean => {
-    const validationErrors = validateArticleForm(formData);
-    setErrors(validationErrors);
-    return validationErrors.length === 0;
-  }, [formData]);
+    setChecked(problems.length > 0);
+    return problems.length === 0;
+  }, [problems]);
 
   // Save article
   const saveInPlace = useCallback(async (): Promise<Article | null> => {
-    // Validate first
-    if (!validate()) {
-      if (onError) {
-        onError('Please fix validation errors before saving');
-      }
-      return null;
-    }
+    if (!validate()) return null;
 
     setIsSaving(true);
-    setErrors([]);
 
     try {
       let savedArticle: Article;
@@ -186,13 +170,7 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
 
       return savedArticle;
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Failed to save article';
-      setErrors([errorMessage]);
-
-      if (onError) {
-        onError(errorMessage);
-      }
-
+      onError?.(err instanceof Error ? err.message : 'Failed to save article');
       return null;
     } finally {
       setIsSaving(false);
@@ -229,52 +207,18 @@ export function useArticleForm(options: UseArticleFormOptions = {}): UseArticleF
     };
   }, [formData, isDirty, autoSaves, saveInPlace]);
 
-  // Reset form
-  const reset = useCallback(() => {
-    if (article) {
-      setFormData({
-        title: article.title,
-        subtitle: article.subtitle || '',
-        slug: article.slug,
-        excerpt: article.excerpt,
-        body: article.body || article.content || '',
-        category_id: article.category_id,
-        type_id: article.type_id,
-        feature_image_url: article.hero_image_url || article.featured_image || '',
-        thumbnail_image_url: article.thumbnail_image_url || '',
-        author_name: article.author_name || '',
-        reading_time_minutes: article.reading_time_minutes || 5,
-        tags: [],
-        status: article.status,
-        is_featured: article.is_featured,
-        scheduled_publish_at: article.scheduled_for || '',
-        meta_title: article.seo_title || '',
-        meta_description: article.meta_description || article.seo_description || '',
-        press_category: article.press_category || null,
-      });
-    } else {
-      setFormData(DEFAULT_ARTICLE);
-    }
-
-    initialFormDataRef.current = JSON.stringify(formData);
-    setIsDirty(false);
-    setErrors([]);
-  }, [article, formData]);
-
   return {
     formData,
     stored,
     setStored,
+    showStored,
     isDirty,
     isSaving,
-    errors,
+    errors: checked ? problems : [],
     updateField,
     updateMultipleFields,
-    generateSlugFromTitle,
-    calculateReadingTimeFromBody,
     save,
     saveInPlace,
     validate,
-    reset,
   };
 }

@@ -10,6 +10,7 @@
 
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
+import { articleText, countWords } from '../../../shared/publications/articleText.ts';
 
 const log = createModuleLogger('publications-phase4');
 
@@ -414,8 +415,6 @@ export const VersionService = {
       ) + 1;
 
     const body = (articleData.body as string) || '';
-    const plainText = body.replace(/<[^>]+>/g, '');
-    const wordCount = plainText.trim() ? plainText.trim().split(/\s+/).length : 0;
 
     // Auto-detect what changed
     let changeSummary = 'Article updated';
@@ -460,8 +459,8 @@ export const VersionService = {
         seo_description: articleData.seo_description,
       },
       created_at: now,
-      char_count: plainText.length,
-      word_count: wordCount,
+      char_count: articleText(body).length,
+      word_count: countWords(body),
     };
 
     await kv.set(versionKey(articleId, now, id), version);

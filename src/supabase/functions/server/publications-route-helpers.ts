@@ -118,12 +118,6 @@ export function generateSlug(text: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-export function calculateReadingTime(text: string): number {
-  const wordsPerMinute = 200;
-  const wordCount = text.trim().split(/\s+/).length;
-  return Math.ceil(wordCount / wordsPerMinute);
-}
-
 /**
  * The article fields anyone may read. Public reads return exactly these; an
  * admin session gets the whole record.

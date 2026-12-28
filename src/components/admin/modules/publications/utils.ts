@@ -47,7 +47,6 @@ import {
   groupByStatus,
   groupByCategory,
   debounce,
-  calculateReadingTime,
   validateArticleForm,
 } from './utils/presentation';
 
@@ -101,8 +100,7 @@ export const publicationsUtils = {
   // Performance
   debounce,
 
-  // Reading time & form validation
-  calculateReadingTime,
+  // Form validation
   validateArticleForm,
 };
 

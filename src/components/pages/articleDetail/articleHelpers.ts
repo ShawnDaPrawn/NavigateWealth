@@ -25,15 +25,6 @@ export function formatDate(date: string | Date, options?: Intl.DateTimeFormatOpt
   }
 }
 
-export function estimateReadingTime(html: string): number {
-  const text = html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const words = text.split(' ').length;
-  return Math.max(1, Math.ceil(words / 200));
-}
-
 // ---------------------------------------------------------------------------
 // Local article type
 // ---------------------------------------------------------------------------
