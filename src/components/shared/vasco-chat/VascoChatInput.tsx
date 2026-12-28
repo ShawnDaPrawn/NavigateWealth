@@ -12,6 +12,7 @@ import { Send, Loader2, AlertCircle } from 'lucide-react';
 import { Button } from '../../ui/button';
 import { Textarea } from '../../ui/textarea';
 import { Alert, AlertDescription } from '../../ui/alert';
+import { useKeyboardBack } from '../../ui/useKeyboardBack';
 
 export interface VascoChatInputProps {
   value: string;
@@ -39,6 +40,7 @@ export function VascoChatInput({
   autoFocus = false,
 }: VascoChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  useKeyboardBack(textareaRef, isLoading);
 
   useEffect(() => {
     if (autoFocus && textareaRef.current) {

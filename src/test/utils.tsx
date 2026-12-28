@@ -8,8 +8,9 @@
  * `@testing-library/react` to get both.
  */
 import type { ReactElement, ReactNode } from 'react';
-import { render, type RenderOptions } from '@testing-library/react';
+import { fireEvent, render, type RenderOptions } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { vi } from 'vitest';
 
 export * from '@testing-library/react';
 
@@ -34,4 +35,15 @@ export function renderWithQueryClient(ui: ReactElement, options?: Omit<RenderOpt
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
   return { queryClient, ...render(ui, { wrapper: Wrapper, ...options }) };
+}
+
+/**
+ * A browser takes the keyboard out of a field that is switched off; jsdom leaves it there.
+ * Call this once the field is off. `focus` tells whether the field was given the keyboard
+ * again, and `restore` ends the pretence.
+ */
+export function takeKeyboardFrom(field: HTMLElement) {
+  fireEvent.focusOut(field);
+  const nowhere = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(document.body);
+  return { focus: vi.spyOn(field, 'focus'), restore: () => nowhere.mockRestore() };
 }

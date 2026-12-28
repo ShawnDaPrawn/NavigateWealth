@@ -102,7 +102,6 @@ export function WillChatInterface({
 
   // Refs
   const chatContainerRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState<number | null>(null);
 
   // ── API Calls ──────────────────────────────────────────────────
@@ -147,13 +146,6 @@ export function WillChatInterface({
       });
     }
   }, [messages, isLoading]);
-
-  useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
-    }
-  }, [input]);
 
   /**
    * Send a message to the agent via our server.
@@ -544,7 +536,6 @@ export function WillChatInterface({
       willReady={willReady}
       clientName={clientName}
       chatContainerRef={chatContainerRef}
-      textareaRef={textareaRef}
       agentConnected={agentConnected}
     />
   );

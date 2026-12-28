@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, takeKeyboardFrom, waitFor, within } from '@/test/utils';
 import { toast } from 'sonner';
 import { WillChatInterface } from '../WillChatInterface';
 
@@ -68,8 +68,12 @@ it('resumes privately, removes unsent replies and saves a completed interview on
   fireEvent.change(input, { target: { value: 'First choice' } });
   fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
   expect(api.post).not.toHaveBeenCalled();
+  input.focus();
   fireEvent.keyDown(input, { key: 'Enter' });
+  const { focus, restore } = takeKeyboardFrom(input);
   await screen.findByText('Please retry');
+  expect(focus).toHaveBeenCalledOnce();
+  restore();
   // It was not sent, so it is not part of the interview and stands in the box again.
   expect(screen.getByText('First choice')).toBe(input);
   fireEvent.change(input, { target: { value: '  Jo Example  ' } });
