@@ -170,6 +170,7 @@ export interface QueueArticleNotificationOptions {
 export interface NewsletterSubscription {
   email: string;
   name?: string;
+  firstName?: string;
   confirmed: boolean;
   active?: boolean;
   unsubscribedAt?: string | null;
