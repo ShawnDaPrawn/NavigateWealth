@@ -198,6 +198,8 @@ export function personalClientExportRows() {
     'selfEmployedCompanyName',
     'selfEmployedIndustry',
     'selfEmployedDescription',
+    'grossIncome',
+    'netIncome',
     'grossMonthlyIncome',
     'netMonthlyIncome',
     'grossAnnualIncome',

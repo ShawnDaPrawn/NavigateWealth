@@ -149,8 +149,8 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
       'Self-Employed Description': p.selfEmployedDescription || '',
 
       // Financial
-      'Gross Monthly Income': p.grossMonthlyIncome || 0,
-      'Net Monthly Income': p.netMonthlyIncome || 0,
+      'Gross Monthly Income': p.grossMonthlyIncome || p.grossIncome || 0,
+      'Net Monthly Income': p.netMonthlyIncome || p.netIncome || 0,
       'Gross Annual Income': p.grossAnnualIncome || 0,
       'Net Annual Income': p.netAnnualIncome || 0,
 
