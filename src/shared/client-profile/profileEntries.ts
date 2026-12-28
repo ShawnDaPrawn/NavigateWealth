@@ -17,7 +17,7 @@ const NEW_ENTRY = {
     accountHolderName: '',
     bankName: '',
     accountNumber: '',
-    accountType: 'checking',
+    accountType: '',
     branchCode: '',
     isPrimary: false,
   },

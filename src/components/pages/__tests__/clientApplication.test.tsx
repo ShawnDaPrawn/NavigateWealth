@@ -55,6 +55,15 @@ it('synchronizes personal account metadata before opening the application', asyn
       </Routes>
     </MemoryRouter>,
   );
+  // The steps are named as on the application itself.
+  const steps = screen.getAllByRole('listitem').filter((item) => /^\d/.test(item.textContent!));
+  expect(steps.map((item) => item.textContent)).toEqual([
+    '1Personal',
+    '2Contact',
+    '3Employment',
+    '4Services',
+    '5Terms',
+  ]);
   fireEvent.click(screen.getByText('Continue as Personal Client'));
   expect(await screen.findByText('Application route')).toBeTruthy();
   const status = { accountStatus: 'application_in_progress', accountType: 'personal' };
@@ -89,6 +98,23 @@ it('hides the form on load failure and resumes saved employment details after re
   fireEvent.click(screen.getByText('Try again'));
   expect(await screen.findByDisplayValue('Example Employer')).toBeTruthy();
   expect(getApplication).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  [2, 'Step 1 is complete.'],
+  [4, 'Steps 1–3 are complete.'],
+] as const)('says what is done when a client comes back to step %i', async (step, done) => {
+  vi.stubGlobal('scrollTo', vi.fn());
+  getApplication.mockResolvedValue({
+    success: true,
+    data: { id: 'draft', application_data: { ...answersUntil(step), currentStep: step } },
+  });
+  render(
+    <MemoryRouter>
+      <ApplicationPage />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText(done)).toBeTruthy();
 });
 
 it.each([

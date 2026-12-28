@@ -67,6 +67,12 @@ export const RELATIONSHIP_OPTIONS: Options = [
   { value: 'other', label: 'Other' },
 ];
 
+export const BANK_ACCOUNT_TYPE_OPTIONS: Options = [
+  { value: 'checking', label: 'Cheque or current' },
+  { value: 'savings', label: 'Savings' },
+  { value: 'transmission', label: 'Transmission' },
+];
+
 export const PROVINCE_OPTIONS: Options = [
   { value: 'eastern-cape', label: 'Eastern Cape' },
   { value: 'free-state', label: 'Free State' },
@@ -87,6 +93,7 @@ const SAME_AS: Record<string, string> = {
   commonlaw: 'lifepartner',
   contractworker: 'contract',
   phonecall: 'phone',
+  cheque: 'checking',
   // People give their nationality or their country, and both mean the same here.
   american: 'unitedstates',
   australian: 'australia',

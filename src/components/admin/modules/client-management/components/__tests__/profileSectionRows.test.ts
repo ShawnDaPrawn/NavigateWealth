@@ -39,6 +39,7 @@ it('uses custom banking details when supplied and masks account and family ident
     bankAccounts: [
       {
         accountNumber: '123 4567',
+        accountType: 'checking',
         isPrimary: true,
         customBankName: 'Other bank',
         customBranchCode: '001',
@@ -48,7 +49,7 @@ it('uses custom banking details when supplied and masks account and family ident
     ],
   });
   expect(bankingTable(data).rows).toEqual([
-    ['Other bank', '', '', '•••• 4567', '001', 'Primary · Proof uploaded'],
+    ['Other bank', '', 'Cheque or current', '•••• 4567', '001', 'Primary · Proof uploaded'],
     ['Bank', '', '', '4321', '002', 'No proof'],
   ]);
   expect(familyTable(data).rows).toEqual([

@@ -35,6 +35,7 @@ describe('useProfileManager with a saved client profile', () => {
     bankName: 'FNB',
     accountHolderName: 'Alice Smith',
     accountNumber: '0123456789',
+    accountType: 'savings',
     branchCode: '250655',
   };
 

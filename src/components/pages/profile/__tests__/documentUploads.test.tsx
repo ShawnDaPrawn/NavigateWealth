@@ -35,6 +35,7 @@ const account = {
   bankName: 'FNB',
   accountHolderName: 'Test Client',
   accountNumber: '1111111111',
+  accountType: 'savings',
   branchCode: '250655',
 };
 const pdf = (name: string) => new File(['copy'], name, { type: 'application/pdf' });

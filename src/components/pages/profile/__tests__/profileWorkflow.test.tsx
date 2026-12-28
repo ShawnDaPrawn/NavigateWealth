@@ -263,6 +263,7 @@ const bankAccount = {
   id: 'local',
   accountHolderName: 'Alex J',
   accountNumber: '00123456',
+  accountType: 'checking',
   bankName: 'Other',
   customBankName: 'Local Mutual',
   customBranchCode: '012345',
@@ -284,6 +285,7 @@ it('requires a custom branch code and saves edits against the correct bank accou
   click('Save');
   expect(screen.getByText('Primary')).toBeTruthy();
   expect(screen.getByText('City Bank')).toBeTruthy();
+  expect(screen.getByText('Cheque or current')).toBeTruthy();
   await expectSavedPatch({
     bankAccounts: [
       {

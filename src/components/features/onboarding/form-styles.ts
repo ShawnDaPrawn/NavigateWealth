@@ -16,9 +16,12 @@
 export const INPUT_CLASS =
   'mt-1.5 h-11 bg-white border-gray-300 shadow-sm placeholder:text-gray-400 focus:border-[#6d28d9] focus:ring-2 focus:ring-[#6d28d9]/20';
 
-/** Select trigger — matches input height and border visibility */
+/**
+ * Select trigger — matches input height and border visibility. The trigger sets
+ * its own height by `data-size`, which a plain `h-11` does not override.
+ */
 export const SELECT_TRIGGER_CLASS =
-  'mt-1.5 h-11 bg-white border-gray-300 shadow-sm focus:border-[#6d28d9] focus:ring-2 focus:ring-[#6d28d9]/20';
+  'mt-1.5 data-[size=default]:h-11 bg-white border-gray-300 shadow-sm focus:border-[#6d28d9] focus:ring-2 focus:ring-[#6d28d9]/20';
 
 /** Textarea — visible border, proper styling */
 export const TEXTAREA_CLASS =

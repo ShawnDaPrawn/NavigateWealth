@@ -4,6 +4,7 @@ import {
   ALCOHOL_CONSUMPTION_OPTIONS,
   CAPACITY_FOR_LOSS_OPTIONS,
   CONTACT_METHOD_OPTIONS,
+  BANK_ACCOUNT_TYPE_OPTIONS,
   EMPLOYMENT_STATUS_OPTIONS,
   GENDER_OPTIONS,
   INVESTMENT_KNOWLEDGE_OPTIONS,
@@ -345,7 +346,7 @@ export function bankingTable(p: Profile): TableSpec {
     rows: (p.bankAccounts ?? []).map((a) => [
       text(a.customBankName) || text(a.bankName),
       text(a.accountHolderName),
-      text(a.accountType),
+      answerLabel(BANK_ACCOUNT_TYPE_OPTIONS, a.accountType),
       mask(a.accountNumber),
       text(a.customBranchCode) || text(a.branchCode),
       [a.isPrimary ? 'Primary' : '', a.proofOfBankDocument ? 'Proof uploaded' : 'No proof']

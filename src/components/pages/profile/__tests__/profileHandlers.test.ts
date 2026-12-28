@@ -21,11 +21,11 @@ import {
 import type { ProfileData } from '../types';
 
 describe('entity factories', () => {
-  it('createBankAccount has the expected defaults', () => {
+  it('createBankAccount leaves every question open', () => {
     expect(createBankAccount()).toMatchObject({
       accountHolderName: '',
       bankName: '',
-      accountType: 'checking',
+      accountType: '',
       isPrimary: false,
     });
   });

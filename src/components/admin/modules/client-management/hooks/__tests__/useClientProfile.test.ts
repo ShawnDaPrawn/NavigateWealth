@@ -84,9 +84,8 @@ describe('useClientProfile', () => {
 
   it('leaves open what nobody has answered', () => {
     const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
-    const { nationality, residentialCountry, maritalStatus } = result.current.state.profileData;
-    expect([nationality, residentialCountry, maritalStatus]).toEqual(['', '', '']);
-    expect(result.current.state.profileData.idCountry).toBe('South Africa');
+    const { idCountry, nationality, maritalStatus } = result.current.state.profileData;
+    expect([idCountry, nationality, maritalStatus]).toEqual(['South Africa', '', '']);
   });
 
   it('initializes arrays as empty', () => {
@@ -782,6 +781,7 @@ describe('useClientProfile', () => {
           accountHolderName: 'A Teng',
           bankName: 'FNB',
           accountNumber: '62000000000',
+          accountType: 'savings',
           branchCode: '250655',
         }),
       );

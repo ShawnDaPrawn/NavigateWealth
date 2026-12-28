@@ -18,6 +18,7 @@ describe('Bank accounts', () => {
     ...newEntry('bankAccounts'),
     accountHolderName: 'Alex Lee',
     accountNumber: '0123456789',
+    accountType: 'savings',
     bankName: 'FNB',
     branchCode: '250655',
   };
@@ -54,7 +55,7 @@ describe('Bank accounts', () => {
   });
 
   it('distinguishes cleared fields from a draft with only an account number', () => {
-    const cleared = { ...newEntry('bankAccounts'), accountType: '' };
+    const cleared = newEntry('bankAccounts');
     expect(hasNoMainFields('bankAccounts', cleared)).toBe(true);
     expect(hasNoMainFields('bankAccounts', { ...cleared, accountNumber: '0123456789' })).toBe(
       false,

@@ -1,4 +1,7 @@
+import { render } from '@testing-library/react';
+import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
+import { Select, SelectTrigger } from '@/components/ui/select';
 import {
   INPUT_CLASS,
   SELECT_TRIGGER_CLASS,
@@ -15,8 +18,19 @@ describe('onboarding/form-styles', () => {
     expect(INPUT_CLASS.length).toBeGreaterThan(0);
   });
 
-  it('SELECT_TRIGGER_CLASS matches input height class', () => {
-    expect(SELECT_TRIGGER_CLASS).toContain('h-11');
+  it('makes a list as tall as the fields beside it', () => {
+    const { container } = render(
+      createElement(
+        Select,
+        null,
+        createElement(SelectTrigger, { className: SELECT_TRIGGER_CLASS }),
+      ),
+    );
+    const heights = [...container.querySelector('button')!.classList].filter((name) =>
+      /^data-\[size=default\]:h-/.test(name),
+    );
+    expect(heights).toEqual(['data-[size=default]:h-11']);
+    expect(INPUT_CLASS.split(' ')).toContain('h-11');
   });
 
   it('TEXTAREA_CLASS includes border and background styling', () => {
