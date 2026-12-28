@@ -13,10 +13,7 @@
  */
 import { SIGNUP_BRAND_FEATURES } from '../../components/pages/auth/authConstants';
 import { useSignupForm } from '../../components/pages/auth/useSignupForm';
-import {
-  LegalDocumentDialog,
-  useLegalDocumentViewer,
-} from '../../components/shared/LegalDocumentViewer';
+import { useLegalDocumentViewer } from '../../components/shared/useLegalDocumentViewer';
 import { LoginCard } from '../sections/LoginCard';
 import { SignupForm } from '../sections/SignupForm';
 import { NavigatorAppAuthShell } from '../layout/NavigatorAppAuthShell';
@@ -64,11 +61,7 @@ export function NavigatorSignupPage({ inApp = false }: NavigatorSignupPageProps 
           </LoginCard>
         )}
       </div>
-      <LegalDocumentDialog
-        open={legalViewer.viewerOpen}
-        onOpenChange={legalViewer.setViewerOpen}
-        document={legalViewer.viewerDocument}
-      />
+      {legalViewer.documentWindow}
     </>
   );
 }

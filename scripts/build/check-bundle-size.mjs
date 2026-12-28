@@ -29,6 +29,9 @@
  * zero-tolerance gate would fail on noise and get disabled. The headroom is
  * small enough that a newly-eager vendor chunk (hundreds of KB) still trips it.
  *
+ * One rule has no floor: a page outside the admin loads none of the libraries
+ * that only staff's tools need (STAFF_LIBRARIES).
+ *
  * Exit codes: 0 = within budget, 1 = a metric exceeded its floor, 2 = the
  * build output or baseline could not be read (fails CLOSED — a missing dist/
  * must never look like a pass).
@@ -48,6 +51,11 @@ const TOLERANCE_PCT = 5;
 const TIGHTEN_PCT = 5;
 
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.avif', '.gif', '.svg']);
+
+/** Where the pages of the public site and the client portal are. */
+const PAGE_FOLDERS = ['src/components/pages', 'src/components/client', 'src/site/pages'];
+/** The editor, drag and drop, and spreadsheets. */
+const STAFF_LIBRARIES = ['vendor-editor', 'vendor-dnd', 'vendor-xlsx'];
 
 function fail(message) {
   console.error(`[bundle-size] ${message}`);
@@ -160,6 +168,43 @@ function measure() {
   };
 }
 
+/** A chunk's name without the hash of its content: `AboutPage-DS4xH2gQ.js`. */
+const chunkName = (file) => file.replace(/-[\w-]{8}\.js$/, '');
+
+/** The pages outside the admin that load one of the staff's libraries, each with those it loads. */
+function pagesWithStaffLibraries() {
+  const assets = path.join(DIST, 'assets');
+  const sources = new Map(
+    fs
+      .readdirSync(assets)
+      .filter((file) => file.endsWith('.js'))
+      .map((file) => [file, fs.readFileSync(path.join(assets, file), 'utf8')]),
+  );
+  const loadedWith = (file, seen = new Set([file])) => {
+    for (const [, next] of sources.get(file).matchAll(/(?:from|import)\s*["']\.\/([^"']+\.js)["']/g)) {
+      if (sources.has(next) && !seen.has(next)) loadedWith(next, seen.add(next));
+    }
+    return seen;
+  };
+
+  const names = new Set(
+    PAGE_FOLDERS.flatMap((folder) => walk(path.join(ROOT, folder)))
+      .filter((file) => file.endsWith('Page.tsx') && !file.endsWith('AdminDashboardPage.tsx'))
+      .map((file) => path.basename(file, '.tsx')),
+  );
+  const pages = [...sources.keys()].filter((file) => names.has(chunkName(file)));
+  // Without this, a build that writes its imports in another way would pass unread.
+  if (pages.length < 20 || !pages.every((page) => loadedWith(page).size > 1)) {
+    fail('Could not read which chunks the pages load — the shape of the build may have changed.');
+  }
+
+  return pages.flatMap((page) => {
+    const loaded = [...loadedWith(page)].map(chunkName);
+    const found = STAFF_LIBRARIES.filter((library) => loaded.includes(library));
+    return found.length ? [`${chunkName(page)} (${found.join(', ')})`] : [];
+  });
+}
+
 const { metrics, entryDetail } = measure();
 
 if (process.argv.includes('--write-baseline')) {
@@ -232,6 +277,16 @@ for (const [key, actual] of Object.entries(metrics)) {
         'tighten the ratchet with `npm run bundle:check -- --write-baseline`.',
     );
   }
+}
+
+const heavyPages = pagesWithStaffLibraries();
+if (heavyPages.length) {
+  console.error(
+    `::error::Pages outside the admin that load what only staff's tools need: ${heavyPages.join('; ')}. ` +
+      'Such a page probably takes one small part from a file that also holds a tool. Move the part into ' +
+      'a file of its own, or load the tool when it is opened (React.lazy or a dynamic import()).',
+  );
+  failed = true;
 }
 
 process.exit(failed ? 1 : 0);

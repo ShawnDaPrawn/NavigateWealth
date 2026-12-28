@@ -276,6 +276,18 @@ function getManualChunk(id: string): string | undefined {
 }
 
 /**
+ * The entry file of an admin module: it only passes on what the module's other
+ * files hold (`admin-entry-files.test.ts` keeps it so).
+ *
+ * Said to Rollup, because a page that takes one small part from an entry file
+ * otherwise downloads the whole module. The public Resources page takes three
+ * hooks from the publications module and got the article editor with them.
+ */
+function isEntryFile(id: string): boolean {
+  return /\/src\/components\/admin\/modules\/[^/]+\/(index|shell)\.tsx?$/.test(id);
+}
+
+/**
  * Identifies the deploy. The persisted query cache discards everything saved
  * by a different build, so a response shape that changed in this deploy is
  * never rendered from an old copy (src/utils/query/persistedQueryCache.ts).
@@ -340,6 +352,7 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: SOURCE_MAPS ? 'hidden' : false,
     rollupOptions: {
+      treeshake: { moduleSideEffects: (id) => !isEntryFile(id) },
       output: {
         manualChunks: getManualChunk,
         // File names and positions only. The source text stays in the

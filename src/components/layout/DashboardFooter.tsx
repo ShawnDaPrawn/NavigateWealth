@@ -1,4 +1,4 @@
-import { LegalDocumentDialog, useLegalDocumentViewer } from '../shared/LegalDocumentViewer';
+import { useLegalDocumentViewer } from '../shared/useLegalDocumentViewer';
 
 type LegalFooterLink = {
   label: string;
@@ -59,11 +59,7 @@ export function DashboardFooter() {
         </div>
       </footer>
 
-      <LegalDocumentDialog
-        open={legalViewer.viewerOpen}
-        onOpenChange={legalViewer.setViewerOpen}
-        document={legalViewer.viewerDocument}
-      />
+      {legalViewer.documentWindow}
     </>
   );
 }

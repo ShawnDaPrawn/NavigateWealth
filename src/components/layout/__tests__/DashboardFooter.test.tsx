@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { toast } from 'sonner';
 
 const fetchMock = vi.fn();
 
@@ -69,6 +70,22 @@ describe('DashboardFooter', () => {
     expect(privacyDialog.textContent).toContain('Privacy Notice');
     expect(window.location.pathname).toBe('/');
     expect(window.location.search).toBe('');
+  });
+
+  it('says "Loading" until the document is there, and that it could not be loaded', async () => {
+    let refuse = (_reason: Error) => {};
+    fetchMock.mockReturnValue(new Promise((_resolve, reject) => (refuse = reject)));
+    const toasts = vi.spyOn(toast, 'error');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    renderFooter();
+    fireEvent.click(screen.getByRole('button', { name: 'Cookie Policy' }));
+    expect(screen.getByRole('button', { name: 'Loading' })).toBeTruthy();
+
+    refuse(new Error('no connection'));
+    expect(await screen.findByRole('button', { name: 'Cookie Policy' })).toBeTruthy();
+    expect(toasts).toHaveBeenCalledWith('Unable to load document. Please try again later.');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('maps FAIS Conflict of Interest Policy to the specific legal document slug', async () => {

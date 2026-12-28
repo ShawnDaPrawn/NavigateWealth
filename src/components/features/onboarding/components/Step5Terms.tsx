@@ -25,7 +25,7 @@ import {
   ExternalLink,
   Loader2,
 } from 'lucide-react';
-import { useLegalDocumentViewer, LegalDocumentDialog } from '../../../shared/LegalDocumentViewer';
+import { useLegalDocumentViewer } from '../../../shared/useLegalDocumentViewer';
 
 function SectionHeader({
   icon: Icon,
@@ -510,11 +510,7 @@ export function Step5Terms({ data, updateData }: StepProps) {
       </div>
 
       {/* Legal Document Viewer Dialog */}
-      <LegalDocumentDialog
-        open={legalViewer.viewerOpen}
-        onOpenChange={legalViewer.setViewerOpen}
-        document={legalViewer.viewerDocument}
-      />
+      {legalViewer.documentWindow}
     </div>
   );
 }

@@ -21,7 +21,7 @@ import {
   getPasswordStrengthColor,
   getPasswordStrengthLabel,
 } from '../../utils/auth/passwordValidation';
-import { useLegalDocumentViewer, LegalDocumentDialog } from '../shared/LegalDocumentViewer';
+import { useLegalDocumentViewer } from '../shared/useLegalDocumentViewer';
 import { SIGNUP_BRAND_FEATURES } from './auth/authConstants';
 import { AuthBrandPanel } from './auth/AuthBrandPanel';
 import { AuthPaperBackground } from './auth/AuthPaperBackground';
@@ -464,21 +464,12 @@ function LegacySignupPage() {
     </>
   );
 
-  // Legal document viewer modal (rendered alongside both layouts)
-  const legalDialog = (
-    <LegalDocumentDialog
-      open={legalViewer.viewerOpen}
-      onOpenChange={legalViewer.setViewerOpen}
-      document={legalViewer.viewerDocument}
-    />
-  );
-
   // Installed PWA: branded, app-like shell around the same form.
   if (isStandalone) {
     return (
       <>
         <MobileAuthLayout maxWidthClass="max-w-md">{formContent}</MobileAuthLayout>
-        {legalDialog}
+        {legalViewer.documentWindow}
       </>
     );
   }
@@ -504,7 +495,7 @@ function LegacySignupPage() {
         </div>
       </div>
 
-      {legalDialog}
+      {legalViewer.documentWindow}
     </div>
   );
 }
