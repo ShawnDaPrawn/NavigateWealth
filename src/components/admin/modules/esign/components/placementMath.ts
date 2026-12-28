@@ -109,6 +109,66 @@ export function computeDropPosition(input: DropPlacementInput): { x: number; y: 
   return { x, y };
 }
 
+type Box = DropPlacementInput['rect'];
+
+/** A page as it stands on screen, and its real size in PDF points. */
+export interface PageOnScreen {
+  rect: Box;
+  widthPts: number;
+  heightPts: number;
+}
+
+/**
+ * Where a field goes that is pressed in the palette, not dragged: the middle
+ * of the part of the document in view, moved down past fields already there.
+ */
+export function spotInView(
+  view: Box,
+  pages: PageOnScreen[],
+  size: { width: number; height: number },
+  placed: Array<{ page: number; x: number; y: number; width: number; height: number }>,
+): { page: number; x: number; y: number } {
+  const shown = ({ rect }: PageOnScreen) => ({
+    left: Math.max(rect.left, view.left),
+    right: Math.min(rect.left + rect.width, view.left + view.width),
+    top: Math.max(rect.top, view.top),
+    bottom: Math.min(rect.top + rect.height, view.top + view.height),
+  });
+  const heightShown = (page: PageOnScreen) => shown(page).bottom - shown(page).top;
+  const page = pages.reduce<PageOnScreen | undefined>(
+    (best, next) => (best && heightShown(best) >= heightShown(next) ? best : next),
+    undefined,
+  );
+  if (!page) return { page: 1, x: 50, y: 50 };
+
+  const number = pages.indexOf(page) + 1;
+  const { left, right, top, bottom } = shown(page);
+  const { x, y } = computeDropPosition({
+    clientX: (left + right) / 2,
+    clientY: (top + bottom) / 2,
+    rect: page.rect,
+    pageWidthPts: page.widthPts,
+    pageHeightPts: page.heightPts,
+    fieldWidthPts: size.width,
+    fieldHeightPts: size.height,
+    snapToGrid: false,
+    gridSize: 0,
+  });
+
+  const across = (points: number) => (points / page.widthPts) * 100;
+  const down = (points: number) => (points / page.heightPts) * 100;
+  const inTheWay = placed
+    .filter((f) => f.page === number && f.x < x + across(size.width) && f.x + across(f.width) > x)
+    .sort((a, b) => a.y - b.y);
+  let free = y;
+  for (const other of inTheWay) {
+    const end = other.y + down(other.height);
+    if (other.y < free + down(size.height) && end > free) free = end + 1;
+  }
+  // A full page takes it in the middle all the same: it can be moved.
+  return { page: number, x, y: free + down(size.height) <= 100 ? free : y };
+}
+
 /**
  * Smallest width or height a field may have, in PDF points (~2mm). Small
  * enough for a tick box or a single line of a dense form. Was 20pt, and with

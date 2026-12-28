@@ -23,6 +23,7 @@ import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { StudioToolbar } from './studio/StudioToolbar';
 import { SignerLegend } from './studio/SignerLegend';
 import { SignerPicker } from './studio/SignerPicker';
+import { placeInView } from './studio/placeInView';
 import { BulkActionBar } from './studio/BulkActionBar';
 import { SettingsDialog } from './studio/SettingsDialog';
 import { ShortcutsDialog } from './studio/ShortcutsDialog';
@@ -298,6 +299,9 @@ export function PrepareFormStudio({
   }, [fields, envelopeDocuments.length, activeDocumentId, envelope.document_id]);
 
   // ==================== FIELD OPERATIONS ====================
+
+  /** The document's part of the screen: a pressed field goes on the page in view. */
+  const canvasRef = useRef<HTMLDivElement>(null);
 
   const handleFieldPlace = useCallback(
     (newField: Partial<EsignField>) => {
@@ -747,7 +751,9 @@ export function PrepareFormStudio({
               <FieldPalette
                 signers={eligibleSigners}
                 fields={fields}
-                onAddField={handleFieldPlace}
+                onAddField={(field) =>
+                  handleFieldPlace(placeInView(field, canvasRef.current, visibleFields))
+                }
                 onUpdateField={handlePropertyUpdate}
                 onDeleteField={handleFieldDelete}
                 selectedSignerId={selectedSignerId}
@@ -759,6 +765,7 @@ export function PrepareFormStudio({
           <div
             className="flex-1 bg-gray-100/50 relative min-h-0 min-w-0 overflow-hidden"
             data-esign-canvas
+            ref={canvasRef}
           >
             {/* P3.1 + P3.2 — Suggested-fields banner. Shows once after upload
               when the backend's PDF analysis pipeline returned candidates.
