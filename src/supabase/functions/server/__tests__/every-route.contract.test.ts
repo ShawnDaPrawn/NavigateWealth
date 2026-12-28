@@ -14,7 +14,9 @@
  * 1. by somebody who is not signed in: it refuses, unless it is public on purpose;
  * 2. by a client, and by staff who are not that client's adviser. All name the other
  *    client in the address, the question and the body. No answer and nothing that
- *    leaves the server carries the mark, and nothing is written that names them.
+ *    leaves the server carries the mark, and nothing of theirs is written: nothing
+ *    that names them, and nothing under the number of their record alone, as when a
+ *    route deletes it.
  *
  * WHEN THIS FAILS it names the route. Put the check in front of the work:
  * `requireClientAccess`, `requireStaffClientAccess` or `assertStaffClientAccess`
@@ -43,7 +45,7 @@ const h = vi.hoisted(() => {
     ['OPENAI_API_KEY', 'test-openai'],
   ]);
   /** What the server wrote, and what it sent elsewhere, since the last request. */
-  const writes: string[] = [];
+  const writes: { at: string; words: string }[] = [];
   const sent: string[] = [];
   vi.stubGlobal('Deno', { env: { get: (key: string) => env.get(key) }, serve: () => undefined });
   vi.stubGlobal('fetch', async (address: unknown, init?: { body?: unknown }) => {
@@ -73,6 +75,9 @@ const h = vi.hoisted(() => {
   };
   return {
     ...{ CALLER, OTHER, RECORD, MARK, recordOf, writes, sent },
+    /** `at`: the keys, the paths or the conditions that say what is changed. */
+    wrote: (name: string, at: unknown, given: unknown = at) =>
+      writes.push({ at: JSON.stringify(at), words: `${name} ${JSON.stringify(given)}` }),
     mounted: [] as { path: string; load: () => Promise<{ default: unknown }> }[],
     /** The records a request made itself: it reads those back, as it would for real. */
     made: new Map<string, unknown>(),
@@ -98,7 +103,7 @@ vi.mock('../kv_store.tsx', () => {
   const write =
     (name: string, answer: unknown = true) =>
     async (...given: unknown[]) => {
-      h.writes.push(`${name} ${JSON.stringify(given)}`);
+      h.wrote(name, given[0], given);
       if (typeof given[0] === 'string' && !name.startsWith('del')) h.made.set(given[0], given[1]);
       return answer;
     };
@@ -137,7 +142,13 @@ vi.mock('../supabase-sdk.ts', () => {
         const written = asked.find(([step]) =>
           ['insert', 'update', 'upsert', 'delete'].includes(String(step)),
         );
-        if (written) h.writes.push(`${table} ${words}`);
+        if (written) {
+          h.wrote(
+            table,
+            asked.filter((step) => step !== written),
+            asked,
+          );
+        }
         // Every row is the other client's, so a question about the caller finds none.
         let rows: object[] = words.includes(h.CALLER) ? [] : [h.recordOf(h.OTHER, h.MARK)];
         // A new row comes back as it was given.
@@ -151,15 +162,13 @@ vi.mock('../supabase-sdk.ts', () => {
     });
     return chain;
   };
-  const note = (name: string, given: unknown[]) =>
-    h.writes.push(`${name} ${JSON.stringify(given)}`);
   const bucket = {
     upload: async (path: string) => {
-      note('upload', [path]);
+      h.wrote('upload', path);
       return { data: { path }, error: null };
     },
     remove: async (paths: string[]) => {
-      note('remove', paths);
+      h.wrote('remove', paths);
       return { data: [], error: null };
     },
     download: async () => ({ data: new Blob([h.MARK]), error: null }),
@@ -171,7 +180,7 @@ vi.mock('../supabase-sdk.ts', () => {
     },
     createSignedUrls: async () => ({ data: [{ signedUrl: h.MARK }], error: null }),
     createSignedUploadUrl: async (path: string) => {
-      note('createSignedUploadUrl', [path]);
+      h.wrote('createSignedUploadUrl', path);
       return { data: { signedUrl: 'new', path, token: 't' }, error: null };
     },
     getPublicUrl: () => ({ data: { publicUrl: h.MARK } }),
@@ -193,7 +202,7 @@ vi.mock('../supabase-sdk.ts', () => {
       get:
         (_target, name) =>
         async (...given: unknown[]) => {
-          if (!/^(get|list)/.test(String(name))) note(`auth.${String(name)}`, given);
+          if (!/^(get|list)/.test(String(name))) h.wrote(`auth.${String(name)}`, given);
           return { data: { user: other, users: [other] }, error: null };
         },
     },
@@ -215,7 +224,7 @@ vi.mock('../supabase-sdk.ts', () => {
           const resetAt = Date.now() + 60_000;
           return { data: { allowed: true, remaining: 5, resetAt, blocked: false }, error: null };
         }
-        note(`rpc ${name}`, [given]);
+        h.wrote(`rpc ${name}`, given);
         return { data: null, error: null };
       },
       storage: {
@@ -416,6 +425,10 @@ function fileForm() {
   return form;
 }
 
+/** Changes something of the other client's: it names them, or it is under their record's number. */
+const isTheirs = ({ at, words }: { at: string; words: string }) =>
+  words.includes(h.OTHER) || (at.includes(h.RECORD) && !at.includes(h.CALLER));
+
 async function ask({ name, method, router, path }: Route, as?: string) {
   h.writes.length = 0;
   h.sent.length = 0;
@@ -458,8 +471,8 @@ describe('every route of all eight functions', () => {
         const { name } = route;
         if (open.has(name) || isDraftForCompliance(as, name)) continue;
         const { status, text } = await ask(route, as);
-        const changed = h.writes.find((write) => write.includes(h.OTHER));
-        if (changed) found.set(name, `writes ${changed.slice(0, 200)}`);
+        const changed = h.writes.find(isTheirs);
+        if (changed) found.set(name, `writes ${changed.words.slice(0, 200)}`);
         else if (h.sent.some((sent) => sent.includes(h.MARK))) found.set(name, 'sends it on');
         else if (text.includes(h.MARK)) found.set(name, 'answers with it');
         // One that got as far as asking another service is past its checks.
