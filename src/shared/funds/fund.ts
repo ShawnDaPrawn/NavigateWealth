@@ -54,7 +54,9 @@ export type FundReturns = Record<ReturnPeriod, number | null>;
  * - `current`: the library already has the latest sheet, or the owner kept
  *   the current figures;
  * - `held`: read it, but its figures failed a check, `note` says why;
- * - `failed`: could not fetch or read it, `note` says why.
+ * - `failed`: could not fetch or read it, `note` says why;
+ * - `link_only`: its site does not let programs read it, so it is linked for
+ *   visitors and no figures are taken from it.
  */
 export const FACT_SHEET_CHECK_RESULTS = [
   'updated',
@@ -62,6 +64,7 @@ export const FACT_SHEET_CHECK_RESULTS = [
   'current',
   'held',
   'failed',
+  'link_only',
 ] as const;
 export type FactSheetCheckResult = (typeof FACT_SHEET_CHECK_RESULTS)[number];
 

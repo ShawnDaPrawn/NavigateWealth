@@ -101,6 +101,9 @@ export function createFakeFundStore() {
         .filter((r) => !r.factSheetDate || r.factSheetDate < sheetBefore)
         .filter((r) => !r.sheetSeen || r.sheetSeen < sheetBefore)
         .filter((r) => !r.factSheetCheck || r.factSheetCheck.at < checkedBefore)
+        .filter(
+          (r) => r.factSheetCheck?.result !== 'link_only' || r.factSheetCheck.at < sheetBefore,
+        )
         .sort((a, b) => (a.factSheetCheck?.at ?? '').localeCompare(b.factSheetCheck?.at ?? ''))
         .slice(0, limit)
         .map((r) => ({ ...toFund(r), sheetHash: r.sheetHash ?? null }));

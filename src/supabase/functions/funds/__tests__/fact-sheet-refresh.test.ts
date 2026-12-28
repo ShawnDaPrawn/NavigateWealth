@@ -27,7 +27,7 @@ vi.mock('../../server/kv_store.tsx', () => ({ get: vi.fn(async () => null) }));
 import type { FactSheetReading } from '../../../../shared/funds/factSheet';
 import type { FundInput } from '../../../../shared/funds/fund';
 import { createFundsApp } from '../app';
-import { FactSheetError, SheetUnchangedError } from '../fact-sheet-reader';
+import { FactSheetError, LinkOnlyError, SheetUnchangedError } from '../fact-sheet-reader';
 import { READ_AT_ONCE, REFRESH_BATCH, refreshWindow, runRefresh } from '../fact-sheet-refresh';
 import { createFakeFundStore } from './fakes';
 
@@ -106,6 +106,21 @@ describe('a link that names its month', () => {
     const [draft] = await fake.drafts.open();
     expect(draft.input).toMatchObject({ factSheetDate: '2026-11-30', factSheetUrl: NOVEMBER });
     expect(draft.fund.factSheetUrl).toBe(OCTOBER);
+  });
+
+  it('leaves alone a sheet its site does not let programs read, and asks again a month on', async () => {
+    const { fake, read, deps } = await setup(new LinkOnlyError('Linked, not read.'), [
+      { ...FUND, factSheetUrl: OCTOBER },
+    ]);
+    expect((await runRefresh(deps)).outcomes[0].result).toBe('link_only');
+    expect(fake.rows[0].factSheetCheck).toMatchObject({ note: 'Linked, not read.' });
+    // Not asked again for each later month's file.
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(await fake.drafts.open()).toEqual([]);
+
+    const on = (day: string) => runRefresh({ ...deps, now: () => new Date(day) });
+    expect((await on('2026-12-20T01:47:00Z')).checked).toBe(0);
+    expect((await on('2027-01-18T01:47:00Z')).checked).toBe(1);
   });
 
   it('is still on the old sheet when no newer month is there yet', async () => {

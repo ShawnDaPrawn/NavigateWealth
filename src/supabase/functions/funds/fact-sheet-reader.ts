@@ -22,6 +22,7 @@ import {
   type AiContentBlock,
 } from '../server/ai-model-config.ts';
 import { fetchLinkedBytes, htmlToText, LinkFetchError } from '../server/kb-link-fetcher.ts';
+import { createLinkOnlyCheck } from './link-only.ts';
 import { FACT_SHEET_SCHEMA, type FactSheetReading } from '../../../shared/funds/factSheet.ts';
 import {
   ASSET_CLASSES,
@@ -55,6 +56,14 @@ export class SheetUnchangedError extends FactSheetError {
   }
 }
 
+/** The site does not let its sheets be read by a program; the link still works for visitors. */
+export class LinkOnlyError extends FactSheetError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'LinkOnlyError';
+  }
+}
+
 const INSTRUCTIONS = [
   'You read South African unit trust and investment fund fact sheets (minimum disclosure documents).',
   'Return only what the document states, as numbers in percent. Use null for anything it does not give. Do not calculate or estimate.',
@@ -70,14 +79,18 @@ export interface FetchedSheet {
 }
 
 export interface FactSheetReaderDeps {
-  fetchSheet: (url: string) => Promise<FetchedSheet>;
+  /** Calls `beforeRequest` for the address and for every redirect, before requesting it. */
+  fetchSheet: (url: string, beforeRequest: (url: string) => Promise<void>) => Promise<FetchedSheet>;
   callModel: typeof callResponses;
+  /** Why the sheet at a link may not be read, or null if it may. */
+  linkOnly: (url: string) => Promise<string | null>;
   model: () => string;
 }
 
 const DEFAULT_DEPS: FactSheetReaderDeps = {
   fetchSheet: fetchLinkedBytes,
   callModel: callResponses,
+  linkOnly: createLinkOnlyCheck(),
   model: () => resolveFeatureModel('OPENAI_FUND_FACT_SHEET_MODEL'),
 };
 
@@ -187,7 +200,7 @@ async function sha256(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** Fetches the sheet at `url` and reads its figures. Throws FactSheetError. */
+/** Fetches the sheet at `url`, if its site allows that, and reads its figures. Throws FactSheetError. */
 export async function readFactSheet(
   url: string,
   wanted?: WantedClass,
@@ -196,8 +209,12 @@ export async function readFactSheet(
 ): Promise<FactSheetRead> {
   let sheet: FetchedSheet;
   try {
-    sheet = await deps.fetchSheet(url);
+    sheet = await deps.fetchSheet(url, async (address) => {
+      const linkOnly = await deps.linkOnly(address);
+      if (linkOnly) throw new LinkOnlyError(linkOnly);
+    });
   } catch (err) {
+    if (err instanceof LinkOnlyError) throw err;
     if (err instanceof LinkFetchError) throw new FactSheetError(err.message);
     throw new FactSheetError('The fact sheet could not be fetched.');
   }
