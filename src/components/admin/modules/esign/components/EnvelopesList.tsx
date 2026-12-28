@@ -54,7 +54,6 @@ interface EnvelopesListProps {
   onCreateNew: () => void;
   onResumePrepare?: (envelope: EsignEnvelope) => void;
   resumingEnvelopeId?: string | null;
-  refreshTrigger?: number;
 }
 
 /** Statuses eligible for bulk actions */
@@ -73,9 +72,8 @@ export function EnvelopesList({
   onCreateNew,
   onResumePrepare,
   resumingEnvelopeId,
-  refreshTrigger,
 }: EnvelopesListProps) {
-  const { envelopes, loading, error, refetch } = useEnvelopes({ autoLoad: true, refreshTrigger });
+  const { envelopes, loading, error, refetch } = useEnvelopes({ autoLoad: true });
   const { voidEnvelope, voiding, deleteEnvelope, deleting } = useEnvelopeActions();
   const isMobile = useIsMobile();
 

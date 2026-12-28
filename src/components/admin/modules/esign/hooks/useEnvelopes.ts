@@ -6,7 +6,7 @@
  */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useMemo } from 'react';
 import { esignApi } from '../api';
 import type { EsignEnvelope } from '../types';
 import { esignKeys } from './useEnvelopesQuery';
@@ -15,7 +15,6 @@ interface UseEnvelopesOptions {
   clientId?: string;
   clientEmail?: string;
   autoLoad?: boolean;
-  refreshTrigger?: number;
 }
 
 interface UseEnvelopesReturn {
@@ -26,8 +25,21 @@ interface UseEnvelopesReturn {
   getEnvelope: (id: string) => Promise<EsignEnvelope | null>;
 }
 
+/**
+ * Reads what is shown of the envelopes again: what is on screen now, the rest
+ * when it is next opened. The dashboard is off screen while a document is
+ * prepared and used to come back with the list it had kept, so a document just
+ * sent was missing from it for up to two minutes.
+ */
+export function useRefreshEnvelopes(): () => void {
+  const queryClient = useQueryClient();
+  return useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: esignKeys.all });
+  }, [queryClient]);
+}
+
 export function useEnvelopes(options: UseEnvelopesOptions = {}): UseEnvelopesReturn {
-  const { clientId, clientEmail, autoLoad = true, refreshTrigger } = options;
+  const { clientId, clientEmail, autoLoad = true } = options;
   const queryClient = useQueryClient();
 
   const listKey = useMemo(
@@ -61,16 +73,6 @@ export function useEnvelopes(options: UseEnvelopesOptions = {}): UseEnvelopesRet
       queryClient.invalidateQueries({ queryKey: listKey }),
     ]);
   }, [queryClient, listKey]);
-
-  // `refreshTrigger` was accepted and ignored, so after a send, void or
-  // delete the list kept showing the old status until the 2-minute stale
-  // time ran out. A change of trigger now refetches.
-  const lastTrigger = useRef(refreshTrigger);
-  useEffect(() => {
-    if (refreshTrigger === undefined || refreshTrigger === lastTrigger.current) return;
-    lastTrigger.current = refreshTrigger;
-    void refetch();
-  }, [refreshTrigger, refetch]);
 
   const getEnvelope = useCallback(async (id: string): Promise<EsignEnvelope | null> => {
     try {

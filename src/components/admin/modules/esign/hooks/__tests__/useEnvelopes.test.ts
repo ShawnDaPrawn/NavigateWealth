@@ -250,20 +250,6 @@ describe('useEnvelopes — refetch', () => {
     });
     expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['esign', 'client', 'c-1'] });
   });
-
-  it('refetches when refreshTrigger changes, not on first render', async () => {
-    // refreshTrigger was accepted and ignored: lists kept the old status for
-    // up to the 2-minute stale time after an action.
-    mockUseQuery.mockReturnValue({ data: [], isLoading: false, error: null });
-    const { rerender } = renderHook(({ t }) => useEnvelopes({ refreshTrigger: t }), {
-      initialProps: { t: 0 },
-    });
-    expect(mockInvalidateQueries).not.toHaveBeenCalled();
-    await act(async () => {
-      rerender({ t: 1 });
-    });
-    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['esign', 'envelopes'] });
-  });
 });
 
 // ============================================================================

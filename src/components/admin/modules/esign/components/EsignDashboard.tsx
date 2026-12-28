@@ -95,7 +95,6 @@ interface EsignDashboardProps {
   onRefresh: () => void;
   /** Open an envelope from the audit log. */
   onOpenEnvelopeById: (envelopeId: string) => void;
-  refreshTrigger?: number;
 }
 
 export function EsignDashboard({
@@ -110,10 +109,9 @@ export function EsignDashboard({
   manageAccess,
   onRefresh,
   onOpenEnvelopeById,
-  refreshTrigger,
   viewOnly = false,
 }: EsignDashboardProps) {
-  const { envelopes, error: envelopesError } = useEnvelopes({ autoLoad: true, refreshTrigger });
+  const { envelopes, error: envelopesError } = useEnvelopes({ autoLoad: true });
   // Unknown totals show "—", not a misleading 0, when the list failed to load.
   const shown = (value: number | string) => (envelopesError ? '—' : value);
   const [tab, setTab] = useUrlState<EsignTab>('tab', 'envelopes', ESIGN_TABS);
@@ -235,7 +233,6 @@ export function EsignDashboard({
               onCreateNew={onCreateNew}
               onResumePrepare={onResumePrepare}
               resumingEnvelopeId={resumingEnvelopeId}
-              refreshTrigger={refreshTrigger}
             />
           </div>
         </TabsContent>

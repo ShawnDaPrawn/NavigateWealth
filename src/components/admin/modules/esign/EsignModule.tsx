@@ -31,6 +31,7 @@ import { recipientsToFinish } from '../../../../shared/esign/recipients';
 import { announceSent } from './announceSent';
 
 import { useEnvelopeActions } from './hooks/useEnvelopeActions';
+import { useRefreshEnvelopes } from './hooks/useEnvelopes';
 import { useTemplateFields } from './hooks/useTemplateFields';
 import { EsignDashboard } from './components/EsignDashboard';
 import { StepFallback } from './components/StepFallback';
@@ -84,7 +85,7 @@ export function EsignModule() {
   // reload, Back and shared links land on it (design system: records).
   const [searchParams, setSearchParams] = useSearchParams();
   const envelopeParam = searchParams.get('envelope');
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const refreshEnvelopes = useRefreshEnvelopes();
   const [resumingEnvelopeId, setResumingEnvelopeId] = useState<string | null>(null);
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [templateContext, setTemplateContext] = useState<TemplateContext | null>(null);
@@ -580,7 +581,7 @@ export function EsignModule() {
       // All done — clear all wizard/prepare state so the next
       // "Start New Envelope" or "Continue Editing" begins clean.
       resetWizardState();
-      setRefreshTrigger((prev) => prev + 1);
+      refreshEnvelopes();
       setView('dashboard');
     } catch (error: unknown) {
       logger.error('Failed to send:', error);
@@ -638,7 +639,7 @@ export function EsignModule() {
           : `Template "${result.template.name}" created.`,
       );
       resetWizardState();
-      setRefreshTrigger((prev) => prev + 1);
+      refreshEnvelopes();
       setView('dashboard');
     } catch (error: unknown) {
       logger.error('Failed to save template:', error);
@@ -886,7 +887,7 @@ export function EsignModule() {
       if (!deleted) {
         toast.error('The draft could not be discarded. It is still on your dashboard.');
       }
-      setRefreshTrigger((prev) => prev + 1);
+      refreshEnvelopes();
     }
     resetWizardState();
     setView('dashboard');
@@ -906,7 +907,7 @@ export function EsignModule() {
       setExitDialogOpen(false);
       resetWizardState();
       setView('dashboard');
-      setRefreshTrigger((prev) => prev + 1);
+      refreshEnvelopes();
     } catch (error: unknown) {
       logger.error('Failed to save wizard draft:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to save draft');
@@ -1004,7 +1005,7 @@ export function EsignModule() {
                 setActiveEnvelope(null);
                 setDocumentUrl(null);
                 setView('dashboard');
-                setRefreshTrigger((prev) => prev + 1);
+                refreshEnvelopes();
               }
             }}
             onSaveFields={handleSaveFields}
@@ -1018,7 +1019,7 @@ export function EsignModule() {
               // legend, "Placing fields for" picker, and properties panel
               // all reflect the change without a remount.
               setWizardData((prev) => ({ ...prev, signers: withRecipientKeys(next) }));
-              setRefreshTrigger((p) => p + 1);
+              refreshEnvelopes();
             }}
             onEnvelopeUpdated={(updated) => {
               // Phase 2: a settings save returns the latest envelope; mirror
@@ -1039,7 +1040,7 @@ export function EsignModule() {
                 message: updated.message || '',
                 expiryDays,
               }));
-              setRefreshTrigger((p) => p + 1);
+              refreshEnvelopes();
             }}
             saving={savingFields}
             sending={templateBuilder ? savingTemplate : sending}
@@ -1166,7 +1167,7 @@ export function EsignModule() {
                               throw new Error('void failed');
                             }
                             closeEnvelope();
-                            setRefreshTrigger((prev) => prev + 1);
+                            refreshEnvelopes();
                             toast.success('Envelope voided. Signers can no longer sign it.');
                           }
                         : undefined
@@ -1176,7 +1177,7 @@ export function EsignModule() {
                         ? async (id) => {
                             await deleteEnvelope(id);
                             closeEnvelope();
-                            setRefreshTrigger((prev) => prev + 1);
+                            refreshEnvelopes();
                             // P6.8 — soft delete: signal to the user that this is
                             // recoverable, so they feel safe discarding without
                             // reaching for "Are you sure?" guardrails.
@@ -1214,9 +1215,8 @@ export function EsignModule() {
                     retention: canDelete,
                     branding: canCreate,
                   }}
-                  onRefresh={() => setRefreshTrigger((prev) => prev + 1)}
+                  onRefresh={refreshEnvelopes}
                   onOpenEnvelopeById={handleOpenEnvelopeById}
-                  refreshTrigger={refreshTrigger}
                   viewOnly={!canCreate && !canSend}
                 />
               </div>
@@ -1250,7 +1250,7 @@ export function EsignModule() {
         onSelectTemplate={handleSelectTemplate}
         bulkSendOpen={bulkSendOpen}
         onBulkSendOpenChange={setBulkSendOpen}
-        onRefresh={() => setRefreshTrigger((prev) => prev + 1)}
+        onRefresh={refreshEnvelopes}
       />
     </div>
   );

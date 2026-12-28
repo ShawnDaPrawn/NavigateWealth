@@ -8,7 +8,7 @@
  */
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@/test/utils';
+import { fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
 import { toast } from 'sonner';
 import type { EsignTemplateRecord } from '../types';
 
@@ -85,13 +85,22 @@ vi.mock('../components/PrepareFormStudio', () => ({
 }));
 
 import { EsignModule } from '../EsignModule';
+import { esignKeys } from '../hooks/useEnvelopesQuery';
 
 const press = async (name: string | RegExp) =>
   fireEvent.click(await screen.findByRole('button', { name }));
 
 async function start(button: 'Use template' | 'Edit template') {
-  render(<EsignModule />, { wrapper: MemoryRouter });
+  const { queryClient } = renderWithQueryClient(
+    <MemoryRouter>
+      <EsignModule />
+    </MemoryRouter>,
+  );
+  // The list as the dashboard kept it, and whether it is read again.
+  const list = esignKeys.allEnvelopes();
+  queryClient.setQueryData(list, []);
   await press(button);
+  return { listIsOld: () => queryClient.getQueryState(list)?.isInvalidated };
 }
 
 const studio = async () =>
@@ -114,7 +123,7 @@ beforeEach(() => {
 describe('a draft made from a template', () => {
   it('is saved with its fields, or not called saved', async () => {
     io.saveFields.mockResolvedValueOnce(false);
-    await start('Use template');
+    const { listIsOld } = await start('Use template');
     await screen.findByTestId('recipients');
     await press(/exit/i);
     await press(/save as draft/i);
@@ -124,6 +133,7 @@ describe('a draft made from a template', () => {
     // The next try stores what was refused, on the draft that is there.
     await press(/save as draft/i);
     await screen.findByTestId('dashboard');
+    expect(listIsOld()).toBe(true);
     expect(io.materialiseTemplateDraft).toHaveBeenCalledTimes(1);
     const [refused, stored] = io.saveFields.mock.calls;
     expect(refused[1]).toHaveLength(1);

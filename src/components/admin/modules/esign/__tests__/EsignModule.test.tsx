@@ -11,7 +11,7 @@ import { MemoryRouter } from 'react-router';
 import type { ReactNode } from 'react';
 import { BreadcrumbContext, type Crumb } from '../../../layout/page';
 import { describe, it, expect, vi, beforeAll } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@/test/utils';
+import { renderWithQueryClient, screen, fireEvent, waitFor } from '@/test/utils';
 
 // ── mocks (hoisted so they precede the import) ────────────────────────────────
 
@@ -156,9 +156,20 @@ function WithCrumbs({ children }: { children: ReactNode }) {
   );
 }
 
+const show = (address = '/admin?module=esign') =>
+  renderWithQueryClient(
+    <MemoryRouter initialEntries={[address]}>
+      <EsignModule />
+    </MemoryRouter>,
+  );
+
 describe('EsignModule', () => {
   it('names the tab, then the wizard step, in the top-bar breadcrumb', async () => {
-    render(<EsignModule />, { wrapper: WithCrumbs });
+    renderWithQueryClient(
+      <WithCrumbs>
+        <EsignModule />
+      </WithCrumbs>,
+    );
     expect(crumbs.trail.map((c) => c.label)).toEqual(['Templates']);
     fireEvent.click(screen.getByRole('button', { name: /start new envelope/i }));
     await waitFor(() => screen.getByTestId('start-blank'));
@@ -168,12 +179,12 @@ describe('EsignModule', () => {
   });
 
   it('renders the dashboard view on mount', () => {
-    render(<EsignModule />, { wrapper: MemoryRouter });
+    show();
     expect(screen.getByTestId('esign-dashboard')).toBeTruthy();
   });
 
   it('opens the template picker when Start New Envelope is clicked', async () => {
-    render(<EsignModule />, { wrapper: MemoryRouter });
+    show();
     fireEvent.click(screen.getByRole('button', { name: /start new envelope/i }));
     await waitFor(() => {
       expect(screen.getByTestId('start-blank')).toBeTruthy();
@@ -181,7 +192,7 @@ describe('EsignModule', () => {
   });
 
   it('transitions to the upload wizard after choosing Start from scratch', async () => {
-    render(<EsignModule />, { wrapper: MemoryRouter });
+    show();
     fireEvent.click(screen.getByRole('button', { name: /start new envelope/i }));
     await waitFor(() => screen.getByTestId('start-blank'));
     fireEvent.click(screen.getByTestId('start-blank'));
@@ -191,7 +202,7 @@ describe('EsignModule', () => {
   });
 
   it('leaves an untouched wizard immediately, without the exit gate', async () => {
-    render(<EsignModule />, { wrapper: MemoryRouter });
+    show();
     fireEvent.click(screen.getByRole('button', { name: /start new envelope/i }));
     await waitFor(() => screen.getByTestId('start-blank'));
     fireEvent.click(screen.getByTestId('start-blank'));
