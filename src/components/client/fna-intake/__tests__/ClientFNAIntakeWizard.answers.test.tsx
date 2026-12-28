@@ -144,6 +144,26 @@ describe('leaving the form', () => {
     expect((await box('Additional notes')).value).toBe('My sister is my executor');
   });
 
+  it('"Continue later" waits for a save on its way, and tries again when it fails', async () => {
+    let fail = () => {};
+    api.saveIntakeDraft.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => (fail = () => reject(new Error('Network down')))),
+    );
+    open('estate');
+    await type('Additional notes', 'A trust');
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    fireEvent(document, new Event('visibilitychange'));
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    await press('Continue later');
+    await settle();
+    expect(onCancel).not.toHaveBeenCalled();
+
+    await act(async () => fail());
+    await waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1));
+    expect(saves()).toHaveLength(2);
+    expect(saves()[1]).toMatchObject({ planningNotes: 'A trust' });
+  });
+
   // Opening a form and leaving it must not start a draft: the adviser would
   // see an analysis in progress that the client never began.
   const DOMAINS: FnaIntakeDomain[] = [

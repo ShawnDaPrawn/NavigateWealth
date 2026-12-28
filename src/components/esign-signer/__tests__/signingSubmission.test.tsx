@@ -224,6 +224,43 @@ describe.each([
     expect(await fieldNamed(now)).toBeTruthy();
   });
 
+  it.each([
+    [false, /^finish$/i],
+    [true, /^next field$/i],
+  ])(
+    'clears the name a signer corrected, and never brings the old one back',
+    async (required, cta) => {
+      const { conditional } = onlyWhenTicked('married');
+      open([
+        signature('sig'),
+        field('married', 'checkbox'),
+        field('spouse', 'text', {
+          value: 'Former Name',
+          required,
+          metadata: { conditional: { ...conditional, clearOnHide: true } },
+        }),
+      ]);
+      await startAndSign();
+      const tick = async (now: string) => fireEvent.click(await fieldNamed(now));
+      // The sender's detail is there the first time the field is shown.
+      await tick('checkbox field');
+      expect(await screen.findByText('Former Name')).toBeTruthy();
+      fireEvent.click(await screen.findByRole('button', { name: /^text field.*completed/ }));
+      await type('Bob Example');
+      await tick('checkbox field, completed');
+      await tick('checkbox field');
+      expect(
+        await screen.findByRole('button', { name: /^text field(?!.*completed)/ }),
+      ).toBeTruthy();
+      expect(screen.queryByText('Former Name')).toBeNull();
+      expect(screen.getByRole('button', { name: cta })).toBeTruthy();
+      if (required) return;
+      await finish();
+      await waitFor(() => expect(submit).toHaveBeenCalled());
+      expect(sent()).toEqual({ sig: SAVED, married: 'true', spouse: '' });
+    },
+  );
+
   it('sends a calculated amount as it is shown', async () => {
     open([
       signature('sig'),

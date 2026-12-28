@@ -182,12 +182,18 @@ export function useSigningWorkflow(
 
   // "Clear when hidden" in the studio: the answer goes when its field does, so
   // the field is empty if it comes back. (Without it the answer comes back.)
+  // A detail of the sender's that the signer had corrected is emptied: taken
+  // out, the correction would give way to the detail it had replaced.
   useEffect(() => {
     const kept = pruneHiddenValues(signerFields, valuesMap, ruleState);
     if (kept === valuesMap) return;
+    const theirs = new Set(signerFields.filter((f) => f.value).map((f) => f.id));
     setSignatures((prev) => {
-      const next = prev.filter((s) => s.field_id in kept || !(s.field_id in valuesMap));
-      return next.length === prev.length ? prev : next;
+      const isKept = (s: SignatureData) => s.field_id in kept || !(s.field_id in valuesMap);
+      if (prev.every(isKept)) return prev;
+      return prev
+        .filter((s) => isKept(s) || theirs.has(s.field_id))
+        .map((s) => (isKept(s) ? s : { ...s, value: '' }));
     });
   }, [signerFields, valuesMap, ruleState]);
 
@@ -228,12 +234,10 @@ export function useSigningWorkflow(
   const isFieldFilledByPrefillOrSig = useCallback(
     (field: SignerField) => {
       const sig = signatures.find((s) => s.field_id === field.id);
-      if (sig && (sig.value ?? '').trim() !== '') return true;
       // Any value the field arrived with counts: a prefill, or a default the
       // sender typed. Only prefills counted, so a field showing the sender's
       // default still blocked "Finish". (Sending now keeps those values.)
-      if ((field.value ?? '').trim() !== '') return true;
-      return false;
+      return (sig?.value ?? field.value ?? '').trim() !== '';
     },
     [signatures],
   );
@@ -660,7 +664,7 @@ export function useSigningWorkflow(
     const isCalculated = !!meta.calculated?.formula;
     const effectiveSignatureValue =
       calculatedDisplay ?? signature?.value ?? (field.value ? field.value : undefined);
-    const isFilledEffective = !!calculatedDisplay || !!signature || !!field.value;
+    const isFilledEffective = !!effectiveSignatureValue;
     const isNext = steps.guideFieldId === field.id;
     return {
       signature,

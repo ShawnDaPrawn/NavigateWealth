@@ -180,6 +180,11 @@ export function ClientFNAIntakeWizard({
   );
 
   const handleContinueLater = useCallback(async () => {
+    // A save that is still on its way can fail, and then this is the last
+    // chance to keep what it held.
+    setIsSaving(true);
+    await lastSave.current;
+    setIsSaving(false);
     const inputs = unsavedAnswers();
     if (inputs && !(await persistDraft(inputs))) return;
     onCancel?.();
