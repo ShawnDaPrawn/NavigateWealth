@@ -90,6 +90,18 @@ describe('derivePolicyBudgetExpenses', () => {
     ).toEqual([expect.objectContaining({ amount: 4200, category: 'needs' })]);
   });
 
+  it('does not count the lump sum that opened an investment as paid each month', () => {
+    const investment = (data: Record<string, unknown>) =>
+      derivePolicyBudgetExpenses([{ id: 'i1', categoryId: 'investments_voluntary', data }]);
+    expect(investment({ inv_vol_3: 480_000, inv_vol_6: 500_000 })).toEqual([]);
+    expect(investment({ inv_vol_3: 500_000, inv_vol_6: 500_000 })).toEqual([]);
+    expect(investment({ inv_vol_3: 480_000, inv_vol_6: 2_500 })).toEqual([
+      expect.objectContaining({ amount: 2_500 }),
+    ]);
+    // Nothing invested yet: the first contribution is still a contribution.
+    expect(investment({ inv_vol_3: 0, inv_vol_6: 2_500 })).toHaveLength(1);
+  });
+
   it('skips archived policies, payouts and salary deductions', () => {
     expect(
       derivePolicyBudgetExpenses([

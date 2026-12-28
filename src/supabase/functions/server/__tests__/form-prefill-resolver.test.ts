@@ -150,6 +150,43 @@ describe('form-prefill-resolver', () => {
     expect(ageMatch?.conflict).toBe(true);
   });
 
+  it('takes the age for the tax analysis on the last day of the tax year', async () => {
+    // The form asks for "Age on 28 February 2027". Someone who turns 65 by then
+    // gets the secondary rebate for the whole year.
+    vi.useFakeTimers({ now: new Date('2026-12-27T09:00:00Z') });
+    try {
+      loadClientDataSources.mockResolvedValue({
+        ...flatProfileFixture,
+        profile: { ...flatProfileFixture.profile, dateOfBirth: '1962-02-10' },
+      });
+      const tax = await resolveFormPrefill(clientId, 'tax-fna-step1');
+      expect(tax.proposedValues.age).toBe(65);
+      const retirement = await resolveFormPrefill(clientId, 'retirement-fna-step1');
+      expect(retirement.proposedValues.currentAge).toBe(64);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts scheme members from the medical aid on record, and none without one', async () => {
+    const members = async (over: Record<string, unknown>) => {
+      loadClientDataSources.mockResolvedValue({ ...flatProfileFixture, clientKeys: {}, ...over });
+      return (await resolveFormPrefill(clientId, 'tax-fna-step1')).proposedValues
+        .medicalSchemeMembers;
+    };
+    const policy = (data: Record<string, unknown>, archived = false) => ({
+      policiesClient: [{ id: 'm1', categoryId: 'medical_aid', archived, data }],
+    });
+    expect(await members({})).toBeUndefined();
+    expect(await members({ clientKeys: { medical_aid_total_premium: 0 } })).toBeUndefined();
+    expect(await members(policy({ ma_6: 4200, ma_4: 1 }, true))).toBeUndefined();
+    // One dependant on the scheme, though the profile lists two children.
+    expect(await members(policy({ ma_6: 4200, ma_4: 1 }))).toBe(2);
+    expect(await members(policy({ ma_6: 4200, ma_4: 0 }))).toBe(1);
+    // A scheme with no dependants recorded is read with the family, as before.
+    expect(await members(policy({ ma_6: 4200 }))).toBe(3);
+  });
+
   it('resolves expanded risk, medical, and investment registry fields', async () => {
     loadClientDataSources.mockResolvedValue(flatProfileFixture);
 
@@ -185,7 +222,6 @@ describe('form-prefill-resolver', () => {
       'risk-fna-step1': 'currentAge',
       'medical-fna-step1': 'currentAge',
       'retirement-fna-step1': 'currentAge',
-      'tax-fna-step1': 'age',
       'estate-fna-step1': 'familyInfo.age',
       'investment-ina-step1': 'currentAge',
     };

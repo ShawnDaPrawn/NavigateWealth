@@ -194,7 +194,12 @@ function cover(input: ReportInput, lifeCover: number): Stat[] {
     stats.push({
       label: 'Retirement',
       value: `${share}% on course`,
-      sub: r.extraMonthly ? `${money(r.extraMonthly)} a month closes the gap` : 'On course',
+      sub:
+        share >= 100
+          ? 'On course'
+          : r.extraMonthly
+            ? `${money(r.extraMonthly)} a month closes the gap`
+            : `${money((r.required ?? 0) - (r.projected ?? 0))} short of what your plan needs`,
       tone: share >= 100 ? 'covered' : 'short',
     });
   } else {
@@ -219,7 +224,7 @@ export function buildReport(input: ReportInput): Report {
     protectionPage(overview, schedule, plan),
     retirementPage(overview, schedule, plan),
     balancePage(overview.profile),
-    moneyPage(overview.profile, overview.totalAllPremiums),
+    moneyPage(overview.profile, overview.totalAllPremiums, input.policyExpenses),
     familyPage(input),
     holdingsPage(schedule),
     fundsPage(overview, input.holdings, input.funds ?? null),

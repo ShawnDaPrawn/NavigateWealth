@@ -76,9 +76,10 @@ export interface PortfolioFinancialOverview {
   };
   estate: FinancialPillar & {
     willStatus: string;
+    willDate: string;
     trustStatus: string;
     nominationStatus: string;
-    lastUpdated: string;
+    estateDuty: number;
   };
   medicalAid: FinancialPillar & {
     scheme: string;
@@ -196,13 +197,39 @@ function pillarStatus(fna: FnaRecord | null): { status: string; statusText: stri
   return { status: 'on-track', statusText: 'Assessment Complete' };
 }
 
-/** Next review date — 12 months from last FNA update or 'Not scheduled' */
+/** Next review date: 12 months after the analysis, blank when there is none to review. */
 function nextReviewDate(fna: FnaRecord | null): string {
-  if (!fna) return new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  if (!fna) return '';
   const lastDate = new Date(fna.updatedAt || fna.createdAt || Date.now());
   const review = new Date(lastDate);
   review.setFullYear(review.getFullYear() + 1);
   return review.toISOString().split('T')[0];
+}
+
+/**
+ * The share of the capital needed that the published analysis projects, rounded
+ * down so a shortfall never reads 100%. Zero when no analysis worked it out.
+ */
+function projectedShare(fna: FnaRecord | null): number {
+  const needed = num(fna?.results?.requiredCapital);
+  if (needed <= 0) return 0;
+  return Math.min(100, Math.floor((num(fna?.results?.projectedCapital) / needed) * 100));
+}
+
+/** Will, trust and estate duty as the estate analysis records them, never assumed. */
+function estateRecord(fna: FnaRecord | null) {
+  const willInfo = fna?.inputs?.willInfo as KvRecord | undefined;
+  const balance = fna?.results?.deathBalanceSheet as { estateDuty?: KvRecord } | undefined;
+  const trusts = fna?.inputs?.hasTrusts;
+  const will = { yes: 'drafted', no: 'not-drafted' }[String(willInfo?.hasValidWill)];
+  return {
+    willStatus: will ?? 'unknown',
+    willDate: String(willInfo?.dateOfLastWill || ''),
+    trustStatus:
+      typeof trusts === 'boolean' ? (trusts ? 'established' : 'not-established') : 'unknown',
+    nominationStatus: 'unknown',
+    estateDuty: num(balance?.estateDuty?.estimatedEstateDuty),
+  };
 }
 
 /** Resolve adviser details from the client's application and personnel KV data */
@@ -393,21 +420,11 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
   const financialOverview: PortfolioFinancialOverview = {
     retirement: {
       currentValue: retirementValue,
-      projectedValue: num(latestRetirement?.results?.projectedValue || retirementValue * 2),
+      projectedValue: num(latestRetirement?.results?.projectedCapital),
       monthlyContribution: num(
         ckRaw.retirement_monthly_contribution || latestRetirement?.inputs?.monthlyContribution,
       ),
-      progressToGoal:
-        retirementValue > 0
-          ? Math.min(
-              100,
-              Math.round(
-                (retirementValue /
-                  Math.max(1, num(latestRetirement?.results?.targetValue || retirementValue * 3))) *
-                  100,
-              ),
-            )
-          : 0,
+      progressToGoal: projectedShare(latestRetirement),
       ...retirementStatus,
       nextReview: nextReviewDate(latestRetirement),
     },
@@ -429,20 +446,7 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
       nextReview: nextReviewDate(latestInvestment),
     },
     estate: {
-      willStatus: String(
-        latestEstate?.results?.willStatus || latestEstate?.inputs?.willStatus || 'not-drafted',
-      ),
-      trustStatus: String(
-        latestEstate?.results?.trustStatus ||
-          latestEstate?.inputs?.trustStatus ||
-          'not-established',
-      ),
-      nominationStatus: String(
-        latestEstate?.results?.nominationStatus ||
-          latestEstate?.inputs?.nominationStatus ||
-          'incomplete',
-      ),
-      lastUpdated: latestEstate?.updatedAt || latestEstate?.createdAt || '',
+      ...estateRecord(latestEstate),
       ...estateStatus,
       nextReview: nextReviewDate(latestEstate),
     },
@@ -456,7 +460,7 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
     },
     tax: {
       returnStatus: String(
-        latestTax?.results?.returnStatus || latestTax?.inputs?.returnStatus || 'not-filed',
+        latestTax?.results?.returnStatus || latestTax?.inputs?.returnStatus || 'unknown',
       ),
       estimatedRefund: num(latestTax?.results?.estimatedRefund),
       taxYear: num(latestTax?.inputs?.taxYear || new Date().getFullYear()),
@@ -497,11 +501,7 @@ export async function getPortfolioSummary(clientId: string): Promise<PortfolioSu
     });
   }
 
-  if (
-    latestEstate &&
-    (latestEstate.results?.willStatus === 'not-drafted' ||
-      latestEstate.inputs?.willStatus === 'not-drafted')
-  ) {
+  if (financialOverview.estate.willStatus === 'not-drafted') {
     recommendations.push({
       id: 'rec-estate-will',
       type: 'estate',

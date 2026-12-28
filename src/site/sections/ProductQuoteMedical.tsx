@@ -27,7 +27,10 @@ import {
   getInitialPreferences,
   getMainMemberAge,
   getMemberLabels,
-  hasMemberAge,
+  healthForMembers,
+  validHealth,
+  hasSpouse,
+  membersComplete,
   loadDraft,
   saveDraft,
   type HealthState,
@@ -92,18 +95,7 @@ export function ProductQuoteMedical({ contact, parentSubmissionId, onSuccess }: 
   const mainMemberAge = useMemo(() => getMainMemberAge(members.main), [members.main]);
   const memberLabels = useMemo(() => getMemberLabels(members), [members]);
 
-  const step1Valid = useMemo(() => {
-    if (!members.membership_type) return false;
-    if (!hasMemberAge(members.main)) return false;
-    const showSpouse =
-      members.membership_type === 'main_spouse' || members.membership_type === 'family';
-    if (showSpouse && !hasMemberAge(members.spouse)) return false;
-    if (members.membership_type === 'family') {
-      if (members.children.length === 0) return false;
-      if (members.children.some((c) => !hasMemberAge(c))) return false;
-    }
-    return true;
-  }, [members]);
+  const step1Valid = membersComplete(members);
 
   const step2Valid = Boolean(
     preferences.cover_type &&
@@ -126,14 +118,11 @@ export function ProductQuoteMedical({ contact, parentSubmissionId, onSuccess }: 
     return true;
   }, [history, mainMemberAge]);
 
-  const step4Valid = useMemo(() => {
-    if (health.has_chronic_conditions === null) return false;
-    if (health.has_chronic_conditions) {
-      if (health.selected_conditions.length === 0) return false;
-      if (health.applies_to_members.length === 0) return false;
-    }
-    return true;
-  }, [health]);
+  const step4Valid = validHealth(health);
+  const changeMembers = (next: MembersState) => {
+    setHealth((current) => healthForMembers(current, next, members));
+    setMembers(next);
+  };
 
   const canProceed =
     [true, step1Valid, step2Valid, step3Valid, step4Valid, true][currentStep] ?? false;
@@ -165,7 +154,7 @@ export function ProductQuoteMedical({ contact, parentSubmissionId, onSuccess }: 
       failure={failure}
       onSubmit={submit}
     >
-      {currentStep === 1 ? <MembersStep members={members} onChange={setMembers} /> : null}
+      {currentStep === 1 ? <MembersStep members={members} onChange={changeMembers} /> : null}
       {currentStep === 2 ? (
         <PreferencesStep preferences={preferences} onChange={setPreferences} />
       ) : null}
@@ -283,7 +272,9 @@ function MembersStep({
         </Panel>
       ) : null}
       {showSpouse ? (
-        <Panel title="Spouse / Partner">
+        <Panel
+          title={`Spouse / Partner${members.membership_type === 'family' ? ' (optional)' : ''}`}
+        >
           <MemberFields
             member={members.spouse}
             agePlaceholder="e.g. 32"
@@ -585,7 +576,7 @@ function ReviewStep({
     ],
     ['Main member', v(displayDob(members.main))],
   ];
-  if (members.membership_type === 'main_spouse' || members.membership_type === 'family') {
+  if (hasSpouse(members)) {
     memberRows.push(['Spouse / Partner', v(displayDob(members.spouse))]);
   }
   if (members.membership_type === 'family') {

@@ -37,7 +37,10 @@ import {
   getInitialPreferences,
   getMainMemberAge,
   getMemberLabels,
-  hasMemberAge,
+  healthForMembers,
+  validHealth,
+  hasSpouse,
+  membersComplete,
   loadDraft,
   saveDraft,
 } from './medicalAid/model';
@@ -94,18 +97,7 @@ export function MedicalAidQuoteWizard({
 
   // ── Validation per step ──
 
-  const step1Valid = useMemo(() => {
-    if (!members.membership_type) return false;
-    if (!hasMemberAge(members.main)) return false;
-    const showSpouse =
-      members.membership_type === 'main_spouse' || members.membership_type === 'family';
-    if (showSpouse && !hasMemberAge(members.spouse)) return false;
-    if (members.membership_type === 'family') {
-      if (members.children.length === 0) return false;
-      if (members.children.some((c) => !hasMemberAge(c))) return false;
-    }
-    return true;
-  }, [members]);
+  const step1Valid = membersComplete(members);
 
   const step2Valid = useMemo(() => {
     return Boolean(
@@ -131,14 +123,11 @@ export function MedicalAidQuoteWizard({
     return true;
   }, [history, mainMemberAge]);
 
-  const step4Valid = useMemo(() => {
-    if (health.has_chronic_conditions === null) return false;
-    if (health.has_chronic_conditions) {
-      if (health.selected_conditions.length === 0) return false;
-      if (health.applies_to_members.length === 0) return false;
-    }
-    return true;
-  }, [health]);
+  const step4Valid = validHealth(health);
+  const changeMembers = (next: MembersState) => {
+    setHealth((current) => healthForMembers(current, next, members));
+    setMembers(next);
+  };
 
   const canProceed = useMemo(() => {
     switch (currentStep) {
@@ -188,7 +177,7 @@ export function MedicalAidQuoteWizard({
         },
       };
 
-      if (members.membership_type === 'main_spouse' || members.membership_type === 'family') {
+      if (hasSpouse(members)) {
         membersPayload.spouse = {
           dob: members.spouse.dob || null,
           age: members.spouse.age ? parseInt(members.spouse.age, 10) : null,
@@ -330,7 +319,7 @@ export function MedicalAidQuoteWizard({
 
       <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
         <div className="p-5 sm:p-6">
-          {currentStep === 1 && <Step1Members members={members} onChange={setMembers} />}
+          {currentStep === 1 && <Step1Members members={members} onChange={changeMembers} />}
           {currentStep === 2 && (
             <Step2Preferences preferences={preferences} onChange={setPreferences} />
           )}

@@ -46,6 +46,8 @@ interface PolicyExpenseRule {
   keys: string[];
   /** Policy-number fields. */
   numberKeys: string[];
+  /** Current-value fields, where an import can file the amount invested as the premium. */
+  valueKeys?: string[];
 }
 
 /**
@@ -101,14 +103,24 @@ const POLICY_EXPENSE_RULES: Record<string, PolicyExpenseRule> = {
     category: 'savings',
     keys: ['invest_monthly_contribution', 'inv_6', 'inv_vol_6'],
     numberKeys: ['inv_1', 'inv_vol_1'],
+    valueKeys: ['invest_current_value', 'inv_3', 'inv_vol_3'],
   },
   investments_voluntary: {
     label: 'Investment contribution',
     category: 'savings',
     keys: ['invest_monthly_contribution', 'inv_vol_6', 'inv_6'],
     numberKeys: ['inv_vol_1', 'inv_1'],
+    valueKeys: ['invest_current_value', 'inv_vol_3', 'inv_3'],
   },
 };
+
+/**
+ * A "contribution" as large as what the investment is worth is the lump sum
+ * that opened it: a real monthly one is always less than the value it built.
+ */
+export function isOpeningLumpSum(contribution: number, currentValue: number): boolean {
+  return currentValue > 0 && contribution >= currentValue;
+}
 
 /** A field name that holds a premium amount, not its escalation or date. */
 const PREMIUM_KEY = /premium|contribution/i;
@@ -163,7 +175,8 @@ export function derivePolicyBudgetExpenses(
 
     const data = policy.data as Record<string, unknown>;
     const amount = premiumOf(data, rule.keys);
-    if (amount <= 0) return;
+    const value = rule.valueKeys?.map((key) => toAmount(data[key])).find((n) => n > 0) ?? 0;
+    if (amount <= 0 || isOpeningLumpSum(amount, value)) return;
 
     const provider =
       (typeof policy.providerName === 'string' && policy.providerName.trim()) || 'Policy';

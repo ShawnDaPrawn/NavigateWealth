@@ -113,20 +113,41 @@ describe('What you own and owe', () => {
 });
 
 describe('Your money each month', () => {
-  it('splits the budget against take-home pay and the 50/30/20 guide', () => {
-    const page = moneyPage(profile, 9_480)!;
+  // What the platform derives from the policy register, as Home receives it.
+  const premium = (id: string, amount: number, category: 'needs' | 'savings') =>
+    ({
+      id,
+      description: 'Example Life',
+      detail: 'Premium',
+      amount,
+      category,
+      source: 'policy',
+    }) as const;
+  const premiums = [premium('a', 1_250, 'needs'), premium('b', 3_000, 'savings')];
+
+  it('splits the budget with the premiums and repayments, as Home and Profile do', () => {
+    // The client's own lines came to R39,000 of R60,850, so the report said
+    // R31,000 was left where Home said R9,150.
+    const page = moneyPage({ ...profile, netMonthlyIncome: 70_000 }, 9_480, premiums)!;
     expect(cells(tables(page.blocks)[0])).toEqual([
-      ['Needs', 'R24,000', '53%', '50%'],
-      ['Wants', 'R9,000', '20%', '30%'],
-      ['Savings', 'R6,000', '13%', '20%'],
+      ['Needs', 'R42,850', '61%', '50%'],
+      ['Wants', 'R9,000', '13%', '30%'],
+      ['Savings', 'R9,000', '13%', '20%'],
     ]);
-    expect(texts(page.blocks)).toContain('Your budget leaves R6,000 a month');
+    expect(tables(page.blocks)[0].foot[0].map((c) => c.text)).toEqual([
+      'Total',
+      'R60,850',
+      '87%',
+      '',
+    ]);
+    expect(texts(page.blocks)).toContain('Your budget leaves R9,150 a month');
+    expect(texts(page.blocks)).toContain('premiums and debt repayments');
   });
 
   it('says when the budget is more than take-home pay', () => {
     const page = moneyPage({ ...profile, netMonthlyIncome: 30_000 }, 0)!;
     expect(texts(page.blocks)).toContain(
-      'Your budget is R9,000 a month more than your take-home pay.',
+      'Your budget is R26,600 a month more than your take-home pay.',
     );
   });
 

@@ -218,6 +218,20 @@ export function hasMemberAge(m: MemberEntry): boolean {
   return Boolean(m.dob || m.age);
 }
 
+/** Whether a partner is on the quote. A family may be one parent with children. */
+export function hasSpouse({ membership_type, spouse }: MembersState): boolean {
+  return (
+    membership_type === 'main_spouse' || (membership_type === 'family' && hasMemberAge(spouse))
+  );
+}
+
+/** Whether the ages of everyone on the quote are filled in. */
+export function membersComplete({ membership_type, main, spouse, children }: MembersState) {
+  if (!membership_type || !hasMemberAge(main)) return false;
+  if (membership_type === 'main_spouse') return hasMemberAge(spouse);
+  return membership_type !== 'family' || (children.length > 0 && children.every(hasMemberAge));
+}
+
 export function displayDob(m: MemberEntry): string {
   if (m.dob) {
     try {
@@ -236,7 +250,12 @@ export function displayDob(m: MemberEntry): string {
 export function loadDraft(): WizardDraft | null {
   try {
     const raw = sessionStorage.getItem(DRAFT_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const draft: WizardDraft = JSON.parse(raw);
+    const health = healthForMembers(draft.health, draft.members);
+    // A saved review may still name someone removed by an earlier version.
+    if (draft.currentStep === 5 && !validHealth(health)) draft.currentStep = 4;
+    return { ...draft, health };
   } catch {
     return null;
   }
@@ -258,12 +277,35 @@ export function clearDraft() {
   }
 }
 
+// Conditions and notes apply to the group as a whole. On removing an
+// affected member, do not silently attribute them to the remaining people.
+// Removing a child may also reassign the same label to a different child.
+export function healthForMembers(
+  health: HealthState,
+  members: MembersState,
+  previous?: MembersState,
+): HealthState {
+  const labels = getMemberLabels(members);
+  const removedChild = previous && previous.children.length > members.children.length;
+  const stale = health.applies_to_members.some(
+    (label) => !labels.includes(label) || (removedChild && label.startsWith('Child ')),
+  );
+  return stale ? { ...health, applies_to_members: [] } : health;
+}
+
+export function validHealth(health: HealthState): boolean {
+  return (
+    health.has_chronic_conditions === false ||
+    (health.has_chronic_conditions === true &&
+      health.selected_conditions.length > 0 &&
+      health.applies_to_members.length > 0)
+  );
+}
+
 /** Build list of member labels for the "applies to" multi-select in Step 4 */
 export function getMemberLabels(members: MembersState): string[] {
   const labels: string[] = ['Main'];
-  if (members.membership_type === 'main_spouse' || members.membership_type === 'family') {
-    labels.push('Spouse');
-  }
+  if (hasSpouse(members)) labels.push('Spouse');
   if (members.membership_type === 'family') {
     members.children.forEach((_, i) => labels.push(`Child ${i + 1}`));
   }

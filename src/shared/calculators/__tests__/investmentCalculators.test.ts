@@ -352,6 +352,25 @@ describe('education funding', () => {
     expect(result.headline).toContain('no further saving is needed');
   });
 
+  it('says what an early fee leaves in the fund, not that it ends empty', () => {
+    // R120,000 falls due in a year, so R10,000 a month is needed until then and
+    // for as long as saving runs: more than the later R30,000 a year costs.
+    const result = education.compute({
+      ...university,
+      childAge: 16,
+      schoolStartAge: 17,
+      schoolYears: 1,
+      schoolCostToday: 120_000,
+      universityCostToday: 30_000,
+      educationInflation: 0,
+      contributionEscalation: 0,
+    });
+    expect(figure(result, 'Saving a month')).toBeCloseTo(10_000, 2);
+    expect(result.tables[0].rows.at(-1)![3]).toBeCloseTo(90_000, 0);
+    expect(result.notes.join(' ')).toContain('The fund has R90,000 left after the last one.');
+    expect(result.headline).not.toContain('rising each year');
+  });
+
   it('sets a fee already due apart from the saving for the rest', () => {
     const result = education.compute({
       ...university,

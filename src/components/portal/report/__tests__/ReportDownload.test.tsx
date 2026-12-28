@@ -42,6 +42,7 @@ const overview = {
   totalAssets: 0,
   totalLiabilities: 0,
   totalAllPremiums: 0,
+  profile: { netMonthlyIncome: 45_000, budgetExpenses: [{ amount: 10_000, category: 'needs' }] },
 } as unknown as OverviewForReport;
 
 const plan = {
@@ -65,6 +66,16 @@ function download() {
       holdings={[]}
       plan={plan}
       overview={overview}
+      policyExpenses={[
+        {
+          id: 'policy-expense:p1',
+          description: 'Example Life',
+          detail: 'Life cover premium',
+          amount: 1_250,
+          category: 'needs',
+          source: 'policy',
+        },
+      ]}
       ready
     />,
   );
@@ -83,6 +94,17 @@ describe('ReportDownload', () => {
     download();
     await waitFor(() => expect(pdf.save).toHaveBeenCalled());
     expect(api.byIds).toHaveBeenCalledWith(['f9']);
+  });
+
+  it('adds up the budget with the premiums the platform knows', async () => {
+    api.byIds.mockResolvedValue({ funds: [], truncated: false });
+    download();
+    await waitFor(() => expect(pdf.save).toHaveBeenCalled());
+    const report: Report = pdf.build.mock.calls[0][0];
+    const table = report.sections
+      .find((s) => s.title === 'Your money each month')
+      ?.blocks.flatMap((b) => (b.kind === 'table' ? [b.table] : []))[0];
+    expect(table?.rows[0][1].text).toBe('R11,250');
   });
 
   it('still makes the report when the library cannot be reached, and says so', async () => {

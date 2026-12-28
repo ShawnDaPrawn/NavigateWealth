@@ -86,6 +86,20 @@ describe('retirement planner', () => {
     expect(figure(withRental, 'Capital needed').value).toBeLessThan(
       figure(base, 'Capital needed').value,
     );
+    // A rental is not income the capital sustains: the label says so.
+    const sustained = figure(withRental, 'Income the capital sustains');
+    expect(sustained.value).toEqual(figure(base, 'Income the capital sustains').value);
+    expect(sustained.meta).toContain('besides R10,000 a month of other income');
+  });
+
+  it('gives no drawdown rate where there is no capital to draw from', () => {
+    const labels = (values: typeof base) => planner.compute(values).figures.map((f) => f.label);
+    const empty = { ...base, currentRetirementSavings: 0, monthlyContribution: 0 };
+    expect(figure(empty, 'Income the capital sustains').value).toBe(0);
+    expect(labels(empty)).not.toContain('First-year drawdown');
+    // Other income covers it all, so nothing is drawn and 0% is the rate.
+    const covered = { ...empty, otherMonthlyRetirementIncome: 100_000 };
+    expect(figure(covered, 'First-year drawdown')).toMatchObject({ value: 0, tone: 'ok' });
   });
 
   it('takes fees off the returns', () => {

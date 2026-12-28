@@ -13,6 +13,11 @@
  */
 import type { QuoteProductDetails, QuotePdfField } from './types.ts';
 
+function memberInfo({ dob, age }: Record<string, unknown>): string {
+  if (dob) return String(dob);
+  return age || age === 0 ? `Age ${age}` : '—';
+}
+
 export function medicalAidPdfFields(productDetails: QuoteProductDetails): QuotePdfField[] {
   const pdfFields: QuotePdfField[] = [];
 
@@ -29,18 +34,18 @@ export function medicalAidPdfFields(productDetails: QuoteProductDetails): QuoteP
       pdfFields.push({ label: 'Membership Type', value: String(mem.membership_type) });
     const mainM = mem.main as Record<string, unknown> | undefined;
     if (mainM) {
-      const mainInfo = mainM.dob ? String(mainM.dob) : mainM.age ? `Age ${mainM.age}` : '—';
+      const mainInfo = memberInfo(mainM);
       pdfFields.push({ label: 'Main Member', value: mainInfo });
     }
     const spouseM = mem.spouse as Record<string, unknown> | undefined;
-    if (spouseM && (spouseM.dob || spouseM.age)) {
-      const spouseInfo = spouseM.dob ? String(spouseM.dob) : `Age ${spouseM.age}`;
+    if (spouseM && (spouseM.dob || spouseM.age || spouseM.age === 0)) {
+      const spouseInfo = memberInfo(spouseM);
       pdfFields.push({ label: 'Spouse / Partner', value: spouseInfo });
     }
     const children = mem.children as Array<Record<string, unknown>> | undefined;
     if (children && children.length > 0) {
       children.forEach((child, i) => {
-        const childInfo = child.dob ? String(child.dob) : child.age ? `Age ${child.age}` : '—';
+        const childInfo = memberInfo(child);
         pdfFields.push({ label: `Child ${i + 1}`, value: childInfo });
       });
     }
@@ -116,18 +121,18 @@ export function medicalAidHtml(productDetails: QuoteProductDetails): string {
       );
     const mainM = mem.main as Record<string, unknown> | undefined;
     if (mainM) {
-      const mainInfo = mainM.dob ? String(mainM.dob) : mainM.age ? `Age ${mainM.age}` : '—';
+      const mainInfo = memberInfo(mainM);
       mRows.push(`<p style="margin: 4px 0;"><strong>Main Member:</strong> ${mainInfo}</p>`);
     }
     const spouseM = mem.spouse as Record<string, unknown> | undefined;
-    if (spouseM && (spouseM.dob || spouseM.age)) {
-      const spouseInfo = spouseM.dob ? String(spouseM.dob) : `Age ${spouseM.age}`;
+    if (spouseM && (spouseM.dob || spouseM.age || spouseM.age === 0)) {
+      const spouseInfo = memberInfo(spouseM);
       mRows.push(`<p style="margin: 4px 0;"><strong>Spouse / Partner:</strong> ${spouseInfo}</p>`);
     }
     const children = mem.children as Array<Record<string, unknown>> | undefined;
     if (children && children.length > 0) {
       children.forEach((child, i) => {
-        const childInfo = child.dob ? String(child.dob) : child.age ? `Age ${child.age}` : '—';
+        const childInfo = memberInfo(child);
         mRows.push(`<p style="margin: 4px 0;"><strong>Child ${i + 1}:</strong> ${childInfo}</p>`);
       });
     }

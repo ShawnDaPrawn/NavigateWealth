@@ -91,7 +91,8 @@ export interface HomePlanFacts {
   /** The life cover the published risk analysis says is needed, if it says. */
   lifeCoverNeeded?: number;
   medicalPlanName?: string;
-  dependantCount: number;
+  /** On the medical aid besides the client, where the policy records it. */
+  dependantCount?: number;
   retirementSaved: number;
   investmentValue: number;
   /**
@@ -143,10 +144,12 @@ export function deriveHomePlan(facts: HomePlanFacts): HomePlan {
   const goals = facts.investmentGoals ?? [];
 
   const retirementResults = isReviewed('retirement') ? facts.retirementResults : null;
-  const dependants =
-    facts.dependantCount > 0
-      ? `you and ${plural(facts.dependantCount, 'dependant', 'dependants')}`
-      : 'you';
+  const covered =
+    facts.dependantCount === undefined
+      ? ''
+      : facts.dependantCount > 0
+        ? `, you and ${plural(facts.dependantCount, 'dependant', 'dependants')}`
+        : ', you';
 
   const areas: PlanArea[] = [
     {
@@ -176,7 +179,7 @@ export function deriveHomePlan(facts: HomePlanFacts): HomePlan {
       status: statusOf('medical'),
       headline:
         facts.policyCounts.medical > 0
-          ? `${facts.medicalPlanName || 'Medical aid'}, ${dependants}`
+          ? `${facts.medicalPlanName || 'Medical aid'}${covered}`
           : 'No medical aid on record',
       note: isReviewed('medical') ? undefined : 'Not yet checked against what you need',
       monthly: facts.premiums.medical,

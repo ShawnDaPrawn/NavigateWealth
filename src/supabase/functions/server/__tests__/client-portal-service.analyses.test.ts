@@ -219,3 +219,64 @@ describe('picking the latest assessment', () => {
     );
   });
 });
+
+describe('what the service pages tell a client', () => {
+  // The retirement, tax, risk and estate pages turn these fields into advice.
+  // Each default below was shown to clients as if somebody had worked it out.
+  it('takes retirement progress from the published projection', async () => {
+    seedProfile();
+    seedFna('retirement-fna', 't1', {
+      inputs: { currentRetirementSavings: 900_000 },
+      results: { projectedCapital: 7_960_000, requiredCapital: 8_000_000, hasShortfall: true },
+    });
+    const { retirement } = (await getPortfolioSummary(CLIENT)).financialOverview;
+    expect(retirement).toMatchObject({ projectedValue: 7_960_000, progressToGoal: 99 });
+  });
+
+  it('gives no projection or progress when no analysis worked one out', async () => {
+    // It used to answer twice the savings, and 33% for every client.
+    seedProfile();
+    kvStore.set(`user_profile:${CLIENT}:client_keys`, { retirement_total: 900_000 });
+    const { retirement } = (await getPortfolioSummary(CLIENT)).financialOverview;
+    expect(retirement).toMatchObject({ currentValue: 900_000 });
+    expect(retirement).toMatchObject({ projectedValue: 0, progressToGoal: 0 });
+  });
+
+  it('does not say a tax return is outstanding, which nothing records', async () => {
+    seedProfile();
+    expect((await getPortfolioSummary(CLIENT)).financialOverview.tax.returnStatus).toBe('unknown');
+    seedFna('tax-planning-fna', 'x1', { finalResults: { taxableIncome: 1 } });
+    expect((await getPortfolioSummary(CLIENT)).financialOverview.tax.returnStatus).toBe('unknown');
+  });
+
+  it('plans no review for an area nobody has analysed', async () => {
+    seedProfile();
+    expect((await getPortfolioSummary(CLIENT)).financialOverview.risk.nextReview).toBe('');
+  });
+
+  it.each([
+    [{ hasValidWill: 'yes', dateOfLastWill: '2015-03-01' }, true, 'drafted', 'established'],
+    [{ hasValidWill: 'no' }, false, 'not-drafted', 'not-established'],
+    [{ hasValidWill: 'unknown' }, undefined, 'unknown', 'unknown'],
+  ])(
+    'reads the will and trust from the estate analysis (%o)',
+    async (willInfo, hasTrusts, will, trust) => {
+      seedProfile();
+      seedFna('estate-planning-fna', 'e1', {
+        inputs: { willInfo, hasTrusts },
+        results: { deathBalanceSheet: { estateDuty: { estimatedEstateDuty: 120_000 } } },
+      });
+      const summary = await getPortfolioSummary(CLIENT);
+      expect(summary.financialOverview.estate).toMatchObject({
+        willStatus: will,
+        willDate: 'dateOfLastWill' in willInfo ? willInfo.dateOfLastWill : '',
+        trustStatus: trust,
+        nominationStatus: 'unknown',
+        estateDuty: 120_000,
+      });
+      expect(summary.recommendations.some((r) => r.id === 'rec-estate-will')).toBe(
+        will === 'not-drafted',
+      );
+    },
+  );
+});

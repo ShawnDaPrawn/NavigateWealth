@@ -6,6 +6,7 @@
  * hooks, no I/O.
  */
 
+import { isOpeningLumpSum } from '@/shared/budget/knownBudgetExpenses';
 import { isBusinessPurpose, isPurposeField, RISK_POLICY_PURPOSE_KEY } from '@/shared/policyPurpose';
 
 // ── Shared types (relocated from ClientOverviewTab) ──────────────────────
@@ -64,12 +65,7 @@ export const sumInvestmentPremiums = (pols: Policy[]): number =>
   pols.reduce((s, p) => {
     const contribution = numVal(p, 'invest_monthly_contribution');
     if (contribution <= 0) return s;
-    const currentValue = numVal(p, 'invest_current_value');
-    // If the "premium" is >= the current portfolio value, it's almost
-    // certainly a lump-sum initial investment, not a recurring monthly
-    // contribution.  A genuine monthly contribution accumulates over time,
-    // so the portfolio value will always exceed a single month's payment.
-    if (currentValue > 0 && contribution >= currentValue) return s;
+    if (isOpeningLumpSum(contribution, numVal(p, 'invest_current_value'))) return s;
     return s + contribution;
   }, 0);
 
@@ -122,6 +118,12 @@ export interface SchemaField {
   type?: string;
 }
 
+/** Keys that hold rands a month, which the default schema records as a share of salary. */
+const CONTRIBUTION_IN_RANDS = new Set([
+  'eb_retirement_contribution_employee',
+  'eb_retirement_contribution_employer',
+]);
+
 /**
  * Given a policy's data and the schema fields for its category, return a new
  * data object where every entry that has a keyId is ALSO keyed by that keyId.
@@ -133,6 +135,8 @@ export function normalizePolicyData(
 ): Record<string, unknown> {
   const out = { ...data };
   for (const field of schemaFields) {
+    // 7.5% of salary is not R7.50 a month, so it never reads as a premium.
+    if (field.type === 'percentage' && CONTRIBUTION_IN_RANDS.has(field.keyId ?? '')) continue;
     if (field.keyId && data[field.id] !== undefined) {
       out[field.keyId] = data[field.id];
     }

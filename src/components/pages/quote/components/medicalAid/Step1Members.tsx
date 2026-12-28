@@ -138,7 +138,7 @@ export function Step1Members({
         <div className="space-y-3 p-4 rounded-xl bg-gray-50 border border-gray-100">
           <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
             <Heart className="h-4 w-4 text-pink-500" />
-            Spouse / Partner
+            Spouse / Partner{showChildren && ' (optional)'}
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">

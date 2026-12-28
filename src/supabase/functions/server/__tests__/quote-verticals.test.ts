@@ -278,6 +278,14 @@ describe('investment', () => {
 });
 
 describe('medical aid', () => {
+  it('displays a newborn age of zero and distinguishes it from a missing age', () => {
+    medical({ members: { children: [{ age: 0 }, { age: null }, { age: 6 }] } }, [
+      ['Child 1', 'Age 0'],
+      ['Child 2', '—'],
+      ['Child 3', 'Age 6'],
+    ]);
+  });
+
   it('prefers birth dates over ages, keeps child numbering and carries history across', () => {
     medical(
       {

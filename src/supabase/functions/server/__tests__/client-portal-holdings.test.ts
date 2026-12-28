@@ -93,6 +93,17 @@ describe('what a policy is called', () => {
 });
 
 describe('figures under the right heading', () => {
+  it('does not show the lump sum that opened an investment as a monthly contribution', () => {
+    // An import files the amount invested under the premium. The adviser's
+    // overview leaves it out of what the client pays a month.
+    expect(
+      holding('investments_voluntary', { inv_vol_3: 500_000, inv_vol_6: 500_000 }),
+    ).toMatchObject({ value: 500_000, premium: 0 });
+    expect(holding('investments_voluntary', { inv_vol_3: 500_000, inv_vol_6: 2_500 }).premium).toBe(
+      2_500,
+    );
+  });
+
   it('shows what a guaranteed investment holds, as the adviser overview does', () => {
     expect(holding('investments_guaranteed', { inv_gua_3: 250_000 }).value).toBe(250_000);
   });

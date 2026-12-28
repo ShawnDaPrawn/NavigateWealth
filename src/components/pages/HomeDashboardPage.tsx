@@ -27,7 +27,7 @@ function HomeOverview({
 }: {
   client: Client;
   clientId: string;
-  firstName: string;
+  firstName?: string;
   email?: string;
 }) {
   const overview = useClientOverviewData(client, 'client');
@@ -74,7 +74,7 @@ export function HomeDashboardPage() {
       <HomeOverview
         client={clientForOverview}
         clientId={user.id}
-        firstName={user.firstName || 'there'}
+        firstName={user.firstName}
         email={user.email}
       />
     </div>

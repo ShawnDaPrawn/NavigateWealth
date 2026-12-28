@@ -38,10 +38,11 @@ vi.mock('../../../admin/modules/esign/hooks', () => ({
     ],
   }),
 }));
+const names = vi.hoisted(() => ({ onRecord: true }));
 vi.mock('../../../pages/portfolio/hooks', () => ({
   usePortfolioSummary: () => ({
     data: {
-      clientData: { firstName: 'Thandi', lastName: 'Mokoena' },
+      clientData: names.onRecord ? { firstName: 'Thandi', lastName: 'Mokoena' } : {},
       productHoldings: [],
       adviserDetails: { name: 'Shawn Francisco', email: '', phone: '', fspReference: '' },
       recentDocuments: [
@@ -152,7 +153,7 @@ function overview(published: string[]): ClientOverviewData {
   } as unknown as ClientOverviewData;
 }
 
-function renderHome(published: string[]) {
+function renderHome(published: string[], firstName = 'Thandi') {
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -161,7 +162,7 @@ function renderHome(published: string[]) {
         <HomeSummary
           overview={overview(published)}
           clientId="c1"
-          firstName="Thandi"
+          firstName={firstName}
           email="Thandi@Example.com"
         />
       </MemoryRouter>
@@ -171,6 +172,7 @@ function renderHome(published: string[]) {
 
 beforeEach(() => {
   fnaQuery.isError = false;
+  names.onRecord = true;
   vi.useFakeTimers({ now: new Date('2026-12-16T08:00:00'), toFake: ['Date'] });
 });
 
@@ -233,6 +235,19 @@ describe('HomeSummary', () => {
         adviser: 'Shawn Francisco',
         asAt: '16 Dec 2026, 08:00',
       }),
+    );
+  });
+
+  // Found reading a downloaded report: "Prepared for there only".
+  it('makes the report for the email address when no name is on record', async () => {
+    names.onRecord = false;
+    renderHome(['risk'], '');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Good morning, there');
+    fireEvent.click(screen.getByRole('button', { name: 'Download my report' }));
+    await waitFor(() =>
+      expect(pdf.build).toHaveBeenLastCalledWith(
+        expect.objectContaining({ clientName: 'Thandi@Example.com' }),
+      ),
     );
   });
 

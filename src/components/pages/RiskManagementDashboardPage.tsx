@@ -55,15 +55,36 @@ export function RiskManagementDashboardPage() {
           );
 
           if (gaps.length > 0) {
-            const totalGap = gaps.reduce(
+            // Income protection pays every month, so it is never added to a lump sum.
+            const isIncome = (n: FinalRiskNeed) => !!n.riskType?.startsWith('incomeProtection');
+            const lumpSums = gaps.filter((n: FinalRiskNeed) => !isIncome(n));
+            const totalGap = lumpSums.reduce(
               (sum: number, n: FinalRiskNeed) => sum + n.finalRecommendedCover,
               0,
             );
+            const shortfalls = [
+              ...(lumpSums.length > 0
+                ? [
+                    `${formatCurrency(totalGap)} across ${lumpSums.map((g: FinalRiskNeed) => g.label).join(', ')}`,
+                  ]
+                : []),
+              ...gaps
+                .filter(isIncome)
+                .map(
+                  (n: FinalRiskNeed) =>
+                    `${formatCurrency(n.finalRecommendedCover)} a month for ${n.label}`,
+                ),
+            ];
             newInsights.push({
               id: 'risk-total-gap',
               title: `${gaps.length} Coverage ${gaps.length === 1 ? 'Gap' : 'Gaps'} Identified`,
-              description: `Your needs analysis shows a total shortfall of ${formatCurrency(totalGap)} across ${gaps.map((g: FinalRiskNeed) => g.label).join(', ')}. Consider reviewing with your adviser.`,
-              severity: totalGap > 1_000_000 ? 'high' : totalGap > 500_000 ? 'medium' : 'low',
+              description: `Your needs analysis shows a shortfall of ${shortfalls.join(', and ')}. Consider reviewing with your adviser.`,
+              severity:
+                totalGap > 1_000_000
+                  ? 'high'
+                  : totalGap > 500_000 || lumpSums.length < gaps.length
+                    ? 'medium'
+                    : 'low',
               onClick: scrollToPanel,
             });
           }

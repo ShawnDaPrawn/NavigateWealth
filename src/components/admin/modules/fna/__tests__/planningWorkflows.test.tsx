@@ -320,7 +320,7 @@ describe('financial planning, from intake to published results', () => {
   it('uses the adjusted salary for tax and records only the chosen recommendations as accepted', async () => {
     const props = wizard();
     const view = render(
-      <TaxPlanningFNAWizard {...props} intakePrefill={{ employmentIncome: 500000 }} />,
+      <TaxPlanningFNAWizard {...props} intakePrefill={{ age: 45, employmentIncome: 500000 }} />,
     );
     await click(/Run calculation/);
     expect(screen.getByText('Tax Calculation Sequence')).toBeTruthy();

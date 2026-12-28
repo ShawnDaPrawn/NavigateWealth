@@ -66,6 +66,8 @@ export interface OverviewForSchedule {
   }>;
   /** The needs analyses could not be loaded. */
   fnaFailed?: boolean;
+  /** The profile, the policies or their fields could not be read. */
+  loadError?: unknown;
 }
 
 export interface ScheduleInput {

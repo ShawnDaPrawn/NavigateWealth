@@ -39,6 +39,35 @@ const TAX_STEP1_TAB_LABELS: Record<TaxStep1Tab, string> = {
   financial: 'Financial data',
 };
 
+/**
+ * What the form opens with. None of it is an answer: a figure here that the
+ * client never gave would be taxed, or earn a credit, as if they had.
+ */
+const UNANSWERED: TaxPlanningInputs = {
+  age: 0,
+  maritalStatus: 'married_out_community',
+  taxResidency: 'resident',
+  numberOfDependants: 0,
+  employmentIncome: 0,
+  variableIncome: 0,
+  businessIncome: 0,
+  rentalIncome: 0,
+  interestIncome: 0,
+  dividendIncome: 0,
+  foreignIncome: 0,
+  capitalGainsRealised: 0,
+  raContributions: 0,
+  tfsaContributionsLifetime: 0,
+  medicalSchemeMembers: 0,
+  employerFundContributions: 0,
+  rentalExpenses: 0,
+  businessExpenses: 0,
+  tfsaContributionsThisYear: 0,
+  medicalSchemeContributions: 0,
+  outOfPocketMedicalExpenses: 0,
+  hasDisability: false,
+};
+
 /** The first thing stopping Step 1 from being submitted, or null. */
 function findTaxStep1Problem(
   data: TaxPlanningInputs,
@@ -64,38 +93,23 @@ export function Step1InputForm({
   const [prefillStarted, setPrefillStarted] = useState(false);
 
   const [formData, setFormData] = React.useState<TaxPlanningInputs>({
-    age: 45,
-    maritalStatus: 'married_out_community',
-    taxResidency: 'resident',
-    numberOfDependants: 2,
-    employmentIncome: 0,
-    variableIncome: 0,
-    businessIncome: 0,
-    rentalIncome: 0,
-    interestIncome: 0,
-    dividendIncome: 0,
-    foreignIncome: 0,
-    capitalGainsRealised: 0,
-    raContributions: 0,
-    tfsaContributionsLifetime: 0,
-    medicalSchemeMembers: 3,
-    employerFundContributions: 0,
-    rentalExpenses: 0,
-    businessExpenses: 0,
-    tfsaContributionsThisYear: 0,
-    medicalSchemeContributions: 0,
-    outOfPocketMedicalExpenses: 0,
-    hasDisability: false,
+    ...UNANSWERED,
     ...initialData,
   });
+  // A typed zero is an answer, which its value alone does not show.
+  const [answered, setAnswered] = useState<readonly string[]>(() => Object.keys(initialData));
 
   const { PrefillUI, startPrefill } = useFormPrefill({
     clientId,
     formId: 'tax-fna-step1',
-    currentValues: formData as unknown as Record<string, unknown>,
+    // Only what has been answered, so the client's record fills in the rest.
+    currentValues: Object.fromEntries(
+      Object.entries(formData).filter(([field]) => answered.includes(field)),
+    ),
     autoOpenReview: !intakeMode,
     onApplyValues: (values) => {
       setFormData((prev) => ({ ...prev, ...(values as Partial<TaxPlanningInputs>) }));
+      setAnswered((prev) => [...prev, ...Object.keys(values)]);
     },
   });
 
@@ -109,6 +123,7 @@ export function Step1InputForm({
 
   const handleChange = (field: keyof TaxPlanningInputs, value: string | number | boolean) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+    setAnswered((prev) => (prev.includes(field) ? prev : [...prev, field]));
   };
 
   // Set by a refused "Run calculation". From then on the notice follows the
@@ -175,7 +190,7 @@ export function Step1InputForm({
               <div className="space-y-2">
                 <Label>Age on {TAX_YEAR.endsOn}</Label>
                 <NumberInputField
-                  value={formData.age}
+                  value={formData.age || undefined}
                   onValueChange={(v) => handleChange('age', v ?? 0)}
                 />
                 <p className="text-xs text-muted-foreground">
@@ -225,6 +240,10 @@ export function Step1InputForm({
                   value={formData.medicalSchemeMembers}
                   onValueChange={(v) => handleChange('medicalSchemeMembers', v ?? 0)}
                 />
+                <p className="text-xs text-muted-foreground">
+                  The main member and everyone covered with them. Enter 0 if there is no medical
+                  aid.
+                </p>
               </div>
             </CardContent>
           </Card>

@@ -32,6 +32,7 @@ import {
   NETWORK_OPTIONS,
   TENURE_OFF_OPTIONS,
   TENURE_ON_OPTIONS,
+  hasSpouse,
   type HealthState,
   type MedicalAidHistoryState,
   type MembersState,
@@ -214,7 +215,7 @@ export function medicalProductDetails(
     },
   };
 
-  if (members.membership_type === 'main_spouse' || members.membership_type === 'family') {
+  if (hasSpouse(members)) {
     membersPayload.spouse = {
       dob: members.spouse.dob || null,
       age: members.spouse.age ? parseInt(members.spouse.age, 10) : null,

@@ -31,6 +31,7 @@ interface Props {
   overview: OverviewForReport;
   adviser?: string;
   waiting?: ReportInput['waiting'];
+  policyExpenses?: ReportInput['policyExpenses'];
   /** False until the holdings have loaded, so the report is never made without them. */
   ready: boolean;
 }
@@ -42,6 +43,7 @@ export function ReportDownload({
   overview,
   adviser,
   waiting,
+  policyExpenses,
   ready,
 }: Props) {
   // The needs analyses load apart from the holdings; both must be in.
@@ -59,6 +61,7 @@ export function ReportDownload({
             adviser,
             funds,
             waiting,
+            policyExpenses,
           });
           const { buildReportPdf } = await import('./reportPdf');
           return { doc: await buildReportPdf(report), fileName: report.fileName };

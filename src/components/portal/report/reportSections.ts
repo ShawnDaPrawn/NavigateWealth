@@ -138,6 +138,13 @@ export function protectionPage(
         foot: [],
       },
     });
+    // "You hold" is today's cover and the difference is not, so say so.
+    blocks.push({
+      kind: 'notes',
+      notes: [
+        'What your plan needs, and the difference, come from your published needs analysis. They are not updated when your cover changes until your adviser reviews it.',
+      ],
+    });
     const life = need('life');
     const breakdown = lifeBreakdown(overview.fnaResultsMap.risk, life?.grossNeed ?? 0);
     if (breakdown) {
@@ -200,7 +207,9 @@ export function retirementShare(r: HomePlan['retirement']): number | null {
   if (!r.reviewed || !Number.isFinite(r.projected) || !Number.isFinite(r.required)) return null;
   const projected = r.projected ?? 0;
   const required = r.required ?? 0;
-  return required > 0 ? Math.round((projected / required) * 100) : 100;
+  if (projected >= required) return 100;
+  // 99.6% is still short: never say 100% while the analysis shows a gap.
+  return Math.min(Math.round((projected / required) * 100), 99);
 }
 
 export function retirementPage(
