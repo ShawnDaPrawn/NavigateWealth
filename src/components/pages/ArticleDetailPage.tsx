@@ -22,7 +22,7 @@ import { useParams, Link } from 'react-router';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { ArrowLeft, Calendar, Clock, User, BookOpen, Eye } from 'lucide-react';
-import DOMPurify from 'dompurify';
+import { articleElements } from '@/utils/articleElements';
 import { cn } from '../ui/utils';
 import { SITE_ORIGIN } from '@/utils/siteOrigin';
 import {
@@ -41,7 +41,6 @@ import { BackToTop } from './article-detail/BackToTop';
 import { ArticleErrorState, ArticleLoadingState } from './articleDetail/ArticleStates';
 import { ShareActions } from './articleDetail/ShareActions';
 import {
-  enhanceArticleHtml,
   estimateReadingTime,
   formatDate,
   getEmailTrackingTokenFromUrl,
@@ -282,9 +281,7 @@ function LegacyArticleDetailPage() {
   const readingTime = article.reading_time_minutes || estimateReadingTime(articleBody);
   const authorName = article.author_name || 'Navigate Wealth';
 
-  // Sanitise and enhance HTML
-  const sanitisedHtml = DOMPurify.sanitize(articleBody);
-  const enhancedHtml = enhanceArticleHtml(sanitisedHtml);
+  const enhancedHtml = articleElements(articleBody, 'article').innerHTML;
 
   // SEO — canonical always uses the production origin (never
   // window.location.origin, which would emit preview-deployment canonicals).

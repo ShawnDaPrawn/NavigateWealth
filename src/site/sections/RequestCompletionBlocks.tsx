@@ -12,7 +12,7 @@
  * is shown to read, its words from `@/shared/forms/shownTable` as there. Block
  * types the live renderer does not draw are left out here too.
  */
-import DOMPurify from 'dompurify';
+import { cleanHtml } from '@/utils/safeHtml';
 import { useId, type ReactNode } from 'react';
 import { FieldLabel, GroupLegend, OptionGroup } from './RequestCompletionControls';
 import { SectionHeading } from './RequestCompletionFields';
@@ -101,7 +101,7 @@ function Block({ block, base, afterHeading, responses, invalidKeys, onChange }: 
       return (
         <div
           className={cx('nwrc-para nwrc-rich', afterHeading && 'nwrc-para--lead')}
-          dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(data.content as string) }}
+          dangerouslySetInnerHTML={{ __html: cleanHtml(data.content as string) }}
         />
       );
 

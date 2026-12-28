@@ -38,10 +38,6 @@ vi.mock('sonner', () => ({
 }));
 
 // ── DOMPurify stub ────────────────────────────────────────────────────────────
-vi.mock('dompurify', () => ({
-  default: { sanitize: (html: string) => html },
-}));
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function renderWithSlug(slug: string) {
   return render(

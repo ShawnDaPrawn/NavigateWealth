@@ -11,7 +11,7 @@
 
 import { useEffect, useMemo } from 'react';
 import { X, Calendar, Clock, User, AlertCircle } from 'lucide-react';
-import DOMPurify from 'dompurify';
+import { articleElements } from '@/utils/articleElements';
 import { Button } from '../../../../ui/button';
 import { Badge } from '../../../../ui/badge';
 import { ImageWithFallback } from '../../../../shared/ImageWithFallback';
@@ -52,56 +52,6 @@ interface ArticlePreviewProps {
   categories: PreviewCategory[];
   types?: { id: string; name: string }[];
   onClose: () => void;
-}
-
-// ---------------------------------------------------------------------------
-// Content enhancement (same logic as the public page)
-// ---------------------------------------------------------------------------
-
-function enhanceArticleHtml(rawHtml: string): string {
-  const container = document.createElement('div');
-  container.innerHTML = rawHtml;
-
-  // Drop cap on first substantial paragraph
-  const paragraphs = container.querySelectorAll('p');
-  for (const p of paragraphs) {
-    const text = p.textContent?.trim() || '';
-    if (text.length > 40 && !p.querySelector('img') && !p.closest('blockquote')) {
-      p.classList.add('preview-drop-cap');
-      break;
-    }
-  }
-
-  // Callout detection
-  const calloutPrefixes = [
-    { prefix: 'Key Takeaway:', className: 'preview-callout preview-callout-takeaway' },
-    { prefix: 'Important:', className: 'preview-callout preview-callout-important' },
-    { prefix: 'Note:', className: 'preview-callout preview-callout-note' },
-    { prefix: 'Tip:', className: 'preview-callout preview-callout-tip' },
-    { prefix: 'Risk Warning:', className: 'preview-callout preview-callout-warning' },
-    { prefix: "Adviser's Note:", className: 'preview-callout preview-callout-note' },
-  ];
-
-  paragraphs.forEach((p) => {
-    const text = p.textContent?.trim() || '';
-    for (const { prefix, className } of calloutPrefixes) {
-      if (text.startsWith(prefix)) {
-        const wrapper = document.createElement('div');
-        wrapper.className = className;
-        wrapper.innerHTML = p.innerHTML;
-        p.replaceWith(wrapper);
-        break;
-      }
-    }
-  });
-
-  // Pull quote styling
-  const blockquotes = container.querySelectorAll('blockquote');
-  blockquotes.forEach((bq) => {
-    bq.classList.add('preview-pull-quote');
-  });
-
-  return container.innerHTML;
 }
 
 // Render markdown-style content into HTML, then enhance
@@ -236,9 +186,7 @@ function buildPreviewHtml(
   try {
     const normalized = normalizeHtmlDocumentToFragment(bodyContent);
     const rawHtml = isHtmlContent(normalized) ? normalized : processContent(normalized);
-    const sanitisedHtml = DOMPurify.sanitize(rawHtml);
-    const enhancedHtml = enhanceArticleHtml(sanitisedHtml);
-    return { ok: true, html: enhancedHtml };
+    return { ok: true, html: articleElements(rawHtml, 'preview').innerHTML };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Preview could not be rendered';
     return { ok: false, message };

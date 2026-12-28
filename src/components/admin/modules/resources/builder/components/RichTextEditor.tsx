@@ -17,6 +17,7 @@ import {
   Pilcrow,
   Braces,
 } from 'lucide-react';
+import { cleanHtml } from '@/utils/safeHtml';
 import { cn } from '../../../../../ui/utils';
 import { Button } from '../../../../../ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../../../ui/popover';
@@ -90,7 +91,7 @@ export function RichTextEditor({
     if (editorRef.current && !isInternalUpdate.current) {
       // Only update DOM if external value differs from current editor content
       if (editorRef.current.innerHTML !== value) {
-        editorRef.current.innerHTML = value || '';
+        editorRef.current.innerHTML = cleanHtml(value || '');
       }
     }
     isInternalUpdate.current = false;

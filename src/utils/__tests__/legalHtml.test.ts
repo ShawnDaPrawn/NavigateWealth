@@ -23,6 +23,14 @@ describe('sanitizeLegalDocumentHtml', () => {
   it('falls back to an empty paragraph for empty input', () => {
     expect(sanitizeLegalDocumentHtml('')).toBe('<p></p>');
   });
+
+  it('keeps a document inside its own page', () => {
+    const over = '<div class="fixed inset-0" style="position: fixed; top: 0">Sign in</div>';
+    expect(sanitizeLegalDocumentHtml(over)).toBe('<div>Sign in</div>');
+    // What the documents in use carry stays as it was.
+    const table = '<table class="editor-table" style="min-width: 120px"><tbody></tbody></table>';
+    expect(sanitizeLegalDocumentHtml(table)).toBe(table);
+  });
 });
 
 describe('normalizeLegalListStructure', () => {
@@ -43,10 +51,10 @@ describe('normalizeLegalListStructure', () => {
 describe('normalizeClipboardLegalHtml', () => {
   it('removes comments, mso noise, event handlers and meta/link nodes', () => {
     const dirty =
-      '<!--c--><meta charset="utf-8"><p class="MsoNormal keep" style="mso-foo:1; color: red" onclick="evil()">Hi</p>';
+      '<!--c--><meta charset="utf-8"><p class="MsoNormal editor-note" style="mso-foo:1; color: red" onclick="evil()">Hi</p>';
     const out = normalizeClipboardLegalHtml(dirty);
     expect(out).toContain('Hi');
-    expect(out).toContain('keep'); // non-mso class retained
+    expect(out).toContain('editor-note'); // a class of our own editor retained
     expect(out).toContain('color'); // valid style retained
     expect(out.toLowerCase()).not.toContain('mso');
     expect(out).not.toContain('onclick');

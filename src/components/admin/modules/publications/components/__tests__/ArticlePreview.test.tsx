@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-vi.mock('dompurify', () => ({
-  default: { sanitize: (s: string) => s },
-}));
 vi.mock('../../../../figma/ImageWithFallback', () => ({
   ImageWithFallback: ({ alt }: { alt: string }) => <img alt={alt} />,
 }));

@@ -1,7 +1,6 @@
-import DOMPurify from 'dompurify';
+import { cleanHtmlBody } from './safeHtml';
 
-const LEGAL_HTML_SANITIZE_CONFIG = {
-  USE_PROFILES: { html: true },
+const LEGAL_HTML_CONFIG = {
   ADD_ATTR: [
     'style',
     'class',
@@ -16,7 +15,6 @@ const LEGAL_HTML_SANITIZE_CONFIG = {
     'align',
     'valign',
   ],
-  FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'meta', 'link'],
 };
 
 export const LEGAL_DOCUMENT_CONTENT_CLASS = [
@@ -311,9 +309,15 @@ export function normalizeLegalListStructure(html: string, fallbackHtml = '<p></p
   return root.innerHTML.trim() || fallbackHtml;
 }
 
+/** The cleaned document as elements, so that nothing is parsed again after the cleaning. */
+function cleanLegalBody(html: string): HTMLElement {
+  const body = cleanHtmlBody(html || '<p></p>', LEGAL_HTML_CONFIG);
+  normalizeBulletLikeBlocksInContainer(body);
+  return body;
+}
+
 export function sanitizeLegalDocumentHtml(html: string): string {
-  const sanitized = DOMPurify.sanitize(html || '<p></p>', LEGAL_HTML_SANITIZE_CONFIG);
-  return normalizeLegalListStructure(sanitized, '<p></p>');
+  return cleanLegalBody(html).innerHTML.trim() || '<p></p>';
 }
 
 export function normalizeClipboardLegalHtml(rawHtml: string, fallbackHtml = '<p></p>'): string {
@@ -391,18 +395,8 @@ export function normalizeLegalDocumentAnchors(
   html: string;
   toc: LegalDocumentTocItem[];
 } {
-  const fallbackHtml = sanitizeLegalDocumentHtml(html || '<p></p>');
-
-  if (typeof window === 'undefined') {
-    return {
-      html: fallbackHtml,
-      toc: preferredToc,
-    };
-  }
-
-  const parser = new window.DOMParser();
-  const doc = parser.parseFromString(fallbackHtml, 'text/html');
-  const headings = Array.from(doc.body.querySelectorAll('h1, h2, h3'));
+  const body = cleanLegalBody(html);
+  const headings = Array.from(body.querySelectorAll('h1, h2, h3'));
   const seenIds = new Set<string>();
 
   const toc = headings.map((heading, index) => {
@@ -426,7 +420,7 @@ export function normalizeLegalDocumentAnchors(
   });
 
   return {
-    html: doc.body.innerHTML.trim() || '<p></p>',
+    html: body.innerHTML.trim() || '<p></p>',
     toc: toc.length > 0 ? toc : preferredToc,
   };
 }

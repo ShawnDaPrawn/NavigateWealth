@@ -23,11 +23,19 @@ import { getAuthContext } from './auth-mw.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { belongsToFirm } from './esign-firm-scope.ts';
 import { getClientEnvelopes } from './esign-services.ts';
-import { canAccessClientAs } from './client-access.ts';
+import { canAccessClientAs, isPlatformAdminRole } from './client-access.ts';
+import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
 import { envelopeForViewer, envelopeLookupEmail } from './esign-client-envelope-view.ts';
 
 const log = createModuleLogger('esign-sender-envelope-routes');
+
+/** The client's own address, in either shape a profile comes in (client-display-name.ts). */
+async function addressOnFile(clientId: string): Promise<string | undefined> {
+  const profile = await clientProfiles.get(clientProfileId(clientId));
+  const address = profile?.email || profile?.personalInformation?.email;
+  return typeof address === 'string' ? address : undefined;
+}
 
 const app = new Hono();
 
@@ -45,9 +53,16 @@ app.get('/clients/:clientId/envelopes', async (c) => {
     }
 
     // A client is looked up by their own address only, and sees no signer's
-    // secrets but their own signing token (esign-client-envelope-view.ts).
+    // secrets but their own signing token (esign-client-envelope-view.ts). An
+    // adviser may open their own clients, so for them the address is the one on
+    // the client's file, whatever the request says. A platform administrator
+    // can read every envelope as it is.
     const viewer = { id: ctx.userId, email: ctx.user?.email ?? null };
-    const clientEmail = envelopeLookupEmail(viewer, clientId, c.req.query('email'));
+    const address =
+      viewer.id === clientId || isPlatformAdminRole(ctx.role)
+        ? c.req.query('email')
+        : await addressOnFile(clientId);
+    const clientEmail = envelopeLookupEmail(viewer, clientId, address);
     const envelopes = await getClientEnvelopes(clientId, clientEmail);
 
     // P6.9 — a client can legitimately span firms on a multi-tenant

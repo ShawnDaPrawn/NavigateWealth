@@ -336,6 +336,8 @@ export interface KvCleanupResult {
     oldContactForms: KvCleanupCategoryResult;
     oldQuoteRequests: KvCleanupCategoryResult;
     staleAuditEntries: KvCleanupCategoryResult;
+    /** Not in an answer from before this clean-up learned about them. */
+    expiredReplies?: KvCleanupCategoryResult;
   };
   totalKeysFound: number;
   totalKeysDeleted: number;

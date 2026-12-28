@@ -154,17 +154,6 @@ describe('rejectDocument / saveSignerSignature / pauseSigning', () => {
   });
 });
 
-describe('downloadDocument', () => {
-  it('returns the blob on success and null otherwise', async () => {
-    fetchResolving({});
-    expect(await esignSignerService.downloadDocument('tok')).toBeInstanceOf(Blob);
-    fetchResolving({}, { ok: false, status: 404 });
-    expect(await esignSignerService.downloadDocument('tok')).toBeNull();
-    fetchRejecting();
-    expect(await esignSignerService.downloadDocument('tok')).toBeNull();
-  });
-});
-
 describe('uploadAttachment', () => {
   const file = new File(['x'], 'doc.pdf', { type: 'application/pdf' });
 

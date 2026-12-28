@@ -316,32 +316,6 @@ class EsignSignerService {
   }
 
   /**
-   * Download signed document
-   */
-  async downloadDocument(token: string): Promise<Blob | null> {
-    try {
-      const response = await fetch(`${API_BASE}/signer/download`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${publicAnonKey}`,
-        },
-        body: JSON.stringify({ access_token: token }),
-      });
-
-      if (!response.ok) {
-        console.error('Failed to download document');
-        return null;
-      }
-
-      return await response.blob();
-    } catch (error) {
-      console.error('Error downloading document:', error);
-      return null;
-    }
-  }
-
-  /**
    * P3.5 — upload an attachment file for an attachment-type field. The
    * server validates the access token, mime type, and size, then writes
    * the file to the attachments bucket and stamps the field's value with

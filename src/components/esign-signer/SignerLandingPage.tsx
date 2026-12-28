@@ -63,6 +63,7 @@ function LegacySignerLandingPage() {
     handleChallengeVerified,
     handleSigningComplete,
     handleReject,
+    checkAgainIfLapsed,
   } = useSignerLandingFlow();
 
   // P8.6 / P8.7 — derive firm branding + signer-preferred language
@@ -232,6 +233,7 @@ function LegacySignerLandingPage() {
         onComplete={handleSigningComplete}
         onReject={handleReject}
         submitSignature={submitSignature}
+        onCheckLapsed={checkAgainIfLapsed}
       />
     );
   }

@@ -39,12 +39,7 @@ import {
 import { emitWebhookEvent } from './webhook-service.ts';
 import { enqueue as enqueueInAppNotification } from './esign-inapp-notifications.ts';
 import { enqueueCompletion, kickCompletionDrain } from './esign-completion-queue.ts';
-import {
-  assertActiveSigningState,
-  assertSignerFieldOwnership,
-  getMissingSignerFactors,
-  isSignerTurn,
-} from './esign-signer-guards.ts';
+import { assertSignerFieldOwnership, signingRefusal } from './esign-signer-guards.ts';
 
 const log = createModuleLogger('esign-signer-submit-routes');
 
@@ -91,14 +86,9 @@ app.post(
 
       const signingEnvelope = await getEnvelopeDetails(signer.envelope_id);
       if (!signingEnvelope) return c.json({ error: 'Envelope not found' }, 404);
+      const refusal = signingRefusal(signingEnvelope, signer, { turn: true, verified: true });
+      if (refusal) return c.json({ error: refusal }, 403);
       try {
-        assertActiveSigningState(signingEnvelope, signer);
-        if (!isSignerTurn(signingEnvelope, signer)) throw new Error("It is not this signer's turn");
-        const missingFactors = getMissingSignerFactors(signingEnvelope, signer);
-        if (missingFactors.length > 0) {
-          // The signing page asks for a new code when it reads these words.
-          throw new Error(`Required verification incomplete: ${missingFactors.join(', ')}`);
-        }
         assertSignerFieldOwnership(signingEnvelope, signer.id, field_values);
       } catch (guardError) {
         return c.json(
@@ -445,20 +435,8 @@ app.post(
 
       const signingEnvelope = await getEnvelopeDetails(signer.envelope_id);
       if (!signingEnvelope) return c.json({ error: 'Envelope not found' }, 404);
-      try {
-        assertActiveSigningState(signingEnvelope, signer);
-        if (!isSignerTurn(signingEnvelope, signer)) throw new Error("It is not this signer's turn");
-        const missingFactors = getMissingSignerFactors(signingEnvelope, signer);
-        if (missingFactors.length > 0) {
-          // The signing page asks for a new code when it reads these words.
-          throw new Error(`Required verification incomplete: ${missingFactors.join(', ')}`);
-        }
-      } catch (guardError) {
-        return c.json(
-          { error: guardError instanceof Error ? guardError.message : 'Decline is not allowed' },
-          403,
-        );
-      }
+      const refusal = signingRefusal(signingEnvelope, signer, { turn: true, verified: true });
+      if (refusal) return c.json({ error: refusal }, 403);
 
       // Update signer status
       const { ip, userAgent } = getRequestMetadata(c);

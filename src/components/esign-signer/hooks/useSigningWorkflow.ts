@@ -31,6 +31,8 @@ export interface SigningWorkflowProps {
     token: string,
     signatures: SignatureData[],
   ) => Promise<{ success: boolean; error?: string }>;
+  /** Asks for a new code when `error` says that the last one no longer counts. */
+  onCheckLapsed?: (error?: string) => Promise<void>;
 }
 
 export type ActiveSigningProps = SigningWorkflowProps & { sessionData: SignerSessionData };
@@ -48,7 +50,7 @@ export function signingSessionKey(token: string, session: SignerSessionData) {
 export type WorkflowPhase = 'reading' | 'signing';
 
 export function useSigningWorkflow(
-  { token, sessionData, onComplete, onReject, submitSignature }: ActiveSigningProps,
+  { token, sessionData, onComplete, onReject, submitSignature, onCheckLapsed }: ActiveSigningProps,
   options: SigningWorkflowOptions = {},
 ) {
   // On a phone the Navigator design asks every text and date field in its
@@ -731,7 +733,9 @@ export function useSigningWorkflow(
         return next;
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to upload attachment.');
+      const message = err instanceof Error ? err.message : 'Failed to upload attachment.';
+      setError(message);
+      await onCheckLapsed?.(message);
     } finally {
       setUploads((n) => n - 1);
     }

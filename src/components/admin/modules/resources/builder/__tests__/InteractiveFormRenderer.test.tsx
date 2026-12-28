@@ -2,10 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { InteractiveFormRenderer } from '../InteractiveFormRenderer';
 
-vi.mock('dompurify', () => ({
-  default: { sanitize: (s: string) => s },
-}));
-
 describe('InteractiveFormRenderer', () => {
   it('renders without crashing with empty blocks', () => {
     const { container } = render(

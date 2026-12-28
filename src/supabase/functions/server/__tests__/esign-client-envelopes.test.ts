@@ -10,6 +10,7 @@ const caller = vi.hoisted(() => ({
   current: { id: 'client-1', email: 'Thandi@Example.com', role: 'client' },
 }));
 const getClientEnvelopes = vi.hoisted(() => vi.fn());
+const profile = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
 
 vi.mock('../stderr-logger.ts', () => ({
   createModuleLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
@@ -24,7 +25,12 @@ vi.mock('../auth-mw.ts', () => ({
 }));
 vi.mock('../client-access.ts', () => ({
   canAccessClientAs: async (who: { id: string; role: string }, clientId: string) =>
-    who.id === clientId || who.role === 'admin',
+    who.id === clientId || who.role !== 'client',
+  isPlatformAdminRole: (role: string) => role === 'admin',
+}));
+vi.mock('../kv_store.tsx', () => ({
+  get: async (key: string) =>
+    key === 'user_profile:client-1:personal_info' ? profile.current : null,
 }));
 vi.mock('../esign-services.ts', () => ({ getClientEnvelopes }));
 vi.mock('../esign-firm-scope.ts', () => ({ belongsToFirm: () => true }));
@@ -78,6 +84,21 @@ describe('GET /clients/:clientId/envelopes', () => {
     caller.current = { id: 'admin-1', email: 'admin@example.com', role: 'admin' };
     await list('?email=thandi@example.com');
     expect(getClientEnvelopes).toHaveBeenCalledWith('client-1', 'thandi@example.com');
+  });
+
+  it("gives an adviser their own client's envelopes, whatever address the request names", async () => {
+    caller.current = { id: 'adviser-1', email: 'adviser@example.com', role: 'adviser' };
+    profile.current = { email: 'thandi@example.com' };
+    await list('?email=someone-else@example.com');
+    expect(getClientEnvelopes).toHaveBeenLastCalledWith('client-1', 'thandi@example.com');
+
+    profile.current = { personalInformation: { email: 'older@example.com' } };
+    await list('?email=someone-else@example.com');
+    expect(getClientEnvelopes).toHaveBeenLastCalledWith('client-1', 'older@example.com');
+
+    profile.current = null;
+    await list('?email=someone-else@example.com');
+    expect(getClientEnvelopes).toHaveBeenLastCalledWith('client-1', undefined);
   });
 
   it("returns no signer's code or OTP, and only the client's own signing token", async () => {

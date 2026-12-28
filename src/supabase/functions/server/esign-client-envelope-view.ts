@@ -29,15 +29,15 @@ const sameAddress = (a?: string | null, b?: string | null) =>
 
 /**
  * The address to look envelopes up by: the client's own when the client asks,
- * so a client cannot name someone else's; otherwise the one the query gives.
+ * so a client cannot name someone else's; otherwise the one the route gives.
  */
 export function envelopeLookupEmail(
   viewer: EnvelopeViewer,
   clientId: string,
-  queryEmail?: string | null,
+  otherwise?: string | null,
 ): string | undefined {
   if (viewer.id === clientId) return viewer.email || undefined;
-  return queryEmail || undefined;
+  return otherwise || undefined;
 }
 
 /** The envelope with every signer's secrets removed, but the viewer's own signing token. */

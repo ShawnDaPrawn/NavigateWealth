@@ -74,6 +74,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   oldContactForms: 'Contact / consultation',
   oldQuoteRequests: 'Quote requests',
   staleAuditEntries: 'Audit entries',
+  expiredReplies: 'Stored replies',
 };
 
 type CleanupStage = 'idle' | 'previewing' | 'preview_done' | 'executing' | 'done' | 'error';
