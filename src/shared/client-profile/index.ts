@@ -5,6 +5,7 @@
  * (`components/pages/profile`) and the admin profile viewer
  * (`components/admin/modules/client-management`) render.
  */
+export * from './answerList';
 export * from './planning';
 export * from './profileAnswers';
 export * from './employerBenefits';

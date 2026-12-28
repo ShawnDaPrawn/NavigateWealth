@@ -47,6 +47,8 @@ export function checkLabel(check: FactSheetCheck | null): string {
       return `Held for you, ${day}`;
     case 'failed':
       return `Could not read it, ${day}`;
+    case 'link_only':
+      return 'Link only';
   }
 }
 

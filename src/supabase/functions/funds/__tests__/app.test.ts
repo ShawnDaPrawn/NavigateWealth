@@ -391,6 +391,21 @@ describe('fund store queries', () => {
     }
   });
 
+  it('forgets the last look at the sheet when the fund gets another link, and only then', async () => {
+    for (const link of [BALANCED.factSheetUrl, 'https://example.com/another.pdf']) {
+      const { client, calls } = recordingClient({
+        data: { ...rowFromInput(BALANCED), archived_at: null },
+        error: null,
+      });
+      const input = { ...BALANCED, factSheetUrl: link };
+      await createSupabaseFundStore(client).update('f1', input, false, 'admin-1');
+      const update = calls.find(([name]) => name === 'update')?.[1][0] as Record<string, unknown>;
+      const forgotten = { fact_sheet_check: null, fact_sheet_checked_at: null };
+      if (link === BALANCED.factSheetUrl) expect(update).not.toHaveProperty('fact_sheet_check');
+      else expect(update).toMatchObject(forgotten);
+    }
+  });
+
   it('asks for active funds with a link whose sheet is old and whose last look is old, oldest look first', async () => {
     const { client, calls } = recordingClient({ data: [], error: null });
     await createSupabaseFundStore(client).dueForCheck({
@@ -405,6 +420,12 @@ describe('fund store queries', () => {
       ['or', ['fact_sheet_date.is.null,fact_sheet_date.lt."2026-11-16"']],
       ['or', ['sheet_seen_date.is.null,sheet_seen_date.lt."2026-11-16"']],
       ['or', ['fact_sheet_checked_at.is.null,fact_sheet_checked_at.lt."2026-12-13T01:47:00.000Z"']],
+      [
+        'or',
+        [
+          'fact_sheet_check.is.null,fact_sheet_check.neq.link_only,fact_sheet_checked_at.lt."2026-11-16"',
+        ],
+      ],
       ['order', ['fact_sheet_checked_at', { ascending: true, nullsFirst: true }]],
       ['limit', [3]],
     ]);

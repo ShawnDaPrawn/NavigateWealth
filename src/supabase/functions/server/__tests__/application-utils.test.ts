@@ -35,6 +35,16 @@ describe('the profile of an approved application', () => {
     },
   );
 
+  it('hands on the products of an imported client as a list', () => {
+    const { _applicationMeta: answers } = profileOf({
+      existingProducts: 'Life cover (A-1); Medical aid',
+    });
+    expect(answers).toMatchObject({
+      existingProducts: ['Life cover (A-1)', 'Medical aid'],
+      servicesRequested: [],
+    });
+  });
+
   it('leaves out an employer that no longer applies', () => {
     const answers = { employmentStatus: 'retired', employerName: 'Acme', jobTitle: 'Cook' };
     expect(profileOf(answers).employers).toEqual([]);

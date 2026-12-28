@@ -24,7 +24,9 @@
  * - `current`: the sheet at the link is not newer than the library's;
  * - `held`: read, but a check failed (another fund's sheet, a mix that does
  *   not add up), so there is nothing to approve;
- * - `failed`: the sheet could not be fetched or read.
+ * - `failed`: the sheet could not be fetched or read;
+ * - `link_only`: its site does not let programs read it (`link-only.ts`), so
+ *   it is not looked at again for a month.
  *
  * An admin may edit or archive the fund while its sheet is being read. That
  * is settled when the figures are approved, against the fund as it is then
@@ -36,6 +38,7 @@ import { checkReading, dayLabel, unattendedProblems } from '../../../shared/fund
 import type { FactSheetCheck, Fund } from '../../../shared/funds/fund.ts';
 import {
   FactSheetError,
+  LinkOnlyError,
   SheetUnchangedError,
   type FactSheetRead,
   type ReadSheet,
@@ -111,7 +114,9 @@ async function readNewest(
       if (reading.factSheetDate) return { reading, hash, url };
     } catch (error) {
       // The newest sheet is the one read last time; an older one says nothing more.
-      if (error instanceof SheetUnchangedError || !(error instanceof FactSheetError)) throw error;
+      // A site that does not let its sheets be read is not asked month by month.
+      const settled = error instanceof SheetUnchangedError || error instanceof LinkOnlyError;
+      if (settled || !(error instanceof FactSheetError)) throw error;
     }
   }
   const { reading, hash } = await read(link, fund, fund.sheetHash);
@@ -140,6 +145,9 @@ export async function refreshFund(
     read = await readNewest(fund, deps.read, now, elapsed);
   } catch (error) {
     if (error instanceof SheetUnchangedError) return { check: unchanged(fund, at) };
+    if (error instanceof LinkOnlyError) {
+      return { check: { at, result: 'link_only', note: error.message } };
+    }
     if (error instanceof FactSheetError) {
       return { check: { at, result: 'failed', note: error.message } };
     }

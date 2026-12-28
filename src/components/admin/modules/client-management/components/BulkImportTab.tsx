@@ -1,8 +1,7 @@
-import React, { useState, useRef } from 'react';
-import * as XLSX from 'xlsx';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '../../../../ui/button';
 import { Tabs } from '../../../../ui/tabs';
-import { SegmentedList, SegmentedTrigger, useUrlState } from '../../../layout/page';
+import { Notice, SegmentedList, SegmentedTrigger, useUrlState } from '../../../layout/page';
 import { Progress } from '../../../../ui/progress';
 import {
   Table,
@@ -25,64 +24,17 @@ import {
 } from 'lucide-react';
 import { Checkbox } from '../../../../ui/checkbox';
 import { api } from '../../../../../utils/api/client';
+import {
+  downloadResults,
+  downloadTemplate,
+  MAX_BULK_IMPORT_ROWS,
+  readClientFile,
+  type ImportResult,
+  type ParsedRow,
+} from './clientImportFile';
 
-// ---------------------------------------------------------------------------
-// Template column definitions
-// ---------------------------------------------------------------------------
-const TEMPLATE_COLUMNS = [
-  { header: 'Title', field: 'title', required: false, hint: 'Mr, Mrs, Ms, Miss, Dr, Prof' },
-  { header: 'First Name', field: 'firstName', required: true },
-  { header: 'Middle Name', field: 'middleName', required: false },
-  { header: 'Preferred Name', field: 'preferredName', required: false },
-  { header: 'Last Name', field: 'lastName', required: true },
-  { header: 'Date of Birth', field: 'dateOfBirth', required: false, hint: 'YYYY-MM-DD' },
-  { header: 'Gender', field: 'gender', required: false, hint: 'Male, Female, Other' },
-  { header: 'Nationality', field: 'nationality', required: false, hint: 'Default: South Africa' },
-  { header: 'ID Type', field: 'idType', required: false, hint: 'sa_id or passport' },
-  { header: 'ID Number', field: 'idNumber', required: false },
-  { header: 'Tax Number', field: 'taxNumber', required: false },
-  {
-    header: 'Marital Status',
-    field: 'maritalStatus',
-    required: false,
-    hint: 'Single, Married, Divorced, Widowed, Life Partner',
-  },
-  { header: 'Email Address', field: 'emailAddress', required: true },
-  { header: 'Cellphone Number', field: 'cellphoneNumber', required: true, hint: '+27...' },
-  { header: 'Alternative Email', field: 'alternativeEmail', required: false },
-  { header: 'WhatsApp Number', field: 'whatsappNumber', required: false },
-  { header: 'Address Line 1', field: 'residentialAddressLine1', required: false },
-  { header: 'City', field: 'residentialCity', required: false },
-  { header: 'Province', field: 'residentialProvince', required: false },
-  { header: 'Postal Code', field: 'residentialPostalCode', required: false },
-  {
-    header: 'Country',
-    field: 'residentialCountry',
-    required: false,
-    hint: 'Default: South Africa',
-  },
-  {
-    header: 'Employment Status',
-    field: 'employmentStatus',
-    required: false,
-    hint: 'employed, self-employed, unemployed, retired, student',
-  },
-  { header: 'Job Title', field: 'jobTitle', required: false },
-  { header: 'Employer Name', field: 'employerName', required: false },
-  { header: 'Industry', field: 'industry', required: false },
-  { header: 'Gross Monthly Income', field: 'grossMonthlyIncome', required: false },
-  { header: 'Financial Goals', field: 'financialGoals', required: false },
-  {
-    header: 'Existing Products',
-    field: 'existingProducts',
-    required: false,
-    hint: 'Comma-separated',
-  },
-];
-
-const MAX_BULK_IMPORT_ROWS = 10_000;
-const MAX_BULK_IMPORT_FILE_MB = 20;
-const MAX_BULK_IMPORT_BYTES = MAX_BULK_IMPORT_FILE_MB * 1024 * 1024;
+/** Clients in one request. One client takes about a second, and a long request is cut off. */
+const CLIENTS_PER_REQUEST = 25;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -90,175 +42,9 @@ const MAX_BULK_IMPORT_BYTES = MAX_BULK_IMPORT_FILE_MB * 1024 * 1024;
 const ROWS_VIEWS = ['all', 'fix'] as const;
 type RowsView = (typeof ROWS_VIEWS)[number];
 
-interface ParsedRow {
-  rowNum: number;
-  data: Record<string, string>;
-  errors: string[];
-  valid: boolean;
-}
-
-interface ImportResult {
-  row: number;
-  email: string;
-  name: string;
-  status: 'success' | 'failed' | 'skipped';
-  applicationNumber?: string;
-  error?: string;
-  /** Present when the row was created against a derived sign-in alias. */
-  signInEmail?: string;
-}
-
 interface BulkImportTabProps {
   onSuccess: () => void;
   onClose: () => void;
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function downloadTemplate() {
-  const headers = TEMPLATE_COLUMNS.map((c) => c.header);
-
-  const example: Record<string, string> = {
-    Title: 'Mr',
-    'First Name': 'John',
-    'Middle Name': '',
-    'Preferred Name': 'Johnny',
-    'Last Name': 'Smith',
-    'Date of Birth': '1985-06-15',
-    Gender: 'Male',
-    Nationality: 'South Africa',
-    'ID Type': 'sa_id',
-    'ID Number': '8506155012081',
-    'Tax Number': '',
-    'Marital Status': 'Married',
-    'Email Address': 'john.smith@example.com',
-    'Cellphone Number': '+27821234567',
-    'Alternative Email': '',
-    'WhatsApp Number': '+27821234567',
-    'Address Line 1': '12 Oak Street',
-    City: 'Pretoria',
-    Province: 'Gauteng',
-    'Postal Code': '0001',
-    Country: 'South Africa',
-    'Employment Status': 'employed',
-    'Job Title': 'Software Engineer',
-    'Employer Name': 'TechCo',
-    Industry: 'Information Technology',
-    'Gross Monthly Income': 'R50,001 – R75,000',
-    'Financial Goals': 'Retirement planning, investment growth',
-    'Existing Products': 'Medical Aid, Retirement Annuity',
-  };
-
-  const exampleRow = headers.map((h) => example[h] || '');
-
-  const wsData = [headers, exampleRow];
-  const ws = XLSX.utils.aoa_to_sheet(wsData);
-  ws['!cols'] = headers.map((h) => ({ wch: Math.max(h.length + 4, 18) }));
-
-  const instrData = [
-    ['Column', 'Required', 'Description / Allowed Values'],
-    ...TEMPLATE_COLUMNS.map((c) => [c.header, c.required ? 'Yes' : 'No', c.hint || '']),
-  ];
-  const wsInstr = XLSX.utils.aoa_to_sheet(instrData);
-  wsInstr['!cols'] = [{ wch: 24 }, { wch: 10 }, { wch: 60 }];
-
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Client Data');
-  XLSX.utils.book_append_sheet(wb, wsInstr, 'Instructions');
-
-  const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-  const blob = new Blob([buf], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'navigate_wealth_client_import_template.xlsx';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
-function parseExcel(file: File): Promise<ParsedRow[]> {
-  return new Promise((resolve, reject) => {
-    if (file.size > MAX_BULK_IMPORT_BYTES) {
-      reject(
-        new Error(
-          `The spreadsheet is too large. Please upload a file smaller than ${MAX_BULK_IMPORT_FILE_MB} MB.`,
-        ),
-      );
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const data = new Uint8Array(e.target!.result as ArrayBuffer);
-        const wb = XLSX.read(data, { type: 'array', sheetRows: MAX_BULK_IMPORT_ROWS + 2 });
-
-        const sheetName = wb.SheetNames[0];
-        const ws = wb.Sheets[sheetName];
-        const raw: string[][] = XLSX.utils.sheet_to_json(ws, { header: 1 }) as string[][];
-
-        if (raw.length < 2) {
-          reject(
-            new Error(
-              'The spreadsheet has no data rows. Please add client data below the header row.',
-            ),
-          );
-          return;
-        }
-
-        if (raw.length > MAX_BULK_IMPORT_ROWS + 1) {
-          reject(
-            new Error(
-              `Maximum ${MAX_BULK_IMPORT_ROWS} clients per import. Please split your file.`,
-            ),
-          );
-          return;
-        }
-
-        const headerRow = raw[0].map((h) => String(h || '').trim());
-        const headerToField: Record<number, string> = {};
-        TEMPLATE_COLUMNS.forEach((col) => {
-          const idx = headerRow.findIndex((h) => h.toLowerCase() === col.header.toLowerCase());
-          if (idx >= 0) headerToField[idx] = col.field;
-        });
-
-        const rows: ParsedRow[] = [];
-        for (let i = 1; i < raw.length; i++) {
-          const row = raw[i];
-          if (!row || row.every((cell) => !cell && (cell as unknown) !== 0)) continue;
-
-          const rowData: Record<string, string> = {};
-          Object.entries(headerToField).forEach(([idxStr, field]) => {
-            const cellVal = row[parseInt(idxStr)];
-            rowData[field] = cellVal != null ? String(cellVal).trim() : '';
-          });
-
-          const errors: string[] = [];
-          if (!rowData.firstName) errors.push('First name is required');
-          if (!rowData.lastName) errors.push('Last name is required');
-          if (!rowData.emailAddress) errors.push('Email address is required');
-          if (rowData.emailAddress && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rowData.emailAddress)) {
-            errors.push('Invalid email format');
-          }
-          if (!rowData.cellphoneNumber) errors.push('Cellphone number is required');
-
-          rows.push({ rowNum: i + 1, data: rowData, errors, valid: errors.length === 0 });
-        }
-
-        resolve(rows);
-      } catch (err) {
-        reject(err);
-      }
-    };
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.readAsArrayBuffer(file);
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -302,8 +88,11 @@ export function BulkImportTab({ onSuccess, onClose }: BulkImportTabProps) {
    * of importing the same client twice.
    */
   const [linkDuplicateEmails, setLinkDuplicateEmails] = useState(false);
-  const [importProgress, setImportProgress] = useState(0);
+  /** How many of the rows the server has answered for. */
+  const [answeredCount, setAnsweredCount] = useState(0);
   const [importResults, setImportResults] = useState<ImportResult[] | null>(null);
+  /** Why the import ended before the last row, when it did. */
+  const [stoppedBy, setStoppedBy] = useState<string | null>(null);
   const [templateDownloaded, setTemplateDownloaded] = useState(false);
   const [rowsView, setRowsView] = useUrlState<RowsView>('rows', 'all', ROWS_VIEWS);
 
@@ -312,16 +101,30 @@ export function BulkImportTab({ onSuccess, onClose }: BulkImportTabProps) {
     setTemplateDownloaded(true);
   };
 
+  const handleDownloadResults = () => {
+    downloadResults(importResults ?? []);
+    toast.success('Results downloaded');
+  };
+
   const validCount = parsedRows.filter((r) => r.valid).length;
   const invalidCount = parsedRows.filter((r) => !r.valid).length;
   const hasFile = !!fileName;
   const hasPreview = parsedRows.length > 0;
 
+  useEffect(() => {
+    if (!isImporting) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [isImporting]);
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Picking the same file again, now corrected, is a change too.
+    e.target.value = '';
     if (!file) return;
 
-    if (!file.name.endsWith('.xlsx') && !file.name.endsWith('.xls')) {
+    if (!/\.xlsx?$/i.test(file.name)) {
       toast.error('Please upload an Excel file (.xlsx)');
       return;
     }
@@ -329,7 +132,7 @@ export function BulkImportTab({ onSuccess, onClose }: BulkImportTabProps) {
     setFileName(file.name);
     setImportResults(null);
     try {
-      const rows = await parseExcel(file);
+      const rows = await readClientFile(file);
       setParsedRows(rows);
       if (rows.length === 0) {
         toast.error('No data rows found in the spreadsheet');
@@ -343,48 +146,65 @@ export function BulkImportTab({ onSuccess, onClose }: BulkImportTabProps) {
   };
 
   const handleImport = async () => {
-    const validRows = parsedRows.filter((r) => r.valid);
-    if (validRows.length === 0) {
+    const rows = parsedRows.filter((r) => r.valid);
+    if (rows.length === 0) {
       toast.error('No valid rows to import');
-      return;
-    }
-    if (validRows.length > MAX_BULK_IMPORT_ROWS) {
-      toast.error(`Maximum ${MAX_BULK_IMPORT_ROWS} clients per import. Please split your file.`);
       return;
     }
 
     setIsImporting(true);
-    setImportProgress(10);
+    setAnsweredCount(0);
+    const results: ImportResult[] = [];
+    let answered = 0;
+    let stopped: string | null = null;
 
-    try {
-      setImportProgress(30);
-      const result = await api.post<{
-        success: boolean;
-        total: number;
-        succeeded: number;
-        failed: number;
-        results: ImportResult[];
-      }>('/admin/onboarding/bulk-add', {
-        clients: validRows.map((r) => r.data),
-        linkDuplicateEmails,
-      });
-
-      setImportProgress(100);
-      setImportResults(result.results || []);
-
-      if (result.succeeded > 0) {
-        toast.success(`Successfully imported ${result.succeeded} of ${result.total} clients`);
-        onSuccess();
+    while (answered < rows.length && stopped === null) {
+      const batch = rows.slice(answered, answered + CLIENTS_PER_REQUEST);
+      try {
+        const answer = await api.post<{ results: ImportResult[] }>('/admin/onboarding/bulk-add', {
+          clients: batch.map((r) => r.data),
+          linkDuplicateEmails,
+        });
+        // The server numbers the rows it was sent; people look in their sheet.
+        for (const r of answer.results) {
+          results.push({ ...r, row: batch[r.row - 1]?.rowNum ?? r.row });
+        }
+        answered += batch.length;
+        setAnsweredCount(answered);
+      } catch (error: unknown) {
+        console.error('Bulk import error:', error);
+        stopped = error instanceof Error ? error.message : 'Bulk import failed';
       }
-      if (result.failed > 0) {
-        toast.error(`${result.failed} client(s) failed to import`);
-      }
-    } catch (error: unknown) {
-      console.error('Bulk import error:', error);
-      toast.error(error instanceof Error ? error.message : 'Bulk import failed');
-    } finally {
-      setIsImporting(false);
     }
+
+    setIsImporting(false);
+    if (stopped !== null && answered === 0) {
+      // Nothing is known to be added: the file stays open, ready to try again.
+      toast.error(stopped);
+      return;
+    }
+
+    const added = results.filter((r) => r.status === 'success').length;
+    const failed = results.filter((r) => r.status === 'failed').length;
+    if (added > 0) onSuccess();
+    // An import that stopped says so on the page, above its results.
+    if (stopped === null) {
+      if (added > 0) toast.success(`Successfully imported ${added} of ${rows.length} clients`);
+      if (failed > 0) toast.error(`${failed} client(s) failed to import`);
+    }
+
+    setStoppedBy(stopped);
+    setImportResults([
+      ...results,
+      // The part that got no answer may have been added in the meantime.
+      ...rows.slice(answered).map((r, i) => ({
+        row: r.rowNum,
+        email: r.data.emailAddress,
+        name: `${r.data.firstName} ${r.data.lastName}`,
+        status: 'failed' as const,
+        error: i < CLIENTS_PER_REQUEST ? 'No answer: may be added already' : 'Not sent',
+      })),
+    ]);
   };
 
   const handleClear = () => {
@@ -392,7 +212,6 @@ export function BulkImportTab({ onSuccess, onClose }: BulkImportTabProps) {
     setFileName('');
     setImportResults(null);
     setRowsView('all');
-    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   // =====================================================================
@@ -405,11 +224,21 @@ export function BulkImportTab({ onSuccess, onClose }: BulkImportTabProps) {
 
     return (
       <div className="space-y-5">
-        <section className="rounded-xl border border-nw-line bg-white" aria-label="Import complete">
+        {stoppedBy !== null && (
+          <Notice kind="error" title="The import stopped before the last row.">
+            Import the file again to add the rest: clients who are already added are skipped. What
+            went wrong: {stoppedBy}
+          </Notice>
+        )}
+        <section className="rounded-xl border border-nw-line bg-white" aria-label="Import result">
           <div className="flex items-center gap-2.5 border-b border-nw-line-2 px-5 py-4">
-            <CheckCircle2 className="h-5 w-5 text-green-600" aria-hidden="true" />
+            {stoppedBy === null && (
+              <CheckCircle2 className="h-5 w-5 text-green-600" aria-hidden="true" />
+            )}
             <div>
-              <h3 className="text-[15px] font-semibold text-nw-ink">Import complete</h3>
+              <h3 className="text-[15px] font-semibold text-nw-ink">
+                {stoppedBy === null ? 'Import complete' : 'Import stopped'}
+              </h3>
               <p className="text-sm text-nw-text-3">
                 {succeeded} {succeeded === 1 ? 'client' : 'clients'} added
               </p>
@@ -428,7 +257,7 @@ export function BulkImportTab({ onSuccess, onClose }: BulkImportTabProps) {
             <p className="text-sm text-nw-text-3">
               Download the results to see each row’s outcome.
             </p>
-            <Button variant="outline" size="sm" onClick={() => downloadResults(importResults)}>
+            <Button variant="outline" size="sm" onClick={handleDownloadResults}>
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               Download .xlsx
             </Button>
@@ -609,7 +438,10 @@ export function BulkImportTab({ onSuccess, onClose }: BulkImportTabProps) {
                     <TableHead className="w-14">Row</TableHead>
                     <TableHead>Name</TableHead>
                     <TableHead>Email</TableHead>
-                    <TableHead>ID number</TableHead>
+                    <TableHead>
+                      ID number
+                      <span className="block">Date of birth</span>
+                    </TableHead>
                     <TableHead>Result</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -634,8 +466,9 @@ export function BulkImportTab({ onSuccess, onClose }: BulkImportTabProps) {
                         </TableCell>
                         <TableCell className="font-mono text-xs text-nw-text-2">
                           {maskId(row.data.idNumber)}
+                          <span className="block">{row.data.dateOfBirth || '—'}</span>
                         </TableCell>
-                        <TableCell className="text-sm">
+                        <TableCell className="min-w-40 whitespace-normal text-sm">
                           {row.valid ? (
                             <span className="text-green-700">Ready</span>
                           ) : (
@@ -688,8 +521,10 @@ export function BulkImportTab({ onSuccess, onClose }: BulkImportTabProps) {
 
       {isImporting && (
         <div className="space-y-2" role="status">
-          <Progress value={importProgress} className="h-1.5" />
-          <p className="text-center text-xs text-nw-text-3">Creating client accounts…</p>
+          <Progress value={(answeredCount / validCount) * 100} className="h-1.5" />
+          <p className="text-center text-xs text-nw-text-3">
+            Creating client accounts: {answeredCount} of {validCount} done. Keep this page open.
+          </p>
         </div>
       )}
 
@@ -741,33 +576,4 @@ function maskId(id?: string): string {
   if (!id) return '—';
   if (id.length <= 8) return id;
   return `${id.slice(0, 6)}••••${id.slice(-2)}`;
-}
-
-/** Each row's outcome as a spreadsheet, so staff can fix and re-import failures. */
-function downloadResults(results: ImportResult[]) {
-  const rows = results.map((r) => ({
-    Row: r.row,
-    Name: r.name,
-    Email: r.email,
-    Result: r.status === 'success' ? 'Imported' : r.status === 'failed' ? 'Failed' : 'Skipped',
-    Reason: r.error ?? '',
-    'Application number': r.applicationNumber ?? '',
-    'Sign-in email': r.signInEmail ?? '',
-  }));
-  const ws = XLSX.utils.json_to_sheet(rows);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Import results');
-  const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-  const blob = new Blob([buf], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'navigate_wealth_client_import_results.xlsx';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-  toast.success('Results downloaded');
 }

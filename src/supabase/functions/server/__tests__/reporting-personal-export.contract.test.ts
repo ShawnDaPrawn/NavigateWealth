@@ -71,6 +71,7 @@ describe('personal client spreadsheet', () => {
             _applicationMeta: {
               isSATaxResident: false,
               servicesRequested: ['A', 'B'],
+              existingProducts: 'Life cover (1, 2);Medical aid',
               popiaConsent: true,
             },
           },
@@ -98,6 +99,7 @@ describe('personal client spreadsheet', () => {
       'ID Doc Country': 'ZA',
       'SA Tax Resident': 'No',
       'Services Requested': 'A; B',
+      'Existing Products': 'Life cover (1, 2); Medical aid',
       'POPIA Consent': 'Yes',
     });
     expect(rows[1]).toMatchObject({

@@ -7,6 +7,9 @@ import { ACCOUNT_REASON_OPTIONS, URGENCY_OPTIONS, EXISTING_PRODUCTS } from '../c
 import { INPUT_CLASS, LABEL_CLASS, SECTION_CONTAINER_CLASS } from '../form-styles';
 import { Target, Clock, Package, CheckCircle2, Building2 } from 'lucide-react';
 
+const FOCUS_CLASS =
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6d28d9]';
+
 function SectionHeader({
   icon: Icon,
   title,
@@ -89,16 +92,19 @@ export function Step4Services({ data, updateData }: StepProps) {
             {ACCOUNT_REASON_OPTIONS.map((reason) => {
               const isSelected = data.accountReasons.includes(reason);
               return (
-                <div
+                <button
                   key={reason}
-                  className={`flex items-center gap-3 p-4 rounded-lg border-2 transition-all cursor-pointer group ${
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isSelected}
+                  className={`flex items-center gap-3 p-4 rounded-lg border-2 text-left transition-all cursor-pointer group ${FOCUS_CLASS} ${
                     isSelected
                       ? 'bg-[#6d28d9]/5 border-[#6d28d9]/40 shadow-sm'
                       : 'bg-white border-gray-200 hover:border-gray-300 hover:shadow-sm'
                   }`}
                   onClick={() => toggleAccountReason(reason)}
                 >
-                  <div
+                  <span
                     className={`h-5 w-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${
                       isSelected
                         ? 'bg-[#6d28d9] border-[#6d28d9]'
@@ -106,13 +112,13 @@ export function Step4Services({ data, updateData }: StepProps) {
                     }`}
                   >
                     {isSelected && <CheckCircle2 className="h-3.5 w-3.5 text-white" />}
-                  </div>
+                  </span>
                   <span
                     className={`text-sm font-medium ${isSelected ? 'text-gray-900' : 'text-gray-700'}`}
                   >
                     {reason}
                   </span>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -146,33 +152,37 @@ export function Step4Services({ data, updateData }: StepProps) {
             {URGENCY_OPTIONS.map((option) => {
               const isSelected = data.urgency === option.value;
               return (
-                <div
+                <button
                   key={option.value}
-                  className={`p-4 rounded-lg border-2 cursor-pointer transition-all ${
+                  type="button"
+                  aria-pressed={isSelected}
+                  className={`p-4 rounded-lg border-2 text-left cursor-pointer transition-all ${FOCUS_CLASS} ${
                     isSelected
                       ? 'bg-[#6d28d9]/5 border-[#6d28d9]/40 shadow-sm'
                       : 'bg-white border-gray-200 hover:border-gray-300 hover:shadow-sm'
                   }`}
                   onClick={() => updateData('urgency', option.value)}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <div
+                  <span className="flex items-center gap-2.5">
+                    <span
                       className={`h-4.5 w-4.5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
                         isSelected ? 'border-[#6d28d9]' : 'border-gray-300'
                       }`}
                     >
-                      {isSelected && <div className="h-2 w-2 rounded-full bg-[#6d28d9]" />}
-                    </div>
-                    <div>
-                      <div
-                        className={`text-sm font-semibold ${isSelected ? 'text-gray-900' : 'text-gray-700'}`}
+                      {isSelected && <span className="h-2 w-2 rounded-full bg-[#6d28d9]" />}
+                    </span>
+                    <span>
+                      <span
+                        className={`block text-sm font-semibold ${isSelected ? 'text-gray-900' : 'text-gray-700'}`}
                       >
                         {option.label}
-                      </div>
-                      <div className="text-xs text-gray-500 mt-0.5">{option.description}</div>
-                    </div>
-                  </div>
-                </div>
+                      </span>
+                      <span className="block text-xs text-gray-500 mt-0.5">
+                        {option.description}
+                      </span>
+                    </span>
+                  </span>
+                </button>
               );
             })}
           </div>
@@ -192,30 +202,25 @@ export function Step4Services({ data, updateData }: StepProps) {
               const isSelected = data.existingProducts.includes(product);
               const isNone = product === 'None of the above';
               return (
-                <div
+                // The whole tile is the label of its box. A click handler of its own
+                // would count a click on the words twice, which changes nothing.
+                <label
                   key={product}
-                  className={`flex items-center gap-2.5 p-3.5 rounded-lg cursor-pointer transition-all ${
+                  className={`flex items-center gap-2.5 p-3.5 rounded-lg cursor-pointer transition-all text-sm ${
                     isSelected
                       ? isNone
                         ? 'bg-gray-100 border border-gray-300'
                         : 'bg-[#6d28d9]/5 border border-[#6d28d9]/30'
                       : 'hover:bg-gray-50 border border-gray-200'
-                  }`}
-                  onClick={() => toggleExistingProduct(product)}
+                  } ${isSelected ? 'font-medium text-gray-900' : 'text-gray-600'} ${isNone ? 'italic' : ''}`}
                 >
                   <Checkbox
-                    id={`product-${product}`}
                     checked={isSelected}
                     onCheckedChange={() => toggleExistingProduct(product)}
                     className="flex-shrink-0"
                   />
-                  <label
-                    htmlFor={`product-${product}`}
-                    className={`text-sm cursor-pointer ${isSelected ? 'font-medium text-gray-900' : 'text-gray-600'} ${isNone ? 'italic' : ''}`}
-                  >
-                    {product}
-                  </label>
-                </div>
+                  {product}
+                </label>
               );
             })}
           </div>

@@ -27,6 +27,7 @@ import * as kv from './kv_store.tsx';
 import { latestClientApplication } from './repositories/client-applications.ts';
 import { APIError, ValidationError } from './error.middleware.ts';
 import { createModuleLogger } from './stderr-logger.ts';
+import { generateApplicationNumber } from './application-number-utils.ts';
 import {
   sendAdminApplicationNotification,
   sendClientApplicationReceivedEmail,
@@ -139,13 +140,12 @@ export const clientApplicationsService = {
 
     const now = new Date().toISOString();
     const applicationId = crypto.randomUUID();
-    const applicationNumber = `NW-${Date.now().toString(36).toUpperCase()}`;
 
     const application: Record<string, unknown> = {
       id: applicationId,
       user_id: userId,
       status: 'draft',
-      applicationNumber,
+      application_number: await generateApplicationNumber(),
       currentStep: 1,
       stepsCompleted: [],
       createdAt: now,
@@ -380,9 +380,10 @@ export const clientApplicationsService = {
     }
 
     // Send email notifications (non-blocking — submission should not fail if emails fail)
-    const applicationNumber = (application.applicationNumber ||
-      (updatedApplication as Record<string, unknown>).applicationNumber ||
-      '') as string;
+    // Applications made by this service had it as `applicationNumber` at first.
+    const applicationNumber = String(
+      application.application_number || application.applicationNumber || '',
+    );
     const clientName =
       [finalAppData.firstName, finalAppData.lastName].filter(Boolean).join(' ') || 'Client';
     const clientEmail = (finalAppData.emailAddress || '') as string;
