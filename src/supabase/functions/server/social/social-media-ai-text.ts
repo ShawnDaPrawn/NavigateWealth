@@ -1,7 +1,6 @@
 /**
- * Social-media AI text generation: platform limits, the stored/system
- * prompts, the OpenAI call paths (Responses + Chat Completions), and the
- * generation history. One slice of social-media-ai-service.ts.
+ * Social-media AI text generation: platform limits, the prompts, the request to
+ * OpenAI, and the generation history. One slice of social-media-ai-service.ts.
  */
 import * as kv from '../kv_store.tsx';
 import { createModuleLogger } from '../stderr-logger.ts';
@@ -14,10 +13,6 @@ import { getOpenAIKey } from './social-media-ai-shared.ts';
 import { getErrMsg } from '../shared-logger-utils.ts';
 
 const log = createModuleLogger('social-media-ai');
-
-/** Stored prompt for social media content generation (OpenAI Responses API) */
-const STORED_PROMPT_ID = 'pmpt_69acc00905788195b8a4b763943cc01407a6a471a6bfa00f';
-const STORED_PROMPT_VERSION = '1';
 
 /** Platform character limits */
 const PLATFORM_CHAR_LIMITS: Record<string, number> = {
@@ -43,7 +38,7 @@ const PLATFORM_NAMES: Record<string, string> = {
 
 /**
  * Navigate Wealth default brand identity.
- * Used as the base for all DALL-E prompts.
+ * Used as the base for all image prompts.
  * When the brand colour palette is stored in KV (brand:colours:palette),
  * those colours augment these defaults at generation time.
  */
@@ -186,13 +181,9 @@ Include CTA: ${input.includeCTA ? 'Yes' : 'No'}`;
 }
 
 // ---------------------------------------------------------------------------
-// OpenAI API Calls
+// OpenAI API Call
 // ---------------------------------------------------------------------------
 
-/**
- * Try the OpenAI Responses API with stored prompt first.
- * Falls back to Chat Completions API if stored prompt fails.
- */
 async function callOpenAI(
   input: GeneratePostTextInput,
 ): Promise<{ content: string; tokensUsed: number }> {
@@ -201,80 +192,12 @@ async function callOpenAI(
     throw new Error('OPENAI_API_KEY not configured');
   }
 
-  const userPrompt = buildUserPrompt(input);
-
-  // Attempt 1: Try stored prompt via Responses API
-  try {
-    log.info('Attempting OpenAI Responses API with stored prompt');
-    const responsesResult = await callResponsesAPI(apiKey, userPrompt);
-    return responsesResult;
-  } catch (err: unknown) {
-    const msg = getErrMsg(err);
-    log.warn('Stored prompt failed, falling back to Chat Completions API', { error: msg });
-  }
-
-  // Attempt 2: Fallback to Chat Completions API
-  return callChatCompletionsAPI(apiKey, userPrompt);
-}
-
-/**
- * Call OpenAI Responses API with stored prompt
- */
-async function callResponsesAPI(
-  apiKey: string,
-  userPrompt: string,
-): Promise<{ content: string; tokensUsed: number }> {
   const body: Record<string, unknown> = {
     model: OPENAI_PRIMARY_MODEL,
-    input: userPrompt,
-    prompt: {
-      id: STORED_PROMPT_ID,
-      version: STORED_PROMPT_VERSION,
-    },
-  };
-  if (!isResponsesOnlyModel(OPENAI_PRIMARY_MODEL)) body.temperature = 0.7;
-
-  const response = await fetch('https://api.openai.com/v1/responses', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify(body),
-  });
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(
-      `Responses API error: ${response.status} - ${error?.error?.message || 'Unknown error'}`,
-    );
-  }
-
-  const data = await response.json();
-
-  // Extract text from the Responses API output
-  const outputText =
-    data.output_text ||
-    data.output?.find?.((o: Record<string, unknown>) => o.type === 'message')?.content?.[0]?.text ||
-    '';
-
-  const tokensUsed = data.usage?.total_tokens || 0;
-
-  return { content: outputText, tokensUsed };
-}
-
-/**
- * Fallback: Call OpenAI Chat Completions API with inline system prompt
- */
-async function callChatCompletionsAPI(
-  apiKey: string,
-  userPrompt: string,
-): Promise<{ content: string; tokensUsed: number }> {
-  const body: Record<string, unknown> = {
-    model: OPENAI_PRIMARY_MODEL,
+    store: false,
     messages: [
       { role: 'system', content: buildSystemPrompt() },
-      { role: 'user', content: userPrompt },
+      { role: 'user', content: buildUserPrompt(input) },
     ],
     response_format: { type: 'json_object' },
   };
@@ -292,7 +215,7 @@ async function callChatCompletionsAPI(
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    log.error('OpenAI Chat Completions API error:', error);
+    log.error('OpenAI API error:', error);
 
     if (response.status === 429) {
       throw new Error('OpenAI API rate limit exceeded. Please wait a moment and try again.');

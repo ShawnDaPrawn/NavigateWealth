@@ -360,12 +360,6 @@ export interface CallResponsesOptions {
   reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high';
   model?: string;
   fallbackModel?: string;
-  /**
-   * `false` asks OpenAI not to keep the request (Responses API `store`), for
-   * calls that carry a client's document (GUIDELINES §24.2). Chat Completions,
-   * the fallback, stores nothing unless asked.
-   */
-  store?: boolean;
 }
 
 export interface CallResponsesResult {
@@ -489,6 +483,7 @@ function buildChatBody(options: CallResponsesOptions, model: string): Record<str
   if (isSubqModel(model)) {
     body.max_tokens = outputTokens + SUBQ_REASONING_TOKEN_ALLOWANCE;
   } else {
+    body.store = false;
     applyChatTokenLimit(body, model, outputTokens);
   }
   if (options.jsonSchema) {
@@ -548,9 +543,11 @@ async function tryOpenAIResponses(
     const body: Record<string, unknown> = {
       model,
       input: options.messages.map(toResponsesMessage),
+      // Unless told not to, OpenAI keeps the request and its answer, and with
+      // them the client's document (GUIDELINES §24.2).
+      store: false,
     };
     if (options.maxOutputTokens) body.max_output_tokens = options.maxOutputTokens;
-    if (options.store === false) body.store = false;
     if (options.temperature != null && !isResponsesOnlyModel(model)) {
       body.temperature = options.temperature;
     }

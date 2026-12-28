@@ -11,7 +11,7 @@
  * stored on `social_assets.image_url` never expires.
  *
  * Nothing sensitive is ever written here: only generated marketing imagery.
- * This module deliberately does not import the DALL-E renderer, so the manual
+ * This module deliberately does not import the image renderer, so the manual
  * Compose path (which only copies images) does not sit in the AI-spend graph.
  */
 
@@ -29,7 +29,7 @@ export const getSocialSupabase = () =>
 /**
  * What the bucket accepts.
  *
- * The automation writes DALL-E PNGs and the Assets tab writes finished channel
+ * The automation writes PNGs and the Assets tab writes finished channel
  * media, which includes video — a 40MB reel is ordinary. Bucket limits are the
  * real enforcement (a route check is only the polite early refusal), so they
  * are set for the largest thing that legitimately belongs here.
@@ -96,21 +96,14 @@ export function publicUrlFor(storagePath: string): string {
 }
 
 /**
- * Download an image from a URL we trust (DALL-E's temporary result URL) and
- * store it at `storagePath` in the public bucket. Returns the public URL.
+ * Store a drawn PNG at `storagePath` in the public bucket, over an earlier try
+ * for the same asset. Returns the public URL.
  */
-export async function uploadPublicImage(sourceUrl: string, storagePath: string): Promise<string> {
+export async function uploadPublicImage(bytes: Uint8Array, storagePath: string): Promise<string> {
   await ensureSocialAssetsBucket();
-  const response = await fetch(sourceUrl);
-  if (!response.ok) {
-    throw new Error(`Failed to download generated image: HTTP ${response.status}`);
-  }
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  const contentType = (response.headers.get('content-type') || 'image/png').split(';')[0];
-
   const { error } = await getSocialSupabase()
     .storage.from(SOCIAL_ASSETS_BUCKET)
-    .upload(storagePath, bytes, { contentType, upsert: true });
+    .upload(storagePath, bytes, { contentType: 'image/png', upsert: true });
   if (error) {
     throw new Error(`Storage upload failed: ${error.message}`);
   }

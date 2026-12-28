@@ -433,10 +433,10 @@ export async function extractPolicyDocument(
     const promptVersion = getPromptVersion(policy.providerName || '');
 
     // 3. Call OpenAI for extraction
-    let extractedData = await callOpenAIExtraction(pdfBase64, prompt);
+    const { data, model } = await callOpenAIExtraction(pdfBase64, prompt);
 
     // 4. Apply provider terminology mappings
-    extractedData = await applyProviderTerminology(extractedData, policy.providerId);
+    const extractedData = await applyProviderTerminology(data, policy.providerId);
 
     // 5. Map to schema fields
     const fieldMappings = await mapToSchemaFields(extractedData, policy.categoryId);
@@ -464,7 +464,7 @@ export async function extractPolicyDocument(
       extractedAt: new Date().toISOString(),
       confidence: extractedData.overallConfidence,
       status: 'completed',
-      model: OPENAI_PRIMARY_MODEL,
+      model,
       validationWarnings,
       promptVersion,
     };

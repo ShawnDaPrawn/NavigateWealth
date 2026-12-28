@@ -1,5 +1,5 @@
 /**
- * Social automation — image rendering (brand prompt → DALL-E 3 → public bucket).
+ * Social automation — image rendering (brand prompt → image model → public bucket).
  *
  * The one thing a text model cannot do for the pipeline. The scheduling
  * routine asks for an image by writing `image_brief` on an asset; the render
@@ -9,8 +9,8 @@
 import { createModuleLogger } from '../stderr-logger.ts';
 import {
   buildBrandedImagePrompt,
-  callDALLE,
-  dalleSizeForPlatform,
+  drawImage,
+  imageSizeForPlatform,
   type GenerateImageInput,
   type ImageStyle,
 } from './social-media-ai-images.ts';
@@ -49,9 +49,9 @@ export async function renderAssetImage(input: RenderAssetImageInput): Promise<Re
     quality: input.quality ?? 'standard',
   };
   const prompt = await buildBrandedImagePrompt(generateInput);
-  const size = dalleSizeForPlatform(input.channel);
-  const { url, revisedPrompt } = await callDALLE(prompt, size, generateInput.quality);
-  const publicUrl = await uploadPublicImage(url, input.storagePath);
+  const size = imageSizeForPlatform(input.channel);
+  const picture = await drawImage(prompt, size, generateInput.quality);
+  const publicUrl = await uploadPublicImage(picture, input.storagePath);
   log.success('Rendered social asset image', { storagePath: input.storagePath, size });
-  return { storagePath: input.storagePath, publicUrl, revisedPrompt, dimensions: size };
+  return { storagePath: input.storagePath, publicUrl, revisedPrompt: prompt, dimensions: size };
 }

@@ -9,7 +9,8 @@
  *   Frontend  --(send)-----------> Server (this file) --> OpenAI Responses API
  *   Server    --(persist)--------> KV Store
  *
- * The agent workflow ID is wf_69a1a4d2e8a881909802326ffc40464904d116eb78b3bdb1.
+ * The provider is asked not to keep the conversation, which names the client, so
+ * it has no earlier turn to go on from: the whole transcript goes out each time.
  * OPENAI_API_KEY never leaves the server.
  *
  * KV key convention: tax_agent:{clientId}:{sessionId}
@@ -19,7 +20,7 @@
 
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
-import { OPENAI_PRIMARY_MODEL, applyChatTokenLimit } from './ai-model-config.ts';
+import { callResponses } from './ai-model-config.ts';
 import type {
   TaxAgentSession,
   TaxAgentSessionStatus,
@@ -27,10 +28,6 @@ import type {
 } from './tax-agent-types.ts';
 
 const log = createModuleLogger('tax-agent-service');
-
-// ── Agent Workflow ID ──────────────────────────────────────────────
-// The Navigate Wealth Tax Agent workflow, registered on OpenAI.
-const TAX_AGENT_WORKFLOW_ID = 'wf_69a1a4d2e8a881909802326ffc40464904d116eb78b3bdb1';
 
 // ── KV Key Helpers ─────────────────────────────────────────────────
 
@@ -142,107 +139,6 @@ export async function deleteSession(clientId: string, sessionId: string): Promis
   log.info('Tax agent session deleted', { sessionId });
 }
 
-// ── Agent Invocation (Server-Side) ────────────────────────────────
-
-/**
- * Send a message to the Navigate Wealth Tax Agent via OpenAI Responses API.
- *
- * Uses the specific workflow ID (TAX_AGENT_WORKFLOW_ID) as the model so
- * the correct agent configuration and instructions are applied automatically.
- *
- * Falls back to Chat Completions with gpt-4o if the Responses API fails
- * (e.g. the workflow is paused or unavailable).
- */
-export async function sendToAgent(
-  conversationMessages: Array<{ role: string; content: string }>,
-  previousResponseId: string | null,
-): Promise<{ text: string; responseId: string | null; strategy: string }> {
-  const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY');
-  if (!OPENAI_API_KEY) {
-    throw new Error('OPENAI_API_KEY not configured on server');
-  }
-
-  // ── Attempt 1: Responses API with Tax Agent Workflow ID ──────────
-  try {
-    const input = previousResponseId
-      ? conversationMessages.slice(-1).map((m) => ({
-          role: m.role === 'system' ? 'developer' : m.role,
-          content: m.content,
-        }))
-      : conversationMessages.map((m) => ({
-          role: m.role === 'system' ? 'developer' : m.role,
-          content: m.content,
-        }));
-
-    const responsesBody: Record<string, unknown> = {
-      model: TAX_AGENT_WORKFLOW_ID,
-      input,
-    };
-    if (previousResponseId) {
-      responsesBody.previous_response_id = previousResponseId;
-    }
-
-    const res = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${OPENAI_API_KEY}`,
-      },
-      body: JSON.stringify(responsesBody),
-    });
-
-    if (res.ok) {
-      const data = (await res.json()) as Record<string, unknown>;
-      const text = extractResponsesText(data);
-      const responseId = typeof data.id === 'string' ? data.id : null;
-      log.info('Responses API (tax agent workflow) succeeded', {
-        responseId,
-        textLen: text.length,
-      });
-      return { text, responseId, strategy: 'responses_api_workflow' };
-    }
-
-    const errBody = await res.text();
-    log.warn(`Responses API failed (${res.status}): ${errBody.slice(0, 300)}`);
-  } catch (err) {
-    log.warn('Responses API network error', { error: String(err) });
-  }
-
-  // ── Attempt 2: Chat Completions fallback ─────────────────────────
-  log.info('Falling back to Chat Completions (gpt-4o)');
-  const chatMessages = conversationMessages.map((m) => ({
-    role: m.role === 'system' ? 'system' : m.role,
-    content: m.content,
-  }));
-
-  const chatBody: Record<string, unknown> = {
-    model: OPENAI_PRIMARY_MODEL,
-    messages: chatMessages,
-  };
-  applyChatTokenLimit(chatBody, OPENAI_PRIMARY_MODEL, 4096);
-  const chatRes = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${OPENAI_API_KEY}`,
-    },
-    body: JSON.stringify(chatBody),
-  });
-
-  if (!chatRes.ok) {
-    const errBody = await chatRes.text();
-    throw new Error(
-      `Tax agent call failed via both Responses API and Chat Completions. ` +
-        `Chat Completions (${chatRes.status}): ${errBody.slice(0, 300)}`,
-    );
-  }
-
-  const chatData = (await chatRes.json()) as Record<string, unknown>;
-  const text = extractChatCompletionText(chatData);
-  log.info('Chat Completions fallback succeeded', { textLen: text.length });
-  return { text, responseId: null, strategy: 'chat_completions' };
-}
-
 // ── Send + Persist (Combined) ──────────────────────────────────────
 
 /**
@@ -253,11 +149,8 @@ export async function sendAndPersist(
   clientId: string,
   sessionId: string,
   userMessage: string,
-  previousResponseId: string | null,
 ): Promise<{
   assistantReply: string;
-  responseId: string | null;
-  strategy: string;
   status: TaxAgentSessionStatus;
   interviewComplete: boolean;
   outputPack: TaxAgentOutputPack | null;
@@ -267,28 +160,14 @@ export async function sendAndPersist(
     throw new Error(`Tax agent session not found: ${sessionId}`);
   }
 
-  // Build conversation for the API call
-  const conversationMessages = [
-    ...session.messages
-      .filter((m) => m.role !== 'system')
-      .map((m) => ({ role: m.role, content: m.content })),
-    { role: 'user', content: userMessage },
-  ];
-
-  // Include profile context as first message when no chaining ID
-  if (!previousResponseId) {
-    const systemMsg = session.messages.find((m) => m.role === 'system');
-    if (systemMsg) {
-      conversationMessages.unshift({ role: 'system', content: systemMsg.content });
-    }
-  }
-
-  // Call the agent
-  const {
-    text: assistantReply,
-    responseId,
-    strategy,
-  } = await sendToAgent(conversationMessages, previousResponseId);
+  // The first of the stored messages is the client's profile.
+  const { text: assistantReply, model } = await callResponses({
+    messages: [
+      ...session.messages.map(({ role, content }) => ({ role, content })),
+      { role: 'user', content: userMessage },
+    ],
+    maxOutputTokens: 8000,
+  });
 
   // Persist the exchange
   const now = new Date().toISOString();
@@ -311,15 +190,13 @@ export async function sendAndPersist(
 
   log.info('Tax agent message sent and persisted', {
     sessionId,
-    strategy,
+    model,
     messageCount: session.messages.filter((m) => m.role !== 'system').length,
     interviewComplete,
   });
 
   return {
     assistantReply,
-    responseId,
-    strategy,
     status: session.status,
     interviewComplete,
     outputPack: session.outputPack,
@@ -389,34 +266,4 @@ function detectInterviewCompletion(reply: string): {
   };
 
   return { interviewComplete: true, outputPack };
-}
-
-// ── Text Extractors ────────────────────────────────────────────────
-
-function extractResponsesText(data: Record<string, unknown>): string {
-  // OpenAI Responses API output shape
-  const output = data.output as Array<Record<string, unknown>> | undefined;
-  if (Array.isArray(output)) {
-    for (const item of output) {
-      if (item.type === 'message') {
-        const content = item.content as Array<Record<string, unknown>> | undefined;
-        if (Array.isArray(content)) {
-          const textBlock = content.find((c) => c.type === 'output_text' || c.type === 'text');
-          if (textBlock && typeof textBlock.text === 'string') return textBlock.text;
-        }
-      }
-    }
-  }
-  // Fallback: try direct text field
-  if (typeof data.text === 'string') return data.text;
-  return JSON.stringify(data);
-}
-
-function extractChatCompletionText(data: Record<string, unknown>): string {
-  const choices = data.choices as Array<Record<string, unknown>> | undefined;
-  if (Array.isArray(choices) && choices.length > 0) {
-    const message = choices[0].message as Record<string, unknown> | undefined;
-    if (message && typeof message.content === 'string') return message.content;
-  }
-  return JSON.stringify(data);
 }

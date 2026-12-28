@@ -25,7 +25,7 @@ import {
   buildArticleGenerationPrompt,
   getActionPrompt,
 } from './publications-ai-prompts.ts';
-import { callOpenAI, callOpenAIWorkflow } from './publications-ai-openai.ts';
+import { callOpenAI } from './publications-ai-openai.ts';
 import { deriveImageSearchQuery, searchUnsplashImage } from './publications-ai-images.ts';
 import { cleanHTML, postProcess } from './publications-ai-postprocess.ts';
 
@@ -44,8 +44,10 @@ export async function generateFullArticle(
 
   const prompt = buildArticleGenerationPrompt(brief);
 
-  // Try workflow first, fallback to chat completions handled inside
-  const { text, tokensUsed } = await callOpenAIWorkflow(prompt);
+  const { text, tokensUsed } = await callOpenAI(BASE_SYSTEM_PROMPT, prompt, {
+    maxTokens: 8000,
+    json: true,
+  });
 
   // Parse the JSON response
   let parsed: Record<string, unknown>;
@@ -56,19 +58,9 @@ export async function generateFullArticle(
       .replace(/\n?```\s*$/i, '')
       .trim();
     parsed = JSON.parse(cleaned);
-  } catch (_parseErr) {
-    log.error('Failed to parse article generation response as JSON', { text: text.slice(0, 500) });
-    // Attempt to extract fields manually
-    parsed = {
-      title: brief.topic,
-      excerpt: '',
-      body: cleanHTML(text),
-      suggestedSlug: brief.topic
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, ''),
-      suggestedMetaDescription: '',
-    };
+  } catch (parseErr) {
+    log.error('Failed to parse article generation response as JSON', { characters: text.length });
+    throw new Error('The article came back incomplete. Please try again.', { cause: parseErr });
   }
 
   const body = typeof parsed.body === 'string' ? cleanHTML(parsed.body) : '';

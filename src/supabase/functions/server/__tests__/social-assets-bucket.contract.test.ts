@@ -143,7 +143,6 @@ describe('storage for scheduled posts', () => {
   it('raises provider errors before attempting to write', async () => {
     fetchImage.mockResolvedValue(new Response(null, { status: 404 }));
     await expect(downloadForUpload(source, 5)).rejects.toThrow(/HTTP 404/);
-    await expect(uploadPublicImage(source, dest)).rejects.toThrow(/HTTP 404/);
     expect(upload).not.toHaveBeenCalled();
   });
 
@@ -159,11 +158,8 @@ describe('storage for scheduled posts', () => {
   });
 
   it('replaces a generated image but protects an existing manual upload', async () => {
-    fetchImage.mockResolvedValueOnce(
-      new Response(bytes, { headers: { 'content-type': 'image/jpeg; quality=90' } }),
-    );
-    expect(await uploadPublicImage(source, dest)).toBe(url);
-    expect(upload).toHaveBeenCalledWith(dest, bytes, { contentType: 'image/jpeg', upsert: true });
+    expect(await uploadPublicImage(bytes, dest)).toBe(url);
+    expect(upload).toHaveBeenCalledWith(dest, bytes, { contentType: 'image/png', upsert: true });
     expect(await uploadPublicBytes(bytes, dest, 'image/png')).toBe(url);
     expect(upload).toHaveBeenLastCalledWith(dest, bytes, {
       contentType: 'image/png',
@@ -192,14 +188,13 @@ describe('storage for scheduled posts', () => {
   });
 
   it('propagates storage failures without advertising any public URL', async () => {
-    fetchImage.mockResolvedValue(new Response(bytes));
     download.mockResolvedValue({ data: { arrayBuffer: async () => bytes.buffer } });
     upload.mockResolvedValue(failure);
     remove.mockResolvedValue(failure);
     await expect(uploadPublicBytes(bytes, dest, 'image/png')).rejects.toThrow(
       /upload failed: denied/,
     );
-    await expect(uploadPublicImage(source, dest)).rejects.toThrow(/upload failed: denied/);
+    await expect(uploadPublicImage(bytes, dest)).rejects.toThrow(/upload failed: denied/);
     await expect(publishPrivateImage('private', 'tmp', dest)).rejects.toThrow(
       /upload failed: denied/,
     );

@@ -262,7 +262,7 @@ export async function updatePlaybook(
 
 /**
  * Render every asset whose image is `pending`, oldest first, up to
- * `maxImages`. Sequential on purpose: DALL-E rate-limits per minute and one
+ * `maxImages`. Sequential on purpose: OpenAI limits images per minute and one
  * failure should not take the batch down. A failure is recorded on the asset
  * (`image_status = 'failed'`, `image_error`) and the scheduling routine skips
  * it; an admin can re-queue it from the Assets tab.

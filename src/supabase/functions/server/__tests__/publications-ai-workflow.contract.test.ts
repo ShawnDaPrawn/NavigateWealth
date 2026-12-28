@@ -27,9 +27,8 @@ const brief = {
 } as const;
 const raw = 'https://photo.example.test/sample?ix=1';
 const photo = { id: 'fresh', urls: { raw }, user: { name: 'Example', links: { html: '/artist' } } };
-const chat = (text: string) =>
-  Response.json({ choices: [{ message: { content: text } }], usage: { total_tokens: 15 } });
-const workflow = (article: unknown) => Response.json({ output_text: JSON.stringify(article) });
+const chat = (text: string, total_tokens = 15) =>
+  Response.json({ choices: [{ message: { content: text } }], usage: { total_tokens } });
 const sent = (index = 0) => JSON.parse(String(http.mock.calls[index][1]?.body));
 const searchParams = (index: number) => new URL(String(http.mock.calls[index][0])).searchParams;
 function error(status: number) {
@@ -201,7 +200,7 @@ describe('inline writing tools', () => {
 });
 
 describe('article generation', () => {
-  it('combines workflow text blocks, cleans fenced output and attaches the chosen photo', async () => {
+  it('asks once with the whole brief, cleans fenced output and attaches the chosen photo', async () => {
     enablePhotos();
     const article = {
       title: 'Tax planning',
@@ -212,14 +211,8 @@ describe('article generation', () => {
       suggestedMetaDescription: 'Tax guide',
       imageSearchQuery: 'planning meeting',
     };
-    const blocks = [
-      { type: 'output_text', text: '```json\n' + JSON.stringify(article) },
-      { type: 'image', text: 'ignore' },
-      { type: 'text', text: '\n```' },
-    ];
-    const output = [{ type: 'reasoning' }, { type: 'message', content: blocks }];
-    const response = Response.json({ output, usage: { total_tokens: 123 } });
-    reply(response, Response.json({ results: [photo] }));
+    const fenced = '```json\n' + JSON.stringify(article) + '\n```';
+    reply(chat(fenced, 123), Response.json({ results: [photo] }));
     const { data } = await call('/generate-article', {
       ...brief,
       availableCategories: ['Planning', 'Markets'],
@@ -228,7 +221,9 @@ describe('article generation', () => {
       templateBody: '<h2>Costs</h2>',
     });
     const parts = ['1. Fees\n2. Growth', 'Planning, Markets', 'Compare options', '<h2>Costs</h2>'];
-    for (const part of ['400-600 words', ...parts]) expect(sent().input).toContain(part);
+    for (const part of ['400-600 words', ...parts])
+      expect(sent().messages[1].content).toContain(part);
+    expect(sent()).toMatchObject({ max_tokens: 8000, response_format: { type: 'json_object' } });
     const { suggestedCategory, imageSearchQuery, ...expected } = article;
     expect(data).toMatchObject({
       ...expected,
@@ -247,28 +242,20 @@ describe('article generation', () => {
     });
   });
 
-  it.each(['timeout', 'empty', 'unavailable'])('retries %s with chat', async (reason) => {
-    if (reason === 'timeout') http.mockRejectedValueOnce(new Error('Timeout'));
-    else reply(reason === 'empty' ? Response.json({ output: [] }) : error(503));
-    reply(chat('Fallback one\n\nFallback two'));
-    const { data } = await call('/generate-article', { ...brief, categoryName: 'Investing' });
-    expect(sent().input).toContain('CATEGORY: Investing');
-    expect(sent(1).messages[1].content).toBe(sent().input);
-    expect(sent(1).max_tokens).toBe(4000);
-    expect(data).toMatchObject({
-      title: brief.topic,
-      suggestedSlug: 'tax-retirement',
-      readingTimeMinutes: 1,
-      body: '<p>Fallback one</p>\n<p>Fallback two</p>',
-      tokensUsed: 15,
-    });
-    expect(data).not.toHaveProperty('suggestedHeroImageUrl');
-    expect(http).toHaveBeenCalledTimes(2);
+  it.each([
+    ['cut off half way', '{"title":"Tax planning","body":"<p>Save'],
+    ['empty', ''],
+  ])('refuses an answer that is %s, instead of making an article of it', async (_, answer) => {
+    reply(chat(answer));
+    const refused = await call('/generate-article', { ...brief, categoryName: 'Investing' }, 500);
+    expect(sent().messages[1].content).toContain('CATEGORY: Investing');
+    expect(refused.error).toBe('The article came back incomplete. Please try again.');
+    expect(http).toHaveBeenCalledOnce();
   });
 
   it('handles incomplete article metadata, derives keywords and skips recently used images', async () => {
     enablePhotos();
-    reply(workflow({ body: null }), Response.json({ results: [{ id: 'old' }, photo] }));
+    reply(chat('{"body":null}', 0), Response.json({ results: [{ id: 'old' }, photo] }));
     const result = await generateFullArticle(brief, { excludeImageIds: new Set(['old']) });
     expect(result).toMatchObject({
       title: brief.topic,

@@ -8,20 +8,22 @@
  *   Frontend  --(send)-----------> Server (this file) --> OpenAI Responses API
  *   Server    --(persist)--------> KV Store
  *
- * The agent is invoked server-side using OPENAI_API_KEY with the Responses API.
- * Conversation chaining uses `previous_response_id` so the agent retains context
- * without re-sending the full history on every turn.
+ * The provider is asked not to keep the conversation, which names the client, so
+ * it has no earlier turn to go on from: the whole transcript goes out each time.
  *
  * @module will-chat/service
  */
 
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
-import { OPENAI_PRIMARY_MODEL, applyChatTokenLimit } from './ai-model-config.ts';
+import { callResponses } from './ai-model-config.ts';
 import type { WillChatSession, WillChatSessionStatus, WillOutputPack } from './will-chat-types.ts';
 import { nextVersion, versionSuffix } from './fna-versioning.ts';
 
 const log = createModuleLogger('will-chat-service');
+
+/** Room for a whole will with its register and checklist in one answer. */
+const MAX_REPLY_TOKENS = 16_000;
 
 // ── KV Key Helpers ─────────────────────────────────────────────────
 
@@ -121,104 +123,6 @@ export async function deleteSession(clientId: string, sessionId: string): Promis
   log.info('Will chat session deleted', { sessionId });
 }
 
-// ── Agent Invocation (Server-Side) ─────────────────────────────────
-
-/**
- * Send a message to the OpenAI agent and return the reply.
- *
- * Uses the Responses API with `previous_response_id` for conversation
- * chaining. Falls back to Chat Completions if Responses API fails.
- *
- * The agent workflow is referenced implicitly through the conversation
- * context. The profile context (system message) and conversation history
- * carry the full interview state.
- */
-export async function sendToAgent(
-  conversationMessages: Array<{ role: string; content: string }>,
-  previousResponseId: string | null,
-): Promise<{ text: string; responseId: string | null; strategy: string }> {
-  const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY');
-  if (!OPENAI_API_KEY) {
-    throw new Error('OPENAI_API_KEY not configured on server');
-  }
-
-  // ── Attempt 1: POST /v1/responses (preferred — supports conversation chaining)
-  try {
-    const input = previousResponseId
-      ? conversationMessages.slice(-1).map((m) => ({
-          role: m.role === 'system' ? 'developer' : m.role,
-          content: m.content,
-        }))
-      : conversationMessages.map((m) => ({
-          role: m.role === 'system' ? 'developer' : m.role,
-          content: m.content,
-        }));
-
-    const responsesBody: Record<string, unknown> = {
-      model: OPENAI_PRIMARY_MODEL,
-      input,
-    };
-    if (previousResponseId) {
-      responsesBody.previous_response_id = previousResponseId;
-    }
-
-    const res = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${OPENAI_API_KEY}`,
-      },
-      body: JSON.stringify(responsesBody),
-    });
-
-    if (res.ok) {
-      const data = (await res.json()) as Record<string, unknown>;
-      const text = extractResponsesText(data);
-      const responseId = typeof data.id === 'string' ? data.id : null;
-      log.info('Responses API succeeded', { responseId, textLen: text.length });
-      return { text, responseId, strategy: 'responses_api' };
-    }
-
-    const errBody = await res.text();
-    log.warn(`Responses API failed (${res.status}): ${errBody.slice(0, 300)}`);
-  } catch (err) {
-    log.warn('Responses API network error', { error: String(err) });
-  }
-
-  // ── Attempt 2: POST /v1/chat/completions (fallback)
-  const chatMessages = conversationMessages.map((m) => ({
-    role: m.role === 'system' ? 'system' : m.role,
-    content: m.content,
-  }));
-
-  const chatBody: Record<string, unknown> = {
-    model: OPENAI_PRIMARY_MODEL,
-    messages: chatMessages,
-  };
-  applyChatTokenLimit(chatBody, OPENAI_PRIMARY_MODEL, 4096);
-  const chatRes = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${OPENAI_API_KEY}`,
-    },
-    body: JSON.stringify(chatBody),
-  });
-
-  if (!chatRes.ok) {
-    const errBody = await chatRes.text();
-    throw new Error(
-      `Agent call failed via both Responses API and Chat Completions. ` +
-        `Chat Completions (${chatRes.status}): ${errBody.slice(0, 300)}`,
-    );
-  }
-
-  const chatData = (await chatRes.json()) as Record<string, unknown>;
-  const text = extractChatCompletionText(chatData);
-  log.info('Chat Completions API succeeded (fallback)', { textLen: text.length });
-  return { text, responseId: null, strategy: 'chat_completions' };
-}
-
 // ── Send + Persist (Combined) ──────────────────────────────────────
 
 /**
@@ -229,11 +133,8 @@ export async function sendAndPersist(
   clientId: string,
   sessionId: string,
   userMessage: string,
-  previousResponseId: string | null,
 ): Promise<{
   assistantReply: string;
-  responseId: string | null;
-  strategy: string;
   status: WillChatSessionStatus;
   willReady: boolean;
   outputPack: WillOutputPack | null;
@@ -243,29 +144,14 @@ export async function sendAndPersist(
     throw new Error(`Session not found: ${sessionId}`);
   }
 
-  // Build the full conversation for the API call
-  const conversationMessages = [
-    ...session.messages
-      .filter((m) => m.role !== 'system')
-      .map((m) => ({ role: m.role, content: m.content })),
-    { role: 'user', content: userMessage },
-  ];
-
-  // Include system/profile context as the first message if no previous_response_id
-  // (i.e. first turn or when context needs to be re-sent)
-  if (!previousResponseId) {
-    const systemMsg = session.messages.find((m) => m.role === 'system');
-    if (systemMsg) {
-      conversationMessages.unshift({ role: 'system', content: systemMsg.content });
-    }
-  }
-
-  // Call the agent
-  const {
-    text: assistantReply,
-    responseId,
-    strategy,
-  } = await sendToAgent(conversationMessages, previousResponseId);
+  // The first of the stored messages is the client's profile.
+  const { text: assistantReply, model } = await callResponses({
+    messages: [
+      ...session.messages.map(({ role, content }) => ({ role, content })),
+      { role: 'user', content: userMessage },
+    ],
+    maxOutputTokens: MAX_REPLY_TOKENS,
+  });
 
   // Persist the exchange
   const now = new Date().toISOString();
@@ -289,15 +175,13 @@ export async function sendAndPersist(
 
   log.info('Message sent and persisted', {
     sessionId,
-    strategy,
+    model,
     messageCount: session.messages.filter((m) => m.role !== 'system').length,
     willReady,
   });
 
   return {
     assistantReply,
-    responseId,
-    strategy,
     status: session.status,
     willReady,
     outputPack: session.outputPack,
@@ -541,53 +425,4 @@ function parseOutputPack(fullText: string): WillOutputPack {
   }
 
   return sections;
-}
-
-// ── Helper Functions ───────────────────────────────────────────────
-
-/**
- * Extract text from a Responses API response.
- * Format: { output: [{ type: "message", content: [{ type: "output_text", text: "..." }] }], output_text: "..." }
- */
-function extractResponsesText(data: Record<string, unknown>): string {
-  // Standard Responses API: output array → message items → output_text blocks
-  if (Array.isArray(data.output)) {
-    const textParts: string[] = [];
-    for (const item of data.output as Array<Record<string, unknown>>) {
-      if (item.type === 'message' && Array.isArray(item.content)) {
-        for (const block of item.content as Array<Record<string, unknown>>) {
-          if (block.type === 'output_text' && typeof block.text === 'string') {
-            textParts.push(block.text);
-          }
-        }
-      }
-    }
-    if (textParts.length > 0) return textParts.join('\n\n');
-  }
-
-  // Flat output_text field (convenience)
-  if (typeof data.output_text === 'string') return data.output_text;
-  if (typeof data.text === 'string') return data.text;
-
-  log.warn('Unexpected Responses API shape', { keys: Object.keys(data) });
-  return JSON.stringify(data);
-}
-
-/**
- * Extract text from a Chat Completions API response.
- * Format: { choices: [{ message: { content: "..." } }] }
- */
-function extractChatCompletionText(data: Record<string, unknown>): string {
-  if (Array.isArray(data.choices)) {
-    const choices = data.choices as Array<Record<string, unknown>>;
-    if (choices.length > 0) {
-      const msg = choices[0].message as Record<string, unknown> | undefined;
-      if (msg && typeof msg.content === 'string') {
-        return msg.content;
-      }
-    }
-  }
-
-  log.warn('Unexpected Chat Completions shape', { keys: Object.keys(data) });
-  return JSON.stringify(data);
 }

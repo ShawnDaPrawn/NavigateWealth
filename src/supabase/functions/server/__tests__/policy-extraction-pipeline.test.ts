@@ -44,10 +44,11 @@ const past = { status: 'completed', confidence: 0.75, extractedAt: '2025-01-01' 
 const field = (value: unknown, confidence = 0.9) => ({ value, confidence });
 const snap = (f: string, v: unknown, c = 0.75) => ({ k: f, f, n: f, v, c });
 const chat = (content: string) => Response.json({ choices: [{ message: { content } }] });
-function respond(data: unknown) {
-  const content = [{ type: 'output_text', text: JSON.stringify(data) }];
+const say = (text: string) => {
+  const content = [{ type: 'output_text', text }];
   send.mockResolvedValueOnce(Response.json({ output: [{ type: 'message', content }] }));
-}
+};
+const respond = (data: unknown) => say(JSON.stringify(data));
 async function call(route: string, body?: unknown, status = 200) {
   const res = await request(app, route, body === undefined ? {} : { method: 'POST', body });
   const json = await res.json();
@@ -92,9 +93,20 @@ it('applies provider overrides before computing benefit confidence and diffs', a
   });
   const { extraction, diff, fieldMappings } = await extract();
   expect(download).toHaveBeenCalledWith('c/p.pdf');
-  const { input } = JSON.parse(send.mock.calls[0][1].body);
+  // The whole document goes out once, in the form the service takes, and is not kept there.
+  expect(send).toHaveBeenCalledOnce();
+  expect(send.mock.calls[0][0]).toBe('https://api.openai.com/v1/responses');
+  const { input, store } = JSON.parse(send.mock.calls[0][1].body);
+  expect(store).toBe(false);
   expect(input[0].content).toContain('Discovery');
-  expect(input[1].content[0].file.file_data).toBe('data:application/pdf;base64,JVBERg==');
+  expect(input[1].content).toEqual([
+    {
+      type: 'input_file',
+      filename: 'policy_document.pdf',
+      file_data: 'data:application/pdf;base64,JVBERg==',
+    },
+    { type: 'input_text', text: expect.stringContaining('Return ONLY valid JSON') },
+  ]);
   expect(fieldMappings).toMatchObject([
     { schemaFieldId: 'rp_1', currentValue: '123' },
     { schemaFieldId: 'rp_6', value: 0 },
@@ -326,40 +338,45 @@ it('joins fenced text blocks and ignores unknown output types', async () => {
   send.mockResolvedValueOnce(
     Response.json({ output: [{}, { type: 'message' }, { type: 'message', content }] }),
   );
-  expect(await callOpenAIExtraction('pdf', 'prompt')).toEqual(emptyResult);
+  expect((await callOpenAIExtraction('pdf', 'prompt')).data).toEqual(emptyResult);
   expect(send).toHaveBeenCalledTimes(1);
 });
 
-it('retries malformed model output with the original prompt and file', async () => {
+it('asks once more, with the same request, when an answer cannot be read', async () => {
   respond(null);
-  send.mockResolvedValueOnce(chat('```\n{"benefits":false}\n```'));
-  expect(await callOpenAIExtraction('pdf', 'prompt')).toEqual(emptyResult);
+  say('```\n{"benefits":false}\n```');
+  expect((await callOpenAIExtraction('pdf', 'prompt')).data).toEqual(emptyResult);
   const [first, second] = send.mock.calls;
-  expect(second[0]).toMatch(/chat\/completions$/);
-  expect(JSON.parse(second[1].body).messages).toEqual([
-    { role: 'system', content: 'prompt' },
-    JSON.parse(first[1].body).input[1],
-  ]);
+  expect(second).toEqual(first);
+});
+
+it('names the model that answered, also when that was the second choice', async () => {
+  send.mockResolvedValueOnce(new Response('busy', { status: 503 }));
+  send.mockResolvedValueOnce(chat('{"model":"from the document"}'));
+  const { extraction } = await extract();
+  const asked = JSON.parse(send.mock.calls[1][1].body);
+  expect(extraction).toMatchObject({ status: 'completed', model: asked.model });
+  expect(asked.store).toBe(false);
 });
 
 it.each([
-  [Response.json({}), chat('not JSON'), 'Failed to parse'],
-  [Response.json({ output: [] }), Response.json({}), 'empty content'],
-  [new Response('', { status: 400 }), new Response('quota', { status: 429 }), '429'],
-] as const)('records fallback failure %#', async (first, second, reason) => {
-  send.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+  ['an empty answer', () => Response.json({}), 'empty content'],
+  ['a refused request', () => new Response('quota', { status: 429 }), 'rate limit exceeded'],
+])('records %s as a failed reading', async (_, answer, reason) => {
+  send.mockImplementation(async (url: string) =>
+    url.endsWith('/responses') ? new Response('', { status: 503 }) : answer(),
+  );
   expect((await extract()).extraction).toMatchObject({
     status: 'failed',
     confidence: 0,
     extractedData: null,
-    errorMessage: expect.stringContaining(reason),
+    errorMessage: expect.stringMatching(new RegExp('^AI extraction failed: .*' + reason)),
   });
 });
 
 it('says why an answer could not be read without quoting the document', async () => {
-  send
-    .mockResolvedValueOnce(Response.json({}))
-    .mockResolvedValueOnce(chat('Jane Doe holds this policy'));
+  say('Jane Doe holds this policy');
+  say('Jane Doe holds this policy');
   const { errorMessage } = (await extract()).extraction;
   expect(errorMessage).toContain('Failed to parse AI extraction response: not valid JSON');
   expect(errorMessage).not.toContain('Jane');

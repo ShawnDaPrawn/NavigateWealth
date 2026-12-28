@@ -74,10 +74,7 @@ it('resumes privately, removes unsent replies and saves a completed interview on
   fireEvent.change(input, { target: { value: '  Jo Example  ' } });
   fireEvent.keyDown(input, { key: 'Enter' });
   await screen.findByText('Will Ready');
-  expect(api.post).toHaveBeenLastCalledWith(path + '/send', {
-    message: 'Jo Example',
-    previousResponseId: null,
-  });
+  expect(api.post).toHaveBeenLastCalledWith(path + '/send', { message: 'Jo Example' });
   select('Will');
   expect(screen.getByText(outputPack.willDraft)).toBeTruthy();
   select('Issues');

@@ -4,9 +4,8 @@
  * Route handlers for the AI-driven Tax Submission Interview agent.
  *
  * The server owns all OpenAI communication. The frontend sends messages
- * to the server, which proxies them to the Navigate Wealth Tax Agent
- * (workflow ID: wf_69a1a4d2e8a881909802326ffc40464904d116eb78b3bdb1) via
- * the OpenAI Responses API. OPENAI_API_KEY never leaves the server.
+ * to the server, which sends the stored conversation on. OPENAI_API_KEY never
+ * leaves the server.
  *
  * Routes:
  *   GET  /status                            -> Check API key status
@@ -187,25 +186,18 @@ app.post('/sessions/:sessionId/send', async (c) => {
     await assertStaffClientAccess(user, clientId, 'tax-agent:session');
 
     const body = await c.req.json();
-    const { message, previousResponseId } = body;
+    const { message } = body;
 
     if (!message || typeof message !== 'string') {
       return c.json({ success: false, error: 'Missing or invalid message' }, 400);
     }
 
-    const result = await service.sendAndPersist(
-      clientId,
-      sessionId,
-      message,
-      previousResponseId || null,
-    );
+    const result = await service.sendAndPersist(clientId, sessionId, message);
 
     return c.json({
       success: true,
       data: {
         assistantReply: result.assistantReply,
-        responseId: result.responseId,
-        strategy: result.strategy,
         status: result.status,
         interviewComplete: result.interviewComplete,
         outputPack: result.outputPack,

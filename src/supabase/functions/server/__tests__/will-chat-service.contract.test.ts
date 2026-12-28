@@ -42,7 +42,6 @@ import {
   persistExchange,
   saveCompletedWill,
   sendAndPersist,
-  sendToAgent,
 } from '../will-chat-service.ts';
 import type { WillChatSession } from '../will-chat-types.ts';
 
@@ -70,8 +69,8 @@ const seedProfile = (fields: Record<string, unknown>) =>
 const seedClientKeys = (fields: Record<string, unknown>) =>
   kvStore.set(`user_profile:${CLIENT}:client_keys`, fields);
 
-const responsesOk = (text: string, id = 'resp-1') =>
-  new Response(JSON.stringify({ id, output_text: text }), {
+const responsesOk = (text: string) =>
+  new Response(JSON.stringify({ output_text: text }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   });
@@ -265,80 +264,58 @@ describe('session reads and deletes', () => {
   });
 });
 
-describe('sendToAgent', () => {
-  it('prefers the Responses API and reports which path it took', async () => {
-    const result = await sendToAgent([{ role: 'user', content: 'Hello' }], null);
+describe('what goes out to the model', () => {
+  const sent = (call: number) => JSON.parse(fetchMock.mock.calls[call][1].body as string);
 
-    expect(result).toEqual({
-      text: 'An ordinary interview question.',
-      responseId: 'resp-1',
-      strategy: 'responses_api',
-    });
-    expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/responses');
-  });
+  it('carries the profile and every earlier turn, and asks for none of it to be kept', async () => {
+    seedProfile({ firstName: 'Thandi' });
+    const session = await newSession();
+    await sendAndPersist(CLIENT, session.id, 'Turn one');
+    await sendAndPersist(CLIENT, session.id, 'Turn two');
 
-  it('renames the system role to developer for the Responses API', async () => {
-    await sendToAgent(
-      [
-        { role: 'system', content: 'profile context' },
-        { role: 'user', content: 'Hello' },
-      ],
-      null,
-    );
-
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
-    expect(body.input.map((m: { role: string }) => m.role)).toEqual(['developer', 'user']);
-  });
-
-  it('sends only the latest turn when chaining from a previous response', async () => {
-    // The point of `previous_response_id` — re-sending the whole transcript
-    // every turn is what makes a long interview expensive.
-    await sendToAgent(
-      [
+    expect(fetchMock.mock.calls[1][0]).toBe('https://api.openai.com/v1/responses');
+    // Nothing is kept at the provider, so there is no earlier answer to point at.
+    expect(sent(1)).toEqual({
+      model: 'gpt-4o',
+      store: false,
+      max_output_tokens: expect.any(Number),
+      input: [
+        { role: 'developer', content: expect.stringContaining('Thandi') },
         { role: 'user', content: 'Turn one' },
+        { role: 'assistant', content: 'An ordinary interview question.' },
         { role: 'user', content: 'Turn two' },
       ],
-      'resp-previous',
-    );
-
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
-    expect(body.previous_response_id).toBe('resp-previous');
-    expect(body.input).toEqual([{ role: 'user', content: 'Turn two' }]);
+    });
+    // A whole will with its register and checklist comes back in one answer.
+    expect(sent(1).max_output_tokens).toBeGreaterThanOrEqual(16_000);
   });
 
-  it('falls back to Chat Completions when the Responses API refuses', async () => {
+  it.each([
+    ['refuses', async () => new Response('model not available', { status: 404 })],
+    [
+      'drops the connection',
+      async () => {
+        throw new Error('ECONNRESET');
+      },
+    ],
+  ])('is asked again on the other interface when the first %s', async (_, first) => {
     fetchMock.mockImplementation(async (url: string) =>
-      url.includes('/responses')
-        ? new Response('model not available', { status: 404 })
-        : chatOk('Fallback answer.'),
+      url.includes('/responses') ? first() : chatOk('Fallback answer.'),
     );
+    const session = await newSession();
 
-    const result = await sendToAgent([{ role: 'user', content: 'Hello' }], null);
+    const { assistantReply } = await sendAndPersist(CLIENT, session.id, 'Hello');
 
-    expect(result).toEqual({
-      text: 'Fallback answer.',
-      responseId: null,
-      strategy: 'chat_completions',
-    });
+    expect(assistantReply).toBe('Fallback answer.');
+    expect(sent(1)).toMatchObject({ store: false, messages: [{ role: 'system' }, {}] });
   });
 
-  it('falls back when the Responses request throws rather than answering', async () => {
-    fetchMock.mockImplementation(async (url: string) => {
-      if (url.includes('/responses')) throw new Error('ECONNRESET');
-      return chatOk('Fallback answer.');
-    });
+  it('leaves the transcript alone when neither interface answers', async () => {
+    fetchMock.mockImplementation(async () => new Response('down', { status: 503 }));
+    const session = await newSession();
 
-    await expect(sendToAgent([{ role: 'user', content: 'Hello' }], null)).resolves.toMatchObject({
-      strategy: 'chat_completions',
-    });
-  });
-
-  it('reports both failures when neither path works', async () => {
-    fetchMock.mockImplementation(async () => new Response('rate limited', { status: 429 }));
-
-    await expect(sendToAgent([{ role: 'user', content: 'Hello' }], null)).rejects.toThrow(
-      /both Responses API and Chat Completions.*429/s,
-    );
+    await expect(sendAndPersist(CLIENT, session.id, 'Hello')).rejects.toThrow(/503/);
+    expect(storedSession(session.id)).toEqual(session);
   });
 });
 
@@ -346,12 +323,10 @@ describe('sendAndPersist', () => {
   it('appends both turns and leaves the session active mid-interview', async () => {
     const session = await newSession();
 
-    const result = await sendAndPersist(CLIENT, session.id, 'My spouse is Sipho.', null);
+    const result = await sendAndPersist(CLIENT, session.id, 'My spouse is Sipho.');
 
     expect(result).toMatchObject({
       assistantReply: 'An ordinary interview question.',
-      responseId: 'resp-1',
-      strategy: 'responses_api',
       status: 'active',
       willReady: false,
       outputPack: null,
@@ -372,7 +347,7 @@ describe('sendAndPersist', () => {
       const session = await newSession();
 
       vi.setSystemTime(new Date('2026-08-26T10:05:00.000Z'));
-      await sendAndPersist(CLIENT, session.id, 'My spouse is Sipho.', null);
+      await sendAndPersist(CLIENT, session.id, 'My spouse is Sipho.');
 
       const stored = storedSession(session.id)!;
       expect(stored.createdAt).toBe('2026-08-26T10:00:00.000Z');
@@ -387,25 +362,11 @@ describe('sendAndPersist', () => {
     }
   });
 
-  it('includes the profile context on the first turn and drops it once chained', async () => {
-    seedProfile({ firstName: 'Thandi', surname: 'Nkosi' });
-    const session = await newSession();
-
-    await sendAndPersist(CLIENT, session.id, 'First message', null);
-    const firstBody = JSON.parse(fetchMock.mock.calls[0][1].body as string);
-    expect(firstBody.input[0].role).toBe('developer');
-
-    fetchMock.mockClear();
-    await sendAndPersist(CLIENT, session.id, 'Second message', 'resp-1');
-    const secondBody = JSON.parse(fetchMock.mock.calls[0][1].body as string);
-    expect(secondBody.input).toEqual([{ role: 'user', content: 'Second message' }]);
-  });
-
   it('marks the session completed and files the parsed output pack', async () => {
     fetchMock.mockImplementation(async () => responsesOk(COMPLETED_REPLY));
     const session = await newSession();
 
-    const result = await sendAndPersist(CLIENT, session.id, 'Please draft it.', null);
+    const result = await sendAndPersist(CLIENT, session.id, 'Please draft it.');
 
     expect(result).toMatchObject({ status: 'completed', willReady: true });
     expect(result.outputPack).toMatchObject({
@@ -421,7 +382,7 @@ describe('sendAndPersist', () => {
   });
 
   it('refuses a session that does not exist', async () => {
-    await expect(sendAndPersist(CLIENT, 'no-such-session', 'Hello', null)).rejects.toThrow(
+    await expect(sendAndPersist(CLIENT, 'no-such-session', 'Hello')).rejects.toThrow(
       'Session not found: no-such-session',
     );
   });
