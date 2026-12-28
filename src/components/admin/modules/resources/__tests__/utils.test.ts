@@ -3,7 +3,6 @@ import {
   formatFileSize,
   getCategoryIcon,
   getCategoryColor,
-  getDifficultyColor,
   formatDuration,
   getStarRating,
   formatViewCount,
@@ -60,18 +59,6 @@ describe('getCategoryColor', () => {
 
   it('returns a fallback gray class for unknown categories', () => {
     expect(getCategoryColor('Unknown')).toContain('gray');
-  });
-});
-
-describe('getDifficultyColor', () => {
-  it('returns green for Beginner, yellow for Intermediate, red for Advanced', () => {
-    expect(getDifficultyColor('Beginner')).toContain('green');
-    expect(getDifficultyColor('Intermediate')).toContain('yellow');
-    expect(getDifficultyColor('Advanced')).toContain('red');
-  });
-
-  it('returns fallback gray for unknown difficulty', () => {
-    expect(getDifficultyColor('Unknown')).toContain('gray');
   });
 });
 

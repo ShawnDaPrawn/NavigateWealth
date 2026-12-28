@@ -14,15 +14,10 @@ import {
 } from './applications-service-decisions.ts';
 import { inviteApplicant, resendInvite } from './applications-service-invites.ts';
 import {
-  clearApplications,
   deleteApplication,
-  migrateApplications,
   deprecateApplications,
   getDeprecatedApplications,
   undeprecateApplications,
-  getAllKeys,
-  deleteKey,
-  nuclearClear,
 } from './applications-service-maintenance.ts';
 
 export class AdminApplicationsService {
@@ -34,13 +29,8 @@ export class AdminApplicationsService {
   static inviteApplicant = inviteApplicant;
   static resendInvite = resendInvite;
   static getStats = getStats;
-  static clearApplications = clearApplications;
   static deleteApplication = deleteApplication;
-  static migrateApplications = migrateApplications;
   static deprecateApplications = deprecateApplications;
   static getDeprecatedApplications = getDeprecatedApplications;
   static undeprecateApplications = undeprecateApplications;
-  static getAllKeys = getAllKeys;
-  static deleteKey = deleteKey;
-  static nuclearClear = nuclearClear;
 }

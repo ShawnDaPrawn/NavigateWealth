@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
-import { resourcesApi, trainingApi } from '../api';
-import { ResourceCategory, ResourceType, TrainingDifficulty } from '../types';
-import { getCategoryColor, getCategoryIcon, getDifficultyColor } from '../utils';
+import { resourcesApi } from '../api';
+import { ResourceCategory } from '../types';
+import { getCategoryColor, getCategoryIcon } from '../utils';
 
 const get = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/api/client', () => ({ api: { get } }));
@@ -20,14 +20,4 @@ it('gives each resource category a distinct icon and a recognised badge', () => 
   for (const category of categories) {
     expect(getCategoryColor(category)).not.toBe(getCategoryColor('unknown'));
   }
-});
-
-it('uses the training difficulty returned by the API for the matching badge and next filter', async () => {
-  get.mockResolvedValueOnce([{ type: 'video', difficulty: 'Beginner' }]).mockResolvedValueOnce([]);
-  const [lesson] = await trainingApi.getAll({ category: ResourceCategory.TRAINING });
-  expect(lesson.type).toBe(ResourceType.VIDEO.toLowerCase());
-  expect(lesson.difficulty).toBe(TrainingDifficulty.BEGINNER);
-  expect(getDifficultyColor(lesson.difficulty)).toContain('green');
-  await trainingApi.getAll({ type: lesson.type, difficulty: lesson.difficulty });
-  expect(get).toHaveBeenLastCalledWith('/resources/training?type=video&difficulty=Beginner');
 });

@@ -30,7 +30,6 @@ import ts from 'typescript';
 const repoRoot = resolve(__dirname, '../..');
 
 const KIT = 'Part of the component kit, which may hold parts no screen uses yet.';
-const TO_DO = 'To-Do is being rebuilt, and that work decides about it.';
 
 const NOT_CONNECTED: Record<string, string> = {
   'src/components/ui/aspect-ratio.tsx': KIT,
@@ -43,9 +42,6 @@ const NOT_CONNECTED: Record<string, string> = {
   'src/components/ui/menubar.tsx': KIT,
   'src/components/ui/pagination.tsx': KIT,
   'src/components/ui/sidebar.tsx': KIT,
-
-  'src/components/admin/modules/tasks/components/TaskSetup.tsx': TO_DO,
-  'src/components/admin/modules/tasks/components/index.ts': TO_DO,
 
   'src/components/admin/modules/communication/components/CommunicationValidation.tsx':
     'Shows who may receive a message before it is sent: built, but not part of the composer.',

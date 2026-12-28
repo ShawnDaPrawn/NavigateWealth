@@ -20,7 +20,6 @@ import {
   Globe,
   Fingerprint,
   AlertTriangle,
-  RotateCcw,
   FileSignature,
   ArrowDownToLine,
   Loader2,
@@ -190,14 +189,6 @@ function getAuditDisplayInfo(action: string, metadata?: Record<string, unknown>)
         description: 'A form field was removed',
         color: 'text-gray-500',
         bgColor: 'bg-gray-50 border-gray-200',
-      };
-    case 'system_reset':
-      return {
-        icon: <RotateCcw className="h-4 w-4" />,
-        label: 'System Reset',
-        description: 'Full system data wipe initiated',
-        color: 'text-red-700',
-        bgColor: 'bg-red-50 border-red-200',
       };
     default:
       return {

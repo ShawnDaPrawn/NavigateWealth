@@ -2,8 +2,9 @@
  * Linktree Routes - CRUD for company link-in-bio links.
  *
  * KV key pattern:
- *   linktree:links     - JSON array of LinktreeLink[]
- *   linktree:settings  - JSON object of page-level settings
+ *   linktree:links        - JSON array of LinktreeLink[]
+ *   linktree:settings     - JSON object of page-level settings
+ *   linktree:clicks:<id>  - how often one link was followed
  *
  * Public GET/click endpoints do not require auth. All management endpoints
  * require admin auth in this router.
@@ -13,6 +14,7 @@ import { Hono } from 'npm:hono';
 import { normalizeNavigateWealthUrl } from '../../../utils/siteOrigin.ts';
 import { requireAdmin } from './auth-mw.ts';
 import * as kv from './kv_store.tsx';
+import { createKvRepository } from './repositories/kv-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
 const log = createModuleLogger('linktree');
@@ -57,6 +59,14 @@ const DEFAULT_SETTINGS: LinktreeSettings = {
 const KV_LINKS = 'linktree:links';
 const KV_SETTINGS = 'linktree:settings';
 
+/**
+ * How often each link was followed. Not kept in the list: anybody who opens the
+ * public page writes here, and a visitor who wrote the whole list back could undo
+ * what an admin saved at the same moment. A link's own `clicks` holds what was
+ * counted before these records existed.
+ */
+const clickCounts = createKvRepository<{ count: number }>('linktree:clicks:');
+
 function generateId(): string {
   return `lnk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -99,6 +109,15 @@ async function saveLinks(links: LinktreeLink[]): Promise<void> {
   await kv.set(KV_LINKS, links.map(normalizeLink));
 }
 
+/** The links as an admin sees them. Never store these: the clicks would count twice. */
+async function withClicks(links: LinktreeLink[]): Promise<LinktreeLink[]> {
+  const counts = await clickCounts.getMany(links.map((link) => link.id));
+  return links.map((link, index) => ({
+    ...link,
+    clicks: (link.clicks ?? 0) + (counts[index]?.count ?? 0),
+  }));
+}
+
 async function getSettings(): Promise<LinktreeSettings> {
   const raw = await kv.get(KV_SETTINGS);
   if (!raw) return DEFAULT_SETTINGS;
@@ -115,10 +134,30 @@ async function saveSettings(settings: LinktreeSettings): Promise<void> {
   await kv.set(KV_SETTINGS, normalizeSettings(settings));
 }
 
+/**
+ * What an edit may change, and nothing else. An empty description or icon takes
+ * the old one away.
+ */
+function changedFields(body: Record<string, unknown>): Partial<LinktreeLink> {
+  const changes: Partial<LinktreeLink> = {};
+  if (typeof body.title === 'string') changes.title = body.title.trim();
+  if (typeof body.url === 'string') changes.url = body.url.trim();
+  if (typeof body.icon === 'string') changes.icon = body.icon.trim() || undefined;
+  if (typeof body.description === 'string') {
+    changes.description = body.description.trim() || undefined;
+  }
+  if (typeof body.enabled === 'boolean') changes.enabled = body.enabled;
+  return changes;
+}
+
 app.get('/public', async (c) => {
   try {
     const [links, settings] = await Promise.all([getLinks(), getSettings()]);
-    const enabledLinks = links.filter((link) => link.enabled).sort((a, b) => a.order - b.order);
+    // What the page shows, and no more: how often a link is followed is the firm's to know.
+    const enabledLinks = links
+      .filter((link) => link.enabled)
+      .sort((a, b) => a.order - b.order)
+      .map(({ clicks: _clicks, createdAt: _createdAt, updatedAt: _updatedAt, ...shown }) => shown);
     return c.json({ success: true, data: { links: enabledLinks, settings } });
   } catch (error: unknown) {
     log.error('Error fetching public data', error);
@@ -128,7 +167,7 @@ app.get('/public', async (c) => {
 
 app.get('/links', async (c) => {
   try {
-    const links = await getLinks();
+    const links = await withClicks(await getLinks());
     return c.json({ success: true, data: links.sort((a, b) => a.order - b.order) });
   } catch (error: unknown) {
     log.error('Error fetching links', error);
@@ -182,16 +221,19 @@ app.put('/links/:id', async (c) => {
       return c.json({ success: false, error: 'Link not found' }, 404);
     }
 
-    const updated: LinktreeLink = normalizeLink({
+    const changes = changedFields(body);
+    if (changes.title === '' || changes.url === '') {
+      return c.json({ success: false, error: 'Title and URL are required' }, 400);
+    }
+
+    links[index] = normalizeLink({
       ...links[index],
-      ...body,
-      id,
+      ...changes,
       updatedAt: new Date().toISOString(),
     });
-
-    links[index] = updated;
     await saveLinks(links);
 
+    const [updated] = await withClicks([links[index]]);
     return c.json({ success: true, data: updated });
   } catch (error: unknown) {
     log.error('Error updating link', error);
@@ -210,6 +252,7 @@ app.delete('/links/:id', async (c) => {
     }
 
     await saveLinks(filtered);
+    await clickCounts.remove(id);
     return c.json({ success: true });
   } catch (error: unknown) {
     log.error('Error deleting link', error);
@@ -273,10 +316,9 @@ app.post('/click/:id', async (c) => {
   try {
     const { id } = c.req.param();
     const links = await getLinks();
-    const index = links.findIndex((link) => link.id === id);
-    if (index !== -1) {
-      links[index].clicks += 1;
-      await saveLinks(links);
+    if (links.some((link) => link.id === id)) {
+      const before = await clickCounts.get(id);
+      await clickCounts.put(id, { count: (before?.count ?? 0) + 1 });
     }
     return c.json({ success: true });
   } catch {

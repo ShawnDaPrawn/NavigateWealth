@@ -189,11 +189,6 @@ describe('esign-routes.ts route contracts', () => {
     expect(res.status).toBe(400);
   });
 
-  it('DELETE /envelopes returns 401 without an Authorization header', async () => {
-    const res = await esignRoutes.request('/envelopes', { method: 'DELETE' });
-    expect(res.status).toBe(401);
-  });
-
   it('POST /envelopes/upload returns 401 without an Authorization header', async () => {
     const res = await esignRoutes.request('/envelopes/upload', { method: 'POST' });
     expect(res.status).toBe(401);
