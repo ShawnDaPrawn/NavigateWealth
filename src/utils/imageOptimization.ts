@@ -161,14 +161,6 @@ export const IMAGE_PRESETS = {
 } as const;
 
 /**
- * Applies a preset to an image URL
- */
-export function applyImagePreset(url: string, preset: keyof typeof IMAGE_PRESETS): string {
-  const presetParams = IMAGE_PRESETS[preset];
-  return optimizeUnsplashUrl(url, presetParams);
-}
-
-/**
  * Extracts dominant color from Unsplash URL for placeholder
  */
 export function getUnsplashDominantColor(url: string): string | null {

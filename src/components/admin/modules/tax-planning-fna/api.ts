@@ -163,8 +163,3 @@ export const TaxPlanningFnaAPI = {
     }
   },
 };
-
-/**
- * Backward-compatible alias — consumers may import TaxPlanningApiService
- */
-export const TaxPlanningApiService = TaxPlanningFnaAPI;

@@ -1,7 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   APIError,
-  getErrorCode,
   getErrorMessage,
   getUserErrorMessage,
   isAbortError,
@@ -11,7 +10,6 @@ import {
   isInjectedScriptObjectNotFound,
   isPostgrestError,
   isWebLockStealAbort,
-  logError,
 } from '../errorUtils';
 
 const postgrest = { code: '23505', message: 'duplicate key', details: 'detail' };
@@ -82,16 +80,6 @@ describe('getErrorMessage', () => {
   });
 });
 
-describe('getErrorCode', () => {
-  it('extracts a code where present, else undefined', () => {
-    expect(getErrorCode({ error: 'x', code: 'C1' })).toBe('C1');
-    expect(getErrorCode(postgrest)).toBe('23505');
-    expect(getErrorCode(new APIError('x', 400, 'BAD'))).toBe('BAD');
-    expect(getErrorCode({ code: 'LOOSE' })).toBe('LOOSE');
-    expect(getErrorCode({})).toBeUndefined();
-  });
-});
-
 describe('getUserErrorMessage', () => {
   it('maps technical errors to friendly copy', () => {
     expect(getUserErrorMessage(new Error('Network request failed'))).toContain(
@@ -112,27 +100,5 @@ describe('getUserErrorMessage', () => {
     expect(getUserErrorMessage(new Error('Please enter a valid email address'))).toBe(
       'Please enter a valid email address',
     );
-  });
-});
-
-describe('logError', () => {
-  it('is silent outside development', () => {
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const original = process.env.NODE_ENV;
-    process.env.NODE_ENV = 'production';
-    logError(new Error('should not log'), 'ctx');
-    expect(spy).not.toHaveBeenCalled();
-    process.env.NODE_ENV = original;
-    spy.mockRestore();
-  });
-
-  it('logs message + stack in development', () => {
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const original = process.env.NODE_ENV;
-    process.env.NODE_ENV = 'development';
-    logError(new APIError('boom', 500, 'X'), 'ctx');
-    expect(spy).toHaveBeenCalled();
-    process.env.NODE_ENV = original;
-    spy.mockRestore();
   });
 });

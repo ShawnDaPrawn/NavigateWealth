@@ -167,7 +167,7 @@ function intakePayloadSizeOk(obj: Record<string, unknown>): boolean {
   }
 }
 
-/** PUT /fna-intake/:domain/draft/:clientId — mirrors src/shared/fna-intake/schemas/intake-payload.ts */
+/** PUT /fna-intake/:domain/draft/:clientId */
 export const FnaIntakeSaveDraftSchema = z.object({
   inputs: z
     .record(z.string(), z.unknown())

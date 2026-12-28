@@ -227,23 +227,6 @@ export function getNextSigner(signers: EsignSigner[]): EsignSigner | null {
   return sorted.find((s) => ['pending', 'viewed', 'otp_verified'].includes(s.status)) || null;
 }
 
-/**
- * Get progress message
- */
-export function getProgressMessage(envelope: EsignEnvelope): string {
-  const progress = calculateSigningProgress(envelope);
-
-  if (progress.isComplete) {
-    return 'All signers have completed signing';
-  }
-
-  if (progress.signedCount === 0) {
-    return `Waiting for ${progress.totalSigners} signer${progress.totalSigners > 1 ? 's' : ''}`;
-  }
-
-  return `${progress.signedCount} of ${progress.totalSigners} signed`;
-}
-
 // ==================== FIELD HELPERS ====================
 
 /**

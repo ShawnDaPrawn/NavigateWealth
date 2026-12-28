@@ -4,9 +4,7 @@ import {
   generateUnsplashSrcSet,
   generatePlaceholderUrl,
   getOptimalImageWidth,
-  applyImagePreset,
   getUnsplashDominantColor,
-  IMAGE_PRESETS,
 } from '../imageOptimization';
 
 const UNSPLASH_URL = 'https://images.unsplash.com/photo-123?ixid=abc';
@@ -118,23 +116,6 @@ describe('getOptimalImageWidth', () => {
     vi.stubGlobal('window', undefined);
     const result = getOptimalImageWidth(undefined, 2000);
     expect(result).toBe(1920);
-  });
-});
-
-describe('applyImagePreset', () => {
-  it('applies hero preset to Unsplash URL', () => {
-    const result = applyImagePreset(UNSPLASH_URL, 'hero');
-    expect(result).toContain(`w=${IMAGE_PRESETS.hero.width}`);
-  });
-
-  it('applies thumbnail preset', () => {
-    const result = applyImagePreset(UNSPLASH_URL, 'thumbnail');
-    expect(result).toContain(`w=${IMAGE_PRESETS.thumbnail.width}`);
-  });
-
-  it('returns non-Unsplash URL unchanged', () => {
-    const url = 'https://cdn.example.com/img.jpg';
-    expect(applyImagePreset(url, 'card')).toBe(url);
   });
 });
 

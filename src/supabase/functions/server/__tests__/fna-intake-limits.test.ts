@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FnaIntakeSaveDraftSchema } from '@/shared/fna-intake/schemas/intake-payload';
+import { FnaIntakeSaveDraftSchema } from '../fna-validation.ts';
 
 describe('FnaIntakeSaveDraftSchema', () => {
   it('accepts reasonable intake payloads', () => {

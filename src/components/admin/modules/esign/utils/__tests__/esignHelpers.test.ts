@@ -15,7 +15,6 @@ import {
   getFieldLabel,
   getNextSigner,
   getProgressColor,
-  getProgressMessage,
   getRelativeTime,
   getSignerFields,
   getUserFriendlyErrorMessage,
@@ -198,22 +197,6 @@ describe('formatting + messages', () => {
     ]);
     expect(next?.id).toBe('2');
     expect(getNextSigner([signer({ id: '1', order: 1, status: 'signed' })])).toBeNull();
-  });
-
-  it('builds a progress message', () => {
-    expect(getProgressMessage(envelope({ signers: [signer({ status: 'signed' })] }))).toBe(
-      'All signers have completed signing',
-    );
-    expect(
-      getProgressMessage(
-        envelope({ signers: [signer({ status: 'pending' }), signer({ status: 'pending' })] }),
-      ),
-    ).toBe('Waiting for 2 signers');
-    expect(
-      getProgressMessage(
-        envelope({ signers: [signer({ status: 'signed' }), signer({ status: 'pending' })] }),
-      ),
-    ).toBe('1 of 2 signed');
   });
 });
 

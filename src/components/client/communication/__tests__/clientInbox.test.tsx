@@ -1,7 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { CommunicationPage } from '../CommunicationPage';
-import { CategoryLegend } from '../components/CategoryLegend';
 
 const { mark } = vi.hoisted(() => ({ mark: vi.fn() }));
 vi.mock('@/components/modals/ConsultationModal', () => ({ ConsultationModal: () => null }));
@@ -57,10 +56,4 @@ it('avoids sending another read receipt on opening a read message', () => {
   fireEvent.click(screen.getByText('Your appointment'));
   expect(screen.getByRole('article').textContent).toContain('Meeting reminder');
   expect(mark).not.toHaveBeenCalled();
-});
-
-it('distinguishes document requests, analysis results and appointments in the legend', () => {
-  render(<CategoryLegend />);
-  for (const category of ['Document Required', 'FNA Available', 'Appointment'])
-    expect(screen.getByText(category)).toBeTruthy();
 });

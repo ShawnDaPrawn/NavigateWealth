@@ -19,26 +19,6 @@ export type { Asset, Liability };
  */
 
 // ============================================================================
-// Navigation
-// ============================================================================
-
-/** Profile navigation section identifiers. */
-export type ProfileSection =
-  | 'personal'
-  | 'contact'
-  | 'identity'
-  | 'address'
-  | 'employment'
-  | 'health'
-  | 'family'
-  | 'banking'
-  | 'risk'
-  | 'planning'
-  | 'compliance'
-  | 'assets'
-  | 'budgeting';
-
-// ============================================================================
 // Entity Types
 // ============================================================================
 

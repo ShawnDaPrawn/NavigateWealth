@@ -4,7 +4,7 @@ import { SectionsTab } from '../design-system/SectionsTab';
 import { PatternsTab } from '../design-system/PatternsTab';
 import { TypographyTab } from '../design-system/TypographyTab';
 import { buildComponents } from '../design-system/componentsCatalog';
-import { CodebaseDownload } from '@/components/features/codebase/CodebaseDownload';
+import { DownloadCodebaseTab } from '@/components/features/codebase/DownloadCodebaseTab';
 
 it('filters the layout gallery by section name', () => {
   render(<SectionsTab />);
@@ -36,7 +36,7 @@ it('opens the confirmation dialog from the interactive catalog example', () => {
 });
 
 it('offers individual design tokens as well as a complete ZIP', () => {
-  render(<CodebaseDownload />);
+  render(<DownloadCodebaseTab />);
   for (const text of ['Design Tokens', 'CSS / JSON', 'Full Codebase', 'ZIP'])
     expect(screen.getByText(text)).toBeTruthy();
 });

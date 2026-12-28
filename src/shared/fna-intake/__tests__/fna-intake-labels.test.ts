@@ -10,6 +10,7 @@ describe('fna-intake-labels', () => {
     expect(resolveFnaHubView('published')).toBe('results');
     expect(resolveFnaHubView('client_draft')).toBe('start');
     expect(resolveFnaHubView('submitted')).toBe('waiting');
+    expect(resolveFnaHubView('draft')).toBe('waiting');
   });
 
   it('shows request-info copy when returned to client', () => {

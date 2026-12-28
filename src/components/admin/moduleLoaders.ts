@@ -38,8 +38,9 @@
  * before the sidebar could paint.
  *
  * So each module the frame needs something from has a second public entry,
- * `modules/<m>/shell.ts`: its skeleton and the odd light helper. Rules for a
- * shell entry:
+ * `modules/<m>/shell.ts`: the light helpers the frame uses, or a component that
+ * lazy-loads itself. A module the frame needs nothing from has none; while a
+ * module loads, ModuleFrame draws one shared skeleton. Rules for a shell entry:
  *
  *   - re-export only from files that are themselves light — never the module
  *     component, never a file that imports an editor, chart or PDF library;
