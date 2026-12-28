@@ -93,9 +93,9 @@ export const emptyStateConfigs = {
 
   banking: {
     icon: CreditCard,
-    title: 'Connect Your Banking Details',
+    title: 'Add Your Banking Details',
     description:
-      'Securely link your bank accounts to enable seamless transactions and comprehensive financial tracking. We support all major South African banks. Your banking information is protected with bank-level encryption.',
+      'Add the bank accounts we should have on file for you. We support all major South African banks. Your banking information is protected with bank-level encryption.',
     actionLabel: 'Add Bank Account',
     iconColor: 'text-indigo-600',
     iconBgColor: 'bg-indigo-50',

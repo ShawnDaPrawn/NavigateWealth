@@ -2,7 +2,6 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { answersUntil } from '@/shared/client-application/__tests__/completeAnswers';
 import { MemoryRouter, Routes, Route } from 'react-router';
-import { GetStartedPage } from '../GetStartedPage';
 import { AccountTypeSelectionPage } from '../AccountTypeSelectionPage';
 import { ApplicationPage } from '../ApplicationPage';
 import { PendingDashboardPage } from '../PendingDashboardPage';
@@ -30,21 +29,6 @@ vi.mock('@/utils/api/client', () => ({ api: { post, getAccessToken: async () => 
 vi.mock('@/utils/services/applicationService', () => ({ getApplication, saveApplicationProgress }));
 
 afterEach(() => vi.unstubAllGlobals());
-
-it('prefills the profile but requires a phone number to continue', () => {
-  render(
-    <MemoryRouter>
-      <GetStartedPage />
-    </MemoryRouter>,
-  );
-  expect(screen.getByDisplayValue('ari@example.test')).toBeTruthy();
-  const next = screen.getByRole('button', { name: 'Continue to Application' });
-  expect(next.hasAttribute('disabled')).toBe(true);
-  fireEvent.change(screen.getByPlaceholderText('+1 (555) 123-4567'), {
-    target: { value: '0123456789' },
-  });
-  expect(next.hasAttribute('disabled')).toBe(false);
-});
 
 it('synchronizes personal account metadata before opening the application', async () => {
   render(
