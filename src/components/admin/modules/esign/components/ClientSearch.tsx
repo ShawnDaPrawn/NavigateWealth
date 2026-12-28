@@ -9,6 +9,7 @@ import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
 import { useSearchInputAutofillGuard } from '@/shared/forms/useSearchInputAutofillGuard';
+import { matchesTyped } from '../../../../../shared/utils/matchesTyped';
 import type { ClientChoices, SystemClient } from '../hooks/useClientChoices';
 import { samePerson } from '../recipientIdentity';
 import type { SignerFormData } from '../types';
@@ -61,10 +62,9 @@ export function ClientSearch({ choices, others, chosen, onChoose, error }: Clien
     return () => document.removeEventListener('mousedown', closeOutside);
   }, []);
 
-  const words = query.toLowerCase();
   const found = clients.filter(
-    ({ id, name, email }) =>
-      `${name}\n${email}\n${id}`.toLowerCase().includes(words) &&
+    ({ id, name, email, nationalId }) =>
+      matchesTyped(query, [name, email, nationalId]) &&
       !others.some((other) => samePerson(other, { clientId: id, name, email })),
   );
 

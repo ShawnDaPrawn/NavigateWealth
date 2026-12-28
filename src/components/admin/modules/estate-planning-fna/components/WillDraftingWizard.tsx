@@ -22,20 +22,10 @@ import { WillWizardPage } from './WillWizardPage';
 import { Button } from '../../../../ui/button';
 import { Loader2, CheckCircle2, Check } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  PROVINCE_OPTIONS,
-  RELATIONSHIP_OPTIONS,
-  answerLabel,
-  isMarried,
-  sameAnswer,
-} from '@/shared/client-profile';
 import { api } from '../../../../../utils/api';
-import { logger } from '../../../../../utils/logger';
 
 // ── Extracted modules ──────────────────────────────────────────────
 import type {
-  PersonalDetails,
-  Beneficiary,
   WillData,
   LivingWillData,
   WizardStep,
@@ -64,7 +54,7 @@ export type { WillDraftingWizardProps } from './WillDraftingTypes';
 import { getWizardSteps } from './willWizardSteps';
 import { validateWizardStep, validateWillForSubmit } from './willWizardValidation';
 import { createWillCollectionHandlers } from './createWillCollectionHandlers';
-import { willMaritalStatus } from './willMaritalStatus';
+import { willPrefill } from './willPrefill';
 
 // ═══════════════════════════════════════════════════════
 // Component
@@ -148,139 +138,19 @@ export function WillDraftingWizard({
       setIsLoadingProfile(true);
       try {
         const result = await api.get<{
-          profile?: any;
+          profile?: Record<string, unknown> | null;
           clientKeys?: Record<string, unknown> | null;
         }>(`/estate-planning-fna/wills/client/${clientId}/profile-prefill`);
-        const profile = result.profile;
-        // Universal Key Manager: client_keys KV entry (flat map of keyId -> value)
-        const ckRaw = result.clientKeys as Record<string, unknown> | null;
+        const { profile, clientKeys } = result;
 
-        if (!profile && !ckRaw) {
+        if (!profile && !clientKeys) {
           console.error('Profile pre-fill: both profile and clientKeys are null/undefined', result);
           return;
         }
 
-        // The KV profile may store personal data under a nested `personalInformation`
-        // key, or directly at the top level. Check both paths (nested first, then flat).
-        const pi = profile?.personalInformation || profile || {};
-        logger.debug('Profile pre-fill: raw profile keys', {
-          profileKeys: profile ? Object.keys(profile) : '(null)',
-        });
-        logger.debug('Profile pre-fill: pi keys', { piKeys: Object.keys(pi) });
-        logger.debug('Profile pre-fill: clientKeys IDs', {
-          clientKeyIds: ckRaw ? Object.keys(ckRaw) : '(null)',
-        });
-
-        // Universal Key Manager key -> profile field name mapping
-        // These IDs come from keyManagerConstants.ts PROFILE_PERSONAL_KEYS
-        const KEY_MANAGER_MAP: Record<string, string> = {
-          profile_title: 'title',
-          profile_first_name: 'firstName',
-          profile_middle_name: 'middleName',
-          profile_last_name: 'lastName',
-          profile_date_of_birth: 'dateOfBirth',
-          profile_id_number: 'idNumber',
-          profile_marital_status: 'maritalStatus',
-          profile_marital_regime: 'maritalRegime',
-          profile_gender: 'gender',
-          profile_nationality: 'nationality',
-        };
-
-        // Build a flat lookup from client_keys using the mapping
-        const ck: Record<string, string | undefined> = {};
-        if (ckRaw) {
-          for (const [keyId, value] of Object.entries(ckRaw)) {
-            const fieldName = KEY_MANAGER_MAP[keyId];
-            if (fieldName && value != null && value !== '') {
-              ck[fieldName] = String(value);
-            }
-          }
-        }
-        logger.debug('Profile pre-fill: mapped client keys', { ck });
-
-        // Helper: resolve a field from nested profile -> flat profile -> client keys -> undefined
-        // Priority: personal_info data first (most detailed), then Universal Key Manager fallback
-        const field = (name: string): string | undefined =>
-          pi?.[name] ?? profile?.[name] ?? ck?.[name] ?? undefined;
-
-        logger.debug('Profile pre-fill: resolved fields', {
-          idNumber: field('idNumber'),
-          dateOfBirth: field('dateOfBirth'),
-          maritalStatus: field('maritalStatus') || field('maritalRegime'),
-          firstName: field('firstName'),
-          lastName: field('lastName'),
-          title: field('title'),
-        });
-
-        // ── Build residential address string ────────────────
-        const addressParts = [
-          field('residentialAddressLine1'),
-          field('residentialAddressLine2'),
-          field('residentialSuburb'),
-          field('residentialCity'),
-          answerLabel(PROVINCE_OPTIONS, field('residentialProvince')),
-          field('residentialPostalCode'),
-          field('residentialCountry'),
-        ].filter(Boolean);
-        const addressStr = addressParts.join(', ');
-
-        // ── Pre-fill personal details ──────────────────────
-        const fullName = [
-          field('title'),
-          field('firstName'),
-          field('middleName'),
-          field('lastName'),
-        ]
-          .filter(Boolean)
-          .join(' ');
-
-        const familyMembers: Array<{
-          fullName?: string;
-          idPassportNumber?: string;
-          relationship?: string;
-        }> = pi.familyMembers || profile?.familyMembers || [];
-        const spouse = isMarried(field('maritalStatus'))
-          ? familyMembers.find((person) => sameAnswer(person.relationship, 'spouse'))
-          : undefined;
-
-        const preFillPersonalDetails: PersonalDetails = {
-          fullName: fullName || clientName || '',
-          idNumber: field('idNumber') || field('idPassportNumber') || '',
-          dateOfBirth: field('dateOfBirth') || '',
-          maritalStatus: willMaritalStatus(field('maritalStatus'), field('maritalRegime')),
-          spouseName: field('spouseName') || spouse?.fullName || '',
-          spouseIdNumber: field('spouseIdNumber') || spouse?.idPassportNumber || '',
-          physicalAddress: addressStr || '',
-        };
-
-        logger.debug('Profile pre-fill: final preFillPersonalDetails', { preFillPersonalDetails });
-
-        if (isLivingWill) {
-          setLivingWillData((prev) => ({
-            ...prev,
-            personalDetails: preFillPersonalDetails,
-          }));
-        } else {
-          setWillData((prev) => ({
-            ...prev,
-            personalDetails: preFillPersonalDetails,
-          }));
-
-          // ── Pre-fill family members as potential beneficiaries (last will only) ──
-          if (familyMembers.length > 0) {
-            const preFillBeneficiaries: Beneficiary[] = familyMembers.map((fm) => ({
-              id: Date.now().toString() + '-' + Math.random().toString(36).slice(2, 6),
-              name: fm.fullName || '',
-              idNumber: fm.idPassportNumber || '',
-              relationship: answerLabel(RELATIONSHIP_OPTIONS, fm.relationship),
-              percentage: 0,
-            }));
-            setWillData((prev) => ({
-              ...prev,
-              beneficiaries: preFillBeneficiaries,
-            }));
-          }
-        }
+        const { personalDetails, beneficiaries } = willPrefill(profile, clientKeys, clientName);
+        if (isLivingWill) setLivingWillData((prev) => ({ ...prev, personalDetails }));
+        else setWillData((prev) => ({ ...prev, personalDetails, beneficiaries }));
 
         toast.success('Client profile loaded', {
           description: 'Personal details have been pre-filled from the client record.',

@@ -277,6 +277,26 @@ describe('useClients — queryFn', () => {
     expect((result[0] as Record<string, unknown>).full_name).toBe('Carol White');
   });
 
+  it('shows the name on the profile, not the one the client signed up with', async () => {
+    let captured: Record<string, unknown> = {};
+    mockUseQuery.mockImplementationOnce((opts: Record<string, unknown>) => {
+      captured = opts;
+      return {};
+    });
+    renderHook(() => useClients());
+    mockApiGet.mockResolvedValue({
+      users: [
+        {
+          id: 'u-1',
+          user_metadata: { firstName: 'Alice', surname: 'Smith' },
+          profile: { lastName: 'Jones', personalInformation: { lastName: 'Smith' } },
+        },
+      ],
+    });
+    const [client] = await (captured.queryFn as () => Promise<Array<{ full_name: string }>>)();
+    expect(client.full_name).toBe('Alice Jones');
+  });
+
   it('sorts results by full_name alphabetically', async () => {
     let captured: Record<string, unknown> = {};
     mockUseQuery.mockImplementationOnce((opts: Record<string, unknown>) => {

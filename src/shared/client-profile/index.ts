@@ -6,6 +6,7 @@
  * (`components/admin/modules/client-management`) render.
  */
 export * from './answerList';
+export * from './directoryPerson';
 export * from './planning';
 export * from './profileEntries';
 export * from './profileAnswers';

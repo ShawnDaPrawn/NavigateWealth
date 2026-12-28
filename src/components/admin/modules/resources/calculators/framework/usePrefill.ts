@@ -4,6 +4,7 @@ import type {
   CalculatorDefinition,
   CalculatorValues,
 } from '../../../../../../shared/calculators/types';
+import { directoryPerson } from '../../../../../../shared/client-profile';
 import { resourceKeys } from '../../../../../../utils/queryKeys';
 import { calculatorPrefillApi } from '../../api';
 import type { CalculatorClient } from './subject';
@@ -66,10 +67,9 @@ export function usePrefill(
   useEffect(() => {
     if (!prefill || !client || !query.data || appliedFor.current === client.id) return;
     appliedFor.current = client.id;
-    const personal = (client.profile?.personalInformation ?? {}) as Record<string, unknown>;
     const mapped = prefill.map({
       ...query.data,
-      ageFromDateOfBirth: ageFromDateOfBirth(personal.dateOfBirth, new Date()),
+      ageFromDateOfBirth: ageFromDateOfBirth(directoryPerson(client).dateOfBirth, new Date()),
     });
     const taken = applyRef.current(mapped as Partial<CalculatorValues>);
     setFilled({
