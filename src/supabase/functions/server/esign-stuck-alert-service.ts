@@ -54,15 +54,15 @@ function isEnvelopeRecord(item: unknown): item is EsignEnvelope {
   );
 }
 
-async function alertedRecently(envelopeId: string): Promise<boolean> {
-  const stamp = await kv.get(EsignKeys.stuckAlert(envelopeId));
-  if (!stamp || typeof stamp !== 'string') return false;
-  const age = Date.now() - new Date(stamp).getTime();
-  return age < ALERT_COOLDOWN_MS;
-}
-
-async function stampAlert(envelopeId: string): Promise<void> {
-  await kv.set(EsignKeys.stuckAlert(envelopeId), new Date().toISOString());
+/**
+ * When the sender was last told, if that is less than a cooldown ago. An alert
+ * whose email was refused is kept as `{ at }`: the email is still to go out.
+ */
+async function lastAlert(envelopeId: string): Promise<{ at?: string; emailOwed: boolean }> {
+  const stamp = (await kv.get(EsignKeys.stuckAlert(envelopeId))) as string | { at: string } | null;
+  const at = typeof stamp === 'string' ? stamp : stamp?.at;
+  if (!at || Date.now() - new Date(at).getTime() >= ALERT_COOLDOWN_MS) return { emailOwed: false };
+  return { at, emailOwed: typeof stamp !== 'string' };
 }
 
 async function resolveSender(
@@ -84,6 +84,38 @@ async function resolveSender(
   } catch (err) {
     log.warn(`Failed to resolve sender for user ${userId}: ${String(err)}`);
     return null;
+  }
+}
+
+/** Emails the sender, unless they chose not to be. False when the email could not be sent. */
+async function emailSender(
+  envelope: EsignEnvelope,
+  days: number,
+  signerCount: number,
+): Promise<boolean> {
+  const senderId = envelope.created_by_user_id;
+  const sender = await resolveSender(senderId);
+  if (!sender || !senderId) return true;
+  const decision = await shouldDeliverSenderEvent(senderId, 'envelope.stuck');
+  if (!decision.deliver) return true;
+  try {
+    const { html, text } = await createStuckEnvelopeEmail({
+      senderName: sender.name,
+      envelopeId: envelope.id,
+      envelopeTitle: envelope.title,
+      days,
+      signerCount,
+    });
+    return await sendEmail({
+      to: sender.email,
+      subject: `Reminder: "${envelope.title}" has been sitting unopened`,
+      html,
+      text,
+      kind: 'esign_stuck_alert',
+    });
+  } catch (err) {
+    log.error(`Stuck-alert email failed for envelope ${envelope.id}:`, err);
+    return false;
   }
 }
 
@@ -125,73 +157,53 @@ export async function runStuckAlertSweep(): Promise<StuckSweepResult> {
       }
       if (opened) continue;
 
-      if (await alertedRecently(envelope.id)) {
+      const last = await lastAlert(envelope.id);
+      if (last.at && !last.emailOwed) {
         skippedCooldown += 1;
         continue;
       }
 
       const days = Math.floor(age / (24 * 60 * 60 * 1000));
       const senderId = envelope.created_by_user_id;
-      const sender = await resolveSender(senderId);
+      const emailed = await emailSender(envelope, days, signers.length);
 
-      // Email (respecting notification preferences).
-      if (sender && senderId) {
-        const decision = await shouldDeliverSenderEvent(senderId, 'envelope.stuck');
-        if (decision.deliver) {
-          const { html, text } = await createStuckEnvelopeEmail({
-            senderName: sender.name,
+      // The bell, the webhook and the audit entry go out whatever became of the
+      // email, and only once: a sweep that owes the email sends just that.
+      if (!last.at) {
+        if (senderId) {
+          void enqueueInAppNotification({
+            userId: senderId,
+            type: 'envelope.stuck',
+            title: 'Envelope still unopened',
+            body: `"${envelope.title}" has been sitting for ${days} day${days === 1 ? '' : 's'} without being opened.`,
             envelopeId: envelope.id,
-            envelopeTitle: envelope.title,
-            days,
-            signerCount: signers.length,
-          });
-          const subject = `Reminder: "${envelope.title}" has been sitting unopened`;
-          // Without `throwOnError` a refused email only returns false, and the
-          // stamp below would keep the sender uninformed for another week.
-          await sendEmail({
-            to: sender.email,
-            subject,
-            html,
-            text,
-            kind: 'esign_stuck_alert',
-            throwOnError: true,
+            metadata: { days_since_sent: days, signer_count: signers.length },
           });
         }
-      }
 
-      // In-app bell — unconditional (cheap, user-owned).
-      if (senderId) {
-        void enqueueInAppNotification({
-          userId: senderId,
-          type: 'envelope.stuck',
-          title: 'Envelope still unopened',
-          body: `"${envelope.title}" has been sitting for ${days} day${days === 1 ? '' : 's'} without being opened.`,
+        void emitWebhookEvent({
+          firmId: envelope.firm_id || 'standalone',
+          eventType: 'envelope.stuck',
           envelopeId: envelope.id,
+          payload: {
+            envelope: { id: envelope.id, title: envelope.title, status: envelope.status },
+            days_since_sent: days,
+            signer_count: signers.length,
+          },
+        });
+
+        await logAuditEvent({
+          envelopeId: envelope.id,
+          actorType: 'system',
+          action: 'stuck_alert_emitted',
           metadata: { days_since_sent: days, signer_count: signers.length },
         });
       }
 
-      // Firm webhook.
-      void emitWebhookEvent({
-        firmId: envelope.firm_id || 'standalone',
-        eventType: 'envelope.stuck',
-        envelopeId: envelope.id,
-        payload: {
-          envelope: { id: envelope.id, title: envelope.title, status: envelope.status },
-          days_since_sent: days,
-          signer_count: signers.length,
-        },
-      });
-
-      await logAuditEvent({
-        envelopeId: envelope.id,
-        actorType: 'system',
-        action: 'stuck_alert_emitted',
-        metadata: { days_since_sent: days, signer_count: signers.length },
-      });
-
-      await stampAlert(envelope.id);
-      alerted += 1;
+      const at = last.at ?? new Date().toISOString();
+      await kv.set(EsignKeys.stuckAlert(envelope.id), emailed ? at : { at });
+      if (emailed) alerted += 1;
+      else failed += 1;
     } catch (err) {
       failed += 1;
       log.error(`Stuck-alert failed for envelope ${envelope.id}:`, err);

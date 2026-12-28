@@ -184,18 +184,40 @@ describe('the alert about a document nobody opened', () => {
     },
   );
 
-  it('is tried again at the next sweep when the email could not be sent', async () => {
+  it.each([
+    ['is refused', async () => false],
+    [
+      'cannot be handed over',
+      async () => {
+        throw new Error('provider down');
+      },
+    ],
+  ])('still shows in the app when the email %s, and sends only that again', async (_, refuse) => {
+    kvStore.set('esign:webhook:subs_by_firm:ours', ['sub']);
+    const subscription = { id: 'sub', firm_id: 'ours', active: true, events: ['envelope.stuck'] };
+    kvStore.set('esign:webhook:sub:sub', subscription);
+    const told = () => [
+      bell().length,
+      ((kvStore.get('esign:webhook:outbox:pending') as string[]) ?? []).length,
+      audited(),
+    ];
     document('a');
     document('b', { created_by_user_id: 'someone-who-left' });
-    mail.send.mockImplementation(async (email: { throwOnError?: boolean }) => {
-      if (email.throwOnError) throw new Error('provider down');
-      return false;
-    });
+    mail.send.mockImplementation(refuse);
     expect(await sweep()).toMatchObject({ scanned: 2, alerted: 1, failed: 1 });
+    // One in the app for "a", and a webhook and an audit entry for each.
+    await vi.waitFor(() => expect(told()).toEqual([1, 2, 2]));
 
+    expect(await sweep()).toMatchObject({ alerted: 0, skippedCooldown: 1, failed: 1 });
     mail.send.mockReset().mockResolvedValue(true);
+    vi.setSystemTime(START + DAY);
     expect(await sweep()).toMatchObject({ scanned: 2, alerted: 1, skippedCooldown: 1, failed: 0 });
     expect(mail.send).toHaveBeenCalledOnce();
+    expect(told()).toEqual([1, 2, 2]);
+
+    // The week counts from the first alert, not from the late email.
+    vi.setSystemTime(START + 7 * DAY);
+    expect(await sweep()).toMatchObject({ alerted: 2, skippedCooldown: 0 });
   });
 });
 
