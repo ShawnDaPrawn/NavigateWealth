@@ -102,6 +102,22 @@ it('uses default measurement units and includes treatment and smoking history', 
   ]);
 });
 
+it('leaves open what nobody has answered', () => {
+  const shown = (fields: Record<string, unknown>) => {
+    const rows = healthView(legacyProfile(fields)).groups.flatMap((group) => group.rows);
+    return ['Smoking', 'Health conditions'].map(
+      (label) => rows.find((row) => row.label === label)?.value,
+    );
+  };
+  expect(shown({})).toEqual(['', '']);
+  expect(shown({ smokerStatus: false })).toEqual(['', '']);
+  expect(shown({ smokerStatus: false, formerSmoker: false })).toEqual(['Never smoked', '']);
+  expect(shown({ smokerStatus: true, hasChronicConditions: false })).toEqual([
+    'Current smoker',
+    'No',
+  ]);
+});
+
 it('reads an answer in words, whichever way it is spelled on file', () => {
   const answers = (fields: Record<string, unknown>) => {
     const data = legacyProfile(fields);

@@ -118,8 +118,13 @@ describe('the client and the family', () => {
   });
 
   it('says nothing of smoking until somebody has answered', () => {
-    expect(report({}).profile?.smokerStatus).toBeUndefined();
-    expect(report({ smokerStatus: false }).profile?.smokerStatus).toBe(false);
+    const smokes = (answers: Partial<ProfileData>) => report(answers).profile?.smokerStatus;
+    expect(smokes({})).toBeUndefined();
+    // Stored by the approval of an application, which does not ask.
+    expect(smokes({ smokerStatus: false })).toBeUndefined();
+    expect(smokes({ smokerStatus: false, formerSmoker: false })).toBe(false);
+    expect(smokes({ smokerStatus: false, formerSmoker: true })).toBe(false);
+    expect(smokes({ smokerStatus: true, formerSmoker: false })).toBe(true);
   });
 
   it.each([

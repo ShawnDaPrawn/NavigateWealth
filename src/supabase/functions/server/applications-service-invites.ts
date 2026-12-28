@@ -147,7 +147,6 @@ export async function inviteApplicant(
       lastName,
       email,
       cellphone,
-      nationality: 'South Africa',
       identityDocuments: [],
     },
     metadata: {

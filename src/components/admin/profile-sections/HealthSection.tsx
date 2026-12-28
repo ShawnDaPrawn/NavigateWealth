@@ -18,7 +18,8 @@ import {
 } from '../../ui/alert-dialog';
 import { Heart, Plus, Edit2, Trash2, X, Check, Pill } from 'lucide-react';
 import { SmokingAlcoholFields } from '../../shared/client-profile';
-import { normalizeProfileExtensionFields } from '../../../shared/client-profile';
+import { YesNoQuestion } from '../../shared/client-profile/fields';
+import { normalizeProfileExtensionFields, yesOrNo } from '../../../shared/client-profile';
 import { EmptyState } from '../../pages/profile/EmptyState';
 import { emptyStateConfigs } from '../../pages/profile/emptyStateConfigs';
 
@@ -172,24 +173,19 @@ export function HealthSection({
           <div className="space-y-4">
             <SmokingAlcoholFields
               value={{
-                smokerStatus: pd.smokerStatus === true,
+                smokerStatus: pd.smokerStatus,
                 ...normalizeProfileExtensionFields(profileData),
               }}
               onChange={handleInputChange}
               audience="adviser"
             />
 
-            <div className="flex items-center justify-between">
-              <div>
-                <h4 className="text-sm text-gray-900">Health conditions</h4>
-                <p className="text-xs text-gray-500">Does the client have any health conditions?</p>
-              </div>
-              <Switch
-                aria-label="Health conditions"
-                checked={pd.hasChronicConditions}
-                onCheckedChange={(checked) => handleInputChange('hasChronicConditions', checked)}
-              />
-            </div>
+            <YesNoQuestion
+              id="healthConditions"
+              question="Does the client have any health conditions?"
+              value={yesOrNo(pd.hasChronicConditions)}
+              onChange={(answer) => handleInputChange('hasChronicConditions', answer === 'yes')}
+            />
           </div>
 
           {pd.hasChronicConditions && (

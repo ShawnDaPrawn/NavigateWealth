@@ -12,6 +12,7 @@ import {
   MARITAL_STATUS_OPTIONS,
   PROVINCE_OPTIONS,
   RELATIONSHIP_OPTIONS,
+  SMOKING_LABELS,
   FILE_NOT_STORED,
   answerLabel,
   isMarried,
@@ -22,6 +23,7 @@ import {
   occupationalDutiesLine,
   primaryEmployerId,
   normalizeProfileExtensionFields,
+  smokingAnswer,
 } from '../../../../../../shared/client-profile';
 import {
   CLIENT_RISK_RATING_OPTIONS,
@@ -107,7 +109,7 @@ export function personalGroups(p: Profile): RowGroup[] {
     {
       title: 'Identity',
       rows: [
-        { label: 'ID country', value: text(p.idCountry) },
+        { label: 'ID country', value: text(p.idNumber) && text(p.idCountry) },
         { label: 'ID number', value: text(p.idNumber), copy: true },
         { label: 'Passport country', value: text(p.passportCountry) },
         { label: 'Passport number', value: text(p.passportNumber), copy: true },
@@ -273,13 +275,11 @@ export function employmentView(p: Profile): { groups: RowGroup[]; tables: TableS
 }
 
 function smokingText(p: Profile): string {
-  if (p.smokerStatus === true) return 'Current smoker';
-  if (p.formerSmoker === true) {
-    return p.quitSmokingYear ? `Former smoker (stopped ${p.quitSmokingYear})` : 'Former smoker';
+  const answer = smokingAnswer(p);
+  if (answer === 'former' && p.quitSmokingYear) {
+    return `${SMOKING_LABELS.former} (stopped ${p.quitSmokingYear})`;
   }
-  // A record saved before the smoking history existed only says "not a
-  // current smoker"; it does not say "never smoked".
-  return p.smokerStatus === false ? 'Not a current smoker' : '';
+  return answer ? SMOKING_LABELS[answer] : '';
 }
 
 export function healthView(p: Profile): { groups: RowGroup[]; tables: TableSpec[] } {

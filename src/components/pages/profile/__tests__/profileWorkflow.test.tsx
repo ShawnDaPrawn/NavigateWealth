@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -139,9 +139,12 @@ it.each([
 
 it('only shows the condition editor after a health declaration', async () => {
   openProfile('health');
-  const title = await screen.findByText('Health Conditions');
+  const question = await screen.findByRole('radiogroup', {
+    name: 'Do you have any health conditions?',
+  });
+  expect(within(question).queryByRole('radio', { checked: true })).toBeNull();
   expect(screen.queryByText('Manage Health Conditions')).toBeNull();
-  fireEvent.click(title.parentElement!.parentElement!.querySelector('[role="switch"]')!);
+  fireEvent.click(within(question).getByRole('radio', { name: 'Yes' }));
   click('Add Condition');
   fireEvent.change(screen.getByPlaceholderText('e.g., Diabetes, Hypertension'), {
     target: { value: 'Asthma' },

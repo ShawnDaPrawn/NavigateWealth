@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { AddressSection } from '../AddressSection';
 import { BankingSection } from '../BankingSection';
@@ -90,12 +90,20 @@ it('shows chronic condition controls only after disclosure', () => {
     chronicConditionsInEditMode: new Set<string>(),
     chronicConditionToDelete: null,
   };
-  const { rerender } = render(
-    <HealthSection {...props} profileData={{ hasChronicConditions: false }} />,
-  );
+  const { rerender } = render(<HealthSection {...props} profileData={{}} />);
+  // Nobody has answered yet: neither answer is chosen for them.
+  const group = screen.getByRole('radiogroup', {
+    name: 'Does the client have any health conditions?',
+  });
+  expect(within(group).queryByRole('radio', { checked: true })).toBeNull();
+  expect(screen.getByRole('combobox', { name: /^Smoking/ }).textContent).toBe('Select');
   expect(screen.queryByText('Add Condition')).toBeNull();
-  fireEvent.click(screen.getByRole('switch'));
-  expect(handlers.handleInputChange).toHaveBeenCalledWith('hasChronicConditions', true);
+  fireEvent.click(screen.getByRole('radio', { name: 'No' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
+  expect(handlers.handleInputChange.mock.calls).toEqual([
+    ['hasChronicConditions', false],
+    ['hasChronicConditions', true],
+  ]);
   rerender(
     <HealthSection
       {...props}
@@ -371,7 +379,7 @@ it('keeps height and weight numeric and does not remove a condition on cancelled
   const { rerender } = render(<HealthSection {...props} />);
   editField('height', '168.5');
   editField('weight', '67.25');
-  fireEvent.click(screen.getByRole('switch'));
+  fireEvent.click(screen.getByRole('radio', { name: 'No' }));
   expect(handlers.handleInputChange.mock.calls).toEqual([
     ['height', 168.5],
     ['weight', 67.25],

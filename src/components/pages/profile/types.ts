@@ -205,8 +205,10 @@ export interface ProfileData extends ProfileExtensionFields {
   weight: number;
   weightUnit: 'kg' | 'lbs';
   bloodType: string;
-  smokerStatus: boolean;
-  hasChronicConditions: boolean;
+  /** Undefined until answered (`smokingAnswer`). */
+  smokerStatus?: boolean;
+  /** Undefined until answered. */
+  hasChronicConditions?: boolean;
   chronicConditions: ChronicCondition[];
 
   // Family

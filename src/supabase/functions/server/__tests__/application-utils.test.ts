@@ -35,6 +35,12 @@ describe('the profile of an approved application', () => {
     },
   );
 
+  it('does not say that a client is healthy, which the application never asked', () => {
+    const profile = profileOf({ maritalStatus: 'Single' });
+    expect(profile.smokerStatus).toBeUndefined();
+    expect(profile.hasChronicConditions).toBeUndefined();
+  });
+
   it('hands on the products of an imported client as a list', () => {
     const { _applicationMeta: answers } = profileOf({
       existingProducts: 'Life cover (A-1); Medical aid',

@@ -172,6 +172,11 @@ export function hasEmployer(employmentStatus: unknown): boolean {
   return sameAnswer(employmentStatus, 'employed') || sameAnswer(employmentStatus, 'contract');
 }
 
+/** Whether a page asks for employers: also while some are on file without a status. */
+export function asksForEmployers(employmentStatus: unknown, employers: unknown[]): boolean {
+  return hasEmployer(employmentStatus) || (!employmentStatus && employers.length > 0);
+}
+
 export function isSelfEmployed(employmentStatus: unknown): boolean {
   return sameAnswer(employmentStatus, 'self-employed');
 }

@@ -82,11 +82,11 @@ describe('useClientProfile', () => {
     expect(result.current.state.profileData.email).toBe('jane.doe@example.com');
   });
 
-  it('initializes profileData with South African defaults', () => {
+  it('leaves open what nobody has answered', () => {
     const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
-    expect(result.current.state.profileData.nationality).toBe('South Africa');
+    const { nationality, residentialCountry, maritalStatus } = result.current.state.profileData;
+    expect([nationality, residentialCountry, maritalStatus]).toEqual(['', '', '']);
     expect(result.current.state.profileData.idCountry).toBe('South Africa');
-    expect(result.current.state.profileData.residentialCountry).toBe('South Africa');
   });
 
   it('initializes arrays as empty', () => {
@@ -304,7 +304,7 @@ describe('useClientProfile', () => {
 
   it('addChronicCondition turns on "has chronic conditions", or the row is hidden', () => {
     const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
-    expect(result.current.state.profileData.hasChronicConditions).toBe(false);
+    expect(result.current.state.profileData.hasChronicConditions).toBeUndefined();
     act(() => {
       result.current.actions.addChronicCondition();
     });

@@ -10,6 +10,7 @@ import {
   EMPLOYMENT_STATUS_OPTIONS,
   MARITAL_STATUS_OPTIONS,
   answerLabel,
+  smokingAnswer,
 } from '@/shared/client-profile';
 import type { ProfileData } from '../../types';
 import { money } from './format';
@@ -97,7 +98,8 @@ export function glanceFacts(
 ): GlanceFact[] {
   const p = profile ?? {};
   const dependants = (p.familyMembers ?? []).filter((m) => m.isFinanciallyDependent).length;
-  const smoker = p.smokerStatus === true ? 'Yes' : p.smokerStatus === false ? 'No' : NOT_RECORDED;
+  const smoking = smokingAnswer(p);
+  const smoker = smoking ? (smoking === 'current' ? 'Yes' : 'No') : NOT_RECORDED;
   return [
     { label: 'Age', value: age === null ? NOT_RECORDED : String(age) },
     {

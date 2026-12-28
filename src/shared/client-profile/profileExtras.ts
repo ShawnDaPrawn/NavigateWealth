@@ -35,8 +35,8 @@ export interface PostalAddressFields {
 }
 
 export interface ProfileExtensionFields extends PostalAddressFields {
-  /** Only meaningful when `smokerStatus` is false. */
-  formerSmoker: boolean;
+  /** Undefined until the question about smoking is answered (`smokingAnswer`). */
+  formerSmoker?: boolean;
   /** Four-digit year the client stopped smoking. */
   quitSmokingYear: string;
   alcoholConsumption: string;
@@ -55,7 +55,7 @@ export function defaultProfileExtensionFields(): ProfileExtensionFields {
     postalProvince: '',
     postalPostalCode: '',
     postalCountry: 'South Africa',
-    formerSmoker: false,
+    formerSmoker: undefined,
     quitSmokingYear: '',
     alcoholConsumption: '',
     complianceDeclarations: emptyComplianceDeclarations(),
@@ -83,7 +83,7 @@ export function normalizeProfileExtensionFields(
     postalProvince: str(r.postalProvince),
     postalPostalCode: str(r.postalPostalCode),
     postalCountry: str(r.postalCountry) || d.postalCountry,
-    formerSmoker: r.formerSmoker === true,
+    formerSmoker: typeof r.formerSmoker === 'boolean' ? r.formerSmoker : undefined,
     quitSmokingYear: str(r.quitSmokingYear),
     alcoholConsumption: str(r.alcoholConsumption),
     complianceDeclarations: normalizeComplianceDeclarations(r.complianceDeclarations),

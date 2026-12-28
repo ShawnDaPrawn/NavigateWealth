@@ -19,6 +19,7 @@ import { latestClientApplication } from './repositories/client-applications.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import type { ApplicationData } from './types.ts';
 import { incomeUnderBothNames, withBothIncomes } from '../../../shared/client-profile/income.ts';
+import { isAnswer } from '../../../shared/client-profile/unanswered.ts';
 
 const log = createModuleLogger('profile-app-sync');
 
@@ -152,21 +153,6 @@ export function mergeProfileChanges(
   return { ...updated, personalInformation: nested };
 }
 
-// What the profile editor shows for a question nobody has answered
-// (`initialProfile.ts`). It is saved with the rest of the form.
-const FORM_DEFAULTS: Record<string, string> = {
-  nationality: 'South Africa',
-  maritalStatus: 'single',
-  preferredContactMethod: 'email',
-  residentialCountry: 'South Africa',
-  employmentStatus: 'employed',
-};
-
-/** Whether a stored value says something about the client. */
-function isAnswer(profileKey: string, value: unknown): boolean {
-  return value != null && value !== '' && value !== FORM_DEFAULTS[profileKey];
-}
-
 /**
  * The profile with its answers where every screen reads them. A record made at
  * sign-up or by an import keeps the client's first details only under
@@ -177,7 +163,10 @@ export function flatProfile(profile: Record<string, unknown>): Record<string, un
   const nested = (profile.personalInformation ?? {}) as Record<string, unknown>;
   const flat = { ...profile };
   for (const [field, key] of Object.entries(SKELETON_FIELDS)) {
-    if (flat[key] === undefined && isAnswer(key, nested[field])) flat[key] = nested[field];
+    const value = nested[field];
+    // Until 2026-12 a sign-up stored "single" for everybody.
+    const signUpsOwn = key === 'maritalStatus' && !isAnswer(key, value);
+    if (flat[key] === undefined && value != null && value !== '' && !signUpsOwn) flat[key] = value;
   }
   return withBothIncomes(flat);
 }

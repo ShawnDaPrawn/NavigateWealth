@@ -1,6 +1,11 @@
 import type { ProfileData } from './types';
 import { defaultProfileExtensionFields } from '../../../shared/client-profile';
 
+/**
+ * The profile of a client who has said nothing yet. A question starts empty: a
+ * client who found "Single" already chosen could not record that they are, and
+ * for anybody else it was wrong (`shared/client-profile/unanswered.ts`).
+ */
 export const getInitialProfileData = (
   userEmail?: string,
   userFirstName?: string,
@@ -13,9 +18,9 @@ export const getInitialProfileData = (
   lastName: userLastName || '',
   dateOfBirth: '',
   gender: '',
-  nationality: 'South Africa',
+  nationality: '',
   taxNumber: '',
-  maritalStatus: 'single',
+  maritalStatus: '',
   maritalRegime: '',
   grossIncome: 0,
   netIncome: 0,
@@ -27,7 +32,7 @@ export const getInitialProfileData = (
   secondaryEmail: '',
   phoneNumber: '',
   alternativePhone: '',
-  preferredContactMethod: 'email',
+  preferredContactMethod: '',
 
   // Emergency Contact
   emergencyContactName: '',
@@ -51,7 +56,7 @@ export const getInitialProfileData = (
   residentialCity: '',
   residentialProvince: '',
   residentialPostalCode: '',
-  residentialCountry: 'South Africa',
+  residentialCountry: '',
   proofOfResidenceUploaded: false,
 
   // Work Address
@@ -61,10 +66,10 @@ export const getInitialProfileData = (
   workCity: '',
   workProvince: '',
   workPostalCode: '',
-  workCountry: 'South Africa',
+  workCountry: '',
 
   // Employment
-  employmentStatus: 'employed',
+  employmentStatus: '',
   employers: [],
   selfEmployedCompanyName: '',
   selfEmployedIndustry: '',
@@ -77,8 +82,8 @@ export const getInitialProfileData = (
   weight: 0,
   weightUnit: 'kg',
   bloodType: '',
-  smokerStatus: false,
-  hasChronicConditions: false,
+  smokerStatus: undefined,
+  hasChronicConditions: undefined,
   chronicConditions: [],
 
   // Family

@@ -28,6 +28,7 @@ import {
   answerLabel,
   sameAnswer,
 } from '../../../shared/client-profile/profileAnswers.ts';
+import { smokingAnswer } from '../../../shared/client-profile/unanswered.ts';
 import type {
   ReportPeriod,
   KvReportClient,
@@ -79,6 +80,8 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
 
     // What was given at sign-up stays in this block until the profile is edited.
     const signup = (p.personalInformation || {}) as Record<string, unknown>;
+
+    const smoking = smokingAnswer(p);
 
     // Flatten employers array into first employer
     const employer = (
@@ -168,8 +171,9 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
       'Emergency Contact Phone': p.emergencyContactPhone || '',
 
       // Health
-      Smoker: p.smokerStatus ? 'Yes' : 'No',
-      'Has Chronic Conditions': p.hasChronicConditions ? 'Yes' : 'No',
+      Smoker: smoking ? (smoking === 'current' ? 'Yes' : 'No') : '',
+      'Has Chronic Conditions':
+        p.hasChronicConditions === true ? 'Yes' : p.hasChronicConditions === false ? 'No' : '',
       'Blood Type': p.bloodType || '',
 
       // Application Meta

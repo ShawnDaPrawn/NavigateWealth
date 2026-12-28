@@ -101,6 +101,7 @@ describe('glanceFacts', () => {
       grossMonthlyIncome: 95_000,
       riskAssessment: { riskCategory: 'Moderate' },
       smokerStatus: false,
+      formerSmoker: false,
     } as unknown as Partial<ProfileData>;
     const byLabel = Object.fromEntries(glanceFacts(profile, 41).map((f) => [f.label, f.value]));
     expect(byLabel).toMatchObject({

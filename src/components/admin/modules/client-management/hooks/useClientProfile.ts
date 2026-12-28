@@ -19,6 +19,7 @@ import { createProfileSnapshot } from './clientProfile/profileSnapshot';
 import { alignWithStored, comparableSnapshot } from './clientProfile/storedProfile';
 import { createEntryEdits } from './clientProfile/entryEdits';
 import {
+  countryOfNewAddress,
   employersOccupationalDutiesError,
   openEntryProblem,
 } from '../../../../../shared/client-profile';
@@ -238,7 +239,11 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
       }
     }
 
-    setProfileData((prev) => ({ ...prev, ...updates }));
+    setProfileData((prev) => ({
+      ...prev,
+      ...countryOfNewAddress(prev, field, value),
+      ...updates,
+    }));
   };
 
   const { handleProofOfResidenceUpload, storeFile, unstoredFiles, uploading, cancelUpload } =

@@ -42,6 +42,7 @@ import { getInitialProfileData } from '../profileDefaults';
 import {
   type EntryList,
   type OpenEntries,
+  countryOfNewAddress,
   employersOccupationalDutiesError,
   entryProblem,
   hasNoMainFields,
@@ -128,7 +129,11 @@ export function useProfileManager({
 
   // ── handleInputChange ───────────────────────────────────────────
   const handleInputChange: HandleInputChange = useCallback((field, value) => {
-    setProfileData((prev) => ({ ...prev, [field]: value }));
+    setProfileData((prev) => ({
+      ...prev,
+      ...countryOfNewAddress(prev, field, value),
+      [field]: value,
+    }));
     setSaveSuccess(false);
   }, []);
 

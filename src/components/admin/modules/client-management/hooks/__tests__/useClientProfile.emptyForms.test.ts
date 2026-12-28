@@ -162,7 +162,7 @@ it('does not say that a client has a condition because "Add condition" was press
   await run('handleInputChange', 'residentialCity', 'Irene');
   await run('updateAsset', 'car', { value: 1 });
   expect(await run('saveAsset', 'car')).toBe(true);
-  expect(sent().hasChronicConditions).toBe(false);
+  expect(sent().hasChronicConditions).toBeUndefined();
   // The form is still open, and is stored with its answer once it is filled in.
   await run('updateChronicCondition', last('chronicConditions'), { conditionName: 'Asthma' });
   expect(await run('saveChronicCondition', last('chronicConditions'))).toBe(true);
