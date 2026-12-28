@@ -25,6 +25,7 @@ import { Loader2, Search, AlertTriangle } from 'lucide-react';
 import { esignApi } from '../api';
 import { logger } from '../../../../../utils/logger';
 import { SkeletonList } from './EsignSkeleton';
+import { describeAction } from '../../../../../shared/esign/eventWords';
 import { formatNumber } from '../../../../../shared/formatting/format';
 
 interface Props {
@@ -36,6 +37,14 @@ interface Props {
 }
 
 type Hit = Awaited<ReturnType<typeof esignApi.searchAudit>>['hits'][number];
+
+/** Who did it, in the certificate's words. */
+const ACTORS: Record<string, string> = {
+  sender_user: 'Sender',
+  signer: 'Signer',
+  witness: 'Witness',
+  system: 'System',
+};
 
 export function AuditLogDialog({ open, onOpenChange, inline = false, onOpenEnvelope }: Props) {
   const [signerEmail, setSignerEmail] = useState('');
@@ -214,11 +223,11 @@ function AuditRow({ hit, onOpenEnvelope }: { hit: Hit; onOpenEnvelope?: (id: str
     <li className="px-3 py-2 hover:bg-gray-50 flex items-start justify-between gap-3">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 flex-wrap">
-          <Badge variant="secondary" className="text-[10px] uppercase">
-            {hit.action}
+          <Badge variant="secondary" className="text-[10px]">
+            {describeAction(hit.action)}
           </Badge>
           <span className="text-[11px] text-muted-foreground">
-            {hit.actor_type}
+            {ACTORS[hit.actor_type] ?? hit.actor_type}
             {hit.email && ` · ${hit.email}`}
           </span>
         </div>

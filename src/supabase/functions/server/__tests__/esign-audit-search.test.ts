@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { searchAuditEvents } from '../esign-audit-search-service.ts';
 import { EsignKeys } from '../esign-keys.ts';
+import * as kv from '../kv_store.tsx';
 import { kvStore } from './helpers/contract-harness.ts';
 
 vi.mock('../kv_store.tsx', async () =>
@@ -26,6 +27,7 @@ function event(
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
   kvStore.clear();
   kvStore.set(EsignKeys.envelope('a'), { id: 'a', title: 'Contract', firm_id: 'one' });
   kvStore.set(EsignKeys.envelope('b'), { id: 'b', firm_id: 'two' });
@@ -45,10 +47,28 @@ it('filters by firm and omits deleted and missing envelopes before limiting resu
     scanned: 5,
     truncated: false,
   });
-  expect(await searchAuditEvents({ firmId: 'two', limit: 1 })).toMatchObject({
-    hits: [{ id: '2' }],
+  expect(await searchAuditEvents({ firmId: 'one', limit: 1 })).toMatchObject({
+    hits: [{ id: '3' }],
     truncated: true,
   });
+  // As many as asked for, and no more to find.
+  expect(await searchAuditEvents({ firmId: 'one', limit: 2 })).toMatchObject({ truncated: false });
+});
+
+it('finds an event by the words staff read as well as by its code', async () => {
+  event('6', 'a', 'viewed');
+  event('7', 'a', 'soft_deleted');
+  const found = async (action: string) =>
+    (await searchAuditEvents({ firmId: 'one', action })).hits.map((hit) => hit.id);
+  expect(await found('opened')).toEqual(['6']);
+  expect(await found('Recovery bin')).toEqual(['7']);
+  expect(await found('soft_deleted')).toEqual(['7']);
+});
+
+it('reads the documents of all events together, not one after another', async () => {
+  await searchAuditEvents({ firmId: 'one' });
+  expect(kv.get).not.toHaveBeenCalled();
+  expect(kv.mget).toHaveBeenCalledOnce();
 });
 
 it('combines case-insensitive filters with an inclusive date interval', async () => {

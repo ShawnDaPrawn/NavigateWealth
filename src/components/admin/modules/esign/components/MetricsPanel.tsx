@@ -6,7 +6,7 @@
  *     declined / expired / voided).
  *   • A four-step funnel with per-stage conversion percentages.
  *   • Time-to-sign — average + median + per-template breakdown.
- *   • Stuck envelopes (sent ≥ 7 days ago with no view) — up to 10.
+ *   • Stuck envelopes (sent ≥ 7 days ago, opened by nobody) — up to 10.
  *   • A 30-day throughput sparkline.
  *
  * All data comes from `esignApi.getMetrics()`, which is firm-scoped
@@ -169,7 +169,7 @@ export function MetricsPanel({
               <TrendingUp className="h-4 w-4 text-purple-600" /> Signing funnel
             </CardTitle>
             <CardDescription className="text-xs">
-              Sent → opened → started → completed.
+              Sent → opened → first signature → completed.
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-0 space-y-3">
@@ -177,12 +177,12 @@ export function MetricsPanel({
               [
                 ['Sent', funnel.sent, null],
                 ['Opened', funnel.opened, funnel.sentToOpenedPct],
-                ['Started', funnel.started, funnel.openedToStartedPct],
+                ['First signature', funnel.started, funnel.openedToStartedPct],
                 ['Completed', funnel.completed, funnel.startedToCompletedPct],
               ] as const
             ).map(([label, count, conv]) => (
               <div key={label} className="flex items-center gap-3">
-                <div className="w-20 text-xs text-gray-700">{label}</div>
+                <div className="w-24 text-xs text-gray-700">{label}</div>
                 <div className="flex-1">
                   <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
                     <div
@@ -242,7 +242,7 @@ export function MetricsPanel({
                       className="flex items-center justify-between gap-2"
                     >
                       <span className="truncate text-gray-700">
-                        {entry.templateId || '— ad-hoc —'}
+                        {entry.templateId ? entry.name || 'Unknown template' : 'No template'}
                       </span>
                       <span className="text-gray-500 tabular-nums">
                         {entry.count}× · avg {formatDuration(entry.averageMs)}

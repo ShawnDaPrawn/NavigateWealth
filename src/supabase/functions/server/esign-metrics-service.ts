@@ -8,12 +8,12 @@
  * What it exposes:
  *   • Status counts (sent / viewed / partially_signed / completed /
  *     declined / expired / voided / drafts).
- *   • Funnel counts (sent → opened → started → completed), with per
- *     stage % conversion.
+ *   • Funnel counts (sent → opened → first signature → completed), with
+ *     per stage % conversion.
  *   • Average time-to-sign across completed envelopes, broken down by
  *     template (template_id → { count, avgMs }).
- *   • Stuck envelopes — sent ≥ 7 days ago with no `viewed_at` on any
- *     signer, limited to the top 10 oldest.
+ *   • Stuck envelopes — sent ≥ 7 days ago and opened by nobody, limited
+ *     to the top 10 oldest.
  *   • A moving-window throughput chart — completed per day over the
  *     last 30 days, suitable for a small sparkline.
  *
@@ -30,11 +30,14 @@ import { mgetIdLists, mgetKeyed } from './kv-batch.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { whoSigns } from './esign-signer-guards.ts';
 import type { EsignEnvelope, EsignSigner } from './esign-types.ts';
+import { sastIsoDate } from '../../../shared/esign/fieldText.ts';
 
 const log = createModuleLogger('esign-metrics');
 
-/** Envelopes sent this many days ago without any view are "stuck". */
-const STUCK_THRESHOLD_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Envelopes sent this long ago and opened by nobody are "stuck". */
+const STUCK_THRESHOLD_MS = 7 * DAY_MS;
 
 export interface StatusCounts {
   draft: number;
@@ -52,9 +55,10 @@ export interface StatusCounts {
 export interface Funnel {
   sent: number;
   opened: number;
+  /** Signed by at least one person. */
   started: number;
   completed: number;
-  /** Sent → opened, opened → started, started → completed percentages. */
+  /** Sent → opened, opened → first signature, first signature → completed, in percent. */
   sentToOpenedPct: number;
   openedToStartedPct: number;
   startedToCompletedPct: number;
@@ -64,7 +68,13 @@ export interface TimeToSign {
   completedCount: number;
   averageMs: number | null;
   medianMs: number | null;
-  byTemplate: Array<{ templateId: string | null; count: number; averageMs: number }>;
+  /** `name` is missing for a template that no longer exists. */
+  byTemplate: Array<{
+    templateId: string | null;
+    name?: string;
+    count: number;
+    averageMs: number;
+  }>;
 }
 
 export interface StuckEnvelope {
@@ -139,9 +149,17 @@ function pct(n: number, d: number): number {
   return Math.round((n / d) * 1000) / 10;
 }
 
-function ymd(date: Date): string {
-  return date.toISOString().slice(0, 10);
+/** With an even number of values the middle is between two of them. */
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const half = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[half] : Math.round((sorted[half - 1] + sorted[half]) / 2);
 }
+
+/** Whoever signed or declined has opened it, also when that was not noted at the time. */
+const wasOpened = (signers: EsignSigner[]) =>
+  signers.some((s) => !!s.viewed_at || s.status === 'signed' || s.status === 'declined');
 
 /**
  * Compute the dashboard metrics bundle for a firm. Expensive in the
@@ -171,22 +189,20 @@ export async function getEsignMetrics(firmId: string): Promise<EsignMetrics> {
 
   // ── Funnel: we count distinct envelopes reaching each stage ──────
   // `sent` = anything ever dispatched; `opened` = at least one signer
-  // viewed; `started` = at least one signer began filling fields;
-  // `completed` = reached the completed status.
+  // viewed; `started` = at least one has signed; `completed` = reached
+  // the completed status. Each stage holds the ones after it.
   const funnelCounts = { sent: 0, opened: 0, started: 0, completed: 0 };
   const completedSigningDurationsMs: number[] = [];
   const timeByTemplate = new Map<string | null, { count: number; sumMs: number }>();
   const throughputBuckets = new Map<string, number>();
 
+  // The last 30 South African days, today included.
   const now = new Date();
-  const windowStart = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-  for (let i = 0; i < 30; i++) {
-    const d = new Date(windowStart.getTime() + i * 24 * 60 * 60 * 1000);
-    throughputBuckets.set(ymd(d), 0);
+  for (let daysAgo = 29; daysAgo >= 0; daysAgo--) {
+    throughputBuckets.set(sastIsoDate(new Date(now.getTime() - daysAgo * DAY_MS)), 0);
   }
 
   const stuckCandidates: Array<{ envelope: EsignEnvelope; signers: EsignSigner[] }> = [];
-  const stuckThresholdMs = STUCK_THRESHOLD_DAYS * 24 * 60 * 60 * 1000;
 
   const signersByEnvelope = await loadSignersByEnvelope(envelopes);
 
@@ -196,15 +212,12 @@ export async function getEsignMetrics(firmId: string): Promise<EsignMetrics> {
     const sentAt = (envelope as { sent_at?: string }).sent_at;
     if (sentAt || envelope.status !== 'draft') funnelCounts.sent += 1;
 
-    // Opened = any signer has a viewed timestamp
-    const opened = signers.some((s) => !!s.viewed_at);
+    const opened = wasOpened(signers);
     if (opened) funnelCounts.opened += 1;
 
-    // Started = any signer has a field-started / partial audit fingerprint.
-    // Cheap heuristic — if there are any signed signers OR at least one
-    // signer that is past 'pending' (viewed / signed), we count it.
-    const started = signers.some((s) => s.status && s.status !== 'pending');
-    if (started) funnelCounts.started += 1;
+    // Being asked already moves a signer past 'pending': counting that made
+    // "started" the number sent, more than were ever opened.
+    if (signers.some((s) => s.status === 'signed')) funnelCounts.started += 1;
 
     if (envelope.status === 'completed') {
       funnelCounts.completed += 1;
@@ -223,18 +236,16 @@ export async function getEsignMetrics(firmId: string): Promise<EsignMetrics> {
         }
 
         // 30-day throughput bucket.
-        const completedDate = new Date(completedAt);
-        if (completedDate >= windowStart && completedDate <= now) {
-          const key = ymd(completedDate);
-          throughputBuckets.set(key, (throughputBuckets.get(key) ?? 0) + 1);
-        }
+        const day = sastIsoDate(new Date(completedAt));
+        const onDay = throughputBuckets.get(day);
+        if (onDay !== undefined) throughputBuckets.set(day, onDay + 1);
       }
     }
 
     // Stuck detection: sent ≥ 7d ago, nobody has viewed.
     if (sentAt && ['sent', 'viewed', 'partially_signed'].includes(envelope.status)) {
       const ageMs = now.getTime() - new Date(sentAt).getTime();
-      if (ageMs >= stuckThresholdMs && !opened) {
+      if (ageMs >= STUCK_THRESHOLD_MS && !opened) {
         stuckCandidates.push({ envelope, signers });
       }
     }
@@ -245,15 +256,16 @@ export async function getEsignMetrics(firmId: string): Promise<EsignMetrics> {
         completedSigningDurationsMs.reduce((a, b) => a + b, 0) / completedSigningDurationsMs.length,
       )
     : null;
-  const medianMs = completedSigningDurationsMs.length
-    ? completedSigningDurationsMs.slice().sort((a, b) => a - b)[
-        Math.floor(completedSigningDurationsMs.length / 2)
-      ]
-    : null;
+  const medianMs = median(completedSigningDurationsMs);
 
+  const templates = await mgetKeyed<{ name?: string }>(
+    EsignKeys.PREFIX_TEMPLATE,
+    [...timeByTemplate.keys()].filter((id) => id !== null),
+  );
   const byTemplate = Array.from(timeByTemplate.entries())
     .map(([templateId, agg]) => ({
       templateId,
+      name: templateId ? templates.get(templateId)?.name : undefined,
       count: agg.count,
       averageMs: Math.round(agg.sumMs / agg.count),
     }))
@@ -262,9 +274,7 @@ export async function getEsignMetrics(firmId: string): Promise<EsignMetrics> {
   const stuckEnvelopes: StuckEnvelope[] = stuckCandidates
     .map(({ envelope, signers }) => {
       const sentAt = (envelope as { sent_at?: string }).sent_at;
-      const days = sentAt
-        ? Math.floor((now.getTime() - new Date(sentAt).getTime()) / (24 * 60 * 60 * 1000))
-        : 0;
+      const days = sentAt ? Math.floor((now.getTime() - new Date(sentAt).getTime()) / DAY_MS) : 0;
       return {
         id: envelope.id,
         title: envelope.title,
@@ -320,7 +330,6 @@ export async function findStuckEnvelopes(
 ): Promise<Array<{ envelope: EsignEnvelope; days: number }>> {
   const envelopes = await listFirmEnvelopes(firmId);
   const now = Date.now();
-  const stuckThresholdMs = STUCK_THRESHOLD_DAYS * 24 * 60 * 60 * 1000;
 
   // Age and status rule an envelope out without reading anything, so narrow
   // first and only load signers for what is left — then load those together
@@ -330,7 +339,7 @@ export async function findStuckEnvelopes(
       const sentAt = (envelope as { sent_at?: string }).sent_at;
       if (!['sent', 'viewed', 'partially_signed'].includes(envelope.status) || !sentAt) return null;
       const ageMs = now - new Date(sentAt).getTime();
-      if (ageMs < stuckThresholdMs) return null;
+      if (ageMs < STUCK_THRESHOLD_MS) return null;
       return { envelope, ageMs };
     })
     .filter(Boolean) as Array<{ envelope: EsignEnvelope; ageMs: number }>;
@@ -338,9 +347,9 @@ export async function findStuckEnvelopes(
   const signersByCandidate = await loadSignersByEnvelope(candidates.map((c) => c.envelope));
 
   return candidates
-    .filter((_, index) => !signersByCandidate[index].some((signer) => signer.viewed_at))
+    .filter((_, index) => !wasOpened(signersByCandidate[index]))
     .map(({ envelope, ageMs }) => ({
       envelope,
-      days: Math.floor(ageMs / (24 * 60 * 60 * 1000)),
+      days: Math.floor(ageMs / DAY_MS),
     }));
 }
