@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import type { NewsletterCampaign } from '../types';
 import { BreadcrumbContext, type Crumb } from '../../../layout/page';
 
@@ -78,10 +79,10 @@ const breadcrumb = {
 function renderAt(search: string) {
   return render(
     <BreadcrumbContext.Provider value={breadcrumb}>
-      <MemoryRouter initialEntries={[`/admin${search}`]}>
+      <DataRouter initialEntries={[`/admin${search}`]}>
         <NewsletterModule />
         <Location />
-      </MemoryRouter>
+      </DataRouter>
     </BreadcrumbContext.Provider>,
   );
 }

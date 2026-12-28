@@ -38,6 +38,7 @@ import { Input } from '../../../ui/input';
 import { Label } from '../../../ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/tabs';
 import { Textarea } from '../../../ui/textarea';
+import { useUnfinishedWork } from '../../../shared/unsaved-changes';
 import type { ComposeMode, ComposeRequest, ComposeResult, MediaFile, SocialProfile } from './types';
 import { PLATFORM_LIMITS } from './types';
 import { buildUTMUrl } from './utils';
@@ -63,6 +64,8 @@ interface PostComposerProps {
    * assets used once Buffer has taken the post.
    */
   onSubmit: (request: ComposeRequest, assetIds: string[]) => Promise<ComposeResult | null>;
+  /** Every channel has the post, and the form is empty again. */
+  onSent?: () => void;
   isSubmitting?: boolean;
   /** Pre-populate content from the AI generator */
   initialContent?: string;
@@ -77,6 +80,7 @@ export function PostComposer({
   selectedProfiles,
   onProfilesChange,
   onSubmit,
+  onSent,
   isSubmitting,
   initialContent,
   initialMedia,
@@ -118,6 +122,11 @@ export function PostComposer({
   const platforms = [...new Set(selected.map((p) => p.platform))];
   const draft = { text, channelIds: selectedProfiles, media, linkUrl, linkTitle };
   const blocker = composeBlocker(draft, profiles);
+  const { finish, leaveDialog } = useUnfinishedWork({
+    unfinished: Boolean(text.trim() || media.length || linkUrl.trim()),
+    message:
+      'This post is not in Buffer yet, and is lost when you leave. To keep it, stay and queue, schedule or publish it.',
+  });
 
   const addImageUrl = () => {
     const url = imageUrl.trim();
@@ -150,7 +159,11 @@ export function PostComposer({
 
   const submit = async (mode: ComposeMode, at?: Date) => {
     const result = await onSubmit(buildComposeRequest(draft, mode, at), assetIdsInDraft(draft));
-    if (result && result.created.length > 0 && result.failed.length === 0) reset();
+    if (result && result.created.length > 0 && result.failed.length === 0) {
+      reset();
+      finish();
+      onSent?.();
+    }
     return result;
   };
 
@@ -500,6 +513,7 @@ export function PostComposer({
           </Tabs>
         </DialogContent>
       </Dialog>
+      {leaveDialog}
     </div>
   );
 }

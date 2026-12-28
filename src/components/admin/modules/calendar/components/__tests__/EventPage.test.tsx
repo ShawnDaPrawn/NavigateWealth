@@ -11,7 +11,7 @@
  * component renders without a QueryClientProvider.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@/test/utils';
+import { asksBeforeClosing, renderInRouter, screen, fireEvent } from '@/test/utils';
 
 const clients = [
   {
@@ -80,7 +80,7 @@ beforeEach(() => {
 
 describe('EventPage', () => {
   it('shows a new event as a page with "New event"', () => {
-    render(<EventPage initialMode="edit" onClose={noop} onSubmit={noopSubmit} />);
+    renderInRouter(<EventPage initialMode="edit" onClose={noop} onSubmit={noopSubmit} />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'New event' })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -88,7 +88,7 @@ describe('EventPage', () => {
   });
 
   it('opens an existing event in view, then Edit shows the form', () => {
-    render(
+    renderInRouter(
       <EventPage onClose={noop} onSubmit={noopSubmit} event={existingEvent} onDelete={noop} />,
     );
 
@@ -103,14 +103,14 @@ describe('EventPage', () => {
   });
 
   it('stays in view without edit rights', () => {
-    render(
+    renderInRouter(
       <EventPage onClose={noop} onSubmit={noopSubmit} event={existingEvent} canEdit={false} />,
     );
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 
   it('shows "Edit event" when opened straight into the form', () => {
-    render(
+    renderInRouter(
       <EventPage initialMode="edit" onClose={noop} onSubmit={noopSubmit} event={existingEvent} />,
     );
 
@@ -118,13 +118,13 @@ describe('EventPage', () => {
   });
 
   it('shows a Create Event submit button when open with no event', () => {
-    render(<EventPage initialMode="edit" onClose={noop} onSubmit={noopSubmit} />);
+    renderInRouter(<EventPage initialMode="edit" onClose={noop} onSubmit={noopSubmit} />);
 
     expect(screen.getByRole('button', { name: /create event/i })).toBeTruthy();
   });
 
   it('offers date, start time and duration instead of raw datetime inputs', () => {
-    render(<EventPage initialMode="edit" onClose={noop} onSubmit={noopSubmit} />);
+    renderInRouter(<EventPage initialMode="edit" onClose={noop} onSubmit={noopSubmit} />);
 
     // With the date that is chosen: "Date" alone would hide it from a screen reader.
     expect(screen.getByRole('button', { name: /^Date: \w{3}, \d+ \w{3} \d{4}$/ })).toBeTruthy();
@@ -136,7 +136,7 @@ describe('EventPage', () => {
 
   it('refuses to submit without a title', () => {
     const onSubmit = vi.fn();
-    render(<EventPage initialMode="edit" onClose={noop} onSubmit={onSubmit} />);
+    renderInRouter(<EventPage initialMode="edit" onClose={noop} onSubmit={onSubmit} />);
 
     fireEvent.submit(screen.getByRole('button', { name: /create event/i }).closest('form')!);
 
@@ -147,7 +147,7 @@ describe('EventPage', () => {
 
   it('submits start and end computed from date, time and duration', () => {
     const onSubmit = vi.fn();
-    render(<EventPage initialMode="edit" onClose={noop} onSubmit={onSubmit} />);
+    renderInRouter(<EventPage initialMode="edit" onClose={noop} onSubmit={onSubmit} />);
 
     fireEvent.change(screen.getByLabelText('Event title'), { target: { value: 'Planning' } });
     fireEvent.click(screen.getByRole('radio', { name: /phone/i }));
@@ -172,7 +172,7 @@ describe('EventPage', () => {
 
   it('loads an existing event, keeps its odd start time and duration, and maps virtual to video', () => {
     const onSubmit = vi.fn();
-    render(
+    renderInRouter(
       <EventPage
         initialMode="edit"
         onClose={noop}
@@ -223,7 +223,7 @@ describe('EventPage', () => {
     };
     const onSubmit = vi.fn();
     loadedClients = undefined; // the list failed; a closed account is missing the same way
-    render(
+    renderInRouter(
       <EventPage
         initialMode="edit"
         onClose={noop}
@@ -242,7 +242,7 @@ describe('EventPage', () => {
   it('adds the client that was pointed at, also when two share a name', async () => {
     const namesake = { ...clients[0], id: 'client-2', email: 'other@example.com' };
     loadedClients = [clients[0], namesake];
-    render(<EventPage initialMode="edit" onClose={noop} onSubmit={noopSubmit} />);
+    renderInRouter(<EventPage initialMode="edit" onClose={noop} onSubmit={noopSubmit} />);
     fireEvent.click(screen.getByRole('combobox', { name: /client/i }));
     const options = await screen.findAllByRole('option');
     expect(options).toHaveLength(2);
@@ -255,7 +255,7 @@ describe('EventPage', () => {
 
   it('removes a client from the chips', () => {
     const onSubmit = vi.fn();
-    render(
+    renderInRouter(
       <EventPage initialMode="edit" onClose={noop} onSubmit={onSubmit} event={existingEvent} />,
     );
 
@@ -269,7 +269,7 @@ describe('EventPage', () => {
 
   it('rejects a meeting link that is not an http(s) URL', () => {
     const onSubmit = vi.fn();
-    render(<EventPage initialMode="edit" onClose={noop} onSubmit={onSubmit} />);
+    renderInRouter(<EventPage initialMode="edit" onClose={noop} onSubmit={onSubmit} />);
 
     fireEvent.change(screen.getByLabelText('Event title'), { target: { value: 'Call' } });
     fireEvent.click(screen.getByRole('radio', { name: /video call/i }));
@@ -291,7 +291,7 @@ describe('EventPage', () => {
       start_at: new Date(2026, 8, 7, 9, 0).toISOString(),
       end_at: new Date(2026, 8, 7, 12, 0).toISOString(),
     } as CalendarEvent;
-    render(
+    renderInRouter(
       <EventPage
         initialMode="edit"
         onClose={noop}
@@ -314,11 +314,55 @@ describe('EventPage', () => {
       title: 'Shawn Francisco turns 40',
       recurrence_rule: null,
     } as CalendarEvent;
-    render(<EventPage onClose={noop} onSubmit={noopSubmit} event={birthday} />);
+    renderInRouter(<EventPage onClose={noop} onSubmit={noopSubmit} event={birthday} />);
 
     expect(screen.getByText('Shawn Francisco turns 40')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /save changes/i })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.getByText(/come from the client date of birth/)).toBeTruthy();
+  });
+});
+
+describe('leaving the form', () => {
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const title = () => screen.getByLabelText('Event title') as HTMLInputElement;
+  const question = () => screen.queryByRole('alertdialog');
+
+  it('asks before a change is lost, and lets an unchanged event go', () => {
+    const onClose = vi.fn();
+    renderInRouter(<EventPage onClose={onClose} onSubmit={noopSubmit} event={existingEvent} />);
+    press('Edit');
+    press('Cancel');
+    press('Edit');
+    expect(asksBeforeClosing()).toBe(false);
+
+    fireEvent.change(title(), { target: { value: 'My longer meeting' } });
+    expect(asksBeforeClosing()).toBe(true);
+    press('Back to calendar');
+    expect(question()?.textContent).toContain('What you filled in is not saved');
+    press('Stay on Page');
+    expect(title().value).toBe('My longer meeting');
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Cancel shows the event again, as it is stored.
+    press('Cancel');
+    press('Discard Changes');
+    expect(question()).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'My Meeting' })).toBeTruthy();
+    press('Back to calendar');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks about a new event once something is filled in, and not while it is being stored', () => {
+    const onClose = vi.fn();
+    const props = { initialMode: 'edit' as const, onClose, onSubmit: noopSubmit };
+    const page = renderInRouter(<EventPage {...props} />);
+    expect(asksBeforeClosing()).toBe(false);
+    fireEvent.change(title(), { target: { value: 'Yearly review' } });
+    press('Cancel');
+    expect(question()).toBeTruthy();
+    press('Stay on Page');
+    page.rerender(<EventPage {...props} isSubmitting />);
+    expect(asksBeforeClosing()).toBe(false);
   });
 });

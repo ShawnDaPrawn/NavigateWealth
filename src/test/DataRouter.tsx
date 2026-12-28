@@ -9,8 +9,16 @@ const Page = () => <>{useContext(Rendered)}</>;
  * A render wrapper with the kind of router the app runs on. `useBlocker`, which the
  * unsaved-changes guard uses, refuses to work inside a plain MemoryRouter.
  */
-export function DataRouter({ children }: { children: ReactNode }) {
-  const [router] = useState(() => createMemoryRouter([{ path: '*', element: <Page /> }]));
+export function DataRouter({
+  children,
+  initialEntries,
+}: {
+  children: ReactNode;
+  initialEntries?: string[];
+}) {
+  const [router] = useState(() =>
+    createMemoryRouter([{ path: '*', element: <Page /> }], { initialEntries }),
+  );
   return (
     <Rendered.Provider value={children}>
       <RouterProvider router={router} />

@@ -9,6 +9,7 @@ import { useBlockOperations } from './hooks/useBlockOperations';
 import { useBuilderShortcuts } from './hooks/useBuilderShortcuts';
 import { usePageFit } from './hooks/usePageFit';
 import { TooltipProvider } from '../../../../ui/tooltip';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
 import { cn } from '../../../../ui/utils';
 import { toast } from 'sonner';
 import type { LetterMeta } from '../templates/LetterheadPdfLayout';
@@ -296,6 +297,14 @@ const FormBuilderWorkspace = ({
   }, []);
   const addAtEnd = useCallback(() => setSelectedBlockId(null), []);
 
+  // -- LEAVING another way (a tab, another module, the browser's Back): ask first.
+  // A new form is not saved by itself, and a change to an old one only after a while.
+  const { finish, leaveDialog } = useUnfinishedWork({
+    unfinished: isDirty,
+    message: `The last changes to this ${isLetterMode ? 'letter' : 'form'} are not saved yet.`,
+    onSave: async () => Boolean(await handleManualSave()),
+  });
+
   // -- BACK: what is not saved is saved first, so the form's page shows the
   // changes. A new form left as it opened is not saved. If the save fails,
   // the builder stays open with the changes.
@@ -307,9 +316,10 @@ const FormBuilderWorkspace = ({
       id = await handleManualSave();
       setLeaving(false);
       if (!id) return;
+      finish();
     }
     onBack(id ? { id, category: formCategory } : undefined);
-  }, [resourceId, isDirty, handleManualSave, onBack, formCategory]);
+  }, [resourceId, isDirty, handleManualSave, finish, onBack, formCategory]);
 
   const selectedBlock = blocks.find((b) => b.id === selectedBlockId) || null;
   const selectedIndex = selectedBlock ? blocks.indexOf(selectedBlock) : -1;
@@ -440,6 +450,7 @@ const FormBuilderWorkspace = ({
         />
 
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+        {leaveDialog}
       </div>
     </TooltipProvider>
   );

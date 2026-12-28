@@ -4,7 +4,8 @@
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 
 const hooks = vi.hoisted(() => {
   const settings = {
@@ -39,6 +40,7 @@ vi.mock('../../hooks/useSocialAssets', () => ({
   useUpdateSocialPlaybook: () => hooks.updatePlaybook,
 }));
 
+import { UnsavedChangesRegistryProvider } from '../../../../../shared/unsaved-changes';
 import { AutomationSettingsPage } from '../AutomationSettingsPage';
 
 function Location() {
@@ -47,10 +49,12 @@ function Location() {
 
 function renderPage(search = '', onBack = vi.fn()) {
   render(
-    <MemoryRouter initialEntries={[`/admin${search}`]}>
-      <AutomationSettingsPage onBack={onBack} />
-      <Location />
-    </MemoryRouter>,
+    <UnsavedChangesRegistryProvider>
+      <DataRouter initialEntries={[`/admin${search}`]}>
+        <AutomationSettingsPage onBack={onBack} />
+        <Location />
+      </DataRouter>
+    </UnsavedChangesRegistryProvider>,
   );
   return onBack;
 }
@@ -96,5 +100,44 @@ describe('AutomationSettingsPage', () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(hooks.updateSettings.mutateAsync).toHaveBeenCalledTimes(1));
+  });
+
+  it('asks before changes are left, but not between its own sections', () => {
+    const onBack = renderPage('?section=style');
+    const back = () => fireEvent.click(screen.getByRole('button', { name: 'Weekly pipeline' }));
+    back();
+    expect(onBack).toHaveBeenCalledTimes(1);
+    fireEvent.change(screen.getByDisplayValue('Plain English.'), {
+      target: { value: 'Plain English, short sentences.' },
+    });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Compliance' }), { button: 0 });
+    expect(screen.getByTestId('location').textContent).toContain('section=compliance');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    back();
+    expect(screen.getByRole('alertdialog').textContent).toContain('are not saved');
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps what was typed in one playbook when another is saved', async () => {
+    const book = (id: string) => ({ id, title: id, instructions: `How to ${id}`, version: 1 });
+    hooks.playbooks.splice(0, 2, book('generate'), book('schedule'));
+    renderPage('?section=playbooks');
+    const text = (id: string) =>
+      screen.getByLabelText<HTMLTextAreaElement>(`${id} playbook instructions`);
+    const type = (id: string, value: string) => fireEvent.change(text(id), { target: { value } });
+    type('generate', 'Generate better');
+    type('schedule', 'Schedule better');
+    // The server's answer reaches the list before the save is over.
+    hooks.updatePlaybook.mutateAsync.mockImplementationOnce(async () => {
+      hooks.playbooks[0] = { ...book('generate'), instructions: 'Generate better', version: 2 };
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save generate playbook' }));
+    expect(await screen.findByText('v2')).toBeTruthy();
+    expect(text('generate').value).toBe('Generate better');
+    expect(text('schedule').value).toBe('Schedule better');
+    const save = (id: string) =>
+      screen.getByRole<HTMLButtonElement>('button', { name: `Save ${id} playbook` }).disabled;
+    expect([save('generate'), save('schedule')]).toEqual([true, false]);
+    hooks.playbooks.length = 0;
   });
 });

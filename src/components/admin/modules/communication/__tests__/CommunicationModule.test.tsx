@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import { act } from 'react';
 import type { ActivityLogEntry, EmailTemplate } from '../types';
 
@@ -50,17 +51,27 @@ vi.mock('../components/steps/Step1Recipients', () => ({
   ),
 }));
 vi.mock('../components/steps/Step2Compose', () => ({
-  Step2Compose: (props: { onNext: () => void }) => (
+  Step2Compose: (props: {
+    onNext: () => void;
+    draft: { bodyHtml: string };
+    updateDraft: (change: { bodyHtml: string }) => void;
+  }) => (
     <div>
       <p>message step</p>
+      <textarea
+        aria-label="Message"
+        value={props.draft.bodyHtml}
+        onChange={(event) => props.updateDraft({ bodyHtml: event.target.value })}
+      />
       <button onClick={props.onNext}>Continue to review</button>
     </div>
   ),
 }));
 vi.mock('../components/steps/Step3Review', () => ({
-  Step3Review: (props: { onViewHistory?: () => void }) => (
+  Step3Review: (props: { onViewHistory?: () => void; onSent?: () => void }) => (
     <div>
       <p>review step</p>
+      <button onClick={props.onSent}>Send now</button>
       <button onClick={props.onViewHistory}>View in History</button>
     </div>
   ),
@@ -82,6 +93,7 @@ vi.mock('../components/GlobalFooterEditor', () => ({
   ),
 }));
 
+import { UnsavedChangesRegistryProvider } from '../../../../shared/unsaved-changes';
 import { CommunicationModule } from '../CommunicationModule';
 import { BreadcrumbContext } from '../../../layout/page/breadcrumbContext';
 
@@ -107,10 +119,12 @@ function Location() {
 
 function renderAt(url = '/admin?module=communication') {
   render(
-    <MemoryRouter initialEntries={[url]}>
-      <CommunicationModule />
-      <Location />
-    </MemoryRouter>,
+    <UnsavedChangesRegistryProvider>
+      <DataRouter initialEntries={[url]}>
+        <CommunicationModule />
+        <Location />
+      </DataRouter>
+    </UnsavedChangesRegistryProvider>,
   );
 }
 
@@ -155,6 +169,36 @@ describe('Communication module', () => {
     await screen.findByText('Your year-end planning checklist');
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Compose' }));
     expect(await screen.findByText('message step')).toBeDefined();
+  });
+
+  it('asks before a message that was not sent is lost, and not when only the tab changes', async () => {
+    renderAt();
+    const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    const write = (value: string) =>
+      fireEvent.change(screen.getByLabelText('Message'), { target: { value } });
+    const openClients = () => act(async () => goTo('/admin?module=clients'));
+    press('Continue to message');
+    // What an empty editor holds is no message.
+    write('<p><br></p>');
+    await openClients();
+    expect(search()).toBe('?module=clients');
+    await act(async () => goTo('/admin?module=communication'));
+
+    write('<p>Your yearly review</p>');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'History' }));
+    await screen.findByText('Your year-end planning checklist');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Compose' }));
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Message').value).toContain('yearly review');
+
+    await openClients();
+    expect(screen.getByRole('alertdialog').textContent).toContain('has not been sent');
+    expect(search()).toBe('?module=communication');
+    press('Stay on Page');
+    press('Continue to review');
+    press('Send now');
+    await openClients();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(search()).toBe('?module=clients');
   });
 
   it('goes to History from the sent screen and starts a new message', async () => {
@@ -308,11 +352,9 @@ describe('Transactional emails', () => {
     const setTrail = vi.fn();
     render(
       <BreadcrumbContext.Provider value={{ trail: [], setTrail }}>
-        <MemoryRouter
-          initialEntries={['/admin?module=communication&tab=transactional&edit=welcome']}
-        >
+        <DataRouter initialEntries={['/admin?module=communication&tab=transactional&edit=welcome']}>
           <CommunicationModule />
-        </MemoryRouter>
+        </DataRouter>
       </BreadcrumbContext.Provider>,
     );
     await waitFor(() =>

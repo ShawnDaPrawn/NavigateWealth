@@ -26,6 +26,7 @@ import { AudiencePicker } from './AudiencePicker';
 import { PdfDropzone } from './PdfDropzone';
 import { SectionHeader } from './shared';
 import { FormErrorBanner } from '../../../layout/page';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
 
 export function NewsletterEditor({
   onCreated,
@@ -49,6 +50,12 @@ export function NewsletterEditor({
   const update = useUpdateCampaign();
   const upload = useUploadCampaignPdf();
   const pending = create.isPending || update.isPending || upload.isPending;
+  const { leave, finish, leaveDialog } = useUnfinishedWork({
+    unfinished: !pending && Boolean(title.trim() || description.trim() || file),
+    message: createdId
+      ? 'The draft is saved, but not its PDF, nor what you changed since. To add them, stay and retry the upload.'
+      : 'This newsletter is not saved, and is lost when you leave. To keep it, stay and save the draft.',
+  });
 
   const titleOk = title.trim().length > 0 && title.trim().length <= TITLE_MAX_LENGTH;
   const descriptionOk =
@@ -95,6 +102,7 @@ export function NewsletterEditor({
         return;
       }
     }
+    finish();
     onCreated(id);
   };
 
@@ -243,7 +251,7 @@ export function NewsletterEditor({
       </Card>
 
       <div className="sticky bottom-0 z-10 -mx-6 flex flex-wrap items-center justify-end gap-2 border-t border-nw-line bg-white/95 px-6 py-3 backdrop-blur">
-        <Button variant="ghost" onClick={onCancel} disabled={pending}>
+        <Button variant="ghost" onClick={() => leave(onCancel)} disabled={pending}>
           Cancel
         </Button>
         <Button onClick={save} disabled={!canSave}>
@@ -255,6 +263,7 @@ export function NewsletterEditor({
           {createdId && uploadError ? 'Retry PDF upload' : 'Save draft and continue'}
         </Button>
       </div>
+      {leaveDialog}
     </div>
   );
 }

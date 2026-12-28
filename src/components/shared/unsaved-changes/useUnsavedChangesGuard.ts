@@ -15,6 +15,8 @@ function searchWithout(search: string, params: readonly string[]): string {
   return rest.toString();
 }
 
+const moduleOf = (search: string) => new URLSearchParams(search).get('module') ?? '';
+
 export function useUnsavedChangesGuard({
   isDirty,
   onSave,
@@ -22,6 +24,7 @@ export function useUnsavedChangesGuard({
   enabled = true,
   message = DEFAULT_MESSAGE,
   ownParams = NONE,
+  lastsWithModule = false,
 }: UnsavedChangesGuardOptions) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -52,14 +55,15 @@ export function useUnsavedChangesGuard({
         nextLocation: { pathname: string; search: string; hash: string };
       }) => {
         if (!enabled || !isDirtyRef.current) return false;
+        const place = (search: string) =>
+          lastsWithModule ? moduleOf(search) : searchWithout(search, ownParams);
         return (
           currentLocation.pathname !== nextLocation.pathname ||
-          searchWithout(currentLocation.search, ownParams) !==
-            searchWithout(nextLocation.search, ownParams) ||
+          place(currentLocation.search) !== place(nextLocation.search) ||
           currentLocation.hash !== nextLocation.hash
         );
       },
-      [enabled, ownParams],
+      [enabled, ownParams, lastsWithModule],
     ),
   );
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 
 const perms = vi.hoisted(() => ({ marketing: false }));
 vi.mock('../../personnel', () => ({
@@ -17,9 +17,9 @@ describe('SocialMediaModule', () => {
   it('shows the shared no-access state without the Marketing permission', () => {
     perms.marketing = false;
     render(
-      <MemoryRouter>
+      <DataRouter>
         <SocialMediaModule />
-      </MemoryRouter>,
+      </DataRouter>,
     );
     expect(screen.getByText(/don.t have access to Social & Marketing/i)).toBeDefined();
     expect(screen.queryByText('Social body')).toBeNull();
@@ -28,9 +28,9 @@ describe('SocialMediaModule', () => {
   it('renders the module for marketing users, even without Publications', () => {
     perms.marketing = true;
     render(
-      <MemoryRouter>
+      <DataRouter>
         <SocialMediaModule />
-      </MemoryRouter>,
+      </DataRouter>,
     );
     expect(screen.getByText('Social body')).toBeDefined();
   });

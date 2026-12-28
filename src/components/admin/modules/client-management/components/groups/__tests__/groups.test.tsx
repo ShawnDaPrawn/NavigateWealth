@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { ClientGroup } from '../../../../communication/types';
@@ -30,6 +31,7 @@ vi.mock('../../../../communication', () => ({
   ),
 }));
 
+import { UnsavedChangesRegistryProvider } from '../../../../../../shared/unsaved-changes';
 import { ClientGroupsTab } from '../ClientGroupsTab';
 import { GroupEditorRoute } from '../GroupEditorRoute';
 
@@ -63,10 +65,12 @@ function wrap(ui: ReactNode, url = '/admin?module=clients&tab=groups') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[url]}>
-        {ui}
-        <Location />
-      </MemoryRouter>
+      <UnsavedChangesRegistryProvider>
+        <DataRouter initialEntries={[url]}>
+          {ui}
+          <Location />
+        </DataRouter>
+      </UnsavedChangesRegistryProvider>
     </QueryClientProvider>,
   );
 }
@@ -136,6 +140,36 @@ describe('Group editor page', () => {
     expect(api.createGroup.mock.calls[0][0]).toMatchObject({ name: 'Gold tier', type: 'custom' });
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Group created'));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('asks before a changed group is left, but not between its own views', async () => {
+    api.updateGroup.mockResolvedValue({});
+    const onClose = vi.fn();
+    wrap(<GroupEditorRoute groupId="g-vip" onClose={onClose} />);
+    const name = await screen.findByLabelText<HTMLInputElement>('Group name');
+    const press = (label: string) =>
+      fireEvent.click(screen.getAllByRole('button', { name: label }).at(-1)!);
+    press('Cancel');
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(name, { target: { value: 'Newsletter readers' } });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Manual selection · 2' }));
+    await screen.findByText('manual selection: 2');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByTestId('search').textContent).toContain('gview=manual');
+
+    for (const way of ['Groups', 'Cancel']) {
+      press(way);
+      expect(screen.getByRole('alertdialog').textContent).toContain(
+        'The changes to this group are not saved',
+      );
+      press('Stay on Page');
+    }
+    expect(name.value).toBe('Newsletter readers');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    press('Save group');
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('edits an existing group, with the member view in the address', async () => {

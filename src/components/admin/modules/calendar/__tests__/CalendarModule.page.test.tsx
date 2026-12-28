@@ -4,7 +4,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import type { CalendarEvent } from '../types';
 
 // The Day view shows today's events, so the clock is pinned. A "today" taken
@@ -120,10 +121,10 @@ async function choose(chip: string, option: string | RegExp) {
 }
 function renderAt(url = '/admin?module=calendar') {
   render(
-    <MemoryRouter initialEntries={[url]}>
+    <DataRouter initialEntries={[url]}>
       <CalendarModule />
       <Location />
-    </MemoryRouter>,
+    </DataRouter>,
   );
 }
 

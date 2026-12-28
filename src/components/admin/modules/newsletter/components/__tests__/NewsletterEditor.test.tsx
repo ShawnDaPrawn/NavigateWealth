@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useLocation, useNavigate } from 'react-router';
+import { asksBeforeClosing, fireEvent, renderInRouter, screen, waitFor } from '@/test/utils';
 
 const hooks = vi.hoisted(() => ({
   lists: {
@@ -51,7 +52,7 @@ beforeEach(() => {
 
 describe('NewsletterEditor', () => {
   it('needs a title and a description, and says so on submit', () => {
-    render(<NewsletterEditor onCreated={vi.fn()} onCancel={vi.fn()} />);
+    renderInRouter(<NewsletterEditor onCreated={vi.fn()} onCancel={vi.fn()} />);
     const save = screen.getByRole('button', { name: /save draft/i }) as HTMLButtonElement;
     fireEvent.click(save);
     expect(screen.getByText('Fix 2 fields to save the draft.')).toBeTruthy();
@@ -67,7 +68,7 @@ describe('NewsletterEditor', () => {
   });
 
   it('does not need an audience', async () => {
-    render(<NewsletterEditor onCreated={vi.fn()} onCancel={vi.fn()} />);
+    renderInRouter(<NewsletterEditor onCreated={vi.fn()} onCancel={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'T' } });
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'D' } });
     // Clearing the audience must NOT block the draft: a newsletter can go to
@@ -78,7 +79,7 @@ describe('NewsletterEditor', () => {
   });
 
   it('defaults the issue month to this month and offers the website switch', () => {
-    render(<NewsletterEditor onCreated={vi.fn()} onCancel={vi.fn()} />);
+    renderInRouter(<NewsletterEditor onCreated={vi.fn()} onCancel={vi.fn()} />);
     const now = new Date();
     const expected = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     expect((screen.getByLabelText('Issue month') as HTMLInputElement).value).toBe(expected);
@@ -91,7 +92,9 @@ describe('NewsletterEditor', () => {
 
   it('creates the draft, uploads the PDF, then hands the id on', async () => {
     const onCreated = vi.fn();
-    const { container } = render(<NewsletterEditor onCreated={onCreated} onCancel={vi.fn()} />);
+    const { container } = renderInRouter(
+      <NewsletterEditor onCreated={onCreated} onCancel={vi.fn()} />,
+    );
     fill(container);
     expect(screen.getByText('sept.pdf')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /save draft/i }));
@@ -113,13 +116,19 @@ describe('NewsletterEditor', () => {
   it('keeps the draft and offers a retry when only the PDF upload fails', async () => {
     hooks.upload.mutateAsync.mockRejectedValueOnce(new Error('The file is not a PDF.'));
     const onCreated = vi.fn();
-    const { container } = render(<NewsletterEditor onCreated={onCreated} onCancel={vi.fn()} />);
+    const { container } = renderInRouter(
+      <NewsletterEditor onCreated={onCreated} onCancel={vi.fn()} />,
+    );
     fill(container);
     fireEvent.click(screen.getByRole('button', { name: /save draft/i }));
 
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/not a PDF/));
     expect(onCreated).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /retry pdf upload/i })).toBeTruthy();
+    // Leaving now loses the PDF, not the newsletter.
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('alertdialog').textContent).toContain('is saved, but not its PDF');
+    fireEvent.click(screen.getByRole('button', { name: 'Stay on Page' }));
 
     fireEvent.click(screen.getByRole('button', { name: /retry pdf upload/i }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith('new-1'));
@@ -131,7 +140,9 @@ describe('NewsletterEditor', () => {
   it('saves what was changed between the failed upload and the retry', async () => {
     hooks.upload.mutateAsync.mockRejectedValueOnce(new Error('The file is not a PDF.'));
     const onCreated = vi.fn();
-    const { container } = render(<NewsletterEditor onCreated={onCreated} onCancel={vi.fn()} />);
+    const { container } = renderInRouter(
+      <NewsletterEditor onCreated={onCreated} onCancel={vi.fn()} />,
+    );
     fill(container);
     fireEvent.click(screen.getByRole('button', { name: /save draft/i }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/not a PDF/));
@@ -154,10 +165,43 @@ describe('NewsletterEditor', () => {
 
   it('can save a draft without a PDF', async () => {
     const onCreated = vi.fn();
-    const { container } = render(<NewsletterEditor onCreated={onCreated} onCancel={vi.fn()} />);
+    const { container } = renderInRouter(
+      <NewsletterEditor onCreated={onCreated} onCancel={vi.fn()} />,
+    );
     fill(container, false);
     fireEvent.click(screen.getByRole('button', { name: /save draft/i }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith('new-1'));
     expect(hooks.upload.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('asks before a newsletter that is not stored is left, and not once it is', async () => {
+    const onCancel = vi.fn();
+    function Page() {
+      const navigate = useNavigate();
+      const { search } = useLocation();
+      return (
+        <>
+          <output>{search}</output>
+          <NewsletterEditor
+            onCreated={(id) => void navigate(`?campaign=${id}`)}
+            onCancel={onCancel}
+          />
+        </>
+      );
+    }
+    const { container } = renderInRouter(<Page />);
+    const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+    press('Cancel');
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    fill(container);
+    expect(asksBeforeClosing()).toBe(true);
+    press('Cancel');
+    expect(screen.getByRole('alertdialog').textContent).toContain('This newsletter is not saved');
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    press('Stay on Page');
+    press(/save draft/i);
+    expect(await screen.findByText('?campaign=new-1')).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 });

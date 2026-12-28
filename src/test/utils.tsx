@@ -48,6 +48,13 @@ export function renderWithQueryClient(
 export const renderInRouter = (ui: ReactElement, options?: Omit<RenderOptions, 'wrapper'>) =>
   render(ui, { wrapper: DataRouter, ...options });
 
+/** Whether the browser would ask before its window is closed: the page has something to lose. */
+export function asksBeforeClosing() {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 /**
  * A browser takes the keyboard out of a field that is switched off; jsdom leaves it there.
  * Call this once the field is off. `focus` tells whether the field was given the keyboard

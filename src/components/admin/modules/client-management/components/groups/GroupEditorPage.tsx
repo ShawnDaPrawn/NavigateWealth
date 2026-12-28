@@ -46,6 +46,7 @@ import {
 } from './groupModel';
 import { useGroupEditorOptions } from './useClientGroups';
 import { handPickedClientIds, hasRules } from '@/shared/communication/groupRules';
+import { useUnfinishedWork } from '../../../../../shared/unsaved-changes';
 import { Crumbs } from '../Crumbs';
 
 interface GroupEditorPageProps {
@@ -56,6 +57,9 @@ interface GroupEditorPageProps {
   /** Called after a save or delete so the list refreshes. */
   onChanged: () => Promise<unknown> | void;
 }
+
+/** The three views of the form: what is filled in lasts from one to the next. */
+const OWN_VIEWS = ['gview'];
 
 /**
  * Create / edit a group as a full page (design: CM 16–19): details, then
@@ -79,6 +83,14 @@ export function GroupEditorPage({ group, onClose, onChanged }: GroupEditorPagePr
   const [externalContacts, setExternalContacts] = useState<ExternalContact[]>(
     group?.externalContacts ?? [],
   );
+  const filledIn = JSON.stringify([
+    name,
+    description,
+    selectedClientIds,
+    filterConfig,
+    externalContacts,
+  ]);
+  const [opened] = useState(filledIn);
   const [manualSearch, setManualSearch] = useState('');
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -218,18 +230,25 @@ export function GroupEditorPage({ group, onClose, onChanged }: GroupEditorPagePr
   };
 
   const busy = saving || deleting;
+  const { leave, leaveDialog } = useUnfinishedWork({
+    unfinished: filledIn !== opened && !busy,
+    message:
+      'The changes to this group are not saved, and are lost when you leave. To keep them, stay and save the group.',
+    ownParams: OWN_VIEWS,
+  });
+  const close = () => leave(onClose);
 
   return (
     <div className="flex flex-col gap-6">
       <Crumbs
         trail={[
-          { label: 'Groups', onClick: onClose },
+          { label: 'Groups', onClick: close },
           { label: group ? group.name : 'Create group' },
         ]}
       />
       <button
         type="button"
-        onClick={onClose}
+        onClick={close}
         className="inline-flex w-fit items-center gap-1 rounded text-sm text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
       >
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -244,7 +263,7 @@ export function GroupEditorPage({ group, onClose, onChanged }: GroupEditorPagePr
           <p className="mt-1 text-sm text-nw-text-3">{subtitle}</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={close} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={() => void handleSave()} disabled={busy}>
@@ -518,6 +537,7 @@ export function GroupEditorPage({ group, onClose, onChanged }: GroupEditorPagePr
         </Dialog>
       )}
       {confirmDialog}
+      {leaveDialog}
     </div>
   );
 }

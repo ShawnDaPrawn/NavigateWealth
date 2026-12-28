@@ -1,12 +1,12 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render as rtlRender, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import type { ReactElement } from 'react';
 import { ContentTemplates } from '../ContentTemplates';
 import { PublicationsAPI } from '../../api';
 import { toast } from 'sonner';
 
-const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter });
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: DataRouter });
 
 vi.mock('../../api', () => ({
   PublicationsAPI: {
@@ -128,9 +128,9 @@ it('recovers from a failed read and an expired edit link, then loads defaults', 
   vi.spyOn(console, 'error').mockImplementation(() => {});
   api.getTemplates.mockRejectedValueOnce(new Error('Offline'));
   rtlRender(
-    <MemoryRouter initialEntries={['/?page=template-missing']}>
+    <DataRouter initialEntries={['/?page=template-missing']}>
       <ContentTemplates />
-    </MemoryRouter>,
+    </DataRouter>,
   );
   fireEvent.click(await screen.findByText('Try again'));
   fireEvent.click(await screen.findByText('Back to templates'));

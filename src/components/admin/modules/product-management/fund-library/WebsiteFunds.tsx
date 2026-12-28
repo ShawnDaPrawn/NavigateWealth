@@ -13,6 +13,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Fund } from '@/shared/funds/fund';
 import { figureGaps, websiteGaps, type WebsiteAnswer } from '@/shared/funds/website';
 import { fundsApi } from '@/utils/funds/fundsApi';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
 import { Checkbox } from '../../../../ui/checkbox';
 import {
   Table,
@@ -137,6 +138,12 @@ export function WebsiteFunds({ onBack }: { onBack: () => void }) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: productKeys.funds() }),
   });
 
+  const { leave, leaveDialog } = useUnfinishedWork({
+    unfinished: changes > 0 && !save.isPending,
+    message:
+      'The funds you ticked or unticked are not saved. To put the changes on the website, stay and press Save.',
+  });
+
   const want = (ids: string[], on: boolean) => {
     setAnswer(null);
     setWanted((current) => new Map([...current, ...ids.map((id) => [id, on] as const)]));
@@ -144,11 +151,14 @@ export function WebsiteFunds({ onBack }: { onBack: () => void }) {
 
   if (error) {
     return (
-      <ErrorState
-        title="Unable to load the fund library"
-        onRetry={() => void refetch()}
-        details={(error as Error).message}
-      />
+      <>
+        <ErrorState
+          title="Unable to load the fund library"
+          onRetry={() => void refetch()}
+          details={(error as Error).message}
+        />
+        {leaveDialog}
+      </>
     );
   }
 
@@ -157,7 +167,7 @@ export function WebsiteFunds({ onBack }: { onBack: () => void }) {
   return (
     <div className="space-y-5">
       <div className="space-y-2">
-        <BackLink label="Fund library" onClick={onBack} />
+        <BackLink label="Fund library" onClick={() => leave(onBack)} />
         <PageHeader
           title="Website"
           description={
@@ -266,6 +276,7 @@ export function WebsiteFunds({ onBack }: { onBack: () => void }) {
           {more}
         </section>
       )}
+      {leaveDialog}
     </div>
   );
 }

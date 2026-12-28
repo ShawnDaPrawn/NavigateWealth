@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CareersManager } from '../components/CareersManager';
 import { CategoriesManager } from '../CategoriesManager';
@@ -41,9 +41,9 @@ vi.mock('@/utils/supabase/client', () => ({
 afterEach(() => vi.unstubAllGlobals());
 function workspace(content: ReactNode) {
   render(
-    <MemoryRouter>
+    <DataRouter>
       <QueryClientProvider client={new QueryClient()}>{content}</QueryClientProvider>
-    </MemoryRouter>,
+    </DataRouter>,
   );
 }
 

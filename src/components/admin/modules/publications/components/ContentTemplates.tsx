@@ -9,18 +9,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { cleanHtml } from '@/utils/safeHtml';
-import {
-  ChevronLeft,
-  FileText,
-  Plus,
-  Pencil,
-  Trash2,
-  Eye,
-  Loader2,
-  Sparkles,
-  Save,
-  RotateCcw,
-} from 'lucide-react';
+import { FileText, Plus, Pencil, Trash2, Eye, Sparkles, RotateCcw } from 'lucide-react';
 import { Button } from '../../../../ui/button';
 import { cn } from '../../../../ui/utils';
 import { Skeleton } from '../../../../ui/skeleton';
@@ -29,8 +18,9 @@ import { Label } from '../../../../ui/label';
 import { PublicationsAPI } from '../api';
 import type { ContentTemplate, CreateTemplateInput, UpdateTemplateInput } from '../types';
 import { toast } from 'sonner';
-import { ErrorState, FormErrorBanner, PageHeader, useConfirm } from '../../../layout/page';
+import { ErrorState, FormErrorBanner, useConfirm } from '../../../layout/page';
 import { useSubPage } from '../hooks/useSubPage';
+import { SubPageForm } from './SubPageForm';
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -39,8 +29,6 @@ import { useSubPage } from '../hooks/useSubPage';
 interface TemplateFormProps {
   template?: ContentTemplate | null;
   onSave: (input: CreateTemplateInput | UpdateTemplateInput) => void;
-  onCancel: () => void;
-  isSaving: boolean;
 }
 
 const TEMPLATE_FORM_ID = 'template-form';
@@ -321,44 +309,21 @@ export function ContentTemplates() {
   // Create / edit form — a page of its own
   if (showCreateForm || editingTemplate) {
     return (
-      <div className="space-y-6">
-        <button
-          type="button"
-          onClick={() => setPageId(null)}
-          className="inline-flex w-fit items-center gap-1 rounded text-sm text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
-        >
-          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          Templates
-        </button>
-        <PageHeader
-          title={editingTemplate ? 'Edit template' : 'New template'}
-          description="Shown in the template picker"
-          actions={
-            <>
-              <Button variant="outline" onClick={() => setPageId(null)} disabled={isSaving}>
-                Cancel
-              </Button>
-              <Button type="submit" form={TEMPLATE_FORM_ID} disabled={isSaving}>
-                {isSaving ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Save className="h-4 w-4" aria-hidden="true" />
-                )}
-                {editingTemplate ? 'Save template' : 'Create template'}
-              </Button>
-            </>
-          }
+      <SubPageForm
+        key={pageId}
+        list="Templates"
+        title={editingTemplate ? 'Edit template' : 'New template'}
+        description="Shown in the template picker"
+        saveLabel={editingTemplate ? 'Save template' : 'Create template'}
+        saving={isSaving}
+        formId={TEMPLATE_FORM_ID}
+        onClose={() => setPageId(null)}
+      >
+        <TemplateForm
+          template={editingTemplate}
+          onSave={editingTemplate ? handleUpdate : handleCreate}
         />
-        <div className="max-w-3xl rounded-xl border border-nw-line bg-white p-6">
-          <TemplateForm
-            key={editingTemplate?.id ?? 'new'}
-            template={editingTemplate}
-            onSave={editingTemplate ? handleUpdate : handleCreate}
-            onCancel={() => setPageId(null)}
-            isSaving={isSaving}
-          />
-        </div>
-      </div>
+      </SubPageForm>
     );
   }
 

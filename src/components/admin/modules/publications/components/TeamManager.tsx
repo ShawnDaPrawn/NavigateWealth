@@ -27,13 +27,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../../../ui/alert-dialog';
-import { ChevronLeft, Users, Plus, Trash2, Loader2, Save, Eye, EyeOff } from 'lucide-react';
+import { Users, Plus, Trash2, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { projectId, publicAnonKey } from '../../../../../utils/supabase/info';
 import { createClient } from '../../../../../utils/supabase/client';
-import { ErrorState, FormErrorBanner, PageHeader } from '../../../layout/page';
+import { ErrorState, FormErrorBanner } from '../../../layout/page';
 import { Switch } from '../../../../ui/switch';
 import { useSubPage } from '../hooks/useSubPage';
+import { SubPageForm } from './SubPageForm';
 import { WordListField } from './WordListField';
 
 // ============================================================================
@@ -283,186 +284,170 @@ export function TeamManager() {
 
   if (dialogOpen) {
     return (
-      <div className="space-y-6">
-        <button
-          type="button"
-          onClick={() => setPageId(null)}
-          className="inline-flex w-fit items-center gap-1 rounded text-sm text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
-        >
-          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          Team
-        </button>
-        <PageHeader
-          title={editingId ? 'Edit team member' : 'Add team member'}
-          actions={
-            <>
-              <Button variant="outline" onClick={() => setPageId(null)} disabled={saving}>
-                Cancel
-              </Button>
-              <Button onClick={handleSave} disabled={saving}>
-                {saving ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Save className="h-4 w-4" aria-hidden="true" />
-                )}
-                {editingId ? 'Save changes' : 'Add member'}
-              </Button>
-            </>
-          }
-        />
-        <FormErrorBanner
-          count={formErrorCount}
-          action={editingId ? 'save the changes' : 'add member'}
-        />
-        <div className="max-w-3xl rounded-xl border border-nw-line bg-white p-6">
-          <div className="space-y-4 py-2">
-            {/* Name & Title */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="tm-name">
-                  Name <span className="text-red-500">*</span>
-                </Label>
-                <Input
-                  id="tm-name"
-                  aria-invalid={Boolean(nameError)}
-                  aria-describedby={nameError ? 'tm-name-error' : undefined}
-                  className={nameError ? 'border-red-500' : undefined}
-                  value={form.name}
-                  onChange={(e) => updateForm('name', e.target.value)}
-                  placeholder="Full name"
-                />
-                {nameError && (
-                  <p id="tm-name-error" className="text-xs text-red-600">
-                    {nameError}
-                  </p>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="tm-title">
-                  Title <span className="text-red-500">*</span>
-                </Label>
-                <Input
-                  id="tm-title"
-                  aria-invalid={Boolean(secondError)}
-                  aria-describedby={secondError ? 'tm-title-error' : undefined}
-                  className={secondError ? 'border-red-500' : undefined}
-                  value={form.title}
-                  onChange={(e) => updateForm('title', e.target.value)}
-                  placeholder="e.g. Senior Wealth Advisor"
-                />
-                {secondError && (
-                  <p id="tm-title-error" className="text-xs text-red-600">
-                    {secondError}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Credentials */}
+      <SubPageForm
+        key={pageId}
+        list="Team"
+        title={editingId ? 'Edit team member' : 'Add team member'}
+        saveLabel={editingId ? 'Save changes' : 'Add member'}
+        saving={saving}
+        onSave={() => void handleSave()}
+        onClose={() => setPageId(null)}
+        errors={
+          <>
+            <FormErrorBanner
+              count={formErrorCount}
+              action={editingId ? 'save the changes' : 'add member'}
+            />
+            {formErrorCount > 0 && (
+              <p className="sr-only" role="alert">
+                {[nameError, secondError].filter(Boolean).join('. ')}
+              </p>
+            )}
+          </>
+        }
+      >
+        <div className="space-y-4 py-2">
+          {/* Name & Title */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="tm-credentials">Credentials</Label>
+              <Label htmlFor="tm-name">
+                Name <span className="text-red-500">*</span>
+              </Label>
               <Input
-                id="tm-credentials"
-                value={form.credentials}
-                onChange={(e) => updateForm('credentials', e.target.value)}
-                placeholder="e.g. CFP, CFA, MBA"
+                id="tm-name"
+                aria-invalid={Boolean(nameError)}
+                aria-describedby={nameError ? 'tm-name-error' : undefined}
+                className={nameError ? 'border-red-500' : undefined}
+                value={form.name}
+                onChange={(e) => updateForm('name', e.target.value)}
+                placeholder="Full name"
               />
-            </div>
-
-            {/* Bio */}
-            <div className="space-y-1.5">
-              <Label htmlFor="tm-bio">Bio</Label>
-              <Textarea
-                id="tm-bio"
-                value={form.bio}
-                onChange={(e) => updateForm('bio', e.target.value)}
-                placeholder="Brief biography..."
-                rows={3}
-              />
-            </div>
-
-            {/* Photo URL */}
-            <div className="space-y-1.5">
-              <Label htmlFor="tm-image">Photo URL</Label>
-              <Input
-                id="tm-image"
-                value={form.image}
-                onChange={(e) => updateForm('image', e.target.value)}
-                placeholder="https://images.unsplash.com/..."
-              />
-              {form.image && (
-                <div className="w-16 h-16 rounded-full overflow-hidden border">
-                  <img src={form.image} alt="Preview" className="w-full h-full object-cover" />
-                </div>
+              {nameError && (
+                <p id="tm-name-error" className="text-xs text-red-600">
+                  {nameError}
+                </p>
               )}
             </div>
-
-            {/* Specialties */}
-            <WordListField
-              key={`specialties-${pageId}`}
-              look="chips"
-              label="Specialties"
-              addLabel="Add specialty"
-              words={form.specialties}
-              onChange={(words) => updateForm('specialties', words)}
-            />
-
-            {/* LinkedIn & Email */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="tm-linkedin">LinkedIn URL</Label>
-                <Input
-                  id="tm-linkedin"
-                  value={form.linkedinUrl}
-                  onChange={(e) => updateForm('linkedinUrl', e.target.value)}
-                  placeholder="https://linkedin.com/in/..."
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="tm-email">Email</Label>
-                <Input
-                  id="tm-email"
-                  value={form.email}
-                  onChange={(e) => updateForm('email', e.target.value)}
-                  placeholder="name@navigatewealth.co"
-                />
-              </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="tm-title">
+                Title <span className="text-red-500">*</span>
+              </Label>
+              <Input
+                id="tm-title"
+                aria-invalid={Boolean(secondError)}
+                aria-describedby={secondError ? 'tm-title-error' : undefined}
+                className={secondError ? 'border-red-500' : undefined}
+                value={form.title}
+                onChange={(e) => updateForm('title', e.target.value)}
+                placeholder="e.g. Senior Wealth Advisor"
+              />
+              {secondError && (
+                <p id="tm-title-error" className="text-xs text-red-600">
+                  {secondError}
+                </p>
+              )}
             </div>
+          </div>
 
-            {/* Sort order & Active */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="tm-sort">Display Order</Label>
-                <NumberInputField
-                  id="tm-sort"
-                  value={form.sortOrder}
-                  onValueChange={(v) => updateForm('sortOrder', v || 1)}
-                />
+          {/* Credentials */}
+          <div className="space-y-1.5">
+            <Label htmlFor="tm-credentials">Credentials</Label>
+            <Input
+              id="tm-credentials"
+              value={form.credentials}
+              onChange={(e) => updateForm('credentials', e.target.value)}
+              placeholder="e.g. CFP, CFA, MBA"
+            />
+          </div>
+
+          {/* Bio */}
+          <div className="space-y-1.5">
+            <Label htmlFor="tm-bio">Bio</Label>
+            <Textarea
+              id="tm-bio"
+              value={form.bio}
+              onChange={(e) => updateForm('bio', e.target.value)}
+              placeholder="Brief biography..."
+              rows={3}
+            />
+          </div>
+
+          {/* Photo URL */}
+          <div className="space-y-1.5">
+            <Label htmlFor="tm-image">Photo URL</Label>
+            <Input
+              id="tm-image"
+              value={form.image}
+              onChange={(e) => updateForm('image', e.target.value)}
+              placeholder="https://images.unsplash.com/..."
+            />
+            {form.image && (
+              <div className="w-16 h-16 rounded-full overflow-hidden border">
+                <img src={form.image} alt="Preview" className="w-full h-full object-cover" />
               </div>
-              <div className="space-y-1.5">
-                <Label>Visibility</Label>
-                <div className="flex items-center gap-2 h-9">
-                  <input
-                    type="checkbox"
-                    id="tm-active"
-                    checked={form.active}
-                    onChange={(e) => updateForm('active', e.target.checked)}
-                    className="w-4 h-4 text-purple-600 rounded focus:ring-purple-500"
-                  />
-                  <label htmlFor="tm-active" className="text-sm">
-                    Show on public Team page
-                  </label>
-                </div>
+            )}
+          </div>
+
+          {/* Specialties */}
+          <WordListField
+            key={`specialties-${pageId}`}
+            look="chips"
+            label="Specialties"
+            addLabel="Add specialty"
+            words={form.specialties}
+            onChange={(words) => updateForm('specialties', words)}
+          />
+
+          {/* LinkedIn & Email */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="tm-linkedin">LinkedIn URL</Label>
+              <Input
+                id="tm-linkedin"
+                value={form.linkedinUrl}
+                onChange={(e) => updateForm('linkedinUrl', e.target.value)}
+                placeholder="https://linkedin.com/in/..."
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="tm-email">Email</Label>
+              <Input
+                id="tm-email"
+                value={form.email}
+                onChange={(e) => updateForm('email', e.target.value)}
+                placeholder="name@navigatewealth.co"
+              />
+            </div>
+          </div>
+
+          {/* Sort order & Active */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="tm-sort">Display Order</Label>
+              <NumberInputField
+                id="tm-sort"
+                value={form.sortOrder}
+                onValueChange={(v) => updateForm('sortOrder', v || 1)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Visibility</Label>
+              <div className="flex items-center gap-2 h-9">
+                <input
+                  type="checkbox"
+                  id="tm-active"
+                  checked={form.active}
+                  onChange={(e) => updateForm('active', e.target.checked)}
+                  className="w-4 h-4 text-purple-600 rounded focus:ring-purple-500"
+                />
+                <label htmlFor="tm-active" className="text-sm">
+                  Show on public Team page
+                </label>
               </div>
             </div>
           </div>
         </div>
-        {nameError || secondError ? (
-          <p className="sr-only" role="alert">
-            {[nameError, secondError].filter(Boolean).join('. ')}
-          </p>
-        ) : null}
-      </div>
+      </SubPageForm>
     );
   }
 

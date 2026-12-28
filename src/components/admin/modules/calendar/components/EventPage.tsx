@@ -28,13 +28,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../../../../ui/dropdown-menu';
-import { MoreHorizontal } from 'lucide-react';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
 import { FormErrorBanner } from '../../../layout/page';
 import { BackLink } from '../../../layout/page/FilterControls';
 import { Button } from '../../../../ui/button';
@@ -90,6 +84,7 @@ import {
   type RecurrenceFrequency,
   type RecurrenceState,
 } from './eventFormHelpers';
+import { EventMenu } from './EventMenu';
 
 // ============================================================================
 // OPTIONS
@@ -440,6 +435,7 @@ export function EventPage({
   const { data: clients = [], isLoading: isLoadingClients, isError: clientsFailed } = useClients();
 
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [opened, setOpened] = useState(form);
   const [dateOpen, setDateOpen] = useState(false);
   const [clientsOpen, setClientsOpen] = useState(false);
 
@@ -449,11 +445,9 @@ export function EventPage({
   // event is refetched: that would wipe edits.
   useEffect(() => {
     if (!open) return;
-    if (event && !isSystemEvent(event)) {
-      setForm(formFromEvent(event));
-    } else {
-      setForm(emptyForm());
-    }
+    const start = event && !isSystemEvent(event) ? formFromEvent(event) : emptyForm();
+    setForm(start);
+    setOpened(start);
     setErrors({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event?.id, open, mode]);
@@ -552,45 +546,25 @@ export function EventPage({
             ? ''
             : ` · ${format(new Date(event.start_at), 'HH:mm')}–${format(new Date(event.end_at), 'HH:mm')}`
         }`;
-  const cancelEdit = () => {
-    if (event) setMode('view');
-    else onClose();
-  };
-  const canMark = !!event && !system && !!onUpdateStatus && canEdit && event.status === 'scheduled';
-  const deleteMenu =
-    event && !system && (onDelete || canMark) ? (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="icon" aria-label="More event actions">
-            <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
-          {canMark && (
-            <>
-              <DropdownMenuItem onSelect={() => onUpdateStatus!(event.id, 'completed')}>
-                Mark as completed
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onUpdateStatus!(event.id, 'cancelled')}>
-                Mark as cancelled
-              </DropdownMenuItem>
-            </>
-          )}
-          {onDelete && (
-            <DropdownMenuItem
-              onSelect={() => onDelete(event.id)}
-              className="text-red-600 focus:bg-red-50 focus:text-red-700"
-            >
-              Delete
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+  const { leave, leaveDialog } = useUnfinishedWork({
+    unfinished: mode === 'edit' && !isSubmitting && JSON.stringify(form) !== JSON.stringify(opened),
+    message:
+      'What you filled in is not saved, and is lost when you leave. To keep it, stay and save the event.',
+  });
+  const cancelEdit = () => leave(event ? () => setMode('view') : onClose);
+  const canMark = canEdit && event?.status === 'scheduled';
+  const menu =
+    event && !system ? (
+      <EventMenu
+        eventId={event.id}
+        onUpdateStatus={canMark ? onUpdateStatus : undefined}
+        onDelete={onDelete}
+      />
     ) : null;
 
   return (
     <div className="ds-page">
-      <BackLink label="Back to calendar" onClick={onClose} />
+      <BackLink label="Back to calendar" onClick={() => leave(onClose)} />
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
@@ -612,7 +586,7 @@ export function EventPage({
                     Open client
                   </Button>
                 )}
-                {deleteMenu}
+                {menu}
                 {!system && canEdit && (
                   <Button type="button" onClick={() => setMode('edit')}>
                     Edit
@@ -629,7 +603,7 @@ export function EventPage({
                 >
                   Cancel
                 </Button>
-                {deleteMenu}
+                {menu}
                 <Button type="submit" disabled={isSubmitting}>
                   {isSubmitting ? 'Saving' : isEditing ? 'Save changes' : 'Create event'}
                 </Button>
@@ -986,6 +960,7 @@ export function EventPage({
           </div>
         )}
       </form>
+      {leaveDialog}
     </div>
   );
 }

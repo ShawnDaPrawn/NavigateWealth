@@ -3,7 +3,7 @@
  * from Resources. The workspaces have their own tests beside their code.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { renderInRouter, screen } from '@/test/utils';
 import { lazy } from 'react';
 
 vi.mock('../../resources', () => ({
@@ -19,7 +19,7 @@ import LegalTab from '../LegalTab';
 
 describe('Compliance: Legal tab', () => {
   it('shows a loading state, then the legal documents workspace', async () => {
-    render(<LegalTab />);
+    renderInRouter(<LegalTab />);
     expect(screen.getByRole('status', { name: 'Loading legal documents' })).toBeDefined();
     expect(await screen.findByText('Legal workspace')).toBeDefined();
   });
@@ -27,7 +27,7 @@ describe('Compliance: Legal tab', () => {
 
 describe('Compliance: Forms tab', () => {
   it('shows a loading state, then the forms workspace named for the breadcrumb', async () => {
-    render(<FormsTab />);
+    renderInRouter(<FormsTab />);
     expect(screen.getByRole('status', { name: 'Loading forms' })).toBeDefined();
     expect(await screen.findByText('Forms workspace: Forms')).toBeDefined();
   });
