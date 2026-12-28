@@ -3,6 +3,7 @@ import {
   employeeBenefitsHtml,
   employeeBenefitsPdfFields,
 } from '../quote-verticals/employeeBenefits.ts';
+import { estatePlanningHtml, estatePlanningPdfFields } from '../quote-verticals/estatePlanning.ts';
 import { formatRand } from '../quote-verticals/formatRand.ts';
 import { investmentHtml, investmentPdfFields } from '../quote-verticals/investment.ts';
 import { medicalAidHtml, medicalAidPdfFields } from '../quote-verticals/medicalAid.ts';
@@ -398,6 +399,51 @@ it('keeps cover frequency, household income and health notes distinct on risk qu
       ['Chronic Conditions', 'Asthma, Managed', ['Asthma, Managed']],
     ],
   );
+});
+
+it('keeps a spouse who earns nothing apart from a question that was not asked', () => {
+  const nil = { risk_needs: {}, personal_details: { spouse_income_monthly: 0 } };
+  risk(nil, [['Spouse Monthly Income', 'R0', ['Spouse Income: R0']]]);
+  risk({ risk_needs: {}, personal_details: {} }, []);
+});
+
+it('names every answer of an estate quote and leaves out what the form did not ask', () => {
+  assessment(
+    'Estate Planning',
+    estatePlanningPdfFields,
+    estatePlanningHtml,
+  )(
+    {
+      selected_document: 'Last Will & Testament',
+      selected_document_id: 'last_will',
+      existing_documents: {
+        has_valid_will: 'Yes',
+        has_valid_will_id: 'yes',
+        replace_existing_will: 'Not sure',
+        has_living_will: '—',
+        replace_existing_living_will: null,
+      },
+      personal_context: {
+        marital_status: 'Married',
+        married_in_community: 'No',
+        has_minor_children: 'Yes',
+        has_trusts: 'No',
+        has_offshore_assets: 'Not sure',
+      },
+      metadata: { source: 'NavigateWealthApp' },
+    },
+    [
+      ['Document Needed', 'Last Will & Testament'],
+      ['Has a Valid Will', 'Yes'],
+      ['Replace the Will', 'Not sure'],
+      ['Marital Status', 'Married'],
+      ['In Community of Property', 'No'],
+      ['Minor Children', 'Yes'],
+      ['Trusts', 'No'],
+      ['Offshore Assets', 'Not sure'],
+    ],
+  );
+  expect(estatePlanningHtml({})).toBe('');
 });
 
 it('distinguishes an employer budget from an estimated contribution requiring guidance', () => {

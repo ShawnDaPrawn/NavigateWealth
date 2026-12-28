@@ -7,6 +7,7 @@
  */
 import { createModuleLogger } from './stderr-logger.ts';
 import { ValidationError, NotFoundError } from './error.middleware.ts';
+import { withCurrentMembers } from './communication-group-members.ts';
 import * as repo from './communication-repo.ts';
 import type {
   Campaign,
@@ -14,6 +15,7 @@ import type {
   CampaignStatus,
   CommunicationChannel,
   ExternalContact,
+  Group,
 } from './communication-types.ts';
 import { resolveAdminDisplayNames, stripHtmlForSearch } from './communication-service-helpers.ts';
 import type { SimpleClient } from './communication-service-helpers.ts';
@@ -264,52 +266,21 @@ export async function createCampaign(adminUserId: string, data: CampaignCreate):
 }
 
 /**
- * A group's members at send time: its client ids and external contact emails.
- * Dynamic groups (with filter rules) are recalculated first so the campaign
- * goes to the latest matching clients (§12.3 downstream guards).
+ * The groups a message goes to, with the members they have now (§12.3 downstream
+ * guards). They are not saved: an admin may be editing one while the clients are read.
  */
-async function resolveGroupMembersForSend(
-  groupId: string,
+async function groupsForSend(
+  ids: string[],
   clients: SimpleClient[],
-): Promise<{ clientIds: string[]; externalContacts: ExternalContact[] }> {
-  if (groupId === 'sys_all') {
-    return { clientIds: clients.map((c) => c.id), externalContacts: [] };
-  }
+): Promise<Pick<Group, 'clientIds' | 'externalContacts'>[]> {
+  const stored = await Promise.all(
+    ids.filter((id) => id !== 'sys_all').map((id) => repo.getGroupById(id)),
+  );
+  const groups = stored.filter((group) => group !== null);
+  if (groups.length < stored.length) throw new ValidationError('Group not found');
 
-  const group = await repo.getGroupById(groupId);
-  if (!group) {
-    throw new ValidationError('Group not found');
-  }
-
-  const hasFilters =
-    group.filterConfig &&
-    Object.values(group.filterConfig).some((v) =>
-      Array.isArray(v) ? v.length > 0 : v !== undefined,
-    );
-
-  if (hasFilters) {
-    try {
-      log.info('Recalculating dynamic group before campaign send', { groupId: group.id });
-      const { fetchMatcherClients } = await import('./communication-repo.ts');
-      const { recalculateSingleGroupMembership } = await import('./group-matcher.ts');
-      const matcherClients = await fetchMatcherClients();
-      const recalculated = recalculateSingleGroupMembership(group, matcherClients);
-      group.clientIds = (recalculated.clientIds || []) as string[];
-      group.clientCount = group.clientIds.length + (group.externalContacts?.length || 0);
-      await repo.saveGroup(group);
-      log.success('Dynamic group recalculated for send', {
-        groupId: group.id,
-        memberCount: group.clientCount,
-      });
-    } catch (err) {
-      log.error('Failed to recalculate group before send — using stale membership', err as Error);
-    }
-  }
-
-  return {
-    clientIds: group.clientIds || [],
-    externalContacts: (group.externalContacts || []).filter((c) => c.email),
-  };
+  const current = await withCurrentMembers(groups);
+  return ids.includes('sys_all') ? [{ clientIds: clients.map((c) => c.id) }, ...current] : current;
 }
 
 export interface CampaignSendResult {
@@ -416,11 +387,14 @@ async function prepareSend(campaign: Campaign, clients: SimpleClient[]): Promise
     // nobody gets the same message twice.
     const ids = new Set<string>();
     const contacts = new Map<string, ExternalContact>();
-    for (const ref of campaignGroups) {
-      const members = await resolveGroupMembersForSend(ref.id, clients);
-      for (const id of members.clientIds) ids.add(id);
-      for (const contact of members.externalContacts) {
-        const key = emailKey(contact.email);
+    const groups = await groupsForSend(
+      campaignGroups.map((g) => g.id),
+      clients,
+    );
+    for (const group of groups) {
+      for (const id of group.clientIds || []) ids.add(id);
+      for (const contact of group.externalContacts || []) {
+        const key = emailKey(contact.email || '');
         if (key && !contacts.has(key)) {
           contacts.set(key, { ...contact, email: contact.email.trim() });
         }

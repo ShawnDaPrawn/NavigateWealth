@@ -35,6 +35,7 @@ import {
   readSharedEmailLink,
   resolveContactEmail,
 } from './client-email-identity.ts';
+import { listClosedClientEmails } from './closed-client-emails.ts';
 import { autoSubscribeClient, removeSubscriberByEmail } from './newsletter-service.ts';
 import {
   applyClientName,
@@ -767,15 +768,12 @@ export class ClientsService {
         return;
       }
 
-      if (action === 'delete' || action === 'close') {
-        const result = await removeSubscriberByEmail(email);
-        log.info('Newsletter subscription synced on client lifecycle event', {
-          clientId,
-          action,
-          email,
-          result,
-        });
-      } else if (action === 'reinstate') {
+      if (action !== 'reinstate') {
+        // A parent and a child can share a mailbox. It is theirs until both have left.
+        if (!(await listClosedClientEmails()).has(email)) return;
+        await removeSubscriberByEmail(email);
+        log.info('Newsletter subscription ended with the account', { clientId, action });
+      } else {
         const firstName = (
           (personalInfo?.firstName as string | undefined) ||
           (profile?.firstName as string | undefined) ||

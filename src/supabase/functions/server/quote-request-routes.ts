@@ -43,6 +43,7 @@ import {
   employeeBenefitsHtml,
 } from './quote-verticals/employeeBenefits.ts';
 import { taxPlanningPdfFields, taxPlanningHtml } from './quote-verticals/taxPlanning.ts';
+import { estatePlanningPdfFields, estatePlanningHtml } from './quote-verticals/estatePlanning.ts';
 import { genericPdfFields, genericHtml } from './quote-verticals/generic.ts';
 
 const app = new Hono();
@@ -246,6 +247,8 @@ app.post(
         pdfFields.push(...employeeBenefitsPdfFields(details));
       } else if (details.phase === 2 && details.vertical === 'TaxPlanning') {
         pdfFields.push(...taxPlanningPdfFields(details));
+      } else if (details.phase === 2 && details.vertical === 'EstatePlanning') {
+        pdfFields.push(...estatePlanningPdfFields(details));
       } else {
         pdfFields.push(...genericPdfFields(details));
       }
@@ -299,6 +302,8 @@ app.post(
         productDetailsRows = employeeBenefitsHtml(details);
       } else if (details.phase === 2 && details.vertical === 'TaxPlanning') {
         productDetailsRows = taxPlanningHtml(details);
+      } else if (details.phase === 2 && details.vertical === 'EstatePlanning') {
+        productDetailsRows = estatePlanningHtml(details);
       } else {
         productDetailsRows = genericHtml(details);
       }

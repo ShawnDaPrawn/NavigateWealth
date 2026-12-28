@@ -39,6 +39,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../../../ui/alert-dialog';
+import { hasRules } from '@/shared/communication/groupRules';
 import { ErrorState } from '../../../layout/page';
 import { ClientGroup, Client } from '../types';
 import { communicationApi } from '../api';
@@ -93,22 +94,9 @@ export function CustomGroupManager({ onClose, onSelectGroup }: CustomGroupManage
     }
 
     // Type filter
-    if (filterType === 'with-filters') {
-      result = result.filter(
-        (g) =>
-          g.filterConfig &&
-          Object.keys(g.filterConfig).some((key) => {
-            const value = g.filterConfig?.[key as keyof typeof g.filterConfig];
-            return Array.isArray(value) && value.length > 0;
-          }),
-      );
-    } else if (filterType === 'manual-only') {
-      result = result.filter(
-        (g) =>
-          g.clientIds &&
-          g.clientIds.length > 0 &&
-          (!g.filterConfig || Object.keys(g.filterConfig).length === 0),
-      );
+    if (filterType !== 'all') {
+      const wanted = filterType === 'with-filters';
+      result = result.filter((g) => hasRules(g.filterConfig) === wanted);
     }
 
     // Sort
@@ -187,7 +175,7 @@ export function CustomGroupManager({ onClose, onSelectGroup }: CustomGroupManage
       setView('list');
     } catch (error) {
       console.error('Failed to save group:', error);
-      toast.error('Failed to save group');
+      toast.error(error instanceof Error ? error.message : 'Failed to save group');
     } finally {
       setIsSaving(false);
     }
