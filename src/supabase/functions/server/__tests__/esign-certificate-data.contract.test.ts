@@ -199,6 +199,21 @@ describe('what the certificate states', () => {
     expect(lastData().sent_at).toBe('2026-11-12T07:18:10.000Z');
   });
 
+  it('knows who had no signature to give', async () => {
+    const field = (type: string, signer_id = 's1') => ({ type, signer_id });
+    const hadNone = async (fields?: object[]) => {
+      esign.getEnvelopeDetails.mockResolvedValue(envelope({ fields }));
+      await certs.generateCompletionCertificate(ENV);
+      return lastData().signers[0].no_signature_field;
+    };
+    expect(await hadNone([field('text'), field('signature', 's2')])).toBe(true);
+    expect(await hadNone([field('signature')])).toBe(false);
+    expect(await hadNone([field('initials', 'T.Mokoena@example.com')])).toBe(false);
+    // Nothing is known about the fields, so nothing is said about them.
+    expect(await hadNone([])).toBe(false);
+    expect(await hadNone(undefined)).toBe(false);
+  });
+
   it('matches audit events to signers regardless of email case', async () => {
     await certs.generateCompletionCertificate(ENV);
     const s = lastData().signers[0];

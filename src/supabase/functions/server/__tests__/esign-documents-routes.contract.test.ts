@@ -736,6 +736,14 @@ describe('POST /envelopes/:id/invites', () => {
     });
   });
 
+  it('asks for the signature in the name of the colleague, not of an email address', async () => {
+    seedEnvelope();
+    kvStore.set(`personnel:profile:${OWNER}`, { firstName: 'Zanele', lastName: 'Dube' });
+    await invite([jane]);
+    const { text } = vi.mocked(sendEmail).mock.calls.at(-1)![0] as { text: string };
+    expect(text).toContain('Zanele Dube has sent you a document to sign');
+  });
+
   it('starts a retried send from a clean signer list', async () => {
     // A send that failed after creating its signers left the envelope a
     // draft; the retry appended the same people again, each with a second

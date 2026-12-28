@@ -28,12 +28,9 @@ import { enqueue as enqueueInAppNotification } from './esign-inapp-notifications
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import type { EsignEnvelope, EsignSigner } from './esign-types.ts';
-import { createClient } from './supabase-sdk.ts';
+import { documentSender } from './esign-sender.ts';
 
 const log = createModuleLogger('esign-expiry');
-
-const getSupabase = () =>
-  createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 // Statuses that are eligible for automatic expiry
 const EXPIRABLE_STATUSES: EsignEnvelope['status'][] = ['sent', 'viewed', 'partially_signed'];
@@ -216,14 +213,10 @@ async function notifyExpiry(
   try {
     if (!envelope.created_by_user_id) return;
 
-    const { data: userData } = await getSupabase().auth.admin.getUserById(
+    const { email: senderEmail, name: senderName } = await documentSender(
       envelope.created_by_user_id,
     );
-    const senderEmail = userData?.user?.email;
     if (!senderEmail) return;
-
-    const senderName =
-      userData?.user?.user_metadata?.full_name || userData?.user?.user_metadata?.name || 'there';
 
     const pendingSigners = signers
       .filter((s) => s.status !== 'signed')

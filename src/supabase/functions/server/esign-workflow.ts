@@ -23,7 +23,7 @@ import {
   createEnvelopeCompleteEmail,
   createSigningCompleteEmail,
 } from './esign-email-templates.ts';
-import { createClient } from './supabase-sdk.ts';
+import { documentSender } from './esign-sender.ts';
 
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
@@ -41,11 +41,6 @@ const log = createModuleLogger('esign-workflow');
 
 /** What the history calls the seal. */
 const SEALED = 'digital_signature_applied';
-
-// Lazy Supabase client for admin operations (e.g. getUserById)
-// Must NOT be top-level to avoid deployment crashes in edge functions.
-const getSupabase = () =>
-  createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 /** Steps 2 to 6 below: the certificate, the burn-in, the seal and the upload. */
 async function storeSealedCopy(envelope: EsignEnvelopeDetails) {
@@ -193,20 +188,6 @@ async function sealOnce(envelope: EsignEnvelopeDetails) {
   return { sealed, signers };
 }
 
-/** Who sent the document. The signers get their copy also when this cannot be read. */
-async function senderOf(envelope: EsignEnvelope) {
-  const nobody = { email: '', name: 'Sender' };
-  if (!envelope.created_by_user_id) return nobody;
-  try {
-    const { data } = await getSupabase().auth.admin.getUserById(envelope.created_by_user_id);
-    const { full_name: fullName, name } = data?.user?.user_metadata ?? {};
-    return { email: data?.user?.email || '', name: fullName || name || nobody.name };
-  } catch (error: unknown) {
-    log.warn(`The sender of envelope ${envelope.id} could not be looked up: ${getErrMsg(error)}`);
-    return nobody;
-  }
-}
-
 /** Step 8. Everybody gets the signed copy once, also when a run is cut off half way. */
 async function emailSignedCopy(
   envelope: EsignEnvelopeDetails,
@@ -247,7 +228,7 @@ async function emailSignedCopy(
   };
 
   // Email Sender (Admin/User)
-  const sender = await senderOf(envelope);
+  const sender = await documentSender(senderId);
   if (sender.email && !haveIt.has(senderId)) {
     // P5.2 — completion is terminal; `completion_only` senders MUST
     // still see it. Only `off` and `digest` affect it (and even

@@ -114,6 +114,18 @@ it('sends the signed copy to the sender and to every signer', async () => {
   });
 });
 
+it('greets the sender by name, or without one, and never as "Sender"', async () => {
+  vi.mocked(sendEmail).mockResolvedValue(true);
+  await completeEnvelope(id);
+  expect(mailed()[0].text).toMatch(/^Hello,\n/);
+
+  vi.clearAllMocks();
+  kvStore.set('personnel:profile:adviser-1', { firstName: 'Zanele', lastName: 'Dube' });
+  kvStore.set(EsignKeys.envelope(id), { ...envelope(), status: 'completing', copy_sent_to: [] });
+  await completeEnvelope(id);
+  expect(mailed()[0].text).toMatch(/^Hello Zanele Dube,\n/);
+});
+
 it('names whoever could not be emailed, in the history and to the sender', async () => {
   vi.mocked(sendEmail).mockImplementation(async ({ to }) => to !== people[1]);
   expect(await completeEnvelope(id)).toEqual({ success: true });

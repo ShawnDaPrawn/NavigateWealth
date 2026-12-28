@@ -134,7 +134,6 @@ async function startTwoStepRun() {
     recipients: RECIPIENTS,
     documentIdsByStep: ['doc-a', 'doc-b'],
     createdByUserId: USER,
-    senderEmail: 'adviser@navigatewealth.co',
   });
 
   return { packet: packet!, ...started };

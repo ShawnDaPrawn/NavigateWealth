@@ -375,7 +375,6 @@ campaignsRoutes.post(
         recipients,
         documentIdsByStep,
         createdByUserId: ctx.user.id,
-        senderEmail: ctx.user.email,
         expiryDays,
         message,
       });

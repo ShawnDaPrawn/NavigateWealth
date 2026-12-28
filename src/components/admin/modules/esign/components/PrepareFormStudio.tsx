@@ -179,7 +179,7 @@ export function PrepareFormStudio({
     clearSelection,
     toggleSignerFilter,
     clearSignerFilter,
-  } = useFieldSelection();
+  } = useFieldSelection(selectedSignerId);
 
   // Eligible signers for placing fields = everyone EXCEPT carbon-copy
   // recipients. CCs are notified only and never sign anything, so they

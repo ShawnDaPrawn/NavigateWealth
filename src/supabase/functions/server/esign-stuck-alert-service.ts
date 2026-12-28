@@ -20,7 +20,7 @@ import { EsignKeys } from './esign-keys.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { sendEmail } from './email-service.ts';
 import { createStuckEnvelopeEmail } from './esign-email-templates.ts';
-import { createClient } from './supabase-sdk.ts';
+import { documentSender } from './esign-sender.ts';
 import { shouldDeliverSenderEvent } from './esign-notification-prefs.ts';
 import { emitWebhookEvent } from './webhook-service.ts';
 import { enqueue as enqueueInAppNotification } from './esign-inapp-notifications.ts';
@@ -39,10 +39,6 @@ export interface StuckSweepResult {
   alerted: number;
   skippedCooldown: number;
   failed: number;
-}
-
-function getSupabase() {
-  return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 }
 
 function isEnvelopeRecord(item: unknown): item is EsignEnvelope {
@@ -65,28 +61,6 @@ async function lastAlert(envelopeId: string): Promise<{ at?: string; emailOwed: 
   return { at, emailOwed: typeof stamp !== 'string' };
 }
 
-async function resolveSender(
-  userId: string | undefined,
-): Promise<{ email: string; name: string } | null> {
-  if (!userId) return null;
-  try {
-    const { data } = await getSupabase().auth.admin.getUserById(userId);
-    const email = data?.user?.email;
-    if (!email) return null;
-    const meta = data?.user?.user_metadata as Record<string, unknown> | undefined;
-    const name =
-      typeof meta?.full_name === 'string'
-        ? (meta.full_name as string)
-        : typeof meta?.name === 'string'
-          ? (meta.name as string)
-          : 'there';
-    return { email, name };
-  } catch (err) {
-    log.warn(`Failed to resolve sender for user ${userId}: ${String(err)}`);
-    return null;
-  }
-}
-
 /** Emails the sender, unless they chose not to be. False when the email could not be sent. */
 async function emailSender(
   envelope: EsignEnvelope,
@@ -94,8 +68,8 @@ async function emailSender(
   signerCount: number,
 ): Promise<boolean> {
   const senderId = envelope.created_by_user_id;
-  const sender = await resolveSender(senderId);
-  if (!sender || !senderId) return true;
+  const sender = await documentSender(senderId);
+  if (!sender.email || !senderId) return true;
   const decision = await shouldDeliverSenderEvent(senderId, 'envelope.stuck');
   if (!decision.deliver) return true;
   try {

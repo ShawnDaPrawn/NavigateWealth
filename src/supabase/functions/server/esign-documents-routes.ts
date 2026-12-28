@@ -60,6 +60,7 @@ import { isCarbonCopy } from './esign-signer-guards.ts';
 import { clientOfDraft } from './esign-client-link.ts';
 import { recipientsToFinish } from '../../../shared/esign/recipients.ts';
 import { inviteToSign, type InvitedSigner } from './esign-invitations.ts';
+import { documentSender } from './esign-sender.ts';
 import { getActiveConsent } from './esign-consent-registry.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
@@ -690,11 +691,12 @@ documentsRoutes.post(
       const signersToInvite =
         effectiveMode === 'parallel' ? signingRecipients : signingRecipients.slice(0, 1); // Sequential: first signer only
 
+      const { name: senderName } = await documentSender(user.id);
       for (const signer of signersToInvite) {
         const invited = await inviteToSign({
           envelope: { id: envelopeId, title: envelope.title },
           signer: signer as InvitedSigner,
-          senderName: user.email,
+          senderName,
           message,
           request: { ip, userAgent },
           note: { signingMode: effectiveMode, totalSigners: sortedSigners.length },

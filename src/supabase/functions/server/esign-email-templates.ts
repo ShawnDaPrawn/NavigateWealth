@@ -271,6 +271,9 @@ export async function createSigningCompleteEmail(params: {
 // To the sender (staff)
 // --------------------------------------------------------------------------
 
+/** A colleague whose name is not on file is greeted without one. */
+const hello = (name: string) => (name ? `Hello ${name},` : 'Hello,');
+
 export async function createEnvelopeCompleteEmail(params: {
   senderName: string;
   envelopeId: string;
@@ -290,14 +293,14 @@ export async function createEnvelopeCompleteEmail(params: {
     {
       title: 'Document Completed',
       subtitle: escapeHtml(envelopeTitle),
-      greeting: `Hello ${escapeHtml(senderName)},`,
+      greeting: escapeHtml(hello(senderName)),
       buttonUrl: envelopeUrl(envelopeId),
       buttonLabel: 'Open Envelope',
       footerNote: PLATFORM_NOTE,
     },
   );
   const text = createPlainTextEmail(
-    `Hello ${senderName},\n\nAll signatures have been collected for "${envelopeTitle}".\nCompleted: ${formatDate(completedAt)}\n\nSigners:\n` +
+    `${hello(senderName)}\n\nAll signatures have been collected for "${envelopeTitle}".\nCompleted: ${formatDate(completedAt)}\n\nSigners:\n` +
       signers.map((s) => `  - ${s.name} (signed ${formatDate(s.signedAt)})`).join('\n') +
       `\n\nOpen envelope: ${envelopeUrl(envelopeId)}\n\nVerify document integrity: ${VERIFY_URL}`,
   );
@@ -382,14 +385,14 @@ export async function createEnvelopeExpiredEmail(params: {
     {
       title: 'Envelope Expired',
       subtitle: escapeHtml(envelopeTitle),
-      greeting: `Hello ${escapeHtml(senderName)},`,
+      greeting: escapeHtml(hello(senderName)),
       buttonUrl: envelopeUrl(envelopeId),
       buttonLabel: 'Open Envelope',
       footerNote: PLATFORM_NOTE,
     },
   );
   const text = createPlainTextEmail(
-    `Hello ${senderName},\n\nEnvelope "${envelopeTitle}" has expired. ${signedCount} of ${plural(totalSigners, 'signer')} completed. Pending: ${pendingSigners || 'none'}.\n\nOpen envelope: ${envelopeUrl(envelopeId)}`,
+    `${hello(senderName)}\n\nEnvelope "${envelopeTitle}" has expired. ${signedCount} of ${plural(totalSigners, 'signer')} completed. Pending: ${pendingSigners || 'none'}.\n\nOpen envelope: ${envelopeUrl(envelopeId)}`,
   );
   return { html, text };
 }
@@ -410,14 +413,14 @@ export async function createStuckEnvelopeEmail(params: {
     {
       title: 'Envelope Still Unopened',
       subtitle: escapeHtml(envelopeTitle),
-      greeting: `Hello ${escapeHtml(senderName)},`,
+      greeting: escapeHtml(hello(senderName)),
       buttonUrl: envelopeUrl(envelopeId),
       buttonLabel: 'Open Envelope',
       footerNote: PLATFORM_NOTE,
     },
   );
   const text = createPlainTextEmail(
-    `Hello ${senderName},\n\nYou sent "${envelopeTitle}" ${sentAgo} and none of the ${recipients} have opened it yet.\n\n` +
+    `${hello(senderName)}\n\nYou sent "${envelopeTitle}" ${sentAgo} and none of the ${recipients} have opened it yet.\n\n` +
       `Consider sending a reminder, checking the recipient email, or voiding the envelope if it is no longer needed.\n\nOpen envelope: ${envelopeUrl(envelopeId)}`,
   );
   return { html, text };

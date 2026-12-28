@@ -74,6 +74,8 @@ export interface CertificateSigner {
   sms_invite?: boolean;
   /** Signature as captured: an image data URL, or typed text. */
   signature_data?: string;
+  /** Nothing on the document asked this person for a signature. */
+  no_signature_field?: boolean;
   signature_telemetry?: {
     strokes?: number;
     duration_ms?: number;
@@ -851,16 +853,11 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
       drewSignature = true;
     }
     if (!drewSignature) {
-      const msg = 'Shown in place on the signed document';
-      const w = fonts.regular.widthOfTextAtSize(msg, 9);
-      text(
-        msg,
-        MX + PADX + (LEFT_W - w) / 2,
-        boxTop + (SIG_BOX - 9) / 2,
-        9,
-        fonts.regular,
-        C.text2,
-      );
+      const msg = s.no_signature_field
+        ? 'No signature field for this signer'
+        : 'Shown in place on the signed document';
+      const x = MX + PADX + (LEFT_W - fonts.regular.widthOfTextAtSize(msg, 9)) / 2;
+      text(msg, x, boxTop + (SIG_BOX - 9) / 2, 9, fonts.regular, C.text2);
     }
     sigMeta.forEach((m, i) =>
       text(m, MX + PADX, boxTop + SIG_BOX + 4.5 + i * 12 + 1.5, 9, fonts.regular, C.text2),
