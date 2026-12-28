@@ -11,7 +11,7 @@
  * edit can change how Vasco sounds but cannot hand it data or lift a limit.
  */
 
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -40,6 +40,8 @@ import {
   AlertDialogTitle,
 } from '../../../../ui/alert-dialog';
 import { cn } from '../../../../ui/utils';
+import { DsButton, Notice } from '../../../layout/page';
+import { UnsavedChangesDialog, useUnsavedChangesGuard } from '../../../../shared/unsaved-changes';
 import type { PromptVersion } from '../types';
 import {
   usePromptBundle,
@@ -63,55 +65,95 @@ export function PromptStudio() {
   );
   const context = agent.context;
 
-  const { data, isLoading } = usePromptBundle(agentId, context);
+  const { data, isLoading, isError, refetch } = usePromptBundle(agentId, context);
   const saveDraft = useSaveDraftPrompt();
   const publish = usePublishPrompt();
   const rollback = useRollbackPrompt();
   const seed = useSeedPrompt();
 
-  const [localDraft, setLocalDraft] = useState('');
+  // What is being written for each place, with the saved text it started from.
+  // Another place or a background refresh never replaces it.
+  const [edits, setEdits] = useState<Record<string, { text: string; from: string }>>({});
   const [compareOpen, setCompareOpen] = useState(false);
   const [restoreTarget, setRestoreTarget] = useState<PromptVersion | null>(null);
-
-  // Keep localDraft in sync with the loaded draft (but don't clobber typing)
-  React.useEffect(() => {
-    if (typeof data?.draft === 'string') setLocalDraft(data.draft);
-    else if (typeof data?.active === 'string') setLocalDraft(data.active);
-    else setLocalDraft('');
-  }, [agentId, context, data?.draft, data?.active]);
 
   const versions: PromptVersion[] = data?.versions ?? [];
   const latest = versions[0];
   const savedDraft = data?.draft ?? data?.active ?? '';
+  const { text: localDraft, from } = edits[agentId] ?? { text: savedDraft, from: savedDraft };
+  const setLocalDraft = (text: string) =>
+    setEdits((all) => ({ ...all, [agentId]: { text, from } }));
   const dirty = savedDraft !== localDraft;
   const draftDiffersFromLive = !!data?.active && (data.draft ?? data.active) !== data.active;
-  const nothingYet = !isLoading && !data?.active && !data?.draft;
+  const failed = isError && !data;
+  const nothingYet = !isLoading && !failed && !data?.active && !data?.draft;
   const defaultPrompt = useMemo(() => getDefaultPrompt(agentId, context), [agentId, context]);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: PROMPT_BUNDLE_KEY });
 
-  const handleSaveDraft = () =>
-    saveDraft.mutate(
-      { agentId, context, prompt: localDraft },
-      {
-        onSuccess: () => {
-          refresh();
-          toast.success('Draft saved. Vasco keeps using the live version until you publish.');
-        },
-        onError: () => toast.error('Could not save the draft'),
-      },
+  /** `text` is now the saved draft of that place; anything typed since starts from it. */
+  const settle = (text: string, { id, context: placeContext } = agent) => {
+    queryClient.setQueryData<typeof data>(
+      [...PROMPT_BUNDLE_KEY, id, placeContext],
+      (held) => held && { ...held, draft: text },
     );
+    setEdits(({ [id]: held, ...others }) =>
+      !held || held.text === text ? others : { ...others, [id]: { ...held, from: text } },
+    );
+    void refresh();
+  };
+
+  const draftToSave = { agentId, context, prompt: localDraft, from };
+  const handleSaveDraft = () =>
+    saveDraft.mutate(draftToSave, {
+      onSuccess: () => {
+        settle(localDraft);
+        toast.success('Draft saved. Vasco keeps using the live version until you publish.');
+      },
+      onError: (error) => toast.error('Could not save the draft', { description: error.message }),
+    });
+
+  // Leaving the page asks first, whichever place the unsaved text is for.
+  const unsaved = PROMPT_AGENTS.filter(({ id }) => edits[id] && edits[id].text !== edits[id].from);
+  const guard = useUnsavedChangesGuard({
+    isDirty: unsaved.length > 0,
+    onSave: async () => {
+      try {
+        for (const place of unsaved) {
+          const { text, from: start } = edits[place.id];
+          await saveDraft.mutateAsync({
+            agentId: place.id,
+            context: place.context,
+            prompt: text,
+            from: start,
+          });
+          settle(text, place);
+        }
+        return true;
+      } catch (error) {
+        toast.error('Could not save the draft', {
+          description: error instanceof Error ? error.message : undefined,
+        });
+        return false;
+      }
+    },
+    onDiscard: () => setEdits({}),
+    message: 'Your changes to the house instructions are not saved. Save them before leaving?',
+  });
 
   const handlePublish = async () => {
     try {
       if (dirty) {
-        await saveDraft.mutateAsync({ agentId, context, prompt: localDraft });
+        await saveDraft.mutateAsync(draftToSave);
+        settle(localDraft);
       }
       await publish.mutateAsync({ agentId, context });
       refresh();
       toast.success(`Published. ${agent.label} now uses these instructions.`);
-    } catch {
-      toast.error('Could not publish the instructions');
+    } catch (error) {
+      toast.error('Could not publish the instructions', {
+        description: error instanceof Error ? error.message : undefined,
+      });
     }
   };
 
@@ -135,7 +177,8 @@ export function PromptStudio() {
       { agentId, context, versionId: restoreTarget.id },
       {
         onSuccess: () => {
-          refresh();
+          settle(restoreTarget.prompt);
+          setEdits(({ [agentId]: _replaced, ...others }) => others);
           setRestoreTarget(null);
           toast.success('Version restored and live.');
         },
@@ -190,7 +233,7 @@ export function PromptStudio() {
             <span className="inline-flex items-center gap-2 text-gray-500">
               <Loader2 className="h-4 w-4 animate-spin" /> Loading…
             </span>
-          ) : data?.active ? (
+          ) : failed ? null : data?.active ? (
             <>
               <span className="inline-flex items-center gap-1.5 text-green-700 font-medium">
                 <CheckCircle2 className="h-4 w-4" /> House instructions live
@@ -215,7 +258,15 @@ export function PromptStudio() {
         built in and stay in force whatever is written here.
       </p>
 
-      {nothingYet ? (
+      {failed ? (
+        <Notice
+          kind="error"
+          title="The house instructions could not be loaded."
+          action={<DsButton onClick={() => void refetch()}>Try again</DsButton>}
+        >
+          Vasco keeps answering with the live version.
+        </Notice>
+      ) : nothingYet ? (
         /* Empty state: one clear way in */
         <section className="bg-white rounded-xl border border-dashed border-gray-300 p-10 text-center">
           <Sparkles className="h-8 w-8 text-purple-500 mx-auto mb-3" />
@@ -411,6 +462,7 @@ export function PromptStudio() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <UnsavedChangesDialog {...guard.dialogProps} />
     </div>
   );
 }

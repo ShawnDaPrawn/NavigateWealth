@@ -18,8 +18,13 @@ export function usePromptBundle(agentId: string, context: PromptContext) {
 
 export function useSaveDraftPrompt() {
   return useMutation({
-    mutationFn: async (input: { agentId: string; context: PromptContext; prompt: string }) => {
-      await promptApi.saveDraft(input.agentId, input.context, input.prompt);
+    mutationFn: async (input: {
+      agentId: string;
+      context: PromptContext;
+      prompt: string;
+      from: string;
+    }) => {
+      await promptApi.saveDraft(input.agentId, input.context, input.prompt, input.from);
       return { success: true } as const;
     },
   });

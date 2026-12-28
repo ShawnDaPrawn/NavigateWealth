@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 import { ColourLabelsDialog } from '../components/ColourLabelsDialog';
 import { VoiceRecorderButton } from '../components/VoiceRecorderButton';
 import { toast } from 'sonner';
+import { MAX_AUDIO_BYTES } from '../../../../../shared/transcription';
 
 const { recorder, transcriber } = vi.hoisted(() => ({
   recorder: { status: 'idle', reset: vi.fn(), startRecording: vi.fn() },
@@ -55,9 +56,10 @@ it('rejects oversized files before requesting transcription', () => {
   transcriber.transcribe.mockClear();
   const { container } = render(<VoiceRecorderButton onInsertText={vi.fn()} />);
   const file = new File([], 'note.mp3');
-  Object.defineProperty(file, 'size', { value: 26 * 1024 * 1024 });
+  // The server takes no more than this; the page once offered 25 MB.
+  Object.defineProperty(file, 'size', { value: MAX_AUDIO_BYTES + 1 });
   fireEvent.change(container.querySelector('input[type=file]')!, { target: { files: [file] } });
-  expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('maximum is 25 MB'));
+  expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('maximum is 7.5 MB'));
   expect(transcriber.transcribe).not.toHaveBeenCalled();
 });
 

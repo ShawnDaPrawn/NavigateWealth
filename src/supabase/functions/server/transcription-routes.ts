@@ -20,6 +20,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { aiUsageLimit } from './ai-usage-limit.ts';
+import { MAX_AUDIO_BYTES } from '../../../shared/transcription.ts';
 
 const app = new Hono();
 const log = createModuleLogger('transcription');
@@ -36,8 +37,8 @@ app.use('*', aiUsageLimit({ surface: 'transcription' }));
 // CONSTANTS
 // ============================================================================
 
-/** Maximum audio payload size (10MB base64 ~ ~7.5MB raw audio) */
-const MAX_AUDIO_SIZE_BYTES = 10 * 1024 * 1024;
+/** The same limit once the recording is written as base64. */
+const MAX_AUDIO_TEXT = Math.ceil(MAX_AUDIO_BYTES / 3) * 4;
 
 /** Supported audio MIME type suffixes for Whisper */
 const SUPPORTED_FORMATS = ['webm', 'wav', 'mp3', 'mp4', 'm4a', 'ogg', 'flac'] as const;
@@ -168,11 +169,11 @@ app.post(
     }
 
     // Check payload size
-    if (body.audio.length > MAX_AUDIO_SIZE_BYTES) {
+    if (body.audio.length > MAX_AUDIO_TEXT) {
       return c.json(
         {
           success: false,
-          error: 'Audio payload too large. Maximum size is 10MB.',
+          error: 'The recording is too large. The maximum is 7.5 MB.',
         },
         413,
       );

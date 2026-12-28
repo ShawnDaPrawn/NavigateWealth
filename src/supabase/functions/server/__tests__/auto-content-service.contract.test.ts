@@ -450,6 +450,18 @@ describe('triggerPipeline', () => {
     });
   });
 
+  it('does not take the slug of an article that already exists', async () => {
+    kvStore.set('article:live', { id: 'live', slug: 'markets-update', status: 'published' });
+
+    await AutoContentService.triggerPipeline('news_commentary');
+
+    expect(
+      storedArticles()
+        .map((a) => a.slug)
+        .sort(),
+    ).toEqual(['markets-update', 'markets-update-2']);
+  });
+
   it('publishes straight to the public site when the config says autoPublish', async () => {
     // The one setting on this service that puts unreviewed AI output in front of
     // clients. Pinned so it cannot start defaulting on.

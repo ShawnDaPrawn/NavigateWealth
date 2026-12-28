@@ -292,6 +292,21 @@ describe('prompt history', () => {
     expect(kvStore.size).toBe(0);
   });
 
+  it('refuses a draft written over one the person has not seen', async () => {
+    const save = (prompt: string, from: string, status = 200) =>
+      call('PUT', prompts + '/draft', { prompt, from }, status);
+    await call('POST', prompts + '/seed', { seedPrompt: 'Initial' });
+    await save('Theirs', 'Initial');
+    expect(await save('Mine', 'Initial', 409)).toEqual({
+      error: expect.stringContaining('Copy your text'),
+    });
+    expect(await call('GET', prompts)).toMatchObject({ draft: 'Theirs' });
+    // Sent again because the first answer never arrived.
+    await save('Theirs', 'Initial');
+    await save('Theirs, longer', 'Theirs');
+    expect(await call('GET', prompts)).toMatchObject({ draft: 'Theirs, longer' });
+  });
+
   it('keeps the draft separate, publishes it, and audits rollback as a new version', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const post = (suffix: string, body?: unknown) => call('POST', prompts + suffix, body);

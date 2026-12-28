@@ -50,9 +50,18 @@ export function listArticleCandidates(
 }
 
 export async function findArticleBySlug(slug: string): Promise<Article | undefined> {
-  const matches: Article[] = await kv.getByPrefixWhereFieldEquals(ARTICLE_PREFIX, 'slug', slug);
-  // Preserve first match in key order and strict comparison even for a malformed record.
-  return matches.find((a) => a.slug === slug);
+  const found: Article[] = await kv.getByPrefixWhereFieldEquals(ARTICLE_PREFIX, 'slug', slug);
+  // Strict comparison even for a malformed record.
+  const matches = found.filter((a) => a.slug === slug);
+  // The one on the website first: a draft on the same address once hid its page.
+  return matches.find((a) => a.status === 'published') ?? matches[0];
+}
+
+/** `slug`, or `slug-2`, `slug-3` and so on when another article already has it. */
+export async function freeArticleSlug(slug: string): Promise<string> {
+  let free = slug;
+  for (let n = 2; await findArticleBySlug(free); n++) free = `${slug}-${n}`;
+  return free;
 }
 
 /** Fetch the two small label dictionaries alongside the list, in bounded pages. */

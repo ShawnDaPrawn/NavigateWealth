@@ -82,8 +82,10 @@ describe('PortalQuoteFlowModal', () => {
     expect(screen.getByLabelText('First name')).toHaveProperty('value', user.firstName);
     expect(screen.getByLabelText('Surname')).toHaveProperty('value', user.lastName);
     expect(screen.getByLabelText('Email address')).toHaveProperty('value', user.email);
-    change(screen.getByLabelText('Contact number'), '   ');
-    expect(screen.getByText('Confirm your details to begin')).toBeTruthy();
+    for (const unusable of ['   ', '082', 'after five']) {
+      change(screen.getByLabelText('Contact number'), unusable);
+      expect(screen.getByText('Confirm your details to begin')).toBeTruthy();
+    }
     change(screen.getByLabelText('Contact number'), '082 000 0000');
     for (const label of ['First name', 'Surname', 'Email address']) {
       const field = screen.getByLabelText<HTMLInputElement>(label);

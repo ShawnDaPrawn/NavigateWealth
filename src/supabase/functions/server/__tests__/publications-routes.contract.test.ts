@@ -257,6 +257,29 @@ describe('editorial changes', () => {
     expect(kvStore.get('article:a')).toEqual(next.data);
   });
 
+  it('refuses a slug another article has, and lets an article keep its own', async () => {
+    seed('live', 'published');
+    seed('a', 'draft', { slug: 'mine' });
+
+    const refused = await call('PUT', path, { title: 'Edited', slug: 'market-news' }, 409);
+
+    expect(refused.error).toBe('An article with this slug already exists');
+    expect(kvStore.get('article:a')).toMatchObject({ title: draft.title, slug: 'mine' });
+    await call('PUT', path, { title: 'Edited', slug: 'mine' });
+    await call('PUT', path, { slug: 'fresh' });
+    expect(kvStore.get('article:a')).toMatchObject({ title: 'Edited', slug: 'fresh' });
+  });
+
+  it('gives a second copy of an article a slug of its own', async () => {
+    seed();
+
+    const slugs = [];
+    for (let n = 0; n < 3; n++)
+      slugs.push((await call('POST', path + '/duplicate', {}, 201)).data.slug);
+
+    expect(slugs).toEqual(['market-news-copy', 'market-news-copy-2', 'market-news-copy-3']);
+  });
+
   it.each(['PUT', 'POST'])(
     'reports retry progress once and avoids duplicate notifications on live edits (%s)',
     async (method) => {

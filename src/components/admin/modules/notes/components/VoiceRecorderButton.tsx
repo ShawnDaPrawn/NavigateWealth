@@ -33,6 +33,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../
 import { Popover, PopoverContent, PopoverTrigger } from '../../../../ui/popover';
 import { Mic, Square, Loader2, Check, X, AlertCircle, Upload, FileAudio } from 'lucide-react';
 import { toast } from 'sonner';
+import { MAX_AUDIO_BYTES } from '../../../../../shared/transcription';
 
 // ============================================================================
 // TYPES
@@ -51,9 +52,6 @@ interface VoiceRecorderButtonProps {
 
 /** Accepted audio file types for upload */
 const ACCEPTED_AUDIO_TYPES = '.webm,.wav,.mp3,.mp4,.m4a,.ogg,.flac';
-
-/** Max upload file size: 25MB (OpenAI Whisper limit) */
-const MAX_UPLOAD_SIZE_BYTES = 25 * 1024 * 1024;
 
 // ============================================================================
 // HELPERS
@@ -131,12 +129,14 @@ export function VoiceRecorderButton({ onInsertText, disabled = false }: VoiceRec
       if (!file) return;
 
       // Validate file size
-      if (file.size > MAX_UPLOAD_SIZE_BYTES) {
+      if (file.size > MAX_AUDIO_BYTES) {
         recorder.reset();
         transcriber.resetTranscription();
         // We'll show a manual error via the transcriber
         setUploadedFileName(null);
-        toast.error(`File is too large (${formatFileSize(file.size)}). The maximum is 25 MB.`);
+        toast.error(
+          `File is too large (${formatFileSize(file.size)}). The maximum is ${formatFileSize(MAX_AUDIO_BYTES)}.`,
+        );
         return;
       }
 

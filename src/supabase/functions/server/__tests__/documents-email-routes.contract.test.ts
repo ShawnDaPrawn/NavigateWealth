@@ -117,12 +117,23 @@ it.each([
   expect(io.download).not.toHaveBeenCalled();
   expect(io.send).not.toHaveBeenCalled();
 });
-it('skips links, incomplete metadata and files belonging to another client', async () => {
+it('has nothing to send when only links are chosen', async () => {
   add('link', { type: 'link' });
+  expect(await send({ documentIds: ['link'] }, 400)).toMatchObject({
+    error: 'No valid files found to send',
+  });
+  expect(io.send).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['was deleted meanwhile', 'deleted'],
+  ['has no file', 'missing'],
+  ['belongs to another client', 'other'],
+])('sends nothing when a chosen document %s', async (_what, id) => {
   add('missing', { filePath: null });
   kvStore.set('document:client-b:other', { type: 'document', filePath: 'client-b/other' });
-  expect(await send({ documentIds: ['link', 'missing', 'other'] }, 400)).toMatchObject({
-    error: 'No valid files found to send',
+  expect(await send({ documentIds: ['plan', id] }, 409)).toMatchObject({
+    error: expect.stringContaining('nothing was sent'),
   });
   expect(io.download).not.toHaveBeenCalled();
   expect(io.send).not.toHaveBeenCalled();
