@@ -11,6 +11,15 @@
  * Pure. Every field of the profile is read as possibly missing, because a
  * profile saved years ago does not have the fields added since.
  */
+import {
+  MARITAL_REGIME_OPTIONS,
+  MARITAL_STATUS_OPTIONS,
+  PROVINCE_OPTIONS,
+  RELATIONSHIP_OPTIONS,
+  answerLabel,
+  answerOption,
+  type AnswerOption,
+} from '../../shared/client-profile';
 import { WillTestatorSchema } from '../../shared/wills/answers';
 import {
   emptyPerson,
@@ -41,6 +50,9 @@ export interface ProfileForWill {
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+/** The answer as the profile's lists store it, whichever way it is spelled on file. */
+const code = (options: readonly AnswerOption[], answer: unknown): string =>
+  answerOption(options, answer)?.value ?? '';
 const date = (value: unknown): string =>
   WillTestatorSchema.shape.dateOfBirth.safeParse(text(value)).success ? text(value) : '';
 
@@ -54,9 +66,9 @@ const MARITAL_STATUS: Record<string, WillWorking['marital']['status']> = {
 
 /** The profile's "customary marriage" is a kind of marriage, not a property arrangement. */
 const MARITAL_REGIME: Record<string, WillWorking['marital']['regime']> = {
-  'community-of-property': 'in_community',
-  antenuptial: 'no_accrual',
-  'antenuptial-with-accrual': 'accrual',
+  in_community: 'in_community',
+  out_community_no_accrual: 'no_accrual',
+  out_community_accrual: 'accrual',
 };
 
 const RELATIONSHIP: Record<string, WorkingPerson['relationship']> = {
@@ -75,7 +87,7 @@ function familyMember(
   const fullName = text(member.fullName);
   if (fullName.length < 2) return null;
 
-  const relationship = text(member.relationship);
+  const relationship = code(RELATIONSHIP_OPTIONS, member.relationship);
   const idNumber = text(member.idPassportNumber);
   return {
     ...emptyPerson(id),
@@ -99,7 +111,7 @@ export function prefillFromProfile(profile: ProfileForWill | null | undefined): 
     profile.residentialAddressLine2,
     profile.residentialSuburb,
     profile.residentialCity,
-    profile.residentialProvince,
+    answerLabel(PROVINCE_OPTIONS, profile.residentialProvince),
     profile.residentialPostalCode,
     profile.residentialCountry,
   ]
@@ -120,10 +132,10 @@ export function prefillFromProfile(profile: ProfileForWill | null | undefined): 
     address: address.slice(0, 300),
   };
 
-  const status = MARITAL_STATUS[text(profile.maritalStatus)] ?? '';
+  const status = MARITAL_STATUS[code(MARITAL_STATUS_OPTIONS, profile.maritalStatus)] ?? '';
   const married = status === 'married';
   const partner = married ? 'spouse' : status === 'life_partner' ? 'life_partner' : '';
-  const regime = text(profile.maritalRegime);
+  const regime = code(MARITAL_REGIME_OPTIONS, profile.maritalRegime);
 
   const members = Array.isArray(profile.familyMembers) ? profile.familyMembers.slice(0, 60) : [];
   working.people = members.flatMap((member, index) => {

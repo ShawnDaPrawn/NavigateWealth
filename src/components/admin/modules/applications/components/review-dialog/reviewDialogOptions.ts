@@ -5,33 +5,29 @@
  * mixes component and non-component exports defeats React Fast Refresh, which
  * is what react-refresh/only-export-components warns about.
  *
- * ApplicationPreviewDialog previously carried its own byte-identical copies of
- * the first five of these; it now reads them from here.
+ * They are the lists of the client's record. An application stores the words
+ * people read, except for the employment status, which it stores as a code.
  */
-export const TITLES = ['Mr', 'Mrs', 'Ms', 'Miss', 'Dr', 'Prof'];
-export const GENDERS = ['Male', 'Female', 'Other', 'Prefer not to say'];
-export const MARITAL_STATUSES = ['Single', 'Married', 'Divorced', 'Widowed', 'Life Partner'];
-export const MARITAL_REGIMES = [
-  'In Community of Property',
-  'Out of Community of Property (with accrual)',
-  'Out of Community of Property (without accrual)',
-];
-export const PROVINCES = [
-  'Eastern Cape',
-  'Free State',
-  'Gauteng',
-  'KwaZulu-Natal',
-  'Limpopo',
-  'Mpumalanga',
-  'Northern Cape',
-  'North West',
-  'Western Cape',
-];
-export const EMPLOYMENT_STATUSES = [
-  { value: 'employed', label: 'Employed' },
-  { value: 'self-employed', label: 'Self-Employed' },
-  { value: 'contract', label: 'Contract Worker' },
-  { value: 'unemployed', label: 'Unemployed' },
-  { value: 'retired', label: 'Retired' },
-  { value: 'student', label: 'Student' },
-];
+import {
+  CONTACT_METHOD_OPTIONS,
+  EMPLOYMENT_STATUS_OPTIONS,
+  GENDER_OPTIONS,
+  MARITAL_REGIME_OPTIONS,
+  MARITAL_STATUS_OPTIONS,
+  PROVINCE_OPTIONS,
+  TITLE_OPTIONS,
+  type AnswerOption,
+} from '../../../../../../shared/client-profile';
+
+const words = (options: readonly AnswerOption[]) => options.map((option) => option.label);
+
+export const TITLES = words(TITLE_OPTIONS);
+export const GENDERS = words(GENDER_OPTIONS);
+export const MARITAL_STATUSES = words(MARITAL_STATUS_OPTIONS);
+/** The application form does not ask about a customary marriage. */
+export const MARITAL_REGIMES = words(
+  MARITAL_REGIME_OPTIONS.filter((option) => option.value !== 'customary-marriage'),
+);
+export const PROVINCES = words(PROVINCE_OPTIONS);
+export const CONTACT_METHODS = words(CONTACT_METHOD_OPTIONS);
+export const EMPLOYMENT_STATUSES = [...EMPLOYMENT_STATUS_OPTIONS];

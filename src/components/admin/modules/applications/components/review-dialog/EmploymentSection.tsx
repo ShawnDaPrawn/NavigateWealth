@@ -1,5 +1,11 @@
 import { Briefcase, DollarSign, Building } from 'lucide-react';
 import { Badge } from '../../../../../ui/badge';
+import {
+  EMPLOYMENT_STATUS_OPTIONS,
+  answerLabel,
+  hasEmployer,
+  isSelfEmployed,
+} from '../../../../../../shared/client-profile';
 import { ReviewSection, ViewField, EditField, EditSelect, SectionProps } from './shared';
 import { EMPLOYMENT_STATUSES } from './reviewDialogOptions';
 
@@ -11,8 +17,8 @@ export function EmploymentSection({
   data,
 }: SectionProps) {
   const hasEmploymentDetails = data?.employmentStatus && data.employmentStatus !== '';
-  const isSelfEmployed = data?.employmentStatus === 'self-employed';
-  const isEmployed = data?.employmentStatus === 'employed' || data?.employmentStatus === 'contract';
+  const selfEmployed = isSelfEmployed(data?.employmentStatus);
+  const isEmployed = hasEmployer(data?.employmentStatus);
 
   return (
     <ReviewSection
@@ -20,8 +26,8 @@ export function EmploymentSection({
       title="Employment"
       badge={
         hasEmploymentDetails ? (
-          <Badge variant="outline" className="text-[10px] font-medium capitalize ml-2">
-            {data.employmentStatus?.replace('-', ' ')}
+          <Badge variant="outline" className="text-[10px] font-medium ml-2">
+            {answerLabel(EMPLOYMENT_STATUS_OPTIONS, data.employmentStatus)}
           </Badge>
         ) : undefined
       }
@@ -67,7 +73,7 @@ export function EmploymentSection({
               onChange={(v) => updateField('monthlyExpensesEstimate', v)}
             />
           </div>
-          {fv('employmentStatus') === 'self-employed' && (
+          {isSelfEmployed(fv('employmentStatus')) && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <EditField
                 label="Company / Business Name"
@@ -93,12 +99,7 @@ export function EmploymentSection({
             <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-4 [&>*:last-child:nth-child(odd)]:col-span-2 md:[&>*:last-child:nth-child(odd)]:col-span-1">
               <ViewField
                 label="Employment Status"
-                value={
-                  data.employmentStatus
-                    ? data.employmentStatus.charAt(0).toUpperCase() +
-                      data.employmentStatus.slice(1).replace('-', ' ')
-                    : undefined
-                }
+                value={answerLabel(EMPLOYMENT_STATUS_OPTIONS, data.employmentStatus)}
                 amended={amendedFields.has('employmentStatus')}
                 syncField="employmentStatus"
               />
@@ -127,7 +128,7 @@ export function EmploymentSection({
                   />
                 </div>
               )}
-              {isSelfEmployed && (
+              {selfEmployed && (
                 <div className="contents">
                   {data?.selfEmployedCompanyName && (
                     <ViewField

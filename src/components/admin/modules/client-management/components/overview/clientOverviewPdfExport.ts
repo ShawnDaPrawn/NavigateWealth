@@ -5,6 +5,15 @@
  * Extracted from ClientOverviewTab.tsx handleDownloadPDF callback.
  */
 
+import {
+  EMPLOYMENT_STATUS_OPTIONS,
+  GENDER_OPTIONS,
+  MARITAL_REGIME_OPTIONS,
+  MARITAL_STATUS_OPTIONS,
+  RELATIONSHIP_OPTIONS,
+  answerLabel,
+  isMarried,
+} from '@/shared/client-profile';
 import { api } from '../../../../../../utils/api/client';
 import { createClient as createSupabaseClient } from '../../../../../../utils/supabase/client';
 import { publicAnonKey, supabaseUrl } from '../../../../../../utils/supabase/info';
@@ -141,21 +150,12 @@ export async function downloadClientOverviewPDF(params: {
     }),
   );
 
-  const depList = (p?.familyMembers || []).map(
-    (m: {
-      firstName?: string;
-      lastName?: string;
-      name?: string;
-      relationship?: string;
-      dateOfBirth?: string;
-      isFinanciallyDependent?: boolean;
-    }) => ({
-      name: [m.firstName, m.lastName].filter(Boolean).join(' ') || m.name || 'Unnamed',
-      relationship: m.relationship,
-      dateOfBirth: m.dateOfBirth,
-      isFinanciallyDependent: !!m.isFinanciallyDependent,
-    }),
-  );
+  const depList = (p?.familyMembers || []).map((m) => ({
+    name: m.fullName || 'Unnamed',
+    relationship: answerLabel(RELATIONSHIP_OPTIONS, m.relationship),
+    dateOfBirth: m.dateOfBirth,
+    isFinanciallyDependent: !!m.isFinanciallyDependent,
+  }));
 
   const reportData: Record<string, unknown> = {
     client: {
@@ -175,19 +175,21 @@ export async function downloadClientOverviewPDF(params: {
           lastName: p.lastName,
           dateOfBirth: p.dateOfBirth,
           age,
-          gender: p.gender,
+          gender: answerLabel(GENDER_OPTIONS, p.gender),
           maskedIdNumber: client.idNumber
             ? `${client.idNumber.slice(0, 6)}****${client.idNumber.slice(-2)}`
             : undefined,
           taxNumber: p.taxNumber,
           nationality: p.nationality,
-          maritalStatus: p.maritalStatus,
-          maritalRegime: p.maritalRegime,
+          maritalStatus: answerLabel(MARITAL_STATUS_OPTIONS, p.maritalStatus),
+          maritalRegime: isMarried(p.maritalStatus)
+            ? answerLabel(MARITAL_REGIME_OPTIONS, p.maritalRegime)
+            : undefined,
           smokerStatus: p.smokerStatus,
           email: p.email || client.email,
           phone: p.phoneNumber,
           address: addressLine(p),
-          employmentStatus: p.employmentStatus,
+          employmentStatus: answerLabel(EMPLOYMENT_STATUS_OPTIONS, p.employmentStatus),
           employer: (p.employers || [])[0]?.employerName || p.selfEmployedCompanyName || undefined,
           position: (p.employers || [])[0]?.jobTitle || undefined,
           industry: (p.employers || [])[0]?.industry || p.selfEmployedIndustry || undefined,

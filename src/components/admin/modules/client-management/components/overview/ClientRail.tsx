@@ -4,6 +4,7 @@
  * activity. Short reference cards, read at a glance beside the work column.
  */
 import { useState, type ReactNode } from 'react';
+import { RELATIONSHIP_OPTIONS, answerLabel } from '@/shared/client-profile';
 import { cn } from '../../../../../ui/utils';
 import { DsButton } from '../../../../layout/page';
 import { calcAge, fmt, fmtDate, fmtDateTime } from '../clientOverview/format';
@@ -233,7 +234,7 @@ function FamilyCard({ overview }: { overview: Overview }) {
                   </span>
                   <span className="ds-meta !text-[12px]">
                     {[
-                      m.relationship,
+                      answerLabel(RELATIONSHIP_OPTIONS, m.relationship),
                       age !== null ? `${age}` : null,
                       m.isIncludedInEstatePlanning ? 'in estate plan' : null,
                     ]

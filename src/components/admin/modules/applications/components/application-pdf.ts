@@ -11,6 +11,15 @@
 
 import type { Application } from '../types';
 import { formatDate, normalizeApplicationData } from '../utils';
+import {
+  CONTACT_METHOD_OPTIONS,
+  EMPLOYMENT_STATUS_OPTIONS,
+  GENDER_OPTIONS,
+  MARITAL_REGIME_OPTIONS,
+  MARITAL_STATUS_OPTIONS,
+  PROVINCE_OPTIONS,
+  answerLabel,
+} from '@/shared/client-profile';
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { loadBrandLogoPng } from '@/shared/brand/loadBrandLogo';
 
@@ -90,7 +99,7 @@ export function applicationPdfSections(app: Application): PdfSection[] {
         ),
         row('Preferred name', d.preferredName),
         row('Date of birth', d.dateOfBirth),
-        row('Gender', d.gender),
+        row('Gender', answerLabel(GENDER_OPTIONS, d.gender)),
         row('Nationality', d.nationality),
         row('SA tax resident', d.isSATaxResident),
         row('Number of dependants', d.numberOfDependants),
@@ -107,8 +116,8 @@ export function applicationPdfSections(app: Application): PdfSection[] {
     {
       title: 'Marital status',
       rows: [
-        row('Marital status', humanise(d.maritalStatus)),
-        row('Marital regime', humanise(d.maritalRegime)),
+        row('Marital status', answerLabel(MARITAL_STATUS_OPTIONS, d.maritalStatus)),
+        row('Marital regime', answerLabel(MARITAL_REGIME_OPTIONS, d.maritalRegime)),
         row('Spouse name', [d.spouseFirstName, d.spouseLastName].filter(Boolean).join(' ')),
         row('Spouse date of birth', d.spouseDateOfBirth),
         row('Spouse employed', d.spouseEmployed),
@@ -122,7 +131,7 @@ export function applicationPdfSections(app: Application): PdfSection[] {
         row('Cellphone', d.cellphoneNumber),
         row('Alternative cellphone', d.alternativeCellphone),
         row('WhatsApp', d.whatsappNumber),
-        row('Preferred contact', humanise(d.preferredContactMethod)),
+        row('Preferred contact', answerLabel(CONTACT_METHOD_OPTIONS, d.preferredContactMethod)),
         row('Best time to contact', humanise(d.bestTimeToContact)),
       ],
     },
@@ -136,7 +145,7 @@ export function applicationPdfSections(app: Application): PdfSection[] {
             .join(', '),
         ),
         row('City', d.residentialCity),
-        row('Province', d.residentialProvince),
+        row('Province', answerLabel(PROVINCE_OPTIONS, d.residentialProvince)),
         row('Postal code', d.residentialPostalCode),
         row('Country', d.residentialCountry),
       ],
@@ -144,7 +153,7 @@ export function applicationPdfSections(app: Application): PdfSection[] {
     {
       title: 'Employment',
       rows: [
-        row('Employment status', humanise(d.employmentStatus)),
+        row('Employment status', answerLabel(EMPLOYMENT_STATUS_OPTIONS, d.employmentStatus)),
         row('Job title', d.jobTitle),
         row('Employer', d.employerName || d.selfEmployedCompanyName),
         row('Industry', d.industry || d.selfEmployedIndustry),

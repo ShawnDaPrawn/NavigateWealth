@@ -424,6 +424,20 @@ function addMissing(held: unknown, added: unknown, field: string): unknown[] {
   ];
 }
 
+/** The two kinds of ID: the document that shows one, and the field its number is kept in. */
+const ID_NUMBER_FIELDS = { 'national-id': 'idNumber', passport: 'passportNumber' };
+
+/** The ID numbers a profile holds, by field: as an answer, or else on the document. */
+function heldIdNumbers(profile: Record<string, unknown>): Record<string, unknown> {
+  const documents = (profile.identityDocuments ?? []) as Record<string, unknown>[];
+  return Object.fromEntries(
+    Object.entries(ID_NUMBER_FIELDS).map(([type, field]) => [
+      field,
+      profile[field] || documents.find((document) => document.type === type)?.number,
+    ]),
+  );
+}
+
 /**
  * Merge application data into the existing profile at approval time.
  *
@@ -434,7 +448,8 @@ function addMissing(held: unknown, added: unknown, field: string): unknown[] {
  *
  * An adviser may have recorded documents, family and employers on the profile
  * alone, and an ID number before the sync carried it. Those stay, and the
- * application only adds what is missing.
+ * application only adds what is missing. An ID number the profile holds is
+ * also the one on a document that is added, so that it never shows two.
  *
  * @param existingProfile  The current profile from KV (may be skeleton or enriched)
  * @param appProfile       The profile built by buildClientProfileFromApplication()
@@ -446,10 +461,16 @@ export function mergeProfileOnApproval(
   appProfile: Record<string, unknown>,
   fillGapsOnly = false,
 ): Record<string, unknown> {
+  const held = heldIdNumbers(existingProfile);
+  const documents = (appProfile.identityDocuments ?? []) as Record<string, unknown>[];
   const updates: Record<string, unknown> = {
     identityDocuments: addMissing(
       existingProfile.identityDocuments,
-      appProfile.identityDocuments,
+      documents.map((document) => ({
+        ...document,
+        number:
+          held[ID_NUMBER_FIELDS[document.type as keyof typeof ID_NUMBER_FIELDS]] || document.number,
+      })),
       'type',
     ),
     familyMembers: addMissing(
@@ -461,7 +482,7 @@ export function mergeProfileOnApproval(
   };
 
   for (const key of ['idNumber', 'idCountry', 'passportNumber', 'passportCountry']) {
-    if (!isAnswer(key, existingProfile[key])) updates[key] = appProfile[key];
+    if (!isAnswer(key, existingProfile[key])) updates[key] = held[key] || appProfile[key];
   }
   for (const { profileKey } of FIELD_MAP) {
     // Only overwrite if the application has a non-empty value

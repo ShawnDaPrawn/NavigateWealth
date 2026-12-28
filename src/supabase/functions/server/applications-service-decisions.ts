@@ -122,6 +122,7 @@ export async function approveApplication(
   // it is the source of truth consumed by loadUserProfile / mapProfileToAppUser,
   // and without it the client is stuck on the pending page after approval.
   clientProfile.accountStatus = 'approved';
+  clientProfile.applicationStatus = 'approved';
   clientProfile.role = clientProfile.role || 'client';
 
   await recordDecision(

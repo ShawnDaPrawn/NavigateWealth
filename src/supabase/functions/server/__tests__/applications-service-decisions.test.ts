@@ -215,7 +215,7 @@ describe('approval', () => {
       phoneNumber: data.cellphoneNumber,
       identityDocuments: [{ type: 'national-id', number: 'test-id', isVerified: false }],
       employers: [{ employerName: 'Test Company' }],
-      familyMembers: [{ fullName: 'Alex', relationship: 'Spouse' }],
+      familyMembers: [{ fullName: 'Alex', relationship: 'spouse' }],
     });
     expect(mail.sendClientApprovalEmail).toHaveBeenCalledExactlyOnceWith({
       to: contactEmail,
@@ -278,7 +278,7 @@ describe('approval', () => {
       employmentStatus: 'retired',
       residentialCity: 'Example City',
       identityDocuments: [{ type: 'national-id', number: 'test-id' }],
-      familyMembers: [{ fullName: 'Alex', relationship: 'Spouse' }],
+      familyMembers: [{ fullName: 'Alex', relationship: 'spouse' }],
       personalInformation: { cellphone: data.cellphoneNumber, maritalStatus: 'Married' },
       _applicationMeta: {
         communicationConsent: true,
@@ -310,11 +310,33 @@ describe('approval', () => {
       await approveApplication(appId, reviewer);
       expect(kvStore.get(profileKey)).toMatchObject({
         ...recorded,
-        familyMembers: [child, { fullName: 'Alex', relationship: 'Spouse' }],
+        familyMembers: [child, { fullName: 'Alex', relationship: 'spouse' }],
       });
     };
     await approve({ ...answers, idType: 'sa_id', idNumber: 'imported-id' });
     await approve(answers);
+  });
+
+  // The client list shows "Active", and filters on it, by this field alone: it
+  // went on saying "Application" about a client who had been approved.
+  it('marks the application approved on the profile, where the client list reads it', async () => {
+    kvStore.set(profileKey, { ...profile, applicationStatus: 'submitted' });
+    await approveApplication(appId, reviewer);
+    expect(kvStore.get(profileKey)).toMatchObject({ applicationStatus: 'approved' });
+  });
+
+  it.each([
+    ['as its number', { idNumber: 'corrected-id' }],
+    ['on a document', { identityDocuments: [{ type: 'national-id', number: 'corrected-id' }] }],
+  ])('adds no second ID number to a profile that holds another %s', async (_where, recorded) => {
+    kvStore.set(profileKey, { ...profile, ...recorded });
+    kvStore.set(appKey, {
+      ...application,
+      application_data: { ...data, idType: 'sa_id', idNumber: 'imported-id' },
+    });
+    await approveApplication(appId, reviewer);
+    expect(kvStore.get(profileKey)).toMatchObject(recorded);
+    expect(JSON.stringify(kvStore.get(profileKey))).not.toContain('imported-id');
   });
 
   it('approves an import with a correction that never reached the application', async () => {

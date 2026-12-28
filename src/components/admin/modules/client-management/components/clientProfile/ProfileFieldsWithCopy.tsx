@@ -2,14 +2,15 @@
  * Input/select field wrappers with copy-to-clipboard, used by the admin
  * client profile viewer cards. Moved verbatim from ClientProfileViewerFull.
  */
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Button } from '../../../../../ui/button';
 import { Label } from '../../../../../ui/label';
-import { Select, SelectContent, SelectTrigger, SelectValue } from '../../../../../ui/select';
 import { CurrencyInputField } from '../../../../../ui/currency-input';
 import { toast } from 'sonner';
 import { Check, Copy } from 'lucide-react';
+import { AnswerSelect } from '../../../../../shared/client-profile';
 import { FieldWithCopy } from '../../../../FieldWithCopy';
+import { answerLabel, type AnswerOption } from '../../../../../../shared/client-profile';
 import { copyToClipboard } from '../../../../../../utils/clipboard';
 import { formatCurrencyDisplay } from '../../../../../../utils/currencyFormatter';
 
@@ -93,38 +94,27 @@ export const CurrencyInputWithCopy = ({
   );
 };
 
-// Wrapper component for select with copy button
+// Wrapper component for a one-choice answer with copy button; it copies the words on screen
 export const SelectWithCopy = ({
   label,
   value,
+  options,
   onValueChange,
   placeholder,
-  children,
   id,
 }: {
   label: string;
   value: string;
+  options: readonly AnswerOption[];
   onValueChange: (value: string) => void;
   placeholder: string;
-  children: React.ReactNode;
   id: string;
 }) => {
   const [copied, setCopied] = useState(false);
 
-  const handleCopy = async (_e: React.MouseEvent) => {
-    // Don't prevent default/propagation as it might interfere with clipboard operations
-    // _e.preventDefault();
-    // e.stopPropagation();
-
+  const handleCopy = async () => {
     try {
-      const textToCopy = String(value || '');
-
-      if (!textToCopy) {
-        toast.error('Nothing to copy');
-        return;
-      }
-
-      await copyToClipboard(textToCopy);
+      await copyToClipboard(answerLabel(options, value));
       setCopied(true);
       toast.success('Copied to clipboard');
       setTimeout(() => setCopied(false), 2000);
@@ -137,12 +127,14 @@ export const SelectWithCopy = ({
     <div>
       <Label htmlFor={id}>{label}</Label>
       <div className="relative mt-1.5">
-        <Select value={value} onValueChange={onValueChange}>
-          <SelectTrigger id={id} className="pr-10">
-            <SelectValue placeholder={placeholder} />
-          </SelectTrigger>
-          <SelectContent>{children}</SelectContent>
-        </Select>
+        <AnswerSelect
+          id={id}
+          options={options}
+          answer={value}
+          onChange={onValueChange}
+          placeholder={placeholder}
+          className="pr-10"
+        />
         {value && (
           <Button
             type="button"

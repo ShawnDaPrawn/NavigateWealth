@@ -59,7 +59,11 @@ function toClientDirectoryEntry(user: AuthUserBrief, { profile, security }: Clie
       user.user_metadata?.name ||
       (profile?.firstName && profile?.lastName ? `${profile.firstName} ${profile.lastName}` : ''),
     application_number: profile?.applicationNumber || null,
-    application_status: profile?.applicationStatus || 'not_started',
+    // Until 2026-12 an approval was recorded on the account alone.
+    application_status:
+      profile?.accountStatus === 'approved'
+        ? 'approved'
+        : profile?.applicationStatus || 'not_started',
     account_type: profile?.accountType || null,
     deleted: security?.deleted || false,
     suspended: security?.suspended || false,

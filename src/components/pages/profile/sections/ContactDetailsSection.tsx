@@ -1,8 +1,9 @@
 import type { ProfileData, HandleInputChange } from '../types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui/card';
 import { Input } from '../../../ui/input';
+import { AnswerSelect } from '../../../shared/client-profile';
+import { CONTACT_METHOD_OPTIONS } from '../../../../shared/client-profile';
 import { Label } from '../../../ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import { Separator } from '../../../ui/separator';
 import { AlertCircle } from 'lucide-react';
 
@@ -82,20 +83,14 @@ export function ContactDetailsSection({
 
           <div className="sm:col-span-2">
             <Label htmlFor="preferredContactMethod">Preferred Contact Method</Label>
-            <Select
-              value={profileData.preferredContactMethod}
-              onValueChange={(value) => handleInputChange('preferredContactMethod', value)}
-            >
-              <SelectTrigger id="preferredContactMethod" className="mt-1.5">
-                <SelectValue placeholder="Select method" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="email">Email</SelectItem>
-                <SelectItem value="phone">Phone</SelectItem>
-                <SelectItem value="sms">SMS</SelectItem>
-                <SelectItem value="whatsapp">WhatsApp</SelectItem>
-              </SelectContent>
-            </Select>
+            <AnswerSelect
+              id="preferredContactMethod"
+              options={CONTACT_METHOD_OPTIONS}
+              answer={profileData.preferredContactMethod}
+              onChange={(value) => handleInputChange('preferredContactMethod', value)}
+              placeholder="Select method"
+              className="mt-1.5"
+            />
           </div>
         </div>
 

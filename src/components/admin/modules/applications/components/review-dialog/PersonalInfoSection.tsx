@@ -1,4 +1,5 @@
 import { User } from 'lucide-react';
+import { GENDER_OPTIONS, answerLabel } from '../../../../../../shared/client-profile';
 import { ReviewSection, ViewField, EditField, EditSelect, SectionProps } from './shared';
 import { TITLES, GENDERS } from './reviewDialogOptions';
 
@@ -91,7 +92,11 @@ export function PersonalInfoSection({
             }
             syncField="dateOfBirth"
           />
-          <ViewField label="Gender" value={data?.gender} syncField="gender" />
+          <ViewField
+            label="Gender"
+            value={answerLabel(GENDER_OPTIONS, data?.gender)}
+            syncField="gender"
+          />
           <ViewField label="Nationality" value={data?.nationality} syncField="nationality" />
           <ViewField
             label="SA Tax Resident"

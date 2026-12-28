@@ -114,6 +114,34 @@ describe('will drafting', () => {
       }),
     });
   });
+  it('starts with the marriage as the record has it, and names the family’s relationships', async () => {
+    api.get.mockResolvedValue({
+      profile: {
+        ...personalDetails,
+        firstName: 'Ali',
+        lastName: 'Example',
+        residentialAddressLine1: '10 Test Road',
+        residentialProvince: 'western-cape',
+        maritalStatus: 'Married',
+        maritalRegime: 'Out of Community of Property (without accrual)',
+        familyMembers: [
+          { id: 'm1', fullName: 'Sam Example', relationship: 'child' },
+          { id: 'm2', fullName: 'Robin Up', relationship: 'Spouse', idPassportNumber: 'P-42' },
+        ],
+      },
+    });
+    render(<WillDraftingWizard open {...client} onClose={vi.fn()} onComplete={vi.fn()} />);
+    expect(await screen.findByDisplayValue('10 Test Road, Western Cape')).toBeTruthy();
+    expect(screen.getByRole('combobox').textContent).toBe('Married ANC without Accrual');
+    expect(screen.getByDisplayValue('Robin Up')).toBeTruthy();
+    expect(screen.getByDisplayValue('P-42')).toBeTruthy();
+    next();
+    click('Add Executor');
+    fill(/^Full legal name/, 'Toni Example');
+    next();
+    expect(screen.getByDisplayValue('Sam Example')).toBeTruthy();
+    expect(screen.getByDisplayValue('Child')).toBeTruthy();
+  });
   it('blocks a living will until a decision maker is named and updates the same draft', async () => {
     api.get.mockResolvedValue({
       success: true,

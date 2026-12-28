@@ -236,7 +236,7 @@ function text(value: unknown): string {
  * A profile field, wherever it is kept. Most records are flat; those created
  * by the sign-up application nest the same fields under `personalInformation`.
  */
-function field(profile: Profile, name: string): string {
+export function field(profile: Profile, name: string): string {
   const flat = text(profile[name]);
   if (flat) return flat;
   const nested = profile.personalInformation;

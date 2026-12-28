@@ -6,11 +6,16 @@
 import React from 'react';
 import { Label } from '../../../../../ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../../ui/card';
-import { SelectItem } from '../../../../../ui/select';
 import { Separator } from '../../../../../ui/separator';
 import { User, Shield, Banknote } from 'lucide-react';
 import { CountrySelect } from '../../../../../pages/profile/CountrySelect';
 import { CurrencyInputWithCopy, InputWithCopy, SelectWithCopy } from './ProfileFieldsWithCopy';
+import {
+  GENDER_OPTIONS,
+  MARITAL_REGIME_OPTIONS,
+  MARITAL_STATUS_OPTIONS,
+  isMarried,
+} from '../../../../../../shared/client-profile';
 import type { ClientProfileHook } from './clientProfileHook';
 
 interface ClientProfilePersonalCardProps {
@@ -128,10 +133,8 @@ export function ClientProfilePersonalCard({ state, actions }: ClientProfilePerso
               onValueChange={(value) => actions.handleInputChange('gender', value)}
               placeholder="Select gender"
               id="gender"
-            >
-              <SelectItem value="male">Male</SelectItem>
-              <SelectItem value="female">Female</SelectItem>
-            </SelectWithCopy>
+              options={GENDER_OPTIONS}
+            />
           </div>
           <div className="space-y-2">
             <InputWithCopy
@@ -162,14 +165,10 @@ export function ClientProfilePersonalCard({ state, actions }: ClientProfilePerso
               onValueChange={(value) => actions.handleInputChange('maritalStatus', value)}
               placeholder="Select status"
               id="maritalStatus"
-            >
-              <SelectItem value="single">Single</SelectItem>
-              <SelectItem value="married">Married</SelectItem>
-              <SelectItem value="divorced">Divorced</SelectItem>
-              <SelectItem value="widowed">Widowed</SelectItem>
-            </SelectWithCopy>
+              options={MARITAL_STATUS_OPTIONS}
+            />
           </div>
-          {state.profileData.maritalStatus === 'married' && (
+          {isMarried(state.profileData.maritalStatus) && (
             <div className="space-y-2">
               <SelectWithCopy
                 label="Marital Regime"
@@ -177,13 +176,8 @@ export function ClientProfilePersonalCard({ state, actions }: ClientProfilePerso
                 onValueChange={(value) => actions.handleInputChange('maritalRegime', value)}
                 placeholder="Select regime"
                 id="maritalRegime"
-              >
-                <SelectItem value="in_community">In Community of Property</SelectItem>
-                <SelectItem value="out_community_accrual">Out of Community with Accrual</SelectItem>
-                <SelectItem value="out_community_no_accrual">
-                  Out of Community without Accrual
-                </SelectItem>
-              </SelectWithCopy>
+                options={MARITAL_REGIME_OPTIONS}
+              />
             </div>
           )}
         </div>
