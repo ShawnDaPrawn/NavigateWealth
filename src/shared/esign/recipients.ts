@@ -14,10 +14,12 @@ interface Recipient {
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
+export const isEmailAddress = (value: unknown) => ADDRESS.test(text(value));
+
 /** What is still missing before a document can be sent, or null when nothing is. */
 export function recipientsToFinish(recipients: readonly Recipient[]): string | null {
   const unfinished = recipients
-    .filter(({ name, email }) => !text(name) || !ADDRESS.test(text(email)))
+    .filter(({ name, email }) => !text(name) || !isEmailAddress(email))
     .map(({ name, email, role }) => text(name) || text(email) || text(role) || 'every recipient');
   if (unfinished.length === 0) return null;
   return `Add a name and a valid email address for ${[...new Set(unfinished)].join(', ')}.`;

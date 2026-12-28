@@ -13,7 +13,7 @@
  * with the draft. Fields store that key. Older drafts whose fields hold an
  * email still resolve: lookups try the key first, then the email.
  */
-import type { EsignField, SignerFormData } from './types';
+import type { EsignField, SignerFormData, SignerKind } from './types';
 
 type RecipientLike = Pick<SignerFormData, 'email'> & { recipientKey?: string };
 
@@ -65,6 +65,25 @@ export function recipientLabel(
   if (!recipient) return nobody;
   const { name, email, role, order } = recipient;
   return name.trim() || email.trim() || `${role || 'Signer'} ${order ?? 1}`;
+}
+
+/** The role somebody has while nobody has chosen another one for them. */
+export const ROLE_OF_KIND: Record<SignerKind, string> = {
+  signer: 'Signer',
+  witness: 'Witness',
+  cc: 'Receives a copy',
+};
+export const isRoleOfKind = (role: string) => Object.values(ROLE_OF_KIND).includes(role);
+
+const sameText = (a = '', b = '') => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** One person twice, and not two people who share an address, as spouses do. */
+export function samePerson(
+  a: Pick<SignerFormData, 'name' | 'email' | 'clientId'>,
+  b: Pick<SignerFormData, 'name' | 'email' | 'clientId'>,
+): boolean {
+  if (a.clientId && b.clientId) return a.clientId === b.clientId;
+  return sameText(a.email, b.email) && sameText(a.name, b.name);
 }
 
 /** True when the stored `signer_id` belongs to this recipient. */

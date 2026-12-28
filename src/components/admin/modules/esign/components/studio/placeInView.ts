@@ -5,6 +5,13 @@
 import type { EsignField } from '../../types';
 import { defaultDimensionsFor, spotInView } from '../placementMath';
 
+/** One page as the document has it, in PDF points. */
+export interface PageSize {
+  pageNumber: number;
+  width: number;
+  height: number;
+}
+
 export function placeInView(
   field: Partial<EsignField>,
   canvas: Element | null,

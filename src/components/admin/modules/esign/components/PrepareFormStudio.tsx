@@ -23,7 +23,7 @@ import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { StudioToolbar } from './studio/StudioToolbar';
 import { SignerLegend } from './studio/SignerLegend';
 import { SignerPicker } from './studio/SignerPicker';
-import { placeInView, scrollToField } from './studio/placeInView';
+import { placeInView, scrollToField, type PageSize } from './studio/placeInView';
 import { DocumentTabs } from './studio/DocumentTabs';
 import { BulkActionBar } from './studio/BulkActionBar';
 import { SettingsDialog } from './studio/SettingsDialog';
@@ -110,9 +110,7 @@ export function PrepareFormStudio({
   // alignment with neighbouring fields still works with it off.
   const [snapEnabled, setSnapEnabled] = useState(false);
   // Page sizes of the active document, in points (Layout panel shows mm).
-  const [pageSizes, setPageSizes] = useState<
-    Array<{ pageNumber: number; width: number; height: number }>
-  >([]);
+  const [pageSizes, setPageSizes] = useState<PageSize[]>([]);
   // P2.5 2.3 — total page count, populated by PDFViewer once the doc loads.
   const [pageCount, setPageCount] = useState<number>(1);
 
@@ -688,6 +686,7 @@ export function PrepareFormStudio({
           onSave={handleRecipientsSave}
           onClose={() => setShowRecipients(false)}
           signingMode={settingsDraft.signingMode}
+          placesOnly={isTemplate}
         />
       )}
       <div className={cn('flex flex-col h-full bg-gray-50', showRecipients && 'hidden')}>

@@ -20,9 +20,17 @@ interface RecipientsPageProps {
   onClose: () => void;
   /** How the envelope routes; drives the signing-order help text. */
   signingMode?: 'sequential' | 'parallel';
+  /** For a template: asks what each recipient does, and not who they are. */
+  placesOnly?: boolean;
 }
 
-export function RecipientsPage({ signers, onSave, onClose, signingMode }: RecipientsPageProps) {
+export function RecipientsPage({
+  signers,
+  onSave,
+  onClose,
+  signingMode,
+  placesOnly,
+}: RecipientsPageProps) {
   const [draft, setDraft] = useState<SignerFormData[]>(signers);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -74,6 +82,7 @@ export function RecipientsPage({ signers, onSave, onClose, signingMode }: Recipi
             setDirty(true);
           }}
           signingMode={signingMode}
+          placesOnly={placesOnly}
         />
       </div>
     </div>

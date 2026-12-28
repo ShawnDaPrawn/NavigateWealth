@@ -35,6 +35,10 @@ vi.mock('@/components/admin/modules/esign/api', () => ({
   },
 }));
 
+vi.mock('@/shared/api/clientDirectory', () => ({
+  fetchClientDirectory: vi.fn(async () => ({ users: [] })),
+}));
+
 import { PrepareFormStudio } from '@/components/admin/modules/esign/components/PrepareFormStudio';
 
 const envelope = {
@@ -49,13 +53,14 @@ const signers = [
   { email: 'second@test.co', name: 'Signer Two', role: 'signer' },
 ] as unknown as SignerFormData[];
 
-function setup() {
+function setup(props: { isTemplate?: boolean } = {}) {
   return render(
     <PrepareFormStudio
       envelope={envelope}
       signers={signers}
       onBack={vi.fn()}
       onSendForSignature={vi.fn()}
+      {...props}
     />,
   );
 }
@@ -116,6 +121,13 @@ describe('the dialogs the toolbar opens', () => {
     });
     // A page, not a side panel.
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it.each([true, false])('asks who a recipient is, unless it is a template (%s)', async (is) => {
+    const { container } = setup({ isTemplate: is });
+    clickControl(container, /recipient/i);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Recipient' }));
+    expect(screen.queryByText('Select from System') === null).toBe(is);
   });
 
   it('opens the preview dialog', async () => {
