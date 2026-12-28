@@ -10,6 +10,7 @@ import {
   primarySignatureImage,
 } from './esign-validation.ts';
 import { isLockedValue, sastIsoDate } from '../../../shared/esign/fieldText.ts';
+import { evaluateRuleState, isCalculated } from '../../../shared/esign/ruleEngine.ts';
 import type { EsignField } from './esign-types.ts';
 import { getRequestMetadata, audActor } from './esign-route-helpers.ts';
 import {
@@ -119,15 +120,31 @@ app.post(
       const lockedIds = new Set(ownFields.filter(isLockedValue).map((f) => f.id));
 
       // Update field values
+      const answers = new Map(ownFields.map((f) => [f.id, String(f.value ?? '')]));
+      // What the rules read is what they read on the page, or the two could
+      // hide different fields: there a date is filled in from the start, and a
+      // field that a formula fills counts as empty.
+      const forRules = new Map(answers);
+      for (const id of autoDateIds) forRules.set(id, signedOn);
+      const calculatedIds = new Set(ownFields.filter(isCalculated).map((f) => f.id));
       if (field_values && Array.isArray(field_values)) {
         for (const fv of field_values) {
           if (fv.field_id && fv.value !== undefined) {
             if (autoDateIds.has(fv.field_id) || lockedIds.has(fv.field_id)) continue;
             await updateFieldValue(fv.field_id, fv.value);
+            answers.set(fv.field_id, String(fv.value ?? ''));
+            if (!calculatedIds.has(fv.field_id)) forRules.set(fv.field_id, String(fv.value ?? ''));
           }
         }
       }
-      for (const id of autoDateIds) await updateFieldValue(id, signedOn);
+      // A field its own rules hide was never shown to the signer, so nothing of
+      // it may print: no answer, no text or detail of the sender's, no date.
+      const rules = evaluateRuleState(ownFields, Object.fromEntries(forRules));
+      const isHidden = (id: string) => rules[id]?.visible === false;
+      for (const f of ownFields) {
+        if (isHidden(f.id) && answers.get(f.id)) await updateFieldValue(f.id, '');
+      }
+      for (const id of autoDateIds) if (!isHidden(id)) await updateFieldValue(id, signedOn);
 
       // Update signer status + P6 evidence stamps
       const { ip, userAgent } = getRequestMetadata(c);

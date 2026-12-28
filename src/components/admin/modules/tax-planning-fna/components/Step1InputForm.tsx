@@ -30,6 +30,9 @@ interface Step1Props {
   intakeMode?: boolean;
   submitLabel?: string;
   onSaveDraft?: (inputs: TaxPlanningInputs) => void;
+  /** Hands over a way to read the form as it stands, so that leaving it keeps
+   * what was typed (the client's own intake). */
+  trackDraft?: (read: () => TaxPlanningInputs) => void;
 }
 
 type TaxStep1Tab = 'profile' | 'financial';
@@ -88,6 +91,7 @@ export function Step1InputForm({
   intakeMode = false,
   submitLabel,
   onSaveDraft,
+  trackDraft,
 }: Step1Props) {
   const [activeTab, setActiveTab] = useState<string>('profile');
   const [prefillStarted, setPrefillStarted] = useState(false);
@@ -100,7 +104,8 @@ export function Step1InputForm({
   const [answered, setAnswered] = useState<readonly string[]>(() => Object.keys(initialData));
 
   const { PrefillUI, startPrefill } = useFormPrefill({
-    clientId,
+    // Only staff may read the record this way; a client's own form was refused.
+    clientId: intakeMode ? undefined : clientId,
     formId: 'tax-fna-step1',
     // Only what has been answered, so the client's record fills in the rest.
     currentValues: Object.fromEntries(
@@ -120,6 +125,9 @@ export function Step1InputForm({
       void startPrefill();
     }
   }, [clientId, prefillStarted, initialData, startPrefill]);
+
+  // After every render, so the reader always sees what is in the form now.
+  useEffect(() => trackDraft?.(() => formData));
 
   const handleChange = (field: keyof TaxPlanningInputs, value: string | number | boolean) => {
     setFormData((prev) => ({ ...prev, [field]: value }));

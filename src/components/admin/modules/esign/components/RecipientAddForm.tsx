@@ -236,9 +236,7 @@ export function RecipientAddForm({
                     <div className="p-4 text-center text-sm text-gray-500">Loading clients...</div>
                   ) : filteredClients.length === 0 ? (
                     <div className="p-4 text-center text-sm text-gray-500">
-                      {searchQuery
-                        ? 'No matching active or pending clients found'
-                        : 'No eligible clients available'}
+                      {searchQuery ? 'No matching clients found' : 'No eligible clients available'}
                     </div>
                   ) : (
                     filteredClients.slice(0, 20).map((client) => (

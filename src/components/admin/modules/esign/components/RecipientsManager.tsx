@@ -82,7 +82,13 @@ interface DirectoryClient {
   user_metadata?: Record<string, unknown>;
   profile?: Record<string, unknown>;
   application_status?: string;
+  account_status?: string | null;
+  deleted?: boolean;
+  suspended?: boolean;
 }
+
+/** Nobody is asked to sign whose application was declined or whose account is not open. */
+const NOT_ASKED = ['declined', 'suspended', 'closed'];
 
 export function RecipientsManager({
   signers,
@@ -137,8 +143,9 @@ export function RecipientsManager({
     try {
       const response = await fetchClientDirectory<DirectoryClient>();
       const users = response?.users || response?.clients || [];
-      // Filter to active and pending clients only, then map to simplified shape
       const eligible = users
+        .filter((u) => !u.deleted && !u.suspended && !NOT_ASKED.includes(u.account_status!))
+        .filter((u) => !NOT_ASKED.includes(u.application_status!))
         .map((u) => {
           // Server may return profile as flat ProfileData or nested ClientProfile
           const pi =
@@ -155,19 +162,12 @@ export function RecipientsManager({
                 '',
             ),
             email: u.email || '',
-            status: u.application_status || 'active',
+            status: (u.application_status || 'active').replace(/_/g, ' '),
             nationalId: (u.user_metadata?.nationalId ||
               pi?.idNumber ||
               pi?.passportNumber ||
               undefined) as string | undefined,
           };
-        })
-        .filter((client: SystemClient) => {
-          const status = client.status.toLowerCase();
-          // Include active, pending, approved, onboarded clients
-          return (
-            ['active', 'pending', 'approved', 'onboarded', 'unknown'].includes(status) || !status
-          );
         })
         .filter((client: SystemClient) => client.email); // Must have an email
       setSystemClients(eligible);

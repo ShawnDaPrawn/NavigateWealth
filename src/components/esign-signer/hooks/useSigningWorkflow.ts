@@ -15,10 +15,9 @@ import { useSigningPdf } from './useSigningPdf';
 import { initialZoom, usePageZoom } from './usePageZoom';
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import type { SignerSessionData, SignatureData, SignerField } from '../types';
-import { evaluateRuleState } from '../services/ruleEngine';
+import { evaluateRuleState, pruneHiddenValues } from '../../../shared/esign/ruleEngine';
 import { esignSignerService, uploadAttachmentForSigner } from '../services/esignSignerService';
-import { inProgressKey } from '../signingIdentity';
-import { useInProgressSignatures } from '../useInProgressSignatures';
+import { forgetProgress, useInProgressSignatures } from '../useInProgressSignatures';
 import { checkFieldText, isoDateOf, typesInPlace } from '../fieldTextRules';
 import { useFieldSteps } from './useFieldSteps';
 import { isLockedValue, sastIsoDate } from '../../../shared/esign/fieldText';
@@ -120,7 +119,10 @@ export function useSigningWorkflow(
 
   // P3.5 — hidden file input wired up to the active attachment field.
   const attachmentInputRef = useRef<HTMLInputElement>(null);
-  const [_attachmentUploading, setAttachmentUploading] = useState<string | null>(null);
+  // Files still on their way. The document cannot be sent before they arrive:
+  // sending ends the link, and the file would be refused without a word.
+  const [uploads, setUploads] = useState(0);
+  const isUploading = uploads > 0;
   const [_attachments, setAttachments] = useState<
     Record<string, { id: string; filename: string; size: number }>
   >({});
@@ -178,6 +180,23 @@ export function useSigningWorkflow(
     [signerFields, valuesMap],
   );
 
+  // "Clear when hidden" in the studio: the answer goes when its field does, so
+  // the field is empty if it comes back. (Without it the answer comes back.)
+  // A detail of the sender's that the signer had corrected is emptied: taken
+  // out, the correction would give way to the detail it had replaced.
+  useEffect(() => {
+    const kept = pruneHiddenValues(signerFields, valuesMap, ruleState);
+    if (kept === valuesMap) return;
+    const theirs = new Set(signerFields.filter((f) => f.value).map((f) => f.id));
+    setSignatures((prev) => {
+      const isKept = (s: SignatureData) => s.field_id in kept || !(s.field_id in valuesMap);
+      if (prev.every(isKept)) return prev;
+      return prev
+        .filter((s) => isKept(s) || theirs.has(s.field_id))
+        .map((s) => (isKept(s) ? s : { ...s, value: '' }));
+    });
+  }, [signerFields, valuesMap, ruleState]);
+
   // Visible fields drive everything user-facing — render, gating,
   // navigation. Hidden fields stay in `signerFields` so the rule
   // engine can still resolve cross-references in their formulas if
@@ -215,12 +234,10 @@ export function useSigningWorkflow(
   const isFieldFilledByPrefillOrSig = useCallback(
     (field: SignerField) => {
       const sig = signatures.find((s) => s.field_id === field.id);
-      if (sig && (sig.value ?? '').trim() !== '') return true;
       // Any value the field arrived with counts: a prefill, or a default the
       // sender typed. Only prefills counted, so a field showing the sender's
       // default still blocked "Finish". (Sending now keeps those values.)
-      if ((field.value ?? '').trim() !== '') return true;
-      return false;
+      return (sig?.value ?? field.value ?? '').trim() !== '';
     },
     [signatures],
   );
@@ -414,7 +431,9 @@ export function useSigningWorkflow(
   const saveDate = useCallback(() => {
     if (!currentField || !dateInput) return false;
 
-    const formatted = new Date(dateInput).toLocaleDateString('en-ZA', {
+    // Midnight where the signer is. The bare date is midnight in Greenwich,
+    // which to a signer in the Americas is still the day before.
+    const formatted = new Date(`${dateInput}T00:00:00`).toLocaleDateString('en-ZA', {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -495,20 +514,21 @@ export function useSigningWorkflow(
    *  consent). Its label, behaviour and styling follow the phase and what is
    *  left to fill. */
   const handlePrimaryCta = useCallback(() => {
-    if (isFieldsLocked) return;
+    if (isFieldsLocked || isUploading) return;
     if (phase === 'reading') setPhase('signing');
     if (phase === 'reading' || !allRequiredFieldsCompleted) {
       next();
       return;
     }
     setShowConsentDialog(true);
-  }, [phase, isFieldsLocked, allRequiredFieldsCompleted, next]);
+  }, [phase, isFieldsLocked, isUploading, allRequiredFieldsCompleted, next]);
 
   const primaryCtaLabel = useMemo(() => {
     if (isFieldsLocked) return 'Locked';
+    if (isUploading) return 'Uploading';
     if (phase === 'reading') return 'Start';
     return allRequiredFieldsCompleted ? 'Finish' : 'Next field';
-  }, [phase, allRequiredFieldsCompleted, isFieldsLocked]);
+  }, [phase, allRequiredFieldsCompleted, isFieldsLocked, isUploading]);
 
   const primaryCtaTone = useMemo(() => {
     if (isFieldsLocked) return 'bg-gray-400 hover:bg-gray-400 cursor-not-allowed';
@@ -531,7 +551,12 @@ export function useSigningWorkflow(
       // submission payload so the server-rendered PDF/certificate sees
       // the same numbers the signer saw on screen. Skip if the field
       // is hidden or the formula failed to evaluate.
-      const augmented: SignatureData[] = signatures.slice();
+      // Only what is on the page is sent. An answer typed before its field was
+      // hidden, or a signature applied to a block that was never shown, was
+      // sent as well, and was printed on the signed document.
+      const augmented: SignatureData[] = signatures.filter(
+        (s) => ruleState[s.field_id]?.visible !== false,
+      );
       for (const f of signerFields) {
         const calcDisplay = ruleState[f.id]?.calculatedValue;
         if (!calcDisplay) continue;
@@ -545,12 +570,7 @@ export function useSigningWorkflow(
       }
       const result = await submitSignature(token, augmented);
       if (result.success) {
-        // Clear in-progress local cache on success.
-        try {
-          window.localStorage.removeItem(inProgressKey(token));
-        } catch {
-          /* noop */
-        }
+        forgetProgress(token);
         onComplete();
       } else {
         setError(result.error || 'Failed to submit signature. Please try again.');
@@ -567,7 +587,8 @@ export function useSigningWorkflow(
     setShowRejectDialog(false);
     const failure = await onReject(rejectReason);
     if (failure) setError(failure);
-  }, [rejectReason, onReject]);
+    else forgetProgress(token);
+  }, [rejectReason, onReject, token]);
 
   // ==================== PAUSE / SAVE & FINISH LATER ====================
 
@@ -643,7 +664,7 @@ export function useSigningWorkflow(
     const isCalculated = !!meta.calculated?.formula;
     const effectiveSignatureValue =
       calculatedDisplay ?? signature?.value ?? (field.value ? field.value : undefined);
-    const isFilledEffective = !!calculatedDisplay || !!signature || !!field.value;
+    const isFilledEffective = !!effectiveSignatureValue;
     const isNext = steps.guideFieldId === field.id;
     return {
       signature,
@@ -693,7 +714,7 @@ export function useSigningWorkflow(
       return;
     }
     const fieldId = currentField.id;
-    setAttachmentUploading(fieldId);
+    setUploads((n) => n + 1);
     try {
       const result = await uploadAttachmentForSigner(token, fieldId, file);
       setAttachments((prev) => ({
@@ -712,7 +733,7 @@ export function useSigningWorkflow(
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to upload attachment.');
     } finally {
-      setAttachmentUploading(null);
+      setUploads((n) => n - 1);
     }
   };
 
@@ -723,6 +744,7 @@ export function useSigningWorkflow(
     zoomMax,
     docRef,
     isSubmitting,
+    isUploading,
     error,
     setError,
     showRejectDialog,

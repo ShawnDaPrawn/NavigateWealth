@@ -2,7 +2,7 @@
  * ClientFNAIntakeWizard — client-led Step 1 intake per FNA domain
  */
 
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -33,6 +33,18 @@ import { Step1InputForm as LazyMedicalStep1 } from '../../admin/modules/medical-
 import { Step1InformationGathering as LazyRiskStep1 } from '../../admin/modules/risk-planning-fna';
 import { Step1InputForm as LazyTaxStep1 } from '../../admin/modules/tax-planning-fna';
 
+/** How often answers are kept while the client goes on typing. The server
+ * takes 60 saves an hour from one person. */
+const KEEP_EVERY_MS = 90_000;
+
+type Answers = Record<string, unknown>;
+
+/** The retirement form holds its assumptions beside the answers; both are kept. */
+const retirementAnswers = (data: RetirementFNAInputs, assumptions: RetirementFNAAdjustments) => ({
+  ...data,
+  assumptions,
+});
+
 interface ClientFNAIntakeWizardProps {
   clientId: string;
   domain: FnaIntakeDomain;
@@ -50,27 +62,68 @@ export function ClientFNAIntakeWizard({
 }: ClientFNAIntakeWizardProps) {
   const queryClient = useQueryClient();
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [session, setSession] = useState<FnaIntakeSession | null>(null);
-  const [pendingInputs, setPendingInputs] = useState<Record<string, unknown>>({});
+  const [pendingInputs, setPendingInputs] = useState<Answers>({});
+  // What the form opens with. It does not follow later saves: a form that is
+  // handed its answers again puts them over what was typed during the save.
+  const [openedWith, setOpenedWith] = useState<Answers>({});
   const [showConsent, setShowConsent] = useState(false);
   const [showProjection, setShowProjection] = useState(false);
 
   const isReadOnly = readOnlyProp || session?.status === 'submitted';
-  const hasSavedInputs = Object.keys(pendingInputs).length > 0;
+  const hasSavedInputs = Object.keys(openedWith).length > 0;
+
+  // Reads the open form as it stands (each form registers itself), and what
+  // of it the server already has.
+  const readForm = useRef<(() => Answers) | null>(null);
+  const savedText = useRef<string | null>(null);
+  const trackDraft = useCallback((read: () => unknown) => {
+    readForm.current = read as () => Answers;
+    savedText.current ??= JSON.stringify(read());
+  }, []);
+
+  // One save at a time, so an older one cannot land after a newer one.
+  const lastSave = useRef<Promise<unknown>>(Promise.resolve());
+  const save = useCallback(
+    (inputs: Answers) => {
+      const asTyped = JSON.stringify(readForm.current?.() ?? inputs);
+      const before = savedText.current;
+      savedText.current = asTyped;
+      const saving = lastSave.current.then(() => saveIntakeDraft(clientId, domain, inputs));
+      lastSave.current = saving.catch(() => {
+        if (savedText.current === asTyped) savedText.current = before;
+      });
+      return saving;
+    },
+    [clientId, domain],
+  );
+
+  /** The answers in the form that the server does not have, or null. */
+  const unsavedAnswers = useCallback((): Answers | null => {
+    const inputs = readForm.current?.();
+    return inputs && JSON.stringify(inputs) !== savedText.current ? inputs : null;
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       setLoading(true);
+      setLoadFailed(false);
+      readForm.current = null;
+      savedText.current = null;
       try {
         const draft = await getIntakeDraft(clientId, domain);
         if (!cancelled) {
           setSession(draft);
           setPendingInputs(draft?.inputs ?? {});
+          setOpenedWith(draft?.inputs ?? {});
         }
       } catch {
-        if (!cancelled) toast.error('Could not load your saved progress');
+        // An empty form here was saved over the answers it could not load.
+        if (!cancelled) setLoadFailed(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -79,18 +132,38 @@ export function ClientFNAIntakeWizard({
     return () => {
       cancelled = true;
     };
-  }, [clientId, domain]);
+  }, [clientId, domain, attempt]);
 
   const invalidateStatus = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: fnaKeys.batchStatus(clientId) });
   }, [clientId, queryClient]);
+
+  // "Your progress is saved as you go": while the client types, when they turn
+  // to another app, and when they go to another page. Quietly, and only when
+  // something changed; a save that fails is tried again the next time.
+  useEffect(() => {
+    const keep = () => {
+      const inputs = unsavedAnswers();
+      if (inputs) save(inputs).then(invalidateStatus, () => undefined);
+    };
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') keep();
+    };
+    const timer = setInterval(keep, KEEP_EVERY_MS);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onHide);
+      keep();
+    };
+  }, [unsavedAnswers, save, invalidateStatus]);
 
   const persistDraft = useCallback(
     async (inputs: Record<string, unknown>) => {
       if (isReadOnly) return null;
       setIsSaving(true);
       try {
-        const saved = await saveIntakeDraft(clientId, domain, inputs);
+        const saved = await save(inputs);
         setSession(saved);
         setPendingInputs(inputs);
         invalidateStatus();
@@ -103,8 +176,19 @@ export function ClientFNAIntakeWizard({
         setIsSaving(false);
       }
     },
-    [clientId, domain, invalidateStatus, isReadOnly],
+    [save, invalidateStatus, isReadOnly],
   );
+
+  const handleContinueLater = useCallback(async () => {
+    // A save that is still on its way can fail, and then this is the last
+    // chance to keep what it held.
+    setIsSaving(true);
+    await lastSave.current;
+    setIsSaving(false);
+    const inputs = unsavedAnswers();
+    if (inputs && !(await persistDraft(inputs))) return;
+    onCancel?.();
+  }, [unsavedAnswers, persistDraft, onCancel]);
 
   const handleContinue = useCallback(
     async (inputs: Record<string, unknown>) => {
@@ -155,10 +239,36 @@ export function ClientFNAIntakeWizard({
     return <BrandSectionLoader title="Loading your discovery form" />;
   }
 
-  const retirementInitial = pendingInputs as Partial<RetirementFNAInputs>;
-  const medicalInitial = pendingInputs as Partial<MedicalFNAInputs>;
-  const riskInitial = pendingInputs as Partial<InformationGatheringInput>;
-  const taxInitial = pendingInputs as Partial<TaxPlanningInputs>;
+  if (loadFailed) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <span>We could not load your saved answers. Check your connection and try again.</span>
+        <div className="flex shrink-0 gap-2">
+          {onCancel && (
+            <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+              Go back
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setAttempt((n) => n + 1)}
+          >
+            Try again
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const retirementInitial = openedWith as Partial<RetirementFNAInputs>;
+  const medicalInitial = openedWith as Partial<MedicalFNAInputs>;
+  const riskInitial = openedWith as Partial<InformationGatheringInput>;
+  const taxInitial = openedWith as Partial<TaxPlanningInputs>;
 
   return (
     <div className="space-y-4">
@@ -167,7 +277,14 @@ export function ClientFNAIntakeWizard({
           <p className="text-sm text-gray-600">
             Your progress is saved as you go. You can leave and return anytime to finish.
           </p>
-          <Button type="button" variant="outline" size="sm" onClick={onCancel} className="shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void handleContinueLater()}
+            disabled={isSaving}
+            className="shrink-0"
+          >
             Continue later
           </Button>
         </div>
@@ -192,7 +309,9 @@ export function ClientFNAIntakeWizard({
       ) : (
         <>
           {domain === 'retirement' && showProjection && (
-            <RetirementIllustrativeProjection inputs={retirementInitial} />
+            <RetirementIllustrativeProjection
+              inputs={pendingInputs as Partial<RetirementFNAInputs>}
+            />
           )}
 
           <Suspense
@@ -210,9 +329,12 @@ export function ClientFNAIntakeWizard({
                 intakeMode
                 hideAssumptionsTab
                 submitLabel="Continue to submit"
-                onSaveDraft={(data, assumptions) => void persistDraft({ ...data, ...assumptions })}
+                trackDraft={(read) => trackDraft(() => retirementAnswers(...read()))}
+                onSaveDraft={(data, assumptions) =>
+                  void persistDraft(retirementAnswers(data, assumptions))
+                }
                 onNext={(data: RetirementFNAInputs, assumptions: RetirementFNAAdjustments) =>
-                  void handleContinue({ ...data, assumptions })
+                  void handleContinue(retirementAnswers(data, assumptions))
                 }
               />
             )}
@@ -223,6 +345,7 @@ export function ClientFNAIntakeWizard({
                 initialData={hasSavedInputs ? medicalInitial : undefined}
                 intakeMode
                 submitLabel="Continue to submit"
+                trackDraft={trackDraft}
                 onSaveDraft={(data: MedicalFNAInputs) =>
                   void persistDraft(data as unknown as Record<string, unknown>)
                 }
@@ -238,6 +361,7 @@ export function ClientFNAIntakeWizard({
                 initialData={hasSavedInputs ? riskInitial : undefined}
                 intakeMode
                 submitLabel="Continue to submit"
+                trackDraft={trackDraft}
                 onSaveDraft={(data: InformationGatheringInput) =>
                   void persistDraft(data as unknown as Record<string, unknown>)
                 }
@@ -253,6 +377,7 @@ export function ClientFNAIntakeWizard({
                 initialData={hasSavedInputs ? taxInitial : {}}
                 intakeMode
                 submitLabel="Continue to submit"
+                trackDraft={trackDraft}
                 onSaveDraft={(data: TaxPlanningInputs) =>
                   void persistDraft(data as unknown as Record<string, unknown>)
                 }
@@ -264,9 +389,10 @@ export function ClientFNAIntakeWizard({
 
             {domain === 'investment' && (
               <InvestmentIntakeStep1
-                initialInputs={pendingInputs}
+                initialInputs={openedWith}
                 isSaving={isSaving}
                 readOnly={false}
+                trackDraft={trackDraft}
                 onSaveDraft={(inputs) => void persistDraft(inputs)}
                 onContinue={(inputs) => void handleContinue(inputs)}
               />
@@ -274,9 +400,10 @@ export function ClientFNAIntakeWizard({
 
             {domain === 'estate' && (
               <EstateIntakeStep1
-                initialInputs={pendingInputs}
+                initialInputs={openedWith}
                 isSaving={isSaving}
                 readOnly={false}
+                trackDraft={trackDraft}
                 onSaveDraft={(inputs) => void persistDraft(inputs)}
                 onContinue={(inputs) => void handleContinue(inputs)}
               />

@@ -2,7 +2,7 @@
  * Client estate intake — will status and asset/liability facts (no death-estate modeling).
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { CurrencyInputField } from '@/components/ui/currency-input';
@@ -34,6 +34,9 @@ interface EstateIntakeStep1Props {
   initialInputs?: Record<string, unknown>;
   onContinue: (inputs: Record<string, unknown>) => void;
   onSaveDraft: (inputs: Record<string, unknown>) => void;
+  /** Hands over a way to read the form as it stands, so that leaving it keeps
+   * what was typed (the client's own intake). */
+  trackDraft?: (read: () => Record<string, unknown>) => void;
   isSaving?: boolean;
   readOnly?: boolean;
 }
@@ -50,6 +53,7 @@ export function EstateIntakeStep1({
   initialInputs = {},
   onContinue,
   onSaveDraft,
+  trackDraft,
   isSaving = false,
   readOnly = false,
 }: EstateIntakeStep1Props) {
@@ -75,6 +79,9 @@ export function EstateIntakeStep1({
     liabilities,
     planningNotes: notes,
   });
+
+  // After every render, so the reader always sees what is in the form now.
+  useEffect(() => trackDraft?.(buildInputs));
 
   return (
     <div className="space-y-4">

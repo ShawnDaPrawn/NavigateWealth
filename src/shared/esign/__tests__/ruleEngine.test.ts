@@ -6,7 +6,7 @@ import {
   isFieldVisible,
   pruneHiddenValues,
 } from '../ruleEngine';
-import type { SignerField } from '../../types';
+import type { SignerField } from '../../../components/esign-signer/types';
 
 function makeField(overrides: Partial<SignerField> & { id: string }): SignerField {
   return {
@@ -149,6 +149,25 @@ describe('evaluateRuleState — calculated values', () => {
   it('treats non-numeric fields as 0', () => {
     const fields = [makeField({ id: 'c', ...calculated('{field:x} + 5') })];
     expect(evaluateRuleState(fields, { x: 'not-a-number' }).c.calculatedValue).toBe('5.00');
+  });
+
+  it('leaves an amount out of a sum once its field is hidden', () => {
+    const fields = [
+      makeField({ id: 'more' }),
+      makeField({ id: 'own' }),
+      makeField({
+        id: 'extra',
+        ...conditional([{ sourceFieldId: 'more', operator: 'is_checked' }]),
+      }),
+      makeField({ id: 'total', ...calculated('{field:own} + {field:extra}') }),
+    ];
+    const typed = { own: '100', extra: '50' };
+    expect(evaluateRuleState(fields, { ...typed, more: 'true' }).total.calculatedValue).toBe(
+      '150.00',
+    );
+    expect(evaluateRuleState(fields, { ...typed, more: 'false' }).total.calculatedValue).toBe(
+      '100.00',
+    );
   });
 
   it('returns null for division by zero and malformed formulas', () => {

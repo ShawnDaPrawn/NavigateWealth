@@ -41,6 +41,9 @@ interface Step1Props {
   intakeMode?: boolean;
   submitLabel?: string;
   onSaveDraft?: (data: InformationGatheringInput) => void;
+  /** Hands over a way to read the form as it stands, so that leaving it keeps
+   * what was typed (the client's own intake). */
+  trackDraft?: (read: () => InformationGatheringInput) => void;
 }
 
 function formatOptionalNumber(value: number | undefined | null, fallback = '0'): string {
@@ -174,6 +177,7 @@ export function Step1InformationGathering({
   intakeMode = false,
   submitLabel,
   onSaveDraft,
+  trackDraft,
 }: Step1Props) {
   // Tab state management
   const [activeTab, setActiveTab] = React.useState<string>('income');
@@ -198,7 +202,8 @@ export function Step1InformationGathering({
   // Client keys reach this form only through the shared review prefill. The
   // review stays available throughout; only the automatic start is gated.
   const { PrefillUI, startPrefill, refreshFromPolicies, refreshing } = useFormPrefill({
-    clientId,
+    // Only staff may read the record this way; a client's own form was refused.
+    clientId: intakeMode ? undefined : clientId,
     formId: 'risk-fna-step1',
     currentValues: form.getValues() as Record<string, unknown>,
     autoOpenReview: !intakeMode,
@@ -333,6 +338,9 @@ export function Step1InformationGathering({
       populateFromInitialData(initialData!);
     }
   }, [initialData, populateFromInitialData]);
+
+  // After every render, so the reader always sees what is in the form now.
+  useEffect(() => trackDraft?.(() => transformFormToInput(form.getValues())));
 
   const onSubmit = (formValues: InformationGatheringFormValues) => {
     const inputData = transformFormToInput(formValues);
