@@ -191,7 +191,8 @@ export function generateContactPdf(data: ContactPdfData): string {
     y = headerY - 30;
 
     // ── Title ────────────────────────────────────────────────────────────────
-    for (const line of wordWrap(data.title, 50)) {
+    // One line of words, whatever breaks were typed into a name or a product.
+    for (const line of wordWrap(data.title.replace(/\s+/g, ' '), 50)) {
       stream += `BT\n`;
       stream += `0.067 0.094 0.153 rg\n`; // #111827
       stream += `/F2 16 Tf\n`;
@@ -249,7 +250,9 @@ export function generateContactPdf(data: ContactPdfData): string {
     const floor = margin + 140; // leave room for message/banner/footer
 
     for (let next = 0; next < detailLines.length;) {
-      if (next > 0) startPage();
+      // Whenever not one more line fits, the first one included: without room
+      // for a line this loop would never end.
+      if (y < floor) startPage();
       const onThisPage: typeof detailLines = [];
       let height = 0;
       while (next < detailLines.length && y - height >= floor) {

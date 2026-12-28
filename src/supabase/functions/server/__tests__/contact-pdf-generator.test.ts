@@ -397,6 +397,21 @@ describe('fields and message', () => {
     expect(out.match(/\/F2 16 Tf/g)).toHaveLength(2);
   });
 
+  it.each([
+    ['line breaks, which the public form lets through', 'a\n'.repeat(50)],
+    ['more words than a page holds', 'Maximilian '.repeat(300)],
+  ])('ends, and prints every answer on a page, when the title has %s', (_, title) => {
+    // Without room for one answer below the title the loop never ended, so one
+    // request to a public form could use up the server's memory.
+    const out = pdf({ title });
+    for (const { label, value } of base().fields) {
+      const row = out.match(new RegExp(`([\\d.-]+) Td\n\\(${label}:\\) Tj`));
+      expect(Number(row?.[1])).toBeGreaterThan(85); // the footer starts there
+      expect(out).toContain(`(${value}) Tj`);
+    }
+    expect(out).toContain(`/Count ${title.includes('\n') ? 1 : 2} `);
+  });
+
   it('preserves blank lines between paragraphs', () => {
     // `wordWrap` pushes an empty line for an empty paragraph, so the shape of a
     // client's message survives.
