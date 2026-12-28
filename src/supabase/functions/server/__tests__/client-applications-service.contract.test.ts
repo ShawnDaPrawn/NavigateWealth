@@ -5,6 +5,7 @@ import { seedAuthUser, USER_ID } from './helpers/auth-routes-harness.ts';
 import * as kv from '../kv_store.tsx';
 import { clientApplicationsService as service } from '../client-applications-service.ts';
 import app from '../client-applications-routes.ts';
+import { completeAnswers } from '../../../../shared/client-application/__tests__/completeAnswers.ts';
 
 vi.mock('../kv_store.tsx', async () =>
   (await import('./helpers/contract-harness.ts')).makeKvMock(),
@@ -25,13 +26,14 @@ const profile = `user_profile:${USER_ID}:personal_info`;
 const client = { type: 'client', userId: USER_ID, timestamp: '2026-04-01T10:00:00Z' } as const;
 const admin = { ...client, type: 'admin', userId: 'staff' } as const;
 const details = {
+  ...completeAnswers,
   firstName: 'Alex',
   lastName: 'Botha',
   emailAddress: 'alex@example.test',
-  cellphoneNumber: '0820000000',
-  termsAccepted: true,
   signatureFullName: 'Alex Botha',
 };
+/** The answers a page needs before the next one opens: all but these. */
+const needed = Object.keys(details).filter((f) => !['middleName', 'maritalRegime'].includes(f));
 const post = (path: string, body: unknown) => request(app, path, { method: 'POST', body });
 
 beforeEach(() => {
@@ -172,7 +174,7 @@ describe('submission for review', () => {
     await service.saveStep(id, 1, { firstName: 'Alex' }, client);
     const response = await post('/submit', { userId: USER_ID });
     expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ error: expect.stringContaining('2, 3, 4, 5') });
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining('Step 1 of 5') });
     expect(await service.getById(id)).toMatchObject({ status: 'in_progress', submittedAt: null });
     expect(mail.sendAdminApplicationNotification).not.toHaveBeenCalled();
     expect(mail.sendClientApplicationReceivedEmail).not.toHaveBeenCalled();
@@ -300,7 +302,7 @@ describe('submission for review', () => {
       { lastName: 'Botha' },
       { emailAddress: details.emailAddress },
       { cellphoneNumber: details.cellphoneNumber },
-      { termsAccepted: true, signatureFullName: 'Alex Botha' },
+      { ...details, firstName: undefined, lastName: undefined },
     ];
     for (const [index, data] of steps.entries()) await service.saveStep(id, index + 1, data, admin);
     expect(await service.getStep(id, 2)).toMatchObject({ data: steps[1], completedBy: admin });
@@ -319,22 +321,18 @@ describe('submission for review', () => {
     expect(kvStore.get(profile)).toMatchObject({ applicationStatus: 'submitted' });
   });
 
-  it.each(Object.keys(details))(
-    'blocks a bulk submission missing %s before notification',
-    async (field) => {
-      const id = String((await service.create(USER_ID)).id);
-      await service.saveProgress(
-        id,
-        { ...details, [field]: field === 'termsAccepted' ? false : '' },
-        USER_ID,
-      );
-      await expect(service.submit(id, client)).rejects.toThrow(/Cannot submit/);
-      expect(await service.getById(id)).toMatchObject({ status: 'in_progress', submittedAt: null });
-      expect(kvStore.get(profile)).toMatchObject({ accountStatus: 'application_in_progress' });
-      expect(mail.sendClientApplicationReceivedEmail).not.toHaveBeenCalled();
-      expect(mail.sendAdminApplicationNotification).not.toHaveBeenCalled();
-    },
-  );
+  // Until December 2026 only a name, contact details, the terms and a signature
+  // were asked for: applications reached the office without an identity number.
+  it.each(needed)('blocks a bulk submission missing %s before notification', async (field) => {
+    const id = String((await service.create(USER_ID)).id);
+    const none = typeof details[field as keyof typeof details] === 'string' ? '' : false;
+    await service.saveProgress(id, { ...details, [field]: none }, USER_ID);
+    await expect(service.submit(id, client)).rejects.toThrow(/Cannot submit/);
+    expect(await service.getById(id)).toMatchObject({ status: 'in_progress', submittedAt: null });
+    expect(kvStore.get(profile)).toMatchObject({ accountStatus: 'application_in_progress' });
+    expect(mail.sendClientApplicationReceivedEmail).not.toHaveBeenCalled();
+    expect(mail.sendAdminApplicationNotification).not.toHaveBeenCalled();
+  });
 
   it.each([
     ['bulk form', { ...details, termsAccepted: 'false' }],

@@ -19,6 +19,7 @@ import { useNavigate } from 'react-router';
 import { validatePassword } from '../../../utils/auth/passwordValidation';
 import { projectId, publicAnonKey } from '../../../utils/supabase/info';
 import { getUserErrorMessage, isError } from '../../../utils/errorUtils';
+import { internationalNumber } from '../../../shared/formatting/phone';
 import { toast } from 'sonner';
 
 export function useSignupForm() {
@@ -68,6 +69,10 @@ export function useSignupForm() {
     // Validate cellphone
     if (!cellphone.trim()) {
       setError('Please enter your cellphone number');
+      return;
+    }
+    if (!internationalNumber(countryCode, cellphone)) {
+      setError('Please enter a valid cellphone number');
       return;
     }
 

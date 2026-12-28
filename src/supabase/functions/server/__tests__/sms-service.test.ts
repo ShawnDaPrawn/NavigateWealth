@@ -34,6 +34,7 @@ it.each([
   ['082-000-0000', to],
   ['27820000000', to],
   ['+27 (82) 000-0000', to],
+  ['+27 082 000 0000', to],
   ['441234567890', '+441234567890'],
 ] as const)('normalises %s before delivery', (raw, expected) => {
   expect(toE164(raw)).toBe(expected);

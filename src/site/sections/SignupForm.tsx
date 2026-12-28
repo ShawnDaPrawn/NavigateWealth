@@ -41,6 +41,7 @@ const SIGNUP_FIELD_ERRORS: Record<string, Field> = {
   'Please enter your first name': 'firstName',
   'Please enter your surname': 'surname',
   'Please enter your cellphone number': 'cellphone',
+  'Please enter a valid cellphone number': 'cellphone',
   'Please enter a valid email address': 'email',
   'Password does not meet security requirements. Please check the requirements below.': 'password',
   'Passwords do not match': 'confirmPassword',
