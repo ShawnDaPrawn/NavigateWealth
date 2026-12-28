@@ -161,20 +161,6 @@ export const RiskPlanningFnaAPI = {
   },
 
   /**
-   * Hard delete FNA (permanent deletion)
-   * Use with caution — this cannot be undone
-   */
-  async hardDelete(fnaId: string): Promise<void> {
-    logger.debug('[RiskPlanningFnaAPI] Hard deleting FNA', { fnaId });
-    try {
-      await api.delete(`/risk-planning-fna/hard-delete/${fnaId}`);
-    } catch (error) {
-      logger.error('Failed to hard delete Risk Planning FNA', error);
-      throw error;
-    }
-  },
-
-  /**
    * Get FNA by ID
    */
   async getById(fnaId: string): Promise<PublishedFNA> {

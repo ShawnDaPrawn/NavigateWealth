@@ -31,15 +31,7 @@ export async function initializeStorageBuckets(): Promise<void> {
   const supabase = getSupabase();
 
   const bucketConfigs = [
-    {
-      name: BUCKETS.DOCUMENTS,
-      public: false,
-      allowedMimeTypes: [
-        'application/pdf',
-        'application/msword',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      ],
-    },
+    { name: BUCKETS.DOCUMENTS, public: false, allowedMimeTypes: ['application/pdf'] },
     { name: BUCKETS.SIGNATURES, public: false, allowedMimeTypes: ['image/png', 'image/jpeg'] },
     { name: BUCKETS.CERTIFICATES, public: false, allowedMimeTypes: ['application/pdf'] },
     {
@@ -493,54 +485,41 @@ export async function extractPageCount(buffer: Uint8Array): Promise<number> {
   return text.match(/\/Type\s*\/Page[^s]/g)?.length ?? 1;
 }
 
+/** The largest document an envelope takes. It is opened, hashed and stamped in memory. */
+export const DOCUMENT_MAX_BYTES = 25 * 1024 * 1024;
+
 /**
- * Validate Document (PDF, DOC, DOCX)
+ * Whether a file can be sent for signing: a PDF that opens and can be written to.
+ *
+ * Word files used to pass as well and were stored under the type of a PDF. Nothing
+ * here turns one into a PDF, so no signer could open what they were asked to sign.
  */
 export function validateDocument(
   buffer: Uint8Array,
   fileName: string,
 ): { valid: boolean; error?: string } {
-  try {
-    // Check minimum size (at least 1KB)
-    if (buffer.length < 1024) {
-      return { valid: false, error: 'Invalid file: File too small' };
-    }
-
-    const ext = fileName.split('.').pop()?.toLowerCase();
-
-    // PDF Validation
-    if (ext === 'pdf') {
-      const header = new TextDecoder('latin1').decode(buffer.slice(0, 5));
-      if (!header.startsWith('%PDF-')) {
-        return { valid: false, error: 'Invalid PDF file: Missing PDF header' };
-      }
-      // Many provider forms are locked with an owner password: they open for
-      // everyone, but nothing can be written into them. Such a file was sent
-      // and signed by everybody, and then its signed copy could not be made.
-      if (/\/Encrypt\s*(?:\d+\s+\d+\s+R|<<)/.test(new TextDecoder('latin1').decode(buffer))) {
-        return {
-          valid: false,
-          error:
-            'This PDF is locked against changes, so signatures cannot be added to it. Open it, print it to a new PDF, and upload the new file.',
-        };
-      }
-    }
-
-    // Word Validation (Basic check)
-    // We trust the extension and size for now as deeper validation is complex without libraries
-    if (['doc', 'docx'].includes(ext || '')) {
-      return { valid: true };
-    }
-
-    if (!['pdf', 'doc', 'docx'].includes(ext || '')) {
-      return {
-        valid: false,
-        error: 'Unsupported file type. Only PDF and Word documents are allowed.',
-      };
-    }
-
-    return { valid: true };
-  } catch (_error) {
-    return { valid: false, error: 'Invalid file: Unable to validate' };
+  const refused = (error: string) => ({ valid: false, error });
+  if (!/\.pdf$/i.test(fileName)) {
+    return refused(
+      'Only a PDF can be sent for signing. Save the document as a PDF, and upload that file.',
+    );
   }
+  if (buffer.length < 1024) return refused('Invalid file: File too small');
+  if (buffer.length > DOCUMENT_MAX_BYTES) {
+    return refused(
+      `This PDF is larger than ${DOCUMENT_MAX_BYTES / 1024 / 1024}MB. Save a smaller version of it, and upload that file.`,
+    );
+  }
+
+  const text = new TextDecoder('latin1').decode(buffer);
+  if (!text.startsWith('%PDF-')) return refused('Invalid PDF file: Missing PDF header');
+  // Many provider forms are locked with an owner password: they open for
+  // everyone, but nothing can be written into them. Such a file was sent
+  // and signed by everybody, and then its signed copy could not be made.
+  if (/\/Encrypt\s*(?:\d+\s+\d+\s+R|<<)/.test(text)) {
+    return refused(
+      'This PDF is locked against changes, so signatures cannot be added to it. Open it, print it to a new PDF, and upload the new file.',
+    );
+  }
+  return { valid: true };
 }

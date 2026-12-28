@@ -376,19 +376,13 @@ envelopesRoutes.post(
       const documentId = crypto.randomUUID();
       const firmId = resolveFirmId(user);
 
-      // Determine MIME type (Always PDF for merged or single PDF, but if single was docx we might have issues)
-      // The current validateDocument allows PDF. If we merged, it's definitely PDF.
-      // If it was a single file, it could be DOC/DOCX but validateDocument might catch it if it expects PDF headers?
-      // Let's assume input is PDF for now as PDFService expects PDF.
-      const mimeType = 'application/pdf';
-
       // Upload to storage
       const { path, error: uploadError } = await uploadDocument(
         firmId,
         documentId,
         finalFileBuffer,
         finalFileName,
-        mimeType,
+        'application/pdf',
       );
 
       if (uploadError || !path) {

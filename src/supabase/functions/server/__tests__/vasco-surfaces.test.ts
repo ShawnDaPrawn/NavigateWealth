@@ -328,9 +328,22 @@ describe('house instructions', () => {
     expect(await loadHouseInstructions('public')).toBe('');
   });
 
+  it('writes nothing for a question about a prompt that is there', async () => {
+    const kv = await import('../kv_store.tsx');
+    await loadHouseInstructions('team');
+    const details = { ...(kvStore.get('ai:prompt:advice-engine:admin:meta') as object) };
+    expect(details).toMatchObject({ agentId: 'advice-engine', versionCount: 0 });
+    vi.mocked(kv.set).mockClear();
+
+    kvStore.set('ai:prompt:advice-engine:admin:active', 'Our own wording.');
+    expect(await loadHouseInstructions('team')).toBe('Our own wording.');
+    expect(kv.set).not.toHaveBeenCalled();
+    expect(kvStore.get('ai:prompt:advice-engine:admin:meta')).toEqual(details);
+  });
+
   it('answers with nothing rather than failing when the store is down', async () => {
     const kv = await import('../kv_store.tsx');
-    (kv.get as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('kv down'));
+    vi.mocked(kv.mget).mockRejectedValueOnce(new Error('kv down'));
 
     expect(await loadHouseInstructions('team')).toBe('');
   });

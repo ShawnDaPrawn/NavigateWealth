@@ -224,8 +224,10 @@ export async function loadHouseInstructions(
       await replaceUntouchedSeed(agentId, context, LEGACY_PORTAL_SEED, HOUSE_SEED.portal);
     }
     const seed = surface === 'public' ? publicSeed : HOUSE_SEED[surface];
-    if (seed) await ensureSeeded(agentId, context, seed);
-    return ((await getActivePrompt(agentId, context)) ?? seed ?? '').trim();
+    const active = seed
+      ? await ensureSeeded(agentId, context, seed)
+      : await getActivePrompt(agentId, context);
+    return (active ?? '').trim();
   } catch (error) {
     log.warn('House instructions unavailable', { surface, error: getErrMsg(error) });
     return '';

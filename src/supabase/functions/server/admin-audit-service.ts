@@ -318,7 +318,6 @@ const NOT_AN_ACTION_RE = new RegExp(
       'POST /social-media-ai/refresh-image-url',
       'POST .*/auto-populate',
       // A question to a model and its answer; nothing else is stored.
-      'POST /advice-engine/ai/(?:chat|analyze)',
       'POST /publications-ai/generate(?:-article)?',
       'POST /transcription/transcribe',
       'POST .*/chat(?:/stream)?',

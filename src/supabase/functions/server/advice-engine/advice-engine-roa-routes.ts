@@ -10,8 +10,8 @@ import {
 } from './advice-engine-roa-conversation.ts';
 import { buildClientContext } from './advice-engine-roa-service-helpers.ts';
 import { editableDraftFields } from './advice-engine-roa-utils.ts';
-import { ClientIdParamSchema } from './advice-engine-validation.ts';
 import { requireClientAccess } from '../client-access.ts';
+import { UuidSchema } from '../common-schemas.ts';
 
 const app = new Hono();
 const roaService = new AdviceEngineRoAService();
@@ -81,7 +81,7 @@ app.get(
       return c.json({ error: 'Forbidden: Advice access required', code: 'FORBIDDEN_ADVICE' }, 403);
     }
 
-    const { clientId } = ClientIdParamSchema.parse(c.req.param());
+    const clientId = UuidSchema.parse(c.req.param('clientId'));
     const outOfScope = await requireAdviserClientScope(c, clientId);
     if (outOfScope) return outOfScope;
     const context = await buildClientContext(
