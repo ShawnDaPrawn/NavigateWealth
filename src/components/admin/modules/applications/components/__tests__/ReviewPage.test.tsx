@@ -101,6 +101,18 @@ describe('ReviewPage', () => {
     expect(screen.getByRole('button', { name: 'Back to pending review' })).toBeTruthy();
   });
 
+  it('says whose application it is, its number, when it was sent and where it came from', () => {
+    renderPage({
+      ...makeApplication('submitted', { title: 'Mrs' }),
+      application_number: 'APP-2026-0007',
+      submitted_at: '2026-01-09T08:00:00.000Z',
+      origin: 'admin_import',
+    });
+    expect(screen.getByRole('heading', { level: 1, name: /Mrs Jane Smith/ })).toBeTruthy();
+    expect(screen.getByText('JS')).toBeTruthy();
+    expect(screen.getByText(/^APP-2026-0007 .* Submitted 09 Jan 2026, .* Import$/)).toBeTruthy();
+  });
+
   it('shows Approve and Reject for a pending application, and calls them', () => {
     const onApprove = vi.fn();
     const onDecline = vi.fn();

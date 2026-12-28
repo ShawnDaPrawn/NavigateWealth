@@ -128,6 +128,21 @@ describe('application list and details', () => {
     admin.getUserById.mockRejectedValueOnce(new Error('offline'));
     expect(await detail()).toMatchObject({ id: 'a', ...absent });
   });
+
+  it('gives the page of one application every detail its row in the list has', async () => {
+    store('a', {
+      ...root,
+      status: 'submitted',
+      created_at: '2025-01-02T08:00:00.000Z',
+      submitted_at: '2025-01-09T08:00:00.000Z',
+      application_number: 'APP-2025-0007',
+      origin: 'admin_import',
+      onboarded_by: 'staff',
+    });
+    const [row] = (await getApplications()).applications;
+    expect(row).toMatchObject({ application_number: 'APP-2025-0007', origin: 'admin_import' });
+    expect((await getApplicationById('a')).application).toMatchObject(row);
+  });
 });
 
 describe('application maintenance', () => {
