@@ -4,8 +4,7 @@
  * be tested without the screen.
  */
 import {
-  restoreCalculatorValues,
-  visibleFields,
+  openingInputs,
   type CalculatorDefinition,
   type CalculatorNumberFormat,
   type CalculatorValues,
@@ -14,6 +13,7 @@ import {
   formatCalculatorInput,
   formatCalculatorNumber,
 } from '../../../../../../shared/calculators/format';
+import { readScreen } from '../../../../../../shared/calculators/screen';
 
 export interface ComparedScenario {
   name: string;
@@ -42,14 +42,18 @@ export function compareScenarios(
   saved: ReadonlyArray<{ name: string; inputs: Record<string, unknown> }>,
 ): ScenarioComparison {
   const runs = saved.map((scenario) => {
-    const values = restoreCalculatorValues(calculator, scenario.inputs);
-    const problem = calculator.problem(values);
+    // Read as on opening it: a figure that was not saved is empty, never the example's.
+    const inputs = openingInputs(calculator, scenario.inputs);
+    const { facts, assumptions, waiting, problem, result } = readScreen(calculator, inputs);
+    const asked = [...facts, ...assumptions].filter((field) => !waiting.includes(field));
+    const missing = waiting.map((field) => field.label).join(', ');
     return {
       name: scenario.name,
-      values,
-      shown: new Set(visibleFields(calculator.fields, values).map((field) => field.key)),
-      problem,
-      result: problem ? null : calculator.compute(values),
+      values: inputs.values,
+      shown: new Set(asked.map((field) => field.key)),
+      problem:
+        problem ?? (result ? null : missing ? `Not saved: ${missing}.` : 'No figures saved.'),
+      result,
     };
   });
 

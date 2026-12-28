@@ -32,8 +32,7 @@ import {
   LINK_CLOSED_STATUS,
   type FormRequestView,
 } from '../../utils/formRequests';
-import { isBlockVisible } from '@/shared/forms/blockVisibility';
-import { gridAnswerKey } from '@/shared/forms/answerKeys';
+import { requestAnswerState } from '@/shared/forms/formAnswers';
 import { RequestCompletionBlocks, type RequestBlock } from '../sections/RequestCompletionBlocks';
 import { RequestCompletionDocument } from '../sections/RequestCompletionDocument';
 import { RequestCompletionFields, type TemplateField } from '../sections/RequestCompletionFields';
@@ -62,39 +61,12 @@ const TOAST_MS = 4000;
 
 const BASE = FORM_REQUESTS_URL;
 
-/** The live page's required-field check: the key and label of each required field. */
-function requiredFields(
-  request: RequestInstance,
-  responses: Record<string, unknown>,
-): Array<{ key: string; label: string }> {
-  const out: Array<{ key: string; label: string }> = [];
-  if (request.blocks && request.blocks.length > 0) {
-    request.blocks.forEach((block) => {
-      // A block hidden by its "show when" rule asks nothing.
-      if (!isBlockVisible(block, responses)) return;
-      const fields = block.data.fields as
-        Array<{ key?: string; label: string; required?: boolean }> | undefined;
-      if (block.type === 'field_grid' && fields) {
-        fields.forEach((field, idx) => {
-          const key = gridAnswerKey(block.id, field, idx);
-          if (field.required) out.push({ key, label: field.label });
-        });
-      }
-    });
-  } else {
-    (request.fields ?? [])
-      .filter((f) => f.required)
-      .forEach((f) => out.push({ key: f.id, label: f.label }));
-  }
-  return out;
-}
-
 export function NavigatorRequestCompletionPage() {
   const { id } = useParams<{ id: string }>();
   const [request, setRequest] = useState<RequestInstance | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [responses, setResponses] = useState<Record<string, unknown>>({});
+  const [draft, setResponses] = useState<Record<string, unknown>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [checked, setChecked] = useState(false);
@@ -133,11 +105,10 @@ export function NavigatorRequestCompletionPage() {
     return () => clearTimeout(timer);
   }, [failed]);
 
-  const required = useMemo(
-    () => (request ? requiredFields(request, responses) : []),
-    [request, responses],
+  const { responses, required, missing } = useMemo(
+    () => requestAnswerState(request ?? {}, draft),
+    [request, draft],
   );
-  const missing = useMemo(() => required.filter((f) => !responses[f.key]), [required, responses]);
   const invalidKeys = useMemo(
     () => new Set(checked ? missing.map((f) => f.key) : []),
     [checked, missing],
@@ -161,12 +132,7 @@ export function NavigatorRequestCompletionPage() {
   const handleSubmit = async () => {
     if (!request || submitting) return;
 
-    // Validate required fields
-    const missingFields = requiredFields(request, responses)
-      .filter((f) => !responses[f.key])
-      .map((f) => f.label);
-
-    if (missingFields.length > 0) {
+    if (missing.length > 0) {
       setChecked(true);
       setFocusTick((n) => n + 1);
       return;

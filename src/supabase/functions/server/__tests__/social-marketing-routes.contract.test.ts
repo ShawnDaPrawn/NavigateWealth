@@ -130,10 +130,13 @@ describe('posts', () => {
     );
   });
 
-  it('compose answers 502 when nothing could be created', async () => {
+  it('compose answers 502, with the reason, when every channel refuses the post', async () => {
     svc.composePost.mockResolvedValueOnce({
       created: [],
-      failed: [{ channelId: CHANNEL, platform: 'linkedin', error: 'nope' }],
+      failed: [
+        { channelId: CHANNEL, platform: 'linkedin', error: 'The image is too large.' },
+        { channelId: 'another', platform: 'x', error: 'The image is too large.' },
+      ],
     });
     const res = await request(app, '/posts', {
       method: 'POST',
@@ -141,7 +144,7 @@ describe('posts', () => {
       body: { channelIds: [CHANNEL], text: 'x' },
     });
     expect(res.status).toBe(502);
-    expect(await res.json()).toMatchObject({ success: false });
+    expect(await res.json()).toMatchObject({ success: false, error: 'The image is too large.' });
   });
 
   it('delete rejects a malformed post id', async () => {

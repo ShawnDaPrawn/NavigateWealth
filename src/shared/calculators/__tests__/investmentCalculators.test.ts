@@ -324,6 +324,22 @@ describe('education funding', () => {
     contributionEscalation: 0,
   };
 
+  it('ends with the last fee, also when a later phase costs nothing', () => {
+    const plan = { ...university, childAge: 16, schoolYears: 12, schoolCostToday: 60_000 };
+    const sponsored = { ...plan, universityYears: 4, universityCostToday: 0 };
+    expect(educationFees(sponsored)).toHaveLength(2);
+    expect(education.compute(sponsored)).toEqual(
+      education.compute({ ...sponsored, universityYears: 0 }),
+    );
+    // A year without fees before a later one still counts.
+    expect(educationFees({ ...plan, universityStartAge: 19 }).map((fee) => fee > 0)).toEqual([
+      true,
+      true,
+      false,
+      true,
+    ]);
+  });
+
   it('grows each fee at education inflation from today', () => {
     const due = educationFees(education.defaults);
     // Ages 3 to 21.

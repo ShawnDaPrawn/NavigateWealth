@@ -56,6 +56,8 @@ export function educationFees(v: EducationFundingValues): number[] {
     const today = (atSchool ? v.schoolCostToday : 0) + (atUniversity ? v.universityCostToday : 0);
     fees.push(today * Math.pow(1 + rate(v.educationInflation), age - childAge));
   }
+  // Years that cost nothing at the end, such as a sponsored degree, are not saved for.
+  while (fees.at(-1) === 0) fees.pop();
   return fees;
 }
 

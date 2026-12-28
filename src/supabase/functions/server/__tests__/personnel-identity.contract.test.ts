@@ -260,6 +260,8 @@ describe('the terms a person works on', () => {
       expect(await change({ commissionSplit: 1 })).toBe(403);
       expect(await change({ commissionEntity: 'company' })).toBe(403);
       expect(await change({ status: 'suspended' })).toBe(403);
+      expect(await change({ fscaStatus: 'active' })).toBe(403);
+      expect(await change({ qualifications: { re5: true, cfp: true, cob: true } })).toBe(403);
       // Their own details are, also when a form sends the terms along unchanged.
       expect(await change({ jobTitle: 'Officer', commissionSplit: 0.7, status: 'active' })).toBe(
         200,

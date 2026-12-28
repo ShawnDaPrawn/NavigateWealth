@@ -9,6 +9,7 @@ import {
   MAX_ANSWER_LENGTH,
   MAX_CELL_LENGTH,
   MAX_TABLE_ROWS,
+  requestAnswerState,
 } from '../formAnswers';
 
 const BLOCKS = [
@@ -69,6 +70,95 @@ describe('formAnswerSlots', () => {
     expect(formAnswerSlots([BLOCKS[0], BLOCKS[8]]).size).toBe(0);
     expect(formAnswerSlots(null).size).toBe(0);
     expect(formAnswerSlots([null, 'x', { type: 'field_grid' }]).size).toBe(0);
+  });
+});
+
+describe('answers to a question that is hidden by now', () => {
+  const when = (fieldKey: string, value: string) => ({
+    visibilityRule: { matchAny: false, conditions: [{ fieldKey, operator: 'equals', value }] },
+  });
+  const ask = (key: string, extra: object = {}) => ({
+    id: key,
+    type: 'field_grid',
+    data: { fields: [{ key, label: key, required: true }] },
+    ...extra,
+  });
+  const form = [
+    ask('smoker'),
+    ask('brand', when('smoker', 'Yes')),
+    ask('since', when('brand', 'X')),
+  ];
+
+  it('count for nothing, also not in another question’s rule', () => {
+    const typed = { smoker: 'Yes', brand: 'X', since: '2010' };
+    expect(requestAnswerState({ blocks: form }, typed)).toMatchObject({
+      responses: typed,
+      missing: [],
+    });
+    const state = requestAnswerState({ blocks: form }, { ...typed, smoker: 'No' });
+    expect(state.responses).toEqual({ smoker: 'No' });
+    expect(state.required.map((q) => q.key)).toEqual(['smoker']);
+  });
+
+  it('are not kept by the server', () => {
+    expect(cleanFormAnswers(form, { smoker: 'No', brand: 'X', since: '2010' })).toEqual({
+      answers: { smoker: 'No' },
+    });
+  });
+
+  it('count for nothing either when the rule stands above the question it reads', () => {
+    const [smoker, brand, since] = form;
+    const typed = { smoker: 'No', brand: 'X', since: '2010' };
+    const state = requestAnswerState({ blocks: [since, brand, smoker] }, typed);
+    expect(state.responses).toEqual({ smoker: 'No' });
+    expect(state.required.map((q) => q.key)).toEqual(['smoker']);
+    expect(requestAnswerState({ blocks: [since, brand, smoker] }, { ...typed, smoker: 'Yes' }))
+      // Asked again, and what was typed is still there.
+      .toMatchObject({ responses: { ...typed, smoker: 'Yes' }, missing: [] });
+  });
+
+  it('count again when what hid their question is hidden itself', () => {
+    const blank = (fieldKey: string) => ({
+      visibilityRule: { matchAny: false, conditions: [{ fieldKey, operator: 'is_empty' }] },
+    });
+    const blocks = [ask('idNumber', blank('passport')), ask('passport', when('foreign', 'Yes'))];
+    const typed = { idNumber: '1', passport: '2' };
+    expect(requestAnswerState({ blocks }, { ...typed, foreign: 'No' }).responses).toEqual({
+      idNumber: '1',
+      foreign: 'No',
+    });
+    // Of two that hide each other one is asked, and a ring of three comes to an end.
+    const either = [ask('idNumber', blank('passport')), ask('passport', blank('idNumber'))];
+    expect(requestAnswerState({ blocks: either }, typed)).toMatchObject({
+      responses: { passport: '2' },
+      required: [{ key: 'passport' }],
+    });
+    const ring = [ask('a', blank('b')), ask('b', blank('c')), ask('c', blank('a'))];
+    expect(requestAnswerState({ blocks: ring }, { a: '1', b: '2', c: '3' })).toBeTruthy();
+  });
+
+  it('stay when another section that is shown asks the same', () => {
+    const section = (id: string, value: string) => ({
+      id,
+      type: 'container',
+      data: { blocks: [ask('email')] },
+      ...when('married', value),
+    });
+    for (const blocks of [
+      [section('one', 'Yes'), section('two', 'No')],
+      [section('two', 'No'), section('one', 'Yes')],
+    ]) {
+      const state = requestAnswerState({ blocks }, { married: 'Yes', email: 'a@example.test' });
+      expect(state.responses).toEqual({ married: 'Yes', email: 'a@example.test' });
+      expect(state.required).toHaveLength(1);
+    }
+  });
+
+  it('leave a required question open while it holds only spaces', () => {
+    expect(requestAnswerState({ blocks: form }, { smoker: '  ' }).missing).toHaveLength(1);
+    expect(
+      requestAnswerState({ fields: [{ id: 'f', label: 'Name', required: true }] }, {}).missing,
+    ).toEqual([{ key: 'f', label: 'Name' }]);
   });
 });
 

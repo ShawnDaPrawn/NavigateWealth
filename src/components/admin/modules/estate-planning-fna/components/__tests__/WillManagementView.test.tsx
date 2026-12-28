@@ -142,7 +142,8 @@ it('retains a failed attachment for retry and prevents an accidental replacement
 
 it('keeps the signed scan separate from the generated PDF and reverts only that will on removal', async () => {
   const url = 'https://example.test/scan';
-  const open = vi.spyOn(window, 'open').mockReturnValue(null);
+  const tab = { close: vi.fn(), location: { replace: vi.fn() } };
+  vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
   api.get
     .mockResolvedValueOnce({ success: true, data: [draft, signed] })
     .mockRejectedValueOnce(new Error('Offline'))
@@ -161,9 +162,9 @@ it('keeps the signed scan separate from the generated PDF and reverts only that 
   await waitFor(() =>
     expect(toast.error).toHaveBeenCalledWith('Failed to download signed document'),
   );
-  expect(open).not.toHaveBeenCalled();
+  expect(tab.close).toHaveBeenCalledOnce();
   action('Signed');
-  await waitFor(() => expect(open).toHaveBeenCalledWith(url, '_blank'));
+  await waitFor(() => expect(tab.location.replace).toHaveBeenCalledWith(url));
   expect(api.get).toHaveBeenLastCalledWith(base + 'f1/signed-document');
   action('PDF');
   await waitFor(() =>
@@ -185,10 +186,20 @@ it('keeps the signed scan separate from the generated PDF and reverts only that 
   expect(screen.getByText('Draft')).toBeTruthy();
 });
 
-it('displays the reason an inaccessible portfolio cannot be loaded', async () => {
-  api.get.mockResolvedValueOnce({ success: false, error: 'Access denied' });
+it('never says that a client has no will when the list could not be loaded', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  api.get
+    .mockResolvedValueOnce({ success: false, error: 'Access denied' })
+    .mockRejectedValueOnce(new Error('Failed to fetch'))
+    .mockResolvedValueOnce({ success: true, data: [final] });
   show();
-  await screen.findByText('No Wills Drafted');
-  expect(toast.error).toHaveBeenCalledWith('Failed to load wills: Access denied');
-  expect(screen.queryByRole('table')).toBeNull();
+  await screen.findByText('The wills could not be loaded');
+  click('Show details');
+  screen.getByText('Access denied');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await screen.findByText('The wills could not be loaded');
+    expect(screen.queryByText('No Wills Drafted')).toBeNull();
+    click('Try again');
+  }
+  await screen.findByRole('row', { name: /Finalized/ });
 });
