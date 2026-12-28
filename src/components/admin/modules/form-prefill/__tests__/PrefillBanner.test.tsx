@@ -46,6 +46,25 @@ describe('PrefillBanner', () => {
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
+  it('offers to compare a reopened draft, and claims nothing about it before', () => {
+    const onReview = vi.fn();
+    render(
+      <PrefillBanner
+        compared={false}
+        missingProfileHints={['Date of birth']}
+        onReview={onReview}
+        onReapply={vi.fn()}
+        onRefreshFromPolicies={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText(/Nothing in the client record matches/)).toBeNull();
+    expect(screen.queryByText(/Profile may be incomplete/)).toBeNull();
+    // Nothing was found that could be applied again.
+    expect(screen.queryByRole('button', { name: 'Re-apply' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Compare with client record' }));
+    expect(onReview).toHaveBeenCalledOnce();
+  });
+
   it('keeps every action once something has matched', () => {
     render(
       <PrefillBanner

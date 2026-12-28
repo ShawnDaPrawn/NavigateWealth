@@ -15,27 +15,25 @@ import {
 import { Button } from '../../../ui/button';
 import { Checkbox } from '../../../ui/checkbox';
 import { ArrowRight, ChevronRight, ExternalLink, Loader2, RefreshCw, Sparkles } from 'lucide-react';
-import type { PrefillMatch, PrefillResolveResponse } from '../../../../shared/form-prefill/types';
-import { PREFILL_PROFILE_HINTS } from '../../../../shared/form-prefill/form-field-registry';
+import type { PrefillMatch } from '../../../../shared/form-prefill/types';
+import {
+  fieldLabel,
+  missingFromProfile,
+  valueInWords,
+  type PrefillReviewResult,
+} from './prefillWords';
 
 interface PrefillReviewModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   loading?: boolean;
-  result: PrefillResolveResponse | null;
+  result: PrefillReviewResult | null;
   clientId?: string;
   onRefresh?: () => void | Promise<unknown>;
   onApply: (selectedFields: string[], overwriteConflicts: boolean) => void;
   onSkip?: () => void;
   /** Drawer preview — review only, no live form apply */
   previewOnly?: boolean;
-}
-
-function formatValue(value: unknown): string {
-  if (value === undefined || value === null) return '—';
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  if (typeof value === 'object') return JSON.stringify(value);
-  return String(value);
 }
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -65,13 +63,7 @@ export function PrefillReviewModal({
   const readyMatches = useMemo(() => matches.filter((m) => !m.conflict), [matches]);
   const conflictMatches = useMemo(() => matches.filter((m) => m.conflict), [matches]);
 
-  const missingLabels = useMemo(() => {
-    if (!result) return [];
-    const matchedKeys = new Set(result.matches.map((m) => m.canonicalKey));
-    return Object.entries(PREFILL_PROFILE_HINTS)
-      .filter(([key]) => !matchedKeys.has(key))
-      .map(([, label]) => label);
-  }, [result]);
+  const missingLabels = useMemo(() => (result ? missingFromProfile(result) : []), [result]);
 
   useEffect(() => {
     if (!result) return;
@@ -117,6 +109,7 @@ export function PrefillReviewModal({
 
   const renderRow = (match: PrefillMatch) => {
     const checked = selected.has(match.formField);
+    const words = (value: unknown) => valueInWords(result?.formId, match, value);
     return (
       <label
         key={match.formField}
@@ -139,17 +132,13 @@ export function PrefillReviewModal({
           {match.conflict ? (
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
               <span className="text-muted-foreground line-through">
-                {formatValue(match.currentFormValue)}
+                {words(match.currentFormValue)}
               </span>
               <ArrowRight className="h-3.5 w-3.5 text-amber-600" />
-              <span className="font-medium text-foreground">
-                {formatValue(match.proposedValue)}
-              </span>
+              <span className="font-medium text-foreground">{words(match.proposedValue)}</span>
             </div>
           ) : (
-            <div className="mt-0.5 text-sm text-foreground/80">
-              {formatValue(match.proposedValue)}
-            </div>
+            <div className="mt-0.5 text-sm text-foreground/80">{words(match.proposedValue)}</div>
           )}
         </div>
       </label>
@@ -248,7 +237,9 @@ export function PrefillReviewModal({
               </summary>
               <div className="space-y-3 px-4 pb-4">
                 {unmatchedCount > 0 && (
-                  <p className="text-muted-foreground">{result.unmatchedFormFields.join(', ')}</p>
+                  <p className="text-muted-foreground">
+                    {result.unmatchedFormFields.map((f) => fieldLabel(result.formId, f)).join(', ')}
+                  </p>
                 )}
                 {missingLabels.length > 0 && (
                   <p className="text-muted-foreground">

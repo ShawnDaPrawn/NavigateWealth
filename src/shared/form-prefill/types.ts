@@ -21,6 +21,8 @@ export interface FormFieldMapping {
   /** Canonical Key Manager id or transform id */
   canonicalKey: string;
   group?: string;
+  /** The value is an amount in rand. */
+  amount?: boolean;
 }
 
 export interface PrefillMatch {

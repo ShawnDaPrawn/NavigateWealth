@@ -218,7 +218,7 @@ export interface InformationGatheringFormValues {
   }>;
   totalOutstandingDebts: string;
   totalCurrentAssets: string;
-  estateWorth: string; // Net Worth from Assets & Liabilities tab (editable)
+  estateWorth: string; // Typed over assets less debts; blank when nobody did
   spouseFullName: string;
   spouseAverageMonthlyIncome: string;
   totalHouseholdMonthlyExpenditure: string;

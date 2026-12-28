@@ -101,6 +101,39 @@ describe('combined needs analysis status', () => {
     expect(await statuses()).toContainEqual({ key: 'medical', status: 'draft', data: unfinished });
   });
 
+  it('finds a risk or retirement draft, which only the client list names', async () => {
+    seedFnaUser('t', { id: 'adviser', role: 'adviser' });
+    const listed = (prefix: string, rows: object[]) => {
+      rows.forEach((row, i) => kvStore.set(prefix + i, { id: i, ...row }));
+      // The last one was deleted since; its id is still on the list.
+      kvStore.set(prefix + client + ':list', [...rows.map((_, i) => String(i)), 'gone']);
+    };
+    const draft = { status: 'draft', createdAt: '2026-01-01' };
+    listed('risk_planning_fna:', [
+      { status: 'archived' },
+      draft,
+      { ...draft, updatedAt: '2026-02-01' },
+    ]);
+    listed('retirement_fna:', [{ status: 'archived' }]);
+    expect(await statuses()).toEqual(
+      expect.arrayContaining([
+        { key: 'risk', status: 'draft', data: expect.objectContaining({ id: 2 }) },
+        { key: 'retirement', status: 'not_started', data: null },
+      ]),
+    );
+    // What the client is told of it: that it exists, and when.
+    seedFnaUser('t', { id: client, role: 'client' });
+    const dates = { createdAt: '2026-01-01', updatedAt: '2026-02-01' };
+    expect(await statuses()).toContainEqual({ key: 'risk', status: 'draft', data: dates });
+    // A published analysis stands while the next one is being prepared.
+    kvStore.set(risk, { status: 'published', version: 1 });
+    expect(await statuses()).toContainEqual({
+      key: 'risk',
+      status: 'published',
+      data: { status: 'published', version: 1 },
+    });
+  });
+
   it('ranks drafts by last edit, falling back to creation date and version', async () => {
     seedFnaUser('t', { id: 'adviser', role: 'adviser' });
     const prefix = 'investment-ina:client:' + client + ':';

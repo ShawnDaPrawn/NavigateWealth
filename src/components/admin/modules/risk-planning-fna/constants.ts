@@ -66,7 +66,7 @@ export const DEFAULT_FORM_VALUES = {
   dependants: [],
   totalOutstandingDebts: '0', // Default to R0
   totalCurrentAssets: '0', // Default to R0
-  estateWorth: '0', // Default to R0 (Net Worth from profile)
+  estateWorth: '', // Blank: assets less debts
   spouseFullName: '',
   spouseAverageMonthlyIncome: '',
   totalHouseholdMonthlyExpenditure: '0', // Default to R0

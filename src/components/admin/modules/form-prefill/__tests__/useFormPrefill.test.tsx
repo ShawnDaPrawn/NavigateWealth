@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, renderHook } from '@/test/utils';
+import { MemoryRouter } from 'react-router';
+import { act, fireEvent, render, renderHook, screen } from '@/test/utils';
 
 const { resolveMock, auditMock, recalcMock } = vi.hoisted(() => ({
   resolveMock: vi.fn(),
@@ -86,5 +87,28 @@ describe('useFormPrefill', () => {
 
     expect(onApplyValues).toHaveBeenCalledWith({ familyInfo: { fullName: '', age: 52 } });
     expect(familyInfo.age).toBe(0);
+  });
+
+  it('compares a reopened draft with the client record only when asked to', async () => {
+    resolveMock.mockResolvedValue({
+      formId: 'risk-fna-step1',
+      matches: [],
+      unmatchedFormFields: [],
+      resolverVersion: '1',
+    });
+    function Form() {
+      return useFormPrefill({
+        clientId: 'c-1',
+        formId: 'risk-fna-step1',
+        currentValues: { currentAge: '40' },
+        onApplyValues: vi.fn(),
+      }).PrefillUI;
+    }
+    render(<Form />, { wrapper: MemoryRouter });
+    expect(resolveMock).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Nothing in the client record matches/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Compare with client record' }));
+    expect(await screen.findByText(/Nothing in the client record matches/)).toBeTruthy();
+    expect(screen.queryByText(/add .*Tax number/)).toBeNull();
   });
 });

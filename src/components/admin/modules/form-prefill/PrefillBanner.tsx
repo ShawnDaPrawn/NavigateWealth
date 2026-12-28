@@ -4,6 +4,8 @@ import { Info, Loader2, RefreshCw } from 'lucide-react';
 
 interface PrefillBannerProps {
   loading?: boolean;
+  /** False until the client record was read: a reopened draft starts there. */
+  compared?: boolean;
   matchCount?: number;
   appliedCount?: number;
   resolverVersion?: string;
@@ -16,6 +18,7 @@ interface PrefillBannerProps {
 
 export function PrefillBanner({
   loading = false,
+  compared = true,
   matchCount = 0,
   appliedCount = 0,
   resolverVersion,
@@ -28,7 +31,7 @@ export function PrefillBanner({
   // With nothing matched, "Review matches" and "Re-apply" have nothing to show
   // or apply. Only "Load from policies" can still find something, so it is the
   // one action offered.
-  const nothingMatched = !loading && matchCount === 0 && appliedCount === 0;
+  const nothingMatched = compared && !loading && matchCount === 0 && appliedCount === 0;
   const profileEditUrl = clientId
     ? `/admin?module=clients&clientId=${encodeURIComponent(clientId)}`
     : '/admin?module=clients';
@@ -47,6 +50,9 @@ export function PrefillBanner({
           )}
           <span>
             {loading && 'Matching client data…'}
+            {!loading &&
+              !compared &&
+              'This form has not been compared with the client record since it was opened.'}
             {!loading && appliedCount > 0 && (
               <>
                 <strong className="font-semibold">
@@ -78,9 +84,11 @@ export function PrefillBanner({
               data-testid="prefill-review-matches"
               className="bg-white"
             >
-              {matchCount > 0 && appliedCount === 0
-                ? `Review ${matchCount} match${matchCount === 1 ? '' : 'es'}`
-                : 'Review matches'}
+              {!compared && !loading
+                ? 'Compare with client record'
+                : matchCount > 0 && appliedCount === 0
+                  ? `Review ${matchCount} match${matchCount === 1 ? '' : 'es'}`
+                  : 'Review matches'}
             </Button>
           )}
           {onRefreshFromPolicies && (
@@ -97,7 +105,7 @@ export function PrefillBanner({
               Load from policies
             </Button>
           )}
-          {onReapply && !nothingMatched && (
+          {onReapply && compared && !nothingMatched && (
             <Button
               type="button"
               size="sm"
