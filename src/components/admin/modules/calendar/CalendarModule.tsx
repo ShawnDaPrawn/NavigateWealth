@@ -6,6 +6,7 @@ import { EventPage } from './components/EventPage';
 import { CalendarPDFExportModal } from './components/CalendarPDFExportModal';
 import { useClients } from '../../../../hooks/useClients';
 import { calendarCsv } from './calendarCsv';
+import { saveCsv } from '../../../../utils/platform/saveFile';
 import { EVENT_TYPE_LABELS } from './constants';
 import type { CalendarView, EventStatus, EventType } from './types';
 import { moduleSearchParams } from '../../layout/moduleSearchParams';
@@ -391,14 +392,7 @@ export function CalendarModule() {
   // Export handlers
   const handleExportCSV = () => {
     try {
-      const blob = new Blob([calendarCsv(allEvents)], { type: 'text/csv' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `calendar-events_${format(new Date(), 'yyyyMMdd')}.csv`;
-      link.click();
-      URL.revokeObjectURL(url);
-
+      saveCsv(calendarCsv(allEvents), `calendar-events_${format(new Date(), 'yyyyMMdd')}.csv`);
       toast.success('Calendar events exported successfully');
     } catch (error) {
       console.error('Failed to export:', error);

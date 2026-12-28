@@ -138,7 +138,6 @@ export function PersonnelTable({ data, onRowClick, roles }: PersonnelTableProps)
       data={data as unknown as React.ComponentProps<typeof DataTable>['data']}
       onRowClick={onRowClick as unknown as React.ComponentProps<typeof DataTable>['onRowClick']}
       searchable={false}
-      exportable={false}
     />
   );
 }

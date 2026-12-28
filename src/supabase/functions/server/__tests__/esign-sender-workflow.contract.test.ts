@@ -264,10 +264,13 @@ it('exports chronological CSV with legacy timestamps and escaped metadata', asyn
   kvStore.set(keys.PREFIX_AUDIT + 'a', first);
   kvStore.set(keys.PREFIX_AUDIT + 'b', { ...row, created_at: '2024' });
   kvStore.set(keys.PREFIX_AUDIT + 'c', row);
+  // A signer's address is what somebody typed: a spreadsheet must not run it.
+  kvStore.set(keys.PREFIX_AUDIT + 'd', { ...row, at: '2026', email: '=1+1"@example.test' });
   const csv = await (await call('/audit/export')).text();
   expect(csv.split('\n').slice(1)).toEqual([
     '"","","","","",""',
     '"2024","","","","",""',
     '"2025","INVITATION SENT","sender","a@example.test","127.0.0.1","{""copies"":2}"',
+    `"2026","","","'=1+1""@example.test","",""`,
   ]);
 });

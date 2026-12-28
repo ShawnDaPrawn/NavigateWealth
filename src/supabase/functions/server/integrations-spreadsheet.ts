@@ -1,5 +1,6 @@
 import * as XLSX from 'npm:@e965/xlsx@0.20.3';
 import { beneficiaryCellValue, isBeneficiaryList } from '../../../shared/beneficiaries.ts';
+import { spreadsheetSource } from '../../../shared/formatting/csv.ts';
 
 export const CANONICAL_TEMPLATE_SHEET_NAME = 'Integration Update Template';
 export const TEMPLATE_DICTIONARY_SHEET_NAME = 'Field Dictionary';
@@ -202,16 +203,6 @@ export function parseSpreadsheetDateSerial(
   return XLSX.SSF.parse_date_code(raw) || null;
 }
 
-/** A UTF-8 text file's content, else null. Without this "Zoë" reads as "ZoÃ«". */
-function utf8Text(bytes: Uint8Array): string | null {
-  if (bytes[0] === 0x50 && bytes[1] === 0x4b) return null; // a zipped workbook
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return null;
-  }
-}
-
 export function readSpreadsheetUpload(
   buffer: ArrayBuffer,
   options: {
@@ -227,13 +218,12 @@ export function readSpreadsheetUpload(
   rawRows: Record<string, unknown>[];
   previewRows: Record<string, unknown>[];
 } {
-  const bytes = new Uint8Array(buffer);
-  const text = utf8Text(bytes);
+  const { data, type } = spreadsheetSource(new Uint8Array(buffer));
   // `raw` keeps a CSV as it is written. The library's own guesses drop the
   // zeros in front of a policy number, round a long one, and read 12/03/2026
   // as 3 December. It changes nothing in a real workbook.
-  const workbook = XLSX.read(text ?? bytes, {
-    type: text === null ? 'array' : 'string',
+  const workbook = XLSX.read(data, {
+    type,
     raw: true,
     sheetRows: MAX_INTEGRATION_UPLOAD_ROWS + 2,
   });

@@ -60,6 +60,8 @@ import { logger } from '../../../../../utils/logger';
 import type { Client } from '../../communication';
 import { useBulkSendLists } from '../hooks/useBulkSendLists';
 import { DsButton, Notice } from '../../../layout/page';
+import { parseCsv, toCsv } from '../../../../../shared/formatting/csv';
+import { saveCsv } from '../../../../../utils/platform/saveFile';
 
 interface BulkSendDialogProps {
   open: boolean;
@@ -201,12 +203,7 @@ export function BulkSendDialog({
   ]);
 
   const groupRowCount = groupRows.length;
-  const csvRowCount = useMemo(() => {
-    const trimmed = csvText.trim();
-    if (!trimmed) return 0;
-    const lines = trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    return Math.max(0, lines.length - 1);
-  }, [csvText]);
+  const csvRowCount = useMemo(() => Math.max(0, parseCsv(csvText).length - 1), [csvText]);
   const rowCount = sourceMode === 'group' ? groupRowCount : csvRowCount;
 
   const csvHeadersHint = useMemo(() => {
@@ -249,7 +246,7 @@ export function BulkSendDialog({
             recipient.role || 'Signer',
           ]);
 
-    return `${headers.join(',')}\n${sampleRow.join(',')}`;
+    return toCsv([headers, sampleRow]);
   }, [selectedTemplate, recipientCount]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -271,15 +268,8 @@ export function BulkSendDialog({
       return;
     }
 
-    const blob = new Blob([csvTemplateText], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `esign-bulk-send-template-${selectedTemplate?.name?.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'template'}.csv`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-    URL.revokeObjectURL(url);
+    const name = selectedTemplate?.name?.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'template';
+    saveCsv(csvTemplateText, `esign-bulk-send-template-${name}.csv`);
   };
 
   const handleStart = async () => {

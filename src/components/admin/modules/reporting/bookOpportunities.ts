@@ -3,6 +3,7 @@
  * every screen, so one adviser's view is a filter here rather than a request.
  */
 import type { BookOpportunity, BookOpportunityPerson } from './types';
+import { toCsv } from '../../../../shared/formatting/csv';
 
 export const ALL_ADVISERS = 'all';
 
@@ -49,13 +50,6 @@ export function peopleFlagged(opportunities: readonly BookOpportunity[]): number
   return ids.size;
 }
 
-const cell = (value: string | number) => {
-  const text = String(value);
-  // A leading =, +, - or @ would be run as a formula by a spreadsheet.
-  const safe = /^[=+\-@]/.test(text) ? `'${text}` : text;
-  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-};
-
 /** A call list as CSV: one row per person, ready for a spreadsheet. */
 export function callListCsv(
   opportunity: Pick<BookOpportunity, 'title' | 'sizeLabel'>,
@@ -66,9 +60,9 @@ export function callListCsv(
   const rows = clients.map((client) => {
     const row: Array<string | number> = [client.name, client.adviser, client.detail];
     if (opportunity.sizeLabel) row.push(Math.round(client.size));
-    return row.map(cell).join(',');
+    return row;
   });
-  return [header.map(cell).join(','), ...rows].join('\n');
+  return toCsv([header, ...rows]);
 }
 
 export function callListFileName(title: string, date = new Date()): string {

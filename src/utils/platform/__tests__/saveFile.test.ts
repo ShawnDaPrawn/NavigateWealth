@@ -3,7 +3,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { saveFile } from '../saveFile';
+import { saveCsv, saveFile } from '../saveFile';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -33,5 +33,15 @@ describe('saveFile', () => {
     expect(revoke).not.toHaveBeenCalled();
     vi.advanceTimersByTime(60_000);
     expect(revoke).toHaveBeenCalledWith('blob:will');
+  });
+
+  it('marks a CSV file as UTF-8, so Excel opens "André" as it was typed', async () => {
+    const create = vi.fn((_file: Blob) => 'blob:list');
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    saveCsv('"André"', 'clients.csv');
+    const bytes = new Uint8Array(await create.mock.calls[0][0].arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(new TextDecoder().decode(bytes)).toBe('"André"');
   });
 });

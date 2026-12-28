@@ -752,7 +752,6 @@ export function ClientManagementModule() {
                   onRowClick={handleRowClick as unknown as (row: Record<string, unknown>) => void}
                   loading={loading}
                   searchable={false}
-                  exportable={false}
                   bordered={false}
                   pageSize={25}
                   getRowKey={(row) => row.id as React.Key}

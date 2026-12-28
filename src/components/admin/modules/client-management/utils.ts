@@ -1,7 +1,9 @@
 import { Client, ClientFilters } from './types';
 import { CONFIG, PERSONNEL_ROLES } from './constants';
 import type { KPIStatus } from './constants';
+import { toCsv } from '../../../../shared/formatting/csv';
 import { matchesTyped } from '../../../../shared/utils/matchesTyped';
+import { saveCsv } from '../../../../utils/platform/saveFile';
 
 /** `NAV-` + ISO country code + firm-wide sequence of at least four digits. */
 const CLIENT_NUMBER_PATTERN = /^NAV-[A-Z]{2}-\d{4,}$/;
@@ -410,7 +412,7 @@ export const filterClients = (clients: Client[], filters: ClientFilters): Client
 };
 
 export const generateClientCSV = (clients: Client[]) => {
-  const csvHeader = [
+  const header = [
     'Client number',
     'Name',
     'Email',
@@ -418,8 +420,8 @@ export const generateClientCSV = (clients: Client[]) => {
     'Date Joined',
     'Application Status',
     'Account Status',
-  ].join(',');
-  const csvRows = clients.map((client) => {
+  ];
+  const rows = clients.map((client) => {
     const name = `${client.firstName} ${client.lastName}`;
     const email = client.email || '';
     const id = client.idNumber || '';
@@ -429,23 +431,9 @@ export const generateClientCSV = (clients: Client[]) => {
     const acctLabel =
       acctStatus === 'active' ? 'Active' : acctStatus === 'suspended' ? 'Suspended' : 'Closed';
 
-    // Escape quotes and wrap in quotes
-    const row = [client.clientNumber ?? '', name, email, id, date, appStatus, acctLabel].map(
-      (val) => {
-        const stringVal = String(val);
-        return stringVal.includes(',') ? `"${stringVal}"` : stringVal;
-      },
-    );
-
-    return row.join(',');
+    return [client.clientNumber, name, email, id, date, appStatus, acctLabel];
   });
 
-  const csvContent = [csvHeader, ...csvRows].join('\n');
-  const blob = new Blob([csvContent], { type: 'text/csv' });
-  const url = window.URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `clients_export_${new Date().toISOString().split('T')[0]}.csv`;
-  link.click();
-  window.URL.revokeObjectURL(url);
+  const day = new Date().toISOString().split('T')[0];
+  saveCsv(toCsv([header, ...rows]), `clients_export_${day}.csv`);
 };

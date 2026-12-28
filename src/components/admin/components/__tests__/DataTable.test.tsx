@@ -71,29 +71,25 @@ describe('DataTable', () => {
     expect(onRowClick).toHaveBeenCalledWith(data[0]);
   });
 
-  it('sorts column ascending when header clicked', () => {
-    render(<DataTable data={data} columns={columns} />);
+  it('sorts names as a person would, and amounts by size, the other way on a second press', () => {
+    const people = [
+      { id: '1', name: 'Zulu', status: 'active', amount: 100 },
+      { id: '2', name: 'de Wet', status: 'active', amount: 20 },
+      { id: '3', name: 'Éloff', status: 'active', amount: 9 },
+      { id: '4', name: 'Botha', status: 'active', amount: 200 },
+    ];
+    render(<DataTable data={people} columns={columns} />);
+    const names = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.firstElementChild?.textContent);
     fireEvent.click(screen.getByText('Name'));
-    const rows = screen.getAllByRole('row');
-    expect(rows.length).toBeGreaterThan(1);
-  });
-
-  it('toggles sort direction when same header clicked twice', () => {
-    render(<DataTable data={data} columns={columns} />);
+    expect(names()).toEqual(['Botha', 'de Wet', 'Éloff', 'Zulu']);
     fireEvent.click(screen.getByText('Name'));
-    fireEvent.click(screen.getByText('Name'));
-    const rows = screen.getAllByRole('row');
-    expect(rows.length).toBeGreaterThan(1);
-  });
-
-  it('renders export button when exportable=true', () => {
-    render(<DataTable data={data} columns={columns} exportable={true} />);
-    expect(screen.getByRole('button', { name: /export/i })).toBeDefined();
-  });
-
-  it('does not render export button when exportable=false', () => {
-    render(<DataTable data={data} columns={columns} exportable={false} />);
-    expect(screen.queryByRole('button', { name: /export/i })).toBeNull();
+    expect(names()).toEqual(['Zulu', 'Éloff', 'de Wet', 'Botha']);
+    fireEvent.click(screen.getByText('Amount'));
+    expect(names()).toEqual(['Éloff', 'de Wet', 'Zulu', 'Botha']);
   });
 
   it('renders without pagination when paginate=false', () => {

@@ -7,7 +7,6 @@ import {
   nameSimilarity,
   normaliseName,
   openListFile,
-  parseCsv,
   parseListFile,
   screenSubject,
   type ScreeningEntry,
@@ -208,10 +207,6 @@ describe('reading list files', () => {
       dob: '1971',
       reference: 'r0',
     });
-  });
-
-  it('keeps quoted commas and newlines inside a cell', () => {
-    expect(parseCsv('a,"b, c","d\ne"\r\n"x ""y"""')).toEqual([['a', 'b, c', 'd\ne'], ['x "y"']]);
   });
 });
 

@@ -2,6 +2,7 @@
  * Social analytics — pure helpers over Buffer's aggregated metrics.
  */
 import type { SocialAnalyticsSummary } from '../types';
+import { toCsv } from '../../../../../shared/formatting/csv';
 
 export const PERIODS = [
   { days: 7, label: 'Last 7 days' },
@@ -25,14 +26,9 @@ export function formatMetric(value: number | null | undefined, unit = ''): strin
   return value.toLocaleString('en-ZA', { maximumFractionDigits: 2 });
 }
 
-const csvCell = (v: string | number) => {
-  const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
-
 /** CSV of every metric for the period, built in the browser. */
 export function analyticsToCsv(summary: SocialAnalyticsSummary): string {
-  const rows: (string | number)[][] = [
+  return toCsv([
     ['Metric', 'Type', 'Value', 'Unit', 'Description', 'From', 'To'],
     ...summary.metrics.map((m) => [
       m.name,
@@ -43,6 +39,5 @@ export function analyticsToCsv(summary: SocialAnalyticsSummary): string {
       summary.from,
       summary.to,
     ]),
-  ];
-  return rows.map((r) => r.map(csvCell).join(',')).join('\n');
+  ]);
 }

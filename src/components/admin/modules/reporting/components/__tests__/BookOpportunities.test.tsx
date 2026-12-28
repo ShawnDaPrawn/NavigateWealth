@@ -198,8 +198,7 @@ describe('BookOpportunities', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Download call list/ }));
 
     expect(click).toHaveBeenCalledTimes(1);
-    expect(await created[0].text()).toContain('Lerato Mokoena,Thandi Nkosi');
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:call-list');
+    expect(await created[0].text()).toContain('"Lerato Mokoena","Thandi Nkosi"');
   });
 
   it('links to Ask Vasco, which answers from the same lists', async () => {

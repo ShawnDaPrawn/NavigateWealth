@@ -194,12 +194,6 @@ describe('esignApi audit and document operations', () => {
     expect(url).toContain('test-project-id');
     expect(url).toContain('/esign');
   });
-
-  it('getAuditExportUrl returns URL string with envelope ID', () => {
-    const url = esignApi.getAuditExportUrl('env-001');
-    expect(url).toContain('env-001');
-    expect(url).toContain('audit/export');
-  });
 });
 
 describe('esignApi template operations', () => {

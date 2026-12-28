@@ -16,6 +16,7 @@ import { getReminderConfig, setReminderConfig } from './esign-automation.ts';
 import { corsResponseHeaders } from './cors-origin.ts';
 import { attachmentHeader, signedCopyName } from './file-name-header.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
+import { toCsv, UTF8_MARK } from '../../../shared/formatting/csv.ts';
 
 const log = createModuleLogger('esign-sender-download-routes');
 
@@ -309,11 +310,11 @@ app.get('/envelopes/:envelopeId/audit/export', requireAdmin, async (c) => {
         const actorType = String(e.actor_type || '');
         const actorEmail = String(e.email || '');
         const ip = String(e.ip || '');
-        const details = e.metadata ? JSON.stringify(e.metadata).replace(/"/g, '""') : '';
-        return `"${timestamp}","${action}","${actorType}","${actorEmail}","${ip}","${details}"`;
+        const details = e.metadata ? JSON.stringify(e.metadata) : '';
+        return [timestamp, action, actorType, actorEmail, ip, details];
       });
 
-    const csv = [headers.join(','), ...rows].join('\n');
+    const csv = UTF8_MARK + toCsv([headers, ...rows]);
 
     return new Response(csv, {
       headers: {

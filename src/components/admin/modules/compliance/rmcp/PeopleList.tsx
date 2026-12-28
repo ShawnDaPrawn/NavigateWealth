@@ -406,7 +406,6 @@ export function PeopleList({ pages }: { pages: CompliancePages }) {
             data={shown}
             columns={columns}
             searchable={false}
-            exportable={false}
             bordered={false}
             pageSize={25}
             rowSizeOptions={[25, 50, 100]}

@@ -84,7 +84,7 @@ describe('analytics model', () => {
     expect(engagementTotal(SUMMARY.totals)).toBe(905);
     expect(engagementTotal({ impressions: 1 })).toBeNull();
     const csv = analyticsToCsv(SUMMARY);
-    expect(csv.split('\n')[0]).toBe('Metric,Type,Value,Unit,Description,From,To');
+    expect(csv.split('\n')[0]).toBe('"Metric","Type","Value","Unit","Description","From","To"');
     expect(csv).toContain('"Link, clicks"');
   });
 });

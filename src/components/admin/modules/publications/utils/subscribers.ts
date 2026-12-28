@@ -5,6 +5,7 @@
  */
 import type { Subscriber, SubscriberStatus, UnsubTimeRange } from '../types';
 import { UNSUB_TIME_RANGE_DAYS } from '../constants';
+import { spreadsheetSource } from '../../../../../shared/formatting/csv';
 
 const MAX_SUBSCRIBER_IMPORT_ROWS = 500;
 const MAX_SUBSCRIBER_IMPORT_BYTES = 1024 * 1024;
@@ -140,8 +141,8 @@ export function parseSubscriberFile(
   reader.onload = (ev) => {
     try {
       import('xlsx').then((XLSX) => {
-        const data = new Uint8Array(ev.target?.result as ArrayBuffer);
-        const wb = XLSX.read(data, { type: 'array', sheetRows: MAX_SUBSCRIBER_IMPORT_ROWS + 2 });
+        const { data, type } = spreadsheetSource(new Uint8Array(ev.target?.result as ArrayBuffer));
+        const wb = XLSX.read(data, { type, sheetRows: MAX_SUBSCRIBER_IMPORT_ROWS + 2 });
         const ws = wb.Sheets[wb.SheetNames[0]];
         const rawRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' }) as unknown[][];
 
