@@ -13,6 +13,7 @@
  */
 import { COMPANY } from '@/config/companyFacts';
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
+import { toWebUrl } from '@/shared/formatting/webUrl';
 
 export type SignatureTheme = 'light' | 'dark';
 
@@ -244,15 +245,6 @@ export interface ContactLine {
   label: string;
   value: string;
   href: string;
-}
-
-/** Turns "www.x.co" or "x.co/a" into an https URL; refuses anything that is not http(s). */
-export function toWebUrl(raw: string): string {
-  const value = raw.trim();
-  if (!value) return '';
-  if (/^https?:\/\//i.test(value)) return value;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return '';
-  return `https://${value}`;
 }
 
 /** The address a website is shown as: no scheme, no trailing slash. */

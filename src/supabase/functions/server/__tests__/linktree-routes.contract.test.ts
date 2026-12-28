@@ -230,6 +230,23 @@ describe('public links and settings', () => {
     expect(await (await publicPage()).json()).toMatchObject({ data: { settings } });
   });
 
+  it('makes a link of an address that was typed the short way, and none of a script', async () => {
+    const socialProfiles = {
+      linkedin: 'linkedin.com/company/x',
+      email: 'a@x.test',
+      bad: 'javascript:1',
+    };
+    const res = await request(app, '/settings', { method: 'PUT', body: { socialProfiles } });
+    expect((await res.json()).data.socialProfiles).toEqual({
+      linkedin: 'https://linkedin.com/company/x',
+      email: 'mailto:a@x.test',
+    });
+    const add = (url: string) =>
+      request(app, '/links', { method: 'POST', body: { title: 'Guide', url } });
+    expect((await (await add('x.test/guide')).json()).data.url).toBe('https://x.test/guide');
+    expect((await add('javascript:alert(1)')).status).toBe(400);
+  });
+
   it('counts only the requested link and acknowledges unknown clicks without a write', async () => {
     kvStore.set(linksKey, [link, hidden]);
     expect(await (await click('news')).json()).toEqual({ success: true });
