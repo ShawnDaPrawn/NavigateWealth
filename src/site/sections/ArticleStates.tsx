@@ -3,13 +3,16 @@
  * (articleDetail/ArticleStates.tsx), in the board's language: the article
  * loading, and an article that cannot be shown.
  *
- * The not-found state keeps the live page's wording and actions — "Article
- * Not Found", the message the request failed with, Back to Resources and
- * Retry — and, like the live page, marks the page noindex, nofollow so an
- * unknown slug is never indexed.
+ * An article that cannot be shown keeps the live page's wording and actions
+ * (articleDetail/noArticle.ts): "Article Not Found" for an unknown address,
+ * and "Article Not Loaded" with a Retry when the article could not be read.
  */
-import { useEffect } from 'react';
 import { Link } from 'react-router';
+import {
+  NO_ARTICLE,
+  useKeepOutOfSearch,
+  type NoArticle,
+} from '../../components/pages/articleDetail/noArticle';
 import { ArticleIcon } from './ArticleIcons';
 
 export function ArticleLoading() {
@@ -58,16 +61,8 @@ export function ArticleLoading() {
   );
 }
 
-export function ArticleNotFound({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  useEffect(() => {
-    let el = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
-    if (!el) {
-      el = document.createElement('meta');
-      el.setAttribute('name', 'robots');
-      document.head.appendChild(el);
-    }
-    el.setAttribute('content', 'noindex, nofollow');
-  }, []);
+export function ArticleNotFound({ problem, onRetry }: { problem: NoArticle; onRetry: () => void }) {
+  useKeepOutOfSearch(problem);
 
   return (
     <div className="nwar-missing">
@@ -75,15 +70,15 @@ export function ArticleNotFound({ message, onRetry }: { message: string; onRetry
         <div className="nwar-missing-body">
           <p className="nwar-label nw-eyebrow nwar-eyebrow">Resources</p>
           <h1 className="nw-h nwar-missing-h">
-            Article <span className="nwar-accent-l">Not Found</span>
+            Article <span className="nwar-accent-l">{NO_ARTICLE[problem].heading}</span>
           </h1>
-          <p className="nwar-standfirst nwar-missing-p">{message}</p>
+          <p className="nwar-standfirst nwar-missing-p">{NO_ARTICLE[problem].text}</p>
           <div className="nwar-missing-actions">
             <Link className="nw-btn nwar-missing-btn" to="/resources">
               <ArticleIcon name="arrowLeft" size={16} />
               Back to Resources
             </Link>
-            {onRetry ? (
+            {problem === 'failed' ? (
               <button type="button" className="nw-outline nwar-missing-btn" onClick={onRetry}>
                 Retry
               </button>

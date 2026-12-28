@@ -85,7 +85,7 @@ function LegacyArticleDetailPage() {
   const articleContentRef = useRef<HTMLDivElement>(null);
 
   // Fetch article
-  const { article: apiArticle, isLoading, error, refetch } = useArticleBySlug(slug);
+  const { article: apiArticle, isLoading, problem, refetch } = useArticleBySlug(slug);
 
   // Only published articles render. There is no demo fallback: the old one
   // served placeholder articles under made-up authors at guessable URLs.
@@ -255,14 +255,7 @@ function LegacyArticleDetailPage() {
   if (isLoading) return <ArticleLoadingState />;
 
   // Error
-  if (!article && (error || !slug)) {
-    return (
-      <ArticleErrorState
-        message={error || "The article you're looking for doesn't exist."}
-        onRetry={refetch}
-      />
-    );
-  }
+  if (!article && problem) return <ArticleErrorState problem={problem} onRetry={refetch} />;
 
   if (!article) return null;
 

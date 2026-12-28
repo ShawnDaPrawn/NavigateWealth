@@ -10,11 +10,12 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { publicAnonKey } from '../../../utils/supabase/info';
 import { API_CONFIG } from '../../../utils/api/config';
 import { type ArticleDisplay } from './articleTypes';
+import type { NoArticle } from './noArticle';
 
 export function useArticleBySlug(slug: string | undefined) {
   const [article, setArticle] = useState<ArticleDisplay | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<NoArticle | null>(null);
   /** The address the reader is at now. An answer for the one before is dropped. */
   const wantedSlug = useRef(slug);
 
@@ -26,7 +27,7 @@ export function useArticleBySlug(slug: string | undefined) {
     if (!slug) return;
 
     setIsLoading(true);
-    setError(null);
+    setProblem(null);
 
     try {
       const url = `${API_CONFIG.BASE_URL}/publications/articles/slug/${slug}`;
@@ -43,7 +44,7 @@ export function useArticleBySlug(slug: string | undefined) {
         // No article has this slug: an old link, a mistyped address, a
         // crawler guessing. The page shows its not-found state; it is not an
         // error of ours, and logging it filed an issue per probe.
-        setError('Failed to fetch article (404)');
+        setProblem('missing');
         return;
       }
 
@@ -67,8 +68,7 @@ export function useArticleBySlug(slug: string | undefined) {
       }
     } catch (err) {
       if (!isWanted()) return;
-      const errorMessage = err instanceof Error ? err.message : 'Failed to fetch article';
-      setError(errorMessage);
+      setProblem('failed');
       console.error('useArticleBySlug error:', err);
     } finally {
       if (isWanted()) setIsLoading(false);
@@ -79,7 +79,7 @@ export function useArticleBySlug(slug: string | undefined) {
     fetchArticle();
   }, [fetchArticle]);
 
-  return { article, isLoading, error, refetch: fetchArticle };
+  return { article, isLoading, problem: slug ? problem : 'missing', refetch: fetchArticle };
 }
 
 // ---------------------------------------------------------------------------

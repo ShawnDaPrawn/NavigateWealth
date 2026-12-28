@@ -6,10 +6,10 @@
  * helper in one file. Each was already a self-contained function; only its
  * address changed.
  */
-import { useEffect } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../ui/button';
 import { ArrowLeft, AlertCircle, RefreshCw } from 'lucide-react';
+import { NO_ARTICLE, useKeepOutOfSearch, type NoArticle } from './noArticle';
 
 export function ArticleLoadingState() {
   return (
@@ -55,16 +55,14 @@ export function ArticleLoadingState() {
   );
 }
 
-export function ArticleErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  useEffect(() => {
-    let el = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
-    if (!el) {
-      el = document.createElement('meta');
-      el.setAttribute('name', 'robots');
-      document.head.appendChild(el);
-    }
-    el.setAttribute('content', 'noindex, nofollow');
-  }, []);
+export function ArticleErrorState({
+  problem,
+  onRetry,
+}: {
+  problem: NoArticle;
+  onRetry: () => void;
+}) {
+  useKeepOutOfSearch(problem);
 
   return (
     <div className="min-h-screen bg-gray-50/50 flex items-center justify-center">
@@ -72,8 +70,10 @@ export function ArticleErrorState({ message, onRetry }: { message: string; onRet
         <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-red-50 flex items-center justify-center">
           <AlertCircle className="w-8 h-8 text-red-500" />
         </div>
-        <h2 className="text-2xl font-bold text-gray-900 mb-3">Article Not Found</h2>
-        <p className="text-gray-600 mb-8">{message}</p>
+        <h2 className="text-2xl font-bold text-gray-900 mb-3">
+          Article {NO_ARTICLE[problem].heading}
+        </h2>
+        <p className="text-gray-600 mb-8">{NO_ARTICLE[problem].text}</p>
         <div className="flex items-center justify-center gap-3">
           <Button asChild variant="outline">
             <Link to="/resources">
@@ -81,7 +81,7 @@ export function ArticleErrorState({ message, onRetry }: { message: string; onRet
               Back to Resources
             </Link>
           </Button>
-          {onRetry && (
+          {problem === 'failed' && (
             <Button onClick={onRetry} variant="outline">
               <RefreshCw className="h-4 w-4 mr-2" />
               Retry

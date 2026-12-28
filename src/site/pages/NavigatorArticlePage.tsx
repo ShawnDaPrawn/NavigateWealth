@@ -49,7 +49,7 @@ const MIN_TOC = 2;
 
 export function NavigatorArticlePage() {
   const { slug } = useParams<{ slug: string }>();
-  const { article, isLoading, error, refetch } = useArticleBySlug(slug);
+  const { article, isLoading, problem, refetch } = useArticleBySlug(slug);
   const contentRef = useRef<HTMLDivElement>(null);
 
   // A new article starts at the top, as on the live page.
@@ -67,13 +67,10 @@ export function NavigatorArticlePage() {
       </div>
     );
   }
-  if (!article && (error || !slug)) {
+  if (!article && problem) {
     return (
       <div className="nw-site nwar">
-        <ArticleNotFound
-          message={error || "The article you're looking for doesn't exist."}
-          onRetry={refetch}
-        />
+        <ArticleNotFound problem={problem} onRetry={refetch} />
       </div>
     );
   }

@@ -37,7 +37,7 @@ describe('useArticleBySlug', () => {
 
     const { result } = renderHook(() => useArticleBySlug('bWFya2V0cy'));
 
-    await waitFor(() => expect(result.current.error).toBe('Failed to fetch article (404)'));
+    await waitFor(() => expect(result.current.problem).toBe('missing'));
     expect(result.current.article).toBeNull();
     expect(result.current.isLoading).toBe(false);
     expect(errorLog).not.toHaveBeenCalled();
@@ -81,7 +81,7 @@ describe('useArticleBySlug', () => {
     });
     await waitFor(() => expect(result.current.article?.title).toBe('First'));
     rerender({ slug: 'gone' });
-    await waitFor(() => expect(result.current.error).toBe('Failed to fetch article (404)'));
+    await waitFor(() => expect(result.current.problem).toBe('missing'));
     expect(result.current.article).toBeNull();
   });
 
@@ -93,7 +93,7 @@ describe('useArticleBySlug', () => {
 
     const { result } = renderHook(() => useArticleBySlug('a-real-article'));
 
-    await waitFor(() => expect(result.current.error).toBe('Failed to fetch article (500)'));
+    await waitFor(() => expect(result.current.problem).toBe('failed'));
     expect(errorLog).toHaveBeenCalledWith('useArticleBySlug error:', expect.any(Error));
   });
 });
