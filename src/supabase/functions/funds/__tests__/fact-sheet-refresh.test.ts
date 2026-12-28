@@ -220,6 +220,44 @@ describe('runRefresh', () => {
     expect(fake.rows[0].factSheetCheck?.note).toMatch(/Coronation Top 20/);
   });
 
+  it('holds another fund’s sheet, also when it is no newer than the library’s', async () => {
+    const { fake, deps } = await setup({
+      fundName: 'Coronation Top 20 Fund',
+      factSheetDate: '2026-09-30',
+    });
+    await runRefresh(deps);
+    expect(fake.rows[0].factSheetCheck).toMatchObject({
+      result: 'held',
+      note: expect.stringMatching(/Coronation Top 20.*not this fund/),
+    });
+  });
+
+  it('leaves figures from a later sheet waiting', async () => {
+    const { fake, deps } = await setup();
+    const {
+      factSheetCheck: _c,
+      archived: _a,
+      onWebsite: _w,
+      updatedAt: _u,
+      ...input
+    } = fake.rows[0];
+    await fake.drafts.propose({
+      fundId: fake.rows[0].id,
+      input: { ...input, factSheetDate: '2026-12-15' },
+      problems: [],
+      source: 'paste',
+      linkWas: null,
+      userId: 'admin-1',
+    });
+    fake.rows[0].sheetSeen = null;
+    await runRefresh(deps);
+    expect(fake.proposed.map((p) => p.state)).toEqual(['open']);
+    expect(fake.rows[0].factSheetCheck).toMatchObject({
+      result: 'waiting',
+      note: expect.stringMatching(/later fact sheet/),
+    });
+  });
+
   it('says what looks wrong with figures that jump or drop out', async () => {
     const { fake, deps } = await setup({
       annualCost: 2.1,

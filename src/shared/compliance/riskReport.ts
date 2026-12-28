@@ -9,6 +9,7 @@
  * Imported by the SPA and by the Deno edge function: no aliases, no runtime
  * imports.
  */
+import { saDate } from './calendar.ts';
 import {
   addMonths,
   isRaise,
@@ -562,7 +563,7 @@ export function needsSourceOfWealth(band: RiskBand | null, politicallyExposed: b
 }
 
 export function nextReviewDate(framework: RmcpFramework, band: RiskBand, from: string): string {
-  return addMonths(from.slice(0, 10), framework.bandRules[band].reviewMonths);
+  return addMonths(saDate(from), framework.bandRules[band].reviewMonths);
 }
 
 /** "RR-2026-0042" from a year and a running number. */
@@ -691,7 +692,7 @@ export function requirementRows(
 /** What a finalised report proves about a requirement, if anything. */
 function evidenceFromReport(id: string, report: RiskReport): RequirementState | null {
   if (report.status !== 'finalised' && report.status !== 'awaiting_approval') return null;
-  const at = (report.finalisedAt || report.updatedAt).slice(0, 10);
+  const at = saDate(report.finalisedAt || report.updatedAt);
   const done = (evidence: string): RequirementState => ({
     status: 'done',
     evidence,
@@ -760,7 +761,7 @@ function evidenceFromReport(id: string, report: RiskReport): RequirementState | 
       return report.approvedAt
         ? {
             ...done(`Approved by ${report.approvedBy}`),
-            recordedAt: report.approvedAt.slice(0, 10),
+            recordedAt: saDate(report.approvedAt),
           }
         : report.status === 'awaiting_approval'
           ? { status: 'waiting', evidence: 'Waiting for approval', recordedBy: '', recordedAt: '' }

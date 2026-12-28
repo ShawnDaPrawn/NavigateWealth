@@ -114,6 +114,25 @@ describe('VisitorWillPage, for a visitor', () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  it('does not promise to bring along answers this device could not keep', async () => {
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    open();
+    await screen.findByRole('heading', { level: 2 });
+    fireEvent.change(nameField(), { target: { value: 'Thandi Mokoena' } });
+    fireEvent.click(screen.getAllByRole('button', { name: /Review/ })[0]);
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/could not be kept/);
+    expect(screen.queryByText(/Your answers come with you/)).toBeNull();
+    expect(screen.queryByRole('link', { name: /Create an account/ })).toBeNull();
+
+    full.mockRestore();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByRole('link', { name: /Create an account/ });
+    expect(loadVisitorWill()?.testator.fullName).toBe('Thandi Mokoena');
+  });
+
   it('forgets the answers on the device after a second ask', async () => {
     open();
     await screen.findByRole('heading', { level: 2 });

@@ -263,9 +263,7 @@ export function WillResult({ willId, onChangeAnswers }: WillResultProps) {
                   <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">
                     Issued
                   </dt>
-                  <dd className="mt-0.5 text-gray-900">
-                    {dayInWords(issue.issuedAt.slice(0, 10))}
-                  </dd>
+                  <dd className="mt-0.5 text-gray-900">{dayInWords(issue.issuedAt)}</dd>
                 </div>
                 <div>
                   <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">

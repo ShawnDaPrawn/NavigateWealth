@@ -21,6 +21,7 @@ import {
 } from '../../../shared/compliance/screening.ts';
 import type { ScreenedParty } from '../../../shared/compliance/entities.ts';
 import type { ListResult, ScreeningHit } from '../../../shared/compliance/riskReport.ts';
+import { saToday } from '../../../shared/compliance/calendar.ts';
 import { APIError, NotFoundError } from './error.middleware.ts';
 import { getConfigState, getMeta, type Actor } from './compliance-config-service.ts';
 import {
@@ -53,7 +54,6 @@ export const ONE_SHOT_MAX_BYTES = 1_500_000;
 const LIST_CHANGED = 'LIST_CHANGED';
 
 const now = () => new Date().toISOString();
-const today = () => now().slice(0, 10);
 
 const STARTING_LISTS: Array<
   Pick<StoredList, 'id' | 'name' | 'publisher' | 'type' | 'required' | 'editable'>
@@ -283,7 +283,7 @@ export async function replaceListFromFile(
     list,
     parsed.entries,
     {
-      versionDate: versionDate || today(),
+      versionDate: versionDate || saToday(),
       fileName: file.name,
       added: added.length,
       removed,
@@ -349,7 +349,7 @@ async function editEntries(
       return await writeEntries(
         list,
         entries,
-        { versionDate: today(), fileName: '', ...counts },
+        { versionDate: saToday(), fileName: '', ...counts },
         actor,
       );
     } catch (error) {

@@ -155,6 +155,32 @@ describe('POST /funds/drafts/approve', () => {
     expect(rows[1].factSheetDate).toBe('2026-11-30');
   });
 
+  it('answers for each fund by itself when one cannot be saved, or its note cannot', async () => {
+    const { post, propose, proposed, rows, store, drafts } = await build();
+    await propose();
+    const other = await store.create({ ...FUND, name: 'Satrix Top 40', isin: null }, 'admin-1');
+    const input = { ...NEW, name: 'Satrix Top 40', isin: null };
+    const rest = { problems: [], source: 'sheet' as const, linkWas: null, userId: null };
+    await drafts.propose({ fundId: other.id, input, ...rest });
+    const [saved, failed] = proposed.map((p) => p.id);
+    const approve = drafts.approve.bind(drafts);
+    vi.spyOn(drafts, 'approve').mockImplementation(async (draft, ...args) => {
+      if (draft.id === failed) throw new Error('down');
+      return approve(draft, ...args);
+    });
+    vi.spyOn(store, 'recordCheck').mockRejectedValue(new Error('down'));
+
+    const response = await post('/approve', { ids: [saved, failed] });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      approved: [saved],
+      refused: [
+        { id: failed, fund: 'Satrix Top 40', reason: expect.stringMatching(/could not be saved/) },
+      ],
+    });
+    expect(rows[0].annualCost).toBe(1.42);
+  });
+
   it('does not save figures turned down while they were being approved', async () => {
     const { post, propose, proposed, rows, drafts, fund } = await build();
     await propose();
@@ -230,6 +256,19 @@ describe('POST /funds/drafts/paste', () => {
     expect(rows[0].returns.y1).toBe(12);
   });
 
+  it('leaves figures from a later sheet waiting, and says so', async () => {
+    const { post, propose, proposed } = await build();
+    await propose({ ...NEW, factSheetDate: '2026-12-15' });
+    const answer = await (
+      await post('/paste', {
+        text: 'fund,sheet_date,cost\nAllan Gray Balanced Fund,2026-11-30,1.5',
+      })
+    ).json();
+    expect(answer.added).toBe(0);
+    expect(answer.refused[0].reason).toMatch(/later fact sheet are already waiting/);
+    expect(proposed.map((p) => p.state)).toEqual(['open']);
+  });
+
   it('holds a pasted line to the fact sheet checks', async () => {
     const { post, proposed } = await build();
     const line = (name: string, date: string) =>
@@ -260,6 +299,7 @@ describe('the drafts table', () => {
       'eq',
       'is',
       'in',
+      'lte',
       'order',
       'range',
       'rpc',
@@ -283,7 +323,7 @@ describe('the drafts table', () => {
 
   it('replaces what waits, adds the new figures and notes the sheet as seen', async () => {
     const { client, calls } = recordingClient();
-    await createSupabaseDraftStore(client).propose(draft);
+    expect(await createSupabaseDraftStore(client).propose(draft)).toBe(true);
     expect(calls.filter(([name]) => name === 'from').map(([, args]) => args[0])).toEqual([
       'fund_drafts',
       'fund_drafts',
@@ -316,15 +356,23 @@ describe('the drafts table', () => {
     ]);
   });
 
-  it('tries again when other figures got in between, and gives up after that', async () => {
+  it('tries again when other figures got in between', async () => {
     const clash = { error: { code: '23505', message: 'duplicate key' } };
     const once = recordingClient({ error: null }, clash);
-    await createSupabaseDraftStore(once.client).propose(draft);
+    expect(await createSupabaseDraftStore(once.client).propose(draft)).toBe(true);
     expect(once.calls.filter(([name]) => name === 'insert')).toHaveLength(2);
-    const twice = recordingClient({ error: null }, clash, { error: null }, clash);
-    await expect(createSupabaseDraftStore(twice.client).propose(draft)).rejects.toThrow(
-      /duplicate key/,
-    );
+  });
+
+  it('never replaces figures from a later sheet, nor marks this one as the last seen', async () => {
+    const clash = { error: { code: '23505', message: 'duplicate key' } };
+    const { client, calls } = recordingClient({ error: null }, clash, { error: null }, clash);
+    expect(await createSupabaseDraftStore(client).propose(draft)).toBe(false);
+    // Only what is no later may be replaced; one open draft a fund is the table's own rule.
+    expect(calls.filter(([name]) => name === 'lte').map(([, args]) => args)).toEqual([
+      ['sheet_date', '2026-11-30'],
+      ['sheet_date', '2026-11-30'],
+    ]);
+    expect(calls.some(([name, args]) => name === 'from' && args[0] === 'funds')).toBe(false);
   });
 
   it('dismisses only what is still open, and says whether it was', async () => {

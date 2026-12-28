@@ -34,7 +34,12 @@
  */
 import type { Hono, MiddlewareHandler } from 'npm:hono';
 
-import { checkReading, dayLabel, unattendedProblems } from '../../../shared/funds/factSheet.ts';
+import {
+  checkReading,
+  dayLabel,
+  sheetIdentityProblems,
+  unattendedProblems,
+} from '../../../shared/funds/factSheet.ts';
 import type { FactSheetCheck, Fund } from '../../../shared/funds/fund.ts';
 import {
   FactSheetError,
@@ -164,6 +169,9 @@ export async function refreshFund(
 
   const sheetDate = read.reading.factSheetDate;
   if (sheetDate && fund.factSheetDate && sheetDate <= fund.factSheetDate) {
+    // A link to another fund's sheet is found here, not when its next month comes out.
+    const wrong = sheetIdentityProblems(fund, read.reading);
+    if (wrong.length) return { check: { at, result: 'held', note: wrong.join(' ') }, hash };
     const note = `The sheet at the link is still the one dated ${dayLabel(sheetDate)}.`;
     return { check: { at, result: 'current', note }, hash };
   }
@@ -174,7 +182,7 @@ export async function refreshFund(
   }
   const input = { ...checked.input, factSheetUrl: read.url };
   const problems = [...checked.notes, ...unattendedProblems(fund, input)];
-  await deps.drafts().propose({
+  const added = await deps.drafts().propose({
     fundId: fund.id,
     input,
     problems,
@@ -182,6 +190,10 @@ export async function refreshFund(
     linkWas: fund.factSheetUrl,
     userId: null,
   });
+  if (!added) {
+    const note = 'Figures from a later fact sheet are already waiting for approval.';
+    return { check: { at, result: 'waiting', note }, hash };
+  }
   const note = [
     `The figures dated ${dayLabel(input.factSheetDate ?? '')} are waiting for approval.`,
     ...problems,

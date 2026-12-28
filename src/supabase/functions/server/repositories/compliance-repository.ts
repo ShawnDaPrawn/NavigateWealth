@@ -25,7 +25,12 @@ import type {
   ScreeningAlert,
   StoredList,
 } from '../../../../shared/compliance/stored.ts';
-import { createKvRepository } from './kv-repository.ts';
+import {
+  clientProfileId,
+  clientProfiles,
+  type ClientProfileRecord,
+} from './client-adviser-repository.ts';
+import { createKvRepository, putTogether } from './kv-repository.ts';
 
 /** Ids: `live`, `draft`, and `v:<version>` for every version that was ever live. */
 export const rmcpConfigs = createKvRepository<RmcpConfig>('compliance:rmcp:');
@@ -143,6 +148,46 @@ export const complianceNotified = createKvRepository<NotifiedMarker>('compliance
  * not screened again by the nightly job.
  */
 export const clientSecurityFlags = createKvRepository<{ deleted?: boolean }>('security:');
+
+/** The last number given out in a series such as `RR-2026`. Kept as text, which `putIf` compares. */
+const counters = createKvRepository<{ last: string }>('compliance:sequence:');
+
+/**
+ * The next number of a series, never one that `floor` covers. Two people who
+ * ask at the same moment never get the same one.
+ */
+export async function reserveSequence(series: string, floor: number): Promise<number> {
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    const current = await counters.get(series);
+    const next = Math.max(Number(current?.last ?? 0), floor) + 1;
+    const value = { last: String(next) };
+    const reserved = current
+      ? await counters.putIf(series, value, 'last', current.last)
+      : await counters.putIfAbsent(series, value);
+    if (reserved) return next;
+  }
+  throw new Error('Could not reserve a compliance reference');
+}
+
+/** A signed-off report with what it changes on the client's profile and standing record. */
+export function storeSignOff(
+  report: RiskReport,
+  profile: ClientProfileRecord | null,
+  relationship: SubjectRecord | null = null,
+): Promise<void> {
+  const rows: Array<readonly [string, unknown]> = [[riskReports.key(report.id), report]];
+  if (profile) rows.push([clientProfiles.key(clientProfileId(report.subjectId)), profile]);
+  if (relationship) rows.push([subjectRecords.key(report.subjectId), relationship]);
+  return putTogether(rows);
+}
+
+/** A file review and the breach its findings are: one is never kept without the other. */
+export function storeFileReview(review: FileReview, breach: RegisterEntry): Promise<void> {
+  return putTogether([
+    [fileReviews.key(review.id), review],
+    [registerEntries.key(`breaches:${breach.id}`), breach],
+  ]);
+}
 
 export type {
   ListVersion,

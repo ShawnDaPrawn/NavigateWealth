@@ -14,6 +14,7 @@ import { usePersonnel, type Personnel } from '../personnel';
 import {
   COMPLIANCE_DECLARATIONS_PROFILE_KEY,
   normalizeComplianceDeclarations,
+  saDate,
   type SubjectKind,
 } from '../../../../shared/compliance';
 
@@ -87,7 +88,7 @@ function declaredLines(info: Record<string, unknown>): string[] {
   if (tax.length) lines.push(`Tax resident in: ${tax.join(', ')}`);
   if (d.isUsPerson === 'yes') lines.push('US person: yes');
   if (lines.length && d.confirmedAt)
-    lines.push(`Confirmed by the client on ${d.confirmedAt.slice(0, 10)}`);
+    lines.push(`Confirmed by the client on ${saDate(d.confirmedAt)}`);
   return lines;
 }
 

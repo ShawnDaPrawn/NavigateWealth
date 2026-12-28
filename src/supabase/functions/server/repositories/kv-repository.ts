@@ -81,6 +81,17 @@ export interface KvRepository<T> {
   key(id: string): string;
 }
 
+/** Records of any namespace in one statement: all of them are stored, or none. */
+export async function putTogether(
+  rows: ReadonlyArray<readonly [key: string, value: unknown]>,
+): Promise<void> {
+  if (rows.length === 0) return;
+  await kv.mset(
+    rows.map(([key]) => key),
+    rows.map(([, value]) => value),
+  );
+}
+
 /**
  * Build a repository over one KV key namespace.
  *
@@ -126,11 +137,7 @@ export function createKvRepository<T>(namespace: string): KvRepository<T> {
     // a round-trip per id. Callers bound the batch size: `mget`/`mdel` put
     // every key into the request URL.
     async putMany(entries): Promise<void> {
-      if (entries.length === 0) return;
-      await kv.mset(
-        entries.map(([id]) => key(id)),
-        entries.map(([, value]) => value),
-      );
+      await putTogether(entries.map(([id, value]) => [key(id), value] as const));
     },
 
     async removeMany(ids: string[]): Promise<void> {

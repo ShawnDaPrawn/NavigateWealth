@@ -111,6 +111,21 @@ describe('FundTableInput', () => {
     expect(screen.queryByLabelText('Fund 1 units')).toBeNull();
   });
 
+  it('finds a fund by its ISIN, and does not offer to record the ISIN as a name', () => {
+    const onChange = vi.fn();
+    funds[0].isin = 'ZAE000001012';
+    render(<Harness onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add fund' }));
+    fireEvent.click(screen.getByRole('combobox'));
+    fireEvent.change(screen.getByPlaceholderText('Search the fund library'), {
+      target: { value: 'zae000001012' },
+    });
+    expect(screen.queryByText('Not in the library')).toBeNull();
+    fireEvent.click(screen.getByText('Allan Gray Balanced Fund'));
+    expect(onChange.mock.lastCall?.[0].holdings[0]).toMatchObject({ fundId: 'bal' });
+    funds[0].isin = null;
+  });
+
   it('picks a fund from the library and records its value and contribution share', () => {
     const onChange = vi.fn();
     render(<Harness onChange={onChange} />);

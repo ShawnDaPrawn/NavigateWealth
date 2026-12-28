@@ -192,6 +192,7 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
   const readSheet = async () => {
     if (!fund) return;
     const asked = ++generation.current;
+    const before = state;
     setSheet({ kind: 'reading' });
     try {
       const answer = await fundsApi.readFactSheet(fund.id);
@@ -201,7 +202,13 @@ export function FundFormDialog({ open, fund, isSaving, onClose, onSave }: FundFo
         return;
       }
       const input = answer.input;
-      setState((prev) => fillFromInput(prev, input));
+      setState((now) => {
+        // What was typed while the sheet was being read stays as typed.
+        const typed = Object.entries(now).filter(
+          ([key, v]) => before[key as keyof FormState] !== v,
+        );
+        return { ...fillFromInput(now, input), ...Object.fromEntries(typed) };
+      });
       setErrors({});
       setSheet({ kind: 'filled', date: input.factSheetDate ?? '', notes: answer.notes ?? [] });
     } catch (error) {

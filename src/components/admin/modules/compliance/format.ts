@@ -2,6 +2,7 @@
 import type { DsTone } from '../../layout/page';
 import {
   daysUntil,
+  saDate,
   saToday,
   type ReportStatus,
   type RiskBand,
@@ -17,9 +18,9 @@ export function today(): string {
   return saToday();
 }
 
-/** "12 Mar 2026" from a date or timestamp; a dash when there is none. */
+/** "12 Mar 2026" from a date, or from a moment on that day in South Africa; a dash when there is none. */
 export function formatDate(value: string | null | undefined): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? '');
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(saDate(value ?? ''));
   if (!m) return '–';
   return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? ''} ${m[1]}`;
 }

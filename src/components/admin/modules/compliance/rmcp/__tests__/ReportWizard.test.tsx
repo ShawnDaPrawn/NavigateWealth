@@ -471,7 +471,10 @@ describe('ReportWizard', () => {
         screen.getByText(/section 28A of FICA within 5 business days.*by 4 Dec 2026/),
       ).toBeDefined();
       expect(screen.getByText('Do not tell the person.')).toBeDefined();
-      expect(screen.getByText('No one is told automatically.')).toBeDefined();
+      expect(
+        screen.getByText(/Whoever may approve reports gets a task and an email/),
+      ).toBeDefined();
+      expect(screen.getByText(/Do not wait for that: tell the compliance officer/)).toBeDefined();
       expect(screen.getByText(/Lerato Dlamini/)).toBeDefined();
       expect(screen.getByText(/Same date of birth and ID number/)).toBeDefined();
       // No wizard steps: the report cannot continue.
@@ -485,6 +488,14 @@ describe('ReportWizard', () => {
       expect(
         screen.getByText(/the key individual or compliance officer can\s+reopen/),
       ).toBeDefined();
+    });
+
+    it('counts the five business days from the South African day of the confirmation', async () => {
+      const report = stopped();
+      report.screening!.hits[0]!.decidedAt = '2026-11-16T23:30:00Z';
+      installServer(report);
+      renderScreen(<WizardHarness pages={makePages()} />);
+      expect(await screen.findByText(/5 business days.*by 24 Nov 2026/)).toBeDefined();
     });
 
     it('lets an approver reopen a decision made in error', async () => {

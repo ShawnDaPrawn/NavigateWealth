@@ -337,7 +337,7 @@ export function buildReportModel(
               ...row,
               status: 'done',
               evidence: 'Closer monitoring is switched on',
-              recordedAt: snapshot.takenAt.slice(0, 10),
+              recordedAt: snapshot.takenAt,
               source: 'record',
               recordedBy: '',
             }
