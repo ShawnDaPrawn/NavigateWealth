@@ -11,7 +11,12 @@
 /** One client as the directory endpoint returns it, without nested detail. */
 export interface ClientDirectoryEntry {
   id: string;
+  /** Where their mail goes. Relatives can share a mailbox, so two clients can have the same one. */
   email: string;
+  /** What they sign in with: made up for a client on somebody else's mailbox, and never written to. */
+  signInEmail?: string;
+  /** Whether the two differ. */
+  emailIsShared?: boolean;
   created_at: string;
   user_metadata?: {
     firstName?: string;

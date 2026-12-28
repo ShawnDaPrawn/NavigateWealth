@@ -59,7 +59,7 @@ const client: Client = {
   deleted: false,
   suspended: false,
 };
-const list = '/esign/clients/c1/envelopes?email=alex%2Bwork%40example.com';
+const list = '/esign/clients/c1/envelopes';
 const draft = {
   id: 'd1',
   title: 'Mandate',
@@ -94,9 +94,7 @@ describe('client e-signature history', () => {
     });
     rerender(<EsignTab selectedClient={{ ...client, id: 'c2', email: 'sam@example.com' }} />);
     await screen.findByText('Consent');
-    expect(http.get).toHaveBeenLastCalledWith(
-      '/esign/clients/c2/envelopes?email=sam%40example.com',
-    );
+    expect(http.get).toHaveBeenLastCalledWith('/esign/clients/c2/envelopes');
     expect(screen.queryByText('Mandate')).toBeNull();
   });
 

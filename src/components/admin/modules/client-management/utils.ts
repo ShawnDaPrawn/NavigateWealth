@@ -224,6 +224,13 @@ export function countByStatus(clients: Client[]) {
   return { active, suspended, closed };
 }
 
+/**
+ * The owner's own client record, kept to try things out. Known by what it signs in
+ * with: a relative's record can have the owner's mailbox as its address.
+ */
+export const isStaffTestProfile = ({ email, signInEmail }: Client): boolean =>
+  (signInEmail || email)?.toLowerCase() === CONFIG.SUPER_ADMIN_EMAIL.toLowerCase();
+
 export const filterClients = (clients: Client[], filters: ClientFilters): Client[] => {
   // 1. Filter out personnel (staff) accounts — defence-in-depth for server-side filter
   const baseClients = clients.filter((client) => {
@@ -233,8 +240,7 @@ export const filterClients = (clients: Client[], filters: ClientFilters): Client
     // Exclude personnel roles unless super admin personal-client testing is enabled
     if (role && (PERSONNEL_ROLES as readonly string[]).includes(role)) {
       const isSuperAdminPersonalClient =
-        client.email?.toLowerCase() === CONFIG.SUPER_ADMIN_EMAIL.toLowerCase() &&
-        profile?.personalClientEnabled === true;
+        isStaffTestProfile(client) && profile?.personalClientEnabled === true;
       if (!isSuperAdminPersonalClient) {
         return false;
       }

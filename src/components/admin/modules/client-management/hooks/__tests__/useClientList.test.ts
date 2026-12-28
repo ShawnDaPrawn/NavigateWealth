@@ -197,6 +197,13 @@ describe('useClientList', () => {
       expect(client.id).toBe('abc-123');
     });
 
+    it('passes on where mail goes, and what the client signs in with', async () => {
+      const linked = { signInEmail: 'family+zoe@example.com', emailIsShared: true };
+      const user = buildApiUser({ email: 'family@example.com', ...linked });
+      const [client] = await runQueryFn({ clients: [user] });
+      expect(client).toMatchObject({ email: 'family@example.com', ...linked });
+    });
+
     it('maps email from the raw user', async () => {
       const user = buildApiUser({ email: 'alice@example.com' });
       const [client] = await runQueryFn({ clients: [user] });

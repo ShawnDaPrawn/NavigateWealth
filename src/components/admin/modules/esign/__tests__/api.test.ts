@@ -111,12 +111,7 @@ describe('esignApi envelope operations', () => {
     mockApiGet.mockResolvedValue({ envelopes: [MOCK_ENVELOPE] });
     const result = await esignApi.getClientEnvelopes('client-001');
     expect(result.envelopes.length).toBe(1);
-  });
-
-  it('getClientEnvelopes appends email param when provided', async () => {
-    mockApiGet.mockResolvedValue({ envelopes: [] });
-    await esignApi.getClientEnvelopes('client-001', 'alice@test.com');
-    expect(mockApiGet).toHaveBeenCalledWith(expect.stringContaining('email=alice%40test.com'));
+    expect(mockApiGet).toHaveBeenCalledWith('/esign/clients/client-001/envelopes');
   });
 
   it('getClientEnvelopes rethrows, so a client is never said to have no documents', async () => {

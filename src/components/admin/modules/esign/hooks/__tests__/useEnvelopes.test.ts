@@ -148,19 +148,19 @@ describe('useEnvelopes — queryFn', () => {
     expect(result).toEqual([]);
   });
 
-  it('calls esignApi.getClientEnvelopes with clientId and clientEmail', async () => {
+  it('calls esignApi.getClientEnvelopes with clientId', async () => {
     let captured: Record<string, unknown> = {};
     mockUseQuery.mockImplementationOnce((opts: Record<string, unknown>) => {
       captured = opts;
       return { data: undefined, isLoading: false, error: null };
     });
 
-    renderHook(() => useEnvelopes({ clientId: 'client-123', clientEmail: 'client@test.com' }));
+    renderHook(() => useEnvelopes({ clientId: 'client-123' }));
 
     mockGetClientEnvelopes.mockResolvedValue({ envelopes: [{ id: 'e-2' }] });
     const result = await (captured.queryFn as () => Promise<unknown>)();
 
-    expect(mockGetClientEnvelopes).toHaveBeenCalledWith('client-123', 'client@test.com');
+    expect(mockGetClientEnvelopes).toHaveBeenCalledWith('client-123');
     expect(result).toEqual([{ id: 'e-2' }]);
   });
 });

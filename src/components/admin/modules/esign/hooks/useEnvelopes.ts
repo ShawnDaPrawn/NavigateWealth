@@ -13,7 +13,6 @@ import { esignKeys } from './useEnvelopesQuery';
 
 interface UseEnvelopesOptions {
   clientId?: string;
-  clientEmail?: string;
   autoLoad?: boolean;
 }
 
@@ -39,7 +38,7 @@ export function useRefreshEnvelopes(): () => void {
 }
 
 export function useEnvelopes(options: UseEnvelopesOptions = {}): UseEnvelopesReturn {
-  const { clientId, clientEmail, autoLoad = true } = options;
+  const { clientId, autoLoad = true } = options;
   const queryClient = useQueryClient();
 
   const listKey = useMemo(
@@ -54,7 +53,7 @@ export function useEnvelopes(options: UseEnvelopesOptions = {}): UseEnvelopesRet
     queryKey: listKey,
     queryFn: async () => {
       if (clientId) {
-        const response = await esignApi.getClientEnvelopes(clientId, clientEmail);
+        const response = await esignApi.getClientEnvelopes(clientId);
         return response.envelopes || [];
       }
       const response = await esignApi.getAllEnvelopes();

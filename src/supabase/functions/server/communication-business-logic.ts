@@ -10,6 +10,7 @@ import * as repo from './communication-repo.ts';
 import { logger } from './stderr-logger.ts';
 import { listAllAuthUsers } from './auth-admin-list-users.ts';
 import { resolveClientFirstName, resolveClientLastName } from './client-display-name.ts';
+import { resolveContactEmail } from './client-email-identity.ts';
 import { getCampaignGroups, type CampaignGroupRef } from './communication-group-selection.ts';
 
 // --- Client Resolution ---
@@ -133,7 +134,8 @@ export async function getAllClients(supabase: SupabaseAdminClient): Promise<Comm
 
       return {
         id: u.id,
-        email: u.email,
+        // Where their mail goes, not what they sign in with (client-email-identity.ts).
+        email: resolveContactEmail(u.email, profile),
         // Resolved through the shared helper rather than read from one shape.
         // This used to look only at `personalInformation`, which the profile
         // editor no longer writes, and then fall back to `user_metadata` — a

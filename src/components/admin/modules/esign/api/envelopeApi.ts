@@ -148,20 +148,13 @@ export const envelopeApi = {
   },
 
   /**
-   * Get all envelopes for a client (merges client_id linkage + signer-email index)
+   * Every envelope that is about a client or was sent to them. The server finds
+   * those sent to a typed-in address by itself: which one is theirs is not for a
+   * screen to say, and an address does not belong in a request's own.
    */
-  async getClientEnvelopes(
-    clientId: string,
-    clientEmail?: string,
-  ): Promise<GetClientEnvelopesResponse> {
+  async getClientEnvelopes(clientId: string): Promise<GetClientEnvelopesResponse> {
     try {
-      const params = new URLSearchParams();
-      if (clientEmail) params.append('email', clientEmail);
-      const qs = params.toString();
-      const endpoint = qs
-        ? `/esign/clients/${clientId}/envelopes?${qs}`
-        : `/esign/clients/${clientId}/envelopes`;
-      return await api.get<GetClientEnvelopesResponse>(endpoint);
+      return await api.get<GetClientEnvelopesResponse>(`/esign/clients/${clientId}/envelopes`);
     } catch (error) {
       // As above: "this client has no documents" is a wrong answer about a
       // legal record, so a failed load throws.

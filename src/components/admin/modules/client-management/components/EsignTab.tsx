@@ -77,10 +77,8 @@ import { EsignTabDialogs } from './EsignTabDialogs';
 // ==================== MAIN COMPONENT ====================
 
 export function EsignTab({ selectedClient }: EsignTabProps) {
-  // Data fetching -- passes client email for consolidated cross-origin history
   const { envelopes, loading, error, refetch } = useEnvelopes({
     clientId: selectedClient.id,
-    clientEmail: selectedClient.email,
     autoLoad: true,
   });
 

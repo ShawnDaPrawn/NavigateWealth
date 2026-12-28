@@ -67,7 +67,7 @@ export interface HomeSummaryProps {
 export function HomeSummary({ overview, clientId, firstName, email }: HomeSummaryProps) {
   const [bookingOpen, setBookingOpen] = useState(false);
   const { data: portfolio } = usePortfolioSummary(clientId);
-  const { data: envelopes = [] } = useClientEnvelopes(clientId, !!clientId, email);
+  const { data: envelopes = [] } = useClientEnvelopes(clientId, !!clientId);
   const { data: requests = [] } = useQuery({
     queryKey: changeRequestKeys.mine,
     queryFn: listChangeRequests,

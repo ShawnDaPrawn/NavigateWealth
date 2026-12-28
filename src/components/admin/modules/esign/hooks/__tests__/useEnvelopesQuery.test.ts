@@ -211,15 +211,15 @@ describe('useClientEnvelopes', () => {
     expect(opts.enabled).toBe(false);
   });
 
-  it('queryFn calls esignApi.getClientEnvelopes with clientId and clientEmail', async () => {
+  it('queryFn calls esignApi.getClientEnvelopes with clientId', async () => {
     const envelopes = [{ id: 'e1' }];
     mockGetClientEnvelopes.mockResolvedValue({ envelopes });
 
-    useClientEnvelopes('client-1', true, 'alice@example.com');
+    useClientEnvelopes('client-1');
     const opts = lastQueryOptions();
     const result = await (opts.queryFn as () => Promise<unknown>)();
 
-    expect(mockGetClientEnvelopes).toHaveBeenCalledWith('client-1', 'alice@example.com');
+    expect(mockGetClientEnvelopes).toHaveBeenCalledWith('client-1');
     expect(result).toEqual(envelopes);
   });
 

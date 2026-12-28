@@ -40,11 +40,12 @@ import { useClientDeepLink } from './hooks/useClientDeepLink';
 import {
   calculateGrowthStats,
   filterClients,
+  isStaffTestProfile,
   generateClientCSV,
   deriveAccountStatus,
   countByStatus,
 } from './utils';
-import { ACCOUNT_STATUS_CONFIG, CONFIG } from './constants';
+import { ACCOUNT_STATUS_CONFIG } from './constants';
 import { FilterStatCard, FilterChipMenu } from './components/ListFilters';
 import { Crumbs } from './components/Crumbs';
 import { useCurrentUserPermissions } from '../personnel';
@@ -102,6 +103,14 @@ const APPLICATION_LABELS: Record<ApplicationFilter, string> = {
 };
 const ADD_VIEWS = ['', 'single', 'bulk'] as const;
 type AddParam = (typeof ADD_VIEWS)[number];
+/** What an open client is replaced for when the list comes in with something else. */
+const HEADER_FIELDS = [
+  'firstName',
+  'lastName',
+  'email',
+  'signInEmail',
+  'applicationNumber',
+] as const;
 
 /** Shared spinner for lazy-loaded sub-components */
 function LazyFallback() {
@@ -200,15 +209,7 @@ export function ClientManagementModule() {
     if (!fresh) return;
     setSelectedClient((prev) => {
       if (!prev || prev.id !== id) return prev;
-      if (
-        fresh.firstName === prev.firstName &&
-        fresh.lastName === prev.lastName &&
-        fresh.email === prev.email &&
-        fresh.applicationNumber === prev.applicationNumber
-      ) {
-        return prev;
-      }
-      return fresh;
+      return HEADER_FIELDS.every((field) => fresh[field] === prev[field]) ? prev : fresh;
     });
   }, [safeClients, selectedClient?.id]);
 
@@ -362,7 +363,7 @@ export function ClientManagementModule() {
             <div>
               <div className="font-medium flex items-center gap-2">
                 {client.firstName} {client.lastName}
-                {client.email?.toLowerCase() === CONFIG.SUPER_ADMIN_EMAIL.toLowerCase() && (
+                {isStaffTestProfile(client) && (
                   <span className="ds-pill" style={{ height: 20 }}>
                     Staff test profile
                   </span>

@@ -53,21 +53,21 @@ const BUTTON = BTN_S;
 
 export function TransactionsDocumentsPage() {
   const { user } = useAuth();
-  return <DocumentVault key={user?.id} userId={user?.id ?? ''} email={user?.email} />;
+  return <DocumentVault key={user?.id} userId={user?.id ?? ''} />;
 }
 
 /** The signature requests waiting on this client, as Home lists them, and whether they are known. */
-function useSignaturesWaiting(userId: string, email?: string) {
-  const { data: envelopes, isError } = useClientEnvelopes(userId, !!userId, email);
+function useSignaturesWaiting(userId: string) {
+  const { data: envelopes, isError } = useClientEnvelopes(userId, !!userId);
   const waiting = signaturesWaiting(envelopes ?? []);
   const lookup: SignatureLookup = envelopes ? 'known' : isError ? 'failed' : 'loading';
   return { waiting, lookup };
 }
 
-function DocumentVault({ userId, email }: { userId: string; email?: string }) {
+function DocumentVault({ userId }: { userId: string }) {
   const { query, handleDownload, updateDocument } = usePortalDocuments(userId, true);
   const { data: documents = EMPTY_DOCUMENTS, isPending: loading, isError } = query;
-  const { waiting, lookup } = useSignaturesWaiting(userId, email);
+  const { waiting, lookup } = useSignaturesWaiting(userId);
   const [filters, setFilters] = useState<DocumentFilters>(NO_FILTERS);
   const set = (patch: Partial<DocumentFilters>) => setFilters((f) => ({ ...f, ...patch }));
 
