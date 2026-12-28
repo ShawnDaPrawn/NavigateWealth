@@ -88,7 +88,7 @@ export function sheetKey(url: string): string {
     .trim();
 }
 
-const PDF_LINK = /["'(]([^"'()<>]*(?:\([^"'()<>]*\)[^"'()<>]*)*\.pdf)(?:[?#][^"'<>]*)?["')]/gi;
+const PDF_LINK = /["'(]([^"'()<>]*(?:\([^"'()<>]*\)[^"'()<>]*)*\.pdf(?:[?#][^"'<>]*?)?)["')]/gi;
 
 /** The addresses of the PDFs a page links, as a browser would request them. */
 export function pdfLinks(html: string, pageUrl: string): string[] {
@@ -100,7 +100,9 @@ export function pdfLinks(html: string, pageUrl: string): string[] {
   const links = new Set<string>();
   for (const [, link] of text.matchAll(PDF_LINK)) {
     try {
-      links.add(new URL(link.trim(), pageUrl).toString());
+      const address = new URL(link.trim(), pageUrl);
+      address.hash = '';
+      links.add(address.toString());
     } catch {
       // Not an address.
     }

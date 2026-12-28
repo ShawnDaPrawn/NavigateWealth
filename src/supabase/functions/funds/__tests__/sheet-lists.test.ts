@@ -45,11 +45,12 @@ describe('pdfLinks', () => {
   it('reads links with spaces, brackets and escapes, relative to the page', () => {
     const html = `<a href="/files/A Fund (Class A)/AF - 2026-11.pdf" target="_blank">Nov</a>
       <a href="https://cdn.example.com/a&amp;b.pdf?v=2">x</a> {"url":"https:\\/\\/example.com\\/c.pdf"}
-      <a href="/about">About</a>`;
+      <a href="/d.pdf?token=t&amp;version=2#page=1">d</a> <a href="/about">About</a>`;
     expect(pdfLinks(html, 'https://example.com/funds/')).toEqual([
       'https://example.com/files/A%20Fund%20(Class%20A)/AF%20-%202026-11.pdf',
-      'https://cdn.example.com/a&b.pdf',
+      'https://cdn.example.com/a&b.pdf?v=2',
       'https://example.com/c.pdf',
+      'https://example.com/d.pdf?token=t&version=2',
     ]);
   });
 });
