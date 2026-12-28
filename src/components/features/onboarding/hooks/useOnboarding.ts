@@ -23,6 +23,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../../auth/AuthContext';
 import { logger } from '../../../../utils/logger';
+import { answerList } from '../../../../shared/client-profile';
 import {
   getApplication,
   saveApplicationProgress,
@@ -72,6 +73,8 @@ export function useOnboarding(options: UseOnboardingOptions = {}) {
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSavedSnapshotRef = useRef<string>('');
   const isSavingRef = useRef(false);
+  /** A save was asked for while another was on its way. */
+  const saveAgainRef = useRef(false);
   const dataRef = useRef(data);
   const stepRef = useRef(currentStep);
   const userIdRef = useRef(effectiveUserId);
@@ -99,39 +102,42 @@ export function useOnboarding(options: UseOnboardingOptions = {}) {
   // ── Core save function ────────────────────────────────────────────────────
   const saveToServer = useCallback(async (forceUserId?: string): Promise<boolean> => {
     const userId = forceUserId || stableUserIdRef.current;
-    if (!userId || isInitialLoadRef.current || loadErrorRef.current || isSavingRef.current)
+    if (!userId || isInitialLoadRef.current || loadErrorRef.current) return false;
+    if (isSavingRef.current) {
+      saveAgainRef.current = true;
       return false;
-
-    const dataToSave = { ...dataRef.current, currentStep: stepRef.current };
-    const serialised = JSON.stringify(dataToSave);
-
-    // Dedup: don't re-save identical data
-    if (serialised === lastSavedSnapshotRef.current) {
-      return true;
     }
 
     isSavingRef.current = true;
-    setSaveStatus('saving');
-
-    // Keep the cached token fresh for the beforeunload keepalive save
-    // (fire-and-forget — the main save path resolves its own token).
-    api
-      .getAccessToken()
-      .then((token) => {
-        accessTokenRef.current = token;
-      })
-      .catch(() => {});
-
     try {
-      logger.debug('[useOnboarding] Saving progress', { step: stepRef.current });
-      const result = await saveApplicationProgress(userId, dataToSave);
-      if (!result.success) {
-        throw new Error(result.error || 'Save failed');
-      }
-      lastSavedSnapshotRef.current = serialised;
-      setSaveStatus('saved');
-      setLastSavedAt(new Date());
-      logger.debug('[useOnboarding] Save successful');
+      do {
+        saveAgainRef.current = false;
+        const dataToSave = { ...dataRef.current, currentStep: stepRef.current };
+        const serialised = JSON.stringify(dataToSave);
+
+        // Dedup: don't re-save identical data
+        if (serialised === lastSavedSnapshotRef.current) break;
+        setSaveStatus('saving');
+
+        // Keep the cached token fresh for the beforeunload keepalive save
+        // (fire-and-forget — the main save path resolves its own token).
+        api
+          .getAccessToken()
+          .then((token) => {
+            accessTokenRef.current = token;
+          })
+          .catch(() => {});
+
+        logger.debug('[useOnboarding] Saving progress', { step: stepRef.current });
+        const result = await saveApplicationProgress(userId, dataToSave);
+        if (!result.success) {
+          throw new Error(result.error || 'Save failed');
+        }
+        lastSavedSnapshotRef.current = serialised;
+        setSaveStatus('saved');
+        setLastSavedAt(new Date());
+        logger.debug('[useOnboarding] Save successful');
+      } while (saveAgainRef.current);
       return true;
     } catch (err) {
       console.error('[useOnboarding] Save FAILED:', err);
@@ -194,7 +200,13 @@ export function useOnboarding(options: UseOnboardingOptions = {}) {
                 serverStep = 5;
             }
 
-            const merged = { ...INITIAL_DATA, ...serverData };
+            // An imported client's products are one text, and the form lists them.
+            const merged = {
+              ...INITIAL_DATA,
+              ...serverData,
+              accountReasons: answerList(serverData.accountReasons),
+              existingProducts: answerList(serverData.existingProducts),
+            };
             logger.debug('[useOnboarding] Restored data from server', {
               serverStep,
               fieldsWithData: Object.entries(merged).filter(

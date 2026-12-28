@@ -6,6 +6,7 @@
  * so the existing approval pipeline works without modification.
  */
 
+import { answerList } from '../../../shared/client-profile/answerList.ts';
 import { createClient } from './supabase-sdk.ts';
 import * as kv from './kv_store.tsx';
 import { generateApplicationNumber } from './application-number-utils.ts';
@@ -81,7 +82,8 @@ export interface AdminAddClientInput {
   otherReason?: string;
   financialGoals?: string;
   urgency?: string;
-  existingProducts?: string[];
+  /** The import sends the text of one cell: "Life cover; Medical aid". */
+  existingProducts?: string | string[];
 
   // Admin consent confirmation
   adminConsentConfirmed?: boolean;
@@ -203,6 +205,9 @@ export function validateClientInput(input: AdminAddClientInput): string[] {
   return errors;
 }
 
+const isSameName = (a = '', b = '') =>
+  a.toLowerCase().split(/\s+/).join(' ') === b.toLowerCase().split(/\s+/).join(' ');
+
 /** Is this Supabase Auth failure the "that address is taken" one? */
 function isDuplicateEmailError(err: unknown): boolean {
   const e = err as (Error & { status?: number; code?: string }) | null;
@@ -312,6 +317,7 @@ export class AdminClientOnboardingService {
   static async addClient(
     input: AdminAddClientInput,
     adminUserId: string,
+    { sameNameIsSamePerson = false } = {},
   ): Promise<AddClientResult> {
     const supabase = createServiceClient();
     const email = normalizeEmail(input.emailAddress);
@@ -366,9 +372,9 @@ export class AdminClientOnboardingService {
     let signInEmail = email;
     let lastError: (Error & { status?: number; code?: string }) | null = null;
 
-    // One attempt when the client owns the mailbox; up to MAX_ALIAS_ATTEMPTS
-    // when it is shared, because a second Charlotte on the same address would
-    // slugify onto the first one's alias.
+    // One attempt when the client owns the mailbox; more when it is shared,
+    // because a second Charlotte on the same address would slugify onto the
+    // first one's alias.
     const attempts = isShared ? MAX_ALIAS_ATTEMPTS : 1;
 
     for (let attempt = 0; attempt < attempts; attempt++) {
@@ -400,6 +406,18 @@ export class AdminClientOnboardingService {
       // Only a duplicate is worth another candidate — any other auth failure
       // will repeat identically, and retrying it just burns round trips.
       if (!isDuplicateEmailError(userError)) break;
+
+      // Two names can make one alias, so the alias alone does not say who has
+      // it. As long as that is not known, nobody is added a second time.
+      if (isShared && sameNameIsSamePerson) {
+        const holder = await findAuthUserByEmail(supabase, candidate);
+        if (!holder || isSameName(holder.name, metadata.fullName)) {
+          const error = holder
+            ? `${metadata.fullName} already shares ${email}`
+            : `A user with email ${candidate} already exists`;
+          return { success: false, error, errorCode: 'EMAIL_EXISTS' };
+        }
+      }
     }
 
     if (!userId) {
@@ -407,7 +425,7 @@ export class AdminClientOnboardingService {
         if (isShared) {
           return {
             success: false,
-            error: `Could not derive a free sign-in address from ${email} after ${MAX_ALIAS_ATTEMPTS} attempts`,
+            error: `Could not derive a free sign-in address from ${email} after ${attempts} attempts`,
             errorCode: 'EMAIL_EXISTS',
           };
         }
@@ -495,7 +513,7 @@ export class AdminClientOnboardingService {
       otherReason: input.otherReason || '',
       financialGoals: input.financialGoals || '',
       urgency: input.urgency || '',
-      existingProducts: input.existingProducts || [],
+      existingProducts: answerList(input.existingProducts),
 
       // Terms — NOT signed by admin; client must accept on first login
       termsAccepted: false,
@@ -614,26 +632,14 @@ export class AdminClientOnboardingService {
     }
 
     const results: BulkAddResult['results'] = [];
-    let succeeded = 0;
-    let failed = 0;
 
-    for (let i = 0; i < clients.length; i++) {
-      const client = clients[i];
-      const rowNum = i + 1;
-      const email = client.emailAddress?.trim() || '';
+    for (const [index, client] of clients.entries()) {
       const name = `${client.firstName || ''} ${client.lastName || ''}`.trim();
+      const row = { row: index + 1, email: client.emailAddress?.trim() || '', name };
 
-      // Validate first
       const validationErrors = validateClientInput(client);
       if (validationErrors.length > 0) {
-        failed++;
-        results.push({
-          row: rowNum,
-          email,
-          name,
-          status: 'failed',
-          error: validationErrors.join('; '),
-        });
+        results.push({ ...row, status: 'failed', error: validationErrors.join('; ') });
         continue;
       }
 
@@ -642,69 +648,50 @@ export class AdminClientOnboardingService {
 
         // A household book routinely lists two people on one address. When the
         // admin has opted in, retry the row as a shared mailbox rather than
-        // dropping the second person from the import.
+        // dropping the second person from the import. The same name on the same
+        // address is the same person, on file from an earlier import.
         if (
           !result.success &&
           result.errorCode === 'EMAIL_EXISTS' &&
           options?.linkDuplicateEmails &&
-          !client.emailIsShared
+          !client.emailIsShared &&
+          result.conflictingClient &&
+          !isSameName(result.conflictingClient.name, name)
         ) {
+          const sharedEmailOwnerUserId = result.conflictingClient.id;
           result = await AdminClientOnboardingService.addClient(
-            {
-              ...client,
-              emailIsShared: true,
-              sharedEmailOwnerUserId: result.conflictingClient?.id,
-            },
+            { ...client, emailIsShared: true, sharedEmailOwnerUserId },
             adminUserId,
+            { sameNameIsSamePerson: true },
           );
         }
 
         if (result.success) {
-          succeeded++;
+          const { userId, applicationNumber, signInEmail } = result;
+          const isAlias = signInEmail && signInEmail !== normalizeEmail(row.email);
           results.push({
-            row: rowNum,
-            email,
-            name,
+            ...row,
             status: 'success',
-            userId: result.userId,
-            applicationNumber: result.applicationNumber,
-            ...(result.signInEmail && result.signInEmail !== normalizeEmail(email)
-              ? { signInEmail: result.signInEmail }
-              : {}),
+            userId,
+            applicationNumber,
+            ...(isAlias ? { signInEmail } : {}),
           });
         } else {
-          // Duplicate email → mark as skipped rather than failed
-          const status =
-            result.errorCode === 'EMAIL_EXISTS' ? ('skipped' as const) : ('failed' as const);
-          if (status === 'skipped') {
-            // Don't count skips as failures
-          } else {
-            failed++;
-          }
-          results.push({
-            row: rowNum,
-            email,
-            name,
-            status,
-            error: result.error,
-          });
+          // Somebody already on file is left out, which is no failure.
+          const status = result.errorCode === 'EMAIL_EXISTS' ? 'skipped' : 'failed';
+          results.push({ ...row, status, error: result.error });
         }
       } catch (err) {
-        failed++;
-        results.push({
-          row: rowNum,
-          email,
-          name,
-          status: 'failed',
-          error: err instanceof Error ? err.message : 'Unexpected error',
-        });
+        const error = err instanceof Error ? err.message : 'Unexpected error';
+        results.push({ ...row, status: 'failed', error });
       }
     }
 
+    const count = (status: string) => results.filter((r) => r.status === status).length;
     return {
       total: clients.length,
-      succeeded,
-      failed,
+      succeeded: count('success'),
+      failed: count('failed'),
       results,
     };
   }

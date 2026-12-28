@@ -3,6 +3,7 @@
  * Shared helper functions to reduce code duplication
  */
 
+import { answerList } from '../../../shared/client-profile/answerList.ts';
 import { hasEmployer, hasPartner } from '../../../shared/client-profile/profileAnswers.ts';
 import type {
   ApplicationData,
@@ -238,9 +239,9 @@ export function buildClientProfileFromApplication(
       numberOfDependants: appData.numberOfDependants || '',
       grossMonthlyIncomeRange: appData.grossMonthlyIncome || '',
       monthlyExpensesRange: appData.monthlyExpensesEstimate || '',
-      servicesRequested: appData.accountReasons || [],
+      servicesRequested: answerList(appData.accountReasons),
       urgency: appData.urgency || '',
-      existingProducts: appData.existingProducts || [],
+      existingProducts: answerList(appData.existingProducts),
       financialGoals: appData.financialGoals || '',
       bestTimeToContact: appData.bestTimeToContact || '',
       whatsappNumber: appData.whatsappNumber || '',

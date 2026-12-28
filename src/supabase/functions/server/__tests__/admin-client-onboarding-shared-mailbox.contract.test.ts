@@ -74,6 +74,8 @@ const duplicateEmailError = () =>
 const findByEmail = (email: string) =>
   [...authUsers.values()].find((u) => u.email === email.trim().toLowerCase());
 
+const listUsers = async () => ({ data: { users: [...authUsers.values()] }, error: null });
+
 const admin = {
   createUser: vi.fn(async (opts: { email: string; user_metadata?: Record<string, unknown> }) => {
     const email = opts.email.trim().toLowerCase();
@@ -109,7 +111,7 @@ const admin = {
     },
   ),
 
-  listUsers: vi.fn(async () => ({ data: { users: [...authUsers.values()] }, error: null })),
+  listUsers: vi.fn(listUsers),
 };
 
 vi.mock('../supabase-sdk.ts', () => ({
@@ -383,6 +385,79 @@ describe('bulkAddClients — a household book', () => {
 
     const linked = profileOf(result.results[1].userId!);
     expect(linked?.sharedEmail?.ownerUserId).toBe(result.results[0].userId);
+  });
+});
+
+describe('bulkAddClients — the same file a second time', () => {
+  // Staff import a file again after it was cut off half way, or after they
+  // corrected the rows that failed. The link option is then usually still on.
+  it.each([false, true])('adds nobody twice (link option %s)', async (linkDuplicateEmails) => {
+    const father = { ...michael, firstName: ' michael ', lastName: 'WOOD' };
+    const add = (clients: (typeof michael)[]) =>
+      AdminClientOnboardingService.bulkAddClients(clients, ADMIN_ID, { linkDuplicateEmails });
+    await add([michael, charlotte]);
+    const accounts = authUsers.size;
+
+    const again = await add([father, charlotte]);
+    expect(again.results.map((r) => r.status)).toEqual(['skipped', 'skipped']);
+    expect(again).toMatchObject({ total: 2, succeeded: 0, failed: 0 });
+    expect(authUsers.size).toBe(accounts);
+  });
+
+  it('says who is on file already', async () => {
+    const add = () =>
+      AdminClientOnboardingService.bulkAddClients([michael, charlotte], ADMIN_ID, {
+        linkDuplicateEmails: true,
+      });
+    await add();
+    expect((await add()).results.map((r) => r.error)).toEqual([
+      `A user with email ${MICHAEL_EMAIL} already exists`,
+      `Charlotte Page Wood already shares ${MICHAEL_EMAIL}`,
+    ]);
+  });
+});
+
+describe('bulkAddClients — two people whose names make the same sign-in name', () => {
+  // A sign-in name is made of plain letters, so both become "linked".
+  const wife = { ...michael, firstName: '李', lastName: '雷' };
+  const sister = { ...michael, firstName: '王', lastName: '芳' };
+  const add = () =>
+    AdminClientOnboardingService.bulkAddClients([michael, wife, sister], ADMIN_ID, {
+      linkDuplicateEmails: true,
+    });
+
+  it('adds both, and neither a second time', async () => {
+    const { results } = await add();
+    expect(results.map((r) => r.signInEmail)).toEqual([
+      undefined,
+      'michael.wood+linked@gmail.com',
+      'michael.wood+linked-2@gmail.com',
+    ]);
+    expect((await add()).results.map((r) => r.status)).toEqual(['skipped', 'skipped', 'skipped']);
+    expect(authUsers.size).toBe(3);
+  });
+
+  it('adds nobody while it cannot be told who has the address', async () => {
+    await add();
+    admin.listUsers.mockRejectedValue(new Error('Auth is not answering'));
+    const { results } = await add();
+    admin.listUsers.mockImplementation(listUsers);
+    expect(results.map((r) => r.status)).toEqual(['skipped', 'skipped', 'skipped']);
+    expect(authUsers.size).toBe(3);
+  });
+});
+
+describe('bulkAddClients — what a cell of the spreadsheet holds', () => {
+  it('stores the products as the list that the application form shows', async () => {
+    const clients = [{ ...michael, existingProducts: 'Life cover (A-1); Medical aid' }];
+    const { results } = await AdminClientOnboardingService.bulkAddClients(clients, ADMIN_ID);
+    const application = [...kvStore.values()].find(
+      (value) => (value as { user_id?: string }).user_id === results[0].userId,
+    ) as { application_data: Record<string, unknown> };
+    expect(application.application_data.existingProducts).toEqual([
+      'Life cover (A-1)',
+      'Medical aid',
+    ]);
   });
 });
 

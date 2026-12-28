@@ -23,6 +23,14 @@ import {
 } from './client-management-visibility.ts';
 import { listAllAuthUsers } from './auth-admin-list-users.ts';
 import {
+  liftSuspension,
+  readAccountRecord,
+  storeClosure,
+  storeReinstatement,
+  storeSuspension,
+} from './repositories/account-suspension-repository.ts';
+import { bringBackApplications, setAsideApplications } from './repositories/client-applications.ts';
+import {
   normalizeEmail,
   readSharedEmailLink,
   resolveContactEmail,
@@ -460,42 +468,8 @@ export class ClientsService {
    * Both security and profile KV entries must be updated together.
    */
   async deleteClient(clientId: string): Promise<void> {
-    // Read both entries before writing either
-    const security = (await kv.get(`security:${clientId}`)) || {};
-    const profileKey = `user_profile:${clientId}:personal_info`;
-    const profile = await kv.get(profileKey);
-
-    // Stash previous accountStatus for potential reinstatement
-    if (profile?.accountStatus && profile.accountStatus !== 'closed') {
-      security.previousAccountStatus = profile.accountStatus;
-    }
-
-    // Mark as deleted + suspended in security store
-    security.deleted = true;
-    security.suspended = true;
-    security.deletedAt = new Date().toISOString();
-
-    // Update profile accountStatus to closed
-    if (profile) {
-      profile.accountStatus = 'closed';
-      profile.updatedAt = new Date().toISOString();
-    }
-
-    // Write both entries together (multi-entry consistency)
-    await Promise.all([
-      kv.set(`security:${clientId}`, security),
-      profile ? kv.set(profileKey, profile) : Promise.resolve(),
-    ]);
-
-    // ── Cascade-deprecate all applications belonging to a client.
-    // Applications are keyed as `application:{applicationId}` with a `user_id`
-    // field linking to the client. This method scans all applications, finds
-    // those matching the clientId, and marks them as deprecated so they no
-    // longer appear in active listings.
-    //
-    // Per Guidelines §12.3: downstream data must reflect the entity's
-    // lifecycle state.
-    await this.cascadeDeprecateApplications(clientId, 'Client soft-deleted');
+    const profile = await storeClosure(clientId, await readAccountRecord(clientId));
+    await this.setApplicationsAside(clientId, 'Client soft-deleted');
 
     // Auto-unsubscribe from newsletter (fire-and-forget, §12.3)
     this.syncNewsletterState(clientId, profile, 'delete').catch((err) =>
@@ -522,47 +496,18 @@ export class ClientsService {
     adminUserId: string,
     reason: string,
   ): Promise<{ success: boolean; message: string }> {
-    // Read both entries before writing either
-    const security = (await kv.get(`security:${clientId}`)) || {};
-    const profileKey = `user_profile:${clientId}:personal_info`;
-    const profile = await kv.get(profileKey);
-
-    // Guard: already closed
+    const security = await readAccountRecord(clientId);
     if (security.deleted) {
       return { success: false, message: 'Account is already closed' };
     }
 
-    // Stash previous accountStatus for reinstatement
-    if (profile?.accountStatus && profile.accountStatus !== 'closed') {
-      security.previousAccountStatus = profile.accountStatus;
-    }
-    // Also stash whether the account was suspended before closure
-    security.wasSuspendedBeforeClosure = !!security.suspended;
-
-    // Mark as closed
-    security.deleted = true;
-    security.suspended = true;
-    security.deletedAt = new Date().toISOString();
-    security.closedBy = adminUserId;
-    security.closureReason = reason;
-
-    // Update profile
-    if (profile) {
-      profile.accountStatus = 'closed';
-      profile.updatedAt = new Date().toISOString();
-    }
-
-    // Write both entries together (multi-entry consistency §12.3)
-    await Promise.all([
-      kv.set(`security:${clientId}`, security),
-      profile ? kv.set(profileKey, profile) : Promise.resolve(),
-    ]);
-
+    const profile = await storeClosure(clientId, {
+      ...security,
+      closedBy: adminUserId,
+      closureReason: reason,
+    });
     log.warn('Client account closed', { clientId, adminUserId, reason });
-
-    // Cascade-deprecate applications — closed clients' applications
-    // should not appear in active listings
-    await this.cascadeDeprecateApplications(clientId, `Account closed: ${reason}`);
+    await this.setApplicationsAside(clientId, `Account closed: ${reason}`);
 
     // Trigger group recalculation — closed clients must be excluded
     this.triggerGroupRecalculation().catch((err) =>
@@ -592,53 +537,25 @@ export class ClientsService {
     adminUserId: string,
     note?: string,
   ): Promise<{ success: boolean; message: string }> {
-    // Read both entries
-    const security = (await kv.get(`security:${clientId}`)) || {};
-    const profileKey = `user_profile:${clientId}:personal_info`;
-    const profile = await kv.get(profileKey);
-
-    // Guard: not closed
+    const security = await readAccountRecord(clientId);
     if (!security.deleted) {
       return { success: false, message: 'Account is not closed — nothing to reinstate' };
     }
 
-    // Determine what accountStatus to restore
-    const previousStatus = security.previousAccountStatus || 'approved';
-    const wasSuspendedBefore = security.wasSuspendedBeforeClosure === true;
-
-    // Clear closure flags
-    security.deleted = false;
-    security.reinstatedAt = new Date().toISOString();
-    security.reinstatedBy = adminUserId;
-    if (note) security.reinstatementNote = note;
-
-    // If the account was NOT suspended before closure, also clear suspension
-    if (!wasSuspendedBefore) {
-      security.suspended = false;
-      delete security.reason;
-      delete security.suspendedAt;
-      delete security.suspendedBy;
-    }
-    // Clean up closure metadata (keep for audit trail)
-    delete security.previousAccountStatus;
-    delete security.wasSuspendedBeforeClosure;
-
-    // Restore profile accountStatus
-    if (profile) {
-      profile.accountStatus = wasSuspendedBefore ? 'suspended' : previousStatus;
-      profile.updatedAt = new Date().toISOString();
-    }
-
-    // Write both entries together (multi-entry consistency §12.3)
-    await Promise.all([
-      kv.set(`security:${clientId}`, security),
-      profile ? kv.set(profileKey, profile) : Promise.resolve(),
-    ]);
+    // First, so that a failure here leaves the account closed and can be tried again.
+    const applications = await bringBackApplications(clientId, security.deletedAt ?? '');
+    const profile = await storeReinstatement(clientId, {
+      ...security,
+      reinstatedAt: new Date().toISOString(),
+      reinstatedBy: adminUserId,
+      ...(note ? { reinstatementNote: note } : {}),
+    });
 
     log.success('Client account reinstated', {
       clientId,
       adminUserId,
-      restoredStatus: previousStatus,
+      restoredStatus: profile?.accountStatus,
+      applications,
     });
 
     // Trigger group recalculation — reinstated client may rejoin groups
@@ -782,33 +699,13 @@ export class ClientsService {
    * Both security and profile KV entries must be updated together.
    */
   async suspendClient(clientId: string, adminUserId: string, reason: string) {
-    // Read both entries before writing either
-    const security = (await kv.get(`security:${clientId}`)) || {};
-    const profileKey = `user_profile:${clientId}:personal_info`;
-    const profile = await kv.get(profileKey);
-
-    // Preserve the previous accountStatus so it can be restored on unsuspend
-    if (profile?.accountStatus && profile.accountStatus !== 'suspended') {
-      security.previousAccountStatus = profile.accountStatus;
-    }
-
-    // Mark as suspended in security store
-    security.suspended = true;
-    security.suspendedAt = new Date().toISOString();
-    security.suspendedBy = adminUserId;
-    security.reason = reason;
-
-    // Update profile accountStatus to suspended
-    if (profile) {
-      profile.accountStatus = 'suspended';
-      profile.updatedAt = new Date().toISOString();
-    }
-
-    // Write both entries together (multi-entry consistency §12.3)
-    await Promise.all([
-      kv.set(`security:${clientId}`, security),
-      profile ? kv.set(profileKey, profile) : Promise.resolve(),
-    ]);
+    await storeSuspension(clientId, {
+      ...(await readAccountRecord(clientId)),
+      suspended: true,
+      suspendedAt: new Date().toISOString(),
+      suspendedBy: adminUserId,
+      reason,
+    });
 
     log.warn('Client suspended', { clientId, adminUserId, reason });
 
@@ -826,30 +723,13 @@ export class ClientsService {
    * Both security and profile KV entries must be updated together.
    */
   async unsuspendClient(clientId: string, adminUserId: string) {
-    // Read both entries before writing either
-    const security = (await kv.get(`security:${clientId}`)) || {};
-    const profileKey = `user_profile:${clientId}:personal_info`;
-    const profile = await kv.get(profileKey);
-
-    const previousStatus = security.previousAccountStatus || 'approved';
-
-    security.suspended = false;
-    security.unsuspendedAt = new Date().toISOString();
-    security.unsuspendedBy = adminUserId;
-    delete security.reason;
-    delete security.previousAccountStatus;
-
-    // Restore the previous accountStatus on the profile
-    if (profile) {
-      profile.accountStatus = previousStatus;
-      profile.updatedAt = new Date().toISOString();
-    }
-
-    // Write both entries together (multi-entry consistency §12.3)
-    await Promise.all([
-      kv.set(`security:${clientId}`, security),
-      profile ? kv.set(profileKey, profile) : Promise.resolve(),
-    ]);
+    const { reason: _reason, ...security } = await readAccountRecord(clientId);
+    await liftSuspension(clientId, {
+      ...security,
+      suspended: false,
+      unsuspendedAt: new Date().toISOString(),
+      unsuspendedBy: adminUserId,
+    });
 
     log.success('Client unsuspended', { clientId, adminUserId });
 
@@ -917,47 +797,17 @@ export class ClientsService {
   }
 
   /**
-   * Cascade-deprecate all applications belonging to a client.
-   *
-   * Applications are keyed as `application:{applicationId}` with a `user_id`
-   * field linking to the client. This method scans all applications, finds
-   * those matching the clientId, and marks them as deprecated so they no
-   * longer appear in active listings.
-   *
-   * Per Guidelines §12.3: downstream data must reflect the entity's
-   * lifecycle state.
+   * A closed client's applications leave the lists (§12.3: downstream data
+   * reflects the entity's lifecycle state). `reinstateAccount` brings them back.
    */
-  private async cascadeDeprecateApplications(clientId: string, reason: string): Promise<void> {
+  private async setApplicationsAside(clientId: string, reason: string): Promise<void> {
     try {
-      const allApplications = await kv.getByPrefix('application:');
-      if (!allApplications || allApplications.length === 0) return;
-
-      const clientApps = allApplications.filter(
-        (app: Record<string, unknown>) => app.user_id === clientId && app.deprecated !== true,
-      );
-
-      if (clientApps.length === 0) return;
-
-      const now = new Date().toISOString();
-      await Promise.all(
-        clientApps.map((app: Record<string, unknown>) =>
-          kv.set(`application:${app.id}`, {
-            ...app,
-            deprecated: true,
-            deprecated_at: now,
-            deprecated_reason: reason,
-          }),
-        ),
-      );
-
-      log.info('Cascade-deprecated applications for deleted client', {
-        clientId,
-        count: clientApps.length,
-        reason,
-      });
+      const count = await setAsideApplications(clientId, reason);
+      log.info('Set the applications of a closed client aside', { clientId, count, reason });
     } catch (err) {
-      // Non-blocking: application cleanup failure should not prevent client deletion
-      log.error('Failed to cascade-deprecate applications for client', { clientId, err });
+      // The account is closed by now, and the list of applications leaves out
+      // those of closed accounts by itself.
+      log.error('Failed to set the applications of a closed client aside', { clientId, err });
     }
   }
 }
