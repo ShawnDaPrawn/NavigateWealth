@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { ProfilePage } from '../../ProfilePage';
 import {
@@ -295,11 +296,10 @@ it('requires a custom branch code and saves edits against the correct bank accou
 });
 
 it('rejects oversized proof before upload and requires confirmation to remove an uploaded document', async () => {
-  const request = vi.fn(async () => Response.json({ path: 'client-1/proof.pdf' }));
-  const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
-  vi.stubGlobal('fetch', request);
+  const refuse = vi.spyOn(toast, 'error');
   try {
     openProfile('banking', { bankAccounts: [bankAccount] });
+    post.mockResolvedValueOnce({ success: true, path: 'client-1/proof.pdf' });
     await screen.findByText('Alex J');
     click('Edit');
     const input = screen.getByLabelText('Proof of Bank Document');
@@ -309,14 +309,15 @@ it('rejects oversized proof before upload and requires confirmation to remove an
     click('Choose File');
     expect(choose).toHaveBeenCalledOnce();
     fireEvent.change(input, { target: { files: [large] } });
-    expect(alert).toHaveBeenCalledWith(expect.stringContaining('5MB'));
-    expect(request).not.toHaveBeenCalled();
+    expect(refuse).toHaveBeenCalledWith(expect.stringContaining('5MB'));
+    expect(post).not.toHaveBeenCalled();
     const pdf = new File(['data'], 'proof.pdf', { type: 'application/pdf' });
     fireEvent.change(input, { target: { files: [pdf] } });
     expect(await screen.findByText('proof.pdf')).toBeTruthy();
-    expect(request).toHaveBeenCalledWith(
-      expect.stringMatching(/\/profile\/upload$/),
-      expect.objectContaining({ method: 'POST', headers: { Authorization: 'Bearer test-token' } }),
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      '/profile/upload',
+      expect.any(FormData),
+      expect.any(Object),
     );
     click('Replace');
     expect(choose).toHaveBeenCalledTimes(2);
@@ -332,8 +333,7 @@ it('rejects oversized proof before upload and requires confirmation to remove an
     expect(screen.queryByText('proof.pdf')).toBeNull();
     expect(screen.getByText('Upload Proof of Bank')).toBeTruthy();
   } finally {
-    alert.mockRestore();
-    vi.unstubAllGlobals();
+    refuse.mockRestore();
   }
 });
 
@@ -389,93 +389,84 @@ const passport = {
 };
 
 it('rejects invalid uploads, then saves the ID and its authenticated upload without changing a passport', async () => {
-  const request = vi.fn().mockResolvedValue(Response.json({ path: 'client-1/id.pdf' }));
-  vi.stubGlobal('fetch', request);
-  try {
-    openProfile('identity', { identityDocuments: [passport] });
-    fireEvent.click(await screen.findByTitle('Add National ID'));
-    fireEvent.change(screen.getByPlaceholderText('Enter ID number'), {
-      target: { value: '0012345678901' },
+  openProfile('identity', { identityDocuments: [passport] });
+  post.mockResolvedValueOnce({ success: true, path: 'client-1/id.pdf' });
+  fireEvent.click(await screen.findByTitle('Add National ID'));
+  fireEvent.change(screen.getByPlaceholderText('Enter ID number'), {
+    target: { value: '0012345678901' },
+  });
+  const choose = (file: File) =>
+    fireEvent.change(screen.getByLabelText(/Click to upload national id card/), {
+      target: { files: [file] },
     });
-    const choose = (file: File) =>
-      fireEvent.change(screen.getByLabelText(/Click to upload national id card/), {
-        target: { files: [file] },
-      });
-    choose(new File(['text'], 'invalid.pdf', { type: 'text/plain' }));
-    const large = new File(['large'], 'large.pdf', { type: 'application/pdf' });
-    Object.defineProperty(large, 'size', { value: 5 * 1024 * 1024 + 1 });
-    choose(large);
-    expect(request).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
-    const file = new File(['test'], 'id.pdf', { type: 'application/pdf' });
-    choose(file);
-    expect(await screen.findByText('id.pdf')).toBeTruthy();
-    expect(request).toHaveBeenCalledExactlyOnceWith(
-      expect.stringMatching(/\/profile\/upload$/),
-      expect.objectContaining({ method: 'POST', headers: { Authorization: 'Bearer test-token' } }),
-    );
-    const body = request.mock.calls[0][1].body as FormData;
-    expect(body.get('file')).toBe(file);
-    expect(body.get('userId')).toBe('client-1');
-    click('Save');
-    expect(screen.getByTitle('National ID already added').hasAttribute('disabled')).toBe(true);
-    await expectSavedPatch({
-      identityDocuments: [
-        passport,
-        expect.objectContaining({
-          type: 'national-id',
-          number: '0012345678901',
-          fileName: 'id.pdf',
-          fileSize: file.size,
-          fileUrl: 'client-1/id.pdf',
-          isVerified: false,
-          uploadDate: expect.any(String),
-        }),
-      ],
-    });
-  } finally {
-    vi.unstubAllGlobals();
-  }
+  choose(new File(['text'], 'invalid.pdf', { type: 'text/plain' }));
+  const large = new File(['large'], 'large.pdf', { type: 'application/pdf' });
+  Object.defineProperty(large, 'size', { value: 5 * 1024 * 1024 + 1 });
+  choose(large);
+  expect(post).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
+  const file = new File(['test'], 'id.pdf', { type: 'application/pdf' });
+  choose(file);
+  expect(await screen.findByText('id.pdf')).toBeTruthy();
+  expect(post).toHaveBeenCalledExactlyOnceWith(
+    '/profile/upload',
+    expect.any(FormData),
+    expect.any(Object),
+  );
+  const body = post.mock.calls[0][1] as FormData;
+  expect(body.get('file')).toBe(file);
+  expect(body.get('userId')).toBe('client-1');
+  post.mockClear();
+  click('Save');
+  expect(screen.getByTitle('National ID already added').hasAttribute('disabled')).toBe(true);
+  await expectSavedPatch({
+    identityDocuments: [
+      passport,
+      expect.objectContaining({
+        type: 'national-id',
+        number: '0012345678901',
+        fileName: 'id.pdf',
+        fileSize: file.size,
+        fileUrl: 'client-1/id.pdf',
+        isVerified: false,
+        uploadDate: expect.any(String),
+      }),
+    ],
+  });
 });
 
 it('replaces a verified passport file and expiry and requires fresh verification', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue(Response.json({ path: 'client-1/renewal.png' })),
-  );
-  try {
-    openProfile('identity', { identityDocuments: [passport] });
-    await screen.findByText('Verified');
-    click('Edit');
-    click('Remove');
-    expect(screen.queryByText('passport.pdf')).toBeNull();
-    const expiryDate = '2040-06-01';
-    fireEvent.change(screen.getByDisplayValue(passport.expiryDate), {
-      target: { value: expiryDate },
-    });
-    const file = new File(['new'], 'renewal.png', { type: 'image/png' });
-    fireEvent.change(screen.getByLabelText(/Click to upload passport/), {
-      target: { files: [file] },
-    });
-    await screen.findByText('renewal.png');
-    click('Save');
-    expect(screen.queryByText('Verified')).toBeNull();
-    await expectSavedPatch({
-      identityDocuments: [
-        {
-          ...passport,
-          expiryDate,
-          fileName: file.name,
-          fileSize: file.size,
-          fileUrl: 'client-1/renewal.png',
-          uploadDate: expect.any(String),
-          isVerified: false,
-        },
-      ],
-    });
-  } finally {
-    vi.unstubAllGlobals();
-  }
+  openProfile('identity', { identityDocuments: [passport] });
+  post.mockResolvedValueOnce({ success: true, path: 'client-1/renewal.png' });
+  await screen.findByText('Verified');
+  click('Edit');
+  click('Remove');
+  expect(screen.queryByText('passport.pdf')).toBeNull();
+  const expiryDate = '2040-06-01';
+  fireEvent.change(screen.getByDisplayValue(passport.expiryDate), {
+    target: { value: expiryDate },
+  });
+  const file = new File(['new'], 'renewal.png', { type: 'image/png' });
+  fireEvent.change(screen.getByLabelText(/Click to upload passport/), {
+    target: { files: [file] },
+  });
+  await screen.findByText('renewal.png');
+  click('Save');
+  expect(screen.queryByText('Verified')).toBeNull();
+  post.mockClear();
+  await expectSavedPatch({
+    identityDocuments: [
+      {
+        ...passport,
+        expiryDate,
+        fileName: file.name,
+        fileSize: file.size,
+        fileUrl: 'client-1/renewal.png',
+        uploadDate: expect.any(String),
+        isVerified: false,
+      },
+    ],
+  });
 });
 
 function deleteBesideEdit() {

@@ -42,6 +42,7 @@ import { toast } from 'sonner';
 import { copyToClipboard } from '../../../utils/clipboard';
 import type { UnstoredFile } from '../../../hooks/useProofOfResidenceUpload';
 import { isStoredFile } from '../../../shared/client-profile';
+import { daysUntil } from '../../../shared/compliance/calendar';
 import { StoredFileActions, UnstoredFileNotice } from './StoredFile';
 
 type IdentityDocumentType =
@@ -215,18 +216,11 @@ export function IdentitySection({
     await handleDocumentUpload(docId, e);
   };
 
-  const isExpiringSoon = (expiryDate: string) => {
-    if (!expiryDate) return false;
-    const expiry = new Date(expiryDate);
-    const today = new Date();
-    const daysUntilExpiry = Math.ceil((expiry.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-    return daysUntilExpiry <= 90 && daysUntilExpiry > 0;
-  };
-
-  const isExpired = (expiryDate: string) => {
-    if (!expiryDate) return false;
-    return new Date(expiryDate) < new Date();
-  };
+  // By the calendar: a document is still valid on its expiry date itself.
+  const daysLeft = (expiryDate: string) => (expiryDate ? daysUntil(expiryDate) : NaN);
+  const isExpiringSoon = (expiryDate: string) =>
+    daysLeft(expiryDate) >= 0 && daysLeft(expiryDate) <= 90;
+  const isExpired = (expiryDate: string) => daysLeft(expiryDate) < 0;
 
   const handleCopyToClipboard = async (text: string, fieldName: string) => {
     if (!text || text === '') {

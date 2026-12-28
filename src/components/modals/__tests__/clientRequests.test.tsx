@@ -178,6 +178,8 @@ it('requires the policy and client references before asking for a document', () 
 });
 
 it('opens only a successful document response, using the active session on each attempt', async () => {
+  const tab = { opener: window, closed: false, close: vi.fn(), location: { replace: vi.fn() } };
+  const open = vi.mocked(window.open).mockReturnValue(tab as unknown as Window);
   documents({ id: 'p1', clientId: 'c1', document: file });
   expect(screen.getByText('Policy Schedule')).toBeTruthy();
   expect(screen.getByText('2.0 KB')).toBeTruthy();
@@ -186,15 +188,19 @@ it('opens only a successful document response, using the active session on each 
     .mockResolvedValueOnce(new Response('Unavailable', { status: 403 }))
     .mockResolvedValueOnce(Response.json({}))
     .mockResolvedValueOnce(Response.json({ url }));
-  for (const message of [/Unable to download document/, /Download URL not available/]) {
+  for (const attempt of [1, 2]) {
     click('Download');
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenLastCalledWith(expect.stringMatching(message)),
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(attempt));
+    expect(toast.error).toHaveBeenLastCalledWith(
+      expect.stringMatching(/Unable to download document/),
     );
-    expect(window.open).not.toHaveBeenCalled();
+    expect(tab.close).toHaveBeenCalledTimes(attempt);
   }
+  expect(tab.location.replace).not.toHaveBeenCalled();
   click('Download');
-  await waitFor(() => expect(window.open).toHaveBeenCalledExactlyOnceWith(url, '_blank'));
+  // With the press itself: a browser may block a tab opened after the answer.
+  expect(open).toHaveBeenCalledTimes(3);
+  await waitFor(() => expect(tab.location.replace).toHaveBeenCalledExactlyOnceWith(url));
   expect(session).toHaveBeenCalledTimes(3);
   expect(load).toHaveBeenLastCalledWith(
     expect.stringContaining('/policy-documents/download?policyId=p1&clientId=c1'),

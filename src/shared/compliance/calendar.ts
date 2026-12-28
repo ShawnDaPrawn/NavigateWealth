@@ -30,3 +30,10 @@ export function saDayPlus(days: number, now: Date = new Date()): string {
   const [year, month, day] = saToday(now).split('-').map(Number);
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
+
+/** Whole days from today in South Africa to a date. Negative when it has passed. */
+export function daysUntil(date: string, from = saToday()): number {
+  const a = Date.parse(from.slice(0, 10) + 'T00:00:00Z');
+  const b = Date.parse(date.slice(0, 10) + 'T00:00:00Z');
+  return Math.round((b - a) / 86_400_000);
+}

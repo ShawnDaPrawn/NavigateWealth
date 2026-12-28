@@ -83,7 +83,8 @@ it('opens only a successful signed download and deletes only the confirmed docum
     .mockResolvedValueOnce({ success: true, data: [certificate, other] })
     .mockRejectedValueOnce(new Error('Offline'))
     .mockResolvedValueOnce({ success: true, url: 'https://example.test/signed' });
-  const open = vi.spyOn(window, 'open').mockReturnValue(null);
+  const tab = { opener: window, closed: false, close: vi.fn(), location: { replace: vi.fn() } };
+  vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
   show();
   const row = await screen.findByRole('row', { name: /Pay certificate/ });
   expect(within(row).getByText('2024/2025')).toBeTruthy();
@@ -91,9 +92,12 @@ it('opens only a successful signed download and deletes only the confirmed docum
   const [download, remove] = within(row).getAllByRole('button');
   fireEvent.click(download);
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to download document'));
-  expect(open).not.toHaveBeenCalled();
+  expect(tab.location.replace).not.toHaveBeenCalled();
+  expect(tab.close).toHaveBeenCalledOnce();
   fireEvent.click(download);
-  await waitFor(() => expect(open).toHaveBeenCalledWith('https://example.test/signed', '_blank'));
+  await waitFor(() =>
+    expect(tab.location.replace).toHaveBeenCalledWith('https://example.test/signed'),
+  );
   expect(api.get).toHaveBeenLastCalledWith(base + '/doc-1/download');
 
   fireEvent.click(remove);
@@ -104,4 +108,15 @@ it('opens only a successful signed download and deletes only the confirmed docum
   await waitFor(() => expect(screen.queryByText(certificate.title)).toBeNull());
   expect(api.delete).toHaveBeenCalledWith(base + '/doc-1');
   expect(screen.getByText(other.title)).toBeTruthy();
+});
+
+it('says so when the documents could not be loaded, and fetches them on "Try again"', async () => {
+  api.get
+    .mockRejectedValueOnce(new Error('Offline'))
+    .mockResolvedValueOnce({ success: true, data: [certificate] });
+  show();
+  expect(await screen.findByText('Unable to load tax documents')).toBeTruthy();
+  expect(screen.queryByText('Upload First Document')).toBeNull();
+  click('Try again');
+  expect(await screen.findByRole('row', { name: /Pay certificate/ })).toBeTruthy();
 });

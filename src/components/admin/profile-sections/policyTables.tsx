@@ -11,6 +11,7 @@ import { PolicyTable } from './PolicyTable';
 import { formatPolicyDate } from './policyDate';
 import { isBusinessPurpose, isPurposeField } from '@/shared/policyPurpose';
 import { normalizePolicyDataForStructure } from './policyFormModel';
+import { POLICY_TABLE_TITLES } from './policyTableTitles';
 import { BENEFICIARY_TABLE_TYPE, formatBeneficiaryText } from '@/shared/beneficiaries';
 import { FUND_TABLE_TYPE, formatFundHoldingsText } from '@/shared/funds/holdings';
 import { structuredFieldText } from '@/shared/policyFieldText';
@@ -101,7 +102,7 @@ export function renderPolicyTables({
       <div className="space-y-6">
         {hasPre && (
           <PolicyTable
-            title="Pre-retirement"
+            title={POLICY_TABLE_TITLES.retirement_pre}
             policies={prePolicies}
             structure={preSchema}
             clientId={clientId}
@@ -118,7 +119,7 @@ export function renderPolicyTables({
 
         {hasPost && (
           <PolicyTable
-            title="Post-retirement (living annuity)"
+            title={POLICY_TABLE_TITLES.retirement_post}
             policies={postPolicies}
             structure={postSchema}
             clientId={clientId}
@@ -135,7 +136,7 @@ export function renderPolicyTables({
 
         {hasFixed && (
           <PolicyTable
-            title="Post-retirement (fixed annuity)"
+            title={POLICY_TABLE_TITLES.retirement_post_fixed}
             policies={fixedPolicies}
             structure={fixedSchema}
             clientId={clientId}
@@ -190,7 +191,7 @@ export function renderPolicyTables({
       <div className="space-y-6">
         {hasVol && (
           <PolicyTable
-            title="Voluntary investments"
+            title={POLICY_TABLE_TITLES.investments_voluntary}
             policies={volPolicies}
             structure={volSchema}
             clientId={clientId}
@@ -208,7 +209,7 @@ export function renderPolicyTables({
 
         {hasGua && (
           <PolicyTable
-            title="Guaranteed investments"
+            title={POLICY_TABLE_TITLES.investments_guaranteed}
             policies={guaPolicies}
             structure={guaSchema}
             clientId={clientId}
