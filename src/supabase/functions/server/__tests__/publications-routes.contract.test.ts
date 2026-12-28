@@ -542,6 +542,33 @@ describe('publication administration', () => {
     expect((await call('GET', '/stats')).data.by_status).toMatchObject({ published: 1, draft: 0 });
   });
 
+  it('keeps a deletion record of every cleared draft and says who cleared them', async () => {
+    kvStore.set('article:d', { ...draft, id: 'd', status: 'draft' });
+    kvStore.set('article:p', { ...draft, id: 'p', status: 'published' });
+    kvStore.set('article_tag_link:d:t', { article_id: 'd', tag_id: 't' });
+    const { message } = await call('DELETE', '/maintenance/clear-drafts');
+    expect(message).toBe('Deleted 1 draft');
+    expect([...kvStore.keys()].sort()).toEqual(['article:p', 'article_deleted:d']);
+    expect(effects.audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'articles_bulk_deleted',
+        summary: '1 article(s) deleted in bulk',
+      }),
+    );
+  });
+
+  it('refuses a file with an article that has no id, before anything is written', async () => {
+    const data = { categories: [{ id: 'c' }], articles: [{ id: 'a' }, { title: 'No id' }] };
+    await call('POST', '/import', { data }, 400);
+    expect(kvStore.size).toBe(0);
+    await call('POST', '/import', { data: { ...data, articles: [{ id: 'a' }] } });
+    expect([...kvStore.keys()].sort()).toEqual(['article:a', 'article_category:c']);
+    expect(effects.audit).toHaveBeenCalledTimes(1);
+    expect(effects.audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'publications_imported' }),
+    );
+  });
+
   it('rejects unsupported image uploads and returns the public path only after storage succeeds', async () => {
     const upload = (type: string) =>
       request(publications, '/upload-image', {

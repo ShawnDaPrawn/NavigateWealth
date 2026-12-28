@@ -36,7 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../../../ui/select';
-import { Link as Loader2, X } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
 import { BRAND } from '../constants';
 import { SOCIAL_PLATFORMS, type LinktreeSettings } from './linktreeModel';
 
@@ -82,12 +82,22 @@ export function LinktreeSettingsDialog({
               General
             </h3>
             <div className="space-y-1.5">
-              <Label className="text-sm font-medium">Page Title</Label>
-              <Input value={sTitle} onChange={(e) => setSTitle(e.target.value)} maxLength={100} />
+              <Label htmlFor="linktree-title" className="text-sm font-medium">
+                Page Title
+              </Label>
+              <Input
+                id="linktree-title"
+                value={sTitle}
+                onChange={(e) => setSTitle(e.target.value)}
+                maxLength={100}
+              />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-sm font-medium">Bio / Tagline</Label>
+              <Label htmlFor="linktree-bio" className="text-sm font-medium">
+                Bio / Tagline
+              </Label>
               <Textarea
+                id="linktree-bio"
                 value={sBio}
                 onChange={(e) => setSBio(e.target.value)}
                 rows={2}
@@ -95,12 +105,14 @@ export function LinktreeSettingsDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-sm font-medium">Theme</Label>
+              <Label htmlFor="linktree-theme" className="text-sm font-medium">
+                Theme
+              </Label>
               <Select
                 value={sTheme}
                 onValueChange={(v) => setSTheme(v as LinktreeSettings['theme'])}
               >
-                <SelectTrigger>
+                <SelectTrigger id="linktree-theme">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -132,6 +144,7 @@ export function LinktreeSettingsDialog({
                   <span style={{ color: BRAND.navy }}>{platform.icon}</span>
                 </div>
                 <Input
+                  aria-label={platform.label}
                   placeholder={platform.placeholder}
                   value={sSocialProfiles[platform.key] || ''}
                   onChange={(e) =>
@@ -146,6 +159,7 @@ export function LinktreeSettingsDialog({
                   <Button
                     variant="ghost"
                     size="sm"
+                    aria-label={`Remove ${platform.label}`}
                     className="h-8 w-8 p-0 text-muted-foreground hover:text-red-500"
                     onClick={() =>
                       setSSocialProfiles((prev) => {

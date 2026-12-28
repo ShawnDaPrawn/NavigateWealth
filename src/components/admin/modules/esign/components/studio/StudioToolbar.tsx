@@ -90,7 +90,7 @@ export function StudioToolbar({
 }: StudioToolbarProps) {
   const locked = sending || leaving;
   return (
-    <div className="h-14 bg-white border-b flex items-center justify-between px-4 shadow-sm z-10 shrink-0 flex-wrap gap-3">
+    <div className="min-h-14 bg-white border-b flex items-center justify-between px-4 py-2 shadow-sm z-10 shrink-0 flex-wrap gap-x-3 gap-y-2">
       <div className="flex items-center gap-3 min-w-0">
         <Button variant="ghost" size="sm" onClick={handleBack} disabled={locked}>
           <ArrowLeft className="h-4 w-4 mr-2" />

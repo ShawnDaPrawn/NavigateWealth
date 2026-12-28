@@ -2,10 +2,9 @@
  * applications-routes.ts — Admin Applications Contract
  * ====================================================
  *
- * 16 routes at 0% coverage before this file, mounted at `/admin` and gated by a
- * single `adminApp.use('*', requireAdmin)`. They invite prospective clients,
- * approve and decline applications, and — the part that matters — perform
- * irreversible bulk operations on the shared KV store.
+ * The routes mounted at `/admin`, gated by a single
+ * `adminApp.use('*', requireAdmin)`. They invite prospective clients, approve and
+ * decline applications, and delete one by its key in the shared KV store.
  *
  * WHAT WRITING THIS FILE FOUND
  * ----------------------------
@@ -26,9 +25,10 @@
  *     named "delete application" could delete a portal credential or a client
  *     profile.
  *
- * Neither had a caller in the SPA or the e2e suite. The two `/debug` routes are
- * gone; the destructive maintenance routes now require super admin, are
- * namespace-scoped, and write a `critical` audit entry. The tests below pin all
+ * Neither had a caller in the SPA or the e2e suite. The `/debug` routes are gone,
+ * and so are the ones that cleared or rewrote every application at once, which
+ * nothing called either. The delete that is left requires super admin, is
+ * namespace-scoped, and writes a `critical` audit entry. The tests below pin all
  * of that, because a gate with no test is a gate that comes back off.
  *
  * The role for the second gate is read off the context rather than re-resolved:
@@ -51,15 +51,10 @@ const svc = vi.hoisted(() => ({
   approveApplication: vi.fn(),
   declineApplication: vi.fn(),
   getStats: vi.fn(),
-  clearApplications: vi.fn(),
   deleteApplication: vi.fn(),
-  migrateApplications: vi.fn(),
   deprecateApplications: vi.fn(),
   getDeprecatedApplications: vi.fn(),
   undeprecateApplications: vi.fn(),
-  getAllKeys: vi.fn(),
-  deleteKey: vi.fn(),
-  nuclearClear: vi.fn(),
 }));
 
 vi.mock('../applications-service.ts', () => ({ AdminApplicationsService: svc }));
@@ -99,14 +94,10 @@ beforeEach(() => {
   svc.approveApplication.mockResolvedValue({ clientEmailed: true });
   svc.declineApplication.mockResolvedValue({ clientEmailed: true });
   svc.getStats.mockResolvedValue({ total: 0 });
-  svc.clearApplications.mockResolvedValue(3);
   svc.deleteApplication.mockResolvedValue(undefined);
-  svc.migrateApplications.mockResolvedValue({ migrated: 2, deleted: 1, applications: [] });
   svc.deprecateApplications.mockResolvedValue(2);
   svc.getDeprecatedApplications.mockResolvedValue([]);
   svc.undeprecateApplications.mockResolvedValue(2);
-  svc.getAllKeys.mockResolvedValue([]);
-  svc.nuclearClear.mockResolvedValue(5);
   auditRecord.mockResolvedValue(undefined);
 });
 
@@ -124,31 +115,11 @@ type Destructive = {
 
 const DESTRUCTIVE: Destructive[] = [
   {
-    name: 'clear all applications',
-    method: 'DELETE',
-    path: '/applications/clear',
-    guard: 'clearApplications',
-  },
-  {
     name: 'delete an application by key',
     method: 'DELETE',
     path: '/applications/delete',
     body: { key: 'application:app-1' },
     guard: 'deleteApplication',
-  },
-  {
-    name: 'migrate applications',
-    method: 'POST',
-    path: '/applications/migrate',
-    body: {},
-    guard: 'migrateApplications',
-  },
-  {
-    name: 'nuclear clear',
-    method: 'POST',
-    path: '/debug/nuclear-clear',
-    body: {},
-    guard: 'nuclearClear',
   },
 ];
 
@@ -206,7 +177,7 @@ describe('destructive routes require super admin', () => {
   it.each(['adviser', 'paraplanner', 'compliance', 'client', 'worker'])(
     'a %s does not even reach the second gate',
     async (role) => {
-      const res = await req('/applications/clear', { method: 'DELETE', as: role });
+      const res = await req('/applications/delete', { method: 'DELETE', as: role });
       expect(res.status).toBe(403);
       expect(await res.json()).toMatchObject({ code: 'FORBIDDEN' });
     },
@@ -264,31 +235,17 @@ describe('delete by key', () => {
 // THE ROUTES THAT NO LONGER EXIST
 // ============================================================================
 
-describe('removed debug routes', () => {
+describe('routes that worked on the whole store', () => {
   it.each([
+    ['DELETE', '/applications/clear', undefined],
+    ['POST', '/applications/migrate', {}],
+    ['POST', '/debug/nuclear-clear', {}],
+    ['GET', '/debug/kv', undefined],
     ['GET', '/debug/all-keys', undefined],
     ['DELETE', '/debug/delete-key', { key: 'application:a' }],
   ] as const)('%s %s is gone', async (method, path, body) => {
     const res = await req(path, { method, body, as: 'super_admin' });
     expect(res.status).toBe(404);
-  });
-
-  it('never dumps the whole store from any surviving route', async () => {
-    // The regression this guards: `getAllKeys` is still used by `/debug/kv`,
-    // where it is scoped. An unscoped call from anywhere in this module returns
-    // every value in `kv_store_91ed8379`, credentials included.
-    for (const [method, path, body] of [
-      ['GET', '/debug/kv', undefined],
-      ['GET', '/applications', undefined],
-      ['GET', '/applications/deprecated', undefined],
-      ['GET', '/stats', undefined],
-    ] as const) {
-      await req(path, { method, body, as: 'super_admin' });
-    }
-    for (const [prefix] of svc.getAllKeys.mock.calls) {
-      expect(prefix).toBeTruthy();
-      expect(prefix).toBe('application:');
-    }
   });
 
   it('registers exactly the routes this module still owns', () => {
@@ -305,14 +262,10 @@ describe('removed debug routes', () => {
         'POST /applications/:applicationId/approve',
         'POST /applications/:applicationId/decline',
         'GET /stats',
-        'DELETE /applications/clear',
         'DELETE /applications/delete',
-        'POST /applications/migrate',
         'POST /applications/deprecate',
         'GET /applications/deprecated',
         'POST /applications/undeprecate',
-        'GET /debug/kv',
-        'POST /debug/nuclear-clear',
       ]),
     );
   });
@@ -572,34 +525,6 @@ describe('reads', () => {
   it('returns the stats under a stats key', async () => {
     svc.getStats.mockResolvedValue({ total: 12, submitted: 3 });
     expect(await (await req('/stats')).json()).toEqual({ stats: { total: 12, submitted: 3 } });
-  });
-
-  it('summarises the debug KV view without dumping the records', async () => {
-    // `/debug/kv` survives because it is scoped to `application:`. It projects
-    // each record down to its identifiers — the applicant's captured data never
-    // travels in a debug response.
-    svc.getAllKeys.mockResolvedValue([
-      {
-        id: APP_ID,
-        user_id: 'u-1',
-        status: 'submitted',
-        created_at: '2026-01-01',
-        updated_at: '2026-01-02',
-        application_data: { idNumber: '9001015800088', bankAccount: '123456789' },
-      },
-    ]);
-    const res = await req('/debug/kv');
-    const body = await res.json();
-    expect(body).toMatchObject({ total: 1 });
-    expect(body.applications[0]).toEqual({
-      id: APP_ID,
-      user_id: 'u-1',
-      status: 'submitted',
-      created_at: '2026-01-01',
-      updated_at: '2026-01-02',
-      key: `application:${APP_ID}`,
-    });
-    expect(JSON.stringify(body)).not.toContain('9001015800088');
   });
 });
 

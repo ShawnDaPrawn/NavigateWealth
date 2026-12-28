@@ -1,6 +1,6 @@
 /**
  * Resources API
- * Client-side API for resources, forms, training, and knowledge base
+ * Client-side API for resources and forms
  */
 
 import { api } from '../../../../utils/api/client';
@@ -16,8 +16,6 @@ import {
   CreateResourceRequest,
   UpdateResourceRequest,
   ListResourcesFilters,
-  TrainingResource,
-  KnowledgeArticle,
 } from './types';
 
 // ============================================================================
@@ -233,17 +231,6 @@ export const resourcesApi = {
   },
 
   /**
-   * Get resource statistics
-   */
-  async getStats(): Promise<{
-    total: number;
-    byCategory: Record<string, number>;
-    byClientType: Record<string, number>;
-  }> {
-    return api.get('/resources/stats');
-  },
-
-  /**
    * Adds any of the registry's legal documents that are missing, as their
    * first source; it skips those already there.
    */
@@ -337,115 +324,4 @@ export const resourcesApi = {
       `/resources/admin/legal-documents/${slug}/versions/${versionId}/duplicate`,
     );
   },
-};
-
-// ============================================================================
-// TRAINING API
-// ============================================================================
-
-export const trainingApi = {
-  /**
-   * Get all training resources
-   */
-  async getAll(filters?: {
-    type?: string;
-    category?: string;
-    difficulty?: string;
-    search?: string;
-  }): Promise<TrainingResource[]> {
-    const params = new URLSearchParams();
-
-    if (filters?.type) params.append('type', filters.type);
-    if (filters?.category) params.append('category', filters.category);
-    if (filters?.difficulty) params.append('difficulty', filters.difficulty);
-    if (filters?.search) params.append('search', filters.search);
-
-    const query = params.toString() ? `?${params.toString()}` : '';
-    return api.get<TrainingResource[]>(`/resources/training${query}`);
-  },
-
-  /**
-   * Get a single training resource
-   */
-  async getById(id: string): Promise<TrainingResource> {
-    return api.get<TrainingResource>(`/resources/training/${id}`);
-  },
-
-  /**
-   * Track training view
-   */
-  async trackView(id: string): Promise<void> {
-    return api.post<void>(`/resources/training/${id}/view`);
-  },
-
-  /**
-   * Rate training resource
-   */
-  async rate(id: string, rating: number): Promise<void> {
-    return api.post<void>(`/resources/training/${id}/rate`, { rating });
-  },
-};
-
-// ============================================================================
-// KNOWLEDGE BASE API
-// ============================================================================
-
-export const knowledgeApi = {
-  /**
-   * Get all knowledge articles
-   */
-  async getAll(filters?: {
-    category?: string;
-    tags?: string[];
-    search?: string;
-  }): Promise<KnowledgeArticle[]> {
-    const params = new URLSearchParams();
-
-    if (filters?.category) params.append('category', filters.category);
-    if (filters?.tags) params.append('tags', filters.tags.join(','));
-    if (filters?.search) params.append('search', filters.search);
-
-    const query = params.toString() ? `?${params.toString()}` : '';
-    return api.get<KnowledgeArticle[]>(`/resources/knowledge${query}`);
-  },
-
-  /**
-   * Get a single knowledge article
-   */
-  async getById(id: string): Promise<KnowledgeArticle> {
-    return api.get<KnowledgeArticle>(`/resources/knowledge/${id}`);
-  },
-
-  /**
-   * Track article view
-   */
-  async trackView(id: string): Promise<void> {
-    return api.post<void>(`/resources/knowledge/${id}/view`);
-  },
-
-  /**
-   * Mark article as helpful
-   */
-  async markHelpful(id: string): Promise<void> {
-    return api.post<void>(`/resources/knowledge/${id}/helpful`);
-  },
-
-  /**
-   * Search knowledge base
-   */
-  async search(query: string): Promise<KnowledgeArticle[]> {
-    return api.get<KnowledgeArticle[]>(
-      `/resources/knowledge/search?q=${encodeURIComponent(query)}`,
-    );
-  },
-};
-
-// ============================================================================
-// EXPORT ALL
-// ============================================================================
-
-export default {
-  resources: resourcesApi,
-  training: trainingApi,
-  knowledge: knowledgeApi,
 };

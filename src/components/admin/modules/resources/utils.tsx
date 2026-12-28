@@ -72,19 +72,6 @@ export function getCategoryColor(category: string): string {
 }
 
 /**
- * Get difficulty badge color
- */
-export function getDifficultyColor(difficulty: string): string {
-  const colorMap: Record<string, string> = {
-    Beginner: 'bg-green-100 text-green-700',
-    Intermediate: 'bg-yellow-100 text-yellow-700',
-    Advanced: 'bg-red-100 text-red-700',
-  };
-
-  return colorMap[difficulty] || 'bg-gray-100 text-gray-700';
-}
-
-/**
  * Format duration (e.g., "45 min", "3 hours")
  */
 export function formatDuration(minutes: number): string {

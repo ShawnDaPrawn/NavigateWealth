@@ -13,6 +13,13 @@ import { createClient } from './supabase-sdk.ts';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { requireAdmin } from './auth-mw.ts';
+import { AdminAuditService } from './admin-audit-service.ts';
+import { bulkDeleteArticles } from './publications-article-bulk-actions.ts';
+import {
+  articleCategories,
+  articleTypes,
+  articles as articleRecords,
+} from './repositories/articles-repository.ts';
 import {
   generateSlug,
   type Article,
@@ -219,72 +226,69 @@ adminRoutes.get('/export', requireAdmin, async (c) => {
   }
 });
 
+/** The rows of one part of an export file. Null when a row has no id to store it under. */
+function importedRows<T extends { id: string }>(part: unknown): Array<[string, T]> | null {
+  const rows = Array.isArray(part) ? (part as T[]) : [];
+  if (rows.some((row) => typeof row?.id !== 'string' || !row.id)) return null;
+  return rows.map((row) => [row.id, row]);
+}
+
 // Import articles (from backup/migration)
 adminRoutes.post('/import', requireAdmin, async (c) => {
   try {
-    const body = await c.req.json();
-
-    if (!body.data) {
+    const body: { data?: Record<string, unknown> } | null = await c.req.json().catch(() => null);
+    const categories = importedRows<ArticleCategory>(body?.data?.categories);
+    const types = importedRows<ArticleType>(body?.data?.types);
+    const articles = importedRows<Article>(body?.data?.articles);
+    if (!body?.data || !categories || !types || !articles) {
       return c.json({ success: false, error: 'Invalid import data format' }, 400);
     }
 
+    await articleCategories.putMany(categories);
+    await articleTypes.putMany(types);
+    // Articles carry their whole text, so they go in a few at a time.
+    for (let i = 0; i < articles.length; i += 20) {
+      await articleRecords.putMany(articles.slice(i, i + 20));
+    }
+
     const imported = {
-      articles: 0,
-      categories: 0,
-      types: 0,
+      articles: articles.length,
+      categories: categories.length,
+      types: types.length,
     };
+    const actorId = (c.get('userId') as string | undefined) || 'system';
+    await AdminAuditService.record({
+      actorId,
+      actorRole: 'admin',
+      category: 'configuration',
+      action: 'publications_imported',
+      summary: `${imported.articles} article(s) imported from a file`,
+      severity: 'warning',
+      entityType: 'article',
+      metadata: { imported, articleIds: articles.map(([id]) => id) },
+    }).catch(() => {});
 
-    // Import categories
-    if (body.data.categories && Array.isArray(body.data.categories)) {
-      for (const category of body.data.categories) {
-        await kv.set(`article_category:${category.id}`, category);
-        imported.categories++;
-      }
-    }
-
-    // Import types
-    if (body.data.types && Array.isArray(body.data.types)) {
-      for (const type of body.data.types) {
-        await kv.set(`article_type:${type.id}`, type);
-        imported.types++;
-      }
-    }
-
-    // Import articles
-    if (body.data.articles && Array.isArray(body.data.articles)) {
-      for (const article of body.data.articles) {
-        await kv.set(`article:${article.id}`, article);
-        imported.articles++;
-      }
-    }
-
-    return c.json({
-      success: true,
-      message: 'Data imported successfully',
-      imported,
-    });
+    return c.json({ success: true, message: 'Data imported successfully', imported });
   } catch (error) {
     log.error('Error importing data:', error);
     return c.json({ success: false, error: 'Failed to import data' }, 500);
   }
 });
 
-// Clear all drafts (maintenance operation)
+// Delete every draft (maintenance operation). Goes through the list's own bulk delete, so
+// each draft leaves a deletion record, its tag links go too and the audit trail says who did it.
 adminRoutes.delete('/maintenance/clear-drafts', requireAdmin, async (c) => {
   try {
-    const articles = await kv.getByPrefix('article:');
-    let deleted = 0;
-
-    for (const article of articles) {
-      if (article.status === 'draft') {
-        await kv.del(`article:${article.id}`);
-        deleted++;
-      }
-    }
+    const all = await articleRecords.listAll(
+      'delete all drafts: every article that is still a draft',
+    );
+    const drafts = all.filter((article) => article.status === 'draft').map(({ id }) => id);
+    const actorId = (c.get('userId') as string | undefined) || 'system';
+    const { deleted } = await bulkDeleteArticles(drafts, actorId);
 
     return c.json({
       success: true,
-      message: `Deleted ${deleted} draft articles`,
+      message: `Deleted ${deleted.length} draft${deleted.length === 1 ? '' : 's'}`,
     });
   } catch (error) {
     log.error('Error clearing drafts:', error);
