@@ -117,6 +117,38 @@ describe('calcEmergencyFundMonths', () => {
     const assets = [{ type: 'savings' }];
     expect(calcEmergencyFundMonths(assets, 10000)).toBe(0);
   });
+
+  it('leaves out what is locked in until retirement', () => {
+    // "Retirement Savings" is a choice on both profile forms.
+    const assets = [
+      { type: 'Retirement Savings', value: 900_000 },
+      { type: 'Pension Savings Pot', value: 100_000 },
+      { type: 'Cash', value: 20_000 },
+    ];
+    expect(calcEmergencyFundMonths(assets, 10_000)).toBe(2);
+  });
+
+  it('reads the kind somebody typed for an asset of another type', () => {
+    const assets = [
+      { type: 'Other', customType: 'Fixed deposit', value: 40_000 },
+      { type: 'Other', customType: 'Krugerrands', value: 500_000 },
+      { type: 'Other', value: 500_000 },
+    ];
+    expect(calcEmergencyFundMonths(assets, 10_000)).toBe(4);
+  });
+
+  it('counts what the client says is set aside, once', () => {
+    expect(calcEmergencyFundMonths([], 10_000, 60_000)).toBe(6);
+    expect(calcEmergencyFundMonths([{ type: 'Property', value: 900_000 }], 10_000, 60_000)).toBe(6);
+    // The same account in both places: the larger figure, not the two together.
+    expect(calcEmergencyFundMonths([{ type: 'Cash', value: 50_000 }], 10_000, 60_000)).toBe(6);
+    expect(calcEmergencyFundMonths([{ type: 'Cash', value: 80_000 }], 10_000, 60_000)).toBe(8);
+  });
+
+  it('knows nothing while there is neither an asset nor an answer', () => {
+    expect(calcEmergencyFundMonths([], 10_000)).toBeNull();
+    expect(calcEmergencyFundMonths([], 10_000, 0)).toBeNull();
+  });
 });
 
 // ── deriveEmergencyFundStatus ────────────────────────────────────────────────

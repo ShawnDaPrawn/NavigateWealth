@@ -60,11 +60,7 @@ export function deriveDTIStatus(dti: number | null): KPIStatus {
   return 'gap';
 }
 
-/**
- * Emergency fund in months.
- * Months = liquid savings ÷ estimated monthly expenses.
- * Liquid assets are identified by type keyword matching.
- */
+/** Kinds of asset that can be spent at short notice, by a word in their name. */
 const LIQUID_ASSET_TYPES = new Set([
   'savings',
   'money_market',
@@ -77,18 +73,31 @@ const LIQUID_ASSET_TYPES = new Set([
   'call deposit',
 ]);
 
+/** Locked in until retirement, although the name may say "savings". */
+const RETIREMENT_MONEY = /retire|pension|provident|preserv|annuit/;
+
+/**
+ * How many months of expenses the client's emergency money covers.
+ *
+ * Two places on the profile answer that: the cash and savings among the
+ * assets, and the amount "currently set aside" under Planning. The larger one
+ * counts and never their sum, because the same account often stands in both.
+ * Null while the profile holds neither an asset nor an answer.
+ */
 export function calcEmergencyFundMonths(
-  assets: Array<{ type?: string; value?: number }>,
+  assets: ReadonlyArray<{ type?: string; customType?: string; value?: number }>,
   monthlyExpenses: number,
+  setAside = 0,
 ): number | null {
   if (monthlyExpenses <= 0) return null;
+  if (assets.length === 0 && setAside <= 0) return null;
   const liquidTotal = assets.reduce((sum, a) => {
-    const typeLower = (a.type || '').toLowerCase();
-    const isLiquid = [...LIQUID_ASSET_TYPES].some((kw) => typeLower.includes(kw));
+    const kind = ((a.type === 'Other' ? a.customType : a.type) || '').toLowerCase();
+    const isLiquid =
+      !RETIREMENT_MONEY.test(kind) && [...LIQUID_ASSET_TYPES].some((kw) => kind.includes(kw));
     return sum + (isLiquid ? Number(a.value) || 0 : 0);
   }, 0);
-  if (liquidTotal === 0) return 0;
-  return liquidTotal / monthlyExpenses;
+  return Math.max(liquidTotal, setAside) / monthlyExpenses;
 }
 
 /**

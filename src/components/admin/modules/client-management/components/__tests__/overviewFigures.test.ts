@@ -155,6 +155,20 @@ describe('the indicators', () => {
     expect(indicator('net_worth', even)?.detail).toBe('Breaking even');
   });
 
+  it('count what the client says is set aside for emergencies, and no retirement money', () => {
+    // Expenses are taken as the net income: 36,000 a month.
+    const fund = (profile: object) => indicator('emergency_fund', { profile });
+    expect(fund({ planningProfile: { emergencyFundCurrentAmount: 144_000 } })).toMatchObject({
+      displayValue: '4.0 months',
+      status: 'caution',
+    });
+    expect(fund({ assets: [{ type: 'Retirement Savings', value: 720_000 }] })).toMatchObject({
+      displayValue: '0.0 months',
+      status: 'gap',
+    });
+    expect(fund({ assets: [] })).toMatchObject({ displayValue: '—', status: 'no-data' });
+  });
+
   it('do not call a client without contributions a poor saver', () => {
     expect(indicator('savings_rate')).toMatchObject({
       displayValue: '—',

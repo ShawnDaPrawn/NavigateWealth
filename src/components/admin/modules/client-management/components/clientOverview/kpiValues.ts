@@ -5,6 +5,7 @@
  * extraction from `ClientOverviewTab.tsx`. Pure functions — no React, no
  * hooks, no I/O.
  */
+import { normalizePlanningProfile } from '@/shared/client-profile';
 import type { KPIValue } from '../overview/KPISummaryTable';
 import {
   calcDTI,
@@ -26,8 +27,9 @@ import { fmt } from './format';
 export interface KpiValuesInputs {
   profile:
     | {
-        assets?: Array<{ type?: string; value?: number }>;
+        assets?: Array<{ type?: string; customType?: string; value?: number }>;
         liabilities?: unknown[];
+        planningProfile?: unknown;
       }
     | null
     | undefined;
@@ -76,7 +78,11 @@ export function deriveKpiValues(inputs: KpiValuesInputs): KPIValue[] {
     netMonthly > 0
       ? netMonthly - totalRetirementPremium - totalInvestmentPremium
       : grossMonthly * 0.7; // Rough fallback: 70% of gross
-  const emergencyMonths = calcEmergencyFundMonths(p?.assets || [], estMonthlyExpenses);
+  const emergencyMonths = calcEmergencyFundMonths(
+    p?.assets || [],
+    estMonthlyExpenses,
+    normalizePlanningProfile(p?.planningProfile).emergencyFundCurrentAmount,
+  );
   const emergencyStatus = deriveEmergencyFundStatus(emergencyMonths);
 
   // Insurance coverage (from Risk FNA gap analysis — life cover)
