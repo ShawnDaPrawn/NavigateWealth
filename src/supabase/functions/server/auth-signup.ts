@@ -29,6 +29,7 @@ import {
 import { checkRateLimit, RATE_LIMITS } from './rateLimiter.ts';
 import { escapeHtml } from './shared-validation-utils.ts';
 import { retryAfterSeconds } from './retry-after.ts';
+import { internationalNumber } from '../../../shared/formatting/phone.ts';
 
 const app = new Hono();
 const log = createModuleLogger('auth-signup');
@@ -396,6 +397,8 @@ app.post('/signup', validateBody(PublicSignupSchema), async (c) => {
     // Create application record
     const applicationId = crypto.randomUUID();
     const now = new Date().toISOString();
+    const cellphone =
+      internationalNumber(countryCode || '+27', phoneNumber || '') || phoneNumber || '';
 
     const application = {
       id: applicationId,
@@ -415,7 +418,7 @@ app.post('/signup', validateBody(PublicSignupSchema), async (c) => {
         firstName,
         lastName: surname,
         emailAddress: email,
-        cellphoneNumber: `${countryCode || '+27'}${phoneNumber || ''}`,
+        cellphoneNumber: cellphone,
         accountType: 'Personal Client',
         // Other fields will be filled by user during application process
       },
@@ -451,7 +454,7 @@ app.post('/signup', validateBody(PublicSignupSchema), async (c) => {
         grossIncome: 0,
         netIncome: 0,
         email: email,
-        cellphone: `${countryCode || '+27'}${phoneNumber || ''}`,
+        cellphone,
         identityDocuments: [],
       },
       metadata: {
@@ -481,7 +484,7 @@ app.post('/signup', validateBody(PublicSignupSchema), async (c) => {
           applicationNumber,
           accountType: 'Personal Client',
           applicationStatus: 'draft',
-          cellphone: `${countryCode || '+27'}${phoneNumber || ''}`,
+          cellphone,
           signupTimestamp: now,
         },
         submitterName: `${firstName} ${surname}`,
@@ -496,8 +499,6 @@ app.post('/signup', validateBody(PublicSignupSchema), async (c) => {
     // Send admin notification email
     try {
       log.info('📧 Sending signup notification email to admin...');
-
-      const _cellphone = `${countryCode || '+27'}${phoneNumber || ''}`;
 
       await sendAdminSignupNotification({
         userEmail: email,
