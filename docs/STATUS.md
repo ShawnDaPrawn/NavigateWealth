@@ -140,7 +140,8 @@ stated prerequisite has already caused a production outage once.
   after `wills` in that order. `funds` also takes pg_cron's
   `fund-fact-sheet-refresh`, which reads each fund's fact sheet monthly and
   puts new figures up for a super admin to approve (Monthly update, in the
-  fund library; nothing is saved to a fund until then); its job route is above the session guard, behind
+  fund library; nothing is saved to a fund until then), and `fund-link-refresh`, which
+  keeps the fact sheet links on the newest sheets without a model; both job routes are above the session guard, behind
   the cron token, as is `GET /funds/website`, the public "Our Funds" list,
   which returns only that page's fields. A super admin adds a product provider's fund
   list there from its Excel or CSV file, matched on ISIN so no fund is listed twice.

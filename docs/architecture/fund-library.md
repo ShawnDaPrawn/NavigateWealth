@@ -153,14 +153,14 @@ form's button and by the refresh:
 The fund keeps its link for visitors, takes no figures from it, and shows "Link
 only" in the library. Where the manager's own site publishes the same sheet,
 link that one instead and its figures are read. A dated link of this kind is
-not moved on to the next month, so prefer one without a month in it.
+moved on by the link check (below) only where the manager lists its sheets.
 
 ## The monthly refresh
 
 pg_cron job `fund-fact-sheet-refresh` (migration
 `20261226191413_fund_refresh_scale`) calls `POST /funds/jobs/refresh-fact-sheets`
 every ten minutes from 01:03 to 06:53 UTC with the Vault cron token (`requireCronAuth`).
-It is the one route above the session guard. Each call
+Each call
 (`funds/fact-sheet-refresh.ts`) reads at most twelve funds that are due, four at once:
 not archived, with a link, a sheet dated before a month ago or none, and not
 looked at in the last three days, the longest-unlooked first. So each fund is
@@ -177,7 +177,8 @@ Some managers publish each month's sheet as a new file with the month in its
 name or folder (`AGBF - 2026-11.pdf`), and the old link keeps serving the old sheet.
 For such a link the refresh first tries the later months' names, newest first
 (`funds/dated-link.ts`). Figures found that way carry their new link, which
-becomes the fund's when the owner approves them.
+becomes the fund's when the owner approves them. So do figures read from
+`funds.newer_sheet_url`, the address the link check found (below).
 
 Each fund is read and checked as in the form. Nothing it reads is saved to
 the fund: the owner decided in December 2026 that new figures go live only
@@ -215,6 +216,51 @@ select name, fact_sheet_date, fact_sheet_checked_at, fact_sheet_check, fact_shee
   from public.funds where fact_sheet_checked_at is not null
   order by fact_sheet_checked_at desc limit 10;
 ```
+
+## Keeping the links current
+
+pg_cron job `fund-link-refresh` (migration `20261228132805_fund_link_refresh`)
+calls `POST /funds/jobs/refresh-links` every ten minutes from 22:03 to 22:53
+UTC with the Vault cron token. Each call (`funds/link-refresh.ts`) looks at 60
+links that were not looked at for a week. It uses no model and opens no sheet:
+
+1. **The manager's list.** Allan Gray, Prescient, M&G and Camissa give each
+   month's sheet a new address and link the newest on a public page
+   (`funds/sheet-lists.ts`). A sheet is matched by its file name without the
+   date, and moved only when exactly one is listed under that name. To add a
+   manager, add its file host and its list pages there.
+2. **The month in the link**, as in the monthly refresh.
+3. **Otherwise the site is asked for the file's headers**: whether it is there,
+   and when it last changed.
+
+`robots.txt` is obeyed for every address, and a site that answers with a check
+for robots is not asked again in that call. A fund with no figures gets the new
+link at once, as a sheet not read yet. A fund with figures keeps its link until
+the owner approves the new sheet's figures, so that the two always match.
+
+`funds.link_check` is what the look came to: `ok`; `old` (over 120 days old by
+the month in its link or the day the file last changed); `broken` (404 or 410);
+`unknown` (the site did not say).
+
+```sql
+select link_check, count(*), max(link_checked_at) from public.funds
+  where archived_at is null group by 1;
+```
+
+### Searching for sheets
+
+What code cannot find is left to a monthly scheduled task in Claude ("Fund
+fact sheets", on a small model). It works only through the Supabase connection
+and web search:
+
+- `fund_sheet_worklist(limit)` gives the funds to search for: a `broken` link
+  first, then an `old` one or none, the longest unsearched first. A fund comes
+  up once a month at most, so a search that finds nothing is not paid for again.
+- `fund_sheet_found(fund, address)` records each search, with the sheet if
+  there is one. It follows the same rule as the link check: a fund with figures
+  keeps its link until the owner approves.
+
+It never approves figures.
 
 ## Approving new figures
 

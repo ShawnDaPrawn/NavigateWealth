@@ -18,6 +18,7 @@ import {
   type FundInput,
 } from '../../../shared/funds/fund.ts';
 import { isFundCurrency } from '../../../shared/funds/identity.ts';
+import type { DueLink, LinkLook } from './link-refresh.ts';
 
 /** A name already used by another fund in the library. */
 export class DuplicateFundError extends Error {
@@ -42,8 +43,11 @@ export interface FundListQuery {
   includeArchived?: boolean;
 }
 
-/** A fund whose sheet is due, with the hash of the file read last time. */
-export type DueFund = Fund & { sheetHash: string | null };
+/**
+ * A fund whose sheet is due, with the hash of the file read last time and the
+ * newer sheet's address, if the link check found one.
+ */
+export type DueFund = Fund & { sheetHash: string | null; newerSheetUrl: string | null };
 
 export interface FundStore {
   /** Funds by name; one more than `limit` is asked for, to tell the caller there are more. */
@@ -78,6 +82,16 @@ export interface FundStore {
     check: FactSheetCheck,
     file?: { hash: string; fundUpdatedAt: string },
   ): Promise<void>;
+  /** Funds whose link has not been looked at since `checkedBefore`, the longest first. */
+  dueLinks(query: { checkedBefore: string; limit: number }): Promise<DueLink[]>;
+  /**
+   * Records what the look at a fund's link came to, if the fund still has that
+   * link. A `moved` link takes its place, as a sheet not read yet, unless the
+   * fund shows figures: those change with their sheet, when they are approved,
+   * so the new address is kept for the refresh to read. An address kept
+   * earlier stays when nothing newer is found.
+   */
+  recordLink(link: DueLink, look: LinkLook): Promise<void>;
   /**
    * How many active policies hold each fund, by fund id
    * (`fund_policy_counts()`, migration 20261213235035). Funds no policy holds
@@ -120,6 +134,15 @@ export interface FundRow {
   on_website: boolean;
   updated_at: string;
 }
+
+/** A new link is a sheet the refresh has not looked at yet. */
+const LINK_NOT_LOOKED_AT = {
+  sheet_seen_date: null,
+  fact_sheet_checked_at: null,
+  fact_sheet_check: null,
+  fact_sheet_check_note: null,
+  newer_sheet_url: null,
+};
 
 export const FUND_COLUMNS =
   'id, name, manager, asisa_category, isin, share_class, currency, inception_date, equity, bonds, property, cash, other, offshore, annual_cost, fact_sheet_date, fact_sheet_url, return_1y, return_3y, return_5y, return_10y, return_since_inception, fact_sheet_checked_at, fact_sheet_check, fact_sheet_check_note, archived_at, on_website, updated_at';
@@ -303,10 +326,9 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
           ...(before.fact_sheet_url === input.factSheetUrl
             ? {}
             : {
-                sheet_seen_date: null,
-                fact_sheet_checked_at: null,
-                fact_sheet_check: null,
-                fact_sheet_check_note: null,
+                ...LINK_NOT_LOOKED_AT,
+                link_checked_at: null,
+                link_check: null,
               }),
           updated_at: now,
           updated_by: userId,
@@ -322,7 +344,7 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
     async dueForCheck({ sheetBefore, checkedBefore, limit }) {
       const { data, error } = await supabase()
         .from('funds')
-        .select(`${FUND_COLUMNS}, sheet_hash`)
+        .select(`${FUND_COLUMNS}, sheet_hash, newer_sheet_url`)
         .is('archived_at', null)
         .not('fact_sheet_url', 'is', null)
         // Both values are dates this module was handed by the job, quoted so
@@ -337,10 +359,51 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
         .order('fact_sheet_checked_at', { ascending: true, nullsFirst: true })
         .limit(limit);
       if (error) throw new Error(`funds read failed: ${error.message}`);
-      return ((data ?? []) as Array<FundRow & { sheet_hash: string | null }>).map((row) => ({
+      type DueRow = FundRow & { sheet_hash: string | null; newer_sheet_url: string | null };
+      return ((data ?? []) as DueRow[]).map((row) => ({
         ...fundFromRow(row),
         sheetHash: row.sheet_hash,
+        newerSheetUrl: row.newer_sheet_url,
       }));
+    },
+
+    async dueLinks({ checkedBefore, limit }) {
+      const { data, error } = await supabase()
+        .from('funds')
+        .select('id, fact_sheet_url, fact_sheet_date')
+        .is('archived_at', null)
+        .not('fact_sheet_url', 'is', null)
+        // A date this module was handed by the job, quoted as in dueForCheck.
+        .or(`link_checked_at.is.null,link_checked_at.lt."${checkedBefore}"`)
+        .order('link_checked_at', { ascending: true, nullsFirst: true })
+        .limit(limit);
+      if (error) throw new Error(`funds read failed: ${error.message}`);
+      type LinkRow = { id: string; fact_sheet_url: string; fact_sheet_date: string | null };
+      return ((data ?? []) as LinkRow[]).map((row) => ({
+        id: row.id,
+        url: row.fact_sheet_url,
+        hasFigures: row.fact_sheet_date !== null,
+      }));
+    },
+
+    async recordLink({ id, url, hasFigures }, { at, result, movedTo }) {
+      const moved = movedTo && !hasFigures;
+      let write = supabase()
+        .from('funds')
+        .update({
+          link_checked_at: at,
+          link_check: result,
+          ...(movedTo && hasFigures ? { newer_sheet_url: movedTo } : {}),
+          ...(moved
+            ? { ...LINK_NOT_LOOKED_AT, sheet_hash: null, fact_sheet_url: movedTo, updated_at: at }
+            : {}),
+        })
+        .eq('id', id)
+        .eq('fact_sheet_url', url);
+      // Figures approved since the look belong to the sheet at the link.
+      if (moved) write = write.is('fact_sheet_date', null);
+      const { error } = await write;
+      if (error) throw new Error(`funds write failed: ${error.message}`);
     },
 
     async recordCheck(id, check, file) {

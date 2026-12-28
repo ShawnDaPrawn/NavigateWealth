@@ -111,29 +111,43 @@ async function fetchRobots(origin: string): Promise<string> {
 }
 
 /**
- * Why the sheet at a link may not be read, or null if it may. Each site's
- * rules are kept for an hour. A site with no robots.txt, or one that cannot
- * be fetched, sets no rules.
+ * Whether a site's `robots.txt` lets this server request an address. Each
+ * site's rules are kept for an hour. A site with no robots.txt, or one that
+ * cannot be fetched, sets no rules.
  */
-export function createLinkOnlyCheck(
+export function createRobotsCheck(
   robots: (origin: string) => Promise<string> = fetchRobots,
   clock: () => number = Date.now,
-): (url: string) => Promise<string | null> {
+): (url: string) => Promise<boolean> {
   const kept = new Map<string, { until: number; rules: Promise<RobotsRule[]> }>();
   return async (url) => {
     let address: URL;
     try {
       address = new URL(url);
     } catch {
-      return null; // Not an address: the download says so in its own words.
+      return true; // Not an address: the download says so in its own words.
     }
-    if (TERMS_FORBID_COPYING.has(address.hostname)) return TERMS_NOTE;
     let site = kept.get(address.origin);
     if (!site || site.until <= clock()) {
       const rules = robots(address.origin).then(robotsRules, () => []);
       site = { until: clock() + RULES_KEPT_MS, rules };
       kept.set(address.origin, site);
     }
-    return robotsAllow(await site.rules, url) ? null : ROBOTS_NOTE;
+    return robotsAllow(await site.rules, url);
+  };
+}
+
+const termsForbidCopying = (url: string): boolean =>
+  URL.canParse(url) && TERMS_FORBID_COPYING.has(new URL(url).hostname);
+
+/** Why the sheet at a link may not be read, or null if it may. */
+export function createLinkOnlyCheck(
+  robots?: (origin: string) => Promise<string>,
+  clock?: () => number,
+): (url: string) => Promise<string | null> {
+  const allowed = createRobotsCheck(robots, clock);
+  return async (url) => {
+    if (termsForbidCopying(url)) return TERMS_NOTE;
+    return (await allowed(url)) ? null : ROBOTS_NOTE;
   };
 }

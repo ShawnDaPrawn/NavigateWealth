@@ -108,6 +108,15 @@ describe('a link that names its month', () => {
     expect(draft.fund.factSheetUrl).toBe(OCTOBER);
   });
 
+  it('reads the newer sheet the link check found, whatever its address', async () => {
+    const { fake, read, deps } = await setup();
+    fake.rows[0].newerSheetUrl = 'https://example.com/media/x9k2/balanced-november.pdf';
+    expect((await runRefresh(deps)).outcomes[0].result).toBe('waiting');
+    expect(read).toHaveBeenCalledTimes(1);
+    const [draft] = await fake.drafts.open();
+    expect(draft.input.factSheetUrl).toBe(fake.rows[0].newerSheetUrl);
+  });
+
   it('leaves alone a sheet its site does not let programs read, and asks again a month on', async () => {
     const { fake, read, deps } = await setup(new LinkOnlyError('Linked, not read.'), [
       { ...FUND, factSheetUrl: OCTOBER },

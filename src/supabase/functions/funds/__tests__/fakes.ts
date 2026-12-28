@@ -15,6 +15,9 @@ interface FakeRow extends Fund {
   updatedBy: string;
   sheetSeen?: string | null;
   sheetHash?: string | null;
+  newerSheetUrl?: string | null;
+  linkCheckedAt?: string | null;
+  linkCheck?: string | null;
 }
 
 const toFund = ({
@@ -23,6 +26,9 @@ const toFund = ({
   updatedBy: _u,
   sheetSeen: _s,
   sheetHash: _h,
+  newerSheetUrl: _n,
+  linkCheckedAt: _a,
+  linkCheck: _l,
   ...fund
 }: FakeRow): Fund => fund;
 
@@ -106,7 +112,37 @@ export function createFakeFundStore() {
         )
         .sort((a, b) => (a.factSheetCheck?.at ?? '').localeCompare(b.factSheetCheck?.at ?? ''))
         .slice(0, limit)
-        .map((r) => ({ ...toFund(r), sheetHash: r.sheetHash ?? null }));
+        .map((r) => ({
+          ...toFund(r),
+          sheetHash: r.sheetHash ?? null,
+          newerSheetUrl: r.newerSheetUrl ?? null,
+        }));
+    },
+    async dueLinks({ checkedBefore, limit }) {
+      return rows
+        .filter((r) => !r.archived && r.factSheetUrl)
+        .filter((r) => !r.linkCheckedAt || r.linkCheckedAt < checkedBefore)
+        .sort((a, b) => (a.linkCheckedAt ?? '').localeCompare(b.linkCheckedAt ?? ''))
+        .slice(0, limit)
+        .map((r) => ({ id: r.id, url: r.factSheetUrl!, hasFigures: r.factSheetDate !== null }));
+    },
+    async recordLink({ id, url, hasFigures }, { at, result, movedTo }) {
+      const row = rows.find((r) => r.id === id && r.factSheetUrl === url);
+      if (!row) return;
+      Object.assign(row, {
+        linkCheckedAt: at,
+        linkCheck: result,
+        ...(movedTo && hasFigures ? { newerSheetUrl: movedTo } : {}),
+      });
+      if (!movedTo || hasFigures) return;
+      Object.assign(row, {
+        factSheetUrl: movedTo,
+        newerSheetUrl: null,
+        factSheetCheck: null,
+        sheetSeen: null,
+        sheetHash: null,
+        updatedAt: stamp(),
+      });
     },
     async recordCheck(id, check, file) {
       const row = rows.find((r) => r.id === id);
