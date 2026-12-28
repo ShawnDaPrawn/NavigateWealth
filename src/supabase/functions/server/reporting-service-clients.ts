@@ -15,6 +15,7 @@ import {
   readGrowthCounts,
   readRetentionCounts,
 } from './repositories/reporting-profiles-repository.ts';
+import { completeClientFiles } from './repositories/client-file-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { answerList } from '../../../shared/client-profile/answerList.ts';
 import {
@@ -68,9 +69,11 @@ export async function getPersonalClientsReport(): Promise<Record<string, unknown
 export async function getPersonalClientsExport(): Promise<Record<string, unknown>[]> {
   log.info('Generating Personal Clients spreadsheet export');
   const rows: Record<string, unknown>[] = [];
-  for await (const p of personalClientExportRows()) {
-    const userId = p.key.split(':').slice(1, -1).join(':');
-
+  const profiles = new Map<string, Record<string, unknown>>();
+  for await (const { key, ...profile } of personalClientExportRows()) {
+    profiles.set(key.split(':').slice(1, -1).join(':'), profile);
+  }
+  for (const [userId, p] of await completeClientFiles(profiles)) {
     // Application meta sub-object
     const meta = (p._applicationMeta || {}) as Record<string, unknown>;
 
