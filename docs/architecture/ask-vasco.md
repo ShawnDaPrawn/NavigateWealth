@@ -35,7 +35,9 @@ Two things to know before changing what the website Vasco says:
   `vasco-service.ts`. Once a prompt is stored, changing the code changes nothing
   on the site. Change the code and publish the same text, so that the version
   history shows it. `replaceUntouchedSeed` records no version, so it suits only a
-  prompt nobody has published.
+  prompt nobody has published. The address, the contact details and the answer
+  about fees are copies of what the website says, and
+  `vasco-service.contract.test.ts` fails when the code's copy differs.
 - **A topic filter runs before the prompt.** `isVascoPublicTopicAllowed` in
   `vasco-guardrails.ts` refuses questions that look like general knowledge, and
   the visitor gets a fixed reply that no instruction can change. Until December
