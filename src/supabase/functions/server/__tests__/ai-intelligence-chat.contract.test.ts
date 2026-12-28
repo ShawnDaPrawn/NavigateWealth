@@ -61,7 +61,23 @@ vi.mock('../ai-model-config.ts', () => ({
   getOpenAIKey: () => 'test-key',
   resolvePreferredModel: vi.fn(async () => 'gpt-6.2-sol'),
 }));
-vi.mock('../vasco-rag-service.ts', () => ({ retrieveContext: vi.fn(async () => []) }));
+vi.mock('../vasco-rag-service.ts', () => ({
+  retrieveContext: vi.fn(async () => []),
+  loadSources: vi.fn(async () => ({
+    sources: [
+      {
+        sourceType: 'article',
+        title: 'King V asks boards to own what their AI decides',
+        slug: 'king-v',
+      },
+      {
+        sourceType: 'article',
+        title: 'The legal ceiling on your gap cover has moved again',
+        slug: 'gap-cover',
+      },
+    ],
+  })),
+}));
 const manual = vi.hoisted(() => ({ searchManual: vi.fn() }));
 vi.mock('../repositories/operating-manual.ts', () => manual);
 vi.mock('../client-portal-service.ts', () => ({ getPortfolioSummary: vi.fn(async () => ({})) }));
@@ -321,6 +337,19 @@ describe('POST /chat/stream', () => {
         relationship: 'Client',
       },
     ]);
+  });
+
+  it('links the article the answer names, and no other', async () => {
+    api.queue(textRound('Read “The legal ceiling on your gap cover has moved again”.'));
+
+    const res = await post('/chat/stream', {
+      messages: [{ role: 'user', content: 'What is the gap cover limit?' }],
+    });
+
+    expect((await readEvents(res)).at(-1)).toMatchObject({
+      type: 'done',
+      citations: [{ slug: 'gap-cover', url: '/resources/article/gap-cover' }],
+    });
   });
 
   it('validates the body before anything is spent', async () => {

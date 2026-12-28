@@ -18,7 +18,10 @@ vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
 
-const rag = vi.hoisted(() => ({ retrieveContext: vi.fn(async () => [] as unknown[]) }));
+const rag = vi.hoisted(() => ({
+  retrieveContext: vi.fn(async () => [] as unknown[]),
+  loadSources: vi.fn(async () => ({ sources: [] as unknown[] })),
+}));
 vi.mock('../vasco-rag-service.ts', () => rag);
 
 const snapshot = vi.hoisted(() => ({
@@ -44,6 +47,7 @@ import {
   SURFACE_AGENT_ID,
   SURFACE_BRIEF,
   SURFACE_MODEL,
+  articlesNamedIn,
   describeLibraryMatches,
   describeSurfaces,
   loadHouseInstructions,
@@ -334,57 +338,135 @@ describe('house instructions', () => {
 
 describe('library passages', () => {
   it('returns nothing for no question, no match or a failed search', async () => {
-    expect(await matchLibrary('public', undefined)).toEqual({ section: '', citations: [] });
-    expect(await matchLibrary('public', '   ')).toEqual({ section: '', citations: [] });
-    expect(await matchLibrary('public', 'q')).toEqual({ section: '', citations: [] });
+    const nothing = { section: '', hasArticle: false };
+    expect(await matchLibrary('public', undefined)).toEqual(nothing);
+    expect(await matchLibrary('public', '   ')).toEqual(nothing);
+    expect(await matchLibrary('public', 'q')).toEqual(nothing);
     rag.retrieveContext.mockRejectedValueOnce(new Error('embedding down'));
-    expect(await matchLibrary('portal', 'q')).toEqual({ section: '', citations: [] });
+    expect(await matchLibrary('portal', 'q')).toEqual(nothing);
     expect(rag.retrieveContext).toHaveBeenCalledTimes(2);
   });
 
-  it('cites each article once and never cites a library entry as an article', () => {
-    const match = describeLibraryMatches([
-      {
-        sourceType: 'article',
-        articleTitle: 'TFSA',
-        articleSlug: 'tfsa',
-        text: 'one',
-        score: 1,
-        sourceId: 'a',
-      },
-      {
-        sourceType: 'article',
-        articleTitle: 'TFSA',
-        articleSlug: 'tfsa',
-        text: 'two',
-        score: 1,
-        sourceId: 'a',
-      },
-      {
-        sourceType: 'kb',
-        articleTitle: 'Fees',
-        articleSlug: '',
-        text: 'three',
-        score: 1,
-        sourceId: 'k',
-      },
-    ]);
+  it('tells a published article from a library entry', () => {
+    const article = {
+      sourceType: 'article' as const,
+      sourceId: 'a',
+      score: 1,
+      articleTitle: 'TFSA',
+      articleSlug: 'tfsa',
+      text: 'one',
+    };
+    const entry = {
+      sourceType: 'kb' as const,
+      sourceId: 'k',
+      score: 1,
+      articleTitle: 'Fees',
+      articleSlug: '',
+      text: 'three',
+    };
 
-    expect(match.citations).toEqual([
-      { title: 'TFSA', slug: 'tfsa', url: '/resources/article/tfsa' },
-    ]);
+    const match = describeLibraryMatches([article, entry]);
+    expect(match.hasArticle).toBe(true);
     expect(match.section).toContain('[Published article: "TFSA"]\none');
     expect(match.section).toContain('[Knowledge library: "Fees"]\nthree');
+    expect(describeLibraryMatches([entry]).hasArticle).toBe(false);
   });
 
-  it('carries the citations of a turn alongside its request', async () => {
+  it('go to Vasco with the question, and the website turn says an article was among them', async () => {
     rag.retrieveContext.mockResolvedValue([
       { sourceType: 'article', articleTitle: 'TFSA', articleSlug: 'tfsa', text: 'one' },
     ]);
-    const prepared = await preparePortalTurn({ clientId: 'c1', messages: ask('tfsa?'), now: NOW });
+    const portal = await preparePortalTurn({ clientId: 'c1', messages: ask('tfsa?'), now: NOW });
+    const website = await preparePublicTurn({ messages: ask('tfsa?'), houseSeed: 's', now: NOW });
 
-    expect(prepared.citations).toHaveLength(1);
-    expect(prepared.request.instructions).toContain('From the Navigate Wealth library');
+    expect(portal.request.instructions).toContain('From the Navigate Wealth library');
+    expect(website.request.instructions).toContain('From the Navigate Wealth library');
+    expect(website.hadRagContext).toBe(true);
+  });
+});
+
+/**
+ * The search returns its closest passages however far off they are. Until
+ * December 2026 every match was linked, and "What are your fees?" offered the
+ * visitor an article about university bills.
+ */
+describe('the links under an answer', () => {
+  const UNIVERSITY = {
+    title: 'The university bill that arrives before the first lecture',
+    slug: 'university-bill',
+  };
+  const CASH = {
+    title: 'A will decides who inherits. It does not decide where the cash comes from',
+    slug: 'where-the-cash-comes-from',
+  };
+  const OFFSHORE = {
+    title: "Your offshore allowances reset on 1 January, and this year's are larger",
+    slug: 'offshore-allowances',
+  };
+  const publish = (articles: Array<{ title: string; slug: string }>, ...entries: object[]) =>
+    rag.loadSources.mockResolvedValueOnce({
+      sources: [...articles.map((one) => ({ sourceType: 'article', ...one })), ...entries],
+    });
+  const linksUnder = async (answer: string, published = [UNIVERSITY, OFFSHORE, CASH]) => {
+    publish(published);
+    return (await articlesNamedIn(answer)).map(({ slug }) => slug);
+  };
+
+  it('are the published articles it names, in the order it names them', async () => {
+    publish([UNIVERSITY, OFFSHORE, CASH]);
+
+    expect(
+      await articlesNamedIn(`Read *${CASH.title}* first.\n- **${OFFSHORE.title}**\n- More of it.`),
+    ).toEqual([
+      { ...CASH, url: '/resources/article/where-the-cash-comes-from' },
+      { ...OFFSHORE, url: '/resources/article/offshore-allowances' },
+    ]);
+  });
+
+  it('are none when it names none', async () => {
+    expect(await linksUnder('Fees vary depending on the complexity of your needs.')).toEqual([]);
+    expect(await linksUnder('')).toEqual([]);
+  });
+
+  it('are never a library entry, which has no page to open', async () => {
+    publish([CASH], { sourceType: 'kb', title: 'How our fees work', slug: '' });
+    expect(await articlesNamedIn('See “How our fees work”.')).toEqual([]);
+  });
+
+  it.each([
+    'See “Your offshore allowances reset on 1 January, and this year’s are larger”.',
+    "**Your offshore allowances reset on 1 January, and this year's are larger**",
+    'See your offshore allowances reset on 1 January – and this year’s are larger',
+  ])('are found however the title is typed: %s', async (answer) => {
+    expect(await linksUnder(answer)).toEqual(['offshore-allowances']);
+  });
+
+  it('need the whole title, as whole words', async () => {
+    expect(await linksUnder('Your offshore allowances reset on 1 January.')).toEqual([]);
+    expect(await linksUnder('Ask the trustees.', [{ title: 'Trust', slug: 'trust' }])).toEqual([]);
+    expect(await linksUnder('Anything at all.', [{ title: '', slug: 'untitled' }])).toEqual([]);
+  });
+
+  it('show one article where two titles fit the same words', async () => {
+    const scams = { title: 'Holiday scams', slug: 'scams' };
+    const twice = [scams, { ...scams, slug: 'scams-2' }];
+    expect(await linksUnder('Read “Holiday scams”.', twice)).toEqual(['scams']);
+
+    const longer = { title: 'Holiday scams this Easter', slug: 'easter' };
+    expect(await linksUnder('Read “Holiday scams this Easter”.', [scams, longer])).toEqual([
+      'easter',
+    ]);
+  });
+
+  it('are left out, and the answer kept, when the list of articles cannot be read', async () => {
+    rag.loadSources.mockRejectedValueOnce(new Error('database down'));
+    expect(await articlesNamedIn(`Read “${CASH.title}”.`)).toEqual([]);
+  });
+
+  it('are explained to Vasco everywhere, so that it names the articles that help', () => {
+    for (const brief of Object.values(SURFACE_BRIEF)) {
+      expect(brief).toContain('you name by its exact title, and to no other');
+    }
   });
 });
 

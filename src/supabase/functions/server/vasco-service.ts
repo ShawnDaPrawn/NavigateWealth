@@ -16,7 +16,7 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { collectVascoTurn, openVascoTurn, vascoSseStream } from './vasco-engine.ts';
-import { preparePublicTurn } from './vasco-surfaces.ts';
+import { articlesNamedIn, preparePublicTurn } from './vasco-surfaces.ts';
 
 const log = createModuleLogger('vasco');
 
@@ -51,7 +51,10 @@ export interface VascoCitation {
 export interface VascoChatResponse {
   reply: string;
   sessionId: string;
+  /** The published articles the answer names, for the links under it. */
   citations: VascoCitation[];
+  /** Whether an article was close enough to the question to be given to Vasco. */
+  hadRagContext: boolean;
 }
 
 // ============================================================================
@@ -209,19 +212,24 @@ async function openPublicTurn(request: VascoChatRequest) {
     houseSeed: VASCO_SYSTEM_PROMPT,
     safetyIdentifier: request.safetyIdentifier,
   });
-  return { turn: await openVascoTurn(prepared.request), citations: prepared.citations };
+  return { turn: await openVascoTurn(prepared.request), hadRagContext: prepared.hadRagContext };
 }
 
 /**
  * Send a message to Vasco and get the whole answer back.
  */
 export async function chat(request: VascoChatRequest): Promise<VascoChatResponse> {
-  const { turn, citations } = await openPublicTurn(request);
+  const { turn, hadRagContext } = await openPublicTurn(request);
   const result = await collectVascoTurn(turn);
   if (!result.text) {
     throw new Error('No response received from AI service');
   }
-  return { reply: result.text, sessionId: request.sessionId || crypto.randomUUID(), citations };
+  return {
+    reply: result.text,
+    sessionId: request.sessionId || crypto.randomUUID(),
+    citations: await articlesNamedIn(result.text),
+    hadRagContext,
+  };
 }
 
 // ============================================================================
@@ -230,15 +238,17 @@ export async function chat(request: VascoChatRequest): Promise<VascoChatResponse
 
 /**
  * Stream an answer from Vasco as server-sent events. The final event carries
- * the session id and the published articles the answer could draw on.
+ * the session id and the published articles the answer names.
  */
 export async function chatStream(
   request: VascoChatRequest,
-): Promise<{ stream: ReadableStream; sessionId: string; citations: VascoCitation[] }> {
-  const { turn, citations } = await openPublicTurn(request);
+): Promise<{ stream: ReadableStream; sessionId: string; hadRagContext: boolean }> {
+  const { turn, hadRagContext } = await openPublicTurn(request);
   const sessionId = request.sessionId || crypto.randomUUID();
-  const stream = vascoSseStream(turn, { onDone: () => ({ sessionId, citations }) });
-  return { stream, sessionId, citations };
+  const stream = vascoSseStream(turn, {
+    onDone: async ({ text }) => ({ sessionId, citations: await articlesNamedIn(text) }),
+  });
+  return { stream, sessionId, hadRagContext };
 }
 
 // ============================================================================

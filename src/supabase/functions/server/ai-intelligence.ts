@@ -35,7 +35,7 @@ import {
   vascoSseStream,
   type VascoMessage,
 } from './vasco-engine.ts';
-import { SURFACE_AGENT_ID, prepareTeamTurn } from './vasco-surfaces.ts';
+import { SURFACE_AGENT_ID, articlesNamedIn, prepareTeamTurn } from './vasco-surfaces.ts';
 import type { VascoStaffMember } from './vasco-tools.ts';
 
 const app = new Hono();
@@ -432,9 +432,10 @@ app.post(
             inputTokens: result.inputTokens,
             outputTokens: result.outputTokens,
           });
-          if (!result.text) return { citations: prepared.citations };
+          const citations = await articlesNamedIn(result.text);
+          if (!result.text) return { citations };
           const conversationId = await recordExchange(user.id, question, result.text, pinned);
-          return { conversationId, citations: prepared.citations };
+          return { conversationId, citations };
         },
       });
 
