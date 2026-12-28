@@ -53,6 +53,19 @@ describe('submitContactEnquiry', () => {
     expect(JSON.parse(init.body)).toEqual(enquiry);
   });
 
+  it('says whether the confirmation email went out, when the server says so', async () => {
+    const answer = (emailsSent: unknown) =>
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true, emailsSent }) }),
+      );
+
+    answer({ admin: true, acknowledgment: true });
+    await expect(submitContactEnquiry(enquiry)).resolves.toEqual({ ok: true, confirmed: true });
+    answer({ admin: true, acknowledgment: false });
+    await expect(submitContactEnquiry(enquiry)).resolves.toEqual({ ok: true, confirmed: false });
+  });
+
   it("surfaces the server's error message when the submission is rejected", async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.stubGlobal(

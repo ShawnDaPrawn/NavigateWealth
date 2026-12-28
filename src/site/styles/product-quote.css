@@ -227,6 +227,15 @@
   font-weight: 500;
   color: var(--nw-ink);
 }
+.nw-site .nwpq-contact .nwpq-input[aria-invalid='true'] {
+  border-color: var(--nw-danger);
+}
+.nw-site .nwpq-contact-error {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--nw-danger);
+}
 
 /* ── Quote card ── */
 .nw-site .nwpq-quote {

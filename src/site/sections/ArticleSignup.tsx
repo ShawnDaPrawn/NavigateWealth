@@ -12,8 +12,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { api } from '../../utils/api/client';
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { EMAIL_PATTERN } from './formRules';
 
 type Outcome = 'confirm' | 'already' | 'done';
 

@@ -117,6 +117,24 @@ export function formatTimeLabel(time: string): string {
   return `${displayH}:${m.toString().padStart(2, '0')} ${suffix}`;
 }
 
+// ── The confirmation ──────────────────────────────────────────────────────────
+
+/** What POST /consultation/request answers with once the request is saved. */
+export interface ConsultationResponse {
+  emailsSent?: { acknowledgment: boolean };
+}
+
+/**
+ * The words before the visitor's email address on the confirmation. A saved
+ * request does not mean its confirmation email went out.
+ */
+export function bookingReceipt(response?: ConsultationResponse): string {
+  const sent = response?.emailsSent?.acknowledgment;
+  if (sent === true) return "We've received your request and sent a confirmation to";
+  if (sent === false) return "We've received your request but couldn't send a confirmation to";
+  return "We've received your request. Your contact email is";
+}
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export type Step = 'meeting-type' | 'date' | 'time' | 'details' | 'confirm';

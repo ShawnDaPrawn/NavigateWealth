@@ -166,8 +166,9 @@ app.post(
       userAgent,
     });
 
-    // Send confirmation email (best-effort; sendEmail no-ops when no provider
-    // is configured, so subscription state is never blocked on email).
+    // Send confirmation email. The pending record above is kept either way: a
+    // second try writes over it.
+    let confirmationSent = false;
     {
       const confirmUrl = `https://www.navigatewealth.co/newsletter/confirm?token=${confirmToken}&email=${encodeURIComponent(email)}`;
 
@@ -196,7 +197,7 @@ app.post(
         // Provider-agnostic since the SES cutover: the custom from address
         // and deliverability headers ride email-core's extended EmailParams.
         const messageId = `<${crypto.randomUUID()}@navigatewealth.co>`;
-        const confirmationSent = await sendEmail({
+        confirmationSent = await sendEmail({
           kind: 'newsletter_confirm',
           to: email,
           subject: 'Please Confirm Your Navigate Wealth Newsletter Subscription',
@@ -251,7 +252,18 @@ app.post(
       }
     }
 
-    // Return success even if emails fail (pending confirmation is saved)
+    // Without the link the visitor cannot finish signing up, so they are not
+    // told to look for one that was never sent.
+    if (!confirmationSent) {
+      return c.json(
+        {
+          error:
+            'We could not send the confirmation email. Please check your email address and try again.',
+        },
+        502,
+      );
+    }
+
     return c.json(
       {
         message: 'Confirmation email sent. Please check your inbox to complete subscription.',

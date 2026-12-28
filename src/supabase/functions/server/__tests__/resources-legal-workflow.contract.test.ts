@@ -221,6 +221,16 @@ describe('legal document authoring', () => {
     );
   });
 
+  it('gives a copy of the live document its own number, and asks for its date again', async () => {
+    const live = await draft();
+    const path = versions + '/' + live.id;
+    await call(path + '/publish', { method: 'POST' });
+    const { currentDraftVersion: copy } = await call(path + '/duplicate', { method: 'POST' });
+    expect(copy.versionNumber).not.toBe(live.versionNumber);
+    expect(copy.effectiveDate).toBeNull();
+    await call(versions + '/' + copy.id + '/publish', { method: 'POST' }, 400);
+  });
+
   it.each([
     ['POST', drafts],
     ['PUT', versions + '/v1'],

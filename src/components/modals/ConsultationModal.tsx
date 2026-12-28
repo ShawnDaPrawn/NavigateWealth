@@ -48,6 +48,8 @@ import {
 import {
   MEETING_TYPES,
   STEPS,
+  bookingReceipt,
+  type ConsultationResponse,
   formatTimeLabel,
   generateTimeSlots,
   isBookingDateDisabled,
@@ -76,7 +78,8 @@ export function ConsultationModal({ isOpen, onClose, open, onOpenChange }: Consu
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
   const [selectedTime, setSelectedTime] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSuccess, setIsSuccess] = useState(false);
+  /** What the confirmation says. Empty until the request is received. */
+  const [receipt, setReceipt] = useState('');
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -126,7 +129,7 @@ export function ConsultationModal({ isOpen, onClose, open, onOpenChange }: Consu
     setSelectedDate(undefined);
     setSelectedTime('');
     setIsSubmitting(false);
-    setIsSuccess(false);
+    setReceipt('');
     setFormData({ name: '', email: '', phone: '', additionalNotes: '' });
   }, []);
 
@@ -159,7 +162,7 @@ export function ConsultationModal({ isOpen, onClose, open, onOpenChange }: Consu
     setIsSubmitting(true);
 
     try {
-      await api.post(
+      const response: ConsultationResponse = await api.post(
         '/consultation/request',
         {
           name: formData.name,
@@ -178,7 +181,7 @@ export function ConsultationModal({ isOpen, onClose, open, onOpenChange }: Consu
       );
 
       setIsSubmitting(false);
-      setIsSuccess(true);
+      setReceipt(bookingReceipt(response));
     } catch (error) {
       console.error('Error booking consultation:', error);
       toast.error(
@@ -190,22 +193,13 @@ export function ConsultationModal({ isOpen, onClose, open, onOpenChange }: Consu
     }
   };
 
-  const handleClose = () => {
-    resetForm();
-    if (onOpenChange) {
-      onOpenChange(false);
-    } else if (onClose) {
-      onClose();
-    }
-  };
-
   // ── Render ──────────────────────────────────────────────────────────────────
 
   return (
     <Dialog open={modalOpen} onOpenChange={handleDialogOpenChange}>
       <DialogContent className="sm:max-w-[680px] max-w-none max-h-[100dvh] sm:max-h-[90vh] overflow-hidden flex flex-col p-0 gap-0 rounded-none sm:rounded-lg inset-0 sm:inset-auto sm:top-[50%] sm:left-[50%] sm:translate-x-[-50%] sm:translate-y-[-50%] translate-x-0 translate-y-0 border-0 sm:border">
         {/* ── Success State ── */}
-        {isSuccess ? (
+        {receipt ? (
           <div className="flex flex-col items-center justify-center py-16 px-8 text-center">
             <motion.div
               initial={{ scale: 0 }}
@@ -222,8 +216,7 @@ export function ConsultationModal({ isOpen, onClose, open, onOpenChange }: Consu
             >
               <h3 className="text-2xl font-bold text-gray-900 mb-2">Request Received!</h3>
               <p className="text-sm text-gray-500 max-w-sm mb-2">
-                We've received your request and sent a confirmation to{' '}
-                <span className="font-medium text-gray-700">{formData.email}</span>.
+                {receipt} <span className="font-medium text-gray-700">{formData.email}</span>.
               </p>
               <p className="text-sm text-gray-500 max-w-sm mb-8">
                 We will contact you within 24 hours on business days to confirm your appointment.
@@ -253,7 +246,7 @@ export function ConsultationModal({ isOpen, onClose, open, onOpenChange }: Consu
             </motion.div>
 
             <Button
-              onClick={handleClose}
+              onClick={() => handleDialogOpenChange(false)}
               className="bg-primary text-white hover:bg-primary/90 px-8"
             >
               Done
