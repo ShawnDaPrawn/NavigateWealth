@@ -114,7 +114,6 @@ export function createFundsApp(options: FundsAppOptions = {}): Hono {
   // Above the session guard. Postgres calls the jobs, with the cron token and
   // no session; their own guard refuses everything else.
   const cronGuard = options.cronGuard ?? requireCronAuth;
-  const warn = (message: string, detail?: Record<string, unknown>) => log.warn(message, detail);
   registerRefreshJob(app, cronGuard, { store, drafts, read, now: options.now, warn });
   registerLinkRefreshJob(app, cronGuard, {
     store,
