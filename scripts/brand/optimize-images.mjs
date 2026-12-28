@@ -40,19 +40,6 @@ const TARGETS = [
     key: 'company-menu-card',
   },
 
-  // Former stock photographs of the home and Services cards. Nothing shows them
-  // since the generated series below replaced them (December 2026).
-  { hash: 'fc6a85769d1248cdde73b1d2252674e730f0655a', label: 'investment-consultation' },
-  { hash: 'dc2935371f93dc2f6da2f85cfa093001ca172d63', label: 'employee-benefits' },
-
-  // Former stock heroes of the service pages, replaced the same way.
-  { hash: '7f39ab25c8d51c8647ca73dc5c9126b4df46a0c6', label: 'investment-hero' },
-  { hash: 'b6c49e3128a8d7c0869121962a0c8a9836a4fef6', label: 'retirement-hero' },
-  { hash: '5c0f670827aa0d401dd409a6c603459c23b5c4a3', label: 'estate-hero' },
-  { hash: 'f9768bc43fd98373704bc54f70b3ea6ec0c8f020', label: 'risk-hero' },
-  { hash: 'd0fa22ed135e395dabc605d8378a0fbcd5642ed7', label: 'medical-hero' },
-  { hash: 'e687c01861aee919fa24cf06bfbd5e069af5249c', label: 'employee-benefits-hero' },
-
   // Founder portrait (About + Team pages). A photo, not a Figma export, so it
   // names its own source file rather than a `<hash>.png`.
   {
