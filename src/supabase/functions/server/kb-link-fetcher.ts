@@ -243,17 +243,14 @@ export interface FetchedBytes {
   finalUrl: string;
 }
 
-/**
- * The checked download on its own: the address and every redirect checked,
- * a timeout, and the size cap. For a caller that reads the file itself, such
- * as the fund library's fact sheet reader. `beforeRequest` is asked about each
- * address, redirects included, before it is requested; what it throws ends the
- * download and reaches the caller as it is.
- */
-export async function fetchLinkedBytes(
+type BeforeRequest = (url: string) => Promise<void>;
+
+/** Requests an address, checking it and every redirect. Answers whatever the site did. */
+async function openLink(
   rawUrl: string,
-  beforeRequest?: (url: string) => Promise<void>,
-): Promise<FetchedBytes> {
+  method: 'GET' | 'HEAD',
+  beforeRequest?: BeforeRequest,
+): Promise<{ response: Response; url: string }> {
   let url = validateLinkUrl(rawUrl);
   let response: Response | null = null;
 
@@ -261,6 +258,7 @@ export async function fetchLinkedBytes(
     await beforeRequest?.(url);
     try {
       response = await fetch(url, {
+        method,
         redirect: 'manual',
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         headers: {
@@ -288,6 +286,39 @@ export async function fetchLinkedBytes(
   if (!response || (response.status >= 300 && response.status < 400)) {
     throw new LinkFetchError('The site redirected too many times.');
   }
+  return { response, url };
+}
+
+const servedType = (response: Response): string =>
+  (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+
+/** What a site says about the file at an address, without downloading it. */
+export async function fetchLinkHead(
+  rawUrl: string,
+  beforeRequest?: BeforeRequest,
+): Promise<{ status: number; contentType: string; lastModified: Date | null }> {
+  const { response } = await openLink(rawUrl, 'HEAD', beforeRequest);
+  await response.body?.cancel();
+  const modified = new Date(response.headers.get('last-modified') ?? '');
+  return {
+    status: response.status,
+    contentType: servedType(response),
+    lastModified: Number.isNaN(modified.getTime()) ? null : modified,
+  };
+}
+
+/**
+ * The checked download on its own: the address and every redirect checked,
+ * a timeout, and the size cap. For a caller that reads the file itself, such
+ * as the fund library's fact sheet reader. `beforeRequest` is asked about each
+ * address, redirects included, before it is requested; what it throws ends the
+ * download and reaches the caller as it is.
+ */
+export async function fetchLinkedBytes(
+  rawUrl: string,
+  beforeRequest?: BeforeRequest,
+): Promise<FetchedBytes> {
+  const { response, url } = await openLink(rawUrl, 'GET', beforeRequest);
   if (!response.ok) {
     await response.body?.cancel();
     throw new LinkFetchError(
@@ -295,10 +326,7 @@ export async function fetchLinkedBytes(
     );
   }
 
-  const contentType = (response.headers.get('content-type') ?? '')
-    .split(';')[0]
-    .trim()
-    .toLowerCase();
+  const contentType = servedType(response);
   const bytes = await readCapped(response);
   const isPdf =
     contentType === 'application/pdf' || new URL(url).pathname.toLowerCase().endsWith('.pdf');

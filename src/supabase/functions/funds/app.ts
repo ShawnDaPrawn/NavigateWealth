@@ -13,9 +13,9 @@
  *
  * WHO MAY CALL IT
  * ---------------
- * Three routes are registered above the session guard: the health probe; the
- * monthly refresh's job route, called by pg_cron with the cron token and no
- * session, whose own `cronGuard` (by default `requireCronAuth`) refuses
+ * Four routes are registered above the session guard: the health probe; the
+ * two job routes (the monthly refresh and the link check), called by pg_cron
+ * with the cron token and no session, whose own `cronGuard` (by default `requireCronAuth`) refuses
  * everything else; and `GET /funds/website`, the public "Our Funds" page's
  * list, which returns only what that page shows. Every other route passes
  * `guard` first: by default the main function's
@@ -42,6 +42,7 @@ import { readFactSheet, type ReadSheet } from './fact-sheet-reader.ts';
 import { registerRefreshJob, type RefreshDeps } from './fact-sheet-refresh.ts';
 import { registerFactSheetRoutes } from './fact-sheet-routes.ts';
 import { createSupabaseFundStore, serviceClient, type FundStore } from './fund-store.ts';
+import { createLinkSite, registerLinkRefreshJob, type LinkSite } from './link-refresh.ts';
 import { registerLibraryRoutes } from './library-routes.ts';
 import { registerPlatformRoutes } from './platform-routes.ts';
 import { createSupabasePlatformStore, type PlatformStore } from './platform-store.ts';
@@ -70,7 +71,9 @@ export interface FundsAppOptions {
   readFactSheet?: ReadSheet;
   /** Meters fact sheet reads. Defaults to the server's AI usage limits. */
   aiLimit?: MiddlewareHandler;
-  /** Who may run the monthly refresh. Defaults to the scheduled jobs' cron token. */
+  /** The web, as the link check sees it. Defaults to the real one. */
+  linkSite?: LinkSite;
+  /** Who may run the scheduled jobs. Defaults to the scheduled jobs' cron token. */
   cronGuard?: MiddlewareHandler;
   /** The refresh's clock. Defaults to the real one. */
   now?: () => Date;
@@ -108,12 +111,13 @@ export function createFundsApp(options: FundsAppOptions = {}): Hono {
   const log = createModuleLogger('funds');
   const warn: RefreshDeps['warn'] = (message, detail) => log.warn(message, detail);
 
-  // Above the session guard. Postgres calls the job, with the cron token and
-  // no session; its own guard refuses everything else.
-  registerRefreshJob(app, options.cronGuard ?? requireCronAuth, {
+  // Above the session guard. Postgres calls the jobs, with the cron token and
+  // no session; their own guard refuses everything else.
+  const cronGuard = options.cronGuard ?? requireCronAuth;
+  registerRefreshJob(app, cronGuard, { store, drafts, read, now: options.now, warn });
+  registerLinkRefreshJob(app, cronGuard, {
     store,
-    drafts,
-    read,
+    site: options.linkSite ?? createLinkSite(),
     now: options.now,
     warn,
   });
