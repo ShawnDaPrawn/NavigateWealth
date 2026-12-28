@@ -187,9 +187,12 @@ export const complianceApi = {
   },
 
   /**
-   * Send manual reminder to pending signers
+   * Remind whoever can sign now, or only the one signer
    */
-  async sendReminder(envelopeId: string): Promise<{
+  async sendReminder(
+    envelopeId: string,
+    signerId?: string,
+  ): Promise<{
     success: boolean;
     remindersSent: { signerId: string; email: string; sentAt: string }[];
     totalReminders: number;
@@ -198,7 +201,7 @@ export const complianceApi = {
       success: boolean;
       remindersSent: { signerId: string; email: string; sentAt: string }[];
       totalReminders: number;
-    }>(`/esign/envelopes/${envelopeId}/remind`);
+    }>(`/esign/envelopes/${envelopeId}/remind`, { signerId });
   },
 
   /**

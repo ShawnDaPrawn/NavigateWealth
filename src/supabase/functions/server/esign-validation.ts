@@ -196,6 +196,9 @@ export const SignerOtpBodySchema = z
   })
   .passthrough();
 
+/** POST /envelopes/:envelopeId/remind: without a `signerId`, whoever can sign now is reminded. */
+export const RemindSignersSchema = z.object({ signerId: z.string().min(1).optional() });
+
 // ============================================================================
 // API keys and webhooks (B2 burn-down, 2026-08-22)
 // ============================================================================

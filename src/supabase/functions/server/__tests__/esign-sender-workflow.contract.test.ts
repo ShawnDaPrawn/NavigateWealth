@@ -73,7 +73,7 @@ async function call(route: string, status = 200, method = 'GET', body?: unknown)
   return res;
 }
 const json = async (...args: Parameters<typeof call>) => (await call(...args)).json();
-const remind = (status = 200) => call('/remind', status, 'POST');
+const remind = (status = 200, body?: unknown) => call('/remind', status, 'POST', body);
 beforeEach(() => {
   vi.resetAllMocks();
   kvStore.clear();
@@ -166,6 +166,21 @@ it('only reminds the next eligible signer and uses the newly issued link', async
   const token = new URL(signingUrl).searchParams.get('token')!;
   expect(await getSignerByToken(token)).toMatchObject({ id: 'sent' });
   expect(await getSignerByToken('old-sent')).toBeNull();
+});
+
+it('reminds only the one signer it was asked to, and only when they can sign', async () => {
+  seed('sent', mode);
+  recipients('signed', 'viewed', 'sent');
+  io.sendSigningReminder.mockResolvedValue(true);
+  await remind(200, { signerId: 'sent' });
+  expect(io.sendSigningReminder.mock.calls.map(([m]) => m.signerEmail)).toEqual([
+    'sent@example.test',
+  ]);
+  await remind(400, { signerId: 'signed' });
+  await remind(400, { signerId: 'somebody-else' });
+  await remind(400, { signerId: ['sent'] });
+  await remind(200, {});
+  expect(io.sendSigningReminder).toHaveBeenCalledTimes(3);
 });
 
 it('counts and audits only accepted reminders when delivery partially fails', async () => {

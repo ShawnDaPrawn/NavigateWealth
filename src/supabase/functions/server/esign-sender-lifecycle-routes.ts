@@ -19,6 +19,8 @@ import {
   logAuditEvent,
 } from './esign-services.ts';
 import { rateLimit } from './esign-rate-limit.ts';
+import { RemindSignersSchema } from './esign-validation.ts';
+import { validateOptionalBody } from './validate.ts';
 import { isCarbonCopy, isSignerTurn } from './esign-signer-guards.ts';
 import { sendSigningReminder, sendRecallNotification } from './email-service.ts';
 import { emitWebhookEvent } from './webhook-service.ts';
@@ -361,13 +363,14 @@ app.post(
 
 /**
  * POST /envelopes/:envelopeId/remind
- * Send reminder to pending signers
+ * Remind whoever can sign now, or only the one named in `signerId`.
  */
 app.post(
   '/envelopes/:envelopeId/remind',
   requireAdmin,
   requireIdempotency(),
   rateLimit('SENDER_MUTATE'),
+  validateOptionalBody(RemindSignersSchema),
   async (c) => {
     try {
       // Authenticate
@@ -400,10 +403,14 @@ app.post(
       // 'pending'/'viewed' only, while sending marks invitees 'sent': parallel
       // envelopes answered "no pending signers" and sequential ones emailed
       // the people whose turn had not come.
+      const { signerId } = await c.req
+        .json<{ signerId?: string }>()
+        .catch(() => ({ signerId: undefined }));
       const signers = await getEnvelopeSigners(envelopeId);
       const envelopeForTurn = { ...envelope, signers };
       const pendingSigners = signers.filter(
         (s) =>
+          (signerId === undefined || s.id === signerId) &&
           (s.status === 'pending' || s.status === 'sent' || s.status === 'viewed') &&
           !isCarbonCopy(s) &&
           isSignerTurn(envelopeForTurn, s),
@@ -446,7 +453,7 @@ app.post(
             email: signer.email,
             name: signer.name,
           });
-          log.info('✅ Reminder sent to:', { email: signer.email });
+          log.info('✅ Reminder sent', { signerId: signer.id });
 
           // Log audit event for each reminder
           const { ip, userAgent } = getRequestMetadata(c);
@@ -465,7 +472,7 @@ app.post(
             },
           });
         } catch (emailError) {
-          log.error(`❌ Failed to send reminder to ${signer.email}:`, emailError);
+          log.error(`❌ Failed to send a reminder to signer ${signer.id}:`, emailError);
           // Continue with other signers even if one fails
         }
       }

@@ -390,6 +390,6 @@ describe('client envelope recovery and actions', () => {
     }
     click('Send Reminder');
     await waitFor(() => expect(toast.info).toHaveBeenCalledWith('No pending signers to remind'));
-    expect(http.post).toHaveBeenLastCalledWith(path + '/remind');
+    expect(http.post).toHaveBeenLastCalledWith(path + '/remind', {});
   });
 });

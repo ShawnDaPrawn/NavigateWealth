@@ -341,13 +341,16 @@ describe('envelope inspector', () => {
     expect(screen.getByText(/Waiting for their signature/)).toBeTruthy();
     expect(screen.getByText(/Not their turn yet/)).toBeTruthy();
     expect(screen.getByText(/Declined: “Wrong fee”/)).toBeTruthy();
-    click('Remind');
+    click('Remind Bea');
     expect(button('Sending').disabled).toBe(true);
-    expect(button('Remind').disabled).toBe(true);
-    expect(props.onSendReminder).toHaveBeenCalledWith(base.id);
+    expect(button('Remind Bea').disabled).toBe(true);
+    // The button beside one person is not for everybody who still has to sign.
+    expect(props.onSendReminder).toHaveBeenCalledWith(base.id, 'b');
     expect(toast.success).not.toHaveBeenCalled();
     await act(async () => pending.resolve());
-    expect(button('Send reminder').disabled).toBe(false);
+    click('Send reminder');
+    expect(props.onSendReminder).toHaveBeenLastCalledWith(base.id, undefined);
+    await waitFor(() => expect(button('Send reminder').disabled).toBe(false));
   });
 
   it('acts on the document that is open, also when the one before answers last', async () => {

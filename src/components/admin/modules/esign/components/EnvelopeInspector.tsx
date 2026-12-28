@@ -3,7 +3,7 @@
  * DocuSign-style audit trail, recipient routing, and document info
  */
 
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 
 import { Download, Ban, MoreHorizontal, Copy, Trash2, Loader2, FileDown } from 'lucide-react';
 import {
@@ -38,8 +38,9 @@ interface EnvelopeInspectorProps {
   /**
    * Sends the reminder and reports the outcome itself (it knows whether the
    * request worked; the inspector used to announce success before it ended).
+   * To everybody who can sign now, or to the one signer.
    */
-  onSendReminder?: (envelopeId: string) => Promise<unknown> | void;
+  onSendReminder?: (envelopeId: string, signerId?: string) => Promise<unknown> | void;
   onVoidEnvelope?: (envelopeId: string, reason: string) => void;
   onDeleteEnvelope?: (envelopeId: string) => void;
   onDownloadDocument?: (envelopeId: string) => void;
@@ -92,12 +93,11 @@ export function EnvelopeInspector({
     toast.success('Envelope ID copied to clipboard');
   };
 
-  const handleResend = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const remind = async (signerId?: string) => {
     if (!onSendReminder || reminding) return;
     setReminding(true);
     try {
-      await onSendReminder(envelope.id);
+      await onSendReminder(envelope.id, signerId);
     } finally {
       setReminding(false);
     }
@@ -212,7 +212,7 @@ export function EnvelopeInspector({
                   </DropdownMenuContent>
                 </DropdownMenu>
                 {isActive && onSendReminder && (
-                  <DsButton variant="primary" onClick={handleResend} disabled={reminding}>
+                  <DsButton variant="primary" onClick={() => void remind()} disabled={reminding}>
                     {reminding ? 'Sending' : 'Send reminder'}
                   </DsButton>
                 )}
@@ -307,8 +307,9 @@ export function EnvelopeInspector({
                                 <DsButton
                                   size="sm"
                                   variant="ghost"
-                                  onClick={handleResend}
+                                  onClick={() => void remind(signer.id)}
                                   disabled={reminding}
+                                  aria-label={`Remind ${signer.name}`}
                                 >
                                   Remind
                                 </DsButton>
