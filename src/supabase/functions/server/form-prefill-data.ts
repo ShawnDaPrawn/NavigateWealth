@@ -3,6 +3,7 @@
  */
 
 import * as kv from './kv_store.tsx';
+import { readClientFile } from './repositories/client-file-repository.ts';
 
 export interface ClientDataSources {
   profile: Record<string, unknown>;
@@ -42,13 +43,13 @@ export async function loadClientDataSources(
   options?: { intakeInputs?: Record<string, unknown> },
 ): Promise<ClientDataSources> {
   const [personalInfo, clientKeys, policiesLegacy, policiesClientRaw] = await Promise.all([
-    kv.get(`user_profile:${clientId}:personal_info`),
+    readClientFile(clientId),
     kv.get(`user_profile:${clientId}:client_keys`),
     kv.get(`policies:${clientId}`),
     kv.get(`policies:client:${clientId}`),
   ]);
 
-  const profile = flattenProfile((personalInfo as Record<string, unknown>) || {});
+  const profile = flattenProfile(personalInfo || {});
 
   return {
     profile,

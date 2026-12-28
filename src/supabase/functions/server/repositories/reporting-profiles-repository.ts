@@ -163,6 +163,10 @@ export async function readGrowthCounts(period: ReportPeriod) {
 // Its field list is fixed here, never taken from a caller or a saved report.
 export function personalClientExportRows() {
   return exportRows(prefix, [
+    // Which application still waits, and what was changed here since.
+    'applicationStatus',
+    'applicationId',
+    '_answersChangedAt',
     '_applicationMeta',
     'personalInformation',
     'employers',

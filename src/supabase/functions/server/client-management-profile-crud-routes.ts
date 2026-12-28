@@ -13,13 +13,17 @@ import {
 import {
   ANSWERS_CHANGED_AT,
   changeTimes,
-  flatProfile,
   mergeProfileChanges,
   syncProfileToApplication,
   extractUserIdFromProfileKey,
 } from './profile-application-sync.ts';
 import { deepSanitize } from './client-management-utils.ts';
 import { isPlatformAdminRole, requireClientAccess } from './client-access.ts';
+import {
+  FROM_APPLICATION,
+  answersShown,
+  completeClientFile,
+} from './repositories/client-file-repository.ts';
 import { COMPLIANCE_REVIEW_PROFILE_KEY } from '../../../shared/compliance/clientComplianceReview.ts';
 
 const app = new Hono();
@@ -124,9 +128,10 @@ app.get(
         isSuperAdmin,
       });
 
+      const userId = extractUserIdFromProfileKey(key)!;
       return c.json({
         success: true,
-        data: profileForCaller(c, extractUserIdFromProfileKey(key), flatProfile(profile)),
+        data: profileForCaller(c, userId, await completeClientFile(userId, profile)),
       });
     }
 
@@ -237,6 +242,10 @@ app.post(
         throw new Error('Database error. Please refresh the page.', { cause: readError });
       }
 
+      const userId = extractUserIdFromProfileKey(key)!;
+      const shown = await answersShown(userId, incomingData, existing);
+      delete incomingData[FROM_APPLICATION];
+
       // Upsert once. A failed save must leave the previous record intact,
       // including on explicit and legacy whole-record replacements.
       const finalProfile: Record<string, unknown> = {
@@ -254,7 +263,7 @@ app.post(
         }
       }
 
-      finalProfile[ANSWERS_CHANGED_AT] = changeTimes(finalProfile, existing);
+      finalProfile[ANSWERS_CHANGED_AT] = changeTimes(finalProfile, existing, shown);
 
       // Save to KV store
       try {
@@ -267,14 +276,10 @@ app.post(
       log.success('Profile updated successfully', { key });
 
       // ── Phase 1: Profile → Application sync ──────────────────────────────
-      const userId = extractUserIdFromProfileKey(key);
       // Awaited: an approval straight after this save reads the application.
-      if (userId) await syncProfileToApplication(userId, finalProfile);
+      await syncProfileToApplication(userId, finalProfile);
 
-      return c.json({
-        success: true,
-        data: profileForCaller(c, extractUserIdFromProfileKey(key), finalProfile),
-      });
+      return c.json({ success: true, data: profileForCaller(c, userId, finalProfile) });
     } catch (error) {
       log.error('Error in POST /personal-info', error);
 

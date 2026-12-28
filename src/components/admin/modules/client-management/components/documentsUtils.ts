@@ -6,6 +6,10 @@
  * responsibility. Tested in documentsUtils.test.ts.
  */
 
+/** Emailed documents travel in a ZIP file whose password is the client's own number. */
+export const NO_DOCUMENT_PASSWORD =
+  'This client has no ID or passport number on file, and it is the password. Add it to their profile first.';
+
 export interface DocumentItem {
   id: string;
   userId: string;

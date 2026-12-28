@@ -80,6 +80,10 @@ export function buildDeclineMetadata(appData: ApplicationData) {
  * This ensures that when an application is approved, the client's profile
  * is pre-populated with all data they provided during onboarding —
  * so the admin doesn't have to re-enter it.
+ *
+ * An entry of a list has the same id every time, so that one shown in the
+ * client's file before the approval (`client-file-repository.ts`) is still the
+ * same entry when it is saved from there, corrected, or added by the approval.
  */
 export function buildClientProfileFromApplication(
   appData: ApplicationData,
@@ -89,7 +93,7 @@ export function buildClientProfileFromApplication(
     [];
   if (hasEmployer(appData.employmentStatus) && (appData.jobTitle || appData.employerName)) {
     employers.push({
-      id: crypto.randomUUID(),
+      id: 'application-employer',
       jobTitle: appData.jobTitle || '',
       employerName: appData.employerName || '',
       industry: appData.industry || '',
@@ -107,7 +111,7 @@ export function buildClientProfileFromApplication(
   }> = [];
   if (appData.idType && appData.idNumber) {
     identityDocuments.push({
-      id: crypto.randomUUID(),
+      id: 'application-id-document',
       type: appData.idType === 'sa_id' ? 'national-id' : 'passport',
       number: appData.idNumber,
       countryOfIssue: appData.idType === 'sa_id' ? 'South Africa' : appData.nationality || '',
@@ -120,7 +124,7 @@ export function buildClientProfileFromApplication(
   const familyMembers: Array<Record<string, unknown>> = [];
   if (hasPartner(appData.maritalStatus) && appData.spouseFirstName) {
     familyMembers.push({
-      id: crypto.randomUUID(),
+      id: 'application-spouse',
       fullName: `${appData.spouseFirstName} ${appData.spouseLastName || ''}`.trim(),
       relationship: 'spouse',
       dateOfBirth: appData.spouseDateOfBirth || '',
@@ -133,6 +137,18 @@ export function buildClientProfileFromApplication(
       notes: appData.spouseEmployed ? `Employment: ${appData.spouseEmployed}` : '',
     });
   }
+
+  // An import names South Africa also for a client whose address nobody gave.
+  const hasAddress = [
+    appData.residentialAddressLine1,
+    appData.residentialAddressLine2,
+    appData.residentialSuburb,
+    appData.residentialCity,
+    appData.residentialProvince,
+    appData.residentialPostalCode,
+  ].some(Boolean);
+  const saId = appData.idType === 'sa_id' ? appData.idNumber : '';
+  const passport = appData.idType === 'passport' ? appData.idNumber : '';
 
   return {
     // Personal details
@@ -149,10 +165,10 @@ export function buildClientProfileFromApplication(
     maritalRegime: appData.maritalRegime || '',
 
     // Identity
-    idNumber: appData.idType === 'sa_id' ? appData.idNumber : '',
-    idCountry: appData.idType === 'sa_id' ? 'South Africa' : '',
-    passportNumber: appData.idType === 'passport' ? appData.idNumber : '',
-    passportCountry: appData.idType === 'passport' ? appData.nationality || '' : '',
+    idNumber: saId,
+    idCountry: saId ? 'South Africa' : '',
+    passportNumber: passport,
+    passportCountry: passport ? appData.nationality || '' : '',
     identityDocuments,
 
     // Contact
@@ -169,7 +185,7 @@ export function buildClientProfileFromApplication(
     residentialCity: appData.residentialCity || '',
     residentialProvince: appData.residentialProvince || '',
     residentialPostalCode: appData.residentialPostalCode || '',
-    residentialCountry: appData.residentialCountry || '',
+    residentialCountry: (hasAddress && appData.residentialCountry) || '',
 
     // Employment
     employmentStatus: appData.employmentStatus || '',

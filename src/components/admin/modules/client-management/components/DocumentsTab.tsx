@@ -1,5 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import { filterDocuments, groupDocumentsByPack, type DocumentItem } from './documentsUtils';
+import {
+  NO_DOCUMENT_PASSWORD,
+  filterDocuments,
+  groupDocumentsByPack,
+  type DocumentItem,
+} from './documentsUtils';
 import { DocumentFiltersBar } from './DocumentFiltersBar';
 import { DocumentList } from './DocumentList';
 import { UploadDocumentDialog } from './UploadDocumentDialog';
@@ -134,15 +139,8 @@ export function DocumentsTab({ selectedClient }: DocumentsTabProps) {
       (selectedClient.personalInformation as Record<string, unknown> | undefined)?.email ||
       (selectedClient.profile?.personalInformation as Record<string, unknown> | undefined)?.email;
 
-    // Try to get ID number from various possible locations in the client object
-    const clientIdNumber =
-      selectedClient.idNumber ||
-      (selectedClient.profile?.personalInformation as Record<string, unknown> | undefined)
-        ?.idNumber ||
-      selectedClient.personalInformation?.idNumber;
-
-    if (!clientIdNumber) {
-      toast.error('Client ID number is missing (required for encryption)');
+    if (!selectedClient.idNumber) {
+      toast.error(NO_DOCUMENT_PASSWORD);
       return;
     }
 
@@ -151,7 +149,6 @@ export function DocumentsTab({ selectedClient }: DocumentsTabProps) {
       await api.post(`/documents/${selectedClient.id}/email`, {
         documentIds: emailDocIds,
         email: clientEmail,
-        idNumber: clientIdNumber,
         customMessage: uploadEmailMessage,
         isHtml: true, // Using WYSIWYG
         ccAdmin, // Pass CC preference
@@ -268,14 +265,8 @@ export function DocumentsTab({ selectedClient }: DocumentsTabProps) {
       (selectedClient.personalInformation as Record<string, unknown> | undefined)?.email ||
       (selectedClient.profile?.personalInformation as Record<string, unknown> | undefined)?.email;
 
-    const clientIdNumber =
-      selectedClient.idNumber ||
-      (selectedClient.profile?.personalInformation as Record<string, unknown> | undefined)
-        ?.idNumber ||
-      selectedClient.personalInformation?.idNumber;
-
-    if (!clientIdNumber) {
-      toast.error('Client ID number is missing (required for encryption)');
+    if (!selectedClient.idNumber) {
+      toast.error(NO_DOCUMENT_PASSWORD);
       return;
     }
 
@@ -286,7 +277,6 @@ export function DocumentsTab({ selectedClient }: DocumentsTabProps) {
       await api.post(`/documents/${selectedClient.id}/email`, {
         documentIds: docIds,
         email: clientEmail,
-        idNumber: clientIdNumber,
         emailType: 'resend',
         customMessage: resendMessage,
         isHtml: true, // Use WYSIWYG for resend too

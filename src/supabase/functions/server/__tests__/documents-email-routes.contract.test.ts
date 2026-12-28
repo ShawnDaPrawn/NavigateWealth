@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZipReader, Uint8ArrayReader, Uint8ArrayWriter } from '@zip.js/zip.js';
 import { kvStore, request } from './helpers/contract-harness.ts';
 import * as kv from '../kv_store.tsx';
@@ -110,10 +110,11 @@ it.each([null, 'plan', []])('requires a nonempty document list (%#)', async (doc
 });
 it.each([
   [{}, 'Client email not found'],
-  [{ email: address }, 'Client ID number missing'],
+  [{ email: address }, 'No ID or passport number on file'],
 ] as const)('validates the delivery details before downloading (%#)', async (data, error) => {
   kvStore.set(profileKey, data);
-  expect((await send({}, 400)).error).toContain(error);
+  // What the client list says of a client without a number is not a password.
+  expect((await send({ idNumber: 'Not provided' }, 400)).error).toContain(error);
   expect(io.download).not.toHaveBeenCalled();
   expect(io.send).not.toHaveBeenCalled();
 });
@@ -217,17 +218,47 @@ it('writes a typed name and a typed message as text in the email', async () => {
   expect(message.text).toContain('Dear <b>Robin</b>');
 });
 
-it('uses the supplied contact details if the profile lookup is unavailable', async () => {
+it('sends nothing while the client’s file, which holds the password, cannot be read', async () => {
   vi.mocked(kv.get).mockRejectedValueOnce(new Error('unavailable'));
-  await send({ email: address, idNumber: 'fallback', customMessage: 'First\nSecond' });
-  const message = io.send.mock.calls[0][0];
-  expect(message).toMatchObject({
-    to: address,
-    subject: 'Files for Client',
-    html: '<p>First<br/>Second</p>',
+  const { error } = await send({ email: address, idNumber: 'from the request' }, 500);
+  expect(error).toContain('nothing was sent');
+  expect(io.download).not.toHaveBeenCalled();
+  expect(io.send).not.toHaveBeenCalled();
+});
+
+describe('the password', () => {
+  const asPrinted = { ...template, bodyHtml: 'Password: Your National ID Number' };
+  const files = { 'Risk planning/My_plan.pdf': 'client-a/plan' };
+
+  it('is the ID number an import left on the application, before anybody approved it', async () => {
+    kvStore.set(profileKey, {
+      email: address,
+      applicationId: 'app-1',
+      applicationStatus: 'submitted',
+    });
+    kvStore.set('application:app-1', {
+      id: 'app-1',
+      user_id: 'client-a',
+      status: 'submitted',
+      application_data: { firstName: 'Robin', idType: 'sa_id', idNumber: '0101 015 000082' },
+    });
+    await send({ idNumber: 'Not provided' });
+    const [message] = io.send.mock.calls[0];
+    expect(message.subject).toBe('Files for Robin');
+    expect(await readFiles(message.attachments[0].content, '0101015000082')).toEqual(files);
   });
-  expect(await readFiles(message.attachments[0].content, 'fallback')).toEqual({
-    'Risk planning/My_plan.pdf': 'client-a/plan',
+
+  it.each([
+    ['the ID number', { idNumber: 'id-1', passportNumber: 'pass-1' }, 'id-1', 'National ID'],
+    ['the passport number', { idNumber: '', passportNumber: 'pass-1' }, 'pass-1', 'Passport'],
+  ])('is %s on file, and the email says which', async (_which, numbers, password, words) => {
+    io.template.mockResolvedValue(asPrinted);
+    kvStore.set(profileKey, { ...profile, ...numbers });
+    await send();
+    const [message] = io.send.mock.calls[0];
+    expect(message.html).toBe(`Password: Your ${words} Number`);
+    expect(message.text).toContain(`Password: Your ${words} Number\n`);
+    expect(await readFiles(message.attachments[0].content, password)).toEqual(files);
   });
 });
 

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { REPORT_SOURCES } from '../../../../components/admin/modules/reporting/reportSources.ts';
+import { kvStore } from './helpers/contract-harness.ts';
 import { get, read, result } from './helpers/reporting-contract.ts';
 import { exportSizes, fixtureId, serveExport } from './helpers/reporting-export-fixture.ts';
 
@@ -18,6 +19,7 @@ const profiles = (n: number) =>
 
 beforeEach(() => {
   read.mockReset();
+  kvStore.clear();
 });
 
 describe('personal client spreadsheet', () => {
@@ -174,6 +176,33 @@ describe('personal client spreadsheet', () => {
     });
     expect(rows[1]).toMatchObject({ 'First Name': 'Edited', 'Last Name': 'Later' });
     expect(JSON.stringify(rows)).not.toContain('internal');
+  });
+
+  it('fills in what an import left on an application that still waits', async () => {
+    const waiting = { applicationId: 'app-1', applicationStatus: 'submitted' };
+    serveExport([
+      { key: key(1), value: { ...waiting, personalInformation: { firstName: 'Sam' } } },
+      { key: key(2), value: { ...waiting, firstName: 'Somebody else' } },
+    ]);
+    kvStore.set('application:app-1', {
+      user_id: fixtureId(1),
+      status: 'submitted',
+      application_data: {
+        idType: 'sa_id',
+        idNumber: '0101015000082',
+        residentialAddressLine1: '1 Oak Road',
+        employmentStatus: 'employed',
+        jobTitle: 'Buyer',
+      },
+    });
+    const { rows } = await (await get(path)).json();
+    expect(rows[0]).toMatchObject({
+      'First Name': 'Sam',
+      'ID Number': '0101015000082',
+      'Address Line 1': '1 Oak Road',
+      'Job Title': 'Buyer',
+    });
+    expect(rows[1]).toMatchObject({ 'First Name': 'Somebody else', 'ID Number': '' });
   });
 
   it('denies a non-admin before building a query', async () => {

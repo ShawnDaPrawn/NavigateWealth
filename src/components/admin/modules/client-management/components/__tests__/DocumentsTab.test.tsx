@@ -95,6 +95,7 @@ vi.mock('@/utils/api', () => ({
   APIError: class APIError extends Error {},
 }));
 
+import { NO_DOCUMENT_PASSWORD } from '../documentsUtils';
 import { DocumentsTab } from '@/components/admin/modules/client-management/components/DocumentsTab';
 import { api } from '@/utils/api';
 import type { DocumentItem } from '@/components/admin/modules/client-management/components/documentsUtils';
@@ -265,8 +266,13 @@ describe('client document actions', () => {
     type: 'link',
     url: 'https://client.example.test',
   });
-  const identity = { email: 'recipient@example.test', idNumber: 'client-reference' };
-  const client = { ...selectedClient, email: '', profile: { personalInformation: identity } };
+  const identity = { email: 'recipient@example.test' };
+  const client = {
+    ...selectedClient,
+    email: '',
+    idNumber: 'client-reference',
+    profile: { personalInformation: identity },
+  };
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
   const action = (title: string) => fireEvent.click(screen.getByTitle(title));
   const send = 'Email documents to client';
@@ -355,9 +361,7 @@ describe('client document actions', () => {
     await screen.findByText('Welcome');
     action('Resend Pack');
     click('Send Email');
-    expect(toast.error).toHaveBeenCalledWith(
-      'Client ID number is missing (required for encryption)',
-    );
+    expect(toast.error).toHaveBeenCalledWith(NO_DOCUMENT_PASSWORD);
     click('Cancel');
     click(send);
     fireEvent.click(screen.getByLabelText(/Terms/));
@@ -370,7 +374,7 @@ describe('client document actions', () => {
     mockDocuments([makeDoc(), ...pack]);
     render(
       <DocumentsTab
-        selectedClient={{ ...selectedClient, email: '', personalInformation: identity }}
+        selectedClient={{ ...client, profile: undefined, personalInformation: identity }}
       />,
     );
     await screen.findByText('Welcome');

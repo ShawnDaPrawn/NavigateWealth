@@ -14,8 +14,10 @@
 
 import * as kv from './kv_store.tsx';
 import type { AmendmentRecord } from './applications-types.ts';
+import { buildClientProfileFromApplication } from './application-utils.ts';
 import { latestClientApplication } from './repositories/client-applications.ts';
 import { createModuleLogger } from './stderr-logger.ts';
+import type { ApplicationData } from './types.ts';
 import { incomeUnderBothNames, withBothIncomes } from '../../../shared/client-profile/income.ts';
 
 const log = createModuleLogger('profile-app-sync');
@@ -25,6 +27,18 @@ const log = createModuleLogger('profile-app-sync');
 // is frozen and must not be modified.
 // ---------------------------------------------------------------------------
 const SYNCABLE_STATUSES = new Set(['submitted', 'under_review']);
+
+/** Whether this client's application still waits for a decision. */
+export function stillWaits(
+  application: Record<string, unknown> | null | undefined,
+  userId: string,
+): application is Record<string, unknown> {
+  return (
+    application?.user_id === userId &&
+    application.deprecated !== true &&
+    SYNCABLE_STATUSES.has(application.status as string)
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Field Map
@@ -40,7 +54,9 @@ const SYNCABLE_STATUSES = new Set(['submitted', 'under_review']);
 //
 // Only simple 1:1 scalar fields are mapped.  Complex structures (employers,
 // identityDocuments, familyMembers) are NOT sync'd because they require
-// non-trivial transformation that would risk data corruption.
+// non-trivial transformation that would risk data corruption. The one entry
+// that the application itself gives such a list does follow an amendment of the
+// application (`amendedEntries`).
 // ---------------------------------------------------------------------------
 
 interface FieldMapping {
@@ -92,6 +108,12 @@ function syncedFields(appData: Record<string, unknown>): FieldMapping[] {
   const profileKey = appData.idType === 'passport' ? 'passportNumber' : 'idNumber';
   return [...FIELD_MAP, { profileKey, appKey: 'idNumber' }];
 }
+
+/** The lists an application adds an entry to. Its entry has an id of its own (`application-utils.ts`). */
+const ENTRY_LISTS = ['identityDocuments', 'familyMembers', 'employers'] as const;
+
+type Entry = Record<string, unknown>;
+const entriesOf = (list: unknown): Entry[] => (Array.isArray(list) ? list : []);
 
 const SKELETON_FIELDS: Record<string, string> = {
   title: 'title',
@@ -181,13 +203,7 @@ async function findSyncableApplication(
   // or a copied record whose embedded ID refers to another client.
   const key = `application:${id}`;
   const application = (await kv.get(key)) as Record<string, unknown> | null;
-  if (
-    application?.user_id !== userId ||
-    application.deprecated === true ||
-    !SYNCABLE_STATUSES.has(application.status as string)
-  )
-    return null;
-  return { key, application };
+  return stillWaits(application, userId) ? { key, application } : null;
 }
 
 /**
@@ -218,21 +234,51 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  * The profile usually holds less than the application does, and the editor
  * sends its whole form. So a blank or a form default in a field the profile
  * never held is not a change: it must not replace what the client answered.
+ *
+ * `shown` holds the answers the editor did show although they stand only on the
+ * application (`answersToCome`). Whatever differs from those was changed, also
+ * when it is blank now. An entry of the application's that was taken off a list
+ * is noted by its id.
  */
 export function changeTimes(
   saved: Record<string, unknown>,
   previous: Record<string, unknown>,
+  shown: Record<string, unknown> = {},
 ): Record<string, string> {
-  const before = flatProfile(previous);
+  const before = flatProfile({ ...previous, ...shown });
   const after = flatProfile(saved);
+  const now = String(saved.updatedAt);
   const times = { ...(previous[ANSWERS_CHANGED_AT] as Record<string, string>) };
   for (const key of [...FIELD_MAP.map((field) => field.profileKey), 'idNumber', 'passportNumber']) {
     if (same(after[key], before[key])) continue;
-    if (isAnswer(key, after[key]) || isAnswer(key, before[key])) {
-      times[key] = String(saved.updatedAt);
+    if (key in shown || isAnswer(key, after[key]) || isAnswer(key, before[key])) times[key] = now;
+  }
+  for (const list of ENTRY_LISTS) {
+    const kept = new Set(entriesOf(after[list]).map((entry) => entry.id));
+    for (const { id } of entriesOf(before[list])) {
+      if (String(id).startsWith('application-') && !kept.has(id)) times[String(id)] = now;
     }
   }
   return times;
+}
+
+/** Whether an answer was changed on the profile after the application was last given it. */
+function changedSince(
+  profile: Record<string, unknown>,
+  application: Record<string, unknown>,
+  name: string,
+  appKey?: string,
+): boolean {
+  const changed = (profile[ANSWERS_CHANGED_AT] as Record<string, string> | undefined)?.[name];
+  if (!changed) return false;
+  const amendments = (application.amendments || []) as Partial<AmendmentRecord>[];
+  const answered = [
+    application.submitted_at,
+    ...amendments
+      .filter((made) => appKey && made.fields_changed?.includes(appKey))
+      .map((made) => made.amended_at),
+  ];
+  return !answered.some((at) => Date.parse(String(at)) > Date.parse(changed));
 }
 
 /**
@@ -244,19 +290,12 @@ export function answersToCopy(
   application: Record<string, unknown>,
 ): Record<string, unknown> {
   const appData = (application.application_data || {}) as Record<string, unknown>;
-  const amendments = (application.amendments || []) as Partial<AmendmentRecord>[];
-  const changedAt = (profile[ANSWERS_CHANGED_AT] || {}) as Record<string, string>;
   const answers = flatProfile(profile);
   const updates: Record<string, unknown> = {};
   for (const { profileKey, appKey } of syncedFields(appData)) {
     const value = answers[profileKey];
-    if (!changedAt[profileKey] || value === undefined || same(value, appData[appKey])) continue;
-    const answered = [
-      application.submitted_at,
-      ...amendments.filter((a) => a.fields_changed?.includes(appKey)).map((a) => a.amended_at),
-    ];
-    const changed = Date.parse(changedAt[profileKey]);
-    if (!answered.some((at) => Date.parse(String(at)) > changed)) updates[appKey] = value;
+    if (value === undefined || same(value, appData[appKey])) continue;
+    if (changedSince(profile, application, profileKey, appKey)) updates[appKey] = value;
   }
   return updates;
 }
@@ -334,16 +373,48 @@ export async function syncProfileToApplication(
 // ---------------------------------------------------------------------------
 
 /**
+ * The profile's lists on which an entry of the application's has to follow an
+ * amendment: a save of the client's file stores the entry with the rest of it.
+ *
+ * A detail follows while the profile still says what the application said
+ * before. One that was changed on the profile stays. An entry that the
+ * application no longer gives goes, unless something was added to it.
+ */
+function amendedEntries(
+  profile: Record<string, unknown>,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): Record<string, Entry[]> {
+  const said = buildClientProfileFromApplication(before as unknown as ApplicationData);
+  const says = buildClientProfileFromApplication(after as unknown as ApplicationData);
+  const lists: Record<string, Entry[]> = {};
+  for (const list of ENTRY_LISTS) {
+    const held = entriesOf(profile[list]);
+    const next = held.flatMap((entry) => {
+      const was = entriesOf(said[list]).find(({ id }) => id === entry.id);
+      if (!was) return [entry];
+      const untouched = (key: string) => same(entry[key], was[key]);
+      const is = entriesOf(says[list]).find(({ id }) => id === entry.id);
+      if (!is) return Object.keys({ ...was, ...entry }).every(untouched) ? [] : [entry];
+      const amended = Object.entries(is).filter(([key]) => untouched(key));
+      return [{ ...entry, ...Object.fromEntries(amended) }];
+    });
+    if (!same(next, held)) lists[list] = next;
+  }
+  return lists;
+}
+
+/**
  * After an application_data amendment, push changed fields into the profile.
  *
  * @param applicationId  The application ID
  * @param updatedAppData The updated application_data object
- * @param adminUserId    Admin who triggered the amendment
+ * @param earlierAppData What it held before the amendment
  */
 export async function syncApplicationToProfile(
   applicationId: string,
   updatedAppData: Record<string, unknown>,
-  _adminUserId?: string,
+  earlierAppData: Record<string, unknown> = updatedAppData,
 ): Promise<{ synced: boolean; fieldsUpdated: string[] }> {
   try {
     const application = (await kv.get(`application:${applicationId}`)) as Record<
@@ -381,6 +452,9 @@ export async function syncApplicationToProfile(
         changedFields.push(pKey);
       }
     }
+    const lists = amendedEntries(profile, earlierAppData, updatedAppData);
+    Object.assign(profileUpdates, lists);
+    changedFields.push(...Object.keys(lists));
 
     if (changedFields.length === 0) {
       return { synced: false, fieldsUpdated: [] };
@@ -414,29 +488,88 @@ export async function syncApplicationToProfile(
 // Merge: Approval-time profile merge (instead of overwrite)
 // ---------------------------------------------------------------------------
 
-/** `held`, plus each entry of `added` whose `field` is not on the list yet. */
+/**
+ * `held`, plus each entry of `added` that is not on the list yet: neither its
+ * `field` nor its id. An entry of the application's that was corrected on the
+ * profile has the id alone, and must not come back beside the correction.
+ */
 function addMissing(held: unknown, added: unknown, field: string): unknown[] {
-  const list: Record<string, unknown>[] = Array.isArray(held) ? held : [];
-  const name = (item: Record<string, unknown>) => String(item[field] ?? '').toLowerCase();
+  const list = entriesOf(held);
+  const name = (item: Entry) => String(item[field] ?? '').toLowerCase();
   const known = new Set(list.map(name));
+  const ids = new Set(list.map((item) => item.id));
   return [
     ...list,
-    ...((added ?? []) as Record<string, unknown>[]).filter((item) => !known.has(name(item))),
+    ...entriesOf(added).filter((item) => !known.has(name(item)) && !ids.has(item.id)),
   ];
 }
 
 /** The two kinds of ID: the document that shows one, and the field its number is kept in. */
 const ID_NUMBER_FIELDS = { 'national-id': 'idNumber', passport: 'passportNumber' };
 
-/** The ID numbers a profile holds, by field: as an answer, or else on the document. */
+/**
+ * The ID numbers a profile holds, by field: as an answer, or else on the
+ * document. A field that was changed to a blank was cleared, and stays so.
+ */
 function heldIdNumbers(profile: Record<string, unknown>): Record<string, unknown> {
-  const documents = (profile.identityDocuments ?? []) as Record<string, unknown>[];
+  const changed = (profile[ANSWERS_CHANGED_AT] ?? {}) as Record<string, string>;
+  const onDocument = (type: string) =>
+    entriesOf(profile.identityDocuments).find((document) => document.type === type)?.number;
   return Object.fromEntries(
     Object.entries(ID_NUMBER_FIELDS).map(([type, field]) => [
       field,
-      profile[field] || documents.find((document) => document.type === type)?.number,
+      profile[field] || (changed[field] ? undefined : onDocument(type)),
     ]),
   );
+}
+
+/**
+ * What an application says about the client, as a profile: with the answers that
+ * were changed on the client's profile since, and without an entry that was
+ * taken off a list there.
+ */
+export function applicationAsProfile(
+  application: Record<string, unknown>,
+  profile: Record<string, unknown>,
+): Record<string, unknown> {
+  const said = buildClientProfileFromApplication({
+    ...(application.application_data as Record<string, unknown>),
+    ...answersToCopy(profile, application),
+  } as unknown as ApplicationData);
+  for (const list of ENTRY_LISTS) {
+    said[list] = entriesOf(said[list]).filter(
+      ({ id }) => !changedSince(profile, application, String(id)),
+    );
+  }
+  return said;
+}
+
+/**
+ * The answers that stand only on the client's application: what its approval
+ * would add to the profile. An import writes the ID number, the address and the
+ * work there and nowhere else, and so does a person who applies on the website.
+ */
+export function answersToCome(
+  profile: Record<string, unknown>,
+  application: Record<string, unknown>,
+): Record<string, unknown> {
+  const held = flatProfile(profile);
+  const approved = mergeProfileOnApproval(
+    profile,
+    applicationAsProfile(application, profile),
+    true,
+  );
+  const names = [
+    ...FIELD_MAP.map((field) => field.profileKey),
+    ...['idNumber', 'idCountry', 'passportNumber', 'passportCountry'],
+    ...ENTRY_LISTS,
+  ];
+  const added = (name: string) => {
+    const answer = approved[name];
+    if (Array.isArray(answer) ? answer.length === 0 : !answer) return false;
+    return !same(answer, held[name]);
+  };
+  return Object.fromEntries(names.filter(added).map((name) => [name, approved[name]]));
 }
 
 /**

@@ -128,6 +128,25 @@ describe('client-list contract — report-only guarantee', () => {
     expect(reporter).not.toHaveBeenCalled();
     expect((clients as { idNumber: string }[])[0].idNumber).toBe('900101');
   });
+
+  it('names a passport number, and nothing at all for a client without either', async () => {
+    // It said "Not provided" here, which passed for a number wherever one was
+    // needed: a client's documents were encrypted with those words.
+    const clients = await runQuery({
+      clients: [
+        apiUser({
+          profile: { personalInformation: { idNumber: ' ', passportNumber: 'A1234567' } },
+        }),
+        apiUser({ profile: { personalInformation: { firstName: 'Sam' } } }),
+        apiUser({ profile: null }),
+      ],
+    });
+    expect((clients as { idNumber?: string }[]).map((client) => client.idNumber)).toEqual([
+      'A1234567',
+      undefined,
+      undefined,
+    ]);
+  });
 });
 
 describe('client-list contract — the drift it was built for', () => {

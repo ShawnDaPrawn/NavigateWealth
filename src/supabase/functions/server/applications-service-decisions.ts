@@ -28,6 +28,7 @@ import { ERROR_MESSAGES } from './constants.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import {
   answersToCopy,
+  applicationAsProfile,
   mergeProfileOnApproval,
   syncApplicationToProfile,
 } from './profile-application-sync.ts';
@@ -114,7 +115,7 @@ export async function approveApplication(
     // client's account. Sign-up gives a self-service client a profile holding
     // only a name, an email and a phone number, so theirs is filled in here:
     // what an adviser recorded on it since then stays.
-    const appProfile = buildClientProfileFromApplication(appData);
+    const appProfile = applicationAsProfile(application, existingProfile);
     const selfService = application.origin !== 'admin_import';
     clientProfile = mergeProfileOnApproval(existingProfile, appProfile, selfService);
   }
@@ -322,7 +323,7 @@ export async function updateApplicationData(
   // Push changed fields into the client profile so both records stay
   // consistent while the application is in a pre-approval status. Awaited, so
   // it cannot land on top of an approval that follows; it handles its own errors.
-  await syncApplicationToProfile(applicationId, mergedData, adminUserId);
+  await syncApplicationToProfile(applicationId, mergedData, existingData);
 
   return { amendments_count: amendments.length };
 }

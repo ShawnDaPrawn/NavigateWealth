@@ -8,6 +8,7 @@ import { assertStaffClientAccess } from './client-access.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { nextVersion, versionSuffix } from './fna-versioning.ts';
 import { withStaffNames } from './needs-analysis-staff-names.ts';
+import { readClientFile } from './repositories/client-file-repository.ts';
 
 const app = new Hono();
 const log = createModuleLogger('estate-planning-fna-will-routes');
@@ -94,7 +95,7 @@ app.get('/wills/client/:clientId/profile-prefill', async (c) => {
     await assertStaffClientAccess(user, clientId, 'estate-planning-fna:will-profile-prefill');
 
     const [profile, clientKeys] = await Promise.all([
-      kv.get(`user_profile:${clientId}:personal_info`),
+      readClientFile(clientId),
       kv.get(`user_profile:${clientId}:client_keys`),
     ]);
 
