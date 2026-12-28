@@ -507,6 +507,7 @@ here so the next audit starts from a complete set.
 | `compliance-nightly`                    | `30 23 * * *`       | `/compliance/jobs/nightly`                             | migration `compliance_nightly_job` (not applied yet) |
 | `compliance-rescreen-continue`          | `*/5 0-3 * * *`     | `/compliance/jobs/rescreen`                            | migration `compliance_nightly_job` (not applied yet) |
 | `fund-fact-sheet-refresh`               | `3-53/10 1-6 * * *` | `funds` function: `/funds/jobs/refresh-fact-sheets`    | migration `fund_refresh_scale`                       |
+| `fund-link-refresh`                     | `3-53/10 22 * * *`  | `funds` function: `/funds/jobs/refresh-links`          | migration `fund_link_refresh`                        |
 | `communication-scheduled-send`          | `* * * * *`         | `/communication/cron/process-scheduled`, only when due | migration `communication_scheduled_kick_prefix`      |
 
 Saturday 06:00 SAST. It writes the AI summaries that the client Documents tab

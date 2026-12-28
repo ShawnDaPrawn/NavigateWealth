@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { newerMonthLinks } from '../dated-link';
+import { monthInLink, newerMonthLinks } from '../dated-link';
 
 const NOW = new Date('2027-01-12T02:47:00Z');
 
@@ -14,6 +14,12 @@ describe('newerMonthLinks', () => {
     expect(newerMonthLinks('https://x.co.za/Files/AGBF%20-%202026-11.pdf', NOW)).toEqual([
       'https://x.co.za/Files/AGBF%20-%202027-01.pdf',
       'https://x.co.za/Files/AGBF%20-%202026-12.pdf',
+    ]);
+  });
+
+  it('does not take the start of a name for the day', () => {
+    expect(newerMonthLinks('https://x.co.za/2026-12-27four-fund.pdf', NOW)).toEqual([
+      'https://x.co.za/2027-01-27four-fund.pdf',
     ]);
   });
 
@@ -57,5 +63,13 @@ describe('newerMonthLinks', () => {
     ]) {
       expect(newerMonthLinks(url, NOW)).toEqual([]);
     }
+  });
+});
+
+describe('monthInLink', () => {
+  it('is the end of the newest month the link names', () => {
+    const day = (url: string) => monthInLink(url)?.toISOString().slice(0, 10);
+    expect(day('https://x.co.za/2026-12/Fund%20at%202026-11-30.pdf')).toBe('2026-12-31');
+    expect(day('https://x.co.za/fund.pdf')).toBeUndefined();
   });
 });

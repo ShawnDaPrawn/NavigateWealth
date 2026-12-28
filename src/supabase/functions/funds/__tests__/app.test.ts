@@ -406,7 +406,7 @@ describe('fund store queries', () => {
     }
   });
 
-  it('asks for active funds with a link whose sheet is old and whose last look is old, oldest look first', async () => {
+  it('asks for active funds whose sheet is old and whose last look is old, oldest look first', async () => {
     const { client, calls } = recordingClient({ data: [], error: null });
     await createSupabaseFundStore(client).dueForCheck({
       sheetBefore: '2026-11-16',
@@ -416,7 +416,7 @@ describe('fund store queries', () => {
     expect(calls.filter(([name]) => name !== 'select')).toEqual([
       ['from', ['funds']],
       ['is', ['archived_at', null]],
-      ['not', ['fact_sheet_url', 'is', null]],
+      ['or', ['fact_sheet_url.not.is.null,newer_sheet_url.not.is.null']],
       ['or', ['fact_sheet_date.is.null,fact_sheet_date.lt."2026-11-16"']],
       ['or', ['sheet_seen_date.is.null,sheet_seen_date.lt."2026-11-16"']],
       ['or', ['fact_sheet_checked_at.is.null,fact_sheet_checked_at.lt."2026-12-13T01:47:00.000Z"']],

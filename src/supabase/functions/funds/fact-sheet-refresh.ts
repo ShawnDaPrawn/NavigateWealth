@@ -101,8 +101,9 @@ export function refreshWindow(now: Date): { sheetBefore: string; checkedBefore: 
 }
 
 /**
- * The fund's newest sheet: a later month's file where the link names its
- * month and there is one, else the sheet at the link itself.
+ * The fund's newest sheet: the one the link check found (`link-refresh.ts`),
+ * or a later month's file where the link names its month and there is one,
+ * else the sheet at the link itself.
  */
 async function readNewest(
   fund: DueFund,
@@ -110,8 +111,9 @@ async function readNewest(
   now: Date,
   elapsed: () => number,
 ): Promise<ReadAt> {
-  const link = fund.factSheetUrl ?? '';
-  for (const url of newerMonthLinks(link, now)) {
+  const link = fund.factSheetUrl ?? fund.newerSheetUrl ?? '';
+  const found = fund.newerSheetUrl && fund.newerSheetUrl !== link ? [fund.newerSheetUrl] : [];
+  for (const url of new Set([...found, ...newerMonthLinks(link, now)])) {
     if (elapsed() > TRY_MONTHS_WITHIN_MS) break;
     try {
       const { reading, hash } = await read(url, fund, fund.sheetHash);
