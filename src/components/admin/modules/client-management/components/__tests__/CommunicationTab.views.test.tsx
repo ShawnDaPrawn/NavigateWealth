@@ -76,6 +76,7 @@ vi.mock('../communication/HistoryDialog', () => ({
 }));
 
 import { CommunicationTab } from '../CommunicationTab';
+import { NO_DOCUMENT_PASSWORD } from '../documentsUtils';
 
 afterEach(() => {
   cleanup();
@@ -96,10 +97,10 @@ const client = {
   idNumber: '0000000000000',
 } as Client;
 
-function renderTab(url = '/') {
+function renderTab(url = '/', shown = client) {
   return renderWithQueryClient(
     <MemoryRouter initialEntries={[url]}>
-      <CommunicationTab client={client} />
+      <CommunicationTab client={shown} />
       <Location />
     </MemoryRouter>,
   );
@@ -157,6 +158,14 @@ describe('Client communication tab', () => {
           expect.objectContaining({ documentIds: ['doc-1'], email: 'e@x.co' }),
         ),
       );
+    });
+
+    it('uploads and emails nothing for a client without a number to use as the password', async () => {
+      Object.assign(compose, { attachments: [file], encrypt: true });
+      renderTab('/', { ...client, idNumber: undefined });
+      send();
+      expect(await screen.findByText(`Failed to send: ${NO_DOCUMENT_PASSWORD}`)).toBeTruthy();
+      expect(post).not.toHaveBeenCalled();
     });
 
     it('emails nothing when Send Email is off, and says why', async () => {

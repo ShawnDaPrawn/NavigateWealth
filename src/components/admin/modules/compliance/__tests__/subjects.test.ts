@@ -39,8 +39,8 @@ function client(
     firstName: 'Thabo',
     lastName: 'Mokoena',
     email: 'thabo@example.com',
-    // The client list folds a passport number or "Not provided" into this.
-    idNumber: 'Not provided',
+    // The client list folds a passport number into this.
+    idNumber: 'A1234567',
     preferredName: '',
     createdAt: '2026-01-01T00:00:00Z',
     applicationStatus: 'approved',

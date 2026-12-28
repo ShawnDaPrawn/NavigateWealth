@@ -401,7 +401,7 @@ export function ClientManagementModule() {
       title: 'ID or passport',
       render: (idNumber) => (
         <span className="font-mono text-sm">
-          {idNumber && idNumber !== 'Not provided' ? (
+          {idNumber ? (
             `${(idNumber as string).slice(0, 6)}***${(idNumber as string).slice(-2)}`
           ) : (
             <span className="text-muted-foreground">Not provided</span>

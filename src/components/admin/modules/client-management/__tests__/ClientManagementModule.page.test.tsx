@@ -10,6 +10,7 @@ const clients = [
     firstName: 'Elsa',
     lastName: 'van Wyk',
     email: 'elsa@example.com',
+    idNumber: '0101015000082',
     createdAt: '2026-04-14T10:00:00Z',
     applicationStatus: 'approved',
     accountStatus: 'active',

@@ -42,7 +42,6 @@ export interface ComposeFormProps {
   clientLastName: string;
   clientId: string;
   clientEmail: string;
-  clientIdNumber?: string;
   /** Callback to trigger the send mutation */
   onSend: (payload: ComposePayload) => void;
   /** Whether the send mutation is in flight */
@@ -351,7 +350,7 @@ export function ComposeForm({
               <span className="text-xs text-muted-foreground">
                 Supports multiple files.{' '}
                 {encryptAttachments
-                  ? 'Files will be zipped and password protected with client ID.'
+                  ? 'Files will be zipped. The password is the client’s ID or passport number.'
                   : 'Standard attachment.'}
               </span>
             </div>

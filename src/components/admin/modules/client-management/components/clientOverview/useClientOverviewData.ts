@@ -712,7 +712,7 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
       .map((f) => f.key);
 
     return deriveDocumentChecklist({
-      hasIdNumber: !!(client.idNumber || p?.idNumber),
+      hasIdNumber: !!(client.idNumber || p?.idNumber || p?.passportNumber),
       hasAddress: !!p?.residentialAddressLine1,
       hasBankDetails: (p?.bankAccounts || []).length > 0,
       hasPayslip: grossMonthly > 0,

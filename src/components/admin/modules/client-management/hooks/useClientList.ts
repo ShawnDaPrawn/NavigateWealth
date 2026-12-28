@@ -21,7 +21,9 @@ function transformApiUser(user: ApiUser): Client {
   const normalizedProfile = normalizeClientProfileKv(user.profile);
   const pi = normalizedProfile?.personalInformation;
   const rawProfile = (user.profile ?? undefined) as Record<string, unknown> | undefined;
-  const personalIdentifier = pi?.idNumber?.trim() || pi?.passportNumber?.trim() || 'Not provided';
+  // Left out when there is none. The words "Not provided" stood here, and every
+  // reader took them for a number: documents were encrypted with them.
+  const personalIdentifier = pi?.idNumber?.trim() || pi?.passportNumber?.trim() || undefined;
 
   const { firstName, lastName } = resolvePersonName({
     profileFirstName:
