@@ -27,6 +27,7 @@ import { cn } from '../../../../ui/utils';
 import type { Article, Category } from '../types';
 import { Tabs } from '../../../../ui/tabs';
 import { SegmentedList, SegmentedTrigger, useUrlState } from '../../../layout/page';
+import { formatNumber } from '../../../../../shared/formatting/format';
 
 interface ContentAnalyticsProps {
   articles: Article[];
@@ -275,7 +276,7 @@ export function ContentAnalytics({ articles: allArticles, categories }: ContentA
         />
         <KPICard
           label="Total views"
-          value={kpis.totalViews.toLocaleString()}
+          value={formatNumber(kpis.totalViews)}
           icon={Eye}
           accent="blue"
           sub={`${kpis.avgViews} avg / article`}
@@ -422,9 +423,7 @@ export function ContentAnalytics({ articles: allArticles, categories }: ContentA
                       </div>
                       <div className="flex items-center gap-1.5 text-sm text-gray-600 shrink-0">
                         <Eye className="w-3.5 h-3.5" />
-                        <span className="font-medium">
-                          {(article.view_count || 0).toLocaleString()}
-                        </span>
+                        <span className="font-medium">{formatNumber(article.view_count || 0)}</span>
                       </div>
                     </div>
                   );

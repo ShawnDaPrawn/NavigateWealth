@@ -22,6 +22,7 @@ import { toast } from 'sonner';
 import { getSupabaseClient } from '../../utils/supabase/client';
 import { openDocument } from '../../utils/platform/openDocument';
 import { structuredFieldText } from '@/shared/policyFieldText';
+import { formatNumber } from '../../shared/formatting/format';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/integrations`;
 
@@ -130,7 +131,7 @@ export function PolicyDetailModal({
       case 'boolean':
         return value ? 'Yes' : 'No';
       case 'number':
-        return Number(value).toLocaleString();
+        return formatNumber(Number(value));
       default:
         return String(value);
     }

@@ -20,6 +20,7 @@ import {
   formatDate,
 } from '../../components/pages/articleDetail/articleHelpers';
 import type { ArticleDisplay } from '../../components/pages/articleDetail/articleTypes';
+import { formatNumber } from '../../shared/formatting/format';
 
 // ── Fields, resolved as the live page resolves them ─────────────────────────
 
@@ -67,7 +68,7 @@ export function articleFacts(article: ArticleDisplay): ArticleFacts {
     updated: updated && updated !== published ? updated : '',
     views:
       count !== undefined && count > 0
-        ? `${count.toLocaleString()} view${count !== 1 ? 's' : ''}`
+        ? `${formatNumber(count)} view${count !== 1 ? 's' : ''}`
         : '',
   };
 }

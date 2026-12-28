@@ -26,6 +26,7 @@ import { RefreshCw, Copy, Trash2, RotateCw, Plus, ChevronDown, ChevronUp } from 
 import { esignApi } from '../api';
 import { logger } from '../../../../../utils/logger';
 import { useConfirm } from '../../../layout/page';
+import { formatDayTime } from '../../../../../shared/formatting/format';
 
 interface WebhooksDialogProps {
   open: boolean;
@@ -241,9 +242,9 @@ export function WebhooksDialog({ open, onOpenChange, inline = false }: WebhooksD
                       <span className="text-gray-400">attempts={d.attempts}</span>
                     </div>
                     <div className="text-gray-500 mt-1">
-                      Created {new Date(d.created_at).toLocaleString()}
+                      Created {formatDayTime(d.created_at)}
                       {d.last_attempt_at
-                        ? ` · last attempt ${new Date(d.last_attempt_at).toLocaleString()}`
+                        ? ` · last attempt ${formatDayTime(d.last_attempt_at)}`
                         : ''}
                     </div>
                     {d.envelope_id ? (

@@ -7,6 +7,7 @@ import React from 'react';
 import { File as FileIcon, Loader2, Paperclip, Plus } from 'lucide-react';
 import type { Attachment } from './taskFormModalModel';
 import { Skeleton } from '../../../../ui/skeleton';
+import { formatDay } from '../../../../../shared/formatting/format';
 
 interface TaskAttachmentsSectionProps {
   attachments: Attachment[];
@@ -89,7 +90,7 @@ export function TaskAttachmentsSection({
                     <span>•</span>
                   </>
                 )}
-                <span>{new Date(att.uploadedAt).toLocaleDateString()}</span>
+                <span>{formatDay(att.uploadedAt)}</span>
                 <span>•</span>
                 <span>{(att.size / 1024).toFixed(1)} KB</span>
                 <span>•</span>

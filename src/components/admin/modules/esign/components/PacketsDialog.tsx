@@ -57,6 +57,7 @@ import type { EsignTemplateRecord, PacketRecord, PacketStep } from '../types';
 import { logger } from '../../../../../utils/logger';
 import { useConfirm } from '../../../layout/page';
 import { usePacketLists } from '../hooks/usePacketLists';
+import { formatDayTime } from '../../../../../shared/formatting/format';
 
 interface PacketsDialogProps {
   open: boolean;
@@ -584,7 +585,7 @@ export function PacketsDialog({
                       </Badge>
                     </div>
                     <p className="text-[11px] text-muted-foreground">
-                      Started {new Date(run.created_at).toLocaleString()} ·{' '}
+                      Started {formatDayTime(run.created_at)} ·{' '}
                       {run.recipients.map((r) => r.email).join(', ')}
                     </p>
                     <div className="flex flex-wrap gap-1">

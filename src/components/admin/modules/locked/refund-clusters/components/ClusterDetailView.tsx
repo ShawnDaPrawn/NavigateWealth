@@ -615,11 +615,11 @@ function ClusterDetailsTab({
             </div>
             <div>
               <dt className="text-muted-foreground">Created</dt>
-              <dd>{new Date(cluster.createdAt).toLocaleString()}</dd>
+              <dd>{new Date(cluster.createdAt).toLocaleString('en-ZA')}</dd>
             </div>
             <div>
               <dt className="text-muted-foreground">Last Updated</dt>
-              <dd>{new Date(cluster.updatedAt).toLocaleString()}</dd>
+              <dd>{new Date(cluster.updatedAt).toLocaleString('en-ZA')}</dd>
             </div>
           </dl>
         </CardContent>

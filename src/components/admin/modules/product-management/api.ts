@@ -33,6 +33,7 @@ import {
   PortalSyncJob,
   ProductField,
 } from './types';
+import { formatDay, formatDayTime } from '../../../../shared/formatting/format';
 
 /** A structure as stored: `updatedAt` is set only once it has been saved. */
 export interface StoredStructure {
@@ -69,13 +70,13 @@ const emptyIntegrationStats = (): IntegrationStats => ({
 const formatIntegrationDateTime = (value: string) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '-';
-  return `${date.toLocaleDateString()} ${date.toLocaleTimeString()}`;
+  return formatDayTime(date);
 };
 
 const formatIntegrationDate = (value: string) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleDateString();
+  return formatDay(date);
 };
 
 const buildIntegrationStats = (history: IntegrationHistoryItem[]): IntegrationStats => {

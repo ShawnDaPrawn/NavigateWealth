@@ -17,6 +17,7 @@ import {
   getPortalFieldKey,
   getPortalFieldTitle,
 } from './portal-automation/portalHelpers';
+import { formatDayTime } from '../../../../../shared/formatting/format';
 
 interface ProviderAdvancedSectionsProps {
   provider: IntegrationProvider;
@@ -230,7 +231,7 @@ export function ProviderAdvancedSections({
           </p>
           {brainMemory?.updatedAt && (
             <p className="text-xs text-gray-500">
-              Last learned on {new Date(brainMemory.updatedAt).toLocaleString()}.
+              Last learned on {formatDayTime(brainMemory.updatedAt)}.
             </p>
           )}
           {!brainMemory?.available && (

@@ -333,7 +333,7 @@ it('shows additional contributions only for investments with a goal shortfall', 
   expect(await screen.findByText('Linked: Home')).toBeTruthy();
   const home = within(screen.getByRole('row', { name: /Linked: Home/ }));
   expect(home.getByText('Shortfall')).toBeTruthy();
-  expect(home.getByText('+42 /pm')).toBeTruthy();
+  expect(home.getByText('+R42 /pm')).toBeTruthy();
   expect(home.getByText('R890')).toBeTruthy();
   expect(home.getByText('Target Date')).toBeTruthy();
   const tuition = within(screen.getByRole('row', { name: /Linked: Tuition/ }));

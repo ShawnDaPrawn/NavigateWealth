@@ -2,6 +2,7 @@ import * as React from 'react';
 import * as TabsPrimitive from '@radix-ui/react-tabs';
 import { cn } from '../../../ui/utils';
 import { useTabStrip } from '../../../ui/use-tab-strip';
+import { formatNumber } from '../../../../shared/formatting/format';
 
 /**
  * Level 1 navigation inside a module: underline tabs (design system: Tabs).
@@ -41,7 +42,7 @@ export function NavTabsTrigger({
       {children}
       {count !== undefined && (
         <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-[4px] bg-nw-paper-2 px-1.5 text-[11.5px] font-semibold tabular-nums text-nw-text-strong group-data-[state=active]/tab:bg-nw-violet-tint group-data-[state=active]/tab:text-nw-violet">
-          {count.toLocaleString()}
+          {formatNumber(count)}
         </span>
       )}
     </TabsPrimitive.Trigger>

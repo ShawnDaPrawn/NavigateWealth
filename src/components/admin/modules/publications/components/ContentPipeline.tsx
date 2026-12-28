@@ -28,6 +28,7 @@ import { cn } from '../../../../ui/utils';
 import type { Article, ArticleStatus, Category } from '../types';
 import { getRelativeTime, truncateText } from '../utils';
 import { pressable } from '@/utils/pressable';
+import { formatNumber } from '../../../../../shared/formatting/format';
 
 interface ContentPipelineProps {
   articles: Article[];
@@ -332,7 +333,7 @@ function PipelineCard({
       {article.status === 'published' && (article.view_count || 0) > 0 && (
         <div className="flex items-center gap-1 mt-1.5 text-[11px] text-muted-foreground">
           <Eye className="w-3 h-3" />
-          {(article.view_count || 0).toLocaleString()} views
+          {formatNumber(article.view_count || 0)} views
         </div>
       )}
     </div>

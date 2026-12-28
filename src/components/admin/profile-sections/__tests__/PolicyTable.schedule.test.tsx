@@ -316,7 +316,7 @@ describe('PolicyTable — a linked goal on an investment', () => {
     const schedule = screen.getByRole('article', { name: 'Ninety One AGRA678002' });
     expect(within(schedule).getByText('Linked: Education')).toBeTruthy();
     expect(within(schedule).getByText('Premium')).toBeTruthy();
-    expect(within(schedule).getByText('+500 /pm req')).toBeTruthy();
+    expect(within(schedule).getByText('+R500 /pm req')).toBeTruthy();
     // The goal's target shows against a maturity value that was never captured.
     expect(within(schedule).getByText('Estimated Maturity Value')).toBeTruthy();
     expect(within(schedule).getByText(`R${Number(1000000).toLocaleString()}`)).toBeTruthy();
@@ -340,7 +340,7 @@ describe('PolicyTable — a linked goal on an investment', () => {
     );
     const schedule = screen.getByRole('article', { name: 'Ninety One AGRA678002' });
     expect(within(schedule).queryByText('Estimated Maturity Value')).toBeNull();
-    expect(within(schedule).queryByText('+500 /pm req')).toBeNull();
+    expect(within(schedule).queryByText('+R500 /pm req')).toBeNull();
   });
 });
 

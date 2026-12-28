@@ -4,6 +4,7 @@ import { FileText, DollarSign, CheckCircle, Lock } from 'lucide-react';
 import { FinalTaxPlan } from '../types';
 import { formatCurrencyWhole } from '../../../../../utils/currencyFormatter';
 import { adjustmentLabel, adjustmentValue } from '../adjustments';
+import { formatDay, formatTime } from '../../../../../shared/formatting/format';
 
 /** "2026/2027", from the year recorded on the plan ("2026/27") or else its date. */
 function taxYearLabel(recorded: string | undefined, generatedAt: string): string {
@@ -43,8 +44,7 @@ export function TaxPlanningResultsView({ plan }: TaxPlanningResultsViewProps) {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Tax Planning Record of Advice</h1>
           <p className="text-slate-500">
-            Generated on {new Date(generatedAt).toLocaleDateString()} at{' '}
-            {new Date(generatedAt).toLocaleTimeString()}
+            Generated on {formatDay(generatedAt)} at {formatTime(generatedAt)}
           </p>
         </div>
         <Badge variant="outline" className="text-slate-600 border-slate-300">

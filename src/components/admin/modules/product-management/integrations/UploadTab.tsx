@@ -30,6 +30,7 @@ import {
   IntegrationSyncRun,
   PortalJobPolicyItem,
 } from '../types';
+import { formatDay, formatDayTime } from '../../../../../shared/formatting/format';
 
 interface UploadTabProps {
   provider: IntegrationProvider;
@@ -69,15 +70,13 @@ const formatExtractedValue = (value: unknown) => {
 const formatDisplayDateTime = (value?: string) => {
   if (!value) return '-';
   const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? '-'
-    : `${date.toLocaleDateString()} ${date.toLocaleTimeString()}`;
+  return Number.isNaN(date.getTime()) ? '-' : formatDayTime(date);
 };
 
 const formatDisplayDate = (value?: string) => {
   if (!value) return '-';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString();
+  return Number.isNaN(date.getTime()) ? '-' : formatDay(date);
 };
 
 const getExtractedValues = (row: IntegrationSyncRun['rows'][number]) =>

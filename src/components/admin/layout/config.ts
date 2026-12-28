@@ -23,6 +23,7 @@ import {
   Network,
 } from 'lucide-react';
 import { AdminModule, ModuleConfigItem, ModuleGroup } from './types';
+import { formatNumber } from '../../../shared/formatting/format';
 
 export const moduleConfig: Record<AdminModule, ModuleConfigItem> = {
   dashboard: { label: 'Dashboard', icon: Home },
@@ -132,7 +133,7 @@ export const formatSidebarBadgeCount = (count: number): string =>
 
 /** Human-readable pending summary used by tooltips and accessible labels. */
 export const formatPendingSummary = (count: number): string =>
-  count <= 0 ? 'nothing pending' : `${count.toLocaleString()} pending`;
+  count <= 0 ? 'nothing pending' : `${formatNumber(count)} pending`;
 
 /** "super_admin" → "Super admin". */
 export function formatRole(role: string | undefined): string {

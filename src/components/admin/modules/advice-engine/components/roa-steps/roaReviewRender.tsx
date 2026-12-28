@@ -18,6 +18,7 @@ import type {
   RoAGeneratedDocument,
   RoARecommendationSummary,
 } from '../../types';
+import { formatDayTime } from '../../../../../../shared/formatting/format';
 
 export const displayText = (value: unknown): string => {
   if (value === undefined || value === null || value === '') return 'Not recorded';
@@ -230,7 +231,7 @@ export const renderGeneratedDocuments = (
                   <Badge variant="outline">{document.format.toUpperCase()}</Badge>
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Generated {new Date(document.generatedAt).toLocaleString()} | SHA-256{' '}
+                  Generated {formatDayTime(document.generatedAt)} | SHA-256{' '}
                   {document.sha256.slice(0, 12)}...
                 </p>
               </div>
@@ -267,7 +268,7 @@ export const renderAuditTrail = (events: RoAAuditEvent[] = []) => {
                 <Badge variant="outline">{event.action.replace(/_/g, ' ')}</Badge>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                {new Date(event.createdAt).toLocaleString()} | User {event.createdBy}
+                {formatDayTime(event.createdAt)} | User {event.createdBy}
               </p>
               {event.details && Object.keys(event.details).length > 0 && (
                 <details className="mt-2 text-xs">

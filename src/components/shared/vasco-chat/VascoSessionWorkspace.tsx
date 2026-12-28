@@ -46,8 +46,8 @@ function formatSessionTime(timestamp: string) {
   const sameDay = now.toDateString() === date.toDateString();
 
   return sameDay
-    ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    ? date.toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })
+    : date.toLocaleDateString('en-ZA', { month: 'short', day: 'numeric' });
 }
 
 export function VascoSessionWorkspace({

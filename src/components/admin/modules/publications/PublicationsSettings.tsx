@@ -23,6 +23,7 @@ import {
 import { PublicationsAPI } from './api';
 import { toast } from 'sonner';
 import { api } from '../../../../utils/api';
+import { formatDay } from '../../../../shared/formatting/format';
 
 const SECTIONS = ['general', 'seo', 'press', 'data', 'maintenance', 'system'] as const;
 type SettingsSection = (typeof SECTIONS)[number];
@@ -570,7 +571,7 @@ export function PublicationsSettings() {
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-600">Last Updated:</span>
-                <span className="font-medium">{new Date().toLocaleDateString()}</span>
+                <span className="font-medium">{formatDay(new Date())}</span>
               </div>
             </CardContent>
           </Card>

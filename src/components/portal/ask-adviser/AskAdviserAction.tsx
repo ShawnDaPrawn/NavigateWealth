@@ -28,8 +28,8 @@ export interface AskAdviserActionProps {
 function sentAt(iso: string): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return '';
-  const day = date.toLocaleDateString([], { day: 'numeric', month: 'short' });
-  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const day = date.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
+  const time = date.toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' });
   return ` on ${day} at ${time}`;
 }
 

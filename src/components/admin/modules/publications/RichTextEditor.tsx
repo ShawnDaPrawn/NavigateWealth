@@ -42,6 +42,7 @@ import { slashMenuPlace, type SlashMenuPlace } from './editor/slashMenuPlace';
 import { ImageInsertDialog } from './editor/ImageInsertDialog';
 import { CalloutExtension } from './editor/CalloutExtension';
 import { AIWritingPanel } from './editor/AIWritingPanel';
+import { formatNumber } from '../../../../shared/formatting/format';
 
 // ---------------------------------------------------------------------------
 // Props — identical to the previous editor for drop-in compatibility
@@ -359,8 +360,8 @@ export function RichTextEditor({
       {/* Footer — word count & help */}
       <div className="flex items-center justify-between text-xs text-gray-500 px-1 pt-2">
         <div className="flex items-center gap-4">
-          <span>{count.words.toLocaleString()} words</span>
-          <span>{count.characters.toLocaleString()} characters</span>
+          <span>{formatNumber(count.words)} words</span>
+          <span>{formatNumber(count.characters)} characters</span>
           {count.words > 0 && (
             <span className="text-gray-400">
               ~{Math.max(1, Math.ceil(count.words / 200))} min read

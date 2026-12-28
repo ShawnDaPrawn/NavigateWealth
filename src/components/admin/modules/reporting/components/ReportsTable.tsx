@@ -29,6 +29,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { Report, ReportCategory } from '../types';
+import { formatDay, formatTime } from '../../../../../shared/formatting/format';
 
 /**
  * Category-specific icon and colour configuration.
@@ -184,9 +185,7 @@ export function ReportsTable({
                           </div>
                           <div className="text-xs text-muted-foreground sm:hidden">
                             {cfg.label} · Last run{' '}
-                            {report.lastRunAt
-                              ? new Date(report.lastRunAt).toLocaleDateString()
-                              : 'never'}
+                            {report.lastRunAt ? formatDay(report.lastRunAt) : 'never'}
                           </div>
                         </div>
                       </div>
@@ -201,9 +200,9 @@ export function ReportsTable({
                     <TableCell className="hidden sm:table-cell">
                       {report.lastRunAt ? (
                         <div className="text-sm">
-                          <div>{new Date(report.lastRunAt).toLocaleDateString()}</div>
+                          <div>{formatDay(report.lastRunAt)}</div>
                           <div className="text-muted-foreground">
-                            {new Date(report.lastRunAt).toLocaleTimeString()}
+                            {formatTime(report.lastRunAt)}
                           </div>
                         </div>
                       ) : (

@@ -25,6 +25,7 @@ import { Loader2, Search, AlertTriangle } from 'lucide-react';
 import { esignApi } from '../api';
 import { logger } from '../../../../../utils/logger';
 import { SkeletonList } from './EsignSkeleton';
+import { formatNumber } from '../../../../../shared/formatting/format';
 
 interface Props {
   open: boolean;
@@ -178,7 +179,7 @@ export function AuditLogDialog({ open, onOpenChange, inline = false, onOpenEnvel
                 {result.truncated && ' (capped at 500 — refine filters)'}
               </span>
               <span>
-                Scanned {result.scanned.toLocaleString()} in {result.durationMs}ms
+                Scanned {formatNumber(result.scanned)} in {result.durationMs}ms
               </span>
             </div>
 

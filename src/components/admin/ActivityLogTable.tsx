@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../ui
 import { Clock, Shield, Monitor, MapPin, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
 
 import { ActivityLogEntry } from '../../utils/auth/securityTypes';
+import { formatDayTime } from '../../shared/formatting/format';
 
 interface ActivityLogTableProps {
   logs: ActivityLogEntry[];
@@ -112,7 +113,7 @@ export function ActivityLogTable({
                       </div>
                     </TableCell>
                     <TableCell className="text-right text-sm text-gray-500">
-                      {new Date(log.timestamp).toLocaleString()}
+                      {formatDayTime(log.timestamp)}
                     </TableCell>
                   </TableRow>
                 ))}

@@ -12,6 +12,7 @@ import { CheckCircle2, AlertTriangle, TrendingUp, TrendingDown, Info } from 'luc
 import { formatCurrency } from '../../../../../utils/currencyFormatter';
 import type { RetirementFNAAdjustments, RetirementFNASession } from '../types';
 import { RetirementAnalysisDetails } from './RetirementAnalysisDetails';
+import { formatDay } from '../../../../../shared/formatting/format';
 
 interface RetirementFNAResultsViewProps {
   fna: RetirementFNASession;
@@ -70,7 +71,7 @@ export function RetirementFNAResultsView({ fna }: RetirementFNAResultsViewProps)
               : 'Client is On Track to Meet Retirement Goals'}
           </AlertDescription>
           <div className="text-xs mt-1 opacity-80 pl-6">
-            Published on {new Date(fna.updatedAt).toLocaleDateString()} • Version {fna.version}
+            Published on {formatDay(fna.updatedAt)} • Version {fna.version}
           </div>
         </div>
       </Alert>

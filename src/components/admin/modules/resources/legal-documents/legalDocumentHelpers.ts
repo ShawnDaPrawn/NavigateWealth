@@ -11,6 +11,7 @@ import type {
   LegalDocumentDetailResponse,
   LegalDocumentVersionResponse,
 } from '../types';
+import { formatDayTime } from '../../../../../shared/formatting/format';
 
 /** Where a document stands, in the words the list shows. */
 export function documentStatus(
@@ -46,7 +47,7 @@ export function formatDate(value: string | null | undefined): string {
   if (!value) return 'Not set';
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleString();
+  return formatDayTime(parsed);
 }
 
 export function toDateInputValue(value: string | null | undefined): string {

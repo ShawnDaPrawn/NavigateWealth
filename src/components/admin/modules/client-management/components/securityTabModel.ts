@@ -3,6 +3,7 @@
  * SecurityTab.tsx.
  */
 import type { PendingEmailChangeSummary } from '../../../../../utils/auth/securityTypes';
+import { formatDay, formatDayTime } from '../../../../../shared/formatting/format';
 
 export interface SecurityTabProps {
   selectedClient: {
@@ -67,12 +68,12 @@ export function formatRelativeDate(dateString?: string) {
   if (diffDays === 1) return 'Yesterday';
   if (diffDays < 30) return `${diffDays} days ago`;
   if (diffDays < 365) return `${Math.floor(diffDays / 30)} months ago`;
-  return date.toLocaleDateString();
+  return formatDay(date);
 }
 
 export function formatDateTime(dateString?: string) {
   if (!dateString) return 'Not available';
-  return new Date(dateString).toLocaleString();
+  return formatDayTime(dateString);
 }
 
 export function formatEventType(type: string) {

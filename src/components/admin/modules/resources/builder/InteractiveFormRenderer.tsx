@@ -42,6 +42,7 @@ import {
   yesNoAnswerKey,
   yesNoDetailsKey,
 } from '@/shared/forms/answerKeys';
+import { formatDay } from '../../../../../shared/formatting/format';
 
 interface InteractiveFormRendererProps {
   blocks: FormBlock[];
@@ -315,7 +316,7 @@ export const InteractiveFormRenderer = ({
                             {String(responses[sigKey] ?? '')}
                           </p>
                           <p className="text-xs text-gray-400 mt-1">
-                            Digitally Signed on {new Date().toLocaleDateString()}
+                            Digitally Signed on {formatDay(new Date())}
                           </p>
                         </div>
                       ) : (
@@ -332,7 +333,7 @@ export const InteractiveFormRenderer = ({
                     </div>
                     {!!(block.data as SignatureData).showDate && (
                       <div className="mt-2 text-xs text-gray-500 text-right">
-                        Date: {new Date().toLocaleDateString()}
+                        Date: {formatDay(new Date())}
                       </div>
                     )}
                   </div>

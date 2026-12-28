@@ -131,7 +131,8 @@ export function StudioToolbar({
           ) : lastSavedAt ? (
             <span className="flex items-center gap-1 text-green-600">
               <CheckCircle2 className="h-3 w-3" />
-              Saved {lastSavedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              Saved{' '}
+              {lastSavedAt.toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })}
             </span>
           ) : null}
         </div>

@@ -742,7 +742,7 @@ export function ClientManagementModule() {
                     </Button>
                   )}
                   <span className="ml-auto text-sm text-nw-text-3">
-                    {filteredSortedClients.length.toLocaleString()}{' '}
+                    {filteredSortedClients.length.toLocaleString('en-US')}{' '}
                     {filteredSortedClients.length === 1 ? 'client' : 'clients'} · A–Z by first name
                   </span>
                 </div>
