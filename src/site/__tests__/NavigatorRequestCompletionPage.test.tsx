@@ -576,7 +576,7 @@ describe('Navigator request completion page', () => {
     for (const words of [
       "prompt('Type your full name to sign:')",
       "'Please provide details:'",
-      'DOMPurify.sanitize(',
+      'cleanHtml(',
     ]) {
       expect(rendererSource).toContain(words);
     }

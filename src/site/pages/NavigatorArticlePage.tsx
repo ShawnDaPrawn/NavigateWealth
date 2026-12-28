@@ -21,7 +21,6 @@ import { SEO } from '../../components/seo/SEO';
 import { useArticleBySlug } from '../../components/pages/articleDetail/useArticleBySlug';
 import { printArticle } from '../../components/pages/articleDetail/articlePrint';
 import type { ArticleDisplay } from '../../components/pages/articleDetail/articleTypes';
-import { escapeHtmlText } from '../../utils/pdfPrintTitle';
 import { ArticleConversion, ArticleRailCta } from '../sections/ArticleCta';
 import { ArticleBanner, ArticleMasthead } from '../sections/ArticleMasthead';
 import {
@@ -131,8 +130,8 @@ function ArticleView({
   const print = useCallback(() => {
     printArticle(article.title, {
       articleContentHtml: contentRef.current?.innerHTML || '',
-      excerptText: article.excerpt ? escapeHtmlText(article.excerpt) : null,
-      metaParts: printMetaParts(article, facts).map(escapeHtmlText),
+      excerptText: article.excerpt || null,
+      metaParts: printMetaParts(article, facts),
     });
   }, [article, facts, contentRef]);
   const sharing = useArticleSharing(article.title, article.excerpt, print);

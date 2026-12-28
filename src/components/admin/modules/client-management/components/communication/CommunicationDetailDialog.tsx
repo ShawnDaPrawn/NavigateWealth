@@ -5,7 +5,7 @@
  * and provides a delete action.
  */
 
-import DOMPurify from 'dompurify';
+import { cleanHtml } from '@/utils/safeHtml';
 import { Button } from '../../../../../ui/button';
 import { Badge } from '../../../../../ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../../../../ui/dialog';
@@ -109,7 +109,7 @@ export function CommunicationDetailDialog({
               <div className="prose prose-sm max-w-none p-4 bg-slate-50 rounded-md border text-slate-800">
                 <div
                   dangerouslySetInnerHTML={{
-                    __html: DOMPurify.sanitize(communication.content || communication.body || ''),
+                    __html: cleanHtml(communication.content || communication.body || ''),
                   }}
                 />
               </div>

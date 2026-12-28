@@ -4,8 +4,8 @@
  *
  * Moved verbatim out of `ShareActions.tsx`, where it read its content straight
  * from the live page's DOM, so that both designs of the article page print
- * the same document. The caller now hands over what it used to scrape; every
- * piece is inserted as it always was, so a caller passing text escapes it.
+ * the same document. The caller hands over the body as drawn on the page, and
+ * the rest as plain text.
  */
 import { toast } from 'sonner';
 import { escapeHtmlText, navigateWealthPdfDocumentTitle } from '../../../utils/pdfPrintTitle';
@@ -14,9 +14,9 @@ import { BRAND_LOGO, brandAssetUrl } from '@/shared/brand/brandLogo';
 export interface ArticlePrintContent {
   /** The rendered article body, as HTML. */
   articleContentHtml: string;
-  /** The lead-in under the title, inserted as is; null when there is none. */
+  /** The lead-in under the title; null when there is none. */
   excerptText: string | null;
-  /** The by-line pieces (author, date, reading time, views), inserted as is. */
+  /** The by-line pieces (author, date, reading time, views). */
   metaParts: string[];
 }
 
@@ -36,12 +36,12 @@ export function printArticle(
 
   const excerptHtml =
     excerptText !== null
-      ? `<div style="margin-bottom:6mm;padding-left:4mm;border-left:3px solid #6d28d9;"><p style="font-size:10.5px;color:#4b5563;line-height:1.6;font-style:italic;">${excerptText}</p></div>`
+      ? `<div style="margin-bottom:6mm;padding-left:4mm;border-left:3px solid #6d28d9;"><p style="font-size:10.5px;color:#4b5563;line-height:1.6;font-style:italic;">${escapeHtmlText(excerptText)}</p></div>`
       : '';
 
   const metaHtml =
     metaParts.length > 0
-      ? `<div style="font-size:9px;color:#6b7280;margin-bottom:4mm;">${metaParts.join('  |  ')}</div>`
+      ? `<div style="font-size:9px;color:#6b7280;margin-bottom:4mm;">${metaParts.map(escapeHtmlText).join('  |  ')}</div>`
       : '';
 
   const issueDate = new Date().toLocaleDateString('en-GB', {

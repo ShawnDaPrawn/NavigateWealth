@@ -6,6 +6,9 @@
 import { Paragraph, TextRun, HeadingLevel, convertMillimetersToTwip } from 'docx';
 import { TEXT_DARK } from './letterDocxTheme';
 
+/** In a document of its own: in the page's, an `<img onerror>` runs while it is only being read. */
+const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html').body;
+
 /**
  * Very simple HTML-to-TextRun parser. Handles <p>, <strong>/<b>,
  * <em>/<i>, <u>, <br>, and plain text. Strips everything else.
@@ -15,9 +18,7 @@ export function htmlToTextRuns(html: string, baseSizePt: number): TextRun[] {
 
   const runs: TextRun[] = [];
 
-  // Create a temporary DOM element to parse
-  const div = document.createElement('div');
-  div.innerHTML = html;
+  const div = parse(html);
 
   function walk(node: Node, bold = false, italic = false, underline = false) {
     if (node.nodeType === Node.TEXT_NODE) {
@@ -74,8 +75,7 @@ export function htmlToParagraphs(
     return [new Paragraph({ children: [new TextRun({ text: ' ', size: baseSizePt * 2 })] })];
   }
 
-  const div = document.createElement('div');
-  div.innerHTML = html;
+  const div = parse(html);
 
   const paragraphs: Paragraph[] = [];
 

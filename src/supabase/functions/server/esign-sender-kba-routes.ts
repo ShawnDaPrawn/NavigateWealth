@@ -10,6 +10,7 @@ import {
   logAuditEvent,
 } from './esign-services.ts';
 import { runKbaCheck, getKbaStatus } from './kba-service.ts';
+import { signingRefusal } from './esign-signer-guards.ts';
 
 const log = createModuleLogger('esign-sender-kba-routes');
 
@@ -44,6 +45,8 @@ app.post('/signer/kba', rateLimit('SIGNER_ACCESS'), async (c) => {
     if (!signer) return c.json({ error: 'Invalid access token' }, 404);
     const envelope = await getEnvelopeDetails(signer.envelope_id);
     if (!envelope) return c.json({ error: 'Envelope not found' }, 404);
+    const refusal = signingRefusal(envelope, signer);
+    if (refusal) return c.json({ error: refusal }, 410);
 
     const idNumber = typeof body.id_number === 'string' ? body.id_number : undefined;
 

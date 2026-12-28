@@ -5,7 +5,7 @@
  * them — the table of contents, its dates written out, and which service page
  * an article's topic leads to.
  */
-import DOMPurify from 'dompurify';
+import { articleElements } from '@/utils/articleElements';
 import { SITE_ORIGIN } from '@/utils/siteOrigin';
 import { COMPANY } from '../../config/companyFacts';
 import {
@@ -16,7 +16,6 @@ import {
 import { buildArticleTitle } from '../../components/seo/seo-config';
 import { knownArticleCanonicalUrl } from '../../components/seo/articleCanonical';
 import {
-  enhanceArticleHtml,
   estimateReadingTime,
   formatDate,
 } from '../../components/pages/articleDetail/articleHelpers';
@@ -121,9 +120,8 @@ export interface PreparedBody {
 /**
  * The article body, made safe and shaped for the page.
  *
- * Sanitising and enhancement are the live page's own (DOMPurify's defaults,
- * then enhanceArticleHtml's lead paragraph, callouts and pull quotes). After
- * that, on the already-sanitised markup:
+ * Cleaning, the drop cap, callouts and pull quotes are the live page's own
+ * (`utils/articleElements.ts`). After that, on the cleaned elements:
  *  - every h2 and h3 gets the id the live table of contents gives it
  *    (`toc-heading-<n>`, counting h2s and h3s in order) unless it has one, so
  *    a link to a section works in either design;
@@ -131,9 +129,7 @@ export interface PreparedBody {
  *  - each table is wrapped so it scrolls inside the column on a phone.
  */
 export function prepareArticleBody(body: string): PreparedBody {
-  const enhanced = enhanceArticleHtml(DOMPurify.sanitize(body));
-  const container = document.createElement('div');
-  container.innerHTML = enhanced;
+  const container = articleElements(body, 'article');
 
   container.querySelectorAll('h1').forEach((h1) => {
     const h2 = document.createElement('h2');

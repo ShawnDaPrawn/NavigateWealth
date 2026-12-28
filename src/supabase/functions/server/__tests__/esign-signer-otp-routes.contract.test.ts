@@ -62,6 +62,8 @@ beforeEach(() => {
   kvStore.set(EsignKeys.envelope(signer.envelope_id), {
     id: signer.envelope_id,
     title: 'Advice record',
+    status: 'sent',
+    expires_at: new Date(Date.now() + 86_400_000).toISOString(),
   });
   rpc.mockResolvedValue(allow);
   sendEmail.mockResolvedValue(true);

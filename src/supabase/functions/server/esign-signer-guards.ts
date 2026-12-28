@@ -58,6 +58,29 @@ export function isSignerTurn(envelope: RecordLike, signer: RecordLike): boolean 
     .every((candidate: RecordLike) => candidate.status === 'signed');
 }
 
+/**
+ * Why a signing link may do nothing now, or null when it may. A link outlives
+ * its document: it is still in the signer's mailbox after a recall, a refusal
+ * or the last day to sign. Every route that a link opens asks this first
+ * (`esign-signer-link-guard.test.ts`).
+ */
+export function signingRefusal(
+  envelope: RecordLike | null | undefined,
+  signer: RecordLike,
+  needs: { turn?: boolean; verified?: boolean } = {},
+): string | null {
+  if (!envelope) return 'Envelope not found';
+  try {
+    assertActiveSigningState(envelope, signer);
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Document unavailable';
+  }
+  if (needs.turn && !isSignerTurn(envelope, signer)) return "It is not this signer's turn";
+  const missing = needs.verified ? getMissingSignerFactors(envelope, signer) : [];
+  // The signing page asks for a new code when it reads these words.
+  return missing.length > 0 ? `Required verification incomplete: ${missing.join(', ')}` : null;
+}
+
 export function assertSignerFieldOwnership(
   envelope: RecordLike,
   signerId: string,

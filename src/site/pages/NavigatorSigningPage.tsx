@@ -52,6 +52,7 @@ export function NavigatorSigningPage() {
     handleChallengeVerified,
     handleSigningComplete,
     handleReject,
+    checkAgainIfLapsed,
   } = useSignerLandingFlow();
 
   // P8.6 / P8.7 — firm branding and the signer's language, as live. A firm
@@ -129,6 +130,7 @@ export function NavigatorSigningPage() {
           onComplete={handleSigningComplete}
           onReject={handleReject}
           submitSignature={submitSignature}
+          onCheckLapsed={checkAgainIfLapsed}
         />
       );
 

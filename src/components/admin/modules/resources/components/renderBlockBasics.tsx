@@ -4,7 +4,7 @@
  * draw the form's grid (`formSheetParts.tsx`): a question in a shaded label
  * cell, its answer in a white cell beside it, several pairs to a row.
  */
-import DOMPurify from 'dompurify';
+import { cleanHtml } from '@/utils/safeHtml';
 import { Fragment } from 'react';
 import {
   SectionHeaderData,
@@ -41,11 +41,13 @@ export function renderSectionHeader(data: SectionHeaderData) {
 
 /** Text; with `part`, only those of its paragraphs, headings and list items. */
 export function renderText(data: TextData, part?: RowWindow) {
-  const html = DOMPurify.sanitize(data.content || '');
+  const html = cleanHtml(data.content || '');
   return (
     <div
       className="nwf-text"
-      dangerouslySetInnerHTML={{ __html: part ? sliceHtml(html, part.from, part.to) : html }}
+      dangerouslySetInnerHTML={{
+        __html: part ? cleanHtml(sliceHtml(html, part.from, part.to)) : html,
+      }}
     />
   );
 }

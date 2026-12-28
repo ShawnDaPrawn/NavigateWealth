@@ -3,7 +3,7 @@
  * One slice of the printed-form block renderers behind renderBlock.tsx, drawn
  * on the form's grid (`formSheetParts.tsx`).
  */
-import DOMPurify from 'dompurify';
+import { cleanHtml } from '@/utils/safeHtml';
 import {
   ClientSummaryData,
   FinancialTableData,
@@ -145,7 +145,7 @@ export function renderFinePrint(data: FinePrintData) {
     <div
       className="nwf-fine"
       style={{ columnCount: data.columns || 2 }}
-      dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(data.content) }}
+      dangerouslySetInnerHTML={{ __html: cleanHtml(data.content) }}
     />
   );
 }

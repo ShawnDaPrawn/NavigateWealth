@@ -75,7 +75,6 @@ vi.mock('../services/esignSignerService', () => ({
   esignSignerService: {
     saveSignerSignature: vi.fn(async () => ({ success: true })),
     pauseSigning: vi.fn(async () => ({ success: true })),
-    downloadDocument: vi.fn(async () => null),
   },
   uploadAttachmentForSigner: vi.fn(),
 }));
