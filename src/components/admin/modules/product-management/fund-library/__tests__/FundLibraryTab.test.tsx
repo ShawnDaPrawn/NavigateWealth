@@ -301,6 +301,15 @@ describe('FundLibraryTab', () => {
             note: 'Left for an admin to check: The annual cost moved from 1.4% to 2.1%.',
           },
         }),
+        fund({
+          id: 'f3',
+          name: 'FR Best Blend Balanced Fund',
+          factSheetCheck: {
+            at: '2026-12-16T03:47:00.000Z',
+            result: 'link_only',
+            note: 'Linked, not read.',
+          },
+        }),
       ],
       truncated: false,
     });
@@ -310,7 +319,9 @@ describe('FundLibraryTab', () => {
     expect(await screen.findByText('Updated 16 Dec 2026')).toBeTruthy();
     const held = screen.getByText('Held for you, 16 Dec 2026');
     expect(held.className).toContain('text-amber-800');
-    expect(screen.getByText('2 funds · 1 to check')).toBeTruthy();
+    // Nothing to follow up on a sheet that is only linked.
+    expect(screen.getByText('Link only').className).not.toContain('text-amber-800');
+    expect(screen.getByText('3 funds · 1 to check')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Satrix Top 40' }));
     const dialog = await screen.findByRole('dialog');

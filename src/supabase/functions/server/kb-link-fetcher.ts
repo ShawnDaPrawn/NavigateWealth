@@ -246,13 +246,19 @@ export interface FetchedBytes {
 /**
  * The checked download on its own: the address and every redirect checked,
  * a timeout, and the size cap. For a caller that reads the file itself, such
- * as the fund library's fact sheet reader.
+ * as the fund library's fact sheet reader. `beforeRequest` is asked about each
+ * address, redirects included, before it is requested; what it throws ends the
+ * download and reaches the caller as it is.
  */
-export async function fetchLinkedBytes(rawUrl: string): Promise<FetchedBytes> {
+export async function fetchLinkedBytes(
+  rawUrl: string,
+  beforeRequest?: (url: string) => Promise<void>,
+): Promise<FetchedBytes> {
   let url = validateLinkUrl(rawUrl);
   let response: Response | null = null;
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    await beforeRequest?.(url);
     try {
       response = await fetch(url, {
         redirect: 'manual',

@@ -130,6 +130,31 @@ same as typing them.
    inside a month, usually the day the sheet was published, is taken with a
    note to check it.
 
+### Sheets that are only linked
+
+A site may let a visitor open a sheet but not let a program read it.
+`funds/link-only.ts` is asked before every request, redirects included, by the
+form's button and by the refresh:
+
+- **The site's `robots.txt`** covers the file. Allan Gray's keeps the sheets it
+  holds for Coronation, Ninety One, Satrix and some thirty other managers from
+  automated readers, and Marriott's keeps its own. The rules are fetched once an hour for each site; a site
+  without them sets none.
+- **The site's terms forbid copying** (`TERMS_FORBID_COPYING`): FundRock's
+  (www.bcis.co.za), which hosts the sheets of every "FR" fund; Momentum
+  Wealth's (wealth.momentum.co.za), which hosts one for most funds on its
+  platform at an address with no month in it; Discovery's (www.discovery.co.za),
+  which hosts its own and some other managers' under the fund's JSE code or
+  ISIN; and Old Mutual's (www.oldmutualinvest.com), which allows copying for
+  personal use only. No rule against linking to a sheet, which copies nothing,
+  was found in any of them on 2026-12-28. Momentum's and Discovery's files are
+  not all current or filed under the right fund, so open one before linking it.
+
+The fund keeps its link for visitors, takes no figures from it, and shows "Link
+only" in the library. Where the manager's own site publishes the same sheet,
+link that one instead and its figures are read. A dated link of this kind is
+not moved on to the next month, so prefer one without a month in it.
+
 ## The monthly refresh
 
 pg_cron job `fund-fact-sheet-refresh` (migration
@@ -158,13 +183,14 @@ Each fund is read and checked as in the form. Nothing it reads is saved to
 the fund: the owner decided in December 2026 that new figures go live only
 when they approve them. So each look comes to one of these:
 
-| result    | when                                                                                     | what changes                          |
-| --------- | ---------------------------------------------------------------------------------------- | ------------------------------------- |
-| `waiting` | the sheet is newer and `checkReading` passes                                             | its figures wait for approval (below) |
-| `current` | the sheet at the link is not newer than the library's, or the owner kept the old figures | nothing; looked for in 3 days         |
-| `held`    | a check fails: another fund's sheet, another share class, another currency               | nothing; an admin reads it            |
-| `failed`  | the sheet could not be fetched or read, or its figures could not be put up               | nothing; tried again in 3 days        |
-| `updated` | the owner approved the figures                                                           | the figures are the fund's            |
+| result      | when                                                                                     | what changes                          |
+| ----------- | ---------------------------------------------------------------------------------------- | ------------------------------------- |
+| `waiting`   | the sheet is newer and `checkReading` passes                                             | its figures wait for approval (below) |
+| `current`   | the sheet at the link is not newer than the library's, or the owner kept the old figures | nothing; looked for in 3 days         |
+| `held`      | a check fails: another fund's sheet, another share class, another currency               | nothing; an admin reads it            |
+| `failed`    | the sheet could not be fetched or read, or its figures could not be put up               | nothing; tried again in 3 days        |
+| `link_only` | the site does not let programs read the sheet (above)                                    | nothing; asked again after a month    |
+| `updated`   | the owner approved the figures                                                           | the figures are the fund's            |
 
 Asset classes that do not add up to 100%, or lie outside 0 to 100%, do not hold
 a sheet back, and neither does an annual cost outside 0 to 10% (Orbis pays

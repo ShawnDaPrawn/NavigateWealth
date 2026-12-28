@@ -9,7 +9,7 @@ vi.mock('../../server/stderr-logger.ts', async () =>
   (await import('../../server/__tests__/helpers/contract-harness.ts')).makeLoggerMock(),
 );
 
-const { FactSheetError, readFactSheet, SheetUnchangedError, toReading } =
+const { FactSheetError, LinkOnlyError, readFactSheet, SheetUnchangedError, toReading } =
   await import('../fact-sheet-reader.ts');
 const { LinkFetchError } = await import('../../server/kb-link-fetcher.ts');
 
@@ -32,14 +32,24 @@ function deps(sheet: Partial<{ bytes: Uint8Array; contentType: string; isPdf: bo
     model: 'model-under-test',
     raw: {},
   }));
-  const fetchSheet = vi.fn(async (url: string) => ({
-    bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46]),
-    contentType: 'application/pdf',
-    isPdf: true,
-    finalUrl: `${url}?v=2`,
-    ...sheet,
-  }));
-  return { callModel, fetchSheet, model: () => 'model-under-test' };
+  // As the real download does, asks before each request; this one is redirected once.
+  const fetchSheet = vi.fn(async (url: string, beforeRequest: (url: string) => Promise<void>) => {
+    await beforeRequest(url);
+    await beforeRequest(`${url}?v=2`);
+    return {
+      bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46]),
+      contentType: 'application/pdf',
+      isPdf: true,
+      finalUrl: `${url}?v=2`,
+      ...sheet,
+    };
+  });
+  return {
+    callModel,
+    fetchSheet,
+    linkOnly: vi.fn(async (_url: string): Promise<string | null> => null),
+    model: () => 'model-under-test',
+  };
 }
 
 describe('readFactSheet', () => {
@@ -49,6 +59,25 @@ describe('readFactSheet', () => {
     const again = readFactSheet('https://example.com/sheet.pdf', undefined, hash, d);
     await expect(again).rejects.toBeInstanceOf(SheetUnchangedError);
     expect(d.callModel).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not fetch a sheet its site does not let programs read', async () => {
+    const d = deps();
+    d.linkOnly.mockResolvedValue('Linked, not read.');
+    const read = readFactSheet('https://example.com/sheet.pdf', undefined, null, d);
+    await expect(read).rejects.toThrow(new LinkOnlyError('Linked, not read.'));
+    expect(d.linkOnly.mock.calls).toEqual([['https://example.com/sheet.pdf']]);
+    expect(d.callModel).not.toHaveBeenCalled();
+  });
+
+  it('does not follow a redirect to a sheet programs may not read', async () => {
+    const d = deps();
+    d.linkOnly.mockImplementation(async (url) =>
+      url.endsWith('?v=2') ? 'Linked, not read.' : null,
+    );
+    const read = readFactSheet('https://example.com/sheet.pdf', undefined, null, d);
+    await expect(read).rejects.toThrow(new LinkOnlyError('Linked, not read.'));
+    expect(d.callModel).not.toHaveBeenCalled();
   });
 
   it('sends the PDF itself to the model, with the strict schema, and returns the reading', async () => {

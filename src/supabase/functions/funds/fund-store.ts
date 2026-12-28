@@ -299,8 +299,15 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
           sheet_hash: null,
           // An archived fund comes off the website, and stays off if it comes back.
           ...(archived ? { on_website: false } : {}),
-          // A new link is a sheet not read yet.
-          ...(before.fact_sheet_url === input.factSheetUrl ? {} : { sheet_seen_date: null }),
+          // A new link is a sheet not looked at yet.
+          ...(before.fact_sheet_url === input.factSheetUrl
+            ? {}
+            : {
+                sheet_seen_date: null,
+                fact_sheet_checked_at: null,
+                fact_sheet_check: null,
+                fact_sheet_check_note: null,
+              }),
           updated_at: now,
           updated_by: userId,
         })
@@ -323,6 +330,10 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
         .or(`fact_sheet_date.is.null,fact_sheet_date.lt."${sheetBefore}"`)
         .or(`sheet_seen_date.is.null,sheet_seen_date.lt."${sheetBefore}"`)
         .or(`fact_sheet_checked_at.is.null,fact_sheet_checked_at.lt."${checkedBefore}"`)
+        // A sheet that is only linked is looked at once a month, not every few days.
+        .or(
+          `fact_sheet_check.is.null,fact_sheet_check.neq.link_only,fact_sheet_checked_at.lt."${sheetBefore}"`,
+        )
         .order('fact_sheet_checked_at', { ascending: true, nullsFirst: true })
         .limit(limit);
       if (error) throw new Error(`funds read failed: ${error.message}`);
