@@ -158,6 +158,8 @@ export async function addSubscriber(input: {
     source: 'Admin Manual Upload',
     confirmed: true,
     active: true,
+    unsubscribedAt: null,
+    removedBy: null,
     adminAdded: true,
     adminAddedAt: timestamp,
   };

@@ -14,6 +14,7 @@
 
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
+import { sastIsoDate } from '../../../shared/esign/fieldText.ts';
 import { makeOwnTask } from './submission-tasks.ts';
 import { submissionsService } from './submissions-service.ts';
 import {
@@ -93,11 +94,38 @@ const HANDOFF_PREFIX = 'vasco:handoff:';
 const TOPICS_KEY = 'vasco:analytics:topics';
 
 // ============================================================================
-// HELPER — Today's date string
+// THE DAY'S COUNTS
 // ============================================================================
 
-function todayKey(): string {
-  return new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+function emptyDay(date: string): DailyMetrics {
+  return {
+    date,
+    sessions: 0,
+    messages: 0,
+    uniqueIps: [],
+    feedbackPositive: 0,
+    feedbackNegative: 0,
+    handoffs: 0,
+    ragHits: 0,
+    rateLimited: 0,
+    topicBlocked: 0,
+    circuitBreakerBlocked: 0,
+    guardrailFailures: 0,
+    estimatedPublicTokens: 0,
+  };
+}
+
+/** A South African day's counts; a day nobody has used Vasco on is all zeros. */
+async function readDay(date: string): Promise<DailyMetrics> {
+  const stored = (await kv.get(`${DAILY_PREFIX}${date}`)) as Partial<DailyMetrics> | null;
+  return { ...emptyDay(date), ...stored };
+}
+
+/** Counts something that happened now, whether or not it is the day's first event. */
+async function countToday(change: (day: DailyMetrics) => Partial<DailyMetrics>): Promise<void> {
+  const date = sastIsoDate();
+  const day = await readDay(date);
+  await kv.set(`${DAILY_PREFIX}${date}`, { ...day, ...change(day) } satisfies DailyMetrics);
 }
 
 function hashIp(ip: string): string {
@@ -125,43 +153,19 @@ export async function trackChatEvent(params: {
   estimatedTokens?: number;
 }): Promise<void> {
   try {
-    const date = todayKey();
-    const key = `${DAILY_PREFIX}${date}`;
-    const existing = (await kv.get(key)) as DailyMetrics | null;
-
     const hashedIp = hashIp(params.ip);
-
-    if (existing) {
-      const uniqueIps = existing.uniqueIps.includes(hashedIp)
-        ? existing.uniqueIps
-        : [...existing.uniqueIps, hashedIp];
-
-      await kv.set(key, {
-        ...existing,
-        messages: existing.messages + 1,
+    await countToday((day) => {
+      const uniqueIps = day.uniqueIps.includes(hashedIp)
+        ? day.uniqueIps
+        : [...day.uniqueIps, hashedIp];
+      return {
+        messages: day.messages + 1,
         sessions: uniqueIps.length,
         uniqueIps,
-        ragHits: existing.ragHits + (params.hadRagContext ? 1 : 0),
-        estimatedPublicTokens:
-          (existing.estimatedPublicTokens ?? 0) + (params.estimatedTokens ?? 0),
-      });
-    } else {
-      await kv.set(key, {
-        date,
-        sessions: 1,
-        messages: 1,
-        uniqueIps: [hashedIp],
-        feedbackPositive: 0,
-        feedbackNegative: 0,
-        handoffs: 0,
-        ragHits: params.hadRagContext ? 1 : 0,
-        rateLimited: 0,
-        topicBlocked: 0,
-        circuitBreakerBlocked: 0,
-        guardrailFailures: 0,
-        estimatedPublicTokens: params.estimatedTokens ?? 0,
-      } satisfies DailyMetrics);
-    }
+        ragHits: day.ragHits + (params.hadRagContext ? 1 : 0),
+        estimatedPublicTokens: day.estimatedPublicTokens + (params.estimatedTokens ?? 0),
+      };
+    });
   } catch (err) {
     // Analytics tracking is non-fatal
     log.error('Failed to track chat event (non-fatal)', err);
@@ -173,16 +177,7 @@ export async function trackChatEvent(params: {
  */
 export async function trackRateLimitEvent(): Promise<void> {
   try {
-    const date = todayKey();
-    const key = `${DAILY_PREFIX}${date}`;
-    const existing = (await kv.get(key)) as DailyMetrics | null;
-
-    if (existing) {
-      await kv.set(key, {
-        ...existing,
-        rateLimited: (existing.rateLimited ?? 0) + 1,
-      });
-    }
+    await countToday((day) => ({ rateLimited: day.rateLimited + 1 }));
   } catch (err) {
     log.error('Failed to track rate limit event (non-fatal)', err);
   }
@@ -196,35 +191,14 @@ export async function trackGuardrailEvent(params: {
   estimatedTokens?: number;
 }): Promise<void> {
   try {
-    const date = todayKey();
-    const key = `${DAILY_PREFIX}${date}`;
-    const existing = (await kv.get(key)) as DailyMetrics | null;
-    const base: DailyMetrics = existing ?? {
-      date,
-      sessions: 0,
-      messages: 0,
-      uniqueIps: [],
-      feedbackPositive: 0,
-      feedbackNegative: 0,
-      handoffs: 0,
-      ragHits: 0,
-      rateLimited: 0,
-      topicBlocked: 0,
-      circuitBreakerBlocked: 0,
-      guardrailFailures: 0,
-      estimatedPublicTokens: 0,
-    };
-
-    await kv.set(key, {
-      ...base,
-      rateLimited: (base.rateLimited ?? 0) + (params.type === 'rate_limited' ? 1 : 0),
-      topicBlocked: (base.topicBlocked ?? 0) + (params.type === 'topic_blocked' ? 1 : 0),
+    await countToday((day) => ({
+      rateLimited: day.rateLimited + (params.type === 'rate_limited' ? 1 : 0),
+      topicBlocked: day.topicBlocked + (params.type === 'topic_blocked' ? 1 : 0),
       circuitBreakerBlocked:
-        (base.circuitBreakerBlocked ?? 0) + (params.type === 'circuit_breaker' ? 1 : 0),
-      guardrailFailures:
-        (base.guardrailFailures ?? 0) + (params.type === 'guardrail_error' ? 1 : 0),
-      estimatedPublicTokens: (base.estimatedPublicTokens ?? 0) + (params.estimatedTokens ?? 0),
-    } satisfies DailyMetrics);
+        day.circuitBreakerBlocked + (params.type === 'circuit_breaker' ? 1 : 0),
+      guardrailFailures: day.guardrailFailures + (params.type === 'guardrail_error' ? 1 : 0),
+      estimatedPublicTokens: day.estimatedPublicTokens + (params.estimatedTokens ?? 0),
+    }));
   } catch (err) {
     log.error('Failed to track guardrail event (non-fatal)', err);
   }
@@ -241,7 +215,8 @@ export async function trackTopic(message: string): Promise<void> {
       'Life Cover': ['life cover', 'life insurance', 'death benefit', 'funeral'],
       'Tax Planning': ['tax', 'sars', 'section 11f', 'tax credit', 'deduction'],
       'Medical Aid': ['medical aid', 'medical scheme', 'gap cover', 'health'],
-      'Estate Planning': ['estate', 'will', 'trust', 'inheritance', 'estate duty'],
+      // Not a bare 'will', which most questions about the future contain.
+      'Estate Planning': ['estate', 'my will', 'a will', 'wills', 'trust', 'inheritance'],
       Investments: ['invest', 'portfolio', 'unit trust', 'etf', 'tfsa', 'savings'],
       'Disability Cover': ['disability', 'income protection', 'income protect'],
       'Navigate Wealth': ['navigate wealth', 'your services', 'fna', 'financial needs'],
@@ -299,17 +274,10 @@ export async function submitFeedback(params: {
 
   // Update daily metrics
   try {
-    const date = todayKey();
-    const key = `${DAILY_PREFIX}${date}`;
-    const existing = (await kv.get(key)) as DailyMetrics | null;
-
-    if (existing) {
-      await kv.set(key, {
-        ...existing,
-        feedbackPositive: existing.feedbackPositive + (params.rating === 'positive' ? 1 : 0),
-        feedbackNegative: existing.feedbackNegative + (params.rating === 'negative' ? 1 : 0),
-      });
-    }
+    await countToday((day) => ({
+      feedbackPositive: day.feedbackPositive + (params.rating === 'positive' ? 1 : 0),
+      feedbackNegative: day.feedbackNegative + (params.rating === 'negative' ? 1 : 0),
+    }));
   } catch (err) {
     log.error('Failed to update daily feedback metrics (non-fatal)', err);
   }
@@ -360,16 +328,7 @@ export async function createHandoff(params: {
 
   // Update daily metrics
   try {
-    const date = todayKey();
-    const key = `${DAILY_PREFIX}${date}`;
-    const existing = (await kv.get(key)) as DailyMetrics | null;
-
-    if (existing) {
-      await kv.set(key, {
-        ...existing,
-        handoffs: existing.handoffs + 1,
-      });
-    }
+    await countToday((day) => ({ handoffs: day.handoffs + 1 }));
   } catch (err) {
     log.error('Failed to update daily handoff metrics (non-fatal)', err);
   }
@@ -504,41 +463,9 @@ export async function updateHandoffStatus(
 export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {
   // Fetch last 7 days of daily metrics
   const days: DailyMetrics[] = [];
-  const now = new Date();
-
+  const now = Date.now();
   for (let i = 0; i < 7; i++) {
-    const date = new Date(now);
-    date.setDate(date.getDate() - i);
-    const dateStr = date.toISOString().slice(0, 10);
-    const key = `${DAILY_PREFIX}${dateStr}`;
-    const metrics = (await kv.get(key)) as DailyMetrics | null;
-
-    if (metrics) {
-      days.push({
-        ...metrics,
-        rateLimited: metrics.rateLimited ?? 0,
-        topicBlocked: metrics.topicBlocked ?? 0,
-        circuitBreakerBlocked: metrics.circuitBreakerBlocked ?? 0,
-        guardrailFailures: metrics.guardrailFailures ?? 0,
-        estimatedPublicTokens: metrics.estimatedPublicTokens ?? 0,
-      });
-    } else {
-      days.push({
-        date: dateStr,
-        sessions: 0,
-        messages: 0,
-        uniqueIps: [],
-        feedbackPositive: 0,
-        feedbackNegative: 0,
-        handoffs: 0,
-        ragHits: 0,
-        rateLimited: 0,
-        topicBlocked: 0,
-        circuitBreakerBlocked: 0,
-        guardrailFailures: 0,
-        estimatedPublicTokens: 0,
-      });
-    }
+    days.push(await readDay(sastIsoDate(new Date(now - i * 24 * 60 * 60 * 1000))));
   }
 
   // Aggregate totals
@@ -550,11 +477,11 @@ export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {
       totalFeedbackNegative: acc.totalFeedbackNegative + day.feedbackNegative,
       totalHandoffs: acc.totalHandoffs + day.handoffs,
       totalRagHits: acc.totalRagHits + day.ragHits,
-      totalRateLimited: acc.totalRateLimited + (day.rateLimited ?? 0),
-      totalTopicBlocked: acc.totalTopicBlocked + (day.topicBlocked ?? 0),
-      totalCircuitBreakerBlocked: acc.totalCircuitBreakerBlocked + (day.circuitBreakerBlocked ?? 0),
-      totalGuardrailFailures: acc.totalGuardrailFailures + (day.guardrailFailures ?? 0),
-      totalEstimatedPublicTokens: acc.totalEstimatedPublicTokens + (day.estimatedPublicTokens ?? 0),
+      totalRateLimited: acc.totalRateLimited + day.rateLimited,
+      totalTopicBlocked: acc.totalTopicBlocked + day.topicBlocked,
+      totalCircuitBreakerBlocked: acc.totalCircuitBreakerBlocked + day.circuitBreakerBlocked,
+      totalGuardrailFailures: acc.totalGuardrailFailures + day.guardrailFailures,
+      totalEstimatedPublicTokens: acc.totalEstimatedPublicTokens + day.estimatedPublicTokens,
     }),
     {
       totalSessions: 0,

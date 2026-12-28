@@ -11,7 +11,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   rows: [] as { key: string; value: unknown }[],
-  prefixes: [] as string[],
   readError: null as Error | null,
 }));
 
@@ -20,7 +19,6 @@ const kv = vi.hoisted(() => ({
   set: vi.fn(async (_key: string, _value: unknown) => undefined),
   get: vi.fn(async (_key: string) => null as unknown),
   listByPrefix: vi.fn(async (prefix: string, options?: { limit?: number }) => {
-    state.prefixes.push(prefix);
     if (state.readError) throw state.readError;
     // 100 rows unless asked for more, like the real one.
     return state.rows.filter((row) => row.key.startsWith(prefix)).slice(0, options?.limit ?? 100);
@@ -46,7 +44,6 @@ function deletedKeys(): string[] {
 
 beforeEach(() => {
   state.rows = [];
-  state.prefixes = [];
   state.readError = null;
   kv.mdel.mockClear();
   kv.mdel.mockResolvedValue(undefined);
@@ -80,6 +77,11 @@ describe('rate-limit buckets', () => {
         value: { timestamps: [] },
       },
       { key: 'rate_limit:vasco-handoff:ip:7.7.7.7', value: { timestamps: [NOW - HOUR] } },
+      { key: 'rate_limit:vasco-chat:ip:7.7.7.7', value: { timestamps: [NOW - HOUR] } },
+      { key: 'rate_limit:form-request:ip:7.7.7.7', value: { timestamps: [NOW - HOUR] } },
+      { key: 'rate_limit:newsletter-subscribe:e@example.com', value: { timestamps: [NOW - HOUR] } },
+      { key: 'rate_limit:fna-intake:draft:client-1', value: { timestamps: [NOW - HOUR] } },
+      { key: 'rate_limit:form-prefill:resolve:staff-1', value: { timestamps: [NOW - HOUR] } },
       { key: 'rate_limit:quote:b@example.com', value: null },
       { key: 'rate_limit:submission:c@example.com', value: { timestamps: 'nope' } },
       { key: 'rate_limit:consultation:d@example.com', value: {} },
@@ -96,24 +98,17 @@ describe('rate-limit buckets', () => {
         'rate_limit:csp-report:1.1.1.1',
         'rate_limit:newsletter-unsubscribe:9.9.9.9',
         'rate_limit:vasco-handoff:ip:7.7.7.7',
+        'rate_limit:vasco-chat:ip:7.7.7.7',
+        'rate_limit:form-request:ip:7.7.7.7',
+        'rate_limit:newsletter-subscribe:e@example.com',
+        'rate_limit:fna-intake:draft:client-1',
+        'rate_limit:form-prefill:resolve:staff-1',
         'rate_limit:quote:b@example.com',
         'rate_limit:submission:c@example.com',
         'rate_limit:consultation:d@example.com',
       ].sort(),
     );
-    expect(result.categories.rateLimits.keysDeleted).toBe(6);
-    expect(state.prefixes).toEqual(
-      expect.arrayContaining([
-        'rate_limit:contact:',
-        'rate_limit:quote:',
-        'rate_limit:submission:',
-        'rate_limit:consultation:',
-        'rate_limit:csp-report:',
-        'rate_limit:runtime-client:',
-        'rate_limit:newsletter-unsubscribe:',
-        'rate_limit:vasco-handoff:',
-      ]),
-    );
+    expect(result.categories.rateLimits.keysDeleted).toBe(11);
   });
 
   it('deletes in batches of 100', async () => {
@@ -179,6 +174,18 @@ describe('newsletter consent records', () => {
           active: false,
           subscribedAt: iso(NOW - 48 * HOUR - 1),
           confirmToken: 'expired',
+        },
+      },
+      {
+        // Somebody typed the address of a person who had opted out.
+        key: 'newsletter:opted-out@example.com',
+        value: {
+          email: 'opted-out@example.com',
+          confirmed: false,
+          active: false,
+          subscribedAt: iso(NOW - 30 * DAY),
+          unsubscribedAt: iso(NOW - 200 * DAY),
+          confirmToken: 'never-used',
         },
       },
       {
