@@ -287,13 +287,14 @@ describe('note presets and bulk changes', () => {
     expect(screen.queryByText('Annual review')).toBeNull();
     click('Clear search');
     openMenu('Preset: Reviews');
-    click('Update Reviews with the current filters');
-    click('Rename Reviews');
+    choose('Update Reviews with the current filters');
+    openMenu('Preset: Reviews');
+    choose('Rename Reviews');
     const input = screen.getByLabelText('Preset name');
     fireEvent.change(input, { target: { value: 'Cover' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(saved()).toMatchObject([{ name: 'Cover', filters: { search: '', clientFilter: 'c1' } }]);
-    click('Delete Cover');
+    choose('Delete Cover');
     expect(screen.getByText(/Your notes are not affected/)).toBeTruthy();
     click('Delete');
     await waitFor(() => expect(saved()).toEqual([]));

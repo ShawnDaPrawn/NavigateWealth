@@ -167,7 +167,8 @@ it('validates all configured types, clears errors on edit and saves only after v
   expect(screen.queryByText('reference is required')).toBeNull();
   fireEvent.click(screen.getByRole('switch'));
   HTMLElement.prototype.scrollIntoView = vi.fn();
-  fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+  // Its label pointed at an id that nothing had.
+  fireEvent.keyDown(screen.getByRole('combobox', { name: /frequency/ }), { key: 'Enter' });
   fireEvent.keyDown(screen.getByRole('option', { name: 'Annual' }), { key: 'Enter' });
   const schedule = screen.getByLabelText(/schedule/);
   fireEvent.change(schedule, { target: { files: [] } });

@@ -23,22 +23,38 @@ const event = {
 } as unknown as CalendarEvent;
 
 describe('MonthView keyboard', () => {
-  it('Enter on an event button is left to the button, not taken by the day cell', () => {
+  const show = () => {
+    const onDateChange = vi.fn();
     const onViewChange = vi.fn();
+    const onViewEvent = vi.fn();
     render(
       <MonthView
         events={[event]}
         currentDate={new Date('2026-11-14T12:00:00.000Z')}
-        onDateChange={vi.fn()}
+        onDateChange={onDateChange}
         onViewChange={onViewChange}
-        onViewEvent={vi.fn()}
+        onViewEvent={onViewEvent}
       />,
     );
+    return { onDateChange, onViewChange, onViewEvent };
+  };
+
+  it('opens a day with the button of its number', () => {
+    const { onDateChange, onViewChange } = show();
+    fireEvent.click(screen.getByRole('button', { name: 'Tuesday 10 November: 1 item' }));
+    expect(onViewChange).toHaveBeenCalledExactlyOnceWith('day');
+    expect(onDateChange.mock.calls[0][0].getDate()).toBe(10);
+  });
+
+  // The whole day was a button once: a screen reader then says the day only,
+  // and the events in it cannot be found.
+  it('leaves an event its own button, outside of any other', () => {
+    const { onViewChange, onViewEvent } = show();
     const button = screen.getByRole('button', { name: /Annual review/ });
-    const keydown = fireEvent.keyDown(button, { key: 'Enter' });
-    // The day cell neither switched to the day view nor cancelled the key,
-    // so the browser still turns it into the button's click.
+    expect(button.parentElement?.closest('button, [role="button"]')).toBeNull();
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+    fireEvent.click(button);
+    expect(onViewEvent).toHaveBeenCalledWith(event);
     expect(onViewChange).not.toHaveBeenCalled();
-    expect(keydown).toBe(true);
   });
 });

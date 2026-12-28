@@ -49,6 +49,7 @@ import {
   type FieldMappingEntry,
 } from './policyDocumentModel';
 import { ExtractionReviewPanel } from './ExtractionReviewPanel';
+import { pressable } from '@/utils/pressable';
 
 export interface PolicyDocumentMeta {
   storageKey: string;
@@ -587,7 +588,7 @@ export function PolicyDocumentUpload({
             onDrop={handleDrop}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
-            onClick={() => fileInputRef.current?.click()}
+            {...pressable(() => fileInputRef.current?.click())}
             className={`
               relative cursor-pointer rounded-lg border-2 border-dashed p-4 text-center
               transition-all duration-150
@@ -602,9 +603,7 @@ export function PolicyDocumentUpload({
               className={`h-6 w-6 mx-auto mb-2 ${isDragOver ? 'text-purple-500' : 'text-gray-400'}`}
             />
             <p className="text-sm text-gray-600">
-              {existingDocument
-                ? 'Drop a new PDF to replace'
-                : 'Drop a PDF here or click to browse'}
+              {existingDocument ? 'Drop a new PDF to replace' : 'Drop a PDF or click to browse'}
             </p>
             <p className="text-xs text-gray-400 mt-1">PDF only, max 20MB</p>
             <input

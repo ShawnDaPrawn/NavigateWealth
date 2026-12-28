@@ -409,6 +409,7 @@ export function RoAModuleContractManager() {
               <button
                 key={contract.id}
                 type="button"
+                aria-pressed={selectedId === contract.id}
                 onClick={() => setSelectedId(contract.id)}
                 className={`w-full rounded-md border p-3 text-left transition-colors hover:bg-muted/50 ${
                   selectedId === contract.id ? 'border-primary bg-primary/5' : 'border-border'
@@ -556,6 +557,7 @@ export function RoAModuleContractManager() {
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <Textarea
+                    aria-label="Contract JSON"
                     value={jsonDraft}
                     onChange={(event) => setJsonDraft(event.target.value)}
                     className="min-h-[520px] font-mono text-xs"

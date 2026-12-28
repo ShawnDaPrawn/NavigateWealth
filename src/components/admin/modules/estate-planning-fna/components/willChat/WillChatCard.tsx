@@ -88,6 +88,7 @@ export function ChatCard({
               <AlertDescription className="flex items-center justify-between gap-2">
                 <span className="text-xs break-all">{error}</span>
                 <Button
+                  aria-label="Close this message"
                   variant="ghost"
                   size="sm"
                   className="h-5 w-5 p-0 flex-shrink-0"
@@ -215,6 +216,7 @@ export function ChatCard({
                 rows={1}
               />
               <Button
+                aria-label="Send message"
                 onClick={onSubmit}
                 disabled={
                   !isConfigured || isLoading || !input.trim() || input.length > MAX_MESSAGE_LENGTH

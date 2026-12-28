@@ -296,7 +296,11 @@ export function EstateDocumentsSection({
                 <Paperclip className="h-5 w-5 text-amber-600" />
               </div>
               <div>
-                <CardTitle className="text-base font-medium">Estate Documents</CardTitle>
+                <CardTitle className="text-base font-medium">
+                  <button type="button" aria-expanded={isExpanded}>
+                    Estate Documents
+                  </button>
+                </CardTitle>
                 <p className="text-sm text-muted-foreground">
                   Scanned wills, trust deeds, power of attorney and other legal documents
                 </p>

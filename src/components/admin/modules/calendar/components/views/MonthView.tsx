@@ -76,26 +76,20 @@ export function MonthView({
           return (
             <div
               key={day.toISOString()}
-              role="button"
-              tabIndex={0}
-              aria-label={`${format(day, 'EEEE d MMMM')}: ${dayItems.length} ${dayItems.length === 1 ? 'item' : 'items'}`}
               className={cn('d', !isCurrentMonth && 'out', isToday(day) && 'today')}
               onClick={() => {
                 onDateChange(day);
                 onViewChange('day');
               }}
-              onKeyDown={(e) => {
-                // Only the day cell itself: an event button inside it keeps its own
-                // Enter/Space, which opens the event.
-                if (e.target !== e.currentTarget) return;
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onDateChange(day);
-                  onViewChange('day');
-                }
-              }}
             >
-              <span className="n">{format(day, 'd')}</span>
+              {/* Its press goes on to the cell. The cell itself is no button: it holds the events'. */}
+              <button
+                type="button"
+                className="n sm:self-start"
+                aria-label={`${format(day, 'EEEE d MMMM')}: ${dayItems.length} ${dayItems.length === 1 ? 'item' : 'items'}`}
+              >
+                {format(day, 'd')}
+              </button>
 
               {/* On a phone a day cell is ~50px wide: a dot per item. */}
               {dayItems.length > 0 && (

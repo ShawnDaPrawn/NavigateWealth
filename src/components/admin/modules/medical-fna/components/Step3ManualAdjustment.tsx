@@ -195,6 +195,7 @@ export function Step3ManualAdjustment({
         </CardHeader>
         <CardContent>
           <Textarea
+            aria-label="Adviser notes"
             placeholder="Explain any adjustments made to the system recommendations..."
             className="min-h-[100px]"
             value={adjustments.notes || ''}

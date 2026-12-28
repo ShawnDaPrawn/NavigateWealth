@@ -521,7 +521,11 @@ export function BulkImportTab({ onSuccess, onClose }: BulkImportTabProps) {
 
       {isImporting && (
         <div className="space-y-2" role="status">
-          <Progress value={(answeredCount / validCount) * 100} className="h-1.5" />
+          <Progress
+            aria-label="Client accounts created"
+            value={(answeredCount / validCount) * 100}
+            className="h-1.5"
+          />
           <p className="text-center text-xs text-nw-text-3">
             Creating client accounts: {answeredCount} of {validCount} done. Keep this page open.
           </p>

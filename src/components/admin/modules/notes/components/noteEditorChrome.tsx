@@ -53,7 +53,11 @@ export function MarkdownHelpTooltip() {
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <button type="button" className="text-gray-400 hover:text-gray-500 transition-colors">
+          <button
+            aria-label="Markdown shortcuts"
+            type="button"
+            className="text-gray-400 hover:text-gray-500 transition-colors"
+          >
             <HelpCircle className="h-3.5 w-3.5" />
           </button>
         </TooltipTrigger>

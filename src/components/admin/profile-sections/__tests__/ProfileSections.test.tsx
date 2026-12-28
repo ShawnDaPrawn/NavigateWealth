@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { AddressSection } from '../AddressSection';
 import { BankingSection } from '../BankingSection';
@@ -158,12 +158,6 @@ function editField(id: string, value: string) {
   fireEvent.change(document.getElementById(id)!, { target: { value } });
 }
 
-// The delete icon has no text. Scope to its adjacent action so we cannot
-// accidentally invoke an account delete when intending to delete its proof.
-function requestRemoval(nextTo: HTMLElement) {
-  fireEvent.click(within(nextTo.parentElement!).getByRole('button', { name: '' }));
-}
-
 it('routes each address line and postal code to its own profile field', () => {
   const handlers = addressHandlers();
   render(
@@ -204,7 +198,7 @@ it('cancels proof of residence removal without deleting the old document', () =>
   };
   const { rerender } = render(<AddressSection {...props} />);
   expect(screen.getByText('lease.pdf')).toBeTruthy();
-  requestRemoval(screen.getByRole('button', { name: 'Edit' }));
+  click('Remove proof of residence');
   expect(handlers.confirmDeleteProofOfResidence).toHaveBeenCalledOnce();
   rerender(<AddressSection {...props} proofOfResidenceToDelete />);
   expect(screen.getByText('Delete Proof of Residence')).toBeTruthy();
@@ -311,7 +305,7 @@ it('separates removing banking evidence from deleting the entire account', () =>
   const picker = vi.spyOn(screen.getByLabelText('Proof of Bank Document'), 'click');
   click('Replace');
   expect(picker).toHaveBeenCalledOnce();
-  requestRemoval(screen.getByRole('button', { name: 'Replace' }));
+  click('Remove proof of bank account');
   expect(handlers.confirmDeleteProofOfBank).toHaveBeenCalledExactlyOnceWith('bank1');
   expect(handlers.confirmDeleteBankAccount).not.toHaveBeenCalled();
   rerender(<BankingSection {...props} proofOfBankToDelete="bank1" />);
@@ -383,7 +377,7 @@ it('keeps height and weight numeric and does not remove a condition on cancelled
     ['weight', 67.25],
     ['hasChronicConditions', false],
   ]);
-  requestRemoval(screen.getByRole('button', { name: 'Edit' }));
+  click('Remove condition');
   expect(handlers.confirmDeleteChronicCondition).toHaveBeenCalledExactlyOnceWith('c1');
   rerender(<HealthSection {...props} chronicConditionToDelete="c1" />);
   click('Cancel');

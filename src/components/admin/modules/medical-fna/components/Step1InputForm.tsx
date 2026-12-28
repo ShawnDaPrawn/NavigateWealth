@@ -22,6 +22,7 @@ import {
   RefreshCw,
   Loader2,
 } from 'lucide-react';
+import { ChoiceRow } from './ChoiceRow';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../ui/card';
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
@@ -328,25 +329,13 @@ export function Step1InputForm({
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Chronic PMB Conditions</FormLabel>
-                        <div className="grid grid-cols-3 gap-2">
-                          {[0, 1, 2].map((val) => (
-                            <div
-                              key={val}
-                              onClick={() => field.onChange(val)}
-                              className={`
-                            cursor-pointer rounded-md border p-3 text-center transition-all hover:bg-muted/50
-                            ${
-                              field.value === val
-                                ? 'border-primary bg-primary/10 text-primary font-medium'
-                                : field.value >= 2 && val === 2
-                                  ? 'border-primary bg-primary/10 text-primary font-medium'
-                                  : 'border-input'
-                            }`}
-                            >
-                              {val === 2 ? '2+' : val}
-                            </div>
-                          ))}
-                        </div>
+                        <ChoiceRow
+                          name="Chronic PMB Conditions"
+                          options={[0, 1, 2]}
+                          chosen={field.value >= 2 ? 2 : field.value}
+                          onChoose={field.onChange}
+                          label={(count) => (count === 2 ? '2+' : String(count))}
+                        />
                         <div className="text-xs text-muted-foreground mt-1">
                           PMB conditions covered by law (e.g. Hypertension, Asthma)
                         </div>
@@ -467,23 +456,12 @@ export function Step1InputForm({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Cashflow Sensitivity</FormLabel>
-                      <div className="grid grid-cols-3 gap-2">
-                        {['Low', 'Medium', 'High'].map((opt) => (
-                          <div
-                            key={opt}
-                            onClick={() => field.onChange(opt)}
-                            className={`
-                           cursor-pointer rounded-md border p-3 text-center transition-all hover:bg-muted/50 text-sm
-                           ${
-                             field.value === opt
-                               ? 'border-primary bg-primary/10 text-primary font-medium'
-                               : 'border-input'
-                           }`}
-                          >
-                            {opt}
-                          </div>
-                        ))}
-                      </div>
+                      <ChoiceRow
+                        name="Cashflow Sensitivity"
+                        options={['Low', 'Medium', 'High']}
+                        chosen={field.value}
+                        onChoose={field.onChange}
+                      />
                       <div className="text-xs text-muted-foreground mt-1">
                         High = Prefers predictable monthly premiums over ad-hoc bills
                       </div>

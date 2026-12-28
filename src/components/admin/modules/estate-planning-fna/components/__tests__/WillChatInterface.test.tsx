@@ -117,11 +117,11 @@ it('returns from a completed will and refreshes the session list only after dele
   expect(screen.queryByText('Client Confirmation Summary')).toBeNull();
   click('Sessions');
   await screen.findByText('In Progress');
-  click('');
+  click('Delete this interview');
   confirm('Delete Session');
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Protected'));
   expect(screen.getByText('Previous Sessions')).toBeTruthy();
-  click('');
+  click('Delete this interview');
   confirm('Delete Session');
   await waitFor(() => expect(screen.queryByText('Previous Sessions')).toBeNull());
   expect(api.delete).toHaveBeenLastCalledWith(path);

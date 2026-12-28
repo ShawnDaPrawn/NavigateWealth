@@ -58,7 +58,6 @@ import { toast } from 'sonner';
 import { esignApi } from '../api';
 import { cn } from '../../../../ui/utils';
 import { ErrorState } from '../../../layout/page';
-import { format } from 'date-fns';
 import { Label } from '../../../../ui/label';
 import { Textarea } from '../../../../ui/textarea';
 import {
@@ -69,7 +68,7 @@ import {
   SelectValue,
 } from '../../../../ui/select';
 import type { EsignTemplateRecord } from '../types';
-import { TEMPLATE_CATEGORIES } from '../types';
+import { TEMPLATE_CATEGORIES, formatEnvelopeDate } from '../types';
 import { EditTemplateDialog } from './EditTemplateDialog';
 import { useTemplateList } from '../hooks/useTemplateList';
 import { SkeletonCardGrid } from './EsignSkeleton';
@@ -615,7 +614,7 @@ function TemplateCard({
           {docs} document{docs === 1 ? '' : 's'} · {signers} signer{signers === 1 ? '' : 's'} · used{' '}
           {template.usageCount || 0}× · {template.fields.length} field
           {template.fields.length === 1 ? '' : 's'}
-          <span className="sr-only"> · created {formatDate(template.createdAt)}</span>
+          <span className="sr-only"> · created {formatEnvelopeDate(template.createdAt)}</span>
         </p>
         <div className="mt-auto flex items-center gap-1.5 pt-2">
           <Button
@@ -702,7 +701,7 @@ function TemplateRow({
             <TrendingUp className="h-3 w-3" />
             {template.usageCount || 0} uses
           </span>
-          <span>{formatDate(template.createdAt)}</span>
+          <span>{formatEnvelopeDate(template.createdAt)}</span>
         </div>
       </div>
 
@@ -731,9 +730,10 @@ function TemplateRow({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
+              aria-label={`More actions for ${template.name}`}
               variant="ghost"
               size="icon"
-              className="h-7 w-7 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity"
+              className="ds-reveal h-7 w-7"
             >
               <MoreVertical className="h-4 w-4" />
             </Button>
@@ -764,11 +764,3 @@ function TemplateRow({
 // ============================================================================
 // HELPERS
 // ============================================================================
-
-function formatDate(dateStr: string): string {
-  try {
-    return format(new Date(dateStr), 'MMM d, yyyy');
-  } catch {
-    return 'Unknown';
-  }
-}

@@ -174,11 +174,11 @@ it('keeps the signed scan separate from the generated PDF and reverts only that 
   action('PDF');
   await waitFor(() => expect(pdf).toHaveBeenCalledWith(signed));
   expect(api.get).toHaveBeenLastCalledWith(base + 'f1');
-  action('');
+  action('Remove signed copy');
   click('Remove Signed Copy');
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to remove signed document'));
   expect(screen.getByText('Attached')).toBeTruthy();
-  action('');
+  action('Remove signed copy');
   click('Remove Signed Copy');
   await screen.findByRole('row', { name: /Finalized/ });
   expect(api.delete).toHaveBeenLastCalledWith(base + 'f1/signed-document');

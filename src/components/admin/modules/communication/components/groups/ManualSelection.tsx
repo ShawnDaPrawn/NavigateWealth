@@ -69,7 +69,12 @@ export function ManualSelection({
           </div>
 
           {/* Scrollable body */}
-          <div ref={parentRef} className="max-h-[400px] overflow-y-auto">
+          <div
+            ref={parentRef}
+            role="group"
+            aria-label="Clients"
+            className="max-h-[400px] overflow-y-auto"
+          >
             {filteredClients.length === 0 ? (
               <div className="text-center py-4 text-muted-foreground text-sm">No clients found</div>
             ) : (
@@ -84,7 +89,8 @@ export function ManualSelection({
                   return (
                     <div
                       key={client.id}
-                      role="row"
+                      role="checkbox"
+                      aria-checked={selectedIds.includes(client.id)}
                       tabIndex={0}
                       onClick={() => onToggle(client.id)}
                       onKeyDown={(e) => {
@@ -108,7 +114,12 @@ export function ManualSelection({
                       }
                     >
                       <div className="px-4 flex items-center justify-center">
-                        <Checkbox checked={selectedIds.includes(client.id)} />
+                        <Checkbox
+                          checked={selectedIds.includes(client.id)}
+                          tabIndex={-1}
+                          aria-hidden="true"
+                          className="pointer-events-none"
+                        />
                       </div>
                       <div className="px-4 font-medium text-sm truncate">
                         {client.firstName} {client.surname}

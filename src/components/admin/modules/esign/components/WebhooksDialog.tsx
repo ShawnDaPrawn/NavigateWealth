@@ -257,6 +257,8 @@ export function WebhooksDialog({ open, onOpenChange, inline = false }: WebhooksD
                       </Button>
                     ) : null}
                     <Button
+                      aria-label="Details"
+                      aria-expanded={expanded}
                       size="sm"
                       variant="ghost"
                       onClick={() => setExpandedDelivery(expanded ? null : d.id)}

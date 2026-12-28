@@ -22,7 +22,7 @@ export function PdfZoomToolbar({ controls, pageCount, isFullScreen, onToggleFull
           <Button
             variant="ghost"
             size="icon"
-            className="h-6 w-6 rounded-full hover:bg-white/20 text-white"
+            className="h-6 w-6 rounded-full hover:bg-white/20 text-white hover:text-white"
             onClick={handleZoomOut}
             aria-label="Zoom out"
           >
@@ -32,7 +32,7 @@ export function PdfZoomToolbar({ controls, pageCount, isFullScreen, onToggleFull
           <Button
             variant="ghost"
             size="icon"
-            className="h-6 w-6 rounded-full hover:bg-white/20 text-white"
+            className="h-6 w-6 rounded-full hover:bg-white/20 text-white hover:text-white"
             onClick={handleZoomIn}
             aria-label="Zoom in"
           >
@@ -50,7 +50,7 @@ export function PdfZoomToolbar({ controls, pageCount, isFullScreen, onToggleFull
           <Button
             variant="ghost"
             size="sm"
-            className={`h-6 px-2 text-xs hover:bg-white/20 text-white ${
+            className={`h-6 px-2 text-xs hover:bg-white/20 text-white hover:text-white ${
               fitMode === 'width' ? 'bg-white/20' : ''
             }`}
             onClick={handleFitToWidth}
@@ -62,7 +62,7 @@ export function PdfZoomToolbar({ controls, pageCount, isFullScreen, onToggleFull
             <Button
               variant="ghost"
               size="icon"
-              className="h-6 w-6 rounded-full hover:bg-white/20 text-white ml-2"
+              className="h-6 w-6 rounded-full hover:bg-white/20 text-white hover:text-white ml-2"
               onClick={onToggleFullScreen}
               aria-label={isFullScreen ? 'Exit full screen' : 'Enter full screen'}
             >

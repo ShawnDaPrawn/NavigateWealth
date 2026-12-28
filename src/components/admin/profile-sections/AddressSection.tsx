@@ -192,6 +192,7 @@ export function AddressSection({
                         Edit
                       </Button>
                       <Button
+                        aria-label="Remove proof of residence"
                         variant="outline"
                         size="sm"
                         onClick={confirmDeleteProofOfResidence}
@@ -219,12 +220,7 @@ export function AddressSection({
                   </label>
                   <UnstoredFileNotice file={unstoredFiles?.['proof-of-residence']} />
                   {proofOfResidenceInEditMode && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={saveProofOfResidence}
-                      className="w-full bg-[#6d28d9] text-white hover:bg-[#5b21b6] border-[#6d28d9]"
-                    >
+                    <Button size="sm" onClick={saveProofOfResidence} className="w-full">
                       <Check className="h-4 w-4 mr-1" />
                       Save Changes
                     </Button>

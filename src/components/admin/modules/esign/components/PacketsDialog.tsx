@@ -30,6 +30,7 @@ import { Label } from '../../../../ui/label';
 import { NumberInputField } from '../../../../ui/number-input';
 import { Textarea } from '../../../../ui/textarea';
 import { ScrollArea } from '../../../../ui/scroll-area';
+import { PacketStepRow } from './PacketStepRow';
 import { Badge } from '../../../../ui/badge';
 import { Tabs, TabsContent } from '../../../../ui/tabs';
 import { DsButton, Notice, SegmentedList, SegmentedTrigger } from '../../../layout/page';
@@ -48,7 +49,6 @@ import {
   CheckCircle2,
   XCircle,
   Loader2,
-  ArrowUpDown,
   AlertCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -285,14 +285,13 @@ export function PacketsDialog({
           <Label className="text-xs">Documents (one per step)</Label>
           {startingPacket.steps.map((step, idx) => (
             <div key={idx} className="flex items-center gap-2 text-xs">
-              <Badge variant="outline" className="shrink-0">
-                Step {idx + 1}
-              </Badge>
+              <Badge variant="outline">Step {idx + 1}</Badge>
               <span className="font-medium flex-1 truncate">
                 {step.label || templateById.get(step.templateId)?.name || step.templateId}
               </span>
               <Input
                 type="file"
+                aria-label={`Document for step ${idx + 1}`}
                 accept="application/pdf"
                 onChange={(e) => handleStepFile(idx, e.target.files?.[0] ?? null)}
                 className="max-w-[220px] h-8 text-xs"
@@ -324,6 +323,7 @@ export function PacketsDialog({
                 className="h-8 text-xs"
               />
               <Button
+                aria-label={`Remove ${r.name || 'this recipient'}`}
                 variant="ghost"
                 size="sm"
                 onClick={() => handleRemoveRecipient(i)}
@@ -449,7 +449,12 @@ export function PacketsDialog({
                         <Play className="h-3.5 w-3.5 mr-1" />
                         Start
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => handleDeletePacket(p.id)}>
+                      <Button
+                        aria-label={`Delete ${p.name}`}
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleDeletePacket(p.id)}
+                      >
                         <Trash2 className="h-3.5 w-3.5 text-red-500" />
                       </Button>
                     </div>
@@ -523,35 +528,15 @@ export function PacketsDialog({
                   </p>
                 ) : (
                   authorSteps.map((s, idx) => (
-                    <div
+                    <PacketStepRow
                       key={idx}
-                      className="flex items-center gap-2 border rounded-md p-2 text-xs"
-                    >
-                      <Badge variant="outline">Step {idx + 1}</Badge>
-                      <span className="flex-1 truncate font-medium">
-                        {s.label || templateById.get(s.templateId)?.name}
-                        <span className="text-muted-foreground ml-1">v{s.templateVersion}</span>
-                      </span>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => handleMoveStep(idx, -1)}
-                        disabled={idx === 0}
-                      >
-                        <ArrowUpDown className="h-3.5 w-3.5 rotate-180" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => handleMoveStep(idx, 1)}
-                        disabled={idx === authorSteps.length - 1}
-                      >
-                        <ArrowUpDown className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button size="icon" variant="ghost" onClick={() => handleRemoveStep(idx)}>
-                        <Trash2 className="h-3.5 w-3.5 text-red-500" />
-                      </Button>
-                    </div>
+                      number={idx + 1}
+                      name={s.label || templateById.get(s.templateId)?.name}
+                      version={s.templateVersion}
+                      isLast={idx === authorSteps.length - 1}
+                      onMove={(by) => handleMoveStep(idx, by)}
+                      onRemove={() => handleRemoveStep(idx)}
+                    />
                   ))
                 )}
               </div>

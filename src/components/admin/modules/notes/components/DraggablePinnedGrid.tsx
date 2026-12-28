@@ -121,6 +121,8 @@ function DraggableNoteWrapper({
       {/* Selection checkbox overlay */}
       {isSelecting && (
         <button
+          aria-label={`Select ${note.title || 'this note'}`}
+          aria-pressed={isSelected}
           type="button"
           className="absolute top-2 left-2 z-10"
           onClick={(e) => {

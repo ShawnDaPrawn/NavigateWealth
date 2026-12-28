@@ -34,12 +34,12 @@ import {
   AlertCircle,
   Calendar,
   Globe,
-  Copy,
   Home,
   ReceiptText,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { copyToClipboard } from '../../../utils/clipboard';
+import { IdentityFact } from './IdentityFact';
 import type { UnstoredFile } from '../../../hooks/useProofOfResidenceUpload';
 import { isStoredFile } from '../../../shared/client-profile';
 import { daysUntil } from '../../../shared/compliance/calendar';
@@ -386,6 +386,7 @@ export function IdentitySection({
                             Edit
                           </Button>
                           <Button
+                            aria-label="Remove document"
                             onClick={() => handleDeleteClick(doc.id)}
                             variant="outline"
                             size="sm"
@@ -494,110 +495,43 @@ export function IdentitySection({
                           className={`grid grid-cols-1 ${showIdentityFields ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-3`}
                         >
                           {(showIdentityFields || doc.number) && (
-                            <div className="bg-white border border-gray-200 rounded-lg p-3">
-                              <div className="flex items-center gap-2 mb-2">
-                                <IdCard className="h-4 w-4 text-gray-400" />
-                                <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                                  {config.numberLabel}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <p className="text-sm font-medium text-gray-900 flex-1 break-all">
-                                  {doc.number || (
-                                    <span className="text-gray-400 italic">Not provided</span>
-                                  )}
-                                </p>
-                                {doc.number && (
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() =>
-                                      handleCopyToClipboard(doc.number, 'Document Number')
-                                    }
-                                    className="h-7 w-7 p-0 hover:bg-gray-50 flex-shrink-0"
-                                  >
-                                    <Copy className="h-3.5 w-3.5 text-gray-500" />
-                                  </Button>
-                                )}
-                              </div>
-                            </div>
+                            <IdentityFact
+                              icon={IdCard}
+                              name={config.numberLabel}
+                              value={doc.number}
+                              onCopy={handleCopyToClipboard}
+                            />
                           )}
-
                           {showIdentityFields && (
-                            <div className="bg-white border border-gray-200 rounded-lg p-3">
-                              <div className="flex items-center gap-2 mb-2">
-                                <Globe className="h-4 w-4 text-gray-400" />
-                                <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                                  Country of Issue
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <p className="text-sm font-medium text-gray-900 flex-1">
-                                  {doc.countryOfIssue || (
-                                    <span className="text-gray-400 italic">Not provided</span>
-                                  )}
-                                </p>
-                                {doc.countryOfIssue && (
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() =>
-                                      handleCopyToClipboard(doc.countryOfIssue, 'Country of Issue')
-                                    }
-                                    className="h-7 w-7 p-0 hover:bg-gray-50 flex-shrink-0"
-                                  >
-                                    <Copy className="h-3.5 w-3.5 text-gray-500" />
-                                  </Button>
-                                )}
-                              </div>
-                            </div>
+                            <IdentityFact
+                              icon={Globe}
+                              name="Country of Issue"
+                              value={doc.countryOfIssue}
+                              onCopy={handleCopyToClipboard}
+                            />
                           )}
-
                           {showIdentityFields && (
-                            <div className="bg-white border border-gray-200 rounded-lg p-3">
-                              <div className="flex items-center gap-2 mb-2">
-                                <Calendar className="h-4 w-4 text-gray-400" />
-                                <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                                  Expiry Date
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <p
-                                  className={`text-sm font-medium flex-1 ${
-                                    expired
-                                      ? 'text-red-600'
-                                      : expiringSoon
-                                        ? 'text-orange-600'
-                                        : 'text-gray-900'
-                                  }`}
-                                >
-                                  {doc.expiryDate ? (
-                                    new Date(doc.expiryDate).toLocaleDateString('en-ZA', {
-                                      year: 'numeric',
-                                      month: 'long',
-                                      day: 'numeric',
-                                    })
-                                  ) : (
-                                    <span className="text-gray-400 italic">Not provided</span>
-                                  )}
-                                </p>
-                                {doc.expiryDate && (
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() =>
-                                      handleCopyToClipboard(doc.expiryDate, 'Expiry Date')
-                                    }
-                                    className="h-7 w-7 p-0 hover:bg-gray-50 flex-shrink-0"
-                                  >
-                                    <Copy className="h-3.5 w-3.5 text-gray-500" />
-                                  </Button>
-                                )}
-                              </div>
-                            </div>
+                            <IdentityFact
+                              icon={Calendar}
+                              name="Expiry Date"
+                              value={doc.expiryDate}
+                              shown={
+                                doc.expiryDate &&
+                                new Date(doc.expiryDate).toLocaleDateString('en-ZA', {
+                                  year: 'numeric',
+                                  month: 'long',
+                                  day: 'numeric',
+                                })
+                              }
+                              tone={
+                                expired
+                                  ? 'text-red-600'
+                                  : expiringSoon
+                                    ? 'text-orange-600'
+                                    : undefined
+                              }
+                              onCopy={handleCopyToClipboard}
+                            />
                           )}
                         </div>
 

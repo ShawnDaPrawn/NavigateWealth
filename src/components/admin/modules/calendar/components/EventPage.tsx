@@ -694,7 +694,7 @@ export function EventPage({
                       <Button
                         type="button"
                         variant="outline"
-                        aria-label="Date"
+                        aria-label={`Date: ${format(form.date, 'EEE, d MMM yyyy')}`}
                         className="col-span-2 h-10 justify-start border-gray-200 font-normal sm:col-span-1"
                       >
                         <CalendarIcon className="mr-2 h-4 w-4 text-gray-500" />

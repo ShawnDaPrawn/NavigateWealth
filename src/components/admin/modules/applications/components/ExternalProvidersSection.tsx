@@ -263,6 +263,7 @@ export function ExternalProvidersSection({
               >
                 {name}
                 <button
+                  aria-label={`Remove ${name}`}
                   type="button"
                   onClick={() => removeCustomProvider(name)}
                   className="ml-0.5 rounded-full hover:bg-gray-300/50 p-0.5 transition-colors"

@@ -22,6 +22,7 @@ import {
   getProductCategoryLabel,
   isPortalAutomationCategory,
 } from '../types';
+import { pressable } from '@/utils/pressable';
 
 interface ProviderFormDialogProps {
   isOpen: boolean;
@@ -157,7 +158,8 @@ export function ProviderFormDialog({
             <div className="flex-shrink-0">
               <Label className="mb-2 block">Logo</Label>
               <div 
-                onClick={triggerFileInput}
+                {...pressable(triggerFileInput)}
+                aria-label={formData.logo ? 'Change the logo' : 'Upload a logo'}
                 className="group relative w-32 h-16 rounded-lg border-2 border-dashed border-gray-200 flex items-center justify-center bg-gray-50 overflow-hidden cursor-pointer hover:border-purple-500 hover:bg-purple-50 transition-colors"
               >
                 {formData.logo ? (

@@ -227,9 +227,19 @@ function ClientNetWorthZone({ overview }: { overview: ClientOverviewData }) {
   );
 }
 
-function Figure({ label, value, meta }: { label: string; value: string; meta: string }) {
+function Figure({
+  label,
+  value,
+  meta,
+  className,
+}: {
+  label: string;
+  value: string;
+  meta: string;
+  className?: string;
+}) {
   return (
-    <div className="flex min-w-0 flex-col p-5 sm:p-6">
+    <div className={cn('flex min-w-0 flex-col p-5 sm:p-6', className)}>
       <dt className={EYEBROW}>{label}</dt>
       <dd
         className={cn(SERIF, 'mt-1.5 whitespace-nowrap text-[28px] leading-8 tracking-[-0.015em]')}
@@ -292,13 +302,12 @@ export function PositionHero({
               split.length > 0 ? split.join('\n') : client ? 'Nothing recorded yet' : portfolio.meta
             }
           />
-          <div className="border-t border-nw-line-soft sm:border-l sm:border-t-0 lg:border-l-0 lg:border-t">
-            <Figure
-              label={client ? 'Premiums a month' : 'Monthly premiums'}
-              value={client && overview.allPolicies.length === 0 ? '—' : premiums.value}
-              meta={premiumsMeta}
-            />
-          </div>
+          <Figure
+            className="border-t border-nw-line-soft sm:border-l sm:border-t-0 lg:border-l-0 lg:border-t"
+            label={client ? 'Premiums a month' : 'Monthly premiums'}
+            value={client && overview.allPolicies.length === 0 ? '—' : premiums.value}
+            meta={premiumsMeta}
+          />
         </dl>
         <div className="flex min-w-0 flex-col border-t border-nw-line-soft p-5 sm:p-6 lg:border-l lg:border-t-0">
           <p className={EYEBROW}>{client ? 'Your financial health' : 'Financial health'}</p>

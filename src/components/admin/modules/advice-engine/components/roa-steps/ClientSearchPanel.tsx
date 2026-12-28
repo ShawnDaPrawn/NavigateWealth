@@ -12,6 +12,7 @@ import { Input } from '../../../../../ui/input';
 import { Button } from '../../../../../ui/button';
 import type { ClientSearchResult } from '../../types';
 import { useSearchInputAutofillGuard } from '@/shared/forms/useSearchInputAutofillGuard';
+import { pressable } from '@/utils/pressable';
 
 interface ClientSearchPanelProps {
   searchTerm: string;
@@ -68,10 +69,11 @@ export function ClientSearchPanel({
               {results.map((client) => (
                 <Card
                   key={client.user_id}
+                  {...pressable(() => onSelectClient(client))}
+                  aria-pressed={selectedClientId === client.user_id}
                   className={`cursor-pointer transition-all hover:shadow-md ${
                     selectedClientId === client.user_id ? 'ring-2 ring-primary bg-primary/5' : ''
                   }`}
-                  onClick={() => onSelectClient(client)}
                 >
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between">

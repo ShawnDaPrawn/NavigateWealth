@@ -208,8 +208,13 @@ export function ExtractionReviewPanel({
                 onClick={() => !isLocked && toggleFieldSelection(mapping.schemaFieldId)}
                 title={isLocked ? 'This field is locked — unlock to select it' : undefined}
               >
-                {/* Checkbox */}
-                <div
+                {/* Its press reaches the row, like one on any other part of it */}
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isSelected && !isLocked}
+                  aria-label={mapping.schemaFieldName}
+                  disabled={isLocked}
                   className={`
                         h-4 w-4 rounded border flex items-center justify-center flex-shrink-0
                         ${
@@ -226,7 +231,7 @@ export function ExtractionReviewPanel({
                   ) : isSelected ? (
                     <Check className="h-3 w-3 text-white" />
                   ) : null}
-                </div>
+                </button>
 
                 {/* Field Name */}
                 <div className="flex-1 min-w-0 flex items-center gap-1.5">
@@ -261,6 +266,8 @@ export function ExtractionReviewPanel({
 
                 {/* Lock/Unlock Toggle */}
                 <button
+                  aria-pressed={isLocked}
+                  aria-label={`Lock ${mapping.schemaFieldName}`}
                   onClick={(e) => handleToggleLock(mapping.schemaFieldId, e)}
                   disabled={lockingField === mapping.schemaFieldId}
                   className={`flex-shrink-0 p-1 rounded transition-colors ${

@@ -184,6 +184,30 @@ describe('reviewing extracted financial values', () => {
     );
   });
 
+  it('ticks a value once per press, on its box or anywhere on its row, and never a locked one', async () => {
+    api.post
+      .mockResolvedValueOnce({ extraction, fieldMappings })
+      .mockResolvedValueOnce({ lockedFields: ['cover'] });
+    open(current);
+    click('Extract Data');
+    const box = await screen.findByRole('checkbox', { name: 'Fee' });
+    const isTicked = () => box.getAttribute('aria-checked');
+    const before = isTicked();
+    // The box has no action of its own: the press goes on to its row.
+    fireEvent.click(box);
+    expect(isTicked()).not.toBe(before);
+    fireEvent.click(screen.getByText('Fee'));
+    expect(isTicked()).toBe(before);
+
+    click('Lock Cover');
+    await screen.findByText('Locked');
+    const locked = screen.getByRole<HTMLButtonElement>('checkbox', { name: 'Cover' });
+    expect([locked.disabled, locked.getAttribute('aria-checked')]).toEqual([true, 'false']);
+    expect(screen.getByRole('button', { name: 'Lock Cover' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+  });
+
   it('does not claim values were applied when every one of them was locked meanwhile', async () => {
     api.post
       .mockResolvedValueOnce({ extraction, fieldMappings })

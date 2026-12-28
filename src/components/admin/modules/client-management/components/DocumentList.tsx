@@ -190,7 +190,15 @@ export function DocumentList({
 
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
-                          <h4 className="font-medium truncate">{item.title}</h4>
+                          <h4 className="min-w-0 font-medium">
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              className="block max-w-full truncate text-left"
+                            >
+                              {item.title}
+                            </button>
+                          </h4>
 
                           <Badge variant="secondary" className="text-xs">
                             {item.documents.length} files
@@ -482,6 +490,7 @@ export function DocumentList({
                           </Button>
 
                           <Button
+                            aria-label={`Delete ${doc.title}`}
                             variant="ghost"
                             size="sm"
                             onClick={() => {

@@ -4,6 +4,7 @@ import { Button } from '../../../../../ui/button';
 import { Input } from '../../../../../ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../../ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../../../ui/tabs';
+import { Label } from '../../../../../ui/label';
 import { ClientGroup, Client, GroupFilterConfig, ExternalContact } from '../../types';
 import { Provider } from '../../../product-management';
 import { FilterBuilder } from './FilterBuilder';
@@ -132,7 +133,7 @@ export function GroupEditor({
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-sm font-medium mb-1 block">Group Name</label>
+              <Label className="text-sm font-medium mb-1 block">Group Name</Label>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -141,7 +142,7 @@ export function GroupEditor({
               />
             </div>
             <div>
-              <label className="text-sm font-medium mb-1 block">Description</label>
+              <Label className="text-sm font-medium mb-1 block">Description</Label>
               <Input
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}

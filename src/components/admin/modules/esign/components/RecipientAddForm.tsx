@@ -177,7 +177,7 @@ export function RecipientAddForm({
         {/* Header with close */}
         <div className="flex justify-between items-center">
           <h4 className="font-semibold text-gray-900">Add Recipient</h4>
-          <Button variant="ghost" size="sm" onClick={resetAddForm}>
+          <Button aria-label="Close" variant="ghost" size="sm" onClick={resetAddForm}>
             <X className="h-4 w-4" />
           </Button>
         </div>
@@ -186,6 +186,7 @@ export function RecipientAddForm({
         <div className="flex gap-2 p-1 bg-gray-100 rounded-lg">
           <button
             type="button"
+            aria-pressed={addMode === 'system'}
             onClick={() => changeMode('system')}
             className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-md text-sm font-medium transition-colors ${
               addMode === 'system'
@@ -198,6 +199,7 @@ export function RecipientAddForm({
           </button>
           <button
             type="button"
+            aria-pressed={addMode === 'manual'}
             onClick={() => changeMode('manual')}
             className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-md text-sm font-medium transition-colors ${
               addMode === 'manual'
@@ -355,7 +357,7 @@ export function RecipientAddForm({
                   them, and are shown as "copy only" in the audit trail. */}
         <div className="space-y-2 pt-2 border-t border-gray-200">
           <Label>What does this recipient need to do?</Label>
-          <div className="grid grid-cols-3 gap-2">
+          <div role="group" className="grid grid-cols-3 gap-2">
             {KIND_OPTIONS.map((opt) => {
               const Icon = opt.icon;
               const isActive = signerKind === opt.value;
@@ -363,6 +365,7 @@ export function RecipientAddForm({
                 <button
                   type="button"
                   key={opt.value}
+                  aria-pressed={isActive}
                   onClick={() => {
                     setSignerKind(opt.value);
                     if (opt.value === 'cc') {

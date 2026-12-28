@@ -663,7 +663,7 @@ function PreviewStep4() {
                 key={p}
                 className="flex items-center gap-2 p-2 rounded bg-[#6d28d9]/5 border border-[#6d28d9]/20"
               >
-                <Checkbox checked disabled className="h-3.5 w-3.5" />
+                <Checkbox aria-label={p} checked disabled className="h-3.5 w-3.5" />
                 <span className="text-xs font-medium text-gray-900">{p}</span>
               </div>
             ))}
@@ -809,9 +809,11 @@ export function ApplicationPreviewPage({ onExit }: ApplicationPreviewPageProps) 
                         const isCurrent = currentStep === step.number;
 
                         return (
-                          <div
+                          <button
+                            type="button"
                             key={step.number}
-                            className={`flex items-center gap-2 p-2.5 rounded-lg transition-all cursor-pointer ${
+                            aria-current={isCurrent ? 'step' : undefined}
+                            className={`flex w-full items-center gap-2 p-2.5 rounded-lg text-left text-xs font-medium transition-all cursor-pointer ${
                               isCurrent
                                 ? 'bg-[#6d28d9] text-white shadow-md'
                                 : isCompleted
@@ -835,11 +837,9 @@ export function ApplicationPreviewPage({ onExit }: ApplicationPreviewPageProps) 
                                 <Icon className="h-3.5 w-3.5" />
                               )}
                             </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="text-xs font-medium truncate">{step.title}</div>
-                            </div>
+                            <span className="flex-1 truncate">{step.title}</span>
                             {isCurrent && <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" />}
-                          </div>
+                          </button>
                         );
                       })}
                     </div>
@@ -851,7 +851,7 @@ export function ApplicationPreviewPage({ onExit }: ApplicationPreviewPageProps) 
                           {Math.round(progress)}%
                         </span>
                       </div>
-                      <Progress value={progress} className="h-1.5" />
+                      <Progress aria-label="Progress" value={progress} className="h-1.5" />
                     </div>
                   </Card>
                 </div>
@@ -872,7 +872,7 @@ export function ApplicationPreviewPage({ onExit }: ApplicationPreviewPageProps) 
                           {Math.round(progress)}%
                         </Badge>
                       </div>
-                      <Progress value={progress} className="h-1.5" />
+                      <Progress aria-label="Progress" value={progress} className="h-1.5" />
                     </Card>
                   </div>
 

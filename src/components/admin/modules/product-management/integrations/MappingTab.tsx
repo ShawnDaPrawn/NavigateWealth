@@ -153,7 +153,7 @@ export function MappingTab({
                 </Label>
                 <TooltipProvider>
                   <Tooltip>
-                    <TooltipTrigger>
+                    <TooltipTrigger aria-label="What Auto-Map does">
                       <Info className="w-4 h-4 text-gray-400 hover:text-gray-600" />
                     </TooltipTrigger>
                     <TooltipContent>
@@ -187,7 +187,7 @@ export function MappingTab({
                 </Label>
                 <TooltipProvider>
                   <Tooltip>
-                    <TooltipTrigger>
+                    <TooltipTrigger aria-label="What Ignore Unmatched does">
                       <Info className="w-4 h-4 text-gray-400 hover:text-gray-600" />
                     </TooltipTrigger>
                     <TooltipContent>
@@ -218,7 +218,7 @@ export function MappingTab({
                 </Label>
                 <TooltipProvider>
                   <Tooltip>
-                    <TooltipTrigger>
+                    <TooltipTrigger aria-label="What Strict Mode does">
                       <Info className="w-4 h-4 text-gray-400 hover:text-gray-600" />
                     </TooltipTrigger>
                     <TooltipContent>
@@ -249,7 +249,7 @@ export function MappingTab({
                 </Label>
                 <TooltipProvider>
                   <Tooltip>
-                    <TooltipTrigger>
+                    <TooltipTrigger aria-label="What Auto-Publish does">
                       <Info className="w-4 h-4 text-gray-400 hover:text-gray-600" />
                     </TooltipTrigger>
                     <TooltipContent>
@@ -336,6 +336,7 @@ export function MappingTab({
                                 columnName: event.target.value,
                               })
                             }
+                            aria-label={`Column name for ${field.name}`}
                             placeholder={`Column name for ${field.name}`}
                             className={
                               field.required && !binding.columnName
@@ -360,6 +361,7 @@ export function MappingTab({
                               })
                             }
                             className="min-h-24 bg-white"
+                            aria-label={`Provider wording for ${field.name}`}
                             placeholder={`Provider wording for ${field.name}`}
                           />
                           <p className="mt-2 text-xs text-gray-500">
@@ -381,7 +383,10 @@ export function MappingTab({
                               })
                             }
                           >
-                            <SelectTrigger className="bg-white">
+                            <SelectTrigger
+                              aria-label={`Empty cells for ${field.name}`}
+                              className="bg-white"
+                            >
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -410,6 +415,7 @@ export function MappingTab({
                                 portalSelector: event.target.value,
                               })
                             }
+                            aria-label={`CSS selector for ${field.name}`}
                             placeholder="Optional CSS selector override"
                           />
                           <p className="mt-2 text-xs text-gray-500">

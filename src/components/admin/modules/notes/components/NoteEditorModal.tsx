@@ -41,7 +41,7 @@ import {
   DropdownMenuTrigger,
 } from '../../../../ui/dropdown-menu';
 import { Label } from '../../../../ui/label';
-import { DsButton, FormErrorBanner, useConfirm } from '../../../layout/page';
+import { DsButton, DsSegmented, FormErrorBanner, useConfirm } from '../../../layout/page';
 import { BackLink } from '../../../layout/page/FilterControls';
 import { cn } from '../../../../ui/utils';
 import {
@@ -415,33 +415,30 @@ export function NoteEditorModal({
   const editorToolbar = (
     <div className="flex items-center justify-between">
       <div className="flex items-center gap-2">
-        <div className="flex items-center rounded-md border border-gray-200 bg-white/80">
-          <button
-            type="button"
-            onClick={() => setEditorMode('write')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-l-md transition-colors ${
-              editorMode === 'write'
-                ? 'bg-purple-100 text-purple-700'
-                : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-            }`}
-          >
-            <PenLine className="h-3.5 w-3.5" />
-            Write
-          </button>
-          <button
-            type="button"
-            onClick={() => setEditorMode('summarise')}
-            disabled={!isEditing}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-r-md transition-colors ${
-              editorMode === 'summarise'
-                ? 'bg-purple-100 text-purple-700'
-                : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-            } ${!isEditing ? 'opacity-40 cursor-not-allowed' : ''}`}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            Summarise
-          </button>
-        </div>
+        <DsSegmented
+          label="Write or summarise"
+          value={editorMode}
+          onChange={setEditorMode}
+          options={[
+            {
+              value: 'write',
+              label: (
+                <>
+                  <PenLine className="h-3.5 w-3.5" /> Write
+                </>
+              ),
+            },
+            {
+              value: 'summarise',
+              label: (
+                <>
+                  <Sparkles className="h-3.5 w-3.5" /> Summarise
+                </>
+              ),
+              disabled: !isEditing,
+            },
+          ]}
+        />
         {editorMode === 'write' && (
           <VoiceRecorderButton onInsertText={handleTranscriptionInsert} disabled={isSaving} />
         )}
@@ -841,6 +838,7 @@ export function NoteEditorModal({
                   <button
                     key={c}
                     type="button"
+                    aria-pressed={color === c}
                     onClick={() => handleColorChange(c)}
                     className={`w-5 h-5 rounded-full border-2 transition-all ${NOTE_COLOR_CONFIG[c].dot} ${
                       color === c

@@ -58,6 +58,12 @@ function renderComposer() {
 }
 
 describe('Step2Compose with the real editor', () => {
+  // Quill draws its own area, which no label beside it can reach.
+  it('gives the area to type in a name', () => {
+    const { editor } = renderComposer();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toBe(editor.root);
+  });
+
   it.each([
     ['an apostrophe', "It's year end", {}],
     ['a quotation mark', 'The "new" plan', {}],

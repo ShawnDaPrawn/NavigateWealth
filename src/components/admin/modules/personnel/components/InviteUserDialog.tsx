@@ -16,7 +16,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useForm, Controller } from 'react-hook-form';
-import { FormErrorBanner } from '../../../layout/page';
+import { DsSegmented, FormErrorBanner } from '../../../layout/page';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   Dialog,
@@ -405,42 +405,34 @@ export function InviteUserDialog({
           )}
           {/* ── Mode Toggle ────────────────────────────────────────── */}
           {onCreateAccount && (
-            <div className="flex items-center gap-1 p-1 bg-gray-100 rounded-lg">
-              <button
-                type="button"
-                className={cn(
-                  'flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-medium transition-all',
-                  mode === 'invite'
-                    ? 'bg-white text-gray-900 shadow-sm'
-                    : 'text-gray-500 hover:text-gray-700',
-                )}
-                onClick={() => {
-                  setMode('invite');
-                  setSubmitError(null);
-                }}
-                disabled={isSubmitting || submitSuccess}
-              >
-                <Mail className="h-3.5 w-3.5" />
-                Send Invitation
-              </button>
-              <button
-                type="button"
-                className={cn(
-                  'flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-medium transition-all',
-                  mode === 'create'
-                    ? 'bg-white text-gray-900 shadow-sm'
-                    : 'text-gray-500 hover:text-gray-700',
-                )}
-                onClick={() => {
-                  setMode('create');
-                  setSubmitError(null);
-                }}
-                disabled={isSubmitting || submitSuccess}
-              >
-                <KeyRound className="h-3.5 w-3.5" />
-                Create Account
-              </button>
-            </div>
+            <DsSegmented
+              label="How to add this person"
+              value={mode}
+              onChange={(next) => {
+                setMode(next);
+                setSubmitError(null);
+              }}
+              options={[
+                {
+                  value: 'invite',
+                  label: (
+                    <>
+                      <Mail className="h-3.5 w-3.5" /> Send Invitation
+                    </>
+                  ),
+                  disabled: isSubmitting || submitSuccess,
+                },
+                {
+                  value: 'create',
+                  label: (
+                    <>
+                      <KeyRound className="h-3.5 w-3.5" /> Create Account
+                    </>
+                  ),
+                  disabled: isSubmitting || submitSuccess,
+                },
+              ]}
+            />
           )}
 
           {/* ── Mode description ──────────────────────────────────── */}
@@ -588,6 +580,7 @@ export function InviteUserDialog({
                       key={opt.value}
                       type="button"
                       disabled={isSubmitting || submitSuccess}
+                      aria-pressed={isSelected}
                       onClick={() => field.onChange(opt.value)}
                       className={cn(
                         'group relative flex items-start gap-3 rounded-lg border-2 p-3 text-left transition-all duration-150',
@@ -674,6 +667,7 @@ export function InviteUserDialog({
             {/* Summary bar + expand toggle */}
             <button
               type="button"
+              aria-expanded={showModuleAccess}
               onClick={() => setShowModuleAccess(!showModuleAccess)}
               className={cn(
                 'w-full flex items-center justify-between px-3.5 py-3 rounded-lg border-2 transition-all text-left',

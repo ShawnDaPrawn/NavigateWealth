@@ -36,7 +36,7 @@ export function TokenPicker({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Select value={group} onValueChange={setGroup}>
-        <SelectTrigger className="h-8 w-[180px]">
+        <SelectTrigger aria-label="Kind of token" className="h-8 w-[180px]">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

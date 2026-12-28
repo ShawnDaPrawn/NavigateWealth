@@ -199,7 +199,7 @@ export function renderPolicyFieldInput({
             {field.required && <span className="text-red-500 ml-1">*</span>}
           </Label>
           <Select value={value} onValueChange={(val) => handleFieldChange(field.id, val)}>
-            <SelectTrigger className={hasError ? 'border-red-500' : ''}>
+            <SelectTrigger id={field.id} className={hasError ? 'border-red-500' : ''}>
               <SelectValue placeholder={`Select ${field.name.toLowerCase()}`} />
             </SelectTrigger>
             <SelectContent>

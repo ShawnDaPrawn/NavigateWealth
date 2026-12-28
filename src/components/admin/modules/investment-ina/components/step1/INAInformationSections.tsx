@@ -39,6 +39,7 @@ import {
   GoalLumpSumsField,
   GoalRiskProfileField,
 } from './GoalFundingFields';
+import { pressable } from '@/utils/pressable';
 
 export interface INASectionProps {
   inputs: Partial<InvestmentINAInputs>;
@@ -295,7 +296,7 @@ function GoalEditorCard({
 }) {
   if (!isEditing) {
     return (
-      <Card className="cursor-pointer hover:border-primary" onClick={onEdit}>
+      <Card {...pressable(onEdit)} className="cursor-pointer hover:border-primary">
         <CardContent className="p-4">
           <div className="flex items-center justify-between">
             <div className="flex-1">

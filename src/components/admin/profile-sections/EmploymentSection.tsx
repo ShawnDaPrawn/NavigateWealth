@@ -260,7 +260,7 @@ export function EmploymentSection({
                                       onClick={() => confirmDeleteEmployer(employer.id)}
                                       className="border-red-300 text-red-600 hover:bg-red-50"
                                     >
-                                      <Trash2 className="h-3.5 w-3.5" />
+                                      <Trash2 aria-label="Remove employer" className="size-3.5" />
                                     </Button>
                                   </div>
                                 ) : (

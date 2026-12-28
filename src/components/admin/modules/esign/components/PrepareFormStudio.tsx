@@ -4,7 +4,7 @@
  */
 
 import { useState, useCallback, useEffect, useRef, useMemo, useLayoutEffect } from 'react';
-import { Loader2, Magnet, Plus, X, FileText } from 'lucide-react';
+import { Magnet } from 'lucide-react';
 import { PDFViewer } from './PDFViewer';
 import { FieldPalette } from './FieldPalette';
 import { FieldPropertiesPanel } from './FieldPropertiesPanel';
@@ -23,7 +23,8 @@ import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { StudioToolbar } from './studio/StudioToolbar';
 import { SignerLegend } from './studio/SignerLegend';
 import { SignerPicker } from './studio/SignerPicker';
-import { placeInView } from './studio/placeInView';
+import { placeInView, scrollToField } from './studio/placeInView';
+import { DocumentTabs } from './studio/DocumentTabs';
 import { BulkActionBar } from './studio/BulkActionBar';
 import { SettingsDialog } from './studio/SettingsDialog';
 import { ShortcutsDialog } from './studio/ShortcutsDialog';
@@ -418,6 +419,13 @@ export function PrepareFormStudio({
     [clearSelection, toggleInSelection, selectOnly],
   );
 
+  /** A field pressed in the list of placed fields: open its document, select it, show it. */
+  const showField = (field: EsignField) => {
+    if (field.document_id) setActiveDocumentId(field.document_id);
+    selectOnly(field.id);
+    scrollToField(canvasRef.current, field.id);
+  };
+
   /** Marquee callback from PDFViewer — replace or union with current selection. */
   const handleMarqueeSelect = useCallback(
     (ids: string[], modifiers: { shiftKey: boolean; metaOrCtrl: boolean }) => {
@@ -756,6 +764,7 @@ export function PrepareFormStudio({
                 }
                 onUpdateField={handlePropertyUpdate}
                 onDeleteField={handleFieldDelete}
+                onSelectField={showField}
                 selectedSignerId={selectedSignerId}
               />
             </div>
@@ -881,82 +890,18 @@ export function PrepareFormStudio({
               exists AND we're not in draft (to keep the chrome lean
               for read-only views). */}
             {(envelopeDocuments.length > 1 || envelope.status === 'draft') && (
-              <div className="absolute top-0 left-0 right-0 z-10 bg-white/95 backdrop-blur border-b border-gray-200 px-2 py-1.5 flex items-center gap-1 overflow-x-auto">
-                <FileText className="h-3.5 w-3.5 text-gray-400 shrink-0 ml-1" />
-                {envelopeDocuments.map((d) => {
-                  const isActive = d.document_id === activeDocumentId;
-                  const fieldCount = fieldCountsByDocument[d.document_id] ?? 0;
-                  const canRemove = envelope.status === 'draft' && envelopeDocuments.length > 1;
-                  return (
-                    <div
-                      key={d.document_id}
-                      className={`group flex items-center gap-1 rounded-md text-xs whitespace-nowrap shrink-0 ${
-                        isActive
-                          ? 'bg-blue-50 border border-blue-200 text-blue-900'
-                          : 'border border-transparent hover:bg-gray-100 text-gray-700'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        className="px-2 py-1 flex items-center gap-1.5"
-                        onClick={() => setActiveDocumentId(d.document_id)}
-                        title={d.original_filename}
-                      >
-                        <span className="max-w-[160px] truncate">{d.display_name}</span>
-                        {fieldCount > 0 && (
-                          <span
-                            className={`text-[10px] px-1 py-px rounded ${
-                              isActive ? 'bg-blue-200 text-blue-900' : 'bg-gray-200 text-gray-700'
-                            }`}
-                          >
-                            {fieldCount}
-                          </span>
-                        )}
-                      </button>
-                      {canRemove && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveDocument(d.document_id)}
-                          className="p-1 rounded hover:bg-red-100 text-gray-400 hover:text-red-600 opacity-0 group-hover:opacity-100"
-                          title="Remove document"
-                          aria-label={`Remove ${d.display_name}`}
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-                {envelope.status === 'draft' && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={addingDoc || docsLoading}
-                      onClick={() => addDocInputRef.current?.click()}
-                      className="ml-1 px-2 py-1 text-xs flex items-center gap-1 rounded-md text-gray-600 hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
-                      title="Add another PDF to this envelope"
-                    >
-                      {addingDoc ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <Plus className="h-3 w-3" />
-                      )}
-                      <span>Add document</span>
-                    </button>
-                    <input
-                      ref={addDocInputRef}
-                      type="file"
-                      accept="application/pdf"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        e.target.value = '';
-                        if (f) void handleAddDocument(f);
-                      }}
-                    />
-                  </>
-                )}
-              </div>
+              <DocumentTabs
+                documents={envelopeDocuments}
+                activeId={activeDocumentId}
+                fieldCounts={fieldCountsByDocument}
+                isDraft={envelope.status === 'draft'}
+                loading={docsLoading}
+                adding={addingDoc}
+                inputRef={addDocInputRef}
+                onOpen={setActiveDocumentId}
+                onAdd={(file) => void handleAddDocument(file)}
+                onRemove={handleRemoveDocument}
+              />
             )}
             <div
               className={`absolute inset-0 ${envelopeDocuments.length > 1 || envelope.status === 'draft' ? 'top-[40px]' : ''}`}

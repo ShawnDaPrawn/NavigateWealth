@@ -196,7 +196,12 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
                   </div>
 
                   {/* Scrollable virtualised body */}
-                  <div ref={parentRef} className="max-h-[400px] overflow-y-auto">
+                  <div
+                    ref={parentRef}
+                    role={activeTab === 'single' ? 'radiogroup' : 'group'}
+                    aria-label="Clients"
+                    className="max-h-[400px] overflow-y-auto"
+                  >
                     {filteredClients.length === 0 ? (
                       <div className="h-24 text-center text-muted-foreground flex items-center justify-center text-sm">
                         No clients found
@@ -213,7 +218,8 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
                           return (
                             <div
                               key={client.id}
-                              role="row"
+                              role={activeTab === 'single' ? 'radio' : 'checkbox'}
+                              aria-checked={isSelected(client.id)}
                               tabIndex={0}
                               className={`grid grid-cols-[44px_minmax(0,1fr)] sm:grid-cols-[50px_minmax(0,1fr)_minmax(0,1fr)_100px_100px] border-b border-muted/30 cursor-pointer hover:bg-muted/50 items-center ${isSelected(client.id) ? 'bg-primary/5' : ''}`}
                               onClick={() => handleClientSelect(client)}
@@ -246,7 +252,12 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
                                     )}
                                   </div>
                                 ) : (
-                                  <Checkbox checked={isSelected(client.id)} />
+                                  <Checkbox
+                                    checked={isSelected(client.id)}
+                                    tabIndex={-1}
+                                    aria-hidden="true"
+                                    className="pointer-events-none"
+                                  />
                                 )}
                               </div>
                               <div className="min-w-0 px-4">

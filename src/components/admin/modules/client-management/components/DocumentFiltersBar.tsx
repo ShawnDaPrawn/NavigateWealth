@@ -49,6 +49,7 @@ export function DocumentFiltersBar({
           />
           {searchQuery && (
             <Button
+              aria-label="Clear search"
               variant="ghost"
               size="sm"
               className="absolute right-1 top-1 h-7 w-7 p-0"
@@ -61,7 +62,7 @@ export function DocumentFiltersBar({
 
         <div className="w-full md:w-[200px]">
           <Select value={filterCategory} onValueChange={setFilterCategory}>
-            <SelectTrigger>
+            <SelectTrigger aria-label="Category">
               <Filter className="w-4 h-4 mr-2 text-muted-foreground" />
               <SelectValue placeholder="Category" />
             </SelectTrigger>

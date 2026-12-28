@@ -1,6 +1,7 @@
 import { useState, useRef, useMemo, useCallback } from 'react';
-import ReactQuill, { type Quill } from 'react-quill-new';
-import 'react-quill-new/dist/quill.snow.css';
+import type ReactQuill from 'react-quill-new';
+import type { Quill } from 'react-quill-new';
+import { FormattedTextBox } from '../../../../components/FormattedTextBox';
 import { Paperclip, X, ArrowLeft, ArrowRight } from 'lucide-react';
 import { Card, CardContent } from '../../../../../ui/card';
 import { Input } from '../../../../../ui/input';
@@ -261,9 +262,9 @@ export function Step2Compose({ draft, updateDraft, onNext, onBack }: Step2Props)
               <div className={cn('rounded-lg', showErrors && errors.body && 'ring-1 ring-red-400')}>
                 {/* The editor gets back exactly what it reported; anything else loops
                     (see composerHtml.ts). Sanitising happens at the preview and the send. */}
-                <ReactQuill
+                <FormattedTextBox
                   ref={quillRef}
-                  theme="snow"
+                  label="Message"
                   value={draft.bodyHtml}
                   onChange={handleBodyChange}
                   modules={modules}

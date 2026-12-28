@@ -74,7 +74,7 @@ export function StudioPreviewDialog({
         <div className="px-5 py-2 border-b shrink-0 flex items-center gap-3 flex-wrap">
           <span className="text-sm text-gray-600">Recipient:</span>
           <Select value={previewSignerEmail} onValueChange={setPreviewSignerEmail}>
-            <SelectTrigger className="w-[260px] h-8">
+            <SelectTrigger aria-label="Recipient" className="w-[260px] h-8">
               <SelectValue placeholder="All recipients" />
             </SelectTrigger>
             <SelectContent>
@@ -99,6 +99,7 @@ export function StudioPreviewDialog({
           <div className="ml-auto inline-flex rounded-md border border-gray-200 overflow-hidden text-sm">
             <button
               type="button"
+              aria-pressed={previewMode === 'doc'}
               onClick={() => setPreviewMode('doc')}
               className={`px-3 py-1.5 ${previewMode === 'doc' ? 'bg-purple-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'}`}
             >
@@ -106,6 +107,7 @@ export function StudioPreviewDialog({
             </button>
             <button
               type="button"
+              aria-pressed={previewMode === 'email'}
               onClick={() => setPreviewMode('email')}
               className={`px-3 py-1.5 border-l border-gray-200 ${previewMode === 'email' ? 'bg-purple-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'}`}
             >

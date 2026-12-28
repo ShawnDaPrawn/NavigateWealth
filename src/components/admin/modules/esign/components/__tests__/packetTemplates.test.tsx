@@ -150,12 +150,12 @@ describe('packet authoring and delivery', () => {
 
   it('requires confirmation to delete a packet and refreshes the library', async () => {
     await library();
-    click('');
+    click(`Delete ${packet.name}`);
     expect(screen.getByText('Active runs will keep going.')).toBeTruthy();
     click('Cancel');
     expect(esignApi.deletePacket).not.toHaveBeenCalled();
     esignApi.listPackets.mockResolvedValueOnce({ packets: [] });
-    click('');
+    click(`Delete ${packet.name}`);
     click('Delete packet');
     expect(await screen.findByText(/No packets yet/)).toBeTruthy();
     expect(esignApi.deletePacket).toHaveBeenCalledWith(packet.id);
@@ -375,8 +375,7 @@ describe('template library', () => {
       render(<TemplateLibrary onUseTemplate={vi.fn()} onConfigureTemplate={configure} />);
       await screen.findByText('Mandate');
       if (mode === 'list') click('Show as a list');
-      // List rows have an unlabelled menu trigger. Filter to one result before opening it.
-      const actions = (name: string) => button(mode === 'cards' ? 'More actions for ' + name : '');
+      const actions = (name: string) => button(`More actions for ${name}`);
       await menu(actions('Mandate'), /^Configure form$/);
       expect(configure).toHaveBeenCalledWith(mandate);
       await menu(actions('Mandate'), /^Duplicate$/);

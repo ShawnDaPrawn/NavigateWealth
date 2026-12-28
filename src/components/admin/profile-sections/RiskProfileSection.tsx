@@ -124,13 +124,14 @@ export function RiskProfileSection({
                     className="space-y-4 rounded-lg border-2 border-gray-200 bg-white p-6"
                   >
                     <div>
-                      <h4 className="mb-1 text-base text-gray-900">
+                      <h4 id={`${question.key}-question`} className="mb-1 text-base text-gray-900">
                         {question.number}. {question.prompt}
                       </h4>
                       <p className="text-xs text-gray-500">{question.helperText}</p>
                     </div>
 
                     <RadioGroup
+                      aria-labelledby={`${question.key}-question`}
                       value={selectedValue === 0 ? '' : String(selectedValue)}
                       onValueChange={(value) => {
                         const numericValue = Number.parseInt(value, 10);

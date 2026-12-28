@@ -337,6 +337,14 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
         ? 'Complete - compile required'
         : 'In progress';
 
+  const notReady =
+    !allModulesComplete ||
+    !hasCompiledOutput ||
+    !hasConfirmedAccuracy ||
+    !hasReviewedCompilation ||
+    isGenerating ||
+    isLocked;
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -535,11 +543,12 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
           <div className="space-y-3">
             <div className="flex items-start space-x-2">
               <Checkbox
+                id="roa-accurate"
                 checked={hasConfirmedAccuracy}
                 onCheckedChange={(checked) => setHasConfirmedAccuracy(checked === true)}
               />
               <div className="space-y-1">
-                <Label className="text-sm font-medium">
+                <Label htmlFor="roa-accurate" className="text-sm font-medium">
                   I confirm that all information is accurate and complete
                 </Label>
                 <p className="text-xs text-muted-foreground">
@@ -551,12 +560,14 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
 
             <div className="flex items-start space-x-2">
               <Checkbox
+                id="roa-reviewed"
                 checked={hasReviewedCompilation}
                 onCheckedChange={(checked) => setHasReviewedCompilation(checked === true)}
                 disabled={!hasCompiledOutput}
               />
               <div className="space-y-1">
                 <Label
+                  htmlFor="roa-reviewed"
                   className={`text-sm font-medium ${!hasCompiledOutput ? 'text-muted-foreground' : ''}`}
                 >
                   I have reviewed the compiled Record of Advice, validation results, and the module
@@ -584,14 +595,7 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
 
             <Button
               onClick={() => generateDocuments('docx')}
-              disabled={
-                !allModulesComplete ||
-                !hasCompiledOutput ||
-                !hasConfirmedAccuracy ||
-                !hasReviewedCompilation ||
-                isGenerating ||
-                isLocked
-              }
+              disabled={notReady}
               className="flex-1"
             >
               {isGenerating ? (
@@ -610,14 +614,7 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
             <Button
               variant="outline"
               onClick={() => generateDocuments('pdf')}
-              disabled={
-                !allModulesComplete ||
-                !hasCompiledOutput ||
-                !hasConfirmedAccuracy ||
-                !hasReviewedCompilation ||
-                isGenerating ||
-                isLocked
-              }
+              disabled={notReady}
               className="flex-1"
             >
               <Printer className="h-4 w-4 mr-2" />
@@ -627,14 +624,7 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
             <Button
               variant="secondary"
               onClick={() => generateDocuments('both')}
-              disabled={
-                !allModulesComplete ||
-                !hasCompiledOutput ||
-                !hasConfirmedAccuracy ||
-                !hasReviewedCompilation ||
-                isGenerating ||
-                isLocked
-              }
+              disabled={notReady}
               className="flex-1"
             >
               <FileText className="h-4 w-4 mr-2" />
@@ -644,14 +634,7 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
             <Button
               variant="default"
               onClick={finaliseDraft}
-              disabled={
-                !allModulesComplete ||
-                !hasCompiledOutput ||
-                !hasConfirmedAccuracy ||
-                !hasReviewedCompilation ||
-                isGenerating ||
-                isLocked
-              }
+              disabled={notReady}
               className="flex-1"
             >
               <CheckCircle className="h-4 w-4 mr-2" />

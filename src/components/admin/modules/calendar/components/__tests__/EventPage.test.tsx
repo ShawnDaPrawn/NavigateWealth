@@ -125,7 +125,8 @@ describe('EventPage', () => {
   it('offers date, start time and duration instead of raw datetime inputs', () => {
     render(<EventPage initialMode="edit" onClose={noop} onSubmit={noopSubmit} />);
 
-    expect(screen.getByRole('button', { name: 'Date' })).toBeTruthy();
+    // With the date that is chosen: "Date" alone would hide it from a screen reader.
+    expect(screen.getByRole('button', { name: /^Date: \w{3}, \d+ \w{3} \d{4}$/ })).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'Start time' })).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'Duration' })).toBeTruthy();
     expect(screen.getByRole('radiogroup', { name: 'Event type' })).toBeTruthy();
