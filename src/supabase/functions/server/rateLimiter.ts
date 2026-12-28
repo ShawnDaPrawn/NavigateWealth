@@ -2,6 +2,7 @@
 // Protects against brute force attacks and abuse
 
 import * as kv from './kv_store.tsx';
+import { createKvRepository } from './repositories/kv-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { createClient } from './supabase-sdk.ts';
 
@@ -106,6 +107,26 @@ export async function checkRateLimit(
       blocked: true,
       reason: 'Unable to validate request rate. Please try again later.',
     };
+  }
+}
+
+/**
+ * Take back the one attempt that `checkRateLimit` just counted, because no
+ * password was tried. A count that another attempt has changed meanwhile is read
+ * again, so nobody else's attempt is lost.
+ */
+export async function returnAttempt(identifier: string, action: string): Promise<void> {
+  const counts = createKvRepository<{ attempts?: number }>(`ratelimit:${action}:`);
+  try {
+    for (let tries = 0; tries < 3; tries += 1) {
+      const stored = await counts.get(identifier);
+      const attempts = stored?.attempts ?? 0;
+      if (attempts < 1) return;
+      const less = { ...stored, attempts: attempts - 1 };
+      if (await counts.putIf(identifier, less, 'attempts', String(attempts))) return;
+    }
+  } catch (error) {
+    log.warn('Failed to return an attempt', { error: String(error) });
   }
 }
 

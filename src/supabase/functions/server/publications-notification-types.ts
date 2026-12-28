@@ -172,6 +172,7 @@ export interface NewsletterSubscription {
   name?: string;
   confirmed: boolean;
   active?: boolean;
+  unsubscribedAt?: string | null;
 }
 
 export interface ExternalContact {

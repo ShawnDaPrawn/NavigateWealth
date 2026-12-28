@@ -3,7 +3,7 @@
  *
  * Audiences are the existing communication groups — the studio deliberately
  * introduces no parallel list system. POPIA invariant: anyone whose
- * `newsletter:{email}` record says `active: false` is excluded from every
+ * `newsletter:{email}` record says that they left is excluded from every
  * campaign audience, whatever group membership says. So is a closed or
  * suspended client.
  *
@@ -14,6 +14,7 @@ import { ValidationError } from './error.middleware.ts';
 import { withCurrentMembers } from './communication-group-members.ts';
 import { getGroupById, getGroups } from './communication-repo.ts';
 import { getAllClients } from './communication-messaging.ts';
+import { hasLeftNewsletter } from './newsletter-consent.ts';
 import { listSubscribers } from './newsletter-service.ts';
 import { listClosedClientEmails } from './closed-client-emails.ts';
 import type { NewsletterAudienceItem, NewsletterListView } from './newsletter-studio-types.ts';
@@ -43,7 +44,7 @@ function eligibleSubscribers(subscribers: SubscriberRecord[]): SubscriberRecord[
 
 /** Addresses no campaign may reach, whichever list they are on. */
 async function listExcluded(subscribers: SubscriberRecord[]): Promise<Set<string>> {
-  const optedOut = subscribers.filter((s) => s.active === false).map((s) => s.email.toLowerCase());
+  const optedOut = subscribers.filter(hasLeftNewsletter).map((s) => s.email.toLowerCase());
   return new Set([...optedOut, ...(await listClosedClientEmails())]);
 }
 

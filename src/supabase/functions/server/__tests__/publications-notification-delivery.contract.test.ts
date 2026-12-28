@@ -191,6 +191,18 @@ describe('deliverTrackedNotificationRecord', () => {
     });
   });
 
+  it('still emails a reader whose address waits for a confirmation', async () => {
+    publishArticle();
+    const record = await newRecord();
+    kvStore.set(`newsletter:${record.recipientEmail}`, {
+      email: record.recipientEmail,
+      confirmed: false,
+      active: false,
+    });
+    await deliverTrackedNotificationRecord(ARTICLE, record);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+  });
+
   it('gives up after a single attempt on a terminal provider error', async () => {
     publishArticle();
     const record = await newRecord('bounced@example.com');

@@ -117,9 +117,10 @@ beforeEach(() => {
   });
   vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(function (
     this: HTMLCanvasElement,
+    type = 'image/png',
   ) {
     const { width, height, ink } = bitmapOf(this);
-    return `data:image/png;base64,${btoa(JSON.stringify({ width, height, ink: [...ink] }))}`;
+    return `data:${type};base64,${btoa(JSON.stringify({ width, height, ink: [...ink] }))}`;
   });
   vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockImplementation(
     () => ({ left: 0, top: 0, ...pad }) as DOMRect,
@@ -378,22 +379,39 @@ describe.each([
       expect(printed(saved(onSave)).colours).toEqual(['picture']);
     });
 
-    it('says so when the picture cannot be read', async () => {
+    // The signed document ignores the note by which a phone turns its photo.
+    it('draws a photo again, the way the screen shows it and no larger than needed', async () => {
+      vi.stubGlobal('Image', loadedImage(true, 3000, 4000));
+      const onSave = show();
+      go(/upload/i);
+      choose(picture('image/jpeg'));
+      await screen.findByAltText('Uploaded signature');
+      fireEvent.click(adopt());
+      expect(saved(onSave)).toMatch(/^data:image\/jpeg;base64,/);
+      expect(printed(saved(onSave))).toEqual({
+        width: 1200,
+        height: 1600,
+        inked: 1,
+        colours: ['picture'],
+      });
+    });
+
+    it.each(['image/webp', 'image/jpeg'])('says so when the %s cannot be read', async (type) => {
       vi.stubGlobal('Image', loadedImage(false));
       const refusedWith = refusals();
       show();
       go(/upload/i);
-      choose(picture('image/webp'));
+      choose(picture(type));
       await refusedWith('That image could not be read. Please upload a PNG or JPG.');
     });
   });
 });
 
 /** An Image that loads (or fails) the moment its source is set. */
-function loadedImage(loads: boolean) {
+function loadedImage(loads: boolean, width = 40, height = 20) {
   return class {
-    naturalWidth = 40;
-    naturalHeight = 20;
+    naturalWidth = width;
+    naturalHeight = height;
     onload: (() => void) | null = null;
     onerror: (() => void) | null = null;
     set src(_: string) {

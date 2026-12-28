@@ -649,7 +649,7 @@
   font-weight: 600;
 }
 
-/* Link unavailable, declined */
+/* Link unavailable, no answer, already signed, declined */
 .nw-site .nwes-end {
   display: flex;
   flex-direction: column;
@@ -675,6 +675,11 @@
   background: var(--nw-paper-2);
   border: 1px solid var(--nw-line);
   color: var(--nw-text);
+}
+.nw-site .nwes-end-badge--done {
+  background: var(--nwes-success-bg);
+  border: 1px solid var(--nwes-success-bg);
+  color: var(--nw-success);
 }
 .nw-site .nwes-end-title {
   margin-top: 4px;

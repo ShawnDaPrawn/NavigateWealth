@@ -233,6 +233,9 @@ beforeAll(() => {
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
+  // The key a signing is sent under is random; here both designs get the same.
+  vi.spyOn(crypto, 'getRandomValues').mockImplementation((bytes) => bytes);
   vi.spyOn(window, 'open').mockImplementation(() => null);
   vi.spyOn(window, 'close').mockImplementation(() => {});
 });
@@ -399,6 +402,7 @@ describe('the Navigator signing page sends exactly what the live page sends', ()
     ]);
     const [submit] = byEndpoint('submit');
     expect(submit.method).toBe('POST');
+    expect(submit.headers).toMatchObject({ 'Idempotency-Key': '0'.repeat(32) });
     expect(submit.body).toEqual({
       access_token: TOKEN,
       signature_data: [
@@ -630,6 +634,15 @@ describe('the Navigator signing page sends exactly what the live page sends', ()
   });
 });
 
+async function expectAccessible() {
+  const off = { enabled: false };
+  const { violations } = await axe.run(document, {
+    runOnly: ['wcag2a', 'wcag2aa'],
+    rules: { 'color-contrast': off, 'document-title': off, 'html-has-lang': off },
+  });
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);
+}
+
 describe('each state, as the board draws it, with the live words', () => {
   it('loads with the live words while the link is checked', async () => {
     vi.stubGlobal(
@@ -667,17 +680,11 @@ describe('each state, as the board draws it, with the live words', () => {
     expect(calls).toEqual([]);
   });
 
-  it("shows the server's refusal and a voided document in the live words", async () => {
-    startServer({ validate: () => ({ status: 400, body: { error: 'Invalid or expired token' } }) });
+  it("shows the server's reason when a document can no longer be signed", async () => {
+    startServer({ validate: () => ({ status: 410, body: { error: 'It was withdrawn.' } }) });
     await renderPage('navigator');
     await heading('Link Unavailable');
-    expect(screen.getByText('Invalid or expired token')).toBeTruthy();
-    cleanup();
-
-    startServer({ validate: ok(session({ envelope_status: 'voided' })) });
-    await renderPage('navigator');
-    await heading('Link Unavailable');
-    expect(screen.getByText('This document has been voided by the sender.')).toBeTruthy();
+    expect(screen.getByText('It was withdrawn.')).toBeTruthy();
   });
 
   it('shows the help line with the firm address and the "Powered by" line', async () => {
@@ -768,8 +775,10 @@ describe('each state, as the board draws it, with the live words', () => {
   });
 
   it('completes with the live words and the signer', async () => {
-    startServer({ validate: ok(session({ signer_status: 'signed' })) });
+    startServer({ validate: ok(session()) });
     await renderPage('navigator');
+    await signEverything('navigator');
+    await submitWithConsent();
     await heading('Document Signed Successfully');
     expect(screen.getByText('Ann Example')).toBeTruthy();
     expect(screen.getByText('Email Confirmation')).toBeTruthy();
@@ -777,6 +786,7 @@ describe('each state, as the board draws it, with the live words', () => {
       screen.getByText('Your e-signature is legally binding under the ECTA and securely stored.'),
     ).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Close' }).getAttribute('href')).toBe('/');
+    await expectAccessible();
   });
 });
 
@@ -794,7 +804,7 @@ describe('accessibility (axe-core, WCAG 2.1 AA)', () => {
       { signer_status: 'pending', challenge_required: true, missing_factors: ['kba'] },
       'Verify your identity',
     ],
-    ['completed', { signer_status: 'signed' }, 'Document Signed Successfully'],
+    ['already signed', { signer_status: 'signed' }, 'You have already signed'],
     ['workspace', {}, 'Record of Advice'],
   ];
   it.each(cases)('%s', async (_name, over, title) => {
@@ -804,16 +814,6 @@ describe('accessibility (axe-core, WCAG 2.1 AA)', () => {
     // Audit the workspace with its document and fields drawn, not the
     // loading state it shows first.
     await waitFor(() => expect(screen.queryByText('Loading document...')).toBeNull());
-    const result = await axe.run(document, {
-      runOnly: ['wcag2a', 'wcag2aa'],
-      rules: {
-        'color-contrast': { enabled: false },
-        'document-title': { enabled: false },
-        'html-has-lang': { enabled: false },
-      },
-    });
-    expect(
-      result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' | ')}`),
-    ).toEqual([]);
+    await expectAccessible();
   });
 });

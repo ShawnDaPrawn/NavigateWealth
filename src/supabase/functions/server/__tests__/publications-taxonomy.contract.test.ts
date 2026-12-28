@@ -156,6 +156,24 @@ describe.each(['/categories', '/types'])('%s', (list) => {
     expect((await send('PUT', `${list}/gone`, { name: 'Back' })).status).toBe(404);
   });
 
+  it('keeps one that an article still uses, a draft included', async () => {
+    const field = list === '/categories' ? 'category_id' : 'type_id';
+    kvStore.set('article:3', { id: '3', status: 'draft', [field]: 'cover' });
+    const refuse = async () => {
+      const res = await send('DELETE', `${list}/cover`);
+      expect(res.status).toBe(409);
+      return ((await res.json()) as Json).error;
+    };
+    expect(await refuse()).toMatch(/^1 article is .+ Give it another .+ inactive\.$/);
+    kvStore.set('article:4', { id: '4', status: 'published', [field]: 'cover' });
+    expect(await refuse()).toMatch(/^2 articles are .+ Give them another .+ inactive\.$/);
+    expect(await read(`${list}/cover`)).toEqual(cover);
+
+    for (const id of ['3', '4']) kvStore.set(`article:${id}`, { id, [field]: 'another' });
+    expect((await send('DELETE', `${list}/cover`)).status).toBe(200);
+    expect((await send('DELETE', `${list}/cover`)).status).toBe(404);
+  });
+
   it('never lets an edit move one onto another', async () => {
     const res = await send('PUT', `${list}/tax`, { id: 'cover', description: 'Tax matters' });
     expect(((await res.json()) as Json).data).toMatchObject({ id: 'tax', slug: 'tax' });
@@ -167,7 +185,7 @@ describe.each(['/categories', '/types'])('%s', (list) => {
     ['GET', `${list}/tax`, kv.get],
     ['POST', list, kv.set],
     ['PUT', `${list}/tax`, kv.set],
-    ['DELETE', `${list}/tax`, kv.del],
+    ['DELETE', `${list}/cover`, kv.del],
   ] as const)(
     'reports a store failure on %s %s, not an empty list or a success',
     async (method, path, step) => {

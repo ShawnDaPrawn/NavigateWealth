@@ -84,7 +84,8 @@ import { Hono } from 'npm:hono';
 
 const accessRoutes = (await import('../esign-signer-access-routes.ts')).default;
 const extrasRoutes = (await import('../esign-signer-extras-routes.ts')).default;
-const { issueSignerDownloadGrant } = await import('../esign-services.ts');
+const { issueSignerDownloadGrant, rotateSignerToken } = await import('../esign-services.ts');
+const { hardDeleteEnvelope } = await import('../esign-recovery-bin.ts');
 
 const app = new Hono();
 app.route('/', accessRoutes);
@@ -400,6 +401,85 @@ function addPending(order: number) {
 }
 const digests = () =>
   [...kvStore.keys()].filter((k) => k.startsWith('esign:notify:digest:sender:'));
+
+// Signing uses the link up. Whoever opened it once more, usually to find their
+// copy, was told that it had expired and to ask for a new one.
+describe('opening the link again after signing', () => {
+  const signed = {
+    signer_status: 'signed',
+    envelope_title: 'Record of advice',
+    envelope_status: 'partially_signed',
+    signer_language: 'af',
+  };
+  const signNow = async () => {
+    seed(sender, { requires_otp: false, language: 'af' });
+    addPending(2);
+    expect((await post('submit', sign)).status).toBe(200);
+  };
+
+  it('says that they have signed, and nothing else about the document', async () => {
+    await signNow();
+    const again = await validate();
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual(signed);
+    // The client portal's link is the renewed one.
+    const { access_token } = kvStore.get(signerKey) as { access_token: string };
+    expect(await (await validate(access_token)).json()).toEqual(signed);
+  });
+
+  it('opens nothing with the used link', async () => {
+    await signNow();
+    for (const action of ['submit', 'reject', 'resend-otp', 'saved-signature'])
+      expect((await post(action, { ...sign, signature: 'x', reason: 'x' })).status).toBe(404);
+    expect((await app.request('/signer/download/tok-live')).status).toBe(404);
+  });
+
+  it.each([
+    ['recalled', { status: 'voided' }],
+    ['declined by somebody else', { status: 'declined' }],
+    ['deleted', { deleted_at: '2026-12-01T08:00:00Z' }],
+  ])('does not vouch for a document that was %s since', async (_what, change) => {
+    await signNow();
+    const key = EsignKeys.envelope(ENV);
+    kvStore.set(key, { ...(kvStore.get(key) as object), ...change });
+    expect((await validate()).status).toBe(404);
+  });
+
+  it('keeps a link that was replaced without a signature dead', async () => {
+    seed();
+    await rotateSignerToken(SIGNER, 'reminder');
+    expect((await validate()).status).toBe(404);
+  });
+
+  it('forgets the link when the document is deleted for good', async () => {
+    await signNow();
+    const used = () => [...kvStore.keys()].filter((k) => k.startsWith('esign:token-used:'));
+    kvStore.set('esign:token-used:other', { signer_id: 's', envelope_id: 'another' });
+    await hardDeleteEnvelope(ENV);
+    expect(used()).toEqual(['esign:token-used:other']);
+  });
+});
+
+describe('opening the link of a document that cannot be signed any more', () => {
+  it.each([
+    ['voided', 'The sender has withdrawn this document'],
+    ['declined', 'This document was declined'],
+    ['expired', 'The last day to sign this document has passed'],
+    ['completed', 'This document can no longer be signed'],
+  ])('tells the signer of a %s one why', async (status, why) => {
+    seed({ status });
+    const answer = await validate();
+    expect(answer.status).toBe(410);
+    expect(((await answer.json()) as { error: string }).error).toContain(why);
+  });
+
+  it('says so when the last day has passed and nothing has marked it yet', async () => {
+    seed({ expires_at: new Date(Date.now() - 1000).toISOString() });
+    expect(await (await validate()).json()).toEqual({
+      error: expect.stringContaining('The last day to sign this document has passed'),
+    });
+  });
+});
 
 describe('signer decisions', () => {
   it.each(['submit', 'reject'])(

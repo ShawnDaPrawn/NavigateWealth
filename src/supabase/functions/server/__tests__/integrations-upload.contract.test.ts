@@ -26,6 +26,7 @@ vi.mock('../auth-mw.ts', async () => {
 });
 
 import app from '../integrations-upload-routes.ts';
+import * as kv from '../kv_store.tsx';
 
 type Json = Record<string, any>;
 const POLICIES = 'policies:client:11111111-2222-4333-8444-555555555555';
@@ -155,6 +156,35 @@ describe('committing a file', () => {
     configure({ autoPublish: true });
     const { result } = (await upload('commit')).body;
     expect(result).toMatchObject({ insertedRows: 1, autoPublished: true });
+    expect(policy().data.current_value).toBe(250);
+    const { run } = await read(`/sync-runs/${result.runId}`);
+    expect(run).toMatchObject({ status: 'partially_published', summary: { publishedRows: 1 } });
+    expect(run.publishingAt).toBeUndefined();
+  });
+
+  it('can be found and accepted again when applying it was cut off', async () => {
+    configure({ autoPublish: true });
+    let atTheChange: Json[] = [];
+    const write = vi.mocked(kv.set).getMockImplementation()!;
+    vi.mocked(kv.set).mockImplementation(async (key: string, value: unknown) => {
+      if (key === POLICIES) atTheChange = stored('sync-run:').map((k) => kvStore.get(k) as Json);
+      await write(key, value);
+    });
+    await upload('commit');
+    vi.mocked(kv.set).mockImplementation(write);
+
+    expect(atTheChange).toHaveLength(1);
+    expect(atTheChange[0]).toMatchObject({
+      status: 'staged',
+      rows: [{ matchStatus: 'matched', diffs: [{ oldValue: 100, newValue: 250 }] }, {}],
+    });
+    // Nobody decides on it while its rows are being written. The claim lapses.
+    expect((await accept(atTheChange[0].id)).status).toBe(200);
+    kvStore.set(`sync-run:${atTheChange[0].id}`, atTheChange[0]);
+    expect((await accept(atTheChange[0].id)).status).toBe(409);
+    const lapsed = { ...atTheChange[0], publishingAt: '2026-01-01T00:00:00.000Z' };
+    kvStore.set(`sync-run:${lapsed.id}`, lapsed);
+    expect((await accept(lapsed.id)).status).toBe(200);
     expect(policy().data.current_value).toBe(250);
   });
 });

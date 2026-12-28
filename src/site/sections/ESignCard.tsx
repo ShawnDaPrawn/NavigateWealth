@@ -2,8 +2,8 @@
  * The signing page's card states, as the ESign board draws them: a ruled
  * paper page with the logo, one card with a coloured band across its top,
  * and the help and "Powered by" lines under it. Here: the frame, and the
- * loading, waiting, link-unavailable and declined cards. The identity checks
- * are in ESignVerify.tsx.
+ * loading, waiting, link-unavailable, no-answer, already-signed and declined
+ * cards. The identity checks are in ESignVerify.tsx.
  *
  * Every word is the live page's (SignerLandingPage.tsx and the signer i18n
  * dictionary), in the signer's language.
@@ -129,8 +129,62 @@ export function ESignExpired({
       <p className="nwes-end-text" role="alert">
         {message || t('expired.fallback', lang)}
       </p>
+      {!message && <p className="nwes-end-text">{t('expired.newest', lang)}</p>}
       <HomeLink className="nw-btn nwes-end-action" onNavigate={onHome}>
         {t('expired.return', lang)}
+      </HomeLink>
+    </div>
+  );
+}
+
+/** No proper answer says nothing about the link, so it can be opened again from here. */
+export function ESignUnreachable({
+  lang,
+  message,
+  onRetry,
+}: {
+  lang: SignerLang;
+  /** The server's own reason, such as too many requests, when it gave one. */
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="nwes-end">
+      <span className="nwes-end-badge nwes-end-badge--muted">
+        <ESignIcon name="unlink" size={28} />
+      </span>
+      <h1 className="nw-h nwes-title nwes-end-title">{t('unreachable.title', lang)}</h1>
+      <p className="nwes-end-text" role="alert">
+        {message || t('unreachable.body', lang)}
+      </p>
+      <button type="button" className="nw-btn nwes-end-action" onClick={onRetry}>
+        {t('unreachable.retry', lang)}
+      </button>
+    </div>
+  );
+}
+
+/** The link opened again by somebody who has signed. */
+export function ESignAlreadySigned({
+  lang,
+  title,
+  onHome,
+}: {
+  lang: SignerLang;
+  title: string;
+  onHome: () => void;
+}) {
+  return (
+    <div className="nwes-end">
+      <span className="nwes-end-badge nwes-end-badge--done">
+        <ESignIcon name="check" size={28} />
+      </span>
+      <h1 className="nw-h nwes-title nwes-end-title">{t('signed.title', lang)}</h1>
+      <p className="nwes-end-text" role="status">
+        {t('signed.body', lang, { title })}
+      </p>
+      <HomeLink className="nw-outline nwes-end-action" onNavigate={onHome}>
+        {t('rejected.close', lang)}
       </HomeLink>
     </div>
   );

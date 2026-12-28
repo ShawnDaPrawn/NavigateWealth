@@ -49,6 +49,14 @@ export function listArticleCandidates(
   return articles.listAll('Admin publications list across all editorial states');
 }
 
+/** How many articles carry this category or type, drafts and archived ones included. */
+export async function countArticlesWith(
+  field: 'category_id' | 'type_id',
+  id: string,
+): Promise<number> {
+  return (await kv.getByPrefixWhereFieldEquals(ARTICLE_PREFIX, field, id)).length;
+}
+
 export async function findArticleBySlug(slug: string): Promise<Article | undefined> {
   const found: Article[] = await kv.getByPrefixWhereFieldEquals(ARTICLE_PREFIX, 'slug', slug);
   // Strict comparison even for a malformed record.

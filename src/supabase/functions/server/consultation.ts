@@ -105,8 +105,9 @@ function getMinBookingDate(): Date {
 function validateBookingDateTime(dateStr: string, timeStr: string): string | null {
   // Parse the date
   const bookingDate = new Date(dateStr + 'T00:00:00');
-  if (isNaN(bookingDate.getTime())) {
-    return `Invalid date format: ${dateStr}`;
+  // 30 February would be read as 2 March.
+  if (isNaN(bookingDate.getTime()) || localDateString(bookingDate) !== dateStr) {
+    return `Invalid date: ${dateStr}`;
   }
 
   // Check weekends
@@ -129,7 +130,7 @@ function validateBookingDateTime(dateStr: string, timeStr: string): string | nul
 
   // Validate time format and office hours (08:30–16:30)
   if (timeStr) {
-    const timeMatch = timeStr.match(/^(\d{2}):(\d{2})$/);
+    const timeMatch = timeStr.match(/^(\d{2}):([0-5]\d)$/);
     if (!timeMatch) {
       return `Invalid time format: ${timeStr}. Expected HH:MM`;
     }

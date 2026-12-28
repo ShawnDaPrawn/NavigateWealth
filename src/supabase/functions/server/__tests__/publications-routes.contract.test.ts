@@ -190,7 +190,8 @@ const retryJob = { id: 'queue', status: 'queued', recipientCount: 2 };
 const blast = { recipientCount: 10 };
 
 function seed(id = 'a', status = 'draft', extra: Record<string, unknown> = {}) {
-  kvStore.set('article:' + id, { ...draft, id, slug: 'market-news', status, ...extra });
+  const updated_at = '2026-01-01T00:00:00.000Z';
+  kvStore.set('article:' + id, { ...draft, id, slug: 'market-news', status, updated_at, ...extra });
 }
 async function call(method: string, url: string, body?: unknown, status = 200) {
   const res = await publications.request(url, {
