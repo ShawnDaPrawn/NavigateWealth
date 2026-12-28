@@ -3,14 +3,11 @@
  *
  * Full-screen-style dialog for viewing envelope details.
  *
- * Fixes in this revision:
- *  - Activity tab now references correct audit event fields (action, at, ip, email)
- *  - Activity events are lazy-loaded via esignApi.getAuditTrail when the tab is selected
- *  - Preview Document fetches the document URL and opens in a new tab
- *  - Visual improvements: compact detail grid, event-type icons, better layout
+ * The Activity tab is the inspector's own list (EnvelopeActivity), which reads
+ * the whole log: `envelope.audit_events` holds only the last few events.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -22,41 +19,30 @@ import { Button } from '../../../../ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../../ui/tabs';
 import { Card, CardContent } from '../../../../ui/card';
 import { Badge } from '../../../../ui/badge';
-import { Skeleton } from '../../../../ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../../ui/tooltip';
 import {
   Download,
   Send,
   Ban,
-  Eye,
   Calendar,
   Users,
   FileText,
   Mail,
-  History,
   CheckCircle2,
-  XCircle,
   Clock,
   Shield,
-  ShieldCheck,
-  Bell,
-  FilePlus,
-  PenTool,
-  UserPlus,
   ExternalLink,
   Copy,
   Check,
-  AlertCircle,
-  Globe,
   Award,
 } from 'lucide-react';
 import { StatusBadge } from './StatusBadge';
 import { SigningProgressTimeline } from './SigningProgressTimeline';
 import { ReminderConfigPanel, SigningModeSelector } from './ReminderSettingsPanel';
-import type { EsignEnvelope, EsignAuditEvent } from '../types';
-import { esignApi } from '../api';
+import type { EsignEnvelope } from '../types';
 import { openEnvelopeCertificate, openEnvelopeDocument } from '../utils/openEnvelopeFile';
-import { format, differenceInDays, formatDistanceToNow } from 'date-fns';
+import { format, differenceInDays } from 'date-fns';
+import { EnvelopeActivity } from './EnvelopeActivity';
 import { VoidEnvelopeDialog } from './VoidEnvelopeDialog';
 import { EnvelopeFileButton } from './EnvelopeFileButton';
 
@@ -80,15 +66,6 @@ const formatDateTime = (dateString?: string | null): string => {
   }
 };
 
-const formatRelative = (dateString?: string | null): string => {
-  if (!dateString) return '';
-  try {
-    return formatDistanceToNow(new Date(dateString), { addSuffix: true });
-  } catch {
-    return '';
-  }
-};
-
 const getDaysUntilExpiry = (dateString?: string | null): number | null => {
   if (!dateString) return null;
   try {
@@ -97,108 +74,6 @@ const getDaysUntilExpiry = (dateString?: string | null): number | null => {
     return null;
   }
 };
-
-// ==================== AUDIT EVENT CONFIG ====================
-
-interface AuditEventStyle {
-  label: string;
-  icon: React.ElementType;
-  color: string;
-  bgColor: string;
-}
-
-/** By the names the server writes. A few were names that nothing ever wrote. */
-const AUDIT_EVENT_CONFIG: Record<string, AuditEventStyle> = {
-  envelope_created: {
-    label: 'Envelope Created',
-    icon: FilePlus,
-    color: 'text-blue-600',
-    bgColor: 'bg-blue-50',
-  },
-  envelope_completed: {
-    label: 'Envelope Completed',
-    icon: CheckCircle2,
-    color: 'text-green-600',
-    bgColor: 'bg-green-50',
-  },
-  recalled: {
-    label: 'Envelope Recalled',
-    icon: Ban,
-    color: 'text-red-600',
-    bgColor: 'bg-red-50',
-  },
-  envelope_expired_auto: {
-    label: 'Envelope Expired',
-    icon: AlertCircle,
-    color: 'text-orange-600',
-    bgColor: 'bg-orange-50',
-  },
-  invite_sent: {
-    label: 'Signer Invited',
-    icon: UserPlus,
-    color: 'text-blue-600',
-    bgColor: 'bg-blue-50',
-  },
-  viewed: {
-    label: 'Document Opened',
-    icon: Eye,
-    color: 'text-cyan-600',
-    bgColor: 'bg-cyan-50',
-  },
-  signed: {
-    label: 'Document Signed',
-    icon: PenTool,
-    color: 'text-green-600',
-    bgColor: 'bg-green-50',
-  },
-  declined: {
-    label: 'Signing Declined',
-    icon: XCircle,
-    color: 'text-red-600',
-    bgColor: 'bg-red-50',
-  },
-  otp_sent: { label: 'OTP Sent', icon: Shield, color: 'text-amber-600', bgColor: 'bg-amber-50' },
-  otp_verified: {
-    label: 'OTP Verified',
-    icon: ShieldCheck,
-    color: 'text-green-600',
-    bgColor: 'bg-green-50',
-  },
-  reminder_sent: {
-    label: 'Reminder Sent',
-    icon: Bell,
-    color: 'text-amber-600',
-    bgColor: 'bg-amber-50',
-  },
-  document_uploaded: {
-    label: 'Document Uploaded',
-    icon: FileText,
-    color: 'text-blue-600',
-    bgColor: 'bg-blue-50',
-  },
-  fields_updated: {
-    label: 'Fields Updated',
-    icon: PenTool,
-    color: 'text-gray-600',
-    bgColor: 'bg-gray-50',
-  },
-};
-
-const DEFAULT_EVENT_STYLE: AuditEventStyle = {
-  label: 'Event',
-  icon: History,
-  color: 'text-gray-600',
-  bgColor: 'bg-gray-50',
-};
-
-function getEventStyle(action: string): AuditEventStyle {
-  return AUDIT_EVENT_CONFIG[action] || { ...DEFAULT_EVENT_STYLE, label: formatActionLabel(action) };
-}
-
-/** Convert snake_case action to Title Case label */
-function formatActionLabel(action: string): string {
-  return action.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-}
 
 // ==================== PROPS ====================
 
@@ -236,53 +111,12 @@ export function EnvelopeDetailsDialog({
   const [voidDialogOpen, setVoidDialogOpen] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
 
-  // Lazy-loaded audit events
-  const [auditEvents, setAuditEvents] = useState<EsignAuditEvent[]>([]);
-  const [auditLoading, setAuditLoading] = useState(false);
-  const [auditLoaded, setAuditLoaded] = useState(false);
-  const [auditError, setAuditError] = useState<string | null>(null);
-
   // Another document, or opened anew: start at the front.
   useEffect(() => {
     if (!open) return;
     setActiveTab('overview');
     setCopiedId(false);
   }, [open, envelope?.id]);
-
-  // The same document with news in it keeps its tab, and reads its activity again.
-  useEffect(() => {
-    if (!open || !envelope) return;
-    setAuditLoaded(false);
-    setAuditEvents([]);
-    setAuditError(null);
-  }, [open, envelope]);
-
-  // Lazy-load audit events when Activity tab is selected
-  const loadAuditEvents = useCallback(async () => {
-    if (!envelope || auditLoaded || auditLoading) return;
-
-    // `envelope.audit_events` holds only the last five. Shown here, they looked
-    // like all that ever happened to the document.
-    setAuditLoading(true);
-    setAuditError(null);
-    try {
-      const result = await esignApi.getAuditTrail(envelope.id);
-      setAuditEvents(result.events || []);
-      setAuditLoaded(true);
-    } catch (err) {
-      console.error('Failed to load audit trail:', err);
-      setAuditError('Unable to load activity log. Please try again.');
-    } finally {
-      setAuditLoading(false);
-    }
-  }, [envelope, auditLoaded, auditLoading]);
-
-  // A failed request stays on Try Again. Loading changes recreate the callback.
-  useEffect(() => {
-    if (open && activeTab === 'activity' && !auditError) {
-      loadAuditEvents();
-    }
-  }, [open, activeTab, auditError, loadAuditEvents]);
 
   if (!envelope) return null;
 
@@ -576,12 +410,7 @@ export function EnvelopeDetailsDialog({
 
               {/* ==================== ACTIVITY TAB ==================== */}
               <TabsContent value="activity" className="mt-4">
-                <ActivityTimeline
-                  events={auditEvents}
-                  loading={auditLoading}
-                  error={auditError}
-                  onRetry={loadAuditEvents}
-                />
+                <EnvelopeActivity envelope={envelope} />
               </TabsContent>
             </Tabs>
           </div>
@@ -622,136 +451,6 @@ function DetailItem({ icon: Icon, label, value, valueClassName, suffix }: Detail
             <span className="text-xs text-muted-foreground font-normal ml-1.5">{suffix}</span>
           )}
         </p>
-      </div>
-    </div>
-  );
-}
-
-// ==================== ACTIVITY TIMELINE ====================
-
-interface ActivityTimelineProps {
-  events: EsignAuditEvent[];
-  loading: boolean;
-  error: string | null;
-  onRetry: () => void;
-}
-
-function ActivityTimeline({ events, loading, error, onRetry }: ActivityTimelineProps) {
-  if (loading) {
-    return (
-      <div className="space-y-3">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="flex items-start gap-3">
-            <Skeleton className="h-8 w-8 rounded-full shrink-0" />
-            <div className="flex-1 space-y-1.5">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-3 w-24" />
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="text-center py-12">
-        <AlertCircle className="h-10 w-10 text-red-400 mx-auto mb-3" />
-        <p className="text-sm text-muted-foreground">{error}</p>
-        <Button variant="outline" size="sm" className="mt-3" onClick={onRetry}>
-          Try Again
-        </Button>
-      </div>
-    );
-  }
-
-  if (events.length === 0) {
-    return (
-      <div className="text-center py-12">
-        <History className="h-10 w-10 text-muted-foreground/20 mx-auto mb-3" />
-        <p className="text-sm text-muted-foreground">No activity recorded yet</p>
-      </div>
-    );
-  }
-
-  // Sort events newest first
-  const sorted = [...events].sort((a, b) => {
-    const timeA = a.at || '';
-    const timeB = b.at || '';
-    return timeB.localeCompare(timeA);
-  });
-
-  return (
-    <div className="relative">
-      {/* Vertical line */}
-      <div className="absolute left-[15px] top-4 bottom-4 w-px bg-border" />
-
-      <div className="space-y-0">
-        {sorted.map((event, index) => {
-          // Use correct field names: action (not event_type), at (not created_at)
-          const action = event.action || 'unknown';
-          const timestamp = event.at || '';
-          const style = getEventStyle(action);
-          const EventIcon = style.icon;
-          const isFirst = index === 0;
-
-          return (
-            <div key={event.id || index} className="relative flex gap-3 py-2.5">
-              {/* Icon node */}
-              <div
-                className={`relative z-10 flex-shrink-0 h-8 w-8 rounded-full flex items-center justify-center ${style.bgColor} ${style.color}`}
-              >
-                <EventIcon className="h-3.5 w-3.5" />
-              </div>
-
-              {/* Content */}
-              <div className="flex-1 min-w-0 pt-0.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`text-sm font-medium ${isFirst ? 'text-foreground' : 'text-foreground/80'}`}
-                  >
-                    {style.label}
-                  </span>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="text-[11px] text-muted-foreground whitespace-nowrap shrink-0">
-                        {formatRelative(timestamp)}
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent side="left">{formatDateTime(timestamp)}</TooltipContent>
-                  </Tooltip>
-                </div>
-
-                {/* Actor / context info */}
-                <div className="flex items-center gap-3 mt-0.5 flex-wrap">
-                  {event.email && (
-                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                      <Mail className="h-3 w-3" />
-                      {event.email}
-                    </span>
-                  )}
-                  {!!event.metadata?.signer_name && (
-                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                      <Users className="h-3 w-3" />
-                      {String(event.metadata.signer_name)}
-                    </span>
-                  )}
-                  {event.ip && (
-                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                      <Globe className="h-3 w-3" />
-                      {event.ip}
-                    </span>
-                  )}
-                  {!!event.metadata?.reason && (
-                    <span className="text-xs text-muted-foreground italic">
-                      &ldquo;{String(event.metadata.reason)}&rdquo;
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })}
       </div>
     </div>
   );

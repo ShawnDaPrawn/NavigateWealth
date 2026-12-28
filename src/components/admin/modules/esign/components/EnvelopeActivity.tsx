@@ -7,6 +7,7 @@ import { format } from 'date-fns';
 import { toast } from 'sonner';
 import {
   Ban,
+  Bell,
   FileText,
   Mail,
   History,
@@ -29,8 +30,9 @@ import {
 } from 'lucide-react';
 import { Button } from '../../../../ui/button';
 import { cn } from '../../../../ui/utils';
+import { describeAction } from '../../../../../shared/esign/eventWords';
 import { esignApi } from '../api';
-import type { EsignAuditEvent } from '../types';
+import type { EsignAuditEvent, EsignEnvelope } from '../types';
 import { DsButton, Notice } from '../../../layout/page';
 
 interface AuditDisplayInfo {
@@ -182,8 +184,33 @@ function getAuditDisplayInfo(action: string, metadata?: Record<string, unknown>)
         color: 'text-amber-600',
         bgColor: 'bg-amber-50 border-amber-200',
       };
+    case 'reminder_sent':
+      return {
+        icon: <Bell className="h-4 w-4" />,
+        label: 'Reminder Sent',
+        description: `Reminder sent to ${metadata?.signerName || 'recipient'}`,
+        color: 'text-amber-600',
+        bgColor: 'bg-amber-50 border-amber-200',
+      };
+    case 'envelope_expired_auto':
+      return {
+        icon: <AlertTriangle className="h-4 w-4" />,
+        label: 'Envelope Expired',
+        description: `${metadata?.signedCount ?? 0} of ${metadata?.totalSigners ?? '?'} had signed`,
+        color: 'text-amber-700',
+        bgColor: 'bg-amber-50 border-amber-200',
+      };
+    case 'recalled':
+      return {
+        icon: <Ban className="h-4 w-4" />,
+        label: 'Envelope Recalled',
+        description: (metadata?.reason as string) || 'The links of its signers no longer open',
+        color: 'text-red-600',
+        bgColor: 'bg-red-50 border-red-200',
+      };
     case 'voided':
     case 'envelope_voided':
+    case 'envelope_voided_bulk':
       return {
         icon: <Ban className="h-4 w-4" />,
         label: 'Envelope Voided',
@@ -202,18 +229,26 @@ function getAuditDisplayInfo(action: string, metadata?: Record<string, unknown>)
     default:
       return {
         icon: <History className="h-4 w-4" />,
-        label: action.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
-        description: `Action: ${action}`,
+        label: describeAction(action),
+        description: eventDetail(metadata),
         color: 'text-gray-600',
         bgColor: 'bg-gray-50 border-gray-200',
       };
   }
 }
 
+/** What an event without a sentence of its own is about: its reason, person or file. */
+function eventDetail(metadata: Record<string, unknown> = {}): string {
+  const { reason, signerName, filename } = metadata;
+  if (typeof reason === 'string') return `Reason: ${reason}`;
+  if (typeof signerName === 'string') return `For ${signerName}`;
+  return typeof filename === 'string' ? filename : '';
+}
+
 function formatAuditDateTime(dateString?: string): string {
   if (!dateString) return 'N/A';
   try {
-    return format(new Date(dateString), 'MMM d, yyyy h:mm:ss a');
+    return format(new Date(dateString), 'd MMM yyyy, HH:mm:ss');
   } catch {
     return 'Invalid Date';
   }
@@ -229,13 +264,15 @@ function getRelativeTime(dateString?: string): string {
     if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)}m ago`;
     if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)}h ago`;
     if (diffInSeconds < 604800) return `${Math.floor(diffInSeconds / 86400)}d ago`;
-    return format(date, 'MMM d');
+    return format(date, 'd MMM');
   } catch {
     return '';
   }
 }
 
-export function EnvelopeActivity({ envelopeId }: { envelopeId: string }) {
+/** The log is read again whenever the envelope brings news: a reminder, a signature. */
+export function EnvelopeActivity({ envelope }: { envelope: EsignEnvelope }) {
+  const envelopeId = envelope.id;
   const [events, setEvents] = useState<EsignAuditEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -262,7 +299,7 @@ export function EnvelopeActivity({ envelopeId }: { envelopeId: string }) {
     return () => {
       current = false;
     };
-  }, [envelopeId, attempt]);
+  }, [envelopeId, envelope, attempt]);
 
   const newestFirst = [...events].sort(
     (a, b) => new Date(b.at || 0).getTime() - new Date(a.at || 0).getTime(),
@@ -321,7 +358,7 @@ export function EnvelopeActivity({ envelopeId }: { envelopeId: string }) {
 
           <div className="space-y-0">
             {newestFirst.map((event, index) => {
-              const display = getAuditDisplayInfo(event.action, event.metadata);
+              const display = getAuditDisplayInfo(event.action || '', event.metadata);
               const eventTime = event.at;
               const isFirst = index === 0;
 
@@ -351,9 +388,11 @@ export function EnvelopeActivity({ envelopeId }: { envelopeId: string }) {
                         <p className="text-sm font-medium text-foreground leading-tight">
                           {display.label}
                         </p>
-                        <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                          {display.description}
-                        </p>
+                        {display.description && (
+                          <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+                            {display.description}
+                          </p>
+                        )}
                       </div>
                       <span className="text-[11px] text-muted-foreground shrink-0 whitespace-nowrap pt-0.5">
                         {getRelativeTime(eventTime)}

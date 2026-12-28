@@ -115,8 +115,7 @@ describe('envelope details dialog', () => {
     expect(props.onVoidEnvelope).toHaveBeenCalledWith(base.id, 'Wrong terms');
   });
 
-  it('leaves a failed activity request at Try Again until the user retries', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('leaves a failed activity request at "Try again" until the user retries', async () => {
     api.getAuditTrail
       .mockRejectedValueOnce(new Error('temporarily offline'))
       .mockResolvedValue({ events: [] });
@@ -125,14 +124,14 @@ describe('envelope details dialog', () => {
       tab('Activity');
     });
     expect(api.getAuditTrail).toHaveBeenCalledOnce();
-    expect(screen.getByText(/Unable to load activity/)).toBeTruthy();
-    click('Try Again');
-    await screen.findByText('No activity recorded yet');
+    expect(screen.getByText(/could not be loaded/)).toBeTruthy();
+    click('Try again');
+    await screen.findByText('No activity recorded');
     expect(api.getAuditTrail).toHaveBeenCalledTimes(2);
     expect(api.getAuditTrail).toHaveBeenLastCalledWith(base.id);
   });
 
-  it('loads activity on demand, preserves newest-first order and caches a successful fetch', async () => {
+  it('reads the whole activity on demand and shows it newest first', async () => {
     const events = [
       { action: 'envelope_sent', at: '2026-06-10T12:00:00Z' },
       {
@@ -153,15 +152,29 @@ describe('envelope details dialog', () => {
     expect(screen.getByText('No signers configured')).toBeTruthy();
     expect(api.getAuditTrail).not.toHaveBeenCalled();
     tab('Activity');
-    await screen.findByText('Custom Update');
+    await screen.findByText('Custom update');
     expect(
-      screen.getAllByText(/^(Custom Update|Envelope Sent|Unknown)$/).map((el) => el.textContent),
-    ).toEqual(['Custom Update', 'Envelope Sent', 'Unknown']);
-    expect(screen.getByText('“Revision”')).toBeTruthy();
+      screen.getAllByText(/^(Custom update|Envelope sent|Event)$/).map((el) => el.textContent),
+    ).toEqual(['Custom update', 'Envelope sent', 'Event']);
+    expect(screen.getByText('Reason: Revision')).toBeTruthy();
     expect(screen.getByText('192.0.2.1')).toBeTruthy();
-    tab('Overview');
-    tab('Activity');
     expect(api.getAuditTrail).toHaveBeenCalledOnce();
+  });
+
+  it('shows the activity of the document that is open, also when the one before answers last', async () => {
+    const before = Promise.withResolvers<unknown>();
+    const event = (reason: string) => ({ events: [{ action: 'recalled', metadata: { reason } }] });
+    api.getAuditTrail.mockImplementation(async (id: string) =>
+      id === base.id ? before.promise : event('Second'),
+    );
+    const { rerender } = render(<EnvelopeDetailsDialog {...props} envelope={base} />);
+    tab('Activity');
+    rerender(<EnvelopeDetailsDialog {...props} envelope={{ ...base, id: 'envelope-456' }} />);
+    tab('Activity');
+    await screen.findByText('Second');
+    await act(async () => before.resolve(event('First')));
+    expect(screen.getByText('Second')).toBeTruthy();
+    expect(screen.queryByText('First')).toBeNull();
   });
 
   it('distinguishes unavailable links and pending certificates, then opens valid links safely', async () => {
@@ -223,6 +236,11 @@ describe('envelope inspector', () => {
       { action: 'viewed', at: '2026-06-13T10:00:00' },
       { action: 'signed', at: '2026-06-15T11:55:00', metadata: { signerName: 'Alex' } },
       { action: 'email_failed', metadata: { recipients: ['a@example.test', 'b@example.test'] } },
+      { action: 'envelope_expired_auto', metadata: { signedCount: 2, totalSigners: 3 } },
+      { action: 'reminder_sent', metadata: { signerName: 'Bea' } },
+      { action: 'soft_deleted', metadata: { reason: 'withdrawn' } },
+      { action: 'evidence_pack_exported', metadata: { filename: 'signed.pdf' } },
+      { action: 'paused', metadata: { signerName: 'Alex' } },
       {
         id: 'f',
         action: 'invite_send_failed',
@@ -245,7 +263,12 @@ describe('envelope inspector', () => {
     expect(screen.getByText('Sent by SMS')).toBeTruthy();
     expect(screen.getByText('Document Opened')).toBeTruthy();
     expect(screen.getByText(/emailed to a@example.test, b@example.test\. Please/)).toBeTruthy();
-    expect(screen.getByText('Reminder Queued')).toBeTruthy();
+    expect(screen.getByText('Reminder queued')).toBeTruthy();
+    expect(screen.getByText('2 of 3 had signed')).toBeTruthy();
+    expect(screen.getByText('Reminder sent to Bea')).toBeTruthy();
+    expect(screen.getByText('Reason: withdrawn')).toBeTruthy();
+    expect(screen.getByText('signed.pdf')).toBeTruthy();
+    expect(screen.getByText('For Alex')).toBeTruthy();
     const times = screen.getAllByText(/^(Just now|5m ago|2h ago)$/);
     expect(times.map((t) => t.textContent)).toEqual(['Just now', '5m ago', '2h ago']);
     expect(screen.queryByText('unknown')).toBeNull();
@@ -280,6 +303,20 @@ describe('envelope inspector', () => {
     expect(toast.success).not.toHaveBeenCalled();
     await act(async () => pending.resolve());
     expect(button('Send reminder').disabled).toBe(false);
+  });
+
+  it('acts on the document that is open, also when the one before answers last', async () => {
+    const before = Promise.withResolvers<unknown>();
+    api.getEnvelope.mockImplementation(async (id: string) =>
+      id === base.id ? before.promise : null,
+    );
+    const { rerender } = render(<EnvelopeInspector {...props} envelope={base} />);
+    rerender(<EnvelopeInspector {...props} envelope={{ ...base, id: 'envelope-456' }} />);
+    expect(screen.getByText('Send reminder')).toBeTruthy();
+    await act(async () => before.resolve({ ...base, status: 'completed' }));
+    // Otherwise a finished document's buttons stood on one that still waits.
+    expect(screen.getByText('Send reminder')).toBeTruthy();
+    expect(screen.queryByText('Download')).toBeNull();
   });
 
   it('uses the refreshed completed state for actions even if the list still shows sent', async () => {

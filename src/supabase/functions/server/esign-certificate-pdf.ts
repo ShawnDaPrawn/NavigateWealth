@@ -24,7 +24,6 @@ import {
   auditActor,
   auditDetail,
   channelLabel,
-  describeAction,
   describeDevice,
   fmtDate,
   fmtDateTime,
@@ -39,6 +38,7 @@ import {
   signerIdentityRows,
   wrapRuns,
 } from './esign-certificate-format.ts';
+import { describeAction } from '../../../shared/esign/eventWords.ts';
 import type { Run } from './esign-certificate-format.ts';
 
 /**
