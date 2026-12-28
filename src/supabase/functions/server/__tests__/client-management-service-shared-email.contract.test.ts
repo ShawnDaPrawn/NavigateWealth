@@ -169,9 +169,10 @@ describe('getAllClients', () => {
       },
     );
 
-    const clients = await new ClientsService().getAllClients({ search: 'charlotte-page-wood' });
-
-    expect(clients.map((c) => c.id)).toEqual(['charlotte']);
+    for (const search of ['charlotte-page-wood', 'Charlotte Page Wood', 'wood charlotte ']) {
+      const clients = await new ClientsService().getAllClients({ search });
+      expect(clients.map((c) => c.id)).toEqual(['charlotte']);
+    }
   });
 
   it('agrees with getClientById, so the drawer and the list cannot disagree', async () => {

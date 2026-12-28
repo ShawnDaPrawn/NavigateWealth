@@ -433,6 +433,10 @@ describe('filterClients', () => {
     expect(result[0].firstName).toBe('Alice');
   });
 
+  it.each(['Alice Wonder', 'wonder ali', ' alice '])('finds a client by "%s"', (search) => {
+    expect(filterClients(clients, { search }).map((c) => c.firstName)).toEqual(['Alice']);
+  });
+
   it('filters by search term (email)', () => {
     const result = filterClients(clients, { search: 'bob@test' });
     expect(result).toHaveLength(1);

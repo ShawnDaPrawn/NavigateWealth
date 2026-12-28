@@ -26,6 +26,7 @@ import { BackLink, Field, StickyFooter } from '../parts';
 import { SearchBox, SelectBox } from '../registers/controls';
 import { usePeople } from '../subjects';
 import { periodLabel, sample } from './fileReviews';
+import { matchesTyped } from '../../../../../shared/utils/matchesTyped';
 
 interface ReviewFile {
   id: string;
@@ -68,9 +69,8 @@ export function FileReviewRun({
   const showAll = anyClient || own.length === 0;
   const pool = showAll ? clients : own;
   const picked = new Set(files.map((f) => f.id));
-  const term = search.trim().toLowerCase();
   const matches = pool
-    .filter((c) => !picked.has(c.id) && (!term || c.name.toLowerCase().includes(term)))
+    .filter((c) => !picked.has(c.id) && matchesTyped(search, [c.name]))
     .slice(0, 8);
 
   const add = (ids: ReadonlyArray<{ id: string; name: string }>) =>
@@ -244,7 +244,7 @@ export function FileReviewRun({
                 ? 'Loading clients…'
                 : clientsFailed
                   ? 'The client records could not be loaded. Reload the page to try again.'
-                  : term
+                  : search.trim()
                     ? 'No client matches that name.'
                     : pool.length
                       ? 'Every client here has been picked.'

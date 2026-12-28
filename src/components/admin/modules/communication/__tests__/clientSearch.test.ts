@@ -15,6 +15,7 @@ describe('matchesClientSearch', () => {
     'ann',
     'BOTHA',
     'ann botha',
+    'botha ann',
     '@example',
     '1982',
     '082 123 4567',

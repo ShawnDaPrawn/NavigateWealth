@@ -14,6 +14,7 @@ import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
 import { Skeleton } from '../../../../ui/skeleton';
 import { useSearchInputAutofillGuard } from '@/shared/forms/useSearchInputAutofillGuard';
+import { matchesTyped } from '../../../../../shared/utils/matchesTyped';
 import {
   Table,
   TableBody,
@@ -150,7 +151,6 @@ export function ApplicationsTable({
   const filtered = useMemo(() => {
     const statuses = statusMap[activeTab];
     const since = submitted === 'all' ? null : Date.now() - Number(submitted) * 24 * 60 * 60 * 1000;
-    const q = searchQuery.trim().toLowerCase();
     return applications.filter((app) => {
       if (statuses && !statuses.includes(app.status)) return false;
       if (origin !== 'all' && originOf(app) !== origin) return false;
@@ -158,20 +158,15 @@ export function ApplicationsTable({
         const when = new Date(app.submitted_at || app.created_at).getTime();
         if (!(when >= since)) return false;
       }
-      if (!q) return true;
       const data = normalizeApplicationData(app.application_data);
-      const fullName = `${data.firstName || ''} ${data.lastName || ''}`.toLowerCase();
-      const email = (data.emailAddress || app.user_email || '').toLowerCase();
-      const phone = (data.cellphoneNumber || '').toLowerCase();
-      const id = (data.idNumber || '').toLowerCase();
-      const appNumber = (app.application_number || '').toLowerCase();
-      return (
-        fullName.includes(q) ||
-        email.includes(q) ||
-        phone.includes(q) ||
-        id.includes(q) ||
-        appNumber.includes(q)
-      );
+      return matchesTyped(searchQuery, [
+        data.firstName,
+        data.lastName,
+        data.emailAddress || app.user_email,
+        data.cellphoneNumber,
+        data.idNumber,
+        app.application_number,
+      ]);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- statusMap is constant
   }, [applications, activeTab, origin, submitted, searchQuery]);

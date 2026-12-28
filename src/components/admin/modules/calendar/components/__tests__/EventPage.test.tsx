@@ -74,6 +74,7 @@ const existingEvent = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  Element.prototype.scrollIntoView = vi.fn();
   loadedClients = clients;
 });
 
@@ -236,6 +237,20 @@ describe('EventPage', () => {
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ title: 'New title', client_id: 'client-1' });
     expect(onSubmit.mock.calls[0][0].attendees).toEqual(both);
     expect(screen.getByRole('button', { name: 'Remove Thandi Example' })).toBeTruthy();
+  });
+
+  it('adds the client that was pointed at, also when two share a name', async () => {
+    const namesake = { ...clients[0], id: 'client-2', email: 'other@example.com' };
+    loadedClients = [clients[0], namesake];
+    render(<EventPage initialMode="edit" onClose={noop} onSubmit={noopSubmit} />);
+    fireEvent.click(screen.getByRole('combobox', { name: /client/i }));
+    const options = await screen.findAllByRole('option');
+    expect(options).toHaveLength(2);
+    fireEvent.pointerMove(options[1]);
+    expect(options.map((option) => option.getAttribute('aria-selected'))).toEqual([
+      'false',
+      'true',
+    ]);
   });
 
   it('removes a client from the chips', () => {

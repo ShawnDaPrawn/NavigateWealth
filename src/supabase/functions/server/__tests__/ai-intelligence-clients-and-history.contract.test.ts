@@ -95,6 +95,15 @@ describe('finding a client', () => {
     expect(await found('i')).toEqual([]);
   });
 
+  it('reads the name where the client and staff change it', async () => {
+    const personalInformation = { firstName: 'Invented', lastName: 'Before' };
+    person('client-1', { firstName: 'Invented', lastName: 'Married', personalInformation });
+    for (const term of ['married', 'Married Invented']) {
+      expect(await found(term)).toMatchObject([{ user_id: 'client-1', last_name: 'Married' }]);
+    }
+    expect(await found('before')).toEqual([]);
+  });
+
   it('leaves out staff, closed accounts and people who were removed', async () => {
     person('staff-1', { firstName: 'Invented', role: 'admin' });
     person('client-2', { firstName: 'Invented', accountStatus: 'closed' });

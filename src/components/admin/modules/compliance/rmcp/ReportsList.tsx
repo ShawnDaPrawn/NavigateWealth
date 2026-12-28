@@ -48,6 +48,7 @@ import { BandPill, LoadFailed, LoadingRows, StatusPill } from '../parts';
 import { usePeople } from '../subjects';
 import { KIND_LABELS, shownRating, stepText, type ShownRating } from './reportHelpers';
 import { StartReportDialog } from './StartReportDialog';
+import { matchesTyped } from '../../../../../shared/utils/matchesTyped';
 
 type StatusFilter = 'all' | ReportStatus;
 
@@ -115,14 +116,13 @@ export function ReportsList({ pages }: { pages: CompliancePages }) {
   );
 
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return rows.filter(
       ({ report, rating: r }) =>
         (status === 'all' || report.status === status) &&
         (kind === 'all' || report.subjectKind === kind) &&
         (rating === 'all' || (r.band ?? 'none') === rating) &&
         (!mine || (Boolean(user?.id) && report.createdBy === user?.id)) &&
-        (!q || (report.subjectName + ' ' + report.number).toLowerCase().includes(q)),
+        matchesTyped(query, [report.subjectName, report.number]),
     );
   }, [rows, status, kind, rating, mine, query, user?.id]);
 
