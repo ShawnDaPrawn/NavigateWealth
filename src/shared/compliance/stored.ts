@@ -75,6 +75,8 @@ export interface ComplianceOverview {
     stopped: number;
     overdue: number;
     dueSoon: number;
+    /** Subjects whose relationship has ended: their last report is not due for review. */
+    ended?: string[];
   };
   /**
    * `low`, `medium` and `high` count every client that holds a rating: people,

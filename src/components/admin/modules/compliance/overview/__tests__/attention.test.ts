@@ -50,6 +50,41 @@ describe('buildAttention', () => {
     expect(items[0].target).toEqual({ kind: 'reports' });
   });
 
+  it('names nobody whose relationship has ended among the reviews that are due', () => {
+    const report = (subjectId: string, subjectName: string, nextReviewOn: string) =>
+      reportFixture({
+        id: subjectId,
+        subjectId,
+        subjectName,
+        nextReviewOn,
+        status: 'finalised',
+        finalisedAt: '2025-01-01T00:00:00Z',
+      });
+    const items = buildAttention({
+      overview: overviewFixture({
+        reports: {
+          total: 4,
+          drafts: 0,
+          awaitingApproval: 0,
+          stopped: 0,
+          overdue: 1,
+          dueSoon: 1,
+          ended: ['c1', 'c3'],
+        },
+      }),
+      reports: [
+        report('c1', 'Left Longago', '2025-06-01'),
+        report('c2', 'Late Person', '2026-01-01'),
+        report('c3', 'Left Lately', '2026-12-10'),
+        report('c4', 'Soon Person', '2026-12-11'),
+      ],
+      today: TODAY,
+    });
+    const detail = (id: string) => items.find((item) => item.id === id)?.detail;
+    expect(detail('overdue')).toBe('Late Person · oldest was due 1 Jan 2026');
+    expect(detail('due-soon')).toBe('Soon Person');
+  });
+
   it('puts the most serious rows first', () => {
     const items = buildAttention({
       overview: overviewFixture({

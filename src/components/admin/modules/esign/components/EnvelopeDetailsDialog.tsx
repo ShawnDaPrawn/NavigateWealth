@@ -56,9 +56,9 @@ import { SigningProgressTimeline } from './SigningProgressTimeline';
 import { ReminderConfigPanel, SigningModeSelector } from './ReminderSettingsPanel';
 import type { EsignEnvelope, EsignAuditEvent } from '../types';
 import { esignApi } from '../api';
+import { openEnvelopeCertificate, openEnvelopeDocument } from '../utils/openEnvelopeFile';
 import { format, differenceInDays, formatDistanceToNow } from 'date-fns';
 import { VoidEnvelopeDialog } from './VoidEnvelopeDialog';
-import { toast } from 'sonner';
 
 // ==================== HELPERS ====================
 
@@ -333,19 +333,8 @@ export function EnvelopeDetailsDialog({
 
   const handlePreviewDocument = async () => {
     setPreviewing(true);
-    try {
-      const { url } = await esignApi.getDocumentUrl(envelope.id);
-      if (url) {
-        window.open(url, '_blank', 'noopener,noreferrer');
-      } else {
-        toast.error('Document URL not available');
-      }
-    } catch (err) {
-      console.error('Failed to preview document:', err);
-      toast.error('Unable to preview document. Please try again.');
-    } finally {
-      setPreviewing(false);
-    }
+    await openEnvelopeDocument(envelope.id);
+    setPreviewing(false);
   };
 
   const handleCopyId = () => {
@@ -357,25 +346,8 @@ export function EnvelopeDetailsDialog({
 
   const handleDownloadCertificate = async () => {
     setCertificateLoading(true);
-    try {
-      const response = await esignApi.getCertificateUrl(envelope.id);
-      if (response.url) {
-        window.open(response.url, '_blank', 'noopener,noreferrer');
-      } else {
-        toast.error('Certificate not available');
-      }
-    } catch (err: unknown) {
-      console.error('Failed to download certificate:', err);
-      const errObj = err as { status?: number; message?: string };
-      // 404 means certificate hasn't been generated yet
-      if (errObj?.status === 404 || errObj?.message?.includes('not found')) {
-        toast.error('Completion certificate has not been generated yet');
-      } else {
-        toast.error('Unable to download certificate. Please try again.');
-      }
-    } finally {
-      setCertificateLoading(false);
-    }
+    await openEnvelopeCertificate(envelope.id);
+    setCertificateLoading(false);
   };
 
   return (

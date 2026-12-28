@@ -150,8 +150,9 @@ describe('envelope details dialog', () => {
       signing_mode: 'parallel',
       expires_at: '2026-06-12',
     } as const;
-    const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    const tab = { close: vi.fn(), location: { replace: vi.fn() } };
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     const url = 'https://example.test/mandate.pdf';
     const cert = 'https://example.test/certificate.pdf';
     api.getDocumentUrl.mockResolvedValueOnce({}).mockResolvedValue({ url });
@@ -166,12 +167,11 @@ describe('envelope details dialog', () => {
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('not been generated')),
     );
-    expect(open).not.toHaveBeenCalled();
+    expect(tab.close).toHaveBeenCalledTimes(2);
+    expect(tab.location.replace).not.toHaveBeenCalled();
     click('Preview Document');
     click('Certificate');
-    await waitFor(() => expect(open).toHaveBeenCalledTimes(2));
-    for (const link of [url, cert])
-      expect(open).toHaveBeenCalledWith(link, '_blank', 'noopener,noreferrer');
+    await waitFor(() => expect(tab.location.replace.mock.calls).toEqual([[url], [cert]]));
   });
 });
 

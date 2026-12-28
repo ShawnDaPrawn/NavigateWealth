@@ -87,8 +87,10 @@ app.post(
       mode: parsed.data.mode,
     });
     const result = await composePost(parsed.data, adminUserId);
-    const status = result.created.length > 0 ? 201 : 502;
-    return c.json({ success: result.created.length > 0, data: result }, status);
+    if (result.created.length > 0) return c.json({ success: true, data: result }, 201);
+    // Every channel refused it: say why, or the composer can only say that it failed.
+    const reasons = [...new Set(result.failed.map((failure) => failure.error))].join(' ');
+    return c.json({ success: false, error: reasons, data: result }, 502);
   }),
 );
 

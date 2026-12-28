@@ -134,7 +134,8 @@ export function buildAttention({
     });
   }
 
-  const current = currentReports(reports);
+  const ended = new Set(overview.reports.ended);
+  const current = currentReports(reports).filter((r) => !ended.has(r.subjectId));
   const overdue = current.filter((r) => r.nextReviewOn && r.nextReviewOn < today);
   if (overview.reports.overdue > 0) {
     const oldest = [...overdue].sort((a, b) => a.nextReviewOn.localeCompare(b.nextReviewOn))[0];

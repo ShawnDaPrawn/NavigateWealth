@@ -25,8 +25,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../../../ui/dropdown-menu';
-import { toast } from 'sonner';
-import { esignApi } from '../api';
 import {
   formatEnvelopeDate,
   expiryCell,
@@ -34,6 +32,7 @@ import {
   getEnvelopeStatusLabel,
 } from '../types';
 import { calculateSigningProgress } from '../utils/esignHelpers';
+import { openEnvelopeCertificate } from '../utils/openEnvelopeFile';
 import type { EsignEnvelope } from '../types';
 
 export interface EnvelopeManagementTableRowProps {
@@ -86,24 +85,8 @@ export function EnvelopeManagementTableRow({
   const handleDownloadCertificate = async (e: React.MouseEvent) => {
     e.stopPropagation();
     setCertLoading(true);
-    try {
-      const response = await esignApi.getCertificateUrl(envelope.id);
-      if (response.url) {
-        window.open(response.url, '_blank', 'noopener,noreferrer');
-      } else {
-        toast.error('Certificate not available');
-      }
-    } catch (err: unknown) {
-      console.error('Failed to download certificate:', err);
-      const errObj = err as { status?: number; message?: string };
-      if (errObj?.status === 404 || errObj?.message?.includes('not found')) {
-        toast.error('Completion certificate has not been generated yet');
-      } else {
-        toast.error('Unable to download certificate. Please try again.');
-      }
-    } finally {
-      setCertLoading(false);
-    }
+    await openEnvelopeCertificate(envelope.id);
+    setCertLoading(false);
   };
 
   return (

@@ -28,6 +28,7 @@ import { api } from '../../../../../utils/api';
 import { toast } from 'sonner';
 import { useSearchInputAutofillGuard } from '@/shared/forms/useSearchInputAutofillGuard';
 import { logger } from '../../../../../utils/logger';
+import { openDocument } from '../../../../../utils/platform/openDocument';
 
 interface DocumentsTabProps {
   selectedClient: {
@@ -176,10 +177,13 @@ export function DocumentsTab({ selectedClient }: DocumentsTabProps) {
     try {
       logger.info(`Downloading: ${doc.fileName}`);
 
-      const data = await api.get<{ url: string }>(`/documents/${doc.userId}/${doc.id}/download`);
-
-      // Open signed URL in new tab. It stays New: that means the client has not opened it.
-      window.open(data.url, '_blank');
+      // It stays New: that means the client has not opened it.
+      await openDocument(async () => {
+        const { url } = await api.get<{ url: string }>(
+          `/documents/${doc.userId}/${doc.id}/download`,
+        );
+        return url;
+      }, doc.fileName ?? doc.title);
     } catch (error) {
       console.error('❌ Error downloading:', error);
       toast.error('Failed to download document');

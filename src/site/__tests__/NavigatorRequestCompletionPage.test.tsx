@@ -580,8 +580,9 @@ describe('Navigator request completion page', () => {
     ]) {
       expect(rendererSource).toContain(words);
     }
-    expect(liveSource).toContain('gridAnswerKey(block.id, field, idx)');
-    expect(pageSource).toContain('gridAnswerKey(block.id, field, idx)');
+    for (const source of [liveSource, pageSource]) {
+      expect(source.includes('requestAnswerState(request ?? {}, draft)')).toBe(true);
+    }
   });
 
   it('leaves out a block whose "show when" rule does not hold, and does not require it', async () => {

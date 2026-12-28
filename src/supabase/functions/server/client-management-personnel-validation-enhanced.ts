@@ -136,6 +136,14 @@ export const CompletePersonnelSchema = z.object({
   // Regulatory
   fscaNumber: OptionalStringSchema,
   fscaStatus: FSCAStatusSchema.optional(),
+  qualifications: z
+    .object({
+      re5: z.boolean(),
+      cfp: z.boolean(),
+      cob: z.boolean(),
+      other: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
+    })
+    .optional(),
 
   // Personal
   dateOfBirth: StaffDateOfBirthSchema.optional(),

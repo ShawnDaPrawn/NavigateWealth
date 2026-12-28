@@ -32,6 +32,7 @@ import {
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../utils/api';
+import { openPolicyDocument } from './openPolicyDocument';
 import { invalidateClientPolicies } from '../../../shared/api/clientPolicies';
 import { createClient } from '../../../utils/supabase/client';
 import { ExtractionHistoryPanel } from './ExtractionHistoryPanel';
@@ -192,10 +193,7 @@ export function PolicyDocumentUpload({
     if (!existingDocument) return;
     setIsDownloading(true);
     try {
-      const { url } = await api.get<{ url: string }>(
-        `/integrations/policy-documents/download?policyId=${encodeURIComponent(policyId)}&clientId=${encodeURIComponent(clientId)}`,
-      );
-      window.open(url, '_blank');
+      await openPolicyDocument({ policyId, clientId }, existingDocument.fileName);
     } catch (err: unknown) {
       console.error('Policy document download error:', err);
       toast.error((err as Error)?.message || 'Failed to download document');

@@ -5,7 +5,7 @@
  * Similar UI pattern to FNA Management View.
  */
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   FileText,
   Eye,
@@ -63,33 +63,13 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../../ui/tooltip';
 import { toast } from 'sonner';
 import { api } from '../../../../../utils/api';
+import { openDocument } from '../../../../../utils/platform/openDocument';
+import { ErrorState } from '../../../layout/page';
+import { useClientWills, type WillSummary } from '../hooks/useClientWills';
 import { downloadWillPdf, type WillRecord } from '../utils/will-pdf-generator';
 import { willTime } from '../utils/willTime';
 import { WillChatInterface } from './WillChatInterface';
 import { EstateDocumentsSection } from './EstateDocumentsSection';
-
-interface WillSummary {
-  id: string;
-  clientId: string;
-  clientName: string;
-  type: 'last_will' | 'living_will';
-  status: 'draft' | 'published' | 'finalized' | 'signed' | 'archived';
-  createdAt: string;
-  updatedAt: string;
-  publishedAt?: string;
-  publishedBy?: string;
-  finalizedAt?: string;
-  finalizedBy?: string;
-  signedDocumentPath?: string;
-  signedDocumentFileName?: string;
-  signedDocumentFileSize?: number;
-  signedAt?: string;
-  signedBy?: string;
-  version: string;
-  createdBy?: string;
-  /** The name behind `createdBy`, which holds a sign-in id. */
-  createdByName?: string;
-}
 
 interface WillManagementViewProps {
   clientId: string;
@@ -112,8 +92,7 @@ export function WillManagementView({
   onClose,
   onAIWillBuilder,
 }: WillManagementViewProps) {
-  const [wills, setWills] = useState<WillSummary[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { wills, setWills, isLoading, error, loadWills } = useClientWills(clientId);
   const [downloadingWillId, setDownloadingWillId] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<'all' | 'last_will' | 'living_will'>('all');
   const [discardTarget, setDiscardTarget] = useState<WillSummary | null>(null);
@@ -130,43 +109,6 @@ export function WillManagementView({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const filteredWills = typeFilter === 'all' ? wills : wills.filter((w) => w.type === typeFilter);
-
-  const loadWills = useCallback(async (): Promise<void> => {
-    try {
-      setIsLoading(true);
-      const result = await api.get<{ success?: boolean; data?: WillSummary[]; error?: string }>(
-        `/estate-planning-fna/wills/client/${clientId}`,
-      );
-
-      if (!result.success) {
-        throw new Error(result.error || 'Failed to load wills');
-      }
-
-      // Sort by most recent first
-      const sortedWills = (result.data || []).sort((a: WillSummary, b: WillSummary) => {
-        const dateA = new Date(a.updatedAt).getTime();
-        const dateB = new Date(b.updatedAt).getTime();
-        return dateB - dateA;
-      });
-
-      setWills(sortedWills);
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Unknown error occurred';
-
-      // Only show toast error if it's not a network connectivity issue
-      if (!errorMessage.includes('Failed to fetch') && !errorMessage.includes('NetworkError')) {
-        toast.error(`Failed to load wills: ${errorMessage}`);
-      }
-
-      setWills([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [clientId]);
-
-  useEffect(() => {
-    loadWills();
-  }, [clientId, loadWills]);
 
   const handleDownload = async (willId: string): Promise<void> => {
     setDownloadingWillId(willId);
@@ -229,12 +171,13 @@ export function WillManagementView({
   const handleDownloadSignedDocument = async (will: WillSummary): Promise<void> => {
     setDownloadingSignedId(will.id);
     try {
-      const result = await api.get<{ success?: boolean; url?: string }>(
-        `/estate-planning-fna/wills/${will.id}/signed-document`,
-      );
-      if (result.success && result.url) {
-        window.open(result.url, '_blank');
-      }
+      await openDocument(async () => {
+        const result = await api.get<{ success?: boolean; url?: string }>(
+          `/estate-planning-fna/wills/${will.id}/signed-document`,
+        );
+        if (!result.success || !result.url) throw new Error('No link to the signed document');
+        return result.url;
+      }, 'signed-will.pdf');
     } catch (err) {
       console.error('Error downloading signed document:', err);
       toast.error('Failed to download signed document');
@@ -426,6 +369,12 @@ export function WillManagementView({
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-[#6d28d9]" />
             </div>
+          ) : error ? (
+            <ErrorState
+              title="The wills could not be loaded"
+              details={error}
+              onRetry={() => void loadWills()}
+            />
           ) : filteredWills.length === 0 && wills.length === 0 ? (
             <div className="text-center py-12">
               <div className="flex justify-center mb-4">

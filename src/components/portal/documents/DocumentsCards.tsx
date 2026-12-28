@@ -14,12 +14,22 @@ import { formatDocumentDate, kindOf } from './documentsView';
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** Whether the client's signature requests were read. Until then "0" would be a guess. */
+export type SignatureLookup = 'known' | 'loading' | 'failed';
+
+const NOT_KNOWN: Record<Exclude<SignatureLookup, 'known'>, string> = {
+  loading: 'Checking',
+  failed: 'Could not be checked just now',
+};
+
 export function DocumentsHero({
   documents,
   toSign,
+  lookup,
 }: {
   documents: readonly DocumentItem[];
   toSign: number;
+  lookup: SignatureLookup;
 }) {
   const unopened = documents.filter((d) => d.status === 'new').length;
   const latest = [...documents].sort(
@@ -40,8 +50,14 @@ export function DocumentsHero({
         />
         <HeroFigure
           label="To sign"
-          value={String(toSign)}
-          meta={toSign === 0 ? 'Nothing waiting for you' : count(toSign, 'request', 'requests')}
+          value={lookup === 'known' ? String(toSign) : '—'}
+          meta={
+            lookup !== 'known'
+              ? NOT_KNOWN[lookup]
+              : toSign === 0
+                ? 'Nothing waiting for you'
+                : count(toSign, 'request', 'requests')
+          }
         />
         <HeroFigure
           label="Latest"

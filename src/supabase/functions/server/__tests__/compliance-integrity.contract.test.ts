@@ -284,6 +284,30 @@ describe('answers when a new RMCP version moves them', () => {
   });
 });
 
+describe('the overview', () => {
+  it('says whose relationship has ended, and counts no review for them', async () => {
+    for (const id of ['client-1', 'client-2']) {
+      kvStore.set(`compliance:report:${id}`, {
+        id,
+        subjectId: id,
+        subjectKind: 'individual',
+        status: 'finalised',
+        band: 'low',
+        createdAt: '2020-01-01T00:00:00Z',
+        finalisedAt: '2020-01-01T00:00:00Z',
+        nextReviewOn: '2021-01-01',
+      });
+    }
+    const ended = await call(app, '/subjects/client-1', {
+      method: 'PATCH',
+      body: { kind: 'individual', ended: { reason: 'Moved abroad' } },
+    });
+    expect(ended.status).toBe(200);
+    const { reports } = (await call(records, '/overview')).body;
+    expect(reports).toMatchObject({ total: 2, overdue: 1, ended: ['client-1'] });
+  });
+});
+
 describe('the registers', () => {
   const rows = async (register: string) =>
     (await call(records, `/registers/${register}`)).body.entries as Array<{

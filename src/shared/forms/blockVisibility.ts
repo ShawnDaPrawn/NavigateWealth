@@ -7,7 +7,7 @@
  * the same thing everywhere. Pure: no React, no I/O.
  */
 
-import { choiceAnswerKey, gridAnswerKey, yesNoAnswerKey } from './answerKeys';
+import { choiceAnswerKey, gridAnswerKey, yesNoAnswerKey } from './answerKeys.ts';
 
 export type VisibilityOperator =
   'equals' | 'not_equals' | 'contains' | 'not_empty' | 'is_empty' | 'greater_than' | 'less_than';
@@ -86,9 +86,14 @@ export function activeRule(block: RuledBlock): VisibilityRule | undefined {
   return conditions.length > 0 ? { matchAny: !!rule.matchAny, conditions } : undefined;
 }
 
+/** An answer as a rule reads it. A blank one counts as none: none is what is kept of it. */
+function answerText(value: unknown): string {
+  const text = value == null ? '' : String(value);
+  return text.trim() ? text : '';
+}
+
 function conditionHolds(condition: VisibilityCondition, answers: Record<string, unknown>): boolean {
-  const answer = answers[condition.fieldKey];
-  const text = answer != null ? String(answer) : '';
+  const text = answerText(answers[condition.fieldKey]);
   const expected = String(condition.value ?? '');
   switch (condition.operator) {
     case 'equals':
@@ -98,13 +103,13 @@ function conditionHolds(condition: VisibilityCondition, answers: Record<string, 
     case 'contains':
       return text.toLowerCase().includes(expected.toLowerCase());
     case 'not_empty':
-      return text.trim().length > 0;
+      return text !== '';
     case 'is_empty':
-      return text.trim().length === 0;
+      return text === '';
     case 'greater_than':
-      return Number(answer) > Number(condition.value ?? 0);
+      return text !== '' && Number(text) > Number(condition.value ?? 0);
     case 'less_than':
-      return Number(answer) < Number(condition.value ?? 0);
+      return text !== '' && Number(text) < Number(condition.value ?? 0);
     default:
       return true;
   }
@@ -124,6 +129,46 @@ export function evaluateVisibility(
 /** Whether a block is shown, given the answers so far. */
 export function isBlockVisible(block: RuledBlock, answers: Record<string, unknown>): boolean {
   return evaluateVisibility(activeRule(block), answers);
+}
+
+interface SectionCondition {
+  conditionVariable?: unknown;
+  conditionOperator?: unknown;
+  conditionValue?: unknown;
+}
+
+/** Whether a section's own condition holds, on the form and on its printout. No condition: always. */
+export function sectionShown(
+  data: SectionCondition | undefined,
+  answerTo: (key: string) => unknown,
+): boolean {
+  const key = data?.conditionVariable;
+  if (typeof key !== 'string' || !key) return true;
+  const text = answerText(answerTo(key));
+  const expected = String(data?.conditionValue ?? '');
+  switch (data?.conditionOperator || 'equals') {
+    case 'equals':
+      return text === expected;
+    case 'not_equals':
+      return text !== expected;
+    case 'exists':
+      return text !== '';
+    case 'not_exists':
+      return text === '';
+    default:
+      return true;
+  }
+}
+
+/** Whether a client is asked a block: by its "show when" rule and, for a section, its condition. */
+export function isRequestBlockVisible(
+  block: RuledBlock,
+  answers: Record<string, unknown>,
+): boolean {
+  return (
+    isBlockVisible(block, answers) &&
+    (block.type !== 'container' || sectionShown(block.data, (key) => answers[key]))
+  );
 }
 
 /**
