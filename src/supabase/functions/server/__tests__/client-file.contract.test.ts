@@ -11,11 +11,11 @@
  * approval. Only the store, the sign-in service and the emails are local.
  */
 import { Hono } from 'npm:hono';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { kvStore } from './helpers/contract-harness.ts';
 import * as kv from '../kv_store.tsx';
 import profileRoutes from '../client-management-profile-crud-routes.ts';
-import { approveApplication } from '../applications-service-decisions.ts';
+import { approveApplication, updateApplicationData } from '../applications-service-decisions.ts';
 import { completeClientFiles, readClientFile } from '../repositories/client-file-repository.ts';
 
 vi.mock('../kv_store.tsx', async () =>
@@ -109,6 +109,8 @@ async function approve(): Promise<Row> {
   expect(storedProfile().applicationStatus).toBe('approved');
   return storedProfile();
 }
+/** What staff correct on the application itself, not on the client's file. */
+const amend = (answers: Row) => updateApplicationData('app-1', answers, 'staff-1');
 const names = (list: unknown, field: string) => (list as Row[]).map((entry) => entry[field]);
 
 beforeEach(() => {
@@ -209,6 +211,30 @@ describe('what the file shows', () => {
     expect(kv.get).not.toHaveBeenCalled();
   });
 
+  it('looks up the applications that no profile names together, a few at a time', async () => {
+    const lookUp = vi.mocked(kv.getByPrefixWhereFieldEquals);
+    const answer = lookUp.getMockImplementation()!;
+    onTestFinished(() => void lookUp.mockImplementation(answer));
+    let running = 0;
+    let most = 0;
+    lookUp.mockImplementation(async (...query) => {
+      most = Math.max(most, ++running);
+      await new Promise((resolve) => setTimeout(resolve));
+      running--;
+      return answer(...query);
+    });
+    const ids = Array.from({ length: 25 }, (_, i) => `many-${i}`);
+    for (const id of ids) {
+      kvStore.set(`application:app-${id}`, { ...application, id: `app-${id}`, user_id: id });
+    }
+    const files = await completeClientFiles(
+      new Map(ids.map((id) => [id, { applicationStatus: 'submitted' }])),
+    );
+    for (const id of ids) expect(files.get(id)).toMatchObject({ idNumber: '0101015000082' });
+    expect(lookUp).toHaveBeenCalledTimes(25);
+    expect(most).toBe(10);
+  });
+
   it('knows no file of a client about whom nothing is stored', async () => {
     kvStore.delete(profileKey);
     expect(await readClientFile('client-1')).toBeNull();
@@ -297,5 +323,46 @@ describe('what staff do with it', () => {
     expect((await open()).residentialCity).toBe('Brooklyn');
     await save({ ...(await open()), residentialCity: 'Arcadia' });
     expect((await approve()).residentialCity).toBe('Arcadia');
+  });
+
+  it('follows an amendment of the application after the file was saved', async () => {
+    // The save stores the application's employer, spouse and ID with the rest.
+    await save({ ...(await open()), taxNumber: '9000000000' });
+    await amend({ employerName: 'Oak Bank', spouseFirstName: 'Ashley', idNumber: '8506155012089' });
+    for (const read of [open, approve]) {
+      const file = await read();
+      expect(names(file.employers, 'employerName')).toEqual(['Oak Bank']);
+      expect(names(file.familyMembers, 'fullName')).toEqual(['Ashley Lee']);
+      expect(names(file.identityDocuments, 'number')).toEqual(['8506155012089']);
+      expect(file).toMatchObject({ idNumber: '8506155012089', taxNumber: '9000000000' });
+    }
+  });
+
+  it('keeps what was changed on the file when the application is amended', async () => {
+    const file = await open();
+    const [employer] = file.employers as Row[];
+    const [paper] = file.identityDocuments as Row[];
+    await save({
+      ...file,
+      employers: [{ ...employer, employerName: 'Oak Trading (Pty) Ltd' }],
+      identityDocuments: [{ ...paper, expiryDate: '2030-01-31' }],
+    });
+    await amend({ employerName: 'Oak Bank', jobTitle: 'Head buyer', idNumber: '8506155012089' });
+    expect(await open()).toMatchObject({
+      employers: [{ employerName: 'Oak Trading (Pty) Ltd', jobTitle: 'Head buyer' }],
+      identityDocuments: [{ number: '8506155012089', expiryDate: '2030-01-31' }],
+    });
+  });
+
+  it('drops an entry the amended application no longer gives, unless something was added', async () => {
+    const file = await open();
+    const [spouse] = file.familyMembers as Row[];
+    await save({ ...file, familyMembers: [{ ...spouse, dateOfBirth: '1990-02-01' }] });
+    await amend({ employmentStatus: 'retired', maritalStatus: 'divorced' });
+    expect(await open()).toMatchObject({
+      maritalStatus: 'divorced',
+      employers: [],
+      familyMembers: [{ fullName: 'Ash Lee', dateOfBirth: '1990-02-01' }],
+    });
   });
 });

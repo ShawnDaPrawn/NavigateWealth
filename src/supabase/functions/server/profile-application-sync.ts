@@ -54,7 +54,9 @@ export function stillWaits(
 //
 // Only simple 1:1 scalar fields are mapped.  Complex structures (employers,
 // identityDocuments, familyMembers) are NOT sync'd because they require
-// non-trivial transformation that would risk data corruption.
+// non-trivial transformation that would risk data corruption. The one entry
+// that the application itself gives such a list does follow an amendment of the
+// application (`amendedEntries`).
 // ---------------------------------------------------------------------------
 
 interface FieldMapping {
@@ -371,16 +373,48 @@ export async function syncProfileToApplication(
 // ---------------------------------------------------------------------------
 
 /**
+ * The profile's lists on which an entry of the application's has to follow an
+ * amendment: a save of the client's file stores the entry with the rest of it.
+ *
+ * A detail follows while the profile still says what the application said
+ * before. One that was changed on the profile stays. An entry that the
+ * application no longer gives goes, unless something was added to it.
+ */
+function amendedEntries(
+  profile: Record<string, unknown>,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): Record<string, Entry[]> {
+  const said = buildClientProfileFromApplication(before as unknown as ApplicationData);
+  const says = buildClientProfileFromApplication(after as unknown as ApplicationData);
+  const lists: Record<string, Entry[]> = {};
+  for (const list of ENTRY_LISTS) {
+    const held = entriesOf(profile[list]);
+    const next = held.flatMap((entry) => {
+      const was = entriesOf(said[list]).find(({ id }) => id === entry.id);
+      if (!was) return [entry];
+      const untouched = (key: string) => same(entry[key], was[key]);
+      const is = entriesOf(says[list]).find(({ id }) => id === entry.id);
+      if (!is) return Object.keys({ ...was, ...entry }).every(untouched) ? [] : [entry];
+      const amended = Object.entries(is).filter(([key]) => untouched(key));
+      return [{ ...entry, ...Object.fromEntries(amended) }];
+    });
+    if (!same(next, held)) lists[list] = next;
+  }
+  return lists;
+}
+
+/**
  * After an application_data amendment, push changed fields into the profile.
  *
  * @param applicationId  The application ID
  * @param updatedAppData The updated application_data object
- * @param adminUserId    Admin who triggered the amendment
+ * @param earlierAppData What it held before the amendment
  */
 export async function syncApplicationToProfile(
   applicationId: string,
   updatedAppData: Record<string, unknown>,
-  _adminUserId?: string,
+  earlierAppData: Record<string, unknown> = updatedAppData,
 ): Promise<{ synced: boolean; fieldsUpdated: string[] }> {
   try {
     const application = (await kv.get(`application:${applicationId}`)) as Record<
@@ -418,6 +452,9 @@ export async function syncApplicationToProfile(
         changedFields.push(pKey);
       }
     }
+    const lists = amendedEntries(profile, earlierAppData, updatedAppData);
+    Object.assign(profileUpdates, lists);
+    changedFields.push(...Object.keys(lists));
 
     if (changedFields.length === 0) {
       return { synced: false, fieldsUpdated: [] };

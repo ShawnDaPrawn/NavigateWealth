@@ -17,7 +17,7 @@
 import { mgetBatched, mgetKeyed } from '../kv-batch.ts';
 import { answersToCome, flatProfile, stillWaits } from '../profile-application-sync.ts';
 import { clientProfileId, clientProfiles } from './client-adviser-repository.ts';
-import { latestClientApplication } from './client-applications.ts';
+import { latestClientApplications } from './client-applications.ts';
 
 type Profile = Record<string, unknown>;
 
@@ -38,15 +38,19 @@ const linkedId = (profile: Profile) => String(profile.applicationId ?? '');
 /** The answers of each client's waiting application that their profile does not hold yet. */
 async function answersFromApplications(profiles: Map<string, Profile>) {
   const waiting = [...profiles].filter(([, profile]) => mayWait(profile));
-  const linked = await mgetKeyed<Profile>(
-    'application:',
-    waiting.map(([, profile]) => linkedId(profile)),
-  );
+  // A profile names its application when staff added the client. One who applied
+  // on the website is looked up.
+  const unlinked = waiting.filter(([, profile]) => !linkedId(profile));
+  const [linked, latest] = await Promise.all([
+    mgetKeyed<Profile>(
+      'application:',
+      waiting.map(([, profile]) => linkedId(profile)),
+    ),
+    latestClientApplications(unlinked.map(([clientId]) => clientId)),
+  ]);
   const answers = new Map<string, Profile>();
   for (const [clientId, profile] of waiting) {
-    const application = linkedId(profile)
-      ? linked.get(linkedId(profile))
-      : await latestClientApplication(clientId);
+    const application = linked.get(linkedId(profile)) ?? latest.get(clientId);
     if (stillWaits(application, clientId)) {
       answers.set(clientId, answersToCome(profile, application));
     }

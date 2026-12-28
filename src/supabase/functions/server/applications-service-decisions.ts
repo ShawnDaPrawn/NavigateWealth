@@ -323,7 +323,7 @@ export async function updateApplicationData(
   // Push changed fields into the client profile so both records stay
   // consistent while the application is in a pre-approval status. Awaited, so
   // it cannot land on top of an approval that follows; it handles its own errors.
-  await syncApplicationToProfile(applicationId, mergedData, adminUserId);
+  await syncApplicationToProfile(applicationId, mergedData, existingData);
 
   return { amendments_count: amendments.length };
 }

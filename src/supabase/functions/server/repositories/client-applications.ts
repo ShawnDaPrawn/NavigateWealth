@@ -23,6 +23,25 @@ export async function latestClientApplication(userId: string): Promise<Applicati
   return records.sort((a, b) => created(b) - created(a))[0] ?? null;
 }
 
+/** How many clients are looked up at the same time: each of them is a query. */
+const LOOKUPS_AT_ONCE = 10;
+
+/** The latest application of each of these clients who has one. */
+export async function latestClientApplications(
+  userIds: string[],
+): Promise<Map<string, Application>> {
+  const latest = new Map<string, Application>();
+  for (let start = 0; start < userIds.length; start += LOOKUPS_AT_ONCE) {
+    await Promise.all(
+      userIds.slice(start, start + LOOKUPS_AT_ONCE).map(async (userId) => {
+        const application = await latestClientApplication(userId);
+        if (application) latest.set(userId, application);
+      }),
+    );
+  }
+  return latest;
+}
+
 const byId = (application: Application) => [String(application.id), application] as const;
 
 /** Take a client's applications out of every list, because the account was closed. */
