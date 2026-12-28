@@ -131,11 +131,29 @@ describe('what came in', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Contact form');
   });
 
-  it('gives the second step of a quote its own layout', () => {
-    const productDetails = { phase: 2, risk_needs: { life: { selected: true, amount: 100000 } } };
-    show({ type: 'quote', payload: { productName: 'Life cover', productDetails } });
-    expect(screen.getByText('R100,000')).toBeTruthy();
-    expect(facts('What they sent')).not.toHaveProperty('Phase');
+  it('gives the answers of a quote their own headings, in the order of the form', () => {
+    const productDetails = {
+      phase: 2,
+      health_disclosures: { has_conditions: false },
+      risk_needs: { life_cover: { selected: true, amount: 100000 } },
+    };
+    show({
+      type: 'quote',
+      payload: { service: 'risk-management', productName: 'Risk Management', productDetails },
+    });
+    const sent = card('What they sent');
+    expect(sent.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+      'What they sent',
+      'Cover',
+      'Health',
+    ]);
+    expect(facts('What they sent')).toEqual({
+      Name: 'Thandi Nkosi',
+      Email: 'thandi@example.com',
+      Product: 'Risk Management',
+      'Life Cover': 'R100,000',
+      'Chronic conditions': 'No',
+    });
   });
 });
 

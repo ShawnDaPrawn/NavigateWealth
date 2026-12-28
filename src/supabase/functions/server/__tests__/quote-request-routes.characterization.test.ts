@@ -20,11 +20,9 @@
  * that into an honest 400 would break the feature by making it work correctly,
  * which is exactly the kind of thing a test has to hold in place.
  *
- * And the per-vertical output. The handler dispatches on
- * `productDetails.vertical` TWICE — once building PDF fields, once building
- * email HTML — with the same five branches and near-identical inner logic. The
- * split moves those blocks out; these assertions check that each vertical still
- * reaches both.
+ * And the answers themselves: what a visitor said in the full form reaches both
+ * the office's email and the PDF attached to it, and a stranger's markup reaches
+ * neither.
  */
 import { describe, expect, it, vi, beforeEach, beforeAll } from 'vitest';
 
@@ -235,116 +233,46 @@ describe('a successful submission does all three things', () => {
   });
 });
 
-describe('each vertical still reaches both the PDF fields and the email HTML', () => {
-  /**
-   * The handler dispatches on `productDetails.vertical` twice over. These are
-   * the branches the split moves out of the handler; if one stops being reached,
-   * its details vanish silently from both the PDF and the email — the
-   * submission still succeeds and still looks fine.
-   */
-  /**
-   * Each branch opens by pushing its own "Quote Phase" label, so that value is
-   * a reliable marker that the branch was entered. Asserting only that the
-   * field list is non-empty would not do: the base fields (name, email, phone)
-   * are pushed regardless, so a vertical could stop being reached entirely and
-   * the count would still be five. That weaker check passed against a mutation
-   * that disabled the TaxPlanning branch — which is precisely why it is not the
-   * check used here.
-   */
-  /**
-   * Each branch opens by pushing its own "Quote Phase" label, so that value is
-   * a reliable marker that the PDF-fields branch was entered. Asserting only
-   * that the field list is non-empty would not do: the base fields (name,
-   * email, phone) are pushed regardless, so a vertical could stop being reached
-   * entirely and the count would still be five. That weaker check passed
-   * against a mutation that disabled the TaxPlanning branch, which is why it is
-   * not the check used here.
-   *
-   * The HTML half needs a different handle. Its `sections` array starts empty
-   * and only fills when the vertical's own data is present, so each case
-   * supplies one field that branch reads and looks for the value coming out the
-   * other side. That checks the data path, not just the branch.
-   */
-  const VERTICALS: [string, string, Record<string, unknown>, string][] = [
-    [
-      'MedicalAid',
-      'Comprehensive Medical Aid Assessment',
-      { members: { membership_type: 'MARKER-MEDICAL' } },
-      'MARKER-MEDICAL',
-    ],
-    [
-      'Investment',
-      'Investment Management Assessment',
-      { objective: { primary_objective: 'MARKER-INVEST' } },
-      'MARKER-INVEST',
-    ],
-    [
-      'Retirement',
-      'Retirement Planning Assessment',
-      { selected_product: 'MARKER-RETIRE' },
-      'MARKER-RETIRE',
-    ],
-    [
-      'EmployeeBenefits',
-      'Employee Benefits Assessment',
-      { business: { company_name: 'MARKER-EB' } },
-      'MARKER-EB',
-    ],
-    [
-      'TaxPlanning',
-      'Tax Planning Assessment',
-      { taxpayer_context: { taxpayer_type: 'MARKER-TAX' } },
-      'MARKER-TAX',
-    ],
-    [
-      'EstatePlanning',
-      'Estate Planning Assessment',
-      { personal_context: { marital_status: 'MARKER-ESTATE' } },
-      'MARKER-ESTATE',
-    ],
-  ];
+describe('the answers of the full form', () => {
+  const pdfFields = () =>
+    (generateContactPdf.mock.calls[0][0] as { fields: { label: string; value: string }[] }).fields;
+  const officeEmail = () =>
+    sendEmail.mock.calls
+      .map(([email]) => email as { to: string; html: string })
+      .find(({ to }) => to === 'info@navigatewealth.co')!.html;
 
-  it.each(VERTICALS)('%s reaches the PDF fields with its own marker', async (vertical, marker) => {
-    await post(
-      validBody({
-        stage: 'full',
-        email: `${vertical.toLowerCase()}@example.co.za`,
-        productDetails: { phase: 2, vertical },
-      }),
-    );
-
-    expect(generateContactPdf).toHaveBeenCalledTimes(1);
-    const { fields } = generateContactPdf.mock.calls[0][0] as {
-      fields: { label: string; value: string }[];
+  it('reach the PDF, after who they are, and the email to the office', async () => {
+    const productDetails = {
+      phase: 2,
+      vertical: 'MedicalAid',
+      members: { membership_type: 'Family', children: [{ dob: null, age: 4 }] },
     };
-    const phase = fields.find((f) => f.label === 'Quote Phase');
-    expect(phase, `${vertical} did not reach its PDF-fields branch`).toBeTruthy();
-    expect(phase!.value).toContain(marker);
+    await post(validBody({ stage: 'full', coverage: 1250000, productDetails }));
+
+    expect(pdfFields().map(({ label, value }) => `${label}: ${value}`)).toEqual([
+      'Full Name: Zora Mkhize',
+      expect.stringMatching(/^Email: zora/),
+      'Phone: +27820000000',
+      'Service: Medical Aid',
+      'Stage: Full Quote Request',
+      'Coverage Amount: R1,250,000',
+      'Membership: Family',
+      'Child 1: Age 4',
+    ]);
+    expect(officeEmail()).toContain('<strong>Membership:</strong> Family');
+    expect(officeEmail()).toContain('<strong>Child 1:</strong> Age 4');
   });
 
-  it.each(VERTICALS)(
-    '%s carries its own data into the admin email HTML',
-    async (vertical, _marker, payload, needle) => {
-      await post(
-        validBody({
-          stage: 'full',
-          email: `${vertical.toLowerCase()}-html@example.co.za`,
-          productDetails: { phase: 2, vertical, ...payload },
-        }),
-      );
+  it('are written as text, whatever a stranger calls them', async () => {
+    const tag = '<img src=x onerror=alert(1)>';
+    await post(validBody({ stage: 'full', productDetails: { [tag]: tag, group: { [tag]: 1 } } }));
+    expect(officeEmail()).toContain('&lt;img src=x');
+    expect(officeEmail()).not.toContain('<img src=x');
+  });
 
-      expect(sendEmail).toHaveBeenCalledTimes(2);
-      const allHtml = sendEmail.mock.calls.map((c) => (c[0] as { html: string }).html).join('\n');
-      expect(allHtml, `${vertical} data did not reach the email HTML`).toContain(needle);
-    },
-  );
-
-  it('an initial-stage submission carries no Quote Phase field at all', async () => {
-    // The baseline that makes the assertions above meaningful.
-    await post(validBody({ email: 'baseline@example.co.za' }));
-
-    const { fields } = generateContactPdf.mock.calls[0][0] as { fields: { label: string }[] };
-    expect(fields.find((f) => f.label === 'Quote Phase')).toBeUndefined();
+  it('are left out of the first step, which asks for none', async () => {
+    await post(validBody({ productDetails: { membership: 'Family' } }));
+    expect(JSON.stringify(pdfFields()) + officeEmail()).not.toContain('Family');
   });
 
   it('links a full submission back to its initial one', async () => {

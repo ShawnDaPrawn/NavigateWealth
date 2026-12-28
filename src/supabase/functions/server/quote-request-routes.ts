@@ -20,7 +20,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { sendEmail, createEmailTemplate, getFooterSettings } from './email-service.ts';
 import { generateContactPdf, type ContactPdfData } from './contact-pdf-generator.ts';
 import { QuoteRequestSubmitSchema } from './contact-form-validation.ts';
-import { escapeHtml, escapeHtmlDeep, formatZodError } from './shared-validation-utils.ts';
+import { escapeHtml, formatZodError } from './shared-validation-utils.ts';
 import { checkPublicFormRateLimit } from './public-form-rate-limit.ts';
 import { submissionsService } from './submissions-service.ts';
 import { asyncHandler } from './error.middleware.ts';
@@ -32,19 +32,8 @@ import {
   getBlockedClientIp,
   getBlockedIpAddressWarning,
 } from '../../../shared/submissions/blockedIpAddresses.ts';
-import type { QuoteProductDetails } from './quote-verticals/types.ts';
-import { formatRand } from './quote-verticals/formatRand.ts';
-import { riskPdfFields, riskHtml } from './quote-verticals/risk.ts';
-import { medicalAidPdfFields, medicalAidHtml } from './quote-verticals/medicalAid.ts';
-import { investmentPdfFields, investmentHtml } from './quote-verticals/investment.ts';
-import { retirementPdfFields, retirementHtml } from './quote-verticals/retirement.ts';
-import {
-  employeeBenefitsPdfFields,
-  employeeBenefitsHtml,
-} from './quote-verticals/employeeBenefits.ts';
-import { taxPlanningPdfFields, taxPlanningHtml } from './quote-verticals/taxPlanning.ts';
-import { estatePlanningPdfFields, estatePlanningHtml } from './quote-verticals/estatePlanning.ts';
-import { genericPdfFields, genericHtml } from './quote-verticals/generic.ts';
+import { formatRand } from '../../../shared/formatting/format.ts';
+import { quoteHtml, quotePdfFields } from './quote-details.ts';
 
 const app = new Hono();
 const log = createModuleLogger('quote-request');
@@ -234,29 +223,8 @@ app.post(
         : []),
       ...(coverageFormatted ? [{ label: 'Coverage Amount', value: coverageFormatted }] : []),
       ...(preferredProvider ? [{ label: 'Preferred Provider', value: preferredProvider }] : []),
+      ...(isFullStage ? quotePdfFields(productDetails) : []),
     ];
-
-    // Add product-specific fields for full submissions
-    if (isFullStage && productDetails && typeof productDetails === 'object') {
-      const details = productDetails as QuoteProductDetails;
-      if (details.phase === 2 && details.risk_needs) {
-        pdfFields.push(...riskPdfFields(details));
-      } else if (details.phase === 2 && details.vertical === 'MedicalAid') {
-        pdfFields.push(...medicalAidPdfFields(details));
-      } else if (details.phase === 2 && details.vertical === 'Investment') {
-        pdfFields.push(...investmentPdfFields(details));
-      } else if (details.phase === 2 && details.vertical === 'Retirement') {
-        pdfFields.push(...retirementPdfFields(details));
-      } else if (details.phase === 2 && details.vertical === 'EmployeeBenefits') {
-        pdfFields.push(...employeeBenefitsPdfFields(details));
-      } else if (details.phase === 2 && details.vertical === 'TaxPlanning') {
-        pdfFields.push(...taxPlanningPdfFields(details));
-      } else if (details.phase === 2 && details.vertical === 'EstatePlanning') {
-        pdfFields.push(...estatePlanningPdfFields(details));
-      } else {
-        pdfFields.push(...genericPdfFields(details));
-      }
-    }
 
     let pdfBase64: string | undefined;
     try {
@@ -281,37 +249,7 @@ app.post(
       timeStyle: 'long',
     });
 
-    // Build product details rows for admin email.
-    //
-    // SECURITY (SECURITY-AUDIT S10): everything from here down is interpolated
-    // into the staff notification email as HTML, and `productDetails` is an
-    // anonymous visitor's `z.record(z.string(), z.unknown())` payload — arbitrary
-    // keys and values that clear validation with only a length cap. The vertical
-    // HTML builders therefore receive an escaped view of that payload, so no
-    // interpolation site inside them can reintroduce the injection. The KV,
-    // submissions and PDF paths ABOVE deliberately keep the raw values: escaping
-    // those would show `&amp;` to staff rather than protect anyone.
-    let productDetailsRows = '';
-    if (isFullStage && productDetails && typeof productDetails === 'object') {
-      const details = escapeHtmlDeep(productDetails) as QuoteProductDetails;
-      if (details.phase === 2 && details.risk_needs) {
-        productDetailsRows = riskHtml(details);
-      } else if (details.phase === 2 && details.vertical === 'MedicalAid') {
-        productDetailsRows = medicalAidHtml(details);
-      } else if (details.phase === 2 && details.vertical === 'Investment') {
-        productDetailsRows = investmentHtml(details);
-      } else if (details.phase === 2 && details.vertical === 'Retirement') {
-        productDetailsRows = retirementHtml(details);
-      } else if (details.phase === 2 && details.vertical === 'EmployeeBenefits') {
-        productDetailsRows = employeeBenefitsHtml(details);
-      } else if (details.phase === 2 && details.vertical === 'TaxPlanning') {
-        productDetailsRows = taxPlanningHtml(details);
-      } else if (details.phase === 2 && details.vertical === 'EstatePlanning') {
-        productDetailsRows = estatePlanningHtml(details);
-      } else {
-        productDetailsRows = genericHtml(details);
-      }
-    }
+    const productDetailsRows = isFullStage ? quoteHtml(productDetails) : '';
 
     // ── Admin notification email ─────────────────────────────────────────────
     const adminHtmlContent = `

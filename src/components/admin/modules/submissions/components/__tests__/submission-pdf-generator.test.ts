@@ -1,3 +1,4 @@
+import { PDFPage } from 'pdf-lib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readPdfPages } from '@/test/pdfText';
 import type { Submission } from '../../types';
@@ -53,32 +54,28 @@ describe('submission PDF download', () => {
   it('exports a client quote with chosen benefits, contact fields and internal notes', async () => {
     const { text, filename } = await download(
       {
-        phone: '0123456789',
-        productName: 'Life insurance',
+        cellphone: '0123456789',
+        service: 'risk-management',
+        productName: 'Risk Management',
         stage: 'full',
+        quoteRequestId: 'hidden-reference',
         productDetails: {
           phase: 2,
           vertical: 'hidden-vertical',
           metadata: { test: 'hidden-metadata' },
-          quoteRequestId: 'hidden-reference',
-          family: {
-            policy_id: 'hidden-policy',
-            dependent_ids: ['hidden-dependent'],
-            children: [{ age: 8 }, { dob: '2022-03-04T12:00:00' }],
-            preferences: ['Phone', 'Email'],
-            hasPartner: false,
-            employed: true,
-            salary: 31234.7,
-            emptyList: [],
-            blankField: '',
+          health_disclosures: { has_conditions: 'no' },
+          personal_details: {
+            smoker_status: 'non-smoker',
+            marital_status: 'single',
+            income_net_monthly: 31234.7,
           },
-          benefits: {
-            lifeCover: { selected: true, adviser_assist: false, amount: 1250000 },
-            incomeProtection: { selected: true, adviser_assist: false, amount_per_month: 5500.5 },
-            disability: { selected: true, adviser_assist: true, amount: 98765 },
-            criticalIllness: { selected: true, adviser_assist: false },
-            unselectedCover: { selected: false, adviser_assist: false, amount: 78900 },
+          risk_needs: {
+            life_cover: { selected: true, adviser_assist: false, amount: 1250000 },
+            income_protection: { selected: true, adviser_assist: false, amount_per_month: 5500.5 },
+            severe_illness: { selected: true, adviser_assist: true, amount: 98765 },
+            disability: { selected: false, adviser_assist: false, amount: 78900 },
           },
+          family: { policy_id: 'hidden-policy', children: [{ age: 8 }, { dob: '2022-03-04' }] },
         },
       },
       {
@@ -93,43 +90,54 @@ describe('submission PDF download', () => {
       'Name Jo / Lee Email jo@example.com Phone 0123456789 Source Client portal',
     );
     expect(text).toContain('Submission ID submission-24');
-    expect(text).toContain('Service Life insurance Stage Full Quote Request');
-    expect(text).toContain('FAMILY Children Child 1: Age 8, Child 2: 04 Mar 2022');
-    expect(text).toContain('Preferences Phone, Email Has Partner No Employed Yes Salary R31,235');
-    expect(text).toContain('BENEFITS Life Cover R1,250,000');
-    expect(text).toContain('Income Protection R5,501 /month');
-    expect(text).toContain('Disability Adviser assistance requested');
-    expect(text).toContain('Critical Illness Amount not specified');
+    // The same words, in the same order, as on the submission's page.
+    expect(text).toContain(
+      'Product Risk Management Form Full quote ' +
+        'COVER Life Cover R1,250,000 Severe Illness Adviser assistance requested ' +
+        'Income Protection R5,500.50 /month ' +
+        'PERSONAL DETAILS Smoker status Non-smoker Net monthly income R31,234.70 ' +
+        'Marital status Single HEALTH Chronic conditions No ' +
+        'FAMILY Children 1 Age 8 Children 2 04 Mar 2022',
+    );
     expect(text).toContain('INTERNAL NOTES Confirm contact preferences.');
-    expect(text).not.toMatch(/hidden-|Unselected Cover|78,900|98,765|Empty List|Blank Field/);
+    expect(text).not.toMatch(/hidden-|Disability|78,900|98,765/);
   });
 
-  it('keeps legacy fields grouped and displays empty, boolean and monthly values', async () => {
-    const { text } = await download({
-      parentSubmissionId: 'hidden-parent',
-      consultationId: 'hidden-consultation',
-      details: {
-        smoker: false,
-        employed: true,
-        referral: null,
-        hobbies: [],
-        products: ['Retirement', 'Investment'],
-        children: [{ dob: '2018-05-12T12:00:00' }, { age: 6 }],
+  it('exports every other form as its page shows it, and names a sign-up’s application', async () => {
+    const booking = await download(
+      {
+        consultationId: 'hidden-consultation',
+        meetingType: 'video_call',
+        preferredDate: '2026-06-02',
+        additionalNotes: 'After work, please.',
       },
-      insurance: {
-        income: { selected: true, adviser_assist: false, amount_per_month: 8200 },
-        debt: { selected: true, adviser_assist: false, amount: 50000 },
-        life: { selected: true, adviser_assist: true },
-        accident: { selected: true, adviser_assist: false },
-        other: { selected: false, adviser_assist: false },
-      },
-    });
-    expect(text).toContain('DETAILS Smoker No Employed Yes Referral — Hobbies —');
-    expect(text).toContain('Products Retirement, Investment');
-    expect(text).toContain('Children Child 1: 12 May 2018, Child 2: Age 6');
-    expect(text).toContain('INSURANCE Income R8,200 /month Debt R50,000');
-    expect(text).toContain('Life Adviser assistance requested Accident Amount not specified');
-    expect(text).not.toMatch(/hidden-|Other|INTERNAL NOTES/);
+      { type: 'consultation' },
+    );
+    expect(booking.text).toContain(
+      'Meeting Video call Preferred date 2 Jun 2026 Notes After work, please.',
+    );
+    expect(booking.text).not.toMatch(/hidden-|INTERNAL NOTES/);
+    vi.restoreAllMocks();
+    const signUp = await download(
+      { applicationNumber: 'APP-7', accountType: 'Personal', applicationStatus: 'draft' },
+      { type: 'client_signup' },
+    );
+    expect(signUp.text).toContain('Application number APP-7 Account type Personal');
+    expect(signUp.text).not.toContain('draft');
+  });
+
+  it('wraps a label that is wider than its column, beside its answer', async () => {
+    const draw = vi.spyOn(PDFPage.prototype, 'drawText');
+    await download({ whatWouldYouLikeUsToLookAtWhenWeMeetNextTime: 'Tax', next: 'Later' });
+    const drawn = draw.mock.calls.map(([text, options]) => ({ text, y: options!.y! }));
+    const from = drawn.findIndex(({ text }) => text.startsWith('What would'));
+    const [first, second, answer, next] = drawn.slice(from);
+    expect(`${first.text}|${second.text}`).toMatch(
+      /^What would you [a-z ]+\|[a-z ]+ we meet next time$/,
+    );
+    expect(answer).toEqual({ text: 'Tax', y: first.y });
+    expect(next.text).toBe('Next');
+    expect(next.y).toBeLessThan(second.y);
   });
 
   it('uses an anonymous filename and an explicit empty state when only references exist', async () => {
@@ -169,7 +177,7 @@ describe('submission PDF download', () => {
     });
     expect(text).toContain('Dear adviser, Please call me.');
     expect(text).toMatch(/Regards \? \u0160imon \u017Div(c|\u0107)/);
-    expect(text).toContain('"relation": "Spouse"');
+    expect(text).toContain('Members Relation: Spouse');
   });
 
   it('carries a long message and long notes on to the next page, and breaks a long word', async () => {

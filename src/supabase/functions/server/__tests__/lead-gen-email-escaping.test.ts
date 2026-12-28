@@ -5,15 +5,15 @@
  * The three public lead-gen forms (quote request, contact form, consultation)
  * accept submissions from anonymous internet visitors and render the result
  * into notification emails read by staff. Validation caps field LENGTH but
- * permits any character, and `productDetails` is a `z.record(z.string(),
- * z.unknown())` — arbitrary keys and values. Before this guard, every one of
- * those values was interpolated into the email HTML unescaped.
+ * permits any character. Before this guard, every one of those values was
+ * interpolated into the email HTML unescaped. (The answers of a quote, which
+ * may have any name as well, are tested in `quote-details.test.ts`.)
  *
  * Two layers are asserted:
  *
- *   1. `escapeHtmlDeep` itself — the mechanism the quote-request builder relies
- *      on to escape a whole payload at once, because escaping 140+ sites by
- *      hand is what let this happen in the first place.
+ *   1. `escapeHtmlDeep` itself — the mechanism the sign-up and article builders
+ *      rely on to escape a whole payload at once, because escaping many sites
+ *      by hand is what let this happen in the first place.
  *   2. The real `sendContactFormAdminNotification` builder, driven end to end
  *      with an injected payload, asserting the HTML that would actually be
  *      handed to SendGrid carries no live markup.
@@ -79,17 +79,14 @@ describe('escapeHtmlDeep', () => {
   });
 
   it('escapes object KEYS, which the builders render as field labels', () => {
-    // The flat-entries branch renders `key.replace(...)` as the label, so a
-    // hostile key is just as dangerous as a hostile value.
+    // A hostile key is just as dangerous as a hostile value.
     const result = escapeHtmlDeep({ [XSS]: 'harmless' }) as Record<string, unknown>;
 
     expect(Object.keys(result)).toEqual([escapeHtml(XSS)]);
     expect(Object.keys(result)[0]).not.toContain('<script>');
   });
 
-  it('leaves non-strings untouched so Number()/formatRand() still work', () => {
-    // Regression guard: coercing numbers to escaped strings here would silently
-    // turn every currency figure in the emails into NaN.
+  it('leaves non-strings untouched', () => {
     expect(escapeHtmlDeep({ amount: 25000, flag: true, missing: null })).toEqual({
       amount: 25000,
       flag: true,

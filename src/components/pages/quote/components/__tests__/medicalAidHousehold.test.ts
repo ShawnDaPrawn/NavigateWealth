@@ -3,6 +3,7 @@ import {
   getInitialHealth,
   getInitialMembers,
   getMemberLabels,
+  ageProblem,
   healthForMembers,
   loadDraft,
   membersComplete,
@@ -83,4 +84,23 @@ it('asks again about a condition of a partner who was taken off the quote', () =
   expect(healthForMembers(theirs, { ...both, spouse: nobody }, both).applies_to_members).toEqual(
     [],
   );
+});
+
+it('accepts no age that nobody can have, for anybody on the quote', () => {
+  const alone = { ...family, main: aged('36') };
+  const newborn = { dob: new Date().toISOString().slice(0, 10), age: '' };
+  expect(membersComplete({ ...alone, children: [newborn, aged('0')] })).toBe(true);
+  // A date field gives this to somebody who types 85 for the year.
+  for (const wrong of [{ dob: '0085-04-05', age: '' }, { dob: '3085-04-05', age: '' }, aged('360')])
+    for (const members of [
+      { ...alone, main: wrong },
+      { ...alone, spouse: wrong },
+      { ...alone, children: [aged('4'), wrong] },
+    ]) {
+      expect(membersComplete(members)).toBe(false);
+      expect(ageProblem(members)).toBe('Check the dates of birth and ages');
+    }
+  expect(ageProblem({ ...alone, children: [nobody] })).toBeNull(); // not filled in yet
+  // A partner stays on the quote until their field is empty again.
+  expect(getMemberLabels({ ...alone, spouse: aged('360') })).toContain('Spouse');
 });

@@ -427,11 +427,28 @@ describe('fields and message', () => {
     expect((out.match(/Td/g) || []).length).toBeGreaterThan(10);
   });
 
-  it('handles a value with no spaces to break on', () => {
-    // `wrapValue` breaks on whitespace only, so one very long token cannot be
-    // split — it must still not throw or corrupt the stream.
-    const out = pdf({ fields: [{ label: 'Ref', value: 'A'.repeat(400) }] });
-    expect(out.trimEnd().endsWith('%%EOF')).toBe(true);
+  it('cuts a word that is longer than its line, in an answer and in a message', () => {
+    const out = pdf({
+      fields: [{ label: 'Ref', value: 'A'.repeat(400) }],
+      message: 'B'.repeat(200),
+    });
+    const drawn = (letter: string) =>
+      [...out.matchAll(new RegExp(`\\((${letter}+)\\) Tj`, 'g'))].map(([, text]) => text.length);
+    expect(drawn('A')).toEqual([...Array(8).fill(49), 8]);
+    expect(drawn('B')).toEqual([79, 79, 42]);
+    expect(out).toMatch(/\(Ref:\) Tj\nET\nBT\n.*\n.*\n.*\n\(A/); // beside its label
+  });
+
+  it('wraps a label that is wider than its column, and leaves no answer out beside it', () => {
+    const label = 'Investment: Tax-Free Savings Account (TFSA)';
+    const out = pdf({ fields: [{ label, value: 'R3,000 /month' }, ...base().fields] });
+    expect(out).toContain('(Investment: Tax-Free Savings) Tj');
+    expect(out).toContain('(Account \\(TFSA\\):) Tj');
+    for (const { value } of base().fields) expect(out).toContain(`(${value}) Tj`);
+    const height = (text: string) => Number(out.match(new RegExp(`([\\d.]+) Td\n\\(${text}`))?.[1]);
+    expect(height('Investment')).toBe(height('R3,000'));
+    expect(height('Account')).toBeLessThan(height('Investment'));
+    expect(height('Name')).toBeLessThan(height('Account'));
   });
 
   it('handles a very long field list without corrupting the xref', () => {

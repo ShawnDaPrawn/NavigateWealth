@@ -3,20 +3,18 @@ import { useState } from 'react';
 import { Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../../../../ui/button';
+import { quoteSections } from '../../../../../shared/quotes/quoteDetails';
 import { DsCard, DsCardBody, DsCardHead } from '../../../layout/page';
-import { submissionFields } from '../submissionFields';
-import { text } from '../submissionSummary';
+import { phoneOf, submissionFields } from '../submissionFields';
 import type { Submission } from '../types';
 import { Fact } from './Fact';
-import { getPhase2Data, Phase2DetailRenderer } from './Phase2DetailRenderer';
 
 const LINK = 'text-nw-violet hover:underline';
 
 export function SubmissionSent({ submission }: { submission: Submission }) {
   const [downloading, setDownloading] = useState(false);
   const { submitterName, submitterEmail, payload } = submission;
-  const phone = text(payload.phone) || text(payload.cellphone) || text(payload.mobile);
-  const secondStep = getPhase2Data(payload);
+  const phone = phoneOf(payload);
 
   const download = async () => {
     setDownloading(true);
@@ -72,7 +70,18 @@ export function SubmissionSent({ submission }: { submission: Submission }) {
             </Fact>
           ))}
         </dl>
-        {secondStep && <Phase2DetailRenderer productDetails={secondStep} />}
+        {quoteSections(payload.productDetails).map(({ title, rows }, i) => (
+          <section key={`${title}-${i}`} className="grid gap-2.5">
+            <h3 className="m-0 text-sm font-semibold text-nw-ink">{title}</h3>
+            <dl className="m-0 grid gap-2.5">
+              {rows.map(({ label, value }, n) => (
+                <Fact key={`${label}-${n}`} label={label}>
+                  {value}
+                </Fact>
+              ))}
+            </dl>
+          </section>
+        ))}
       </DsCardBody>
     </DsCard>
   );

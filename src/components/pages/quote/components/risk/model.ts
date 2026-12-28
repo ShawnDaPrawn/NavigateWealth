@@ -5,6 +5,7 @@
  */
 import { Shield, User, Stethoscope, ClipboardList } from 'lucide-react';
 import { type WizardStep } from '../wizard/StepIndicator';
+import { COVER_NAMES } from '../../../../../shared/quotes/quoteAnswers';
 
 // ---- Constants (SS5.3) --------------------------------------------------------
 
@@ -20,58 +21,38 @@ export interface CoverOption {
 export const COVER_OPTIONS: CoverOption[] = [
   {
     id: 'life_cover',
-    label: 'Life Cover',
+    label: COVER_NAMES.life_cover,
     infoBlip: 'Pays a lump sum if you pass away -- helps protect dependants and settle debt.',
     isMonthly: false,
   },
   {
     id: 'lump_sum_disability',
-    label: 'Lump Sum Disability',
+    label: COVER_NAMES.lump_sum_disability,
     infoBlip:
       'Pays a lump sum if a permanent disability prevents you from working or living independently.',
     isMonthly: false,
   },
   {
     id: 'severe_illness',
-    label: 'Severe Illness',
+    label: COVER_NAMES.severe_illness,
     infoBlip:
       'Pays a lump sum on diagnosis of qualifying serious illnesses (e.g., cancer, heart attack, stroke).',
     isMonthly: false,
   },
   {
     id: 'income_protection',
-    label: 'Income Protection',
+    label: COVER_NAMES.income_protection,
     infoBlip:
       'Pays a monthly income if illness/injury stops you from earning -- designed to replace part of your income.',
     isMonthly: true,
   },
 ];
 
-export const SMOKER_OPTIONS = [
-  { value: 'non-smoker', label: 'Non-smoker' },
-  { value: 'smoker', label: 'Smoker' },
-  { value: 'occasional', label: 'Occasional / Social' },
-  { value: 'prefer-not-to-say', label: 'Prefer not to say' },
-];
-
-export const QUALIFICATION_OPTIONS = [
-  { value: 'matric', label: 'Matric / Grade 12' },
-  { value: 'certificate', label: 'Certificate / Diploma' },
-  { value: 'bachelors', label: "Bachelor's Degree" },
-  { value: 'honours', label: 'Honours Degree' },
-  { value: 'masters', label: "Master's Degree" },
-  { value: 'doctorate', label: 'Doctorate / PhD' },
-  { value: 'professional', label: 'Professional Qualification (CA, CFA, etc.)' },
-  { value: 'other', label: 'Other' },
-];
-
-export const MARITAL_OPTIONS = [
-  { value: 'single', label: 'Single' },
-  { value: 'married', label: 'Married' },
-  { value: 'divorced', label: 'Divorced' },
-  { value: 'widowed', label: 'Widowed' },
-  { value: 'life-partner', label: 'Life Partner' },
-];
+export {
+  MARITAL_OPTIONS,
+  QUALIFICATION_OPTIONS,
+  SMOKER_OPTIONS,
+} from '../../../../../shared/quotes/quoteAnswers';
 
 export const CHRONIC_PRESETS = [
   'High blood pressure',

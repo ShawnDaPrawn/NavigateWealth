@@ -1,5 +1,6 @@
 /** What someone typed in a form, as the labelled lines their submission's page shows. */
 import { format, isValid, parseISO } from 'date-fns';
+import { inWords } from '../../../../shared/quotes/quoteDetails';
 import { sentence, text, words } from './submissionSummary';
 import type { Submission } from './types';
 
@@ -24,14 +25,14 @@ const ELSEWHERE = new Set([
   'phone',
   'cellphone',
   'mobile',
-]);
-/** A sign-up's own card shows these. Its status is as it was on the day they signed up. */
-const APPLICATION = new Set([
-  'applicationNumber',
-  'accountType',
+  // The answers of a quote have headings of their own.
+  'productDetails',
+  // A sign-up's status is as it was on the day they signed up.
   'applicationStatus',
   'signupTimestamp',
 ]);
+/** The page shows these of a sign-up in a card of its own. */
+const APPLICATION = new Set(['applicationNumber', 'accountType']);
 /** A form that sends both the code and its words needs only the words. */
 const WORDS_FOR: Record<string, string> = {
   changeType: 'changeTypeLabel',
@@ -69,53 +70,34 @@ function dated(value: string): string {
   return format(date, value.includes('T') ? "d MMM yyyy 'at' HH:mm" : 'd MMM yyyy');
 }
 
-const rand = (amount: unknown) =>
-  'R' +
-  Math.round(Number(amount))
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-
-function child(one: Fields, i: number): string {
-  return `Child ${i + 1}: ${one.dob ? dated(String(one.dob)) : `Age ${one.age}`}`;
-}
-
 /** Empty when they left it out. */
 function valueOf(key: string, value: unknown): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  if (Array.isArray(value)) {
-    if (value.every((one) => typeof one !== 'object')) return value.join(', ');
-    // The form is public, so a list may hold anything.
-    if (value.every((one) => one && typeof one === 'object' && ('dob' in one || 'age' in one)))
-      return value.map(child).join(', ');
-    return JSON.stringify(value, null, 2);
-  }
-  if (typeof value === 'object')
-    return Object.keys(value).length ? JSON.stringify(value, null, 2) : '';
+  if (typeof value === 'object') return inWords(value, key);
   const said = String(value).trim();
   if (key === 'stage') return STAGES[said] ?? sentence(said);
   if (PICKED.has(key)) return sentence(words(said));
   return dated(said);
 }
 
-/** A cover chosen in the first quote form: the amount, or that they want help choosing it. */
-function cover(chosen: Fields): string {
-  if (chosen.adviser_assist) return 'Adviser assistance requested';
-  if (chosen.amount) return rand(chosen.amount);
-  if (chosen.amount_per_month) return rand(chosen.amount_per_month) + ' /month';
-  return 'Amount not specified';
-}
+export const phoneOf = ({ phone, cellphone, mobile }: Fields) =>
+  text(phone) || text(cellphone) || text(mobile);
 
-/** Every line the form filled in. The second step of a quote has a layout of its own. */
-export function submissionFields({ type, sourceChannel, payload }: Submission): Field[] {
+/** Every line the form filled in. The answers of a quote are `quoteSections`. */
+export function submissionFields(
+  { type, sourceChannel, payload }: Submission,
+  { inDownload = false } = {},
+): Field[] {
   const askVasco = sourceChannel === 'ask_vasco';
-  const secondStep = (payload.productDetails as Fields | undefined)?.phase === 2;
+  const product = text(payload.productName).toLowerCase();
   const hidden = (key: string) =>
     ELSEWHERE.has(key) ||
-    (type === 'client_signup' && APPLICATION.has(key)) ||
-    (key === 'productDetails' && secondStep) ||
+    (type === 'client_signup' && !inDownload && APPLICATION.has(key)) ||
     // It only says where they asked.
     (key === 'clientType' && askVasco) ||
+    // A quote sends the service in words as well, as the product.
+    (key === 'service' && words(payload.service).toLowerCase() === product) ||
     !!text(payload[WORDS_FOR[key]]);
 
   const read = (fields: Fields, path: string): Field[] =>
@@ -124,12 +106,8 @@ export function submissionFields({ type, sourceChannel, payload }: Submission): 
       const key = path + name;
       const label =
         askVasco && key === 'service' ? 'Topic' : (!path && LABELS[name]) || plain(name);
-      if (value && typeof value === 'object' && !Array.isArray(value)) {
-        const inner = value as Fields;
-        if ('selected' in inner && 'adviser_assist' in inner)
-          return inner.selected ? [{ key, label, value: cover(inner) }] : [];
-        if (key.split('.').length <= 3) return read(inner, key + '.');
-      }
+      const nested = value && typeof value === 'object' && !Array.isArray(value);
+      if (nested && key.split('.').length <= 3) return read(value as Fields, key + '.');
       const said = valueOf(name, value);
       return said ? [{ key, label, value: said }] : [];
     });

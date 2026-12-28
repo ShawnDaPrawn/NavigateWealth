@@ -239,12 +239,13 @@ export function generateContactPdf(data: ContactPdfData): string {
     const labelX = margin + 10;
     const valueX = margin + 190;
     const detailLines = data.fields.flatMap(({ label, value }) => {
-      const lines = wrapValue(value, 50);
-      if (lines.length === 0) lines.push('');
-      return lines.map((text, i) => ({
-        label: i === 0 ? `${label}:` : '',
-        text,
-        height: i < lines.length - 1 ? 14 : 28, // tighter line spacing for wraps
+      const labels = wrapValue(`${label}:`, 32);
+      const texts = wrapValue(value, 50);
+      const count = Math.max(labels.length, texts.length);
+      return Array.from({ length: count }, (_, i) => ({
+        label: labels[i] ?? '',
+        text: texts[i] ?? '',
+        height: i < count - 1 ? 14 : 28, // tighter line spacing for wraps
       }));
     });
     const floor = margin + 140; // leave room for message/banner/footer
@@ -516,6 +517,10 @@ function formatTimestamp(iso: string): string {
   }
 }
 
+/** The words of a text. One that is longer than a line is cut where the line ends. */
+const wordsOf = (text: string, maxChars: number): string[] =>
+  text.split(/\s+/).flatMap((word) => word.match(new RegExp(`.{1,${maxChars - 1}}`, 'gu')) ?? []);
+
 function wordWrap(text: string, maxChars: number): string[] {
   const lines: string[] = [];
   const paragraphs = text.split('\n');
@@ -526,7 +531,7 @@ function wordWrap(text: string, maxChars: number): string[] {
       continue;
     }
 
-    const words = paragraph.split(/\s+/);
+    const words = wordsOf(paragraph, maxChars);
     let currentLine = '';
 
     for (const word of words) {
@@ -548,7 +553,7 @@ function wordWrap(text: string, maxChars: number): string[] {
 
 function wrapValue(value: string, maxChars: number): string[] {
   const lines: string[] = [];
-  const words = value.split(/\s+/);
+  const words = wordsOf(value, maxChars);
   let currentLine = '';
 
   for (const word of words) {
