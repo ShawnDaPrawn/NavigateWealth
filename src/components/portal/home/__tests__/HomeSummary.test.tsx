@@ -125,7 +125,6 @@ function overview(published: string[]): ClientOverviewData {
     grossMonthly: 0,
     premiumToIncomeRatio: 0,
     healthScore: 41,
-    healthLabel: 'Needs Work',
     kpiValues: [],
     actionItems: [
       ...[...AREAS, 'tax']

@@ -27,7 +27,6 @@ const NOTHING = {
   fnaStatuses: [],
   gapAnalysis: [],
   healthScore: 41,
-  healthLabel: 'Needs Work',
   insuranceCoverageItems: [],
   kpiValues: [],
   totalAllPremiums: 0,
@@ -287,6 +286,10 @@ describe('the figures', () => {
 
   it('gives the health score its label, and the net worth history only when there is one', () => {
     expect(report({})).toMatchObject({ healthScore: 41, healthLabel: 'Needs Work' });
+    expect(report({}, { overview: { healthScore: null } })).toMatchObject({
+      healthScore: undefined,
+      healthLabel: 'Not enough on file yet',
+    });
     expect(report({}).netWorthHistory).toBeUndefined();
     const netWorthHistory = [
       { date: '2026-03-01', totalAssets: 50, totalLiabilities: 0, netWorth: 50 },

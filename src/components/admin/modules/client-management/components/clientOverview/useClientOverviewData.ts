@@ -482,31 +482,6 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
     [fnaStatuses, gapAnalysis, allPolicies, grossMonthly, p, dependants, isClient],
   );
 
-  // ── Financial Health Score ────────────────────────────────────────────
-
-  const healthScore = useMemo<number>(
-    () =>
-      deriveHealthScore({
-        gapAnalysis,
-        fnaStatuses,
-        grossMonthly,
-        profile: p,
-        retirementFnaPublished,
-        retirementFnaResult: fnaResultsMap.retirement,
-        netWorth,
-      }),
-    [gapAnalysis, fnaStatuses, grossMonthly, p, retirementFnaPublished, fnaResultsMap, netWorth],
-  );
-
-  const healthLabel =
-    healthScore >= 75
-      ? 'Strong'
-      : healthScore >= 50
-        ? 'Fair'
-        : healthScore >= 25
-          ? 'Needs Work'
-          : 'Getting Started';
-
   const retirementResults = useMemo(
     () => (retirementFnaPublished ? extractRetirementResults(fnaResultsMap.retirement) : null),
     [retirementFnaPublished, fnaResultsMap],
@@ -539,6 +514,32 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
       fnaResultsMap,
       retirementResults,
       retirementSavingsRate,
+      netWorth,
+    ],
+  );
+
+  // ── Financial Health Score ────────────────────────────────────────────
+
+  const healthScore = useMemo(
+    () =>
+      deriveHealthScore({
+        indicators: kpiValues,
+        gapAnalysis,
+        fnaStatuses,
+        grossMonthly,
+        profile: p,
+        retirementFnaPublished,
+        retirementFnaResult: fnaResultsMap.retirement,
+        netWorth,
+      }),
+    [
+      kpiValues,
+      gapAnalysis,
+      fnaStatuses,
+      grossMonthly,
+      p,
+      retirementFnaPublished,
+      fnaResultsMap,
       netWorth,
     ],
   );
@@ -697,7 +698,6 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
     gapAnalysis,
     grossAnnual,
     grossMonthly,
-    healthLabel,
     healthScore,
     insuranceCoverageItems,
     investmentCurrentValue,

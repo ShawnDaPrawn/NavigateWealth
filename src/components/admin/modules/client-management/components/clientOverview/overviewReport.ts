@@ -28,6 +28,7 @@ import { ACTION_KIND } from './actionItems';
 import { assetsByKind } from './charts';
 import { addressLine } from './format';
 import { gapName } from './gapAnalysis';
+import { healthReading } from './healthScore';
 import type { SchemaField } from './policyFields';
 import { portfolioRows } from './portfolioRows';
 import { primaryEmployer } from './recordSummary';
@@ -47,7 +48,6 @@ export type ReportedOverview = Pick<
   | 'gapAnalysis'
   | 'grossAnnual'
   | 'grossMonthly'
-  | 'healthLabel'
   | 'healthScore'
   | 'insuranceCoverageItems'
   | 'investmentCurrentValue'
@@ -204,8 +204,8 @@ export function overviewReport({
       dateOfBirth: m.dateOfBirth,
       isFinanciallyDependent: !!m.isFinanciallyDependent,
     })),
-    healthScore: overview.healthScore,
-    healthLabel: overview.healthLabel,
+    healthScore: overview.healthScore ?? undefined,
+    healthLabel: healthReading(overview.healthScore).label,
     kpiSummary: overview.kpiValues.map((k) => ({
       id: k.id,
       displayValue: k.displayValue,

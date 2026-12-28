@@ -14,8 +14,6 @@ const EMPTY = {
   policyCount: 0,
   grossMonthly: 0,
   premiumToIncomeRatio: 0,
-  healthScore: 12,
-  healthLabel: 'Getting Started',
 };
 
 const value = (figures: ReturnType<typeof overviewFigures>, label: string) =>
@@ -33,11 +31,6 @@ describe('overviewFigures', () => {
       value: '—',
       meta: 'No income recorded',
     });
-    expect(value(figures, 'Financial health')).toMatchObject({
-      value: '12',
-      meta: 'Getting Started',
-      tone: 'bad',
-    });
   });
 
   it('rounds money and the premium share, and counts the policies', () => {
@@ -51,15 +44,12 @@ describe('overviewFigures', () => {
       policyCount: 1,
       grossMonthly: 95_000,
       premiumToIncomeRatio: 9.979,
-      healthScore: 80,
-      healthLabel: 'Strong',
     });
     expect(figures.map((f) => f.label)).toEqual([
       'Net worth',
       'Portfolio value',
       'Monthly premiums',
       'Premiums / income',
-      'Financial health',
     ]);
     expect(value(figures, 'Net worth')?.meta).toMatch(/^Assets R\u00a0.* less debt R\u00a0/);
     expect(value(figures, 'Monthly premiums')?.value).toBe(
@@ -67,7 +57,6 @@ describe('overviewFigures', () => {
     );
     expect(value(figures, 'Monthly premiums')?.meta).toBe('1 policy');
     expect(value(figures, 'Premiums / income')?.value).toBe('10%');
-    expect(value(figures, 'Financial health')?.tone).toBe('ok');
   });
 });
 

@@ -1,6 +1,6 @@
-/** The saved net worth history on the adviser's client overview. */
+/** The head of a client's overview: the health score and the saved net worth history. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
+import { fireEvent, renderWithQueryClient, screen, waitFor, within } from '@/test/utils';
 import type { ClientOverviewData } from '../../clientOverview/useClientOverviewData';
 import { PositionHero } from '../PositionHero';
 
@@ -18,7 +18,6 @@ const overview = {
   grossMonthly: 0,
   premiumToIncomeRatio: 0,
   healthScore: 40,
-  healthLabel: 'Needs Work',
   kpiValues: [],
   p: {
     assets: [{ type: 'House', value: 1_500_000 }],
@@ -41,6 +40,41 @@ const words = (element: Element | null) => element?.textContent?.replace(/\s/g, 
 beforeEach(() => {
   api.get.mockReset();
   api.post.mockReset();
+});
+
+describe('the financial health score', () => {
+  const health = (container: HTMLElement) =>
+    within(container).getByRole('list', { name: 'Health indicators' }).parentElement!;
+
+  it('gives the score its word and its colour, and says what it counts', () => {
+    api.get.mockResolvedValue({ success: true, snapshots: [] });
+    const { container } = renderWithQueryClient(
+      <PositionHero overview={overview} clientId="client-1" />,
+    );
+    const card = within(health(container));
+    expect(card.getByText('40')).toBeTruthy();
+    expect(card.getByText('Needs Work').className).toContain('bad');
+    expect(card.getByText(/^Out of 100: cover, needs analyses/)).toBeTruthy();
+  });
+
+  it.each([
+    ['adviser', 'It takes an income, or a published risk or retirement analysis'],
+    ['client', 'It takes your income, or a review with your adviser'],
+  ] as const)('shows the %s no number and no red while nothing is known', (audience, note) => {
+    api.get.mockResolvedValue({ success: true, snapshots: [] });
+    const { container } = renderWithQueryClient(
+      <PositionHero
+        overview={{ ...overview, healthScore: null }}
+        clientId="client-1"
+        audience={audience}
+      />,
+    );
+    const card = within(health(container));
+    expect(card.getByText('Not enough on file yet').className).not.toMatch(/bad|warn|ok/);
+    expect(card.getByText(note)).toBeTruthy();
+    expect(card.queryByText(/^\d+$/)).toBeNull();
+    expect(card.getAllByText('No data')).toHaveLength(5);
+  });
 });
 
 describe('net worth snapshots', () => {

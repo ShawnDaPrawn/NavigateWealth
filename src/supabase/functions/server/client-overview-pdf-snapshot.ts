@@ -54,14 +54,15 @@ export function renderSnapshotSections(ctx: PdfContext, data: ClientOverviewRepo
   ctx.y = (doc as unknown as JsPDFWithAutoTable).lastAutoTable.finalY + 6;
 
   // ── 2b. Financial Health Score ─────────────────────────────────────
-  if (data.healthScore !== undefined) {
+  if (data.healthScore !== undefined || data.healthLabel) {
     ctx.sectionHeading('2b. Financial Health Score');
 
-    const score = `${data.healthScore}/100`;
+    const score = data.healthScore === undefined ? '' : `${data.healthScore}/100`;
+    const word = data.healthLabel ?? '';
     autoTable(doc, {
       startY: ctx.y,
       head: [['Health Metric', 'Score']],
-      body: [['Overall Health Score', data.healthLabel ? `${score} (${data.healthLabel})` : score]],
+      body: [['Overall Health Score', score && word ? `${score} (${word})` : score || word]],
       margin: { left: margin, right: margin },
       styles: { fontSize: 9, cellPadding: 2.5, textColor: BRAND.text, fontStyle: 'bold' },
       headStyles: { fillColor: BRAND.primary, textColor: BRAND.white, fontStyle: 'bold' },

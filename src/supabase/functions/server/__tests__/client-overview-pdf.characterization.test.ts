@@ -277,6 +277,16 @@ describe('generateClientOverviewPDF', () => {
 });
 
 describe('generateClientOverviewPDF with minimal data', () => {
+  it('says why there is no health score instead of printing one', async () => {
+    const { lines } = await printed({
+      healthScore: undefined,
+      healthLabel: 'Not enough on file yet',
+    });
+    expect(lines).toContain('2b. Financial Health Score');
+    expect(lines).toContain('Not enough on file yet');
+    expect(lines.join('\n')).not.toMatch(/undefined|\/100/);
+  });
+
   it('skips the optional sections and still produces a PDF', async () => {
     const { file, lines } = await printed({
       profile: null,

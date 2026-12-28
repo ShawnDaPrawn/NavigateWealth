@@ -92,8 +92,6 @@ describe('record Overview figures', () => {
       policyCount: 7,
       grossMonthly: 95_000,
       premiumToIncomeRatio: 10,
-      healthScore: 72,
-      healthLabel: 'Fair',
     });
     for (const figure of figures) {
       expect(figure.value).not.toMatch(/R /);
