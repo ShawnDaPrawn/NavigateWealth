@@ -17,6 +17,13 @@ describe('applications utils normalization', () => {
     expect(normalized.customProviders).toEqual(['Custom Broker']);
   });
 
+  it('shows each product of an imported client by itself', () => {
+    const { existingProducts } = normalizeApplicationData({
+      existingProducts: 'Life cover (A-1); Medical aid',
+    } as unknown as ApplicationData);
+    expect(existingProducts).toEqual(['Life cover (A-1)', 'Medical aid']);
+  });
+
   it('normalizes API application records before the UI consumes them', () => {
     const application = normalizeApplication({
       id: 'app-1',

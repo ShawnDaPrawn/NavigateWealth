@@ -131,18 +131,41 @@ describe('submission for review', () => {
       metadata: { source: 'web', updatedAt: data.submittedAt },
     });
     await expect(service.submit(applicationId, client)).rejects.toThrow(/submitted/);
+    // The staff screens read the number under this name.
+    const applicationNumber = data.application_number;
+    expect(applicationNumber).toMatch(/^APP-\d{4}-0001$/);
     expect(mail.sendAdminApplicationNotification).toHaveBeenCalledExactlyOnceWith({
       clientName: 'Alex Botha',
       clientEmail: details.emailAddress,
       applicationType: 'Personal Client',
-      applicationNumber: data.applicationNumber,
+      applicationNumber,
     });
     expect(mail.sendClientApplicationReceivedEmail).toHaveBeenCalledExactlyOnceWith({
       to: details.emailAddress,
       clientName: 'Alex Botha',
-      applicationNumber: data.applicationNumber,
+      applicationNumber,
     });
   });
+
+  // Every sign-up, invitation and import stores the number as `application_number`;
+  // the emails looked for the other name only and went out without one.
+  it.each(['application_number', 'applicationNumber'])(
+    'names the application in both emails when it is stored as %s',
+    async (field) => {
+      kvStore.set('application:a1', {
+        id: 'a1',
+        user_id: USER_ID,
+        status: 'invited',
+        created_at: '2026-01-01',
+        [field]: 'APP-2026-0042',
+        application_data: details,
+      });
+      expect((await post('/submit', { userId: USER_ID })).status).toBe(200);
+      const named = expect.objectContaining({ applicationNumber: 'APP-2026-0042' });
+      expect(mail.sendAdminApplicationNotification).toHaveBeenCalledExactlyOnceWith(named);
+      expect(mail.sendClientApplicationReceivedEmail).toHaveBeenCalledExactlyOnceWith(named);
+    },
+  );
 
   it('refuses a partial set of steps before notifying reviewers', async () => {
     const id = String((await service.create(USER_ID)).id);
