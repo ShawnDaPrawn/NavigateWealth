@@ -83,7 +83,7 @@ it('filters the client envelope history and restores rows after clearing the sea
   expect(screen.getByText('Annual mandate')).toBeTruthy();
   expect(screen.queryByText('Authority')).toBeNull();
   fireEvent.change(input, { target: { value: 'missing' } });
-  expect(screen.getByText('No envelopes match your filters')).toBeTruthy();
+  expect(screen.getByText('No documents match your filters')).toBeTruthy();
   fireEvent.click(screen.getAllByText('Clear filters')[0]);
   expect(screen.getByText('Authority')).toBeTruthy();
 });

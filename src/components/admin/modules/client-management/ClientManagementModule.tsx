@@ -26,6 +26,7 @@ import {
 import { useSearchParams } from 'react-router';
 import { Button } from '../../../ui/button';
 import { Input } from '../../../ui/input';
+import { Skeleton } from '../../../ui/skeleton';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -650,10 +651,7 @@ export function ClientManagementModule() {
               {loading ? (
                 <div className="ds-stats" aria-busy="true" aria-label="Loading figures">
                   {[0, 1, 2, 3].map((i) => (
-                    <div
-                      key={i}
-                      className="h-[92px] animate-pulse rounded-xl border border-nw-line bg-gray-50"
-                    />
+                    <Skeleton key={i} className="h-[92px] rounded-xl" />
                   ))}
                 </div>
               ) : (
@@ -743,8 +741,9 @@ export function ClientManagementModule() {
                     </Button>
                   )}
                   <span className="ml-auto text-sm text-nw-text-3">
-                    {filteredSortedClients.length.toLocaleString('en-US')}{' '}
-                    {filteredSortedClients.length === 1 ? 'client' : 'clients'} · A–Z by first name
+                    {!loading &&
+                      `${filteredSortedClients.length.toLocaleString('en-US')} ${filteredSortedClients.length === 1 ? 'client' : 'clients'} · `}
+                    A–Z by first name
                   </span>
                 </div>
                 <DataTable

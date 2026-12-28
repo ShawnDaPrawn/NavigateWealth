@@ -102,6 +102,17 @@ describe('Registers: landing', () => {
     expect(pages.openRegister).toHaveBeenCalledWith('complaints');
   });
 
+  it('says when it could not read what needs attention, and shows the counts once it can', async () => {
+    api.overview.mockRejectedValueOnce(new Error('down'));
+    renderScreen(<RegistersTab pages={fakePages()} />);
+    const said = await screen.findByRole('alert');
+    expect(said.textContent).toContain("Couldn't read what needs attention");
+    fireEvent.click(within(said).getByRole('button', { name: 'Try again' }));
+    const conduct = within(screen.getByRole('region', { name: 'Conduct' }));
+    expect(await conduct.findByText('2')).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('searches by name, law and guidance', () => {
     renderScreen(<RegistersTab pages={fakePages()} />);
     fireEvent.change(screen.getByLabelText('Search registers'), { target: { value: 'gift' } });

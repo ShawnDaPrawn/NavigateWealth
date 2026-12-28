@@ -470,7 +470,7 @@ export function CommunicationHistory({ onRecordPageChange }: CommunicationHistor
         </div>
 
         <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-          {!error && (
+          {!error && !loading && (
             <span>
               {total} communication{total !== 1 ? 's' : ''} found
             </span>

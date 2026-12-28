@@ -157,7 +157,7 @@ export function KnowledgeSourcesPanel({
                 : 'Checking every source…'
               : status?.lastUpdated
                 ? `Last updated ${formatDateTime(status.lastUpdated)}`
-                : 'Never indexed'}
+                : status && 'Never indexed'}
           </span>
         </div>
       </div>

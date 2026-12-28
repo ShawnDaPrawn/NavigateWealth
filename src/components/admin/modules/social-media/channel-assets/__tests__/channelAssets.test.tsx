@@ -140,6 +140,18 @@ describe('ChannelAssetsTab', () => {
     );
   });
 
+  it('says how much a channel holds only once it is known', async () => {
+    let answer: (channels: unknown[]) => void = () => {};
+    api.listChannels.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    render(<ChannelAssetsTab />, { wrapper });
+    const channels = () => screen.getByRole('group', { name: 'Channel' }).textContent;
+    await screen.findByText('chart.png');
+    expect(channels()).not.toMatch(/\d/);
+    answer([{ id: 'linkedin', label: 'LinkedIn', available: 2, used: 0, archived: 0, total: 2 }]);
+    await waitFor(() => expect(channels()).toContain('LinkedIn · 2'));
+    expect(channels()).toContain('Instagram · 0');
+  });
+
   it('switches channel, and asks for that channel instead', async () => {
     render(<ChannelAssetsTab />, { wrapper });
     await waitFor(() => expect(screen.getByText('chart.png')).toBeDefined());

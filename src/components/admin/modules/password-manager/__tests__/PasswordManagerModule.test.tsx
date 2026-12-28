@@ -376,6 +376,25 @@ describe('PasswordManagerModule', () => {
   });
 });
 
+it('does not say that nothing waits when that could not be read', async () => {
+  const answer = vi.mocked(api.get).getMockImplementation()!;
+  let failing = true;
+  vi.mocked(api.get).mockImplementation((path, ...rest) =>
+    failing && path === '/password-vault/approvals'
+      ? Promise.reject(new Error('The server is busy'))
+      : answer(path, ...rest),
+  );
+  renderModule('/admin?module=password-manager&tab=activity');
+  expect(await screen.findByText('Loading what waits for you…')).toBeDefined();
+  expect(
+    await screen.findByText('What waits for you did not load', undefined, { timeout: 4000 }),
+  ).toBeDefined();
+  expect(screen.queryByText(/^Nothing waiting/)).toBeNull();
+  failing = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText(/^Nothing waiting/)).toBeDefined();
+});
+
 describe('Agent Hub → Skills', () => {
   const rows = () => screen.getAllByRole('listitem').map((li) => li.textContent ?? '');
   const show = (name: string) =>

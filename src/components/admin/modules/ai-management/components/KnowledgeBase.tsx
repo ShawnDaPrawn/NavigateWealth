@@ -30,7 +30,6 @@ import {
   Archive,
   ArchiveRestore,
   Eye,
-  Inbox,
   Tag,
   Star,
   Upload,
@@ -100,6 +99,7 @@ import {
 } from '../constants';
 import { formatDate, formatDateTime } from '../format';
 import { KBEntryPage } from './KBEntryPage';
+import { KBListState } from './KBListState';
 import { KnowledgeSourcesPanel } from './KnowledgeSourcesPanel';
 import { LibraryUploadDialog } from './LibraryUploadDialog';
 import type {
@@ -145,7 +145,7 @@ const LIBRARY_NAME = Object.fromEntries(VASCO_LIBRARIES.map((l) => [l.id, l.name
 type OpenForm = { mode: 'new' } | { mode: 'edit'; entry: KBEntry };
 
 export function KnowledgeBase() {
-  const { data: entries, isLoading } = useKBEntries();
+  const { data: entries, isLoading, refetch } = useKBEntries();
   const { data: indexStatus, isLoading: indexLoading } = useRagIndexStatus();
   const rebuild = useTriggerReindex();
   const createEntry = useCreateKBEntry();
@@ -385,7 +385,7 @@ export function KnowledgeBase() {
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="text-sm font-semibold text-gray-900">{library.name}</span>
                   <span className="text-xs tabular-nums text-gray-500">
-                    {count.live} live
+                    {entries && `${count.live} live`}
                     {count.total > count.live ? ` · ${count.total - count.live} not live` : ''}
                   </span>
                 </span>
@@ -501,32 +501,15 @@ export function KnowledgeBase() {
         </div>
 
         {/* Entry List */}
-        {isLoading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-purple-600" />
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-12 text-center">
-            <Inbox className="h-8 w-8 text-gray-300 mx-auto mb-3" />
-            <p className="text-sm font-medium text-gray-700 mb-1">
-              {entries?.length === 0 ? 'No entries yet' : 'No entries match these filters'}
-            </p>
-            <p className="text-xs text-gray-500 mb-4 max-w-md mx-auto">
-              {entries?.length === 0
-                ? 'Upload your own Markdown or add an entry. Anything you mark Live is used in answers immediately; published articles are already covered.'
-                : 'Try a different search or clear the filters.'}
-            </p>
-            {entries?.length === 0 ? (
-              <Button onClick={handleCreate} className="gap-2 bg-purple-600 hover:bg-purple-700">
-                <Plus className="h-4 w-4" />
-                Add your first entry
-              </Button>
-            ) : (
-              <Button variant="outline" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            )}
-          </div>
+        {filtered.length === 0 ? (
+          <KBListState
+            read={!!entries}
+            loading={isLoading}
+            none={entries?.length === 0}
+            onRetry={() => void refetch()}
+            onCreate={handleCreate}
+            onClearFilters={clearFilters}
+          />
         ) : (
           <div className="space-y-3">
             {filtered.map((entry) => (

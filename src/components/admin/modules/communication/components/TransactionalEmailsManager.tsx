@@ -10,7 +10,7 @@ import { communicationApi } from '../api';
 import { EmailTemplate } from '../types';
 import { toast } from 'sonner';
 import { Crumbs } from './Crumbs';
-import { useRecordInUrl } from '../../../layout/page';
+import { ErrorState, useRecordInUrl } from '../../../layout/page';
 
 /** The address value for the global footer editor (?edit=footer). */
 const FOOTER_EDIT_ID = 'footer';
@@ -30,6 +30,7 @@ export function TransactionalEmailsManager({
   const [isEditingFooter, setIsEditingFooter] = useState(false);
   const [templates, setTemplates] = useState<EmailTemplate[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     loadTemplates();
@@ -37,13 +38,13 @@ export function TransactionalEmailsManager({
 
   // The open editor is in the address (?edit=<templateId> or ?edit=footer).
   useRecordInUrl('edit', isEditingFooter ? FOOTER_EDIT_ID : editingTemplateId, {
-    ready: !loading,
+    ready: !loading && !failed,
     openFromUrl: (id) => {
       if (id === FOOTER_EDIT_ID) {
         setIsEditingFooter(true);
         return 'opened';
       }
-      if (loading) return 'waiting';
+      if (loading || failed) return 'waiting';
       if (!templates.some((t) => t.id === id)) {
         toast.error('Email template not found');
         return 'missing';
@@ -64,11 +65,12 @@ export function TransactionalEmailsManager({
 
   const loadTemplates = async () => {
     setLoading(true);
+    setFailed(false);
     try {
       const data = await communicationApi.getAllTemplates();
       setTemplates(data);
     } catch (error) {
-      toast.error('Failed to load email templates');
+      setFailed(true);
       console.error(error);
     } finally {
       setLoading(false);
@@ -149,6 +151,8 @@ export function TransactionalEmailsManager({
           <Loader2 className="h-8 w-8 animate-spin text-primary mb-2" />
           <p className="text-muted-foreground">Loading settings…</p>
         </div>
+      ) : failed ? (
+        <ErrorState title="Couldn't load the automatic emails" onRetry={loadTemplates} />
       ) : (
         <div className="space-y-10">
           {/* System Notifications Section */}

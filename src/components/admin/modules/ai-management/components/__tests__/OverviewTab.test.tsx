@@ -7,7 +7,8 @@ const hooks = vi.hoisted(() => ({
   toggle: vi.fn(),
   analytics: null as AnalyticsSummary | null,
   index: null as KnowledgeIndexStatus | null,
-  newLeads: [] as unknown[],
+  newLeads: [] as unknown[] | undefined,
+  analyticsLoading: false,
   surfaces: null as VascoSurfacesOverview | null,
   surfacesFailed: false,
   refetchSurfaces: vi.fn(),
@@ -27,7 +28,7 @@ vi.mock('../../hooks', () => ({
   useToggleVasco: () => ({ mutate: hooks.toggle, isPending: false }),
   useAnalyticsSummary: () => ({
     data: hooks.analytics,
-    isLoading: false,
+    isLoading: hooks.analyticsLoading,
     isError: hooks.analyticsFailed,
   }),
   useRagIndexStatus: () => ({ data: hooks.index }),
@@ -167,6 +168,7 @@ function surfaces(overrides: Partial<VascoSurfacesOverview> = {}): VascoSurfaces
 beforeEach(() => {
   hooks.configFailed = false;
   hooks.analyticsFailed = false;
+  hooks.analyticsLoading = false;
   hooks.enabled = false;
   hooks.toggle.mockReset();
   hooks.analytics = analytics();
@@ -301,6 +303,15 @@ describe('OverviewTab', () => {
     expect(screen.getByText('Retirement')).toBeDefined();
     expect(screen.getByText('Tax')).toBeDefined();
     expect(screen.getByTestId('area-chart')).toBeDefined();
+  });
+
+  it('does not say "no ratings" or "nobody is waiting" before the answers are there', () => {
+    hooks.analytics = null;
+    hooks.analyticsLoading = true;
+    hooks.newLeads = undefined;
+    render(<OverviewTab onNavigate={vi.fn()} />);
+    expect(screen.queryByText('No ratings yet')).toBeNull();
+    expect(screen.queryByText('Nobody is waiting right now')).toBeNull();
   });
 
   it('does not claim Vasco is off when its state failed to load, and locks the switch', () => {

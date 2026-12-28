@@ -10,10 +10,12 @@ const envelopes = [
   { id: 'e4', status: 'expired' },
 ] as unknown as EsignEnvelope[];
 
-const envelopeLoad = vi.hoisted(() => ({ error: null as string | null }));
+const envelopeLoad = vi.hoisted(() => ({ error: null as string | null, loading: false }));
 vi.mock('../hooks/useEnvelopes', () => ({
   useEnvelopes: () =>
-    envelopeLoad.error ? { envelopes: [], error: envelopeLoad.error } : { envelopes, error: null },
+    envelopeLoad.error || envelopeLoad.loading
+      ? { envelopes: [], ...envelopeLoad }
+      : { envelopes, loading: false, error: null },
 }));
 vi.mock('../components/EnvelopesList', () => ({ EnvelopesList: () => <div>envelope list</div> }));
 vi.mock('../components/TemplateLibrary', () => ({
@@ -76,14 +78,18 @@ function renderDashboard(url = '/admin?module=esign', access = allTools, onBulkS
 }
 
 describe('EsignDashboard', () => {
-  it('shows "—" for the figures when the envelopes failed to load', () => {
-    envelopeLoad.error = 'Server error';
+  it.each([
+    ['are on their way', { loading: true }],
+    ['failed to load', { error: 'Server error' }],
+  ])('shows "—" for the figures when the envelopes %s', (_, load) => {
+    Object.assign(envelopeLoad, load);
     try {
       renderDashboard('/admin?module=esign', allTools, vi.fn());
       expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(5);
       expect(screen.queryByText('0%')).toBeNull();
+      expect(screen.getByRole('tab', { name: /^Envelopes/ }).textContent).toBe('Envelopes');
     } finally {
-      envelopeLoad.error = null;
+      Object.assign(envelopeLoad, { loading: false, error: null });
     }
   });
 

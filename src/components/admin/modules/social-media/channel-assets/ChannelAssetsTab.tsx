@@ -102,7 +102,13 @@ export function ChannelAssetsTab({ onCreatePost }: ChannelAssetsTabProps = {}) {
                 onClick={() => setChannel(id)}
                 className={cn('ds-chip', active && 'on')}
               >
-                {CHANNEL_LABEL[id]} · <span className="tabular-nums">{countFor(id)}</span>
+                {CHANNEL_LABEL[id]}
+                {summaryQuery.data && (
+                  <>
+                    {' '}
+                    · <span className="tabular-nums">{countFor(id)}</span>
+                  </>
+                )}
               </button>
             );
           })}

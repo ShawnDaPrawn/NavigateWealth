@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import type { ClientGroup, CommunicationDraft } from '../../../types';
+import type { Client, ClientGroup, CommunicationDraft } from '../../../types';
 
 const groups: ClientGroup[] = [
   {
@@ -43,6 +43,7 @@ vi.mock('../../../api', () => ({
 vi.mock('../../CustomGroupManager', () => ({ CustomGroupManager: () => null }));
 
 import { Step1Recipients } from '../Step1Recipients';
+import { communicationApi } from '../../../api';
 
 afterEach(cleanup);
 
@@ -108,6 +109,41 @@ describe('Step1Recipients — switching tabs', () => {
     expect(latest.selectedRecipients).toEqual([]);
     switchTo('Client groups');
     expect(screen.getByTestId('recipient-summary').textContent).toContain('2 recipients');
+  });
+});
+
+describe('Step1Recipients — before the lists are there', () => {
+  const lists = vi.mocked(communicationApi);
+
+  it('does not say that nobody was found while the clients are on their way', async () => {
+    let answer: (clients: Client[]) => void = () => {};
+    lists.getClients.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    render(<Harness />);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Single client' }), { button: 0 });
+    expect(screen.getByRole('status', { name: 'Loading clients' })).toBeTruthy();
+    expect(screen.queryByText(/clients found/i)).toBeNull();
+    answer([{ id: 'c1', firstName: 'Ann', email: 'a@x.com' } as Client]);
+    expect(await screen.findByText('1 client found')).toBeTruthy();
+  });
+
+  it('says that they could not be loaded, and reads them again', async () => {
+    lists.getClients.mockRejectedValueOnce(new Error('The server is busy'));
+    render(<Harness />);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Unable to load clients and groups');
+    expect(screen.queryByText(/found/)).toBeNull();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('checkbox', { name: 'Shawn Test Group' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps a chosen group from going on while its members are not known', async () => {
+    lists.getClients.mockRejectedValueOnce(new Error('The server is busy'));
+    const chosen = { ...EMPTY, selectedGroups: [groups[1]], selectedGroup: groups[1] };
+    render(<Step1Recipients draft={chosen} updateDraft={vi.fn()} onNext={vi.fn()} />);
+    await screen.findByRole('alert');
+    const next = screen.getByRole('button', { name: 'Continue to message' });
+    expect((next as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

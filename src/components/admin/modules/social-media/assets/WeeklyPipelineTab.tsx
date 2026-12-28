@@ -92,6 +92,7 @@ export function WeeklyPipelineTab({ onOpenSettings }: WeeklyPipelineTabProps = {
         postingWeek={postingWeek}
         postingBatch={postingBatch}
         latestBatch={batches[0]}
+        batchesRead={Boolean(batchesQuery.data)}
         toggling={updateSettings.isPending}
         runningJob={runningJob}
         onToggleEnabled={(enabled) => updateSettings.mutate({ enabled })}

@@ -191,7 +191,7 @@ export function CommunicationPage() {
                 <p className="text-[15px] font-semibold text-nw-ink">
                   Choose a message to read it here.
                 </p>
-                {!unavailable && (
+                {data && (
                   <p className="ds-meta max-w-xs">
                     {unread > 0
                       ? `${unread} unread, marked with a dot in your inbox.`

@@ -111,9 +111,14 @@ export function EsignDashboard({
   onOpenEnvelopeById,
   viewOnly = false,
 }: EsignDashboardProps) {
-  const { envelopes, error: envelopesError } = useEnvelopes({ autoLoad: true });
-  // Unknown totals show "—", not a misleading 0, when the list failed to load.
-  const shown = (value: number | string) => (envelopesError ? '—' : value);
+  const {
+    envelopes,
+    loading: envelopesLoading,
+    error: envelopesError,
+  } = useEnvelopes({ autoLoad: true });
+  // Unknown totals show "—", not a misleading 0, until the list has loaded.
+  const unknown = envelopesLoading || !!envelopesError;
+  const shown = (value: number | string) => (unknown ? '—' : value);
   const [tab, setTab] = useUrlState<EsignTab>('tab', 'envelopes', ESIGN_TABS);
 
   const availableTools = MANAGE_TOOLS.filter((tool) => manageAccess[tool]);
@@ -199,7 +204,7 @@ export function EsignDashboard({
           label="Action required"
           value={shown(metrics.pending)}
           meta="Pending signatures"
-          tone={!envelopesError && metrics.pending > 0 ? 'attention' : 'default'}
+          tone={!unknown && metrics.pending > 0 ? 'attention' : 'default'}
         />
         <StatCard label="Completed" value={shown(metrics.completed)} meta="Fully signed" />
         <StatCard label="Drafts" value={shown(metrics.draft)} meta="Not yet sent" />
@@ -207,7 +212,7 @@ export function EsignDashboard({
           label="Expired"
           value={shown(metrics.expired)}
           meta="Past deadline"
-          tone={!envelopesError && metrics.expired > 0 ? 'attention' : 'default'}
+          tone={!unknown && metrics.expired > 0 ? 'attention' : 'default'}
         />
         <StatCard
           label="Completion rate"
@@ -218,7 +223,7 @@ export function EsignDashboard({
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as EsignTab)} className="gap-5">
         <NavTabsList aria-label="E-Signature">
-          <NavTabsTrigger value="envelopes" count={envelopesError ? undefined : metrics.total}>
+          <NavTabsTrigger value="envelopes" count={unknown ? undefined : metrics.total}>
             Envelopes
           </NavTabsTrigger>
           <NavTabsTrigger value="templates">Templates</NavTabsTrigger>

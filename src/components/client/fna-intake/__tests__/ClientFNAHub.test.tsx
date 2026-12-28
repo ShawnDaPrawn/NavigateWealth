@@ -15,6 +15,9 @@ describe('ClientFNAHub error UX', () => {
     );
 
     expect(screen.getByText(/could not load your needs analysis status/i)).toBeTruthy();
+    // Nothing is known, so nothing is said about how far it is.
+    expect(screen.queryByText('Not started')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open your needs analysis' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
     expect(onRetry).toHaveBeenCalled();
   });

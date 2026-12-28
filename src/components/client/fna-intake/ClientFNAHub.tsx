@@ -45,6 +45,8 @@ export function ClientFNAHub({
 
   const domain = fnaType as FnaIntakeDomain;
   const status = batchItem?.status ?? 'not_started';
+  // The read failed and nothing is known: "Not started" would be a guess.
+  const unknown = Boolean(statusError) && !batchItem;
   const requestInfoAt =
     typeof batchItem?.data?.requestInfoAt === 'string' ? batchItem.data.requestInfoAt : null;
 
@@ -101,9 +103,9 @@ export function ClientFNAHub({
             <h3 className="text-[15px] font-semibold leading-[22px] text-nw-ink">
               {title ?? 'Financial Needs Discovery'}
             </h3>
-            <FNAIntakeStatusBadge status={status} mode="client" />
+            {!unknown && <FNAIntakeStatusBadge status={status} mode="client" />}
           </div>
-          <p className="text-[14px] leading-[21px] text-nw-text">{description}</p>
+          {!unknown && <p className="text-[14px] leading-[21px] text-nw-text">{description}</p>}
           {batchItem?.data && typeof batchItem.data.progressPercent === 'number' && (
             <p className="text-xs text-gray-500">
               Progress: {batchItem.data.progressPercent as number}%
@@ -114,7 +116,11 @@ export function ClientFNAHub({
         <div className="flex flex-wrap gap-2">
           {(status === 'not_started' || status === 'client_draft') && (
             <button type="button" onClick={() => setIntakeMode('edit')} className={BTN_P}>
-              {status === 'client_draft' ? 'Continue' : 'Start your needs analysis'}
+              {unknown
+                ? 'Open your needs analysis'
+                : status === 'client_draft'
+                  ? 'Continue'
+                  : 'Start your needs analysis'}
             </button>
           )}
           {status === 'submitted' && (

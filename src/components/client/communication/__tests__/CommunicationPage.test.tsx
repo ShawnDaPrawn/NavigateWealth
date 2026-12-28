@@ -15,7 +15,12 @@ let failed = false;
 const refetch = vi.fn();
 
 vi.mock('../hooks/useCommunications', () => ({
-  useCommunications: () => ({ data: messages, isLoading: false, isError: failed, refetch }),
+  useCommunications: () => ({
+    data: messages,
+    isLoading: !messages && !failed,
+    isError: failed,
+    refetch,
+  }),
   useMarkAsRead: () => ({ mutate: markAsRead }),
 }));
 vi.mock('../../../modals/ConsultationModal', () => ({
@@ -210,6 +215,13 @@ describe('Messages', () => {
     expect(screen.queryByText(/You have read everything/)).toBeNull();
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not say that everything has been read while the messages are on their way', () => {
+    messages = undefined;
+    open();
+    expect(screen.getByText('Choose a message to read it here.')).toBeTruthy();
+    expect(screen.queryByText(/You have read everything/)).toBeNull();
   });
 
   it('keeps the messages it has when only a refresh of them fails', () => {

@@ -348,9 +348,11 @@ export function OverviewTab({ onNavigate }: OverviewTabProps) {
           detail={
             analyticsFailed
               ? "Couldn't load"
-              : ratings === 0
-                ? 'No ratings yet'
-                : `from ${plural(ratings, 'rating')}`
+              : analyticsLoading
+                ? ''
+                : ratings === 0
+                  ? 'No ratings yet'
+                  : `from ${plural(ratings, 'rating')}`
           }
           tone={helpfulPct !== null && helpfulPct >= 70 ? 'good' : 'neutral'}
           onClick={() => onNavigate('feedback')}
@@ -362,9 +364,11 @@ export function OverviewTab({ onNavigate }: OverviewTabProps) {
           detail={
             leadsFailed
               ? "Couldn't load"
-              : newLeads && newLeads.length > 0
-                ? 'Visitors who asked to speak to an adviser'
-                : 'Nobody is waiting right now'
+              : !newLeads
+                ? ''
+                : newLeads.length > 0
+                  ? 'Visitors who asked to speak to an adviser'
+                  : 'Nobody is waiting right now'
           }
           tone={newLeads && newLeads.length > 0 ? 'warn' : 'neutral'}
           onClick={() => onNavigate('leads')}

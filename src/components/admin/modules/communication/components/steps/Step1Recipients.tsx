@@ -1,13 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { Search, Users, ArrowRight, X } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../../../../ui/card';
 import { Input } from '../../../../../ui/input';
 import { Button } from '../../../../../ui/button';
 import { Tabs } from '../../../../../ui/tabs';
-import { SegmentedList, SegmentedTrigger } from '../../../../layout/page';
+import { ErrorState, SegmentedList, SegmentedTrigger } from '../../../../layout/page';
 import { matchesClientSearch } from '../../clientSearch';
 import { Checkbox } from '../../../../../ui/checkbox';
 import { Badge } from '../../../../../ui/badge';
+import { Skeleton } from '../../../../../ui/skeleton';
 import { CommunicationDraft, Client, ClientGroup, RecipientType } from '../../types';
 import { CustomGroupManager } from '../CustomGroupManager';
 import { communicationApi } from '../../api';
@@ -36,32 +37,27 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
   const [groups, setGroups] = useState<ClientGroup[]>([]);
   const [filteredClients, setFilteredClients] = useState<Client[]>([]);
   const [showGroupManager, setShowGroupManager] = useState(false);
-  const [_loading, setLoading] = useState(true);
+  // An empty list says "nobody": only once the lists have been read.
+  const [lists, setLists] = useState<'loading' | 'ready' | 'failed'>('loading');
 
-  // Fetch Data
-  useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        const [fetchedClients, fetchedGroups] = await Promise.all([
-          communicationApi.getClients(),
-          communicationApi.getGroups(),
-        ]);
-        setClients(fetchedClients);
-        setGroups(fetchedGroups);
-        setFilteredClients(fetchedClients);
-      } catch (err) {
-        console.error('Failed to fetch data', err);
-        // Fallback to empty arrays
-        setClients([]);
-        setGroups([]);
-        setFilteredClients([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
+  const loadLists = useCallback(async () => {
+    setLists('loading');
+    try {
+      const [fetchedClients, fetchedGroups] = await Promise.all([
+        communicationApi.getClients(),
+        communicationApi.getGroups(),
+      ]);
+      setClients(fetchedClients);
+      setGroups(fetchedGroups);
+      setLists('ready');
+    } catch (err) {
+      console.error('Failed to load the clients and groups', err);
+      setLists('failed');
+    }
   }, []);
+  useEffect(() => {
+    void loadLists();
+  }, [loadLists]);
 
   // Handle Search
   useEffect(() => {
@@ -136,7 +132,8 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
   });
 
   const canProceed = () => {
-    if (activeTab === 'group') return selectedGroups.length > 0;
+    // Who is in a group is worked out from the lists when continuing.
+    if (activeTab === 'group') return selectedGroups.length > 0 && lists === 'ready';
     return draft.selectedRecipients.length > 0;
   };
 
@@ -171,8 +168,15 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
               </SegmentedList>
             </div>
 
+            {lists === 'failed' && (
+              <ErrorState
+                title="Unable to load clients and groups"
+                onRetry={() => void loadLists()}
+              />
+            )}
+
             {/* Single & Multiple Selection UI */}
-            {(activeTab === 'single' || activeTab === 'multiple') && (
+            {lists !== 'failed' && activeTab !== 'group' && (
               <div className="space-y-4">
                 <div className="relative">
                   <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
@@ -202,7 +206,13 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
                     aria-label="Clients"
                     className="max-h-[400px] overflow-y-auto"
                   >
-                    {filteredClients.length === 0 ? (
+                    {lists === 'loading' ? (
+                      <div role="status" aria-label="Loading clients" className="space-y-4 p-4">
+                        {[0, 1, 2, 3, 4].map((row) => (
+                          <Skeleton key={row} className="h-5" />
+                        ))}
+                      </div>
+                    ) : filteredClients.length === 0 ? (
                       <div className="h-24 text-center text-muted-foreground flex items-center justify-center text-sm">
                         No clients found
                       </div>
@@ -296,7 +306,10 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
                   </div>
                 </div>
                 <div className="flex justify-between items-center text-sm text-muted-foreground px-2">
-                  <span>{filteredClients.length} clients found</span>
+                  <span>
+                    {lists === 'ready' &&
+                      `${filteredClients.length} ${filteredClients.length === 1 ? 'client' : 'clients'} found`}
+                  </span>
                   {activeTab === 'multiple' && (
                     <span className="font-medium text-primary">
                       {draft.selectedRecipients.length} selected
@@ -307,7 +320,7 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
             )}
 
             {/* Groups UI */}
-            {activeTab === 'group' && (
+            {lists !== 'failed' && activeTab === 'group' && (
               <div className="space-y-6">
                 {/* What is selected, always above the grid: with many groups the
                     highlighted card can be far down the page. */}
@@ -372,6 +385,17 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
                   </Button>
                 </div>
 
+                {lists === 'loading' && (
+                  <div
+                    role="status"
+                    aria-label="Loading groups"
+                    className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+                  >
+                    {[0, 1, 2].map((card) => (
+                      <Skeleton key={card} className="h-36 rounded-lg" />
+                    ))}
+                  </div>
+                )}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {groups.map((group) => {
                     const checked = isGroupSelected(group.id);

@@ -237,6 +237,16 @@ describe('Communication module', () => {
 });
 
 describe('Communication history', () => {
+  it('counts the messages once they have been read', async () => {
+    let answer: (page: unknown) => void = () => {};
+    api.getHistoryPage.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderAt('/admin?module=communication&tab=history');
+    expect(await screen.findByRole('button', { name: 'Refresh' })).toBeDefined();
+    expect(screen.queryByText(/communications? found/)).toBeNull();
+    answer({ entries: logs, total: 1, senderOptions: [], kindOptions: [] });
+    expect(await screen.findByText('1 communication found')).toBeDefined();
+  });
+
   it('opens a message as a page with its own address, not a side panel', async () => {
     renderAt('/admin?module=communication&tab=history');
     fireEvent.click(
@@ -344,6 +354,19 @@ describe('Transactional emails', () => {
       await screen.findByRole('heading', { level: 1, name: 'Global email footer' }),
     ).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Communication' })).toBeNull();
+  });
+
+  it('says that the list did not load, and opens the email in the address once it has', async () => {
+    api.getAllTemplates.mockRejectedValueOnce(new Error('down'));
+    renderAt('/admin?module=communication&tab=transactional&edit=welcome');
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      "Couldn't load the automatic emails",
+    );
+    expect(screen.queryByText('System notifications')).toBeNull();
+    expect(toastError).not.toHaveBeenCalled(); // the email may well exist
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'editing welcome' })).toBeDefined();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('says so when the template in the address does not exist', async () => {

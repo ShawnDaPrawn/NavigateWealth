@@ -353,7 +353,7 @@ export function PromptStudio() {
                 <Button
                   variant="ghost"
                   className="gap-2 text-gray-600 ml-auto"
-                  disabled={busy}
+                  disabled={busy || isLoading}
                   onClick={() => setLocalDraft(defaultPrompt)}
                 >
                   <Sparkles className="h-4 w-4" />
@@ -396,45 +396,47 @@ export function PromptStudio() {
               <h3 className="text-sm font-semibold text-gray-900">Published versions</h3>
             </div>
             <div className="p-3 space-y-2 max-h-[620px] overflow-auto">
-              {versions.length === 0 ? (
-                <p className="text-sm text-gray-500 p-3">
-                  Nothing published yet. Each time you publish, the previous version is kept here so
-                  you can go back.
-                </p>
-              ) : (
-                versions.map((v, idx) => (
-                  <div
-                    key={v.id}
-                    className="p-3 rounded-lg border border-gray-100 hover:border-gray-200"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-gray-800 truncate">
-                          {formatDateTime(v.publishedAt)}
-                          {idx === 0 && (
-                            <Badge className="ml-2 bg-green-100 text-green-800 border border-green-200 text-[10px]">
-                              Live
-                            </Badge>
-                          )}
+              {versions.length === 0
+                ? data && (
+                    <p className="text-sm text-gray-500 p-3">
+                      Nothing published yet. Each time you publish, the previous version is kept
+                      here so you can go back.
+                    </p>
+                  )
+                : versions.map((v, idx) => (
+                    <div
+                      key={v.id}
+                      className="p-3 rounded-lg border border-gray-100 hover:border-gray-200"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-gray-800 truncate">
+                            {formatDateTime(v.publishedAt)}
+                            {idx === 0 && (
+                              <Badge className="ml-2 bg-green-100 text-green-800 border border-green-200 text-[10px]">
+                                Live
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-gray-500 truncate">
+                            by {v.publishedBy}
+                          </div>
                         </div>
-                        <div className="text-[11px] text-gray-500 truncate">by {v.publishedBy}</div>
+                        {idx !== 0 && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="gap-2"
+                            disabled={rollback.isPending}
+                            onClick={() => setRestoreTarget(v)}
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Restore
+                          </Button>
+                        )}
                       </div>
-                      {idx !== 0 && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="gap-2"
-                          disabled={rollback.isPending}
-                          onClick={() => setRestoreTarget(v)}
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Restore
-                        </Button>
-                      )}
                     </div>
-                  </div>
-                ))
-              )}
+                  ))}
             </div>
           </section>
         </div>

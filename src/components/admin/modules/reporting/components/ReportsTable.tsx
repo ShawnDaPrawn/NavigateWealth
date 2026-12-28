@@ -184,8 +184,8 @@ export function ReportsTable({
                             {report.description}
                           </div>
                           <div className="text-xs text-muted-foreground sm:hidden">
-                            {cfg.label} · Last run{' '}
-                            {report.lastRunAt ? formatDay(report.lastRunAt) : 'never'}
+                            {cfg.label}
+                            {report.lastRunAt && ` · Last run ${formatDay(report.lastRunAt)}`}
                           </div>
                         </div>
                       </div>
@@ -206,7 +206,8 @@ export function ReportsTable({
                           </div>
                         </div>
                       ) : (
-                        <span className="text-muted-foreground text-sm">Never</span>
+                        // Only runs since the page was opened are known here.
+                        <span className="text-muted-foreground text-sm">—</span>
                       )}
                     </TableCell>
 

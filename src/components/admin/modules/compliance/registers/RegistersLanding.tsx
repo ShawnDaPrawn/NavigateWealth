@@ -1,7 +1,7 @@
 /** The list of registers, grouped, with what needs attention in each. */
 import { useMemo, useState } from 'react';
 import { ChevronRight, Download, Lock } from 'lucide-react';
-import { DsButton, DsCard, DsCount, DsMeta, DsPill, DsState } from '../../../layout/page';
+import { DsButton, DsCard, DsCount, DsMeta, DsPill, DsState, Notice } from '../../../layout/page';
 import { REGISTERS } from '../../../../../shared/compliance';
 import { useComplianceAccess, useOverview } from '../hooks';
 import type { CompliancePages } from '../pages';
@@ -50,6 +50,18 @@ export function RegistersLanding({ pages }: { pages: CompliancePages }) {
           </DsButton>
         </div>
       </DsCard>
+
+      {overview.isError && (
+        <Notice
+          kind="error"
+          title="Couldn't read what needs attention, so no register shows a count."
+          action={
+            <DsButton size="sm" onClick={() => void overview.refetch()}>
+              Try again
+            </DsButton>
+          }
+        />
+      )}
 
       {groups.length === 0 ? (
         <DsCard>
