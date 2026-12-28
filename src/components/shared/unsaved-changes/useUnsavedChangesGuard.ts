@@ -152,12 +152,14 @@ export function useUnsavedChangesGuard({
     }
   }, [blocker, closeDialog, markResolved, onSave, runPendingAction]);
 
+  // The state alone can read "blocked" twice in a row, and the second attempt to
+  // leave then went unasked. Every attempt has a location of its own.
   useEffect(() => {
     if (blocker.state === 'blocked' && enabled && isDirtyRef.current) {
       pendingActionRef.current = null;
       setDialogOpen(true);
     }
-  }, [blocker.state, enabled]);
+  }, [blocker.state, blocker.location, enabled]);
 
   return {
     dialogProps: {

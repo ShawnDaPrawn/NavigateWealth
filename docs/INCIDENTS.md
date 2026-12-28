@@ -12,6 +12,26 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-28 - The Unsaved Changes Question Did Not Open Again After A Refused Save
+
+- **What was wrong:** `useUnsavedChangesGuard` opened its question when the
+  router's blocker turned to "blocked". A refused "Save & Leave" sets the blocker
+  back. When the next attempt to leave came before React had redrawn, the hook
+  read "blocked" both times and the question stayed closed. Every link was then
+  blocked, with nothing on the screen to say why.
+- **Why it was not caught:** a person hardly ever clicks that fast, but a test
+  does. The one for the AI Management instructions (#996) makes that second
+  attempt. It passed wherever React drew first, then failed the required check of
+  a pull request that does not touch the screen (#999). The hook's own test mocks
+  the router with a blocker that never changes.
+- **Fix:** the hook also watches where the blocked attempt was going, which is a
+  new object every time. `useUnsavedChangesGuard.router.test.tsx` makes the second
+  attempt before the redraw with the real router, and always fails without it.
+- **Lesson:** code that waits for a state misses a second event that finds the
+  same state, so watch what is new about the event. And a test that fails now and
+  then on code nobody changed can be right: find the cause before running it
+  again.
+
 ### 2026-12-27 - Ask Vasco Stopped In The Middle Of An Answer And The Log Called It A Success
 
 - **What was wrong:** Vasco searches the library before it answers and again for
