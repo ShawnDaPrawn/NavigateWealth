@@ -2,12 +2,12 @@
  * "View" on any FNA in a client's list. A draft made from a client intake has
  * no calculated results yet; the results views are not built for that (Tax's
  * threw), so the report says so instead of rendering one. The report is a
- * full page with a back link, Export PDF and Unpublish in its header, and
+ * full page with a back link, Export PDF and Publish or Unpublish in its header, and
  * Delete under ⋯ behind a confirmation.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
-import { fireEvent, render, screen, waitFor } from '@/test/utils';
+import { fireEvent, render, screen, waitFor, within } from '@/test/utils';
 import { ViewPublishedFNADialog } from '../ViewPublishedFNADialog';
 import type { FNAConfig, FNAWizardProps } from '../types';
 import { resumeIntakeDraft } from '../wizard/intakeHandoff';
@@ -80,29 +80,81 @@ describe('ViewPublishedFNADialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('asks before unpublishing, then unpublishes', async () => {
-    const unpublishFn = vi.fn().mockResolvedValue({});
-    const onUnpublished = vi.fn();
-    render(
-      <ViewPublishedFNADialog
-        open
-        onOpenChange={vi.fn()}
-        fnaType="risk"
-        fnaTypeName="Risk Planning FNA"
-        fnaId="fna-9"
-        loadFn={async () => ({ id: 'fna-9', status: 'published', calculations: {} })}
-        unpublishFn={unpublishFn}
-        onUnpublished={onUnpublished}
-        ResultsView={ResultsView as never}
-      />,
-    );
-    fireEvent.click(await screen.findByRole('button', { name: /Unpublish/ }));
-    expect(await screen.findByText('Unpublish Risk Planning FNA?')).toBeTruthy();
-    expect(unpublishFn).not.toHaveBeenCalled();
-    const confirmButtons = screen.getAllByRole('button', { name: 'Unpublish' });
-    fireEvent.click(confirmButtons[confirmButtons.length - 1]);
-    await waitFor(() => expect(unpublishFn).toHaveBeenCalledWith('fna-9'));
-    await waitFor(() => expect(onUnpublished).toHaveBeenCalled());
+  describe('giving the FNA to the client, and taking it back', () => {
+    const publishFn = vi.fn();
+    const unpublishFn = vi.fn();
+    const onVisibilityChanged = vi.fn();
+
+    function show(record: Record<string, unknown>) {
+      vi.clearAllMocks();
+      publishFn.mockResolvedValue({});
+      unpublishFn.mockResolvedValue({});
+      return render(
+        <ViewPublishedFNADialog
+          open
+          onOpenChange={vi.fn()}
+          fnaType="risk"
+          fnaTypeName="Risk Planning FNA"
+          fnaId="fna-9"
+          loadFn={async () => ({ id: 'fna-9', ...record })}
+          publishFn={publishFn}
+          unpublishFn={unpublishFn}
+          onVisibilityChanged={onVisibilityChanged}
+          ResultsView={ResultsView as never}
+        />,
+      );
+    }
+    const press = async (name: string) =>
+      fireEvent.click(await screen.findByRole('button', { name }));
+    const answer = async (question: string, name: string) => {
+      const asked = await screen.findByRole('alertdialog', { name: question });
+      fireEvent.click(within(asked).getByRole('button', { name }));
+    };
+
+    it('asks before unpublishing, and can publish the same FNA again', async () => {
+      // "…until you publish it again" was the promise, and there was no button for it.
+      show({ status: 'published', publishedAt: '2026-11-02T08:00:00.000Z', calculations: {} });
+
+      await press('Unpublish');
+      expect(unpublishFn).not.toHaveBeenCalled();
+      await answer('Unpublish Risk Planning FNA?', 'Unpublish');
+      await waitFor(() => expect(onVisibilityChanged).toHaveBeenCalledTimes(1));
+      expect(unpublishFn).toHaveBeenCalledWith('fna-9');
+
+      await press('Publish');
+      expect(publishFn).not.toHaveBeenCalled();
+      await answer('Publish Risk Planning FNA?', 'Publish');
+      await waitFor(() => expect(onVisibilityChanged).toHaveBeenCalledTimes(2));
+      expect(publishFn).toHaveBeenCalledWith('fna-9');
+      expect(await screen.findByRole('button', { name: 'Unpublish' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
+    });
+
+    it('leaves it as it was when the answer is no, or the server refuses', async () => {
+      show({ status: 'draft', calculations: {} });
+      await press('Publish');
+      await answer('Publish Risk Planning FNA?', 'Cancel');
+      expect(publishFn).not.toHaveBeenCalled();
+
+      publishFn.mockRejectedValueOnce(new Error('offline'));
+      await press('Publish');
+      await answer('Publish Risk Planning FNA?', 'Publish');
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith('Could not publish the Risk Planning FNA'),
+      );
+      expect(onVisibilityChanged).not.toHaveBeenCalled();
+      expect(await screen.findByRole('button', { name: 'Publish' })).toBeTruthy();
+    });
+
+    it.each([
+      ['a draft that nobody has calculated', { status: 'draft', calculations: null }],
+      ['an archived one', { status: 'archived', calculations: {} }],
+    ])('does not offer to publish %s', async (_which, record) => {
+      show(record);
+      await screen.findByRole('button', { name: 'More actions' }).catch(() => undefined);
+      await screen.findByText(record.calculations ? 'Results for fna-9' : 'Not calculated yet');
+      expect(screen.queryByRole('button', { name: /ublish/ })).toBeNull();
+    });
   });
 
   it('names the exported file after the client whose file is open', async () => {

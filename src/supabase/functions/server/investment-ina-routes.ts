@@ -9,6 +9,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
 import { assertClientAccess, assertStaffClientAccess } from './client-access.ts';
 import { publishedAnalysisFor } from './needs-analysis-client-view.ts';
+import { hasCalculatedResults, NOT_CALCULATED } from '../../../shared/fna-calculations/results.ts';
 import { SaveInvestmentSessionSchema } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { versionSuffix } from './fna-versioning.ts';
@@ -107,6 +108,9 @@ investmentInaRoutes.post('/client/:clientId/save', async (c) => {
     }
 
     const { inputs, results, status } = validationResult.data;
+    if (status === 'published' && !results) {
+      return c.json({ success: false, error: NOT_CALCULATED }, 400);
+    }
 
     const version = await getNextVersionNumber(clientId);
     // `-${versionSuffix()}` is what makes this id unique. `v${version}` comes
@@ -245,6 +249,9 @@ investmentInaRoutes.put('/session/:sessionId/publish', async (c) => {
     const session = await readSession(PREFIX, clientId, sessionId);
     if (!session) return c.json({ success: false, error: NOT_FOUND }, 404);
 
+    if (!hasCalculatedResults(session)) {
+      return c.json({ success: false, error: NOT_CALCULATED }, 400);
+    }
     const updated = withPublished(session, true, user.id);
     await writeSession(PREFIX, clientId, sessionId, updated);
     return c.json({ success: true, data: updated });

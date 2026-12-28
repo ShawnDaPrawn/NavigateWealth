@@ -4,6 +4,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
 import { assertClientAccess, assertStaffClientAccess } from './client-access.ts';
 import { publishedAnalysisFor } from './needs-analysis-client-view.ts';
+import { hasCalculatedResults, NOT_CALCULATED } from '../../../shared/fna-calculations/results.ts';
 import { SaveSessionSchema } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { nextVersion, versionSuffix } from './fna-versioning.ts';
@@ -117,6 +118,9 @@ app.post('/save', async (c) => {
 
     const { clientId, inputs, results, status, adviserNotes } = parsed.data;
     await assertStaffClientAccess(authUser, clientId, 'estate-planning-fna:save');
+    if (status === 'published' && !results) {
+      return c.json({ success: false, error: NOT_CALCULATED }, 400);
+    }
 
     const sessions = await kv.getByPrefix(`estate-planning-fna:client:${clientId}:`);
     // Highest stored version, not how many are stored — see fna-versioning.ts.
@@ -255,6 +259,9 @@ app.put('/session/:sessionId/publish', async (c) => {
     const session = await readSession(PREFIX, clientId, sessionId);
     if (!session) return c.json({ success: false, error: NOT_FOUND }, 404);
 
+    if (!hasCalculatedResults(session)) {
+      return c.json({ success: false, error: NOT_CALCULATED }, 400);
+    }
     const updated = withPublished(session, true, user.id);
     await writeSession(PREFIX, clientId, sessionId, updated);
     return c.json({ success: true, data: updated });

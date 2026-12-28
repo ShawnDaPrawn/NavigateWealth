@@ -43,6 +43,12 @@ async function call(method: string, path: string, body?: unknown, status = 200) 
   return result.data;
 }
 
+/** An analysis as it stands before the wizard's last step. */
+async function calculated() {
+  const { id } = await call('POST', '/create', { clientId });
+  return call('PUT', '/results/' + id, { results: { recommendedPremium: 2200 } });
+}
+
 beforeEach(() => {
   kvStore.clear();
   vi.clearAllMocks();
@@ -124,11 +130,20 @@ describe('medical needs analysis', () => {
     expect(kvStore.get(key)).toMatchObject({ results, calculations: results, adjustments });
   });
 
+  it('refuses to publish an analysis nobody has calculated', async () => {
+    const created = await call('POST', '/create', { clientId });
+    const refused = await request(app, '/publish/' + created.id, { method: 'POST' });
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error).toMatch(/not been calculated yet/);
+    expect(kvStore.get('medical-fna:' + created.id)).toEqual(created);
+    expect(snapshot).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['PUT', 'inputs', { netMonthlyIncome: 1 }],
     ['PUT', 'results', { results: { recommendedPremium: 1 } }],
   ])('refuses %s /%s once published, until it is unpublished', async (method, action, body) => {
-    const { id } = await call('POST', '/create', { clientId });
+    const { id } = await calculated();
     const published = await call('POST', '/publish/' + id);
 
     const refused = await request(app, `/${action}/${id}`, { method, body });
@@ -145,7 +160,7 @@ describe('medical needs analysis', () => {
     ['PUT', 'draft'],
   ])('%s /%s takes the publication date off with the status', async (method, action) => {
     // The overview card prints "Published: <date>" whenever there is a date.
-    const { id } = await call('POST', '/create', { clientId });
+    const { id } = await calculated();
     expect((await call('POST', '/publish/' + id)).publishedAt).toBeTruthy();
 
     const withdrawn = await call(method, `/${action}/${id}`);
@@ -156,7 +171,7 @@ describe('medical needs analysis', () => {
 
   it('publishes despite a snapshot outage and excludes archived sessions from latest-published', async () => {
     snapshot.mockRejectedValueOnce(new Error('offline'));
-    const created = await call('POST', '/create', { clientId });
+    const created = await calculated();
     const published = await call('POST', '/publish/' + created.id);
     expect(await call('GET', latest)).toEqual(published);
     expect(snapshot).toHaveBeenCalledWith(clientId, 'medical-fna-publish');

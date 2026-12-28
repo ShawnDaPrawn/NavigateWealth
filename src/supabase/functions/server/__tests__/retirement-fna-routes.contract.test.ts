@@ -117,6 +117,14 @@ const INPUTS = {
   salaryEscalation: 6,
 };
 
+/** A session as it stands before the wizard's last step. */
+async function calculated() {
+  const fna = await create();
+  await req(`/${fna.id}/inputs`, { method: 'PUT', body: INPUTS });
+  await req(`/${fna.id}/calculate`, { method: 'POST' });
+  return fna;
+}
+
 beforeEach(() => {
   kvStore.clear();
   logged.length = 0;
@@ -198,7 +206,7 @@ describe('authorization', () => {
 
 describe('after publish', () => {
   async function published() {
-    const fna = await create();
+    const fna = await calculated();
     await req(`/${fna.id}/publish`, { method: 'PUT' });
     return fna;
   }
@@ -333,7 +341,7 @@ describe('POST /create', () => {
     // The regression: the old prefix scan matched only `:latest` and `:list`,
     // so this came out 1, then 2 for every create after the first, then 3 once
     // anything was published.
-    const a = await create();
+    const a = await calculated();
     const b = await create();
     const c = await create();
     expect([a.version, b.version, c.version]).toEqual([1, 2, 3]);
@@ -393,9 +401,7 @@ describe('lifecycle', () => {
   });
 
   it('keeps the client’s income and savings out of the server log', async () => {
-    const fna = await create();
-    await req(`/${fna.id}/inputs`, { method: 'PUT', body: INPUTS });
-    await req(`/${fna.id}/calculate`, { method: 'POST' });
+    const fna = await calculated();
     await req(`/${fna.id}/publish`, { method: 'PUT' });
 
     const text = JSON.stringify(logged);
@@ -468,9 +474,7 @@ describe('lifecycle', () => {
   ])('refuses %s /:id/%s once published, until it is unpublished', async (method, action, body) => {
     // What was published is the record the client was given. An edit also left
     // the client's copy (`:latest`) and the adviser's saying different things.
-    const { id } = await create();
-    await req(`/${id}/inputs`, { method: 'PUT', body: INPUTS });
-    await req(`/${id}/calculate`, { method: 'POST' });
+    const { id } = await calculated();
     await req(`/${id}/publish`, { method: 'PUT' });
     const published = structuredClone(record(id));
 
@@ -483,8 +487,17 @@ describe('lifecycle', () => {
     expect((await req(`/${id}/${action}`, { method, body })).status).toBe(200);
   });
 
-  it('publishing stamps the record and points :latest at it', async () => {
+  it('refuses to publish a session nobody has calculated', async () => {
     const fna = await create();
+    const res = await req(`/${fna.id}/publish`, { method: 'PUT' });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/not been calculated yet/);
+    expect(record(String(fna.id))!.status).toBe('draft');
+    expect(latest(CLIENT_A)).toBeUndefined();
+  });
+
+  it('publishing stamps the record and points :latest at it', async () => {
+    const fna = await calculated();
     const res = await req(`/${fna.id}/publish`, { method: 'PUT' });
     expect(res.status).toBe(200);
 
@@ -495,8 +508,8 @@ describe('lifecycle', () => {
   });
 
   it('publishing a second session moves the pointer', async () => {
-    const first = await create();
-    const second = await create();
+    const first = await calculated();
+    const second = await calculated();
     await req(`/${first.id}/publish`, { method: 'PUT' });
     await req(`/${second.id}/publish`, { method: 'PUT' });
     expect(latest(CLIENT_A)!.id).toBe(second.id);
@@ -537,7 +550,7 @@ describe('reads', () => {
   });
 
   it('GET /client/:clientId/latest-published returns the pointer once published', async () => {
-    const fna = await create();
+    const fna = await calculated();
     await req(`/${fna.id}/publish`, { method: 'PUT' });
 
     const res = await req(`/client/${CLIENT_A}/latest-published`);
@@ -546,7 +559,7 @@ describe('reads', () => {
   });
 
   it('GET /client/:clientId/latest-published falls back to the list when the pointer is gone', async () => {
-    const fna = await create();
+    const fna = await calculated();
     await req(`/${fna.id}/publish`, { method: 'PUT' });
     kvStore.delete(`retirement_fna:${CLIENT_A}:latest`);
 
@@ -558,7 +571,7 @@ describe('reads', () => {
   it('GET /client/:clientId/latest-published never returns a draft held in the pointer', async () => {
     // An intake hand-off used to write its draft into `:latest`, and the card
     // then showed that draft as the client's current Retirement FNA.
-    const published = await create();
+    const published = await calculated();
     await req(`/${published.id}/publish`, { method: 'PUT' });
     kvStore.set(`retirement_fna:${CLIENT_A}:latest`, {
       id: 'intake-draft',

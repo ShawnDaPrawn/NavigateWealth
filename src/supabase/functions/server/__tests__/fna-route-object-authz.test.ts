@@ -220,7 +220,7 @@ describe('retirement FNA', () => {
   it('lets the assigned adviser publish it', async () => {
     signedInAs(ADVISER, 'adviser');
     resolveAdviser.mockResolvedValue(ADVISER);
-    kvGet.mockResolvedValue(session);
+    kvGet.mockResolvedValue({ ...session, results: {} });
 
     const res = await app.request('/r-1/publish', { method: 'PUT', headers: auth });
 

@@ -9,8 +9,6 @@
  */
 
 // ── Components ──────────────────────────────────────────────────────────────
-export { FNACard } from './components/FNACard';
-export { FNAStatusBadge } from './components/FNAStatusBadge';
 export { AdviserReview } from './components/AdviserReview';
 export { FNAWizardShell, FNAWizardStepper } from './wizard/FNAWizardShell';
 export { FNAStepNavigation } from './wizard/FNAStepNavigation';
@@ -25,13 +23,11 @@ export {
   MIN_OVERRIDE_REASON_LENGTH,
 } from './wizard/assumptionOverrides';
 export type { FNAAssumptionRow, FNAAssumptionFormat } from './wizard/assumptionOverrides';
-export { PublishFNADialog } from './PublishFNADialog';
 export { AcceptedIntakeWizard } from './wizard/AcceptedIntakeWizard';
 export type { IntakeHandoffState } from './wizard/intakeHandoff';
 export { ViewPublishedFNADialog } from './ViewPublishedFNADialog';
 
 // ── Hooks ───────────────────────────────────────────────────────────────────
-export { useFNAManagement } from './hooks/useFNAManagement';
 export { useFNAPublish } from './wizard/useFNAPublish';
 
 // ── Wizard flow — one definition shared by every FNA / INA wizard ───────────
@@ -54,10 +50,7 @@ export type {
 } from './wizard/fnaWizardFlow';
 
 // ── Types (re-exported for convenience — canonical source is ./types) ──────
-export type { FNAConfig, FNAStatus, FNAWizardProps } from './types';
-
-// ── Constants ───────────────────────────────────────────────────────────────
-export { FNA_STATUS_CONFIG, FNA_BADGE_SIZE_CLASSES, FNA_QUERY_KEYS } from './constants';
+export type { FNAConfig, FNAWizardProps } from './types';
 
 // --- public API used by other modules and by code outside admin/modules ---
 export { normalizeFnaListResponse } from './fnaListUtils';

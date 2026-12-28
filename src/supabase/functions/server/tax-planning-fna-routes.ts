@@ -13,6 +13,7 @@ import {
   assertStaffRecordAccess,
 } from './client-access.ts';
 import { publishedAnalysisFor } from './needs-analysis-client-view.ts';
+import { hasCalculatedResults, NOT_CALCULATED } from '../../../shared/fna-calculations/results.ts';
 import { SaveTaxPlanningSessionSchema } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { nextVersion, versionSuffix } from './fna-versioning.ts';
@@ -465,6 +466,9 @@ taxPlanningRoutes.put('/:fnaId/publish', async (c) => {
     const session = await readSession(PREFIX, clientId, fnaId);
     if (!session) return c.json({ success: false, error: NOT_FOUND }, 404);
 
+    if (!hasCalculatedResults(session)) {
+      return c.json({ success: false, error: NOT_CALCULATED }, 400);
+    }
     const updated = withPublished(session, true, user.id);
     await writeSession(PREFIX, clientId, fnaId, updated);
     return c.json({ success: true, data: updated });

@@ -15,6 +15,7 @@ import {
   assertStaffRecordAccess,
 } from './client-access.ts';
 import { publishedAnalysisFor } from './needs-analysis-client-view.ts';
+import { hasCalculatedResults, NOT_CALCULATED } from '../../../shared/fna-calculations/results.ts';
 import {
   CreateSessionSchema,
   PUBLISHED_FNA_IS_LOCKED,
@@ -292,6 +293,9 @@ retirementFnaRoutes.put('/:fnaId/publish', async (c) => {
     if (!session) return c.json({ success: false, error: 'Session not found' }, 404);
 
     await assertStaffRecordAccess(user, session, 'retirement-fna:publish');
+    if (!hasCalculatedResults(session)) {
+      return c.json({ success: false, error: NOT_CALCULATED }, 400);
+    }
 
     session.status = 'published';
     session.publishedAt = new Date().toISOString();
