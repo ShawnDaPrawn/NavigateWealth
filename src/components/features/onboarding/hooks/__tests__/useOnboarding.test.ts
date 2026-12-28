@@ -20,6 +20,10 @@
 import { describe, it, expect, vi, beforeEach, afterAll, beforeAll } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useOnboarding } from '../useOnboarding';
+import {
+  answersUntil,
+  completeAnswers,
+} from '@/shared/client-application/__tests__/completeAnswers';
 
 // ── Mocks ──────────────────────────────────────────────────────────────────────
 
@@ -192,23 +196,21 @@ describe('useOnboarding — load from server', () => {
       success: true,
       data: {
         id: 'app-1',
-        application_data: {
-          firstName: 'Jane',
-          lastName: 'Doe',
-          currentStep: 3,
-        },
+        application_data: { ...answersUntil(3), currentStep: 3 },
       },
     });
 
     const { result } = renderHook(() => useOnboarding());
     await act(async () => {});
 
-    expect(result.current.data.firstName).toBe('Jane');
+    expect(result.current.data.firstName).toBe('John');
     expect(result.current.currentStep).toBe(3);
     expect(result.current.applicationId).toBe('app-1');
   });
 
-  it('uses heuristic step when currentStep is absent but emailAddress present', async () => {
+  // Signing up stores exactly these. It used to count as two finished pages, so
+  // new clients never saw the page that asks for their identity number.
+  it('starts at the first page after a sign-up', async () => {
     mockGetApplication.mockResolvedValueOnce({
       success: true,
       data: {
@@ -225,8 +227,7 @@ describe('useOnboarding — load from server', () => {
     const { result } = renderHook(() => useOnboarding());
     await act(async () => {});
 
-    // Has emailAddress + cellphone → heuristic gives step 3
-    expect(result.current.currentStep).toBe(3);
+    expect(result.current.currentStep).toBe(1);
   });
 
   it('sets isInitialLoad false when no user is present', async () => {
@@ -257,15 +258,12 @@ describe('useOnboarding — load from server', () => {
     expect(result.current.data.emailAddress).toBe('alice@example.com');
   });
 
-  it('uses heuristic step 2 when firstName/lastName present but no email', async () => {
+  it('goes on at the first page that needs an answer, whatever page was stored', async () => {
     mockGetApplication.mockResolvedValueOnce({
       success: true,
       data: {
         id: 'app-3',
-        application_data: {
-          firstName: 'Sue',
-          lastName: 'Lee',
-        },
+        application_data: { ...answersUntil(2), currentStep: 4 },
       },
     });
 
@@ -351,7 +349,7 @@ describe('useOnboarding — loading an existing application fails', () => {
       success: true,
       data: {
         id: 'app-9',
-        application_data: { firstName: 'Sue', lastName: 'Lee', currentStep: 3 },
+        application_data: { ...answersUntil(3), firstName: 'Sue', currentStep: 3 },
       },
     });
 
@@ -477,17 +475,7 @@ describe('useOnboarding — goToNextStep', () => {
       success: true,
       data: {
         id: 'app-1',
-        application_data: {
-          currentStep: 5,
-          termsAccepted: true,
-          popiaConsent: true,
-          disclosureAcknowledged: true,
-          faisAcknowledged: true,
-          signatureFullName: 'John Doe',
-          firstName: 'John',
-          middleName: '',
-          lastName: 'Doe',
-        },
+        application_data: { ...completeAnswers, currentStep: 5 },
       },
     });
 
@@ -522,7 +510,7 @@ describe('useOnboarding — goToPreviousStep', () => {
       success: true,
       data: {
         id: 'app-1',
-        application_data: { currentStep: 2, firstName: 'Alice', lastName: 'Smith' },
+        application_data: { ...answersUntil(2), currentStep: 2 },
       },
     });
 
@@ -542,7 +530,7 @@ describe('useOnboarding — goToPreviousStep', () => {
       success: true,
       data: {
         id: 'app-1',
-        application_data: { currentStep: 2, firstName: 'Alice', lastName: 'Smith' },
+        application_data: { ...answersUntil(2), currentStep: 2 },
       },
     });
 
@@ -567,7 +555,7 @@ describe('useOnboarding — goToPreviousStep', () => {
       success: true,
       data: {
         id: 'app-1',
-        application_data: { currentStep: 2, firstName: 'Alice', lastName: 'Smith' },
+        application_data: { ...answersUntil(2), currentStep: 2 },
       },
     });
 
@@ -603,17 +591,7 @@ describe('useOnboarding — submit', () => {
       success: true,
       data: {
         id: 'app-1',
-        application_data: {
-          currentStep: 5,
-          firstName: 'John',
-          middleName: '',
-          lastName: 'Doe',
-          termsAccepted: true,
-          popiaConsent: true,
-          disclosureAcknowledged: true,
-          faisAcknowledged: true,
-          signatureFullName: 'John Doe',
-        },
+        application_data: { ...completeAnswers, currentStep: 5 },
       },
     });
 
@@ -634,17 +612,7 @@ describe('useOnboarding — submit', () => {
       success: true,
       data: {
         id: 'app-1',
-        application_data: {
-          currentStep: 5,
-          firstName: 'John',
-          middleName: '',
-          lastName: 'Doe',
-          termsAccepted: true,
-          popiaConsent: true,
-          disclosureAcknowledged: true,
-          faisAcknowledged: true,
-          signatureFullName: 'John Doe',
-        },
+        application_data: { ...completeAnswers, currentStep: 5 },
       },
     });
 
@@ -665,17 +633,7 @@ describe('useOnboarding — submit', () => {
       success: true,
       data: {
         id: 'app-1',
-        application_data: {
-          currentStep: 5,
-          firstName: 'John',
-          middleName: '',
-          lastName: 'Doe',
-          termsAccepted: true,
-          popiaConsent: true,
-          disclosureAcknowledged: true,
-          faisAcknowledged: true,
-          signatureFullName: 'John Doe',
-        },
+        application_data: { ...completeAnswers, currentStep: 5 },
       },
     });
 
@@ -694,17 +652,7 @@ describe('useOnboarding — submit', () => {
       success: true,
       data: {
         id: 'app-1',
-        application_data: {
-          currentStep: 5,
-          firstName: 'John',
-          middleName: '',
-          lastName: 'Doe',
-          termsAccepted: true,
-          popiaConsent: true,
-          disclosureAcknowledged: true,
-          faisAcknowledged: true,
-          signatureFullName: 'John Doe',
-        },
+        application_data: { ...completeAnswers, currentStep: 5 },
       },
     });
     mockSubmitApplication.mockResolvedValueOnce({
@@ -730,17 +678,7 @@ describe('useOnboarding — submit', () => {
       success: true,
       data: {
         id: 'app-1',
-        application_data: {
-          currentStep: 5,
-          firstName: 'John',
-          middleName: '',
-          lastName: 'Doe',
-          termsAccepted: true,
-          popiaConsent: true,
-          disclosureAcknowledged: true,
-          faisAcknowledged: true,
-          signatureFullName: 'John Doe',
-        },
+        application_data: { ...completeAnswers, currentStep: 5 },
       },
     });
     mockSubmitApplication.mockRejectedValueOnce(new Error('Network failure'));
@@ -760,17 +698,7 @@ describe('useOnboarding — submit', () => {
       success: true,
       data: {
         id: 'app-1',
-        application_data: {
-          currentStep: 5,
-          firstName: 'John',
-          middleName: '',
-          lastName: 'Doe',
-          termsAccepted: true,
-          popiaConsent: true,
-          disclosureAcknowledged: true,
-          faisAcknowledged: true,
-          signatureFullName: 'John Doe',
-        },
+        application_data: { ...completeAnswers, currentStep: 5 },
       },
     });
     mockSubmitApplication.mockRejectedValueOnce(new Error('Duplicate application'));
@@ -874,7 +802,7 @@ describe('useOnboarding — progress calculation', () => {
       success: true,
       data: {
         id: 'app-1',
-        application_data: { currentStep: 2 },
+        application_data: { ...answersUntil(2), currentStep: 2 },
       },
     });
 
@@ -889,7 +817,7 @@ describe('useOnboarding — progress calculation', () => {
       success: true,
       data: {
         id: 'app-1',
-        application_data: { currentStep: 5 },
+        application_data: { ...answersUntil(5), currentStep: 5 },
       },
     });
 
@@ -904,7 +832,7 @@ describe('useOnboarding — progress calculation', () => {
       success: true,
       data: {
         id: 'app-1',
-        application_data: { currentStep: 3 },
+        application_data: { ...answersUntil(3), currentStep: 3 },
       },
     });
 

@@ -38,6 +38,7 @@
  * Run: npx vitest run src/supabase/functions/server/__tests__/auth-signup-email-verification.contract.test.ts
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { kvStore } from './helpers/contract-harness.ts';
 
 const SITE = 'https://www.navigatewealth.co';
 const APEX = 'https://navigatewealth.co';
@@ -118,7 +119,7 @@ const VALID = {
   phoneNumber: '821234567',
 };
 
-function signup(origin?: string) {
+function signup(origin?: string, answers: Partial<typeof VALID> = {}) {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'CF-Connecting-IP': '196.25.1.7',
@@ -127,7 +128,7 @@ function signup(origin?: string) {
   return app.request('/signup', {
     method: 'POST',
     headers,
-    body: JSON.stringify(VALID),
+    body: JSON.stringify({ ...VALID, ...answers }),
   });
 }
 
@@ -139,6 +140,18 @@ beforeEach(() => {
   });
   resend.mockReset();
   resend.mockResolvedValue({ error: null });
+});
+
+it('stores a number that can be dialled when it was typed with its 0', async () => {
+  const res = await signup(SITE, { phoneNumber: '082 123 4567' });
+  expect(res.status).toBe(200);
+  expect(kvStore.get('user_profile:user_1:personal_info')).toMatchObject({
+    personalInformation: { cellphone: '+27821234567' },
+  });
+  const [application] = [...kvStore].filter(([key]) => key.startsWith('application:'));
+  expect(application[1]).toMatchObject({
+    application_data: { cellphoneNumber: '+27821234567' },
+  });
 });
 
 describe('signup creates an UNVERIFIED account', () => {

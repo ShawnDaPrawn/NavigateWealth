@@ -307,6 +307,12 @@ describe('Navigator sign-up page: the same account creation as the live page', (
     expect(result.error).toBe('Please enter a valid email address');
   });
 
+  it('a number that cannot be dialled is refused before anything is sent', async () => {
+    const result = await both(() => submit({ 'Cellphone Number': '082 000' }));
+    expect(result.calls).toEqual([]);
+    expect(result.error).toBe('Please enter a valid cellphone number');
+  });
+
   it.each([
     ['nothing filled in', {}, true],
     ['a password that fails the rules', { Password: 'short', 'Confirm Password': 'short' }, true],
@@ -441,13 +447,16 @@ describe('Navigator sign-up page: the board', () => {
     expect(screen.getByText('Passwords match')).toBeDefined();
   });
 
-  it('marks a refused email invalid and moves focus to it', async () => {
+  it.each([
+    ['Email Address', 'thandi@example'],
+    ['Cellphone Number', '082 000'],
+  ])('marks a refused %s invalid and moves focus to it', async (label, value) => {
     await renderSignup('navigator');
-    await submit({ 'Email Address': 'thandi@example' });
-    const email = screen.getByLabelText('Email Address', { selector: 'input' });
-    expect(email.getAttribute('aria-invalid')).toBe('true');
-    expect(document.activeElement).toBe(email);
-    expect(email.getAttribute('aria-describedby')).toBe('nwsu-error');
+    await submit({ [label]: value });
+    const field = screen.getByLabelText(label, { selector: 'input' });
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(field);
+    expect(field.getAttribute('aria-describedby')).toBe('nwsu-error');
   });
 
   it('the error closes, as on the live page', async () => {

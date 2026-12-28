@@ -29,6 +29,11 @@ import { APIError, ValidationError } from './error.middleware.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { generateApplicationNumber } from './application-number-utils.ts';
 import {
+  APPLICATION_STEPS,
+  applicationStepErrors,
+  firstOpenStep,
+} from '../../../shared/client-application/steps.ts';
+import {
   sendAdminApplicationNotification,
   sendClientApplicationReceivedEmail,
 } from './email-service.ts';
@@ -306,8 +311,7 @@ export const clientApplicationsService = {
 
     // Try per-step entries first (admin per-step flow)
     const steps = await this.getAllSteps(applicationId);
-    const missingSteps = [1, 2, 3, 4, 5].filter((step) => !steps[step]);
-    const hasAllSteps = missingSteps.length === 0;
+    const hasAllSteps = [1, 2, 3, 4, 5].every((step) => steps[step]);
 
     // Both save paths update application_data. Use step history only to
     // fill gaps on older records, never to undo a later edit or withdrawal.
@@ -317,26 +321,13 @@ export const clientApplicationsService = {
     }
     Object.assign(finalAppData, application.application_data);
 
-    // Validate the merged form. Five saved rows alone do not prove consent.
-    const required = [
-      'firstName',
-      'lastName',
-      'emailAddress',
-      'cellphoneNumber',
-      'signatureFullName',
-    ];
-    const complete = required.every((field) => {
-      const value = finalAppData[field];
-      return typeof value === 'string' && value.trim().length > 0;
-    });
-    if (!complete || finalAppData.termsAccepted !== true) {
-      if (!hasAllSteps && missingSteps.length < 5) {
-        throw new ValidationError(
-          `Cannot submit: steps ${missingSteps.join(', ')} are not completed.`,
-        );
-      }
+    // The merged form needs what every page of it asks for. Five saved rows
+    // alone prove neither an identity number nor consent.
+    const step = firstOpenStep(finalAppData);
+    const missing = applicationStepErrors(step, finalAppData);
+    if (missing.length > 0) {
       throw new ValidationError(
-        'Cannot submit without contact details, accepted terms and a signature.',
+        `Cannot submit yet. Step ${step} of ${APPLICATION_STEPS}: ${missing.join('. ')}.`,
       );
     }
 

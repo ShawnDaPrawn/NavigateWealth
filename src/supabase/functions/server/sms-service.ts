@@ -22,6 +22,7 @@
 
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
+import { withoutTrunkZero } from '../../../shared/formatting/phone.ts';
 
 const log = createModuleLogger('sms-service');
 
@@ -56,11 +57,12 @@ export interface SmsResult {
  *   - 082 123 4567  → +27821234567
  *   - 27821234567   → +27821234567
  *   - +27821234567  → unchanged
+ *   - +270821234567 → +27821234567
  * Returns null if the number is unrecognisable.
  */
 export function toE164(phone: string | undefined | null): string | null {
   if (!phone) return null;
-  const digits = phone.replace(/[^\d+]/g, '');
+  const digits = withoutTrunkZero(phone.replace(/[^\d+]/g, ''));
   if (!digits) return null;
   if (digits.startsWith('+')) return digits;
   if (digits.startsWith('27')) return `+${digits}`;

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { answersUntil } from '@/shared/client-application/__tests__/completeAnswers';
 
 import { MemoryRouter } from 'react-router';
 import { INITIAL_DATA } from '@/components/features/onboarding/constants';
@@ -73,6 +74,7 @@ it('resumes the applicant draft instead of the signed-in administrator profile',
     status: 'in_progress',
     application_data: {
       ...INITIAL_DATA,
+      ...answersUntil(2),
       firstName: 'Ari',
       lastName: 'Kay',
       currentStep: 2,
