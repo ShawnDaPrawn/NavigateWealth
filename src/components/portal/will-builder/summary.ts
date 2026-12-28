@@ -24,13 +24,16 @@ const DAY = new Intl.DateTimeFormat('en-ZA', {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
-  timeZone: 'UTC',
+  timeZone: 'Africa/Johannesburg',
 });
 
-/** "1 January 1980" for 1980-01-01, or the text as it stands when it is not a date. */
+/**
+ * "1 January 1980" for 1980-01-01, or for a moment on that day in South
+ * Africa. Text that is neither stands as it is.
+ */
 export function dayInWords(isoDate: string): string {
-  const day = new Date(`${isoDate}T00:00:00Z`);
-  return /^\d{4}-\d{2}-\d{2}$/.test(isoDate) && !Number.isNaN(day.getTime())
+  const day = new Date(isoDate);
+  return /^\d{4}-\d{2}-\d{2}(T|$)/.test(isoDate) && !Number.isNaN(day.getTime())
     ? DAY.format(day)
     : isoDate;
 }
@@ -38,8 +41,9 @@ export function dayInWords(isoDate: string): string {
 const RAND = new Intl.NumberFormat('en-ZA', {
   style: 'currency',
   currency: 'ZAR',
-  maximumFractionDigits: 0,
 });
+/** A gift reads back to the cent when it was given to the cent. */
+const rands = (amount: number) => RAND.format(amount).replace(/[.,]00$/, '');
 
 // The questionnaire's options speak as the person ("my will"); the summary
 // speaks to them ("your will").
@@ -99,7 +103,8 @@ export function summarise(working: WillWorking, step: QuestionStep): string[] {
           : '';
       return [
         `${wordFor(MARITAL_STATUS_OPTIONS, marital.status)}${regime}`,
-        ...(marital.partnerPersonIds.length > 0
+        ...(['married', 'life_partner'].includes(marital.status) &&
+        marital.partnerPersonIds.length > 0
           ? [`Your spouse or partner: ${names(marital.partnerPersonIds)}`]
           : []),
         people.length === 0
@@ -124,7 +129,7 @@ export function summarise(working: WillWorking, step: QuestionStep): string[] {
         guardians.guardianPersonId
           ? `Guardian: ${nameOf(guardians.guardianPersonId)}`
           : 'No guardian named',
-        ...(guardians.alternateGuardianPersonId
+        ...(guardians.guardianPersonId && guardians.alternateGuardianPersonId
           ? [`If they cannot: ${nameOf(guardians.alternateGuardianPersonId)}`]
           : []),
       ];
@@ -135,7 +140,7 @@ export function summarise(working: WillWorking, step: QuestionStep): string[] {
       return working.bequests.map((bequest) => {
         const what =
           bequest.type === 'cash' && bequest.amount
-            ? `${RAND.format(bequest.amount)}: ${bequest.description.trim()}`
+            ? `${rands(bequest.amount)}: ${bequest.description.trim()}`
             : bequest.description.trim() || bequestTypeLabel(bequest);
         const who =
           bequest.beneficiaryPersonIds.length > 0

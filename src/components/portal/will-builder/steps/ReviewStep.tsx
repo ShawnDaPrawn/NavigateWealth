@@ -124,7 +124,7 @@ export function ReviewStep({
       {latest ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-purple-200 bg-purple-50/60 px-3.5 py-3">
           <p className="min-w-0 text-sm text-gray-800">
-            Your will of {dayInWords(latest.createdAt.slice(0, 10))} {STATUS_WORDS[latest.status]}
+            Your will of {dayInWords(latest.createdAt)} {STATUS_WORDS[latest.status]}
             {latest.issue ? `, with the code ${latest.issue.code}` : ''}.
           </p>
           <Button

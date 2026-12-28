@@ -13,6 +13,7 @@ import { Checkbox } from '../../ui/checkbox';
 import { PortalSheetDialog } from '../PortalSheetDialog';
 import { ChoiceCards, TextQuestion } from './fields';
 import { ID_TYPE_OPTIONS, ORGANISATION_RELATIONSHIP_OPTIONS, RELATIONSHIP_OPTIONS } from './labels';
+import { saToday } from './useWillQuestionnaire';
 
 interface PersonDialogProps {
   /** The person to change, or a new one to fill in. Null keeps the dialog shut. */
@@ -39,9 +40,11 @@ export function PersonDialog({ person, isNew, onSave, onClose }: PersonDialogPro
 
   const nameMissing = draft.fullName.trim().length < 2;
   const relationshipMissing = !draft.relationship;
+  // A year typed wrong would make a grown heir a child in the will.
+  const notBornYet = !organisation && draft.dateOfBirth > saToday();
   const save = () => {
     setTried(true);
-    if (nameMissing || relationshipMissing) return;
+    if (nameMissing || relationshipMissing || notBornYet) return;
     onSave({ ...draft, fullName: draft.fullName.trim() });
   };
 
@@ -99,6 +102,7 @@ export function PersonDialog({ person, isNew, onSave, onClose }: PersonDialogPro
             <TextQuestion
               label="Date of birth"
               hint="Needed for a child, for anyone who inherits, and for anyone you ask to act."
+              message={tried && notBornYet ? 'Enter a date that is not after today.' : undefined}
               type="date"
               value={draft.dateOfBirth}
               onChange={(dateOfBirth) => set({ dateOfBirth })}

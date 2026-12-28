@@ -52,6 +52,17 @@ function bequestIssuesFor(bequest: WillBequest, facts: WillFacts): WillIssue[] {
         bequest.id,
       ),
     );
+  } else if (
+    bequest.ifBeneficiaryPredeceases === 'substitute' &&
+    beneficiaries.includes(bequest.substitutePersonId ?? '')
+  ) {
+    issues.push(
+      raise(
+        'SUBSTITUTE_MISSING',
+        `The person who inherits ${label} if your first choice dies before you already receives it. Name someone else.`,
+        bequest.id,
+      ),
+    );
   }
 
   if (bequest.right !== 'ownership') {
@@ -211,13 +222,15 @@ export function residueIssues(answers: WillAnswers, facts: WillFacts): WillIssue
   if (residue.ifHeirPredeceases === 'named_substitute') {
     const covered = new Set(residue.substitutes.map((substitute) => substitute.forPersonId));
     for (const personId of heirIds.filter((heirId) => !covered.has(heirId))) {
-      issues.push(
-        raise(
+      issues.push({
+        ...raise(
           'SUBSTITUTE_MISSING',
           `Name who inherits the share of ${facts.byId.get(personId)?.fullName ?? 'this heir'} if they die before you.`,
           personId,
         ),
-      );
+        // The code is a gift's; this one is put right where the heirs are.
+        section: 'residue',
+      });
     }
   }
 

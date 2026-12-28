@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
+import { DOCUMENT_COLOURS } from './documentColours';
 
 export const BASE_PDF_CSS = `
     :root {
@@ -18,11 +19,7 @@ export const BASE_PDF_CSS = `
       --margin-bottom-with-footer: 23mm;
 
       --nw-purple: #6d28d9;
-
-      --text: #111827;
-      --muted: #6b7280;
-      --border: #e5e7eb;
-      --soft: #f9fafb;
+${DOCUMENT_COLOURS}
     }
 
     @page {
@@ -151,7 +148,7 @@ export const BASE_PDF_CSS = `
       gap: 24px; /* Gap between pages in preview */
     }
 
-    .pdf-page {
+    .pdf-page {${DOCUMENT_COLOURS}
       width: var(--a4-w);
       height: var(--a4-h); /* Fixed height for A4 */
       background: #ffffff;
@@ -619,6 +616,9 @@ export const BASE_PDF_CSS = `
       min-height: 1.5rem;
       display: block;
     }
+
+    /* In a box: with a height of its own the line runs through the name printed below. */
+    .signature-box .signature-line { min-height: 0; }
 
     /* ===== VARIABLE TAGS ===== */
     /* Styled placeholders for data-bound variables e.g. {{client_name}} */

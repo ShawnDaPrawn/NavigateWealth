@@ -267,7 +267,7 @@ It never approves figures.
 **Monthly update**, on the library's toolbar, lists every fund with figures
 waiting, each new figure beside the one it replaces. Drafts are rows in
 `public.fund_drafts` (migration `20261226145802_fund_drafts.sql`), one open a fund; newer
-figures replace those still waiting.
+figures replace those still waiting, and figures from an older sheet do not.
 
 - **Ready**: nothing looks wrong. One button approves them all.
 - **To check**: `unattendedProblems` found something odd: a figure the

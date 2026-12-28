@@ -5,6 +5,7 @@ import { DsButton, DsPill } from '../../../../layout/page';
 import {
   PROGRAMME_CONTENTS,
   addMonths,
+  saDate,
   type RmcpConfig,
   type RmcpVersionSummary,
 } from '../../../../../../shared/compliance';
@@ -43,7 +44,7 @@ export function ProgrammeSection({
   onJump: (target: ProgrammeTarget) => void;
 }) {
   const [documentOpen, setDocumentOpen] = useState(false);
-  const approvedOn = live?.approvedAt.slice(0, 10) ?? '';
+  const approvedOn = live ? saDate(live.approvedAt) : '';
   const facts = [
     { label: 'Version in force', value: live ? live.version : 'None yet' },
     { label: 'Approved', value: live ? formatDate(live.approvedAt) : 'Not approved yet' },

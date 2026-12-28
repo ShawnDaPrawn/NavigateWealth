@@ -7,6 +7,7 @@ import {
   hasRecordedStatus,
   pepConfirmed,
   requirementRows,
+  saDate,
   type RequirementRow,
   type RiskBand,
   type RiskReport,
@@ -75,7 +76,7 @@ export function checklistRows(
         ...row,
         status: 'done',
         evidence: record.purpose.trim(),
-        recordedAt: record.updatedAt.slice(0, 10),
+        recordedAt: saDate(record.updatedAt),
         source: 'record',
         recordedBy: '',
       };
@@ -85,7 +86,7 @@ export function checklistRows(
         ...row,
         status: 'done',
         evidence: 'Closer monitoring is switched on',
-        recordedAt: record.updatedAt.slice(0, 10),
+        recordedAt: saDate(record.updatedAt),
         source: 'record',
         recordedBy: '',
       };

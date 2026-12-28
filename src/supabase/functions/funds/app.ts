@@ -39,7 +39,7 @@ import { createModuleLogger } from '../server/stderr-logger.ts';
 import { registerDraftRoutes } from './draft-routes.ts';
 import { createSupabaseDraftStore, type DraftStore } from './draft-store.ts';
 import { readFactSheet, type ReadSheet } from './fact-sheet-reader.ts';
-import { registerRefreshJob } from './fact-sheet-refresh.ts';
+import { registerRefreshJob, type RefreshDeps } from './fact-sheet-refresh.ts';
 import { registerFactSheetRoutes } from './fact-sheet-routes.ts';
 import { createSupabaseFundStore, serviceClient, type FundStore } from './fund-store.ts';
 import { createLinkSite, registerLinkRefreshJob, type LinkSite } from './link-refresh.ts';
@@ -109,6 +109,7 @@ export function createFundsApp(options: FundsAppOptions = {}): Hono {
   const read: ReadSheet =
     options.readFactSheet ?? ((url, wanted, seenHash) => readFactSheet(url, wanted, seenHash));
   const log = createModuleLogger('funds');
+  const warn: RefreshDeps['warn'] = (message, detail) => log.warn(message, detail);
 
   // Above the session guard. Postgres calls the jobs, with the cron token and
   // no session; their own guard refuses everything else.
@@ -145,7 +146,7 @@ export function createFundsApp(options: FundsAppOptions = {}): Hono {
   registerDraftRoutes(
     app,
     { admin: adminGuard, owner: ownerGuard },
-    { store, drafts, now: options.now },
+    { store, drafts, now: options.now, warn },
   );
 
   return app;

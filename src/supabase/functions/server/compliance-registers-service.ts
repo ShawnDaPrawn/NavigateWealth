@@ -31,6 +31,7 @@ import {
   type RiskReport,
 } from '../../../shared/compliance/riskReport.ts';
 import { RISK_BAND_LABELS, type SubjectKind } from '../../../shared/compliance/rmcp.ts';
+import { saDate, saToday } from '../../../shared/compliance/calendar.ts';
 import { APIError, NotFoundError } from './error.middleware.ts';
 import { getMeta, type Actor } from './compliance-config-service.ts';
 import { listReports } from './compliance-reports-service.ts';
@@ -41,6 +42,7 @@ import {
   obligations,
   registerEntries,
   screeningAlerts,
+  storeFileReview,
 } from './repositories/compliance-repository.ts';
 
 const now = () => new Date().toISOString();
@@ -109,7 +111,7 @@ export function beneficialOwnershipRows(
             : identityAccounted(p)
               ? `Not verified: ${p.notVerifiedReason}`
               : 'Not verified',
-          identified: p.addedAt.slice(0, 10),
+          identified: saDate(p.addedAt),
         }),
       );
     }
@@ -167,9 +169,9 @@ function derived(
           rating: RISK_BAND_LABELS[r.band!],
           // A company or trust has its registration details confirmed instead.
           identity: r.identity.verifiedAt
-            ? `${r.identity.documentSeen}, ${r.identity.verifiedAt.slice(0, 10)}`
+            ? `${r.identity.documentSeen}, ${saDate(r.identity.verifiedAt)}`
             : entityCheckOf(r).confirmed
-              ? `${entityCheckOf(r).documentType}, ${entityCheckOf(r).confirmedAt.slice(0, 10)}`
+              ? `${entityCheckOf(r).documentType}, ${saDate(entityCheckOf(r).confirmedAt)}`
               : '',
           pep: pepConfirmed(r)
             ? `Politically exposed${r.pepCategory ? `: ${r.pepCategory}` : ''}`
@@ -198,7 +200,7 @@ function derived(
             'Politically exposed',
           approvedBy: r.approvedBy,
           report: r.number,
-          since: (r.approvedAt || r.finalisedAt).slice(0, 10),
+          since: saDate(r.approvedAt || r.finalisedAt),
           nextReview: r.nextReviewOn,
         });
       });
@@ -212,7 +214,7 @@ function derived(
         rating: RISK_BAND_LABELS[r.band!],
         sanctions: sanctions(r),
         report: r.number,
-        screened: r.finalisedAt.slice(0, 10),
+        screened: saDate(r.finalisedAt),
         nextReview: r.nextReviewOn,
       }),
     );
@@ -271,6 +273,16 @@ export async function addEntry(
   values: Record<string, string>,
   actor: Actor,
 ): Promise<RegisterEntry> {
+  const entry = await prepareEntry(registerId, values, actor);
+  await registerEntries.put(`${registerId}:${entry.id}`, entry);
+  return entry;
+}
+
+async function prepareEntry(
+  registerId: string,
+  values: Record<string, string>,
+  actor: Actor,
+): Promise<RegisterEntry> {
   const definition = requireRegister(registerId);
   assertManual(definition);
   const cleaned = clean(definition, values);
@@ -279,7 +291,7 @@ export async function addEntry(
     throw new APIError(`Fill in: ${missing.join(', ')}.`, 400, 'ENTRY_INCOMPLETE');
   if (registerId === 'complaints' && !cleaned.reference) {
     // One past the highest in use. Counting the entries repeats a reference once one is deleted.
-    const prefix = `CP-${cleaned.received.slice(0, 4) || new Date().getUTCFullYear()}-`;
+    const prefix = `CP-${(cleaned.received || saToday()).slice(0, 4)}-`;
     const used = (await listEntries(registerId))
       .map((e) => e.values.reference ?? '')
       .filter((ref) => ref.startsWith(prefix))
@@ -290,7 +302,7 @@ export async function addEntry(
     cleaned.deadline = addBusinessDays(cleaned.found, FIC_DEADLINE_DAYS[cleaned.type] ?? 15);
   }
   const at = now();
-  const entry: RegisterEntry = {
+  return {
     id: crypto.randomUUID(),
     registerId,
     values: cleaned,
@@ -299,8 +311,6 @@ export async function addEntry(
     createdAt: at,
     updatedAt: at,
   };
-  await registerEntries.put(`${registerId}:${entry.id}`, entry);
-  return entry;
 }
 
 export async function updateEntry(
@@ -386,13 +396,17 @@ export async function addFileReview(
     createdBy: actor.name,
     createdAt: now(),
   };
-  await fileReviews.put(review.id, review);
   const findings = review.files.reduce((n, f) => n + f.failed.length, 0);
-  if (findings) {
-    await addEntry(
+  if (!findings) {
+    await fileReviews.put(review.id, review);
+    return review;
+  }
+  await storeFileReview(
+    review,
+    await prepareEntry(
       'breaches',
       {
-        found: review.createdAt.slice(0, 10),
+        found: saDate(review.createdAt),
         rule: 'File review',
         what: `${findings} ${findings === 1 ? 'finding' : 'findings'} in ${review.adviser}’s files for ${review.period}`,
         impact: `${review.files.filter((f) => f.failed.length).length} client files`,
@@ -401,7 +415,7 @@ export async function addFileReview(
         status: 'Fix in progress',
       },
       actor,
-    );
-  }
+    ),
+  );
   return review;
 }

@@ -25,6 +25,14 @@ export function saToday(now: Date = new Date()): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
+/** The South African day of a moment. A value that is a day already stays as it is. */
+export function saDate(value: string): string {
+  const moment = new Date(value);
+  return value.length <= 10 || Number.isNaN(moment.getTime())
+    ? value.slice(0, 10)
+    : saToday(moment);
+}
+
 /** The South African date `days` calendar days from today (negative for earlier). */
 export function saDayPlus(days: number, now: Date = new Date()): string {
   const [year, month, day] = saToday(now).split('-').map(Number);

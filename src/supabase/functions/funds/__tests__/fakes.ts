@@ -171,6 +171,8 @@ export function createFakeFundStore() {
   const proposed: Array<NewDraft & { id: string; state: string; decidedBy?: string }> = [];
   const drafts: DraftStore = {
     async propose(draft) {
+      const waiting = proposed.find((p) => p.fundId === draft.fundId && p.state === 'open');
+      if (waiting && waiting.input.factSheetDate! > draft.input.factSheetDate!) return false;
       for (const p of proposed) {
         if (p.fundId === draft.fundId && p.state === 'open') p.state = 'replaced';
       }
@@ -178,6 +180,7 @@ export function createFakeFundStore() {
       proposed.push({ ...draft, id, state: 'open' });
       const row = rows.find((r) => r.id === draft.fundId);
       if (row) row.sheetSeen = draft.input.factSheetDate;
+      return true;
     },
     async open(ids) {
       return proposed
