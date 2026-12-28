@@ -25,8 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { useClientEnvelopes } from '../admin/modules/esign';
 import { usePortalDocuments, type DocumentItem } from '../portal/usePortalDocuments';
 import { signaturesWaiting } from '../portal/home/homeSignatures';
-import { formatDay } from '../portal/home/homePlan';
-import { WaitingCard, type WaitingItem } from '../portal/home/WaitingCard';
+import { WaitingCard } from '../portal/home/WaitingCard';
 import { DocumentRows } from '../portal/documents/DocumentRows';
 import { BTN_S, H1, LEDE, PAGE } from '../portal/ui/nw';
 import {
@@ -60,17 +59,7 @@ export function TransactionsDocumentsPage() {
 /** The signature requests waiting on this client, as Home lists them, and whether they are known. */
 function useSignaturesWaiting(userId: string, email?: string) {
   const { data: envelopes, isError } = useClientEnvelopes(userId, !!userId, email);
-  const waiting = signaturesWaiting(envelopes ?? [], {
-    clientId: userId,
-    email,
-  }).map((e): WaitingItem => ({
-    id: `sign-${e.id}`,
-    kind: 'Sign',
-    title: e.title,
-    detail: e.sentAt ? `Sent ${formatDay(e.sentAt)}` : undefined,
-    action: 'Review and sign',
-    href: e.href,
-  }));
+  const waiting = signaturesWaiting(envelopes ?? []);
   const lookup: SignatureLookup = envelopes ? 'known' : isError ? 'failed' : 'loading';
   return { waiting, lookup };
 }

@@ -32,7 +32,6 @@ import {
 import {
   createDocument,
   getEnvelopeDetails,
-  updateSignerStatus,
   getEnvelopeSigners,
   logAuditEvent,
   addSignersToEnvelope,
@@ -58,10 +57,8 @@ import {
 } from './esign-documents.ts';
 import { resolvePrefilledFields, withPrefillSourceSigner } from './esign-prefill.ts';
 import { isCarbonCopy } from './esign-signer-guards.ts';
-import { createSigningInviteEmail } from './esign-email-templates.ts';
+import { inviteToSign, type InvitedSigner } from './esign-invitations.ts';
 import { getActiveConsent } from './esign-consent-registry.ts';
-import { sendEmail } from './email-service.ts';
-import { sendInviteSms } from './sms-service.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
 
@@ -687,78 +684,16 @@ documentsRoutes.post(
       const signersToInvite =
         effectiveMode === 'parallel' ? signingRecipients : signingRecipients.slice(0, 1); // Sequential: first signer only
 
-      for (const targetSigner of signersToInvite) {
-        const signingUrl = `https://www.navigatewealth.co/sign?token=${targetSigner.access_token}`;
-
-        const emailContent = await createSigningInviteEmail({
-          signerName: targetSigner.name,
-          envelopeTitle: envelope.title,
-          senderName: user.email || 'Navigate Wealth',
-          signingLink: signingUrl,
+      for (const signer of signersToInvite) {
+        const invited = await inviteToSign({
+          envelope: { id: envelopeId, title: envelope.title },
+          signer: signer as InvitedSigner,
+          senderName: user.email,
           message,
+          request: { ip, userAgent },
+          note: { signingMode: effectiveMode, totalSigners: sortedSigners.length },
         });
-
-        const emailSent = await sendEmail({
-          kind: 'esign_invitation',
-          to: targetSigner.email,
-          subject: emailContent.subject,
-          html: emailContent.html,
-          text: emailContent.text,
-        });
-
-        if (emailSent) {
-          await updateSignerStatus(targetSigner.id, 'sent', {
-            invite_sent_at: new Date().toISOString(),
-          });
-          invitesSent.push({ signerId: targetSigner.id, email: targetSigner.email, success: true });
-        }
-
-        await logAuditEvent({
-          envelopeId,
-          actorType: 'system',
-          action: emailSent ? 'invite_sent' : 'invite_send_failed',
-          email: targetSigner.email,
-          ip,
-          userAgent,
-          metadata: {
-            signerId: targetSigner.id,
-            signerName: targetSigner.name,
-            signingMode: effectiveMode,
-            totalSigners: sortedSigners.length,
-          },
-        });
-
-        // P5.1 — parallel SMS delivery (opt-in only; best-effort, never
-        // blocks email). We don't fail the invite if SMS bounces — email
-        // is still the legally defensible channel.
-        if (targetSigner.sms_opt_in && targetSigner.phone) {
-          try {
-            const smsResult = await sendInviteSms({
-              to: targetSigner.phone,
-              signerName: targetSigner.name,
-              envelopeTitle: envelope.title,
-              signingUrl: signingUrl,
-            });
-            if (smsResult.delivered) {
-              await logAuditEvent({
-                envelopeId,
-                actorType: 'system',
-                action: 'invite_sms_sent',
-                email: targetSigner.email,
-                phone: targetSigner.phone,
-                ip,
-                userAgent,
-                metadata: {
-                  signerId: targetSigner.id,
-                  provider: smsResult.provider,
-                  messageId: smsResult.messageId,
-                },
-              });
-            }
-          } catch (smsErr) {
-            log.warn(`SMS invite failed for signer ${targetSigner.id}: ${getErrMsg(smsErr)}`);
-          }
-        }
+        if (invited) invitesSent.push({ signerId: signer.id, email: signer.email, success: true });
       }
 
       log.info(

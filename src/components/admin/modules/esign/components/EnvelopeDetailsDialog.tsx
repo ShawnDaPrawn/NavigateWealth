@@ -44,7 +44,6 @@ import {
   PenTool,
   UserPlus,
   ExternalLink,
-  Loader2,
   Copy,
   Check,
   AlertCircle,
@@ -59,6 +58,7 @@ import { esignApi } from '../api';
 import { openEnvelopeCertificate, openEnvelopeDocument } from '../utils/openEnvelopeFile';
 import { format, differenceInDays, formatDistanceToNow } from 'date-fns';
 import { VoidEnvelopeDialog } from './VoidEnvelopeDialog';
+import { EnvelopeFileButton } from './EnvelopeFileButton';
 
 // ==================== HELPERS ====================
 
@@ -107,6 +107,7 @@ interface AuditEventStyle {
   bgColor: string;
 }
 
+/** By the names the server writes. A few were names that nothing ever wrote. */
 const AUDIT_EVENT_CONFIG: Record<string, AuditEventStyle> = {
   envelope_created: {
     label: 'Envelope Created',
@@ -114,55 +115,43 @@ const AUDIT_EVENT_CONFIG: Record<string, AuditEventStyle> = {
     color: 'text-blue-600',
     bgColor: 'bg-blue-50',
   },
-  envelope_sent: {
-    label: 'Envelope Sent',
-    icon: Send,
-    color: 'text-purple-600',
-    bgColor: 'bg-purple-50',
-  },
   envelope_completed: {
     label: 'Envelope Completed',
     icon: CheckCircle2,
     color: 'text-green-600',
     bgColor: 'bg-green-50',
   },
-  envelope_voided: {
-    label: 'Envelope Voided',
+  recalled: {
+    label: 'Envelope Recalled',
     icon: Ban,
     color: 'text-red-600',
     bgColor: 'bg-red-50',
   },
-  envelope_expired: {
+  envelope_expired_auto: {
     label: 'Envelope Expired',
     icon: AlertCircle,
     color: 'text-orange-600',
     bgColor: 'bg-orange-50',
   },
-  signer_invited: {
+  invite_sent: {
     label: 'Signer Invited',
     icon: UserPlus,
     color: 'text-blue-600',
     bgColor: 'bg-blue-50',
   },
-  signer_viewed: {
-    label: 'Document Viewed',
+  viewed: {
+    label: 'Document Opened',
     icon: Eye,
     color: 'text-cyan-600',
     bgColor: 'bg-cyan-50',
   },
-  signer_signed: {
+  signed: {
     label: 'Document Signed',
     icon: PenTool,
     color: 'text-green-600',
     bgColor: 'bg-green-50',
   },
-  signer_rejected: {
-    label: 'Signing Rejected',
-    icon: XCircle,
-    color: 'text-red-600',
-    bgColor: 'bg-red-50',
-  },
-  signer_declined: {
+  declined: {
     label: 'Signing Declined',
     icon: XCircle,
     color: 'text-red-600',
@@ -193,12 +182,6 @@ const AUDIT_EVENT_CONFIG: Record<string, AuditEventStyle> = {
     color: 'text-gray-600',
     bgColor: 'bg-gray-50',
   },
-  certificate_generated: {
-    label: 'Certificate Generated',
-    icon: FileText,
-    color: 'text-green-600',
-    bgColor: 'bg-green-50',
-  },
 };
 
 const DEFAULT_EVENT_STYLE: AuditEventStyle = {
@@ -223,11 +206,18 @@ interface EnvelopeDetailsDialogProps {
   envelope: EsignEnvelope | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Hides reminders, void, and signing/reminder administrator controls — client portal */
+  /**
+   * The client portal: no reminders, void or signing controls, and nothing the
+   * server gives to the practice only (the certificate, the original document
+   * and the activity log).
+   */
   readOnly?: boolean;
   onSendReminder?: (envelopeId: string) => void;
   onVoidEnvelope?: (envelopeId: string, reason: string) => void;
+  /** Left out where the viewer has no signed copy to download. */
   onDownloadDocument?: (envelopeId: string) => void;
+  /** Something about the document was changed in here. */
+  onChanged?: () => void;
 }
 
 // ==================== MAIN COMPONENT ====================
@@ -240,12 +230,11 @@ export function EnvelopeDetailsDialog({
   onSendReminder,
   onVoidEnvelope,
   onDownloadDocument,
+  onChanged,
 }: EnvelopeDetailsDialogProps) {
   const [activeTab, setActiveTab] = useState('overview');
   const [voidDialogOpen, setVoidDialogOpen] = useState(false);
-  const [previewing, setPreviewing] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
-  const [certificateLoading, setCertificateLoading] = useState(false);
 
   // Lazy-loaded audit events
   const [auditEvents, setAuditEvents] = useState<EsignAuditEvent[]>([]);
@@ -253,29 +242,27 @@ export function EnvelopeDetailsDialog({
   const [auditLoaded, setAuditLoaded] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
 
-  // Reset state when envelope changes or dialog opens
+  // Another document, or opened anew: start at the front.
   useEffect(() => {
-    if (open && envelope) {
-      setActiveTab('overview');
-      setAuditLoaded(false);
-      setAuditEvents([]);
-      setAuditError(null);
-      setCopiedId(false);
-    }
-  }, [open, envelope?.id, envelope]);
+    if (!open) return;
+    setActiveTab('overview');
+    setCopiedId(false);
+  }, [open, envelope?.id]);
+
+  // The same document with news in it keeps its tab, and reads its activity again.
+  useEffect(() => {
+    if (!open || !envelope) return;
+    setAuditLoaded(false);
+    setAuditEvents([]);
+    setAuditError(null);
+  }, [open, envelope]);
 
   // Lazy-load audit events when Activity tab is selected
   const loadAuditEvents = useCallback(async () => {
     if (!envelope || auditLoaded || auditLoading) return;
 
-    // If envelope already has audit_events populated, use them directly
-    if (envelope.audit_events && envelope.audit_events.length > 0) {
-      setAuditEvents(envelope.audit_events);
-      setAuditLoaded(true);
-      return;
-    }
-
-    // Otherwise fetch from API
+    // `envelope.audit_events` holds only the last five. Shown here, they looked
+    // like all that ever happened to the document.
     setAuditLoading(true);
     setAuditError(null);
     try {
@@ -331,23 +318,11 @@ export function EnvelopeDetailsDialog({
     }
   };
 
-  const handlePreviewDocument = async () => {
-    setPreviewing(true);
-    await openEnvelopeDocument(envelope.id);
-    setPreviewing(false);
-  };
-
   const handleCopyId = () => {
     navigator.clipboard.writeText(envelope.id).then(() => {
       setCopiedId(true);
       setTimeout(() => setCopiedId(false), 2000);
     });
-  };
-
-  const handleDownloadCertificate = async () => {
-    setCertificateLoading(true);
-    await openEnvelopeCertificate(envelope.id);
-    setCertificateLoading(false);
   };
 
   return (
@@ -357,7 +332,7 @@ export function EnvelopeDetailsDialog({
           {/* ==================== HEADER ==================== */}
           <div className="px-6 pt-6 pb-4 border-b bg-gray-50/50">
             <DialogHeader className="space-y-0">
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex items-start justify-between gap-4 pr-6">
                 <div className="flex-1 min-w-0">
                   <DialogTitle className="text-xl font-semibold leading-tight truncate">
                     {envelope.title}
@@ -385,42 +360,26 @@ export function EnvelopeDetailsDialog({
 
             {/* Action Buttons */}
             <div className="flex items-center gap-2 mt-4 flex-wrap">
-              {isCompleted && (
-                <div className="contents">
-                  <Button onClick={handleDownload} variant="outline" size="sm" className="h-8">
-                    <Download className="h-3.5 w-3.5 mr-1.5" />
-                    Download PDF
-                  </Button>
-                  <Button
-                    onClick={handleDownloadCertificate}
-                    variant="outline"
-                    size="sm"
-                    className="h-8"
-                    disabled={certificateLoading}
-                  >
-                    {certificateLoading ? (
-                      <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                    ) : (
-                      <Award className="h-3.5 w-3.5 mr-1.5" />
-                    )}
-                    Certificate
-                  </Button>
-                </div>
+              {isCompleted && onDownloadDocument && (
+                <Button onClick={handleDownload} variant="outline" size="sm" className="h-8">
+                  <Download className="h-3.5 w-3.5 mr-1.5" />
+                  Download PDF
+                </Button>
               )}
-              <Button
-                onClick={handlePreviewDocument}
-                variant="outline"
-                size="sm"
-                className="h-8"
-                disabled={previewing}
-              >
-                {previewing ? (
-                  <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                ) : (
-                  <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
-                )}
-                Preview Document
-              </Button>
+              {isCompleted && !readOnly && (
+                <EnvelopeFileButton
+                  label="Certificate"
+                  icon={Award}
+                  open={() => openEnvelopeCertificate(envelope.id)}
+                />
+              )}
+              {!readOnly && (
+                <EnvelopeFileButton
+                  label="Preview Document"
+                  icon={ExternalLink}
+                  open={() => openEnvelopeDocument(envelope.id)}
+                />
+              )}
               {isPending && !readOnly && (
                 <div className="contents">
                   <Button onClick={handleSendReminder} variant="outline" size="sm" className="h-8">
@@ -447,7 +406,7 @@ export function EnvelopeDetailsDialog({
               <TabsList className="w-full">
                 <TabsTrigger value="overview">Overview</TabsTrigger>
                 <TabsTrigger value="signers">Signers ({envelope.signers?.length || 0})</TabsTrigger>
-                <TabsTrigger value="activity">Activity</TabsTrigger>
+                {!readOnly && <TabsTrigger value="activity">Activity</TabsTrigger>}
               </TabsList>
 
               {/* ==================== OVERVIEW TAB ==================== */}
@@ -533,6 +492,7 @@ export function EnvelopeDetailsDialog({
                       envelopeId={envelope.id}
                       currentMode={envelope.signing_mode || 'sequential'}
                       envelopeStatus={envelope.status}
+                      onModeChange={onChanged}
                     />
                     <ReminderConfigPanel envelope={envelope} frame="card" />
                   </div>
@@ -568,11 +528,13 @@ export function EnvelopeDetailsDialog({
                             )}
                           </div>
                           <div className="flex items-center gap-3 mt-0.5 text-xs text-muted-foreground">
-                            <span className="flex items-center gap-1 truncate">
-                              <Mail className="h-3 w-3 shrink-0" />
-                              {signer.email}
-                            </span>
-                            {signer.otp_required && (
+                            {signer.email && (
+                              <span className="flex items-center gap-1 truncate">
+                                <Mail className="h-3 w-3 shrink-0" />
+                                {signer.email}
+                              </span>
+                            )}
+                            {signer.requires_otp && (
                               <span className="flex items-center gap-1 text-amber-600 shrink-0">
                                 <Shield className="h-3 w-3" />
                                 OTP

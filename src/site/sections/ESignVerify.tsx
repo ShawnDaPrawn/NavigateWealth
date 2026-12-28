@@ -19,6 +19,7 @@ import {
   useKbaVerification,
   type KbaVerificationOptions,
 } from '../../components/esign-signer/hooks/useKbaVerification';
+import { accessCodeQuestion } from '../../components/esign-signer/accessCode';
 import type { SignerSessionData } from '../../components/esign-signer/types';
 import { ESignIcon } from './ESignIcons';
 
@@ -58,6 +59,7 @@ export function ESignOtpCard(props: OtpVerificationOptions) {
     handleResendOtp,
     maskedEmail,
   } = useOtpVerification(props);
+  const accessQuestion = accessCodeQuestion(sessionData);
   const [focused, setFocused] = useState(false);
 
   const code = otp.join('');
@@ -138,17 +140,20 @@ export function ESignOtpCard(props: OtpVerificationOptions) {
       {sessionData?.access_code_required && (
         <div className="nwes-formfield">
           <label htmlFor="es-access" className="nwes-formfield-label">
-            Document access code
+            {accessQuestion.label}
           </label>
           <input
             id="es-access"
             className="nwes-input"
-            type="password"
-            autoComplete="one-time-code"
+            {...accessQuestion.field}
             value={accessCode}
             onChange={(event) => setAccessCode(event.target.value)}
             disabled={isVerifying}
+            aria-describedby="es-access-help"
           />
+          <p id="es-access-help" className="nwes-formfield-help">
+            {accessQuestion.help}
+          </p>
         </div>
       )}
 

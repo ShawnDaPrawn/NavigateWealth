@@ -14,6 +14,7 @@
  *   NW_SES_SECRET_ACCESS_KEY
  */
 import { sha256Hex } from './sha256.ts';
+import { attachmentHeader, plainFileName } from './file-name-header.ts';
 
 export interface SesConfig {
   region: string;
@@ -72,6 +73,10 @@ function wrap76(b64: string): string {
   return b64.replace(/(.{76})/g, `$1${CRLF}`);
 }
 
+/** The kind of file an attachment says it is, when that is a kind and nothing else. */
+const mimeType = (type: string | undefined) =>
+  type && /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : 'application/octet-stream';
+
 /** RFC 2047 encoded-word for any header value that may carry non-ASCII. */
 function encodeHeaderWord(value: string): string {
   if (/^[\x20-\x7e]*$/.test(value) && !/[",]/.test(value)) return value;
@@ -125,9 +130,9 @@ export function buildMimeMessage(input: MimeMessageInput): string {
   const attachmentParts = (input.attachments ?? []).map((attachment) =>
     [
       `--${mixedBoundary}`,
-      `Content-Type: ${attachment.type || 'application/octet-stream'}; name="${attachment.filename}"`,
+      `Content-Type: ${mimeType(attachment.type)}; name="${plainFileName(attachment.filename)}"`,
       'Content-Transfer-Encoding: base64',
-      `Content-Disposition: attachment; filename="${attachment.filename}"`,
+      `Content-Disposition: ${attachmentHeader(attachment.filename)}`,
       '',
       wrap76(attachment.content.replace(/\s+/g, '')),
     ].join(CRLF),

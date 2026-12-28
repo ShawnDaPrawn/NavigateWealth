@@ -8,6 +8,7 @@ import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { corsResponseHeaders } from './cors-origin.ts';
+import { attachmentHeader } from './file-name-header.ts';
 import { ReportingService } from './reporting-service.ts';
 import { z } from 'npm:zod@4.6.7';
 import { validateBody, validateQuery, body, query } from './validate.ts';
@@ -231,7 +232,7 @@ app.post(
       status: 200,
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="${fileName}"`,
+        'Content-Disposition': attachmentHeader(fileName),
         'Content-Length': String(pdfBytes.byteLength),
         // Allow-list, not '*' — this PDF is a named client's financial
         // overview. See cors-origin.ts.

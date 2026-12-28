@@ -204,14 +204,14 @@ export const signersFromResumedEnvelope = (fullEnvelope: EsignEnvelope): SignerF
 
   if (realSigners.length > 0) {
     // Sent envelopes or envelopes that already went through invite
-    return realSigners.map((s: EsignSigner & { requires_otp?: boolean }) => ({
+    return realSigners.map((s: EsignSigner) => ({
       name: s.name,
       email: s.email,
       phone: s.phone || undefined,
       role: s.role || 'Signer',
       kind: s.kind,
       order: s.order,
-      otpRequired: s.otp_required ?? s.requires_otp ?? false,
+      otpRequired: s.requires_otp ?? false,
       accessCode: s.access_code || undefined,
       clientId: s.client_id || undefined,
       isSystemClient: !!s.client_id,

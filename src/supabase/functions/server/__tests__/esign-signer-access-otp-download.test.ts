@@ -63,7 +63,10 @@ vi.mock('../esign-rate-limit.ts', () => ({
 vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({
     auth: {
-      getUser: async () => ({ data: { user: null }, error: { message: 'no' } }),
+      getUser: async (token: string) =>
+        token === 'client-session'
+          ? { data: { user: { id: 'client-1', email: 'thandi@example.test' } }, error: null }
+          : { data: { user: null }, error: { message: 'no' } },
       admin: { getUserById: async () => ({ data: { user: { email: 'sender@example.test' } } }) },
     },
     rpc: async () => ({
@@ -91,6 +94,7 @@ const app = new Hono();
 app.route('/', accessRoutes);
 app.route('/', extrasRoutes);
 app.route('/', (await import('../esign-signer-submit-routes.ts')).default);
+app.route('/', (await import('../esign-sender-envelope-routes.ts')).default);
 
 const ENV = 'env-otp';
 const SIGNER = 'signer-otp';
@@ -189,6 +193,38 @@ describe('downloading the signed copy after submitting', () => {
     const res = await app.request(`/signer/download/${grant}`);
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toBe('application/pdf');
+  });
+
+  it("opens from the client's own list in the portal, long after the signature", async () => {
+    seed(
+      { status: 'completed', signed_document_path: 'signed/mandate.pdf', firm_id: 'navigate' },
+      { status: 'signed' },
+    );
+    kvStore.set(EsignKeys.signerEmailEnvelopes('thandi@example.test'), [ENV]);
+    await rotateSignerToken(SIGNER, 'post_submit');
+
+    const listed = await app.request('/clients/client-1/envelopes', {
+      headers: { Authorization: 'Bearer client-session' },
+    });
+    const { envelopes } = (await listed.json()) as {
+      envelopes: { signers: { access_token: string }[] }[];
+    };
+    const res = await app.request(`/signer/download/${envelopes[0].signers[0].access_token}`);
+    expect(res.status).toBe(200);
+    expect(vi.mocked(downloadDocument)).toHaveBeenCalledWith('signed/mandate.pdf');
+  });
+
+  it('opens a document whose name holds a long dash or a curly apostrophe', async () => {
+    seed({ status: 'completed', signed_document_path: 'signed/x.pdf', document_id: 'doc' });
+    kvStore.set(EsignKeys.PREFIX_DOCUMENT + 'doc', {
+      id: 'doc',
+      original_filename: 'Thandi’s mandate – 2026.pdf',
+    });
+    const res = await app.request('/signer/download/tok-live');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Disposition')).toBe(
+      `attachment; filename="Thandi's mandate - 2026_signed.pdf"; filename*=UTF-8''Thandi%E2%80%99s%20mandate%20%E2%80%93%202026_signed.pdf`,
+    );
   });
 
   it('asks the client to wait, and restarts the drain, while the copy is being sealed', async () => {

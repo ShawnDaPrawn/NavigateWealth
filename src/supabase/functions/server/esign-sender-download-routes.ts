@@ -6,12 +6,15 @@ import {
   requireOwnedEnvelope,
   firmScopeResponse,
 } from './esign-route-helpers.ts';
-import { updateEnvelopeStatus, getAuditTrail, logAuditEvent } from './esign-services.ts';
+import { getAuditTrail, logAuditEvent } from './esign-services.ts';
+import { inviteEverybody, NOBODY } from './esign-invitations.ts';
+import { documents as records } from './repositories/esign-documents-repository.ts';
 import { downloadDocument } from './esign-storage.ts';
 import { makeMissingSignedCopy } from './esign-workflow.ts';
 import { buildEvidencePack } from './esign-evidence-export.ts';
 import { getReminderConfig, setReminderConfig } from './esign-automation.ts';
 import { corsResponseHeaders } from './cors-origin.ts';
+import { attachmentHeader, signedCopyName } from './file-name-header.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
 
 const log = createModuleLogger('esign-sender-download-routes');
@@ -71,7 +74,9 @@ app.get('/envelopes/:envelopeId/download', async (c) => {
     return new Response(signedPdfBuffer as unknown as ArrayBuffer, {
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="${envelope.document?.original_filename?.replace('.pdf', '_signed.pdf') || 'signed_document.pdf'}"`,
+        'Content-Disposition': attachmentHeader(
+          signedCopyName(envelope.document?.original_filename),
+        ),
       },
     });
   } catch (error: unknown) {
@@ -112,7 +117,7 @@ app.get('/envelopes/:envelopeId/evidence-pack', requireAdmin, async (c) => {
     return new Response(pack.zip as unknown as ArrayBuffer, {
       headers: {
         'Content-Type': 'application/zip',
-        'Content-Disposition': `attachment; filename="${pack.filename}"`,
+        'Content-Disposition': attachmentHeader(pack.filename),
         'Cache-Control': 'no-store',
       },
     });
@@ -234,21 +239,31 @@ app.patch('/envelopes/:envelopeId/signing-mode', requireAdmin, async (c) => {
       );
     }
 
-    await updateEnvelopeStatus(envelopeId, envelope.status, { signing_mode });
+    const was = await records.setSigningMode(envelopeId, signing_mode);
+    if (!was) {
+      return c.json({ error: 'The document has moved on. Reload to see where it stands.' }, 409);
+    }
+    const from = was.signing_mode || 'sequential';
+    if (from === signing_mode) return c.json({ success: true, signing_mode, ...NOBODY });
 
-    const { ip, userAgent } = getRequestMetadata(c);
+    const request = getRequestMetadata(c);
     await logAuditEvent({
       envelopeId,
       actorType: 'sender_user',
       actorId: user.id,
       action: 'signing_mode_changed',
-      ip,
-      userAgent,
+      ...request,
       email: user.email,
-      metadata: { from: envelope.signing_mode, to: signing_mode },
+      metadata: { from, to: signing_mode },
     });
 
-    return c.json({ success: true, signing_mode });
+    // Sent one after the other, only the first signer has an invitation. The
+    // others get theirs now, or "any order" would leave them waiting for good.
+    const invitations =
+      was.status === 'sent' && signing_mode === 'parallel'
+        ? await inviteEverybody(was, { senderName: user.email, request })
+        : NOBODY;
+    return c.json({ success: true, signing_mode, ...invitations });
   } catch (error: unknown) {
     log.error('Update signing mode error:', error);
     const forbidden = firmScopeResponse(c, error);
@@ -303,7 +318,7 @@ app.get('/envelopes/:envelopeId/audit/export', requireAdmin, async (c) => {
     return new Response(csv, {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="audit-trail-${envelopeId.slice(0, 8)}.csv"`,
+        'Content-Disposition': attachmentHeader(`audit-trail-${envelopeId.slice(0, 8)}.csv`),
         // Allow-list, not '*' — this CSV is a signing audit trail (signer
         // emails, IP addresses). The method/header lines the '*' came with are
         // preflight concerns and are answered by the cors() middleware in

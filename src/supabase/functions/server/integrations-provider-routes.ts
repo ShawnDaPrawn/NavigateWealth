@@ -18,6 +18,7 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { requireAuth, requireAdmin } from './auth-mw.ts';
 import { formatZodError } from './shared-validation-utils.ts';
+import { attachmentHeader } from './file-name-header.ts';
 import { SaveConfigSchema } from './integrations-validation.ts';
 import type { KvProvider, KvSchema } from './integrations-types.ts';
 import {
@@ -355,7 +356,7 @@ app.get('/template', requireAdmin, async (c) => {
     return new Response(bytes, {
       headers: {
         'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'Content-Disposition': `attachment; filename="${fileName}"`,
+        'Content-Disposition': attachmentHeader(fileName),
       },
     });
   } catch (e) {

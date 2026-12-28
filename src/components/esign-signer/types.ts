@@ -25,6 +25,8 @@ export interface SignerSessionData {
   otp_required: boolean;
   otp_verified?: boolean;
   access_code_required?: boolean;
+  /** Which of the client's own numbers the access code is, when it is one (accessCode.ts). */
+  access_code_hint?: 'id_number' | 'passport_number' | null;
   challenge_required?: boolean;
   missing_factors?: string[];
   document_url: string;

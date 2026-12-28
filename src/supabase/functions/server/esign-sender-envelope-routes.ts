@@ -26,7 +26,11 @@ import { getClientEnvelopes } from './esign-services.ts';
 import { canAccessClientAs, isPlatformAdminRole } from './client-access.ts';
 import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
-import { envelopeForViewer, envelopeLookupEmail } from './esign-client-envelope-view.ts';
+import {
+  envelopeForClient,
+  envelopeForViewer,
+  envelopeLookupEmail,
+} from './esign-client-envelope-view.ts';
 
 const log = createModuleLogger('esign-sender-envelope-routes');
 
@@ -52,11 +56,10 @@ app.get('/clients/:clientId/envelopes', async (c) => {
       return c.json({ error: 'Forbidden: You may only view your own envelopes' }, 403);
     }
 
-    // A client is looked up by their own address only, and sees no signer's
-    // secrets but their own signing token (esign-client-envelope-view.ts). An
-    // adviser may open their own clients, so for them the address is the one on
-    // the client's file, whatever the request says. A platform administrator
-    // can read every envelope as it is.
+    // A client is looked up by their own address only, and sees what their own
+    // pages show (esign-client-envelope-view.ts). An adviser may open their own
+    // clients, so for them the address is the one on the client's file, whatever
+    // the request says. A platform administrator can read every envelope.
     const viewer = { id: ctx.userId, email: ctx.user?.email ?? null };
     const address =
       viewer.id === clientId || isPlatformAdminRole(ctx.role)
@@ -65,9 +68,18 @@ app.get('/clients/:clientId/envelopes', async (c) => {
     const clientEmail = envelopeLookupEmail(viewer, clientId, address);
     const envelopes = await getClientEnvelopes(clientId, clientEmail);
 
+    // A client is nobody's staff: the firm check below gave them an empty list,
+    // whatever had been sent to them.
+    if (ctx.role === 'client') {
+      const sentToThem = envelopes
+        .map((e) => envelopeForClient(e as unknown as Record<string, unknown>, viewer))
+        .filter(Boolean);
+      return c.json({ envelopes: sentToThem });
+    }
+
     // P6.9 — a client can legitimately span firms on a multi-tenant
-    // install, but the caller should only ever see envelopes that
-    // belong to their firm (or standalone envelopes).
+    // install, but staff should only ever see envelopes that belong to
+    // their own firm.
     const scoped = (envelopes as unknown as Array<Record<string, unknown>>).filter((e) =>
       belongsToFirm(ctx.user, { firm_id: (e.firm_id as string | undefined) ?? null }),
     );

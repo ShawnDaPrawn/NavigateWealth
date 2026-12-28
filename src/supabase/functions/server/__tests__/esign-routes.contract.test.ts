@@ -360,11 +360,6 @@ describe('esign-routes.ts route contracts', () => {
   // These routes authenticate by signer access token in the body/path, not a
   // session Bearer header — so the stable contracts are 404 for a bad token
   // and 400 for a missing/invalid body, which lock the validation + the mount.
-  it('GET /sign-by-token/:token returns 404 for an invalid signing token', async () => {
-    const res = await esignRoutes.request('/sign-by-token/not-a-real-token');
-    expect(res.status).toBe(404);
-  });
-
   it('GET /signer/download/:token returns 404 for an invalid token', async () => {
     const res = await esignRoutes.request('/signer/download/not-a-real-token');
     expect(res.status).toBe(404);

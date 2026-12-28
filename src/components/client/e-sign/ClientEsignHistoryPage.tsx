@@ -1,11 +1,19 @@
 /**
- * Client portal — E‑signature envelope history (read-only).
+ * Client portal — the documents sent to this client for signature: what waits
+ * for them, with where to sign, and what they have signed, with their copy.
+ *
+ * The practice's own drafts are not theirs to see; the server leaves them out
+ * (`esign-client-envelope-view.ts`), and so does this page for a staff member
+ * looking at their own portal.
  */
 
 import { useMemo, useState } from 'react';
 import { AlertCircle, FileText, PenLine, RefreshCw, Search } from 'lucide-react';
+import { toast } from 'sonner';
 import { useAuth } from '../../auth/AuthContext';
 import { PortalPageHeader } from '../../portal/PortalPageHeader';
+import { signaturesWaiting, signedCopyToken } from '../../portal/home/homeSignatures';
+import { WaitingCard } from '../../portal/home/WaitingCard';
 import { Button } from '../../ui/button';
 import { BrandSectionLoader } from '../../ui/brand-loader';
 import { Card, CardContent } from '../../ui/card';
@@ -21,13 +29,15 @@ import {
 } from '../../admin/modules/esign';
 import type { EsignEnvelope, EnvelopeStatus } from '../../admin/modules/esign';
 import { useSearchInputAutofillGuard } from '@/shared/forms/useSearchInputAutofillGuard';
+import { getUserErrorMessage } from '@/utils/errorUtils';
+
+const NONE: EsignEnvelope[] = [];
 
 /** Same grouping as Client Management E‑Sign tab ([EsignTab.tsx](client-management/components/EsignTab.tsx)) */
-type StatusFilter = 'all' | 'draft' | 'pending' | 'completed' | 'rejected' | 'expired' | 'voided';
+type StatusFilter = 'all' | 'pending' | 'completed' | 'rejected' | 'expired' | 'voided';
 
 const STATUS_FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: 'all', label: 'All Statuses' },
-  { value: 'draft', label: 'Draft' },
   { value: 'pending', label: 'Pending' },
   { value: 'completed', label: 'Completed' },
   { value: 'rejected', label: 'Rejected' },
@@ -37,8 +47,7 @@ const STATUS_FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
 
 const STATUS_FILTER_MAP: Record<StatusFilter, EnvelopeStatus[] | null> = {
   all: null,
-  draft: ['draft'],
-  pending: ['sent', 'viewed', 'partially_signed'],
+  pending: ['sent', 'viewed', 'partially_signed', 'completing'],
   completed: ['completed'],
   rejected: ['rejected', 'declined'],
   expired: ['expired'],
@@ -56,12 +65,14 @@ export function ClientEsignHistoryPage() {
   const cid = user?.id ?? '';
   const loadEnvelopes = Boolean(user?.id);
   const {
-    data: envelopes = [],
+    data: sent = NONE,
     isLoading: loading,
     error: envelopeQueryErr,
     refetch,
   } = useClientEnvelopes(cid, loadEnvelopes, user?.email || undefined);
   const error = envelopeQueryErr?.message ?? null;
+  const envelopes = useMemo(() => sent.filter((e) => e.status !== 'draft'), [sent]);
+  const waiting = signaturesWaiting(envelopes);
 
   const filteredEnvelopes = useMemo(() => {
     let result = envelopes;
@@ -78,13 +89,19 @@ export function ClientEsignHistoryPage() {
 
   const isFiltered = statusFilter !== 'all' || searchQuery.trim().length > 0;
 
-  const handleDownload = async (envelope: EsignEnvelope) => {
-    await esignApi.downloadDocument(envelope.id, envelope.title || 'document.pdf');
-  };
-
-  const handleDialogDownload = (envelopeId: string) => {
-    const env = envelopes.find((e) => e.id === envelopeId);
-    void esignApi.downloadDocument(envelopeId, env?.title || 'document.pdf');
+  /** The client's own signed copy, or nothing while there is none to fetch. */
+  const downloadOf = (envelope: EsignEnvelope | null) => {
+    const token = envelope && signedCopyToken(envelope);
+    if (!token) return undefined;
+    return async () => {
+      try {
+        await esignApi.downloadSignedCopy(token, envelope.title);
+      } catch (err) {
+        toast.error('Your signed copy could not be downloaded', {
+          description: getUserErrorMessage(err),
+        });
+      }
+    };
   };
 
   const clearFilters = () => {
@@ -149,11 +166,12 @@ export function ClientEsignHistoryPage() {
     );
   }
 
+  const count = (filter: StatusFilter) =>
+    envelopes.filter((e) => STATUS_FILTER_MAP[filter]?.includes(e.status)).length;
   const stats = {
     total: envelopes.length,
-    pending: envelopes.filter((e) => ['sent', 'viewed', 'partially_signed'].includes(e.status))
-      .length,
-    completed: envelopes.filter((e) => e.status === 'completed').length,
+    pending: count('pending'),
+    completed: count('completed'),
   };
 
   return (
@@ -166,6 +184,8 @@ export function ClientEsignHistoryPage() {
       />
 
       <div className="mx-auto max-w-[1264px] px-4 sm:px-8 py-6 lg:py-8 space-y-6">
+        {waiting.length > 0 && <WaitingCard items={waiting} />}
+
         {/* Summary — align with branded portal density */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Card className="border-gray-200 shadow-sm">
@@ -210,8 +230,8 @@ export function ClientEsignHistoryPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-gray-600">
-            Showing filtered results from your signer history.
+          <p className="text-sm text-gray-600" aria-live="polite">
+            Showing {filteredEnvelopes.length} of {envelopes.length} documents
           </p>
           <Button
             variant="ghost"
@@ -315,9 +335,7 @@ export function ClientEsignHistoryPage() {
                         setSelectedEnvelope(envelope);
                         setDetailsDialogOpen(true);
                       }}
-                      onDownload={() => handleDownload(envelope)}
-                      onDelete={() => {}}
-                      onRecall={() => {}}
+                      onDownload={downloadOf(envelope)}
                     />
                   ))}
                 </TableBody>
@@ -331,7 +349,7 @@ export function ClientEsignHistoryPage() {
           readOnly
           onOpenChange={setDetailsDialogOpen}
           envelope={selectedEnvelope}
-          onDownloadDocument={handleDialogDownload}
+          onDownloadDocument={downloadOf(selectedEnvelope)}
         />
       </div>
     </div>

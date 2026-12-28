@@ -29,6 +29,7 @@ import type { Context, Hono, MiddlewareHandler } from 'npm:hono';
 
 import { requireAdmin, requireAuth } from '../server/auth-mw.ts';
 import { requireClientAccess } from '../server/client-access.ts';
+import { attachmentHeader } from '../server/file-name-header.ts';
 import { createFunctionShell } from '../server/function-shell.ts';
 import { AdminAuditService } from '../server/admin-audit-service.ts';
 import { createModuleLogger } from '../server/stderr-logger.ts';
@@ -152,7 +153,7 @@ export function createReportsApp(options: ReportsAppOptions = {}): Hono {
         status: 200,
         headers: {
           'Content-Type': 'application/pdf',
-          'Content-Disposition': `attachment; filename="${stored.document.fileName}"`,
+          'Content-Disposition': attachmentHeader(stored.document.fileName),
           'X-Document-Id': stored.document.id,
           'Cache-Control': 'no-store',
         },

@@ -32,13 +32,10 @@ import {
   addSignersToEnvelope,
   addFieldsToEnvelope,
   updateEnvelopeStatus,
-  updateSignerStatus,
   getEnvelopeSigners,
-  logAuditEvent,
 } from './esign-services.ts';
 import { getTemplate, getTemplateVersion } from './esign-template-service.ts';
-import { sendEmail } from './email-service.ts';
-import { createSigningInviteEmail } from './esign-email-templates.ts';
+import { inviteToSign } from './esign-invitations.ts';
 import { isCarbonCopy } from './esign-signer-guards.ts';
 import type {
   PacketRecord,
@@ -465,36 +462,12 @@ async function materialisePacketStep(
     const sorted = [...signers].sort((a, b) => (a.order || 0) - (b.order || 0));
     const first = sorted.find((s) => !isCarbonCopy(s));
     if (first) {
-      const signingUrl = `https://www.navigatewealth.co/sign?token=${first.access_token}`;
-      const emailContent = await createSigningInviteEmail({
-        signerName: first.name,
-        envelopeTitle: title,
-        senderName: plan.senderEmail || 'Navigate Wealth',
-        signingLink: signingUrl,
+      await inviteToSign({
+        envelope: { id: envelopeId, title },
+        signer: first,
+        senderName: plan.senderEmail,
         message: plan.message ?? tpl.defaultMessage,
-      });
-      const sent = await sendEmail({
-        kind: 'esign_invitation',
-        to: first.email,
-        subject: emailContent.subject,
-        html: emailContent.html,
-        text: emailContent.text,
-      });
-      if (sent) {
-        await updateSignerStatus(first.id, 'sent', { invite_sent_at: new Date().toISOString() });
-      }
-      await logAuditEvent({
-        envelopeId,
-        actorType: 'system',
-        action: sent ? 'invite_sent' : 'invite_send_failed',
-        email: first.email,
-        metadata: {
-          signerId: first.id,
-          signerName: first.name,
-          via: 'packet_run',
-          packetRunId: run.id,
-          packetStepIndex: stepIndex,
-        },
+        note: { via: 'packet_run', packetRunId: run.id, packetStepIndex: stepIndex },
       });
     }
 

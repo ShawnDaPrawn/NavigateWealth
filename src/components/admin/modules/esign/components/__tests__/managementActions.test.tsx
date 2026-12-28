@@ -1,4 +1,5 @@
 import { it, describe, expect, vi } from 'vitest';
+import { toast } from 'sonner';
 import { renderWithQueryClient, render, screen, fireEvent, waitFor } from '@/test/utils';
 import { PacketsDialog } from '../PacketsDialog';
 import { WebhooksDialog } from '../WebhooksDialog';
@@ -35,6 +36,7 @@ const esignApi = vi.hoisted(() => ({
   bulkVoid: vi.fn(),
 }));
 vi.mock('../../api', () => ({ esignApi }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 function inline() {
   return { inline: true, open: true, onOpenChange: vi.fn() };
 }
@@ -245,19 +247,52 @@ describe('envelope actions', () => {
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
-  it('persists parallel signing before notifying the parent', async () => {
+  describe('the signing order', () => {
     const onModeChange = vi.fn();
-    render(
-      <SigningModeSelector
-        envelopeId="e1"
-        envelopeStatus="draft"
-        currentMode="sequential"
-        onModeChange={onModeChange}
-      />,
-    );
-    fireEvent.click(screen.getByText('Parallel'));
-    await waitFor(() => expect(onModeChange).toHaveBeenCalledWith('parallel'));
-    expect(esignApi.updateSigningMode).toHaveBeenCalledWith('e1', 'parallel');
+    function orderOf(envelopeStatus: string) {
+      onModeChange.mockClear();
+      esignApi.updateSigningMode.mockReset().mockResolvedValue({ signing_mode: 'parallel' });
+      const props = { envelopeId: 'e1', envelopeStatus, onModeChange };
+      render(<SigningModeSelector {...props} currentMode="sequential" />);
+    }
+
+    it('persists parallel signing of a draft before notifying the parent', async () => {
+      orderOf('draft');
+      fireEvent.click(screen.getByText('Parallel'));
+      await waitFor(() => expect(onModeChange).toHaveBeenCalledWith('parallel'));
+      expect(esignApi.updateSigningMode).toHaveBeenCalledWith('e1', 'parallel');
+      expect(toast.success).toHaveBeenLastCalledWith('Signing order updated');
+    });
+
+    it('asks before it writes to the signers of a sent document', async () => {
+      orderOf('sent');
+      fireEvent.click(screen.getByText('Parallel'));
+      expect(await screen.findByText(/is emailed their invitation now/)).toBeTruthy();
+      click('Keep the order');
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(esignApi.updateSigningMode).not.toHaveBeenCalled();
+      const pressed = () => screen.getByRole('button', { pressed: true }).textContent;
+      expect(pressed()).toMatch(/^Sequential/);
+
+      esignApi.updateSigningMode.mockResolvedValue({ invited: 2, refused: [] });
+      fireEvent.click(screen.getByText('Parallel'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Invite everyone' }));
+      await waitFor(() => expect(onModeChange).toHaveBeenCalledWith('parallel'));
+      expect(toast.success).toHaveBeenLastCalledWith('Signing order updated, 2 signers invited');
+      expect(pressed()).toMatch(/^Parallel/);
+    });
+
+    it('names the signers whose invitation was refused', async () => {
+      orderOf('sent');
+      esignApi.updateSigningMode.mockResolvedValue({ invited: 1, refused: ['Sipho', 'Lerato'] });
+      fireEvent.click(screen.getByText('Parallel'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Invite everyone' }));
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenLastCalledWith(
+          expect.stringContaining('no email could be sent to Sipho, Lerato'),
+        ),
+      );
+    });
   });
   it('previews the exact batch before applying a void with the same reason', async () => {
     const props = { open: true, onOpenChange: vi.fn(), onComplete: vi.fn(), envelopeIds: ['e1'] };

@@ -93,6 +93,14 @@ it.each(['a new search', 'direct selection', 'manual entry'])(
   },
 );
 
+it('says that the code is the client’s own number, and else that staff must pass it on', async () => {
+  await selectFirst();
+  expect(screen.getByText(/The client’s own ID or passport number/)).toBeTruthy();
+  write(input(/e.g. 1234/), 'spring');
+  expect(screen.queryByText(/The client’s own ID or passport number/)).toBeNull();
+  expect(screen.getByText(/Give it to them yourself/)).toBeTruthy();
+});
+
 it('requires fresh SMS consent when a nonempty mobile number is replaced', async () => {
   await selectFirst();
   const phone = input(/082/),

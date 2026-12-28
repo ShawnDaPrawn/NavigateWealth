@@ -68,7 +68,7 @@ esignRoutes.route('/', documentsRoutes);
 // --- envelope CRUD + draft: verify-hash, list/delete/upload, get, draft-* (esign-envelopes-routes.ts) ---
 esignRoutes.route('/', envelopesRoutes);
 
-// --- signer token-flow: sign-by-token, validate, OTP, submit, reject, ... (esign-signer-routes.ts) ---
+// --- signer token-flow: validate, OTP, submit, reject, ... (esign-signer-routes.ts) ---
 esignRoutes.route('/', signerRoutes);
 
 // --- sender envelope-actions + KBA: clients, sender-OTP, sign, audit, recall, ... (esign-sender-routes.ts) ---

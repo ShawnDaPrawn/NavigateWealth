@@ -19,7 +19,10 @@ function envelope(status: string): EsignEnvelope {
   } as unknown as EsignEnvelope;
 }
 
-function renderRow(status: string, layout: 'icons' | 'menu' = 'menu') {
+function renderRow(
+  status: string,
+  props: { portalReadOnly?: boolean; onDownload?: undefined } = {},
+) {
   const handlers = {
     onRowClick: vi.fn(),
     onView: vi.fn(),
@@ -31,11 +34,7 @@ function renderRow(status: string, layout: 'icons' | 'menu' = 'menu') {
     <TooltipProvider>
       <Table>
         <TableBody>
-          <EnvelopeManagementTableRow
-            envelope={envelope(status)}
-            actionsLayout={layout}
-            {...handlers}
-          />
+          <EnvelopeManagementTableRow envelope={envelope(status)} {...handlers} {...props} />
         </TableBody>
       </Table>
     </TooltipProvider>,
@@ -51,7 +50,7 @@ async function openMenu() {
   await screen.findByRole('menu');
 }
 
-describe('Envelope row — menu layout (client E-Sign tab)', () => {
+describe('Envelope row', () => {
   it('a pending envelope shows View details, with Recall under ⋯', async () => {
     const h = renderRow('sent');
     fireEvent.click(screen.getByRole('button', { name: 'View details' }));
@@ -78,9 +77,21 @@ describe('Envelope row — menu layout (client E-Sign tab)', () => {
     expect(screen.getByRole('menuitem', { name: /Download certificate/ })).toBeTruthy();
   });
 
-  it('keeps the icon layout by default for other screens', () => {
-    renderRow('sent', 'icons');
-    expect(screen.getByRole('button', { name: 'Recall envelope' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /More actions/ })).toBeNull();
+  it("offers a client their copy and the details, and nothing of the practice's", () => {
+    const h = renderRow('completed', { portalReadOnly: true });
+    const names = () => screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'));
+    expect(names()).toEqual([
+      'Download signed copy: Record of Advice',
+      'View details: Record of Advice',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /Download signed copy/ }));
+    expect(h.onDownload).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /View details/ }));
+    expect(h.onView).toHaveBeenCalled();
+    expect(h.onRowClick).not.toHaveBeenCalled();
+
+    cleanup();
+    renderRow('completed', { portalReadOnly: true, onDownload: undefined });
+    expect(names()).toEqual(['View details: Record of Advice']);
   });
 });

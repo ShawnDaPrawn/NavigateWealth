@@ -19,6 +19,7 @@ import {
   Clock,
   FileText,
 } from 'lucide-react';
+import { accessCodeQuestion } from './accessCode';
 import type { SignerSessionData } from './types';
 import { useOtpVerification } from './hooks/useOtpVerification';
 
@@ -57,6 +58,7 @@ export function OtpVerificationStep({
     handleResendOtp,
     maskedEmail,
   } = useOtpVerification({ token, sessionData, onVerified, verifyOtp, resendOtp });
+  const accessQuestion = accessCodeQuestion(sessionData);
 
   return (
     <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-gray-50 via-white to-indigo-50/30">
@@ -143,16 +145,23 @@ export function OtpVerificationStep({
 
             {sessionData?.access_code_required && (
               <div className="mb-5">
-                <label className="block text-sm text-gray-600 mb-2 font-medium">
-                  Document access code
+                <label
+                  htmlFor="signing-access-code"
+                  className="block text-sm text-gray-600 mb-2 font-medium"
+                >
+                  {accessQuestion.label}
                 </label>
                 <Input
-                  type="password"
+                  id="signing-access-code"
+                  {...accessQuestion.field}
                   value={accessCode}
                   onChange={(event) => setAccessCode(event.target.value)}
-                  autoComplete="one-time-code"
                   disabled={isVerifying}
+                  aria-describedby="signing-access-help"
                 />
+                <p id="signing-access-help" className="mt-1.5 text-xs text-gray-600">
+                  {accessQuestion.help}
+                </p>
               </div>
             )}
 

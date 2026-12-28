@@ -280,7 +280,7 @@ export function EnvelopeInspector({
                               ? `Signed ${formatShortDateTime(signer.signed_at)}`
                               : 'Signed'
                             : isDeclined
-                              ? `Declined${signer.rejection_reason ? `: “${signer.rejection_reason}”` : ''}`
+                              ? `Declined${signer.decline_reason ? `: “${signer.decline_reason}”` : ''}`
                               : isCurrent
                                 ? 'Waiting for their signature'
                                 : 'Not their turn yet';
@@ -303,7 +303,7 @@ export function EnvelopeInspector({
                                   {signer.role ? (
                                     <span className="ds-meta"> · {signer.role}</span>
                                   ) : null}
-                                  {signer.otp_required ? (
+                                  {signer.requires_otp ? (
                                     <span className="ds-meta"> · OTP</span>
                                   ) : null}
                                 </b>

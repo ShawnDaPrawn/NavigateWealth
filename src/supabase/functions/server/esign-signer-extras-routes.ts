@@ -29,6 +29,7 @@ import {
 import { authErrorResponse } from './esign-auth-error-response.ts';
 import { kickCompletionDrain } from './esign-completion-queue.ts';
 import { signingRefusal } from './esign-signer-guards.ts';
+import { attachmentHeader, signedCopyName } from './file-name-header.ts';
 
 const log = createModuleLogger('esign-signer-extras-routes');
 
@@ -96,7 +97,9 @@ app.get('/signer/download/:token', async (c) => {
     return new Response(signedPdfBuffer as unknown as ArrayBuffer, {
       headers: {
         'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="${envelope.document?.original_filename?.replace('.pdf', '_signed.pdf') || 'signed_document.pdf'}"`,
+        'Content-Disposition': attachmentHeader(
+          signedCopyName(envelope.document?.original_filename),
+        ),
       },
     });
   } catch (error: unknown) {

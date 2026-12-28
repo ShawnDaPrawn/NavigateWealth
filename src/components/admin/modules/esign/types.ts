@@ -95,15 +95,14 @@ export interface EsignSigner {
   role?: string;
   kind?: SignerKind;
   order: number;
-  otp_required: boolean;
-  otp_hash?: string | null;
-  otp_expires_at?: string | null;
+  /** They give a one-time PIN before they see the document. */
+  requires_otp?: boolean;
   access_code?: string | null;
   access_token: string;
   status: SignerStatus;
   signed_at?: string | null;
-  rejected_at?: string | null;
-  rejection_reason?: string | null;
+  declined_at?: string | null;
+  decline_reason?: string | null;
   created_at: string;
   updated_at: string;
 }

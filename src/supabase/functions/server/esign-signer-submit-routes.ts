@@ -25,11 +25,7 @@ import {
   issueSignerDownloadGrant,
   logAuditEvent,
 } from './esign-services.ts';
-import {
-  createDeclinedEmail,
-  createSigningInviteEmail,
-  createSigningProgressEmail,
-} from './esign-email-templates.ts';
+import { createDeclinedEmail, createSigningProgressEmail } from './esign-email-templates.ts';
 import { sendEmail } from './email-service.ts';
 import {
   shouldDeliverSenderEvent,
@@ -39,6 +35,7 @@ import {
 import { emitWebhookEvent } from './webhook-service.ts';
 import { enqueue as enqueueInAppNotification } from './esign-inapp-notifications.ts';
 import { enqueueCompletion, kickCompletionDrain } from './esign-completion-queue.ts';
+import { inviteToSign, nextInLine } from './esign-invitations.ts';
 import { assertSignerFieldOwnership, signingRefusal } from './esign-signer-guards.ts';
 import { rememberUsedLink } from './esign-used-links.ts';
 
@@ -242,58 +239,20 @@ app.post(
         const signedCount = sorted.filter((s) => s.status === 'signed').length;
         const totalSigners = sorted.length;
 
-        // Sequential mode: notify next pending signer in order
-        if (currentMode === 'sequential') {
-          const nextSigner = sorted.find((s) => s.status === 'pending' && s.kind !== 'cc');
-
-          if (nextSigner) {
-            try {
-              const signingUrl = `https://www.navigatewealth.co/sign?token=${nextSigner.access_token}`;
-
-              const emailContent = await createSigningInviteEmail({
-                signerName: nextSigner.name,
-                envelopeTitle: envelopeForProgress?.title || 'Document',
-                senderName: 'Navigate Wealth',
-                signingLink: signingUrl,
-                message: envelopeForProgress?.message,
-              });
-
-              const emailSent = await sendEmail({
-                kind: 'esign_invitation',
-                to: nextSigner.email,
-                subject: emailContent.subject,
-                html: emailContent.html,
-                text: emailContent.text,
-              });
-
-              if (emailSent) {
-                await updateSignerStatus(nextSigner.id, 'sent', {
-                  invite_sent_at: new Date().toISOString(),
-                });
-              }
-
-              await logAuditEvent({
-                envelopeId: signer.envelope_id,
-                actorType: 'system',
-                action: emailSent ? 'invite_sent' : 'invite_send_failed',
-                email: nextSigner.email,
-                ip,
-                userAgent,
-                metadata: {
-                  signerId: nextSigner.id,
-                  signerName: nextSigner.name,
-                  signingMode: 'sequential',
-                  triggeredBy: signer.id,
-                },
-              });
-
-              log.info(
-                `Sequential signing: notified next signer ${nextSigner.email} (order ${nextSigner.order})`,
-              );
-            } catch (notifyErr) {
-              log.error('Failed to notify next signer after public submit:', notifyErr);
-              // Non-critical: signing still succeeded, don't fail the response
-            }
+        // One after the other: the next in line is told that it is their turn.
+        const next = currentMode === 'sequential' ? nextInLine(sorted, signer) : undefined;
+        if (next && envelopeForProgress) {
+          try {
+            await inviteToSign({
+              envelope: envelopeForProgress,
+              signer: next,
+              message: envelopeForProgress.message,
+              request: { ip, userAgent },
+              note: { signingMode: 'sequential', triggeredBy: signer.id },
+            });
+          } catch (notifyErr) {
+            // The signature is stored, so the answer to this signer stays "signed".
+            log.error('Failed to notify next signer after public submit:', notifyErr);
           }
         }
         // Parallel mode: no next-signer notification needed (all already invited)

@@ -32,7 +32,7 @@ const base: EsignEnvelope = {
 const signer = (id: string, order: number, status: EsignSigner['status']) =>
   ({ id, order, status, email: id + '@example.test' }) as EsignSigner;
 const signers = [
-  { ...signer('b', 2, 'viewed'), name: 'Bea', role: 'Witness', otp_required: true },
+  { ...signer('b', 2, 'viewed'), name: 'Bea', role: 'Witness', requires_otp: true },
   { ...signer('a', 1, 'signed'), name: 'Alex', signed_at: now },
 ];
 const props = {
@@ -74,11 +74,31 @@ describe('envelope details dialog', () => {
     expect(screen.getByText('Check address')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Send Reminder|Void/ })).toBeNull();
     expect(screen.queryByText('Reminder settings')).toBeNull();
+    // The server gives these to the practice only: a client's press was refused.
+    expect(screen.queryByRole('button', { name: /Preview Document|Certificate/ })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Activity' })).toBeNull();
     tab(/Signers/);
     expect(screen.getByText('Witness')).toBeTruthy();
     expect(screen.getByText('#2')).toBeTruthy();
     expect(screen.getByText('OTP')).toBeTruthy();
     expect(screen.getByText('15 Jun 2026')).toBeTruthy();
+  });
+
+  it('stays on its tab when the document in it has news', () => {
+    const waiting = [signers[1], { ...signers[0], status: 'pending' as const }];
+    const view = render(
+      <EnvelopeDetailsDialog {...props} envelope={{ ...base, signers: waiting }} />,
+    );
+    tab(/Signers/);
+    expect(screen.getByText('Pending')).toBeTruthy();
+    view.rerender(<EnvelopeDetailsDialog {...props} envelope={{ ...base, signers }} />);
+    expect(screen.queryByText('Pending')).toBeNull();
+    expect(screen.getByRole('tab', { name: /Signers/, selected: true })).toBeTruthy();
+    // Another document starts at the front.
+    view.rerender(
+      <EnvelopeDetailsDialog {...props} envelope={{ ...base, id: 'other', signers }} />,
+    );
+    expect(screen.getByRole('tab', { name: 'Overview', selected: true })).toBeTruthy();
   });
 
   it('targets the selected envelope for reminders and requires a reason to void it', async () => {
@@ -126,7 +146,9 @@ describe('envelope details dialog', () => {
       {},
     ];
     api.getAuditTrail.mockResolvedValue({ events });
-    render(<EnvelopeDetailsDialog {...props} envelope={base} />);
+    // A list hands over the last few events only. They are not the whole story.
+    const audit_events = [events[1]] as unknown as EsignEnvelope['audit_events'];
+    render(<EnvelopeDetailsDialog {...props} envelope={{ ...base, audit_events }} />);
     tab(/Signers/);
     expect(screen.getByText('No signers configured')).toBeTruthy();
     expect(api.getAuditTrail).not.toHaveBeenCalled();
@@ -198,6 +220,7 @@ describe('envelope inspector', () => {
       { action: 'document_uploaded', at: '2026-06-03', metadata: { fileCount: 2 } },
       { action: 'invite_sent', at: '2026-06-12', metadata: { signerName: 'Bea' }, ip: 'unknown' },
       { action: 'otp_sent', at: '2026-06-15T10:00:00', metadata: { note: 'Sent by SMS' } },
+      { action: 'viewed', at: '2026-06-13T10:00:00' },
       { action: 'signed', at: '2026-06-15T11:55:00', metadata: { signerName: 'Alex' } },
       { action: 'email_failed', metadata: { recipients: ['a@example.test', 'b@example.test'] } },
       {
@@ -220,6 +243,7 @@ describe('envelope inspector', () => {
     expect(screen.getByText('2 documents merged and uploaded')).toBeTruthy();
     expect(screen.getByText('Signer identity verified via OTP')).toBeTruthy();
     expect(screen.getByText('Sent by SMS')).toBeTruthy();
+    expect(screen.getByText('Document Opened')).toBeTruthy();
     expect(screen.getByText(/emailed to a@example.test, b@example.test\. Please/)).toBeTruthy();
     expect(screen.getByText('Reminder Queued')).toBeTruthy();
     const times = screen.getAllByText(/^(Just now|5m ago|2h ago)$/);
@@ -237,7 +261,7 @@ describe('envelope inspector', () => {
     const recipients = [
       ...signers,
       signer('c', 3, 'pending'),
-      { ...signer('d', 4, 'declined'), rejection_reason: 'Wrong fee' },
+      { ...signer('d', 4, 'declined'), decline_reason: 'Wrong fee' },
     ];
     api.getEnvelope.mockResolvedValue({ ...base, signers: recipients });
     render(<EnvelopeInspector {...props} envelope={base} />);

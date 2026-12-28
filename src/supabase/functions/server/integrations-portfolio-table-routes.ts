@@ -43,6 +43,7 @@ import { isAuthorizedCronRequest } from './cron-auth.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { formatZodError } from './shared-validation-utils.ts';
+import { attachmentHeader } from './file-name-header.ts';
 import { validateBody, body } from './validate.ts';
 import { identifyPortfolioAgent } from './integrations-portfolio-table-auth.ts';
 import { PORTFOLIO_TOKEN_HEADER } from '../../../shared/integrations/portfolio-table.ts';
@@ -166,7 +167,7 @@ app.get(
     return new Response(bytes, {
       headers: {
         'Content-Type': XLSX_CONTENT_TYPE,
-        'Content-Disposition': `attachment; filename="${fileName}"`,
+        'Content-Disposition': attachmentHeader(fileName),
       },
     });
   }),

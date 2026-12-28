@@ -24,6 +24,7 @@ import { Switch } from '../../../../ui/switch';
 import { cn } from '../../../../ui/utils';
 import { DsButton, DsSegmented } from '../../../layout/page/ds';
 import { ErrorState } from '../../../layout/page/ErrorState';
+import { useConfirm } from '../../../layout/page/useConfirm';
 import { esignApi } from '../api';
 import { useReminderConfig, useSaveReminderConfig } from '../hooks/useReminderConfig';
 import type { ReminderConfig, SigningMode } from '../types';
@@ -349,16 +350,35 @@ export function SigningModeSelector({
 }: SigningModeSelectorProps) {
   const [mode, setMode] = useState<SigningMode>(currentMode);
   const [saving, setSaving] = useState(false);
+  const { confirm, confirmDialog } = useConfirm();
   const canChange = ['draft', 'sent'].includes(envelopeStatus);
 
   const handleChange = async (newMode: SigningMode) => {
     if (newMode === mode || !canChange) return;
+    // On a document that is out already, "any order" writes to people.
+    if (newMode === 'parallel' && envelopeStatus === 'sent') {
+      const sure = await confirm({
+        title: 'Let everyone sign in any order?',
+        description:
+          'This document has been sent. Every signer who is still waiting for their turn is emailed their invitation now.',
+        confirmLabel: 'Invite everyone',
+        cancelLabel: 'Keep the order',
+      });
+      if (!sure) return;
+    }
     try {
       setSaving(true);
-      await esignApi.updateSigningMode(envelopeId, newMode);
+      const { invited, refused } = await esignApi.updateSigningMode(envelopeId, newMode);
       setMode(newMode);
       onModeChange?.(newMode);
-      toast.success('Signing order updated');
+      if (refused?.length) {
+        toast.error(
+          `Signing order updated, but no email could be sent to ${refused.join(', ')}. Send a reminder to try again.`,
+        );
+      } else {
+        const people = invited === 1 ? '1 signer' : `${invited} signers`;
+        toast.success(`Signing order updated${invited ? `, ${people} invited` : ''}`);
+      }
     } catch (err) {
       console.error('Failed to update signing mode:', err);
       toast.error(err instanceof Error ? err.message : 'Failed to update the signing order');
@@ -382,6 +402,8 @@ export function SigningModeSelector({
       <CardContent>
         <div className="grid grid-cols-2 gap-2">
           <button
+            type="button"
+            aria-pressed={mode === 'sequential'}
             onClick={() => handleChange('sequential')}
             disabled={saving || !canChange}
             className={`relative p-3 rounded-lg border-2 text-left transition-all ${
@@ -411,6 +433,8 @@ export function SigningModeSelector({
           </button>
 
           <button
+            type="button"
+            aria-pressed={mode === 'parallel'}
             onClick={() => handleChange('parallel')}
             disabled={saving || !canChange}
             className={`relative p-3 rounded-lg border-2 text-left transition-all ${
@@ -452,6 +476,7 @@ export function SigningModeSelector({
             Updating...
           </p>
         )}
+        {confirmDialog}
       </CardContent>
     </Card>
   );

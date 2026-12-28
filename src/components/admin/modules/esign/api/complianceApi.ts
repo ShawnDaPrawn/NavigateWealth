@@ -172,13 +172,15 @@ export const complianceApi = {
   // ==================== SIGNING MODE ====================
 
   /**
-   * Update signing mode for an envelope
+   * Update signing mode for an envelope. "Any order" on a document that was
+   * sent already invites everybody who was waiting for their turn; `refused`
+   * names those whose email was not accepted.
    */
   async updateSigningMode(
     envelopeId: string,
     signingMode: SigningMode,
-  ): Promise<{ success: boolean; signing_mode: SigningMode }> {
-    return api.patch<{ success: boolean; signing_mode: SigningMode }>(
+  ): Promise<{ signing_mode: SigningMode; invited?: number; refused?: string[] }> {
+    return api.patch<{ signing_mode: SigningMode; invited?: number; refused?: string[] }>(
       `/esign/envelopes/${envelopeId}/signing-mode`,
       { signing_mode: signingMode },
     );

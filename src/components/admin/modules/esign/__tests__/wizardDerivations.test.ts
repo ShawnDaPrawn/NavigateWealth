@@ -277,7 +277,7 @@ describe('signersFromResumedEnvelope', () => {
             email: 'dana@x.co',
             role: 'Witness',
             order: 2,
-            otp_required: true,
+            requires_otp: true,
             access_code: 'ac',
             client_id: 'c-7',
             access_token: 't',
@@ -323,29 +323,6 @@ describe('signersFromResumedEnvelope', () => {
     );
     expect(out[0]).toMatchObject({ recipientKey: 'r_saved', role: 'Client', kind: 'witness' });
     expect(out[1].recipientKey).toBeUndefined();
-  });
-
-  it('falls back to the legacy requires_otp flag when otp_required is absent', () => {
-    const out = signersFromResumedEnvelope(
-      envelope({
-        signers: [
-          {
-            id: 's1',
-            envelope_id: 'env-1',
-            name: 'R',
-            email: 'r@x.co',
-            order: 1,
-            otp_required: undefined as unknown as boolean,
-            requires_otp: true,
-            access_token: 't',
-            status: 'pending',
-            created_at: 'x',
-            updated_at: 'x',
-          } as never,
-        ],
-      }),
-    );
-    expect(out[0].otpRequired).toBe(true);
   });
 
   it('uses draft_signers when no real records exist, inferring isSystemClient from clientId', () => {

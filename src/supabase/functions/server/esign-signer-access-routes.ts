@@ -4,16 +4,18 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { rateLimit } from './esign-rate-limit.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { SignerValidateSchema } from './esign-validation.ts';
-import { getRequestMetadata, FieldRecord } from './esign-route-helpers.ts';
+import { audActor, getRequestMetadata, FieldRecord } from './esign-route-helpers.ts';
 import { checkRateLimit } from './rateLimiter.ts';
 import { getEnvelopeDetails, getSignerByToken, logAuditEvent } from './esign-services.ts';
 import { getDocumentUrl } from './esign-storage.ts';
+import { accessCodeHint } from './esign-access-code.ts';
 import { generateAndStoreOTP, hasRecentOTP, OTP_VALID_MINUTES } from './esign-otp.ts';
 import { createOTPEmail } from './esign-email-templates.ts';
-import { getConsentByVersion } from './esign-consent-registry.ts';
 import { getFirmBranding, toPublicBranding } from './esign-branding-service.ts';
 import { sendEmail } from './email-service.ts';
 import { sendOtpSms } from './sms-service.ts';
+import { emitWebhookEvent } from './webhook-service.ts';
+import { signerRecords } from './repositories/esign-signers-repository.ts';
 import type { Context } from 'npm:hono';
 import type { EsignEnvelope, EsignSigner } from './esign-types.ts';
 import {
@@ -26,99 +28,6 @@ import { alreadySigned, alreadySignedThrough } from './esign-used-links.ts';
 const log = createModuleLogger('esign-signer-access-routes');
 
 const app = new Hono();
-
-app.get('/sign-by-token/:token', async (c) => {
-  try {
-    const token = c.req.param('token')!;
-
-    // Get signer by token
-    const signer = await getSignerByToken(token);
-
-    if (!signer) {
-      return c.json({ error: 'Invalid or expired signing link' }, 404);
-    }
-
-    // Get envelope
-    const envelope = await getEnvelopeDetails(signer.envelope_id);
-
-    if (!envelope) {
-      return c.json({ error: 'Envelope not found' }, 404);
-    }
-
-    try {
-      assertActiveSigningState(envelope, signer);
-    } catch (stateError) {
-      return c.json(
-        { error: stateError instanceof Error ? stateError.message : 'Unavailable' },
-        410,
-      );
-    }
-    const missingFactors = getMissingSignerFactors(envelope, signer);
-    if (missingFactors.length > 0) {
-      return c.json({
-        challenge: {
-          envelope_id: envelope.id,
-          envelope_title: envelope.title,
-          signer_id: signer.id,
-          signer_email: signer.email,
-          missing_factors: missingFactors,
-        },
-      });
-    }
-
-    // Get document URL
-    const documentUrl = envelope.document
-      ? await getDocumentUrl(envelope.document.storage_path)
-      : null;
-
-    // Filter fields for this signer
-    const allFields = Array.isArray(envelope.fields)
-      ? (envelope.fields as unknown as FieldRecord[])
-      : [];
-    const signerFields = allFields.filter((f: FieldRecord) => f.signer_id === signer.id);
-
-    // P6.4 — resolve the consent text the signer should see. Envelopes
-    // created after P6 have `consent_version` pinned at send-time; for
-    // anything legacy we fall back to the currently active version.
-    const consent = await getConsentByVersion(envelope.consent_version as string | undefined);
-
-    return c.json({
-      envelope: {
-        id: envelope.id,
-        title: envelope.title,
-        message: envelope.message,
-        status: envelope.status,
-        document: {
-          ...envelope.document,
-          url: documentUrl,
-        },
-        // P6.4 / P6.5 / P6.6 — surface the evidence-grade envelope
-        // settings the signer must acknowledge.
-        consent: { id: consent.id, text: consent.text },
-        signing_reason_required: !!envelope.signing_reason_required,
-        signing_reason_prompt: envelope.signing_reason_prompt ?? null,
-        kba_required: !!envelope.kba_required,
-      },
-      signer: {
-        id: signer.id,
-        name: signer.name,
-        email: signer.email,
-        role: signer.role,
-        status: signer.status,
-        requires_otp: signer.requires_otp,
-        otp_verified: signer.otp_verified,
-        kba_status: signer.kba?.status ?? null,
-      },
-      fields: signerFields,
-    });
-  } catch (error: unknown) {
-    log.error('❌ Get signing info error:', error);
-    return c.json(
-      { error: error instanceof Error ? error.message : 'Failed to fetch signing information' },
-      500,
-    );
-  }
-});
 
 // ==================== SIGNER PUBLIC ENDPOINTS (No Auth Required) ====================
 
@@ -184,6 +93,45 @@ async function autoSendSignerOtp(
     });
   } catch (err) {
     log.warn('Failed to auto-send OTP:', { error: String(err) });
+  }
+}
+
+/**
+ * The document is in front of the signer for the first time. Only giving a
+ * code used to count, so somebody who signs without one never "opened" it: the
+ * certificate had no time for it, and the sender could be told after a week
+ * that nobody had looked.
+ */
+async function recordOpening(
+  c: Context,
+  envelope: Pick<EsignEnvelope, 'id' | 'title' | 'firm_id'>,
+  signer: EsignSigner,
+): Promise<void> {
+  try {
+    if (!(await signerRecords.opened(signer.id, new Date().toISOString()))) return;
+    const { ip, userAgent } = getRequestMetadata(c);
+    await logAuditEvent({
+      envelopeId: envelope.id,
+      actorType: audActor(signer),
+      actorId: signer.id,
+      action: 'viewed',
+      email: signer.email,
+      ip,
+      userAgent,
+      metadata: { signerId: signer.id },
+    });
+    void emitWebhookEvent({
+      firmId: envelope.firm_id || 'standalone',
+      eventType: 'signer.viewed',
+      envelopeId: envelope.id,
+      payload: {
+        signer: { id: signer.id, name: signer.name, email: signer.email, order: signer.order },
+        envelope: { id: envelope.id, title: envelope.title },
+      },
+    });
+  } catch (error) {
+    // They are here to sign. A record that cannot be written must not stop them.
+    log.warn('Could not record that a document was opened:', { error: String(error) });
   }
 }
 
@@ -286,12 +234,15 @@ app.post('/signer/validate', rateLimit('SIGNER_ACCESS'), async (c) => {
         otp_required: signer.requires_otp,
         otp_verified: signer.otp_verified,
         access_code_required: !!signer.access_code,
+        access_code_hint: await accessCodeHint(signer),
         missing_factors: missingFactors,
         is_turn: isTurn,
         all_signers: signersSummary,
         challenge_required: true,
       });
     }
+
+    if (isTurn && !signer.viewed_at) await recordOpening(c, envelope, signer);
 
     // Get document URL
     const documentUrl = envelope.document

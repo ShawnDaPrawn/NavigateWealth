@@ -6,19 +6,15 @@
  *
  * "Download Copy" is the live page's own download (useSignedCopyDownload):
  * the same request for the signed PDF, saved under the document's title.
- * The words are the live page's.
+ * What happens next depends on whether others still have to sign
+ * (`afterSigning`).
  */
 import type { SignerSessionData } from '../../components/esign-signer/types';
+import { afterSigning } from '../../components/esign-signer/afterSigning';
 import { useSignedCopyDownload } from '../../components/esign-signer/hooks/useSignedCopyDownload';
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { HomeLink } from './ESignCard';
 import { ESignIcon } from './ESignIcons';
-
-const NEXT_STEPS = [
-  'The sender will be notified that you have signed the document',
-  'If other signers are required, they will receive their signing invitations',
-  'Once all parties have signed, you will receive the final completed document',
-];
 
 interface ESignCompleteProps {
   sessionData: SignerSessionData | null;
@@ -28,6 +24,7 @@ interface ESignCompleteProps {
 
 export function ESignComplete({ sessionData, token, onClose }: ESignCompleteProps) {
   const { isDownloading, handleDownload, notice } = useSignedCopyDownload({ sessionData, token });
+  const { email, steps } = afterSigning(sessionData);
 
   return (
     <div className="nw-site nwes">
@@ -69,9 +66,7 @@ export function ESignComplete({ sessionData, token, onClose }: ESignCompleteProp
               <ESignIcon name="mail" size={18} stroke="#1D4ED8" className="nwes-done-mailicon" />
               <div>
                 <h2 className="nwes-done-mailtitle">Email Confirmation</h2>
-                <p className="nwes-done-mailtext">
-                  A confirmation with the signed document has been sent to your email.
-                </p>
+                <p className="nwes-done-mailtext">{email}</p>
               </div>
             </div>
 
@@ -83,7 +78,7 @@ export function ESignComplete({ sessionData, token, onClose }: ESignCompleteProp
             <div>
               <h2 className="nwes-done-nexttitle">What happens next?</h2>
               <ol className="nwes-done-next">
-                {NEXT_STEPS.map((step, index) => (
+                {steps.map((step, index) => (
                   <li key={step}>
                     <span className="nwes-done-step">{index + 1}</span>
                     {step}
