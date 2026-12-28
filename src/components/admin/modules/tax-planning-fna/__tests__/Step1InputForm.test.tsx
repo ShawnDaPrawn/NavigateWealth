@@ -1,5 +1,5 @@
 import { expect, it, vi, beforeAll } from 'vitest';
-import { fireEvent, render, screen, within } from '@/test/utils';
+import { act, fireEvent, render, screen, within } from '@/test/utils';
 import type { TaxPlanningInputs } from '../types';
 import { Step1InputForm } from '../components/Step1InputForm';
 
@@ -124,4 +124,19 @@ it('offers the client record for every field nobody has answered', () => {
     interestIncome: 900,
     medicalSchemeMembers: 2,
   });
+});
+
+it('keeps a zero that somebody typed, instead of offering the record in its place', () => {
+  // The client's record says 500,000 and three members; both are out of date.
+  render(<Step1InputForm clientId="client-1" initialData={{}} onNext={vi.fn()} />);
+  const sent = () =>
+    prefill.options as {
+      currentValues: unknown;
+      onApplyValues: (values: Partial<TaxPlanningInputs>) => void;
+    };
+  expect(sent().currentValues).toEqual({});
+  act(() => sent().onApplyValues({ employmentIncome: 500_000, medicalSchemeMembers: 3 }));
+  expect(sent().currentValues).toEqual({ employmentIncome: 500_000, medicalSchemeMembers: 3 });
+  enter('Medical Scheme Members', '0');
+  expect(sent().currentValues).toEqual({ employmentIncome: 500_000, medicalSchemeMembers: 0 });
 });

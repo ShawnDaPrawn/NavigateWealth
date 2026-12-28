@@ -96,20 +96,20 @@ export function Step1InputForm({
     ...UNANSWERED,
     ...initialData,
   });
+  // A typed zero is an answer, which its value alone does not show.
+  const [answered, setAnswered] = useState<readonly string[]>(() => Object.keys(initialData));
 
   const { PrefillUI, startPrefill } = useFormPrefill({
     clientId,
     formId: 'tax-fna-step1',
     // Only what has been answered, so the client's record fills in the rest.
     currentValues: Object.fromEntries(
-      Object.entries(formData).filter(
-        ([key, value]) =>
-          key in initialData || value !== UNANSWERED[key as keyof TaxPlanningInputs],
-      ),
+      Object.entries(formData).filter(([field]) => answered.includes(field)),
     ),
     autoOpenReview: !intakeMode,
     onApplyValues: (values) => {
       setFormData((prev) => ({ ...prev, ...(values as Partial<TaxPlanningInputs>) }));
+      setAnswered((prev) => [...prev, ...Object.keys(values)]);
     },
   });
 
@@ -123,6 +123,7 @@ export function Step1InputForm({
 
   const handleChange = (field: keyof TaxPlanningInputs, value: string | number | boolean) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+    setAnswered((prev) => (prev.includes(field) ? prev : [...prev, field]));
   };
 
   // Set by a refused "Run calculation". From then on the notice follows the
