@@ -22,6 +22,8 @@ export interface WillSummary {
   createdBy?: string;
   /** The name behind `createdBy`, which holds a sign-in id. */
   createdByName?: string;
+  /** What the will says: the form's answers, or a text (see `writtenWill`). */
+  data?: unknown;
 }
 
 const time = (will: WillSummary) => new Date(will.updatedAt).getTime();

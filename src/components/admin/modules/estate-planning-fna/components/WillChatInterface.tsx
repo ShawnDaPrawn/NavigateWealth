@@ -54,7 +54,7 @@ import { logger } from '../../../../../utils/logger';
 
 import { ChatCard } from './willChat/WillChatCard';
 import { EarlierInterviews } from './willChat/EarlierInterviews';
-import { ENDPOINTS, formatDate } from './willChat/willChatModel';
+import { ENDPOINTS, formatDate, OPENING_QUESTION } from './willChat/willChatModel';
 import type { ChatMessage, OutputPack, SessionSummary } from './willChat/willChatModel';
 import { generateTextPdf } from './willChat/willTextPdf';
 
@@ -187,6 +187,8 @@ export function WillChatInterface({
     if (isWillReady) {
       setWillReady(true);
       setOutputPack(pack);
+      // A later version of the will: what was saved before is not this one.
+      setWillSaved(false);
       toast.success('Will interview complete! The Last Will & Testament is ready for review.');
     }
   }, []);
@@ -228,9 +230,8 @@ export function WillChatInterface({
       // Build the hidden initial message: profile context + intro question
       // This is sent to the agent in the background — the user never sees it.
       // Only the agent's introduction reply appears as the first chat message.
-      const initialMessage = ctx
-        ? `${ctx}\n\nAre you ready to start helping me with my Last Will & Testament drafting? Please introduce yourself.`
-        : `Are you ready to start helping me with my Last Will & Testament drafting? Please introduce yourself.`;
+      const opening = `${OPENING_QUESTION} Please introduce yourself.`;
+      const initialMessage = ctx ? `${ctx}\n\n${opening}` : opening;
 
       // sendMessageViaServer only adds the assistant reply to the UI.
       // Since we don't call handleSubmit here, the initial user prompt
@@ -272,14 +273,9 @@ export function WillChatInterface({
       // The first user message contains the profile context + intro question
       // that was sent in the background — it should never be visible.
       const allMessages = result.data.messages;
-      const visibleMessages =
-        allMessages.length > 0 &&
-        allMessages[0].role === 'user' &&
-        allMessages[0].content.includes(
-          'Are you ready to start helping me with my Last Will & Testament drafting?',
-        )
-          ? allMessages.slice(1)
-          : allMessages;
+      const [first] = allMessages;
+      const hidden = first?.role === 'user' && first.content.includes(OPENING_QUESTION);
+      const visibleMessages = hidden ? allMessages.slice(1) : allMessages;
 
       setMessages(
         visibleMessages.map((m) => ({
@@ -291,6 +287,7 @@ export function WillChatInterface({
 
       setWillReady(result.data.willReady);
       setOutputPack(result.data.outputPack);
+      setWillSaved(false);
 
       // Mark as connected if session has messages (agent has responded before)
       if (allMessages.length > 0) {
@@ -390,10 +387,10 @@ export function WillChatInterface({
     }
   };
 
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
     if (!outputPack) return;
     try {
-      generateTextPdf(outputPack.willDraft, clientName);
+      await generateTextPdf(outputPack.willDraft, clientName);
       toast.success('PDF downloaded');
     } catch (err) {
       console.error('PDF generation failed:', err);
@@ -710,9 +707,9 @@ export function WillChatInterface({
           <AlertDialogHeader>
             <AlertDialogTitle>Save Will to Client Record</AlertDialogTitle>
             <AlertDialogDescription>
-              This will save the generated Last Will &amp; Testament to {clientName}'s record. The
-              will can still be edited and will need to be finalized separately once the signed
-              original is collected.
+              This saves the generated Last Will &amp; Testament to {clientName}'s record as a
+              draft. To change it later, continue this interview and save it again. Finalise it
+              under Will Management before you attach the signed copy.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

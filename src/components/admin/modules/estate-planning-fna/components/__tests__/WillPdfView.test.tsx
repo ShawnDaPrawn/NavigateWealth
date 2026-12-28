@@ -10,7 +10,7 @@
  * jsPDF canvas usage (which jsdom does not implement).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@/test/utils';
+import { fireEvent, render, screen, waitFor } from '@/test/utils';
 
 const { mockApiGet } = vi.hoisted(() => ({ mockApiGet: vi.fn() }));
 vi.mock('@/utils/api', () => ({
@@ -175,7 +175,16 @@ describe('saved will preview', () => {
     expect(screen.getByText(/two competent witnesses/)).toBeTruthy();
     expect(screen.getAllByText(/^WITNESS [12]$/)).toHaveLength(2);
     expect(screen.getByText('TESTATOR')).toBeTruthy();
-    expect(printBody().textContent).toContain('Kit Example (ID: Passport-2)');
+    const printed = printBody();
+    expect(printed.textContent).toContain('Kit Example (ID: Passport-2)');
+    // The footer flows under the text here. With the sheet's offsets still on it,
+    // it stood 10 mm too far to the right and ran over the edge.
+    for (const page of [document, printed.ownerDocument]) {
+      const css = [...page.querySelectorAll('style')].map((style) => style.textContent).join('');
+      const flowing = css.match(/\.pdf-footer \{[^}]*position: relative[^}]*\}/g);
+      expect(flowing).toHaveLength(1);
+      expect(flowing![0]).toContain('inset: auto !important');
+    }
   });
 
   it('omits stale spouse information and empty sections from a divorced testator’s preview and printout', async () => {
@@ -256,8 +265,14 @@ describe('living will preview', () => {
     data.personalDetails.idNumber = 'L1';
     data.personalDetails.physicalAddress = 'First Street';
     data.personalDetails.dateOfBirth = '1980-01-01';
-    data.lifeSustainingTreatment.ventilator = 'limited';
-    data.lifeSustainingTreatment.additionalInstructions = 'Consult the primary agent.';
+    data.lifeSustainingTreatment = {
+      ventilator: 'limited',
+      cpr: 'refuse',
+      artificialNutrition: 'refuse',
+      dialysis: '',
+      antibiotics: 'accept',
+      additionalInstructions: 'Consult the primary agent.',
+    };
     data.painManagement = {
       comfortCareOnly: false,
       maximumPainRelief: false,
@@ -277,6 +292,8 @@ describe('living will preview', () => {
       '2 Jo - - - Alternate',
       'Mechanical Ventilation Limited Trial',
       'CPR Refuse',
+      // Not answered: the paper says so, and never an answer of our own.
+      'Dialysis -',
       'Antibiotics Accept',
       'Comfort Care Only No',
       'Maximum Pain Relief No',
@@ -296,8 +313,8 @@ describe('living will preview', () => {
     }
     fireEvent.click(screen.getByText('Print'));
     expect(downloadWillPdf).toHaveBeenCalledWith(record);
-    expect(toast.success).toHaveBeenCalledWith(
-      expect.stringContaining('Living Will PDF generated'),
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('PDF generated')),
     );
   });
 
@@ -312,7 +329,28 @@ describe('living will preview', () => {
     fireEvent.click(screen.getByText('Download PDF'));
     expect(toast.error).toHaveBeenCalledWith('Failed to generate PDF');
     fireEvent.click(screen.getByText('Download PDF'));
-    expect(toast.success).toHaveBeenCalledWith('PDF downloaded successfully');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('PDF downloaded successfully'));
+  });
+
+  it('shows a will the AI builder wrote as its text, and prints that from the PDF', async () => {
+    const written = {
+      id: 'w9',
+      type: 'last_will',
+      status: 'draft',
+      createdAt: '2026-03-01',
+      data: { aiGenerated: true, willText: '## REVOCATION\n\nI revoke **all** earlier wills.' },
+    };
+    mockApiGet.mockResolvedValueOnce({ success: true, data: written });
+    const open = vi.spyOn(window, 'open');
+    render(<WillPdfView open onClose={noop} willId="w9" clientName="Lee" />);
+    expect((await screen.findByText('REVOCATION')).textContent).toBe('REVOCATION');
+    expect(screen.getByText('all').tagName).toBe('STRONG');
+    expect(screen.queryByRole('heading', { name: 'Preamble' })).toBeNull();
+    fireEvent.click(screen.getByText('Print'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(downloadWillPdf).toHaveBeenCalledWith(written);
+    expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
   });
 
   it('disables both export actions for an inaccessible will', async () => {

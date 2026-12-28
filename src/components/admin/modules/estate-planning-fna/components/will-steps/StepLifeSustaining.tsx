@@ -40,7 +40,7 @@ export function StepLifeSustaining({
                 </div>
                 <span className="text-sm font-medium text-gray-800">{TREATMENT_LABELS[key]}</span>
               </div>
-              <div className="flex gap-2 sm:gap-1">
+              <div role="group" aria-label={TREATMENT_LABELS[key]} className="flex gap-2 sm:gap-1">
                 {OPTION_KEYS.map((option) => {
                   const isSelected = treatment[key] === option;
                   const colorMap = {
@@ -58,6 +58,7 @@ export function StepLifeSustaining({
                     <button
                       key={option}
                       type="button"
+                      aria-pressed={isSelected}
                       onClick={() => onTreatmentChange(key, option)}
                       className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${colorMap[option]}`}
                     >

@@ -22,9 +22,21 @@
 
 // ── Extracted modules ──────────────────────────────────────────────
 import type { WillData, LivingWillData, WizardStep } from './WillDraftingTypes';
-// Constants are now consumed by the extracted step components in ./will-steps/
+import { TREATMENT_LABELS } from './WillDraftingConstants';
 
-// Re-export types for consumers that import from the main file
+/** The treatments nobody has chosen an answer for yet. */
+function openTreatments(will: LivingWillData): string[] {
+  const treatments = [
+    'ventilator',
+    'cpr',
+    'artificialNutrition',
+    'dialysis',
+    'antibiotics',
+  ] as const;
+  return treatments
+    .filter((key) => !will.lifeSustainingTreatment[key])
+    .map((key) => `Choose what the client wants for: ${TREATMENT_LABELS[key]}`);
+}
 
 export function validateWizardStep(
   currentStep: WizardStep,
@@ -55,20 +67,9 @@ export function validateWizardStep(
       }
       break;
 
-    case 'life-sustaining': {
-      const t = livingWillData.lifeSustainingTreatment;
-      const treatments = [
-        'ventilator',
-        'cpr',
-        'artificialNutrition',
-        'dialysis',
-        'antibiotics',
-      ] as const;
-      treatments.forEach((key) => {
-        if (!t[key]) errors.push(`Treatment preference for ${key} is required`);
-      });
+    case 'life-sustaining':
+      errors.push(...openTreatments(livingWillData));
       break;
-    }
 
     case 'executors':
       if (willData.executors.length === 0) {
@@ -124,6 +125,7 @@ export function validateWillForSubmit(
       const unnamed = livingWillData.healthcareAgents.filter((a) => !a.name.trim());
       if (unnamed.length > 0) errors.push(`${unnamed.length} healthcare agent(s) have no name`);
     }
+    errors.push(...openTreatments(livingWillData));
   }
 
   return errors;

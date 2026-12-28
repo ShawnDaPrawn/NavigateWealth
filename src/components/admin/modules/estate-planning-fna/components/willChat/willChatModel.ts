@@ -17,6 +17,10 @@ export const ENDPOINTS = {
 
 export const MAX_MESSAGE_LENGTH = 4000;
 
+/** Sent for the adviser when an interview begins, and never shown to them. */
+export const OPENING_QUESTION =
+  'Are you ready to start helping me with my Last Will & Testament drafting?';
+
 // ── Types ──────────────────────────────────────────────────────────
 
 export interface ChatMessage {

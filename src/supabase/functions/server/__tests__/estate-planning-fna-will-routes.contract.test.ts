@@ -364,8 +364,8 @@ describe('create', () => {
     // Shape, not an exact string: the id carries a random suffix so two drafts
     // that settle on the same version cannot overwrite each other.
     expect(data.id).toMatch(new RegExp(`^${CLIENT_A}-last_will-v1-[0-9a-f]{8}$`));
-    expect(data.version).toBe(1);
-    expect(data.status).toBe('draft');
+    // The id, which the list of wills turns into a name.
+    expect(data).toMatchObject({ version: 1, status: 'draft', createdBy: ADVISER_A });
     expect(data.clientName).toBe('A');
   });
 

@@ -18,7 +18,9 @@ import {
   navigateWealthPdfDocumentTitle,
 } from '../../../../../utils/pdfPrintTitle';
 import { BasePdfLayout, BASE_PDF_CSS } from '../../../../shared/pdf';
+import { MessageRenderer } from '../../../../shared/MessageRenderer';
 import { downloadWillPdf, type WillRecord as WillRecordPdf } from '../utils/will-pdf-generator';
+import { writtenWill } from '../utils/writtenWill';
 import {
   type LivingWillDataPayload,
   MARITAL_STATUS_LABELS,
@@ -90,16 +92,16 @@ export function WillPdfView({ open, onClose, willId, clientName }: WillPdfViewPr
     loadWill();
   }, [open, willId, loadWill]);
 
-  const handlePrint = useCallback(() => {
+  const handlePrint = useCallback(async () => {
     if (!will?.data) return;
 
-    // For living wills, use the jsPDF generator which already handles both types
-    if (will.type === 'living_will') {
+    // A living will, and one written as a text, are printed from their PDF.
+    if (will.type === 'living_will' || writtenWill(will.data)) {
       try {
-        downloadWillPdf(will as unknown as WillRecordPdf);
-        toast.success('Living Will PDF generated — you can print from your PDF viewer.');
+        await downloadWillPdf(will as unknown as WillRecordPdf);
+        toast.success('PDF generated. You can print it from your PDF viewer.');
       } catch (err) {
-        console.error('Error generating living will PDF for print:', err);
+        console.error('Error generating the will PDF for print:', err);
         toast.error('Failed to generate PDF for printing');
       }
       return;
@@ -347,7 +349,7 @@ export function WillPdfView({ open, onClose, willId, clientName }: WillPdfViewPr
     }
     .pdf-footer {
       position: relative !important;
-      bottom: auto !important;
+      inset: auto !important;
       margin-top: 8mm;
     }
     /* Ensure sections don't break across pages mid-section */
@@ -435,10 +437,10 @@ export function WillPdfView({ open, onClose, willId, clientName }: WillPdfViewPr
     }, 500);
   }, [will]);
 
-  const handleDownload = useCallback(() => {
+  const handleDownload = useCallback(async () => {
     if (!will) return;
     try {
-      downloadWillPdf(will as unknown as WillRecordPdf);
+      await downloadWillPdf(will as unknown as WillRecordPdf);
       toast.success('PDF downloaded successfully');
     } catch (err) {
       console.error('Error generating PDF:', err);
@@ -459,6 +461,9 @@ export function WillPdfView({ open, onClose, willId, clientName }: WillPdfViewPr
   // Build the page content sections for the PDF layout
   const buildPages = (): React.ReactNode[] => {
     if (!data) return [];
+
+    const written = writtenWill(data);
+    if (written) return [<MessageRenderer key="written" content={written} role="assistant" />];
 
     // Living Will — render living will specific sections
     if (will?.type === 'living_will') {
@@ -551,7 +556,7 @@ export function WillPdfView({ open, onClose, willId, clientName }: WillPdfViewPr
                 }
                 .will-pdf-preview .pdf-footer {
                   position: relative !important;
-                  bottom: auto !important;
+                  inset: auto !important;
                   margin-top: 8mm;
                 }
               `,

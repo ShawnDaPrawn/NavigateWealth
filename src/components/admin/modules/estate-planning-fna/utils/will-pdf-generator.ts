@@ -9,6 +9,8 @@
 import jsPDF from 'jspdf';
 import { navigateWealthPdfSaveFileName } from '../../../../../utils/pdfPrintTitle';
 import { MARITAL_STATUS_LABELS } from '../components/WillDraftingConstants';
+import { generateTextPdf } from '../components/willChat/willTextPdf';
+import { writtenWill } from './writtenWill';
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -101,6 +103,7 @@ export interface WillDataPayload {
 export interface WillRecord {
   id: string;
   clientId: string;
+  clientName?: string;
   type: 'last_will' | 'living_will';
   status: string;
   version: string | number;
@@ -833,16 +836,12 @@ export function generateWillPdf(will: WillRecord): jsPDF {
   return builder.buildLastWill(will.data as WillDataPayload);
 }
 
-export function downloadWillPdf(will: WillRecord): void {
+export async function downloadWillPdf(will: WillRecord): Promise<void> {
+  const written = writtenWill(will.data);
+  if (written) return generateTextPdf(written, will.clientName ?? '');
+
   const doc = generateWillPdf(will);
   const fullName = (will.data.personalDetails.fullName || '').trim();
-  const docLabel =
-    will.type === 'living_will'
-      ? fullName
-        ? `Living Will - ${fullName}`
-        : 'Living Will'
-      : fullName
-        ? `Last Will and Testament - ${fullName}`
-        : 'Last Will and Testament';
-  doc.save(navigateWealthPdfSaveFileName(docLabel));
+  const title = will.type === 'living_will' ? 'Living Will' : 'Last Will and Testament';
+  doc.save(navigateWealthPdfSaveFileName(fullName ? `${title} - ${fullName}` : title));
 }

@@ -95,12 +95,13 @@ export function StepReviewLivingWill({
                 accept: 'text-green-700 bg-green-50',
                 refuse: 'text-red-700 bg-red-50',
                 limited: 'text-amber-700 bg-amber-50',
+                '': 'text-gray-700 bg-gray-100',
               };
               return (
                 <div key={treatment} className="flex items-center justify-between py-1">
                   <span className="text-muted-foreground">{TREATMENT_LABELS[treatment]}</span>
                   <span className={`text-xs font-semibold px-2 py-0.5 rounded ${colorMap[value]}`}>
-                    {TREATMENT_OPTION_LABELS[value]}
+                    {TREATMENT_OPTION_LABELS[value] ?? 'Not answered'}
                   </span>
                 </div>
               );

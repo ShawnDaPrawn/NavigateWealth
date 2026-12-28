@@ -544,7 +544,7 @@ export function WillDraftingWizard({
             validationErrors.length === 1 ? 'field' : 'fields'
           } to continue.`}
         >
-          {validationErrors.join(' ')}
+          {validationErrors.join('. ')}
         </Notice>
       )}
 

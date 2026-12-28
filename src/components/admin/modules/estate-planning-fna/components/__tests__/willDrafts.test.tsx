@@ -173,8 +173,30 @@ describe('will drafting', () => {
     click('Add Agent');
     fill(/^Full legal name/, 'Jo Example');
     next();
+    // Nobody has answered yet: the form chooses no treatment for the client.
+    next();
+    expect(
+      screen.getByText(/wants for: Dialysis\. Choose what the client wants for: Antibiotics$/),
+    ).toBeTruthy();
+    for (const group of [
+      /^Mechanical/,
+      /^Cardiopulmonary/,
+      /^Artificial/,
+      'Dialysis',
+      'Antibiotics',
+    ]) {
+      const answers = within(screen.getByRole('group', { name: group })).getAllByRole('button');
+      expect(answers.map((answer) => answer.getAttribute('aria-pressed'))).toEqual(
+        Array(3).fill('false'),
+      );
+      fireEvent.click(answers[group === 'Antibiotics' ? 0 : 1]);
+    }
     fill(/additional treatment/, 'Discuss alternatives');
     next();
+    // Nor does it make a request in the client's name.
+    for (const box of screen.getAllByRole('checkbox'))
+      expect(box.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(screen.getByRole('checkbox', { name: /Maximum Pain Relief/ }));
     fill(/additional pain/, 'Consult pain specialist');
     next();
     fill(/additional organ/, 'No donations');
@@ -188,12 +210,19 @@ describe('will drafting', () => {
     expect(api.put).toHaveBeenCalledWith('/estate-planning-fna/wills/living', {
       data: expect.objectContaining({
         healthcareAgents: [expect.objectContaining({ name: 'Jo Example', isPrimary: true })],
-        lifeSustainingTreatment: expect.objectContaining({
+        lifeSustainingTreatment: {
+          ventilator: 'refuse',
+          cpr: 'refuse',
+          artificialNutrition: 'refuse',
+          dialysis: 'refuse',
+          antibiotics: 'accept',
           additionalInstructions: 'Discuss alternatives',
-        }),
-        painManagement: expect.objectContaining({
+        },
+        painManagement: {
+          comfortCareOnly: false,
+          maximumPainRelief: true,
           additionalInstructions: 'Consult pain specialist',
-        }),
+        },
         organDonation: expect.objectContaining({
           isDonor: false,
           additionalInstructions: 'No donations',
@@ -231,9 +260,18 @@ describe('will drafting', () => {
           contactDetails: '',
         },
       ],
+      lifeSustainingTreatment: {
+        ventilator: 'refuse' as const,
+        cpr: 'refuse' as const,
+        artificialNutrition: 'refuse' as const,
+        dialysis: '' as const,
+        antibiotics: 'accept' as const,
+        additionalInstructions: '',
+      },
     };
     expect(validateWillForSubmit(true, createDefaultWillData(), living)).toEqual([
       'A primary healthcare agent must be designated',
+      'Choose what the client wants for: Dialysis',
     ]);
   });
   it('resumes the selected draft with its original type', async () => {

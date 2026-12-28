@@ -8,8 +8,9 @@ import { loadBrandLogoDataUrl } from '@/shared/brand/loadBrandLogo';
 
 // ── PDF Generator (text-based) ─────────────────────────────────────
 
-export function generateTextPdf(willText: string, clientName: string): void {
-  Promise.all([import('jspdf'), loadBrandLogoDataUrl('light')]).then(
+/** Resolves once the file has been handed to the browser. */
+export function generateTextPdf(willText: string, clientName: string): Promise<void> {
+  return Promise.all([import('jspdf'), loadBrandLogoDataUrl('light')]).then(
     ([{ default: jsPDF }, logo]) => {
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
