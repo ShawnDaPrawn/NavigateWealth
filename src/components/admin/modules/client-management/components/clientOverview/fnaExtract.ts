@@ -13,6 +13,8 @@ export interface RiskFinalNeed {
   label: string;
   grossNeed: number;
   existingCoverTotal: number;
+  /** The part of it recorded since the analysis was published (`coverSince.ts`). */
+  coverSince: number;
   netShortfall: number;
   /**
    * The additional cover the adviser published: their override, else the
@@ -33,6 +35,7 @@ export function extractRiskFinalNeeds(
     label: (n.label as string) || '',
     grossNeed: Number(n.grossNeed) || 0,
     existingCoverTotal: Number(n.existingCoverTotal) || 0,
+    coverSince: Number(n.coverSince) || 0,
     netShortfall: Number(n.netShortfall) || 0,
     finalRecommendedCover:
       n.finalRecommendedCover == null
@@ -40,6 +43,21 @@ export function extractRiskFinalNeeds(
         : Number(n.finalRecommendedCover) || 0,
   }));
 }
+
+/**
+ * The two income protection needs, temporary first. Each is a monthly benefit:
+ * the temporary one pays while a client recovers, the permanent one takes over
+ * if they cannot return to work. So they are never added up: both together
+ * would read as twice the income the client earns.
+ */
+export const incomeNeeds = (needs: RiskFinalNeed[]): RiskFinalNeed[] =>
+  ['incomeProtectionTemporary', 'incomeProtectionPermanent'].flatMap((type) =>
+    needs.filter((n) => n.riskType === type).slice(0, 1),
+  );
+
+/** The worse covered of the two: what a single line for both has to show. */
+export const worstIncomeNeed = (needs: RiskFinalNeed[]): RiskFinalNeed | undefined =>
+  incomeNeeds(needs).sort((a, b) => b.netShortfall - a.netShortfall)[0];
 
 export interface RetirementFnaResults {
   hasShortfall: boolean;

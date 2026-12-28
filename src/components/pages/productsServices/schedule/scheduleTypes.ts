@@ -43,8 +43,9 @@ export interface ScheduleTotals {
   life: number;
   disability: number;
   severe: number;
-  /** Income protection a month. */
-  income: number;
+  /** Income protection a month, while recovering and for good: never both at once. */
+  incomeTemporary: number;
+  incomePermanent: number;
   /** Everything the client pays a month, business cover included. */
   premiums: number;
   /** Retirement savings, by the overview's rules. */

@@ -18,7 +18,7 @@ export {
   extractRetirementResults,
   extractRiskFinalNeeds,
 } from './components/clientOverview/fnaExtract';
-export { ownCover } from './components/clientOverview/policyFields';
+export { incomeBenefit, ownCover } from './components/clientOverview/policyFields';
 // The portal Home is the client's view of the adviser's Overview: the same
 // cards, in the client's words.
 export { PositionHero } from './components/overview/PositionHero';

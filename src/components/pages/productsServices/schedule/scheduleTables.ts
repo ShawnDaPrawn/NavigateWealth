@@ -5,9 +5,10 @@
  */
 import { format } from 'date-fns';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
-import type {
-  extractRiskFinalNeeds,
-  OverviewPolicy as Policy,
+import {
+  type extractRiskFinalNeeds,
+  incomeBenefit,
+  type OverviewPolicy as Policy,
 } from '../../../admin/modules/client-management';
 import type { HomePlan } from '@/components/portal/home/homePlan';
 import type { ProductHolding } from '../../portfolio/api';
@@ -38,6 +39,15 @@ export function day(value: unknown): string {
 export const money = (n: number) => formatCurrencyWhole(n);
 const DASH: Cell = { text: '–', tone: 'muted' };
 const moneyCell = (n: number, sub?: string): Cell => (n > 0 ? { text: money(n), sub } : DASH);
+/** A monthly income: what it pays first, and what follows where that is another amount. */
+const incomeCell = (temporary: number, permanent: number): Cell => {
+  const pays = incomeBenefit(temporary, permanent);
+  if (!pays) return DASH;
+  return {
+    text: money(pays.first),
+    sub: `a month${pays.then ? `, then ${money(pays.then)}` : ''}`,
+  };
+};
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 function policyCell(p: Policy, byId: Map<string, ProductHolding>, sub?: string): Cell {
@@ -72,14 +82,16 @@ export function riskTable(
   byId: Map<string, ProductHolding>,
   needs: ReturnType<typeof extractRiskFinalNeeds> | null,
 ): Built {
-  const ip = (p: Policy) => amount(p, 'risk_temporary_icb') + amount(p, 'risk_permanent_icb');
+  const temporary = (p: Policy) => amount(p, 'risk_temporary_icb');
+  const permanent = (p: Policy) => amount(p, 'risk_permanent_icb');
   const sum = (pols: Policy[], read: (p: Policy) => number) =>
     pols.reduce((s, p) => s + read(p), 0);
   const totals = {
     life: sum(own, (p) => amount(p, 'risk_life_cover')),
     disability: sum(own, (p) => amount(p, 'risk_disability')),
     severe: sum(own, (p) => amount(p, 'risk_severe_illness')),
-    income: sum(own, ip),
+    incomeTemporary: sum(own, temporary),
+    incomePermanent: sum(own, permanent),
     // Premiums count business cover: the client pays for it.
     premium: sum([...own, ...business], (p) => amount(p, 'risk_monthly_premium')),
   };
@@ -93,7 +105,7 @@ export function riskTable(
       cover(amount(p, 'risk_life_cover'), counted ? undefined : 'not counted'),
       cover(amount(p, 'risk_disability')),
       cover(amount(p, 'risk_severe_illness')),
-      ip(p) > 0 ? cover(ip(p), counted ? 'a month' : undefined) : DASH,
+      { ...incomeCell(temporary(p), permanent(p)), ...(counted ? {} : { tone: 'muted' }) },
       moneyCell(amount(p, 'risk_monthly_premium')),
       updated(p),
     ];
@@ -116,22 +128,36 @@ export function riskTable(
       moneyCell(totals.life),
       moneyCell(totals.disability),
       moneyCell(totals.severe),
-      totals.income > 0 ? { text: money(totals.income), sub: 'a month' } : DASH,
+      incomeCell(totals.incomeTemporary, totals.incomePermanent),
       moneyCell(totals.premium),
       { text: '' },
     ],
   ];
   if (needs) {
-    // Every need of these types, added together: income protection has a
-    // temporary and a permanent need, as the overview's gap analysis adds them.
-    const need = (...types: string[]): Cell => {
-      const matched = needs.filter((x) => types.includes(x.riskType));
-      const gross = matched.reduce((s, x) => s + Math.max(0, x.grossNeed), 0);
-      const short = matched.reduce((s, x) => s + Math.max(0, x.netShortfall), 0);
-      if (gross <= 0) return DASH;
-      return short > 0
-        ? { text: money(gross), sub: `${money(short)} short`, tone: 'short' }
-        : { text: money(gross), sub: 'Covered', tone: 'covered' };
+    const found = (type: string) => needs.find((x) => x.riskType === type && x.grossNeed > 0);
+    const need = (type: string): Cell => {
+      const x = found(type);
+      if (!x) return DASH;
+      return x.netShortfall > 0
+        ? { text: money(x.grossNeed), sub: `${money(x.netShortfall)} short`, tone: 'short' }
+        : { text: money(x.grossNeed), sub: 'Covered', tone: 'covered' };
+    };
+    // Income protection has two needs, one after the other, so what is short
+    // is said for each: "R15,000 short, then R45,000 short".
+    const incomeNeed = (): Cell => {
+      const both = ['incomeProtectionTemporary', 'incomeProtectionPermanent'].flatMap(
+        (type) => found(type) ?? [],
+      );
+      if (both.length === 0) return DASH;
+      const once = (words: string[]) => [...new Set(words)].join(', then ');
+      const short = both.some((x) => x.netShortfall > 0);
+      return {
+        text: once(both.map((x) => money(x.grossNeed))),
+        sub: once(
+          both.map((x) => (x.netShortfall > 0 ? `${money(x.netShortfall)} short` : 'covered')),
+        ).replace(/^c/, 'C'),
+        tone: short ? 'short' : 'covered',
+      };
     };
     foot.push([
       { text: 'Your plan needs', sub: 'Your risk needs analysis' },
@@ -139,7 +165,7 @@ export function riskTable(
       need('life'),
       need('disability'),
       need('severeIllness'),
-      need('incomeProtectionTemporary', 'incomeProtectionPermanent'),
+      incomeNeed(),
       { text: '' },
       { text: '' },
     ]);

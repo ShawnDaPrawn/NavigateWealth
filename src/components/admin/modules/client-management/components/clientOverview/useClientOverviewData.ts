@@ -56,6 +56,7 @@ import {
   deriveCashflowData,
   deriveInsuranceCoverageItems,
 } from '../clientOverview/charts';
+import { publishedAnalyses } from '../clientOverview/coverSince';
 import { extractRetirementResults } from '../clientOverview/fnaExtract';
 import { addMonths, calcAge, isPast } from '../clientOverview/format';
 import { type GapItem, deriveGapAnalysis } from '../clientOverview/gapAnalysis';
@@ -164,14 +165,10 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   const { data: batchFnaData, refetch: refetchFna } = useFnaBatchStatus(client.id);
 
   /** Raw FNA result data keyed by module key — only populated for published FNAs */
-  const fnaResultsMap = useMemo<Record<string, Record<string, unknown> | null>>(() => {
-    if (!batchFnaData) return {};
-    const map: Record<string, Record<string, unknown> | null> = {};
-    batchFnaData.forEach((item) => {
-      map[item.key] = item.status === 'published' ? item.data : null;
-    });
-    return map;
-  }, [batchFnaData]);
+  const fnaResultsMap = useMemo(
+    () => publishedAnalyses(batchFnaData, policiesByCategory.risk),
+    [batchFnaData, policiesByCategory],
+  );
 
   /** Normalised FNA statuses for display — derived from batch hook data + FNA_MODULES config */
   const fnaStatuses = useMemo<FNAStatusItem[]>(() => {
@@ -389,7 +386,8 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   const totalLifeCover = ownCover(riskPolicies, 'risk_life_cover');
   const totalSevereIllness = ownCover(riskPolicies, 'risk_severe_illness');
   const totalDisability = ownCover(riskPolicies, 'risk_disability');
-  const totalIncomeProtection = ownCover(riskPolicies, 'risk_temporary_icb', 'risk_permanent_icb');
+  const totalIncomeProtection =
+    ownCover(riskPolicies, 'risk_temporary_icb') || ownCover(riskPolicies, 'risk_permanent_icb');
 
   // Retirement lump sum capital: pre-retirement fund value OR post-retirement capital value
   // (sumFirstNonZero avoids double-counting when multiple value fields exist on the same policy)
