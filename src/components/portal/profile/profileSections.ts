@@ -8,6 +8,7 @@
 import type { KnownBudgetExpense } from '@/shared/budget/knownBudgetExpenses';
 import { deriveLiabilityBudgetExpenses } from '@/shared/budget/knownBudgetExpenses';
 import { budgetSplit, type OwnBudgetLine } from '@/shared/budget/budgetSplit';
+import { hasNoMainFields, type EntryList } from '@/shared/client-profile/profileEntries';
 
 export type ProfileSectionId =
   | 'personal'
@@ -101,7 +102,9 @@ export interface ProfileHintData {
   liabilities?: unknown;
 }
 
-const count = (value: unknown) => (Array.isArray(value) ? value.length : 0);
+/** Entries that say something: a form that "Add" has just opened is nobody yet. */
+const count = (list: EntryList, value: unknown) =>
+  Array.isArray(value) ? value.filter((entry) => !hasNoMainFields(list, entry)).length : 0;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** What the profile records for a section, in a few words, or null. */
@@ -112,11 +115,11 @@ export function profileSectionHint(
 ): string | null {
   switch (id) {
     case 'family': {
-      const n = count(data.familyMembers);
+      const n = count('familyMembers', data.familyMembers);
       return n ? plural(n, 'person', 'people') : null;
     }
     case 'banking': {
-      const n = count(data.bankAccounts);
+      const n = count('bankAccounts', data.bankAccounts);
       return n ? plural(n, 'account', 'accounts') : null;
     }
     case 'risk': {

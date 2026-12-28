@@ -22,8 +22,8 @@ vi.mock('../profile/hooks/useProfileManager', () => ({
     profileData: {
       netIncome: 40_000,
       liabilities: [],
-      familyMembers: [{ id: 'f1' }, { id: 'f2' }, { id: 'f3' }],
-      bankAccounts: [{ id: 'b1' }, { id: 'b2' }],
+      familyMembers: ['Ann', 'Ben', 'Cara'].map((fullName) => ({ id: fullName, fullName })),
+      bankAccounts: ['One', 'Two'].map((bankName) => ({ id: bankName, bankName })),
       riskAssessment: { riskCategory: 'Moderate' },
       budgetExpenses: [],
     },
