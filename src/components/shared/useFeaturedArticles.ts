@@ -62,7 +62,7 @@ export function useFeaturedArticles(): { articles: FeaturedArticle[]; loading: b
 
   useEffect(() => {
     let cancelled = false;
-    const url = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/publications/articles?status=published&is_featured=true&limit=${FEATURED_ARTICLE_LIMIT}`;
+    const url = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/publications/articles?status=published&is_featured=true&view=cards&limit=${FEATURED_ARTICLE_LIMIT}`;
 
     fetch(url, { headers: { Authorization: `Bearer ${publicAnonKey}` } })
       .then((res) => {

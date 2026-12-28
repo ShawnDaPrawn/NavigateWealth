@@ -99,7 +99,7 @@ describe('Legacy resources', () => {
 
   it('groups published articles by current category ID or name, retaining uncategorized items under All', () => {
     resources('?section=unknown');
-    expect(hooks.useArticles).toHaveBeenCalledWith({ status: 'published' });
+    expect(hooks.useArticles).toHaveBeenCalledWith({ status: 'published', view: 'cards' });
     expect(hooks.useCategories).toHaveBeenCalledWith({ activeOnly: true });
     const panel = within(screen.getByRole('tabpanel'));
     expect(panel.getByText('4 articles')).toBeTruthy();

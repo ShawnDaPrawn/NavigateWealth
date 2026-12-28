@@ -185,7 +185,7 @@ async function fetchPublishedArticleEntries() {
     process.env.SUPABASE_FUNCTIONS_BASE_URL ||
     `https://${projectRef}.supabase.co/functions/v1/make-server-91ed8379`;
 
-  const url = `${fnBase}/publications/articles?status=published&limit=1000`;
+  const url = `${fnBase}/publications/articles?status=published&view=cards&limit=1000`;
   try {
     const anonKey = readSupabaseAnonKey();
     const res = await fetch(url, { headers: { accept: 'application/json' } });

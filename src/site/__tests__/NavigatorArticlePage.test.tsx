@@ -478,7 +478,7 @@ describe('Navigator article page', () => {
       await screen.findByRole('heading', { level: 2, name: 'Continue Reading' })
     ).closest('section') as HTMLElement;
     expect(api.get).toHaveBeenCalledWith(
-      '/publications/articles?status=published&category_id=cat-estate&limit=4',
+      '/publications/articles?status=published&view=cards&category_id=cat-estate&limit=4',
       { retryTransientFailures: false },
     );
     const cards = within(section)

@@ -174,6 +174,12 @@ export function toPublicArticle(article: object): Record<string, unknown> {
   return publicView;
 }
 
+/** The public view without the text: what a list of cards shows (`?view=cards`). */
+export function toArticleCard(article: object): Record<string, unknown> {
+  const { body: _body, ...card } = toPublicArticle(article);
+  return card;
+}
+
 export function articleTrackingDetails(article: Article | null) {
   if (!article) return null;
 
