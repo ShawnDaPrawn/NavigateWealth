@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router';
+import { toast } from 'sonner';
+import { useConfirm } from '../shared/useConfirm';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -174,6 +176,8 @@ export function BudgetingPage({
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [isAddingExpense, setIsAddingExpense] = useState(false);
 
+  const { confirm, confirmDialog } = useConfirm();
+
   // Form state for adding/editing expense
   const [expenseForm, setExpenseForm] = useState({
     description: '',
@@ -295,22 +299,14 @@ export function BudgetingPage({
   const handleSaveExpense = () => {
     const amount = parseFloat(expenseForm.amount);
 
+    // "Save" stays off until there is an amount.
     if (!expenseForm.description.trim()) {
-      alert('Please enter a description');
+      toast.error('Enter a description');
       return;
     }
 
-    if (isNaN(amount) || amount <= 0) {
-      alert('Please enter a valid amount');
-      return;
-    }
-
-    const newExpense: Expense = {
-      id: editingExpense?.id || Date.now().toString(),
-      description: expenseForm.description,
-      amount: amount,
-      category: expenseForm.category,
-    };
+    const id = editingExpense?.id || Date.now().toString();
+    const newExpense: Expense = { ...expenseForm, id, amount };
 
     if (editingExpense) {
       setExpenses(expenses.map((e) => (e.id === editingExpense.id ? newExpense : e)));
@@ -339,13 +335,14 @@ export function BudgetingPage({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleDeleteExpense = (id: string) => {
-    if (window.confirm('Are you sure you want to delete this expense?')) {
-      setExpenses(expenses.filter((e) => e.id !== id));
-      if (editingExpense?.id === id) {
-        handleCancelForm();
-      }
-    }
+  const handleDeleteExpense = async ({ id, description }: Expense) => {
+    const ok = await confirm({
+      title: 'Delete expense',
+      description: `“${description}” comes out of the budget.`,
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    if (ok) setExpenses(expenses.filter((e) => e.id !== id));
   };
 
   // What the typed amount leaves of its category. An expense that is being
@@ -801,7 +798,7 @@ export function BudgetingPage({
                                     {
                                       does: 'Delete',
                                       Icon: Trash2,
-                                      press: () => handleDeleteExpense(expense.id),
+                                      press: () => void handleDeleteExpense(expense),
                                     },
                                   ].map(({ does, Icon: Sign, press }) => (
                                     <Button
@@ -1025,6 +1022,7 @@ export function BudgetingPage({
             </CardContent>
           </Card>
         )}
+        {confirmDialog}
       </div>
     </TooltipProvider>
   );
