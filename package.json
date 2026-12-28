@@ -203,7 +203,7 @@
     "share:versions": "node ./scripts/seo/share-image-versions.mjs",
     "mobile:assets": "node ./scripts/brand/generate-native-app-assets.mjs",
     "figma:webp": "node ./scripts/build/generate-figma-webp.mjs",
-    "test:database": "node --test quality/database-policies.test.mjs quality/task-client-link.test.mjs",
+    "test:database": "node --test quality/database-policies.test.mjs quality/migrations-from-empty.test.mjs quality/task-client-link.test.mjs",
     "test:edge-auth": "deno test --frozen --allow-env=WS_NO_BUFFER_UTIL,WS_NO_UTF_8_VALIDATE --config src/supabase/functions/server/deno.json quality/edge-auth.test.ts"
   },
   "lint-staged": {

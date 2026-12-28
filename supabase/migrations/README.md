@@ -354,6 +354,25 @@ so a file holding only the revoke would fail on a rebuild from this folder
 when it lands. The same gap applies to the other versions `schema_migrations`
 records without a file here — check with the query at the top of this page.
 
+### ~~The folder could not be applied to an empty database~~ — CLOSED 2026-12-28
+
+The folder is what the database would be rebuilt from, and nobody had applied it
+as a whole. Two things stood in the way:
+
+- `20260420000001_esign_core_tables.sql` used the type `citext` before it
+  enabled the extension.
+- Four files from December put functions in the schema `private`, which
+  production has and no file made. It now stands in the baseline, with the other
+  objects that were never tracked.
+
+Neither file had ever run in production as a file (see the table above), so no
+history was changed and nothing had to be applied. `npm run test:database`
+applies every file in order to an empty database now
+(`quality/migrations-from-empty.test.mjs`). On the result it also checks that
+every table in `public` has row level security on, that no `SECURITY DEFINER`
+function can be called by `anon` or `authenticated` or leaves its `search_path`
+open, and that every scheduled job's statement runs.
+
 ### Leaked-password protection is disabled
 
 Supabase Auth can check credentials against HaveIBeenPwned. **Operator toggle**
@@ -373,5 +392,8 @@ click, and it is the last open security-advisor finding on the project.
 3. **A migration file asserts what production ran.** When a file records a
    defect, fix it in a _new forward migration_ — do not edit the historical file
    into something that never executed.
-4. **Re-verify before trusting this document.** It was accurate on 2026-08-24.
+4. **A new file has to apply on top of the ones before it, and on nothing else.**
+   Whatever production has besides them is not there after a rebuild.
+   `npm run test:database` tells.
+5. **Re-verify before trusting this document.** It was accurate on 2026-08-24.
    Run the query at the top before relying on it.
