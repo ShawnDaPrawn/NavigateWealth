@@ -130,8 +130,27 @@ it('keeps what the client is typing in an amount, cents included', () => {
   fireEvent.change(amount, { target: { value: '0.' } });
   expect(amount.value).toBe('0.');
   fireEvent.change(amount, { target: { value: '1234.' } });
-  expect(amount.value).toBe('1234.');
+  expect(amount.value).toBe('1,234.');
   fireEvent.change(amount, { target: { value: '1234.5' } });
-  expect(amount.value).toBe('1234.5');
+  expect(amount.value).toBe('1,234.5');
   expect(onSave.mock.calls.at(-1)?.[0]).toEqual([expect.objectContaining({ amount: 1234.5 })]);
+
+  fireEvent.change(amount, { target: { value: '' } });
+  expect(amount.value).toBe('');
+  expect(onSave.mock.calls.at(-1)?.[0]).toEqual([expect.objectContaining({ amount: 0 })]);
+});
+
+it('reads a comma as the decimal sign, as a South African phone types it', () => {
+  // The comma used to be dropped, and R6,500.50 for groceries became R650,050.
+  const onSave = vi.fn();
+  render(
+    <Harness
+      onSave={onSave}
+      lines={[{ id: 'a', description: 'Groceries', amount: 0, category: 'needs' }]}
+    />,
+  );
+  fireEvent.change(screen.getByRole('textbox', { name: 'Groceries, a month in rand' }), {
+    target: { value: '6500,50' },
+  });
+  expect(onSave.mock.calls.at(-1)?.[0]).toEqual([expect.objectContaining({ amount: 6500.5 })]);
 });

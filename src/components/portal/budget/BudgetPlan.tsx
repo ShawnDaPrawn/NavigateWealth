@@ -10,8 +10,9 @@
  *
  * Guidelines refs: §8.5 (no filler), §8.7 (phone and desktop equal), §8.8 (44px)
  */
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import { CurrencyInputField } from '@/components/ui/currency-input';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
 import type { KnownBudgetExpense } from '@/shared/budget/knownBudgetExpenses';
 import { deriveLiabilityBudgetExpenses } from '@/shared/budget/knownBudgetExpenses';
@@ -34,7 +35,7 @@ export interface BudgetPlanProps {
 
 const CARD = 'overflow-hidden rounded-lg border border-gray-200 bg-white min-w-0';
 const INPUT =
-  'min-h-[44px] min-w-0 rounded border border-[#8c8577] bg-white px-3 text-base text-gray-900';
+  'min-h-[44px] min-w-0 rounded border border-[#8c8577] bg-white text-base text-gray-900';
 const ICON_BUTTON =
   'inline-flex size-[44px] shrink-0 items-center justify-center rounded text-gray-600 hover:bg-gray-100 hover:text-red-700';
 const BAR: Record<string, string> = {
@@ -44,41 +45,6 @@ const BAR: Record<string, string> = {
 };
 
 const money = (n: number) => formatCurrencyWhole(n);
-
-function parseAmount(text: string): number {
-  const n = Number(text.replace(/[^\d.]/g, ''));
-  return Number.isFinite(n) ? n : 0;
-}
-
-/**
- * Holds what the client types ("12.", "0.5") and saves the number it reads
- * as; the text follows the saved amount only when something else changes it.
- */
-function AmountInput({
-  label,
-  amount,
-  onAmount,
-}: {
-  label: string;
-  amount: number;
-  onAmount: (amount: number) => void;
-}) {
-  const [text, setText] = useState(amount ? String(amount) : '');
-  const shown = parseAmount(text) === (amount || 0) ? text : amount ? String(amount) : '';
-  return (
-    <input
-      aria-label={label}
-      inputMode="decimal"
-      value={shown}
-      placeholder="0"
-      onChange={(e) => {
-        setText(e.target.value);
-        onAmount(parseAmount(e.target.value));
-      }}
-      className={`${INPUT} w-28 text-right tabular-nums sm:w-36`}
-    />
-  );
-}
 
 function GroupTable({
   group,
@@ -130,12 +96,14 @@ function GroupTable({
                   value={line.description}
                   placeholder="What it is for"
                   onChange={(e) => onChange(line.id, { description: e.target.value })}
-                  className={`${INPUT} flex-1`}
+                  className={`${INPUT} flex-1 px-3`}
                 />
-                <AmountInput
-                  label={`${line.description || `${group.label} line`}, a month in rand`}
-                  amount={line.amount}
-                  onAmount={(amount) => onChange(line.id, { amount })}
+                <CurrencyInputField
+                  aria-label={`${line.description || `${group.label} line`}, a month in rand`}
+                  value={line.amount}
+                  placeholder="0"
+                  onValueChange={(amount) => onChange(line.id, { amount: amount ?? 0 })}
+                  className={`${INPUT} w-28 pl-7 pr-3 text-right tabular-nums sm:w-36`}
                 />
                 <button
                   type="button"

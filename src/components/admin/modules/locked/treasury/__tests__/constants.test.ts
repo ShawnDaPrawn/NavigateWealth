@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseToMinor as parseCardLimit } from '../../issuing/constants';
 import { formatMinor, parseToMinor, statusLabel } from '../constants';
 
 describe('treasury constants', () => {
@@ -32,6 +33,21 @@ describe('treasury constants', () => {
       expect(parseToMinor('-10')).toBeNull();
       expect(parseToMinor('$-0.99')).toBeNull();
       expect(parseToMinor('10-')).toBeNull();
+    });
+
+    it.each(['10,50', '10,5', '1,2345', '1,234,56', '10,'])(
+      'refuses %s, whose comma may be the decimal sign',
+      (typed) => {
+        expect(parseToMinor(typed)).toBeNull();
+        expect(parseCardLimit(typed)).toBeNull();
+      },
+    );
+
+    it('drops the commas between thousands', () => {
+      for (const read of [parseToMinor, parseCardLimit]) {
+        expect(read('1,234,567.80')).toBe(123456780);
+        expect(read('$1,234')).toBe(123400);
+      }
     });
 
     it('rounds to the nearest cent', () => {
