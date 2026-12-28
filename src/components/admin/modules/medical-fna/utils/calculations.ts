@@ -159,7 +159,7 @@ function assessAffordability(
 // ==================== MAIN CALCULATION ====================
 
 export function calculateMedicalNeeds(inputs: MedicalFNAInputs): MedicalFNAResults {
-  // 1. Recommended Number of Dependents
+  // 1. How many members to cover, the client included (`recommendedDependents`)
   // D = 1 + spouse_partner + children_count + adult_dependants_count
   const spouseCount = inputs.spousePartner ? 1 : 0;
   const totalDependents = 1 + spouseCount + inputs.childrenCount + inputs.adultDependantsCount;
@@ -235,7 +235,7 @@ export function calculateMedicalNeeds(inputs: MedicalFNAInputs): MedicalFNAResul
       hospital: hospitalRationale,
       msa: msaRationale,
       ljp: ljp.rationale,
-      dependents: `Family composition indicates ${recommendedDependents} members to be covered.`,
+      dependents: `Family composition indicates ${recommendedDependents} ${totalDependents === 1 ? 'member' : 'members'} to be covered.`,
       gapCover: gapCover.rationale,
       ...(affordability ? { affordability: affordability.rationale } : {}),
     },

@@ -154,7 +154,7 @@ export function MedicalResults({ fna }: MedicalResultsProps) {
             </div>
 
             {currentPlan.hasGapCover && (
-              <div className="contents">
+              <div className="space-y-4">
                 <Separator />
                 <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
                   <p className="text-sm text-gray-900 mb-1">Gap Cover</p>
@@ -409,7 +409,7 @@ export function MedicalResults({ fna }: MedicalResultsProps) {
 
             {results.dayToDayCare.recommendations &&
               results.dayToDayCare.recommendations.length > 0 && (
-                <div className="contents">
+                <div className="space-y-4">
                   <Separator />
                   <div className="space-y-2">
                     {results.dayToDayCare.recommendations.map((rec, idx) => (
@@ -540,7 +540,7 @@ export function MedicalResults({ fna }: MedicalResultsProps) {
             </div>
 
             {results.affordability.sustainabilityRationale && (
-              <div className="contents">
+              <div className="space-y-4">
                 <Separator />
                 <div className="text-xs text-gray-600">
                   <p>
@@ -553,7 +553,7 @@ export function MedicalResults({ fna }: MedicalResultsProps) {
 
             {results.affordability.recommendations &&
               results.affordability.recommendations.length > 0 && (
-                <div className="contents">
+                <div className="space-y-4">
                   <Separator />
                   <div className="space-y-2">
                     {results.affordability.recommendations.map((rec, idx) => (
@@ -601,7 +601,7 @@ export function MedicalResults({ fna }: MedicalResultsProps) {
             </div>
 
             {healthNeeds.chronicConditions && healthNeeds.chronicConditions.length > 0 && (
-              <div className="contents">
+              <div className="space-y-4">
                 <Separator />
                 <div>
                   <p className="text-xs text-gray-700 mb-2">

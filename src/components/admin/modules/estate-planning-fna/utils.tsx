@@ -17,6 +17,7 @@ import type {
 
 import { ESTATE_PLANNING_CONSTANTS } from './constants';
 import { formatCurrencyWhole } from '../../../../utils/currencyFormatter';
+import { unrecordedPayeeNotes } from './utils/unrecordedPayee';
 
 /**
  * Helper Functions
@@ -69,14 +70,6 @@ export function assessLiquidityRisk(
     return 'severe';
   }
   return 'moderate';
-}
-
-/**
- * A whole-rand amount with comma thousands, without the "R" (callers add it):
- * 2000000 → "2,000,000".
- */
-export function formatCurrency(amount: number): string {
-  return formatCurrencyWhole(amount).replace('R', '');
 }
 
 export type ResolvedEstateAssumptions = Required<EstatePlanningInputs['assumptions']>;
@@ -518,7 +511,7 @@ function analyzeLiquidity(
 
   if (liquidityRisk === 'severe') {
     liquidityRecommendations.push(
-      `Critical liquidity shortfall of R${formatCurrency(liquidityShortfall)} identified`,
+      `Critical liquidity shortfall of ${formatCurrencyWhole(liquidityShortfall)} identified`,
     );
     liquidityRecommendations.push(
       'Estate may need to sell property or business interests under pressure',
@@ -528,7 +521,7 @@ function analyzeLiquidity(
     );
   } else if (liquidityRisk === 'moderate') {
     liquidityRecommendations.push(
-      `Liquidity shortfall of R${formatCurrency(liquidityShortfall)}: cash and policies payable to the estate do not cover its debts, costs and taxes`,
+      `Liquidity shortfall of ${formatCurrencyWhole(liquidityShortfall)}: cash and policies payable to the estate do not cover its debts, costs and taxes`,
     );
     liquidityRecommendations.push(
       semiLiquidAssets.total >= liquidityShortfall
@@ -825,7 +818,7 @@ function identifyStructuralRisks(
     risks.push({
       category: 'liquidity',
       severity: 'high',
-      issue: `Severe liquidity shortfall of R${formatCurrency(liquidity.liquidityShortfall)}`,
+      issue: `Severe liquidity shortfall of ${formatCurrencyWhole(liquidity.liquidityShortfall)}`,
       impact: 'Estate may be forced to sell assets at unfavorable prices to meet obligations',
       recommendation:
         'Increase life cover payable to estate or restructure assets for better liquidity',
@@ -834,7 +827,7 @@ function identifyStructuralRisks(
     risks.push({
       category: 'liquidity',
       severity: 'medium',
-      issue: `Moderate liquidity shortfall of R${formatCurrency(liquidity.liquidityShortfall)}`,
+      issue: `Moderate liquidity shortfall of ${formatCurrencyWhole(liquidity.liquidityShortfall)}`,
       impact: 'Estate may need to access semi-liquid assets or delay distributions',
       recommendation: 'Review asset allocation and consider additional liquidity provisions',
     });
@@ -901,13 +894,13 @@ function generateExecutiveSummary(
 
   if (criticalRisks.length > 0) {
     keyRecommendations.push(
-      `Address ${criticalRisks.length} critical estate planning risk(s) urgently`,
+      `Address ${criticalRisks.length} critical estate planning ${criticalRisks.length === 1 ? 'risk' : 'risks'} urgently`,
     );
   }
 
   if (liquidity.liquidityShortfall > 0) {
     keyRecommendations.push(
-      `Resolve liquidity shortfall of R${formatCurrency(liquidity.liquidityShortfall)}`,
+      `Resolve liquidity shortfall of ${formatCurrencyWhole(liquidity.liquidityShortfall)}`,
     );
   }
 
@@ -943,7 +936,7 @@ function analyzeIntegration(inputs: EstatePlanningInputs, balanceSheet: DeathBal
   const notes: string[] = [];
 
   notes.push(
-    `Total death benefits (life cover + retirement + estate): R${formatCurrency(totalDeathBenefits)}`,
+    `Total death benefits (life cover + retirement + estate): ${formatCurrencyWhole(totalDeathBenefits)}`,
   );
 
   if (lifeCoverAdequacy === 'shortfall') {
@@ -977,13 +970,13 @@ function describeAssumptions(
 
   const assumptions = [
     `Executor's fee: ${formatPercent(a.executorFeePercentage / 100)} of gross estate assets plus ${formatPercent(C.VAT_RATE)} VAT (${formatPercent(effectiveExecutorRate)} in total)`,
-    `Funeral costs R${formatCurrency(a.funeralCostsEstimate)}; Master's fees R${formatCurrency(a.masterFeesEstimate)}; conveyancing R${formatCurrency(a.conveyancingFeesPerProperty)} per property`,
-    `Estate duty: ${formatPercent(a.estateDutyRate)} on the first R${formatCurrency(C.ESTATE_DUTY_UPPER_RATE_THRESHOLD)} of the dutiable amount and ${formatPercent(C.ESTATE_DUTY_UPPER_RATE)} above it`,
+    `Funeral costs ${formatCurrencyWhole(a.funeralCostsEstimate)}; Master's fees ${formatCurrencyWhole(a.masterFeesEstimate)}; conveyancing ${formatCurrencyWhole(a.conveyancingFeesPerProperty)} per property`,
+    `Estate duty: ${formatPercent(a.estateDutyRate)} on the first ${formatCurrencyWhole(C.ESTATE_DUTY_UPPER_RATE_THRESHOLD)} of the dutiable amount and ${formatPercent(C.ESTATE_DUTY_UPPER_RATE)} above it`,
     a.predeceasedSpouseUnusedAbatement > 0
-      ? `Abatement: R${formatCurrency(a.estateDutyAbatement)} plus R${formatCurrency(a.predeceasedSpouseUnusedAbatement)} unused by a predeceased spouse (s4A)`
-      : `Abatement: R${formatCurrency(a.estateDutyAbatement)} (s4A)`,
+      ? `Abatement: ${formatCurrencyWhole(a.estateDutyAbatement)} plus ${formatCurrencyWhole(a.predeceasedSpouseUnusedAbatement)} unused by a predeceased spouse (s4A)`
+      : `Abatement: ${formatCurrencyWhole(a.estateDutyAbatement)} (s4A)`,
     "Policies on the client's life, owned by the client and paid to nominated beneficiaries, are deemed property for estate duty (s3(3)(a)); they are not estate assets, so they carry no executor's fee and do not help estate liquidity. The duty on them is recoverable from the beneficiaries (s13)",
-    `CGT on death: deemed disposal at market value; primary residence exclusion R${formatCurrency(C.CGT_PRIMARY_RESIDENCE_EXCLUSION)} (shared by interest held); R${formatCurrency(C.CGT_DEATH_EXCLUSION)} annual exclusion in the year of death; ${formatPercent(a.cgtInclusionRate)} inclusion; taxed at a ${formatPercent(a.cgtMarginalRate)} marginal rate`,
+    `CGT on death: deemed disposal at market value; primary residence exclusion ${formatCurrencyWhole(C.CGT_PRIMARY_RESIDENCE_EXCLUSION)} (shared by interest held); ${formatCurrencyWhole(C.CGT_DEATH_EXCLUSION)} annual exclusion in the year of death; ${formatPercent(a.cgtInclusionRate)} inclusion; taxed at a ${formatPercent(a.cgtMarginalRate)} marginal rate`,
     'CGT on death is deducted as a debt of the deceased before estate duty is worked out',
     'Retirement funds pass outside the estate; personal-use assets and endowment policies carry no CGT for the client',
   ];
@@ -1043,10 +1036,9 @@ function describeAssumptions(
     );
   }
 
-  const groupLife = inputs.lifePolicies.filter(
-    (p) => p.policyType === 'group_life' && !p.payableToEstate,
-  );
-  if (groupLife.length > 0) {
+  advisoryNotes.push(...unrecordedPayeeNotes(inputs.lifePolicies));
+
+  if (inputs.lifePolicies.some((p) => p.policyType === 'group_life' && !p.payableToEstate)) {
     advisoryNotes.push(
       'Group life benefits paid to beneficiaries are left out of the dutiable estate, as they usually are when paid through an approved retirement fund. Cover under an unapproved scheme is dutiable deemed property; confirm the scheme type.',
     );

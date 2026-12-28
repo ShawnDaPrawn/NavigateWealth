@@ -189,7 +189,7 @@ export function HealthSection({
           </div>
 
           {pd.hasChronicConditions && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div className="space-y-4">
                 <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">

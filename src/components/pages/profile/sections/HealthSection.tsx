@@ -162,7 +162,7 @@ export function HealthSection({
           </div>
 
           {profileData.hasChronicConditions && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div className="space-y-4">
                 <div className="flex items-center justify-between">

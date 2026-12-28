@@ -27,6 +27,9 @@ describe('calculateMedicalNeeds — dependents', () => {
         makeInputs({ spousePartner: true, childrenCount: 2, adultDependantsCount: 1 }),
       ).recommendedDependents,
     ).toBe('5');
+    expect(calculateMedicalNeeds(makeInputs()).rationale.dependents).toBe(
+      'Family composition indicates 1 member to be covered.',
+    );
   });
 
   it('caps the display at 6+', () => {

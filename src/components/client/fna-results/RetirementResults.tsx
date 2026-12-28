@@ -169,7 +169,7 @@ export function RetirementResults({ fna }: RetirementResultsProps) {
           )}
 
           {results.hasShortfall && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div className="p-4 bg-red-50 rounded-lg border border-red-200">
                 <div className="flex items-start gap-3">
@@ -216,7 +216,7 @@ export function RetirementResults({ fna }: RetirementResultsProps) {
           </div>
 
           {results.requiredAdditionalContribution > 0 && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div className="p-4 bg-green-50 rounded-lg border border-green-200">
                 <div className="flex items-start gap-3">

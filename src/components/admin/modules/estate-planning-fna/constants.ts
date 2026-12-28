@@ -4,6 +4,7 @@
 
 import { TAX_YEAR } from '../../../../shared/tax/taxYear';
 import { buildFNAWizardSteps } from '../fna';
+import type { LiquidityAnalysis, MinorChildrenAnalysis } from './types';
 
 const TOP_MARGINAL_RATE = TAX_YEAR.incomeTax.brackets[TAX_YEAR.incomeTax.brackets.length - 1].rate;
 
@@ -17,6 +18,23 @@ export const WIZARD_STEPS = buildFNAWizardSteps({
   3: 'Optional: change a cost assumption',
   4: 'Check the result and publish it',
 });
+
+/** What the cash position on death is called, on the adviser's steps and in the report. */
+export const LIQUIDITY_LABELS: Record<LiquidityAnalysis['liquidityRisk'], string> = {
+  none: 'No shortfall',
+  moderate: 'Moderate risk',
+  severe: 'Severe risk',
+};
+
+export const CAPITAL_MANAGEMENT_LABELS: Record<
+  MinorChildrenAnalysis['capitalManagementStructure'],
+  string
+> = {
+  guardian_fund: 'Guardian’s Fund',
+  testamentary_trust: 'Testamentary trust',
+  inter_vivos_trust: 'Inter vivos trust',
+  none: 'None',
+};
 
 export const ESTATE_PLANNING_CONSTANTS = {
   // Estate duty and the exclusions on death come from the shared tax-year

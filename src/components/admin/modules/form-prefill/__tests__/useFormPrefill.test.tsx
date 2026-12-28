@@ -40,6 +40,35 @@ beforeEach(() => {
 });
 
 describe('useFormPrefill', () => {
+  it('sends what was answered, and not what a new form starts with', async () => {
+    resolveMock.mockResolvedValue({ matches: [], resolverVersion: '1' });
+    const familyInfo = { fullName: '', age: 0, maritalStatus: 'single' };
+    const { result, rerender } = renderHook(
+      ({ currentValues, isNew }: { currentValues: Record<string, unknown>; isNew: boolean }) =>
+        useFormPrefill({
+          clientId: 'c-1',
+          formId: 'estate-fna-step1',
+          currentValues,
+          startingValues: isNew ? { familyInfo } : undefined,
+          onApplyValues: vi.fn(),
+        }),
+      { initialProps: { currentValues: { familyInfo }, isNew: true } },
+    );
+    const sent = async () => {
+      await act(async () => void (await result.current.startPrefill()));
+      return resolveMock.mock.lastCall![0].currentFormValues.familyInfo;
+    };
+    expect(JSON.parse(JSON.stringify(await sent()))).toEqual({});
+
+    // The adviser typed an age: that is an answer.
+    rerender({ currentValues: { familyInfo: { ...familyInfo, age: 52 } }, isNew: true });
+    expect(JSON.parse(JSON.stringify(await sent()))).toEqual({ age: 52 });
+
+    // In a draft or an intake "single" may be the client's own answer.
+    rerender({ currentValues: { familyInfo }, isNew: false });
+    expect(await sent()).toEqual(familyInfo);
+  });
+
   it('recalculates the client keys from policies, then opens the review', async () => {
     resolveMock.mockResolvedValue({ matches: [match('currentAge', 40)], resolverVersion: '1' });
     const { result } = renderHook(() =>

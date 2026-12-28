@@ -6,10 +6,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, renderInRouter as render, screen, waitFor } from '@/test/utils';
 
-const { autoPopulateInputsMock, calculateINAMock, startPrefillMock } = vi.hoisted(() => ({
+const { autoPopulateInputsMock, calculateINAMock, autoStartMock } = vi.hoisted(() => ({
   autoPopulateInputsMock: vi.fn(),
   calculateINAMock: vi.fn(),
-  startPrefillMock: vi.fn(),
+  autoStartMock: vi.fn(),
 }));
 
 vi.mock('@/components/admin/modules/investment-ina/api', () => ({
@@ -21,7 +21,10 @@ vi.mock('@/components/admin/modules/investment-ina/api', () => ({
 }));
 
 vi.mock('@/components/admin/modules/form-prefill/useFormPrefill', () => ({
-  useFormPrefill: () => ({ PrefillUI: null, startPrefill: startPrefillMock }),
+  useFormPrefill: ({ autoStart }: { autoStart?: boolean }) => {
+    autoStartMock(autoStart);
+    return { PrefillUI: null };
+  },
 }));
 
 vi.mock('sonner', () => ({
@@ -68,7 +71,6 @@ beforeEach(() => {
     totalDiscretionaryMonthlyContributions: 2000,
   });
   calculateINAMock.mockResolvedValue(results);
-  startPrefillMock.mockResolvedValue(undefined);
 });
 
 describe('InvestmentINAWizard', () => {
@@ -94,7 +96,7 @@ describe('InvestmentINAWizard', () => {
   it('takes client values only through the review prefill, and only records from auto-populate', async () => {
     render(<InvestmentINAWizard open onClose={noop} clientId="c-1" />);
 
-    await waitFor(() => expect(startPrefillMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(autoStartMock).toHaveBeenLastCalledWith(true));
     expect(autoPopulateInputsMock).toHaveBeenCalledWith('c-1');
     // currentAge came back from auto-populate but is a client key: it must
     // wait for the adviser's review rather than being applied silently.
@@ -129,6 +131,6 @@ describe('InvestmentINAWizard', () => {
       'c-1',
       expect.objectContaining({ currentAge: 40, totalDiscretionaryCapitalCurrent: 250000 }),
     );
-    expect(startPrefillMock).not.toHaveBeenCalled();
+    expect(autoStartMock).not.toHaveBeenCalledWith(true);
   });
 });

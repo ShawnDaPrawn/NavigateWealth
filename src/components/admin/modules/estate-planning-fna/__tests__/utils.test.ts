@@ -1,10 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  classifyLiquidity,
-  assessLiquidityRisk,
-  formatCurrency,
-  EstatePlanningCalculationService,
-} from '../utils';
+import { classifyLiquidity, assessLiquidityRisk, EstatePlanningCalculationService } from '../utils';
 import type { EstatePlanningInputs } from '../types';
 import { ESTATE_PLANNING_CONSTANTS } from '../constants';
 
@@ -72,26 +67,6 @@ describe('assessLiquidityRisk', () => {
     expect(assessLiquidityRisk(50000, 100000)).toBe('severe'); // 50%
     expect(assessLiquidityRisk(25000, 100000)).toBe('moderate'); // exactly 25%
     expect(assessLiquidityRisk(50000, 1000000)).toBe('moderate'); // 5%
-  });
-});
-
-// ── formatCurrency ────────────────────────────────────────────────────────────
-
-describe('formatCurrency', () => {
-  it('rounds and formats with thousand separators', () => {
-    const result = formatCurrency(1234567.89);
-    expect(result).toContain('1');
-    expect(result).toContain('234');
-    expect(result).toContain('568'); // rounded
-  });
-
-  it('formats zero as 0', () => {
-    expect(formatCurrency(0)).toBe('0');
-  });
-
-  it('handles negative amounts', () => {
-    const result = formatCurrency(-50000);
-    expect(result).toContain('50');
   });
 });
 

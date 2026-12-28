@@ -239,7 +239,7 @@ export function MedicalFNAResultsView({ results: propResults, fna }: MedicalFNAR
                   <div className="text-gray-600">
                     Existing:{' '}
                     <span className="font-medium text-gray-900">
-                      {inputs.existingHospitalCover || 'None'}
+                      {inputs.existingHospitalCover || 'Not given'}
                     </span>
                   </div>
                   <div className="text-gray-600">
@@ -299,7 +299,7 @@ export function MedicalFNAResultsView({ results: propResults, fna }: MedicalFNAR
           rationale={calculations.rationale.msa}
         />
         <FinalCard
-          title="Dependents"
+          title="Members to Cover"
           icon={Users}
           value={finalNeeds.dependents}
           isOverridden={!!adjustments.dependentsOverride}
@@ -316,7 +316,7 @@ export function MedicalFNAResultsView({ results: propResults, fna }: MedicalFNAR
           <FinalCard
             title="Gap Cover"
             icon={Umbrella}
-            value={finalNeeds.gapCover ? 'Yes' : 'No'}
+            value={finalNeeds.gapCover ? 'Recommended' : 'Optional'}
             isOverridden={adjustments.gapCoverOverride !== undefined}
             rationale={calculations.rationale.gapCover}
           />

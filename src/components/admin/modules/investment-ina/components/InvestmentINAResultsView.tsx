@@ -23,6 +23,7 @@ import { describeOverrides } from '../adviserChanges';
 import type { InvestmentINASession, GoalCalculationResult } from '../types';
 import { InvestmentINACalculationService } from '../services/investmentINACalculationService';
 import { INAAffordabilityPanel, INAAssumptionsList, INAGoalWarnings } from './INAResultsDetails';
+import { INA_RISK_PROFILE_ORDER } from '../../../../../shared/fna-calculations/investment';
 import { formatDay } from '../../../../../shared/formatting/format';
 
 interface InvestmentINAResultsViewProps {
@@ -259,14 +260,14 @@ export function InvestmentINAResultsView({
               Expected Real Returns by Risk Profile (after fees and inflation)
             </p>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2 md:[&>*:last-child:nth-child(odd)]:col-span-1">
-              {Object.entries(results.economicAssumptions.realReturnsByProfile).map(
-                ([profile, returnRate]) => (
-                  <div key={profile} className="text-center p-2 bg-muted/50 rounded">
-                    <p className="text-xs text-muted-foreground capitalize">{profile}</p>
-                    <p className="text-sm font-medium">{formatPercentage(returnRate)}</p>
-                  </div>
-                ),
-              )}
+              {INA_RISK_PROFILE_ORDER.map((profile) => (
+                <div key={profile} className="text-center p-2 bg-muted/50 rounded">
+                  <p className="text-xs text-muted-foreground capitalize">{profile}</p>
+                  <p className="text-sm font-medium">
+                    {formatPercentage(results.economicAssumptions.realReturnsByProfile[profile])}
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
           <INAAssumptionsList results={results} />

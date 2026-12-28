@@ -158,7 +158,7 @@ export function Step3ManualAdjustment({
         />
 
         <AdjustmentCard
-          title="Dependents"
+          title="Members to Cover"
           icon={Users}
           systemValue={calculations.recommendedDependents}
           overrideValue={adjustments.dependentsOverride}
@@ -180,7 +180,7 @@ export function Step3ManualAdjustment({
         <AdjustmentCard
           title="Gap Cover"
           icon={Umbrella}
-          systemValue={calculations.gapCoverRecommended ? 'Recommended' : 'Not Recommended'}
+          systemValue={calculations.gapCoverRecommended ? 'Recommended' : 'Optional'}
           overrideValue={adjustments.gapCoverOverride}
           onOverrideChange={(val: string | boolean) =>
             handleOverrideChange('gapCoverOverride', val)

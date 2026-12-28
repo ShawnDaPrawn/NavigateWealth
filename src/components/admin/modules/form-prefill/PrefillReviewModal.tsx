@@ -19,6 +19,7 @@ import type { PrefillMatch } from '../../../../shared/form-prefill/types';
 import {
   fieldLabel,
   missingFromProfile,
+  sourceInWords,
   valueInWords,
   type PrefillReviewResult,
 } from './prefillWords';
@@ -35,16 +36,6 @@ interface PrefillReviewModalProps {
   /** Drawer preview — review only, no live form apply */
   previewOnly?: boolean;
 }
-
-const SOURCE_LABELS: Record<string, string> = {
-  profile: 'Client profile',
-  client_keys: 'Client keys',
-  policies: 'Policies',
-  intake: 'Client intake',
-  fna_draft: 'FNA draft',
-  derived: 'Calculated',
-  template: 'Template',
-};
 
 export function PrefillReviewModal({
   open,
@@ -125,9 +116,7 @@ export function PrefillReviewModal({
         <div className="min-w-0 flex-1" title={match.formField}>
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-sm font-medium">{match.label}</span>
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {match.sourceDetail ?? SOURCE_LABELS[match.source] ?? match.source}
-            </span>
+            <span className="shrink-0 text-xs text-muted-foreground">{sourceInWords(match)}</span>
           </div>
           {match.conflict ? (
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">

@@ -7,10 +7,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, renderInRouter as render, screen, waitFor } from '@/test/utils';
 
-const { autoPopulateInputsMock, saveSessionMock, startPrefillMock } = vi.hoisted(() => ({
+const { autoPopulateInputsMock, saveSessionMock, autoStartMock } = vi.hoisted(() => ({
   autoPopulateInputsMock: vi.fn(),
   saveSessionMock: vi.fn(),
-  startPrefillMock: vi.fn(),
+  autoStartMock: vi.fn(),
 }));
 
 vi.mock('@/components/admin/modules/estate-planning-fna/api', () => ({
@@ -21,7 +21,10 @@ vi.mock('@/components/admin/modules/estate-planning-fna/api', () => ({
 }));
 
 vi.mock('@/components/admin/modules/form-prefill/useFormPrefill', () => ({
-  useFormPrefill: () => ({ PrefillUI: null, startPrefill: startPrefillMock }),
+  useFormPrefill: ({ autoStart }: { autoStart?: boolean }) => {
+    autoStartMock(autoStart);
+    return { PrefillUI: null };
+  },
 }));
 
 vi.mock('sonner', () => ({
@@ -63,7 +66,6 @@ beforeEach(() => {
     dependants: [],
   });
   saveSessionMock.mockResolvedValue({ id: 'estate-1' });
-  startPrefillMock.mockResolvedValue(undefined);
 });
 
 describe('EstatePlanningFNAWizard', () => {
@@ -79,7 +81,7 @@ describe('EstatePlanningFNAWizard', () => {
   it('loads estate records, but client values only through the review prefill', async () => {
     render(<EstatePlanningFNAWizard open onClose={noop} clientId="c-1" />);
 
-    await waitFor(() => expect(startPrefillMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(autoStartMock).toHaveBeenLastCalledWith(true));
     expect(autoPopulateInputsMock).toHaveBeenCalledWith('c-1');
     expect((screen.getByLabelText('Full Name *') as HTMLInputElement).value).toBe('');
   });

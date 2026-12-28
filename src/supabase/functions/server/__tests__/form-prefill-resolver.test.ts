@@ -215,6 +215,26 @@ describe('form-prefill-resolver', () => {
     ).toBe(2);
   });
 
+  it('takes the risk profile from the completed assessment, in the words of the form', async () => {
+    const riskProfileOf = async (riskAssessment: unknown) => {
+      loadClientDataSources.mockResolvedValue({
+        ...nestedProfileFixture,
+        profile: { riskAssessment },
+      });
+      const { matches } = await resolveFormPrefill(clientId, 'investment-ina-step1');
+      return matches.find((m) => m.formField === 'clientRiskProfile');
+    };
+    const answers = { canRetake: true, question1: 1, question2: 2, totalScore: 19 };
+
+    expect(await riskProfileOf({ ...answers, riskCategory: 'Moderate' })).toMatchObject({
+      proposedValue: 'moderate',
+      sourceDetail: 'Risk assessment',
+    });
+    // Not completed yet, and an outcome the form has no option for.
+    expect(await riskProfileOf({ ...answers, riskCategory: '' })).toBeUndefined();
+    expect(await riskProfileOf({ ...answers, riskCategory: 'Speculative' })).toBeUndefined();
+  });
+
   it('resolves one shared client key to the same value in every FNA', async () => {
     loadClientDataSources.mockResolvedValue(flatProfileFixture);
 

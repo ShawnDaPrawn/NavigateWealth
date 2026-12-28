@@ -7,7 +7,7 @@
  * the wizard. Nothing is applied without the adviser seeing it.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Tabs, TabsContent } from '../../../../ui/tabs';
 import { SegmentedList } from '../../../layout/page';
 import { FNASectionTrigger, FNAStep1Problems, FNAStepNavigation } from '../../fna';
@@ -21,6 +21,9 @@ import {
   RiskProfileSection,
 } from './step1/INAInformationSections';
 import { findINAStep1Problem, INA_STEP1_TABS, type INAStep1Tab } from './step1/inaStep1Validation';
+
+/** No dependants is how a new analysis starts (`buildInitialInputs`), and nobody's answer. */
+const STARTING_VALUES = { householdDependants: 0 };
 
 interface Step1Props {
   clientId: string;
@@ -41,7 +44,6 @@ export function Step1InformationGathering({
   isCalculating = false,
 }: Step1Props) {
   const [activeTab, setActiveTab] = useState<INAStep1Tab>('overview');
-  const [prefillStarted, setPrefillStarted] = useState(false);
   // Set by a refused "Run calculation". From then on the notice follows the
   // inputs, so it clears as soon as the adviser fixes what it names.
   const [checked, setChecked] = useState(false);
@@ -55,19 +57,14 @@ export function Step1InformationGathering({
     : null;
 
   // The review stays available throughout; only the automatic start is gated.
-  const { PrefillUI, startPrefill } = useFormPrefill({
+  const { PrefillUI } = useFormPrefill({
     clientId,
     formId: 'investment-ina-step1',
     currentValues: inputs as Record<string, unknown>,
+    startingValues: autoStartPrefill ? STARTING_VALUES : undefined,
+    autoStart: autoStartPrefill,
     onApplyValues: (values) => onChange(values as Partial<InvestmentINAInputs>),
   });
-
-  useEffect(() => {
-    if (autoStartPrefill && clientId && !prefillStarted) {
-      setPrefillStarted(true);
-      void startPrefill();
-    }
-  }, [autoStartPrefill, clientId, prefillStarted, startPrefill]);
 
   const handleNext = () => {
     const next = findINAStep1Problem(inputs);

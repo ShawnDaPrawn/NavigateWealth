@@ -24,6 +24,7 @@ import {
   BarChart3,
 } from 'lucide-react';
 import { InvestmentINA, formatCurrency } from '../../../services/fna-api';
+import { INA_RISK_PROFILE_ORDER } from '../../../shared/fna-calculations/investment';
 
 interface InvestmentResultsProps {
   fna: InvestmentINA;
@@ -466,7 +467,7 @@ export function InvestmentResults({ fna }: InvestmentResultsProps) {
 
           {/* Real Returns by Risk Profile */}
           {inputs?.expectedRealReturns && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div>
                 <p className="text-xs text-gray-700 mb-2">
@@ -475,7 +476,7 @@ export function InvestmentResults({ fna }: InvestmentResultsProps) {
                   </strong>
                 </p>
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-                  {Object.entries(inputs.expectedRealReturns).map(([profile, rate]) => (
+                  {INA_RISK_PROFILE_ORDER.map((profile) => (
                     <div
                       key={profile}
                       className={`p-2 rounded-lg border text-center ${
@@ -486,7 +487,7 @@ export function InvestmentResults({ fna }: InvestmentResultsProps) {
                     >
                       <p className="text-xs text-gray-600 capitalize">{profile}</p>
                       <p className="text-sm text-gray-900">
-                        {((rate as number) * 100).toFixed(1)}%
+                        {(inputs.expectedRealReturns[profile] * 100).toFixed(1)}%
                       </p>
                     </div>
                   ))}

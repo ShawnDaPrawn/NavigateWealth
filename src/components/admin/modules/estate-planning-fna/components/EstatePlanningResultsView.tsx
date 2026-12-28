@@ -18,8 +18,9 @@ import {
 } from 'lucide-react';
 import { AdviserReview } from '../../fna';
 import { describeOverrides } from '../adviserChanges';
+import { CAPITAL_MANAGEMENT_LABELS, LIQUIDITY_LABELS } from '../constants';
 import type { EstatePlanningSession } from '../types';
-import { formatCurrency as formatCurrencyValue } from '../utils';
+import { formatCurrencyWhole as formatCurrency } from '../../../../../utils/currencyFormatter';
 
 interface EstatePlanningResultsViewProps {
   fna: EstatePlanningSession;
@@ -47,8 +48,6 @@ export function EstatePlanningResultsView({ fna: session }: EstatePlanningResult
     minorChildrenAnalysis,
     businessContinuity,
   } = results;
-
-  const formatCurrency = (amount: number) => `R${formatCurrencyValue(amount)}`;
 
   const getSeverityColor = (severity: string) => {
     switch (severity) {
@@ -120,7 +119,8 @@ export function EstatePlanningResultsView({ fna: session }: EstatePlanningResult
               <div className="flex items-center gap-2">
                 <AlertTriangle className="h-5 w-5 text-red-600" />
                 <span className="font-medium text-red-800">
-                  {executiveSummary.criticalRisksCount} Critical Risk(s) Identified
+                  {executiveSummary.criticalRisksCount} Critical{' '}
+                  {executiveSummary.criticalRisksCount === 1 ? 'Risk' : 'Risks'} Identified
                 </span>
               </div>
             </div>
@@ -328,7 +328,7 @@ export function EstatePlanningResultsView({ fna: session }: EstatePlanningResult
                       : 'low',
                 )}
               >
-                {liquidityAnalysis.liquidityRisk.toUpperCase()}
+                {LIQUIDITY_LABELS[liquidityAnalysis.liquidityRisk]}
               </Badge>
             </div>
             <div className="grid grid-cols-2 gap-4 text-sm">
@@ -438,8 +438,8 @@ export function EstatePlanningResultsView({ fna: session }: EstatePlanningResult
               </div>
               <div>
                 <span className="font-medium">Capital Management: </span>
-                <span className="capitalize">
-                  {minorChildrenAnalysis.capitalManagementStructure.replace('_', ' ')}
+                <span>
+                  {CAPITAL_MANAGEMENT_LABELS[minorChildrenAnalysis.capitalManagementStructure]}
                 </span>
               </div>
               {minorChildrenAnalysis.recommendations.length > 0 && (
@@ -552,7 +552,7 @@ export function EstatePlanningResultsView({ fna: session }: EstatePlanningResult
             </div>
           </div>
           {!!results.assumptions?.length && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div>
                 <h4 className="font-medium mb-2">Assumptions</h4>
@@ -565,7 +565,7 @@ export function EstatePlanningResultsView({ fna: session }: EstatePlanningResult
             </div>
           )}
           {!!results.advisoryNotes?.length && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div>
                 <h4 className="font-medium mb-2">Check before advising</h4>

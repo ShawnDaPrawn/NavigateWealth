@@ -265,7 +265,7 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
             )}
 
             {dependants.length > 0 && (
-              <div className="contents">
+              <div className="space-y-4">
                 <Separator />
                 <div>
                   <p className="text-xs text-gray-700 mb-2">
@@ -322,7 +322,7 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
 
           {/* Assets Breakdown */}
           {assets.length > 0 && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div>
                 <p className="text-xs text-gray-700 mb-3">
@@ -356,7 +356,7 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
 
           {/* Liabilities Breakdown */}
           {liabilities.length > 0 && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div>
                 <p className="text-xs text-gray-700 mb-3">
@@ -513,7 +513,7 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
           </div>
 
           {liquidityAvailable > 0 && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div className="space-y-2">
                 <div className="flex justify-between text-xs p-2 bg-green-50 rounded">

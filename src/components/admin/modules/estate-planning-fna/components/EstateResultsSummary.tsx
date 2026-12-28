@@ -4,17 +4,9 @@
 
 import { Badge } from '../../../../ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../ui/card';
+import { LIQUIDITY_LABELS } from '../constants';
 import type { EstatePlanningResults } from '../types';
-import { formatCurrency } from '../utils';
-
-const LIQUIDITY_LABELS: Record<
-  EstatePlanningResults['liquidityAnalysis']['liquidityRisk'],
-  string
-> = {
-  none: 'No shortfall',
-  moderate: 'Moderate risk',
-  severe: 'Severe risk',
-};
+import { formatCurrencyWhole } from '../../../../../utils/currencyFormatter';
 
 function Row({
   label,
@@ -31,7 +23,8 @@ function Row({
     <div className={`flex justify-between ${strong ? 'font-semibold border-t pt-2' : ''}`}>
       <span className={strong ? '' : 'text-muted-foreground'}>{label}</span>
       <span className="tabular-nums">
-        {negative ? '(' : ''}R{formatCurrency(value)}
+        {negative ? '(' : ''}
+        {formatCurrencyWhole(value)}
         {negative ? ')' : ''}
       </span>
     </div>
@@ -74,12 +67,12 @@ export function EstateResultsSummary({
           <div className="space-y-1">
             <p className="text-sm text-muted-foreground">Gross Estate</p>
             <p className="text-lg font-semibold">
-              R{formatCurrency(results.executiveSummary.grossEstateValue)}
+              {formatCurrencyWhole(results.executiveSummary.grossEstateValue)}
             </p>
           </div>
           <div className="space-y-1">
             <p className="text-sm text-muted-foreground">Net Estate for Heirs</p>
-            <p className="text-lg font-semibold">R{formatCurrency(sheet.netEstateForHeirs)}</p>
+            <p className="text-lg font-semibold">{formatCurrencyWhole(sheet.netEstateForHeirs)}</p>
           </div>
           <div className="space-y-1">
             <p className="text-sm text-muted-foreground">Liquidity Shortfall</p>
@@ -88,7 +81,7 @@ export function EstateResultsSummary({
                 liquidity.liquidityShortfall > 0 ? 'text-red-600' : 'text-green-600'
               }`}
             >
-              R{formatCurrency(liquidity.liquidityShortfall)}
+              {formatCurrencyWhole(liquidity.liquidityShortfall)}
             </p>
             <Badge variant="outline">{LIQUIDITY_LABELS[liquidity.liquidityRisk]}</Badge>
           </div>
@@ -119,7 +112,7 @@ export function EstateResultsSummary({
             <Row
               label={
                 duty.portedAbatement
-                  ? `Less abatement (incl. R${formatCurrency(duty.portedAbatement)} ported)`
+                  ? `Less abatement (incl. ${formatCurrencyWhole(duty.portedAbatement)} ported)`
                   : 'Less abatement'
               }
               value={duty.lessAbatement}

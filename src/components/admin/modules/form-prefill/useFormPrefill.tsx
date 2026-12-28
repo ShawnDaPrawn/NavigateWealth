@@ -2,9 +2,10 @@
  * Hook for unified form prefill with review-before-apply flow.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { FormPrefillId, PrefillResolveResponse } from '../../../../shared/form-prefill/types';
+import { getFormFieldMappings } from '../../../../shared/form-prefill/form-field-registry';
 import { logPrefillAudit, resolveFormPrefill } from '../../../../services/form-prefill-api';
 import { clientKeysApi } from '../client-keys';
 import { PrefillReviewModal } from './PrefillReviewModal';
@@ -27,6 +28,29 @@ function setNestedValue(target: Record<string, unknown>, path: string, value: un
     cursor = cursor[key] as Record<string, unknown>;
   }
   cursor[parts[parts.length - 1]] = value;
+}
+
+/** Reads `a.b.c` from an object. */
+function valueAt(source: Record<string, unknown>, path: string): unknown {
+  return path
+    .split('.')
+    .reduce<unknown>((value, key) => (value as Record<string, unknown> | undefined)?.[key], source);
+}
+
+/** What somebody answered: without the fields that still hold what a new form starts with. */
+function answeredValues(
+  formId: FormPrefillId,
+  currentValues: Record<string, unknown>,
+  startingValues: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (!startingValues) return currentValues;
+  const answered = { ...currentValues };
+  for (const { formField } of getFormFieldMappings(formId)) {
+    if (valueAt(currentValues, formField) === valueAt(startingValues, formField)) {
+      setNestedValue(answered, formField, undefined);
+    }
+  }
+  return answered;
 }
 
 function applyMatchesToValues(
@@ -55,6 +79,15 @@ interface UseFormPrefillOptions {
   clientId?: string;
   formId: FormPrefillId;
   currentValues: Record<string, unknown>;
+  /**
+   * What a new form holds before anybody has answered: R0, "No", "Single". A
+   * field that still holds it is open, so the client's record fills it instead
+   * of standing under "The form already has a different value". Leave it out for
+   * a draft or an intake: there the same value can be an answer.
+   */
+  startingValues?: Record<string, unknown>;
+  /** Asks for the client's record as soon as the form opens: a new analysis. */
+  autoStart?: boolean;
   onApplyValues: (values: Record<string, unknown>) => void;
   autoOpenReview?: boolean;
   intakeInputs?: Record<string, unknown>;
@@ -64,6 +97,8 @@ export function useFormPrefill({
   clientId,
   formId,
   currentValues,
+  startingValues,
+  autoStart = false,
   onApplyValues,
   autoOpenReview = true,
   intakeInputs,
@@ -83,7 +118,7 @@ export function useFormPrefill({
       const response = await resolveFormPrefill({
         clientId,
         formId,
-        currentFormValues: currentValues,
+        currentFormValues: answeredValues(formId, currentValues, startingValues),
         options: { intakeInputs, includePolicies: true, includeClientKeys: true },
       });
       setResult(response);
@@ -94,7 +129,7 @@ export function useFormPrefill({
     } finally {
       setLoading(false);
     }
-  }, [clientId, formId, currentValues, intakeInputs]);
+  }, [clientId, formId, currentValues, startingValues, intakeInputs]);
 
   const openReview = useCallback(async () => {
     const response = await runResolve();
@@ -149,6 +184,15 @@ export function useFormPrefill({
       resolverVersion: response.resolverVersion,
     }).catch(() => undefined);
   }, [autoOpenReview, clientId, currentValues, formId, onApplyValues, runResolve]);
+
+  // A ref: the form draws itself again before a state set here would count, and
+  // the record would be asked for twice.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!autoStart || !clientId || started.current) return;
+    started.current = true;
+    void startPrefill();
+  }, [autoStart, clientId, startPrefill]);
 
   const handleApply = async (selectedFields: string[], overwriteConflicts: boolean) => {
     if (!result || !clientId) return;

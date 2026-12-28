@@ -399,6 +399,28 @@ it.each(['investment', 'tax', 'retirement'] as const)(
   },
 );
 
+it('lists the assumed returns from cautious to aggressive, in whatever order they are stored', async () => {
+  const report = await published('investment', {
+    inputs: {
+      clientRiskProfile: 'moderate',
+      // The database keeps a stored object's fields in its own order.
+      expectedRealReturns: {
+        growth: 0.065,
+        balanced: 0.05,
+        moderate: 0.035,
+        aggressive: 0.08,
+        conservative: 0.02,
+      },
+    },
+    results: {
+      portfolioSummary: { overallPortfolioHealth: 'critical' },
+      goalResults: [],
+      recommendations: [],
+    },
+  });
+  expect(report).toContain('conservative2.0%moderate3.5%balanced5.0%growth6.5%aggressive8.0%');
+});
+
 it('separates senior rebates, medical credits and remaining TFSA room on a mixed income report', async () => {
   const report = await published('tax', {
     inputs: {
