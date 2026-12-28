@@ -9,6 +9,7 @@ import { Search, User, Loader2 } from 'lucide-react';
 import { Card, CardContent } from '../../../../../ui/card';
 import { Label } from '../../../../../ui/label';
 import { Input } from '../../../../../ui/input';
+import { Button } from '../../../../../ui/button';
 import type { ClientSearchResult } from '../../types';
 import { useSearchInputAutofillGuard } from '@/shared/forms/useSearchInputAutofillGuard';
 
@@ -17,6 +18,9 @@ interface ClientSearchPanelProps {
   onSearchChange: (term: string) => void;
   results: ClientSearchResult[];
   isSearching: boolean;
+  /** The search failed: say so, never "no clients found". */
+  searchFailed?: boolean;
+  onRetrySearch?: () => void;
   onSelectClient: (client: ClientSearchResult) => void;
   selectedClientId?: string;
 }
@@ -26,6 +30,8 @@ export function ClientSearchPanel({
   onSearchChange,
   results,
   isSearching,
+  searchFailed = false,
+  onRetrySearch,
   onSelectClient,
   selectedClientId,
 }: ClientSearchPanelProps) {
@@ -80,6 +86,15 @@ export function ClientSearchPanel({
                   </CardContent>
                 </Card>
               ))}
+            </div>
+          ) : searchFailed ? (
+            <div role="alert" className="flex flex-col items-center gap-3 py-8 text-center">
+              <p className="text-muted-foreground">
+                The clients could not be searched, so none are shown.
+              </p>
+              <Button variant="outline" size="sm" onClick={onRetrySearch}>
+                Try again
+              </Button>
             </div>
           ) : (
             <Card>

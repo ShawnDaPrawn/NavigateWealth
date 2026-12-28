@@ -39,6 +39,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../../../ui/alert-dialog';
+import { ErrorState } from '../../../layout/page';
 import { ClientGroup, Client } from '../types';
 import { communicationApi } from '../api';
 import { toast } from 'sonner';
@@ -57,6 +58,7 @@ export function CustomGroupManager({ onClose, onSelectGroup }: CustomGroupManage
   const [groups, setGroups] = useState<ClientGroup[]>([]);
   const [filteredGroups, setFilteredGroups] = useState<ClientGroup[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [clients, setClients] = useState<Client[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
 
@@ -144,8 +146,10 @@ export function CustomGroupManager({ onClose, onSelectGroup }: CustomGroupManage
       );
       setClients(fetchedClients);
       setProviders(fetchedProviders);
+      setLoadFailed(false);
     } catch (error) {
       console.error('Failed to load data:', error);
+      setLoadFailed(true);
       toast.error('Failed to load groups and configuration');
     } finally {
       setLoading(false);
@@ -356,6 +360,8 @@ export function CustomGroupManager({ onClose, onSelectGroup }: CustomGroupManage
           <Loader2 className="h-8 w-8 animate-spin mx-auto mb-2 text-muted-foreground" />
           <p className="text-muted-foreground">Loading groups...</p>
         </div>
+      ) : loadFailed && groups.length === 0 ? (
+        <ErrorState title="Unable to load groups" onRetry={() => void loadData()} />
       ) : groups.length === 0 ? (
         <div className="col-span-full text-center py-12 border-2 border-dashed rounded-lg bg-muted/20">
           <Users className="h-12 w-12 mx-auto text-muted-foreground mb-4" />

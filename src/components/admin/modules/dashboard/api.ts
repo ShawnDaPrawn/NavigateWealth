@@ -229,7 +229,7 @@ export const systemHealthApi = {
       return response.lastRun ?? null;
     } catch (error) {
       logger.error('Failed to fetch last cleanup run status', error);
-      return null;
+      throw error;
     }
   },
 

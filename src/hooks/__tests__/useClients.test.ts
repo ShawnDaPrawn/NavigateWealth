@@ -206,7 +206,7 @@ describe('useClients — queryFn', () => {
     expect(result).toEqual([]);
   });
 
-  it('returns empty array when API throws (error suppression)', async () => {
+  it('lets a failed read fail, so the screens can say so', async () => {
     let captured: Record<string, unknown> = {};
     mockUseQuery.mockImplementationOnce((opts: Record<string, unknown>) => {
       captured = opts;
@@ -216,9 +216,7 @@ describe('useClients — queryFn', () => {
     renderHook(() => useClients());
 
     mockApiGet.mockRejectedValue(new Error('network error'));
-    const result = await (captured.queryFn as () => Promise<unknown[]>)();
-
-    expect(result).toEqual([]);
+    await expect((captured.queryFn as () => Promise<unknown[]>)()).rejects.toThrow('network error');
   });
 
   it('filters clients by search term (case-insensitive) when search is provided', async () => {

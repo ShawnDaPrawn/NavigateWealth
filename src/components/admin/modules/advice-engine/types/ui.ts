@@ -94,6 +94,12 @@ export interface ClientSelectorProps {
   /** Searching state */
   isSearching?: boolean;
 
+  /** The search failed: say so, never "no clients found". */
+  searchFailed?: boolean;
+
+  /** Runs the search again. */
+  onRetrySearch?: () => void;
+
   /** Selected client */
   selectedClient: Client | null;
 

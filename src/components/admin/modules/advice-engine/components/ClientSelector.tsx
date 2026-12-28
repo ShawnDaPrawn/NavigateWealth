@@ -41,6 +41,8 @@ export function ClientSelector({
   onSearchChange,
   results,
   isSearching = false,
+  searchFailed = false,
+  onRetrySearch,
   selectedClient,
   onSelectClient,
   placeholder = 'Search clients...',
@@ -103,7 +105,18 @@ export function ClientSelector({
             )}
 
             {!isSearching && searchTerm.length >= 2 && results.length === 0 && (
-              <CommandEmpty>No clients found</CommandEmpty>
+              <CommandEmpty>
+                {searchFailed ? (
+                  <span role="alert" className="flex flex-col items-center gap-2">
+                    Couldn&apos;t search the clients
+                    <Button size="sm" variant="outline" onClick={onRetrySearch}>
+                      Try again
+                    </Button>
+                  </span>
+                ) : (
+                  'No clients found'
+                )}
+              </CommandEmpty>
             )}
 
             {!isSearching && results.length > 0 && (

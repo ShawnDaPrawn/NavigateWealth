@@ -134,6 +134,15 @@ it('blocks a send when validation returns no eligible contacts', () => {
   expect(proceed).toHaveBeenCalledOnce();
 });
 
+it('says that the groups did not load, not that there are none, and loads them on request', async () => {
+  vi.mocked(communicationApi.getGroups).mockRejectedValueOnce(new Error('Offline'));
+  render(<CustomGroupManager />);
+  await screen.findByText('Unable to load groups');
+  expect(screen.queryByText('No Groups')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByText('Investors');
+});
+
 it('normalises external contact addresses and counts them as group members', async () => {
   render(<CustomGroupManager />);
   await screen.findByText('Investors');

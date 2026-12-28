@@ -81,20 +81,23 @@ export function useClientSearch(): UseClientSearchReturn {
   // Search Query
   // ============================================================================
 
-  const { data: searchResults = { clients: [], totalCount: 0 }, isLoading: isSearching } = useQuery(
-    {
-      queryKey: adviceEngineKeys.ai.searchClients(debouncedSearchTerm),
-      queryFn: async () => {
-        if (!debouncedSearchTerm || debouncedSearchTerm.length < MIN_SEARCH_LENGTH) {
-          return { clients: [], totalCount: 0 };
-        }
+  const {
+    data: searchResults = { clients: [], totalCount: 0 },
+    isLoading: isSearching,
+    isError: searchFailed,
+    refetch: retrySearch,
+  } = useQuery({
+    queryKey: adviceEngineKeys.ai.searchClients(debouncedSearchTerm),
+    queryFn: async () => {
+      if (!debouncedSearchTerm || debouncedSearchTerm.length < MIN_SEARCH_LENGTH) {
+        return { clients: [], totalCount: 0 };
+      }
 
-        return await aiIntelligenceApi.searchClients(debouncedSearchTerm);
-      },
-      enabled: debouncedSearchTerm.length >= MIN_SEARCH_LENGTH,
-      staleTime: 30 * 1000, // 30 seconds
+      return await aiIntelligenceApi.searchClients(debouncedSearchTerm);
     },
-  );
+    enabled: debouncedSearchTerm.length >= MIN_SEARCH_LENGTH,
+    staleTime: 30 * 1000, // 30 seconds
+  });
 
   // ============================================================================
   // Public API
@@ -128,6 +131,8 @@ export function useClientSearch(): UseClientSearchReturn {
     setSearchTerm,
     results: searchResults.clients,
     isSearching: isSearching && debouncedSearchTerm.length >= MIN_SEARCH_LENGTH,
+    searchFailed,
+    retrySearch: () => void retrySearch(),
     selectedClient,
     selectClient,
     clearSelection,

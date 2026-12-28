@@ -53,10 +53,9 @@ describe('MedicalFnaAPI', () => {
       expect(mockApiGet).toHaveBeenCalledWith('/medical-fna/client/client-001');
     });
 
-    it('returns empty array on error', async () => {
-      mockApiGet.mockRejectedValue(new Error('Not found'));
-      const result = await MedicalFnaAPI.getClientMedicalFNAs('client-001');
-      expect(result).toEqual([]);
+    it('lets a failed read fail, so the client is not said to have no analyses', async () => {
+      mockApiGet.mockRejectedValue(new Error('Offline'));
+      await expect(MedicalFnaAPI.getClientMedicalFNAs('client-001')).rejects.toThrow('Offline');
     });
   });
 

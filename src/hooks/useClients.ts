@@ -93,9 +93,10 @@ export function useClients(search?: string) {
         // Sort by name
         return result.sort((a, b) => a.full_name.localeCompare(b.full_name));
       } catch (error) {
+        // Notes and the calendar say so. An empty list told them there were no
+        // clients to choose from.
         console.error('❌ Error fetching clients:', error);
-        // Return empty array instead of throwing to prevent UI crash
-        return [];
+        throw error;
       }
     },
     staleTime: 60000, // 1 minute

@@ -27,7 +27,7 @@ export const MedicalFnaAPI = {
       return response.data;
     } catch (error) {
       logger.error('Failed to fetch client Medical FNAs', error);
-      return [];
+      throw error;
     }
   },
 

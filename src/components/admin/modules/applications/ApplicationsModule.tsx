@@ -108,8 +108,10 @@ export function ApplicationsModule() {
     APPLICATION_STATUSES,
   );
   const [applications, setApplications] = useState<Application[]>([]);
+  // The tab that `applications` belongs to: until the open tab's own list is
+  // here it is loading (or has failed), not empty.
+  const [listedTab, setListedTab] = useState<TabStatus | null>(null);
   const [stats, setStats] = useState<ApplicationStats | null>(null);
-  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -128,29 +130,28 @@ export function ApplicationsModule() {
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [resendingInviteId, setResendingInviteId] = useState<string | null>(null);
   const { confirm, confirmDialog } = useConfirm();
+  const listed = listedTab === activeTab;
 
-  // Read through a ref, not a dependency: depending on `applications.length`
-  // changed this callback's identity when the first response arrived, which
-  // re-ran the load effect and fetched the whole list a second time on every
-  // open of the module.
-  const hasApplicationsRef = useRef(false);
+  // Only the newest load may fill the list. A slow answer for the tab before
+  // used to replace the open tab's rows.
+  const latestLoad = useRef(0);
 
   const loadApplications = useCallback(async () => {
+    const load = ++latestLoad.current;
+    setRefreshing(true);
+    setLoadError(null);
     try {
-      setRefreshing(true);
-      if (!hasApplicationsRef.current) setLoading(true);
-
       const data = await applicationsApi.getApplications(activeTab);
+      if (load !== latestLoad.current) return;
       setApplications(data);
-      setLoadError(null);
-      hasApplicationsRef.current = data.length > 0;
+      setListedTab(activeTab);
     } catch (error) {
+      if (load !== latestLoad.current) return;
       console.error('Error loading applications:', error);
       setLoadError(error instanceof Error ? error.message : 'Unknown error');
       toast.error('Failed to load applications');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (load === latestLoad.current) setRefreshing(false);
     }
   }, [activeTab]);
 
@@ -581,7 +582,7 @@ export function ApplicationsModule() {
         </NavTabsList>
       </Tabs>
 
-      {loadError && !loading && applications.length === 0 ? (
+      {loadError && !(listed && applications.length > 0) ? (
         <ErrorState
           title="Unable to load applications"
           description="Something went wrong while loading applications. Nothing you entered was lost."
@@ -590,7 +591,7 @@ export function ApplicationsModule() {
         />
       ) : (
         <ApplicationsTable
-          loading={loading}
+          loading={!listed}
           refreshing={refreshing}
           activeTab={activeTab}
           applications={applications}

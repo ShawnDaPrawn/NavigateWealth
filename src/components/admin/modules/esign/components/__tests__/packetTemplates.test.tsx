@@ -265,6 +265,39 @@ describe('packet authoring and delivery', () => {
   });
 });
 
+describe('when the lists cannot be read', () => {
+  const offline = new Error('Offline');
+
+  it('says that the packets did not load, not that there are none, and loads them on request', async () => {
+    esignApi.listPackets.mockRejectedValueOnce(offline);
+    render(<PacketsDialog open inline onOpenChange={vi.fn()} onCompleted={vi.fn()} />);
+    expect((await screen.findByRole('alert')).textContent).toContain('could not be loaded');
+    expect(screen.queryByText(/No packets yet/)).toBeNull();
+    click('Try again');
+    await screen.findByText(packet.name);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says that the templates did not load, not that there are none', async () => {
+    esignApi.listTemplates.mockRejectedValueOnce(offline);
+    render(<TemplateLibrary onUseTemplate={vi.fn()} />);
+    await screen.findByText('Unable to load templates');
+    expect(screen.queryByText('No templates yet')).toBeNull();
+    click('Try again');
+    await screen.findByText('Mandate');
+  });
+
+  it('keeps the templates on the screen when only a refresh of them fails', async () => {
+    render(<TemplateLibrary onUseTemplate={vi.fn()} />);
+    await screen.findByText('Mandate');
+    esignApi.listTemplates.mockRejectedValueOnce(offline);
+    click('Refresh templates');
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Offline'));
+    expect(await screen.findByText('Mandate')).toBeTruthy();
+    expect(screen.queryByText('Unable to load templates')).toBeNull();
+  });
+});
+
 describe('template library', () => {
   it('combines legacy categories and search, resets empty results and counts only successful uses', async () => {
     const onUseTemplate = vi.fn();

@@ -107,6 +107,16 @@ async function selectGroup() {
 }
 
 describe('BulkSendDialog', () => {
+  it('says that the templates did not load, and loads them on request', async () => {
+    api.listTemplates.mockRejectedValueOnce(new Error('Offline'));
+    render(<BulkSendDialog open onCompleted={vi.fn()} onOpenChange={vi.fn()} />);
+    expect((await screen.findByRole('alert')).textContent).toContain('could not be loaded');
+    api.listTemplates.mockResolvedValue({ templates: [template] });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await choose(screen.getAllByRole('combobox')[0], /Mandate/);
+  });
+
   it('blocks a group when a secondary signer has no default email', async () => {
     await compose([client, { ...reviewer, email: '' }]);
     await selectGroup();

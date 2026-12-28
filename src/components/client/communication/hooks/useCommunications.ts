@@ -11,41 +11,17 @@ import { communicationKeys } from './queryKeys';
 import * as commApi from '../api';
 
 /**
- * Fetch the current user's inbox.
- * Returns empty array on non-auth errors to prevent blank screens.
+ * Fetch the current user's inbox. A failed read stays a failure: an empty list
+ * in its place told clients that they had no messages.
  */
 export function useCommunications() {
   const { user } = useAuth();
 
   return useQuery({
     queryKey: communicationKeys.byUser(user?.id),
-    queryFn: async () => {
-      try {
-        return await commApi.fetchInbox();
-      } catch (error) {
-        // Re-throw auth errors so React Query can handle retries properly.
-        if (
-          error instanceof Error &&
-          'statusCode' in error &&
-          (error as Record<string, unknown>).statusCode === 401
-        ) {
-          throw error;
-        }
-        console.warn('Failed to fetch communications, returning empty list:', error);
-        return [];
-      }
-    },
+    queryFn: () => commApi.fetchInbox(),
     enabled: !!user,
-    retry: (failureCount, error) => {
-      if (
-        error instanceof Error &&
-        'statusCode' in error &&
-        (error as Record<string, unknown>).statusCode === 401
-      ) {
-        return false;
-      }
-      return failureCount < 2;
-    },
+    retry: false, // The shared API client has already tried again by then.
   });
 }
 

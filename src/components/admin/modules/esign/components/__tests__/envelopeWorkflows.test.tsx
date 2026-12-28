@@ -109,6 +109,24 @@ describe('template library and selection', () => {
   });
 });
 
+it('says that the saved templates did not load, and still lets a person start blank', async () => {
+  esignApi.listTemplates.mockRejectedValueOnce(new Error('Offline'));
+  const onStartBlank = vi.fn();
+  render(
+    <TemplatePickerDialog
+      open
+      onOpenChange={vi.fn()}
+      onStartBlank={onStartBlank}
+      onSelectTemplate={vi.fn()}
+    />,
+  );
+  expect((await screen.findByRole('alert')).textContent).toContain('could not be loaded');
+  expect(screen.queryByText('No saved templates yet.')).toBeNull();
+  esignApi.listTemplates.mockResolvedValue({ templates: [template] });
+  click('Try again');
+  await screen.findByText('Mandate');
+});
+
 describe('prepare and track a signature request', () => {
   it('starts a new envelope from an empty list', () => {
     const onUpload = vi.fn();

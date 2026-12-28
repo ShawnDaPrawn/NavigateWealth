@@ -10,10 +10,12 @@ import type { Communication } from '../types';
 
 const markAsRead = vi.fn();
 const consultation = vi.fn();
-let messages: Communication[] = [];
+let messages: Communication[] | undefined = [];
+let failed = false;
+const refetch = vi.fn();
 
 vi.mock('../hooks/useCommunications', () => ({
-  useCommunications: () => ({ data: messages, isLoading: false, refetch: vi.fn() }),
+  useCommunications: () => ({ data: messages, isLoading: false, isError: failed, refetch }),
   useMarkAsRead: () => ({ mutate: markAsRead }),
 }));
 vi.mock('../../../modals/ConsultationModal', () => ({
@@ -46,6 +48,8 @@ beforeAll(() => {
 beforeEach(() => {
   markAsRead.mockClear();
   consultation.mockClear();
+  refetch.mockClear();
+  failed = false;
   messages = [
     message({
       id: 'a',
@@ -178,6 +182,26 @@ describe('Messages', () => {
       target: { value: 'nothing like this' },
     });
     expect(screen.getByText('There are no messages matching your criteria')).toBeTruthy();
+  });
+
+  it('says that the messages could not be loaded, never that there are none', () => {
+    messages = undefined;
+    failed = true;
+    open();
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('Your messages could not be loaded');
+    expect(screen.queryByText(/no new messages/)).toBeNull();
+    expect(screen.queryByText(/Showing 0 messages/)).toBeNull();
+    expect(screen.queryByText(/You have read everything/)).toBeNull();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the messages it has when only a refresh of them fails', () => {
+    failed = true;
+    open();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Showing 3 messages')).toBeTruthy();
   });
 
   it('gives every button, field and dropdown a 44px target', () => {
