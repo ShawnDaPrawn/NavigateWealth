@@ -5,6 +5,11 @@ import { DataRouter } from '@/test/DataRouter';
 import type { ComposeRequest } from '../types';
 
 const posts = vi.hoisted(() => ({ createPost: vi.fn() }));
+/** What came of reading Buffer's posts and the weekly batches. */
+const read = vi.hoisted(() => ({
+  posts: {} as { loading?: boolean; error?: string },
+  batches: { data: [] } as { data?: unknown[]; error?: Error },
+}));
 const assets = vi.hoisted(() => ({ markUsed: vi.fn() }));
 const assetsTab = vi.hoisted(() => ({
   onCreatePost: null as ((asset: unknown) => void) | null,
@@ -37,6 +42,7 @@ vi.mock('../hooks/useSocialPosts', () => ({
     end: new Date(Date.now() + 63 * 86_400_000),
   }),
   useSocialPosts: () => ({
+    ...read.posts,
     posts: [],
     range: {
       start: new Date(Date.now() - 14 * 86_400_000),
@@ -52,7 +58,7 @@ vi.mock('../hooks/useSocialPosts', () => ({
   }),
 }));
 vi.mock('../hooks/useSocialAssets', () => ({
-  useSocialBatches: () => ({ data: [], isLoading: false, error: null }),
+  useSocialBatches: () => read.batches,
 }));
 vi.mock('../hooks/useChannelAssets', () => ({
   useMarkChannelAssetsUsed: () => ({ mutate: assets.markUsed }),
@@ -144,6 +150,11 @@ function clickTab(name: string) {
 }
 
 describe('SocialMediaTab', () => {
+  beforeEach(() => {
+    read.posts = {};
+    read.batches = { data: [] };
+  });
+
   it('renders real stat cards and lands on the Assets tab', () => {
     renderTab();
     expect(screen.getByText('Assets this week')).toBeDefined();
@@ -153,6 +164,23 @@ describe('SocialMediaTab', () => {
     expect(screen.getByText('7')).toBeDefined();
     expect(screen.getByText('Assets tab body')).toBeDefined();
     expect(screen.getByRole('tab', { name: 'Channels' })).toBeDefined();
+  });
+
+  it('does not call a figure 0 while it is being read, or when that failed', () => {
+    const tile = (label: string) =>
+      screen.getByText(label).closest('.ds-stat')?.textContent?.replace(label, '');
+    read.posts = { loading: true };
+    read.batches = {};
+    const { unmount } = renderTab();
+    expect(tile('Assets this week')).toBe('—Loading');
+    expect(tile('Queued in Buffer')).toBe('—Loading');
+    unmount();
+
+    read.posts = { error: 'Buffer did not answer' };
+    read.batches = { error: new Error('no answer') };
+    renderTab();
+    expect(tile('Assets this week')).toBe('—Could not be loaded');
+    expect(tile('Queued in Buffer')).toBe('—Could not be loaded');
   });
 
   it('has the module header with one primary button and a single row of seven tabs', () => {

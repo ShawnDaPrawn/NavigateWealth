@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import { MoreHorizontal, Plus, RefreshCw, Search, Trash2, Users } from 'lucide-react';
 import { Button } from '../../../../../ui/button';
 import { Input } from '../../../../../ui/input';
+import { Skeleton } from '../../../../../ui/skeleton';
 import {
   Table,
   TableBody,
@@ -170,7 +171,7 @@ export function ClientGroupsTab({ onOpenGroup }: ClientGroupsTabProps) {
       {loading ? (
         <div className="space-y-2 p-4" aria-busy="true">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-10 animate-pulse rounded bg-muted" />
+            <Skeleton key={i} className="h-10" />
           ))}
         </div>
       ) : visible.length === 0 ? (

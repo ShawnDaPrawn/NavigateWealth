@@ -59,6 +59,7 @@ export function useDashboardKPIs(options: UseDashboardKPIsOptions): UseDashboard
           icon: Users,
           format: 'number',
           subtitle: 'active clients in system',
+          hideChange: true,
         }
       : {
           title: 'Total clients',
@@ -67,6 +68,7 @@ export function useDashboardKPIs(options: UseDashboardKPIsOptions): UseDashboard
           icon: Users,
           format: 'number',
           subtitle: 'active clients in system',
+          hideChange: true,
           loading: statsLoading,
         };
 
@@ -156,68 +158,5 @@ export function useDashboardKPIs(options: UseDashboardKPIsOptions): UseDashboard
   return {
     kpis,
     loading,
-  };
-}
-
-export function getClientKPI(stats: DashboardStats | null): DashboardKPI | null {
-  if (!stats) return null;
-
-  return {
-    title: 'Total Clients',
-    value: stats.total_clients || 0,
-    change: 0,
-    icon: Users,
-    format: 'number',
-    subtitle: 'Active clients',
-  };
-}
-
-export function getApplicationsKPI(stats: DashboardStats | null): DashboardKPI | null {
-  if (!stats) return null;
-
-  const newThisMonth = stats.new_this_month || 0;
-  const newLastMonth = stats.new_last_month || 0;
-  const growth = calculateGrowth(newThisMonth, newLastMonth);
-
-  return {
-    title: 'New Applications',
-    value: newThisMonth,
-    change: growth,
-    icon: FileText,
-    format: 'number',
-    subtitle: 'This month',
-    trend: growth > 0 ? 'up' : growth < 0 ? 'down' : 'neutral',
-  };
-}
-
-export function getTasksKPI(stats: DashboardStats | null): DashboardKPI | null {
-  if (!stats) return null;
-
-  return {
-    title: 'Pending Tasks',
-    value: stats.pending_tasks || 0,
-    change: 0,
-    icon: CheckSquare,
-    format: 'number',
-    subtitle: 'Requiring attention',
-  };
-}
-
-export function getPoliciesKPI(metrics: DashboardMetrics | null): DashboardKPI | null {
-  if (!metrics) return null;
-
-  const activePolicies = metrics.activePolicies || 0;
-  const newPolicies = metrics.newPoliciesCount || 0;
-  const previousPolicies = activePolicies - newPolicies;
-  const growth = calculateGrowth(newPolicies, previousPolicies);
-
-  return {
-    title: 'Active Policies',
-    value: activePolicies,
-    change: growth,
-    icon: TrendingUp,
-    format: 'number',
-    subtitle: `${newPolicies} new`,
-    trend: growth > 0 ? 'up' : growth < 0 ? 'down' : 'neutral',
   };
 }

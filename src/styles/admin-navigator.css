@@ -352,6 +352,13 @@ html:is(.nw-admin-theme, .nw-portal-theme)
   translate: 3px 0;
 }
 
+/* ── Placeholders while something loads ──
+   They stand on the page as often as on a card. The accent they are painted
+   with is the page's own colour, so a page looked blank while it loaded. */
+html:is(.nw-admin-theme, .nw-portal-theme) [data-slot='skeleton'].bg-accent {
+  background-color: var(--nw-line-soft);
+}
+
 /* ── Badges: the website's squared pill ── */
 html:is(.nw-admin-theme, .nw-portal-theme)
   [data-slot='badge']:not(

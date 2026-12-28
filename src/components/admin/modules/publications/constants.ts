@@ -291,6 +291,14 @@ export const EDITOR_CONFIG = {
 
 // ==================== Press Category Configuration ====================
 
+/** The pages of Publications → Settings, in the order of the list on the left. */
+export const SETTINGS_SECTIONS = {
+  press: 'Press page stats',
+  data: 'Data management',
+  maintenance: 'Maintenance',
+} as const;
+export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
+
 /**
  * Press category options for the Press page.
  * Maps internal keys to display labels matching the public Press page tabs.

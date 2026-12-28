@@ -211,6 +211,11 @@ describe('useDashboardKPIs', () => {
       expect(result.current.kpis[0].value).toBe(42);
     });
 
+    it('shows no growth beside it, because nobody measures one', () => {
+      const { result } = renderHook(() => useDashboardKPIs({ stats: makeStats(), metrics: null }));
+      expect(result.current.kpis[0].hideChange).toBe(true);
+    });
+
     it('value is 0 when total_clients is 0', () => {
       const { result } = renderHook(() =>
         useDashboardKPIs({ stats: makeStats({ total_clients: 0 }), metrics: null }),

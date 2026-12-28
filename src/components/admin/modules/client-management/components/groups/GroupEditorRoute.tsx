@@ -1,5 +1,6 @@
 import { ChevronLeft } from 'lucide-react';
 import { Button } from '../../../../../ui/button';
+import { Skeleton } from '../../../../../ui/skeleton';
 import { ErrorState } from '../../../../layout/page';
 import { GroupEditorPage } from './GroupEditorPage';
 import { useClientGroups } from './useClientGroups';
@@ -23,9 +24,9 @@ export function GroupEditorRoute({ groupId, onClose }: GroupEditorRouteProps) {
     return (
       <div className="flex flex-col gap-4" aria-busy="true">
         <Crumbs trail={[{ label: 'Groups', onClick: onClose }]} />
-        <div className="h-5 w-24 animate-pulse rounded bg-muted" />
-        <div className="h-8 w-72 animate-pulse rounded bg-muted" />
-        <div className="h-40 animate-pulse rounded-xl bg-muted/70" />
+        <Skeleton className="h-5 w-24" />
+        <Skeleton className="h-8 w-72" />
+        <Skeleton className="h-40 rounded-xl" />
       </div>
     );
   }

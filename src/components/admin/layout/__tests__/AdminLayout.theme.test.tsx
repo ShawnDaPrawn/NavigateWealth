@@ -23,6 +23,16 @@ const readRepoFile = (relativePath: string) =>
  * site is never restyled.
  */
 describe('admin Navigator theme', () => {
+  it('paints a placeholder in a tone that shows on the page and on a card', () => {
+    const rule = readRepoFile('src/styles/admin-navigator.css').match(
+      /\[data-slot='skeleton'\]\.bg-accent \{\s*background-color: var\((--[\w-]+)\)/,
+    );
+    const tones = readRepoFile('src/styles/globals.css');
+    const tone = (name = '') => tones.match(new RegExp(`${name}: (#[0-9a-f]{6})`))?.[1];
+    expect(tone(rule?.[1])).toMatch(/^#/);
+    expect(['#ffffff', tone('--nw-paper')]).not.toContain(tone(rule?.[1]));
+  });
+
   it('puts the theme class on <html> while the admin is mounted, and takes it off after', () => {
     const root = document.documentElement;
     expect(root.classList.contains(ADMIN_THEME_CLASS)).toBe(false);

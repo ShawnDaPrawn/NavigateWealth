@@ -4,6 +4,7 @@ import { ChevronLeft, Loader2, MoreHorizontal, Plus, Trash2 } from 'lucide-react
 import { Button } from '../../../../../ui/button';
 import { Input } from '../../../../../ui/input';
 import { Label } from '../../../../../ui/label';
+import { Skeleton } from '../../../../../ui/skeleton';
 import { Tabs, TabsContent } from '../../../../../ui/tabs';
 import {
   Dialog,
@@ -350,9 +351,7 @@ export function GroupEditorPage({ group, onClose, onChanged }: GroupEditorPagePr
               Clients matching these rules are included automatically. Ranges within a rule use OR
               logic.
             </p>
-            <Suspense
-              fallback={<div className="h-40 animate-pulse rounded-xl bg-muted" aria-busy="true" />}
-            >
+            <Suspense fallback={<Skeleton className="h-40 rounded-xl" />}>
               <FilterBuilder
                 filterConfig={filterConfig}
                 onChange={setFilterConfig}
@@ -365,13 +364,9 @@ export function GroupEditorPage({ group, onClose, onChanged }: GroupEditorPagePr
         {!isNewsletter && (
           <TabsContent value="manual" className="mt-0">
             {loading ? (
-              <div className="h-40 animate-pulse rounded-xl bg-muted" aria-busy="true" />
+              <Skeleton className="h-40 rounded-xl" />
             ) : (
-              <Suspense
-                fallback={
-                  <div className="h-40 animate-pulse rounded-xl bg-muted" aria-busy="true" />
-                }
-              >
+              <Suspense fallback={<Skeleton className="h-40 rounded-xl" />}>
                 <ManualSelection
                   clients={clients}
                   selectedIds={selectedClientIds}
