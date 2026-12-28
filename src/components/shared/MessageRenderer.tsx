@@ -6,11 +6,12 @@
  *   - Ordered lists    (1. item, 2. item)
  *   - Headings         (## H2, ### H3, #### H4)
  *   - Bold             (**text** or __text__)
+ *   - Italic           (*text*)
  *   - Inline code      (`code`)
  *   - JSON blocks      → rendered as a table when array-of-objects, else <pre><code>
  *   - Plain text       → preserves line breaks
  *
- * Used by: WillChatInterface, Advice Engine chat.
+ * Used by: Vasco (website, portal and team), WillChatInterface, Advice Engine chat.
  * The .markdown-content wrapper class (globals.css) provides base list styles.
  */
 
@@ -22,17 +23,22 @@ interface MessageRendererProps {
   role?: 'user' | 'assistant';
 }
 
-// ── Inline formatting (bold, inline code) ─────────────────────────────────────
+// ── Inline formatting (bold, italic, inline code) ─────────────────────────────
 
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
   const parts: React.ReactNode[] = [];
-  // Combined regex: **bold**, __bold__, or `code`
-  const inlineRegex = /(\*\*|__)(.+?)\1|`([^`]+)`/g;
+  // Combined regex: **bold**, __bold__, `code` or *italic*
+  const inlineRegex = /(\*\*|__)(.+?)\1|`([^`]+)`|\*([^\s*](?:[^*]*[^\s*])?)\*(?![\w*])/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let counter = 0;
 
   while ((match = inlineRegex.exec(text)) !== null) {
+    // An asterisk behind a letter or digit ("R1m*") marks a note, not italics.
+    if (match[4] && /[\w*]/.test(text.charAt(match.index - 1))) {
+      inlineRegex.lastIndex = match.index + 1;
+      continue;
+    }
     if (match.index > lastIndex) {
       parts.push(text.slice(lastIndex, match.index));
     }
@@ -53,6 +59,8 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
           {match[3]}
         </code>,
       );
+    } else {
+      parts.push(<em key={`${keyPrefix}-i${counter++}`}>{match[4]}</em>);
     }
     lastIndex = match.index + match[0].length;
   }

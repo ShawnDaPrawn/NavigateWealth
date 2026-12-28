@@ -95,9 +95,11 @@ itself or named earlier in the conversation counts too.
 The library search hands over its closest passages even when none is close, so a
 match does not mean an article helps. Until December 2026 every match was linked,
 and "What are your fees?" offered an article about university bills. The brief
-tells Vasco that naming an article is what links it, and to name the ones that
-help. Keep the two together: without that line Vasco names few articles, and the
-links go with them.
+tells Vasco that naming an article is what links it, and to end by naming the one
+or two on the subject of the question, even if the answer is complete without
+them. Asked only for the ones that "would help", it left out a fitting article in
+5 of 18 live answers. Keep the brief and the matching together: without that line
+Vasco names few articles, and the links go with them.
 
 ## Book figures
 

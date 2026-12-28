@@ -463,10 +463,33 @@ describe('the links under an answer', () => {
     expect(await articlesNamedIn(`Read “${CASH.title}”.`)).toEqual([]);
   });
 
-  it('are explained to Vasco everywhere, so that it names the articles that help', () => {
+  /**
+   * The first wording asked for the articles that "would help with the
+   * question". Vasco then left out the fitting one when it had already
+   * answered in full: 5 of 18 live answers had no link, among them every one
+   * about tax-free savings accounts.
+   */
+  it('are explained to Vasco everywhere: name what fits, also when the answer is complete', () => {
     for (const brief of Object.values(SURFACE_BRIEF)) {
       expect(brief).toContain('you name by its exact title, and to no other');
+      expect(brief).toContain('even if the answer is complete without them');
+      expect(brief).toContain('Leave out articles on any other subject');
     }
+  });
+
+  it('are asked for again beside the passages, which are only the closest ones', () => {
+    const { section } = describeLibraryMatches([
+      {
+        sourceType: 'article',
+        sourceId: 'u',
+        score: 0.3,
+        articleTitle: UNIVERSITY.title,
+        articleSlug: UNIVERSITY.slug,
+        text: 'Fees are due in January.',
+      },
+    ]);
+    expect(section).toContain('some may be on another subject');
+    expect(section).toContain('at the end of your answer, by their exact titles');
   });
 });
 
