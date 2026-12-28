@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { answersUntil } from '@/shared/client-application/__tests__/completeAnswers';
 import { MemoryRouter, Routes, Route } from 'react-router';
 import { GetStartedPage } from '../GetStartedPage';
 import { AccountTypeSelectionPage } from '../AccountTypeSelectionPage';
@@ -70,6 +71,7 @@ it('hides the form on load failure and resumes saved employment details after re
       data: {
         id: 'draft',
         application_data: {
+          ...answersUntil(3),
           currentStep: 3,
           employmentStatus: 'employed',
           employerName: 'Example Employer',

@@ -6,6 +6,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Step4Services, Step5Terms } from '../..';
 import { useOnboarding } from '../useOnboarding';
+import { completeAnswers } from '@/shared/client-application/__tests__/completeAnswers';
 
 const server = vi.hoisted(() => ({
   getApplication: vi.fn(),
@@ -115,4 +116,30 @@ it('can save again after a save that failed while another was asked for', async 
   await act(async () => void (await form.current.saveNow()));
   expect(form.current.saveStatus).toBe('saved');
   expect(server.saveApplicationProgress).toHaveBeenCalledTimes(2);
+});
+
+it('sends nothing more once the application is submitted', async () => {
+  // Leaving the page, and the answer typed last, each asked for one more save.
+  // The server refused it, because a submitted application is closed.
+  stored({ ...completeAnswers, currentStep: 5, signatureFullName: '' });
+  server.submitApplication.mockResolvedValue({ success: true });
+  const form = renderHook(() => useOnboarding());
+  await waitFor(() => expect(form.result.current.isInitialLoad).toBe(false));
+  vi.useFakeTimers();
+  try {
+    act(() => form.result.current.updateData('signatureFullName', 'John Doe'));
+    await act(async () => {
+      expect(await form.result.current.submit()).toEqual({ success: true });
+    });
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    form.unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(server.submitApplication).toHaveBeenCalledOnce();
+  expect(server.submitApplication.mock.lastCall?.[0]).toMatchObject({
+    applicationData: { signatureFullName: 'John Doe' },
+  });
+  expect(server.saveApplicationProgress).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
 });

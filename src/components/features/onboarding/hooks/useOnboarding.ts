@@ -17,13 +17,15 @@
  *
  * §6 — All server state via API layer, no direct KV access
  * §3.1 — Hooks are the only consumers of the API layer
- * §7 — No business logic here; validation is in validation.ts
+ * §7 — No business logic here; what each page needs is in
+ *      shared/client-application/steps.ts, which the server asks too
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../../auth/AuthContext';
 import { logger } from '../../../../utils/logger';
 import { answerList } from '../../../../shared/client-profile';
+import { applicationStepErrors, firstOpenStep } from '../../../../shared/client-application/steps';
 import {
   getApplication,
   saveApplicationProgress,
@@ -33,7 +35,6 @@ import { api } from '../../../../utils/api/client';
 import { projectId } from '../../../../utils/supabase/info';
 import { ApplicationData } from '../types';
 import { INITIAL_DATA } from '../constants';
-import { validateStep } from '../validation';
 
 export type OnboardingMode = 'client' | 'admin';
 
@@ -189,17 +190,6 @@ export function useOnboarding(options: UseOnboardingOptions = {}) {
           const serverData = appData.application_data as Partial<ApplicationData> | null;
 
           if (serverData && Object.keys(serverData).length > 0) {
-            // Determine which step to resume from
-            let serverStep = (serverData.currentStep as number) || 1;
-            if (!serverData.currentStep) {
-              // Heuristic fallback
-              if (serverData.firstName && serverData.lastName) serverStep = 2;
-              if (serverData.emailAddress && serverData.cellphoneNumber) serverStep = 3;
-              if (serverData.employmentStatus) serverStep = 4;
-              if (serverData.accountReasons && (serverData.accountReasons as string[])?.length > 0)
-                serverStep = 5;
-            }
-
             // An imported client's products are one text, and the form lists them.
             const merged = {
               ...INITIAL_DATA,
@@ -207,6 +197,12 @@ export function useOnboarding(options: UseOnboardingOptions = {}) {
               accountReasons: answerList(serverData.accountReasons),
               existingProducts: answerList(serverData.existingProducts),
             };
+
+            // Go on where the last visit ended, but never past a page that
+            // still needs an answer. Signing up stores a name, an address and
+            // a number: that is not two finished pages.
+            const openStep = firstOpenStep(merged);
+            const serverStep = Math.min(Number(serverData.currentStep) || openStep, openStep);
             logger.debug('[useOnboarding] Restored data from server', {
               serverStep,
               fieldsWithData: Object.entries(merged).filter(
@@ -353,7 +349,7 @@ export function useOnboarding(options: UseOnboardingOptions = {}) {
 
   // ── Step navigation ───────────────────────────────────────────────────────
   const goToNextStep = async () => {
-    const errors = validateStep(currentStep, data);
+    const errors = applicationStepErrors(currentStep, data);
     if (errors.length > 0) {
       setValidationErrors(errors);
       return;
@@ -399,10 +395,16 @@ export function useOnboarding(options: UseOnboardingOptions = {}) {
   // ── Submission ────────────────────────────────────────────────────────────
   const submit = async () => {
     if (loadErrorRef.current) return { success: false, error: loadErrorRef.current };
-    const errors = validateStep(currentStep, data);
+    const errors = applicationStepErrors(currentStep, data);
     if (errors.length > 0) {
       setValidationErrors(errors);
       return { success: false };
+    }
+
+    // The answers go along with the submission, so no save has to follow it.
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
     }
 
     setIsLoading(true);
@@ -412,6 +414,10 @@ export function useOnboarding(options: UseOnboardingOptions = {}) {
 
       const result = await submitApplication({ userId: uid, applicationData: data });
       if (!result.success) throw new Error(result.error || 'Submission failed');
+      lastSavedSnapshotRef.current = JSON.stringify({
+        ...dataRef.current,
+        currentStep: stepRef.current,
+      });
 
       if (mode === 'client') {
         await completeApplication({ accountStatus: 'submitted_for_review' });
