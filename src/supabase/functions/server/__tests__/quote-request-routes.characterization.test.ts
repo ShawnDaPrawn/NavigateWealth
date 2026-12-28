@@ -296,6 +296,12 @@ describe('each vertical still reaches both the PDF fields and the email HTML', (
       { taxpayer_context: { taxpayer_type: 'MARKER-TAX' } },
       'MARKER-TAX',
     ],
+    [
+      'EstatePlanning',
+      'Estate Planning Assessment',
+      { personal_context: { marital_status: 'MARKER-ESTATE' } },
+      'MARKER-ESTATE',
+    ],
   ];
 
   it.each(VERTICALS)('%s reaches the PDF fields with its own marker', async (vertical, marker) => {

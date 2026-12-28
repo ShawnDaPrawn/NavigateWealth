@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const clients = vi.hoisted(() => ({ list: [] as Array<Record<string, unknown>> }));
-vi.mock('../communication-repo.ts', () => ({
+vi.mock('../communication-group-members.ts', () => ({
   fetchMatcherClients: async () => clients.list,
 }));
 vi.mock('../stderr-logger.ts', async () =>

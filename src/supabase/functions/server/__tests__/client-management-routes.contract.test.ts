@@ -138,6 +138,21 @@ describe('client account lifecycle', () => {
     );
   });
 
+  it('ends the newsletter for an address once nobody with an open account uses it', async () => {
+    const parent = 'user_profile:parent:personal_info';
+    kvStore.set(profile, { email, accountStatus: 'approved' });
+    kvStore.set(parent, { email: 'Sam@Example.org', accountStatus: 'approved' });
+    await act('close', { reason });
+    await vi.waitFor(() => expect(kvStore.get(profile)).toMatchObject({ accountStatus: 'closed' }));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(io.remove).not.toHaveBeenCalled();
+
+    await act('reinstate');
+    kvStore.set(parent, { email, accountStatus: 'closed' });
+    await act('close', { reason });
+    await vi.waitFor(() => expect(io.remove).toHaveBeenCalledWith(email));
+  });
+
   it.each([
     { email, firstName: 'Sam', surname: 'Lee' },
     { contactDetails: { email }, firstName: 'Sam', lastName: 'Lee' },

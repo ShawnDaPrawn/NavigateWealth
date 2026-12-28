@@ -66,6 +66,15 @@ it('requires the provider and type to match on a single product', () => {
   expect(matches([...split, { provider: 'HORIZON', type: 'pension' }])).toBe(true);
 });
 
+it('takes a row that was left blank for no rule at all', () => {
+  const summit = { ...client, age: 70, products: [{ provider: 'Summit', type: 'Annuity' }] };
+  expect(clientMatchesFilters(summit, { ageFilters: [{}] })).toBe(false);
+  expect(clientMatchesFilters(summit, { ageFilters: [{ max: 40 }, {}] })).toBe(false);
+  expect(clientMatchesFilters(summit, { ageFilters: [{ min: 60 }, {}] })).toBe(true);
+  const other = { productFilters: [{ provider: 'Horizon' }, {}] };
+  expect(clientMatchesFilters(summit, other)).toBe(false);
+});
+
 it('refreshes only dynamic lists, counts external members and requires all categories to match', () => {
   const manual = {
     id: 'm',

@@ -15,9 +15,26 @@ const log = createModuleLogger('contact-pdf');
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-/** Escape special PDF text characters */
+/** What the fonts' WinAnsi encoding keeps at 0x80 to 0x9f: a phone types ’ and — by itself. */
+const WIN_ANSI = '€\0‚ƒ„…†‡ˆ‰Š‹Œ\0Ž\0\0‘’“”•–—˜™š›œ\0žŸ';
+
+/**
+ * Escape special PDF text characters.
+ *
+ * A character the fonts do not have becomes a question mark. `encode` keeps
+ * only its last byte, which can be a bracket: `ĩ` would end the text early and
+ * what follows it would be read as drawing instructions.
+ */
 function pdfEscape(text: string): string {
-  return text.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)').replace(/\r/g, '');
+  return text
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)')
+    .replace(/\r/g, '')
+    .replace(/[^\0-\xff]/gu, (char) => {
+      const at = WIN_ANSI.indexOf(char);
+      return at < 0 ? '?' : `\\${(0x80 + at).toString(8)}`;
+    });
 }
 
 /** Encode a JS string as a Uint8Array of Latin-1 bytes */
@@ -124,11 +141,16 @@ export function generateContactPdf(data: ContactPdfData): string {
     // --- Build page content stream -------------------------------------------
     let y = pageHeight - margin; // Start from top
 
-    let stream = '';
+    const background = `1 1 1 rg\n0 0 ${pageWidth} ${pageHeight} re f\n`;
+    const pages: string[] = [];
+    let stream = background;
 
-    // Background
-    stream += `1 1 1 rg\n`;
-    stream += `0 0 ${pageWidth} ${pageHeight} re f\n`;
+    /** Puts this page away with its footer and starts the next one. */
+    function startPage(): void {
+      pages.push(stream + footer(margin, pageWidth));
+      stream = background;
+      y = pageHeight - margin - 20;
+    }
 
     // ── Header band ──────────────────────────────────────────────────────────
     const headerHeight = 60;
@@ -169,13 +191,16 @@ export function generateContactPdf(data: ContactPdfData): string {
     y = headerY - 30;
 
     // ── Title ────────────────────────────────────────────────────────────────
-    stream += `BT\n`;
-    stream += `0.067 0.094 0.153 rg\n`; // #111827
-    stream += `/F2 16 Tf\n`;
-    stream += `${margin} ${y} Td\n`;
-    stream += `(${pdfEscape(data.title)}) Tj\n`;
-    stream += `ET\n`;
-    y -= 20;
+    // One line of words, whatever breaks were typed into a name or a product.
+    for (const line of wordWrap(data.title.replace(/\s+/g, ' '), 50)) {
+      stream += `BT\n`;
+      stream += `0.067 0.094 0.153 rg\n`; // #111827
+      stream += `/F2 16 Tf\n`;
+      stream += `${margin} ${y} Td\n`;
+      stream += `(${pdfEscape(line)}) Tj\n`;
+      stream += `ET\n`;
+      y -= 20;
+    }
 
     // Submitted timestamp
     const formattedDate = formatTimestamp(data.submittedAt);
@@ -209,63 +234,63 @@ export function generateContactPdf(data: ContactPdfData): string {
     stream += `${margin} ${y} m ${margin + 120} ${y} l S\n`;
     y -= 20;
 
-    // Detail rows
-    const rowHeight = 28;
+    // Detail rows, one entry per printed line. A full quote has more of them than
+    // one page holds, so they continue on the next.
     const labelX = margin + 10;
-    const valueX = margin + 160;
+    const valueX = margin + 190;
+    const detailLines = data.fields.flatMap(({ label, value }) => {
+      const lines = wrapValue(value, 50);
+      if (lines.length === 0) lines.push('');
+      return lines.map((text, i) => ({
+        label: i === 0 ? `${label}:` : '',
+        text,
+        height: i < lines.length - 1 ? 14 : 28, // tighter line spacing for wraps
+      }));
+    });
+    const floor = margin + 140; // leave room for message/banner/footer
 
-    // Background box for details — calculate height with word-wrapping
-    const maxValueChars = 50;
-    let totalDetailRows = 0;
-    const fieldWrapped: { label: string; lines: string[] }[] = [];
-    for (const field of data.fields) {
-      const lines = wrapValue(field.value, maxValueChars);
-      fieldWrapped.push({ label: field.label, lines });
-      totalDetailRows += Math.max(lines.length, 1);
-    }
+    for (let next = 0; next < detailLines.length;) {
+      // Whenever not one more line fits, the first one included: without room
+      // for a line this loop would never end.
+      if (y < floor) startPage();
+      const onThisPage: typeof detailLines = [];
+      let height = 0;
+      while (next < detailLines.length && y - height >= floor) {
+        height += detailLines[next].height;
+        onThisPage.push(detailLines[next++]);
+      }
 
-    const detailsHeight = totalDetailRows * rowHeight + 10;
+      stream += `0.976 0.98 0.984 rg\n`; // #f9fafb
+      stream += `${margin} ${y - height + 10} ${contentWidth} ${height + 5} re f\n`;
+      // Border
+      stream += `0.898 0.906 0.922 RG\n`;
+      stream += `0.5 w\n`;
+      stream += `${margin} ${y - height + 10} ${contentWidth} ${height + 5} re S\n`;
 
-    // Clamp to available space to prevent overflow off page
-    const availableSpace = y - (margin + 140); // leave room for message/banner/footer
-    const clampedHeight = Math.min(detailsHeight, availableSpace);
-
-    stream += `0.976 0.98 0.984 rg\n`; // #f9fafb
-    stream += `${margin} ${y - clampedHeight + 15} ${contentWidth} ${clampedHeight} re f\n`;
-    // Border
-    stream += `0.898 0.906 0.922 RG\n`;
-    stream += `0.5 w\n`;
-    stream += `${margin} ${y - clampedHeight + 15} ${contentWidth} ${clampedHeight} re S\n`;
-
-    for (const field of fieldWrapped) {
-      // Check if we've run out of space
-      if (y < margin + 140) break;
-
-      stream += `BT\n`;
-      stream += `0.42 0.45 0.50 rg\n`; // muted for label
-      stream += `/F2 10 Tf\n`;
-      stream += `${labelX} ${y} Td\n`;
-      stream += `(${pdfEscape(field.label)}:) Tj\n`;
-      stream += `ET\n`;
-
-      // Render each wrapped line of the value
-      for (let i = 0; i < field.lines.length; i++) {
+      for (const line of onThisPage) {
+        if (line.label) {
+          stream += `BT\n`;
+          stream += `0.42 0.45 0.50 rg\n`; // muted for label
+          stream += `/F2 10 Tf\n`;
+          stream += `${labelX} ${y} Td\n`;
+          stream += `(${pdfEscape(line.label)}) Tj\n`;
+          stream += `ET\n`;
+        }
         stream += `BT\n`;
         stream += `0.067 0.094 0.153 rg\n`; // dark for value
         stream += `/F1 10 Tf\n`;
         stream += `${valueX} ${y} Td\n`;
-        stream += `(${pdfEscape(field.lines[i])}) Tj\n`;
+        stream += `(${pdfEscape(line.text)}) Tj\n`;
         stream += `ET\n`;
-        if (i < field.lines.length - 1) y -= 14; // tighter line spacing for wraps
+        y -= line.height;
       }
-
-      y -= rowHeight;
     }
 
     y -= 15;
 
     // ── Message section (if present) ─────────────────────────────────────────
     if (data.message && data.message.trim()) {
+      if (y < margin + 200) startPage();
       stream += `BT\n`;
       stream += `0.427 0.157 0.851 rg\n`;
       stream += `/F2 12 Tf\n`;
@@ -359,67 +384,37 @@ export function generateContactPdf(data: ContactPdfData): string {
     stream += `(Action Required: Please respond to this enquiry within 24 hours.) Tj\n`;
     stream += `ET\n`;
 
-    y -= bannerHeight + 20;
-
-    // ── Footer ───────────────────────────────────────────────────────────────
-    const footerY = margin + 20;
-    // Divider
-    stream += `0.898 0.906 0.922 RG\n`;
-    stream += `0.5 w\n`;
-    stream += `${margin} ${footerY + 15} m ${pageWidth - margin} ${footerY + 15} l S\n`;
-
-    stream += `BT\n`;
-    stream += `0.42 0.45 0.50 rg\n`;
-    stream += `/F1 8 Tf\n`;
-    stream += `${margin} ${footerY} Td\n`;
-    stream += `(Navigate Wealth  |  FSP 54606  |  info@navigatewealth.co  |  \\(+27\\) 12-667-2505) Tj\n`;
-    stream += `ET\n`;
-
-    stream += `BT\n`;
-    stream += `0.42 0.45 0.50 rg\n`;
-    stream += `/F1 7 Tf\n`;
-    stream += `${margin} ${footerY - 14} Td\n`;
-    stream += `(First Floor, Milestone Place Block A, 25 Sovereign Drive, Route 21 Business Park, Pretoria, 0157) Tj\n`;
-    stream += `ET\n`;
+    pages.push(stream + footer(margin, pageWidth));
 
     // --- Assemble PDF objects ------------------------------------------------
     const objects: string[] = [];
-    const offsets: number[] = [];
-    let currentOffset = 0;
 
     function addObject(content: string): number {
       const objNum = objects.length + 1;
-      const obj = `${objNum} 0 obj\n${content}\nendobj\n`;
-      offsets.push(currentOffset);
-      currentOffset += encode(obj).length;
-      objects.push(obj);
+      objects.push(`${objNum} 0 obj\n${content}\nendobj\n`);
       return objNum;
     }
+
+    // The fonts and the logo are objects 3 to 5; each page is two objects after them.
+    const firstPage = HEADER_LOGO ? 6 : 5;
 
     // Object 1: Catalog
     addObject(`<< /Type /Catalog /Pages 2 0 R >>`);
 
     // Object 2: Pages
-    addObject(`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`);
-
-    // Object 3: Page
     addObject(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >>${HEADER_LOGO ? ' /XObject << /Im1 7 0 R >>' : ''} >> >>`,
+      `<< /Type /Pages /Kids [${pages.map((_, i) => `${firstPage + 2 * i} 0 R`).join(' ')}] /Count ${pages.length} >>`,
     );
 
-    // Object 4: Content stream
-    const streamBytes = encode(stream);
-    addObject(`<< /Length ${streamBytes.length} >>\nstream\n${stream}\nendstream`);
-
-    // Object 5: Font (Helvetica)
+    // Object 3: Font (Helvetica)
     addObject(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>`);
 
-    // Object 6: Font (Helvetica-Bold)
+    // Object 4: Font (Helvetica-Bold)
     addObject(
       `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>`,
     );
 
-    // Object 7: the header logo
+    // Object 5: the header logo
     if (HEADER_LOGO) {
       addObject(
         `<< /Type /XObject /Subtype /Image /Width ${HEADER_LOGO.width} /Height ${HEADER_LOGO.height}` +
@@ -427,6 +422,14 @@ export function generateContactPdf(data: ContactPdfData): string {
           ` /DecodeParms << /Predictor 15 /Colors 3 /BitsPerComponent 8 /Columns ${HEADER_LOGO.width} >>` +
           ` /Length ${HEADER_LOGO.data.length} >>\nstream\n${HEADER_LOGO.data}\nendstream`,
       );
+    }
+
+    for (const page of pages) {
+      const contents = objects.length + 2;
+      addObject(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Contents ${contents} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${HEADER_LOGO ? ' /XObject << /Im1 5 0 R >>' : ''} >> >>`,
+      );
+      addObject(`<< /Length ${encode(page).length} >>\nstream\n${page}\nendstream`);
     }
 
     // --- Build final PDF bytes -----------------------------------------------
@@ -471,6 +474,31 @@ export function generateContactPdf(data: ContactPdfData): string {
 }
 
 // ── Utility functions ────────────────────────────────────────────────────────
+
+/** The firm's details at the foot of a page. */
+function footer(margin: number, pageWidth: number): string {
+  const footerY = margin + 20;
+  let stream = '';
+  // Divider
+  stream += `0.898 0.906 0.922 RG\n`;
+  stream += `0.5 w\n`;
+  stream += `${margin} ${footerY + 15} m ${pageWidth - margin} ${footerY + 15} l S\n`;
+
+  stream += `BT\n`;
+  stream += `0.42 0.45 0.50 rg\n`;
+  stream += `/F1 8 Tf\n`;
+  stream += `${margin} ${footerY} Td\n`;
+  stream += `(Navigate Wealth  |  FSP 54606  |  info@navigatewealth.co  |  \\(+27\\) 12-667-2505) Tj\n`;
+  stream += `ET\n`;
+
+  stream += `BT\n`;
+  stream += `0.42 0.45 0.50 rg\n`;
+  stream += `/F1 7 Tf\n`;
+  stream += `${margin} ${footerY - 14} Td\n`;
+  stream += `(First Floor, Milestone Place Block A, 25 Sovereign Drive, Route 21 Business Park, Pretoria, 0157) Tj\n`;
+  stream += `ET\n`;
+  return stream;
+}
 
 function formatTimestamp(iso: string): string {
   try {

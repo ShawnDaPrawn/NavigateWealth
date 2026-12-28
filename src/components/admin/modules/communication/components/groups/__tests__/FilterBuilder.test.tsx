@@ -86,6 +86,23 @@ describe('ranges for automatic group membership', () => {
   );
 });
 
+it('leaves the saved group as it is until the change is saved', async () => {
+  const saved = {
+    ageFilters: [{ min: 30 }, { min: 60 }],
+    productFilters: [{ type: 'medical_aid' }],
+  };
+  const before = structuredClone(saved);
+  const onChange = editGroup(saved);
+  const [type, minAge] = [screen.getAllByRole('combobox')[0], screen.getAllByRole('textbox')[0]];
+  fireEvent.change(minAge, { target: { value: '40' } });
+  await select(type, provider.name);
+  expect(onChange).toHaveBeenLastCalledWith({
+    ageFilters: [{ min: 40 }, { min: 60 }],
+    productFilters: [{ provider: provider.name, type: 'medical_aid' }],
+  });
+  expect(saved).toEqual(before);
+});
+
 async function select(trigger: HTMLElement, label: string) {
   fireEvent.keyDown(trigger, { key: 'ArrowDown' });
   fireEvent.keyDown(await screen.findByRole('option', { name: label }), { key: 'Enter' });

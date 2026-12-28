@@ -298,7 +298,7 @@ it('rejects malformed contacts and retries a newsletter edit without replacing m
   enter(/name@example.com/, 'NEW@example.test');
   enter(/Full name/, ' Lee ');
   click('Save Group');
-  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to save group'));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Offline'));
   expect(screen.getByDisplayValue('NEW@example.test')).toBeTruthy();
   click('Save Group');
   await screen.findByText('Investors');

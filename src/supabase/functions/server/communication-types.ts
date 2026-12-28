@@ -5,45 +5,14 @@
  * - campaign-types.ts (advanced campaign & group types)
  * - types.ts (message & template types)
  */
+import type { GroupFilterConfig } from '../../../shared/communication/groupRules.ts';
 import type { CampaignSchedule } from '../../../shared/communication/schedule.ts';
+
+export type { GroupFilterConfig };
 
 // ============================================================================
 // GROUP TYPES
 // ============================================================================
-
-export interface GroupFilterConfig {
-  productFilters?: {
-    provider?: string;
-    type?: string;
-  }[];
-  netWorthFilters?: {
-    min?: number;
-    max?: number;
-  }[];
-  ageFilters?: {
-    min?: number;
-    max?: number;
-  }[];
-  maritalStatusFilters?: string[];
-  employmentStatusFilters?: string[];
-  genderFilters?: string[];
-  countryFilters?: string[];
-  incomeFilters?: {
-    min?: number;
-    max?: number;
-  }[];
-  occupationFilters?: string[];
-  dependantCountFilters?: {
-    min?: number;
-    max?: number;
-  }[];
-  retirementAgeFilters?: {
-    min?: number;
-    max?: number;
-  }[];
-  hasAssetsFilter?: boolean;
-  hasLiabilitiesFilter?: boolean;
-}
 
 /**
  * External contact — a non-client subscriber (e.g. newsletter sign-up).

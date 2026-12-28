@@ -11,6 +11,7 @@
  */
 
 import { ValidationError } from './error.middleware.ts';
+import { withCurrentMembers } from './communication-group-members.ts';
 import { getGroupById, getGroups } from './communication-repo.ts';
 import { getAllClients } from './communication-messaging.ts';
 import { listSubscribers } from './newsletter-service.ts';
@@ -70,14 +71,14 @@ export interface ResolvedAudience {
 
 /**
  * Resolve group membership into a frozen recipient snapshot.
- * External contacts come straight off the groups; client members are resolved
- * through the communication client list (active clients only). Explicit
- * newsletter opt-outs are removed last, whatever group they sit in.
+ * External contacts come straight off the groups; client members are the ones a
+ * group's rules match now, resolved through the communication client list (active
+ * clients only). Explicit newsletter opt-outs are removed last, whatever group
+ * they sit in.
  */
 export async function resolveAudience(listIds: string[]): Promise<ResolvedAudience> {
-  const groups = (await Promise.all(listIds.map((gid) => getGroupById(gid)))).filter(
-    (g): g is NonNullable<typeof g> => Boolean(g),
-  );
+  const stored = await Promise.all(listIds.map((gid) => getGroupById(gid)));
+  const groups = await withCurrentMembers(stored.filter((group) => group !== null));
 
   const needsClients = groups.some((g) => (g.clientIds || []).length > 0);
   const clientById = new Map<string, { email: string; name: string }>();

@@ -39,14 +39,13 @@ import {
   NEWSLETTER_GROUP_ID,
   formatGroupDate,
   groupKind,
-  hasDynamicFilters,
   isValidEmail,
   matchCountLabel,
   GROUP_PREVIEW_DEBOUNCE_MS,
   type GroupEditorView,
 } from './groupModel';
 import { useGroupEditorOptions } from './useClientGroups';
-import { handPickedClientIds } from '@/shared/communication/handPickedClients';
+import { handPickedClientIds, hasRules } from '@/shared/communication/groupRules';
 import { Crumbs } from '../Crumbs';
 
 interface GroupEditorPageProps {
@@ -93,7 +92,7 @@ export function GroupEditorPage({ group, onClose, onChanged }: GroupEditorPagePr
 
   const activeView: GroupEditorView = isNewsletter ? 'contacts' : view;
   const validContactCount = externalContacts.filter((c) => isValidEmail(c.email)).length;
-  const dynamic = hasDynamicFilters(filterConfig);
+  const dynamic = hasRules(filterConfig);
 
   // Live count of who the rules match, refreshed shortly after each change.
   const [preview, setPreview] = useState<
@@ -189,7 +188,7 @@ export function GroupEditorPage({ group, onClose, onChanged }: GroupEditorPagePr
       onClose();
     } catch (error) {
       console.error('Failed to save group:', error);
-      toast.error('Could not save the group');
+      toast.error(error instanceof Error ? error.message : 'Could not save the group');
     } finally {
       setSaving(false);
     }

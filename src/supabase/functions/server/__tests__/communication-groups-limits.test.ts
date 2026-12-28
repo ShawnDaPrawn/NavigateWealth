@@ -291,6 +291,55 @@ describe('communication group membership', () => {
     expect(group.clientCount).toBe(1);
   });
 
+  describe('while the clients or their policies cannot be read', () => {
+    const products = { filterConfig: { productFilters } };
+    beforeEach(() => {
+      clients.mockResolvedValue([{ id: 'a' }]);
+      store.set('policies:client:a', [{ provider: 'Acme', type: 'Risk' }]);
+    });
+
+    it('saves no group with rules, because nobody knows who is in it', async () => {
+      const group = await createGroup({ name: 'Acme', ...products });
+      expect(group.clientIds).toEqual(['a']);
+      mget.mockRejectedValue(new Error('Policy storage offline'));
+      const refusal = { statusCode: 503, message: expect.stringContaining('Nothing was saved') };
+      await expect(createGroup({ name: 'Second', ...products })).rejects.toMatchObject(refusal);
+      await expect(updateGroup(group.id, { name: 'Renamed', ...products })).rejects.toMatchObject(
+        refusal,
+      );
+      expect([...store.values()].filter((row) => (row as { name?: string }).name)).toEqual([group]);
+    });
+
+    it('leaves the provider groups alone', async () => {
+      stale.mockResolvedValue(true);
+      mget.mockRejectedValue(new Error('Policy storage offline'));
+      await getAllGroups();
+      expect(sync).not.toHaveBeenCalled();
+    });
+  });
+
+  it('does not keep a rule that was added and left blank', async () => {
+    clients.mockResolvedValue([{ id: 'a', profile: { nationality: 'ZA', age: 40 } }]);
+    const group = await createGroup({
+      name: 'Two rows',
+      clientIds: ['picked'],
+      filterConfig: { ageFilters: [{}], productFilters: [{}] },
+    });
+    expect(group).toMatchObject({ filterConfig: {}, clientIds: ['picked'] });
+    expect(clients).not.toHaveBeenCalled();
+  });
+
+  it('counts a birthday from the day itself, in South Africa', async () => {
+    const dateOfBirth = '1961-05-02';
+    clients.mockResolvedValue([{ id: 'a', profile: { personalInformation: { dateOfBirth } } }]);
+    const age = async (now: string) => {
+      vi.setSystemTime(new Date(now));
+      return (await repo.fetchMatcherClients(false))[0].age;
+    };
+    expect(await age('2026-05-01T21:59:00Z')).toBe(64);
+    expect(await age('2026-05-01T22:00:00Z')).toBe(65);
+  });
+
   it.each(['sys_all', 'sys_provider_acme'])(
     'protects %s from replacement and deletion',
     async (id) => {
@@ -315,13 +364,7 @@ describe('newsletter group changes', () => {
     store.set('communication:groups:' + id, {
       id,
       type: 'system',
-      externalContacts: [
-        outside,
-        contact('unknown@example.com'),
-        contact(retained.email),
-        contact('broken'),
-        contact(''),
-      ],
+      externalContacts: [outside, contact('unknown@example.com'), contact('broken'), contact('')],
     });
     store.set('newsletter:' + outside.email, { ...outside, active: true });
     store.set('newsletter:' + retained.email, {
@@ -359,6 +402,34 @@ describe('newsletter group changes', () => {
       active: true,
     });
     expect([...store.keys()].filter((key) => key.startsWith('newsletter:'))).toHaveLength(3);
+  });
+
+  it('leaves somebody out who unsubscribed while the group was open', async () => {
+    const left = {
+      active: false,
+      unsubscribedAt: '2026-05-01T11:00:00.000Z',
+      removedBy: 'one-click',
+    };
+    const gone = contact('gone@example.com');
+    const listed = contact('listed@example.com');
+    store.set('newsletter:gone@example.com', { email: gone.email, ...left });
+    store.set('newsletter:listed@example.com', { email: listed.email, ...left });
+    // Leaving took one of them off the list. The editor still shows both.
+    store.set('communication:groups:' + id, { id, type: 'system', externalContacts: [listed] });
+    await updateGroup(id, {
+      externalContacts: [gone, { ...listed, name: 'Lee Listed' }, contact('new@example.com')],
+    });
+    expect(store.get('newsletter:gone@example.com')).toMatchObject(left);
+    expect(store.get('newsletter:listed@example.com')).toMatchObject(left);
+    expect(store.get('newsletter:new@example.com')).toMatchObject({ active: true });
+
+    const again = { ...gone, subscribedAt: '2026-05-01T12:00:00.000Z' };
+    store.set('communication:groups:' + id, { id, type: 'system', externalContacts: [] });
+    await updateGroup(id, { externalContacts: [again] });
+    expect(store.get('newsletter:gone@example.com')).toMatchObject({
+      active: true,
+      unsubscribedAt: null,
+    });
   });
 
   it('handles first import, resolves duplicate addresses once and keeps an existing display name', async () => {

@@ -56,7 +56,7 @@ export async function authenticateUser(
   const context = moduleName || 'fna';
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    log.error(`[${context}] No auth header or invalid format`);
+    log.warn(`[${context}] No auth header or invalid format`);
     throw new Error('Unauthorized');
   }
 
@@ -69,8 +69,17 @@ export async function authenticateUser(
       error,
     } = await getSupabase().auth.getUser(token);
 
+    // As in auth-mw: a sign-in service that does not answer is not a refusal.
+    if (error?.name === 'AuthRetryableFetchError') {
+      log.error(`[${context}] The sign-in service did not answer`, error);
+      throw new AuthError(
+        'Your sign-in could not be checked. Please try again in a minute.',
+        503,
+        'AUTH_UNAVAILABLE',
+      );
+    }
     if (error || !user) {
-      log.error(`[${context}] Auth validation failed`, error);
+      log.warn(`[${context}] Session refused`, { reason: error?.message });
       throw new Error('Unauthorized');
     }
 
