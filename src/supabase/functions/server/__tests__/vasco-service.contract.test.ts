@@ -30,7 +30,28 @@ vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
 
-const rag = vi.hoisted(() => ({ retrieveContext: vi.fn(async () => [] as unknown[]) }));
+const rag = vi.hoisted(() => ({
+  retrieveContext: vi.fn(async () => [] as unknown[]),
+  loadSources: vi.fn(async () => ({
+    sources: [
+      {
+        sourceType: 'article',
+        title: 'The university bill that arrives before the first lecture',
+        slug: 'university-bill',
+      },
+      {
+        sourceType: 'article',
+        title: 'Understanding Tax-Free Savings',
+        slug: 'understanding-tfsa',
+      },
+      {
+        sourceType: 'article',
+        title: 'Retirement Annuities Explained',
+        slug: 'retirement-annuities',
+      },
+    ],
+  })),
+}));
 vi.mock('../vasco-rag-service.ts', () => rag);
 
 const prompts = vi.hoisted(() => ({
@@ -312,7 +333,7 @@ describe('chat', () => {
 // ============================================================================
 
 describe('chatStream', () => {
-  it('streams the answer and closes with the session id and citations', async () => {
+  it('streams the answer and closes with the session id and the article it names', async () => {
     rag.retrieveContext.mockResolvedValue([
       {
         sourceType: 'article',
@@ -320,9 +341,15 @@ describe('chatStream', () => {
         articleSlug: 'understanding-tfsa',
         text: 'A TFSA allows R36,000 per tax year.',
       },
+      {
+        sourceType: 'article',
+        articleTitle: 'The university bill that arrives before the first lecture',
+        articleSlug: 'university-bill',
+        text: 'Fees are due in January.',
+      },
     ]);
     api.reset();
-    api.queue(textRound(['A TFSA ', 'is tax free.']));
+    api.queue(textRound(['It is tax free. Read “Understanding ', 'Tax-Free Savings”.']));
 
     const result = await chatStream({
       messages: [{ role: 'user', content: 'What is a TFSA?' }],
@@ -332,8 +359,8 @@ describe('chatStream', () => {
 
     expect(result.sessionId).toBe('sess-9');
     expect(events).toEqual([
-      { type: 'chunk', content: 'A TFSA ' },
-      { type: 'chunk', content: 'is tax free.' },
+      { type: 'chunk', content: 'It is tax free. Read “Understanding ' },
+      { type: 'chunk', content: 'Tax-Free Savings”.' },
       {
         type: 'done',
         artifacts: [],
@@ -376,8 +403,9 @@ describe('chat with retrieved article context', () => {
     },
   ];
 
-  it('injects the retrieved article text and returns deduplicated citations', async () => {
+  it('injects the retrieved article text and links each article the answer names once', async () => {
     rag.retrieveContext.mockResolvedValue(CONTEXTS);
+    openAiReplies('See “Understanding Tax-Free Savings” and “Retirement Annuities Explained”.');
     const res = await chat({
       messages: [{ role: 'user', content: 'How much can I put in a TFSA?' }],
     });
@@ -405,6 +433,29 @@ describe('chat with retrieved article context', () => {
     expect(instructions).toContain('Section 11F');
     // Retrieved text is instruction-side context, never a turn of conversation.
     expect(input).toEqual([{ role: 'user', content: 'How much can I put in a TFSA?' }]);
+  });
+
+  it('links no article the answer leaves out, and still says the library had a match', async () => {
+    rag.retrieveContext.mockResolvedValue(CONTEXTS);
+    const res = await chat({ messages: [{ role: 'user', content: 'What are your fees?' }] });
+
+    expect(res.reply).toBe('A considered answer.');
+    expect(res.citations).toEqual([]);
+    expect(res.hadRagContext).toBe(true);
+  });
+
+  it('links an article Vasco knows only from earlier in the conversation', async () => {
+    openAiReplies('I mentioned **Retirement Annuities Explained**.');
+    const res = await chat({
+      messages: [
+        { role: 'user', content: 'How do I pay less tax?' },
+        { role: 'assistant', content: 'Read “Retirement Annuities Explained”.' },
+        { role: 'user', content: 'Which article did you mention?' },
+      ],
+    });
+
+    expect(res.citations.map(({ slug }) => slug)).toEqual(['retirement-annuities']);
+    expect(res.hadRagContext).toBe(false);
   });
 
   it('labels a knowledge library entry as such and offers no article link for it', async () => {

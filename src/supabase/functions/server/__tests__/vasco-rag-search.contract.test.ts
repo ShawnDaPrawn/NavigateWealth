@@ -7,6 +7,8 @@ vi.mock('../kv_store.tsx', async () =>
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
+vi.mock('../client-portal-service.ts', () => ({ getPortfolioSummary: vi.fn() }));
+vi.mock('../client-management-service.ts', () => ({ ClientsService: class {} }));
 import { kvStore } from './helpers/contract-harness.ts';
 import { mget } from '../kv_store.tsx';
 
@@ -16,6 +18,7 @@ vi.stubGlobal(
   vi.fn(async () => Response.json({ data: [{ index: 0, embedding: [1, 0] }] })),
 );
 const { retrieveContext } = await import('../vasco-rag-service.ts');
+const { articlesNamedIn } = await import('../vasco-surfaces.ts');
 
 /** An indexed article whose passages are this close to the question, 0 to 1. */
 function article(id: string, closeness: number[], indexed: Record<string, string> = {}) {
@@ -71,4 +74,17 @@ it('reads the vectors once for all the searches of one answer, and again after a
   article('limits', [0.5], { contentHash: 'h2', indexedAt: '2026-12-02T08:00:00.000Z' });
   expect(await titles()).toEqual(['0.7', '0.6', '0.5']);
   expect(vectorReads()).toBe(3);
+});
+
+it('links an indexed article that an answer names', async () => {
+  article('limits', [0.9], { title: 'Understanding TFSA limits', slug: 'tfsa-limits' });
+  article('scams', [0.9], { title: 'Holiday scams', slug: 'scams' });
+
+  expect(await articlesNamedIn('Read “Understanding TFSA limits”.')).toEqual([
+    {
+      title: 'Understanding TFSA limits',
+      slug: 'tfsa-limits',
+      url: '/resources/article/tfsa-limits',
+    },
+  ]);
 });

@@ -499,7 +499,7 @@ function legacyKnowledgeToSource(meta: IndexedKnowledgeMeta): IndexedSource {
  * Every indexed source. Per-source rows win; a pre-migration index document's
  * embedded lists fill in anything not yet written as a row.
  */
-async function loadSources(
+export async function loadSources(
   reason: string,
 ): Promise<{ sources: IndexedSource[]; index: ArticleIndex | null }> {
   const [rows, index] = await Promise.all([srcRepo.listAll(reason), indexRepo.get(INDEX_ID)]);
