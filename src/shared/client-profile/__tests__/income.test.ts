@@ -21,6 +21,21 @@ describe('withBothIncomes', () => {
     });
   });
 
+  it('keeps an income that the client took out, and not the R0 a new profile starts with', () => {
+    const month = { netIncome: 0, netMonthlyIncome: 45_000 };
+    expect(withBothIncomes({ ...month, netAnnualIncome: 0 })).toEqual({
+      netIncome: 0,
+      netMonthlyIncome: 0,
+      netAnnualIncome: 0,
+    });
+    for (const year of [{ netAnnualIncome: 540_000 }, {}]) {
+      expect(withBothIncomes({ ...month, ...year })).toMatchObject({
+        netIncome: 45_000,
+        netMonthlyIncome: 45_000,
+      });
+    }
+  });
+
   it('adds nothing to a record without an income, and leaves words alone', () => {
     const none = { firstName: 'Sam', netIncome: 0 };
     expect(withBothIncomes(none)).toEqual(none);

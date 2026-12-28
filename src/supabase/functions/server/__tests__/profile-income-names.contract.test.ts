@@ -59,4 +59,11 @@ describe("a client's income a month", () => {
     await save({ title: 'Dr' });
     expect(kvStore.get(key)).toMatchObject({ title: 'Dr', netIncome: 40_000 });
   });
+
+  it('stays out where the client took it out while the page stored its own name only', async () => {
+    kvStore.set(key, { netIncome: 0, netAnnualIncome: 0, netMonthlyIncome: 40_000 });
+    expect(await read()).toMatchObject({ netIncome: 0, netMonthlyIncome: 0 });
+    await save({ title: 'Dr' });
+    expect(kvStore.get(key)).toMatchObject({ title: 'Dr', netIncome: 0, netMonthlyIncome: 0 });
+  });
 });

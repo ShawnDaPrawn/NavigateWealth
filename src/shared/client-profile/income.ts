@@ -5,8 +5,8 @@
  * R0 for staff, and what staff had typed stood at R0 for the client.
  */
 const INCOME_NAMES = [
-  ['grossIncome', 'grossMonthlyIncome'],
-  ['netIncome', 'netMonthlyIncome'],
+  ['grossIncome', 'grossMonthlyIncome', 'grossAnnualIncome'],
+  ['netIncome', 'netMonthlyIncome', 'netAnnualIncome'],
 ] as const;
 
 type Fields = Record<string, unknown>;
@@ -19,12 +19,18 @@ function amountOf(value: unknown): unknown {
 /**
  * A record with each income under both names. Staff's page stores both and the
  * client's only its own, so where the two differ the client's is the later one.
+ *
+ * R0 under the client's name says nothing by itself: every new profile starts
+ * with it. Both pages store the year's income along with the month's, so with
+ * R0 for the year as well, the client took the income out.
  */
 export function withBothIncomes(record: Fields): Fields {
   const both = { ...record };
-  for (const [ownName, staffName] of INCOME_NAMES) {
-    const amount = amountOf(record[ownName]) || amountOf(record[staffName]);
-    if (amount) both[ownName] = both[staffName] = amount;
+  for (const [ownName, staffName, yearName] of INCOME_NAMES) {
+    const own = amountOf(record[ownName]);
+    const amount = own || amountOf(record[staffName]);
+    const takenOut = own === 0 && amountOf(record[yearName]) === 0;
+    if (amount) both[ownName] = both[staffName] = takenOut ? 0 : amount;
   }
   return both;
 }
