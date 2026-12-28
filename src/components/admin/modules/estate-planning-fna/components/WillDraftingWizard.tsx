@@ -16,8 +16,9 @@
  *  - Step counter in footer
  */
 
-import { useState, useEffect, useMemo } from 'react';
-import { Notice } from '../../../layout/page';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { ErrorState, Notice } from '../../../layout/page';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes/useUnfinishedWork';
 import { WillWizardPage } from './WillWizardPage';
 import { Button } from '../../../../ui/button';
 import { Loader2, CheckCircle2, Check } from 'lucide-react';
@@ -73,6 +74,7 @@ export function WillDraftingWizard({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
   const [isLoadingDraft, setIsLoadingDraft] = useState(false);
+  const [draftFailed, setDraftFailed] = useState(false);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const isLivingWill = willType === 'living_will';
 
@@ -80,6 +82,22 @@ export function WillDraftingWizard({
   const [livingWillData, setLivingWillData] = useState<LivingWillData>(
     createDefaultLivingWillData(),
   );
+
+  // What the adviser changes goes through these two; what is loaded does not.
+  const [changed, setChanged] = useState(false);
+  const editWill: typeof setWillData = (next) => {
+    setChanged(true);
+    setWillData(next);
+  };
+  const editLivingWill: typeof setLivingWillData = (next) => {
+    setChanged(true);
+    setLivingWillData(next);
+  };
+  const { leave, finish, leaveDialog } = useUnfinishedWork({
+    unfinished: changed,
+    message:
+      'What you changed in this will is not saved, and is lost when you leave. To keep it, stay and choose Save & exit.',
+  });
 
   // ── Reset state when wizard opens for a NEW draft ────────────────
   useEffect(() => {
@@ -99,36 +117,37 @@ export function WillDraftingWizard({
   }, [open, existingWillId, isLivingWill]);
 
   // ── Resume Draft: load existing will data ────────────────────────
-  useEffect(() => {
-    if (!open || !existingWillId) return;
-    const loadExistingDraft = async () => {
-      setIsLoadingDraft(true);
-      try {
-        const result = await api.get<{
-          success?: boolean;
-          data?: { type?: string; data?: unknown };
-          error?: string;
-        }>(`/estate-planning-fna/wills/${existingWillId}`);
-        if (!result.success || !result.data) throw new Error(result.error || 'Draft not found');
+  const loadDraft = useCallback(async () => {
+    setIsLoadingDraft(true);
+    setDraftFailed(false);
+    try {
+      const result = await api.get<{
+        success?: boolean;
+        data?: { type?: string; data?: unknown };
+        error?: string;
+      }>(`/estate-planning-fna/wills/${existingWillId}`);
+      if (!result.success || !result.data) throw new Error(result.error || 'Draft not found');
 
-        const existing = result.data;
-        if (existing.type === 'living_will') {
-          setLivingWillData(existing.data as LivingWillData);
-        } else {
-          setWillData(existing.data as WillData);
-        }
-        toast.success('Draft loaded', {
-          description: 'You can continue editing where you left off.',
-        });
-      } catch (err) {
-        console.error('Error loading existing will draft:', err);
-        toast.error('Failed to load existing draft. Starting fresh.');
-      } finally {
-        setIsLoadingDraft(false);
+      const existing = result.data;
+      if (existing.type === 'living_will') {
+        setLivingWillData(existing.data as LivingWillData);
+      } else {
+        setWillData(existing.data as WillData);
       }
-    };
-    loadExistingDraft();
-  }, [open, existingWillId]);
+      toast.success('Draft loaded', {
+        description: 'You can continue editing where you left off.',
+      });
+    } catch (err) {
+      // Never an empty form here: saving it would replace the draft.
+      console.error('Error loading existing will draft:', err);
+      setDraftFailed(true);
+    } finally {
+      setIsLoadingDraft(false);
+    }
+  }, [existingWillId]);
+  useEffect(() => {
+    if (open && existingWillId) void loadDraft();
+  }, [open, existingWillId, loadDraft]);
 
   // ── Fetch and pre-fill client profile on mount ──────────────────
   useEffect(() => {
@@ -157,6 +176,9 @@ export function WillDraftingWizard({
         });
       } catch (err) {
         console.error('Error fetching client profile for will pre-fill:', err);
+        toast.error('The client’s details could not be loaded', {
+          description: 'Fill them in yourself, or close this page and try again.',
+        });
       } finally {
         setIsLoadingProfile(false);
       }
@@ -216,7 +238,11 @@ export function WillDraftingWizard({
       });
       return;
     }
+    await saveDraft();
+  };
 
+  /** A draft may be unfinished: "Save & exit" keeps it as it stands, to go on with later. */
+  const saveDraft = async () => {
     setIsSubmitting(true);
     const isUpdate = !!existingWillId;
     const toastId = toast.loading(isUpdate ? 'Updating will draft...' : 'Saving will draft...');
@@ -239,6 +265,7 @@ export function WillDraftingWizard({
       }
 
       toast.success(`Will draft ${isUpdate ? 'updated' : 'saved'} successfully`, { id: toastId });
+      finish();
       onComplete();
       onClose();
     } catch (err) {
@@ -266,7 +293,11 @@ export function WillDraftingWizard({
     addBequest,
     updateBequest,
     removeBequest,
-  } = createWillCollectionHandlers({ isLivingWill, setWillData, setLivingWillData });
+  } = createWillCollectionHandlers({
+    isLivingWill,
+    setWillData: editWill,
+    setLivingWillData: editLivingWill,
+  });
   const beneficiaryTotal = useMemo(
     () => willData.beneficiaries.reduce((s, b) => s + b.percentage, 0),
     [willData.beneficiaries],
@@ -330,7 +361,7 @@ export function WillDraftingWizard({
           <StepFuneralWishes
             funeralWishes={willData.funeralWishes}
             additionalClauses={willData.additionalClauses}
-            onUpdate={(field, value) => setWillData((prev) => ({ ...prev, [field]: value }))}
+            onUpdate={(field, value) => editWill((prev) => ({ ...prev, [field]: value }))}
           />
         );
 
@@ -349,13 +380,13 @@ export function WillDraftingWizard({
           <StepLifeSustaining
             treatment={livingWillData.lifeSustainingTreatment}
             onTreatmentChange={(treatment, option) =>
-              setLivingWillData((prev) => ({
+              editLivingWill((prev) => ({
                 ...prev,
                 lifeSustainingTreatment: { ...prev.lifeSustainingTreatment, [treatment]: option },
               }))
             }
             onInstructionsChange={(instructions) =>
-              setLivingWillData((prev) => ({
+              editLivingWill((prev) => ({
                 ...prev,
                 lifeSustainingTreatment: {
                   ...prev.lifeSustainingTreatment,
@@ -371,13 +402,13 @@ export function WillDraftingWizard({
           <StepPainManagement
             painManagement={livingWillData.painManagement}
             onToggle={(field, value) =>
-              setLivingWillData((prev) => ({
+              editLivingWill((prev) => ({
                 ...prev,
                 painManagement: { ...prev.painManagement, [field]: value },
               }))
             }
             onInstructionsChange={(instructions) =>
-              setLivingWillData((prev) => ({
+              editLivingWill((prev) => ({
                 ...prev,
                 painManagement: { ...prev.painManagement, additionalInstructions: instructions },
               }))
@@ -390,7 +421,7 @@ export function WillDraftingWizard({
           <StepOrganDonation
             organDonation={livingWillData.organDonation}
             onDonorChange={(isDonor) =>
-              setLivingWillData((prev) => ({
+              editLivingWill((prev) => ({
                 ...prev,
                 organDonation: {
                   ...prev.organDonation,
@@ -400,19 +431,19 @@ export function WillDraftingWizard({
               }))
             }
             onTypeChange={(type) =>
-              setLivingWillData((prev) => ({
+              editLivingWill((prev) => ({
                 ...prev,
                 organDonation: { ...prev.organDonation, donationType: type },
               }))
             }
             onSpecificOrgansChange={(organs) =>
-              setLivingWillData((prev) => ({
+              editLivingWill((prev) => ({
                 ...prev,
                 organDonation: { ...prev.organDonation, specificOrgans: organs },
               }))
             }
             onInstructionsChange={(instructions) =>
-              setLivingWillData((prev) => ({
+              editLivingWill((prev) => ({
                 ...prev,
                 organDonation: { ...prev.organDonation, additionalInstructions: instructions },
               }))
@@ -425,7 +456,7 @@ export function WillDraftingWizard({
           <StepLivingWillWishes
             funeralWishes={livingWillData.funeralWishes}
             additionalDirectives={livingWillData.additionalDirectives}
-            onUpdate={(field, value) => setLivingWillData((prev) => ({ ...prev, [field]: value }))}
+            onUpdate={(field, value) => editLivingWill((prev) => ({ ...prev, [field]: value }))}
           />
         );
 
@@ -454,6 +485,7 @@ export function WillDraftingWizard({
   // Main Render
   // ═══════════════════════════════════════════════════════
 
+  const notReady = isLoadingProfile || isLoadingDraft || draftFailed;
   const willTitle = `${existingWillId ? 'Resume' : 'Draft'} ${
     isLivingWill ? 'Living Will' : 'Last Will & Testament'
   }`;
@@ -463,13 +495,10 @@ export function WillDraftingWizard({
       open={open}
       title={willTitle}
       description={[clientName, existingWillId ? 'draft' : 'new draft'].filter(Boolean).join(' · ')}
-      onClose={onClose}
+      onClose={() => leave(onClose)}
       currentStepLabel={steps[currentStepIndex]?.label}
       headerActions={
-        <Button
-          onClick={handleSubmit}
-          disabled={isSubmitting || isLoadingProfile || isLoadingDraft}
-        >
+        <Button onClick={saveDraft} disabled={isSubmitting || notReady}>
           {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           Save &amp; exit
         </Button>
@@ -520,24 +549,32 @@ export function WillDraftingWizard({
       )}
 
       {/* ── Step Content ─────────────────────────────────── */}
-      <div className="rounded-xl border border-nw-line bg-white p-6">
-        {isLoadingProfile || isLoadingDraft ? (
-          <div className="flex flex-col items-center justify-center py-20">
-            <Loader2 className="mb-4 h-10 w-10 animate-spin text-[#6d28d9]" aria-hidden="true" />
-            <p className="text-sm font-medium text-gray-700">
-              {isLoadingDraft ? 'Loading existing draft...' : 'Loading client profile...'}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">This may take a moment</p>
-          </div>
-        ) : (
-          renderStepContent()
-        )}
-      </div>
+      {draftFailed ? (
+        <ErrorState
+          title="This draft could not be loaded"
+          description="It is still saved as it was. Try again, or come back to it later."
+          onRetry={() => void loadDraft()}
+        />
+      ) : (
+        <div className="rounded-xl border border-nw-line bg-white p-6">
+          {isLoadingProfile || isLoadingDraft ? (
+            <div className="flex flex-col items-center justify-center py-20">
+              <Loader2 className="mb-4 h-10 w-10 animate-spin text-[#6d28d9]" aria-hidden="true" />
+              <p className="text-sm font-medium text-gray-700">
+                {isLoadingDraft ? 'Loading existing draft...' : 'Loading client profile...'}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">This may take a moment</p>
+            </div>
+          ) : (
+            renderStepContent()
+          )}
+        </div>
+      )}
 
       {/* ── Footer ───────────────────────────────────────── */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={() => leave(onClose)}>
             Cancel
           </Button>
           {currentStepIndex > 0 && (
@@ -551,7 +588,9 @@ export function WillDraftingWizard({
             Step {currentStepIndex + 1} of {steps.length}
           </span>
           {currentStepIndex < steps.length - 1 ? (
-            <Button onClick={handleNext}>Next</Button>
+            <Button onClick={handleNext} disabled={notReady}>
+              Next
+            </Button>
           ) : (
             <Button onClick={handleSubmit} disabled={isSubmitting}>
               {isSubmitting ? (
@@ -569,6 +608,7 @@ export function WillDraftingWizard({
           )}
         </div>
       </div>
+      {leaveDialog}
     </WillWizardPage>
   );
 }

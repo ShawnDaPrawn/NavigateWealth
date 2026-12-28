@@ -1,5 +1,10 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { cleanup, fireEvent, screen, render, waitFor } from '@/test/utils';
+import { cleanup, fireEvent, screen, render, renderInRouter, waitFor, within } from '@/test/utils';
+import { toast } from 'sonner';
+import {
+  UnsavedChangesRegistryProvider,
+  useUnsavedChangesRegistry,
+} from '@/components/shared/unsaved-changes';
 import { WillDraftingWizard } from '../WillDraftingWizard';
 import { createDefaultLivingWillData, createDefaultWillData } from '../WillDraftingTypes';
 import { validateWizardStep, validateWillForSubmit } from '../willWizardValidation';
@@ -14,6 +19,9 @@ const api = vi.hoisted(() => ({
   get: vi.fn(),
   put: vi.fn(),
   post: vi.fn(),
+}));
+vi.mock('sonner', () => ({
+  toast: { error: vi.fn(), success: vi.fn(), loading: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }));
 vi.mock('@/utils/api', () => ({ api }));
 vi.mock('@/utils/api/client', () => ({ api }));
@@ -74,7 +82,9 @@ describe('will drafting', () => {
       clientKeys: { profile_id_number: personalDetails.idNumber, profile_first_name: 'Old name' },
     });
     const onComplete = vi.fn();
-    render(<WillDraftingWizard open {...client} onClose={vi.fn()} onComplete={onComplete} />);
+    renderInRouter(
+      <WillDraftingWizard open {...client} onClose={vi.fn()} onComplete={onComplete} />,
+    );
     expect(await screen.findByDisplayValue(client.clientName)).toBeTruthy();
     expect(screen.getByDisplayValue(personalDetails.idNumber)).toBeTruthy();
     next();
@@ -128,7 +138,7 @@ describe('will drafting', () => {
         ],
       },
     });
-    render(<WillDraftingWizard open {...client} onClose={vi.fn()} onComplete={vi.fn()} />);
+    renderInRouter(<WillDraftingWizard open {...client} onClose={vi.fn()} onComplete={vi.fn()} />);
     expect(await screen.findByDisplayValue('10 Test Road, Western Cape')).toBeTruthy();
     expect(screen.getByRole('combobox').textContent).toBe('Married ANC without Accrual');
     expect(screen.getByDisplayValue('Robin Up')).toBeTruthy();
@@ -146,7 +156,7 @@ describe('will drafting', () => {
       data: { type: 'living_will', data: { ...createDefaultLivingWillData(), personalDetails } },
     });
     const onComplete = vi.fn();
-    render(
+    renderInRouter(
       <WillDraftingWizard
         open
         {...client}
@@ -332,7 +342,7 @@ it('blocks a missing date of birth, then saves corrected identity and spouse det
     profile: { firstName: 'Ali', lastName: 'Example', dateOfBirth: '1988-01-01' },
   });
   const onComplete = vi.fn();
-  render(<WillDraftingWizard open {...client} onClose={vi.fn()} onComplete={onComplete} />);
+  renderInRouter(<WillDraftingWizard open {...client} onClose={vi.fn()} onComplete={onComplete} />);
   const dob = await screen.findByDisplayValue('1988-01-01');
   fill(/Enter full legal name/, 'Ali Testator');
   fill(/8501015009087/, 'Passport-11');
@@ -375,4 +385,149 @@ it('blocks a missing date of birth, then saves corrected identity and spouse det
       }),
     }),
   );
+});
+
+describe('leaving a will half way', () => {
+  const question = () => screen.queryByRole('alertdialog', { name: 'Unsaved Changes' });
+  /** Closes the way the client's page does: through the address, which asks what is open. */
+  function LivingWill({ onClosed }: { onClosed: () => void }) {
+    const { tryLeaveAny } = useUnsavedChangesRegistry();
+    return (
+      <WillDraftingWizard
+        open
+        {...client}
+        onClose={() => tryLeaveAny(onClosed)}
+        onComplete={vi.fn()}
+        existingWillId="living"
+        willType="living_will"
+      />
+    );
+  }
+
+  it('asks once something is changed, and not for what was filled in from the record', async () => {
+    api.get.mockResolvedValue({ profile: { firstName: 'Ali', lastName: 'Example' } });
+    const onClose = vi.fn();
+    renderInRouter(<WillDraftingWizard open {...client} onClose={onClose} onComplete={vi.fn()} />);
+    const name = await screen.findByDisplayValue('Ali Example');
+    click('Cancel');
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(question()).toBeNull();
+
+    fireEvent.change(name, { target: { value: 'Ali B Example' } });
+    click('Cancel');
+    expect(question()).toBeTruthy();
+    click('Stay on Page');
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(screen.getByDisplayValue('Ali B Example')).toBeTruthy();
+
+    click('Cancel');
+    click('Discard Changes');
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks after an answer is chosen in a living will, and not once it is saved', async () => {
+    api.get.mockResolvedValue({
+      success: true,
+      data: {
+        type: 'living_will',
+        data: {
+          ...createDefaultLivingWillData(),
+          personalDetails,
+          healthcareAgents: [
+            {
+              id: 'p',
+              name: 'Pat',
+              isPrimary: true,
+              idNumber: '',
+              relationship: 'Friend',
+              contactDetails: '',
+            },
+          ],
+        },
+      },
+    });
+    const onClosed = vi.fn();
+    renderInRouter(
+      <UnsavedChangesRegistryProvider>
+        <LivingWill onClosed={onClosed} />
+      </UnsavedChangesRegistryProvider>,
+    );
+    await screen.findByDisplayValue(client.clientName);
+    next();
+    next();
+    fill(/additional treatment/, 'Discuss alternatives');
+    click('Cancel');
+    expect(question()).toBeTruthy();
+    click('Stay on Page');
+    click('Save & exit');
+    await waitFor(() => expect(onClosed).toHaveBeenCalledOnce());
+    expect(question()).toBeNull();
+  });
+
+  it('keeps a will that is only half written, and checks it where it is finished', async () => {
+    api.get.mockResolvedValue({
+      success: true,
+      data: { type: 'living_will', data: { ...createDefaultLivingWillData(), personalDetails } },
+    });
+    const onClose = vi.fn();
+    renderInRouter(
+      <WillDraftingWizard
+        open
+        {...client}
+        onClose={onClose}
+        onComplete={vi.fn()}
+        existingWillId="living"
+        willType="living_will"
+      />,
+    );
+    fireEvent.change(await screen.findByDisplayValue(client.clientName), {
+      target: { value: 'Half A Will' },
+    });
+    click('Save & exit');
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(api.put.mock.calls[0][1].data).toMatchObject({
+      personalDetails: { fullName: 'Half A Will' },
+      healthcareAgents: [],
+    });
+  });
+
+  it('never offers an empty form for a draft that could not be loaded', async () => {
+    api.get.mockRejectedValueOnce(new Error('offline'));
+    renderInRouter(
+      <WillDraftingWizard
+        open
+        {...client}
+        onClose={vi.fn()}
+        onComplete={vi.fn()}
+        existingWillId="d4"
+      />,
+    );
+    const failure = await screen.findByRole('alert');
+    expect(within(failure).getByText('This draft could not be loaded')).toBeTruthy();
+    expect(screen.queryByPlaceholderText(/Enter full legal name/)).toBeNull();
+    for (const name of ['Save & exit', 'Next']) {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);
+    }
+
+    api.get.mockResolvedValue({
+      success: true,
+      data: { type: 'last_will', data: { ...createDefaultWillData(), personalDetails } },
+    });
+    click('Try again');
+    expect(await screen.findByDisplayValue(client.clientName)).toBeTruthy();
+    click('Save & exit');
+    await waitFor(() => expect(api.put).toHaveBeenCalledOnce());
+    expect(api.put.mock.calls[0][1].data.personalDetails).toEqual(personalDetails);
+  });
+
+  it('says so when the client’s details could not be loaded', async () => {
+    api.get.mockRejectedValue(new Error('offline'));
+    renderInRouter(<WillDraftingWizard open {...client} onClose={vi.fn()} onComplete={vi.fn()} />);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'The client’s details could not be loaded',
+        expect.anything(),
+      ),
+    );
+  });
 });

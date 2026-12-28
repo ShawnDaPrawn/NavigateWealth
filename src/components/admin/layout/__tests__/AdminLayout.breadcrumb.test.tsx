@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
+import {
+  UnsavedChangesRegistryProvider,
+  useUnfinishedWork,
+} from '@/components/shared/unsaved-changes';
+import { DataRouter } from '@/test/DataRouter';
 import { useBreadcrumbTrail } from '../page';
 
 vi.mock('../Sidebar', () => ({ Sidebar: () => null }));
@@ -38,6 +43,30 @@ describe('top-bar breadcrumb', () => {
 
     fireEvent.click(crumbs().getByRole('button', { name: 'Product Management' }));
     expect(onModuleChange).toHaveBeenCalledWith('product-management');
+  });
+
+  it('asks before a step back leaves something that is not saved', () => {
+    const goBack = vi.fn();
+    function Letter() {
+      useBreadcrumbTrail([{ label: 'Letters', onClick: goBack }, { label: 'Welcome' }]);
+      const { leaveDialog } = useUnfinishedWork({ unfinished: true, message: 'Not saved.' });
+      return leaveDialog;
+    }
+    render(
+      <UnsavedChangesRegistryProvider>
+        <AdminLayout activeModule="communication" onModuleChange={vi.fn()}>
+          <Letter />
+        </AdminLayout>
+      </UnsavedChangesRegistryProvider>,
+      { wrapper: DataRouter },
+    );
+    const step = screen.getByRole('button', { name: 'Letters' });
+    fireEvent.click(step);
+    fireEvent.click(screen.getByRole('button', { name: 'Stay on Page' }));
+    expect(goBack).not.toHaveBeenCalled();
+    fireEvent.click(step);
+    fireEvent.click(screen.getByRole('button', { name: 'Discard Changes' }));
+    expect(goBack).toHaveBeenCalledOnce();
   });
 
   it('shows just the module when nothing is set', () => {
