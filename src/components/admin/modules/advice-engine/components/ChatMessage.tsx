@@ -10,7 +10,7 @@
 import React from 'react';
 import { Copy, Check } from 'lucide-react';
 import { MessageRenderer } from '../../../../shared/MessageRenderer';
-import { formatTimestamp } from '../utils';
+import { formatTime } from '@/shared/formatting/format';
 import type { ChatMessageProps } from '../types';
 
 /**
@@ -62,9 +62,7 @@ export function ChatMessage({ message, onCopy }: ChatMessageProps) {
 
         {/* Timestamp and Copy Button */}
         <div className={`flex items-center gap-2 px-1 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}>
-          <span className="text-[10px] text-muted-foreground">
-            {formatTimestamp(message.timestamp)}
-          </span>
+          <span className="text-[10px] text-muted-foreground">{formatTime(message.timestamp)}</span>
 
           {isAssistant && onCopy && (
             <button

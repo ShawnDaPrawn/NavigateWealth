@@ -259,16 +259,6 @@ export const STORAGE_KEYS = {
   listViewSort: 'publications_list_sort',
 } as const;
 
-// ==================== Date Formats ====================
-
-export const DATE_FORMATS = {
-  display: 'MMM d, yyyy',
-  displayWithTime: 'MMM d, yyyy h:mm a',
-  input: 'yyyy-MM-dd',
-  inputWithTime: "yyyy-MM-dd'T'HH:mm",
-  api: "yyyy-MM-dd'T'HH:mm:ss'Z'",
-} as const;
-
 // ==================== Image Upload ====================
 
 export const IMAGE_UPLOAD_CONFIG = {

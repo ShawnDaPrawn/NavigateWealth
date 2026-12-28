@@ -1,6 +1,6 @@
 /**
  * Shared model for the will-chat interview: server endpoint paths, message
- * length budget, the chat/session shapes, and the two timestamp formatters.
+ * length budget and the chat/session shapes.
  * Used by WillChatInterface and its ChatCard.
  */
 // ── Constants ──────────────────────────────────────────────────────
@@ -48,14 +48,6 @@ export interface SessionSummary {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────
-
-export function formatTimestamp(date: Date): string {
-  return date.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-}
 
 export function sessionState(session: SessionSummary): string {
   if (session.willReady) return 'Complete';

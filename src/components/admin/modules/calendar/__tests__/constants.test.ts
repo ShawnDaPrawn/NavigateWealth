@@ -10,8 +10,6 @@ import {
   DEFAULT_EVENT_DURATION_MINUTES,
   DEFAULT_REMINDER_LEAD_TIME_MINUTES,
   EVENTS_PER_PAGE,
-  DISPLAY_DATE_FORMAT,
-  DISPLAY_TIME_FORMAT,
 } from '../constants';
 
 describe('calendar event type constants', () => {
@@ -57,12 +55,5 @@ describe('calendar default configuration', () => {
 
   it('DEFAULT_FILTERS is an object', () => {
     expect(typeof DEFAULT_FILTERS).toBe('object');
-  });
-});
-
-describe('calendar display format constants', () => {
-  it('DISPLAY_DATE_FORMAT and DISPLAY_TIME_FORMAT are non-empty strings', () => {
-    expect(DISPLAY_DATE_FORMAT.length).toBeGreaterThan(0);
-    expect(DISPLAY_TIME_FORMAT.length).toBeGreaterThan(0);
   });
 });

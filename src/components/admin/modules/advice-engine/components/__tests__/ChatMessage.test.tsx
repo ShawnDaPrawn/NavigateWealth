@@ -1,15 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
-// Mock functions declared BEFORE vi.mock calls (hoisting requirement)
-const mockFormatTimestamp = vi.fn(() => '10:00 AM');
-
 vi.mock('../../../../shared/MessageRenderer', () => ({
   MessageRenderer: ({ content }: { content: string }) => <span>{content}</span>,
-}));
-
-vi.mock('../utils', () => ({
-  formatTimestamp: () => mockFormatTimestamp(),
 }));
 
 import { ChatMessage } from '../ChatMessage';
@@ -33,9 +26,10 @@ describe('ChatMessage', () => {
     expect(screen.getByText('How can I help?')).toBeDefined();
   });
 
-  it('displays formatted timestamp', () => {
-    render(<ChatMessage message={{ role: 'user', content: 'Hi', timestamp: baseTimestamp }} />);
-    expect(screen.getByText('10:00 AM')).toBeDefined();
+  it('says when a message was sent', () => {
+    const timestamp = new Date('2024-01-01T15:05:00');
+    render(<ChatMessage message={{ role: 'user', content: 'Hi', timestamp }} />);
+    expect(screen.getByText('15:05')).toBeDefined();
   });
 
   it('shows copy button for assistant messages when onCopy is provided', () => {

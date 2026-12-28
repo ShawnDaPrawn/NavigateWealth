@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Message, Client, RoADraft, RoAField, RoAFormData } from '../types';
 import {
-  formatTimestamp,
   truncateMessage,
   countConversationCharacters,
   extractCodeBlocks,
@@ -56,16 +55,6 @@ const makeDraft = (overrides: Partial<RoADraft> = {}): RoADraft => ({
   version: 1,
   clientId: 'c1',
   ...overrides,
-});
-
-// ── formatTimestamp ──────────────────────────────────────────────────────────
-
-describe('formatTimestamp', () => {
-  it('returns a 12-hour time string', () => {
-    const date = new Date('2026-06-07T14:30:00');
-    const result = formatTimestamp(date);
-    expect(result).toMatch(/\d{1,2}:\d{2}\s*(AM|PM)/i);
-  });
 });
 
 // ── truncateMessage ──────────────────────────────────────────────────────────
