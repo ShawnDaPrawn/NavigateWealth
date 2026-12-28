@@ -3,6 +3,7 @@ import { Badge } from '../../../../ui/badge';
 import { FileText, DollarSign, CheckCircle, Lock } from 'lucide-react';
 import { FinalTaxPlan } from '../types';
 import { formatCurrencyWhole } from '../../../../../utils/currencyFormatter';
+import { adjustmentLabel, adjustmentValue } from '../adjustments';
 
 /** "2026/2027", from the year recorded on the plan ("2026/27") or else its date. */
 function taxYearLabel(recorded: string | undefined, generatedAt: string): string {
@@ -264,10 +265,10 @@ export function TaxPlanningResultsView({ plan }: TaxPlanningResultsViewProps) {
                       key={adj.id}
                       className="text-sm text-amber-900 flex justify-between border-b border-amber-200/50 pb-1 last:border-0"
                     >
-                      <span>{adj.field}</span>
+                      <span>{adjustmentLabel(adj.field)}</span>
                       <span className="font-mono text-xs">
-                        {formatMoney(Number(adj.originalValue))} &rarr;{' '}
-                        {formatMoney(Number(adj.newValue))}
+                        {adjustmentValue(adj.field, adj.originalValue)} &rarr;{' '}
+                        {adjustmentValue(adj.field, adj.newValue)}
                       </span>
                     </li>
                   ))}

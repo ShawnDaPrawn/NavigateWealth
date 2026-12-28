@@ -33,7 +33,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../../ui/dialog';
-import { formatCurrency } from '../utils';
+import { calculatedCover, formatCurrency } from '../utils';
 import { OVERRIDE_CLASSIFICATIONS } from '../constants';
 import type { RiskCalculations, Adjustments, Override, OverrideClassification } from '../types';
 import { FNAStepNavigation } from '../../fna';
@@ -76,6 +76,8 @@ export function Step3ManualAdjustment({
     classification: '',
   });
 
+  const calculated = calculatedCover(calculations);
+
   // Open override dialog
   const handleOpenOverride = (type: OverrideType, originalValue: number) => {
     const existing = adjustments[type];
@@ -93,7 +95,7 @@ export function Step3ManualAdjustment({
       return;
     }
 
-    const originalValue = getOriginalValue(editingType);
+    const originalValue = calculated[editingType];
     const overrideValue = Number(overrideForm.overrideValue);
 
     const override: Override = {
@@ -119,22 +121,6 @@ export function Step3ManualAdjustment({
     const newAdjustments = { ...adjustments };
     delete newAdjustments[type];
     setAdjustments(newAdjustments);
-  };
-
-  // Get original calculated value
-  const getOriginalValue = (type: OverrideType): number => {
-    switch (type) {
-      case 'life':
-        return calculations.life.netShortfall;
-      case 'disability':
-        return calculations.disability.netShortfall;
-      case 'severeIllness':
-        return calculations.severeIllness.netShortfall;
-      case 'incomeProtectionTemporary':
-        return calculations.incomeProtection.temporary.netShortfall;
-      case 'incomeProtectionPermanent':
-        return calculations.incomeProtection.permanent.netShortfall;
-    }
   };
 
   // Get label for override type
@@ -328,9 +314,7 @@ export function Step3ManualAdjustment({
             {editingType && (
               <div className="p-3 bg-muted/50 rounded text-sm">
                 <p className="text-muted-foreground">System Calculated Need</p>
-                <p className="font-semibold text-lg">
-                  {formatCurrency(getOriginalValue(editingType))}
-                </p>
+                <p className="font-semibold text-lg">{formatCurrency(calculated[editingType])}</p>
               </div>
             )}
 
