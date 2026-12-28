@@ -154,6 +154,11 @@ export class LocalAuth {
       return { status: 200, json: { policies: [] } };
     if (method === 'GET' && path === '/integrations/schemas/batch')
       return { status: 200, json: { schemas: {} } };
+    if (method === 'GET' && path === '/fna/batch-status/client/' + id) {
+      const areas = ['risk', 'medical', 'retirement', 'investment', 'tax', 'estate'];
+      const data = areas.map((key) => ({ key, status: 'not_started', data: null }));
+      return { status: 200, json: { success: true, data } };
+    }
     if (method === 'GET' && path === '/profile/personal-info') {
       if (url.searchParams.get('key') !== 'user_profile:' + id + ':personal_info')
         return { status: 403 };

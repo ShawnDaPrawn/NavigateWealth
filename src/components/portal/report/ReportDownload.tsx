@@ -8,7 +8,7 @@ import type { Fund } from '@/shared/funds/fund';
 import { fundsApi } from '@/utils/funds/fundsApi';
 import type { ProductHolding } from '../../pages/portfolio/api';
 import { DownloadPdfButton } from '../DownloadPdfButton';
-import { planReadiness } from '../planReadiness';
+import { planReadiness } from '@/shared/client-overview/planReadiness';
 import type { HomePlan } from '../home/homePlan';
 import { heldFundIds } from './reportFunds';
 import { buildReport, type OverviewForReport, type ReportInput } from './reportModel';

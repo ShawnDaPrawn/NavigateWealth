@@ -4,9 +4,8 @@
  * `ClientOverviewTab.tsx` was 1,615 lines and carried a file-level `max-lines`
  * suppression at the top to keep the linter quiet about it. Roughly eight
  * hundred of those lines were fetching and derivation: profile and policies,
- * the activity log, five pillars, a health score and its sub-scores, gap
- * analysis, action items, KPI rows, three chart datasets, a document checklist
- * and the PDF export.
+ * the activity log, five pillars, a health score, gap analysis, action items,
+ * KPI rows, three chart datasets and a document checklist.
  *
  * Eighty-nine values were computed in that block and only forty-three ever
  * reached the markup. The rest were intermediates — per-category policy lists,
@@ -48,6 +47,9 @@ import {
   deriveEnrichedActivityEvents,
 } from '../clientOverview/activity';
 import {
+  type AssetAllocationData,
+  type CashflowWaterfallData,
+  type InsuranceCoverageItem,
   deriveAssetAllocation,
   deriveCashflowData,
   deriveInsuranceCoverageItems,
@@ -62,25 +64,15 @@ import { type PillarData, derivePillars } from '../clientOverview/pillars';
 import {
   type Policy,
   type SchemaField,
+  investmentValueOf,
+  monthlyPremiums,
   normalizePolicyData,
-  numVal,
-  sumField,
   ownCover,
-  sumFirstNonZero,
-  sumInvestmentPremiums,
-  sumMultiField,
+  retirementValueOf,
 } from '../clientOverview/policyFields';
 import type { KPIValue } from '../overview/KPISummaryTable';
-import type {
-  AssetAllocationData,
-  InsuranceCoverageItem,
-  CashflowWaterfallData,
-} from '../overview/OverviewCharts';
 import { type DocumentItem, deriveDocumentChecklist } from '../overview/deriveDocumentChecklist';
-import { deriveCategoryKPIs } from '../overview/CategoryPolicyKPIs';
-import type { CategoryKPI } from '../overview/CategoryPolicyKPIs';
-import { deriveHealthSubScores } from '../../utils';
-import type { HealthSubScores } from '../../utils';
+import { type CategoryKPI, deriveCategoryKPIs } from '../clientOverview/categoryKpis';
 import { useFnaBatchStatus } from '../../hooks/useFnaBatchStatus';
 import { api } from '../../../../../../utils/api/client';
 import {
@@ -96,9 +88,12 @@ import {
   policySchemasQueryOptions,
 } from '../../../../../../shared/api/clientPolicies';
 import { type FNAStatusItem } from '../overview/FNAStatusCard';
-import { downloadClientOverviewPDF } from '../overview/clientOverviewPdfExport';
 
 const NO_POLICIES: Policy[] = [];
+
+/** Why a read holds nothing. One that only failed to refresh still has its last copy to show. */
+const failure = (query: { data: unknown; error: unknown }) =>
+  query.data === undefined ? query.error : null;
 
 /** Everything the overview knows about one client. */
 export type ClientOverviewData = ReturnType<typeof useClientOverviewData>;
@@ -109,7 +104,6 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   // ── Phase 1 state ───────────────────────────────────────────────────
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   /** The profile read failed (the Overview shows an error, not empty figures). */
   const [profileLoadError, setProfileLoadError] = useState<unknown>(null);
 
@@ -151,12 +145,13 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   // Stored policy data is keyed by field ID (`rp_2`); only the schemas say
   // which field is the life cover. So the schemas are needed only when there
   // are policies to read, and a schemas read that failed with nothing cached
-  // is then an error, not loading (`loadingPolicies` and `loadError` below).
-  const schemasError = allPolicies.length && !schemasQuery.data ? schemasQuery.error : null;
+  // is then an error, not loading (`loading` and `loadError` below).
+  const schemasError = allPolicies.length > 0 ? failure(schemasQuery) : null;
 
   // ── Phase 2 state ───────────────────────────────────────────────────
   // FNA statuses via React Query hook — replaces manual useState/useCallback/useEffect
-  const { data: batchFnaData, refetch: refetchFna } = useFnaBatchStatus(client.id);
+  const fnaQuery = useFnaBatchStatus(client.id);
+  const { data: batchFnaData, refetch: refetchFna } = fnaQuery;
 
   /** Raw FNA result data keyed by module key — only populated for published FNAs */
   const fnaResultsMap = useMemo(
@@ -221,8 +216,6 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   const [loadingActivity, setLoadingActivity] = useState(true);
   const [activityExpanded, setActivityExpanded] = useState(false);
 
-  // ── Phase 4 state ───────────────────────────────────────────────────
-  const [generatingPDF, setGeneratingPDF] = useState(false);
   // ── Phase 1: Data fetching ────────────────────────────────────────────
 
   const fetchProfile = useCallback(async () => {
@@ -322,7 +315,6 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   }, [fetchProfile, fetchActivityLogs]);
 
   const refreshAll = useCallback(() => {
-    setError(null);
     queryClient.invalidateQueries({ queryKey: getClientProfileQueryOptions(client.id).queryKey });
     fetchProfile().catch(() => {
       /* handled internally */
@@ -347,7 +339,6 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
     medical: medicalPolicies = NO_POLICIES,
     retirement: retirementPolicies = NO_POLICIES,
     investment: investmentPolicies = NO_POLICIES,
-    employee: employeePolicies = NO_POLICIES,
     estate: estatePolicies = NO_POLICIES,
   } = policiesByCategory;
 
@@ -355,26 +346,8 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   const grossAnnual = p?.grossAnnualIncome || grossMonthly * 12;
   const netMonthly = p?.netMonthlyIncome || p?.netIncome || 0;
 
-  // Premium field IDs from the Universal Key Manager (keyManagerConstants.ts)
-  const totalRiskPremium = sumField(riskPolicies, 'risk_monthly_premium');
-  const totalMedicalPremium = sumField(medicalPolicies, 'medical_aid_monthly_premium');
-  const totalRetirementPremium = sumField(retirementPolicies, 'retirement_monthly_contribution');
-  const totalInvestmentPremium = sumInvestmentPremiums(investmentPolicies);
-  const totalEmployeePremium = sumMultiField(employeePolicies, [
-    'eb_monthly_premium',
-    'eb_risk_monthly_premium',
-    'eb_retirement_contribution_employee',
-    'eb_retirement_contribution_employer',
-  ]);
-  // Estate fee is annual — convert to monthly equivalent for the premium total
-  const totalEstatePremium = sumField(estatePolicies, 'estate_annual_fee') / 12;
-  const totalAllPremiums =
-    totalRiskPremium +
-    totalMedicalPremium +
-    totalRetirementPremium +
-    totalInvestmentPremium +
-    totalEmployeePremium +
-    totalEstatePremium;
+  const premiums = useMemo(() => monthlyPremiums(policiesByCategory), [policiesByCategory]);
+  const totalAllPremiums = Object.values(premiums).reduce((sum, amount) => sum + amount, 0);
 
   // Risk cover field IDs from keyManagerConstants.ts; business cover pays a business, so it is left out.
   const totalLifeCover = ownCover(riskPolicies, 'risk_life_cover');
@@ -383,20 +356,8 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   const totalIncomeProtection =
     ownCover(riskPolicies, 'risk_temporary_icb') || ownCover(riskPolicies, 'risk_permanent_icb');
 
-  // Retirement lump sum capital: pre-retirement fund value OR post-retirement capital value
-  // (sumFirstNonZero avoids double-counting when multiple value fields exist on the same policy)
-  const retirementCurrentValue = sumFirstNonZero(
-    retirementPolicies,
-    'retirement_fund_value',
-    'retirement_current_value',
-    'post_retirement_capital_value',
-  );
-  // Investment lump sum capital: discretionary current value OR guaranteed capital
-  const investmentCurrentValue = sumFirstNonZero(
-    investmentPolicies,
-    'invest_current_value',
-    'invest_guaranteed_capital',
-  );
+  const retirementCurrentValue = retirementValueOf(retirementPolicies);
+  const investmentCurrentValue = investmentValueOf(investmentPolicies);
 
   const totalAssets = useMemo(
     () =>
@@ -422,8 +383,7 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   const netWorth = totalAssets - totalLiabilities;
 
   const premiumToIncomeRatio = grossMonthly > 0 ? (totalAllPremiums / grossMonthly) * 100 : 0;
-  const retirementSavingsRate =
-    grossMonthly > 0 ? (totalRetirementPremium / grossMonthly) * 100 : 0;
+  const retirementSavingsRate = grossMonthly > 0 ? (premiums.retirement / grossMonthly) * 100 : 0;
 
   const dependants = useMemo(
     () =>
@@ -469,8 +429,6 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   const retirementFnaPublished =
     fnaStatuses.find((f) => f.key === 'retirement')?.status === 'published';
   const medicalFnaPublished = fnaStatuses.find((f) => f.key === 'medical')?.status === 'published';
-  const investmentFnaPublished =
-    fnaStatuses.find((f) => f.key === 'investment')?.status === 'published';
   const estateFnaPublished = fnaStatuses.find((f) => f.key === 'estate')?.status === 'published';
 
   const gapAnalysis = useMemo<GapItem[]>(
@@ -549,53 +507,10 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
           ? 'Needs Work'
           : 'Getting Started';
 
-  // ── Health Sub-Scores ─────────────────────────────────────────────────
-
-  const retResultsForSubScore = useMemo(() => {
-    if (!retirementFnaPublished) return null;
-    return extractRetirementResults(fnaResultsMap.retirement);
-  }, [retirementFnaPublished, fnaResultsMap]);
-
-  const subScores = useMemo<HealthSubScores>(() => {
-    const retShortfallSeverity = retResultsForSubScore
-      ? !retResultsForSubScore.hasShortfall
-        ? ('none' as const)
-        : retResultsForSubScore.capitalShortfall < retResultsForSubScore.requiredCapital * 0.3
-          ? ('minor' as const)
-          : retResultsForSubScore.capitalShortfall < retResultsForSubScore.requiredCapital * 0.6
-            ? ('moderate' as const)
-            : ('severe' as const)
-      : null;
-
-    return deriveHealthSubScores({
-      gapStatuses: gapAnalysis,
-      riskFnaPublished,
-      medicalFnaPublished,
-      retirementFnaPublished,
-      investmentFnaPublished,
-      estateFnaPublished,
-      hasRiskPolicies: riskPolicies.length > 0,
-      hasMedicalPolicies: medicalPolicies.length > 0,
-      hasRetirementPolicies: retirementPolicies.length > 0,
-      hasInvestmentPolicies: investmentPolicies.length > 0,
-      hasEstatePolicies: estatePolicies.length > 0,
-      retirementHasShortfall: retResultsForSubScore ? retResultsForSubScore.hasShortfall : null,
-      retirementShortfallSeverity: retShortfallSeverity,
-    });
-  }, [
-    gapAnalysis,
-    riskFnaPublished,
-    medicalFnaPublished,
-    retirementFnaPublished,
-    investmentFnaPublished,
-    estateFnaPublished,
-    riskPolicies,
-    medicalPolicies,
-    retirementPolicies,
-    investmentPolicies,
-    estatePolicies,
-    retResultsForSubScore,
-  ]);
+  const retirementResults = useMemo(
+    () => (retirementFnaPublished ? extractRetirementResults(fnaResultsMap.retirement) : null),
+    [retirementFnaPublished, fnaResultsMap],
+  );
 
   // ── KPI Values ────────────────────────────────────────────────────────
 
@@ -606,11 +521,11 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
         grossMonthly,
         netMonthly,
         totalMonthlyDebt,
-        totalRetirementPremium,
-        totalInvestmentPremium,
+        totalRetirementPremium: premiums.retirement,
+        totalInvestmentPremium: premiums.investment,
         riskFnaPublished,
         riskFnaResult: fnaResultsMap.risk,
-        retResults: retResultsForSubScore,
+        retResults: retirementResults,
         retirementSavingsRate,
         netWorth,
       }),
@@ -619,11 +534,10 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
       grossMonthly,
       netMonthly,
       totalMonthlyDebt,
-      totalRetirementPremium,
-      totalInvestmentPremium,
+      premiums,
       riskFnaPublished,
       fnaResultsMap,
-      retResultsForSubScore,
+      retirementResults,
       retirementSavingsRate,
       netWorth,
     ],
@@ -648,27 +562,8 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   );
 
   const cashflowData = useMemo<CashflowWaterfallData>(
-    () =>
-      deriveCashflowData({
-        grossMonthly,
-        netMonthly,
-        totalRiskPremium,
-        totalMedicalPremium,
-        totalRetirementPremium,
-        totalInvestmentPremium,
-        totalEmployeePremium,
-        totalMonthlyDebt,
-      }),
-    [
-      grossMonthly,
-      netMonthly,
-      totalRiskPremium,
-      totalMedicalPremium,
-      totalRetirementPremium,
-      totalInvestmentPremium,
-      totalEmployeePremium,
-      totalMonthlyDebt,
-    ],
+    () => deriveCashflowData({ grossMonthly, netMonthly, premiums, totalMonthlyDebt }),
+    [grossMonthly, netMonthly, premiums, totalMonthlyDebt],
   );
 
   // ── Phase 3: Documents Checklist ──────────────────────────────────────
@@ -696,27 +591,10 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
 
   // ── Phase 3: Per-Category Policy KPIs ─────────────────────────────────
 
-  const categoryKPIs = useMemo<CategoryKPI[]>(() => {
-    return deriveCategoryKPIs({
-      riskPolicies,
-      medicalPolicies,
-      retirementPolicies,
-      investmentPolicies,
-      employeePolicies,
-      estatePolicies,
-      sumField: (pols, keyId) =>
-        pols.reduce((s, pol) => s + numVal(pol as unknown as Policy, keyId), 0),
-      dependantCount: dependants.length,
-    });
-  }, [
-    riskPolicies,
-    medicalPolicies,
-    retirementPolicies,
-    investmentPolicies,
-    employeePolicies,
-    estatePolicies,
-    dependants,
-  ]);
+  const categoryKPIs = useMemo<CategoryKPI[]>(
+    () => deriveCategoryKPIs(policiesByCategory, premiums),
+    [policiesByCategory, premiums],
+  );
 
   // ── Pillar Card Data (5 strategic pillars: Has vs Needs) ────────────────
   //
@@ -742,12 +620,12 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
         totalDisability,
         totalSevereIllness,
         totalIncomeProtection,
-        totalRiskPremium,
-        totalMedicalPremium,
+        totalRiskPremium: premiums.risk,
+        totalMedicalPremium: premiums.medical,
         retirementCurrentValue,
-        totalRetirementPremium,
+        totalRetirementPremium: premiums.retirement,
         investmentCurrentValue,
-        totalInvestmentPremium,
+        totalInvestmentPremium: premiums.investment,
         grossMonthly,
         retirementSavingsRate,
         dependants,
@@ -768,107 +646,39 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
       totalDisability,
       totalSevereIllness,
       totalIncomeProtection,
-      totalRiskPremium,
+      premiums,
       riskPolicies,
       riskFnaPublished,
       medicalPolicies,
-      totalMedicalPremium,
       dependants,
       medicalFnaPublished,
       retirementCurrentValue,
-      totalRetirementPremium,
       retirementPolicies,
       grossMonthly,
       retirementSavingsRate,
       retirementFnaPublished,
       investmentCurrentValue,
-      totalInvestmentPremium,
       investmentPolicies,
       estatePolicies,
       p?.taxNumber,
     ],
   );
 
-  // ── Phase 4: PDF report generation ────────────────────────────────────
-
-  const handleDownloadPDF = useCallback(async () => {
-    setGeneratingPDF(true);
-    try {
-      await downloadClientOverviewPDF({
-        client,
-        profile: p,
-        age,
-        allPolicies,
-        categories: CATEGORIES,
-        gapAnalysis,
-        fnaStatuses,
-        actionItems,
-        grossMonthly,
-        grossAnnual,
-        netMonthly,
-        totalAllPremiums,
-        totalLifeCover,
-        totalSevereIllness,
-        totalDisability,
-        retirementCurrentValue,
-        investmentCurrentValue,
-        totalAssets,
-        totalLiabilities,
-        netWorth,
-        premiumToIncomeRatio,
-        retirementSavingsRate,
-        totalMonthlyDebt,
-        healthScore,
-        subScores,
-        kpiValues,
-        cashflowData,
-        insuranceCoverageItems,
-        assetAllocationData,
-        categoryKPIs,
-        documentChecklist,
-      });
-    } catch (err) {
-      console.error('Error generating PDF report:', err);
-      setError('Unable to generate PDF report. Please try again.');
-    } finally {
-      setGeneratingPDF(false);
-    }
-  }, [
-    client,
-    p,
-    age,
-    allPolicies,
-    gapAnalysis,
-    fnaStatuses,
-    actionItems,
-    grossMonthly,
-    grossAnnual,
-    netMonthly,
-    totalAllPremiums,
-    totalLifeCover,
-    totalSevereIllness,
-    totalDisability,
-    retirementCurrentValue,
-    investmentCurrentValue,
-    totalAssets,
-    totalLiabilities,
-    netWorth,
-    premiumToIncomeRatio,
-    retirementSavingsRate,
-    totalMonthlyDebt,
-    healthScore,
-    subScores,
-    kpiValues,
-    cashflowData,
-    insuranceCoverageItems,
-    assetAllocationData,
-    categoryKPIs,
-    documentChecklist,
-  ]);
-
   return {
-    // Primary data for the Overview: if it failed, say so instead of showing zeros.
-    loadError: policiesQuery.error ?? schemasError ?? profileLoadError ?? null,
+    // Why there is no overview to show, if there is none: the pages say so
+    // instead of showing zeros. The needs analyses count like the policies,
+    // since without them it would say that nobody has reviewed this client.
+    loadError: failure(policiesQuery) ?? schemasError ?? profileLoadError ?? failure(fnaQuery),
+    // Not `schemasQuery.isPending` alone: in React Query v5 a refetch of a query
+    // that has never held data puts it back to `pending`, and the screens under
+    // this hook open their own observer of the schemas (PortfolioCard), which
+    // retries a failed query when it mounts. That flipped the page between the
+    // loader and the content about once a second, re-requesting everything.
+    loading:
+      loadingProfile ||
+      policiesQuery.isPending ||
+      (allPolicies.length > 0 && schemasQuery.isPending) ||
+      fnaQuery.isPending,
     actionItems,
     activityExpanded,
     age,
@@ -879,29 +689,21 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
     dependants,
     documentChecklist,
     enrichedActivityEvents,
-    error,
     fnaInProgress,
     fnaOverdue,
     fnaPublished,
     fnaResultsMap,
     fnaStatuses,
     gapAnalysis,
-    generatingPDF,
+    grossAnnual,
     grossMonthly,
-    handleDownloadPDF,
     healthLabel,
     healthScore,
     insuranceCoverageItems,
     investmentCurrentValue,
     kpiValues,
     loadingActivity,
-    // Not `schemasQuery.isPending` alone: in React Query v5 a refetch of a query
-    // that has never held data puts it back to `pending`, and the screens under
-    // this hook open their own observer of the schemas (PortfolioCard), which
-    // retries a failed query when it mounts. That flipped the page between the
-    // loader and the content about once a second, re-requesting everything.
-    loadingPolicies: policiesQuery.isPending || (allPolicies.length > 0 && schemasQuery.isPending),
-    loadingProfile,
+    netMonthly,
     netWorth,
     p,
     pillars,
@@ -910,12 +712,15 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
     profile,
     refreshAll,
     retirementCurrentValue,
+    retirementSavingsRate,
     setActivityExpanded,
-    subScores,
     totalAllPremiums,
     totalAssets,
+    totalDisability,
     totalLiabilities,
+    totalLifeCover,
     totalMonthlyDebt,
+    totalSevereIllness,
     visibleEvents,
   };
 }

@@ -5,6 +5,7 @@
 import {
   extractRetirementResults,
   extractRiskFinalNeeds,
+  medicalDependants,
   ownCover,
   type OverviewPolicy as Policy,
 } from '../../admin/modules/client-management';
@@ -56,14 +57,6 @@ const PILLAR_ID: Record<PlanAreaId, string> = {
 
 const AREAS: PlanAreaId[] = ['risk', 'medical', 'retirement', 'investment', 'estate'];
 
-/** The people on the medical aid besides the client; undefined where no policy records them. */
-function schemeDependants(policies: Policy[]): number | undefined {
-  const recorded = policies
-    .map((p) => p.data?.medical_aid_dependents)
-    .filter((n) => n !== undefined && n !== null && n !== '' && Number(n) >= 0);
-  return recorded.length > 0 ? recorded.reduce<number>((s, n) => s + Number(n), 0) : undefined;
-}
-
 export function deriveHomeFacts(view: OverviewForHome): HomePlanFacts {
   const pillar = (area: PlanAreaId) => view.pillars.find((p) => p.id === PILLAR_ID[area]);
   const byArea = <T>(pick: (area: PlanAreaId) => T) =>
@@ -83,7 +76,7 @@ export function deriveHomeFacts(view: OverviewForHome): HomePlanFacts {
       ? extractRiskFinalNeeds(view.fnaResultsMap.risk).find((n) => n.riskType === 'life')?.grossNeed
       : undefined,
     medicalPlanName: medical && medical.policyCount > 0 ? medical.primaryValue : undefined,
-    dependantCount: schemeDependants(view.policiesByCategory.medical ?? []),
+    dependantCount: medicalDependants(view.policiesByCategory.medical ?? []),
     retirementSaved: view.retirementCurrentValue,
     investmentValue: view.investmentCurrentValue,
     investmentGoals: published('investment') ? investmentGoals(view.fnaResultsMap.investment) : [],

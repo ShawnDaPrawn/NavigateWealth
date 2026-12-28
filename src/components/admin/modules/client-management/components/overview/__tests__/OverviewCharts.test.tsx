@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deriveCashflowData } from '../../clientOverview/charts';
 import {
   AssetAllocationChart,
   CashflowWaterfallChart,
@@ -15,16 +16,22 @@ afterEach(() => {
 });
 
 describe('client overview charts', () => {
-  const cashflow = {
-    grossIncome: 20000,
-    netIncome: 15000,
-    riskPremiums: 550,
-    medicalPremiums: 1200,
-    retirementPremiums: 2000,
-    investmentPremiums: 1200,
-    employeePremiums: 50,
-    debtPayments: 3000,
+  const premiums = {
+    risk: 550,
+    medical: 1200,
+    retirement: 2000,
+    investment: 1200,
+    employee: 50,
+    estate: 0,
   };
+  const cashflow = (over: Partial<Parameters<typeof deriveCashflowData>[0]> = {}) =>
+    deriveCashflowData({
+      grossMonthly: 20000,
+      netMonthly: 15000,
+      premiums,
+      totalMonthlyDebt: 3000,
+      ...over,
+    });
   const life = { riskType: 'life', label: 'Life', existing: 500000, recommended: 1000000 };
   const disability = {
     riskType: 'disability',
@@ -83,7 +90,7 @@ describe('client overview charts', () => {
           data={{ assets: [{ type: 'Cash', value: 0 }], retirementValue: 0, investmentValue: 0 }}
         />
         <InsuranceCoverageChart items={[unused]} />
-        <CashflowWaterfallChart data={{ ...cashflow, grossIncome: 0, netIncome: 0 }} />
+        <CashflowWaterfallChart data={cashflow({ grossMonthly: 0, netMonthly: 0 })} />
       </>,
     );
     expect(screen.getByText('Add balance sheet data to view allocation')).toBeTruthy();
@@ -113,18 +120,32 @@ describe('client overview charts', () => {
   });
 
   it('deducts every premium and debt, keeping small expenses in the legend', () => {
-    const view = render(<CashflowWaterfallChart data={cashflow} />);
+    const view = render(<CashflowWaterfallChart data={cashflow()} />);
     expect(screen.getByText('35% disposable')).toBeTruthy();
     expect(screen.getByTitle(/Disposable: .*7[ ,]000 \(35.0%\)/).style.width).toBe('35%');
     expect(screen.getByText('Employee Benefits').nextElementSibling?.textContent).toMatch(/R\s*50/);
     expect(screen.queryByTitle(/Employee Benefits/)).toBeNull();
-    view.rerender(<CashflowWaterfallChart data={{ ...cashflow, debtPayments: 6000 }} />);
+    view.rerender(<CashflowWaterfallChart data={cashflow({ totalMonthlyDebt: 6000 })} />);
     expect(screen.getByText('20% disposable')).toBeTruthy();
-    view.rerender(<CashflowWaterfallChart data={{ ...cashflow, debtPayments: 11000 }} />);
-    expect(screen.getByText('0% disposable')).toBeTruthy();
+  });
+
+  it('says how much is short when more goes out than comes in', () => {
+    render(<CashflowWaterfallChart data={cashflow({ totalMonthlyDebt: 11000 })} />);
+    expect(screen.getByText('More goes out than comes in')).toBeTruthy();
     expect(screen.queryByText('Disposable')).toBeNull();
-    expect(screen.getByText('Disposable income').nextElementSibling?.textContent).toMatch(
-      /^R\s*0$/,
+    expect(screen.queryByText('Disposable income')).toBeNull();
+    expect(screen.getByText('Short each month').nextElementSibling?.textContent).toMatch(
+      /^R\s*1[ ,\u00a0]?000$/,
     );
+  });
+
+  it('draws the estate fee, and marks a tax that is only estimated', () => {
+    const view = render(
+      <CashflowWaterfallChart data={cashflow({ premiums: { ...premiums, estate: 900 } })} />,
+    );
+    expect(screen.getByText('Estate Fee').nextElementSibling?.textContent).toMatch(/R\s*900/);
+    expect(screen.getByText('Tax & Deductions')).toBeTruthy();
+    view.rerender(<CashflowWaterfallChart data={cashflow({ netMonthly: 0 })} />);
+    expect(screen.getByText('Tax & Deductions (estimated)')).toBeTruthy();
   });
 });

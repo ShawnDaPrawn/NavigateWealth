@@ -7,7 +7,7 @@
  */
 import type { ElementType } from 'react';
 import { daysBetween, fmtDate, isPast, nextAnniversary } from './format';
-import type { GapItem } from './gapAnalysis';
+import { type GapItem, gapName } from './gapAnalysis';
 import type { Policy } from './policyFields';
 
 type ActionPriority = 'urgent' | 'attention' | 'recommended';
@@ -20,6 +20,18 @@ export interface ActionItem {
   detail?: string;
   icon: ElementType;
 }
+
+/** What an adviser reads an item as: on its row of the overview, and in the PDF. */
+export const ACTION_KIND: Record<ActionItem['category'], string> = {
+  fna: 'Needs analysis',
+  coverage: 'Cover',
+  renewal: 'Renewal',
+  profile: 'Client details',
+  compliance: 'Compliance',
+};
+
+/** The item for an estate plan that is recommended and not on record. */
+export const NO_ESTATE_PLAN = 'gap-caution-estate-planning';
 
 /** What an item's action does: run something, or go to a page (`to`), as a link. */
 export type ActionItemAction =
@@ -203,7 +215,7 @@ export function deriveActionItems(inputs: ActionItemsInputs): ActionItem[] {
         id: `fna-missing-${fna.key}`,
         priority: 'recommended',
         category: 'fna',
-        title: isClient ? `Start your ${fna.name}` : `Start a ${fna.name}`,
+        title: isClient ? `Start your ${fna.name}` : `${fna.name} — not started yet`,
         detail: isClient
           ? 'You prepare. We analyse. Together we plan — begin your financial discovery here.'
           : 'No review on file. Worth kicking one off at the next meeting.',
@@ -214,6 +226,8 @@ export function deriveActionItems(inputs: ActionItemsInputs): ActionItem[] {
 
   // --- Coverage gap items (friendly, natural language) ---
   gapAnalysis.forEach((gap) => {
+    const nothing = gap.current === 'None';
+    const need = [gap.benefit, gap.label].filter(Boolean).join(' ').toLowerCase();
     if (gap.status === 'gap') {
       const isCritical = ['Life Cover', 'Disability Cover', 'Income Protection'].includes(
         gap.label,
@@ -223,12 +237,28 @@ export function deriveActionItems(inputs: ActionItemsInputs): ActionItem[] {
         priority: isCritical ? 'urgent' : 'attention',
         category: 'coverage',
         title: isClient
-          ? `Your ${gap.label.toLowerCase()} needs topping up`
-          : `${gap.label} — falling short`,
+          ? nothing
+            ? `You have no ${need} in place yet`
+            : `Your ${need} needs topping up`
+          : `${gapName(gap)} — ${nothing ? 'nothing in place' : 'falling short'}`,
         detail: isClient
-          ? `Right now you have ${gap.current} in ${gap.label.toLowerCase()}. A bit more cover would go a long way toward protecting you and your family.`
-          : `Sitting at ${gap.current} against a recommendation of ${gap.recommended}. Flag this at the next review.`,
+          ? `${nothing ? 'Having some' : `Right now you have ${gap.current} in ${need}. A bit more cover`} would go a long way toward protecting you and your family.`
+          : `${nothing ? 'Nothing in place' : `Sitting at ${gap.current}`} against a recommendation of ${gap.recommended}. Flag this at the next review.`,
         icon: Shield,
+      });
+    } else if (gap.label === 'Estate Planning' && gap.status === 'caution') {
+      // Nothing is on record, which is not "nearly there".
+      items.push({
+        id: NO_ESTATE_PLAN,
+        priority: 'attention',
+        category: 'coverage',
+        title: isClient
+          ? 'We have no estate plan on record for you'
+          : `${gap.label} — no plan on record`,
+        detail: isClient
+          ? 'Your review recommends a will, an executor and planning for estate duty. Your adviser can help you set these up.'
+          : `Recommended: ${gap.recommended}. Flag this at the next review.`,
+        icon: AlertTriangle,
       });
     } else if (gap.status === 'caution') {
       items.push({

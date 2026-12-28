@@ -20,6 +20,13 @@ import { Badge } from '../../../../../ui/badge';
 import { SVGPieChart, SVGBarChart } from '../../../../../ui/svg-charts';
 import type { PieSlice, BarChartSeries } from '../../../../../ui/svg-charts';
 import {
+  type AssetAllocationData,
+  type AssetKind,
+  type CashflowWaterfallData,
+  type InsuranceCoverageItem,
+  assetsByKind,
+} from '../clientOverview/charts';
+import {
   PieChart as PieChartIcon,
   ShieldCheck,
   ArrowDownUp,
@@ -52,7 +59,7 @@ function fmtCompact(v: number): string {
 // ═══════════════════════════════════════════════════════════════════════
 
 /** Colour palette for asset categories — consistent with Design System */
-const ASSET_COLORS: Record<string, string> = {
+const ASSET_COLORS: Record<AssetKind, string> = {
   property: '#6d28d9', // brand purple
   retirement: '#16a34a', // green-600
   investment: '#2563eb', // blue-600
@@ -63,94 +70,16 @@ const ASSET_COLORS: Record<string, string> = {
   other: '#94a3b8', // slate-400
 };
 
-/** Map raw asset type strings to a normalised category */
-function normaliseAssetCategory(type: string): string {
-  const t = (type || '').toLowerCase();
-  if (
-    t.includes('property') ||
-    t.includes('house') ||
-    t.includes('home') ||
-    t.includes('real estate')
-  )
-    return 'property';
-  if (
-    t.includes('retirement') ||
-    t.includes('pension') ||
-    t.includes('provident') ||
-    t.includes('ra')
-  )
-    return 'retirement';
-  if (
-    t.includes('invest') ||
-    t.includes('unit trust') ||
-    t.includes('shares') ||
-    t.includes('equity') ||
-    t.includes('etf')
-  )
-    return 'investment';
-  if (
-    t.includes('saving') ||
-    t.includes('cash') ||
-    t.includes('money market') ||
-    t.includes('deposit') ||
-    t.includes('bank')
-  )
-    return 'savings';
-  if (t.includes('vehicle') || t.includes('car') || t.includes('motor')) return 'vehicle';
-  if (t.includes('business') || t.includes('company') || t.includes('partnership'))
-    return 'business';
-  if (t.includes('personal') || t.includes('household') || t.includes('jewel') || t.includes('art'))
-    return 'personal';
-  return 'other';
-}
-
-const ASSET_CATEGORY_LABELS: Record<string, string> = {
-  property: 'Property',
-  retirement: 'Retirement Funds',
-  investment: 'Investments',
-  savings: 'Cash & Savings',
-  vehicle: 'Vehicles',
-  business: 'Business Interests',
-  personal: 'Personal Assets',
-  other: 'Other',
-};
-
-export interface AssetAllocationData {
-  /** Profile assets from balance sheet */
-  assets: Array<{ type?: string; value?: number; description?: string }>;
-  /** Retirement policy current market values */
-  retirementValue: number;
-  /** Investment policy current market values */
-  investmentValue: number;
-}
-
 export function AssetAllocationChart({ data }: { data: AssetAllocationData }) {
-  const slices = useMemo<PieSlice[]>(() => {
-    // Aggregate profile assets by category
-    const categoryTotals: Record<string, number> = {};
-    (data.assets || []).forEach((a) => {
-      const cat = normaliseAssetCategory(a.type || '');
-      categoryTotals[cat] = (categoryTotals[cat] || 0) + (Number(a.value) || 0);
-    });
-
-    // Add policy portfolio values (if not already captured as profile assets)
-    if (data.retirementValue > 0) {
-      categoryTotals['retirement'] = (categoryTotals['retirement'] || 0) + data.retirementValue;
-    }
-    if (data.investmentValue > 0) {
-      categoryTotals['investment'] = (categoryTotals['investment'] || 0) + data.investmentValue;
-    }
-
-    // Convert to pie slices — filter zero-value categories
-    return Object.entries(categoryTotals)
-      .filter(([, val]) => val > 0)
-      .sort((a, b) => b[1] - a[1])
-      .map(([cat, val]) => ({
-        name: ASSET_CATEGORY_LABELS[cat] || cat,
-        value: val,
-        color: ASSET_COLORS[cat] || ASSET_COLORS.other,
-      }));
-  }, [data]);
+  const slices = useMemo<PieSlice[]>(
+    () =>
+      assetsByKind(data).map(({ kind, label, value }) => ({
+        name: label,
+        value,
+        color: ASSET_COLORS[kind],
+      })),
+    [data],
+  );
 
   const totalValue = useMemo(() => slices.reduce((sum, s) => sum + s.value, 0), [slices]);
 
@@ -229,13 +158,6 @@ export function AssetAllocationChart({ data }: { data: AssetAllocationData }) {
 // ═══════════════════════════════════════════════════════════════════════
 // 2. INSURANCE COVERAGE BAR CHART
 // ═══════════════════════════════════════════════════════════════════════
-
-export interface InsuranceCoverageItem {
-  riskType: string;
-  label: string;
-  existing: number;
-  recommended: number;
-}
 
 export function InsuranceCoverageChart({ items }: { items: InsuranceCoverageItem[] }) {
   // Build bar chart data
@@ -330,17 +252,6 @@ export function InsuranceCoverageChart({ items }: { items: InsuranceCoverageItem
 // 3. CASHFLOW WATERFALL CHART
 // ═══════════════════════════════════════════════════════════════════════
 
-export interface CashflowWaterfallData {
-  grossIncome: number;
-  netIncome: number;
-  riskPremiums: number;
-  medicalPremiums: number;
-  retirementPremiums: number;
-  investmentPremiums: number;
-  employeePremiums: number;
-  debtPayments: number;
-}
-
 /**
  * Cashflow waterfall — shows how gross income flows through
  * deductions, premiums, debt, and remaining disposable income.
@@ -352,49 +263,49 @@ export interface CashflowWaterfallData {
 export function CashflowWaterfallChart({ data }: { data: CashflowWaterfallData }) {
   const segments = useMemo(() => {
     const taxDeductions = data.grossIncome - data.netIncome;
-    const totalPremiums =
-      data.riskPremiums +
-      data.medicalPremiums +
-      data.retirementPremiums +
-      data.investmentPremiums +
-      data.employeePremiums;
-    const disposable = Math.max(0, data.netIncome - totalPremiums - data.debtPayments);
+    const { premiums } = data;
 
     const items = [
       {
-        label: 'Tax & Deductions',
+        label: data.netIncomeEstimated ? 'Tax & Deductions (estimated)' : 'Tax & Deductions',
         value: taxDeductions,
         color: '#ef4444',
         type: 'outflow' as const,
       },
       {
         label: 'Risk Premiums',
-        value: data.riskPremiums,
+        value: premiums.risk,
         color: '#6d28d9',
         type: 'outflow' as const,
       },
       {
         label: 'Medical Aid',
-        value: data.medicalPremiums,
+        value: premiums.medical,
         color: '#f97316',
         type: 'outflow' as const,
       },
       {
         label: 'Retirement',
-        value: data.retirementPremiums,
+        value: premiums.retirement,
         color: '#16a34a',
         type: 'outflow' as const,
       },
       {
         label: 'Investments',
-        value: data.investmentPremiums,
+        value: premiums.investment,
         color: '#2563eb',
         type: 'outflow' as const,
       },
       {
         label: 'Employee Benefits',
-        value: data.employeePremiums,
+        value: premiums.employee,
         color: '#7c3aed',
+        type: 'outflow' as const,
+      },
+      {
+        label: 'Estate Fee',
+        value: premiums.estate,
+        color: '#64748b',
         type: 'outflow' as const,
       },
       {
@@ -403,7 +314,12 @@ export function CashflowWaterfallChart({ data }: { data: CashflowWaterfallData }
         color: '#dc2626',
         type: 'outflow' as const,
       },
-      { label: 'Disposable', value: disposable, color: '#0ea5e9', type: 'remainder' as const },
+      {
+        label: 'Disposable',
+        value: data.disposable,
+        color: '#0ea5e9',
+        type: 'remainder' as const,
+      },
     ].filter((s) => s.value > 0);
 
     return items;
@@ -436,15 +352,9 @@ export function CashflowWaterfallChart({ data }: { data: CashflowWaterfallData }
     );
   }
 
-  // Compute disposable as percentage of gross
-  const totalPremiums =
-    data.riskPremiums +
-    data.medicalPremiums +
-    data.retirementPremiums +
-    data.investmentPremiums +
-    data.employeePremiums;
-  const disposable = Math.max(0, data.netIncome - totalPremiums - data.debtPayments);
-  const disposableRatio = data.grossIncome > 0 ? (disposable / data.grossIncome) * 100 : 0;
+  const { disposable } = data;
+  const short = disposable < 0;
+  const disposableRatio = (disposable / data.grossIncome) * 100;
 
   // Determine trend indicator
   const TrendIcon = disposableRatio > 30 ? TrendingUp : disposableRatio > 15 ? Minus : TrendingDown;
@@ -468,7 +378,7 @@ export function CashflowWaterfallChart({ data }: { data: CashflowWaterfallData }
           <div className="flex items-center gap-1.5 ml-auto">
             <TrendIcon className={`h-3.5 w-3.5 ${trendColor}`} />
             <span className={`text-[11px] font-medium ${trendColor}`}>
-              {disposableRatio.toFixed(0)}% disposable
+              {short ? 'More goes out than comes in' : `${disposableRatio.toFixed(0)}% disposable`}
             </span>
           </div>
         </div>
@@ -519,9 +429,11 @@ export function CashflowWaterfallChart({ data }: { data: CashflowWaterfallData }
 
         {/* Bottom summary */}
         <div className="flex items-center justify-between mt-4 pt-3 border-t border-gray-100">
-          <span className="text-xs text-gray-500">Disposable income</span>
+          <span className="text-xs text-gray-500">
+            {short ? 'Short each month' : 'Disposable income'}
+          </span>
           <span className={`text-sm font-bold ${disposable > 0 ? 'text-sky-600' : 'text-red-600'}`}>
-            {fmtCurrency(disposable)}
+            {fmtCurrency(Math.abs(disposable))}
           </span>
         </div>
       </CardContent>

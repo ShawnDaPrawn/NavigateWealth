@@ -4,7 +4,7 @@
  */
 import type { HomePlan } from '@/components/portal/home/homePlan';
 import { DownloadPdfButton } from '@/components/portal/DownloadPdfButton';
-import { planReadiness } from '@/components/portal/planReadiness';
+import { planReadiness } from '@/shared/client-overview/planReadiness';
 import type { ProductHolding } from '../../portfolio/api';
 import { buildSchedule, type OverviewForSchedule } from './scheduleModel';
 

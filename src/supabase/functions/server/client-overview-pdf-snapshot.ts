@@ -10,7 +10,7 @@ import type {
   ClientOverviewReportData,
   JsPDFWithAutoTable,
 } from './client-overview-pdf-model.ts';
-import { autoTable, BRAND, fmt, pct, statusLabel } from './client-overview-pdf-model.ts';
+import { autoTable, BRAND, fmt, pct, recorded, statusLabel } from './client-overview-pdf-model.ts';
 import type { PdfContext } from './client-overview-pdf-context.ts';
 
 export function renderSnapshotSections(ctx: PdfContext, data: ClientOverviewReportData): void {
@@ -20,21 +20,24 @@ export function renderSnapshotSections(ctx: PdfContext, data: ClientOverviewRepo
   ctx.sectionHeading('2. Financial Snapshot');
 
   const fin = data.financials;
+  const ofIncome = (share: number) => recorded(fin.grossMonthly, pct(share));
+  const ofBalanceSheet = (amount: number) =>
+    recorded(fin.totalAssets + fin.totalLiabilities, fmt(amount));
   const kpiData = [
-    ['Gross Annual Income', fmt(fin.grossAnnual)],
-    ['Net Monthly Income', fmt(fin.netMonthly)],
+    ['Gross Annual Income', recorded(fin.grossAnnual)],
+    ['Net Monthly Income', recorded(fin.netMonthly)],
     ['Total Premiums', `${fmt(fin.totalAllPremiums)}/month`],
-    ['Premium-to-Income Ratio', pct(fin.premiumToIncomeRatio)],
+    ['Premium-to-Income Ratio', ofIncome(fin.premiumToIncomeRatio)],
     ['Total Life Cover', fmt(fin.totalLifeCover)],
     ['Severe Illness Cover', fmt(fin.totalSevereIllness)],
     ['Disability Cover', fmt(fin.totalDisability)],
     ['Retirement Value', fmt(fin.retirementCurrentValue)],
     ['Investment Value', fmt(fin.investmentCurrentValue)],
-    ['Retirement Savings Rate', pct(fin.retirementSavingsRate)],
-    ['Total Assets', fmt(fin.totalAssets)],
-    ['Total Liabilities', fmt(fin.totalLiabilities)],
-    ['Net Worth', fmt(fin.netWorth)],
-    ['Monthly Debt Repayments', fmt(fin.totalMonthlyDebt)],
+    ['Retirement Savings Rate', ofIncome(fin.retirementSavingsRate)],
+    ['Total Assets', ofBalanceSheet(fin.totalAssets)],
+    ['Total Liabilities', ofBalanceSheet(fin.totalLiabilities)],
+    ['Net Worth', ofBalanceSheet(fin.netWorth)],
+    ['Monthly Debt Repayments', ofBalanceSheet(fin.totalMonthlyDebt)],
   ];
 
   autoTable(doc, {
@@ -54,30 +57,15 @@ export function renderSnapshotSections(ctx: PdfContext, data: ClientOverviewRepo
   if (data.healthScore !== undefined) {
     ctx.sectionHeading('2b. Financial Health Score');
 
-    const healthData: string[][] = [['Overall Health Score', `${data.healthScore}/100`]];
-    if (data.healthSubScores) {
-      healthData.push(
-        ['Protection Score', `${data.healthSubScores.protection}/100`],
-        ['Planning Score', `${data.healthSubScores.planning}/100`],
-        ['Saving Score', `${data.healthSubScores.saving}/100`],
-        ['Borrowing Score', `${data.healthSubScores.borrowing}/100`],
-      );
-    }
-
+    const score = `${data.healthScore}/100`;
     autoTable(doc, {
       startY: ctx.y,
       head: [['Health Metric', 'Score']],
-      body: healthData,
+      body: [['Overall Health Score', data.healthLabel ? `${score} (${data.healthLabel})` : score]],
       margin: { left: margin, right: margin },
-      styles: { fontSize: 8.5, cellPadding: 2.5, textColor: BRAND.text },
+      styles: { fontSize: 9, cellPadding: 2.5, textColor: BRAND.text, fontStyle: 'bold' },
       headStyles: { fillColor: BRAND.primary, textColor: BRAND.white, fontStyle: 'bold' },
       columnStyles: { 0: { cellWidth: 70 } },
-      didParseCell: (hookData: AutoTableHookData) => {
-        if (hookData.section === 'body' && hookData.row.index === 0) {
-          hookData.cell.styles.fontStyle = 'bold';
-          hookData.cell.styles.fontSize = 9;
-        }
-      },
       theme: 'grid',
     });
     ctx.y = (doc as unknown as JsPDFWithAutoTable).lastAutoTable.finalY + 6;
@@ -90,16 +78,16 @@ export function renderSnapshotSections(ctx: PdfContext, data: ClientOverviewRepo
     const kpiLabels: Record<string, string> = {
       net_worth: 'Net Worth',
       dti: 'Debt-to-Income Ratio',
-      savings_rate: 'Savings Rate',
+      savings_rate: 'Retirement Savings Rate',
       emergency_fund: 'Emergency Fund',
-      insurance_coverage: 'Insurance Coverage',
+      insurance_coverage: 'Life Cover',
       retirement_progress: 'Retirement Progress',
     };
 
     const kpiBody = data.kpiSummary.map((k) => [
       kpiLabels[k.id] || k.id,
       k.displayValue,
-      statusLabel(k.status),
+      k.status === 'good' ? 'On track' : statusLabel(k.status),
       k.detail || '',
     ]);
 
@@ -114,7 +102,7 @@ export function renderSnapshotSections(ctx: PdfContext, data: ClientOverviewRepo
       didParseCell: (hookData: AutoTableHookData) => {
         if (hookData.section === 'body' && hookData.column.index === 2) {
           const val = (hookData.cell.raw as string).toLowerCase();
-          if (val === 'on track' || val === 'adequate') {
+          if (val === 'on track') {
             hookData.cell.styles.textColor = BRAND.green;
             hookData.cell.styles.fontStyle = 'bold';
           } else if (val === 'review') {
@@ -137,21 +125,22 @@ export function renderSnapshotSections(ctx: PdfContext, data: ClientOverviewRepo
 
     const cf = data.cashflow;
     const taxDeductions = cf.grossIncome - cf.netIncome;
-    const disposable = Math.max(0, cf.netIncome - cf.totalPremiums - cf.debtPayments);
-    const disposablePct =
-      cf.grossIncome > 0 ? ((disposable / cf.grossIncome) * 100).toFixed(1) : '0';
+    // Below zero when more goes out than comes in, and then it says so.
+    const disposable = cf.netIncome - cf.totalPremiums - cf.debtPayments;
+    const share = (amount: number) => pct((amount / cf.grossIncome) * 100);
+    const estimated = cf.netIncomeEstimated ? ' (estimated)' : '';
 
     const cfBody = [
       ['Gross Monthly Income', fmt(cf.grossIncome), '100%'],
-      ['Tax & Deductions', `(${fmt(taxDeductions)})`, pct((taxDeductions / cf.grossIncome) * 100)],
-      ['Net Monthly Income', fmt(cf.netIncome), pct((cf.netIncome / cf.grossIncome) * 100)],
+      [`Tax & Deductions${estimated}`, `(${fmt(taxDeductions)})`, share(taxDeductions)],
+      [`Net Monthly Income${estimated}`, fmt(cf.netIncome), share(cf.netIncome)],
+      ['Total Premiums', `(${fmt(cf.totalPremiums)})`, share(cf.totalPremiums)],
+      ['Debt Payments', `(${fmt(cf.debtPayments)})`, share(cf.debtPayments)],
       [
-        'Total Premiums',
-        `(${fmt(cf.totalPremiums)})`,
-        pct((cf.totalPremiums / cf.grossIncome) * 100),
+        disposable < 0 ? 'Short Each Month' : 'Disposable Income',
+        fmt(Math.abs(disposable)),
+        share(Math.abs(disposable)),
       ],
-      ['Debt Payments', `(${fmt(cf.debtPayments)})`, pct((cf.debtPayments / cf.grossIncome) * 100)],
-      ['Disposable Income', fmt(disposable), `${disposablePct}%`],
     ];
 
     autoTable(doc, {

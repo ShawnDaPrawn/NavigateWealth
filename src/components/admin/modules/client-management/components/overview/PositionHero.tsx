@@ -6,7 +6,7 @@
  */
 import { cn } from '../../../../../ui/utils';
 import { DsButton } from '../../../../layout/page';
-import { fmt, fmtDate } from '../clientOverview/format';
+import { fmtDate, money } from '../clientOverview/format';
 import {
   netWorthChange,
   sparkline,
@@ -15,8 +15,6 @@ import {
 import { overviewFigures, type FigureTone } from '../clientOverview/recordSummary';
 import type { ClientOverviewData } from '../clientOverview/useClientOverviewData';
 import type { KPIStatus } from '../../constants';
-
-const money = (n: number) => fmt(Math.round(n)).replace('R ', 'R\u00a0');
 
 const EYEBROW = 'text-[11px] font-semibold uppercase leading-4 tracking-[0.12em] text-nw-muted';
 const SERIF = 'font-[family-name:var(--nw-font-serif)] font-medium tabular-nums text-nw-ink';

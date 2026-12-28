@@ -24,15 +24,7 @@ vi.mock('../../portal/home/useClientPlan', () => ({ clientFromUser: (u: unknown)
 
 const { HomeDashboardPage } = await import('../HomeDashboardPage');
 
-const loaded = {
-  loadingProfile: false,
-  loadingPolicies: false,
-  loadError: null,
-  error: null,
-  allPolicies: [],
-  profile: {},
-  refreshAll,
-};
+const loaded = { loading: false, loadError: null, refreshAll };
 
 afterEach(cleanup);
 
@@ -45,8 +37,15 @@ describe('HomeDashboardPage', () => {
     expect(screen.queryByText('My Net Worth')).toBeNull();
   });
 
+  it('shows no figures while they load', () => {
+    overview.current = { ...loaded, loading: true };
+    render(<HomeDashboardPage />);
+    expect(screen.queryByText(/Summary for/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('shows no figures when they could not be loaded, and offers to try again', () => {
-    overview.current = { ...loaded, loadError: new Error('down'), profile: null };
+    overview.current = { ...loaded, loadError: new Error('down') };
     render(<HomeDashboardPage />);
     expect(screen.getByRole('alert').textContent).toContain('Your plan could not be loaded');
     expect(screen.queryByText(/Summary for/)).toBeNull();

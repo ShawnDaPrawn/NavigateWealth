@@ -115,6 +115,61 @@ export function incomeBenefit(
 export const sumMultiField = (pols: Policy[], keyIds: string[]): number =>
   pols.reduce((s, p) => s + keyIds.reduce((fs, k) => fs + numVal(p, k), 0), 0);
 
+/** Every monthly amount an employee benefits policy can carry. */
+export const EB_PREMIUM_KEYS = [
+  'eb_monthly_premium',
+  'eb_risk_monthly_premium',
+  'eb_retirement_contribution_employee',
+  'eb_retirement_contribution_employer',
+];
+
+/** A client's policies by the overview's kinds (`CATEGORY_GROUP_MAP`). */
+export type PoliciesByKind = Partial<Record<string, Policy[]>>;
+
+/** What a client pays a month, by kind of policy. */
+export interface MonthlyPremiums {
+  risk: number;
+  medical: number;
+  retirement: number;
+  investment: number;
+  employee: number;
+  estate: number;
+}
+
+/** Added up here for every place that shows them, so no two of them disagree. */
+export function monthlyPremiums(policies: PoliciesByKind): MonthlyPremiums {
+  return {
+    risk: sumField(policies.risk ?? [], 'risk_monthly_premium'),
+    medical: sumField(policies.medical ?? [], 'medical_aid_monthly_premium'),
+    retirement: sumField(policies.retirement ?? [], 'retirement_monthly_contribution'),
+    investment: sumInvestmentPremiums(policies.investment ?? []),
+    employee: sumMultiField(policies.employee ?? [], EB_PREMIUM_KEYS),
+    // The estate fee is a yearly one.
+    estate: sumField(policies.estate ?? [], 'estate_annual_fee') / 12,
+  };
+}
+
+/** What the retirement policies are worth: the fund value, or the capital once they pay out. */
+export const retirementValueOf = (pols: Policy[]): number =>
+  sumFirstNonZero(
+    pols,
+    'retirement_fund_value',
+    'retirement_current_value',
+    'post_retirement_capital_value',
+  );
+
+/** What the investments are worth: the current value, or the capital a guarantee holds. */
+export const investmentValueOf = (pols: Policy[]): number =>
+  sumFirstNonZero(pols, 'invest_current_value', 'invest_guaranteed_capital');
+
+/** The people on the medical aid besides the client; undefined where no policy records them. */
+export function medicalDependants(pols: Policy[]): number | undefined {
+  const recorded = pols
+    .map((p) => p.data?.medical_aid_dependents)
+    .filter((n) => n !== undefined && n !== null && n !== '' && Number(n) >= 0);
+  return recorded.length > 0 ? recorded.reduce<number>((s, n) => s + Number(n), 0) : undefined;
+}
+
 // ── Gap status ─────────────────────────────────────────────────────────────
 
 /** Derive worst gap status from a set of statuses */

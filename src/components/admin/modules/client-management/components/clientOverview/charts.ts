@@ -5,12 +5,37 @@
  * extraction from `ClientOverviewTab.tsx`. Pure functions — no React, no
  * hooks, no I/O.
  */
-import type {
-  AssetAllocationData,
-  InsuranceCoverageItem,
-  CashflowWaterfallData,
-} from '../overview/OverviewCharts';
 import { extractRiskFinalNeeds } from './fnaExtract';
+import type { MonthlyPremiums } from './policyFields';
+
+// ── What each chart draws (`overview/OverviewCharts.tsx`) ─────────────────
+
+export interface AssetAllocationData {
+  /** Profile assets from balance sheet */
+  assets: Array<{ type?: string; value?: number; description?: string }>;
+  /** Retirement policy current market values */
+  retirementValue: number;
+  /** Investment policy current market values */
+  investmentValue: number;
+}
+
+export interface InsuranceCoverageItem {
+  riskType: string;
+  label: string;
+  existing: number;
+  recommended: number;
+}
+
+export interface CashflowWaterfallData {
+  grossIncome: number;
+  netIncome: number;
+  /** No net income is on file: `netIncome` is worked out from the gross one. */
+  netIncomeEstimated: boolean;
+  premiums: MonthlyPremiums;
+  debtPayments: number;
+  /** What is left of the net income; below zero when more goes out than comes in. */
+  disposable: number;
+}
 
 // ── Chart-data derivations ───────────────────────────────────────────────
 
@@ -43,6 +68,64 @@ export function deriveAssetAllocation(inputs: AssetAllocationInputs): AssetAlloc
   };
 }
 
+export type AssetKind =
+  | 'property'
+  | 'retirement'
+  | 'investment'
+  | 'savings'
+  | 'vehicle'
+  | 'business'
+  | 'personal'
+  | 'other';
+
+const ASSET_KIND_LABELS: Record<AssetKind, string> = {
+  property: 'Property',
+  retirement: 'Retirement Funds',
+  investment: 'Investments',
+  savings: 'Cash & Savings',
+  vehicle: 'Vehicles',
+  business: 'Business Interests',
+  personal: 'Personal Assets',
+  other: 'Other',
+};
+
+/**
+ * What tells a kind, tried in this order. Short words count only by
+ * themselves: "ra" inside "Krugerrand" is no retirement annuity.
+ */
+const ASSET_KIND_WORDS: [AssetKind, RegExp][] = [
+  ['property', /propert|\bhouse\b|\bhome\b|real estate/],
+  ['retirement', /retirement|pension|provident|\bra\b/],
+  ['investment', /invest|unit trust|shares|equity|\betf\b/],
+  ['savings', /saving|cash|money market|deposit|bank/],
+  ['vehicle', /vehicle|\bcar\b|motor/],
+  ['business', /business|company|partnership/],
+  ['personal', /personal|household|collectible|jewel|\bart\b/],
+];
+
+function assetKind(type: string | undefined): AssetKind {
+  const words = (type ?? '').toLowerCase();
+  return ASSET_KIND_WORDS.find(([, pattern]) => pattern.test(words))?.[0] ?? 'other';
+}
+
+/**
+ * What the client owns by kind, the largest first: the balance sheet's assets
+ * and what the retirement and investment policies are worth.
+ */
+export function assetsByKind(
+  data: AssetAllocationData,
+): { kind: AssetKind; label: string; value: number }[] {
+  const totals = new Map<AssetKind, number>();
+  const add = (kind: AssetKind, value: number) => totals.set(kind, (totals.get(kind) ?? 0) + value);
+  for (const asset of data.assets) add(assetKind(asset.type), Number(asset.value) || 0);
+  add('retirement', data.retirementValue);
+  add('investment', data.investmentValue);
+  return [...totals]
+    .filter(([, value]) => value > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([kind, value]) => ({ kind, label: ASSET_KIND_LABELS[kind], value }));
+}
+
 export interface InsuranceCoverageInputs {
   riskFnaPublished: boolean;
   riskFnaResult: Record<string, unknown> | null;
@@ -68,36 +151,23 @@ export function deriveInsuranceCoverageItems(
 export interface CashflowInputs {
   grossMonthly: number;
   netMonthly: number;
-  totalRiskPremium: number;
-  totalMedicalPremium: number;
-  totalRetirementPremium: number;
-  totalInvestmentPremium: number;
-  totalEmployeePremium: number;
+  premiums: MonthlyPremiums;
   totalMonthlyDebt: number;
 }
 
 /** Build the monthly cash-flow waterfall payload (income -> premiums / debt). */
 export function deriveCashflowData(inputs: CashflowInputs): CashflowWaterfallData {
-  const {
-    grossMonthly,
-    netMonthly,
-    totalRiskPremium,
-    totalMedicalPremium,
-    totalRetirementPremium,
-    totalInvestmentPremium,
-    totalEmployeePremium,
-    totalMonthlyDebt,
-  } = inputs;
+  const { grossMonthly, netMonthly, premiums, totalMonthlyDebt } = inputs;
+  // Without a net income on file, about what is left of a salary after tax.
+  // It is an estimate, and both the chart and the PDF say so.
+  const netIncome = netMonthly > 0 ? netMonthly : grossMonthly * 0.72;
+  const totalPremiums = Object.values(premiums).reduce((sum, amount) => sum + amount, 0);
   return {
     grossIncome: grossMonthly,
-    netIncome: netMonthly > 0 ? netMonthly : grossMonthly * 0.72,
-    riskPremiums: totalRiskPremium,
-    medicalPremiums: totalMedicalPremium,
-    retirementPremiums: totalRetirementPremium,
-    investmentPremiums: totalInvestmentPremium,
-    employeePremiums: totalEmployeePremium,
+    netIncome,
+    netIncomeEstimated: !(netMonthly > 0),
+    premiums,
     debtPayments: totalMonthlyDebt,
+    disposable: netIncome - totalPremiums - totalMonthlyDebt,
   };
 }
-
-/** Count action items by priority bucket for the priority-distribution bar. */

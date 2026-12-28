@@ -93,9 +93,10 @@ export function deriveKpiValues(inputs: KpiValuesInputs): KPIValue[] {
     : null;
   const retStatus = deriveRetirementProgressStatus(retProgress);
 
-  // Savings rate
+  // Savings rate: 0 is "nothing on file", as its status says, and not a rate.
   const savingsStatus =
     grossMonthly > 0 ? deriveSavingsRateStatus(retirementSavingsRate) : ('no-data' as const);
+  const savesForRetirement = grossMonthly > 0 && retirementSavingsRate > 0;
 
   // Net worth
   const nwStatus = deriveNetWorthStatus(netWorth, hasBalanceSheet);
@@ -103,11 +104,12 @@ export function deriveKpiValues(inputs: KpiValuesInputs): KPIValue[] {
   return [
     {
       id: 'net_worth',
-      displayValue: fmt(netWorth),
-      rawValue: netWorth,
+      displayValue: hasBalanceSheet ? fmt(netWorth) : '—',
+      rawValue: hasBalanceSheet ? netWorth : null,
       status: nwStatus,
-      detail:
-        netWorth > 0
+      detail: !hasBalanceSheet
+        ? 'No assets or debts on file'
+        : netWorth > 0
           ? 'In the green'
           : netWorth === 0
             ? 'Breaking even'
@@ -129,14 +131,15 @@ export function deriveKpiValues(inputs: KpiValuesInputs): KPIValue[] {
     },
     {
       id: 'savings_rate',
-      displayValue: grossMonthly > 0 ? `${retirementSavingsRate.toFixed(1)}%` : '—',
+      displayValue: savesForRetirement ? `${retirementSavingsRate.toFixed(1)}%` : '—',
       rawValue: retirementSavingsRate,
       status: savingsStatus,
-      detail:
-        grossMonthly > 0
-          ? retirementSavingsRate >= 15
-            ? 'Hitting the target'
-            : 'Could save more'
+      detail: savesForRetirement
+        ? retirementSavingsRate >= 15
+          ? 'Hitting the target'
+          : 'Could save more'
+        : grossMonthly > 0
+          ? 'No retirement contributions on file'
           : undefined,
     },
     {
@@ -181,7 +184,3 @@ export function deriveKpiValues(inputs: KpiValuesInputs): KPIValue[] {
     },
   ];
 }
-
-// -- Action-centre derivation --
-
-/** Priority-ordered action item (mode-aware: adviser vs client language) */

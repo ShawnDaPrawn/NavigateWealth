@@ -43,8 +43,8 @@ export function renderDetailSections(ctx: PdfContext, data: ClientOverviewReport
       styles: { fontSize: 8, cellPadding: 2.5, textColor: BRAND.text, overflow: 'linebreak' },
       headStyles: { fillColor: BRAND.primary, textColor: BRAND.white, fontStyle: 'bold' },
       columnStyles: {
-        0: { cellWidth: 22, fontStyle: 'bold' },
-        1: { cellWidth: 22 },
+        0: { cellWidth: 29, fontStyle: 'bold' },
+        1: { cellWidth: 26 },
         2: { cellWidth: 50 },
         3: { cellWidth: 'auto' },
       },
@@ -72,14 +72,14 @@ export function renderDetailSections(ctx: PdfContext, data: ClientOverviewReport
     const polBody = data.policySummary.map((p) => [
       p.category,
       p.provider,
-      fmt(p.premium),
-      p.coverAmount > 0 ? fmt(p.coverAmount) : '-',
-      p.currentValue > 0 ? fmt(p.currentValue) : '-',
+      p.number || '-',
+      p.coverOrValue || '-',
+      p.premium > 0 ? fmt(p.premium) : '-',
     ]);
 
     autoTable(doc, {
       startY: ctx.y,
-      head: [['Category', 'Provider', 'Premium', 'Cover Amount', 'Market Value']],
+      head: [['Category', 'Policy', 'Number', 'Cover or Value', 'Premium a Month']],
       body: polBody,
       margin: { left: margin, right: margin },
       styles: { fontSize: 8, cellPadding: 2.5, textColor: BRAND.text },
@@ -93,42 +93,48 @@ export function renderDetailSections(ctx: PdfContext, data: ClientOverviewReport
   // ── 5. Coverage & Gap Analysis
   ctx.sectionHeading('5. Coverage & Gap Analysis');
 
-  const gapBody = data.gapAnalysis.map((g) => [
-    g.label,
-    statusLabel(g.status),
-    g.current,
-    g.recommended,
-  ]);
+  if (data.gapAnalysis.length === 0) {
+    ctx.note(
+      'No needs analysis has been published yet, so there is no recommendation to measure the cover against.',
+    );
+  } else {
+    const gapBody = data.gapAnalysis.map((g) => [
+      g.label,
+      statusLabel(g.status),
+      g.current,
+      g.recommended,
+    ]);
 
-  autoTable(doc, {
-    startY: ctx.y,
-    head: [['Area', 'Status', 'Current', 'Recommended']],
-    body: gapBody,
-    margin: { left: margin, right: margin },
-    styles: { fontSize: 8, cellPadding: 2.5, textColor: BRAND.text, overflow: 'linebreak' },
-    headStyles: { fillColor: BRAND.primary, textColor: BRAND.white, fontStyle: 'bold' },
-    columnStyles: {
-      0: { cellWidth: 35 },
-      1: { cellWidth: 22 },
-    },
-    didParseCell: (hookData: AutoTableHookData) => {
-      if (hookData.section === 'body' && hookData.column.index === 1) {
-        const val = (hookData.cell.raw as string).toLowerCase();
-        if (val === 'adequate' || val === 'good') {
-          hookData.cell.styles.textColor = BRAND.green;
-          hookData.cell.styles.fontStyle = 'bold';
-        } else if (val === 'review' || val === 'caution') {
-          hookData.cell.styles.textColor = BRAND.amber;
-          hookData.cell.styles.fontStyle = 'bold';
-        } else if (val === 'shortfall' || val === 'gap') {
-          hookData.cell.styles.textColor = BRAND.red;
-          hookData.cell.styles.fontStyle = 'bold';
+    autoTable(doc, {
+      startY: ctx.y,
+      head: [['Area', 'Status', 'Current', 'Recommended']],
+      body: gapBody,
+      margin: { left: margin, right: margin },
+      styles: { fontSize: 8, cellPadding: 2.5, textColor: BRAND.text, overflow: 'linebreak' },
+      headStyles: { fillColor: BRAND.primary, textColor: BRAND.white, fontStyle: 'bold' },
+      columnStyles: {
+        0: { cellWidth: 35 },
+        1: { cellWidth: 22 },
+      },
+      didParseCell: (hookData: AutoTableHookData) => {
+        if (hookData.section === 'body' && hookData.column.index === 1) {
+          const val = (hookData.cell.raw as string).toLowerCase();
+          if (val === 'adequate' || val === 'good') {
+            hookData.cell.styles.textColor = BRAND.green;
+            hookData.cell.styles.fontStyle = 'bold';
+          } else if (val === 'review' || val === 'caution') {
+            hookData.cell.styles.textColor = BRAND.amber;
+            hookData.cell.styles.fontStyle = 'bold';
+          } else if (val === 'shortfall' || val === 'gap') {
+            hookData.cell.styles.textColor = BRAND.red;
+            hookData.cell.styles.fontStyle = 'bold';
+          }
         }
-      }
-    },
-    theme: 'grid',
-  });
-  ctx.y = (doc as unknown as JsPDFWithAutoTable).lastAutoTable.finalY + 6;
+      },
+      theme: 'grid',
+    });
+    ctx.y = (doc as unknown as JsPDFWithAutoTable).lastAutoTable.finalY + 6;
+  }
 
   // ── 6. FNA & Review Status ─────────────────────────────────────────
   ctx.sectionHeading('6. FNA & Review Status');
@@ -153,7 +159,7 @@ export function renderDetailSections(ctx: PdfContext, data: ClientOverviewReport
         const val = (hookData.cell.raw as string).toLowerCase();
         if (val === 'published') {
           hookData.cell.styles.textColor = BRAND.green;
-        } else if (val === 'draft') {
+        } else if (['draft', 'client draft', 'review queue'].includes(val)) {
           hookData.cell.styles.textColor = BRAND.amber;
         } else if (val === 'not started') {
           hookData.cell.styles.textColor = BRAND.muted;
@@ -247,26 +253,30 @@ export function renderDetailSections(ctx: PdfContext, data: ClientOverviewReport
   ctx.ensureSpace(30);
   ctx.sectionHeading('Net Worth Summary');
 
-  autoTable(doc, {
-    startY: ctx.y,
-    body: [
-      ['Total Assets', fmt(fin.totalAssets)],
-      ['Total Liabilities', `(${fmt(fin.totalLiabilities)})`],
-      ['Net Worth', fmt(fin.netWorth)],
-    ],
-    margin: { left: margin, right: margin },
-    styles: { fontSize: 9, cellPadding: 3, textColor: BRAND.text },
-    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 70 } },
-    didParseCell: (hookData: AutoTableHookData) => {
-      if (hookData.section === 'body' && hookData.row.index === 2) {
-        hookData.cell.styles.fontStyle = 'bold';
-        hookData.cell.styles.fontSize = 10;
-        hookData.cell.styles.fillColor = BRAND.lightBg;
-      }
-    },
-    theme: 'plain',
-  });
-  ctx.y = (doc as unknown as JsPDFWithAutoTable).lastAutoTable.finalY + 10;
+  if (fin.totalAssets + fin.totalLiabilities > 0) {
+    autoTable(doc, {
+      startY: ctx.y,
+      body: [
+        ['Total Assets', fmt(fin.totalAssets)],
+        ['Total Liabilities', `(${fmt(fin.totalLiabilities)})`],
+        ['Net Worth', fmt(fin.netWorth)],
+      ],
+      margin: { left: margin, right: margin },
+      styles: { fontSize: 9, cellPadding: 3, textColor: BRAND.text },
+      columnStyles: { 0: { fontStyle: 'bold', cellWidth: 70 } },
+      didParseCell: (hookData: AutoTableHookData) => {
+        if (hookData.section === 'body' && hookData.row.index === 2) {
+          hookData.cell.styles.fontStyle = 'bold';
+          hookData.cell.styles.fontSize = 10;
+          hookData.cell.styles.fillColor = BRAND.lightBg;
+        }
+      },
+      theme: 'plain',
+    });
+    ctx.y = (doc as unknown as JsPDFWithAutoTable).lastAutoTable.finalY + 10;
+  } else {
+    ctx.note('No assets or debts are on file.');
+  }
 
   // ── Net Worth History (Phase 4) ───────────────────────────────────
   if (data.netWorthHistory && data.netWorthHistory.length > 0) {
@@ -279,20 +289,21 @@ export function renderDetailSections(ctx: PdfContext, data: ClientOverviewReport
       fmt(h.netWorth),
     ]);
 
-    // Add trend summary if multiple snapshots
+    // What has changed since the first of them (they come oldest first)
     if (data.netWorthHistory.length >= 2) {
       const first = data.netWorthHistory[0];
       const last = data.netWorthHistory[data.netWorthHistory.length - 1];
       const change = last.netWorth - first.netWorth;
-      const changePct =
-        first.netWorth !== 0 ? ((change / Math.abs(first.netWorth)) * 100).toFixed(1) : '—';
-      const direction = change >= 0 ? 'Increased' : 'Decreased';
+      const share =
+        first.netWorth === 0
+          ? ''
+          : ` (${((Math.abs(change) / Math.abs(first.netWorth)) * 100).toFixed(1)}%)`;
 
       doc.setFontSize(8.5);
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(...(change >= 0 ? BRAND.green : BRAND.red));
       doc.text(
-        `Net worth ${direction.toLowerCase()} by ${fmt(Math.abs(change))} (${changePct}%) over ${data.netWorthHistory.length} snapshots.`,
+        `Net worth ${change >= 0 ? 'up' : 'down'} by ${fmt(Math.abs(change))}${share} since ${fmtDate(first.date)}.`,
         margin,
         ctx.y,
       );

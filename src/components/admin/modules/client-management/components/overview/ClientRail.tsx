@@ -7,13 +7,11 @@ import { useState, type ReactNode } from 'react';
 import { RELATIONSHIP_OPTIONS, answerLabel } from '@/shared/client-profile';
 import { cn } from '../../../../../ui/utils';
 import { DsButton } from '../../../../layout/page';
-import { calcAge, fmt, fmtDate, fmtDateTime } from '../clientOverview/format';
+import { calcAge, fmtDate, fmtDateTime, money } from '../clientOverview/format';
 import { glanceFacts } from '../clientOverview/recordSummary';
 import type { ClientOverviewData } from '../clientOverview/useClientOverviewData';
 
 type Overview = ClientOverviewData;
-
-const money = (n: number) => fmt(Math.round(n)).replace('R ', 'R\u00a0');
 
 const UNKNOWN = new Set(['Not recorded', 'Not completed']);
 

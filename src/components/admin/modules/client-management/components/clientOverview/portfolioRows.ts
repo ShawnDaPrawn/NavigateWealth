@@ -9,9 +9,9 @@
  * record does not hold reads "—".
  */
 import type { Policy, SchemaField } from './policyFields';
-import { numVal, strVal, sumInvestmentPremiums } from './policyFields';
+import { EB_PREMIUM_KEYS, numVal, strVal, sumInvestmentPremiums } from './policyFields';
 import { CATEGORY_GROUP_MAP } from '../clientOverviewConstants';
-import { fmt } from './format';
+import { money } from './format';
 
 export interface PortfolioRow {
   id: string;
@@ -54,14 +54,6 @@ const VALUE_KEYS = [
   'estate_trust_value',
 ];
 
-/** Every monthly amount on an employee benefits policy, added up as the totals do. */
-const EB_PREMIUM_KEYS = [
-  'eb_monthly_premium',
-  'eb_risk_monthly_premium',
-  'eb_retirement_contribution_employee',
-  'eb_retirement_contribution_employer',
-];
-
 /** Lump-sum cover, life first. */
 const RISK_COVER_KEYS = [
   'risk_life_cover',
@@ -73,9 +65,6 @@ const RISK_COVER_KEYS = [
 
 /** Income protection pays a monthly benefit, temporary or permanent. */
 const INCOME_COVER_KEYS = ['risk_temporary_icb', 'risk_permanent_icb'];
-
-/** Whole rands, with "R" held to its amount by a no-break space. */
-const money = (n: number) => fmt(Math.round(n)).replace('R ', 'R\u00a0');
 
 const firstNumber = (policy: Policy, keys: string[]) =>
   keys.map((key) => numVal(policy, key)).find((v) => v > 0) ?? 0;

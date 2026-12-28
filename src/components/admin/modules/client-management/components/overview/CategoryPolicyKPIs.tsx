@@ -1,4 +1,3 @@
-/* eslint-disable react-refresh/only-export-components */
 /**
  * Per-Category Policy KPIs — Phase 3
  *
@@ -11,7 +10,7 @@
  *   - Category-specific headline metric (e.g., total life cover for Risk)
  *   - Mini sub-metrics
  *
- * Guidelines §7.1 — data prep done via pure derivation in the parent.
+ * The figures are worked out in `clientOverview/categoryKpis.ts` (§7.1).
  * Guidelines §8.3 — consistent colour vocabulary per category.
  * Guidelines §8.4 — Design System components.
  */
@@ -20,22 +19,7 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../../ui/card';
 import { Badge } from '../../../../../ui/badge';
 import { Shield, Heart, PiggyBank, TrendingUp, Briefcase, Landmark, BarChart3 } from 'lucide-react';
-import { personalRiskCover } from '../clientOverview/policyFields';
-
-// ── Types ───────────────────────────────────────────────────────────────
-
-export interface CategoryKPI {
-  categoryId: string;
-  label: string;
-  policyCount: number;
-  monthlyPremium: number;
-  /** Primary headline metric value (formatted) */
-  headlineValue: string;
-  /** Primary headline metric label */
-  headlineLabel: string;
-  /** Additional sub-metrics */
-  metrics: Array<{ label: string; value: string; highlight?: boolean }>;
-}
+import type { CategoryKPI } from '../clientOverview/categoryKpis';
 
 // ── Constants ───────────────────────────────────────────────────────────
 
@@ -175,171 +159,4 @@ function CategoryKPICard({ category }: { category: CategoryKPI }) {
       )}
     </div>
   );
-}
-
-// ── Data derivation utility ─────────────────────────────────────────────
-
-/**
- * Derives per-category policy KPIs from policy data.
- * Pure function — Guidelines §7.1.
- */
-export function deriveCategoryKPIs({
-  riskPolicies,
-  medicalPolicies,
-  retirementPolicies,
-  investmentPolicies,
-  employeePolicies,
-  estatePolicies,
-  sumField,
-  dependantCount,
-}: {
-  riskPolicies: Array<{ id: string; data: Record<string, unknown> }>;
-  medicalPolicies: Array<{ id: string; data: Record<string, unknown> }>;
-  retirementPolicies: Array<{ id: string; data: Record<string, unknown> }>;
-  investmentPolicies: Array<{ id: string; data: Record<string, unknown> }>;
-  employeePolicies: Array<{ id: string; data: Record<string, unknown> }>;
-  estatePolicies: Array<{ id: string; data: Record<string, unknown> }>;
-  sumField: (pols: Array<{ data: Record<string, unknown> }>, field: string) => number;
-  dependantCount: number;
-}): CategoryKPI[] {
-  const fmt = (n: number): string => {
-    if (n === 0) return 'R 0';
-    return `R ${n.toLocaleString('en-ZA')}`;
-  };
-
-  const categories: CategoryKPI[] = [];
-
-  // Risk
-  if (riskPolicies.length > 0) {
-    // Cover totals are the client's own cover: business cover is left out.
-    const ownCover = personalRiskCover(riskPolicies);
-    const totalLifeCover = sumField(ownCover, 'risk_life_cover');
-    const totalDisability = sumField(ownCover, 'risk_disability');
-    const totalSevereIllness = sumField(ownCover, 'risk_severe_illness');
-    const totalPremium = sumField(riskPolicies, 'risk_monthly_premium');
-
-    categories.push({
-      categoryId: 'risk',
-      label: 'Risk Planning',
-      policyCount: riskPolicies.length,
-      monthlyPremium: totalPremium,
-      headlineValue: fmt(totalLifeCover),
-      headlineLabel: 'Total Life Cover',
-      metrics: [
-        {
-          label: 'Disability Cover',
-          value: totalDisability > 0 ? fmt(totalDisability) : 'None',
-          highlight: totalDisability === 0,
-        },
-        {
-          label: 'Severe Illness',
-          value: totalSevereIllness > 0 ? fmt(totalSevereIllness) : 'None',
-          highlight: totalSevereIllness === 0,
-        },
-      ],
-    });
-  }
-
-  // Medical
-  if (medicalPolicies.length > 0) {
-    const totalPremium = sumField(medicalPolicies, 'medical_aid_monthly_premium');
-
-    categories.push({
-      categoryId: 'medical',
-      label: 'Medical Aid',
-      policyCount: medicalPolicies.length,
-      monthlyPremium: totalPremium,
-      headlineValue: `${medicalPolicies.length} Plan${medicalPolicies.length > 1 ? 's' : ''}`,
-      headlineLabel: 'Active Medical Coverage',
-      metrics: [
-        { label: 'Dependants Covered', value: `${dependantCount}` },
-        { label: 'Monthly Premium', value: totalPremium > 0 ? `${fmt(totalPremium)}/m` : '-' },
-      ],
-    });
-  }
-
-  // Retirement
-  if (retirementPolicies.length > 0) {
-    const currentValue = sumField(retirementPolicies, 'retirement_fund_value');
-    const totalPremium = sumField(retirementPolicies, 'retirement_monthly_contribution');
-
-    categories.push({
-      categoryId: 'retirement',
-      label: 'Retirement',
-      policyCount: retirementPolicies.length,
-      monthlyPremium: totalPremium,
-      headlineValue: fmt(currentValue),
-      headlineLabel: 'Portfolio Value',
-      metrics: [
-        { label: 'Monthly Contribution', value: totalPremium > 0 ? `${fmt(totalPremium)}/m` : '-' },
-        { label: 'Fund Count', value: `${retirementPolicies.length}` },
-      ],
-    });
-  }
-
-  // Investment
-  if (investmentPolicies.length > 0) {
-    const currentValue = sumField(investmentPolicies, 'invest_current_value');
-    // Apply lump-sum guard: when a policy's "Premium" field equals or exceeds
-    // its "Current Value", the value represents the initial lump-sum investment
-    // rather than a recurring monthly contribution (common AI extraction artefact).
-    const totalPremium = investmentPolicies.reduce((s, pol) => {
-      const rawNum = (key: string): number => {
-        const v = pol.data?.[key];
-        if (v === undefined || v === null || v === '') return 0;
-        const n = Number(v);
-        return isNaN(n) ? 0 : n;
-      };
-      const contribution = rawNum('invest_monthly_contribution');
-      if (contribution <= 0) return s;
-      const polValue = rawNum('invest_current_value');
-      if (polValue > 0 && contribution >= polValue) return s;
-      return s + contribution;
-    }, 0);
-
-    categories.push({
-      categoryId: 'investment',
-      label: 'Investments',
-      policyCount: investmentPolicies.length,
-      monthlyPremium: totalPremium,
-      headlineValue: fmt(currentValue),
-      headlineLabel: 'Portfolio Value',
-      metrics: [
-        { label: 'Monthly Contribution', value: totalPremium > 0 ? `${fmt(totalPremium)}/m` : '-' },
-        { label: 'Portfolios', value: `${investmentPolicies.length}` },
-      ],
-    });
-  }
-
-  // Employee Benefits
-  if (employeePolicies.length > 0) {
-    const totalPremium = sumField(employeePolicies, 'eb_monthly_premium');
-
-    categories.push({
-      categoryId: 'employee',
-      label: 'Employee Benefits',
-      policyCount: employeePolicies.length,
-      monthlyPremium: totalPremium,
-      headlineValue: `${employeePolicies.length} Benefit${employeePolicies.length > 1 ? 's' : ''}`,
-      headlineLabel: 'Active Benefits',
-      metrics: [
-        { label: 'Monthly Premium', value: totalPremium > 0 ? `${fmt(totalPremium)}/m` : '-' },
-      ],
-    });
-  }
-
-  // Estate Planning
-  if (estatePolicies.length > 0) {
-    categories.push({
-      categoryId: 'estate',
-      label: 'Estate Planning',
-      policyCount: estatePolicies.length,
-      monthlyPremium: 0,
-      headlineValue: 'In Place',
-      headlineLabel: 'Estate Plan Status',
-      metrics: [{ label: 'Documents', value: `${estatePolicies.length}` }],
-    });
-  }
-
-  return categories;
 }
