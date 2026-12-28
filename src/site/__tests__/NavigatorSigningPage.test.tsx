@@ -291,7 +291,7 @@ async function adoptTyped(kind: 'signature' | 'initials') {
 
 /** Types an SA ID into its dialog, opening it first unless a step already did. */
 async function enterSaId(design: Design, value: string) {
-  if (!screen.queryByLabelText('Value')) await openField('text field, required');
+  if (!screen.queryByLabelText('Value')) await openField('Text field, required');
   const input = await screen.findByLabelText('Value');
   fireEvent.change(input, { target: { value } });
   fireEvent.click(screen.getByRole('button', { name: design === 'legacy' ? /save/i : 'Confirm' }));
@@ -314,7 +314,7 @@ async function signEverything(design: Design) {
   await enterSaId(design, '8001015009087');
   await pickOption();
   // A checkbox is only taken to, not ticked for the signer.
-  await openField('checkbox field, required');
+  await openField('Checkbox field, required');
   await screen.findByRole('button', { name: FINISH });
 }
 
@@ -734,7 +734,7 @@ describe('each state, as the board draws it, with the live words', () => {
     expect(screen.getByText('Page 1 of 1')).toBeTruthy();
     // Reading: the fields are shown but inert.
     expect(
-      (screen.getByRole('button', { name: 'signature field, required' }) as HTMLButtonElement)
+      (screen.getByRole('button', { name: 'Signature field, required' }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
     await readyToSign();

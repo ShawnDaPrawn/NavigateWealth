@@ -46,7 +46,7 @@ import type {
   CalculatedMetadata,
 } from '../types';
 import { findRecipient, recipientIdOf, recipientLabel } from '../recipientIdentity';
-import { fieldLabel } from '../utils/fieldLabel';
+import { fieldLabel } from '../../../../../shared/esign/fieldLabel';
 import { AssigneeSelect } from './studio/AssigneeSelect';
 import { MIN_FIELD_PT, mmToPct, mmToPt, pctToMm, ptToMm } from './placementMath';
 

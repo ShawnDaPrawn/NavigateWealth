@@ -184,22 +184,6 @@ export const SIGNER_STATUS_COLORS: Record<SignerStatus, string> = Object.fromEnt
 // ============================================================================
 
 /**
- * Human-readable labels for field types
- */
-export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
-  signature: 'Signature',
-  initials: 'Initials',
-  text: 'Text',
-  date: 'Date',
-  checkbox: 'Checkbox',
-  attachment: 'Attachment',
-  auto_date: 'Date signed',
-  dropdown: 'Dropdown',
-  radio: 'Radio buttons',
-  note: 'Note',
-};
-
-/**
  * Icons for field types (lucide-react icon names)
  */
 export const FIELD_TYPE_ICONS: Record<FieldType, string> = {

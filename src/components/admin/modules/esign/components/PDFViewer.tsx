@@ -15,7 +15,7 @@ import { Button } from '../../../../ui/button';
 import { FileText, Loader2, AlertCircle, Move, X } from 'lucide-react';
 import type { EsignField, FieldType, SignerFormData } from '../types';
 import { SIGNER_COLORS } from '../constants';
-import { fieldLabel } from '../utils/fieldLabel';
+import { fieldLabel } from '../../../../../shared/esign/fieldLabel';
 import {
   computeDropPosition,
   defaultDimensionsFor,

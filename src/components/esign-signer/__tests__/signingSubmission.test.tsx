@@ -95,7 +95,7 @@ afterEach(() => {
 const sent = () =>
   Object.fromEntries(submit.mock.calls.at(-1)![1].map((s) => [s.field_id, s.value]));
 const fieldNamed = (name: string) => screen.findByRole('button', { name });
-const input = (label = /^text field/) => screen.findByRole('textbox', { name: label });
+const input = (label = /^Text field/) => screen.findByRole('textbox', { name: label });
 
 describe.each([
   ['Navigator', ESignWorkspace],
@@ -165,10 +165,10 @@ describe.each([
       field('plan', 'dropdown', { metadata: { options: ['Plan A', 'Plan B'] } }),
     ]);
     await startAndSign();
-    fireEvent.click(await fieldNamed('checkbox field'));
-    fireEvent.click(await fieldNamed('text field'));
+    fireEvent.click(await fieldNamed('Checkbox field'));
+    fireEvent.click(await fieldNamed('Text field'));
     await type('  Seen with my broker ');
-    fireEvent.click(await fieldNamed('dropdown field'));
+    fireEvent.click(await fieldNamed('Dropdown field'));
     fireEvent.click(await screen.findByRole('button', { name: 'Plan B' }));
     await press(/^confirm/i);
     await finish();
@@ -195,20 +195,20 @@ describe.each([
       field('never', 'checkbox'),
     ]);
     await startAndSign();
-    fireEvent.click((await screen.findAllByRole('button', { name: 'checkbox field' }))[0]!);
-    fireEvent.click(await fieldNamed('text field'));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Checkbox field' }))[0]!);
+    fireEvent.click(await fieldNamed('Text field'));
     await type('Bob Example');
     // The signer unticks the box again: the spouse's fields leave the page.
-    fireEvent.click(await fieldNamed('checkbox field, completed'));
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^text field/ })).toBeNull());
+    fireEvent.click(await fieldNamed('Checkbox field, completed'));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Text field/ })).toBeNull());
     await finish();
     await waitFor(() => expect(submit).toHaveBeenCalled());
     expect(sent()).toEqual({ sig: SAVED });
   });
 
   it.each([
-    [true, 'text field'],
-    [false, 'text field, completed: Bob Example'],
+    [true, 'Text field'],
+    [false, 'Text field, completed: Bob Example'],
   ])('with "Clear when hidden" %s, a field that comes back is a %s', async (clearOnHide, now) => {
     const { conditional } = onlyWhenTicked('married');
     open([
@@ -217,11 +217,11 @@ describe.each([
       field('spouse', 'text', { metadata: { conditional: { ...conditional, clearOnHide } } }),
     ]);
     await startAndSign();
-    fireEvent.click(await fieldNamed('checkbox field'));
-    fireEvent.click(await fieldNamed('text field'));
+    fireEvent.click(await fieldNamed('Checkbox field'));
+    fireEvent.click(await fieldNamed('Text field'));
     await type('Bob Example');
-    fireEvent.click(await fieldNamed('checkbox field, completed'));
-    fireEvent.click(await fieldNamed('checkbox field'));
+    fireEvent.click(await fieldNamed('Checkbox field, completed'));
+    fireEvent.click(await fieldNamed('Checkbox field'));
     expect(await fieldNamed(now)).toBeTruthy();
   });
 
@@ -244,14 +244,14 @@ describe.each([
       await startAndSign();
       const tick = async (now: string) => fireEvent.click(await fieldNamed(now));
       // The sender's detail is there the first time the field is shown.
-      await tick('checkbox field');
+      await tick('Checkbox field');
       expect(await screen.findByText('Former Name')).toBeTruthy();
-      fireEvent.click(await screen.findByRole('button', { name: /^text field.*completed/ }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Text field.*completed/ }));
       await type('Bob Example');
-      await tick('checkbox field, completed');
-      await tick('checkbox field');
+      await tick('Checkbox field, completed');
+      await tick('Checkbox field');
       expect(
-        await screen.findByRole('button', { name: /^text field(?!.*completed)/ }),
+        await screen.findByRole('button', { name: /^Text field(?!.*completed)/ }),
       ).toBeTruthy();
       expect(screen.queryByText('Former Name')).toBeNull();
       expect(screen.getByRole('button', { name: cta })).toBeTruthy();
@@ -280,7 +280,7 @@ describe.each([
     submit.mockResolvedValueOnce({ success: false, error: 'This document has expired.' });
     open([signature('sig'), field('note', 'text')]);
     await startAndSign();
-    fireEvent.click(await fieldNamed('text field'));
+    fireEvent.click(await fieldNamed('Text field'));
     await type('Keep me');
     await finish();
     expect(await screen.findByText('This document has expired.')).toBeTruthy();
@@ -306,7 +306,7 @@ describe.each([
     const fields = [signature('sig'), field('note', 'text')];
     const { unmount } = open(fields);
     await startAndSign();
-    fireEvent.click(await fieldNamed('text field'));
+    fireEvent.click(await fieldNamed('Text field'));
     await type('Half done');
     unmount();
 
@@ -351,7 +351,7 @@ describe.each([
   describe('a file the signer attaches', () => {
     const fields = () => [signature('sig'), field('proof', 'attachment')];
     async function attach(file = new File(['x'], 'proof.pdf', { type: 'application/pdf' })) {
-      fireEvent.click(await fieldNamed('attachment field'));
+      fireEvent.click(await fieldNamed('Attachment field'));
       const picker = document.querySelector('input[type="file"]') as HTMLInputElement;
       fireEvent.change(picker, { target: { files: [file] } });
     }

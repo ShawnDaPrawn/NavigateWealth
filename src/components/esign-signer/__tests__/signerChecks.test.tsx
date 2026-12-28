@@ -116,7 +116,7 @@ describe('Read-only fields in the document', () => {
       />,
     );
     const field = screen.getByRole('button', {
-      name: isFilled ? 'checkbox field, completed' : 'checkbox field',
+      name: isFilled ? 'Checkbox field, completed' : 'Checkbox field',
     });
     expect((field as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(field);
