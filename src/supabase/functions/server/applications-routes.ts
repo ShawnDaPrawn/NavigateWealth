@@ -315,14 +315,17 @@ adminApp.post('/applications/:applicationId/approve', async (c) => {
     const applicationId = c.req.param('applicationId')!;
     const adminUserId = c.get('userId') as string;
 
-    await AdminApplicationsService.approveApplication(applicationId, adminUserId);
+    const { clientEmailed } = await AdminApplicationsService.approveApplication(
+      applicationId,
+      adminUserId,
+    );
 
     const response: SuccessResponse = {
       success: true,
       message: SUCCESS_MESSAGES.APPLICATION.APPROVED,
       applicationId,
     };
-    return c.json(response);
+    return c.json({ ...response, clientEmailed });
   } catch (error: unknown) {
     const errMsg = getErrMsg(error);
     if (errMsg === ERROR_MESSAGES.APPLICATION.NOT_FOUND) {
@@ -353,14 +356,18 @@ adminApp.post('/applications/:applicationId/decline', async (c) => {
     const body = await c.req.json();
     const { reason } = body || {};
 
-    await AdminApplicationsService.declineApplication(applicationId, adminUserId, reason);
+    const { clientEmailed } = await AdminApplicationsService.declineApplication(
+      applicationId,
+      adminUserId,
+      reason,
+    );
 
     const response: SuccessResponse = {
       success: true,
       message: SUCCESS_MESSAGES.APPLICATION.DECLINED,
       applicationId,
     };
-    return c.json(response);
+    return c.json({ ...response, clientEmailed });
   } catch (error: unknown) {
     const errMsg = getErrMsg(error);
     if (errMsg === ERROR_MESSAGES.APPLICATION.NOT_FOUND) {

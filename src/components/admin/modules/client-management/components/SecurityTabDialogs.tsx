@@ -209,7 +209,7 @@ export function SecurityTabDialogs({
                 htmlFor="emailPassword"
                 className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
               >
-                Email new password to client
+                Email the client a link to choose their own password
               </Label>
             </div>
           </div>

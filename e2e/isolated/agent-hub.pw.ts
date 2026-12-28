@@ -1,5 +1,5 @@
 /** The Agent Hub's agent list and access form, with a super admin's data served locally. */
-import { test, expect } from './fixture';
+import { test, expect, signInAsAdmin } from './fixture';
 import { APP } from './origins';
 
 test('what an agent can do is saved and fits on a small phone', async ({ page, service }) => {
@@ -42,16 +42,7 @@ test('what an agent can do is saved and fits on a small phone', async ({ page, s
     return route.fallback();
   });
 
-  await page.goto('/login');
-  const main = page.getByRole('main');
-  await main.getByRole('textbox', { name: 'Email Address' }).fill(service.people.admin.email);
-  await main.locator('input[type=password]').fill(service.auth.password);
-  await main.getByRole('button', { name: 'Log In', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Two-Factor Authentication' })).toBeVisible();
-  await page.locator('input[inputmode=numeric]').first().focus();
-  await page.keyboard.type(service.auth.codeFor('admin'));
-  await expect(page).toHaveURL(/\/admin/);
-
+  await signInAsAdmin(page, service);
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/admin?module=password-manager');
   const can = page.getByRole('list', { name: 'What Example agent can do' });

@@ -99,11 +99,9 @@ export function ChangeRequestDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      {/* Named explicitly: `DialogContent` finds a title only among its direct
-          children, and would otherwise add a hidden one called "Dialog". */}
-      <DialogContent className="sm:max-w-2xl" aria-labelledby="instruction-title">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle id="instruction-title" style={{ fontFamily: 'var(--nw-font-serif)' }}>
+          <DialogTitle style={{ fontFamily: 'var(--nw-font-serif)' }}>
             Give an instruction
           </DialogTitle>
           <DialogDescription>
@@ -163,7 +161,7 @@ export function ChangeRequestDialog({
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button type="button" variant="outline" className="min-h-[44px]" onClick={onClose}>
             Cancel
           </Button>

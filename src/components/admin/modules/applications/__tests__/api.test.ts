@@ -144,9 +144,15 @@ describe('applicationsApi', () => {
 
   describe('approveApplication', () => {
     it('posts to approve endpoint', async () => {
-      mockApiPost.mockResolvedValue(undefined);
-      await expect(applicationsApi.approveApplication('app-001')).resolves.toBeUndefined();
+      mockApiPost.mockResolvedValue({ success: true, clientEmailed: true });
+      await expect(applicationsApi.approveApplication('app-001')).resolves.toBe(true);
       expect(mockApiPost).toHaveBeenCalledWith(expect.stringContaining('app-001/approve'));
+    });
+
+    it('says when the client could not be emailed', async () => {
+      mockApiPost.mockResolvedValue({ success: true, clientEmailed: false });
+      await expect(applicationsApi.approveApplication('app-001')).resolves.toBe(false);
+      await expect(applicationsApi.declineApplication('app-001', 'Reason')).resolves.toBe(false);
     });
 
     it('throws on API error', async () => {

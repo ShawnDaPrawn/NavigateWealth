@@ -110,6 +110,13 @@ separate merges on purpose — the SPA and the function deploy through different
 pipelines, so a client that sent the header before the function allowed it
 would have failed every CORS preflight in between.
 
+Until 27 December 2026 the interceptor matched the main function only, so calls
+to the seven small ones (`wills`, `funds`, `notifications` and so on) still ran
+near the caller. It now matches every function of the project. That day's log
+held just two such calls from Paris, at 1,213 and 2,384 ms, against a median of
+238 and 232 ms for the same functions in `us-east-1`. Measure it again before
+quoting it: two calls are not a sample.
+
 **The pin target is `us-east-1`, not the database's `us-east-2`.** Supabase's
 supported `x-region` values for North America are `ca-central-1`, `us-east-1`,
 `us-west-1` and `us-west-2` — `us-east-2` is not among them, even though the

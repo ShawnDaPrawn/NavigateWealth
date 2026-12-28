@@ -4,21 +4,6 @@ import { X } from 'lucide-react';
 
 import { cn } from './utils';
 
-// VisuallyHidden component for accessibility
-const VisuallyHidden = React.forwardRef<HTMLSpanElement, React.HTMLAttributes<HTMLSpanElement>>(
-  ({ className, ...props }, ref) => (
-    <span
-      ref={ref}
-      className={cn(
-        'absolute w-px h-px p-0 -m-px overflow-hidden whitespace-nowrap border-0',
-        className,
-      )}
-      {...props}
-    />
-  ),
-);
-VisuallyHidden.displayName = 'VisuallyHidden';
-
 // WORKAROUND: Radix Dialog.Root is a context provider that returns
 // React.Fragment internally.  The Figma inspector (FGCmp2) injects
 // data-fg-* attributes onto every component's returned JSX — when that
@@ -74,37 +59,16 @@ const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+/**
+ * A screen reader calls a dialog by its `DialogTitle`, wherever in the content
+ * that stands. One that shows no title needs an `aria-label`.
+ */
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
-    'aria-labelledby'?: string;
-    'aria-describedby'?: string;
     hideCloseButton?: boolean;
   }
 >(({ className, children, hideCloseButton = false, ...props }, ref) => {
-  // Check if children contains DialogTitle and DialogDescription for accessibility
-  const hasTitle = React.Children.toArray(children).some(
-    (child) =>
-      React.isValidElement(child) &&
-      (child.type === DialogTitle ||
-        (typeof child.type === 'object' &&
-          (child.type as { displayName?: string })?.displayName === 'DialogTitle') ||
-        child.props?.['data-slot'] === 'dialog-title'),
-  );
-
-  const hasDescription = React.Children.toArray(children).some(
-    (child) =>
-      React.isValidElement(child) &&
-      (child.type === DialogDescription ||
-        (typeof child.type === 'object' &&
-          (child.type as { displayName?: string })?.displayName === 'DialogDescription') ||
-        child.props?.['data-slot'] === 'dialog-description'),
-  );
-
-  // If no title or description found in children, and no aria attributes provided, add default hidden ones
-  const needsTitle = !hasTitle && !props['aria-labelledby'];
-  const needsDescription = !hasDescription && !props['aria-describedby'];
-
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -134,16 +98,6 @@ const DialogContent = React.forwardRef<
         )}
         {...props}
       >
-        {needsTitle && (
-          <VisuallyHidden>
-            <DialogTitle>Dialog</DialogTitle>
-          </VisuallyHidden>
-        )}
-        {needsDescription && (
-          <VisuallyHidden>
-            <DialogDescription>Dialog content</DialogDescription>
-          </VisuallyHidden>
-        )}
         {children}
         {!hideCloseButton && (
           <DialogPrimitive.Close className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4">
@@ -214,5 +168,4 @@ export {
   DialogPortal,
   DialogTitle,
   DialogTrigger,
-  VisuallyHidden,
 };

@@ -96,8 +96,8 @@ beforeEach(() => {
   svc.getApplications.mockResolvedValue({ applications: [], total: 0 });
   svc.getApplicationById.mockResolvedValue({ application: { id: APP_ID } });
   svc.updateApplicationData.mockResolvedValue({ amendments_count: 1 });
-  svc.approveApplication.mockResolvedValue(undefined);
-  svc.declineApplication.mockResolvedValue(undefined);
+  svc.approveApplication.mockResolvedValue({ clientEmailed: true });
+  svc.declineApplication.mockResolvedValue({ clientEmailed: true });
   svc.getStats.mockResolvedValue({ total: 0 });
   svc.clearApplications.mockResolvedValue(3);
   svc.deleteApplication.mockResolvedValue(undefined);
@@ -450,10 +450,17 @@ describe('application decisions', () => {
   const decide = (verb: 'approve' | 'decline', body: unknown = { reason: 'incomplete' }) =>
     req(`/applications/${APP_ID}/${verb}`, { method: 'POST', body });
 
-  it.each(['approve', 'decline'] as const)('%ss an application', async (verb) => {
+  it.each([
+    ['approve', true],
+    ['approve', false],
+    ['decline', true],
+    ['decline', false],
+  ] as const)('%ss an application; client emailed: %s', async (verb, clientEmailed) => {
+    const fn = verb === 'approve' ? svc.approveApplication : svc.declineApplication;
+    fn.mockResolvedValue({ clientEmailed });
     const res = await decide(verb);
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ success: true, applicationId: APP_ID });
+    expect(await res.json()).toMatchObject({ success: true, applicationId: APP_ID, clientEmailed });
   });
 
   it.each(['approve', 'decline'] as const)(

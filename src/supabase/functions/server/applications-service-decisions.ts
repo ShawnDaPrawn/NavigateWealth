@@ -74,7 +74,7 @@ async function recordDecision(
 export async function approveApplication(
   applicationId: string,
   adminUserId: string,
-): Promise<void> {
+): Promise<{ clientEmailed: boolean }> {
   const application = await kv.get(`application:${applicationId}`);
 
   if (!application) {
@@ -142,6 +142,7 @@ export async function approveApplication(
 
   await updateUserMetadataSafely(supabase, userId, buildApprovalMetadata(appData));
 
+  let clientEmailed = false;
   if (user.email) {
     const isAdminOnboarded = application.origin === 'admin_import';
     const clientName = `${appData.firstName || ''} ${appData.lastName || ''}`.trim();
@@ -159,7 +160,7 @@ export async function approveApplication(
       try {
         const resetLink = await AdminClientOnboardingService.generatePasswordResetLink(user.email);
         if (resetLink) {
-          await sendEmailSafely(
+          clientEmailed = await sendEmailSafely(
             () =>
               sendAdminOnboardedWelcomeEmail({
                 to: deliverTo,
@@ -175,7 +176,7 @@ export async function approveApplication(
       }
     } else {
       // Self-service client: send normal approval email
-      await sendEmailSafely(
+      clientEmailed = await sendEmailSafely(
         () => sendClientApprovalEmail(extractApprovalEmailData(deliverTo, appData, appNumber)),
         'client approval',
       );
@@ -192,6 +193,7 @@ export async function approveApplication(
       'admin notification',
     );
   }
+  return { clientEmailed };
 }
 
 /**
@@ -201,7 +203,7 @@ export async function declineApplication(
   applicationId: string,
   adminUserId: string,
   reason?: string,
-): Promise<void> {
+): Promise<{ clientEmailed: boolean }> {
   const application = await kv.get(`application:${applicationId}`);
 
   if (!application) {
@@ -245,9 +247,10 @@ export async function declineApplication(
 
   await updateUserMetadataSafely(supabase, userId, buildDeclineMetadata(appData));
 
+  let clientEmailed = false;
   if (user.email) {
     const deliverTo = resolveContactEmail(user.email, existingProfile) || user.email;
-    await sendEmailSafely(
+    clientEmailed = await sendEmailSafely(
       () =>
         sendClientDeclineEmail(
           extractDeclineEmailData(
@@ -260,6 +263,7 @@ export async function declineApplication(
       'client decline',
     );
   }
+  return { clientEmailed };
 }
 
 /**
