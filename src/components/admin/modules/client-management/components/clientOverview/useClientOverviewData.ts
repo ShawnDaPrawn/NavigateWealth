@@ -75,12 +75,7 @@ import { type DocumentItem, deriveDocumentChecklist } from '../overview/deriveDo
 import { type CategoryKPI, deriveCategoryKPIs } from '../clientOverview/categoryKpis';
 import { useFnaBatchStatus } from '../../hooks/useFnaBatchStatus';
 import { api } from '../../../../../../utils/api/client';
-import {
-  CATEGORIES,
-  FNA_MODULES,
-  ACTIVITY_TYPE_MAP,
-  CATEGORY_GROUP_MAP,
-} from '../clientOverviewConstants';
+import { FNA_MODULES, ACTIVITY_TYPE_MAP, CATEGORY_GROUP_MAP } from '../clientOverviewConstants';
 import {
   clientPoliciesQueryOptions,
   invalidateClientPolicies,
@@ -569,26 +564,16 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
 
   // ── Phase 3: Documents Checklist ──────────────────────────────────────
 
-  const documentChecklist = useMemo<DocumentItem[]>(() => {
-    const policyCategoriesWithDocs = CATEGORIES.filter(
-      (cat) => (policiesByCategory[cat.id] || []).length > 0,
-    ).map((cat) => cat.categoryId);
-
-    const publishedFnaModules = fnaStatuses
-      .filter((f) => f.status === 'published')
-      .map((f) => f.key);
-
-    return deriveDocumentChecklist({
-      hasIdNumber: !!(client.idNumber || p?.idNumber || p?.passportNumber),
-      hasAddress: !!p?.residentialAddressLine1,
-      hasBankDetails: (p?.bankAccounts || []).length > 0,
-      hasPayslip: grossMonthly > 0,
-      hasTaxNumber: !!p?.taxNumber,
-      hasIncome: grossMonthly > 0,
-      policyCategoriesWithDocs,
-      publishedFnaModules,
-    });
-  }, [client.idNumber, p, grossMonthly, policiesByCategory, fnaStatuses]);
+  const documentChecklist = useMemo<DocumentItem[]>(
+    () =>
+      deriveDocumentChecklist({
+        profile: p,
+        hasIncome: grossMonthly > 0,
+        policiesByCategory,
+        analyses: fnaStatuses,
+      }),
+    [p, grossMonthly, policiesByCategory, fnaStatuses],
+  );
 
   // ── Phase 3: Per-Category Policy KPIs ─────────────────────────────────
 

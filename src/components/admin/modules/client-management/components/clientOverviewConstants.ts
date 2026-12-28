@@ -11,7 +11,6 @@ import {
   Heart,
   PiggyBank,
   TrendingUp,
-  Briefcase,
   FileText,
   Landmark,
   LogIn,
@@ -29,69 +28,7 @@ import {
 /** Dashboard display mode — controls language, visibility, and CTAs */
 export type DashboardMode = 'adviser' | 'client';
 
-// ── Category definition ─────────────────────────────────────────────────
-
-export interface CategoryDef {
-  id: string;
-  categoryId: string;
-  label: string;
-  icon: React.ElementType;
-  color: string;
-}
-
 // ── Constants ───────────────────────────────────────────────────────────
-
-export const CATEGORIES: CategoryDef[] = [
-  {
-    id: 'risk',
-    categoryId: 'risk_planning',
-    label: 'Risk Planning',
-    icon: Shield,
-    color: 'text-gray-600',
-  },
-  {
-    id: 'medical',
-    categoryId: 'medical_aid',
-    label: 'Medical Aid',
-    icon: Heart,
-    color: 'text-gray-600',
-  },
-  {
-    id: 'retirement',
-    categoryId: 'retirement_planning',
-    label: 'Retirement',
-    icon: PiggyBank,
-    color: 'text-gray-600',
-  },
-  {
-    id: 'investment',
-    categoryId: 'investments',
-    label: 'Investments',
-    icon: TrendingUp,
-    color: 'text-gray-600',
-  },
-  {
-    id: 'employee',
-    categoryId: 'employee_benefits',
-    label: 'Employee Benefits',
-    icon: Briefcase,
-    color: 'text-gray-600',
-  },
-  {
-    id: 'tax',
-    categoryId: 'tax_planning',
-    label: 'Tax Planning',
-    icon: FileText,
-    color: 'text-gray-600',
-  },
-  {
-    id: 'estate',
-    categoryId: 'estate_planning',
-    label: 'Estate Planning',
-    icon: Landmark,
-    color: 'text-gray-600',
-  },
-];
 
 /** FNA module definitions — display config only; data is fetched via batch endpoint */
 export const FNA_MODULES: Array<{

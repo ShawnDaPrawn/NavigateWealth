@@ -97,7 +97,8 @@ export function glanceFacts(
   age: number | null,
 ): GlanceFact[] {
   const p = profile ?? {};
-  const dependants = (p.familyMembers ?? []).filter((m) => m.isFinanciallyDependent).length;
+  const family = p.familyMembers ?? [];
+  const dependants = family.filter((m) => m.isFinanciallyDependent).length || 'None';
   const smoking = smokingAnswer(p);
   const smoker = smoking ? (smoking === 'current' ? 'Yes' : 'No') : NOT_RECORDED;
   return [
@@ -107,7 +108,7 @@ export function glanceFacts(
       value: answerLabel(MARITAL_STATUS_OPTIONS, p.maritalStatus) || NOT_RECORDED,
     },
     { label: 'Occupation', value: occupation(p) },
-    { label: 'Dependants', value: dependants === 0 ? 'None' : String(dependants) },
+    { label: 'Dependants', value: family.length === 0 ? NOT_RECORDED : String(dependants) },
     { label: 'Gross income', value: perMonth(p.grossMonthlyIncome || p.grossIncome) },
     { label: 'Net income', value: perMonth(p.netMonthlyIncome || p.netIncome) },
     {

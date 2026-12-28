@@ -17,6 +17,8 @@ export interface Policy {
   providerName: string;
   categoryId: string;
   data: Record<string, unknown>;
+  /** The schedule or statement stored with the policy. */
+  document?: unknown;
   /** When the policy was put on record, not when its cover started. */
   createdAt?: string;
   updatedAt: string;
