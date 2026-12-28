@@ -32,6 +32,7 @@ import { esignApi } from '../api';
 import type { EsignTemplateRecord } from '../types';
 import { TEMPLATE_CATEGORIES } from '../types';
 import type { SigningMode } from '../types';
+import { recipientLabel } from '../recipientIdentity';
 
 interface EditTemplateDialogProps {
   template: EsignTemplateRecord;
@@ -76,10 +77,11 @@ export function EditTemplateDialog({
     try {
       const result = await esignApi.updateTemplate(template.id, {
         name: name.trim(),
-        description: description.trim() || undefined,
-        category: category || undefined,
+        // An emptied text is sent as one: what is left out stays as it was.
+        description: description.trim(),
+        category,
         signingMode,
-        defaultMessage: defaultMessage.trim() || undefined,
+        defaultMessage: defaultMessage.trim(),
         defaultExpiryDays,
       });
       toast.success('Template updated');
@@ -262,8 +264,8 @@ export function EditTemplateDialog({
                     >
                       {r.order}
                     </Badge>
-                    <span className="font-medium">{r.name || 'Unnamed'}</span>
-                    <span className="text-muted-foreground">{r.email}</span>
+                    <span className="font-medium">{recipientLabel(r)}</span>
+                    {r.name && <span className="text-muted-foreground">{r.email}</span>}
                     {r.role && (
                       <Badge variant="outline" className="text-[10px] h-4 px-1">
                         {r.role}

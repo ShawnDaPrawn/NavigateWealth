@@ -22,6 +22,15 @@ const log = createModuleLogger('publications-taxonomy-routes');
 
 const taxonomyRoutes = new Hono();
 
+type Named = { name?: string; slug?: string };
+
+/** The slug somebody typed counts; without one, a new name brings its own. */
+function slugFor(body: Named, existing?: Named): string {
+  if (body.slug) return generateSlug(body.slug);
+  if (body.name && body.name !== existing?.name) return generateSlug(body.name);
+  return existing?.slug ?? '';
+}
+
 /**
  * Why a category or type has to stay, or null. An article keeps only its id: once
  * the category is gone the website calls every article in it "Uncategorized", and
@@ -100,7 +109,7 @@ taxonomyRoutes.post('/categories', requireAdmin, async (c) => {
     }
 
     const id = crypto.randomUUID();
-    const slug = generateSlug(name);
+    const slug = slugFor(body);
     const now = new Date().toISOString();
 
     const category: ArticleCategory = {
@@ -143,9 +152,7 @@ taxonomyRoutes.put('/categories/:id', requireAdmin, async (c) => {
       updated_at: new Date().toISOString(),
     };
 
-    if (body.name && body.name !== existing.name) {
-      updated.slug = generateSlug(body.name);
-    }
+    updated.slug = slugFor(body, existing);
 
     await kv.set(`article_category:${id}`, updated);
 
@@ -217,7 +224,7 @@ taxonomyRoutes.post('/types', requireAdmin, async (c) => {
     }
 
     const id = crypto.randomUUID();
-    const slug = generateSlug(name);
+    const slug = slugFor(body);
     const now = new Date().toISOString();
 
     const type: ArticleType = {
@@ -257,9 +264,7 @@ taxonomyRoutes.put('/types/:id', requireAdmin, async (c) => {
       updated_at: new Date().toISOString(),
     };
 
-    if (body.name && body.name !== existing.name) {
-      updated.slug = generateSlug(body.name);
-    }
+    updated.slug = slugFor(body, existing);
 
     await kv.set(`article_type:${id}`, updated);
 

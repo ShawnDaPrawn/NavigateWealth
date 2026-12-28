@@ -165,7 +165,7 @@ export function ContentSourcesManager({ onArticlesGenerated }: ContentSourcesMan
           maxArticlesPerRun: form.maxArticlesPerRun,
           maxArticlesPerDay: form.maxArticlesPerDay,
           maxArticlesPerWeek: form.maxArticlesPerWeek,
-          filterKeywords: keywords.length > 0 ? keywords : undefined,
+          filterKeywords: keywords,
         });
         setSources((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
         toast.success('Source updated');
@@ -180,7 +180,7 @@ export function ContentSourcesManager({ onArticlesGenerated }: ContentSourcesMan
           maxArticlesPerRun: form.maxArticlesPerRun,
           maxArticlesPerDay: form.maxArticlesPerDay,
           maxArticlesPerWeek: form.maxArticlesPerWeek,
-          filterKeywords: keywords.length > 0 ? keywords : undefined,
+          filterKeywords: keywords,
         };
         const created = await PublicationsAPI.AutoContent.addContentSource(input);
         setSources((prev) => [...prev, created]);

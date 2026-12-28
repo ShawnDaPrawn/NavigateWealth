@@ -128,6 +128,14 @@ describe('from the admin screen', () => {
     await expect(CategoriesAPI.getCategory(created.id)).rejects.toThrow('Category not found');
   });
 
+  it('keeps the slug that was typed for it', async () => {
+    const typed = await CategoriesAPI.createCategory({ name: 'Estate Planning', slug: 'Wills' });
+    expect(typed.slug).toBe('wills');
+    const { id } = typed;
+    const renamed = await CategoriesAPI.updateCategory({ id, name: 'Your estate', slug: 'wills' });
+    expect(renamed).toMatchObject({ name: 'Your estate', slug: 'wills' });
+  });
+
   it('does the same for content types', async () => {
     const created = await ContentTypesAPI.createType({ name: 'Market Note' });
     expect(created).toMatchObject({ slug: 'market-note', is_active: true });

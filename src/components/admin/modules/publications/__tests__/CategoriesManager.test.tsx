@@ -44,6 +44,16 @@ it('says why a category could not be deleted, until something else works', async
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
+it('sends an emptied description, so the old one goes', async () => {
+  api.updateCategory.mockResolvedValueOnce(tax);
+  fireEvent.click(screen.getByTitle('Edit'));
+  const form = within(screen.getByRole('dialog'));
+  fireEvent.change(form.getByLabelText('Description'), { target: { value: '' } });
+  fireEvent.click(form.getByRole('button', { name: 'Save category' }));
+  await vi.waitFor(() => expect(api.updateCategory).toHaveBeenCalled());
+  expect(api.updateCategory.mock.lastCall?.[0]).toMatchObject({ id: 'tax', description: '' });
+});
+
 it('says that a new order was saved, or that it was not', async () => {
   api.reorderCategories.mockRejectedValueOnce(new Error('Failed to update category'));
   fireEvent.click(screen.getByRole('button', { name: 'Save Order' }));

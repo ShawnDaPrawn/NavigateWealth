@@ -278,6 +278,11 @@ export async function updateEntry(
     createdAt: existing.createdAt,
     updatedAt: new Date().toISOString(),
   };
+  // Ask Vasco reads a question and answer wherever it finds them.
+  if (updated.type !== 'qa') {
+    delete updated.question;
+    delete updated.answer;
+  }
 
   await kv.set(entryKey(id), updated);
   log.info('KB entry updated', { id, title: updated.title });
