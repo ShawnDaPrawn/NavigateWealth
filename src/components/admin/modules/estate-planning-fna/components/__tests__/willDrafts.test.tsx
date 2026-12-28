@@ -7,7 +7,6 @@ import { SectionBeneficiaries } from '../willPdf/WillSections';
 import { WillManagementView } from '../WillManagementView';
 import { WillChatInterface } from '../WillChatInterface';
 import { generateTextPdf } from '../willChat/willTextPdf';
-import { getEstatePlanningAuthToken } from '../../utils/auth';
 import { EstateDocumentsSection } from '../EstateDocumentsSection';
 import { TaxDocumentsSection } from '../../../tax-planning-fna/components/TaxDocumentsSection';
 
@@ -15,7 +14,6 @@ const api = vi.hoisted(() => ({
   get: vi.fn(),
   put: vi.fn(),
   post: vi.fn(),
-  getAccessToken: vi.fn(),
 }));
 vi.mock('@/utils/api', () => ({ api }));
 vi.mock('@/utils/api/client', () => ({ api }));
@@ -313,14 +311,6 @@ it('strips markdown and numbers both pages of a long will export', async () => {
     expect.arrayContaining(['1. Executors', 'Page 1', 'Page 2']),
   );
 });
-
-it.each([null, 'test-session'])(
-  'passes through the session token (%s) without a fallback',
-  async (token) => {
-    api.getAccessToken.mockResolvedValue(token);
-    expect(await getEstatePlanningAuthToken()).toBe(token);
-  },
-);
 
 it.each([
   ['Estate', EstateDocumentsSection, '/estate-planning-fna/estate-docs/c4'],

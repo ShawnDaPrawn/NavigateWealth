@@ -24,8 +24,8 @@ vi.mock('../../../../utils/supabase/info', () => ({
 }));
 
 // ── Import after mocks ───────────────────────────────────────────────────────
-import { fetchPortfolioSummary, bookMeeting, uploadDocument } from '../api';
-import type { BookMeetingInput, UploadDocumentInput } from '../api';
+import { fetchPortfolioSummary, uploadDocument } from '../api';
+import type { UploadDocumentInput } from '../api';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 function makeFetchResponse(body: unknown, ok = true, status = 200) {
@@ -141,90 +141,6 @@ describe('fetchPortfolioSummary', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
 
     await expect(fetchPortfolioSummary('client-123')).rejects.toThrow();
-  });
-});
-
-// ── bookMeeting ──────────────────────────────────────────────────────────────
-const baseInput: BookMeetingInput = {
-  meetingType: 'Financial Review',
-  preferredTime: 'morning',
-  format: 'video',
-  notes: 'Please review retirement plan',
-  clientId: 'client-123',
-  clientName: 'Jane Doe',
-};
-
-describe('bookMeeting', () => {
-  it('returns { success: true } on 200 ok', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(makeFetchResponse({ success: true })));
-    const result = await bookMeeting(baseInput);
-    expect(result).toEqual({ success: true });
-  });
-
-  it('sets correct start/end times for morning preferred time', async () => {
-    const mockFetch = vi.fn().mockResolvedValue(makeFetchResponse({ success: true }));
-    vi.stubGlobal('fetch', mockFetch);
-
-    await bookMeeting({ ...baseInput, preferredTime: 'morning' });
-    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
-    expect(body.startTime).toBe('09:00');
-    expect(body.endTime).toBe('10:00');
-  });
-
-  it('sets correct start/end times for afternoon preferred time', async () => {
-    const mockFetch = vi.fn().mockResolvedValue(makeFetchResponse({ success: true }));
-    vi.stubGlobal('fetch', mockFetch);
-
-    await bookMeeting({ ...baseInput, preferredTime: 'afternoon' });
-    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
-    expect(body.startTime).toBe('13:00');
-    expect(body.endTime).toBe('14:00');
-  });
-
-  it('sets correct start/end times for evening preferred time', async () => {
-    const mockFetch = vi.fn().mockResolvedValue(makeFetchResponse({ success: true }));
-    vi.stubGlobal('fetch', mockFetch);
-
-    await bookMeeting({ ...baseInput, preferredTime: 'evening' });
-    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
-    expect(body.startTime).toBe('17:00');
-    expect(body.endTime).toBe('18:00');
-  });
-
-  it('returns { success: false } on non-ok response', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(makeFetchResponse('Server Error', false, 500)),
-    );
-
-    const result = await bookMeeting(baseInput);
-    expect(result.success).toBe(false);
-    expect(result.error).toMatch(/500/);
-  });
-
-  it('returns { success: false } and error message on network error', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Network down')));
-
-    const result = await bookMeeting(baseInput);
-    expect(result.success).toBe(false);
-    expect(result.error).toBe('Network down');
-  });
-
-  it('returns { success: false } with generic message for non-Error throws', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue('string error'));
-
-    const result = await bookMeeting(baseInput);
-    expect(result.success).toBe(false);
-    expect(result.error).toBe('Network error while booking meeting');
-  });
-
-  it('uses description from notes when provided', async () => {
-    const mockFetch = vi.fn().mockResolvedValue(makeFetchResponse({ success: true }));
-    vi.stubGlobal('fetch', mockFetch);
-
-    await bookMeeting({ ...baseInput, notes: 'My custom note' });
-    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
-    expect(body.description).toBe('My custom note');
   });
 });
 

@@ -187,10 +187,6 @@ export interface CleanupRunResult extends LastCleanupRun {
   >;
 }
 
-export interface SystemHealthCardProps {
-  onModuleChange?: (module: string) => void;
-}
-
 // ── Admin Audit Trail ─────────────────────────────────────────────────────────
 
 export type AuditActionCategory =

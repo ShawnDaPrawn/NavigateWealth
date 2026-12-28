@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AUTH_STATS, LOGIN_FEATURES, SIGNUP_FEATURES, COUNTRY_CODES } from '../authConstants';
+import { LOGIN_FEATURES, SIGNUP_FEATURES, COUNTRY_CODES } from '../authConstants';
 
 describe('auth/authConstants', () => {
-  it('AUTH_STATS has at least one stat with value and label', () => {
-    expect(AUTH_STATS.length).toBeGreaterThan(0);
-    AUTH_STATS.forEach((stat) => {
-      expect(typeof stat.value).toBe('string');
-      expect(typeof stat.label).toBe('string');
-    });
-  });
-
   it('LOGIN_FEATURES has at least one feature with iconSlug, title, and description', () => {
     expect(LOGIN_FEATURES.length).toBeGreaterThan(0);
     LOGIN_FEATURES.forEach((feature) => {

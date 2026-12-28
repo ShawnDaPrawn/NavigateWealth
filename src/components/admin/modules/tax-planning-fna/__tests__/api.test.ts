@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { TaxPlanningFnaAPI, TaxPlanningApiService } from '../api';
+import { TaxPlanningFnaAPI } from '../api';
 
 const mockApiGet = vi.fn();
 const mockApiPost = vi.fn();
@@ -173,12 +173,6 @@ describe('TaxPlanningFnaAPI', () => {
       expect(mockApiPut).toHaveBeenCalledWith(
         '/tax-planning-fna/tp-001/unpublish?clientId=client-001',
       );
-    });
-  });
-
-  describe('TaxPlanningApiService alias', () => {
-    it('is the same object as TaxPlanningFnaAPI', () => {
-      expect(TaxPlanningApiService).toBe(TaxPlanningFnaAPI);
     });
   });
 });

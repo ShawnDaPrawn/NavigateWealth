@@ -1,7 +1,7 @@
 # Feature modules
 
-Self-contained, client-facing features: onboarding, will drafting, the portfolio
-report, the codebase download tab.
+Self-contained, client-facing features: onboarding, will drafting, the codebase
+download tab.
 
 ## Why this is not called `modules/`
 

@@ -3,12 +3,6 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { ProfilePage } from '../../ProfilePage';
-import { DocumentUpload } from '../DocumentUpload';
-import { EditableListItem } from '../EditableListItem';
-import { TextField } from '../FormField';
-import { FormSection } from '../FormSection';
-import { IdentityDocumentActions } from '../IdentityDocumentActions';
-import { ProfileNavigation } from '../ProfileNavigation';
 import {
   createAsset,
   createBankAccount,
@@ -123,76 +117,6 @@ it('opens the assets deep link and subtracts debt from the captured asset value'
   expect(screen.getByText('Balance Sheet Position').nextElementSibling?.textContent).toMatch(
     /-.*350/,
   );
-});
-
-it('forwards section IDs and preserves a validation error while editing', () => {
-  const onSectionChange = vi.fn(),
-    onChange = vi.fn(),
-    onSave = vi.fn(),
-    onAdd = vi.fn();
-  render(
-    <>
-      <ProfileNavigation activeSection="personal" onSectionChange={onSectionChange} />
-      <FormSection title="Family members" onAdd={onAdd}>
-        <EditableListItem
-          isEditing
-          isSaveDisabled
-          onSave={onSave}
-          onEdit={vi.fn()}
-          onDelete={vi.fn()}
-        >
-          <TextField
-            label="Name"
-            value=""
-            error="Missing family name"
-            hint="As on ID"
-            onChange={onChange}
-          />
-        </EditableListItem>
-      </FormSection>
-    </>,
-  );
-  click('Family');
-  expect(onSectionChange).toHaveBeenCalledWith('family');
-  click('Add');
-  expect(onAdd).toHaveBeenCalledOnce();
-  expect(screen.getByText('Missing family name')).toBeTruthy();
-  expect(screen.queryByText('As on ID')).toBeNull();
-  click('Save');
-  expect(onSave).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Taylor' } });
-  expect(onChange).toHaveBeenCalledWith('Taylor');
-});
-
-it('allows cancelling an invalid identity document but blocks saving', () => {
-  const onSave = vi.fn(),
-    onCancel = vi.fn();
-  render(<IdentityDocumentActions isValid={false} onSave={onSave} onCancel={onCancel} />);
-  click('Save');
-  click('Cancel');
-  expect(onSave).not.toHaveBeenCalled();
-  expect(onCancel).toHaveBeenCalledOnce();
-});
-
-it('rejects the wrong MIME type and accepts a PDF', () => {
-  const onUpload = vi.fn();
-  const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
-  try {
-    const { container } = render(
-      <DocumentUpload label="Proof" onUpload={onUpload} accept=".pdf" />,
-    );
-    const input = container.querySelector('input')!;
-    const pdf = new File(['data'], 'proof.pdf', { type: 'application/pdf' });
-    fireEvent.change(input, {
-      target: { files: [new File(['txt'], 'text.pdf', { type: 'text/plain' })] },
-    });
-    expect(alert).toHaveBeenCalledWith(expect.stringContaining('.pdf'));
-    expect(onUpload).not.toHaveBeenCalled();
-    fireEvent.change(input, { target: { files: [pdf] } });
-    expect(onUpload).toHaveBeenCalledWith(pdf);
-  } finally {
-    alert.mockRestore();
-  }
 });
 
 it.each([

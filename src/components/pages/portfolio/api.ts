@@ -11,13 +11,12 @@ import { getSupabaseClient } from '../../../utils/supabase/client';
 import type { KnownBudgetExpense } from '../../../shared/budget/knownBudgetExpenses';
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/client-portal`;
-const CALENDAR_API = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/calendar`;
 const DOCUMENTS_API = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/documents`;
 
 /**
  * Retrieve the current user's Supabase access token (JWT).
  * Falls back to publicAnonKey if no active session exists.
- * This ensures authenticated routes (e.g. calendar) receive a valid JWT
+ * This ensures authenticated routes (e.g. documents) receive a valid JWT
  * rather than the anon key, which would fail requireAuth checks.
  */
 async function getAccessToken(): Promise<string> {
@@ -181,18 +180,6 @@ export async function fetchPortfolioSummary(clientId: string): Promise<Portfolio
 }
 
 /**
- * Input shape for booking a meeting request via the client portal
- */
-export interface BookMeetingInput {
-  meetingType: string;
-  preferredTime: string;
-  format: string;
-  notes: string;
-  clientId: string;
-  clientName: string;
-}
-
-/**
  * Input shape for uploading a document via the client portal
  */
 export interface UploadDocumentInput {
@@ -200,72 +187,6 @@ export interface UploadDocumentInput {
   title: string;
   category: string;
   userId: string;
-}
-
-/**
- * Submit a meeting booking request via the calendar API.
- * Creates a calendar event of type 'meeting' for the client.
- *
- * Uses the user's real session access token (not anon key) because
- * POST /calendar/events uses requireAuth middleware.
- */
-export async function bookMeeting(
-  input: BookMeetingInput,
-): Promise<{ success: boolean; error?: string }> {
-  try {
-    const accessToken = await getAccessToken();
-
-    // Compute a date roughly 3 business days from now as default
-    const proposedDate = new Date();
-    proposedDate.setDate(proposedDate.getDate() + 3);
-    const dateStr = proposedDate.toISOString().split('T')[0];
-
-    const body = {
-      title: `${input.meetingType} — ${input.clientName}`,
-      description: input.notes || `${input.meetingType} requested by client`,
-      type: 'meeting',
-      date: dateStr,
-      startDate: dateStr,
-      startTime:
-        input.preferredTime === 'morning'
-          ? '09:00'
-          : input.preferredTime === 'afternoon'
-            ? '13:00'
-            : '17:00',
-      endTime:
-        input.preferredTime === 'morning'
-          ? '10:00'
-          : input.preferredTime === 'afternoon'
-            ? '14:00'
-            : '18:00',
-      status: 'pending',
-      clientId: input.clientId,
-      format: input.format,
-    };
-
-    const response = await fetch(`${CALENDAR_API}/events`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-    });
-
-    if (!response.ok) {
-      const errText = await response.text().catch(() => '');
-      console.error('bookMeeting API error:', response.status, errText);
-      return { success: false, error: `Failed to book meeting (${response.status})` };
-    }
-
-    return { success: true };
-  } catch (err: unknown) {
-    console.error('bookMeeting exception:', err);
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : 'Network error while booking meeting',
-    };
-  }
 }
 
 /**

@@ -1,13 +1,13 @@
 /**
- * System Health Panel + Card
+ * System Health Panel
  *
  * Shows the platform's maintenance status: last KV cleanup run timestamp,
  * keys purged, and duration. Includes a "Run Cleanup" button that follows
  * the dry-run-first pattern (Guidelines §14.1): preview first, then confirm
  * via AlertDialog before executing a live deletion.
  *
- * `SystemHealthPanel` holds all state and UI so it can be embedded either
- * in the legacy `SystemHealthCard` or in the dashboard's `SystemHealthDialog`.
+ * `SystemHealthPanel` holds all state and UI. The dashboard shows it in
+ * `SystemHealthDialog`.
  *
  * Guidelines:
  *   §8.3  — White card bg, bg-gray-50 icon container, stat card standards
@@ -16,7 +16,6 @@
  */
 
 import { useEffect, useState, useCallback } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../../../ui/card';
 import { Badge } from '../../../../ui/badge';
 import { Button } from '../../../../ui/button';
 import {
@@ -34,14 +33,13 @@ import {
   Clock,
   AlertTriangle,
   Loader2,
-  Server,
   Eye,
   Trash2,
   HardDriveDownload,
   XCircle,
 } from 'lucide-react';
 import { systemHealthApi } from '../api';
-import type { LastCleanupRun, CleanupRunResult, SystemHealthCardProps } from '../types';
+import type { LastCleanupRun, CleanupRunResult } from '../types';
 
 /** Threshold in days — warn if no cleanup has run within this window. */
 const STALE_THRESHOLD_DAYS = 7;
@@ -392,24 +390,5 @@ export function SystemHealthPanel() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
-  );
-}
-
-export function SystemHealthCard(_props: SystemHealthCardProps) {
-  return (
-    <Card>
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base font-semibold flex items-center gap-2">
-          <div className="p-1.5 bg-gray-100 rounded-lg">
-            <Server className="h-4 w-4 text-gray-600" />
-          </div>
-          System Health
-        </CardTitle>
-        <CardDescription>KV store maintenance status</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <SystemHealthPanel />
-      </CardContent>
-    </Card>
   );
 }

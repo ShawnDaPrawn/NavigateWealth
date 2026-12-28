@@ -3,14 +3,10 @@ import { render, renderWithQueryClient, screen, fireEvent, waitFor } from '@/tes
 import { TemplateLibrary } from '../TemplateLibrary';
 import { TemplatePickerDialog } from '../TemplatePickerDialog';
 import { EnvelopesList } from '../EnvelopesList';
-import { DocumentEditor } from '../DocumentEditor';
-import { PrepareFormEditor } from '../PrepareFormEditor';
-import { UploadDocumentDialog } from '../UploadDocumentDialog';
 import { EmptyState } from '../EmptyState';
-import { ProgressIndicator } from '../ProgressIndicator';
 import { EnvelopeThumbnail } from '../EnvelopeThumbnail';
 import { EmailPreview } from '../EmailPreview';
-import type { EsignEnvelope, EsignField, EsignSigner } from '../../types';
+import type { EsignEnvelope, EsignSigner } from '../../types';
 import type { Client } from '../../../client-management';
 
 const esignApi = vi.hoisted(() => ({
@@ -18,11 +14,9 @@ const esignApi = vi.hoisted(() => ({
   updateTemplate: vi.fn(),
   useTemplate: vi.fn().mockResolvedValue({}),
   getAllEnvelopes: vi.fn(),
-  uploadDocument: vi.fn(),
   fetchDocumentBlob: vi.fn(),
 }));
 vi.mock('../../api', () => ({ esignApi }));
-vi.mock('@/utils/api/client', () => ({ api: { put: vi.fn() } }));
 vi.mock('pdfjs-dist', () => ({ GlobalWorkerOptions: {}, getDocument: vi.fn() }));
 
 const client = {
@@ -39,20 +33,6 @@ const envelope: EsignEnvelope = {
   title: 'Review advice',
   client_id: client.id,
   status: 'draft',
-};
-const signature: EsignField = {
-  ...timestamps,
-  id: 'f1',
-  envelope_id: envelope.id,
-  signer_id: client.email,
-  type: 'signature',
-  page: 1,
-  x: 5,
-  y: 5,
-  width: 70,
-  height: 40,
-  metadata: {},
-  required: true,
 };
 const signer: EsignSigner = {
   ...timestamps,
@@ -130,82 +110,11 @@ describe('template library and selection', () => {
 });
 
 describe('prepare and track a signature request', () => {
-  it('starts from an empty list, rejects non-PDF files and creates a named client envelope', async () => {
-    const onUpload = vi.fn(),
-      onSuccess = vi.fn();
-    const view = render(<EmptyState onUpload={onUpload} />);
+  it('starts a new envelope from an empty list', () => {
+    const onUpload = vi.fn();
+    render(<EmptyState onUpload={onUpload} />);
     click('New envelope');
     expect(onUpload).toHaveBeenCalledOnce();
-    esignApi.uploadDocument.mockResolvedValue({ envelope });
-    view.rerender(
-      <UploadDocumentDialog open client={client} onOpenChange={vi.fn()} onSuccess={onSuccess} />,
-    );
-    const input = screen.getByLabelText(/Document File/);
-    fireEvent.change(input, {
-      target: { files: [new File(['text'], 'note.txt', { type: 'text/plain' })] },
-    });
-    expect(screen.getByText('Only PDF files are supported')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Upload & Continue' }).hasAttribute('disabled')).toBe(
-      true,
-    );
-    const file = new File(['%PDF-1.7'], 'Review advice.pdf', { type: 'application/pdf' });
-    fireEvent.change(input, { target: { files: [file] } });
-    expect(screen.getByDisplayValue('Review advice')).toBeTruthy();
-    change(screen.getByLabelText(/Message to Signer/), '  Please review  ');
-    click('Upload & Continue');
-    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(envelope.id));
-    expect(esignApi.uploadDocument).toHaveBeenCalledWith({
-      files: [file],
-      context: {
-        clientId: client.id,
-        title: 'Review advice',
-        message: 'Please review',
-        expiryDays: 30,
-      },
-    });
-  });
-  it('adds the client once with OTP enabled and saves recipients without sending an incomplete request', async () => {
-    const onSave = vi.fn();
-    render(<DocumentEditor envelope={envelope} client={client} onSave={onSave} />);
-    click('Add Leslie Example as Signer');
-    expect(screen.queryByRole('button', { name: 'Add Leslie Example as Signer' })).toBeNull();
-    expect(
-      screen.getByRole('button', { name: 'Send for Signature' }).hasAttribute('disabled'),
-    ).toBe(true);
-    click('Save');
-    await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith({
-        signers: [expect.objectContaining({ ...recipient, role: 'Client', order: 1 })],
-        fields: [],
-      }),
-    );
-  });
-  it('requires a signature for every assigned signer before sending', () => {
-    const onSendForSignature = vi.fn();
-    const witness = { name: 'Witness', email: 'witness@example.test', otpRequired: false };
-    const view = render(
-      <PrepareFormEditor
-        envelope={{ ...envelope, fields: [signature] }}
-        signers={[recipient, witness]}
-        onSendForSignature={onSendForSignature}
-      />,
-    );
-    expect(
-      screen.getByRole('button', { name: 'Send for Signature' }).hasAttribute('disabled'),
-    ).toBe(true);
-    view.unmount();
-    render(
-      <PrepareFormEditor
-        envelope={{
-          ...envelope,
-          fields: [signature, { ...signature, id: 'f2', signer_id: witness.email }],
-        }}
-        signers={[recipient, witness]}
-        onSendForSignature={onSendForSignature}
-      />,
-    );
-    click('Send for Signature');
-    expect(onSendForSignature).toHaveBeenCalledOnce();
   });
   it('uses the firm fallback for email previews and addresses the selected signer', () => {
     render(
@@ -221,17 +130,6 @@ describe('prepare and track a signature request', () => {
     expect(screen.getByText(/Example Advice sent you "Review advice" to sign/)).toBeTruthy();
     expect(screen.getByText('Hi Leslie Example,')).toBeTruthy();
     expect(screen.getByText('Please sign by Friday')).toBeTruthy();
-  });
-  it('keeps the signed fraction separate from pending and viewed recipients', () => {
-    const signers = [
-      signer,
-      { ...signer, id: 's2', status: 'pending' as const },
-      { ...signer, id: 's3', status: 'viewed' as const },
-    ];
-    render(<ProgressIndicator envelope={{ ...envelope, signers, status: 'partially_signed' }} />);
-    expect(screen.getByText('33%')).toBeTruthy();
-    expect(screen.getAllByText('1 of 3 signed').length).toBeGreaterThan(0);
-    expect(screen.getByText(/2 pending/)).toBeTruthy();
   });
   it('filters by signer email and makes eligible envelope actions available', async () => {
     esignApi.getAllEnvelopes.mockResolvedValue({

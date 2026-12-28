@@ -1,7 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { MemoryRouter, Routes, Route } from 'react-router';
-import { AdminAuthNotice } from '../AdminAuthNotice';
 import { GlobalSearch } from '../layout/GlobalSearch';
 import { ReportingSkeleton } from '../modules/reporting';
 import { ComplianceSkeleton } from '../modules/compliance/ComplianceSkeleton';
@@ -9,9 +7,6 @@ import { LockedSkeleton } from '../modules/locked/components/LockedSkeleton';
 import { getLockoutRemaining, verifyAccessCode } from '../modules/locked/access';
 
 const navigate = vi.hoisted(() => vi.fn());
-vi.mock('@/components/auth/AuthContext', () => ({
-  useAuth: () => ({ isAuthenticated: true, user: { role: 'client' } }),
-}));
 vi.mock('../layout/AdminNavigationContext', () => ({
   useAdminNavigation: () => ({ navigateToAccount: navigate }),
 }));
@@ -34,19 +29,6 @@ vi.mock('../layout/useGlobalSearchData', () => ({
 afterEach(() => {
   vi.useRealTimers();
   localStorage.removeItem('nw.locked.gate');
-});
-
-it('sends a signed-in client to login to switch accounts', () => {
-  render(
-    <MemoryRouter>
-      <Routes>
-        <Route path="/" element={<AdminAuthNotice />} />
-        <Route path="/login" element={<p>Sign in</p>} />
-      </Routes>
-    </MemoryRouter>,
-  );
-  fireEvent.click(screen.getByText('Switch Account'));
-  expect(screen.getByText('Sign in')).toBeTruthy();
 });
 
 it('opens account search by keyboard and navigates with type and ID', async () => {

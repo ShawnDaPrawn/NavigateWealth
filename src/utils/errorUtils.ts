@@ -108,19 +108,6 @@ export function getErrorMessage(error: unknown): string {
 }
 
 /**
- * Safely extract error code if available
- */
-export function getErrorCode(error: unknown): string | undefined {
-  if (isBackendErrorResponse(error)) return (error as { code?: string }).code;
-  if (isPostgrestError(error)) return error.code;
-  if (error instanceof APIError) return error.code;
-  if (typeof error === 'object' && error !== null && 'code' in error) {
-    return String((error as Record<string, unknown>).code);
-  }
-  return undefined;
-}
-
-/**
  * User-friendly error message formatter
  * Appropriate for displaying to end users in a financial services context
  */
@@ -156,32 +143,4 @@ export function getUserErrorMessage(error: unknown): string {
   }
 
   return message;
-}
-
-/**
- * Development-only error logger
- * Logs errors to stderr in a structured format, only in development mode
- * Never logs in production to comply with Guidelines.md
- */
-export function logError(error: unknown, context?: string): void {
-  // Only log in development - production must be silent
-  if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'development') {
-    const message = getErrorMessage(error);
-    const code = getErrorCode(error);
-    const contextStr = context ? `[${context}] ` : '';
-
-    // Log to stderr (not stdout) to avoid polluting response streams
-    if (typeof console !== 'undefined' && console.error) {
-      if (code) {
-        console.error(`${contextStr}Error (${code}):`, message);
-      } else {
-        console.error(`${contextStr}Error:`, message);
-      }
-
-      // Include stack trace for debugging in development
-      if (isError(error) && error.stack) {
-        console.error('Stack:', error.stack);
-      }
-    }
-  }
 }
