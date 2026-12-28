@@ -79,6 +79,11 @@ describe('ApplicationStatusGuard', () => {
     await waitFor(() => {
       expect(screen.getByText('Dashboard content')).toBeTruthy();
     });
+    // An address in a request would stand in the server's logs.
+    const requests = vi
+      .mocked(fetch)
+      .mock.calls.map(([input]) => decodeURIComponent(String(input)));
+    expect(requests.filter((request) => request.includes('@'))).toEqual([]);
   });
 
   it('blocks super admin when personal client profile is not enabled', async () => {

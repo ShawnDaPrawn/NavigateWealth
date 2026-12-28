@@ -75,6 +75,16 @@ describe('loadUserProfile session user hint', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
+  it('puts no email address in a request, where it would stand in the server logs', async () => {
+    await loadUserProfile(userId, email, sessionHint, 'test-access-token');
+
+    const addresses = vi
+      .mocked(fetch)
+      .mock.calls.map(([input]) => decodeURIComponent(String(input)));
+    expect(addresses.some((address) => address.includes('/profile/personal-info'))).toBe(true);
+    expect(addresses.filter((address) => address.includes('@'))).toEqual([]);
+  });
+
   it('calls getCurrentUserWithMetadata when hint is omitted (e.g. refreshUser)', async () => {
     const spy = vi.spyOn(authService, 'getCurrentUserWithMetadata').mockResolvedValue({
       id: userId,

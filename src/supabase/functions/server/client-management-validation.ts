@@ -272,7 +272,6 @@ export const UpdateSuperAdminProfileSchema = z
  */
 export const PersonalInfoQuerySchema = z.object({
   key: NonEmptyStringSchema,
-  email: EmailSchema.optional(),
 });
 
 /**
