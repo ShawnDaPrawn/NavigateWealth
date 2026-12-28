@@ -1806,17 +1806,19 @@ is work not yet done, not budget.
   size and grows with every client's policies, so keep an agent's cadence in
   hours rather than minutes. It goes away with the `policies` move to Postgres
   ([`ROADMAP.md`](ROADMAP.md) §6 and §9a).
-- **Tracked asset weight, and the clone size behind it.** `src/assets` holds
-  Figma exports at camera resolution. The build never serves them —
-  `figmaAssetResolver` prefers a generated `.webp`, then a committed
-  `.webp`/`.avif`/`.jpg` sibling, and only falls through to the original — but
-  they are tracked, so every clone and CI checkout pays for them.
-  `src/__tests__/tracked-file-size.test.ts` now stops the pile growing: a hard
-  ceiling on any tracked file, and a 2 MB cap on anything **new** under
-  `src/assets/` or `public/`, with today's oversized files listed explicitly in
-  a grandfather set that may only shrink. Reclaiming the weight already in
-  history is a separate decision — it means a `git filter-repo` rewrite and a
-  one-time re-clone for every collaborator, and it has not been done.
+- **Tracked asset weight, and the clone size behind it.** `src/assets` holds the
+  originals of the pictures the site shows, about 47 MB. The build serves
+  smaller copies: `figmaAssetResolver` prefers a generated `.webp`, then a
+  committed `.webp`/`.avif`/`.jpg` sibling. The originals nothing used, 815 MB
+  of them, were deleted on 2026-12-27; `git checkout 867e203 -- <path>` in a
+  full clone brings one back. Two tests keep it so:
+  `src/__tests__/unused-images.test.ts` fails on a picture nothing uses, and
+  `src/__tests__/tracked-file-size.test.ts` holds a ceiling on any tracked file
+  and a 2 MB cap on anything **new** under `src/assets/` or `public/`. The
+  deleted weight is still in history, so a full clone is as large as before and
+  a shallow one is not. Reclaiming it is a separate decision: it means a
+  `git filter-repo` rewrite and a one-time re-clone for every collaborator, and
+  it has not been done.
 
 - **Error monitoring is in-house.** The admin Issues module is the app's
   "Sentry": the browser reporter (`utils/quality/runtimeIssueReporter.ts`)

@@ -22,18 +22,19 @@ import path from 'path';
  *
  *   1. `node_modules/.cache/figma-webp/<hash>.webp` — built by
  *      `scripts/build/generate-figma-webp.mjs` as a pre-build step, capped at 500 KB
- *      per image. This is what production actually serves: 811 MB of originals
- *      become 10 MB. It is generated, never committed, and Vercel persists the
- *      directory so the resize is paid once rather than per deploy.
+ *      per image. This is what production actually serves: when it was built,
+ *      811 MB of originals became 10 MB. It is generated, never committed, and
+ *      Vercel persists the directory so the resize is paid once rather than per
+ *      deploy.
  *
  *   2. The committed siblings in `src/assets` — `.webp`, `.avif`, `.jpg`,
  *      `.jpeg`, then the original. This is the answer to "what if the cache is
  *      cold, or the generator failed, or someone runs `vite build` directly?"
  *      Without it a cache miss silently reinstates the 31 MB PNGs; with it the
- *      worst case for the 62 assets that have a sibling is a 300 KB JPEG.
+ *      worst case for an asset that has a sibling is a 300 KB JPEG.
  *
  * So the cache is the optimization and the siblings are the floor. Neither
- * alone is safe: the cache can vanish, and the siblings do not cover all 84.
+ * alone is safe: the cache can vanish, and the siblings do not cover every asset.
  *
  * A miss here costs nothing visible in development, where everything is local
  * and fast. It costs the user their data bundle. `figma-asset-weight.test.ts`
