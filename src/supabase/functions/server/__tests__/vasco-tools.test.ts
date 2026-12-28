@@ -610,11 +610,12 @@ describe('list_calendar', () => {
 
     const result = (await calendarTool(STAFF, async () => calendar, NOW).run({ days: 0 })) as {
       events: unknown[];
-      reminders: unknown[];
+      reminders: unknown;
     };
 
     expect(result.events).toHaveLength(1);
-    expect(result.reminders).toEqual([]);
+    // Not an empty list: Vasco would say there are no reminders.
+    expect(result.reminders).toEqual({ error: 'Reminders could not be loaded just now.' });
   });
 });
 
@@ -658,7 +659,7 @@ describe('get_practice_overview', () => {
 
     expect(await tool.run({})).toMatchObject({
       dashboard: { error: expect.any(String) },
-      websiteLeadsAwaitingContact: { count: 0, latest: [] },
+      websiteLeadsAwaitingContact: { error: 'Website leads could not be loaded just now.' },
     });
   });
 });

@@ -23,11 +23,12 @@ const review = {
   description: 'Bring the statements',
   video_link: 'https://example.test/review',
   location: 'Cape Town',
-  recurrence_rule: null,
+  recurrence_rule: null as string | null,
 } as unknown as CalendarEvent;
 
 const client = { id: 'c1', full_name: 'Lindiwe Dube', email: 'l@x.co' };
 const linked = { ...review, client, client_id: client.id, video_link: null, description: null };
+const cancelled = { ...review, id: 'ev-2', title: 'Called off', status: 'cancelled' };
 const birthday = { ...linked, id: 'birthday-c1', event_type: 'birthday', title: 'Birthday today' };
 const renewal = { ...linked, id: 'renewal-p2', event_type: 'renewal', title: 'Policy due' };
 const tasks = [
@@ -46,17 +47,28 @@ const toastError = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: (m: string) => toastError(m), info: vi.fn() },
 }));
-const ev = vi.hoisted(() => ({ loading: false, error: null as Error | null, linked: false }));
+const ev = vi.hoisted(() => ({
+  loading: false,
+  error: null as Error | null,
+  linked: false,
+  rule: null as string | null,
+  /** The whole list is not there; only a filtered one is. */
+  unfilteredMissing: false,
+  more: [] as unknown[],
+  taskClient: 'c1',
+}));
 vi.mock('../hooks', () => {
   const mutation = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
   return {
-    useEvents: (filters: { search?: string }) => ({
+    useEvents: (filters: { search?: string; eventStatuses?: string[] }) => ({
       data:
-        ev.loading || ev.error
+        ev.loading || ev.error || (ev.unfilteredMissing && !filters?.search)
           ? []
-          : [review].filter(
+          : [{ ...review, recurrence_rule: ev.rule }, ...(ev.more as CalendarEvent[])].filter(
               (e) =>
-                !filters?.search || e.title.toLowerCase().includes(filters.search.toLowerCase()),
+                (!filters?.search ||
+                  e.title.toLowerCase().includes(filters.search.toLowerCase())) &&
+                (!filters?.eventStatuses?.length || filters.eventStatuses.includes(e.status)),
             ),
       isLoading: ev.loading,
       error: ev.error,
@@ -71,7 +83,11 @@ vi.mock('../hooks', () => {
 vi.mock('../hooks/usePolicyRenewals', () => ({
   usePolicyRenewals: () => ({ data: ev.linked ? [renewal] : [] }),
 }));
-vi.mock('../../tasks', () => ({ useTasks: () => ({ data: ev.linked ? tasks : [] }) }));
+vi.mock('../../tasks', () => ({
+  useTasks: () => ({ data: ev.linked ? tasks : [] }),
+  useBoardClients: (_: unknown, wanted: boolean) =>
+    wanted ? new Map([['t1', { id: ev.taskClient }]]) : undefined,
+}));
 vi.mock('../../personnel', () => ({
   useCurrentUserPermissions: () => ({ canDo: () => true }),
 }));
@@ -79,9 +95,15 @@ vi.mock('@/hooks/useClients', () => ({
   useClients: () => ({ data: [client] }),
 }));
 vi.mock('../components/EventPage', () => ({
-  EventPage: (props: { event?: CalendarEvent | null; onClose: () => void }) => (
+  EventPage: (props: {
+    event?: CalendarEvent | null;
+    events?: CalendarEvent[];
+    onClose: () => void;
+  }) => (
     <div>
       <h1>{props.event ? props.event.title : 'New event'}</h1>
+      <p>Starts {props.event?.start_at}</p>
+      <p>Checked for clashes with: {props.events?.map((e) => e.title).join(', ')}</p>
       <button onClick={props.onClose}>Back to calendar</button>
     </div>
   ),
@@ -91,6 +113,10 @@ import { CalendarModule } from '../CalendarModule';
 
 function Location() {
   return <output data-testid="search">{useLocation().search}</output>;
+}
+async function choose(chip: string, option: string | RegExp) {
+  fireEvent.pointerDown(screen.getByRole('button', { name: chip }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole('menuitem', { name: option }));
 }
 function renderAt(url = '/admin?module=calendar') {
   render(
@@ -113,6 +139,9 @@ afterEach(() => {
   ev.loading = false;
   ev.error = null;
   ev.linked = false;
+  ev.rule = null;
+  ev.unfilteredMissing = false;
+  ev.more = [];
 });
 
 describe('Calendar page', () => {
@@ -144,6 +173,32 @@ describe('Calendar page', () => {
     expect(screen.getByTestId('search').textContent).toBe('?module=calendar&view=day&event=ev-1');
   });
 
+  it('shows an event that repeats on its later days too, and opens it from there', async () => {
+    ev.rule = '{"frequency":"weekly","interval":1,"endDate":"2026-12-30"}';
+    renderAt('/admin?module=calendar&view=day&date=2026-12-23');
+    expect(screen.getByText('Annual review')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Annual review' }));
+    cleanup();
+    renderAt('/admin?module=calendar');
+    expect(screen.getAllByRole('button', { name: '10:00 Annual review' })).toHaveLength(3);
+    cleanup();
+    renderAt('/admin?module=calendar&view=day&date=2026-12-24');
+    expect(screen.queryByText('Annual review')).toBeNull();
+  });
+
+  it('opens the event itself from a later day, so that saving it does not move its first day', async () => {
+    ev.rule = '{"frequency":"weekly","interval":1,"endDate":"2026-12-30"}';
+    renderAt('/admin?module=calendar&view=day&date=2026-12-23');
+    fireEvent.change(screen.getByLabelText('Search events'), { target: { value: 'annual' } });
+    await waitFor(() => screen.getByRole('button', { name: 'Clear filters' }));
+    // The page asks for the list without the filters, which may be a while.
+    ev.unfilteredMissing = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Annual review' }));
+    expect(screen.getByText(`Starts ${at(10)}`)).toBeDefined();
+  });
+
   it('opens Add event as a page at ?event=new and goes back', async () => {
     renderAt();
     fireEvent.click(screen.getByRole('button', { name: 'Add event' }));
@@ -151,6 +206,16 @@ describe('Calendar page', () => {
     expect(screen.getByTestId('search').textContent).toBe('?module=calendar&event=new');
     fireEvent.click(screen.getByRole('button', { name: 'Back to calendar' }));
     await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Calendar' }));
+  });
+
+  it('checks a new event for clashes with the events the filters hide', async () => {
+    renderAt('/admin?module=calendar&view=day');
+    fireEvent.change(screen.getByLabelText('Search events'), { target: { value: 'zzz' } });
+    await waitFor(() => expect(screen.queryByText('Annual review')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Add event' }));
+    expect(await screen.findByText('Checked for clashes with: Annual review')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to calendar' }));
+    expect(await screen.findByText('No events match your filters')).toBeDefined();
   });
 
   it('opens the event named in the address and drops an unknown one', async () => {
@@ -231,6 +296,29 @@ describe('Linked calendar entries', () => {
     expect(item('Policy due').queryByText('Cape Town')).toBeNull();
     click('Policy due', 'Open client');
     expect(screen.getByTestId('search').textContent).toContain('clientId=c1');
+  });
+
+  it.each(['month', 'agenda'])(
+    'shows cancelled events in the %s view when the status asks for them, and only those',
+    async (view) => {
+      ev.more = [cancelled];
+      renderAt('/admin?module=calendar&view=' + view);
+      expect(screen.queryByText(/Called off/)).toBeNull();
+      await choose('Filter by status', 'Cancelled');
+      expect(await screen.findByText(/Called off/)).toBeDefined();
+      expect(screen.queryByText(/Annual review|Birthday today|Policy due|Hidden/)).toBeNull();
+    },
+  );
+
+  it.each([
+    ['c1', 1],
+    ['c2', 0],
+  ])('filters tasks by their client: a task of %s', async (id, shown) => {
+    ev.taskClient = id;
+    renderAt('/admin?module=calendar&view=agenda');
+    await choose('Filter by client', /Lindiwe Dube/);
+    expect(await screen.findByRole('button', { name: /^Client: / })).toBeDefined();
+    expect(screen.queryAllByText('Send quote')).toHaveLength(shown);
   });
 
   it('searches task descriptions and opens the original task without its calendar prefix', async () => {

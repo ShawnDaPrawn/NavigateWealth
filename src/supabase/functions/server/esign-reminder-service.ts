@@ -23,6 +23,8 @@
  *     `tier` field in metadata (`'fixed'`, `'escalating:{index}'`, or
  *     `'urgent'`). A tier is skipped if the audit trail already contains
  *     an event for it.
+ *   - every server runs the sweep, so an envelope is claimed before its
+ *     trail is read. Two that read the same trail both wrote to the signer.
  *   - no state mutates other than the audit trail and the best-effort
  *     email/SMS send.
  *
@@ -43,6 +45,7 @@ import {
   logAuditEvent,
 } from './esign-services.ts';
 import { getReminderConfig, type ReminderConfig } from './esign-automation.ts';
+import { claimReminderSweep } from './repositories/esign-documents-repository.ts';
 import { sendSigningReminder } from './email-service.ts';
 import { sendReminderSms } from './sms-service.ts';
 import { createModuleLogger } from './stderr-logger.ts';
@@ -131,6 +134,8 @@ export function computeReminderTier(args: {
 
   if (!config.auto_remind) return null;
   if (!PENDING_SIGNER_STATUSES.has(signer.status)) return null;
+  // The link stops at this moment; the status only follows at the next expiry sweep.
+  if (envelope.expires_at && Date.parse(envelope.expires_at) <= now) return null;
 
   const inviteIso = signer.invite_sent_at;
   if (!inviteIso) return null;
@@ -224,9 +229,15 @@ export async function runReminderSweep(dryRun = false): Promise<ReminderSweepRes
   const now = Date.now();
 
   for (const envelope of envelopes) {
+    let claim: Awaited<ReturnType<typeof claimReminderSweep>> = null;
     try {
       const config = await getReminderConfig(envelope.id);
       if (!config.auto_remind) continue;
+
+      if (!dryRun) {
+        claim = await claimReminderSweep(envelope.id);
+        if (!claim) continue; // another server is reminding these signers
+      }
 
       const [signers, auditEvents] = await Promise.all([
         getEnvelopeSigners(envelope.id),
@@ -309,6 +320,9 @@ export async function runReminderSweep(dryRun = false): Promise<ReminderSweepRes
     } catch (err) {
       log.error(`Reminder sweep failed for envelope ${envelope.id}:`, err);
       result.errors.push({ envelopeId: envelope.id, error: getErrMsg(err) });
+    } finally {
+      // One that cannot be released runs out by itself.
+      await claim?.release().catch((err) => log.error('Reminder claim not released:', err));
     }
   }
 

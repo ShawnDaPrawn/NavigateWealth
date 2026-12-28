@@ -17,6 +17,8 @@
 
 import { MAX_TOOL_OUTPUT_CHARS, type VascoTool } from './vasco-engine.ts';
 import { retrieveContext } from './vasco-rag-service.ts';
+import { meetingsBetween } from '../../../shared/calendar/recurrence.ts';
+import type { CalendarEvent } from './calendar-types.ts';
 import {
   CLIENT_RECORD_SECTIONS,
   CLIENT_RECORD_SECTION_HELP,
@@ -555,10 +557,13 @@ export function tasksTool(staff: VascoStaffMember, now: () => Date = () => new D
 // ============================================================================
 
 export interface CalendarReader {
+  /** A series comes back as its first meeting, which can be long before `start`. */
   getEvents: (
     userId: string,
     filters: { start: Date; end: Date },
-  ) => Promise<Array<Record<string, unknown>>>;
+  ) => Promise<
+    Array<Record<string, unknown> & Pick<CalendarEvent, 'start_at' | 'end_at' | 'recurrence_rule'>>
+  >;
   getReminders: (userId: string) => Promise<Array<Record<string, unknown>>>;
 }
 
@@ -592,12 +597,13 @@ export function calendarTool(
       const reader = await calendar();
       const [events, reminders] = await Promise.all([
         reader.getEvents(staff.id, { start, end }),
-        reader.getReminders(staff.id).catch(() => []),
+        reader.getReminders(staff.id).catch(() => null),
       ]);
 
       const upcoming = events
         .filter((event) => event.status !== 'cancelled')
-        .sort((a, b) => String(a.start_at).localeCompare(String(b.start_at)))
+        .flatMap((event) => meetingsBetween(event, start, end))
+        .sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))
         .slice(0, 40)
         .map((event) => ({
           title: event.title,
@@ -606,11 +612,11 @@ export function calendarTool(
           ends: event.end_at ?? undefined,
           where: event.location ?? event.location_type ?? undefined,
           status: event.status ?? undefined,
-          client: (event.client_name as string | undefined) ?? undefined,
+          client: (event.client as { full_name?: string } | undefined)?.full_name,
         }));
 
       const open = reminders
-        .filter((reminder) => reminder.status !== 'completed' && reminder.status !== 'dismissed')
+        ?.filter((reminder) => reminder.status !== 'completed' && reminder.status !== 'dismissed')
         .filter((reminder) => {
           const due = new Date(String(reminder.due_at)).getTime();
           return !Number.isFinite(due) || due <= end.getTime();
@@ -631,7 +637,7 @@ export function calendarTool(
         to: end.toISOString(),
         note: 'Times are stored in UTC; South Africa is UTC+2. Give times in South African time.',
         events: upcoming,
-        reminders: open,
+        reminders: open ?? { error: 'Reminders could not be loaded just now.' },
       };
     },
   };
@@ -658,18 +664,20 @@ export function practiceOverviewTool(sources: PracticeOverviewSources): VascoToo
     run: async () => {
       const [dashboard, leads] = await Promise.all([
         sources.dashboard().catch(() => null),
-        sources.newLeads().catch(() => [] as Array<Record<string, unknown>>),
+        sources.newLeads().catch(() => null),
       ]);
       return {
         dashboard: dashboard ?? { error: 'The dashboard figures could not be loaded just now.' },
-        websiteLeadsAwaitingContact: {
-          count: leads.length,
-          latest: leads.slice(0, 10).map((lead) => ({
-            name: lead.name,
-            topic: lead.topic ?? lead.reason ?? undefined,
-            received: lead.createdAt,
-          })),
-        },
+        websiteLeadsAwaitingContact: leads
+          ? {
+              count: leads.length,
+              latest: leads.slice(0, 10).map((lead) => ({
+                name: lead.name,
+                topic: lead.topic ?? lead.reason ?? undefined,
+                received: lead.createdAt,
+              })),
+            }
+          : { error: 'Website leads could not be loaded just now.' },
       };
     },
   };

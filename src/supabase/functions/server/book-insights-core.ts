@@ -22,6 +22,7 @@
  * is the same route `computeClientTotals` takes for a single client.
  */
 
+import { isBusinessCover } from '../../../shared/policyPurpose.ts';
 import type { KvPolicy, SchemaField } from './integrations-types.ts';
 
 // ============================================================================
@@ -195,11 +196,12 @@ export function measuresFromPolicies(
       ]);
       measures.monthlyContributions += amounts.retirement_monthly_contribution ?? 0;
     } else if (INVESTMENT.has(policy.categoryId)) {
-      measures.investmentAssets += firstOf(amounts, [
-        'invest_current_value',
-        'invest_guaranteed_capital',
-      ]);
-      measures.monthlyContributions += amounts.invest_monthly_contribution ?? 0;
+      const value = firstOf(amounts, ['invest_current_value', 'invest_guaranteed_capital']);
+      const paid = amounts.invest_monthly_contribution ?? 0;
+      measures.investmentAssets += value;
+      // A payment as large as the investment itself is its opening lump sum.
+      // The client overview reads it the same way.
+      if (!(value > 0 && paid >= value)) measures.monthlyContributions += paid;
     } else if (EMPLOYEE_BENEFITS.has(policy.categoryId)) {
       // Cover and a fund held through an employer are still the client's cover
       // and the client's retirement money. Leaving them out would report a
@@ -383,6 +385,11 @@ export interface BookFact {
   monthlyIncome: number;
   dimensions: Record<BookDimension, string>;
   measures: Record<BookMeasure, number>;
+  /** The same without business cover, which does not pay the client's family. */
+  personal: Record<BookMeasure, number>;
+  /** A retirement fund is captured, whether or not its value is. */
+  hasRetirementFund: boolean;
+  applicationOpen: boolean;
   policyCount: number;
 }
 
@@ -399,6 +406,16 @@ function relationshipOf(person: BookPerson): string {
   return application === 'approved' || account === 'approved' || account === 'active'
     ? 'Client'
     : 'Applicant';
+}
+
+/** Signing up writes a draft and an invitation its own record: neither is a started application. */
+function hasOpenApplication(person: BookPerson): boolean {
+  const application = text(person.applicationStatus).toLowerCase();
+  if (!['', 'none', 'unknown'].includes(application))
+    return !['draft', 'invited', 'declined'].includes(application);
+  // Some older records have the state on the account only.
+  const account = text(person.accountStatus || person.profile?.accountStatus).toLowerCase();
+  return account === 'application_in_progress' || account === 'submitted_for_review';
 }
 
 export interface BuildFactOptions {
@@ -418,6 +435,11 @@ export function buildBookFact(
   const live = policies.filter((policy) => policy && !policy.archived);
   const age = ageFromDateOfBirth(field(profile, 'dateOfBirth'), options.now);
   const income = monthlyIncome(profile);
+  const measures = measuresFromPolicies(live, fieldsByCategory);
+  const personal = live.filter(
+    ({ categoryId, data }) =>
+      !RISK.has(categoryId) || !isBusinessCover({ data }, fieldsByCategory.get(categoryId) ?? []),
+  );
 
   return {
     clientId: person.id,
@@ -433,7 +455,15 @@ export function buildBookFact(
       relationship: relationshipOf(person),
       adviser: adviserId ? (options.adviserNames?.get(adviserId) ?? 'Unassigned') : 'Unassigned',
     },
-    measures: measuresFromPolicies(live, fieldsByCategory),
+    measures,
+    personal: measuresFromPolicies(personal, fieldsByCategory),
+    hasRetirementFund:
+      measures.retirementAssets > 0 ||
+      live.some(
+        ({ categoryId }) =>
+          RETIREMENT.has(categoryId) || categoryId === 'employee_benefits_retirement',
+      ),
+    applicationOpen: hasOpenApplication(person),
     policyCount: live.length,
   };
 }

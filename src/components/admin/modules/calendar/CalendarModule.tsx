@@ -5,6 +5,7 @@ import { EventsCalendar } from './components/EventsCalendar';
 import { EventPage } from './components/EventPage';
 import { CalendarPDFExportModal } from './components/CalendarPDFExportModal';
 import { useClients } from '../../../../hooks/useClients';
+import { calendarCsv } from './calendarCsv';
 import { EVENT_TYPE_LABELS } from './constants';
 import type { CalendarView, EventStatus, EventType } from './types';
 import { moduleSearchParams } from '../../layout/moduleSearchParams';
@@ -18,7 +19,7 @@ import {
   useClientBirthdays,
 } from './hooks';
 import { usePolicyRenewals } from './hooks/usePolicyRenewals';
-import { useTasks } from '../tasks';
+import { useBoardClients, useTasks } from '../tasks';
 import type { CalendarEvent, CalendarFilters, CreateEventInput } from './types';
 import type { Task } from '../tasks';
 import { toast } from 'sonner';
@@ -143,13 +144,24 @@ export function CalendarModule() {
   const canEditEvent = canDo('calendar', 'edit');
   const canDeleteEvent = canDo('calendar', 'delete');
 
-  // Fetch data
+  // Filter chips (single choice each; the old Filters dialog allowed lists,
+  // which the chips still honour when a saved state carries several).
+  const typeValue = (filters.eventTypes?.length === 1 ? filters.eventTypes[0] : 'all') as
+    EventType | 'all';
+  const statusValue = (filters.eventStatuses?.length === 1 ? filters.eventStatuses[0] : 'all') as
+    EventStatus | 'all';
+  const clientValue = filters.clientId ?? 'all';
+  const filtersActive =
+    typeValue !== 'all' || statusValue !== 'all' || clientValue !== 'all' || !!filters.search;
+
+  // Fetch data. The open event is checked for clashes with these, so there the
+  // filters, which leave events out, do not count.
   const {
     data: events = [],
     isLoading: isLoadingEvents,
     error: eventsError,
     refetch: refetchEvents,
-  } = useEvents(filters);
+  } = useEvents(filtersActive && !showEventModal ? filters : {});
   const {
     data: birthdayEvents = [],
     isError: birthdaysFailed,
@@ -161,6 +173,7 @@ export function CalendarModule() {
     isLoading: renewalsLoading,
   } = usePolicyRenewals(currentDate);
   const { data: tasks = [], isError: tasksFailed, isLoading: tasksLoading } = useTasks();
+  const taskClients = useBoardClients(tasks, !!filters.clientId);
   // Birthdays, renewals and task due dates are secondary: the calendar still
   // works without them, so a failure is a toast, not the error state.
   useEffect(() => {
@@ -182,7 +195,7 @@ export function CalendarModule() {
     // Map tasks to calendar events
     if (tasks && tasks.length > 0) {
       tasks.forEach((task: Task) => {
-        if (!task.due_date) return;
+        if (!task.due_date || task.status === 'archived') return;
 
         // Skip if task doesn't match filters
         if (filters.search) {
@@ -195,17 +208,11 @@ export function CalendarModule() {
           }
         }
 
-        // Skip if filtering by client (tasks don't explicitly link to clients in the same way events do,
-        // but we could check category if it's 'client' or if description mentions client)
-        if (filters.clientId) {
-          // For now, exclude tasks when filtering by client unless we can link them
-          return;
-        }
+        // Skip if the task is not linked to the client being filtered by
+        if (filters.clientId && taskClients?.get(task.id)?.id !== filters.clientId) return;
 
         // Map task status to event status
-        let eventStatus: 'scheduled' | 'completed' | 'cancelled' | 'rescheduled' = 'scheduled';
-        if (task.status === 'completed') eventStatus = 'completed';
-        if (task.status === 'archived') eventStatus = 'cancelled';
+        const eventStatus = task.status === 'completed' ? 'completed' : 'scheduled';
 
         // Filter by status if needed
         if (filters.eventStatuses && filters.eventStatuses.length > 0) {
@@ -237,6 +244,11 @@ export function CalendarModule() {
     if (filters.clientId) {
       filteredBirthdays = filteredBirthdays.filter((e) => e.client_id === filters.clientId);
       filteredRenewals = filteredRenewals.filter((e) => e.client_id === filters.clientId);
+    }
+
+    if (filters.eventStatuses?.length && !filters.eventStatuses.includes('scheduled')) {
+      filteredBirthdays = [];
+      filteredRenewals = [];
     }
 
     if (filters.eventTypes && filters.eventTypes.length > 0) {
@@ -273,7 +285,7 @@ export function CalendarModule() {
     }
 
     return [...events, ...filteredBirthdays, ...filteredRenewals, ...taskEvents];
-  }, [events, birthdayEvents, policyRenewals, tasks, filters]);
+  }, [events, birthdayEvents, policyRenewals, tasks, taskClients, filters]);
 
   // Mutations
   const openEventPage = useCallback((event: CalendarEvent | null) => {
@@ -379,23 +391,7 @@ export function CalendarModule() {
   // Export handlers
   const handleExportCSV = () => {
     try {
-      const csvRows = [];
-      csvRows.push(['Type', 'Title', 'Date/Time', 'Status', 'Client', 'Description'].join(','));
-
-      allEvents.forEach((event) => {
-        const row = [
-          'Event',
-          `"${event.title}"`,
-          event.start_at,
-          event.status,
-          event.client?.full_name || '',
-          `"${event.description || ''}"`,
-        ].join(',');
-        csvRows.push(row);
-      });
-
-      const csv = csvRows.join('\n');
-      const blob = new Blob([csv], { type: 'text/csv' });
+      const blob = new Blob([calendarCsv(allEvents)], { type: 'text/csv' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -483,15 +479,6 @@ export function CalendarModule() {
       : [{ label: periodLabel }],
   );
 
-  // Filter chips (single choice each; the old Filters dialog allowed lists,
-  // which the chips still honour when a saved state carries several).
-  const typeValue = (filters.eventTypes?.length === 1 ? filters.eventTypes[0] : 'all') as
-    EventType | 'all';
-  const statusValue = (filters.eventStatuses?.length === 1 ? filters.eventStatuses[0] : 'all') as
-    EventStatus | 'all';
-  const clientValue = filters.clientId ?? 'all';
-  const filtersActive =
-    typeValue !== 'all' || statusValue !== 'all' || clientValue !== 'all' || !!filters.search;
   const clientOptions = useMemo(
     () =>
       (Array.isArray(clientList) ? clientList : [])
@@ -663,6 +650,7 @@ export function CalendarModule() {
           <div>
             <EventsCalendar
               events={allEvents}
+              showCancelled={statusValue === 'cancelled'}
               isLoading={isLoadingEvents}
               currentDate={currentDate}
               onDateChange={setCurrentDate}
@@ -674,7 +662,9 @@ export function CalendarModule() {
                   openTask(event.id.slice('task-'.length));
                   return;
                 }
-                openEventPage(event);
+                // A later day of an event that repeats carries that day's times.
+                // The page edits the event itself, so it opens that.
+                openEventPage(allEvents.find((e) => e.id === event.id) ?? event);
               }}
               onOpenTask={openTask}
               onOpenClient={openClient}

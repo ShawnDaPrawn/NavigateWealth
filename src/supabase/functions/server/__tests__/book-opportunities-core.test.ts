@@ -15,7 +15,14 @@ import {
   shortRand,
   type OpportunityId,
 } from '../book-opportunities-core.ts';
-import { NOT_RECORDED, type BookFact, type BookMeasure } from '../book-insights-core.ts';
+import {
+  NOT_RECORDED,
+  buildBookFact,
+  type BookFact,
+  type BookMeasure,
+} from '../book-insights-core.ts';
+import { DEFAULT_SCHEMAS } from '../default-schemas.ts';
+import type { KvPolicy, SchemaField } from '../integrations-types.ts';
 
 interface Person {
   id?: string;
@@ -31,6 +38,18 @@ interface Person {
 let next = 0;
 function fact(person: Person = {}): BookFact {
   next += 1;
+  const measures = {
+    assetsUnderManagement: 0,
+    retirementAssets: 0,
+    investmentAssets: 0,
+    lifeCover: 0,
+    disabilityCover: 0,
+    severeIllnessCover: 0,
+    incomeProtection: 0,
+    monthlyPremiums: 0,
+    monthlyContributions: 0,
+    ...person.measures,
+  };
   return {
     clientId: person.id ?? `c${next}`,
     age: person.age === undefined ? 40 : person.age,
@@ -45,18 +64,10 @@ function fact(person: Person = {}): BookFact {
       relationship: person.relationship ?? 'Client',
       adviser: person.adviser ?? 'Thandi Nkosi',
     },
-    measures: {
-      assetsUnderManagement: 0,
-      retirementAssets: 0,
-      investmentAssets: 0,
-      lifeCover: 0,
-      disabilityCover: 0,
-      severeIllnessCover: 0,
-      incomeProtection: 0,
-      monthlyPremiums: 0,
-      monthlyContributions: 0,
-      ...person.measures,
-    },
+    measures,
+    personal: measures,
+    hasRetirementFund: measures.retirementAssets > 0,
+    applicationOpen: person.relationship === 'Applicant',
     policyCount: person.policies ?? 1,
   };
 }
@@ -72,6 +83,52 @@ const settled = (over: Person = {}) =>
 const flagged = (person: BookFact) => opportunitiesFor(person).map((entry) => entry.id);
 const pick = (facts: BookFact[], id: OpportunityId, adviser?: string) =>
   findOpportunities(facts, { adviser }).find((opportunity) => opportunity.id === id)!;
+
+describe('what a record does and does not say', () => {
+  const fields = new Map(
+    Object.entries(DEFAULT_SCHEMAS).map(([id, schema]) => [
+      id,
+      (schema as { fields: SchemaField[] }).fields,
+    ]),
+  );
+  const client = {
+    applicationStatus: 'approved',
+    profile: { dateOfBirth: '1986-12-24', employmentStatus: 'Employed' },
+  };
+  const read = (person: object, ...policies: Partial<KvPolicy>[]) =>
+    buildBookFact({ id: 'one', ...person }, policies as KvPolicy[], fields, {
+      now: new Date('2026-12-24T10:00:00Z'),
+    });
+
+  it.each([
+    ['none', 'no_application', []],
+    ['draft', 'no_application', []],
+    ['invited', 'invited', []],
+    ['declined', 'submitted_for_review', []],
+    ['in_progress', 'no_application', ['applicants-waiting']],
+    ['submitted', 'submitted_for_review', ['applicants-waiting']],
+    ['none', 'submitted_for_review', ['applicants-waiting']],
+  ])('an application that is %s on an account at %s', (applicationStatus, accountStatus, ids) => {
+    expect(flagged(read({ applicationStatus, accountStatus }))).toEqual(ids);
+  });
+
+  it('does not report missing retirement savings when a fund has no value yet', () => {
+    const fund = { categoryId: 'retirement_pre', data: { ret_pre_6: 1500 } };
+    expect(flagged(read(client, fund))).not.toContain('no-retirement-savings');
+    expect(flagged(read(client, { ...fund, archived: true }, { data: {} }))).toContain(
+      'no-retirement-savings',
+    );
+  });
+
+  it('does not take business cover for cover the family can count on', () => {
+    const keyPerson = { rp_purpose: 'Key person', rp_2: 4_000_000, rp_4: 500_000 };
+    const covered = read(client, { categoryId: 'risk_planning', data: keyPerson });
+    expect(covered.measures.lifeCover).toBe(4_000_000);
+    expect(flagged(covered)).toEqual(
+      expect.arrayContaining(['no-life-cover', 'no-income-protection']),
+    );
+  });
+});
 
 describe('the screens', () => {
   it('flag nothing for a client whose record is in order', () => {
@@ -124,7 +181,7 @@ describe('the screens', () => {
     expect(flagged(exposed)).toEqual(['no-income-protection']);
     expect(opportunitiesFor(exposed)[0].detail).toBe('Age 40 · Employed · R 50 k a month');
 
-    const lumpSum = { ...exposed, measures: { ...exposed.measures, disabilityCover: 2e6 } };
+    const lumpSum = { ...exposed, personal: { ...exposed.personal, disabilityCover: 2e6 } };
     expect(flagged(lumpSum)).toEqual([]);
     expect(
       flagged({ ...exposed, dimensions: { ...exposed.dimensions, employmentStatus: 'Retired' } }),

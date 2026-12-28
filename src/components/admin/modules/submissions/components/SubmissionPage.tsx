@@ -25,6 +25,7 @@ import {
   useConfirm,
   type DsTone,
 } from '../../../layout/page';
+import { moduleSearchParams } from '../../../layout/moduleSearchParams';
 import { BackLink } from '../../../layout/page/FilterControls';
 import { COLUMN_LABELS, columnOf, taskAddress, useTaskGlance } from '../../tasks/shell';
 import { RECEIVED_FROM } from '../constants';
@@ -60,6 +61,17 @@ function stateOf(submission: Submission): { tone?: DsTone; state: string } {
   return { tone: 'info', state: 'Open · task in ' + (column ? COLUMN_LABELS[column] : 'To-Do') };
 }
 
+/** The application itself. An unfinished one is not in the list Applications opens on. */
+function applicationAddress({ applicationId, applicationStatus }: Submission['payload']): string {
+  const address = moduleSearchParams('applications');
+  if (applicationStatus === 'draft' || applicationStatus === 'in_progress') {
+    address.set('status', 'incomplete');
+  }
+  const id = text(applicationId);
+  if (/^[\w-]+$/.test(id)) address.set('application', id);
+  return address.toString();
+}
+
 /** Where a sign-up is handled, in place of a task. */
 function Application({ payload }: Submission) {
   const navigate = useNavigate();
@@ -75,7 +87,7 @@ function Application({ payload }: Submission) {
           <Fact label="Account type">{text(payload.accountType) || 'Personal client'}</Fact>
         </dl>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={go('module=applications')}>
+          <Button size="sm" onClick={go(applicationAddress(payload))}>
             View in Applications
           </Button>
           {userId && (

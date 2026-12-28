@@ -320,6 +320,15 @@ describe('note presets and bulk changes', () => {
     },
   );
 
+  it('counts only the selected notes a search still shows, the ones an action changes', () => {
+    renderAt();
+    click('Select');
+    click('Select all (2)');
+    const shown = (notesData.list[0] as { title: string }).title;
+    fireEvent.change(screen.getByLabelText('Search notes'), { target: { value: shown } });
+    expect(screen.getByText('1 selected')).toBeTruthy();
+  });
+
   it('trims new tags, avoids duplicates and changes colour only where needed', async () => {
     renderAt();
     click('Select');

@@ -223,6 +223,16 @@ describe('IssuesModule', () => {
     expect(await screen.findByText(/Each one already has a remediation task/)).toBeTruthy();
   });
 
+  it('opens the task of an issue, not the whole board', async () => {
+    vi.mocked(fetchQualityIssuesSnapshot).mockResolvedValue(
+      makeSnapshot([{ ...calendarCrash, linkedTaskId: 'task-1' }]),
+    );
+    await renderLoaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar crashed' }));
+    const link = await screen.findByRole('link', { name: 'View linked task' });
+    expect(link.getAttribute('href')).toBe('/admin?module=tasks&task=task-1');
+  });
+
   it('opens an issue and saves the owner from the review sheet', async () => {
     vi.mocked(updateQualityIssueWorkflow).mockResolvedValue({
       fingerprint: calendarCrash.fingerprint,

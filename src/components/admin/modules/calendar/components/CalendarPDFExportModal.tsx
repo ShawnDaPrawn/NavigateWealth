@@ -13,7 +13,8 @@ import {
   SelectValue,
 } from '../../../../ui/select';
 import { Download } from 'lucide-react';
-import { format, isSameDay, isSameMonth, isSameYear } from 'date-fns';
+import { addDays, addMonths, addYears, format } from 'date-fns';
+import { meetingsBetween } from '@/shared/calendar/recurrence';
 import type { CalendarEvent } from '../types';
 import { BasePdfLayout, BASE_PDF_CSS } from '../../../../shared/pdf';
 import { escapeHtmlText, navigateWealthPdfDocumentTitle } from '../../../../../utils/pdfPrintTitle';
@@ -53,20 +54,22 @@ export function CalendarPDFExportModal({ open, onClose, events }: CalendarPDFExp
     date = new Date(Number(selectedYear), 0, 1);
   }
 
+  // An event that repeats is on the schedule on each of its days.
+  const meetings = (from: Date, to: Date) => events.flatMap((e) => meetingsBetween(e, from, to));
   let filteredEvents: CalendarEvent[] = [];
   let docTitle = '';
   let period = '';
 
   if (scope === 'day') {
-    filteredEvents = events.filter((e) => isSameDay(new Date(e.start_at), date));
+    filteredEvents = meetings(date, addDays(date, 1));
     docTitle = 'Daily Schedule';
     period = format(date, 'EEEE, MMMM d, yyyy');
   } else if (scope === 'month') {
-    filteredEvents = events.filter((e) => isSameMonth(new Date(e.start_at), date));
+    filteredEvents = meetings(date, addMonths(date, 1));
     docTitle = 'Monthly Schedule';
     period = format(date, 'MMMM yyyy');
   } else if (scope === 'year') {
-    filteredEvents = events.filter((e) => isSameYear(new Date(e.start_at), date));
+    filteredEvents = meetings(date, addYears(date, 1));
     docTitle = 'Annual Schedule';
     period = format(date, 'yyyy');
   }

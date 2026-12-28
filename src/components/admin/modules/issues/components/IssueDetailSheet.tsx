@@ -22,6 +22,7 @@ import {
 import { recommendQualityIssueActions } from '../../../../../shared/quality/issueRecommendations';
 import { describeStoredIssue } from '../../../../../shared/quality/issueLabels';
 import type { IssueOverview } from '../../../../../shared/quality/issueInsights';
+import { taskAddress } from '../../tasks/shell';
 import { shortRelease } from '../issueActivity';
 import {
   categoryLabels,
@@ -365,7 +366,7 @@ function IssueDetail({
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {issue.linkedTaskId ? (
             <Button variant="outline" asChild>
-              <a href="/admin?module=tasks" title={issue.linkedTaskTitle}>
+              <a href={'/admin?' + taskAddress(issue.linkedTaskId)} title={issue.linkedTaskTitle}>
                 View linked task
                 <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
               </a>

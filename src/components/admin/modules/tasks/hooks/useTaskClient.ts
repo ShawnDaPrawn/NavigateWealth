@@ -41,9 +41,10 @@ const byTask = (data: Awaited<ReturnType<typeof taskClientApi.board>>) =>
  * The client named on each board card, by task id. Undefined for staff without
  * Clients access. It is read again when a task is added or removed, when this
  * person changes a link, and every minute while the board is open, like the board,
- * so a link someone else changed shows too.
+ * so a link someone else changed shows too. A screen that does not always need
+ * them says when it does with `wanted`.
  */
-export function useBoardClients(tasks: Task[]) {
+export function useBoardClients(tasks: Task[], wanted = true) {
   const { allowed } = useTaskClientAccess();
   const viewer = useAuth().user?.id;
   const board = useMemo(() => {
@@ -56,7 +57,7 @@ export function useBoardClients(tasks: Task[]) {
     ...privateQuery,
     queryKey: [...tasksKeys.boardClients(), viewer, board],
     queryFn: ({ signal }) => taskClientApi.board(signal),
-    enabled: allowed && !!viewer,
+    enabled: wanted && allowed && !!viewer,
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
     select: byTask,

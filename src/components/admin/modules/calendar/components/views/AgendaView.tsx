@@ -1,7 +1,15 @@
 import { useState } from 'react';
 import { Button } from '../../../../../ui/button';
 import { Calendar as CalendarIcon, ChevronDown, ChevronUp, Link as LinkIcon } from 'lucide-react';
-import { addDays, eachDayOfInterval, format, isToday, startOfDay, startOfWeek } from 'date-fns';
+import {
+  addDays,
+  eachDayOfInterval,
+  endOfDay,
+  format,
+  isToday,
+  startOfDay,
+  startOfWeek,
+} from 'date-fns';
 import type { CalendarEvent } from '../../types';
 import { EVENT_TYPE_COLORS, EVENT_TYPE_LABELS, LOCATION_TYPE_LABELS } from '../../constants';
 import { useCalendarEvents } from '../../hooks/useCalendarEvents';
@@ -30,6 +38,7 @@ function metaLine(event: CalendarEvent): string {
 
 interface AgendaViewProps {
   events: CalendarEvent[];
+  showCancelled?: boolean;
   currentDate: Date;
   range: ListRange;
   /** Details: the event's page. */
@@ -44,6 +53,7 @@ interface AgendaViewProps {
 
 export function AgendaView({
   events,
+  showCancelled,
   currentDate,
   range,
   onOpen,
@@ -55,7 +65,6 @@ export function AgendaView({
   onClearFilters,
 }: AgendaViewProps) {
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
-  const { getEventsOnDate } = useCalendarEvents(events);
 
   const toggleExpand = (id: string) => {
     setExpandedItems((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -65,13 +74,18 @@ export function AgendaView({
     range === 'week' ? startOfWeek(currentDate, { weekStartsOn: 1 }) : startOfDay(currentDate);
   const end = range === 'week' ? addDays(start, 6) : range === 'day' ? start : addDays(start, 14);
   const dates = eachDayOfInterval({ start, end });
+  const { getEventsOnDate } = useCalendarEvents(events, {
+    start,
+    end: endOfDay(end),
+    showCancelled,
+  });
 
   const days = dates
     .map((date) => ({ date, items: getEventsOnDate(date) }))
     .filter((d) => d.items.length > 0);
 
   const renderItem = (event: CalendarEvent) => {
-    const key = `event-${event.id}`;
+    const key = `event-${event.id}-${event.start_at}`;
     const isExpanded = expandedItems[key];
     const system = isSystemEvent(event);
     const isTask = event.id.startsWith('task-');

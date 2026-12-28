@@ -1,6 +1,6 @@
 /** One submission as a page: what they sent, its task, its history and what can be done with it. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act as settle, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router';
 import type { Submission, SubmissionTask } from '../../types';
@@ -17,6 +17,7 @@ vi.mock('../../../personnel/shell', () => ({
   useCurrentUserPermissions: () => ({ permissions: {}, canDo }),
 }));
 
+import { SubmissionNotes } from '../SubmissionNotes';
 import { SubmissionPage } from '../SubmissionPage';
 
 const submission: Submission = {
@@ -333,7 +334,7 @@ it('sends a sign-up to Applications, with nothing to do here', async () => {
   expect(await menu()).toEqual(['Delete']);
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
   fireEvent.click(await screen.findByRole('button', { name: 'View in Applications' }));
-  expect(screen.getByText('?module=applications')).toBeTruthy();
+  expect(screen.getByText('?module=applications&status=incomplete')).toBeTruthy();
   press('Open client profile');
   expect(screen.getByText('?module=clients&clientId=u-1')).toBeTruthy();
 });
@@ -366,3 +367,37 @@ it('asks before it deletes', async () => {
   press('Delete');
   await waitFor(() => expect(act.onDelete).toHaveBeenCalledWith('abcd-8f21'));
 });
+
+it.each([
+  [{ applicationId: 'app-1', applicationStatus: 'draft' }, '&status=incomplete&application=app-1'],
+  [{ applicationId: 'app-1', applicationStatus: 'submitted' }, '&application=app-1'],
+  [{ applicationStatus: 'in_progress' }, '&status=incomplete'],
+  [{ applicationId: '../other' }, ''],
+  [{}, ''],
+])('opens the application of the person who signed up (%j)', (payload, address) => {
+  show({ ...signUp, payload });
+  press('View in Applications');
+  expect(screen.getByText('?module=applications' + address)).toBeTruthy();
+});
+
+it.each([true, false])(
+  'keeps what was typed in the notes while they save (saved: %s)',
+  async (success) => {
+    let finish!: (result: { success: boolean }) => void;
+    const save = vi.fn(() => new Promise<{ success: boolean }>((resolve) => (finish = resolve)));
+    const notes = (saved: string) => <SubmissionNotes notes={saved} onSave={save} />;
+    const { rerender } = render(notes('First call'));
+    const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Internal notes' });
+    fireEvent.change(box, { target: { value: 'Left a message' } });
+    press('Save notes');
+    // The list shows the new notes at once, and the old ones again if the save fails.
+    rerender(notes('Left a message'));
+    if (success) fireEvent.change(box, { target: { value: 'Left a message, call Monday' } });
+    else rerender(notes('First call'));
+    await settle(async () => finish({ success }));
+    expect(box.value).toBe(success ? 'Left a message, call Monday' : 'Left a message');
+    press('Save notes');
+    expect(save).toHaveBeenLastCalledWith(box.value);
+    await settle(async () => finish({ success: true }));
+  },
+);
