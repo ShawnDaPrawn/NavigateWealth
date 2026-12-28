@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
-import { fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
+import { act, fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
 import { clientPolicyKeys } from '@/utils/queryKeys';
 import { PolicyFormDialog } from '../PolicyFormDialog';
 import type { ProductField } from '../policyFormModel';
@@ -99,6 +99,33 @@ it('waits until opened before loading providers and schemas', () => {
   openForm('risk-planning', undefined, false);
   expect(api.get).not.toHaveBeenCalled();
   expect(screen.queryByTestId('policy-form-page')).toBeNull();
+});
+
+it("keeps a policy's own fields when the answer for its general category comes last", async () => {
+  // Opening the form asks for the heading (Retirement Planning) first and for
+  // the policy's product right after. The slower answer used to win.
+  const general = Promise.withResolvers<unknown>();
+  api.get.mockImplementation(async (path: string) => {
+    if (path === '/product-management/providers') return { providers: [provider] };
+    return path.endsWith('=retirement_planning')
+      ? general.promise
+      : [field('own_value', 'currency')];
+  });
+  openForm('retirement', { ...stored, categoryId: 'retirement_pre', data: {} });
+  await screen.findByLabelText(/own_value/);
+  await act(async () => general.resolve([field('general_value', 'currency')]));
+  expect(screen.getByLabelText(/own_value/)).toBeTruthy();
+  expect(screen.queryByLabelText(/general_value/)).toBeNull();
+});
+
+it('offers the products again when it was closed before the fields arrived', async () => {
+  api.get.mockReturnValue(new Promise(() => {}));
+  const props = { categorySubtabId: 'retirement', onSave, onClose, clientId: 'client' };
+  const { rerender } = openForm('retirement', { ...stored, categoryId: 'retirement_pre' });
+  expect(screen.queryByText('Pre-Retirement')).toBeNull();
+  rerender(<PolicyFormDialog {...props} categoryName="Cover" isOpen={false} />);
+  rerender(<PolicyFormDialog {...props} categoryName="Cover" isOpen />);
+  expect(await screen.findByText('Pre-Retirement')).toBeTruthy();
 });
 
 it('allows changing providers and keeps save unavailable without a schema', async () => {

@@ -161,55 +161,65 @@ export function ExtractionComparisonDialog({
     [],
   );
 
-  const fetchComparisonData = useCallback(async () => {
-    if (!leftEntry || !rightEntry) return;
-    setNoSnapshotData(false);
+  const fetchComparisonData = useCallback(
+    async (isWanted: () => boolean) => {
+      if (!leftEntry || !rightEntry) return;
+      setNoSnapshotData(false);
 
-    // Try server-side compare endpoint first
-    setIsLoading(true);
-    try {
-      const data = await api.get<{ fields?: ComparisonField[]; message?: string }>(
-        `/integrations/policy-extraction/compare?policyId=${encodeURIComponent(policyId)}&clientId=${encodeURIComponent(clientId)}&leftId=${encodeURIComponent(leftEntry.id)}&rightId=${encodeURIComponent(rightEntry.id)}`,
-      );
-      if (data.fields && data.fields.length > 0) {
-        setComparisonFields(data.fields);
-        setIsLoading(false);
-        return;
+      // Try server-side compare endpoint first
+      setIsLoading(true);
+      try {
+        const data = await api.get<{ fields?: ComparisonField[]; message?: string }>(
+          `/integrations/policy-extraction/compare?policyId=${encodeURIComponent(policyId)}&clientId=${encodeURIComponent(clientId)}&leftId=${encodeURIComponent(leftEntry.id)}&rightId=${encodeURIComponent(rightEntry.id)}`,
+        );
+        if (!isWanted()) return;
+        if (data.fields && data.fields.length > 0) {
+          setComparisonFields(data.fields);
+          setIsLoading(false);
+          return;
+        }
+        // If server returns empty fields, it means no snapshot data
+        if (data.message) {
+          setNoSnapshotData(true);
+        }
+      } catch (err) {
+        if (!isWanted()) return;
+        console.error('Server-side compare failed, trying client-side fallback:', err);
       }
-      // If server returns empty fields, it means no snapshot data
-      if (data.message) {
+
+      // Client-side fallback: use inline fieldMappingsSnapshot if available
+      const leftSnaps = leftEntry.fieldMappingsSnapshot;
+      const rightSnaps = rightEntry.fieldMappingsSnapshot;
+
+      if (leftSnaps && rightSnaps) {
+        setComparisonFields(buildFromSnapshots(leftSnaps, rightSnaps));
+      } else if (leftSnaps || rightSnaps) {
+        // One side has data — show partial comparison
+        setComparisonFields(buildFromSnapshots(leftSnaps || [], rightSnaps || []));
+      } else {
+        setComparisonFields([]);
         setNoSnapshotData(true);
       }
-    } catch (err) {
-      console.error('Server-side compare failed, trying client-side fallback:', err);
-    }
 
-    // Client-side fallback: use inline fieldMappingsSnapshot if available
-    const leftSnaps = leftEntry.fieldMappingsSnapshot;
-    const rightSnaps = rightEntry.fieldMappingsSnapshot;
-
-    if (leftSnaps && rightSnaps) {
-      setComparisonFields(buildFromSnapshots(leftSnaps, rightSnaps));
-    } else if (leftSnaps || rightSnaps) {
-      // One side has data — show partial comparison
-      setComparisonFields(buildFromSnapshots(leftSnaps || [], rightSnaps || []));
-    } else {
-      setComparisonFields([]);
-      setNoSnapshotData(true);
-    }
-
-    setIsLoading(false);
-  }, [policyId, clientId, leftEntry, rightEntry, buildFromSnapshots]);
+      setIsLoading(false);
+    },
+    [policyId, clientId, leftEntry, rightEntry, buildFromSnapshots],
+  );
 
   useEffect(() => {
-    if (isOpen && leftEntry && rightEntry) {
-      fetchComparisonData();
-    }
     if (!isOpen) {
       setComparisonFields([]);
       setFilterMode('all');
       setNoSnapshotData(false);
+      setIsLoading(false);
+      return;
     }
+    // The window stays while other readings are picked: only their own answer counts.
+    let wanted = true;
+    if (leftEntry && rightEntry) void fetchComparisonData(() => wanted);
+    return () => {
+      wanted = false;
+    };
   }, [isOpen, leftEntry, rightEntry, fetchComparisonData]);
 
   // Filter fields

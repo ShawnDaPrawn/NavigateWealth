@@ -61,6 +61,7 @@ export function RelatedArticles({ currentArticleId, categoryId, limit = 3 }: Rel
       return;
     }
 
+    let current = true;
     const fetchRelated = async () => {
       try {
         const baseUrl = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/publications`;
@@ -76,15 +77,18 @@ export function RelatedArticles({ currentArticleId, categoryId, limit = 3 }: Rel
         const data = await response.json();
         const all = (data.data || []) as RelatedArticle[];
         const filtered = all.filter((a) => a.id !== currentArticleId).slice(0, limit);
-        setArticles(filtered);
+        if (current) setArticles(filtered);
       } catch (err) {
         console.error('RelatedArticles fetch error:', err);
       } finally {
-        setIsLoading(false);
+        if (current) setIsLoading(false);
       }
     };
 
     fetchRelated();
+    return () => {
+      current = false;
+    };
   }, [currentArticleId, categoryId, limit]);
 
   if (isLoading) {

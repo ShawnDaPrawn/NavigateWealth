@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../../../../ui/button';
 import { Badge } from '../../../../ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../ui/card';
@@ -197,12 +197,15 @@ export function ArticleEmailEngagementPanel() {
   const [detailError, setDetailError] = useState<string | null>(null);
   const [retryingArticleId, setRetryingArticleId] = useState<string | null>(null);
 
+  // An answer counts only for what is shown now: the list with or without
+  // deleted articles, and the article opened last.
+  const wanted = useRef({ includeDeleted, articleId: '' });
+  wanted.current.includeDeleted = includeDeleted;
+
   const loadSummary = useCallback(
     async (options?: { silent?: boolean }) => {
       const silent = options?.silent === true;
-      if (!silent) {
-        setIsLoading(true);
-      }
+      if (!silent) setIsLoading(true);
       setError(null);
 
       try {
@@ -211,9 +214,8 @@ export function ArticleEmailEngagementPanel() {
           PublicationsAPI.Articles.getNotificationProcessorStatus(),
         ]);
 
-        if (summaryResult.status === 'rejected') {
-          throw summaryResult.reason;
-        }
+        if (wanted.current.includeDeleted !== includeDeleted) return;
+        if (summaryResult.status === 'rejected') throw summaryResult.reason;
 
         setSummaries(summaryResult.value.map(normalizeSummary));
         if (processorResult.status === 'fulfilled') {
@@ -222,9 +224,7 @@ export function ArticleEmailEngagementPanel() {
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load article email engagement');
       } finally {
-        if (!silent) {
-          setIsLoading(false);
-        }
+        if (!silent && wanted.current.includeDeleted === includeDeleted) setIsLoading(false);
       }
     },
     [includeDeleted],
@@ -246,6 +246,8 @@ export function ArticleEmailEngagementPanel() {
   }, [loadSummary]);
 
   const openDetail = useCallback(async (articleId: string) => {
+    const isWanted = () => wanted.current.articleId === articleId;
+    wanted.current.articleId = articleId;
     setSelectedArticleId(articleId);
     setIsDetailLoading(true);
     setDetail(null);
@@ -253,12 +255,12 @@ export function ArticleEmailEngagementPanel() {
     setDetailError(null);
     try {
       const result = await PublicationsAPI.Articles.getArticleEmailEngagement(articleId);
-      setDetail(normalizeDetail(result));
+      if (isWanted()) setDetail(normalizeDetail(result));
     } catch (err) {
-      setDetail(null);
+      if (!isWanted()) return;
       setDetailError(err instanceof Error ? err.message : 'Failed to load recipient activity');
     } finally {
-      setIsDetailLoading(false);
+      if (isWanted()) setIsDetailLoading(false);
     }
   }, []);
 
