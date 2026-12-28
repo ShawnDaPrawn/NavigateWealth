@@ -146,6 +146,7 @@ describe('making a task from a note', () => {
     personnelId: 'author',
     clientId,
     tags: ['ra'],
+    updatedAt: '2026-11-01T00:00:00Z',
   };
   const convert = (as = 'editor') =>
     app.request('/n2/convert-to-task', {

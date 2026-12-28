@@ -136,8 +136,13 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
     for (const docId of documentIds) {
       const docData = await kv.get(`document:${userId}:${docId}`);
 
-      if (!docData || docData.type !== 'document' || !docData.filePath) {
-        continue;
+      // A link has no file to pack.
+      if (docData?.type === 'link') continue;
+      // The admin chose every one of these files, and is told that they were sent.
+      if (docData?.type !== 'document' || !docData.filePath) {
+        const error =
+          "One of these documents is no longer in the client's file, so nothing was sent. Refresh the list and choose again.";
+        return c.json({ success: false, error }, 409);
       }
 
       // Use subcategory if available, otherwise fallback to "Documents" (or packTitle if present?)
@@ -234,7 +239,6 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
       }
     }
 
-    // The admin chose every one of these files, and is told that they were sent.
     if (unreadable.length > 0) {
       const error = `${unreadable.join(', ')} could not be read, so nothing was sent. Try again, or send the other documents without it.`;
       return c.json({ success: false, error }, 500);

@@ -24,6 +24,7 @@
  */
 
 import * as kv from './kv_store.tsx';
+import { mgetKeyed } from './kv-batch.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import type { SenderEvent } from './esign-notification-prefs.ts';
@@ -323,8 +324,12 @@ export async function flushWebhookOutbox(): Promise<FlushResult> {
   if (pendingIds.length === 0) return result;
 
   const now = Date.now();
-  // Cap the work per tick.
-  const batch = pendingIds.slice(0, FLUSH_BATCH_SIZE);
+  const known = await mgetKeyed<WebhookDelivery>(KEYS.deliveryById(''), pendingIds);
+  const waits = (delivery?: WebhookDelivery) =>
+    delivery?.status === 'pending' && new Date(delivery.next_attempt_at).getTime() > now;
+  // Cap the work per tick. One that waits for its next try does not count: a
+  // receiver that is down must not hold up everybody else's events.
+  const batch = pendingIds.filter((id) => !waits(known.get(id))).slice(0, FLUSH_BATCH_SIZE);
 
   for (const id of batch) {
     const delivery = (await kv.get(KEYS.deliveryById(id))) as WebhookDelivery | null;
@@ -336,10 +341,8 @@ export async function flushWebhookOutbox(): Promise<FlushResult> {
       await removeFromIndex(KEYS.pendingIndex, id);
       continue;
     }
-    if (new Date(delivery.next_attempt_at).getTime() > now) {
-      // Not yet due — leave in queue.
-      continue;
-    }
+    // Tried by another server meanwhile: leave in queue.
+    if (waits(delivery)) continue;
 
     const sub = await getSubscription(delivery.subscription_id);
     if (!sub || !sub.active) {

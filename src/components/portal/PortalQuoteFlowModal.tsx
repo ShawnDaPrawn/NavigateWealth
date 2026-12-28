@@ -15,6 +15,7 @@ import { RetirementQuoteWizard } from '../pages/quote/components/RetirementQuote
 import { EmployeeBenefitsQuoteWizard } from '../pages/quote/components/EmployeeBenefitsQuoteWizard';
 import { TaxPlanningQuoteWizard } from '../pages/quote/components/TaxPlanningQuoteWizard';
 import { EstatePlanningQuoteWizard } from '../pages/quote/components/EstatePlanningQuoteWizard';
+import { emailError, phoneError } from '../../site/sections/formRules';
 
 interface PortalQuoteFlowModalProps {
   isOpen: boolean;
@@ -119,7 +120,9 @@ export function PortalQuoteFlowModal({
     setIsSuccess(false);
   }, [isOpen, serviceId, user?.email, user?.firstName, user?.lastName]);
 
-  const contactValid = Boolean(firstName.trim() && lastName.trim() && email.trim() && phone.trim());
+  // The server's own rules: it would refuse the quote after the last question.
+  const contactValid =
+    Boolean(firstName.trim() && lastName.trim()) && !emailError(email) && !phoneError(phone);
 
   if (!serviceConfig) {
     return null;

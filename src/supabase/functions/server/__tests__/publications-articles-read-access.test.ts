@@ -255,6 +255,17 @@ describe('article read volume and response compatibility', () => {
     },
   );
 
+  it('shows the published article when a draft has taken its address', async () => {
+    // The draft is read first, as a key that sorts before the other's is.
+    const live = kvStore.get('article:b');
+    kvStore.delete('article:b');
+    kvStore.set('article:a-draft', { id: 'a-draft', slug: 'story-b', status: 'draft' });
+    kvStore.set('article:b', live);
+    const res = await routes.request('/articles/by-slug/story-b');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ data: { id: 'b' } });
+  });
+
   it.each(['story-d', 'missing'])(
     'skips label reads for an unpublished or missing slug %s',
     async (slug) => {

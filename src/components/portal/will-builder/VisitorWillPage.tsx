@@ -20,9 +20,11 @@ import { Link, Navigate, useLocation } from 'react-router';
 import { LogIn, UserPlus } from 'lucide-react';
 
 import { emptyWorking } from '../../../shared/wills/questionnaire/working';
+import { SITE_ORIGIN } from '../../../utils/siteOrigin';
 import { VISITOR_WILL_DAYS, VISITOR_WILL_PATH } from '../../../utils/wills/visitorWill';
 import { useAuth } from '../../auth/AuthContext';
 import { getAuthenticatedRedirectPath } from '../../auth/RouteGuards';
+import { SEO } from '../../seo/SEO';
 import { loadGatewaySession } from '../../pages/quote/gatewaySession';
 import { Button } from '../../ui/button';
 import { PageLoader } from '../../ui/page-loader';
@@ -148,9 +150,19 @@ export function VisitorWillPage() {
     if (home === '/admin' || home === '/dashboard') {
       return <Navigate to={`${PORTAL_WILL_PATH}${location.search}`} replace />;
     }
-    return <AccountWill userId={user.id} />;
   }
-  return <VisitorWill />;
+  return (
+    <>
+      {/* A step of the quote, kept out of search as the others are (vercel.json). */}
+      <SEO
+        title="Draft Your Will | Navigate Wealth"
+        description="Answer the questions for your will, one step at a time."
+        canonicalUrl={`${SITE_ORIGIN}${VISITOR_WILL_PATH}`}
+        robotsContent="noindex, follow"
+      />
+      {isAuthenticated && user ? <AccountWill userId={user.id} /> : <VisitorWill />}
+    </>
+  );
 }
 
 export default VisitorWillPage;

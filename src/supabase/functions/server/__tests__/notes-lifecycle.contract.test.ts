@@ -8,6 +8,7 @@ import {
   supa,
   USER_ID,
 } from './helpers/auth-routes-harness.ts';
+import * as kv from '../kv_store.tsx';
 import app from '../notes-routes.ts';
 
 vi.mock('../kv_store.tsx', async () =>
@@ -268,6 +269,30 @@ describe('note summaries and conversion', () => {
     expect([...kvStore.keys()].filter((key) => key.startsWith('task:'))).toEqual([
       `task:${taskId}`,
     ]);
+  });
+
+  it('makes one task of a note that is converted twice at the same moment', async () => {
+    const note = await createNote();
+    kvStore.set(`note:${note.id}`, { ...note, updatedAt: '2026-12-01T08:00:00.000Z' });
+    const convert = () => request(app, `/${note.id}/convert-to-task`, { method: 'POST' });
+    const answers = await Promise.all([convert(), convert()]);
+    expect(answers.map((res) => res.status).sort()).toEqual([200, 409]);
+    const tasks = [...kvStore.keys()].filter((key) => key.startsWith('task:'));
+    expect(tasks).toHaveLength(1);
+    expect(tasks).toEqual([
+      `task:${(kvStore.get(`note:${note.id}`) as { convertedToTaskId: string }).convertedToTaskId}`,
+    ]);
+  });
+
+  it('leaves the note as it was when the task could not be stored', async () => {
+    const note = await createNote();
+    const saved = { ...note, updatedAt: '2026-12-01T08:00:00.000Z' };
+    kvStore.set(`note:${note.id}`, saved);
+    vi.mocked(kv.set).mockRejectedValueOnce(new Error('the database is away'));
+    const convert = () => request(app, `/${note.id}/convert-to-task`, { method: 'POST' });
+    expect((await convert()).status).toBe(500);
+    expect(kvStore.get(`note:${note.id}`)).toEqual(saved);
+    expect((await convert()).status).toBe(200);
   });
 
   it('uses the original text for an unlinked note without a summary', async () => {

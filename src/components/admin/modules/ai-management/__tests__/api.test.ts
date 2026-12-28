@@ -396,11 +396,12 @@ describe('promptApi', () => {
     expect(result.versions).toEqual([MOCK_VERSION]);
   });
 
-  it('saveDraft puts draft prompt', async () => {
+  it('saveDraft puts the draft with the text it started from', async () => {
     mockApiPut.mockResolvedValue(undefined);
-    await promptApi.saveDraft('vasco-public', 'public' as never, 'You are a helpful advisor.');
+    await promptApi.saveDraft('vasco-public', 'public', 'You are a helpful advisor.', 'Be brief.');
     expect(mockApiPut).toHaveBeenCalledWith(expect.stringContaining('vasco-public'), {
       prompt: 'You are a helpful advisor.',
+      from: 'Be brief.',
     });
   });
 

@@ -77,14 +77,22 @@ describe('personal client spreadsheet', () => {
           },
         },
         { key: key(2), value: null },
-        { key: key(3), value: { employers: [null], identityDocuments: [null] } },
+        {
+          key: key(3),
+          value: { employers: [null], identityDocuments: [null], netIncome: 2100 },
+        },
       ],
       { cap: 1 },
     );
     const response = await get(path);
     const { rows } = await response.json();
     expect(calls).toHaveLength(3);
-    expect(rows[2]).toMatchObject({ Employer: '', 'ID Doc Type': '' });
+    // The client's own entry of an income has another name.
+    expect(rows[2]).toMatchObject({
+      Employer: '',
+      'ID Doc Type': '',
+      'Net Monthly Income': 2100,
+    });
     expect(rows[0]).toMatchObject({
       'User ID': 'alpha:with:colons',
       'First Name': 'A',

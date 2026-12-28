@@ -16,6 +16,7 @@ import * as kv from './kv_store.tsx';
 import type { AmendmentRecord } from './applications-types.ts';
 import { latestClientApplication } from './repositories/client-applications.ts';
 import { createModuleLogger } from './stderr-logger.ts';
+import { incomeUnderBothNames, withBothIncomes } from '../../../shared/client-profile/income.ts';
 
 const log = createModuleLogger('profile-app-sync');
 
@@ -113,7 +114,7 @@ export function mergeProfileChanges(
   stored: Record<string, unknown>,
   patch: Record<string, unknown>,
 ): Record<string, unknown> {
-  const updated = { ...stored, ...patch };
+  const updated = withBothIncomes({ ...stored, ...incomeUnderBothNames(patch) });
   const prior = stored.personalInformation;
   const incoming = patch.personalInformation;
   if (!prior && !incoming) return updated;
@@ -156,7 +157,7 @@ export function flatProfile(profile: Record<string, unknown>): Record<string, un
   for (const [field, key] of Object.entries(SKELETON_FIELDS)) {
     if (flat[key] === undefined && isAnswer(key, nested[field])) flat[key] = nested[field];
   }
-  return flat;
+  return withBothIncomes(flat);
 }
 
 // ---------------------------------------------------------------------------

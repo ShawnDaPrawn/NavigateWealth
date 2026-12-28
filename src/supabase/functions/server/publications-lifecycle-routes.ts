@@ -29,7 +29,7 @@ import {
   type Article,
   type DeletedArticleRecord,
 } from './publications-route-helpers.ts';
-import { articles, replaceArticle } from './repositories/articles-repository.ts';
+import { articles, freeArticleSlug, replaceArticle } from './repositories/articles-repository.ts';
 import { triggerSiteRebuild } from './site-rebuild-trigger.ts';
 import { requireAdmin } from './auth-mw.ts';
 import {
@@ -329,7 +329,7 @@ lifecycleRoutes.post('/articles/:id/duplicate', async (c) => {
       ...existing,
       id: newId,
       title: `${existing.title} (Copy)`,
-      slug: generateSlug(`${existing.title} (Copy)`),
+      slug: await freeArticleSlug(generateSlug(`${existing.title} (Copy)`)),
       status: 'draft',
       is_featured: false,
       published_at: undefined,
