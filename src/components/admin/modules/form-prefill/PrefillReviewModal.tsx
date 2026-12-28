@@ -268,7 +268,7 @@ export function PrefillReviewModal({
           )}
         </div>
 
-        <DialogFooter className="gap-2 border-t px-6 py-4 sm:gap-0">
+        <DialogFooter className="border-t px-6 py-4">
           <Button
             type="button"
             variant="ghost"

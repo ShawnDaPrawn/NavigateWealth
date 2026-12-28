@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { test as base, expect, type BrowserContext, type Route } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type Page, type Route } from '@playwright/test';
 import { APP, assertLocal, FUNCTIONS, SDK } from './origins';
 import { LocalService } from './service';
 
@@ -70,6 +70,19 @@ export async function isolate(context: BrowserContext) {
   await context.routeWebSocket('**/*', (socket) => socket.close());
   await context.route('**/*', (route) => reply(route, service, files));
   return service;
+}
+
+/** Sign a member of staff in: the password, then the code the stand-in service gave out. */
+export async function signInAsAdmin(page: Page, service: LocalService) {
+  await page.goto('/login');
+  const main = page.getByRole('main');
+  await main.getByRole('textbox', { name: 'Email Address' }).fill(service.people.admin.email);
+  await main.locator('input[type=password]').fill(service.auth.password);
+  await main.getByRole('button', { name: 'Log In', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Two-Factor Authentication' })).toBeVisible();
+  await page.locator('input[inputmode=numeric]').first().focus();
+  await page.keyboard.type(service.auth.codeFor('admin'));
+  await expect(page).toHaveURL(/\/admin/);
 }
 
 export const test = base.extend<{ service: LocalService }>({

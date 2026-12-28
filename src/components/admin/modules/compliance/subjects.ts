@@ -114,8 +114,8 @@ export function clientToPerson(client: Client): Person {
       text(record.email) ||
       'Unnamed client',
     email: text(record.email),
-    // The client list folds a passport number, or the words "Not provided",
-    // into its own idNumber. Read the profile, where the two are separate.
+    // The client list folds a passport number into its own idNumber. Read the
+    // profile, where the two are separate.
     idNumber: text(info.idNumber),
     passportNumber: text(info.passportNumber),
     dateOfBirth: text(info.dateOfBirth).slice(0, 10),

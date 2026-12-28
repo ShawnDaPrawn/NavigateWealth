@@ -6,12 +6,12 @@
  *
  * Handles five categories of ephemeral/transient KV data:
  *
- * 1. **Rate-limit entries** (`rate_limit:contact:*`, `rate_limit:quote:*`, `rate_limit:submission:*`, `rate_limit:consultation:*`, `rate_limit:csp-report:*`,
- *    `rate_limit:newsletter-unsubscribe:*`, `rate_limit:vasco-handoff:*`)
+ * 1. **Rate-limit entries** (`rate_limit:<scope>:*`, for the scopes in `RATE_LIMIT_SCOPES`)
  *    — timestamps older than 1 hour are stale by definition.
  *
  * 2. **Expired newsletter tokens** (`newsletter:*`)
- *    — unconfirmed subscriptions whose 48-hour confirmation window has passed.
+ *    — unconfirmed subscriptions whose 48-hour confirmation window has passed,
+ *      unless the record also says that this person opted out.
  *
  * 3. **Old contact form and consultation submissions** (`contact_form:*`, `consultation:*`)
  *    — raw KV records mirrored in the Submissions Manager; safe to purge
@@ -29,6 +29,7 @@
  */
 
 import * as kv from './kv_store.tsx';
+import { PUBLIC_FORM_SCOPES } from './public-form-rate-limit.ts';
 import { createKvRepository } from './repositories/kv-repository.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 
@@ -122,24 +123,18 @@ function sample(keys: string[], n = 10): string[] {
 // Category Cleaners
 // ============================================================================
 
+/** Every limit that keeps its timestamps for an hour under `rate_limit:`. */
+const RATE_LIMIT_SCOPES = [...PUBLIC_FORM_SCOPES, 'submission', 'fna-intake', 'form-prefill'];
+
 /**
  * 1. Rate-limit entries — all timestamps are transient; any entry whose
  *    newest timestamp is older than 1 hour is fully stale.
  */
 async function cleanRateLimits(dryRun: boolean): Promise<CategoryResult> {
-  const rows = [
-    ...(await fetchKeyValuesByPrefix('rate_limit:contact:')),
-    ...(await fetchKeyValuesByPrefix('rate_limit:quote:')),
-    ...(await fetchKeyValuesByPrefix('rate_limit:submission:')),
-    ...(await fetchKeyValuesByPrefix('rate_limit:consultation:')),
-    // Added with the CSP report collector. Without this line its buckets are
-    // written and never swept, which is the leak the prefix contract in
-    // public-form-rate-limit.ts warns about.
-    ...(await fetchKeyValuesByPrefix('rate_limit:csp-report:')),
-    ...(await fetchKeyValuesByPrefix('rate_limit:runtime-client:')),
-    ...(await fetchKeyValuesByPrefix('rate_limit:newsletter-unsubscribe:')),
-    ...(await fetchKeyValuesByPrefix('rate_limit:vasco-handoff:')),
-  ];
+  const rows: { key: string; value: unknown }[] = [];
+  for (const scope of RATE_LIMIT_SCOPES) {
+    rows.push(...(await fetchKeyValuesByPrefix(`rate_limit:${scope}:`)));
+  }
 
   const now = Date.now();
   const oneHour = 60 * 60 * 1000;
@@ -185,8 +180,9 @@ async function cleanExpiredNewsletterTokens(dryRun: boolean): Promise<CategoryRe
     const val = row.value as Record<string, unknown> | null;
     if (!val) continue;
 
-    // Only target unconfirmed entries with an expired token window
-    if (val.confirmed === false && val.subscribedAt) {
+    // Only target unconfirmed entries with an expired token window. One that
+    // says when somebody opted out is the only record that they did.
+    if (val.confirmed === false && val.subscribedAt && !val.unsubscribedAt) {
       const subscribedAt = new Date(val.subscribedAt as string).getTime();
       if (now - subscribedAt > fortyEightHours) {
         staleKeys.push(row.key);

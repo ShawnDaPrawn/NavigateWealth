@@ -475,6 +475,7 @@ export function AIAdvisorPage() {
 
       <Dialog open={isExpanded} onOpenChange={setIsExpanded}>
         <DialogContent
+          aria-label="Ask Vasco"
           className="h-[92vh] max-w-[96vw] w-[96vw] gap-0 overflow-hidden border-none p-0 shadow-2xl sm:rounded-[28px]"
           hideCloseButton
         >

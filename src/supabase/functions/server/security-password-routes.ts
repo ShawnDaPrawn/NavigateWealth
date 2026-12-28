@@ -153,7 +153,9 @@ app.post('/:userId/password', requireAuth, async (c) => {
     //
     // `newPassword` is still what the account is set to; it is simply never
     // transmitted. An admin reset therefore hands the user a way back in
-    // rather than a secret to memorise.
+    // rather than a secret to memorise. The caller is told when it could not
+    // be sent: by now the old password no longer works.
+    let linkSent = false;
     if (emailPassword && user.user.email) {
       try {
         // Deliver to the contact inbox — a client on a household mailbox signs
@@ -234,7 +236,7 @@ ${actionLink}
 Didn't expect this? Contact us immediately.
           `.trim();
 
-          await sendEmail({
+          linkSent = await sendEmail({
             kind: 'password_reset',
             to: deliverTo,
             subject: 'Your Password Has Been Reset',
@@ -242,7 +244,8 @@ Didn't expect this? Contact us immediately.
             text: textBody,
           });
 
-          log.info('✅ Password reset email sent');
+          if (linkSent) log.info('✅ Password reset email sent');
+          else log.error('❌ The password reset email was refused');
         }
       } catch (emailError) {
         // Log but don't fail the request since password was already changed
@@ -294,7 +297,7 @@ Didn't expect this? Contact us immediately.
         severity: 'warning',
         entityType: 'user',
         entityId: userId,
-        metadata: { emailedResetLink: Boolean(emailPassword), sessionsRevoked: revocation.stamped },
+        metadata: { emailedResetLink: linkSent, sessionsRevoked: revocation.stamped },
       });
     }
 
@@ -321,6 +324,7 @@ Didn't expect this? Contact us immediately.
       success: true,
       message: isAdminReset ? 'Password reset successfully' : 'Password changed successfully',
       sessionsRevoked: revocation.stamped,
+      ...(emailPassword ? { linkSent } : {}),
     });
   } catch (error) {
     const errorMsg = logSafeError('Error changing password', error);

@@ -12,7 +12,7 @@ vi.mock('@/utils/push/pushApi', () => ({
 vi.mock('@/utils/api/client', () => ({ api }));
 vi.mock('@/utils/supabase/client', () => ({ getSupabaseClient: vi.fn() }));
 vi.mock('@/components/auth/AuthContext', () => ({ useAuth: () => ({ user: { id: 'staff-1' } }) }));
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 
 const client = { id: 'client-42', firstName: 'Alex', lastName: 'Lee', email: 'alex@example.com' };
 const root = '/security/client-42';
@@ -180,7 +180,11 @@ describe('client access', () => {
     fill('New password', 'Demo-value-34');
     fireEvent.click(button('Show password'));
     expect(screen.getByLabelText<HTMLInputElement>('New password').type).toBe('text');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Email new password to client' }));
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: 'Email the client a link to choose their own password',
+      }),
+    );
     fireEvent.click(submit);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(api.post).toHaveBeenCalledExactlyOnceWith(root + '/password', {
@@ -193,6 +197,21 @@ describe('client access', () => {
     const password = screen.getByLabelText<HTMLInputElement>('New password');
     expect(password.type).toBe('password');
     expect(password.value).toBe('');
+  });
+
+  it('says when the client could not be emailed after a reset', async () => {
+    api.post.mockResolvedValueOnce({ success: true, linkSent: false });
+    await openTab();
+    fireEvent.click(button('Reset password'));
+    fill('New password', 'Demo-value-34');
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Reset password' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(toast.warning).toHaveBeenCalledWith(
+      expect.stringContaining('the email to the client could not be sent'),
+      expect.anything(),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });
 

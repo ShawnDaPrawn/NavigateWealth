@@ -18,7 +18,8 @@ const MAX_SUBSCRIBER_IMPORT_BYTES = 1024 * 1024;
  * §7.1 — pure utility, never inline in JSX.
  */
 export function deriveSubscriberStatus(sub: Subscriber): SubscriberStatus {
-  if (!sub.confirmed) return 'pending';
+  // Somebody who opted out stays out until they confirm a new sign-up.
+  if (!sub.confirmed) return sub.unsubscribedAt ? 'unsubscribed' : 'pending';
   if (!sub.active) return 'unsubscribed';
   return 'active';
 }

@@ -40,6 +40,7 @@ const api = vi.hoisted(() => ({
 }));
 const toastError = vi.hoisted(() => vi.fn());
 const toastSuccess = vi.hoisted(() => vi.fn());
+const toastWarning = vi.hoisted(() => vi.fn());
 const sendDirectMessage = vi.hoisted(() => vi.fn());
 const downloadPdf = vi.hoisted(() => vi.fn());
 vi.mock('../../communication', () => ({
@@ -54,6 +55,7 @@ vi.mock('sonner', () => ({
   toast: {
     success: (m: string) => toastSuccess(m),
     error: (m: string) => toastError(m),
+    warning: (m: string) => toastWarning(m),
     info: vi.fn(),
   },
 }));
@@ -316,6 +318,29 @@ describe('Applications table actions', () => {
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Application approved'));
     expect(api.approveApplication).toHaveBeenLastCalledWith('0190');
     expect(api.getApplications).toHaveBeenCalledTimes(2);
+  });
+
+  it('says when the client could not be emailed about a decision', async () => {
+    api.approveApplication.mockResolvedValueOnce(false);
+    api.declineApplication.mockResolvedValueOnce(false);
+    renderAt();
+    await choose('Nadia', 'Approve');
+    click('Confirm approval');
+    await waitFor(() =>
+      expect(toastWarning).toHaveBeenLastCalledWith(
+        'Application approved, but the client could not be emailed',
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await choose('Nadia', 'Reject');
+    fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: 'Missing papers' } });
+    click('Reject application');
+    await waitFor(() =>
+      expect(toastWarning).toHaveBeenLastCalledWith(
+        'Application rejected, but the client could not be emailed',
+      ),
+    );
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 
   it('allows resending an invitation after both a service refusal and a lost connection', async () => {

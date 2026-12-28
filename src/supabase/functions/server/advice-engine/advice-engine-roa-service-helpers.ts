@@ -30,6 +30,7 @@ import {
 } from './advice-engine-roa-utils.ts';
 import { buildDataQuality, buildSourceMap } from './advice-engine-roa-compilation.ts';
 import { getErrMsg } from '../shared-logger-utils.ts';
+import { readClientFile } from '../repositories/client-file-repository.ts';
 import {
   NEEDS_ANALYSIS_AREAS,
   readNeedsAnalyses,
@@ -225,7 +226,7 @@ export async function buildClientContext(
 
   const [profileRaw, clientKeysRaw, policiesRaw, riskProfileRaw, adviserSnapshot, analyses] =
     await Promise.all([
-      kv.get(`user_profile:${clientId}:personal_info`),
+      readClientFile(clientId),
       kv.get(`user_profile:${clientId}:client_keys`),
       kv.get(`policies:client:${clientId}`),
       kv.get(`client:${clientId}:risk_profile`),

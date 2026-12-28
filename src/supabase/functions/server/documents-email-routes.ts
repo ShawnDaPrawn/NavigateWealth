@@ -20,6 +20,7 @@ import { describeUndeliveredRecipients, normalizeEmailList } from './email-recip
 import { encodeBase64 } from 'jsr:@std/encoding/base64';
 import type { DocumentMetadata } from './documents.ts';
 import { requireAdmin } from './auth-mw.ts';
+import { readClientFile } from './repositories/client-file-repository.ts';
 import { escapeHtml } from './shared-validation-utils.ts';
 
 const log = createModuleLogger('documents-email-routes');
@@ -39,13 +40,16 @@ const documentsEmailRoutes = new Hono();
 // Admin only. The parent router's client-access check let a client send
 // firm-branded mail — their own subject, recipients and raw-HTML message — to
 // any address. Every caller is in the admin panel.
+//
+// The password is the ID number on the client's file, read here. One that the
+// request names is not used: for a client without a number the admin panel sent
+// the words "Not provided", and the ZIP opened with those.
 documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
   try {
     const userId = c.req.param('userId')!;
     const {
       documentIds,
       email: providedEmail,
-      idNumber: providedIdNumber,
       emailType,
       customMessage,
       isHtml,
@@ -76,46 +80,29 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
 
     log.info(`📧 Sending ${documentIds.length} documents to user: ${userId}`);
 
-    let email = providedEmail;
-    let idNumber = providedIdNumber;
-    let firstName = 'Client';
-
-    // Always fetch latest user profile to ensure we use the current ID number for password
-    // This handles the case where ID number was updated but frontend state is stale
+    let client: Record<string, unknown> | null;
     try {
-      const profileKey = `user_profile:${userId}:personal_info`;
-      const profile = await kv.get(profileKey);
-
-      if (profile) {
-        // Only use email from profile if not provided in request
-        if (!email && profile.email) {
-          email = profile.email;
-          log.info(`📧 Using email from profile: ${email}`);
-        }
-
-        // Always override ID number with DB value to ensure encryption password is correct
-        if (profile.idNumber) {
-          idNumber = profile.idNumber;
-          log.info('Using ID number from profile for encryption');
-        }
-        firstName = profile.firstName || 'Client';
-      }
+      client = await readClientFile(userId);
     } catch (err) {
-      log.warn('⚠️ Failed to fetch latest profile, falling back to provided details', {
-        error: String(err),
-      });
+      log.error('Failed to read the client file, so no documents were sent', err, { userId });
+      const error = "The client's details could not be read, so nothing was sent. Try again.";
+      return c.json({ success: false, error }, 500);
     }
+    const onFile = (field: string) => String(client?.[field] ?? '').trim();
+    const email = providedEmail || onFile('email');
+    const firstName = onFile('firstName') || 'Client';
+    // Typed by the client as it is printed, so without the spaces a file may hold.
+    const password = (onFile('idNumber') || onFile('passportNumber')).replace(/\s+/g, '');
+    const passwordHint = onFile('idNumber') ? 'Your National ID Number' : 'Your Passport Number';
 
     if (!email) {
       log.error('❌ Client email not found in request or profile');
       return c.json({ success: false, error: 'Client email not found' }, 400);
     }
 
-    log.info(`📧 Sending to: ${email} (CC Admin: ${ccAdmin})`);
-
-    if (!idNumber) {
+    if (!password) {
       return c.json(
-        { success: false, error: 'Client ID number missing (required for password)' },
+        { success: false, error: 'No ID or passport number on file, and it is the password.' },
         400,
       );
     }
@@ -215,7 +202,7 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
 
         await zipWriter.add(safeFileName, new Uint8ArrayReader(new Uint8Array(fileBuffer)), {
           level: 0, // No compression needed
-          password: String(idNumber), // Encrypt this file
+          password, // Encrypt this file
           zipCrypto: true, // Standard ZipCrypto for compatibility
         });
         filesAdded++;
@@ -285,7 +272,10 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
     let subject = plain(template.subject);
     const title = resolve(template.title);
     const subtitle = resolve(template.subtitle);
-    const bodyContent = resolve(template.bodyHtml);
+    const bodyContent = resolve(template.bodyHtml).replaceAll(
+      'Your National ID Number',
+      passwordHint,
+    );
     let greeting = resolve(template.greeting);
     const buttonLabel = resolve(template.buttonLabel);
     const buttonUrl = resolve(template.buttonUrl);
@@ -323,7 +313,7 @@ ${source === 'communication_tab' ? '' : plain(template.greeting)}
 ${customMessageText}
 
 They are attached to this email in secure, encrypted ZIP files.
-Password: Your National ID Number
+Password: ${passwordHint}
 
 Please log in to your portal to view them online.
 

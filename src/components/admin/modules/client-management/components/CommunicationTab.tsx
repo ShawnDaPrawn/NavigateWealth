@@ -32,6 +32,7 @@ import { api } from '../../../../../utils/api';
 import { clientKeys } from '../hooks/queryKeys';
 
 // Sub-components
+import { NO_DOCUMENT_PASSWORD } from './documentsUtils';
 import { ComposeForm, type ComposePayload } from './communication/ComposeForm';
 import { HistoryDialog } from './communication/HistoryDialog';
 import { CommunicationDetailDialog } from './communication/CommunicationDetailDialog';
@@ -137,16 +138,7 @@ export function CommunicationTab({ client }: CommunicationTabProps) {
 
       // Path 1: Encrypted Attachments (via Documents Module)
       if (payload.encryptAttachments && payload.attachments.length > 0) {
-        const clientIdNumber =
-          client.idNumber ||
-          client.profile?.personalInformation?.idNumber ||
-          (client as { personalInformation?: { idNumber?: string } }).personalInformation?.idNumber;
-
-        if (!clientIdNumber) {
-          throw new Error(
-            'Client ID number is required for encryption. Please update client profile.',
-          );
-        }
+        if (!client.idNumber) throw new Error(NO_DOCUMENT_PASSWORD);
 
         const docIds = await Promise.all(
           payload.attachments.map((file, i) =>
@@ -161,7 +153,6 @@ export function CommunicationTab({ client }: CommunicationTabProps) {
         }>(`/documents/${client.id}/email`, {
           documentIds: docIds,
           email: client.email,
-          idNumber: clientIdNumber,
           customMessage: payload.message,
           subject: payload.subject,
           isHtml: true,
@@ -349,12 +340,6 @@ export function CommunicationTab({ client }: CommunicationTabProps) {
               clientLastName={client.lastName}
               clientId={client.id}
               clientEmail={client.email}
-              clientIdNumber={
-                client.idNumber ||
-                client.profile?.personalInformation?.idNumber ||
-                (client as { personalInformation?: { idNumber?: string } }).personalInformation
-                  ?.idNumber
-              }
               onSend={handleSend}
               isSending={sendMutation.isPending}
               onViewHistory={() => setView('history')}

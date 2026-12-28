@@ -10,6 +10,8 @@ import {
 import { listAllAuthUsers } from './auth-admin-list-users.ts';
 import { createServiceClient } from './client-management-utils.ts';
 import { requireAdmin, requireSuperAdmin } from './auth-mw.ts';
+import { readClientDirectory } from './repositories/client-file-repository.ts';
+import type { ClientDirectoryRow } from './repositories/client-file-repository.ts';
 
 const app = new Hono();
 const log = createModuleLogger('client-management-user-admin');
@@ -21,11 +23,6 @@ type AuthUserBrief = {
   user_metadata?: Record<string, unknown>;
 };
 
-type ClientRecordKv = {
-  profile: Record<string, unknown> | null;
-  security: Record<string, unknown> | null;
-};
-
 /** Personnel ids. Client Management never lists a member of staff as a client. */
 async function loadPersonnelIds(): Promise<Set<string>> {
   const personnelProfiles = await kv.getByPrefix('personnel:profile:');
@@ -34,21 +31,12 @@ async function loadPersonnelIds(): Promise<Set<string>> {
   );
 }
 
-/** The two KV rows a Client Management entry is built from. */
-async function readClientRecordKv(userId: string): Promise<ClientRecordKv> {
-  const [profile, security] = await Promise.all([
-    kv.get(`user_profile:${userId}:personal_info`),
-    kv.get(`security:${userId}`),
-  ]);
-  return { profile: profile || null, security: security || null };
-}
-
 /**
  * One user's Client Management entry. GET /all-users returns a list of these
  * and GET /client-record/:userId returns one, so the client list and an open
  * client profile can never disagree about the shape.
  */
-function toClientDirectoryEntry(user: AuthUserBrief, { profile, security }: ClientRecordKv) {
+function toClientDirectoryEntry(user: AuthUserBrief, { profile, security }: ClientDirectoryRow) {
   return {
     id: user.id,
     email: user.email,
@@ -112,15 +100,14 @@ app.get('/all-users', requireAdmin, async (c) => {
     // ── Personnel exclusion ────────────────────────────────────────────
     const personnelIds = await loadPersonnelIds();
 
-    // Get profiles AND security entries for all users from KV store
-    const usersWithProfiles = await Promise.all(
-      (users as AuthUserBrief[])
-        .filter((user) => shouldLoadClientManagementProfile(user, personnelIds))
-        .map(async (user) => ({
-          response: toClientDirectoryEntry(user, await readClientRecordKv(user.id)),
-          user,
-        })),
+    const clientUsers = (users as AuthUserBrief[]).filter((user) =>
+      shouldLoadClientManagementProfile(user, personnelIds),
     );
+    const rows = await readClientDirectory(clientUsers.map((user) => user.id));
+    const usersWithProfiles = clientUsers.map((user) => ({
+      response: toClientDirectoryEntry(user, rows.get(user.id)!),
+      user,
+    }));
 
     const visibleUsers = usersWithProfiles
       .filter(({ response, user }) =>
@@ -180,8 +167,8 @@ app.get('/all-users', requireAdmin, async (c) => {
  *
  * An open client profile reads this rather than the client-list row it was
  * opened from, which can be minutes old, so the profile never shows an old
- * name, status or email (2026-10-12). One user costs a fraction of the list
- * (three reads instead of two per user plus the full auth directory).
+ * name, status or email (2026-10-12). One user costs a fraction of the list,
+ * which reads everybody and the full auth directory.
  *
  * 404 with code CLIENT_NOT_FOUND when there is no such user, or Client
  * Management would not list them (personnel, declined or rejected).
@@ -203,10 +190,10 @@ app.get('/client-record/:userId', requireAdmin, async (c) => {
   }
   try {
     const supabase = createServiceClient();
-    const [authResult, personnelIds, recordKv] = await Promise.all([
+    const [authResult, personnelIds, rows] = await Promise.all([
       supabase.auth.admin.getUserById(userId),
       loadPersonnelIds(),
-      readClientRecordKv(userId),
+      readClientDirectory([userId]),
     ]);
 
     const { data, error } = authResult;
@@ -224,7 +211,7 @@ app.get('/client-record/:userId', requireAdmin, async (c) => {
       return c.json(CLIENT_NOT_FOUND, 404);
     }
 
-    const entry = toClientDirectoryEntry(user, recordKv);
+    const entry = toClientDirectoryEntry(user, rows.get(userId)!);
     if (
       !shouldIncludeInClientManagement({
         user,

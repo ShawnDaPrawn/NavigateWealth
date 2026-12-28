@@ -42,7 +42,7 @@ export function FNAIntakeConsentDialog({
           </AlertDescription>
         </Alert>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
             Cancel
           </Button>

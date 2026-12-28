@@ -145,7 +145,7 @@ export function ResendPackDialog({
 
           <p className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-800">
             <span className="font-semibold">Secure attachment</span> — the documents are attached as
-            an encrypted ZIP file. Password: the client&apos;s ID number.
+            an encrypted ZIP file. Password: the client&apos;s ID or passport number.
           </p>
         </div>
         <DialogFooter className="mt-6">
@@ -333,7 +333,7 @@ export function EmailComposeDialog({
 
           <p className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-800">
             <span className="font-semibold">Secure attachment</span> — the documents are attached as
-            an encrypted ZIP file. Password: the client&apos;s ID number.
+            an encrypted ZIP file. Password: the client&apos;s ID or passport number.
           </p>
         </div>
 

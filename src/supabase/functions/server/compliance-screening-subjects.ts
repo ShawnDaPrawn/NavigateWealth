@@ -25,6 +25,7 @@ import {
   personnelProfiles,
   type ClientProfileRecord,
 } from './repositories/client-adviser-repository.ts';
+import { completeClientFiles } from './repositories/client-file-repository.ts';
 import { clientSecurityFlags, complianceEntities } from './repositories/compliance-repository.ts';
 import { MAX_PAGE_SIZE } from './repositories/kv-repository.ts';
 
@@ -108,10 +109,14 @@ export async function loadScreeningSubjects(): Promise<ServerSubject[]> {
     );
   for (let at = 0; at < clients.length; at += READ_BATCH) {
     const page = clients.slice(at, at + READ_BATCH);
-    const flags = await clientSecurityFlags.getMany(page.map((c) => c.id));
+    const [flags, files] = await Promise.all([
+      clientSecurityFlags.getMany(page.map((c) => c.id)),
+      // The ID number of a client whose application still waits stands there.
+      completeClientFiles(new Map(page.map((c) => [c.id, c.profile]))),
+    ]);
     page.forEach((client, i) => {
       if (flags[i]?.deleted === true) return;
-      const subject = clientSubject(client.id, client.profile);
+      const subject = clientSubject(client.id, files.get(client.id)!);
       if (subject) subjects.set(client.id, subject);
     });
   }

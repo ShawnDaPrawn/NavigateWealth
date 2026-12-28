@@ -61,6 +61,7 @@ vi.mock('../auth-mw.ts', () => ({
 
 const limiter = vi.hoisted(() => ({
   checkIpOnlyRateLimit: vi.fn(async () => ({ allowed: true })),
+  checkPublicFormRateLimit: vi.fn(async () => ({ allowed: true })),
 }));
 vi.mock('../public-form-rate-limit.ts', () => ({
   ...limiter,
@@ -301,7 +302,7 @@ describe('POST /subscribe — an opt-out must not block a later signup', () => {
     expect(entry.confirmToken).toEqual(expect.any(String));
   });
 
-  it('does not carry the old opt-out state into the new pending record', async () => {
+  it('keeps the opt-out on the pending record, and who removed them off it', async () => {
     seed('thandi@example.com', {
       confirmed: true,
       active: false,
@@ -314,7 +315,7 @@ describe('POST /subscribe — an opt-out must not block a later signup', () => {
     const entry = stored('thandi@example.com')!;
     // Not subscribed again until they confirm — the opt-out still stands.
     expect(entry.active).toBe(false);
-    expect(entry.unsubscribedAt).toBeUndefined();
+    expect(entry.unsubscribedAt).toBe('2026-05-01');
     expect(entry.removedBy).toBeUndefined();
     expect(group.addNewsletterSubscriber).not.toHaveBeenCalled();
   });

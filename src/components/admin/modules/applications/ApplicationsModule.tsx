@@ -324,12 +324,20 @@ export function ApplicationsModule() {
 
     try {
       setActionLoading(true);
-      await applicationsApi.approveApplication(approved.id);
-      toast.success('Application approved', {
-        action: approved.user_id
-          ? { label: 'Open client', onClick: () => openClient(approved.user_id) }
-          : undefined,
-      });
+      const emailed = await applicationsApi.approveApplication(approved.id);
+      const action = approved.user_id
+        ? { label: 'Open client', onClick: () => openClient(approved.user_id) }
+        : undefined;
+      if (emailed) {
+        toast.success('Application approved', { action });
+      } else {
+        toast.warning('Application approved, but the client could not be emailed', {
+          description:
+            'Please let them know yourself. If they have no password yet, they can choose one with "Forgot?" on the sign-in page.',
+          duration: 15000,
+          action,
+        });
+      }
       setApproveDialogOpen(false);
       setReviewApp((open) => (open?.id === approved.id ? null : open));
       afterDecision();
@@ -350,8 +358,15 @@ export function ApplicationsModule() {
 
     try {
       setActionLoading(true);
-      await applicationsApi.declineApplication(declined.id, declineReason);
-      toast.success('Application rejected');
+      const emailed = await applicationsApi.declineApplication(declined.id, declineReason);
+      if (emailed) {
+        toast.success('Application rejected');
+      } else {
+        toast.warning('Application rejected, but the client could not be emailed', {
+          description: 'Please let them know yourself.',
+          duration: 15000,
+        });
+      }
       setDeclineDialogOpen(false);
       setReviewApp((open) => (open?.id === declined.id ? null : open));
       afterDecision();

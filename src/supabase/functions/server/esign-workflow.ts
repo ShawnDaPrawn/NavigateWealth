@@ -250,6 +250,9 @@ export async function completeEnvelope(
         },
       ];
 
+      // A provider can refuse an email without an error.
+      const notReached: string[] = [];
+
       // Email Sender (Admin/User)
       let senderEmail = '';
       let senderName = 'Sender';
@@ -287,7 +290,7 @@ export async function completeEnvelope(
         if (decision.mode === 'off') {
           log.info(`Completion email suppressed for ${senderEmail} (mode=off)`);
         } else {
-          await sendEmail({
+          const sent = await sendEmail({
             kind: 'esign_staff_update',
             to: senderEmail,
             subject: `Completed: ${envelope.title}`,
@@ -295,6 +298,7 @@ export async function completeEnvelope(
             text,
             attachments,
           });
+          if (!sent) notReached.push(senderEmail);
         }
       }
 
@@ -309,7 +313,7 @@ export async function completeEnvelope(
           certificateAvailable: true,
         });
 
-        await sendEmail({
+        const sent = await sendEmail({
           kind: 'esign_completed',
           to: signer.email,
           subject: `Completed: ${envelope.title}`,
@@ -317,9 +321,20 @@ export async function completeEnvelope(
           text,
           attachments,
         });
+        if (!sent) notReached.push(signer.email);
       }
 
-      log.success(`Completion emails sent for envelope ${envelopeId}`);
+      if (notReached.length === 0) {
+        log.success(`Completion emails sent for envelope ${envelopeId}`);
+      } else {
+        log.error('Completion emails were refused', { envelopeId, count: notReached.length });
+        await logAuditEvent({
+          envelopeId,
+          actorType: 'system',
+          action: 'email_failed',
+          metadata: { event: 'envelope.completed', recipients: notReached },
+        });
+      }
       await updateEnvelopeStatus(envelopeId, 'completed', {
         completion_notified_at: new Date().toISOString(),
       });
@@ -344,11 +359,16 @@ export async function completeEnvelope(
       // P5.7 — bell-UI copy for the sender. Unconditional; the bell is
       // a complete log of envelope activity regardless of email prefs.
       if (envelope.created_by_user_id) {
+        const unsent = notReached.filter((email) => email !== senderEmail);
         void enqueueInAppNotification({
           userId: envelope.created_by_user_id,
           type: 'envelope.completed',
           title: 'Envelope completed',
-          body: `"${envelope.title}" was signed by all ${signers.length} recipient(s).`,
+          body:
+            `"${envelope.title}" was signed by all ${signers.length} recipient(s).` +
+            (unsent.length > 0
+              ? ` The signed copy could not be emailed to ${unsent.join(', ')}. Please send it to them.`
+              : ''),
           envelopeId,
           metadata: { signer_count: signers.length },
         });

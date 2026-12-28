@@ -103,24 +103,20 @@ type ArticleKv = {
 
 async function getArticleEntries(): Promise<SitemapEntry[]> {
   const entries: SitemapEntry[] = [];
-  try {
-    const articles = (await kv.getByPrefix('article:')) as ArticleKv[];
-    for (const a of articles) {
-      if (!a || a.status !== 'published') continue;
-      const slug = typeof a.slug === 'string' ? a.slug.trim() : '';
-      if (!slug) continue;
-      const lastmod =
-        toDateOnly(a.updated_at) ||
-        toDateOnly(a.published_at) ||
-        toDateOnly(a.created_at) ||
-        new Date().toISOString().slice(0, 10);
-      entries.push({
-        loc: `/resources/article/${encodeURIComponent(slug)}`,
-        lastmod,
-      });
-    }
-  } catch {
-    // Best-effort only — sitemap still works with static URLs.
+  const articles = (await kv.getByPrefix('article:')) as ArticleKv[];
+  for (const a of articles) {
+    if (!a || a.status !== 'published') continue;
+    const slug = typeof a.slug === 'string' ? a.slug.trim() : '';
+    if (!slug) continue;
+    const lastmod =
+      toDateOnly(a.updated_at) ||
+      toDateOnly(a.published_at) ||
+      toDateOnly(a.created_at) ||
+      new Date().toISOString().slice(0, 10);
+    entries.push({
+      loc: `/resources/article/${encodeURIComponent(slug)}`,
+      lastmod,
+    });
   }
   return entries;
 }

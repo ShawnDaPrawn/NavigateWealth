@@ -16,10 +16,8 @@ import {
   VascoStreamingBubble,
   VascoTypingIndicator,
   useVascoStream,
-} from '../../../../shared/vasco-chat';
-import type {
-  VascoChatMessageType as ChatMessage,
-  VascoChatSessionSummary,
+  type VascoChatMessageType as ChatMessage,
+  type VascoChatSessionSummary,
 } from '../../../../shared/vasco-chat';
 import { APIError, api } from '../../../../../utils/api';
 import { advisorKeys } from '../../../../../utils/queryKeys';
@@ -635,6 +633,7 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
 
       <Dialog open={isExpanded} onOpenChange={setIsExpanded}>
         <DialogContent
+          aria-label="Ask Vasco"
           className="h-[92vh] max-w-[96vw] w-[96vw] gap-0 overflow-hidden border-none p-0 shadow-2xl sm:rounded-[28px]"
           hideCloseButton
         >

@@ -5,6 +5,7 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { resolveCanonicalValueForClient } from './form-prefill-resolver.ts';
+import { readClientFile } from './repositories/client-file-repository.ts';
 import type { EsignField, EsignSigner } from './esign-types.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import {
@@ -66,10 +67,7 @@ function flattenProfile(raw: Record<string, unknown>): Record<string, unknown> {
 async function loadClientFields(clientId: string | undefined): Promise<Record<string, unknown>> {
   if (!clientId || clientId === 'standalone') return {};
   try {
-    const profileRaw = (await kv.get(`user_profile:${clientId}:personal_info`)) as Record<
-      string,
-      unknown
-    > | null;
+    const profileRaw = await readClientFile(clientId);
     if (profileRaw) {
       const profile = flattenProfile(profileRaw);
       const first = String(profile.firstName || profile.profile_first_name || '');
@@ -86,7 +84,7 @@ async function loadClientFields(clientId: string | undefined): Promise<Record<st
         name: `${first} ${last}`.trim() || profile.fullName,
         email: profile.email || profile.profile_email,
         phone: profile.phoneNumber || profile.cellphone || profile.profile_phone_number,
-        id_number: profile.idNumber || profile.profile_id_number,
+        id_number: profile.idNumber || profile.passportNumber || profile.profile_id_number,
         tax_number: profile.taxNumber || profile.profile_tax_number,
         date_of_birth: profile.dateOfBirth || profile.profile_date_of_birth,
         marital_status: answerLabel(
@@ -195,7 +193,7 @@ export async function resolvePrefilledFields(
   }
 
   log.info(
-    `Prefill resolved ${resolved}/${bound.length} bound field(s) for signer ${ctx.signer.email}`,
+    `Prefill resolved ${resolved}/${bound.length} bound field(s) for signer ${ctx.signer.id}`,
   );
   return resolved;
 }

@@ -188,7 +188,8 @@ function extractImageFromDescription(itemXml: string): string {
 }
 
 function extractFeedTitle(xml: string): string {
-  const channelMatch = xml.match(/<channel>([\s\S]*?)<\/channel>/i);
+  // Its own title, so only what comes before the first story.
+  const channelMatch = xml.match(/<channel>([\s\S]*?)<(?:item|\/channel)>/i);
   if (channelMatch) {
     const title = extractTag(channelMatch[1], 'title');
     return title || 'RSS Feed';
@@ -197,6 +198,9 @@ function extractFeedTitle(xml: string): string {
 }
 
 // Decode HTML entities
+/** The character a number stands for, a symbol included; nothing when there is none. */
+const character = (code: number) => (code <= 0x10ffff ? String.fromCodePoint(code) : '');
+
 function decodeHTMLEntities(text: string): string {
   if (!text) return '';
 
@@ -237,10 +241,8 @@ function decodeHTMLEntities(text: string): string {
   }
 
   // Handle numeric entities (&#123; or &#xAB;)
-  decoded = decoded.replace(/&#(\d+);/g, (_, num) => String.fromCharCode(parseInt(num, 10)));
-  decoded = decoded.replace(/&#x([0-9A-Fa-f]+);/g, (_, hex) =>
-    String.fromCharCode(parseInt(hex, 16)),
-  );
+  decoded = decoded.replace(/&#(\d+);/g, (_, num) => character(parseInt(num, 10)));
+  decoded = decoded.replace(/&#x([0-9A-Fa-f]+);/g, (_, hex) => character(parseInt(hex, 16)));
 
   return decoded;
 }

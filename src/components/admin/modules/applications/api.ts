@@ -4,6 +4,10 @@ import { Application, ApplicationsResponse, StatsResponse, TabStatus } from './t
 import { ENDPOINTS, STATUS_MAP } from './constants';
 import { normalizeApplication } from './utils';
 
+interface DecisionResult {
+  clientEmailed?: boolean;
+}
+
 export const applicationsApi = {
   getApplications: async (activeTab: TabStatus): Promise<Application[]> => {
     if (activeTab === 'incomplete') {
@@ -70,18 +74,24 @@ export const applicationsApi = {
     }
   },
 
-  approveApplication: async (applicationId: string): Promise<void> => {
+  /** Resolves to whether the client could be emailed about it. */
+  approveApplication: async (applicationId: string): Promise<boolean> => {
     try {
-      await api.post(`/${ENDPOINTS.APPROVE(applicationId)}`);
+      const result = await api.post<DecisionResult>(`/${ENDPOINTS.APPROVE(applicationId)}`);
+      return result?.clientEmailed !== false;
     } catch (error) {
       logger.error('Failed to approve application', error, { applicationId });
       throw error;
     }
   },
 
-  declineApplication: async (applicationId: string, reason: string): Promise<void> => {
+  /** Resolves to whether the client could be emailed about it. */
+  declineApplication: async (applicationId: string, reason: string): Promise<boolean> => {
     try {
-      await api.post(`/${ENDPOINTS.DECLINE(applicationId)}`, { reason });
+      const result = await api.post<DecisionResult>(`/${ENDPOINTS.DECLINE(applicationId)}`, {
+        reason,
+      });
+      return result?.clientEmailed !== false;
     } catch (error) {
       logger.error('Failed to decline application', error, { applicationId });
       throw error;

@@ -58,51 +58,10 @@ const AlertDialogOverlay = React.forwardRef<
 });
 AlertDialogOverlay.displayName = 'AlertDialogOverlay';
 
-// VisuallyHidden component for accessibility
-const VisuallyHidden = React.forwardRef<HTMLSpanElement, React.HTMLAttributes<HTMLSpanElement>>(
-  ({ className, ...props }, ref) => (
-    <span
-      ref={ref}
-      className={cn(
-        'absolute w-px h-px p-0 -m-px overflow-hidden whitespace-nowrap border-0',
-        className,
-      )}
-      {...props}
-    />
-  ),
-);
-VisuallyHidden.displayName = 'VisuallyHidden';
-
 const AlertDialogContent = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content> & {
-    'aria-labelledby'?: string;
-    'aria-describedby'?: string;
-  }
+  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
 >(({ className, children, ...props }, ref) => {
-  // Check if children contains AlertDialogTitle and AlertDialogDescription for accessibility
-  const hasTitle = React.Children.toArray(children).some(
-    (child) =>
-      React.isValidElement(child) &&
-      (child.type === AlertDialogTitle ||
-        (typeof child.type === 'object' &&
-          (child.type as { displayName?: string })?.displayName === 'AlertDialogTitle') ||
-        child.props?.['data-slot'] === 'alert-dialog-title'),
-  );
-
-  const hasDescription = React.Children.toArray(children).some(
-    (child) =>
-      React.isValidElement(child) &&
-      (child.type === AlertDialogDescription ||
-        (typeof child.type === 'object' &&
-          (child.type as { displayName?: string })?.displayName === 'AlertDialogDescription') ||
-        child.props?.['data-slot'] === 'alert-dialog-description'),
-  );
-
-  // If no title or description found in children, and no aria attributes provided, add default hidden ones
-  const needsTitle = !hasTitle && !props['aria-labelledby'];
-  const needsDescription = !hasDescription && !props['aria-describedby'];
-
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />
@@ -115,16 +74,6 @@ const AlertDialogContent = React.forwardRef<
         )}
         {...props}
       >
-        {needsTitle && (
-          <VisuallyHidden>
-            <AlertDialogTitle>Alert Dialog</AlertDialogTitle>
-          </VisuallyHidden>
-        )}
-        {needsDescription && (
-          <VisuallyHidden>
-            <AlertDialogDescription>Alert dialog content</AlertDialogDescription>
-          </VisuallyHidden>
-        )}
         {children}
       </AlertDialogPrimitive.Content>
     </AlertDialogPortal>
@@ -226,5 +175,4 @@ export {
   AlertDialogDescription,
   AlertDialogAction,
   AlertDialogCancel,
-  VisuallyHidden,
 };

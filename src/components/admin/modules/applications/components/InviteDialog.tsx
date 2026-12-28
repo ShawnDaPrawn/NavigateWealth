@@ -240,7 +240,7 @@ export function InviteDialog({ open, onOpenChange, onInviteSent }: InviteDialogP
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button variant="outline" onClick={() => handleClose(false)} disabled={sending}>
             Cancel
           </Button>

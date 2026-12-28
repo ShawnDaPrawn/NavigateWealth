@@ -847,23 +847,22 @@ async function runCalendarContent(config: PipelineConfig): Promise<PipelineTrigg
     const events = await seedCalendarEvents();
     const activeEvents = events.filter((e) => e.isActive);
 
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const leadDays = config.leadTimeDays || 14;
+    const thisYear = new Date().getFullYear();
+    const daysUntil = (date: Date) => Math.ceil((date.getTime() - Date.now()) / 86_400_000);
+    // The next time it comes round: late in December, an event early in January
+    // is next year's.
+    const nextDate = ({ year, month, day }: CalendarEvent) => {
+      const date = new Date(year || thisYear, month - 1, day);
+      return year || daysUntil(date) >= 0 ? date : new Date(thisYear + 1, month - 1, day);
+    };
 
     // Find events that are upcoming within the lead time
-    const upcomingEvents: CalendarEvent[] = [];
-    for (const event of activeEvents) {
-      if (event.lastGeneratedYear === currentYear) continue;
-
-      const eventDate = new Date(event.year || currentYear, event.month - 1, event.day);
-      const daysUntil = Math.ceil((eventDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-
-      const effectiveLeadTime = event.leadTimeDays || leadDays;
-      if (daysUntil >= 0 && daysUntil <= effectiveLeadTime) {
-        upcomingEvents.push(event);
-      }
-    }
+    const upcomingEvents = activeEvents.filter((event) => {
+      const date = nextDate(event);
+      const days = daysUntil(date);
+      const leadDays = event.leadTimeDays || config.leadTimeDays || 14;
+      return event.lastGeneratedYear !== date.getFullYear() && days >= 0 && days <= leadDays;
+    });
 
     if (upcomingEvents.length === 0) {
       return {
@@ -893,7 +892,8 @@ async function runCalendarContent(config: PipelineConfig): Promise<PipelineTrigg
           continue;
         }
 
-        const eventDate = new Date(event.year || currentYear, event.month - 1, event.day);
+        const eventDate = nextDate(event);
+        const year = eventDate.getFullYear();
         const eventDateStr = eventDate.toLocaleDateString('en-ZA', {
           day: 'numeric',
           month: 'long',
@@ -930,10 +930,10 @@ async function runCalendarContent(config: PipelineConfig): Promise<PipelineTrigg
         articleIds.push(articleId);
         written.push(event.name);
 
-        // Mark the event as generated for this year, on the row as it is now
+        // Mark the event as generated for the year it falls in, on the row as it is now
         const stored = await calendarEvents.get(event.id);
         if (stored) {
-          await calendarEvents.put(event.id, { ...stored, lastGeneratedYear: currentYear });
+          await calendarEvents.put(event.id, { ...stored, lastGeneratedYear: year });
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Generation failed';

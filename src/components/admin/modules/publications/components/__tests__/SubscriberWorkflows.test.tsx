@@ -125,6 +125,18 @@ it('recovers from a failed subscriber request and clears a search that matched n
   await waitFor(() => expect(load).toHaveBeenCalledTimes(3));
 });
 
+it('keeps somebody who opted out under Unsubscribed until they confirm a new sign-up', async () => {
+  const again = { ...pending, email: 'again@example.test', active: false };
+  load.mockImplementation(() =>
+    Response.json({ subscribers: [active, { ...again, unsubscribedAt: '2025-01-03' }] }),
+  );
+  await renderList();
+  expect(button(/^Pending: 0/)).toBeTruthy();
+  click(/^Unsubscribed: 1/);
+  // Edit, and bring back.
+  expect(rowActions(again.email)).toHaveLength(2);
+});
+
 it('adds an offline opt-in once, rejects invalid keyboard submissions and resets the form', async () => {
   await renderList();
   click('Add subscriber');
