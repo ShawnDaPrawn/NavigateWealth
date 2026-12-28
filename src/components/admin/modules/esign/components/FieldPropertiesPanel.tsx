@@ -46,6 +46,7 @@ import type {
   CalculatedMetadata,
 } from '../types';
 import { findRecipient, recipientIdOf, recipientLabel } from '../recipientIdentity';
+import { fieldLabel } from '../utils/fieldLabel';
 import { AssigneeSelect } from './studio/AssigneeSelect';
 import { MIN_FIELD_PT, mmToPct, mmToPt, pctToMm, ptToMm } from './placementMath';
 
@@ -213,7 +214,7 @@ export function FieldPropertiesPanel({
       <div className="p-4 border-b border-gray-200 flex items-center justify-between bg-gray-50">
         <div className="flex items-center gap-2">
           <Type className="h-4 w-4 text-purple-600" />
-          <span className="font-semibold text-sm capitalize">{field.type} Field</span>
+          <span className="font-semibold text-sm">{fieldLabel(field)}</span>
         </div>
         <Button
           variant="ghost"

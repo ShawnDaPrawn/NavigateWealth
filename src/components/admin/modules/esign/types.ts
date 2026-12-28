@@ -167,7 +167,7 @@ export interface EsignEnvelope {
   // Populated relations
   document?: {
     id: string;
-    filename: string;
+    original_filename: string;
     storage_path: string;
     mime_type: string;
     size_bytes: number;

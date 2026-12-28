@@ -281,7 +281,7 @@ export function EnvelopeDetailsDialog({
                   <DetailItem
                     icon={FileText}
                     label="Document"
-                    value={envelope.document?.filename || envelope.title}
+                    value={envelope.document?.original_filename || envelope.title}
                   />
                   {envelope.signing_mode && (
                     <DetailItem

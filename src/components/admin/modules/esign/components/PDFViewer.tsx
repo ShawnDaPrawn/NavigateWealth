@@ -15,6 +15,7 @@ import { Button } from '../../../../ui/button';
 import { FileText, Loader2, AlertCircle, Move, X } from 'lucide-react';
 import type { EsignField, FieldType, SignerFormData } from '../types';
 import { SIGNER_COLORS } from '../constants';
+import { fieldLabel } from '../utils/fieldLabel';
 import {
   computeDropPosition,
   defaultDimensionsFor,
@@ -668,7 +669,7 @@ function DocumentViewer({
             }}
           >
             <Move className="h-3 w-3" />
-            {signerName} — {field.type.replace('_', ' ')}
+            {signerName} — {fieldLabel(field)}
             {field.required && ' *'}
           </div>
 
@@ -728,12 +729,7 @@ function DocumentViewer({
             className="w-full h-full flex items-center justify-center overflow-hidden whitespace-nowrap font-medium opacity-60 pointer-events-none select-none"
             style={{ fontSize: `${Math.max(5, Math.min(11, field.height * 0.55))}px` }}
           >
-            {field.type === 'checkbox'
-              ? '☐'
-              : (
-                  ((field.metadata as { label?: string } | undefined)?.label ??
-                    field.type.replace('_', ' ')) as string
-                ).toUpperCase()}
+            {field.type === 'checkbox' ? '☐' : fieldLabel(field).toUpperCase()}
           </div>
         </div>
       );

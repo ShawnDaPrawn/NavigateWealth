@@ -325,7 +325,7 @@ const DRAFT_ENVELOPE = {
   updated_at: '2026-08-01T00:00:00.000Z',
   document: {
     id: 'doc-live-1',
-    filename: 'contract.pdf',
+    original_filename: 'contract.pdf',
     storage_path: 'x',
     mime_type: 'application/pdf',
     size_bytes: 1,

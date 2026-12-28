@@ -259,9 +259,9 @@ describe('envelope inspector', () => {
     click('Activity');
     await screen.findByText('Signing invitation to Bea could not be sent');
     expect(screen.getByText('2 documents merged and uploaded')).toBeTruthy();
-    expect(screen.getByText('Signer identity verified via OTP')).toBeTruthy();
+    expect(screen.getByText('The signer entered the code they were sent')).toBeTruthy();
     expect(screen.getByText('Sent by SMS')).toBeTruthy();
-    expect(screen.getByText('Document Opened')).toBeTruthy();
+    expect(screen.getByText('Document opened')).toBeTruthy();
     expect(screen.getByText(/emailed to a@example.test, b@example.test\. Please/)).toBeTruthy();
     expect(screen.getByText('Reminder queued')).toBeTruthy();
     expect(screen.getByText('2 of 3 had signed')).toBeTruthy();
@@ -276,6 +276,51 @@ describe('envelope inspector', () => {
     click('Export CSV');
     expect(api.downloadAuditTrailCsv).toHaveBeenCalledWith(base.id);
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to export audit trail'));
+  });
+
+  it('tells what happened in the words of the certificate, not in stored codes', async () => {
+    api.getAuditTrail.mockResolvedValue({
+      events: [
+        { action: 'document_uploaded', metadata: { filename: 'mandate.pdf', pageCount: 2 } },
+        { action: 'fields_updated', metadata: { fieldCount: 1 } },
+        { action: 'status_changed', metadata: { from: 'sent', to: 'partially_signed' } },
+        { action: 'signer_status_changed', metadata: { from: 'viewed', to: 'signed' } },
+        { action: 'signer_token_rotated', metadata: { reason: 'post_submit' } },
+        { action: 'envelope_completion_queued', metadata: { queued: true } },
+        { action: 'completion_enqueued', metadata: null },
+      ],
+    });
+    render(<EnvelopeInspector {...props} envelope={base} />);
+    click('Activity');
+    await screen.findByText('Document uploaded');
+    for (const words of [
+      'mandate.pdf, 2 pages',
+      'Signature fields placed',
+      '1 field',
+      'From “sent” to “partially signed”',
+      'From “viewed” to “signed”',
+      'Signing link replaced',
+      'Once they had signed',
+      // Both used to be "Completion started".
+      'All signatures received',
+      'Completion started',
+    ])
+      expect(screen.getByText(words)).toBeTruthy();
+    expect(screen.queryByText(/partially_signed|post_submit/)).toBeNull();
+  });
+
+  it('names the document by its file and its days the way the rest of the app does', async () => {
+    const file = { original_filename: 'mandate.pdf', page_count: 2 };
+    api.getEnvelope.mockResolvedValue({ ...base, document: file });
+    const shown = { ...base, expires_at: '2027-01-14T15:51:00' };
+    const { rerender } = render(<EnvelopeInspector {...props} envelope={shown} />);
+    // It said "Document.pdf" for every document, and "Jan 14, 3:51 PM".
+    await screen.findByText('mandate.pdf · 2 pages');
+    expect(screen.getByText('14 Jan 2027, 15:51')).toBeTruthy();
+    api.getEnvelope.mockResolvedValue({ ...base, id: 'envelope-456', document: null });
+    rerender(<EnvelopeInspector {...props} envelope={{ ...shown, id: 'envelope-456' }} />);
+    await waitFor(() => expect(screen.queryByText('mandate.pdf · 2 pages')).toBeNull());
+    expect(screen.queryByText(/Document\.pdf/)).toBeNull();
   });
 
   it('orders recipients and disables both reminder buttons while the request is pending', async () => {
@@ -324,7 +369,7 @@ describe('envelope inspector', () => {
       ...base,
       status: 'completed',
       signing_mode: 'parallel',
-      document: { filename: 'signed.pdf', page_count: 2 },
+      document: { original_filename: 'signed.pdf', page_count: 2 },
     });
     api.downloadEvidencePack.mockRejectedValue(new Error('Evidence unavailable'));
     render(<EnvelopeInspector {...props} envelope={base} />);

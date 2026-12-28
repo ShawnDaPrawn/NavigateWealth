@@ -87,7 +87,7 @@ async function autoSendSignerOtp(
       userAgent,
       metadata: {
         signerId: signer.id,
-        note: 'Auto-sent on access',
+        note: 'Sent when the signer opened the link',
         channels: { email: !!emailSent, sms: smsDelivered },
       },
     });

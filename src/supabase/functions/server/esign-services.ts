@@ -498,12 +498,14 @@ export async function updateEnvelopeStatus(
     }
 
     // Log status change
-    await logAuditEvent({
-      envelopeId,
-      actorType: 'system',
-      action: 'status_changed',
-      metadata: { from: was, to: status },
-    });
+    if (was !== status) {
+      await logAuditEvent({
+        envelopeId,
+        actorType: 'system',
+        action: 'status_changed',
+        metadata: { from: was, to: status },
+      });
+    }
     return true;
   } catch (error: unknown) {
     log.error('Failed to update envelope status:', error);

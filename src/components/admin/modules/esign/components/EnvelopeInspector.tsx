@@ -16,9 +16,9 @@ import {
 
 import { StatusBadge } from './StatusBadge';
 import type { EsignEnvelope } from '../types';
+import { formatDayTime } from '../../../../../shared/formatting/format';
 
 import { esignApi } from '../api';
-import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { BackLink } from '../../../layout/page/FilterControls';
 import { DsButton, DsSegmented, PageHeader } from '../../../layout/page';
@@ -26,15 +26,6 @@ import { VoidEnvelopeDialog } from './VoidEnvelopeDialog';
 import { DiscardEnvelopeDialog } from './DiscardEnvelopeDialog';
 import { ReminderConfigPanel } from './ReminderSettingsPanel';
 import { EnvelopeActivity } from './EnvelopeActivity';
-
-function formatShortDateTime(dateString?: string): string {
-  if (!dateString) return 'N/A';
-  try {
-    return format(new Date(dateString), 'MMM d, h:mm a');
-  } catch {
-    return 'Invalid Date';
-  }
-}
 
 // ============================================================================
 // COMPONENT
@@ -139,12 +130,8 @@ export function EnvelopeInspector({
             description={
               <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
                 <span>Envelope</span>
-                {envelope.created_at && (
-                  <span>· Created {formatShortDateTime(envelope.created_at)}</span>
-                )}
-                {envelope.expires_at && (
-                  <span>· expires {formatShortDateTime(envelope.expires_at)}</span>
-                )}
+                {envelope.created_at && <span>· Created {formatDayTime(envelope.created_at)}</span>}
+                {envelope.expires_at && <span>· expires {formatDayTime(envelope.expires_at)}</span>}
                 <button
                   type="button"
                   onClick={handleCopyId}
@@ -282,7 +269,7 @@ export function EnvelopeInspector({
                             signer.status === 'declined' || signer.status === 'rejected';
                           const line = isSigned
                             ? signer.signed_at
-                              ? `Signed ${formatShortDateTime(signer.signed_at)}`
+                              ? `Signed ${formatDayTime(signer.signed_at)}`
                               : 'Signed'
                             : isDeclined
                               ? `Declined${signer.decline_reason ? `: “${signer.decline_reason}”` : ''}`
@@ -346,11 +333,11 @@ export function EnvelopeInspector({
                       </div>
                       <div>
                         <span>Created</span>
-                        {formatShortDateTime(envelope.created_at)}
+                        {formatDayTime(envelope.created_at)}
                       </div>
                       <div>
                         <span>Expires</span>
-                        {envelope.expires_at ? formatShortDateTime(envelope.expires_at) : 'Never'}
+                        {envelope.expires_at ? formatDayTime(envelope.expires_at) : 'Never'}
                       </div>
                       <div>
                         <span>Envelope ID</span>
@@ -361,7 +348,7 @@ export function EnvelopeInspector({
                       <div className="min-w-0">
                         <span>Documents</span>
                         <span className="block truncate">
-                          {envelopeData.document?.filename || 'Document.pdf'}
+                          {envelopeData.document?.original_filename || envelope.title}
                           {envelopeData.document?.page_count
                             ? ` · ${envelopeData.document.page_count} pages`
                             : ''}
@@ -375,12 +362,12 @@ export function EnvelopeInspector({
                       </div>
                       <div>
                         <span>Last updated</span>
-                        {formatShortDateTime(envelope.updated_at)}
+                        {formatDayTime(envelope.updated_at)}
                       </div>
                       <div>
                         <span>Completed</span>
                         {envelope.completed_at
-                          ? formatShortDateTime(envelope.completed_at)
+                          ? formatDayTime(envelope.completed_at)
                           : isCompleted
                             ? 'Yes'
                             : '—'}

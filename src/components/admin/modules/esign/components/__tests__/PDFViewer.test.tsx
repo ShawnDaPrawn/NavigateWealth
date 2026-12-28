@@ -175,7 +175,7 @@ describe('e-sign field interactions', () => {
       onFieldClick,
       onFieldDelete,
     });
-    screen.getByText(/Lee — checkbox/);
+    screen.getByText(/Lee — Full name/);
     expect(screen.queryByText('FULL NAME')).toBeNull();
     fireEvent.click(screen.getByText('☐'), { shiftKey: true, ctrlKey: true });
     expect(onFieldClick).toHaveBeenCalledExactlyOnceWith(second, {

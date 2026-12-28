@@ -40,6 +40,7 @@ import { useEnvelopes } from '../hooks/useEnvelopes';
 import { useEnvelopeActions } from '../hooks/useEnvelopeActions';
 import { StatusBadge } from './StatusBadge';
 import { EsignEnvelope } from '../types';
+import { recipientLabel } from '../recipientIdentity';
 import { format, isWithinInterval, startOfDay, endOfDay } from 'date-fns';
 import { cn } from '../../../../ui/utils';
 import { DateRange } from 'react-day-picker';
@@ -56,7 +57,10 @@ interface EnvelopesListProps {
   resumingEnvelopeId?: string | null;
 }
 
-/** Statuses eligible for bulk actions */
+/** Who a document is for. A draft keeps them beside it until it is sent. */
+const recipientsOf = ({ signers, draft_signers }: EsignEnvelope) =>
+  (signers?.length ? signers : draft_signers) ?? [];
+
 /** "1 of 2 signed", or "Not sent" for a draft (ES-Envelopes). */
 function signedLine(envelope: { status: string; signedCount?: number; totalSigners?: number }) {
   if (envelope.status === 'draft') return 'Not sent';
@@ -64,6 +68,7 @@ function signedLine(envelope: { status: string; signedCount?: number; totalSigne
   return total > 0 ? `${envelope.signedCount ?? 0} of ${total} signed` : '—';
 }
 
+/** Statuses eligible for bulk actions */
 const REMINDABLE_STATUSES = ['sent', 'viewed', 'partially_signed'];
 const VOIDABLE_STATUSES = ['sent', 'viewed', 'partially_signed'];
 
@@ -143,7 +148,7 @@ export function EnvelopesList({
       envelopes.filter((envelope) => {
         const matchesSearch =
           envelope.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          envelope.signers?.some(
+          recipientsOf(envelope).some(
             (r) =>
               r.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
               r.email.toLowerCase().includes(searchQuery.toLowerCase()),
@@ -435,7 +440,7 @@ export function EnvelopesList({
                       {envelope.title}
                     </b>
                     <span className="ds-meta block truncate">
-                      {envelope.signers?.[0]?.name ?? 'No recipients yet'}
+                      {recipientLabel(recipientsOf(envelope)[0], 'No recipients yet')}
                     </span>
                     {/* On a phone the status, signers and date columns are hidden,
                         so their essentials sit under the title. */}
