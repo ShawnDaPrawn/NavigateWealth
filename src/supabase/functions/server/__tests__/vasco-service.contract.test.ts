@@ -40,6 +40,7 @@ const prompts = vi.hoisted(() => ({
 }));
 vi.mock('../prompt-service.ts', () => prompts);
 
+import faqs from '../../../../components/seo/faqs.json';
 import { COMPANY } from '../../../../config/companyFacts.ts';
 import { kvStore } from './helpers/contract-harness.ts';
 
@@ -201,6 +202,21 @@ describe('chat', () => {
     const page = readFileSync(resolve('src/site/pages/NavigatorAskVascoPage.tsx'), 'utf8');
     const button = /HAND_OFF_LABEL = '(.+)'/.exec(page)?.[1];
     expect(instructions).toContain(`the "${button}" button on this page`);
+  });
+
+  it('answers a question about fees in the words of the website FAQ', async () => {
+    // The owner, December 2026: word for word. The FAQ is the only place the
+    // website says how the firm charges, so a change there has to change here.
+    prompts.getActivePrompt.mockResolvedValueOnce(null as unknown as string);
+    await chat({ messages: [{ role: 'user', content: 'hi' }] });
+
+    const answer = faqs['financial-planning'].find(({ question }) =>
+      question.startsWith('How much does financial planning cost'),
+    )!.answer;
+    const { instructions } = lastPostedBody();
+    expect(instructions).toContain(`in exactly these words: "${answer}"`);
+    // Without this, "What percentage do you charge?" got the same paragraph again.
+    expect(instructions).toContain('Give that answer once');
   });
 
   it('tells Vasco to turn away what has nothing to do with money or the firm', async () => {
