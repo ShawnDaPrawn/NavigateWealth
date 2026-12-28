@@ -29,6 +29,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import type { EsignEnvelope, EsignSigner } from './esign-types.ts';
 import { documentSender } from './esign-sender.ts';
+import { signingProgress, whoSigns } from './esign-signer-guards.ts';
 
 const log = createModuleLogger('esign-expiry');
 
@@ -133,7 +134,7 @@ export async function runExpirySweep(dryRun = true): Promise<ExpirySweepResult> 
 
         // Read first: once expired, the envelope is not looked at again, and a
         // failure after that point would lose its history entry and the notice.
-        const signers = await getEnvelopeSigners(envelope.id);
+        const signers = whoSigns(await getEnvelopeSigners(envelope.id));
 
         // 3. Transition to expired. The list above was read once, before every
         // earlier envelope's emails: this one may have been signed or recalled
@@ -150,7 +151,7 @@ export async function runExpirySweep(dryRun = true): Promise<ExpirySweepResult> 
           result.skippedCount++;
           continue;
         }
-        const signedCount = signers.filter((s: EsignSigner) => s.status === 'signed').length;
+        const { signedCount } = signingProgress(signers);
 
         result.expired.push({
           envelopeId: envelope.id,
@@ -242,7 +243,7 @@ async function notifyExpiry(
         pendingSigners,
       });
       await sendEmail({ to: senderEmail, subject, html, text, kind: 'esign_expired' });
-      log.info(`Expiry notification sent to ${senderEmail} for envelope ${envelope.id}`);
+      log.info(`Expiry notification sent for envelope ${envelope.id}`);
     } else if (decision.digest) {
       await queueForDigest({
         userId: envelope.created_by_user_id,
@@ -252,9 +253,9 @@ async function notifyExpiry(
         subject,
         body: digestText,
       });
-      log.info(`Expiry queued for digest for ${senderEmail}`);
+      log.info(`Expiry of envelope ${envelope.id} queued for the digest`);
     } else {
-      log.info(`Expiry notification suppressed for ${senderEmail} (mode=${decision.mode})`);
+      log.info(`Expiry notice for envelope ${envelope.id} suppressed (mode=${decision.mode})`);
     }
 
     // P5.4 — webhook fan-out. Always fires regardless of email prefs since

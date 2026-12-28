@@ -22,8 +22,10 @@ import { emitWebhookEvent } from './webhook-service.ts';
 import {
   createEnvelopeCompleteEmail,
   createSigningCompleteEmail,
+  plural,
 } from './esign-email-templates.ts';
 import { documentSender } from './esign-sender.ts';
+import { whoSigns } from './esign-signer-guards.ts';
 
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
@@ -77,7 +79,7 @@ async function storeSealedCopy(envelope: EsignEnvelopeDetails) {
   // will display in the Signature Panel. Any modification to the PDF
   // after this point will invalidate the signature.
   const sealed = await signAndProtectPdf(finalPdfBuffer, {
-    reason: `All ${signers.length} signer(s) completed — document sealed`,
+    reason: `Signed by ${plural(whoSigns(signers).length, 'signer')} — document sealed`,
     envelopeId: envelope.id,
     envelopeTitle: envelope.title,
   });
@@ -103,7 +105,7 @@ async function recordSeal(
     envelopeId,
     actorType: 'system',
     action: SEALED,
-    metadata: { signerCount: signers.length, pdfSizeBytes: sealed.length },
+    metadata: { signerCount: whoSigns(signers).length, pdfSizeBytes: sealed.length },
   });
 
   // Index the sealed hash so the public /verify page answers with a single
@@ -227,6 +229,9 @@ async function emailSignedCopy(
     }
   };
 
+  // Somebody who only gets a copy signed nothing, and is not said to have.
+  const signed = whoSigns(signers);
+
   // Email Sender (Admin/User)
   const sender = await documentSender(senderId);
   if (sender.email && !haveIt.has(senderId)) {
@@ -243,7 +248,7 @@ async function emailSignedCopy(
         envelopeId,
         envelopeTitle: title,
         completedAt: envelope.completed_at ?? new Date().toISOString(),
-        signers: signers.map((s) => ({
+        signers: signed.map((s) => ({
           name: s.name,
           signedAt: s.signed_at || new Date().toISOString(),
         })),
@@ -258,7 +263,7 @@ async function emailSignedCopy(
     const mail = await createSigningCompleteEmail({
       signerName: signer.name,
       envelopeTitle: title,
-      signedAt: signer.signed_at || new Date().toISOString(),
+      signedAt: signer.signed_at,
       certificateAvailable: true,
       isClient: !!signer.client_id,
     });
@@ -303,12 +308,12 @@ async function emailSignedCopy(
       type: 'envelope.completed',
       title: 'Envelope completed',
       body:
-        `"${title}" was signed by all ${signers.length} recipient(s).` +
+        `"${title}" was signed by ${plural(signed.length, 'signer')}.` +
         (unsent.length > 0
           ? ` The signed copy could not be emailed to ${unsent.join(', ')}. Please send it to them.`
           : ''),
       envelopeId,
-      metadata: { signer_count: signers.length },
+      metadata: { signer_count: signed.length },
     });
   }
 

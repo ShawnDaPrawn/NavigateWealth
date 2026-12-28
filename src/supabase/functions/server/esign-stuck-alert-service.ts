@@ -21,6 +21,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { sendEmail } from './email-service.ts';
 import { createStuckEnvelopeEmail } from './esign-email-templates.ts';
 import { documentSender } from './esign-sender.ts';
+import { whoSigns } from './esign-signer-guards.ts';
 import { shouldDeliverSenderEvent } from './esign-notification-prefs.ts';
 import { emitWebhookEvent } from './webhook-service.ts';
 import { enqueue as enqueueInAppNotification } from './esign-inapp-notifications.ts';
@@ -130,6 +131,7 @@ export async function runStuckAlertSweep(): Promise<StuckSweepResult> {
         }
       }
       if (opened) continue;
+      const signerCount = whoSigns(signers).length;
 
       const last = await lastAlert(envelope.id);
       if (last.at && !last.emailOwed) {
@@ -139,7 +141,7 @@ export async function runStuckAlertSweep(): Promise<StuckSweepResult> {
 
       const days = Math.floor(age / (24 * 60 * 60 * 1000));
       const senderId = envelope.created_by_user_id;
-      const emailed = await emailSender(envelope, days, signers.length);
+      const emailed = await emailSender(envelope, days, signerCount);
 
       // The bell, the webhook and the audit entry go out whatever became of the
       // email, and only once: a sweep that owes the email sends just that.
@@ -151,7 +153,7 @@ export async function runStuckAlertSweep(): Promise<StuckSweepResult> {
             title: 'Envelope still unopened',
             body: `"${envelope.title}" has been sitting for ${days} day${days === 1 ? '' : 's'} without being opened.`,
             envelopeId: envelope.id,
-            metadata: { days_since_sent: days, signer_count: signers.length },
+            metadata: { days_since_sent: days, signer_count: signerCount },
           });
         }
 
@@ -162,7 +164,7 @@ export async function runStuckAlertSweep(): Promise<StuckSweepResult> {
           payload: {
             envelope: { id: envelope.id, title: envelope.title, status: envelope.status },
             days_since_sent: days,
-            signer_count: signers.length,
+            signer_count: signerCount,
           },
         });
 
@@ -170,7 +172,7 @@ export async function runStuckAlertSweep(): Promise<StuckSweepResult> {
           envelopeId: envelope.id,
           actorType: 'system',
           action: 'stuck_alert_emitted',
-          metadata: { days_since_sent: days, signer_count: signers.length },
+          metadata: { days_since_sent: days, signer_count: signerCount },
         });
       }
 

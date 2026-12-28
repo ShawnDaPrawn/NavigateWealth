@@ -245,7 +245,7 @@ describe('text field rules', () => {
     fireEvent.keyDown(secondSource, { key: 'ArrowDown' });
     const list = within(await screen.findByRole('listbox'));
     expect(list.queryByRole('option', { name: 'Total' })).toBeNull();
-    list.getByRole('option', { name: 'Date field #3 (page 2)' });
+    list.getByRole('option', { name: 'Date #3 (page 1)' });
     fireEvent.keyDown(list.getByRole('option', { name: 'Client agrees' }), { key: 'Enter' });
     const secondOperator = screen.getAllByText('is exactly')[1].closest('button')!;
     fireEvent.keyDown(secondOperator, { key: 'ArrowDown' });

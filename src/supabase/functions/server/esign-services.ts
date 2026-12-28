@@ -18,6 +18,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { esignPgRepo } from './esign-postgres-repo.ts';
 import { concernsClient } from './esign-client-envelope-view.ts';
+import { signingProgress, whoSigns } from './esign-signer-guards.ts';
 import { documents as records } from './repositories/esign-documents-repository.ts';
 import { remapFieldReferences } from '../../../shared/esign/fieldReferences.ts';
 
@@ -362,8 +363,7 @@ export async function getClientEnvelopes(
         document: envelope.document_id ? (documentsById.get(envelope.document_id) ?? null) : null,
         signers,
         fields: validFieldIdLists[index].map((id) => fieldsById.get(id)).filter(Boolean),
-        totalSigners: signers.length,
-        signedCount: signers.filter((s: EsignSigner) => s.status === 'signed').length,
+        ...signingProgress(signers),
         audit_events: recentAuditIdLists[index].map((id) => auditById.get(id)).filter(Boolean),
       };
     });
@@ -462,8 +462,7 @@ export async function getAllEnvelopes(status?: string): Promise<Record<string, u
           otp_required: s.requires_otp,
         })),
         audit_events: auditEvents,
-        totalSigners: validSigners.length,
-        signedCount: validSigners.filter((s: EsignSigner) => s.status === 'signed').length,
+        ...signingProgress(validSigners),
         createdAt: envelope.created_at,
         updatedAt: envelope.updated_at,
       };
@@ -955,9 +954,7 @@ export async function createDocument(document: EsignDocument): Promise<void> {
 export async function checkEnvelopeCompletion(envelopeId: string): Promise<boolean> {
   try {
     // Copy-only recipients never sign, so they never count towards completion.
-    const signers = (await getEnvelopeSigners(envelopeId)).filter(
-      (s: EsignSigner) => s.kind !== 'cc',
-    );
+    const signers = whoSigns(await getEnvelopeSigners(envelopeId));
 
     // Signed, every one of them. A signer who declined used to count as done,
     // so a document that one party refused could be sealed as complete.

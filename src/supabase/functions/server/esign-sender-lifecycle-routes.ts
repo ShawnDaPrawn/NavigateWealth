@@ -14,23 +14,44 @@ import {
   getEnvelopeDetails,
   getEnvelopeSigners,
   updateEnvelopeStatus,
-  updateSignerStatus,
   rotateSignerToken,
   logAuditEvent,
 } from './esign-services.ts';
 import { rateLimit } from './esign-rate-limit.ts';
 import { RemindSignersSchema } from './esign-validation.ts';
 import { validateOptionalBody } from './validate.ts';
-import { isCarbonCopy, isSignerTurn } from './esign-signer-guards.ts';
+import { isCarbonCopy, isSignerTurn, whoSigns } from './esign-signer-guards.ts';
 import { sendSigningReminder, sendRecallNotification } from './email-service.ts';
 import { emitWebhookEvent } from './webhook-service.ts';
 import { enqueue as enqueueInAppNotification } from './esign-inapp-notifications.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
-import type { EsignEnvelope } from './esign-types.ts';
+import type { EsignEnvelope, EsignSigner } from './esign-types.ts';
 
 const log = createModuleLogger('esign-sender-lifecycle-routes');
 
 const app = new Hono();
+
+/**
+ * Tell people that a document they were asked to sign is off. Somebody whose
+ * turn had not come, or who would only have got a copy, never heard of it: for
+ * them "the signature request has been recalled" was the first they read of
+ * it. Returns how many emails were accepted.
+ */
+async function tellThoseAsked(signers: EsignSigner[], envelopeTitle: string): Promise<number> {
+  let told = 0;
+  for (const signer of signers) {
+    if (signer.status === 'pending' || isCarbonCopy(signer)) continue;
+    const { id: signerId, email: signerEmail, name: signerName } = signer;
+    try {
+      if (await sendRecallNotification({ signerEmail, signerName, envelopeTitle })) told += 1;
+      else log.warn('The recall email was refused', { signerId });
+    } catch (error) {
+      // The others are told all the same.
+      log.error('The recall email could not be sent', error, { signerId });
+    }
+  }
+  return told;
+}
 
 /**
  * DELETE /envelopes/:envelopeId
@@ -40,8 +61,7 @@ const app = new Hono();
  *  - status is 'draft'  (no signers have been notified)
  *  - status is 'sent' or 'viewed' and NO signer has completed signing
  *
- * For sent/viewed envelopes, recall-notification emails are sent to all
- * signers so they know the envelope has been discarded.
+ * Whoever was already asked to sign is told that the request was recalled.
  *
  * Completed, voided, or partially-signed (any signer has signed) envelopes
  * cannot be discarded — use void/recall for those.
@@ -109,21 +129,9 @@ app.delete('/envelopes/:envelopeId', requireAdmin, async (c) => {
 
     const wasSent = envelope.status === 'sent' || envelope.status === 'viewed';
 
-    // If the envelope was already sent, notify signers that it has been discarded
-    if (wasSent && signers.length > 0) {
-      for (const signer of signers) {
-        try {
-          await sendRecallNotification({
-            signerEmail: signer.email,
-            signerName: signer.name,
-            envelopeTitle: envelope.title,
-            reason: 'Discarded by admin',
-          });
-        } catch (emailError) {
-          log.error(`Failed to send discard notification to ${signer.email}:`, emailError);
-          // Continue — best-effort notification
-        }
-      }
+    let told = 0;
+    if (wasSent) {
+      told = await tellThoseAsked(signers, envelope.title);
 
       // P5.6 — rotate tokens on any pending signer so the old signing
       // links are inert even if the envelope is later restored and
@@ -163,7 +171,7 @@ app.delete('/envelopes/:envelopeId', requireAdmin, async (c) => {
       metadata: {
         deletedAt: new Date().toISOString(),
         previousStatus: envelope.status,
-        signersNotified: wasSent ? signers.length : 0,
+        signersNotified: told,
         reason,
       },
     });
@@ -182,7 +190,7 @@ app.delete('/envelopes/:envelopeId', requireAdmin, async (c) => {
       severity: 'warning',
       entityType: 'envelope',
       entityId: envelopeId,
-      metadata: { previousStatus: envelope.status, signersNotified: wasSent ? signers.length : 0 },
+      metadata: { previousStatus: envelope.status, signersNotified: told },
     }).catch(() => {});
 
     return c.json({
@@ -190,7 +198,7 @@ app.delete('/envelopes/:envelopeId', requireAdmin, async (c) => {
       deleted: true,
       soft_deleted: true,
       recovery_window_days: 90,
-      notifiedSigners: wasSent ? signers.length : 0,
+      notifiedSigners: told,
     });
   } catch (error: unknown) {
     const scoped = firmScopeResponse(c, error);
@@ -258,18 +266,12 @@ app.post(
         );
       }
 
-      // Update all pending signers to declined status and rotate their
-      // access tokens so stale signing URLs become inert. (P5.6)
+      // The recalled envelope stops everybody (`signingRefusal`); a new token
+      // makes the links they hold inert as well (P5.6). The signers used to be
+      // marked as declined too, so the page and the audit trail of a recalled
+      // document said that each of them had refused to sign it.
       const signers = await getEnvelopeSigners(envelopeId);
       for (const signer of signers) {
-        // 'sent' is the status an invited signer actually has — it was missing,
-        // so the people most likely to be mid-signing were never closed off.
-        if (signer.status === 'pending' || signer.status === 'sent' || signer.status === 'viewed') {
-          await updateSignerStatus(signer.id, 'declined', {
-            declined_at: new Date().toISOString(),
-            decline_reason: 'Envelope recalled by admin',
-          });
-        }
         try {
           await rotateSignerToken(signer.id, 'envelope_recalled');
         } catch {
@@ -293,22 +295,8 @@ app.post(
         },
       });
 
-      // Send recall notification emails to all signers
-      log.info(`📧 Sending recall notifications to ${signers.length} signers`);
-      for (const signer of signers) {
-        try {
-          await sendRecallNotification({
-            signerEmail: signer.email,
-            signerName: signer.name,
-            envelopeTitle: envelope.title,
-            reason,
-          });
-          log.info('✅ Recall notification sent to:', { email: signer.email });
-        } catch (emailError) {
-          log.error(`❌ Failed to send recall notification to ${signer.email}:`, emailError);
-          // Continue with other signers even if one fails
-        }
-      }
+      const signerCount = whoSigns(signers).length;
+      await tellThoseAsked(signers, envelope.title);
 
       // Admin audit trail (non-blocking — §12.2)
       AdminAuditService.record({
@@ -320,7 +308,7 @@ app.post(
         severity: 'warning',
         entityType: 'envelope',
         entityId: envelopeId,
-        metadata: { reason: reason || 'No reason provided', signerCount: signers.length },
+        metadata: { reason: reason || 'No reason provided', signerCount },
       }).catch(() => {});
 
       // P5.4 — webhook fan-out for recall.
@@ -331,7 +319,7 @@ app.post(
         payload: {
           envelope: { id: envelope.id, title: envelope.title, status: 'voided' },
           reason: reason || null,
-          signer_count: signers.length,
+          signer_count: signerCount,
         },
       });
 

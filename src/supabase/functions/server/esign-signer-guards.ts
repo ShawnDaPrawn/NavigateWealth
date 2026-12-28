@@ -48,6 +48,18 @@ export function isCarbonCopy(signer: RecordLike | null | undefined): boolean {
   return (signer as { kind?: unknown } | null | undefined)?.kind === 'cc';
 }
 
+/** Everybody a document waits for: they are counted, a "receives a copy" recipient is not. */
+export function whoSigns<T extends RecordLike>(recipients: readonly T[]): T[] {
+  return recipients.filter((recipient) => !isCarbonCopy(recipient));
+}
+
+/** "1 of 2 signed". */
+export function signingProgress(recipients: readonly RecordLike[]) {
+  const signers = whoSigns(recipients);
+  const signedCount = signers.filter(({ status }) => status === 'signed').length;
+  return { totalSigners: signers.length, signedCount };
+}
+
 export function isSignerTurn(envelope: RecordLike, signer: RecordLike): boolean {
   if ((envelope.signing_mode || 'sequential') === 'parallel') return true;
   const signerOrder = Number(signer.order || 1);

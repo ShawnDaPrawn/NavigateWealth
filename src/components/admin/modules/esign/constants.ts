@@ -7,6 +7,7 @@
  */
 
 import type { EnvelopeStatus, SignerStatus, FieldType } from './types';
+import type { SignerStanding } from './utils/standing';
 import {
   FileText,
   Send,
@@ -110,7 +111,7 @@ export const ENVELOPE_STATUS_CONFIG: Record<EnvelopeStatus, StatusConfig> = {
 /**
  * Unified signer status configuration.
  */
-export const SIGNER_STATUS_CONFIG: Record<SignerStatus, StatusConfig> = {
+export const SIGNER_STATUS_CONFIG: Record<SignerStanding, StatusConfig> = {
   pending: {
     label: 'Pending',
     badgeClass: 'bg-gray-100 text-gray-800 border-gray-200',
@@ -152,6 +153,18 @@ export const SIGNER_STATUS_CONFIG: Record<SignerStatus, StatusConfig> = {
     badgeClass: 'bg-red-100 text-red-800 border-red-200',
     dotClass: 'bg-red-500',
     icon: XCircle,
+  },
+  not_signed: {
+    label: 'Did not sign',
+    badgeClass: 'bg-gray-100 text-gray-800 border-gray-200',
+    dotClass: 'bg-gray-500',
+    icon: Clock,
+  },
+  copy: {
+    label: 'Receives a copy',
+    badgeClass: 'bg-gray-100 text-gray-800 border-gray-200',
+    dotClass: 'bg-gray-500',
+    icon: Send,
   },
 } as const;
 

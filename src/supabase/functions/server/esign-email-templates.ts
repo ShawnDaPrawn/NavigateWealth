@@ -60,7 +60,7 @@ function formatDate(iso: string): string {
   });
 }
 
-function plural(count: number, noun: string): string {
+export function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
@@ -234,7 +234,8 @@ export async function createRecallEmail(params: {
 export async function createSigningCompleteEmail(params: {
   signerName: string;
   envelopeTitle: string;
-  signedAt: string;
+  /** Left out for somebody who only gets a copy: they signed nothing. */
+  signedAt?: string | null;
   certificateAvailable: boolean;
   /** A client finds the document in the portal. Anybody else has only this email. */
   isClient: boolean;
@@ -242,7 +243,7 @@ export async function createSigningCompleteEmail(params: {
   const { signerName, envelopeTitle, signedAt, certificateAvailable, isClient } = params;
   const html = await render(
     `<p>The document ${strong(envelopeTitle)} has been fully executed. All required signatures were collected.</p>` +
-      `<p>Your signature was recorded on ${strong(formatDate(signedAt))}.</p>` +
+      (signedAt ? `<p>Your signature was recorded on ${strong(formatDate(signedAt))}.</p>` : '') +
       (certificateAvailable
         ? '<p>A completion certificate has been generated and is included with the attached document.</p>'
         : '') +
@@ -258,7 +259,7 @@ export async function createSigningCompleteEmail(params: {
   );
   const text = createPlainTextEmail(
     `Hello ${signerName},\n\nThe document "${envelopeTitle}" has been fully executed.\n` +
-      `Your signature was recorded on ${formatDate(signedAt)}.\n` +
+      (signedAt ? `Your signature was recorded on ${formatDate(signedAt)}.\n` : '') +
       (certificateAvailable
         ? '\nA completion certificate is included with the attached document.\n'
         : '') +
@@ -347,7 +348,7 @@ export async function createDeclinedEmail(params: {
   const html = await render(
     `<p>${strong(signerName)} (${escapeHtml(signerEmail)}) has declined to sign ${strong(envelopeTitle)}.</p>` +
       (reason ? panel('Reason provided', typed(reason)) : '<p>No reason was provided.</p>') +
-      '<p>The envelope status has been updated to <strong>Declined</strong>. You may void this envelope and create a new one if needed.</p>',
+      '<p>The envelope status has been updated to <strong>Declined</strong>. Nobody can sign it any more. You can prepare a new one if needed.</p>',
     {
       title: 'Document Declined',
       subtitle: escapeHtml(envelopeTitle),
@@ -406,9 +407,12 @@ export async function createStuckEnvelopeEmail(params: {
 }): Promise<EsignEmail> {
   const { senderName, envelopeId, envelopeTitle, days, signerCount } = params;
   const sentAgo = `${plural(days, 'day')} ago`;
-  const recipients = plural(signerCount, 'recipient');
+  const unopened =
+    signerCount === 1
+      ? 'the signer has not opened it yet'
+      : `none of the ${signerCount} signers has opened it yet`;
   const html = await render(
-    `<p>You sent ${strong(envelopeTitle)} ${sentAgo} and none of the ${recipients} have opened it yet.</p>` +
+    `<p>You sent ${strong(envelopeTitle)} ${sentAgo} and ${unopened}.</p>` +
       "<p>Common next steps: resend the invite, verify the recipient's email address, or void the envelope if it is no longer needed.</p>",
     {
       title: 'Envelope Still Unopened',
@@ -420,7 +424,7 @@ export async function createStuckEnvelopeEmail(params: {
     },
   );
   const text = createPlainTextEmail(
-    `${hello(senderName)}\n\nYou sent "${envelopeTitle}" ${sentAgo} and none of the ${recipients} have opened it yet.\n\n` +
+    `${hello(senderName)}\n\nYou sent "${envelopeTitle}" ${sentAgo} and ${unopened}.\n\n` +
       `Consider sending a reminder, checking the recipient email, or voiding the envelope if it is no longer needed.\n\nOpen envelope: ${envelopeUrl(envelopeId)}`,
   );
   return { html, text };

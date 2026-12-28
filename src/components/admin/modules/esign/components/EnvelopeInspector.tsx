@@ -16,6 +16,7 @@ import {
 
 import { StatusBadge } from './StatusBadge';
 import type { EsignEnvelope } from '../types';
+import { expiryMatters, signerStanding } from '../utils/standing';
 import { formatDayTime } from '../../../../../shared/formatting/format';
 
 import { esignApi } from '../api';
@@ -131,7 +132,12 @@ export function EnvelopeInspector({
               <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
                 <span>Envelope</span>
                 {envelope.created_at && <span>· Created {formatDayTime(envelope.created_at)}</span>}
-                {envelope.expires_at && <span>· expires {formatDayTime(envelope.expires_at)}</span>}
+                {envelope.expires_at && expiryMatters(status) && (
+                  <span>
+                    · {status === 'expired' ? 'expired' : 'expires'}{' '}
+                    {formatDayTime(envelope.expires_at)}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={handleCopyId}
@@ -273,9 +279,15 @@ export function EnvelopeInspector({
                               : 'Signed'
                             : isDeclined
                               ? `Declined${signer.decline_reason ? `: “${signer.decline_reason}”` : ''}`
-                              : isCurrent
-                                ? 'Waiting for their signature'
-                                : 'Not their turn yet';
+                              : signer.kind === 'cc'
+                                ? 'Does not sign'
+                                : isDraft
+                                  ? 'Not sent yet'
+                                  : !isActive
+                                    ? 'Nothing is asked of them any more'
+                                    : isCurrent
+                                      ? 'Waiting for their signature'
+                                      : 'Not their turn yet';
                           return (
                             <div key={signer.id} className="ds-tl-i">
                               <span
@@ -303,7 +315,7 @@ export function EnvelopeInspector({
                                   {signer.email} · {line}
                                 </span>
                               </div>
-                              {isCurrent && onSendReminder && (
+                              {isActive && isCurrent && onSendReminder && (
                                 <DsButton
                                   size="sm"
                                   variant="ghost"
@@ -314,7 +326,7 @@ export function EnvelopeInspector({
                                   Remind
                                 </DsButton>
                               )}
-                              <StatusBadge status={signer.status} type="signer" />
+                              <StatusBadge status={signerStanding(status, signer)} type="signer" />
                             </div>
                           );
                         })}
@@ -336,10 +348,12 @@ export function EnvelopeInspector({
                         <span>Created</span>
                         {formatDayTime(envelope.created_at)}
                       </div>
-                      <div>
-                        <span>Expires</span>
-                        {envelope.expires_at ? formatDayTime(envelope.expires_at) : 'Never'}
-                      </div>
+                      {expiryMatters(status) && (
+                        <div>
+                          <span>{status === 'expired' ? 'Expired' : 'Expires'}</span>
+                          {envelope.expires_at ? formatDayTime(envelope.expires_at) : 'Never'}
+                        </div>
+                      )}
                       <div>
                         <span>Envelope ID</span>
                         <span className="font-mono text-[12.5px] text-nw-text-2">
@@ -383,7 +397,7 @@ export function EnvelopeInspector({
                     )}
 
                     {/* Per-Envelope Reminder Settings */}
-                    {!isCompleted && status !== 'voided' && (
+                    {(isActive || isDraft) && (
                       <ReminderConfigPanel envelope={envelopeData} frame="divider" />
                     )}
                   </div>

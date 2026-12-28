@@ -72,6 +72,9 @@ async function call(route: string, status = 200, method = 'GET', body?: unknown)
   expect(res.status, route).toBe(status);
   return res;
 }
+/** Who got the email that the request was recalled. */
+const told = () =>
+  io.sendRecallNotification.mock.calls.map(([mail]) => mail.signerEmail.replace(/@.*/, ''));
 const json = async (...args: Parameters<typeof call>) => (await call(...args)).json();
 const remind = (status = 200, body?: unknown) => call('/remind', status, 'POST', body);
 beforeEach(() => {
@@ -122,32 +125,39 @@ it('never discards completed or partially executed envelopes', async () => {
 
 it.each(['sent', 'viewed', 'draft'])('discards %s only once', async (status) => {
   seed(status);
-  recipients('pending', 'viewed');
-  io.sendRecallNotification.mockRejectedValueOnce(new Error('mail offline'));
-  const route = status === 'draft' ? '' : '?reason=replaced';
-  const count = status === 'draft' ? 0 : 2;
-  const result = await json(route, 200, 'DELETE');
-  expect(result).toMatchObject({ recovery_window_days: 90, notifiedSigners: count });
-  const reason = count ? 'replaced' : 'Discarded by admin';
+  recipients('sent', 'viewed', 'pending', 'cc');
+  // One email fails and one is accepted: only that one counts as told.
+  io.sendRecallNotification
+    .mockRejectedValueOnce(new Error('mail offline'))
+    .mockResolvedValue(true);
+  const sent = status !== 'draft';
+  const result = await json(sent ? '?reason=replaced' : '', 200, 'DELETE');
+  expect(result).toMatchObject({ recovery_window_days: 90, notifiedSigners: sent ? 1 : 0 });
+  const reason = sent ? 'replaced' : 'Discarded by admin';
   expect(kvStore.get(key)).toMatchObject({ deleted_by: 'sender', delete_reason: reason });
   expect(await json('', 200, 'DELETE')).toMatchObject({ already: true });
-  expect(io.sendRecallNotification).toHaveBeenCalledTimes(count);
+  expect(told()).toEqual(sent ? ['sent', 'viewed'] : []);
   expect(await getSignerByToken('old-pending')).toEqual(
-    count ? null : expect.objectContaining({ id: 'pending' }),
+    sent ? null : expect.objectContaining({ id: 'pending' }),
   );
 });
 
 it('recalls pending invitations, preserves completed signatures and notifies the sender', async () => {
   seed('partially_signed', { created_by_user_id: 'owner' });
-  recipients('signed', 'sent', 'viewed', 'pending');
+  recipients('signed', 'sent', 'viewed', 'pending', 'cc');
   io.sendRecallNotification.mockRejectedValueOnce(new Error('mail offline'));
   const reason = 'Incorrect date';
   const { envelope } = await json('/recall', 200, 'POST', { reason });
   expect(envelope).toMatchObject({ status: 'voided', void_reason: reason });
+  // The sender took the document back. Nobody refused to sign it, and neither
+  // the page nor the audit trail may say that they did.
   const statuses = envelope.signers.map((s: { status: string }) => s.status);
-  expect(statuses).toEqual(['signed', 'declined', 'declined', 'declined']);
+  expect(statuses).toEqual(['signed', 'sent', 'viewed', 'pending', 'sent']);
+  const { events } = await json('/audit');
+  expect(JSON.stringify(events)).not.toMatch(/declined|signer_status_changed/);
   expect(await getSignerByToken('old-sent')).toBeNull();
-  expect(io.sendRecallNotification).toHaveBeenCalledTimes(4);
+  // Whoever was never asked has not heard of the document.
+  expect(told()).toEqual(['signed', 'sent', 'viewed']);
   expect(io.enqueue.mock.calls[0][0]).toMatchObject({ userId: 'owner', metadata: { reason } });
   expect(io.emitWebhookEvent.mock.calls[0][0].payload).toMatchObject({ signer_count: 4, reason });
   await call('/recall', 400, 'POST', {});

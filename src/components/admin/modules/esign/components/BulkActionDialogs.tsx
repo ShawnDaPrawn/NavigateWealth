@@ -301,7 +301,9 @@ export function BulkVoidDialog({
           <AlertDialogDescription>
             {phase === 'confirm' && (
               <span>
-                Void {envelopeIds.length} selected envelope(s). This action cannot be undone.
+                Void {envelopeIds.length} selected envelope{envelopeIds.length === 1 ? '' : 's'}.
+                This action cannot be undone. The signers are not told by email, but their signing
+                links stop working.
               </span>
             )}
             {phase === 'preview' && 'Review the preview below, then confirm to void.'}

@@ -30,13 +30,16 @@ vi.mock('../webhook-service.ts', () => ({ emitWebhookEvent: vi.fn(async () => un
 vi.mock('../esign-packet-service.ts', () => ({ advancePacketRunFromCompletion: vi.fn() }));
 vi.mock('../esign-postgres-repo.ts', () => ({}));
 const pdf = new Uint8Array([37, 80, 68, 70]);
-const files = vi.hoisted(() => ({ sealed: 0, stored: null as Uint8Array | null }));
+const files = vi.hoisted(() => ({ sealed: 0, reason: '', stored: null as Uint8Array | null }));
 vi.mock('../esign-certificates.ts', () => ({
   generateCompletionCertificate: async () => ({ success: true, pdfBuffer: pdf }),
 }));
 // Like the real one: every seal has its own fingerprint.
 vi.mock('../esign-pdf-protect.ts', () => ({
-  signAndProtectPdf: async () => new Uint8Array([...pdf, ++files.sealed]),
+  signAndProtectPdf: async (_pdf: Uint8Array, { reason }: { reason: string }) => {
+    files.reason = reason;
+    return new Uint8Array([...pdf, ++files.sealed]);
+  },
 }));
 vi.mock('../esign-pdf.service.ts', () => ({
   PDFService: { burnIn: async () => ({ pdfBuffer: pdf }), mergeCertificate: async () => pdf },
@@ -110,8 +113,31 @@ it('sends the signed copy to the sender and to every signer', async () => {
   expect(history()).toEqual([]);
   expect(bell()).toMatchObject({
     userId: 'adviser-1',
-    body: '"Letter of appointment" was signed by all 2 recipient(s).',
+    body: '"Letter of appointment" was signed by 2 signers.',
   });
+  expect(files.reason).toBe('Signed by 2 signers — document sealed');
+});
+
+it('does not say that somebody who only gets a copy has signed', async () => {
+  const key = `${EsignKeys.PREFIX_SIGNER}signer-1`;
+  const copy = { kind: 'cc', status: 'pending', signed_at: undefined };
+  kvStore.set(key, { ...(kvStore.get(key) as object), ...copy });
+  vi.mocked(sendEmail).mockResolvedValue(true);
+  expect(await completeEnvelope(id)).toEqual({ success: true });
+
+  const [toSender, toSigner, toCopy] = mailed();
+  expect(toSender.text).toContain('Signer 0 (signed');
+  expect(toSender.text + toSender.html).not.toContain('Signer 1');
+  expect(toSigner.text).toContain('Your signature was recorded on');
+  // They used to read that their signature was recorded, at that very moment.
+  expect(toCopy).toMatchObject({ to: people[1], attachments: [{ type: 'application/pdf' }] });
+  expect(`${toCopy.text}${toCopy.html}`).not.toMatch(/your signature/i);
+  expect(bell()).toMatchObject({
+    body: '"Letter of appointment" was signed by 1 signer.',
+    metadata: { signer_count: 1 },
+  });
+  expect(files.reason).toBe('Signed by 1 signer — document sealed');
+  expect(history('digital_signature_applied')).toMatchObject([{ metadata: { signerCount: 1 } }]);
 });
 
 it('greets the sender by name, or without one, and never as "Sender"', async () => {

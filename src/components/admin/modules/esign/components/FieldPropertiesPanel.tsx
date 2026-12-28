@@ -124,8 +124,7 @@ function fieldDisplayName(f: EsignField, idx: number): string {
   if (meta.helpText && typeof meta.helpText === 'string') {
     return meta.helpText.length > 32 ? `${meta.helpText.slice(0, 32)}…` : meta.helpText;
   }
-  const typed = `${f.type[0].toUpperCase()}${f.type.slice(1)}`;
-  return `${typed} field #${idx + 1} (page ${f.page + 1})`;
+  return `${fieldLabel(f)} #${idx + 1} (page ${f.page})`;
 }
 
 // Text-format presets for the validation editor. Each option maps to a

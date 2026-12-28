@@ -6,11 +6,12 @@
  */
 
 import { DsPill, type DsTone } from '../../../layout/page';
-import type { EnvelopeStatus, SignerStatus } from '../types';
+import type { EnvelopeStatus } from '../types';
 import { ENVELOPE_STATUS_CONFIG, SIGNER_STATUS_CONFIG } from '../constants';
+import type { SignerStanding } from '../utils/standing';
 
 interface StatusBadgeProps {
-  status: EnvelopeStatus | SignerStatus;
+  status: EnvelopeStatus | SignerStanding;
   type: 'envelope' | 'signer';
   /** Kept for callers; the board's pills carry a dot, not an icon. */
   showIcon?: boolean;
@@ -20,6 +21,8 @@ interface StatusBadgeProps {
 const TONE: Record<string, DsTone> = {
   draft: 'neutral',
   pending: 'neutral',
+  not_signed: 'neutral',
+  copy: 'neutral',
   sent: 'warn',
   viewed: 'warn',
   otp_verified: 'warn',
@@ -43,7 +46,7 @@ export function StatusBadge({ status, type }: StatusBadgeProps) {
   const config =
     type === 'envelope'
       ? ENVELOPE_STATUS_CONFIG[status as EnvelopeStatus]
-      : SIGNER_STATUS_CONFIG[status as SignerStatus];
+      : SIGNER_STATUS_CONFIG[status as SignerStanding];
   const label = config?.label ?? status;
   if (!label) return null;
   return <DsPill tone={TONE[status] ?? 'info'}>{sentenceCase(label)}</DsPill>;

@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   XCircle,
+  Mail,
   Send,
   Eye,
   ArrowRight,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Badge } from '../../../../ui/badge';
 import type { EsignEnvelope, SigningMode } from '../types';
+import { IN_FLIGHT_STATUSES, signerStanding, whoSigns } from '../utils/standing';
 
 interface SigningProgressTimelineProps {
   envelope: EsignEnvelope;
@@ -83,6 +85,20 @@ const SIGNER_STATUS_CONFIG: Record<
     lineColor: 'bg-cyan-300',
     label: 'OTP Verified',
   },
+  not_signed: {
+    icon: <Clock className="h-5 w-5" />,
+    color: 'text-gray-600',
+    bgColor: 'bg-gray-100',
+    lineColor: 'bg-gray-200',
+    label: 'Did not sign',
+  },
+  copy: {
+    icon: <Mail className="h-5 w-5" />,
+    color: 'text-gray-600',
+    bgColor: 'bg-gray-100',
+    lineColor: 'bg-gray-200',
+    label: 'Receives a copy',
+  },
 };
 
 function formatTime(dateString?: string | null): string {
@@ -105,8 +121,14 @@ export function SigningProgressTimeline({
 }: SigningProgressTimelineProps) {
   const signers = [...(envelope.signers || [])].sort((a, b) => (a.order || 1) - (b.order || 1));
   const signingMode: SigningMode = envelope.signing_mode || 'sequential';
-  const signedCount = signers.filter((s) => s.status === 'signed').length;
-  const totalSigners = signers.length;
+  const signing = whoSigns(signers);
+  const signedCount = signing.filter((s) => s.status === 'signed').length;
+  const totalSigners = signing.length;
+  // Whose turn it is, while the document is open.
+  const next =
+    signingMode === 'sequential' && IN_FLIGHT_STATUSES.has(envelope.status)
+      ? signing.find((s) => s.status !== 'signed' && s.status !== 'declined')
+      : undefined;
   const percentComplete = totalSigners > 0 ? Math.round((signedCount / totalSigners) * 100) : 0;
 
   if (signers.length === 0) {
@@ -156,13 +178,11 @@ export function SigningProgressTimeline({
       {/* Timeline */}
       <div className={`relative ${compact ? 'space-y-2' : 'space-y-0'}`}>
         {signers.map((signer, index) => {
-          const config = SIGNER_STATUS_CONFIG[signer.status] || SIGNER_STATUS_CONFIG.pending;
+          const config =
+            SIGNER_STATUS_CONFIG[signerStanding(envelope.status, signer)] ||
+            SIGNER_STATUS_CONFIG.pending;
           const isLast = index === signers.length - 1;
-          const isCurrentTurn =
-            signingMode === 'sequential' &&
-            signer.status !== 'signed' &&
-            signer.status !== 'declined' &&
-            index === signers.findIndex((s) => s.status !== 'signed' && s.status !== 'declined');
+          const isCurrentTurn = signer === next;
 
           return (
             <div key={signer.id} className="relative flex gap-3">

@@ -36,7 +36,12 @@ import { enqueue as enqueueInAppNotification } from './esign-inapp-notifications
 import { enqueueCompletion, kickCompletionDrain } from './esign-completion-queue.ts';
 import { inviteToSign, nextInLine } from './esign-invitations.ts';
 import { documentSender } from './esign-sender.ts';
-import { assertSignerFieldOwnership, signingRefusal } from './esign-signer-guards.ts';
+import {
+  assertSignerFieldOwnership,
+  signingProgress,
+  signingRefusal,
+  whoSigns,
+} from './esign-signer-guards.ts';
 import { rememberUsedLink } from './esign-used-links.ts';
 
 const log = createModuleLogger('esign-signer-submit-routes');
@@ -230,10 +235,10 @@ app.post(
         // Not all signers have signed yet — handle next-signer notification and progress updates
         const envelopeForProgress = await getEnvelopeDetails(signer.envelope_id);
         const currentMode = envelopeForProgress?.signing_mode || 'sequential';
-        const allSigners = await getEnvelopeSigners(signer.envelope_id);
-        const sorted = [...allSigners].sort((a, b) => (a.order || 0) - (b.order || 0));
-        const signedCount = sorted.filter((s) => s.status === 'signed').length;
-        const totalSigners = sorted.length;
+        const sorted = whoSigns(await getEnvelopeSigners(signer.envelope_id)).sort(
+          (a, b) => (a.order || 0) - (b.order || 0),
+        );
+        const { signedCount, totalSigners } = signingProgress(sorted);
         const sender = await documentSender(envelopeForProgress?.created_by_user_id);
 
         // One after the other: the next in line is told that it is their turn.
