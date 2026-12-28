@@ -185,23 +185,32 @@ function buildIssueTaskPayload(issue: QualityIssue) {
   };
 }
 
-/** Tasks whose checklist or link to their issue is not stored yet: a second try goes on with them. */
-const unlinkedTasks = new Map<string, Awaited<ReturnType<typeof TasksAPI.createTask>>>();
+/** Tasks that are not linked to their issue yet: a second try goes on where the first one failed. */
+const unlinkedTasks = new Map<
+  string,
+  { task: Awaited<ReturnType<typeof TasksAPI.createTask>>; hasChecklist: boolean }
+>();
 
 export async function createQualityIssueRemediationTask(issue: QualityIssue) {
   const taskPlan = buildQualityIssueTaskPlan(issue);
-  const task =
-    unlinkedTasks.get(issue.fingerprint) ??
-    (await TasksAPI.createTask(buildIssueTaskPayload(issue)));
-  unlinkedTasks.set(issue.fingerprint, task);
-  await TasksAPI.saveChecklist(
-    task.id,
-    taskPlan.checklist.map((text, index) => ({
-      id: `${task.id}-issue-step-${index + 1}`,
-      text,
-      completed: false,
-    })),
-  );
+  const made = unlinkedTasks.get(issue.fingerprint) ?? {
+    task: await TasksAPI.createTask(buildIssueTaskPayload(issue)),
+    hasChecklist: false,
+  };
+  unlinkedTasks.set(issue.fingerprint, made);
+  const { task } = made;
+  // Only once: somebody may have ticked a step before the link is tried again.
+  if (!made.hasChecklist) {
+    await TasksAPI.saveChecklist(
+      task.id,
+      taskPlan.checklist.map((text, index) => ({
+        id: `${task.id}-issue-step-${index + 1}`,
+        text,
+        completed: false,
+      })),
+    );
+    made.hasChecklist = true;
+  }
   const workflow = await updateQualityIssueWorkflow({
     fingerprint: issue.fingerprint,
     linkedTaskId: task.id,

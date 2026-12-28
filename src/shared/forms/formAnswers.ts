@@ -115,40 +115,75 @@ const isBlank = (value: unknown): boolean =>
   (typeof value === 'string' && !value.trim()) ||
   (Array.isArray(value) && value.length === 0);
 
+/** A copy without a prototype: an answer named like one of its members is an answer all the same. */
+const copyOf = (answers: Answers): Answers => Object.assign(Object.create(null), answers);
+
+/** Each block outside and inside sections, with whether it is shown, given the answers so far. */
+function* blocksShown(
+  items: unknown[],
+  answers: Answers,
+  parentShown = true,
+): Generator<{ block: AnswerBlock; data: Record<string, unknown>; shown: boolean }> {
+  for (const block of items) {
+    if (!isBlock(block)) continue;
+    const data = block.data ?? {};
+    const shown = parentShown && isRequestBlockVisible({ ...block, data }, answers);
+    if (block.type === 'container') yield* blocksShown(list(data.blocks), answers, shown);
+    else yield { block, data, shown };
+  }
+}
+
 /**
  * The answers that count, and the required questions among those asked. What
  * a client typed in a question that is hidden by now counts for nothing, also
- * not in another question's rule. The page draws, counts and sends by this,
- * and the server keeps by it.
+ * not in another question's rule, unless another question that is shown asks
+ * the same. The page draws, counts and sends by this, and the server keeps by
+ * it.
  */
 export function requestAnswerState(request: RequestQuestions, draft: Answers) {
-  const responses: Answers = { ...draft };
-  const required: Array<{ key: string; label: string }> = [];
-  const ask = (items: unknown[]) => {
-    for (const block of items) {
-      if (!isBlock(block)) continue;
-      const data = block.data ?? {};
-      if (!isRequestBlockVisible({ ...block, data }, responses)) {
-        for (const key of formAnswerSlots([block]).keys()) delete responses[key];
-      } else if (block.type === 'container') {
-        ask(list(data.blocks));
-      } else if (block.type === 'field_grid') {
-        list(data.fields).forEach((item, i) => {
-          const field = isPlainObject(item) ? item : {};
-          const key = gridAnswerKey(block.id, field, i);
-          if (field.required) required.push({ key, label: String(field.label ?? key) });
-        });
+  const blocks = list(request.blocks);
+  const typed = copyOf(draft);
+  const responses = copyOf(draft);
+  /** The shown blocks that ask for an answer. */
+  const askedBy = new Map<string, Set<AnswerBlock>>();
+  let settled = false;
+  // A rule can read a question further down, which may be hidden itself: go round until
+  // nothing changes. The count ends it for questions that hide each other in a ring.
+  for (let rounds = formAnswerSlots(blocks).size + 1; !settled && rounds > 0; rounds--) {
+    settled = true;
+    for (const { block, shown } of blocksShown(blocks, responses)) {
+      for (const key of formAnswerSlots([block]).keys()) {
+        const by = askedBy.get(key) ?? new Set();
+        askedBy.set(key, by);
+        if (shown) by.add(block);
+        else by.delete(block);
+        if (!(key in typed) || key in responses === by.size > 0) continue;
+        if (shown) responses[key] = typed[key];
+        else delete responses[key];
+        settled = false;
       }
     }
-  };
-  const blocks = list(request.blocks);
-  if (blocks.length > 0) ask(blocks);
-  else {
+  }
+  // By what is shown in the end, so that nothing is asked for that the page does not draw.
+  const required: Array<{ key: string; label: string }> = [];
+  for (const { block, data, shown } of blocksShown(blocks, responses)) {
+    if (!shown || block.type !== 'field_grid') continue;
+    list(data.fields).forEach((item, i) => {
+      const field = isPlainObject(item) ? item : {};
+      const key = gridAnswerKey(block.id, field, i);
+      if (field.required) required.push({ key, label: String(field.label ?? key) });
+    });
+  }
+  if (blocks.length === 0) {
     for (const field of request.fields ?? []) {
       if (field.required) required.push({ key: field.id, label: field.label });
     }
   }
-  return { responses, required, missing: required.filter(({ key }) => isBlank(responses[key])) };
+  return {
+    responses: { ...responses },
+    required,
+    missing: required.filter(({ key }) => isBlank(responses[key])),
+  };
 }
 
 function cleanValue(value: unknown): unknown | Error {

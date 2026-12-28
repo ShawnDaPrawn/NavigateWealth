@@ -401,6 +401,8 @@ describe('createQualityIssueRemediationTask', () => {
     await expect(createQualityIssueRemediationTask(issue)).rejects.toThrow('Link failed');
     expect((await createQualityIssueRemediationTask(issue)).task).toEqual(task);
     expect(mockCreateTask).toHaveBeenCalledOnce();
+    // The steps were stored at the second try. Storing them again would undo what was ticked since.
+    expect(mockSaveChecklist).toHaveBeenCalledTimes(2);
     // Once it is linked, a new request for the same issue is a new task.
     await createQualityIssueRemediationTask(issue);
     expect(mockCreateTask).toHaveBeenCalledTimes(2);
