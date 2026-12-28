@@ -493,6 +493,9 @@ function addMissing(held: unknown, added: unknown, field: string): unknown[] {
   ];
 }
 
+/** The income a profile gets from an import that gave the amount. */
+const INCOME_FIELDS = ['grossIncome', 'grossMonthlyIncome', 'grossAnnualIncome'] as const;
+
 /** The two kinds of ID: the document that shows one, and the field its number is kept in. */
 const ID_NUMBER_FIELDS = { 'national-id': 'idNumber', passport: 'passportNumber' };
 
@@ -551,6 +554,7 @@ export function answersToCome(
   const names = [
     ...FIELD_MAP.map((field) => field.profileKey),
     ...['idNumber', 'idCountry', 'passportNumber', 'passportCountry'],
+    ...INCOME_FIELDS,
     ...ENTRY_LISTS,
   ];
   const added = (name: string) => {
@@ -618,7 +622,12 @@ export function mergeProfileOnApproval(
   }
 
   // Start from the existing profile to preserve all enriched data
-  const merged = mergeProfileChanges(flatProfile(existingProfile), updates);
+  const profile = flatProfile(existingProfile);
+  // R0 on the profile counts too: it is what a client has whose income was taken out.
+  if (appProfile.grossIncome && INCOME_FIELDS.every((field) => profile[field] === undefined)) {
+    for (const field of INCOME_FIELDS) updates[field] = appProfile[field];
+  }
+  const merged = mergeProfileChanges(profile, updates);
 
   // Update metadata timestamp
   if (merged.metadata && typeof merged.metadata === 'object') {

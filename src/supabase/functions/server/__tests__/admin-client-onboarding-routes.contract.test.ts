@@ -95,6 +95,20 @@ describe('admin onboarding permissions', () => {
 });
 
 describe('POST /add', () => {
+  it.each([
+    ['sa_id', '', 'South Africa'],
+    ['', '', 'South Africa'],
+    ['passport', '', ''],
+    ['passport', 'Kenya', 'Kenya'],
+  ])('with ID type "%s" and nationality "%s" stores "%s"', async (idType, nationality, stored) => {
+    expect((await post('/add', { ...client, idType, nationality })).status).toBe(201);
+    const profile = kvStore.get(profileKey) as Record<string, Record<string, unknown>>;
+    expect(profile.personalInformation.nationality).toBe(stored);
+    expect(kvStore.get(`application:${String(profile.applicationId)}`)).toMatchObject({
+      application_data: { nationality: stored },
+    });
+  });
+
   it('attributes the review to the signed-in administrator and reserves consent for the client', async () => {
     const response = await post('/add', {
       ...client,

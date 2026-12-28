@@ -4,6 +4,7 @@
  */
 
 import { answerList } from '../../../shared/client-profile/answerList.ts';
+import { incomeFromApplication } from '../../../shared/client-profile/income.ts';
 import { hasEmployer, hasPartner } from '../../../shared/client-profile/profileAnswers.ts';
 import type {
   ApplicationData,
@@ -194,12 +195,10 @@ export function buildClientProfileFromApplication(
     selfEmployedIndustry: appData.selfEmployedIndustry || '',
     selfEmployedDescription: appData.selfEmployedDescription || '',
 
-    // Income (stored as 0 since application only collects ranges)
-    grossIncome: 0,
+    // Income (0 unless an import gave the amount: the application asks for a range)
+    ...incomeFromApplication(appData.grossMonthlyIncome),
     netIncome: 0,
-    grossMonthlyIncome: 0,
     netMonthlyIncome: 0,
-    grossAnnualIncome: 0,
     netAnnualIncome: 0,
 
     // Family

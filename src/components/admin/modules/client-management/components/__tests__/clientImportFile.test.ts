@@ -153,6 +153,24 @@ describe('the type of an identity number', () => {
   });
 });
 
+describe('an identity number and a date of birth', () => {
+  it('refuses a number with a wrong digit, and a date that is not the one in the number', async () => {
+    const [typo, other, both] = await read(
+      { 'ID Type': 'sa_id', 'ID Number': '8506155012081' },
+      { 'ID Type': 'sa_id', 'ID Number': '8506155012089', 'Date of Birth': '1985-06-16' },
+      { 'ID Type': 'sa_id', 'ID Number': '8506155012089', 'Date of Birth': '15/06/1985' },
+    );
+    expect(typo.errors).toEqual(['SA ID number has a wrong digit']);
+    expect(other.errors).toEqual(['Date of birth is not the one in the SA ID number']);
+    expect(both.errors).toEqual(['Date of birth must be written like 1985-06-15']);
+  });
+
+  it('takes a date of birth that was left out from the number', async () => {
+    const row = await readOne({ 'ID Type': 'sa_id', 'ID Number': '8506155012089' });
+    expect(row).toMatchObject({ valid: true, data: { dateOfBirth: '1985-06-15' } });
+  });
+});
+
 describe('the sheet', () => {
   it('numbers the rows as Excel does, also after an empty one', async () => {
     const sheet = XLSX.utils.json_to_sheet([person]);
@@ -163,7 +181,7 @@ describe('the sheet', () => {
 });
 
 describe('the template', () => {
-  it('keeps what is typed as text where Excel would take it apart, and can be read back', async () => {
+  it('keeps what is typed as text where Excel would take it apart, and leaves out its example', async () => {
     const blobs: Blob[] = [];
     vi.stubGlobal(
       'URL',
@@ -180,7 +198,8 @@ describe('the template', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       rowNum: 2,
-      valid: true,
+      // Whatever else it says is right.
+      errors: ['This is the example from the template'],
       data: { dateOfBirth: '1985-06-15', residentialPostalCode: '0001' },
     });
 

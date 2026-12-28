@@ -168,7 +168,6 @@ export function validateField(
       if (isNaN(dob.getTime())) return 'Invalid date';
       if (dob > new Date()) return 'Date of birth cannot be in the future';
       const age = computeAge(v);
-      if (age !== null && age < 18) return 'Client must be at least 18 years old';
       if (age !== null && age > 120) return 'Please verify the date of birth';
       return undefined;
     }
