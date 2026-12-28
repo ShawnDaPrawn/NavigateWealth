@@ -4,7 +4,8 @@
  * Audiences are the existing communication groups — the studio deliberately
  * introduces no parallel list system. POPIA invariant: anyone whose
  * `newsletter:{email}` record says `active: false` is excluded from every
- * campaign audience, whatever group membership says.
+ * campaign audience, whatever group membership says. So is a closed or
+ * suspended client.
  *
  * Split out of newsletter-studio-service.ts (§20.1); the logic is unchanged.
  */
@@ -13,6 +14,7 @@ import { ValidationError } from './error.middleware.ts';
 import { getGroupById, getGroups } from './communication-repo.ts';
 import { getAllClients } from './communication-messaging.ts';
 import { listSubscribers } from './newsletter-service.ts';
+import { listClosedClientEmails } from './closed-client-emails.ts';
 import type { NewsletterAudienceItem, NewsletterListView } from './newsletter-studio-types.ts';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -36,6 +38,12 @@ type SubscriberRecord = Awaited<ReturnType<typeof listSubscribers>>[number];
 /** Confirmed and still-active subscribers — the only ones a campaign may reach. */
 function eligibleSubscribers(subscribers: SubscriberRecord[]): SubscriberRecord[] {
   return subscribers.filter((s) => s.confirmed && s.active);
+}
+
+/** Addresses no campaign may reach, whichever list they are on. */
+async function listExcluded(subscribers: SubscriberRecord[]): Promise<Set<string>> {
+  const optedOut = subscribers.filter((s) => s.active === false).map((s) => s.email.toLowerCase());
+  return new Set([...optedOut, ...(await listClosedClientEmails())]);
 }
 
 function firstNameOf(name: string | undefined, email: string): string {
@@ -83,9 +91,7 @@ export async function resolveAudience(listIds: string[]): Promise<ResolvedAudien
   }
 
   const subscribers = await listSubscribers();
-  const unsubscribed = new Set(
-    subscribers.filter((s) => s.active === false).map((s) => s.email.toLowerCase()),
-  );
+  const excluded = await listExcluded(subscribers);
 
   const byEmail = new Map<string, NewsletterAudienceItem>();
   let excludedUnsubscribed = 0;
@@ -97,7 +103,7 @@ export async function resolveAudience(listIds: string[]): Promise<ResolvedAudien
       excludedInvalid++;
       return;
     }
-    if (unsubscribed.has(email)) {
+    if (excluded.has(email)) {
       excludedUnsubscribed++;
       return;
     }
@@ -139,8 +145,11 @@ export async function listAudienceLists(): Promise<NewsletterListView[]> {
     getGroups({ limit: 1000 }),
     listSubscribers().catch(() => [] as SubscriberRecord[]),
   ]);
+  const excluded = await listExcluded(subscribers);
   const eligibleEmails = new Set(
-    eligibleSubscribers(subscribers).map((s) => s.email.toLowerCase()),
+    eligibleSubscribers(subscribers)
+      .map((s) => s.email.toLowerCase())
+      .filter((email) => !excluded.has(email)),
   );
 
   const lists = groups.map((group): NewsletterListView => {
@@ -154,7 +163,7 @@ export async function listAudienceLists(): Promise<NewsletterListView[]> {
       // in the eligible set; adding clientIds.length would count them twice.
       const reachable = new Set([
         ...eligibleEmails,
-        ...externalContacts.map((c) => c.email.toLowerCase()),
+        ...externalContacts.map((c) => c.email.toLowerCase()).filter((e) => !excluded.has(e)),
       ]);
       return {
         id: group.id,

@@ -41,6 +41,7 @@ interface MatcherGroup {
   type?: string;
   filterConfig?: GroupFilterConfig;
   clientIds?: string[];
+  manualClientIds?: string[];
   externalContacts?: unknown[];
   clientCount?: number;
   [key: string]: unknown;
@@ -233,28 +234,12 @@ export function recalculateGroupMembership(
   groups: MatcherGroup[],
   clients: MatcherClient[],
 ): MatcherGroup[] {
-  return groups.map((group) => {
-    // Skip manual groups (no filters or no active filters)
-    if (!group.filterConfig || !hasActiveFilters(group.filterConfig)) {
-      return group; // Keep existing clientIds for manual groups
-    }
-
-    // For dynamic groups, recalculate members based on filters
-    const matchingClientIds = clients
-      .filter((client) => clientMatchesFilters(client, group.filterConfig!))
-      .map((client) => client.id);
-
-    return {
-      ...group,
-      clientIds: matchingClientIds,
-      clientCount: matchingClientIds.length + (group.externalContacts?.length ?? 0),
-      updatedAt: new Date().toISOString(),
-    };
-  });
+  return groups.map((group) => recalculateSingleGroupMembership(group, clients));
 }
 
 /**
- * Recalculate membership for a single group.
+ * Recalculate membership for a single group: whoever its rules match, and the
+ * clients chosen by hand on top. A group without rules is returned as it is.
  */
 export function recalculateSingleGroupMembership(
   group: MatcherGroup,
@@ -264,14 +249,15 @@ export function recalculateSingleGroupMembership(
     return group;
   }
 
-  const matchingClientIds = clients
-    .filter((client) => clientMatchesFilters(client, group.filterConfig!))
-    .map((client) => client.id);
+  const matching = clients.filter((client) => clientMatchesFilters(client, group.filterConfig!));
+  const clientIds = [
+    ...new Set([...matching.map((client) => client.id), ...(group.manualClientIds ?? [])]),
+  ];
 
   return {
     ...group,
-    clientIds: matchingClientIds,
-    clientCount: matchingClientIds.length + (group.externalContacts?.length ?? 0),
+    clientIds,
+    clientCount: clientIds.length + (group.externalContacts?.length ?? 0),
     updatedAt: new Date().toISOString(),
   };
 }

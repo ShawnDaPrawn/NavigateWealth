@@ -407,6 +407,20 @@ describe('sendCampaign — external contacts', () => {
     );
   });
 
+  it('leaves out someone who used the unsubscribe link, and nobody else', async () => {
+    const id = seedExternalGroupCampaign();
+    kvStore.set('newsletter:one@example.com', {
+      email: 'one@example.com',
+      active: false,
+      unsubscribedAt: '2026-05-01T08:00:00.000Z',
+    });
+    // Signed up for the newsletter and never confirmed: that is not a refusal.
+    kvStore.set('newsletter:two@example.com', { email: 'two@example.com', active: false });
+    const result = await sendCampaign(id, 'admin-1');
+    expect(sendEmailMock.mock.calls.map((call) => call[0].to)).toEqual(['two@example.com']);
+    expect(result).toMatchObject({ status: 'completed', sent: 1 });
+  });
+
   it('asks the transport to throw so an external rejection can be classified', async () => {
     await sendCampaign(seedExternalGroupCampaign(), 'admin-1');
     expect(sendEmailMock.mock.calls[0][0]).toMatchObject({ throwOnError: true });

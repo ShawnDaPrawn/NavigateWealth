@@ -202,6 +202,41 @@ describe('communication group membership', () => {
     await expect(updateGroup(group.id, { name: 'Missing' })).rejects.toThrow('Group not found');
   });
 
+  it('keeps hand-picked clients next to the ones the rules match', async () => {
+    clients.mockResolvedValue([{ id: 'one' }, { id: 'two' }, { id: 'three' }]);
+    const policy = [{ providerName: 'Acme', categoryId: 'RISK' }];
+    store.set('policies:client:one', policy);
+    const { id } = await createGroup({
+      name: 'Advice',
+      clientIds: ['two'],
+      filterConfig: { productFilters },
+    });
+    expect(await repo.getGroup(id)).toMatchObject({ clientIds: ['one', 'two'], clientCount: 2 });
+
+    // Later the rules match somebody else. The person who was chosen stays.
+    store.set('policies:client:one', []);
+    store.set('policies:client:three', policy);
+    await repo.recalculateAllGroupMemberships();
+    expect(await repo.getGroup(id)).toMatchObject({ clientIds: ['three', 'two'] });
+
+    await updateGroup(id, { clientIds: [], filterConfig: { productFilters } });
+    expect(await repo.getGroup(id)).toMatchObject({ clientIds: ['three'], clientCount: 1 });
+  });
+
+  it('does not undo a group saved while the refresh is reading the clients', async () => {
+    store.set('communication:groups:manual', { id: 'manual', clientIds: ['a'] });
+    store.set('communication:groups:rules', { id: 'rules', filterConfig: { productFilters } });
+    clients.mockImplementation(async () => {
+      store.set('communication:groups:manual', { id: 'manual', clientIds: ['a', 'b'] });
+      store.set('communication:groups:rules', { id: 'rules', name: 'Renamed' });
+      return [];
+    });
+    await repo.recalculateAllGroupMemberships();
+    expect(await repo.getGroup('manual')).toEqual({ id: 'manual', clientIds: ['a', 'b'] });
+    expect(await repo.getGroup('rules')).toEqual({ id: 'rules', name: 'Renamed' });
+    expect(kv.set).not.toHaveBeenCalled();
+  });
+
   it('refreshes a stale dynamic group and provider groups from the same active client snapshot', async () => {
     clients.mockResolvedValue([
       {

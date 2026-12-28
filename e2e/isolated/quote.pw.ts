@@ -17,7 +17,11 @@ test('a tax planning quote validates, retains a failed request and retries again
     requests.push(body);
     if (requests.length === 2)
       return { status: 503, json: { error: 'Quote unavailable. Please retry.' } };
-    return { status: 200, json: { success: true, submissionId: 'lead-1' } };
+    // Two numbers, as the server gives them: the Submissions Manager knows only the second.
+    return {
+      status: 200,
+      json: { success: true, submissionId: 'request-1', submissionEntryId: 'lead-1' },
+    };
   });
 
   await page.goto('/get-quote');

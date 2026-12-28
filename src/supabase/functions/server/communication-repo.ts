@@ -254,6 +254,7 @@ export async function createGroup(data: GroupCreate): Promise<Group> {
     );
 
   if (hasFilters) {
+    group.manualClientIds = clientIds;
     try {
       log.info('Group has filters — recalculating membership on create', {
         groupId,
@@ -304,6 +305,8 @@ export async function updateGroup(groupId: string, updates: Partial<Group>): Pro
   const hasFilters =
     filterConfig &&
     Object.values(filterConfig).some((v) => (Array.isArray(v) ? v.length > 0 : v !== undefined));
+
+  if (hasFilters && updates.clientIds) group.manualClientIds = updates.clientIds;
 
   if (hasFilters && updates.filterConfig !== undefined) {
     try {
@@ -408,14 +411,15 @@ export async function updateCampaign(
 export async function recalculateAllGroupMemberships(clients?: MatcherClient[]): Promise<void> {
   log.info('========== STARTING GROUP MEMBERSHIP RECALCULATION ==========');
 
+  // The clients take seconds to read. The groups are read after them, so that a
+  // group somebody saves in the meantime is not written back from an old copy.
+  const clientList = clients || (await fetchMatcherClients());
+
   const allGroups = await getAllGroups();
   log.info('Fetched groups for recalculation', {
     groupCount: allGroups.length,
     groupNames: allGroups.map((g) => g.name),
   });
-
-  // If clients not provided, fetch them
-  const clientList = clients || (await fetchMatcherClients());
 
   log.info('Starting group matching', {
     groupCount: allGroups.length,
@@ -424,8 +428,8 @@ export async function recalculateAllGroupMemberships(clients?: MatcherClient[]):
 
   const updatedGroups = recalculateGroupMembership(allGroups, clientList);
 
-  // Save all updated groups
-  for (const group of updatedGroups) {
+  // Only the groups with rules changed; the matcher returns the others as they are.
+  for (const group of updatedGroups.filter((updated, i) => updated !== allGroups[i])) {
     log.info('Saving updated group', {
       groupId: group.id,
       groupName: group.name,

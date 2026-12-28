@@ -14,6 +14,7 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { newsletterSubscriberRecords } from './repositories/newsletter-studio-repository.ts';
 import { resolveClientFirstName, resolveClientLastName } from './client-display-name.ts';
+import { isClosedOrSuspended } from './closed-client-emails.ts';
 import {
   addNewsletterSubscriber,
   addNewsletterSubscribersBulk,
@@ -196,6 +197,15 @@ export async function bulkAddSubscribers(
 
       if (existing && existing.confirmed && existing.active) {
         results.skipped++;
+        continue;
+      }
+
+      // One address typed in is a decision; a row in a spreadsheet is not. The
+      // list may be older than the opt-out, and nobody is shown the difference.
+      if (existing?.active === false && existing.unsubscribedAt) {
+        results.errors.push(
+          `${email} unsubscribed, so was not added. If they asked to come back, use Re-subscribe in the list.`,
+        );
         continue;
       }
 
@@ -465,7 +475,7 @@ export async function reconcileClientsToSubscribers(): Promise<{
   const clientEmails = new Map<string, { email: string; firstName: string; surname: string }>();
 
   for (const profile of profiles) {
-    if (!profile) continue;
+    if (!profile || isClosedOrSuspended(profile)) continue;
     const profileEmail = (
       profile.email ||
       profile.personalInformation?.email ||

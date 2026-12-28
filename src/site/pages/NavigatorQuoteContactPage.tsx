@@ -189,7 +189,7 @@ export function NavigatorQuoteContactPage() {
           phone: values.phone.trim(),
         },
         service: selectedService,
-        parentSubmissionId: result.submissionId ?? result.submissionEntryId ?? '',
+        parentSubmissionId: result.submissionEntryId ?? '',
       };
       navigate(`/get-quote/${selectedService}`, { state: routerState });
       return null;

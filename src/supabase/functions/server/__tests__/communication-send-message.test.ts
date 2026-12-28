@@ -42,6 +42,13 @@ vi.mock('../communication-attachments.ts', () => ({
     name: file.name,
     url: `https://storage.example/${file.name}`,
   })),
+  loadAttachments: vi.fn(async (refs: { name: string }[]) =>
+    refs.map((ref) => ({
+      ...ref,
+      url: `https://storage.example/${ref.name}`,
+      content: 'JVBERi0=',
+    })),
+  ),
 }));
 
 vi.mock('../kv_store.tsx', async () => {
@@ -405,6 +412,35 @@ describe('sendDirectMessage — visibility in the Communication Centre', () => {
     expect(result.status).toBe('completed');
     expect(kvStore.has(`communication_log:client-1:${result.messageId}`)).toBe(true);
     setSpy.mockRestore();
+  });
+});
+
+describe('sendDirectMessage — a file the browser uploaded first', () => {
+  it('emails the stored file, links it in the portal and lists it in the history', async () => {
+    const uploaded = {
+      id: 'file-1',
+      name: 'Fees.pdf',
+      path: '1_Fees.pdf',
+      bucket: 'make-91ed8379-communication',
+      type: 'application/pdf',
+      size: 5_000_000,
+    };
+
+    const { messageId } = await sendDirectMessage('admin-1', {
+      ...baseMessage,
+      attachments: [uploaded],
+    });
+
+    expect(sendEmailMock.mock.calls.at(-1)?.[0]).toMatchObject({
+      attachments: [{ filename: 'Fees.pdf', content: 'JVBERi0=' }],
+    });
+    expect(kvStore.get(`communication_log:client-1:${messageId}`)).toMatchObject({
+      attachments: [{ name: 'Fees.pdf', url: 'https://storage.example/Fees.pdf' }],
+    });
+    expect(kvStore.get(`communication:campaigns:${messageId}`)).toMatchObject({
+      attachments: [uploaded],
+    });
+    expect(JSON.stringify([...kvStore.values()])).not.toContain('JVBERi0=');
   });
 });
 

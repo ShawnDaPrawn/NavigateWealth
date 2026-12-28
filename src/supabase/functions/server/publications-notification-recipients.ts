@@ -1,6 +1,7 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { APIError } from './error.middleware.ts';
+import { listClosedClientEmails } from './closed-client-emails.ts';
 import { backfillLegacyNewsletterSubscribersToGroup } from './newsletter-group-service.ts';
 import {
   chunkArray,
@@ -189,7 +190,10 @@ async function collectRecipientsFromAllLegacySubscriptions(
     for (const row of rows) {
       const subscription = row.value as NewsletterSubscription | null;
       const email = subscription?.email?.trim().toLowerCase();
-      if (!email || !subscription?.confirmed || subscription.active === false) continue;
+      if (!email) continue;
+      // The group can still hold someone who has unsubscribed.
+      if (subscription?.active === false) recipientMap.delete(email);
+      if (!subscription?.confirmed || subscription.active === false) continue;
       if (recipientMap.has(email)) continue;
 
       const firstName = subscription.name || extractFirstName(email);
@@ -275,5 +279,8 @@ export async function collectArticleNotificationRecipients(
     }
   }
 
-  return [...recipientMap.values()].sort((a, b) => a.email.localeCompare(b.email));
+  const closed = await listClosedClientEmails();
+  return [...recipientMap.values()]
+    .filter(({ email }) => !closed.has(email))
+    .sort((a, b) => a.email.localeCompare(b.email));
 }

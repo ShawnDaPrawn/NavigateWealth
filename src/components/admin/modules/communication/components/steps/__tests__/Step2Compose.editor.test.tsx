@@ -97,4 +97,42 @@ describe('Step2Compose with the real editor', () => {
     expect(seen.bodyHtml).toContain('width="560"');
     expect(seen.bodyHtml).not.toContain('data:');
   });
+
+  // Quill sends only picked and dropped files to the uploader. A picture inside
+  // pasted text stayed in the message, which made it too large to send.
+  describe('a picture inside pasted text', () => {
+    const PASTED = '<p>Fees</p><p><img src="data:image/png;base64,eA=="></p><p>Regards</p>';
+    const paste = (editor: Quill) =>
+      act(async () => editor.clipboard.dangerouslyPasteHTML(0, PASTED, 'user'));
+
+    it('is stored like the others, in its place', async () => {
+      vi.stubGlobal(
+        'createImageBitmap',
+        vi.fn(async () => ({ width: 300, height: 200, close: vi.fn() })),
+      );
+      uploadFile.mockResolvedValue({ url: 'https://storage.example/pasted.png' });
+      const { editor, seen } = renderComposer();
+      await paste(editor);
+      await waitFor(() => expect(seen.bodyHtml).toContain('https://storage.example/pasted.png'));
+      expect(seen.bodyHtml).not.toContain('data:');
+      expect(seen.bodyHtml).toMatch(/Fees.*pasted\.png.*width="300".*Regards/);
+      expect(seen.updates).toBeLessThan(MAX_UPDATES);
+    });
+
+    it('is taken out when it cannot be stored, and the text stays', async () => {
+      vi.stubGlobal(
+        'createImageBitmap',
+        vi.fn(async () => {
+          throw new Error('not a picture');
+        }),
+      );
+      const { editor, seen } = renderComposer();
+      await paste(editor);
+      await waitFor(() => expect(seen.bodyHtml).not.toContain('data:'));
+      expect(editor.getText()).toContain('Fees');
+      expect(editor.getText()).toContain('Regards');
+      const next = screen.getByRole('button', { name: /Continue to review/ });
+      await waitFor(() => expect(next).toHaveProperty('disabled', false));
+    });
+  });
 });

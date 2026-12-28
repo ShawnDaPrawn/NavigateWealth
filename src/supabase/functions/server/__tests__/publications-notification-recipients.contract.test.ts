@@ -144,6 +144,17 @@ describe('collectArticleNotificationRecipients — the Newsletter Contacts group
     ]);
   });
 
+  it('leaves out a member who has unsubscribed since they were added', async () => {
+    seedGroup({ externalContacts: [{ email: 'Left@Example.com' }], clientIds: ['c1', 'c2'] });
+    seedProfile('c1', { email: 'gone@example.com' });
+    seedProfile('c2', { email: 'stays@example.com' });
+    seedLegacy('left@example.com', { active: false });
+    seedLegacy('gone@example.com', { active: false });
+
+    const recipients = await collectArticleNotificationRecipients();
+    expect(recipients.map((r) => r.email)).toEqual(['stays@example.com']);
+  });
+
   it('skips a clientId with no resolvable email rather than inventing one', async () => {
     seedGroup({ clientIds: ['has-email', 'no-profile', 'no-email'] });
     seedProfile('has-email', { email: 'kept@example.com' });

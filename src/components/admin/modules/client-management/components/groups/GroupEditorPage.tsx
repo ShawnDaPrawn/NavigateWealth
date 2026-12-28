@@ -46,6 +46,7 @@ import {
   type GroupEditorView,
 } from './groupModel';
 import { useGroupEditorOptions } from './useClientGroups';
+import { handPickedClientIds } from '@/shared/communication/handPickedClients';
 import { Crumbs } from '../Crumbs';
 
 interface GroupEditorPageProps {
@@ -74,7 +75,7 @@ export function GroupEditorPage({ group, onClose, onChanged }: GroupEditorPagePr
   );
   const [name, setName] = useState(group?.name ?? '');
   const [description, setDescription] = useState(group?.description ?? '');
-  const [selectedClientIds, setSelectedClientIds] = useState<string[]>(group?.clientIds ?? []);
+  const [selectedClientIds, setSelectedClientIds] = useState(() => handPickedClientIds(group));
   const [filterConfig, setFilterConfig] = useState<GroupFilterConfig>(group?.filterConfig ?? {});
   const [externalContacts, setExternalContacts] = useState<ExternalContact[]>(
     group?.externalContacts ?? [],

@@ -165,6 +165,18 @@ describe('Group editor page', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Group updated'));
   });
 
+  it('counts and saves only the chosen clients of a group with rules', async () => {
+    api.getGroups.mockResolvedValue([
+      { ...groups[0], clientIds: ['match-1', 'match-2', 'chosen'], manualClientIds: ['chosen'] },
+    ]);
+    api.updateGroup.mockResolvedValue({});
+    wrap(<GroupEditorRoute groupId="g-hnw" onClose={vi.fn()} />);
+    await screen.findByRole('tab', { name: 'Manual selection · 1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save group' }));
+    await waitFor(() => expect(api.updateGroup).toHaveBeenCalled());
+    expect(api.updateGroup.mock.calls[0][1].clientIds).toEqual(['chosen']);
+  });
+
   it('deletes from the ⋯ menu after a confirmation', async () => {
     api.deleteGroup.mockResolvedValue(undefined);
     const onClose = vi.fn();

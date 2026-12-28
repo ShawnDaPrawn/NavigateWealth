@@ -9,6 +9,7 @@ import { Provider } from '../../../product-management';
 import { FilterBuilder } from './FilterBuilder';
 import { ManualSelection } from './ManualSelection';
 import { toast } from 'sonner';
+import { handPickedClientIds } from '@/shared/communication/handPickedClients';
 
 interface GroupEditorProps {
   group: Partial<ClientGroup> | null;
@@ -30,7 +31,7 @@ export function GroupEditor({
   const isNewsletterSystemGroup = group?.id === 'sys_newsletter_contacts';
   const [name, setName] = useState(group?.name || '');
   const [description, setDescription] = useState(group?.description || '');
-  const [selectedClientIds, setSelectedClientIds] = useState<string[]>(group?.clientIds || []);
+  const [selectedClientIds, setSelectedClientIds] = useState(() => handPickedClientIds(group));
   const [filterConfig, setFilterConfig] = useState<GroupFilterConfig>(group?.filterConfig || {});
   const [externalContacts, setExternalContacts] = useState<ExternalContact[]>(
     group?.externalContacts || [],
