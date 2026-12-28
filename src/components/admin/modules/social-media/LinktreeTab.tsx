@@ -53,6 +53,7 @@ import {
 } from './linktree/linktreeModel';
 import { QuickAddDialog } from './linktree/QuickAddDialog';
 import { LinktreeSettingsDialog } from './linktree/LinktreeSettingsDialog';
+import { useChangesInTurn } from './linktree/useChangesInTurn';
 
 export function LinktreeTab() {
   const [links, setLinks] = useState<LinktreeLink[]>([]);
@@ -89,13 +90,13 @@ export function LinktreeTab() {
   // Data fetching
   // --------------------------------------------------------------------------
 
+  const { inTurn, readNewest } = useChangesInTurn();
   const [loadError, setLoadError] = useState<string | null>(null);
   const fetchData = useCallback(async () => {
     try {
-      const [linksData, settingsData] = await Promise.all([
-        linktreeApi.links(),
-        linktreeApi.settings(),
-      ]);
+      const [linksData, settingsData] = await readNewest(() =>
+        Promise.all([linktreeApi.links(), linktreeApi.settings()]),
+      );
       setLinks(linksData);
       setSettings(settingsData);
       setLoadError(null);
@@ -105,7 +106,7 @@ export function LinktreeTab() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [readNewest]);
 
   useEffect(() => {
     fetchData();
@@ -131,10 +132,10 @@ export function LinktreeTab() {
         enabled: formEnabled,
       };
       if (editingLink) {
-        await linktreeApi.update(editingLink.id, link);
+        await inTurn(() => linktreeApi.update(editingLink.id, link));
         toast.success('Link updated');
       } else {
-        await linktreeApi.add(link);
+        await inTurn(() => linktreeApi.add(link));
         toast.success('Link created');
       }
       setEditDialog(false);
@@ -146,19 +147,21 @@ export function LinktreeTab() {
     } finally {
       setSaving(false);
     }
-  }, [formTitle, formUrl, formDescription, formEnabled, editingLink, fetchData]);
+  }, [formTitle, formUrl, formDescription, formEnabled, editingLink, inTurn, fetchData]);
 
   const handleQuickAdd = useCallback(
     async (template: QuickAddTemplate) => {
       const templateKey = `${template.title}-${template.url}`;
       setAddingTemplateId(templateKey);
       try {
-        await linktreeApi.add({
-          title: template.title,
-          url: normalizeNavigateWealthUrl(template.url),
-          description: template.description,
-          enabled: true,
-        });
+        await inTurn(() =>
+          linktreeApi.add({
+            title: template.title,
+            url: normalizeNavigateWealthUrl(template.url),
+            description: template.description,
+            enabled: true,
+          }),
+        );
         toast.success(`Added "${template.title}"`);
         await fetchData();
       } catch (err) {
@@ -168,32 +171,32 @@ export function LinktreeTab() {
         setAddingTemplateId(null);
       }
     },
-    [fetchData],
+    [inTurn, fetchData],
   );
 
   const handleDelete = useCallback(
     async (id: string) => {
       try {
-        await linktreeApi.remove(id);
+        await inTurn(() => linktreeApi.remove(id));
         toast.success('Link deleted');
         await fetchData();
       } catch {
         toast.error('Failed to delete link');
       }
     },
-    [fetchData],
+    [inTurn, fetchData],
   );
 
   const handleToggleEnabled = useCallback(
     async (link: LinktreeLink) => {
       try {
-        await linktreeApi.update(link.id, { enabled: !link.enabled });
+        await inTurn(() => linktreeApi.update(link.id, { enabled: !link.enabled }));
         await fetchData();
       } catch {
         toast.error('Failed to toggle link');
       }
     },
-    [fetchData],
+    [inTurn, fetchData],
   );
 
   const handleMove = useCallback(
@@ -208,13 +211,13 @@ export function LinktreeTab() {
       // Moved on the screen at once, so that a second press starts from the new order.
       setLinks(sorted.map((link) => ({ ...link, order: ids.indexOf(link.id) })));
       try {
-        await linktreeApi.reorder(ids);
+        await inTurn(() => linktreeApi.reorder(ids));
       } catch {
         toast.error('Failed to reorder');
       }
       await fetchData();
     },
-    [links, fetchData],
+    [links, inTurn, fetchData],
   );
 
   const handleSaveSettings = useCallback(async () => {
@@ -226,12 +229,14 @@ export function LinktreeTab() {
         if (val.trim()) cleanProfiles[key] = normalizeNavigateWealthUrl(val);
       }
 
-      await linktreeApi.saveSettings({
-        title: sTitle,
-        bio: sBio,
-        theme: sTheme,
-        socialProfiles: cleanProfiles,
-      });
+      await inTurn(() =>
+        linktreeApi.saveSettings({
+          title: sTitle,
+          bio: sBio,
+          theme: sTheme,
+          socialProfiles: cleanProfiles,
+        }),
+      );
       setSettingsDialog(false);
       toast.success('Settings saved');
       await fetchData();
@@ -240,7 +245,7 @@ export function LinktreeTab() {
     } finally {
       setSaving(false);
     }
-  }, [sTitle, sBio, sTheme, sSocialProfiles, fetchData]);
+  }, [sTitle, sBio, sTheme, sSocialProfiles, inTurn, fetchData]);
 
   const openEdit = (link?: LinktreeLink) => {
     setEditingLink(link || null);

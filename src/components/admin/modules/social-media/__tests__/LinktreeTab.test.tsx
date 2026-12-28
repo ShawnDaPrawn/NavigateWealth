@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { toast } from 'sonner';
-import { fireEvent, render, screen, waitFor, within } from '@/test/utils';
+import { act, fireEvent, render, screen, waitFor, within } from '@/test/utils';
 import { CATEGORY_LABELS, QUICK_ADD_TEMPLATES, validateLinkForm } from '../linktree/linktreeModel';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }));
@@ -164,21 +164,90 @@ describe('LinktreeTab with links', () => {
     expect(api.put).toHaveBeenLastCalledWith('/linktree/reorder', { orderedIds: ['book', 'news'] });
   });
 
-  it('starts a second move from the first one, and stays on the screen meanwhile', async () => {
-    const last = { ...news, id: 'last', title: 'Podcast', order: 2 };
-    api.get.mockImplementation(async (path: string) => ({
-      data: path.endsWith('/links') ? [news, book, last] : settings,
-    }));
-    render(<LinktreeTab />);
-    await screen.findByText('Podcast');
-    api.put.mockReturnValue(new Promise(() => undefined));
-    fireEvent.click(screen.getByRole('button', { name: 'Move Podcast up' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Move Podcast up' }));
-    expect(api.put.mock.calls.map(([, sent]) => sent.orderedIds)).toEqual([
-      ['news', 'last', 'book'],
-      ['last', 'news', 'book'],
-    ]);
-    expect(screen.getByText('Newsletter')).toBeTruthy();
+  describe('two moves in quick succession', () => {
+    const podcast = { ...news, id: 'podcast', title: 'Podcast', order: 2 };
+    const up = () => fireEvent.click(screen.getByRole('button', { name: 'Move Podcast up' }));
+    const shown = () =>
+      screen
+        .getAllByRole('button', { name: /^Move .* up$/ })
+        .map((button) => button.getAttribute('aria-label')?.slice(5, -3));
+    const sent = () => api.put.mock.calls.map(([, body]) => body.orderedIds);
+
+    /** A server that answers when the test says so, and stores each order it is given. */
+    async function openSlowTab() {
+      let stored = [news, book, podcast];
+      const answers: Array<(fails?: Error) => void> = [];
+      api.get.mockImplementation(async (path: string) => ({
+        data: path.endsWith('/links') ? stored : settings,
+      }));
+      api.put.mockImplementation(
+        (_path: string, { orderedIds }: { orderedIds: string[] }) =>
+          new Promise<void>((resolve, reject) => {
+            answers.push((fails) => {
+              if (fails) return reject(fails);
+              stored = stored.map((link) => ({ ...link, order: orderedIds.indexOf(link.id) }));
+              resolve();
+            });
+          }),
+      );
+      render(<LinktreeTab />);
+      await screen.findByText('Podcast');
+      return async (call: number, fails?: Error) => {
+        await waitFor(() => expect(answers).toHaveLength(call));
+        await act(async () => answers[call - 1](fails));
+      };
+    }
+
+    it('saves the second once the first is stored, so that the newest order is the last', async () => {
+      const answer = await openSlowTab();
+      up();
+      up();
+      expect(shown()).toEqual(['Podcast', 'Newsletter', 'Book a call']);
+      await waitFor(() => expect(sent()).toEqual([['news', 'podcast', 'book']]));
+
+      await answer(1);
+      await waitFor(() => expect(sent()).toHaveLength(2));
+      expect(sent()[1]).toEqual(['podcast', 'news', 'book']);
+      // The list is not read in between: it would put the first order back.
+      expect(shown()).toEqual(['Podcast', 'Newsletter', 'Book a call']);
+      expect(api.get).toHaveBeenCalledTimes(2);
+
+      await answer(2);
+      await waitFor(() => expect(api.get.mock.calls.length).toBeGreaterThan(2));
+      expect(shown()).toEqual(['Podcast', 'Newsletter', 'Book a call']);
+    });
+
+    it('does not show a list that was read before the second move', async () => {
+      const answer = await openSlowTab();
+      let release: (value: unknown) => void = () => undefined;
+      const slow = new Promise((resolve) => (release = resolve));
+      up();
+      await waitFor(() => expect(sent()).toHaveLength(1));
+      api.get.mockReturnValueOnce(slow);
+      await answer(1);
+      await waitFor(() => expect(api.get).toHaveBeenCalledTimes(4));
+
+      up();
+      const older = [news, { ...podcast, order: 1 }, { ...book, order: 2 }];
+      await act(async () => release({ data: older }));
+      expect(shown()).toEqual(['Podcast', 'Newsletter', 'Book a call']);
+
+      await answer(2);
+      await waitFor(() => expect(api.get.mock.calls.length).toBeGreaterThan(4));
+      expect(shown()).toEqual(['Podcast', 'Newsletter', 'Book a call']);
+    });
+
+    it('saves the second also when the first one failed', async () => {
+      const answer = await openSlowTab();
+      up();
+      up();
+      await answer(1, new Error('offline'));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to reorder'));
+      await answer(2);
+      await waitFor(() => expect(api.get.mock.calls.length).toBeGreaterThan(2));
+      expect(shown()).toEqual(['Podcast', 'Newsletter', 'Book a call']);
+      expect(toast.error).toHaveBeenCalledTimes(1);
+    });
   });
 
   it.each([
