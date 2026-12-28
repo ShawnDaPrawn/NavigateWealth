@@ -352,10 +352,8 @@ This is an automated daily digest from Navigate Wealth.
  *     sits at the profile root and there is no `personalInformation` object at
  *     all, so `client.dateOfBirth` is undefined for all of them.
  *
- * `advice-engine-service.ts` already reads `profile.dateOfBirth || profile.date_of_birth`
- * for the same reason. Caught in review of #232; the first version of this route
- * read only the nested value and would have reported a quiet day for an entire
- * client population.
+ * Caught in review of #232; the first version of this route read only the nested
+ * value and would have reported a quiet day for an entire client population.
  */
 function resolveDateOfBirth(client: CommunicationClient): string | undefined {
   if (client.dateOfBirth) return client.dateOfBirth;

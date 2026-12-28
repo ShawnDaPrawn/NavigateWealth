@@ -62,7 +62,7 @@ export function mountModuleRoutes(app: Hono) {
   lazy(app, '/social-library', () => import('./social/social-channel-assets-routes.ts'));
   lazy(app, '/social-partners', () => import('./social/social-partners-routes.ts'));
   lazy(app, '/calendar', () => import('./calendar-routes.ts'));
-  lazy(app, '/advice-engine', () => import('./advice-engine/advice-engine-routes.ts'));
+  lazy(app, '/advice-engine', () => import('./advice-engine/advice-engine-roa-routes.ts'));
   lazy(app, '/applications', () => import('./client-applications-routes.ts'));
   lazy(app, '/newsletter', () => import('./newsletter.ts'));
   lazy(app, '/newsletter-studio', () => import('./newsletter-studio-routes.ts'));

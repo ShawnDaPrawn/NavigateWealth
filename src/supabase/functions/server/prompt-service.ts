@@ -65,16 +65,16 @@ async function saveIndex(agentId: string, context: PromptContext, index: PromptI
   } satisfies PromptIndex);
 }
 
+const neverPublished = (agentId: string, context: PromptContext): PromptMeta => ({
+  agentId,
+  context,
+  versionCount: 0,
+  updatedAt: new Date().toISOString(),
+});
+
 async function getMeta(agentId: string, context: PromptContext): Promise<PromptMeta> {
   const existing = (await kv.get(metaKey(agentId, context))) as PromptMeta | null;
-  return (
-    existing ?? {
-      agentId,
-      context,
-      versionCount: 0,
-      updatedAt: new Date().toISOString(),
-    }
-  );
+  return existing ?? neverPublished(agentId, context);
 }
 
 async function saveMeta(agentId: string, context: PromptContext, meta: PromptMeta) {
@@ -106,24 +106,27 @@ export async function setDraftPrompt(
   await kv.set(draftKey(agentId, context), prompt);
 }
 
+/**
+ * Write the seed where there is no prompt yet, and give back the prompt in force.
+ *
+ * Every question to an assistant comes past here, so it asks once for all three
+ * records and writes only what is missing. Writing the details back each time would
+ * also undo a publish made in between.
+ */
 export async function ensureSeeded(
   agentId: string,
   context: PromptContext,
   seedPrompt: string,
-): Promise<void> {
-  const existingActive = await getActivePrompt(agentId, context);
-  if (!existingActive) {
-    await kv.set(activeKey(agentId, context), seedPrompt);
-  }
-  const existingDraft = await getDraftPrompt(agentId, context);
-  if (!existingDraft) {
-    await kv.set(draftKey(agentId, context), seedPrompt);
-  }
-  // Ensure meta exists
-  const meta = await getMeta(agentId, context);
-  if (!meta.lastPublishedAt) {
-    await saveMeta(agentId, context, meta);
-  }
+): Promise<string> {
+  const [active, draft, meta] = await kv.mget([
+    activeKey(agentId, context),
+    draftKey(agentId, context),
+    metaKey(agentId, context),
+  ]);
+  if (!active) await kv.set(activeKey(agentId, context), seedPrompt);
+  if (!draft) await setDraftPrompt(agentId, context, seedPrompt);
+  if (!meta) await saveMeta(agentId, context, neverPublished(agentId, context));
+  return typeof active === 'string' && active ? active : seedPrompt;
 }
 
 /**

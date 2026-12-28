@@ -114,16 +114,6 @@ describe('risk-planning FNA', () => {
     expect((await app.request('/fna-1', { headers: auth })).status).toBe(200);
   });
 
-  it("403s a stranger hard-deleting another client's FNA, without deleting it", async () => {
-    signedInAs(STRANGER, 'client');
-    kvGet.mockResolvedValue(fna);
-
-    const res = await app.request('/hard-delete/fna-1', { method: 'DELETE', headers: auth });
-
-    expect(res.status).toBe(403);
-    expect(kvDel).not.toHaveBeenCalled();
-  });
-
   it("403s a stranger archiving another client's FNA, without writing it", async () => {
     signedInAs(STRANGER, 'client');
     kvGet.mockResolvedValue(fna);

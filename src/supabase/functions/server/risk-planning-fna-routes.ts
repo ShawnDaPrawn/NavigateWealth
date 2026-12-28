@@ -586,53 +586,6 @@ riskPlanningFnaRoutes.delete('/archive/:fnaId', async (c) => {
   }
 });
 
-/**
- * DELETE /hard-delete/:fnaId
- * Permanently delete FNA from database (use with caution)
- * Note: This is a hard delete for development/testing purposes
- */
-riskPlanningFnaRoutes.delete('/hard-delete/:fnaId', async (c) => {
-  try {
-    log.info('📥 DELETE /risk-planning-fna/hard-delete/:fnaId');
-    const user = await authenticateUser(c.req.header('Authorization'));
-
-    const fnaId = c.req.param('fnaId')!;
-    const fna = await kv.get(`risk_planning_fna:${fnaId}`);
-
-    if (!fna) {
-      return c.json(
-        {
-          success: false,
-          error: 'FNA not found',
-        },
-        404,
-      );
-    }
-
-    await assertStaffRecordAccess(user, fna, 'risk-planning-fna:hard-delete');
-
-    await withdrawFromLatest('risk', fna.clientId, fnaId);
-    await kv.del(`risk_planning_fna:${fnaId}`);
-
-    // Remove from client's FNA list
-    const listKey = `risk_planning_fna:${fna.clientId}:list`;
-    const list = (await kv.get(listKey)) || [];
-    const updatedList = list.filter((id: string) => id !== fnaId);
-    await kv.set(listKey, updatedList);
-    log.info('✅ Removed from client FNA list:', { fnaId });
-
-    log.info('✅ Risk Planning FNA permanently deleted:', { fnaId });
-
-    return c.json({
-      success: true,
-      message: 'FNA permanently deleted',
-    });
-  } catch (error) {
-    log.error('❌ Error deleting FNA:', error);
-    return fnaErrorResponse(c, error);
-  }
-});
-
 // Root handlers for health check
 riskPlanningFnaRoutes.get('/', (c) =>
   c.json({ service: 'risk-planning-fna', status: 'active', version: SYSTEM_VERSION }),

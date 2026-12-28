@@ -117,6 +117,7 @@ vi.mock('../supabase-sdk.ts', () => ({
 }));
 
 import {
+  DOCUMENT_MAX_BYTES,
   ATTACHMENT_ALLOWED_MIME,
   ATTACHMENT_MAX_BYTES,
   calculateHash,
@@ -194,8 +195,7 @@ describe('initializeStorageBuckets', () => {
     const byName = Object.fromEntries(store.created.map((c) => [c.name, c.options]));
     expect(byName[SIGNATURES].allowedMimeTypes).toEqual(['image/png', 'image/jpeg']);
     expect(byName[CERTIFICATES].allowedMimeTypes).toEqual(['application/pdf']);
-    // The attachments bucket is the one a signer can write to, so its list is
-    // images and PDFs only — no Office formats, which the documents bucket takes.
+    // The attachments bucket is the one a signer can write to: images and PDFs only.
     expect(byName[ATTACHMENTS].allowedMimeTypes).toEqual([
       'application/pdf',
       'image/png',
@@ -204,9 +204,8 @@ describe('initializeStorageBuckets', () => {
       'image/heif',
       'image/webp',
     ]);
-    expect(byName[DOCUMENTS].allowedMimeTypes).toContain(
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    );
+    // What is sent for signing is a PDF, never a Word file.
+    expect(byName[DOCUMENTS].allowedMimeTypes).toEqual(['application/pdf']);
   });
 
   it('leaves an existing bucket alone', async () => {
@@ -645,23 +644,30 @@ describe('validateDocument', () => {
     });
   });
 
-  it('rejects an extension outside pdf, doc and docx', () => {
-    expect(validateDocument(new Uint8Array(2048), 'script.exe')).toEqual({
-      valid: false,
-      error: 'Unsupported file type. Only PDF and Word documents are allowed.',
-    });
-    expect(validateDocument(new Uint8Array(2048), 'noextension')).toMatchObject({ valid: false });
-  });
+  it.each(['anything.docx', 'anything.doc', 'script.exe', 'mandate.pdf.exe', 'noextension'])(
+    'takes only a PDF, so not %s',
+    (name) => {
+      // Word files passed until December 2026, with whatever was in them, and were
+      // stored as if they were a PDF. The signer was then sent a page that could
+      // not show the document.
+      expect(validateDocument(pdfBuffer(), name)).toEqual({
+        valid: false,
+        error: expect.stringContaining('Only a PDF can be sent for signing'),
+      });
+    },
+  );
 
-  it('accepts anything at all under a .docx name, which is worth knowing', () => {
-    // There is no content check for Word documents — only the extension and the
-    // 1KB floor. The upload route then labels whatever arrives as
-    // `application/pdf` when it stores it, so the bucket's MIME allow-list does
-    // not catch it either. Pinned because it is the current behaviour, not
-    // because it is right; tightening it is a product decision about whether
-    // Word uploads are still a supported path.
-    expect(validateDocument(new Uint8Array(2048), 'anything.docx')).toEqual({ valid: true });
-    expect(validateDocument(new Uint8Array(2048), 'anything.doc')).toEqual({ valid: true });
+  it('rejects a PDF that is too large to stamp in memory, and says how large it may be', () => {
+    const large = new Uint8Array(DOCUMENT_MAX_BYTES + 1);
+    large.set(bytes('%PDF-1.7'));
+
+    expect(validateDocument(large, 'scan.pdf')).toEqual({
+      valid: false,
+      error: expect.stringContaining('larger than 25MB'),
+    });
+    expect(validateDocument(large.subarray(0, DOCUMENT_MAX_BYTES), 'scan.pdf')).toEqual({
+      valid: true,
+    });
   });
 
   it('is case-insensitive about the extension', () => {

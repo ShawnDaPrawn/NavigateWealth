@@ -7,6 +7,7 @@ dist
 /build
 /tmp
 supabase/.temp
+.env
 .env.local
 e2e/.env.local
 .env.*.local
