@@ -169,3 +169,34 @@ it('retains an answer without a binding and copies only available envelope ident
   ).toBe(1);
   expect(fields.map((f) => f.value)).toEqual(['', 'product', '', 'keep']);
 });
+
+it('prints a choice from the record in words, not as the code the profile stores', async () => {
+  const signer = {
+    ...signerDefaults,
+    id: 'primary',
+    name: 'Kim',
+    email: 'kim@example.org',
+    client_id: clientId,
+  };
+  kvGet.mockResolvedValue({
+    maritalStatus: 'life-partner',
+    residentialCity: 'Durban',
+    residentialProvince: 'kwazulu-natal',
+  });
+  resolveCanonicalValueForClient.mockResolvedValue({ value: 'married', source: 'profile' });
+  const fields: EsignField[] = (
+    ['client.marital_status', 'client.address', 'key:profile_marital_status'] as const
+  ).map((token) => ({
+    ...fieldDefaults,
+    id: token,
+    type: 'text',
+    value: '',
+    metadata: { prefill: { token } },
+  }));
+  await resolvePrefilledFields(fields, { signer, signers: [signer], envelope: {} });
+  expect(fields.map((field) => field.value)).toEqual([
+    'Life Partner',
+    'Durban, KwaZulu-Natal',
+    'Married',
+  ]);
+});

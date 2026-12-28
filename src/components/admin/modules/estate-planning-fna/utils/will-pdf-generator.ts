@@ -8,6 +8,7 @@
 
 import jsPDF from 'jspdf';
 import { navigateWealthPdfSaveFileName } from '../../../../../utils/pdfPrintTitle';
+import { MARITAL_STATUS_LABELS } from '../components/WillDraftingConstants';
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -131,15 +132,6 @@ const COLORS = {
   amberBg: [255, 251, 235] as [number, number, number],
   amberBorder: [253, 230, 138] as [number, number, number],
   amberText: [146, 64, 14] as [number, number, number],
-};
-
-const MARITAL_STATUS_LABELS: Record<string, string> = {
-  single: 'Single',
-  married_cop: 'Married in Community of Property',
-  married_anc: 'Married ANC with Accrual',
-  married_customary: 'Married under Customary Law',
-  divorced: 'Divorced',
-  widowed: 'Widowed',
 };
 
 const TREATMENT_LABELS: Record<string, string> = {

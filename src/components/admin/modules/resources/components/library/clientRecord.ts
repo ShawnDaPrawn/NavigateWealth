@@ -10,6 +10,12 @@
  * writes it and the nested copy can be stale. A detail missing from both is
  * left out, so the form's box stays blank.
  */
+import {
+  GENDER_OPTIONS,
+  MARITAL_STATUS_OPTIONS,
+  PROVINCE_OPTIONS,
+  answerLabel,
+} from '@/shared/client-profile';
 import type { FormBlock } from '../../builder/types';
 import { isRecordKey } from '../../builder/gridFields';
 
@@ -69,9 +75,9 @@ export function recordValues(client: PickedClient): Record<string, string> {
     profile_last_name: last,
     profile_full_name: [first, last].filter(Boolean).join(' '),
     profile_date_of_birth: from('dateOfBirth'),
-    profile_gender: from('gender'),
+    profile_gender: answerLabel(GENDER_OPTIONS, from('gender')),
     profile_nationality: from('nationality'),
-    profile_marital_status: from('maritalStatus'),
+    profile_marital_status: answerLabel(MARITAL_STATUS_OPTIONS, from('maritalStatus')),
     // Never the picker's own idNumber: it falls back to a passport number.
     profile_id_number: pick(
       from('idNumber'),
@@ -98,7 +104,10 @@ export function recordValues(client: PickedClient): Record<string, string> {
     profile_residential_address_line2: from('residentialAddressLine2'),
     profile_residential_suburb: pick(from('residentialSuburb'), address.suburb),
     profile_residential_city: pick(from('residentialCity'), address.city),
-    profile_residential_province: pick(from('residentialProvince'), address.province),
+    profile_residential_province: answerLabel(
+      PROVINCE_OPTIONS,
+      pick(from('residentialProvince'), address.province),
+    ),
     profile_residential_postal_code: pick(from('residentialPostalCode'), address.postalCode),
     profile_residential_country: pick(from('residentialCountry'), address.country),
   };

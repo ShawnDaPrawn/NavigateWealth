@@ -80,6 +80,29 @@ describe('applicationPdfSections', () => {
     );
   });
 
+  it('prints an answer in words, whichever way it is stored', () => {
+    const data = {
+      ...app.application_data,
+      gender: 'female',
+      maritalStatus: 'married',
+      maritalRegime: 'out_community_accrual',
+      preferredContactMethod: 'phone',
+      residentialProvince: 'western-cape',
+      employmentStatus: 'contract',
+    };
+    const rows = Object.fromEntries(
+      applicationPdfSections({ ...app, application_data: data }).flatMap((s) => s.rows),
+    );
+    expect(rows).toMatchObject({
+      Gender: 'Female',
+      'Marital status': 'Married',
+      'Marital regime': 'Out of Community of Property (with accrual)',
+      'Preferred contact': 'Phone',
+      Province: 'Western Cape',
+      'Employment status': 'Contract Worker',
+    });
+  });
+
   it('names the file after the application number', () => {
     expect(applicationPdfFileName(app)).toBe('Navigate_Wealth_Application_APP-2026-0190.pdf');
   });

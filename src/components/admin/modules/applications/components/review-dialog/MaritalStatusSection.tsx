@@ -1,6 +1,12 @@
 import { Heart, Users } from 'lucide-react';
 import { Label } from '../../../../../ui/label';
 import { Separator } from '../../../../../ui/separator';
+import {
+  MARITAL_REGIME_OPTIONS,
+  MARITAL_STATUS_OPTIONS,
+  answerLabel,
+  hasPartner,
+} from '../../../../../../shared/client-profile';
 import { ReviewSection, ViewField, EditField, EditSelect, SectionProps } from './shared';
 import { MARITAL_STATUSES, MARITAL_REGIMES } from './reviewDialogOptions';
 
@@ -24,7 +30,7 @@ export function MaritalStatusSection({
               onChange={(v) => updateField('maritalStatus', v)}
               options={MARITAL_STATUSES}
             />
-            {(fv('maritalStatus') === 'Married' || fv('maritalStatus') === 'Life Partner') && (
+            {hasPartner(fv('maritalStatus')) && (
               <div className="col-span-2">
                 <EditSelect
                   label="Marital Regime"
@@ -35,7 +41,7 @@ export function MaritalStatusSection({
               </div>
             )}
           </div>
-          {(fv('maritalStatus') === 'Married' || fv('maritalStatus') === 'Life Partner') && (
+          {hasPartner(fv('maritalStatus')) && (
             <div className="contents">
               <Separator />
               <Label className="text-[11px] text-gray-400 uppercase tracking-wider font-medium flex items-center gap-1.5">
@@ -67,14 +73,14 @@ export function MaritalStatusSection({
           <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-4 [&>*:last-child:nth-child(odd)]:col-span-2 md:[&>*:last-child:nth-child(odd)]:col-span-1">
             <ViewField
               label="Marital Status"
-              value={data?.maritalStatus}
+              value={answerLabel(MARITAL_STATUS_OPTIONS, data?.maritalStatus)}
               amended={amendedFields.has('maritalStatus')}
               syncField="maritalStatus"
             />
             {data?.maritalRegime && (
               <ViewField
                 label="Marital Regime"
-                value={data.maritalRegime}
+                value={answerLabel(MARITAL_REGIME_OPTIONS, data.maritalRegime)}
                 amended={amendedFields.has('maritalRegime')}
                 syncField="maritalRegime"
               />

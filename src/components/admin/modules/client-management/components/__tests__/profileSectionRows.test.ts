@@ -2,9 +2,12 @@ import { expect, it } from 'vitest';
 import {
   addressGroups,
   bankingTable,
+  contactGroups,
+  employmentView,
   familyTable,
   healthView,
   kycTable,
+  personalGroups,
 } from '../clientProfile/profileSectionRows';
 
 import { initialProfile } from '../../hooks/clientProfile/initialProfile';
@@ -31,7 +34,7 @@ it('uses custom banking details when supplied and masks account and family ident
   const data = legacyProfile({
     familyMembers: [
       { fullName: 'Kim', idPassportNumber: '12 345 678', isFinanciallyDependent: true },
-      { fullName: 'Sam' },
+      { fullName: 'Sam', relationship: 'child', gender: 'male' },
     ],
     bankAccounts: [
       {
@@ -50,7 +53,7 @@ it('uses custom banking details when supplied and masks account and family ident
   ]);
   expect(familyTable(data).rows).toEqual([
     ['Kim', '', '', '', '•••• 5678', 'Financially dependent'],
-    ['Sam', '', '', '', '', 'Not dependent'],
+    ['Sam', 'Child', '', 'Male', '', 'Not dependent'],
   ]);
 });
 
@@ -97,4 +100,55 @@ it('uses default measurement units and includes treatment and smoking history', 
     ['A', '', '', 'On treatment'],
     ['B', '', '', 'Not on treatment'],
   ]);
+});
+
+it('reads an answer in words, whichever way it is spelled on file', () => {
+  const answers = (fields: Record<string, unknown>) => {
+    const data = legacyProfile(fields);
+    return Object.fromEntries(
+      [
+        ...personalGroups(data),
+        ...contactGroups(data),
+        ...addressGroups(data),
+        ...employmentView(data).groups,
+      ]
+        .flatMap((group) => group.rows)
+        .map((row) => [row.label, row.value]),
+    );
+  };
+  const inWords = {
+    Gender: 'Female',
+    'Marital status': 'Married',
+    'Marital regime': 'Out of Community of Property (with accrual)',
+    'Preferred contact method': 'Phone',
+    Province: 'KwaZulu-Natal',
+    'Employment status': 'Contract Worker',
+  };
+  // As the application form and the client import store them, and as the editors do.
+  expect(
+    answers({
+      gender: 'Female',
+      maritalStatus: 'Married',
+      maritalRegime: 'Out of Community of Property (with accrual)',
+      preferredContactMethod: 'Phone Call',
+      residentialProvince: 'KwaZulu-Natal',
+      workProvince: 'KwaZulu-Natal',
+      employmentStatus: 'contract',
+    }),
+  ).toMatchObject(inWords);
+  expect(
+    answers({
+      gender: 'female',
+      maritalStatus: 'married',
+      maritalRegime: 'antenuptial-with-accrual',
+      preferredContactMethod: 'phone',
+      residentialProvince: 'kwazulu-natal',
+      workProvince: 'kwazulu-natal',
+      employmentStatus: 'contract',
+    }),
+  ).toMatchObject(inWords);
+  // The regime of a marriage that has ended is hidden, as it is in the editor.
+  expect(answers({ maritalStatus: 'Divorced', maritalRegime: 'in_community' })).not.toHaveProperty(
+    'Marital regime',
+  );
 });

@@ -5,6 +5,7 @@
  * extraction from `ClientOverviewTab.tsx`. Pure functions — no React, no
  * hooks, no I/O.
  */
+import { PROVINCE_OPTIONS, answerLabel } from '@/shared/client-profile';
 import type { ProfileData } from '../../types';
 
 // ── Formatting helpers ───────────────────────────────────────────────────
@@ -109,7 +110,7 @@ export const addressLine = (p: ProfileData | undefined): string => {
     p.residentialAddressLine1,
     p.residentialSuburb,
     p.residentialCity,
-    p.residentialProvince,
+    answerLabel(PROVINCE_OPTIONS, p.residentialProvince),
     p.residentialPostalCode,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(', ') : '-';

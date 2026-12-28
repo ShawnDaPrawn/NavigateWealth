@@ -7,6 +7,7 @@ export const MARITAL_STATUS_LABELS: Record<string, string> = {
   single: 'Single',
   married_cop: 'Married in Community of Property',
   married_anc: 'Married ANC with Accrual',
+  married_anc_no_accrual: 'Married ANC without Accrual',
   married_customary: 'Married under Customary Law',
   divorced: 'Divorced',
   widowed: 'Widowed',

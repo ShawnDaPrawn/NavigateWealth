@@ -15,6 +15,7 @@ import {
   TooltipTrigger,
 } from '../../../../../ui/tooltip';
 import { Link2 } from 'lucide-react';
+import { shownAnswer, type AnswerOption } from '../../../../../../shared/client-profile';
 import { SYNCED_FIELDS, APPLICATION_PROFILE_FIELD_MAP } from '../../constants';
 
 // ---------------------------------------------------------------------------
@@ -171,14 +172,14 @@ export function EditSelect({
   label: string;
   value: string;
   onChange: (v: string) => void;
-  options: { value: string; label: string }[] | string[];
+  options: readonly (string | AnswerOption)[];
   placeholder?: string;
   icon?: React.ElementType;
 }) {
-  const normalised =
-    typeof options[0] === 'string'
-      ? (options as string[]).map((o) => ({ value: o, label: o }))
-      : (options as { value: string; label: string }[]);
+  const shown = shownAnswer(
+    options.map((o) => (typeof o === 'string' ? { value: o, label: o } : o)),
+    value,
+  );
 
   return (
     <div>
@@ -186,12 +187,12 @@ export function EditSelect({
         {Icon && <Icon className="h-3 w-3" />}
         {label}
       </Label>
-      <Select value={value || ''} onValueChange={onChange}>
+      <Select value={shown.value} onValueChange={onChange}>
         <SelectTrigger className="h-8 text-sm bg-gray-50/60 border-gray-200 focus:bg-white transition-colors">
           <SelectValue placeholder={placeholder || 'Select'} />
         </SelectTrigger>
         <SelectContent>
-          {normalised.map((o) => (
+          {shown.options.map((o) => (
             <SelectItem key={o.value} value={o.value}>
               {o.label}
             </SelectItem>

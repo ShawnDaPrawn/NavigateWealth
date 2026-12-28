@@ -17,6 +17,12 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { callResponses } from './ai-model-config.ts';
+import { field } from './book-insights-core.ts';
+import {
+  answerLabel,
+  PROVINCE_OPTIONS,
+  sameAnswer,
+} from '../../../shared/client-profile/profileAnswers.ts';
 import type { WillChatSession, WillChatSessionStatus, WillOutputPack } from './will-chat-types.ts';
 import { nextVersion, versionSuffix } from './fna-versioning.ts';
 
@@ -323,18 +329,37 @@ function buildProfileSummary(
   ];
 
   if (profile) {
-    const firstName = (profile.firstName as string) || (profile.first_name as string) || '';
-    const lastName = (profile.surname as string) || (profile.last_name as string) || '';
-    const email = (profile.email as string) || '';
-    const phone = (profile.phone as string) || (profile.phoneNumber as string) || '';
-    const idNumber = (profile.idNumber as string) || '';
-    const dob = (profile.dateOfBirth as string) || '';
-    const maritalStatus = (profile.maritalStatus as string) || '';
-    const address = (profile.physicalAddress as string) || (profile.address as string) || '';
-    const spouseName = (profile.spouseName as string) || '';
+    const read = (...names: string[]) =>
+      names.map((name) => field(profile, name)).find(Boolean) ?? '';
+    const fullName = [
+      read('firstName', 'first_name'),
+      read('middleName'),
+      read('lastName', 'surname', 'last_name'),
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const email = read('email');
+    const phone = read('phone', 'phoneNumber', 'cellphone');
+    const idNumber = read('idNumber');
+    const dob = read('dateOfBirth');
+    const maritalStatus = read('maritalStatus');
+    const address =
+      [
+        read('residentialAddressLine1'),
+        read('residentialAddressLine2'),
+        read('residentialSuburb'),
+        read('residentialCity'),
+        answerLabel(PROVINCE_OPTIONS, read('residentialProvince')),
+        read('residentialPostalCode'),
+      ]
+        .filter(Boolean)
+        .join(', ') || read('physicalAddress', 'address');
+    const family = Array.isArray(profile.familyMembers) ? profile.familyMembers : [];
+    const spouse = family.find((person) => sameAnswer(person?.relationship, 'spouse'));
+    const spouseName = read('spouseName') || spouse?.fullName;
 
     parts.push(`**Client Profile:**`);
-    parts.push(`- Full Name: ${firstName} ${lastName}`.trim());
+    parts.push(`- Full Name: ${fullName || clientName}`);
     if (idNumber) parts.push(`- SA ID / Passport: ${idNumber}`);
     if (dob) parts.push(`- Date of Birth: ${dob}`);
     if (email) parts.push(`- Email: ${email}`);

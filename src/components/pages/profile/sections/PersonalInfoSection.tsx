@@ -4,8 +4,15 @@ import { CountrySelect } from '../CountrySelect';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui/card';
 import { Input } from '../../../ui/input';
 import { CurrencyInputField } from '../../../ui/currency-input';
+import { AnswerSelect } from '../../../shared/client-profile';
+import {
+  GENDER_OPTIONS,
+  MARITAL_REGIME_OPTIONS,
+  MARITAL_STATUS_OPTIONS,
+  TITLE_OPTIONS,
+  isMarried,
+} from '../../../../shared/client-profile';
 import { Label } from '../../../ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import { Alert, AlertDescription } from '../../../ui/alert';
 import { Separator } from '../../../ui/separator';
 import { formatCurrency } from '../../../../utils/currencyFormatter';
@@ -42,22 +49,14 @@ export function PersonalInfoSection({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div>
             <Label htmlFor="title">Title</Label>
-            <Select
-              value={profileData.title}
-              onValueChange={(value) => handleInputChange('title', value)}
-            >
-              <SelectTrigger id="title" className="mt-1.5">
-                <SelectValue placeholder="Select title" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Mr">Mr</SelectItem>
-                <SelectItem value="Mrs">Mrs</SelectItem>
-                <SelectItem value="Ms">Ms</SelectItem>
-                <SelectItem value="Miss">Miss</SelectItem>
-                <SelectItem value="Dr">Dr</SelectItem>
-                <SelectItem value="Prof">Prof</SelectItem>
-              </SelectContent>
-            </Select>
+            <AnswerSelect
+              id="title"
+              options={TITLE_OPTIONS}
+              answer={profileData.title}
+              onChange={(value) => handleInputChange('title', value)}
+              placeholder="Select title"
+              className="mt-1.5"
+            />
           </div>
 
           <div>
@@ -110,20 +109,14 @@ export function PersonalInfoSection({
 
           <div>
             <Label htmlFor="gender">Gender</Label>
-            <Select
-              value={profileData.gender}
-              onValueChange={(value) => handleInputChange('gender', value)}
-            >
-              <SelectTrigger id="gender" className="mt-1.5">
-                <SelectValue placeholder="Select gender" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="male">Male</SelectItem>
-                <SelectItem value="female">Female</SelectItem>
-                <SelectItem value="other">Other</SelectItem>
-                <SelectItem value="prefer-not-to-say">Prefer not to say</SelectItem>
-              </SelectContent>
-            </Select>
+            <AnswerSelect
+              id="gender"
+              options={GENDER_OPTIONS}
+              answer={profileData.gender}
+              onChange={(value) => handleInputChange('gender', value)}
+              placeholder="Select gender"
+              className="mt-1.5"
+            />
           </div>
 
           <div>
@@ -343,42 +336,27 @@ export function PersonalInfoSection({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <Label htmlFor="maritalStatus">Status</Label>
-              <Select
-                value={profileData.maritalStatus}
-                onValueChange={(value) => handleInputChange('maritalStatus', value)}
-              >
-                <SelectTrigger id="maritalStatus" className="mt-1.5">
-                  <SelectValue placeholder="Select status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="single">Single</SelectItem>
-                  <SelectItem value="married">Married</SelectItem>
-                  <SelectItem value="divorced">Divorced</SelectItem>
-                  <SelectItem value="widowed">Widowed</SelectItem>
-                  <SelectItem value="life-partner">Life Partner</SelectItem>
-                </SelectContent>
-              </Select>
+              <AnswerSelect
+                id="maritalStatus"
+                options={MARITAL_STATUS_OPTIONS}
+                answer={profileData.maritalStatus}
+                onChange={(value) => handleInputChange('maritalStatus', value)}
+                placeholder="Select status"
+                className="mt-1.5"
+              />
             </div>
 
-            {profileData.maritalStatus === 'married' && (
+            {isMarried(profileData.maritalStatus) && (
               <div>
                 <Label htmlFor="maritalRegime">Marital Regime</Label>
-                <Select
-                  value={profileData.maritalRegime}
-                  onValueChange={(value) => handleInputChange('maritalRegime', value)}
-                >
-                  <SelectTrigger id="maritalRegime" className="mt-1.5">
-                    <SelectValue placeholder="Select marital regime" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="community-of-property">Community of Property</SelectItem>
-                    <SelectItem value="antenuptial">Antenuptial</SelectItem>
-                    <SelectItem value="antenuptial-with-accrual">
-                      Antenuptial With Accrual
-                    </SelectItem>
-                    <SelectItem value="customary-marriage">Customary Marriage</SelectItem>
-                  </SelectContent>
-                </Select>
+                <AnswerSelect
+                  id="maritalRegime"
+                  options={MARITAL_REGIME_OPTIONS}
+                  answer={profileData.maritalRegime}
+                  onChange={(value) => handleInputChange('maritalRegime', value)}
+                  placeholder="Select marital regime"
+                  className="mt-1.5"
+                />
               </div>
             )}
           </div>

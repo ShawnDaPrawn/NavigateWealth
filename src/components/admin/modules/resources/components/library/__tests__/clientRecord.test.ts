@@ -62,6 +62,19 @@ describe('recordValues', () => {
     });
   });
 
+  it('fills a choice in words, not with the code the profile stores', () => {
+    const profile = {
+      gender: 'female',
+      maritalStatus: 'life-partner',
+      residentialProvince: 'kwazulu-natal',
+    };
+    expect(recordValues({ ...base, profile })).toMatchObject({
+      profile_gender: 'Female',
+      profile_marital_status: 'Life Partner',
+      profile_residential_province: 'KwaZulu-Natal',
+    });
+  });
+
   it('falls back to the picker’s own details, and leaves out what the record lacks', () => {
     const values = recordValues({ ...base, profile: { personalInformation: {} } });
     expect(values).toEqual({

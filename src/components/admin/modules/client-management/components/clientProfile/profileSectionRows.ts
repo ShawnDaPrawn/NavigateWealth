@@ -3,9 +3,18 @@ import type { ClientProfileHook } from './clientProfileHook';
 import {
   ALCOHOL_CONSUMPTION_OPTIONS,
   CAPACITY_FOR_LOSS_OPTIONS,
+  CONTACT_METHOD_OPTIONS,
+  EMPLOYMENT_STATUS_OPTIONS,
+  GENDER_OPTIONS,
   INVESTMENT_KNOWLEDGE_OPTIONS,
   INVESTMENT_PRODUCT_OPTIONS,
+  MARITAL_REGIME_OPTIONS,
+  MARITAL_STATUS_OPTIONS,
+  PROVINCE_OPTIONS,
+  RELATIONSHIP_OPTIONS,
   FILE_NOT_STORED,
+  answerLabel,
+  isMarried,
   applicationHints,
   employerBenefitLines,
   employerRoleLabel,
@@ -72,12 +81,17 @@ export function personalGroups(p: Profile): RowGroup[] {
         { label: 'Middle name', value: text(p.middleName) },
         { label: 'Last name', value: text(p.lastName), copy: true },
         { label: 'Date of birth', value: date(p.dateOfBirth) },
-        { label: 'Gender', value: text(p.gender) },
+        { label: 'Gender', value: answerLabel(GENDER_OPTIONS, p.gender) },
         { label: 'Nationality', value: text(p.nationality) },
         { label: 'Tax number', value: text(p.taxNumber), copy: true },
-        { label: 'Marital status', value: text(p.maritalStatus) },
-        ...(text(p.maritalRegime)
-          ? [{ label: 'Marital regime', value: text(p.maritalRegime) }]
+        { label: 'Marital status', value: answerLabel(MARITAL_STATUS_OPTIONS, p.maritalStatus) },
+        ...(isMarried(p.maritalStatus) && text(p.maritalRegime)
+          ? [
+              {
+                label: 'Marital regime',
+                value: answerLabel(MARITAL_REGIME_OPTIONS, p.maritalRegime),
+              },
+            ]
           : []),
       ],
     },
@@ -112,7 +126,10 @@ export function contactGroups(p: Profile): RowGroup[] {
         { label: 'Secondary email', value: text(p.secondaryEmail), copy: true },
         { label: 'Phone number', value: text(p.phoneNumber), copy: true },
         { label: 'Alternative phone', value: text(p.alternativePhone), copy: true },
-        { label: 'Preferred contact method', value: text(p.preferredContactMethod) },
+        {
+          label: 'Preferred contact method',
+          value: answerLabel(CONTACT_METHOD_OPTIONS, p.preferredContactMethod),
+        },
       ],
     },
     {
@@ -159,7 +176,7 @@ export function addressGroups(p: Profile): RowGroup[] {
         { label: 'Address line 2', value: text(p.residentialAddressLine2) },
         { label: 'Suburb', value: text(p.residentialSuburb) },
         { label: 'City', value: text(p.residentialCity) },
-        { label: 'Province', value: text(p.residentialProvince) },
+        { label: 'Province', value: answerLabel(PROVINCE_OPTIONS, p.residentialProvince) },
         { label: 'Postal code', value: text(p.residentialPostalCode), copy: true },
         { label: 'Country', value: text(p.residentialCountry) },
         {
@@ -180,7 +197,7 @@ export function addressGroups(p: Profile): RowGroup[] {
         { label: 'Address line 2', value: text(p.workAddressLine2) },
         { label: 'Suburb', value: text(p.workSuburb) },
         { label: 'City', value: text(p.workCity) },
-        { label: 'Province', value: text(p.workProvince) },
+        { label: 'Province', value: answerLabel(PROVINCE_OPTIONS, p.workProvince) },
         { label: 'Postal code', value: text(p.workPostalCode), copy: true },
         { label: 'Country', value: text(p.workCountry) },
       ],
@@ -218,7 +235,14 @@ export function employmentView(p: Profile): { groups: RowGroup[]; tables: TableS
   ];
   return {
     groups: [
-      { rows: [{ label: 'Employment status', value: text(p.employmentStatus) }] },
+      {
+        rows: [
+          {
+            label: 'Employment status',
+            value: answerLabel(EMPLOYMENT_STATUS_OPTIONS, p.employmentStatus),
+          },
+        ],
+      },
       ...(selfEmployed.some((r) => r.value)
         ? [{ title: 'Additional income sources', rows: selfEmployed }]
         : []),
@@ -305,9 +329,9 @@ export function familyTable(p: Profile): TableSpec {
     ],
     rows: (p.familyMembers ?? []).map((m) => [
       text(m.fullName),
-      text(m.relationship),
+      answerLabel(RELATIONSHIP_OPTIONS, m.relationship),
       date(m.dateOfBirth),
-      text(m.gender),
+      answerLabel(GENDER_OPTIONS, m.gender),
       mask(m.idPassportNumber),
       m.isFinanciallyDependent ? 'Financially dependent' : 'Not dependent',
     ]),

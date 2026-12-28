@@ -128,6 +128,6 @@ describe('glanceFacts', () => {
 
   it('falls back to the employment status when no job title is held', () => {
     const facts = glanceFacts({ employmentStatus: 'self-employed', employers: [] }, 50);
-    expect(facts.find((f) => f.label === 'Occupation')?.value).toBe('Self employed');
+    expect(facts.find((f) => f.label === 'Occupation')?.value).toBe('Self-Employed');
   });
 });

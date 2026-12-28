@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../../../../ui/select';
+import { MARITAL_STATUS_LABELS } from '../WillDraftingConstants';
 import { StepSectionHeader, FieldRow, FormField } from '../WillDraftingUI';
 import type { StepPersonalDetailsProps } from './types';
 
@@ -58,12 +59,11 @@ export function StepPersonalDetails({ personalDetails: pd, onUpdate }: StepPerso
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="single">Single</SelectItem>
-              <SelectItem value="married_cop">Married in Community of Property</SelectItem>
-              <SelectItem value="married_anc">Married ANC with Accrual</SelectItem>
-              <SelectItem value="married_customary">Married under Customary Law</SelectItem>
-              <SelectItem value="divorced">Divorced</SelectItem>
-              <SelectItem value="widowed">Widowed</SelectItem>
+              {Object.entries(MARITAL_STATUS_LABELS).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </FormField>

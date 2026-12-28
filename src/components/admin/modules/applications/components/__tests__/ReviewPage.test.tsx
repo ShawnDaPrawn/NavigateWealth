@@ -136,6 +136,47 @@ describe('ReviewPage', () => {
   });
 });
 
+describe('an application whose answers are stored as codes', () => {
+  const data = {
+    gender: 'female',
+    maritalStatus: 'married',
+    maritalRegime: 'in_community',
+    spouseFirstName: 'Sipho',
+    preferredContactMethod: 'phone',
+    residentialProvince: 'western-cape',
+    employmentStatus: 'contract',
+    employerName: 'Acme',
+  };
+
+  it('reads them in words, and shows the spouse and the employer', () => {
+    renderPage(makeApplication('submitted', data));
+    for (const words of [
+      'Female',
+      'Married',
+      'In Community of Property',
+      'Phone',
+      'Contract Worker',
+      'Acme',
+    ]) {
+      expect(screen.getAllByText(words).length, words).toBeGreaterThan(0);
+    }
+    expect(screen.getByText(/Western Cape/)).toBeTruthy();
+    expect(screen.getByText(/Sipho/)).toBeTruthy();
+  });
+
+  it('offers them in the amendment form instead of an empty box', () => {
+    renderPage(makeApplication('submitted', data));
+    fireEvent.click(screen.getByRole('button', { name: 'Amend application' }));
+    const shown = screen.getAllByRole('combobox').map((select) => select.textContent);
+    for (const words of ['Female', 'Married', 'In Community of Property', 'Phone']) {
+      expect(shown).toContain(words);
+    }
+    expect(shown).toContain('Western Cape');
+    expect(shown).toContain('Contract Worker');
+    expect(screen.getByDisplayValue('Sipho')).toBeTruthy();
+  });
+});
+
 describe('provider amendments and review actions', () => {
   const change = (input: HTMLElement, value: string) =>
     fireEvent.change(input, { target: { value } });

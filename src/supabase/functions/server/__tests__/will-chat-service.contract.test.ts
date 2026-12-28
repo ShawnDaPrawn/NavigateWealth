@@ -115,38 +115,65 @@ describe('createSession', () => {
     expect(storedSession(session.id)).toMatchObject({ id: session.id });
   });
 
-  it('pre-loads the profile into the system message', async () => {
+  it('pre-loads the profile, under the names the profile screens store it', async () => {
     seedProfile({
       firstName: 'Thandi',
-      surname: 'Nkosi',
+      middleName: 'Grace',
+      lastName: 'Nkosi',
       idNumber: '8501015800085',
       dateOfBirth: '1985-01-01',
       email: 'thandi@example.co.za',
-      phone: '+27 82 000 0000',
+      phoneNumber: '+27 82 000 0000',
       maritalStatus: 'Married',
-      spouseName: 'Sipho Nkosi',
-      physicalAddress: '1 Long Street, Cape Town',
+      residentialAddressLine1: '1 Long Street',
+      residentialAddressLine2: '',
+      residentialCity: 'Cape Town',
+      residentialProvince: 'western_cape',
+      residentialPostalCode: '8001',
+      familyMembers: [
+        { relationship: 'Child', fullName: 'Lwazi Nkosi' },
+        { relationship: 'Spouse', fullName: 'Sipho Nkosi' },
+      ],
     });
 
     const session = await newSession();
     const context = session.messages[0].content;
 
-    expect(context).toContain('Full Name: Thandi Nkosi');
+    expect(context).toContain('Full Name: Thandi Grace Nkosi\n');
     expect(context).toContain('SA ID / Passport: 8501015800085');
     expect(context).toContain('Date of Birth: 1985-01-01');
+    expect(context).toContain('Phone: +27 82 000 0000');
     expect(context).toContain('Marital Status: Married');
     expect(context).toContain('Spouse Name: Sipho Nkosi');
-    expect(context).toContain('Address: 1 Long Street, Cape Town');
+    expect(context).toContain('Address: 1 Long Street, Cape Town, Western Cape, 8001\n');
     expect(context).toContain('Stage S1');
   });
 
-  it('reads the snake_case spellings a profile may have been written under', async () => {
-    seedProfile({ first_name: 'Thandi', last_name: 'Nkosi', phoneNumber: '+27 82 111 1111' });
+  it('reads a profile made from an application, and names the client when that holds no name', async () => {
+    seedProfile({ personalInformation: { lastName: 'Nkosi', cellphone: '+27 82 222 2222' } });
+    const nested = (await newSession()).messages[0].content;
+    expect(nested).toContain('Full Name: Nkosi\n');
+    expect(nested).toContain('Phone: +27 82 222 2222');
+
+    seedProfile({ email: 'thandi@example.co.za' });
+    expect((await newSession()).messages[0].content).toContain('Full Name: Thandi Nkosi\n');
+  });
+
+  it('reads the other spellings a profile may have been written under', async () => {
+    seedProfile({
+      first_name: 'Thandi',
+      last_name: 'Nkosi',
+      phone: '+27 82 111 1111',
+      physicalAddress: '2 Kloof Street, Cape Town',
+      spouseName: 'Sipho Nkosi',
+    });
 
     const context = (await newSession()).messages[0].content;
 
     expect(context).toContain('Full Name: Thandi Nkosi');
     expect(context).toContain('Phone: +27 82 111 1111');
+    expect(context).toContain('Address: 2 Kloof Street, Cape Town');
+    expect(context).toContain('Spouse Name: Sipho Nkosi');
   });
 
   it('omits a field the profile does not carry rather than printing an empty label', async () => {
