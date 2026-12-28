@@ -9,7 +9,7 @@ vi.mock('../../server/stderr-logger.ts', async () =>
   (await import('../../server/__tests__/helpers/contract-harness.ts')).makeLoggerMock(),
 );
 
-const { FactSheetError, readFactSheet, SheetUnchangedError, toReading } =
+const { FactSheetError, LinkOnlyError, readFactSheet, SheetUnchangedError, toReading } =
   await import('../fact-sheet-reader.ts');
 const { LinkFetchError } = await import('../../server/kb-link-fetcher.ts');
 
@@ -39,7 +39,12 @@ function deps(sheet: Partial<{ bytes: Uint8Array; contentType: string; isPdf: bo
     finalUrl: `${url}?v=2`,
     ...sheet,
   }));
-  return { callModel, fetchSheet, model: () => 'model-under-test' };
+  return {
+    callModel,
+    fetchSheet,
+    linkOnly: vi.fn(async (): Promise<string | null> => null),
+    model: () => 'model-under-test',
+  };
 }
 
 describe('readFactSheet', () => {
@@ -49,6 +54,16 @@ describe('readFactSheet', () => {
     const again = readFactSheet('https://example.com/sheet.pdf', undefined, hash, d);
     await expect(again).rejects.toBeInstanceOf(SheetUnchangedError);
     expect(d.callModel).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not fetch a sheet its site does not let programs read', async () => {
+    const d = deps();
+    d.linkOnly.mockResolvedValue('Linked, not read.');
+    const read = readFactSheet('https://example.com/sheet.pdf', undefined, null, d);
+    await expect(read).rejects.toThrow(new LinkOnlyError('Linked, not read.'));
+    expect(d.linkOnly).toHaveBeenCalledWith('https://example.com/sheet.pdf');
+    expect(d.fetchSheet).not.toHaveBeenCalled();
+    expect(d.callModel).not.toHaveBeenCalled();
   });
 
   it('sends the PDF itself to the model, with the strict schema, and returns the reading', async () => {
