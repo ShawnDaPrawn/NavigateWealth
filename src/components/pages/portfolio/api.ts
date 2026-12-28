@@ -129,12 +129,14 @@ export interface ProductHolding {
   updatedAt?: string;
 }
 
-/** Adviser details resolved from the client's assigned adviser profile */
+/** The client's adviser, or the practice when nobody is assigned. */
 export interface AdviserDetails {
   name: string;
   email: string;
   phone: string;
   fspReference: string;
+  /** Whether this names a person and not the practice. */
+  assigned: boolean;
 }
 
 export interface PortfolioSummary {

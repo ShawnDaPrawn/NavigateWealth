@@ -73,6 +73,7 @@ describe('fetchPortfolioSummary', () => {
         email: 'a@example.com',
         phone: '0820000000',
         fspReference: 'FSP001',
+        assigned: true,
       },
     };
 

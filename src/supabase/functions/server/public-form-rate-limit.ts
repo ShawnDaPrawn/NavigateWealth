@@ -67,6 +67,7 @@ const log = createModuleLogger('public-form-rate-limit');
 export const PUBLIC_FORM_SCOPES = [
   'contact',
   'quote',
+  'quote-details',
   'consultation',
   'csp-report',
   'runtime-client',

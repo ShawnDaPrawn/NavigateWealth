@@ -14,7 +14,6 @@ import type {
   ClientProfile,
   ClientSecurity,
   PaginatedClientResponse,
-  GroupMatcherData,
   CommunicationRecord,
 } from './client-management-types.ts';
 import {
@@ -58,53 +57,6 @@ function createServiceClient() {
 }
 
 export class ClientsService {
-  /**
-   * Convert client data to group matcher format
-   * Handles both flat and nested profile structures
-   */
-  private clientToMatcherFormat(client: Client): GroupMatcherData {
-    const profile = client.profile || ({} as ClientProfile);
-
-    // Extract fields - try flat first, then nested
-    const pi = profile.personalInformation as Record<string, unknown> | undefined;
-    const ei = profile.employmentInformation as Record<string, unknown> | undefined;
-    const fi = profile.financialInformation as Record<string, unknown> | undefined;
-    const ai = (profile as Record<string, unknown>).additionalInformation as
-      Record<string, unknown> | undefined;
-    const gender = profile.gender || pi?.gender;
-    const nationality = profile.nationality || pi?.nationality;
-    const maritalStatus = profile.maritalStatus || pi?.maritalStatus;
-    const dateOfBirth = profile.dateOfBirth || pi?.dateOfBirth;
-    const occupation = profile.occupation || ei?.occupation;
-    const employmentStatus = profile.employmentStatus || ei?.status || ei?.employmentStatus;
-    const grossIncome = profile.grossIncome || pi?.grossIncome;
-    const netIncome = profile.netIncome || pi?.netIncome;
-    const netWorth = profile.netWorth || fi?.netWorth;
-    const dependants = profile.dependants || ai?.dependants;
-    const retirementAge = profile.retirementAge || ai?.retirementAge;
-
-    return {
-      id: client.id,
-      gender,
-      country: nationality,
-      maritalStatus,
-      dateOfBirth,
-      occupation,
-      employmentStatus,
-      income: grossIncome || netIncome,
-      netWorth,
-      dependants,
-      retirementAge,
-      age: dateOfBirth
-        ? Math.floor(
-            (Date.now() - new Date(dateOfBirth as string).getTime()) /
-              (365.25 * 24 * 60 * 60 * 1000),
-          )
-        : undefined,
-      productIds: (profile.productIds as unknown[] | undefined) || [],
-    };
-  }
-
   /**
    * Trigger group membership recalculation
    * Excludes deleted and suspended clients — they should not be in

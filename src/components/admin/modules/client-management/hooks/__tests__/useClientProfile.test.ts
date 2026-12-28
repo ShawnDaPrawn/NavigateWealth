@@ -670,7 +670,6 @@ describe('useClientProfile', () => {
       act(() => result.current.actions.addBankAccount());
       expect(result.current.state.hasChanges).toBe(true);
       const id = result.current.state.profileData.bankAccounts[0].id;
-      act(() => result.current.actions.updateBankAccount(id, { accountType: '' as never }));
       act(() => result.current.actions.cancelEditBankAccount(id));
       expect(result.current.state.profileData.bankAccounts).toHaveLength(0);
       expect(result.current.state.hasChanges).toBe(false);

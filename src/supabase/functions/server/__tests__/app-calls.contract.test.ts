@@ -61,9 +61,14 @@ vi.mock('../lazy-router.ts', () => ({
 /** The parts of an address or a pattern: `/clients/:id` → `['clients', ':id']`. */
 const partsOf = (path: string) => path.split('/').filter(Boolean);
 
-/** `{}` stands for what only the running app knows, so it fits any word of that shape. */
+/**
+ * `{}` stands for what only the running app knows, so `draft-{}` fits any word of
+ * that shape. A `{}` by itself is an id and needs a route that takes one: a call
+ * to `/groups/{}` passed once because there was a route `/groups/debug`.
+ */
 function partFits(pattern: string, asked: string) {
   if (pattern.startsWith(':') || pattern === '*') return true;
+  if (asked === '{}') return false;
   if (!asked.includes('{}')) return pattern === asked;
   const known = asked.split('{}').map((text) => text.replace(/[^\w-]/g, '\\$&'));
   return new RegExp(`^${known.join('.*')}$`).test(pattern);

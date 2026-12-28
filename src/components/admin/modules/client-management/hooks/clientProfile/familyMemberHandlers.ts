@@ -11,8 +11,10 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { toast } from 'sonner';
 import { ProfileData, FamilyMember } from '../../types';
+import type { EntryEdits } from './entryEdits';
 
 interface Deps {
+  edits: EntryEdits;
   familyMemberToDelete: string | null;
   profileData: ProfileData;
   setFamilyMemberToDelete: Dispatch<SetStateAction<string | null>>;
@@ -21,6 +23,7 @@ interface Deps {
 }
 
 export function createFamilyMemberHandlers({
+  edits,
   familyMemberToDelete,
   profileData,
   setFamilyMemberToDelete,
@@ -41,6 +44,7 @@ export function createFamilyMemberHandlers({
       shareEmail: '',
       notes: '',
     };
+    edits.added('familyMembers', newMember.id);
     setProfileData((prev) => ({
       ...prev,
       familyMembers: [...prev.familyMembers, newMember],
@@ -54,6 +58,7 @@ export function createFamilyMemberHandlers({
 
   const removeFamilyMember = () => {
     if (!familyMemberToDelete) return;
+    edits.forget('familyMembers', familyMemberToDelete);
     setProfileData((prev) => ({
       ...prev,
       familyMembers: prev.familyMembers.filter((member) => member.id !== familyMemberToDelete),
@@ -67,6 +72,7 @@ export function createFamilyMemberHandlers({
   };
 
   const updateFamilyMember = (id: string, updates: Partial<FamilyMember>) => {
+    edits.keep('familyMembers', id);
     setProfileData((prev) => ({
       ...prev,
       familyMembers: prev.familyMembers.map((member) =>
@@ -83,6 +89,7 @@ export function createFamilyMemberHandlers({
       return false;
     }
 
+    edits.forget('familyMembers', id);
     setFamilyMembersInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -92,25 +99,12 @@ export function createFamilyMemberHandlers({
   };
 
   const editFamilyMember = (id: string) => {
+    edits.forget('familyMembers', id);
     setFamilyMembersInEditMode((prev) => new Set([...prev, id]));
   };
 
   const cancelEditFamilyMember = (id: string) => {
-    const member = profileData.familyMembers.find((m) => m.id === id);
-
-    if (member && !member.fullName && !member.relationship) {
-      setProfileData((prev) => ({
-        ...prev,
-        familyMembers: prev.familyMembers.filter((m) => m.id !== id),
-      }));
-      setFamilyMembersInEditMode((prev) => {
-        const newSet = new Set(prev);
-        newSet.delete(id);
-        return newSet;
-      });
-      return;
-    }
-
+    edits.cancel('familyMembers', id, (member) => !member.fullName && !member.relationship);
     setFamilyMembersInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);

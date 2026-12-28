@@ -72,8 +72,9 @@ export function ApplicationStatusGuard({
       setPersonalClientEnabled(profileData?.personalClientEnabled === true);
       const userId = user?.id;
 
-      // Get application status from applications endpoint
-      let status = 'in_progress'; // Default status
+      // The application decides. A client can also be approved without one: what the
+      // practice recorded on the account then counts, or they would wait for good.
+      let status = profileData?.accountStatus === 'approved' ? 'approved' : 'in_progress';
 
       // Fetch application details - use correct endpoint format
       const appRes = await fetch(`${API_BASE}/applications/${userId}`, {
@@ -94,7 +95,7 @@ export function ApplicationStatusGuard({
           status = userApp.status;
           logger.info(`Application status loaded: ${status}`);
         } else {
-          logger.info('No application found for user, defaulting to in_progress');
+          logger.info(`No application found for user: ${status}`);
         }
       } else if (appRes.status !== 404) {
         // An outage says nothing about the application: do not call it "under review".

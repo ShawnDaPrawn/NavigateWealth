@@ -194,11 +194,6 @@ export const communicationApi = {
     return response.data || [];
   },
 
-  async getGroupById(id: string): Promise<ClientGroup> {
-    const response = await api.get<{ group: ClientGroup }>(ENDPOINTS.GROUP_BY_ID(id));
-    return response.group;
-  },
-
   async createGroup(group: Partial<ClientGroup>): Promise<ClientGroup> {
     const response = await api.post<{ group: ClientGroup }>(ENDPOINTS.GROUPS, group);
     return response.group;
@@ -220,12 +215,6 @@ export const communicationApi = {
 
   async recalculateGroupMemberships(): Promise<{ success: boolean; message: string }> {
     return api.post<{ success: boolean; message: string }>(`${ENDPOINTS.GROUPS}/recalculate`, {});
-  },
-
-  async debugGroups(): Promise<{ groups: unknown[]; clients: unknown[]; summary: unknown }> {
-    return api.get<{ groups: unknown[]; clients: unknown[]; summary: unknown }>(
-      `${ENDPOINTS.GROUPS}/debug`,
-    );
   },
 
   // Templates
