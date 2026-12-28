@@ -141,14 +141,33 @@ const existing = {
   isSystemClient: true,
 };
 const manual = { name: 'Robin', email: 'robin@example.test', order: 2, otpRequired: false };
-it('excludes inactive, missing and already selected addresses from the directory', async () => {
+it.each(['submitted', 'not_started', 'approved'])(
+  'offers a client whose application is %s',
+  async (application_status) => {
+    // Nearly every client of a practice that imported its book is 'submitted'.
+    directory.mockResolvedValue({ users: [{ ...other, application_status }] });
+    render(<Editor />);
+    click('Add your first recipient');
+    fireEvent.focus(input(/Search by name/));
+    fireEvent.click(await screen.findByText(other.email));
+    submit();
+    expect(changed).toHaveBeenCalledWith([
+      expect.objectContaining({ clientId: other.id, isSystemClient: true }),
+    ]);
+  },
+);
+
+it('excludes closed, declined, missing and already selected addresses from the directory', async () => {
   directory.mockResolvedValue({
     clients: [
       first,
       other,
       { id: 'noemail', name: 'Missing Address' },
       { id: 'duplicate', email: context.email },
-      { id: 'locked', email: 'locked@example.test', application_status: 'inactive' },
+      { id: 'x1', email: 'x1@example.test', deleted: true },
+      { id: 'x2', email: 'x2@example.test', suspended: true },
+      { id: 'x3', email: 'x3@example.test', account_status: 'closed' },
+      { id: 'x4', email: 'x4@example.test', application_status: 'declined' },
       {
         id: 'new',
         email: 'new@example.test',
@@ -162,10 +181,10 @@ it('excludes inactive, missing and already selected addresses from the directory
   fireEvent.focus(search);
   await screen.findByText(other.email);
   expect(screen.queryByText('Missing Address')).toBeNull();
-  expect(screen.queryByText('locked@example.test')).toBeNull();
+  expect(screen.queryByText(/^x\d@example.test$/)).toBeNull();
   expect(screen.getAllByText(context.email)).toHaveLength(1);
   write(search, 'absent');
-  expect(screen.getByText(/No matching active/)).toBeTruthy();
+  expect(screen.getByText('No matching clients found')).toBeTruthy();
   write(search, 'new@');
   expect(screen.getByText('Alex Reed')).toBeTruthy();
   fireEvent.mouseDown(document.body);
