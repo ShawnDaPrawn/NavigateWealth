@@ -10,6 +10,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { IdCard, FileText, CreditCard } from 'lucide-react';
 import type { ProfileData, IdentityDocument, IdentityDocumentType } from '../../types';
 import { createIdentityDocument } from '../../profileHandlers';
+import { entryProblem, hasNoMainFields } from '@/shared/client-profile';
 import type { StoreFile } from '@/hooks/useProofOfResidenceUpload';
 import { toast } from 'sonner';
 
@@ -106,11 +107,10 @@ export function createIdentityDocumentHandlers({
 
   const saveIdentityDocument = (id: string) => {
     const doc = profileData.identityDocuments.find((d) => d.id === id);
-    if (doc?.type === 'national-id') {
-      if (!doc.number || !doc.fileName) {
-        toast.error('Please fill in the ID number and upload the document before saving');
-        return;
-      }
+    const problem = doc && entryProblem('identityDocuments', doc);
+    if (problem) {
+      toast.error(problem);
+      return;
     }
     beforeEdit.delete(id);
     setIdentityDocsInEditMode((prev) => {
@@ -132,7 +132,7 @@ export function createIdentityDocumentHandlers({
         };
       }
       const doc = prev.identityDocuments.find((d) => d.id === id);
-      if (doc && !doc.number && !doc.fileName) {
+      if (doc && hasNoMainFields('identityDocuments', doc)) {
         return { ...prev, identityDocuments: prev.identityDocuments.filter((d) => d.id !== id) };
       }
       return prev;

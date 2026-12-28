@@ -378,7 +378,9 @@ it('clears the persisted proof path and filename when the user removes their pre
 });
 
 const passport = {
-  ...createIdentityDocument('passport', 'passport.pdf', 1024),
+  ...createIdentityDocument('passport'),
+  fileName: 'passport.pdf',
+  fileSize: 1024,
   id: 'passport',
   number: 'P000123',
   expiryDate: '2035-03-01',

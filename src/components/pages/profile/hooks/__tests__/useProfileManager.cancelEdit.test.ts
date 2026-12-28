@@ -33,7 +33,14 @@ const member = {
   fullName: 'Test Child',
   relationship: 'child',
 };
-const car = { ...createAsset(), id: 'car', type: 'Vehicle', name: 'Car', value: 120000 };
+const car = {
+  ...createAsset(),
+  id: 'car',
+  type: 'Vehicle',
+  name: 'Car',
+  ownershipType: 'Sole',
+  value: 120000,
+};
 const passport = {
   id: 'passport',
   type: 'passport',

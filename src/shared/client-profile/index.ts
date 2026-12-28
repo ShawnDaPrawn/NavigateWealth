@@ -7,6 +7,7 @@
  */
 export * from './answerList';
 export * from './planning';
+export * from './profileEntries';
 export * from './profileAnswers';
 export * from './employerBenefits';
 export * from './employerRole';

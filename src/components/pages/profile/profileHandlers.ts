@@ -8,89 +8,18 @@ import {
   Employer,
   IdentityDocument,
 } from './types';
+import { newEntry } from '../../../shared/client-profile';
 
-// Bank Account Handlers
-export const createBankAccount = (): BankAccount => ({
-  id: Date.now().toString(),
-  accountHolderName: '',
-  bankName: '',
-  accountNumber: '',
-  accountType: 'checking',
-  branchCode: '',
-  isPrimary: false,
-});
-
-// Family Member Handlers
-export const createFamilyMember = (): FamilyMember => ({
-  id: Date.now().toString(),
-  fullName: '',
-  relationship: '',
-  dateOfBirth: '',
-  gender: '',
-  idPassportNumber: '',
-  isFinanciallyDependent: false,
-  isIncludedInEstatePlanning: false,
-  shareProfileInformation: false,
-  shareEmail: '',
-  notes: '',
-});
-
-// Asset Handlers
-export const createAsset = (): Asset => ({
-  id: Date.now().toString(),
-  type: '',
-  name: '',
-  description: '',
-  value: 0,
-  ownershipType: '',
-  provider: '',
-});
-
-// Liability Handlers
-export const createLiability = (): Liability => ({
-  id: Date.now().toString(),
-  type: '',
-  name: '',
-  description: '',
-  provider: '',
-  outstandingBalance: 0,
-  monthlyPayment: 0,
-  interestRate: 0,
-});
-
-// Chronic Condition Handlers
-export const createChronicCondition = (): ChronicCondition => ({
-  id: Date.now().toString(),
-  conditionName: '',
-  monthDiagnosed: '',
-  yearDiagnosed: '',
-  onTreatment: false,
-  treatingDoctor: '',
-});
-
-// Employer Handlers
-export const createEmployer = (): Employer => ({
-  id: Date.now().toString(),
-  jobTitle: '',
-  employerName: '',
-  industry: '',
-});
-
-// Identity Document Handlers
-export const createIdentityDocument = (
-  type: 'national-id' | 'passport' | 'drivers-license',
-  fileName?: string,
-  fileSize?: number,
-): IdentityDocument => ({
-  id: Date.now().toString(),
+// What "Add" puts on the profile.
+export const createBankAccount = (): BankAccount => newEntry('bankAccounts');
+export const createFamilyMember = (): FamilyMember => newEntry('familyMembers');
+export const createAsset = (): Asset => newEntry('assets');
+export const createLiability = (): Liability => newEntry('liabilities');
+export const createChronicCondition = (): ChronicCondition => newEntry('chronicConditions');
+export const createEmployer = (): Employer => newEntry('employers');
+export const createIdentityDocument = (type: IdentityDocument['type']): IdentityDocument => ({
+  ...newEntry('identityDocuments'),
   type,
-  number: '',
-  countryOfIssue: 'South Africa',
-  expiryDate: '',
-  fileName,
-  fileSize,
-  uploadDate: fileName ? new Date().toISOString() : undefined,
-  isVerified: false,
 });
 
 // Risk Assessment Calculation

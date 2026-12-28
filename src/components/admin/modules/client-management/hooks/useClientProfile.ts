@@ -16,57 +16,12 @@ import { createAssetHandlers } from './clientProfile/assetHandlers';
 import { createLiabilityHandlers } from './clientProfile/liabilityHandlers';
 import { initialProfile, extensionFieldsFrom } from './clientProfile/initialProfile';
 import { createProfileSnapshot } from './clientProfile/profileSnapshot';
+import { alignWithStored, comparableSnapshot } from './clientProfile/storedProfile';
 import { createEntryEdits } from './clientProfile/entryEdits';
-import { employersOccupationalDutiesError } from '../../../../../shared/client-profile';
 import {
-  COMPLIANCE_DECLARATIONS_PROFILE_KEY,
-  COMPLIANCE_REVIEW_PROFILE_KEY,
-} from '../../../../../shared/compliance';
-
-const COMPLIANCE_PROFILE_KEYS = [
-  COMPLIANCE_DECLARATIONS_PROFILE_KEY,
-  COMPLIANCE_REVIEW_PROFILE_KEY,
-] as const;
-
-/**
- * `profile` as the server is sent it: no legacy nested `personalInformation`,
- * and the compliance record as stored now (`storedNow`), which the Compliance
- * tab owns.
- */
-function alignWithStored(
-  profile: ProfileData,
-  storedNow: Record<string, unknown>,
-  baseline?: ProfileData,
-): ProfileData {
-  const { personalInformation: _legacyNestedRemoved, ...rest } = profile as ProfileData & {
-    personalInformation?: unknown;
-  };
-  const record = rest as unknown as Record<string, unknown>;
-  if (baseline) {
-    // A client may have updated the same profile while the adviser was editing.
-    // Take newer values for untouched fields. An upload is one edit even when
-    // the replacement has the same filename or both uploaded flags are true.
-    const proof = ['proofOfResidencePath', 'proofOfResidenceFileName', 'proofOfResidenceUploaded'];
-    const edited = (key: string) =>
-      createProfileSnapshot(record[key]) !==
-      createProfileSnapshot(baseline[key as keyof ProfileData]);
-    const proofChanged = proof.some(edited);
-    for (const key of Object.keys(storedNow)) {
-      if (!Object.hasOwn(record, key)) continue;
-      if (proof.includes(key) ? !proofChanged : !edited(key)) record[key] = storedNow[key];
-    }
-  }
-  for (const key of COMPLIANCE_PROFILE_KEYS) {
-    if (key in storedNow) record[key] = storedNow[key];
-    else delete record[key];
-  }
-  return record as unknown as ProfileData;
-}
-
-/** A profile's snapshot without the parts a save replaces from the server. */
-function comparableSnapshot(profile: ProfileData): string {
-  return createProfileSnapshot(alignWithStored(profile, {}));
-}
+  employersOccupationalDutiesError,
+  openEntryProblem,
+} from '../../../../../shared/client-profile';
 
 export function useClientProfile(clientData: Client, onSave?: (data: ProfileData) => void) {
   const queryClient = useQueryClient();
@@ -97,7 +52,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
   const [baseline, setBaseline] = useState<ProfileData>(profileData);
   const settle = useCallback(
     (next: ProfileData) => {
-      setProfileData(next);
+      setProfileData((onScreen) => edits.withEmptyForms(next, onScreen));
       setBaseline(next);
       edits.goBackTo(next);
     },
@@ -106,13 +61,14 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
 
   /**
    * True only when the profile on screen differs from the baseline. Derived,
-   * never set: a field changed and changed back, or a row added and removed,
-   * is not a change (`createProfileSnapshot` says what is).
+   * never set: a field changed and changed back, a row added and removed, or
+   * one added and not filled in yet, is not a change (`createProfileSnapshot`
+   * and `edits.filledIn` say what is).
    */
   const baselineSnapshot = useMemo(() => createProfileSnapshot(baseline), [baseline]);
   const hasChanges = useMemo(
-    () => createProfileSnapshot(profileData) !== baselineSnapshot,
-    [profileData, baselineSnapshot],
+    () => createProfileSnapshot(edits.filledIn(profileData)) !== baselineSnapshot,
+    [profileData, baselineSnapshot, edits],
   );
   const hasChangesRef = useRef(hasChanges);
   hasChangesRef.current = hasChanges;
@@ -187,7 +143,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
         // Edits not saved yet win over a reload. Without this, a record that
         // changed behind the editor replaced what the adviser was typing.
         if (hasChangesRef.current) return;
-        const prev = profileDataRef.current;
+        const prev = edits.filledIn(profileDataRef.current);
         if (!profile) {
           // No stored profile yet: what is on screen is the starting point.
           settle(prev);
@@ -229,7 +185,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
         // Fallback to clientData
         const personalInfo = clientData.profile?.personalInformation;
         settle({
-          ...profileDataRef.current,
+          ...edits.filledIn(profileDataRef.current),
           ...(personalInfo || {}),
           firstName: personalInfo?.firstName || clientData.firstName || '',
           lastName: personalInfo?.lastName || clientData.lastName || '',
@@ -257,7 +213,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     };
 
     loadClientProfile();
-  }, [clientData, queryClient, settle]);
+  }, [clientData, queryClient, settle, edits]);
 
   const handleInputChange = (
     field: keyof ProfileData,
@@ -322,7 +278,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
       // would undo a compliance change made since.
       const current = await clientApi.fetchClientProfile(userId);
       const storedNow = (current?.data ?? {}) as unknown as Record<string, unknown>;
-      const profilePayload = alignWithStored(data, storedNow, baseline);
+      const profilePayload = alignWithStored(edits.filledIn(data), storedNow, baseline);
 
       await clientApi.updateClientProfile(userId, profilePayload);
       queryClient.setQueryData(getClientProfileQueryOptions(userId).queryKey, profilePayload);
@@ -331,7 +287,12 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
       // Anything edited while the save was on its way stays on screen, unsaved.
       // Replacing it with what was sent lost a second row saved meanwhile.
       setProfileData((onScreen) =>
-        onScreen === data ? profilePayload : alignWithStored(onScreen, storedNow, baseline),
+        edits.withEmptyForms(
+          onScreen === data
+            ? profilePayload
+            : alignWithStored(edits.filledIn(onScreen), storedNow, baseline),
+          onScreen,
+        ),
       );
       // The client list and the open profile's own record (header name, ID
       // number, email) follow in the background. The save is finished once the
@@ -366,7 +327,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
       if (
         stored &&
         last &&
-        comparableSnapshot(profileDataRef.current) === comparableSnapshot(last)
+        comparableSnapshot(edits.filledIn(profileDataRef.current)) === comparableSnapshot(last)
       ) {
         return true;
       }
@@ -381,13 +342,27 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
 
   /**
    * "Save changes": everything on screen, entries still open included, so from
-   * now on their Cancel goes back to what was stored. A row's own Save stores
-   * the open ones too, but nobody said they were ready: there Cancel still
-   * goes back to how they were before the edit.
+   * now on their Cancel goes back to what was stored. So each has to be
+   * complete, or untouched since "Add" opened it: those are not stored, and
+   * close. A row's own Save stores the open ones too, but nobody said they were
+   * ready: there Cancel still goes back to how they were before the edit.
    */
   const handleSave = async (): Promise<boolean> => {
+    const incomplete = openEntryProblem(profileData, {
+      bankAccounts: bankAccountsInEditMode,
+      familyMembers: familyMembersInEditMode,
+      assets: assetsInEditMode,
+      liabilities: liabilitiesInEditMode,
+      chronicConditions: chronicConditionsInEditMode,
+      employers: employersInEditMode,
+    });
+    if (incomplete) {
+      toast.error(incomplete);
+      return false;
+    }
     const stored = await store();
     if (stored && lastStoredRef.current) edits.goBackTo(lastStoredRef.current);
+    if (stored) closeEmptyForms();
     return stored;
   };
 
@@ -502,7 +477,6 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
   } = createFamilyMemberHandlers({
     edits,
     familyMemberToDelete,
-    profileData,
     setFamilyMemberToDelete,
     setFamilyMembersInEditMode,
     setProfileData,
@@ -523,7 +497,6 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
     cancelUpload,
     edits,
     bankAccountToDelete,
-    profileData,
     proofOfBankToDelete,
     setBankAccountToDelete,
     setBankAccountsInEditMode,
@@ -548,7 +521,6 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
   } = createAssetHandlers({
     edits,
     assetToDelete,
-    profileData,
     setAssetToDelete,
     setAssetsInEditMode,
     setProfileData,
@@ -565,11 +537,24 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
   } = createLiabilityHandlers({
     edits,
     liabilityToDelete,
-    profileData,
     setLiabilitiesInEditMode,
     setLiabilityToDelete,
     setProfileData,
   });
+
+  /** Take the forms off the screen that "Add" opened and nobody has filled in. */
+  const closeEmptyForms = () => {
+    const cancelEdit = {
+      assets: cancelEditAsset,
+      bankAccounts: cancelEditBankAccount,
+      chronicConditions: cancelEditChronicCondition,
+      employers: cancelEditEmployer,
+      familyMembers: cancelEditFamilyMember,
+      identityDocuments: cancelEditIdentityDocument,
+      liabilities: cancelEditLiability,
+    };
+    for (const { list, entry } of edits.emptyForms()) cancelEdit[list](entry.id);
+  };
 
   /**
    * A row's "Save" (a bank account, an employer, a document, ...) stores the
@@ -638,6 +623,7 @@ export function useClientProfile(clientData: Client, onSave?: (data: ProfileData
       handleInputChange,
       handleSave,
       handleDiscard,
+      closeEmptyForms,
       addIdentityDocument,
       handleDocumentUpload,
       updateIdentityDocument,

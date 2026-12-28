@@ -14,6 +14,7 @@ import { ProfileData, IdentityDocument, IdentityDocumentType } from '../../types
 import { IdCard, FileText, CreditCard, Home, ReceiptText } from 'lucide-react';
 import type { StoreFile } from '@/hooks/useProofOfResidenceUpload';
 import type { EntryEdits } from './entryEdits';
+import { newEntry } from '../../../../../../shared/client-profile';
 
 interface Deps {
   /** Give up on the file that is being stored for this document. */
@@ -55,14 +56,7 @@ export function createIdentityDocumentHandlers({
       return;
     }
 
-    const newDoc: IdentityDocument = {
-      id: Date.now().toString(),
-      type,
-      number: '',
-      countryOfIssue: 'South Africa',
-      expiryDate: '',
-      isVerified: false,
-    };
+    const newDoc: IdentityDocument = { ...newEntry('identityDocuments'), type };
     edits.added('identityDocuments', newDoc.id);
     setProfileData((prev) => ({
       ...prev,
@@ -115,25 +109,7 @@ export function createIdentityDocumentHandlers({
   };
 
   const saveIdentityDocument = (id: string): boolean => {
-    const doc = profileData.identityDocuments.find((d) => d.id === id);
-
-    if (doc?.type === 'national-id') {
-      if (!doc.number || !doc.fileName) {
-        toast.error('Please fill in the ID number and upload the document before saving');
-        return false;
-      }
-    }
-
-    if (
-      doc &&
-      ['proof-of-residence', 'proof-primary-bank-account', 'utility-bill'].includes(doc.type) &&
-      !doc.fileName
-    ) {
-      toast.error('Please upload the document before saving');
-      return false;
-    }
-
-    edits.forget('identityDocuments', id);
+    if (!edits.finish('identityDocuments', id)) return false;
     setIdentityDocsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -144,7 +120,7 @@ export function createIdentityDocumentHandlers({
 
   const cancelEditIdentityDocument = (id: string) => {
     cancelUpload(id);
-    edits.cancel('identityDocuments', id, (doc) => !doc.number && !doc.fileName);
+    edits.cancel('identityDocuments', id);
     setIdentityDocsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);

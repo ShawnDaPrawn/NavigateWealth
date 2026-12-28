@@ -5,9 +5,10 @@
  * handlers from ProfilePage.tsx into a single hook, per Guidelines §6 / §4.1.
  *
  * Phase 4 refactor: entity CRUD boilerplate (7 types × ~7 handlers ≈ 600 lines)
- * replaced by useEntityCrud, a generic hook driven by per-entity configs in
- * entityConfigs.ts. The public API surface is unchanged — ProfilePage.tsx and
- * all section components require zero modifications.
+ * replaced by useEntityCrud, a generic hook driven by the rules for each list
+ * in shared/client-profile/profileEntries.ts, which the adviser's editor uses
+ * too. The public API surface is unchanged — ProfilePage.tsx and all section
+ * components require zero modifications.
  *
  * Bug fix: save handlers now properly gate edit-mode removal on validation
  * success. Previously, validation error toasts fired but the item still
@@ -39,7 +40,13 @@ import type {
 } from '../types';
 import { getInitialProfileData } from '../profileDefaults';
 import {
+  type EntryList,
+  type OpenEntries,
   employersOccupationalDutiesError,
+  entryProblem,
+  hasNoMainFields,
+  openEntryProblem,
+  withoutUntouchedEntries,
   withPrimaryEmployer,
 } from '../../../../shared/client-profile';
 import {
@@ -52,20 +59,6 @@ import {
   calculateTotals,
 } from '../profileHandlers';
 import { useEntityCrud } from './useEntityCrud';
-import {
-  validateBankAccount,
-  isBankAccountEmpty,
-  validateFamilyMember,
-  isFamilyMemberEmpty,
-  validateAsset,
-  isAssetEmpty,
-  validateLiability,
-  isLiabilityEmpty,
-  validateChronicCondition,
-  isChronicConditionEmpty,
-  validateEmployer,
-  isEmployerEmpty,
-} from './entityConfigs';
 import { isSelfEmployed } from '../../../../shared/client-profile';
 import { formatCurrency } from '../../../../utils/currencyFormatter';
 import { deepSanitize } from '../../../../utils/sanitization';
@@ -74,6 +67,13 @@ import { getSession } from '../../../../utils/auth/authService';
 import { api } from '../../../../utils/api/client';
 import { toast } from 'sonner';
 import { getUserErrorMessage, isAbortError } from '../../../../utils/errorUtils';
+
+/** What useEntityCrud has to know about one list of the profile. */
+const rulesOf = <L extends EntryList>(list: L) => ({
+  arrayKey: list,
+  validateItem: (entry: object) => entryProblem(list, entry),
+  isItemEmpty: (entry: object) => hasNoMainFields(list, entry),
+});
 
 // ============================================================================
 // Hook Implementation
@@ -109,6 +109,8 @@ export function useProfileManager({
   const selfEmployedBeforeEdit = useRef<SelfEmployedDetails | null>(null);
   const identityDocsBeforeEdit = useRef(new Map<string, IdentityDocument>());
   const [proofOfResidenceInEditMode, setProofOfResidenceInEditMode] = useState(false);
+  const [identityDocsInEditMode, setIdentityDocsInEditMode] = useState<Set<string>>(new Set());
+  const [identityDocToDelete, setIdentityDocToDelete] = useState<string | null>(null);
 
   // ── Delete confirmation for proof-of-bank & proof-of-residence ─
   const [proofOfBankToDelete, setProofOfBankToDelete] = useState<string | null>(null);
@@ -138,54 +140,65 @@ export function useProfileManager({
   // ══════════════════════════════════════════════════════════════════
 
   const bankAccountCrud = useEntityCrud<BankAccount>(profileData.bankAccounts, setProfileData, {
-    arrayKey: 'bankAccounts',
+    ...rulesOf('bankAccounts'),
     createItem: createBankAccount,
-    validateItem: validateBankAccount,
-    isItemEmpty: isBankAccountEmpty,
   });
 
   const familyMemberCrud = useEntityCrud<FamilyMember>(profileData.familyMembers, setProfileData, {
-    arrayKey: 'familyMembers',
+    ...rulesOf('familyMembers'),
     createItem: createFamilyMember,
-    validateItem: validateFamilyMember,
-    isItemEmpty: isFamilyMemberEmpty,
   });
 
   const assetCrud = useEntityCrud<Asset>(profileData.assets, setProfileData, {
-    arrayKey: 'assets',
+    ...rulesOf('assets'),
     createItem: createAsset,
-    validateItem: validateAsset,
-    isItemEmpty: isAssetEmpty,
   });
 
   const liabilityCrud = useEntityCrud<Liability>(profileData.liabilities, setProfileData, {
-    arrayKey: 'liabilities',
+    ...rulesOf('liabilities'),
     createItem: createLiability,
-    validateItem: validateLiability,
-    isItemEmpty: isLiabilityEmpty,
   });
 
   const chronicConditionCrud = useEntityCrud<ChronicCondition>(
     profileData.chronicConditions,
     setProfileData,
-    {
-      arrayKey: 'chronicConditions',
-      createItem: createChronicCondition,
-      validateItem: validateChronicCondition,
-      isItemEmpty: isChronicConditionEmpty,
-    },
+    { ...rulesOf('chronicConditions'), createItem: createChronicCondition },
   );
 
   const employerCrud = useEntityCrud<Employer>(profileData.employers, setProfileData, {
-    arrayKey: 'employers',
+    ...rulesOf('employers'),
     createItem: createEmployer,
-    validateItem: validateEmployer,
-    isItemEmpty: isEmployerEmpty,
   });
 
   const setPrimaryEmployer = useCallback((id: string) => {
     setProfileData((prev) => ({ ...prev, employers: withPrimaryEmployer(prev.employers, id) }));
   }, []);
+
+  const openEntries: OpenEntries = useMemo(
+    () => ({
+      bankAccounts: bankAccountCrud.inEditMode,
+      familyMembers: familyMemberCrud.inEditMode,
+      assets: assetCrud.inEditMode,
+      liabilities: liabilityCrud.inEditMode,
+      chronicConditions: chronicConditionCrud.inEditMode,
+      employers: employerCrud.inEditMode,
+      identityDocuments: identityDocsInEditMode,
+    }),
+    [
+      bankAccountCrud.inEditMode,
+      familyMemberCrud.inEditMode,
+      assetCrud.inEditMode,
+      liabilityCrud.inEditMode,
+      chronicConditionCrud.inEditMode,
+      employerCrud.inEditMode,
+      identityDocsInEditMode,
+    ],
+  );
+  /** What gets compared and stored: a form that "Add" opened stays out until it is filled in. */
+  const filledIn = useMemo(
+    () => withoutUntouchedEntries(profileData, openEntries),
+    [profileData, openEntries],
+  );
 
   // ══════════════════════════════════════════════════════════════════
   // Data Loading
@@ -306,11 +319,20 @@ export function useProfileManager({
       return false;
     }
 
-    const dutiesError = employersOccupationalDutiesError(profileData.employers);
-    if (dutiesError) {
-      toast.error(dutiesError);
+    const incomplete =
+      employersOccupationalDutiesError(profileData.employers) ??
+      openEntryProblem(profileData, openEntries);
+    if (incomplete) {
+      toast.error(incomplete);
       return false;
     }
+
+    const finish = () => {
+      toast.success('Profile saved successfully!');
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
+      return true;
+    };
 
     setIsLoading(true);
     try {
@@ -327,14 +349,11 @@ export function useProfileManager({
       }
       const profileKey = `user_profile:${userId}:personal_info`;
 
-      const patchData = changedFields(profileData, originalData);
+      const patchData = changedFields(filledIn, originalData);
 
       if (originalData && Object.keys(patchData).length === 0) {
         logger.debug('No top-level changes detected.');
-        toast.success('Profile saved successfully!');
-        setSaveSuccess(true);
-        setTimeout(() => setSaveSuccess(false), 3000);
-        return true;
+        return finish();
       }
 
       const cleanPatchData = deepSanitize(patchData);
@@ -351,10 +370,7 @@ export function useProfileManager({
 
       if (Object.keys(cleanPatchData).length === 0) {
         logger.debug('Patch data empty after sanitization.');
-        toast.success('Profile saved successfully!');
-        setSaveSuccess(true);
-        setTimeout(() => setSaveSuccess(false), 3000);
-        return true;
+        return finish();
       }
 
       // `merge`: this is a patch of the changed fields only. Without it the
@@ -376,7 +392,7 @@ export function useProfileManager({
         });
       }
 
-      setOriginalData({ ...profileData });
+      setOriginalData(filledIn);
       // An entry still open for editing now goes back to this on Cancel.
       for (const crud of [
         bankAccountCrud,
@@ -386,7 +402,7 @@ export function useProfileManager({
         chronicConditionCrud,
         employerCrud,
       ]) {
-        crud.markSaved(profileData);
+        crud.markSaved(filledIn);
       }
       for (const doc of profileData.identityDocuments) {
         if (identityDocsBeforeEdit.current.has(doc.id)) {
@@ -397,10 +413,7 @@ export function useProfileManager({
         selfEmployedBeforeEdit.current = selfEmployedDetails(profileData);
       }
 
-      toast.success('Profile saved successfully!');
-      setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 3000);
-      return true;
+      return finish();
     } catch (error: unknown) {
       toast.error(`Failed to save: ${getUserErrorMessage(error)}`);
       return false;
@@ -409,6 +422,8 @@ export function useProfileManager({
     }
   }, [
     profileData,
+    openEntries,
+    filledIn,
     originalData,
     updateUser,
     uploading,
@@ -452,8 +467,6 @@ export function useProfileManager({
     setProfileData,
     setAssessmentStarted,
   });
-  const [identityDocsInEditMode, setIdentityDocsInEditMode] = useState<Set<string>>(new Set());
-  const [identityDocToDelete, setIdentityDocToDelete] = useState<string | null>(null);
 
   const {
     hasDocumentType,
@@ -486,8 +499,8 @@ export function useProfileManager({
   // A client with no stored profile yet starts from the blank form.
   const lastSaved = originalData ?? blankProfile;
   const isDirty = useMemo(
-    () => JSON.stringify(profileData) !== JSON.stringify(lastSaved),
-    [profileData, lastSaved],
+    () => JSON.stringify(filledIn) !== JSON.stringify(lastSaved),
+    [filledIn, lastSaved],
   );
 
   const handleDiscard = useCallback(() => {

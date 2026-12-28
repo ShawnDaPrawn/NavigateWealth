@@ -128,6 +128,7 @@ export function ClientProfileViewerFull({
   );
   const [editing, setEditing] = useState(false);
   const { state, actions } = useClientProfile(clientData, onSave);
+  const { closeEmptyForms } = actions;
   // The profile-section child components declare looser prop contracts
   // (profileData: Record<string, unknown>; handleInputChange: (field: string,
   // value: string | number | boolean) => void) than the strongly-typed hook
@@ -161,11 +162,14 @@ export function ClientProfileViewerFull({
     (sectionId: string) => {
       if (sectionId === activeSection) return;
       unsavedChangesGuard.tryAction(() => {
+        // The section is shown as a card next time, and a form that nobody
+        // filled in would stand there as a client's nameless relative.
+        closeEmptyForms();
         setEditing(false);
         setActiveSection(sectionId as ProfileSection);
       });
     },
-    [activeSection, unsavedChangesGuard, setActiveSection],
+    [activeSection, unsavedChangesGuard, setActiveSection, closeEmptyForms],
   );
   const [policyRecords, setPolicyRecords] = useState<PolicyAssetSourceRecord[]>([]);
   const [policyAssetsLoading, setPolicyAssetsLoading] = useState(false);

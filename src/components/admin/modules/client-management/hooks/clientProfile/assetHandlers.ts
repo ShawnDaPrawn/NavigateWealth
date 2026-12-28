@@ -9,14 +9,13 @@
  * The hook still owns the state; this owns the operations on one slice of it.
  */
 import type { Dispatch, SetStateAction } from 'react';
-import { toast } from 'sonner';
 import { ProfileData, Asset } from '../../types';
 import type { EntryEdits } from './entryEdits';
+import { newEntry } from '../../../../../../shared/client-profile';
 
 interface Deps {
   edits: EntryEdits;
   assetToDelete: string | null;
-  profileData: ProfileData;
   setAssetToDelete: Dispatch<SetStateAction<string | null>>;
   setAssetsInEditMode: Dispatch<SetStateAction<Set<string>>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
@@ -25,21 +24,12 @@ interface Deps {
 export function createAssetHandlers({
   edits,
   assetToDelete,
-  profileData,
   setAssetToDelete,
   setAssetsInEditMode,
   setProfileData,
 }: Deps) {
   const addAsset = () => {
-    const newAsset: Asset = {
-      id: Date.now().toString(),
-      type: '',
-      name: '',
-      description: '',
-      value: 0,
-      ownershipType: '',
-      provider: '',
-    };
+    const newAsset: Asset = newEntry('assets');
     edits.added('assets', newAsset.id);
     setProfileData((prev) => ({
       ...prev,
@@ -76,21 +66,7 @@ export function createAssetHandlers({
   };
 
   const saveAsset = (id: string): boolean => {
-    const asset = profileData.assets.find((a) => a.id === id);
-
-    if (!asset?.type || !asset?.name || !asset?.ownershipType) {
-      toast.error(
-        'Please fill in all required fields (Asset Type, Asset Name, and Ownership Type) before saving',
-      );
-      return false;
-    }
-
-    if (asset.type === 'Other' && !asset.customType) {
-      toast.error('For "Other" asset types, please specify the custom asset type');
-      return false;
-    }
-
-    edits.forget('assets', id);
+    if (!edits.finish('assets', id)) return false;
     setAssetsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -105,7 +81,7 @@ export function createAssetHandlers({
   };
 
   const cancelEditAsset = (id: string) => {
-    edits.cancel('assets', id, (asset) => !asset.type && !asset.name && !asset.ownershipType);
+    edits.cancel('assets', id);
     setAssetsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);

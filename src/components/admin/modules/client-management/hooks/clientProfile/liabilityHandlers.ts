@@ -9,14 +9,13 @@
  * The hook still owns the state; this owns the operations on one slice of it.
  */
 import type { Dispatch, SetStateAction } from 'react';
-import { toast } from 'sonner';
 import { ProfileData, Liability } from '../../types';
 import type { EntryEdits } from './entryEdits';
+import { newEntry } from '../../../../../../shared/client-profile';
 
 interface Deps {
   edits: EntryEdits;
   liabilityToDelete: string | null;
-  profileData: ProfileData;
   setLiabilitiesInEditMode: Dispatch<SetStateAction<Set<string>>>;
   setLiabilityToDelete: Dispatch<SetStateAction<string | null>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
@@ -25,22 +24,12 @@ interface Deps {
 export function createLiabilityHandlers({
   edits,
   liabilityToDelete,
-  profileData,
   setLiabilitiesInEditMode,
   setLiabilityToDelete,
   setProfileData,
 }: Deps) {
   const addLiability = () => {
-    const newLiability: Liability = {
-      id: Date.now().toString(),
-      type: '',
-      name: '',
-      description: '',
-      provider: '',
-      outstandingBalance: 0,
-      monthlyPayment: 0,
-      interestRate: 0,
-    };
+    const newLiability: Liability = newEntry('liabilities');
     edits.added('liabilities', newLiability.id);
     setProfileData((prev) => ({
       ...prev,
@@ -79,21 +68,7 @@ export function createLiabilityHandlers({
   };
 
   const saveLiability = (id: string): boolean => {
-    const liability = profileData.liabilities.find((l) => l.id === id);
-
-    if (!liability?.type || !liability?.name || !liability?.provider) {
-      toast.error(
-        'Please fill in all required fields (Liability Type, Liability Name, and Provider) before saving',
-      );
-      return false;
-    }
-
-    if (liability.type === 'Other' && !liability.customType) {
-      toast.error('For "Other" liability types, please specify the custom liability type');
-      return false;
-    }
-
-    edits.forget('liabilities', id);
+    if (!edits.finish('liabilities', id)) return false;
     setLiabilitiesInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -108,11 +83,7 @@ export function createLiabilityHandlers({
   };
 
   const cancelEditLiability = (id: string) => {
-    edits.cancel(
-      'liabilities',
-      id,
-      (liability) => !liability.type && !liability.name && !liability.provider,
-    );
+    edits.cancel('liabilities', id);
     setLiabilitiesInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);

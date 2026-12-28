@@ -158,12 +158,12 @@ describe('useClientProfile', () => {
     expect(result.current.state.profileData.netAnnualIncome).toBe(96000);
   });
 
-  it('addAsset adds a new asset to the list and marks dirty', () => {
+  it('addAsset adds a new asset to the list, a change once it is filled in', () => {
     const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
-    act(() => {
-      result.current.actions.addAsset();
-    });
-    expect(result.current.state.profileData.assets.length).toBe(1);
+    act(() => result.current.actions.addAsset());
+    const [asset] = result.current.state.profileData.assets;
+    expect(result.current.state.hasChanges).toBe(false);
+    act(() => result.current.actions.updateAsset(asset.id, { name: 'House' }));
     expect(result.current.state.hasChanges).toBe(true);
   });
 
@@ -668,7 +668,7 @@ describe('useClientProfile', () => {
     it('is not a change when a new row is added and cancelled', async () => {
       const { result } = await openStored();
       act(() => result.current.actions.addBankAccount());
-      expect(result.current.state.hasChanges).toBe(true);
+      expect(result.current.state.hasChanges).toBe(false);
       const id = result.current.state.profileData.bankAccounts[0].id;
       act(() => result.current.actions.cancelEditBankAccount(id));
       expect(result.current.state.profileData.bankAccounts).toHaveLength(0);
