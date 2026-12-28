@@ -93,12 +93,13 @@ function setup(overrides: Partial<Inputs> = {}) {
     setPortalJob: vi.fn(),
     ...overrides,
   };
-  const { result } = renderHook(() => useIntegrationsTabMutations(args), {
+  const { result, rerender } = renderHook((inputs: Inputs) => useIntegrationsTabMutations(inputs), {
     wrapper: ({ children }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     ),
+    initialProps: args,
   });
-  return { args, invalidate, ...result.current };
+  return { args, invalidate, rerender, ...result.current };
 }
 
 it('brings validation errors to review and retains the file until the import is committed', async () => {
@@ -328,4 +329,15 @@ it('keeps the upload for retry when the provider rejects a commit', async () => 
   expect(m.args.setRawFile).not.toHaveBeenCalled();
   expect(m.args.setStagedRun).not.toHaveBeenCalled();
   expect(m.invalidate).not.toHaveBeenCalled();
+});
+
+it('reads the saved mapping again, also when another product was opened before the answer', async () => {
+  const { args, invalidate, rerender, saveConfigMutation } = setup();
+  let answer = () => {};
+  api.saveIntegrationConfig.mockReturnValue(new Promise<void>((resolve) => (answer = resolve)));
+  await act(async () => saveConfigMutation.mutate());
+  rerender({ ...args, selectedCategoryId: 'investments' });
+  await act(async () => answer());
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.config(provider, category) });
+  expect(invalidate).not.toHaveBeenCalledWith({ queryKey: keys.config(provider, 'investments') });
 });

@@ -19,7 +19,10 @@ function draftOf(providerId: string | null) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useMappingDraft(providerId, 'retirement_pre', FIELDS), { wrapper });
+  return renderHook((id: string | null) => useMappingDraft(id, 'retirement_pre', FIELDS), {
+    wrapper,
+    initialProps: providerId,
+  });
 }
 
 afterEach(() => {
@@ -43,5 +46,29 @@ describe('useMappingDraft', () => {
 
   it('is not loading while no provider is chosen', () => {
     expect(draftOf(null).result.current.isLoading).toBe(false);
+  });
+
+  it('counts a save for the mapping it was sent for, not for the one open by then', async () => {
+    const stored = (columnName: string) => ({
+      fieldBindings: [{ targetFieldId: 'value', columnName }],
+    });
+    let answerForBeta = (_mapping: ReturnType<typeof stored>) => {};
+    api.fetchIntegrationConfig.mockImplementation((providerId: string) =>
+      providerId === 'alpha'
+        ? Promise.resolve(stored('Market value'))
+        : new Promise((resolve) => (answerForBeta = resolve)),
+    );
+    const { result, rerender } = draftOf('alpha');
+    await waitFor(() => expect(result.current.bindings).toHaveLength(1));
+    act(() => result.current.updateBinding('value', { columnName: 'Closing value' }));
+    const saved = result.current.beginSave();
+
+    // Beta is chosen before the server has answered for alpha.
+    rerender('beta');
+    act(() => saved());
+    await act(async () => answerForBeta(stored('Fund total')));
+    await waitFor(() =>
+      expect(result.current.bindings[0]).toMatchObject({ columnName: 'Fund total' }),
+    );
   });
 });

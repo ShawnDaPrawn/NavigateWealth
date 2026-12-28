@@ -24,9 +24,9 @@ export function useMappingDraft(
   const [bindings, setBindings] = useState<IntegrationFieldBinding[]>([]);
   const [settings, setSettings] =
     useState<Required<IntegrationMappingConfig>>(DEFAULT_MAPPING_SETTINGS);
-  // How many edits were made, and how many of them the server has.
-  const edits = useRef(0);
-  const storedEdits = useRef(0);
+  // How many edits were made, and how many of them the server has. Each mapping
+  // has its own counts: a save can end after another mapping was opened.
+  const edits = useRef({ made: 0, stored: 0 });
 
   const chosen = !!providerId && !!categoryId;
   const {
@@ -42,14 +42,13 @@ export function useMappingDraft(
 
   // Another provider or product starts from its own mapping.
   useEffect(() => {
-    edits.current = 0;
-    storedEdits.current = 0;
+    edits.current = { made: 0, stored: 0 };
     setBindings([]);
     setSettings(DEFAULT_MAPPING_SETTINGS);
   }, [providerId, categoryId]);
 
   useEffect(() => {
-    if (!saved || edits.current !== storedEdits.current) return;
+    if (!saved || edits.current.made !== edits.current.stored) return;
     setBindings(
       buildIntegrationBindingsForFields(
         categoryFields,
@@ -66,7 +65,7 @@ export function useMappingDraft(
   }, [categoryFields, saved]);
 
   const updateBinding = (targetFieldId: string, patch: Partial<IntegrationFieldBinding>) => {
-    edits.current += 1;
+    edits.current.made += 1;
     setBindings((current) =>
       current.some((binding) => binding.targetFieldId === targetFieldId)
         ? current.map((binding) =>
@@ -88,15 +87,16 @@ export function useMappingDraft(
   };
 
   const updateSetting = (key: keyof IntegrationMappingConfig, value: boolean) => {
-    edits.current += 1;
+    edits.current.made += 1;
     setSettings((current) => ({ ...current, [key]: value }));
   };
 
   /** Call as a save is sent; call what it returns once the server has it. */
   const beginSave = () => {
-    const sent = edits.current;
+    const counts = edits.current;
+    const sent = counts.made;
     return () => {
-      storedEdits.current = sent;
+      counts.stored = sent;
     };
   };
 

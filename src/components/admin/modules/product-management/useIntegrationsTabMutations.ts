@@ -447,6 +447,9 @@ export function useIntegrationsTabMutations({
 
   // Save Config Mutation
   const saveConfigMutation = useMutation({
+    // Without a key of its own, a save that ends after another product was opened
+    // would be handled as a save of that one.
+    mutationKey: integrationsKeys.config(selectedProviderId, selectedCategoryId),
     mutationFn: async () => {
       if (!selectedProviderId || !selectedCategoryId) throw new Error('Missing selection');
       const fieldBindings = buildIntegrationBindingsForFields(
