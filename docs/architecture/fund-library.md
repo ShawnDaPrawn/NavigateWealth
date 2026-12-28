@@ -133,8 +133,8 @@ same as typing them.
 ### Sheets that are only linked
 
 A site may let a visitor open a sheet but not let a program read it.
-`funds/link-only.ts` is asked before every download, by the form's button and
-by the refresh:
+`funds/link-only.ts` is asked before every request, redirects included, by the
+form's button and by the refresh:
 
 - **The site's `robots.txt`** covers the file. Allan Gray's keeps the sheets it
   holds for Coronation, Ninety One, Satrix and some thirty other managers from

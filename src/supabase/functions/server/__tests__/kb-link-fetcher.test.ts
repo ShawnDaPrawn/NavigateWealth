@@ -165,6 +165,27 @@ describe('fetchLinkedBytes — the checked download, for a caller that reads the
     expect([...fetched.bytes]).toEqual([...pdf]);
   });
 
+  it('asks the caller about every address before it is requested, redirects included', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { location: 'https://closed.example.com/s.pdf' },
+      }),
+    );
+    const refusal = new Error('not this one');
+    const beforeRequest = vi.fn(async (url: string) => {
+      if (url.startsWith('https://closed.example.com/')) throw refusal;
+    });
+    await expect(fetchLinkedBytes('https://example.com/sheet', beforeRequest)).rejects.toBe(
+      refusal,
+    );
+    expect(beforeRequest.mock.calls).toEqual([
+      ['https://example.com/sheet'],
+      ['https://closed.example.com/s.pdf'],
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('applies the same checks as a linked page', async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(null, { status: 302, headers: { location: 'https://10.0.0.5/s.pdf' } }),

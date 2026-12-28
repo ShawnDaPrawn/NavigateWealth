@@ -79,7 +79,8 @@ export interface FetchedSheet {
 }
 
 export interface FactSheetReaderDeps {
-  fetchSheet: (url: string) => Promise<FetchedSheet>;
+  /** Calls `beforeRequest` for the address and for every redirect, before requesting it. */
+  fetchSheet: (url: string, beforeRequest: (url: string) => Promise<void>) => Promise<FetchedSheet>;
   callModel: typeof callResponses;
   /** Why the sheet at a link may not be read, or null if it may. */
   linkOnly: (url: string) => Promise<string | null>;
@@ -206,12 +207,14 @@ export async function readFactSheet(
   seenHash?: string | null,
   deps: FactSheetReaderDeps = DEFAULT_DEPS,
 ): Promise<FactSheetRead> {
-  const linkOnly = await deps.linkOnly(url);
-  if (linkOnly) throw new LinkOnlyError(linkOnly);
   let sheet: FetchedSheet;
   try {
-    sheet = await deps.fetchSheet(url);
+    sheet = await deps.fetchSheet(url, async (address) => {
+      const linkOnly = await deps.linkOnly(address);
+      if (linkOnly) throw new LinkOnlyError(linkOnly);
+    });
   } catch (err) {
+    if (err instanceof LinkOnlyError) throw err;
     if (err instanceof LinkFetchError) throw new FactSheetError(err.message);
     throw new FactSheetError('The fact sheet could not be fetched.');
   }
