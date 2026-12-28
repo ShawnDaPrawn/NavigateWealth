@@ -21,8 +21,9 @@ import {
   GripVertical,
 } from 'lucide-react';
 import { cn } from '../../../ui/utils';
+import { Label } from '../../../ui/label';
 import { toast } from 'sonner';
-import { Notice } from '../../layout/page';
+import { Notice, useConfirm } from '../../layout/page';
 import {
   DragDropContext,
   Droppable,
@@ -37,7 +38,6 @@ import { useCategories, useCategoryActions } from './hooks';
 import { LoadingState } from './components/LoadingState';
 import { ErrorState } from './components/ErrorState';
 import { TextField, TextareaField, CheckboxField } from './components/FormField';
-import { ConfirmDialog, useConfirmDialog } from './components/ConfirmDialog';
 
 import { generateSlug } from './utils';
 import { moveItem } from '../../../../shared/utils';
@@ -69,8 +69,14 @@ function DraggableCategoryRow({
       {...provided.draggableProps}
       className={cn('hover:bg-gray-50', isDragging && 'opacity-50 bg-white shadow-lg')}
     >
-      <td className="cursor-move px-2 py-4 sm:px-4" {...provided.dragHandleProps}>
-        <GripVertical className="h-5 w-5 text-gray-400" />
+      <td className="px-2 py-4 sm:px-4">
+        <div
+          {...provided.dragHandleProps}
+          aria-label={`Move ${category.name}`}
+          className="w-fit cursor-move"
+        >
+          <GripVertical className="h-5 w-5 text-gray-400" />
+        </div>
       </td>
       <td className="px-2 py-4 sm:px-4">
         <p className="font-medium text-gray-900">{category.name}</p>
@@ -177,7 +183,7 @@ export function CategoriesManager() {
   const [autoSlug, setAutoSlug] = useState(true);
 
   // Confirm dialog
-  const confirmDialog = useConfirmDialog();
+  const { confirm, confirmDialog } = useConfirm();
 
   // Auto-generate slug from name
   useEffect(() => {
@@ -244,12 +250,14 @@ export function CategoriesManager() {
     }
   };
 
-  const handleDeleteClick = (category: Category) => {
-    confirmDialog.open({
+  const handleDeleteClick = async (category: Category) => {
+    const ok = await confirm({
       title: 'Delete Category',
       description: `Are you sure you want to delete "${category.name}"? This action cannot be undone.`,
-      onConfirm: () => handleDelete(category.id),
+      confirmLabel: 'Delete',
+      destructive: true,
     });
+    if (ok) await handleDelete(category.id);
   };
 
   const handleToggleClick = async (category: Category) => {
@@ -332,7 +340,7 @@ export function CategoriesManager() {
                 <div className="flex-1">
                   <p className="text-sm text-red-600">{formError}</p>
                 </div>
-                <button onClick={() => setFormError(null)}>
+                <button aria-label="Close this message" onClick={() => setFormError(null)}>
                   <X className="h-4 w-4 text-red-600" />
                 </button>
               </div>
@@ -349,9 +357,9 @@ export function CategoriesManager() {
               />
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <Label className="block text-sm font-medium text-gray-700 mb-1">
                   Slug <span className="text-red-500">*</span>
-                </label>
+                </Label>
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
@@ -486,17 +494,7 @@ export function CategoriesManager() {
       </Card>
 
       {/* Confirm Dialog */}
-      {confirmDialog.isOpen && confirmDialog.config && (
-        <ConfirmDialog
-          isOpen={confirmDialog.isOpen}
-          onClose={confirmDialog.close}
-          onConfirm={confirmDialog.confirm}
-          title={confirmDialog.config.title}
-          description={confirmDialog.config.description}
-          variant="danger"
-          isLoading={isProcessing}
-        />
-      )}
+      {confirmDialog}
     </div>
   );
 }

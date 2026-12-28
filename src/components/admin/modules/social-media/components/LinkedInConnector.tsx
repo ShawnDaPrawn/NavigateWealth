@@ -523,10 +523,11 @@ export function LinkedInConnector({ onStatusChange }: LinkedInConnectorProps) {
             {/* Share type selector */}
             <div className="space-y-1.5">
               <Label className="text-xs font-medium">Post Type</Label>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div role="group" className="grid grid-cols-3 gap-1.5">
                 {SHARE_TYPE_OPTIONS.map(({ type, icon: Icon, label }) => (
                   <button
                     key={type}
+                    aria-pressed={shareType === type}
                     onClick={() => setShareType(type)}
                     className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-md border text-xs font-medium transition-colors ${
                       shareType === type

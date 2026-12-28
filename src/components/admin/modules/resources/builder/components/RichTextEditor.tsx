@@ -39,6 +39,8 @@ interface RichTextEditorProps {
   placeholder?: string;
   className?: string;
   minHeight?: string;
+  /** What a screen reader calls the box. */
+  label: string;
 }
 
 // -- Format state tracked by toolbar --
@@ -78,6 +80,7 @@ export function RichTextEditor({
   placeholder = 'Start typing…',
   className,
   minHeight = '180px',
+  label,
 }: RichTextEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const [formatState, setFormatState] = useState<FormatState>(DEFAULT_FORMAT);
@@ -285,6 +288,7 @@ export function RichTextEditor({
     <button
       type="button"
       onMouseDown={(e) => e.preventDefault()} // Prevent focus steal from editor
+      aria-pressed={active}
       onClick={onClick}
       disabled={disabled}
       title={title}
@@ -506,6 +510,9 @@ export function RichTextEditor({
           ref={editorRef}
           contentEditable
           suppressContentEditableWarning
+          role="textbox"
+          aria-multiline="true"
+          aria-label={label}
           className={cn(
             'px-3 py-2 text-xs leading-relaxed outline-none',
             'prose prose-sm max-w-none',

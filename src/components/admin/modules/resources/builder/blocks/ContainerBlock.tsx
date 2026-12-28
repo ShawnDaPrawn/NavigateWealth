@@ -303,9 +303,13 @@ export const ContainerBlock: BlockDefinition = {
                         )}
                       />
                       {childDef && <childDef.icon className="h-3.5 w-3.5 text-gray-500" />}
-                      <span className="text-xs font-medium text-gray-700 flex-1 truncate">
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        className="text-xs font-medium text-gray-700 text-left flex-1 truncate"
+                      >
                         {childDef?.label || child.type}
-                      </span>
+                      </button>
 
                       {/* Inline actions */}
                       <div

@@ -33,7 +33,6 @@ import {
   Trash2,
   Loader2,
   Save,
-  X,
   ChevronLeft,
   Eye,
   MapPin,
@@ -46,6 +45,7 @@ import { createClient } from '../../../../../utils/supabase/client';
 import { ErrorState, FormErrorBanner, PageHeader } from '../../../layout/page';
 import { Switch } from '../../../../ui/switch';
 import { useSubPage } from '../hooks/useSubPage';
+import { WordListField } from './WordListField';
 
 // ============================================================================
 // TYPES
@@ -155,8 +155,6 @@ export function CareersManager() {
   const [submitted, setSubmitted] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormData>({ ...EMPTY_FORM });
-  const [requirementInput, setRequirementInput] = useState('');
-  const [benefitInput, setBenefitInput] = useState('');
 
   // Delete confirmation
   const [deleteTarget, setDeleteTarget] = useState<JobListing | null>(null);
@@ -185,31 +183,10 @@ export function CareersManager() {
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
-  const addListItem = (
-    field: 'requirements' | 'benefits',
-    input: string,
-    setInput: (v: string) => void,
-  ) => {
-    const trimmed = input.trim();
-    if (trimmed && !form[field].includes(trimmed)) {
-      updateForm(field, [...form[field], trimmed]);
-      setInput('');
-    }
-  };
-
-  const removeListItem = (field: 'requirements' | 'benefits', item: string) => {
-    updateForm(
-      field,
-      form[field].filter((i) => i !== item),
-    );
-  };
-
   // ── Open dialog ─────────────────────────────────────────────────────
   const openCreate = () => {
     setEditingId(null);
     setForm({ ...EMPTY_FORM, sortOrder: listings.length + 1 });
-    setRequirementInput('');
-    setBenefitInput('');
     setSubmitted(false);
     setPageId('new');
   };
@@ -228,8 +205,6 @@ export function CareersManager() {
       active: listing.active,
       sortOrder: listing.sortOrder,
     });
-    setRequirementInput('');
-    setBenefitInput('');
     setSubmitted(false);
   };
 
@@ -247,8 +222,6 @@ export function CareersManager() {
       if (editingId !== null) {
         setEditingId(null);
         setForm({ ...EMPTY_FORM, sortOrder: listings.length + 1 });
-        setRequirementInput('');
-        setBenefitInput('');
         setSubmitted(false);
       }
       return;
@@ -483,98 +456,24 @@ export function CareersManager() {
             </div>
 
             {/* Requirements */}
-            <div className="space-y-1.5">
-              <Label>Requirements</Label>
-              <div className="flex items-center gap-2">
-                <Input
-                  value={requirementInput}
-                  onChange={(e) => setRequirementInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      addListItem('requirements', requirementInput, setRequirementInput);
-                    }
-                  }}
-                  placeholder="Type and press Enter"
-                  className="flex-1"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => addListItem('requirements', requirementInput, setRequirementInput)}
-                  disabled={!requirementInput.trim()}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-              {form.requirements.length > 0 && (
-                <ul className="space-y-1 mt-1">
-                  {form.requirements.map((r) => (
-                    <li
-                      key={r}
-                      className="flex items-center gap-2 text-xs bg-gray-50 rounded px-2 py-1.5"
-                    >
-                      <span className="flex-1">{r}</span>
-                      <button
-                        type="button"
-                        onClick={() => removeListItem('requirements', r)}
-                        className="text-gray-400 hover:text-red-500"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <WordListField
+              key={`requirements-${pageId}`}
+              look="lines"
+              label="Requirements"
+              addLabel="Add requirement"
+              words={form.requirements}
+              onChange={(words) => updateForm('requirements', words)}
+            />
 
             {/* Benefits */}
-            <div className="space-y-1.5">
-              <Label>Benefits</Label>
-              <div className="flex items-center gap-2">
-                <Input
-                  value={benefitInput}
-                  onChange={(e) => setBenefitInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      addListItem('benefits', benefitInput, setBenefitInput);
-                    }
-                  }}
-                  placeholder="Type and press Enter"
-                  className="flex-1"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => addListItem('benefits', benefitInput, setBenefitInput)}
-                  disabled={!benefitInput.trim()}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-              {form.benefits.length > 0 && (
-                <ul className="space-y-1 mt-1">
-                  {form.benefits.map((b) => (
-                    <li
-                      key={b}
-                      className="flex items-center gap-2 text-xs bg-gray-50 rounded px-2 py-1.5"
-                    >
-                      <span className="flex-1">{b}</span>
-                      <button
-                        type="button"
-                        onClick={() => removeListItem('benefits', b)}
-                        className="text-gray-400 hover:text-red-500"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <WordListField
+              key={`benefits-${pageId}`}
+              look="lines"
+              label="Benefits"
+              addLabel="Add benefit"
+              words={form.benefits}
+              onChange={(words) => updateForm('benefits', words)}
+            />
 
             {/* Sort order & Active */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

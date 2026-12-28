@@ -315,7 +315,10 @@ export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
           {/* Platform Selection */}
           <div className="space-y-2">
             <Label className="text-sm font-medium">Platform &amp; Dimensions</Label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
+            <div
+              role="group"
+              className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1"
+            >
               {(
                 Object.entries(PLATFORM_CONFIG) as [
                   ImagePlatform,
@@ -327,6 +330,7 @@ export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
                   <button
                     key={key}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setPlatform(key)}
                     className={`
                         flex flex-col items-center gap-1 px-3 py-3 rounded-lg border text-xs font-medium
@@ -372,13 +376,17 @@ export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
           {/* Visual Style */}
           <div className="space-y-2">
             <Label className="text-sm font-medium">Visual Style</Label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
+            <div
+              role="group"
+              className="grid grid-cols-2 sm:grid-cols-3 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1"
+            >
               {STYLE_OPTIONS.map((opt) => {
                 const isSelected = style === opt.value;
                 return (
                   <button
                     key={opt.value}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setStyle(opt.value)}
                     className={`
                       flex items-start gap-2 px-3 py-2.5 rounded-lg border text-left text-sm

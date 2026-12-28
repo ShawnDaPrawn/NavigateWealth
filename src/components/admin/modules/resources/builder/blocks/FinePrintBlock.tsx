@@ -94,6 +94,7 @@ export const FinePrintBlock: BlockDefinition = {
         <div className="space-y-1.5">
           <Label className="text-xs">Content</Label>
           <RichTextEditor
+            label="Content"
             value={data.content || ''}
             onChange={(html) => onChange('content', html)}
             placeholder="Enter legal text, disclaimers, terms and conditions…"

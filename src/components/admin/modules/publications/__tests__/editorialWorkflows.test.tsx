@@ -146,18 +146,24 @@ describe('Article list', () => {
 
   it('keeps selections across layouts and separates selection from editing', () => {
     render(list);
-    const row = within(screen.getByText(rates.title).closest('tr')!);
-    fireEvent.click(row.getByRole('button', { name: '' }));
+    const tick = () => screen.getByRole('checkbox', { name: `Select ${rates.title}` });
+    expect(tick().getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(tick());
     click('Cards');
     expect(screen.getByText('1 selected')).toBeTruthy();
-    const card = screen.getByText(rates.excerpt).closest('[data-slot="card"]')!;
-    fireEvent.click(card.querySelector('button')!);
+    expect(tick().getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(tick());
     expect(edit).not.toHaveBeenCalled();
     expect(screen.queryByText('1 selected')).toBeNull();
     fireEvent.click(screen.getByText(rates.excerpt));
     expect(edit).toHaveBeenCalledWith(rates);
     click('Table');
-    click('Select all');
+    // The table says by which column it is sorted, and which way.
+    const modified = () => screen.getByRole('columnheader', { name: 'Modified' });
+    expect(modified().getAttribute('aria-sort')).toBe('descending');
+    click('Modified');
+    expect(modified().getAttribute('aria-sort')).toBe('ascending');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all articles' }));
     fireEvent.click(screen.getByText('Deselect all'));
     expect(screen.queryByText('3 selected')).toBeNull();
     fireEvent.click(screen.getByText(budget.title));
@@ -167,14 +173,14 @@ describe('Article list', () => {
   it.each([
     ['Archive', rates, archive, /will be taken off the live site/],
     ['Delete', yearEnd, remove, /cannot be undone/],
-  ] as const)('requires confirmation for %s', (label, item, action, warning) => {
+  ] as const)('requires confirmation for %s', async (label, item, action, warning) => {
     render(list);
     openMenu(item);
     fireEvent.click(screen.getByRole('menuitem', { name: label }));
     expect(screen.getByText(warning)).toBeTruthy();
     expect(action).not.toHaveBeenCalled();
-    click('Confirm');
-    expect(action).toHaveBeenCalledWith({ ids: [item.id], mode: 'single' });
+    click(label);
+    await waitFor(() => expect(action).toHaveBeenCalledWith({ ids: [item.id], mode: 'single' }));
     expect(edit).not.toHaveBeenCalled();
   });
 
@@ -240,7 +246,8 @@ describe('Content calendar', () => {
 
   it('resets details and recalculates counts across the year boundary and on Today', () => {
     calendar();
-    const [previous, next] = screen.getAllByRole('button', { name: '' });
+    const previous = screen.getByRole('button', { name: 'Previous month' });
+    const next = screen.getByRole('button', { name: 'Next month' });
     fireEvent.click(previous);
     expect(screen.getByText('December 2026')).toBeTruthy();
     expect(screen.getByText('Total').previousElementSibling?.textContent).toBe('1');

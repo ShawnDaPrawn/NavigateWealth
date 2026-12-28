@@ -282,6 +282,7 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
                                 <Tooltip>
                                   <TooltipTrigger asChild>
                                     <Button
+                                      aria-label={`Preview ${variant.label}`}
                                       size="icon"
                                       variant="ghost"
                                       className="h-7 w-7 text-slate-500 hover:text-slate-700 hover:bg-slate-100"
@@ -296,20 +297,22 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
                               {logo?.signedUrl && (
                                 <Tooltip>
                                   <TooltipTrigger asChild>
-                                    <a
-                                      href={logo.signedUrl}
-                                      download={logo.fileName}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
+                                    <Button
+                                      asChild
+                                      size="icon"
+                                      variant="ghost"
+                                      className="h-7 w-7 text-purple-500 hover:text-purple-600 hover:bg-purple-50"
                                     >
-                                      <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        className="h-7 w-7 text-purple-500 hover:text-purple-600 hover:bg-purple-50"
+                                      <a
+                                        href={logo.signedUrl}
+                                        download={logo.fileName}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        aria-label={`Download ${variant.label}`}
                                       >
                                         <Download className="h-3.5 w-3.5" />
-                                      </Button>
-                                    </a>
+                                      </a>
+                                    </Button>
                                   </TooltipTrigger>
                                   <TooltipContent>Download</TooltipContent>
                                 </Tooltip>
@@ -317,6 +320,7 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
                               <Tooltip>
                                 <TooltipTrigger asChild>
                                   <Button
+                                    aria-label={`${logo ? 'Replace' : 'Upload'} ${variant.label}`}
                                     size="icon"
                                     variant="ghost"
                                     className="h-7 w-7 text-blue-500 hover:text-blue-600 hover:bg-blue-50"
@@ -333,6 +337,7 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
                                 <Tooltip>
                                   <TooltipTrigger asChild>
                                     <Button
+                                      aria-label={`Delete ${variant.label}`}
                                       size="icon"
                                       variant="ghost"
                                       className="h-7 w-7 text-red-500 hover:text-red-600 hover:bg-red-50"
@@ -557,18 +562,23 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
                     <div className="flex flex-wrap gap-2">
                       {previewTarget.logo.assets.map((asset) =>
                         asset.signedUrl ? (
-                          <a
+                          <Button
                             key={`${previewTarget.logo.id}-${asset.format}`}
-                            href={asset.signedUrl}
-                            download={asset.fileName}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                            asChild
+                            variant="outline"
+                            size="sm"
+                            className="uppercase"
                           >
-                            <Button variant="outline" size="sm" className="uppercase">
+                            <a
+                              href={asset.signedUrl}
+                              download={asset.fileName}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
                               <Download className="h-4 w-4 mr-1.5" />
                               {asset.format}
-                            </Button>
-                          </a>
+                            </a>
+                          </Button>
                         ) : null,
                       )}
                     </div>
@@ -577,17 +587,17 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
               </div>
               <DialogFooter>
                 {previewTarget.logo.signedUrl && (
-                  <a
-                    href={previewTarget.logo.signedUrl}
-                    download={previewTarget.logo.fileName}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <Button variant="outline">
+                  <Button asChild variant="outline">
+                    <a
+                      href={previewTarget.logo.signedUrl}
+                      download={previewTarget.logo.fileName}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
                       <Download className="h-4 w-4 mr-1.5" />
                       Download
-                    </Button>
-                  </a>
+                    </a>
+                  </Button>
                 )}
                 <Button
                   className="bg-purple-600 hover:bg-purple-700"

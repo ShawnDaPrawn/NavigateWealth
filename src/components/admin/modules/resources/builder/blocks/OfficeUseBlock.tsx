@@ -64,6 +64,7 @@ export const OfficeUseBlock: BlockDefinition = {
           <div className="flex items-center justify-between">
             <Label className="text-xs font-semibold uppercase text-gray-500">Checkboxes</Label>
             <Button
+              aria-label="Add checkbox"
               variant="ghost"
               size="sm"
               className="h-6 w-6 p-0"
@@ -79,6 +80,7 @@ export const OfficeUseBlock: BlockDefinition = {
             {fields.map((field, idx) => (
               <div key={idx} className="flex gap-2">
                 <Input
+                  aria-label={`Checkbox ${idx + 1}`}
                   value={field}
                   onChange={(e) => {
                     const newFields = [...fields];
@@ -88,6 +90,7 @@ export const OfficeUseBlock: BlockDefinition = {
                   className="h-8 text-xs"
                 />
                 <Button
+                  aria-label={`Remove checkbox ${idx + 1}`}
                   variant="ghost"
                   size="icon"
                   className="h-8 w-8 shrink-0 text-red-400 hover:text-red-500"

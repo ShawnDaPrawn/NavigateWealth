@@ -22,7 +22,12 @@ export function CampaignProgressLine({
           : 'purple';
   return (
     <div className={cn('flex items-center gap-3', className)}>
-      <MiniBar value={campaign.progressPercent} tone={tone} className="max-w-xs flex-1" />
+      <MiniBar
+        value={campaign.progressPercent}
+        tone={tone}
+        className="max-w-xs flex-1"
+        aria-label="Delivery progress"
+      />
       <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
         {formatNumber(campaign.sentCount)}/{formatNumber(campaign.recipientCount)} delivered
         {campaign.failedCount > 0 ? (

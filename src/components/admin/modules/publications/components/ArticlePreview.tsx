@@ -9,11 +9,12 @@
  * @module publications/components/ArticlePreview
  */
 
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { X, Calendar, Clock, User, AlertCircle } from 'lucide-react';
 import { articleElements } from '@/utils/articleElements';
 import { Button } from '../../../../ui/button';
 import { Badge } from '../../../../ui/badge';
+import { Dialog, DialogContent } from '../../../../ui/dialog';
 import { ImageWithFallback } from '../../../../shared/ImageWithFallback';
 import { cn } from '../../../../ui/utils';
 import { getArticleImageUrl } from '../utils';
@@ -200,169 +201,169 @@ export function ArticlePreview({ article, categories, types, onClose }: ArticleP
 
   const previewHtml = useMemo(() => buildPreviewHtml(bodyContent), [bodyContent]);
 
-  // Prevent body scroll when modal is open
-  useEffect(() => {
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, []);
-
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 overflow-auto">
-      <div className="min-h-screen py-6 px-4">
-        <div className="max-w-4xl mx-auto">
-          {/* Toolbar */}
-          <div className="flex items-center justify-between mb-4 sticky top-2 z-10">
-            <div className="flex items-center gap-2">
-              <Badge className="bg-amber-500 text-white border-0 text-xs">Preview Mode</Badge>
-              {article.status && (
-                <Badge variant="outline" className="bg-white text-xs">
-                  {article.status}
-                </Badge>
-              )}
-            </div>
-            <Button onClick={onClose} variant="outline" size="sm" className="bg-white shadow-sm">
-              <X className="h-4 w-4 mr-2" />
-              Close Preview
-            </Button>
-          </div>
-
-          {/* Preview card */}
-          <div className="bg-white rounded-2xl shadow-2xl overflow-hidden ring-1 ring-black/5">
-            {/* Header — matches the published page header */}
-            <div className="bg-[rgb(49,54,83)] pt-10 pb-10 px-8 md:px-12">
-              {/* Badges */}
-              <div className="flex flex-wrap items-center gap-2.5 mb-5">
-                {categoryName && (
-                  <Badge className="bg-purple-500/90 text-white border-0 px-3 py-1 text-xs font-medium">
-                    {categoryName}
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        hideCloseButton
+        aria-label="Article preview"
+        className="top-0 left-0 block h-dvh w-full max-w-none translate-x-0 translate-y-0 overflow-auto rounded-none border-0 bg-black/40 p-0 shadow-none backdrop-blur-sm max-sm:max-h-none"
+      >
+        <div className="min-h-screen py-6 px-4">
+          <div className="max-w-4xl mx-auto">
+            {/* Toolbar */}
+            <div className="flex items-center justify-between mb-4 sticky top-2 z-10">
+              <div className="flex items-center gap-2">
+                <Badge className="bg-amber-500 text-white border-0 text-xs">Preview Mode</Badge>
+                {article.status && (
+                  <Badge variant="outline" className="bg-white text-xs">
+                    {article.status}
                   </Badge>
                 )}
-                <Badge variant="outline" className="text-white/80 border-white/25 text-xs">
-                  {types?.find((t) => t.id === article.type_id)?.name || 'Insights & Education'}
-                </Badge>
-                {article.is_featured && (
-                  <Badge className="bg-amber-500 text-white border-0 text-xs">Featured</Badge>
-                )}
               </div>
-
-              {/* Title */}
-              <h1 className="text-3xl md:text-[2.75rem] font-extrabold text-white leading-tight mb-4 tracking-tight">
-                {article.title || 'Untitled Article'}
-              </h1>
-
-              {/* Subtitle */}
-              {article.subtitle && (
-                <p className="text-lg text-white/80 mb-6 max-w-2xl leading-relaxed">
-                  {article.subtitle}
-                </p>
-              )}
-
-              {/* Meta */}
-              <div className="flex items-center gap-5 text-sm text-white/70 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <User className="h-4 w-4" />
-                  <span>{article.author_name || 'Navigate Wealth'}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Calendar className="h-4 w-4" />
-                  <span>
-                    {new Date().toLocaleDateString('en-US', {
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric',
-                    })}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Clock className="h-4 w-4" />
-                  <span>{article.reading_time_minutes || 5} min read</span>
-                </div>
-              </div>
+              <Button onClick={onClose} variant="outline" size="sm" className="bg-white shadow-sm">
+                <X className="h-4 w-4 mr-2" />
+                Close Preview
+              </Button>
             </div>
 
-            {/* Hero Image */}
-            {imageUrl && (
-              <div className="px-8 md:px-12 -mt-6">
-                <div className="aspect-[21/9] rounded-xl overflow-hidden shadow-lg ring-1 ring-black/5">
-                  <ImageWithFallback
-                    src={imageUrl}
-                    alt={article.title}
-                    className="w-full h-full object-cover"
-                  />
+            {/* Preview card */}
+            <div className="bg-white rounded-2xl shadow-2xl overflow-hidden ring-1 ring-black/5">
+              {/* Header — matches the published page header */}
+              <div className="bg-[rgb(49,54,83)] pt-10 pb-10 px-8 md:px-12">
+                {/* Badges */}
+                <div className="flex flex-wrap items-center gap-2.5 mb-5">
+                  {categoryName && (
+                    <Badge className="bg-purple-500/90 text-white border-0 px-3 py-1 text-xs font-medium">
+                      {categoryName}
+                    </Badge>
+                  )}
+                  <Badge variant="outline" className="text-white/80 border-white/25 text-xs">
+                    {types?.find((t) => t.id === article.type_id)?.name || 'Insights & Education'}
+                  </Badge>
+                  {article.is_featured && (
+                    <Badge className="bg-amber-500 text-white border-0 text-xs">Featured</Badge>
+                  )}
+                </div>
+
+                {/* Title */}
+                <h1 className="text-3xl md:text-[2.75rem] font-extrabold text-white leading-tight mb-4 tracking-tight">
+                  {article.title || 'Untitled Article'}
+                </h1>
+
+                {/* Subtitle */}
+                {article.subtitle && (
+                  <p className="text-lg text-white/80 mb-6 max-w-2xl leading-relaxed">
+                    {article.subtitle}
+                  </p>
+                )}
+
+                {/* Meta */}
+                <div className="flex items-center gap-5 text-sm text-white/70 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <User className="h-4 w-4" />
+                    <span>{article.author_name || 'Navigate Wealth'}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Calendar className="h-4 w-4" />
+                    <span>
+                      {new Date().toLocaleDateString('en-US', {
+                        year: 'numeric',
+                        month: 'long',
+                        day: 'numeric',
+                      })}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Clock className="h-4 w-4" />
+                    <span>{article.reading_time_minutes || 5} min read</span>
+                  </div>
                 </div>
               </div>
-            )}
 
-            {/* Article content */}
-            <div className="p-8 md:p-12">
-              {/* Excerpt */}
-              {article.excerpt && (
-                <div className="mb-10 pl-6 border-l-[3px] border-purple-500">
-                  <p className="text-lg text-gray-600 leading-relaxed italic">{article.excerpt}</p>
+              {/* Hero Image */}
+              {imageUrl && (
+                <div className="px-8 md:px-12 -mt-6">
+                  <div className="aspect-[21/9] rounded-xl overflow-hidden shadow-lg ring-1 ring-black/5">
+                    <ImageWithFallback
+                      src={imageUrl}
+                      alt={article.title}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
                 </div>
               )}
 
-              {/* Body */}
-              {bodyContent ? (
-                previewHtml.ok ? (
-                  <div
-                    className={cn(
-                      'preview-body',
-                      'prose prose-lg max-w-none',
-                      'prose-headings:font-bold prose-headings:text-gray-900 prose-headings:tracking-tight',
-                      'prose-h2:text-2xl prose-h2:mt-12 prose-h2:mb-5 prose-h2:pb-3 prose-h2:border-b prose-h2:border-gray-100',
-                      'prose-h3:text-xl prose-h3:mt-10 prose-h3:mb-4',
-                      'prose-p:text-gray-700 prose-p:leading-[1.85] prose-p:mb-5 prose-p:text-[16px]',
-                      'prose-a:text-purple-600 prose-a:font-medium prose-a:no-underline hover:prose-a:underline',
-                      'prose-strong:text-gray-900 prose-strong:font-semibold',
-                      'prose-ul:my-6 prose-ol:my-6',
-                      'prose-li:text-gray-700 prose-li:my-2 prose-li:leading-relaxed',
-                      'prose-img:rounded-xl prose-img:shadow-lg prose-img:my-8',
-                      'prose-code:text-purple-600 prose-code:bg-purple-50 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:text-sm prose-code:font-medium',
-                    )}
-                    dangerouslySetInnerHTML={{ __html: previewHtml.html }}
-                  />
-                ) : (
-                  <div className="rounded-xl border border-red-200 bg-red-50 p-6 flex gap-3">
-                    <AlertCircle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-sm font-medium text-red-900">Preview failed</p>
-                      <p className="text-sm text-red-800 mt-1">{previewHtml.message}</p>
-                      <p className="text-xs text-red-700/90 mt-3">
-                        Legal and Word-style HTML often starts with a DOCTYPE or comments. If this
-                        persists, try pasting only the body content, or save and view the live
-                        article.
-                      </p>
-                    </div>
+              {/* Article content */}
+              <div className="p-8 md:p-12">
+                {/* Excerpt */}
+                {article.excerpt && (
+                  <div className="mb-10 pl-6 border-l-[3px] border-purple-500">
+                    <p className="text-lg text-gray-600 leading-relaxed italic">
+                      {article.excerpt}
+                    </p>
                   </div>
-                )
-              ) : (
-                <div className="py-12 text-center">
-                  <p className="text-gray-400 italic text-lg">No content to preview yet.</p>
-                  <p className="text-gray-300 text-sm mt-2">
-                    Start writing in the editor to see your article here.
+                )}
+
+                {/* Body */}
+                {bodyContent ? (
+                  previewHtml.ok ? (
+                    <div
+                      className={cn(
+                        'preview-body',
+                        'prose prose-lg max-w-none',
+                        'prose-headings:font-bold prose-headings:text-gray-900 prose-headings:tracking-tight',
+                        'prose-h2:text-2xl prose-h2:mt-12 prose-h2:mb-5 prose-h2:pb-3 prose-h2:border-b prose-h2:border-gray-100',
+                        'prose-h3:text-xl prose-h3:mt-10 prose-h3:mb-4',
+                        'prose-p:text-gray-700 prose-p:leading-[1.85] prose-p:mb-5 prose-p:text-[16px]',
+                        'prose-a:text-purple-600 prose-a:font-medium prose-a:no-underline hover:prose-a:underline',
+                        'prose-strong:text-gray-900 prose-strong:font-semibold',
+                        'prose-ul:my-6 prose-ol:my-6',
+                        'prose-li:text-gray-700 prose-li:my-2 prose-li:leading-relaxed',
+                        'prose-img:rounded-xl prose-img:shadow-lg prose-img:my-8',
+                        'prose-code:text-purple-600 prose-code:bg-purple-50 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:text-sm prose-code:font-medium',
+                      )}
+                      dangerouslySetInnerHTML={{ __html: previewHtml.html }}
+                    />
+                  ) : (
+                    <div className="rounded-xl border border-red-200 bg-red-50 p-6 flex gap-3">
+                      <AlertCircle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-sm font-medium text-red-900">Preview failed</p>
+                        <p className="text-sm text-red-800 mt-1">{previewHtml.message}</p>
+                        <p className="text-xs text-red-700/90 mt-3">
+                          Legal and Word-style HTML often starts with a DOCTYPE or comments. If this
+                          persists, try pasting only the body content, or save and view the live
+                          article.
+                        </p>
+                      </div>
+                    </div>
+                  )
+                ) : (
+                  <div className="py-12 text-center">
+                    <p className="text-gray-400 italic text-lg">No content to preview yet.</p>
+                    <p className="text-gray-300 text-sm mt-2">
+                      Start writing in the editor to see your article here.
+                    </p>
+                  </div>
+                )}
+
+                {/* Disclaimer preview */}
+                <div className="mt-10 p-5 rounded-xl bg-gray-50 border border-gray-100 text-xs text-gray-500 leading-relaxed">
+                  <p>
+                    <strong className="text-gray-600">Disclaimer:</strong> This article is for
+                    informational purposes only and does not constitute financial, tax, or legal
+                    advice. Please consult a qualified financial adviser before making any
+                    investment decisions. Navigate Wealth is an authorised Financial Services
+                    Provider.
                   </p>
                 </div>
-              )}
-
-              {/* Disclaimer preview */}
-              <div className="mt-10 p-5 rounded-xl bg-gray-50 border border-gray-100 text-xs text-gray-500 leading-relaxed">
-                <p>
-                  <strong className="text-gray-600">Disclaimer:</strong> This article is for
-                  informational purposes only and does not constitute financial, tax, or legal
-                  advice. Please consult a qualified financial adviser before making any investment
-                  decisions. Navigate Wealth is an authorised Financial Services Provider.
-                </p>
               </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Preview-specific styles */}
-      <style>{`
+        {/* Preview-specific styles */}
+        <style>{`
         .preview-drop-cap::first-letter {
           float: left;
           font-size: 3.75rem;
@@ -480,6 +481,7 @@ export function ArticlePreview({ article, categories, types, onClose }: ArticleP
           letter-spacing: 0.05em;
         }
       `}</style>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

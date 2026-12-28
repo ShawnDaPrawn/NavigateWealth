@@ -239,6 +239,7 @@ export function ColoursSection({ onUpdate }: { onUpdate: () => void }) {
               <div className="flex items-center gap-3">
                 <input
                   type="color"
+                  aria-label="Pick a colour"
                   value={newSwatch.hex || '#6d28d9'}
                   onChange={(e) => setNewSwatch((prev) => ({ ...prev, hex: e.target.value }))}
                   className="h-10 w-14 rounded border cursor-pointer"
@@ -246,6 +247,7 @@ export function ColoursSection({ onUpdate }: { onUpdate: () => void }) {
                 <Input
                   value={newSwatch.hex || ''}
                   onChange={(e) => setNewSwatch((prev) => ({ ...prev, hex: e.target.value }))}
+                  aria-label="Colour code"
                   placeholder="#6d28d9"
                   className="font-mono"
                 />

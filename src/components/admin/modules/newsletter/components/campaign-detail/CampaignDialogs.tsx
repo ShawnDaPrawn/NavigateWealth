@@ -205,6 +205,7 @@ export function ScheduleDialog({
               <button
                 key={preset.label}
                 type="button"
+                aria-pressed={value === toDatetimeLocalValue(preset.date)}
                 onClick={() => setValue(toDatetimeLocalValue(preset.date))}
                 className={cn(
                   'rounded-full border px-3 py-1 text-xs font-medium transition-colors',

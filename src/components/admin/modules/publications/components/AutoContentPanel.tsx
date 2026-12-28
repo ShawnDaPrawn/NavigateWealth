@@ -52,6 +52,7 @@ import { ContentSourcesManager } from './ContentSourcesManager';
 import { Switch } from '../../../../ui/switch';
 import { Skeleton } from '../../../../ui/skeleton';
 import { ErrorState } from '../../../layout/page';
+import { INTERVAL_HOURS, formatIntervalHours } from './pipelineSchedule';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -280,19 +281,6 @@ export function AutoContentPanel({ onArticlesGenerated }: AutoContentPanelProps)
     return new Date(iso).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' });
   };
 
-  // Format schedule interval for display
-  const formatIntervalHours = (hours: number): string => {
-    if (hours < 1) return 'hour';
-    if (hours === 1) return 'hour';
-    if (hours < 24) return `${hours}h`;
-    const days = Math.round(hours / 24);
-    if (days === 1) return 'day';
-    if (days === 7) return 'week';
-    if (days === 14) return '2 weeks';
-    if (days === 30) return 'month';
-    return `${days} days`;
-  };
-
   const MONTH_NAMES = [
     'Jan',
     'Feb',
@@ -432,7 +420,11 @@ export function AutoContentPanel({ onArticlesGenerated }: AutoContentPanelProps)
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="font-medium text-gray-900">{config.name}</h3>
+                      <h3 className="font-medium text-gray-900">
+                        <button type="button" aria-expanded={isExpanded}>
+                          {config.name}
+                        </button>
+                      </h3>
                       <Badge
                         variant="outline"
                         className={cn(
@@ -590,6 +582,7 @@ export function AutoContentPanel({ onArticlesGenerated }: AutoContentPanelProps)
                       </p>
                       <div className="flex items-center gap-2">
                         <Switch
+                          aria-label={`Auto-publish ${config.name}`}
                           checked={config.autoPublish ?? false}
                           onCheckedChange={async (checked) => {
                             try {
@@ -624,6 +617,7 @@ export function AutoContentPanel({ onArticlesGenerated }: AutoContentPanelProps)
                         Auto-Run Schedule
                       </p>
                       <select
+                        aria-label={`Auto-run schedule of ${config.name}`}
                         className="text-sm text-gray-700 bg-white border border-gray-200 rounded-md px-2 py-1 focus:outline-none focus:ring-1 focus:ring-purple-500"
                         value={config.scheduleIntervalHours || 0}
                         onChange={async (e) => {
@@ -647,14 +641,11 @@ export function AutoContentPanel({ onArticlesGenerated }: AutoContentPanelProps)
                           }
                         }}
                       >
-                        <option value={0}>Manual only</option>
-                        <option value={6}>Every 6 hours</option>
-                        <option value={12}>Every 12 hours</option>
-                        <option value={24}>Daily</option>
-                        <option value={48}>Every 2 days</option>
-                        <option value={72}>Every 3 days</option>
-                        <option value={168}>Weekly</option>
-                        <option value={336}>Every 2 weeks</option>
+                        {INTERVAL_HOURS.map((hours) => (
+                          <option key={hours} value={hours}>
+                            {hours ? `Every ${formatIntervalHours(hours)}` : 'Manual only'}
+                          </option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -667,6 +658,7 @@ export function AutoContentPanel({ onArticlesGenerated }: AutoContentPanelProps)
                         Recent Runs
                       </h4>
                       <Button
+                        aria-label="Refresh recent runs"
                         variant="ghost"
                         size="sm"
                         onClick={() => loadHistory(config.id)}

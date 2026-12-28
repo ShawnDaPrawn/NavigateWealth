@@ -5,6 +5,7 @@ import { RichTextEditor } from '../RichTextEditor';
 
 const editor = (value: string, enableSlashMenu = false) => (
   <RichTextEditor
+    label="Article Body"
     value={value}
     onChange={vi.fn()}
     enableAI={false}

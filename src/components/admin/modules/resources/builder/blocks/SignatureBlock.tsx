@@ -46,6 +46,7 @@ export const SignatureBlock: BlockDefinition = {
         {(block.data as SignatureData).signatories.map((sig, idx) => (
           <div key={idx} className="flex gap-2">
             <Input
+              aria-label={`Signatory ${idx + 1}`}
               value={sig.label}
               onChange={(e) => {
                 const newSigs = [...(block.data as SignatureData).signatories];

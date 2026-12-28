@@ -7,6 +7,7 @@ import { Unlock, Download, RefreshCw, FileText, ShieldAlert, X } from 'lucide-re
 import { toast } from 'sonner';
 
 import { usePdfDecryption } from '../hooks/usePdfDecryption';
+import { pressable } from '@/utils/pressable';
 
 /** The PDF Decryptor's page body (Resources › Tools › PDF Decryptor). */
 export function PdfDecryptTool() {
@@ -64,15 +65,11 @@ export function PdfDecryptTool() {
             <p className="text-sm text-green-700 mt-1">Your document is ready to download.</p>
           </div>
 
-          <a
-            href={decryptedUrl}
-            download={`unlocked_${file?.name || 'document.pdf'}`}
-            className="block w-full"
-          >
-            <Button className="w-full bg-green-600 hover:bg-green-700">
+          <Button asChild className="w-full bg-green-600 hover:bg-green-700">
+            <a href={decryptedUrl} download={`unlocked_${file?.name || 'document.pdf'}`}>
               <Download className="h-4 w-4 mr-2" /> Download unlocked PDF
-            </Button>
-          </a>
+            </a>
+          </Button>
 
           <Button variant="outline" size="sm" onClick={handleReset} className="w-full">
             Decrypt another file
@@ -86,7 +83,7 @@ export function PdfDecryptTool() {
             {!file ? (
               <div
                 className="border-2 border-dashed rounded-lg p-8 text-center hover:bg-muted/50 transition-colors cursor-pointer"
-                onClick={() => fileInputRef.current?.click()}
+                {...pressable(() => fileInputRef.current?.click())}
               >
                 <FileText className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
                 <p className="text-sm font-medium">Click to upload PDF</p>
@@ -108,6 +105,7 @@ export function PdfDecryptTool() {
                   </div>
                 </div>
                 <Button
+                  aria-label="Remove this file"
                   variant="ghost"
                   size="icon"
                   onClick={handleRemoveFile}

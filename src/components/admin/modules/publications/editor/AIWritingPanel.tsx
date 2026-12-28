@@ -19,6 +19,9 @@
  */
 
 import React, { useState, useCallback, useRef, useEffect } from 'react';
+import { toast } from 'sonner';
+import { copyToClipboard } from '@/utils/clipboard';
+import { htmlToText } from '@/utils/htmlText';
 import { cleanHtml } from '@/utils/safeHtml';
 import type { Editor } from '@tiptap/react';
 import {
@@ -234,7 +237,8 @@ export function AIWritingPanel({
 
   // Get context from the editor
   const getEditorContent = useCallback(() => {
-    return editor.state.doc.textContent;
+    const { doc } = editor.state;
+    return doc.textBetween(0, doc.content.size, '\n');
   }, [editor]);
 
   // Get selected HTML from the editor
@@ -271,10 +275,10 @@ export function AIWritingPanel({
           // Use content up to cursor position
           const { from } = editor.state.selection;
           content = editor.state.doc.textBetween(0, from, '\n').slice(-2000);
-        } else if (
-          ['compliance_check', 'seo_optimize', 'headline', 'excerpt'].includes(action) &&
-          !selection
-        ) {
+        } else if (['compliance_check', 'seo_optimize'].includes(action) && !selection) {
+          // All of it: a verdict on the article may not leave its last pages out.
+          content = fullContent;
+        } else if (['headline', 'excerpt'].includes(action) && !selection) {
           content = fullContent.slice(0, 8000);
         } else if (selection) {
           content = selection;
@@ -380,16 +384,14 @@ export function AIWritingPanel({
     setResult(null);
   }, [editor, result]);
 
-  // Copy to clipboard
-  const handleCopy = useCallback(async () => {
-    if (!result) return;
+  const copy = async (text: string) => {
     try {
-      const plainText = result.result.replace(/<[^>]+>/g, '');
-      await navigator.clipboard.writeText(plainText);
+      await copyToClipboard(text);
+      toast.success('Copied');
     } catch {
-      // fallback
+      toast.error('Could not copy. Select the text and copy it by hand.');
     }
-  }, [result]);
+  };
 
   // Restore from history
   const restoreHistory = useCallback((entry: HistoryEntry) => {
@@ -400,6 +402,27 @@ export function AIWritingPanel({
   if (!isOpen) return null;
 
   const hasSelection = selectedText.length > 0;
+
+  const quickActions = (category: 'transform' | 'generate' | 'analyse') => (
+    <div className="grid grid-cols-2 gap-1.5">
+      {QUICK_ACTIONS.filter((a) => a.category === category).map((action) => (
+        <button
+          key={action.action}
+          onClick={() => executeAction(action.action)}
+          disabled={isLoading || (action.requiresSelection && !hasSelection)}
+          className={cn(
+            'flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs transition-all',
+            'border border-gray-200 hover:border-purple-300 hover:bg-purple-50',
+            'disabled:opacity-40 disabled:cursor-not-allowed',
+            activeAction === action.action && 'border-purple-400 bg-purple-50',
+          )}
+        >
+          <span className="text-purple-600">{action.icon}</span>
+          <span className="font-medium text-gray-700">{action.label}</span>
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="w-96 border-l border-gray-200 bg-white flex flex-col h-full overflow-hidden">
@@ -414,7 +437,13 @@ export function AIWritingPanel({
             <p className="text-[10px] text-gray-500">Powered by GPT-4o-mini</p>
           </div>
         </div>
-        <Button variant="ghost" size="sm" onClick={onClose} className="h-7 w-7 p-0">
+        <Button
+          aria-label="Close"
+          variant="ghost"
+          size="sm"
+          onClick={onClose}
+          className="h-7 w-7 p-0"
+        >
           <X className="h-4 w-4" />
         </Button>
       </div>
@@ -445,29 +474,13 @@ export function AIWritingPanel({
             <h4 className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-2">
               Transform
             </h4>
-            <div className="grid grid-cols-2 gap-1.5">
-              {QUICK_ACTIONS.filter((a) => a.category === 'transform').map((action) => (
-                <button
-                  key={action.action}
-                  onClick={() => executeAction(action.action)}
-                  disabled={isLoading || (action.requiresSelection && !hasSelection)}
-                  className={cn(
-                    'flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs transition-all',
-                    'border border-gray-200 hover:border-purple-300 hover:bg-purple-50',
-                    'disabled:opacity-40 disabled:cursor-not-allowed',
-                    activeAction === action.action && 'border-purple-400 bg-purple-50',
-                  )}
-                >
-                  <span className="text-purple-600">{action.icon}</span>
-                  <span className="font-medium text-gray-700">{action.label}</span>
-                </button>
-              ))}
-            </div>
+            {quickActions('transform')}
           </div>
 
           {/* Tone adjustment */}
           <div>
             <button
+              aria-expanded={showToneMenu}
               onClick={() => setShowToneMenu(!showToneMenu)}
               className="flex items-center gap-2 w-full px-3 py-2 rounded-lg text-left text-xs border border-gray-200 hover:border-purple-300 hover:bg-purple-50 transition-all"
             >
@@ -504,24 +517,7 @@ export function AIWritingPanel({
             <h4 className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-2">
               Generate
             </h4>
-            <div className="grid grid-cols-2 gap-1.5">
-              {QUICK_ACTIONS.filter((a) => a.category === 'generate').map((action) => (
-                <button
-                  key={action.action}
-                  onClick={() => executeAction(action.action)}
-                  disabled={isLoading || (action.requiresSelection && !hasSelection)}
-                  className={cn(
-                    'flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs transition-all',
-                    'border border-gray-200 hover:border-purple-300 hover:bg-purple-50',
-                    'disabled:opacity-40 disabled:cursor-not-allowed',
-                    activeAction === action.action && 'border-purple-400 bg-purple-50',
-                  )}
-                >
-                  <span className="text-purple-600">{action.icon}</span>
-                  <span className="font-medium text-gray-700">{action.label}</span>
-                </button>
-              ))}
-            </div>
+            {quickActions('generate')}
           </div>
 
           {/* Analyse actions */}
@@ -529,29 +525,13 @@ export function AIWritingPanel({
             <h4 className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-2">
               Analyse
             </h4>
-            <div className="grid grid-cols-2 gap-1.5">
-              {QUICK_ACTIONS.filter((a) => a.category === 'analyse').map((action) => (
-                <button
-                  key={action.action}
-                  onClick={() => executeAction(action.action)}
-                  disabled={isLoading}
-                  className={cn(
-                    'flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs transition-all',
-                    'border border-gray-200 hover:border-purple-300 hover:bg-purple-50',
-                    'disabled:opacity-40 disabled:cursor-not-allowed',
-                    activeAction === action.action && 'border-purple-400 bg-purple-50',
-                  )}
-                >
-                  <span className="text-purple-600">{action.icon}</span>
-                  <span className="font-medium text-gray-700">{action.label}</span>
-                </button>
-              ))}
-            </div>
+            {quickActions('analyse')}
           </div>
 
           {/* Custom prompt */}
           <div>
             <button
+              aria-expanded={showCustom}
               onClick={() => {
                 setShowCustom(!showCustom);
                 if (!showCustom) {
@@ -572,6 +552,7 @@ export function AIWritingPanel({
               <div className="mt-2 space-y-2">
                 <textarea
                   ref={promptRef}
+                  aria-label="Custom prompt"
                   value={customPrompt}
                   onChange={(e) => setCustomPrompt(e.target.value)}
                   placeholder="e.g., Rewrite this section to focus on retirement planning for 30-year-olds..."
@@ -665,9 +646,7 @@ export function AIWritingPanel({
                     {result.suggestions.map((s, i) => (
                       <button
                         key={i}
-                        onClick={() => {
-                          navigator.clipboard.writeText(s);
-                        }}
+                        onClick={() => copy(s)}
                         className="block w-full text-left text-xs text-gray-700 px-2 py-1.5 rounded hover:bg-purple-100 transition-colors"
                       >
                         {i + 1}. {s}
@@ -744,7 +723,7 @@ export function AIWritingPanel({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={handleCopy}
+                  onClick={() => copy(htmlToText(result.result))}
                   className="h-7 text-[11px]"
                 >
                   <Copy className="h-3 w-3 mr-1" />
@@ -768,6 +747,7 @@ export function AIWritingPanel({
         {history.length > 0 && (
           <div className="px-4 pb-4">
             <button
+              aria-expanded={showHistory}
               onClick={() => setShowHistory(!showHistory)}
               className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400 hover:text-gray-600 transition-colors"
             >

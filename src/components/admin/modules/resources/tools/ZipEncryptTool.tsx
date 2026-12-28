@@ -219,9 +219,10 @@ function ZipFileList({ files, processing, onRemove, onClear }: ZipFileListProps)
                   </div>
                   {!processing && (
                     <Button
+                      aria-label={`Remove ${file.name}`}
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity text-destructive hover:text-destructive hover:bg-destructive/10"
+                      className="ds-reveal h-6 w-6 text-destructive hover:text-destructive hover:bg-destructive/10"
                       onClick={() => onRemove(file.id)}
                     >
                       <X className="h-3 w-3" />
@@ -274,11 +275,11 @@ function ZipSettingsSection({
         <div className="flex items-center gap-2 text-green-800 font-medium text-sm">
           <RefreshCw className="h-4 w-4" /> Ready for download
         </div>
-        <a href={zipUrl} download={`${zipFilename || 'secure-archive'}.zip`} className="block">
-          <Button className="w-full bg-green-600 hover:bg-green-700">
+        <Button asChild className="w-full bg-green-600 hover:bg-green-700">
+          <a href={zipUrl} download={`${zipFilename || 'secure-archive'}.zip`}>
             <Download className="h-4 w-4 mr-2" /> Download Zip
-          </Button>
-        </a>
+          </a>
+        </Button>
         <Button variant="outline" size="sm" className="w-full" onClick={onReset}>
           Create Another
         </Button>
@@ -362,7 +363,7 @@ function ZipSettingsSection({
             <span>{currentAction || 'Processing...'}</span>
             <span>{progress}%</span>
           </div>
-          <Progress value={progress} className="h-2" />
+          <Progress aria-label="Making the archive" value={progress} className="h-2" />
         </div>
       )}
 

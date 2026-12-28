@@ -479,6 +479,7 @@ export function DraftEditor({ detail }: { detail: LegalDocumentDetailResponse })
                 </CardHeader>
                 <CardContent className="p-0">
                   <RichTextEditor
+                    label="Legal document"
                     value={sourceHtml}
                     onChange={setSourceHtml}
                     placeholder="Paste your legal document here, then refine the formatting."
@@ -519,6 +520,7 @@ export function DraftEditor({ detail }: { detail: LegalDocumentDetailResponse })
                     value={sourceHtml}
                     onChange={(event) => setSourceHtml(event.target.value)}
                     className="min-h-[520px] font-mono text-xs leading-6"
+                    aria-label="Source HTML"
                     placeholder="<h1>Terms of Use</h1>..."
                   />
                 </CardContent>

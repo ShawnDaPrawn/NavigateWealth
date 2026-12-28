@@ -215,9 +215,10 @@ describe('article preview', () => {
     ].join('\n');
     const onClose = vi.fn();
     const article = { ...draft, body, content: 'Old copy', reading_time_minutes: 3 };
-    const { container, unmount } = render(
+    const { unmount } = render(
       <ArticlePreview categories={[]} article={article} onClose={onClose} />,
     );
+    const container = screen.getByRole('dialog', { name: 'Article preview' });
     expect(screen.getByText('Untitled Article')).toBeTruthy();
     expect(screen.getByText('3 min read')).toBeTruthy();
     expect(screen.queryByText('Old copy')).toBeNull();
@@ -243,9 +244,8 @@ describe('article preview', () => {
     const body =
       prefix + '<p>Important: Review annually</p><script>unwanted()</script></body></html>';
     const article = { ...draft, title: 'ISA', hero_image_url: '/a.jpg', body, is_featured: false };
-    const { container } = render(
-      <ArticlePreview categories={[]} article={article} onClose={vi.fn()} />,
-    );
+    render(<ArticlePreview categories={[]} article={article} onClose={vi.fn()} />);
+    const container = screen.getByRole('dialog', { name: 'Article preview' });
     expect(container.querySelector('script,title')).toBeNull();
     expect(
       screen.getByText('Important: Review annually').classList.contains('preview-callout'),

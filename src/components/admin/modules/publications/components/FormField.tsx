@@ -322,7 +322,7 @@ export function SelectField({
       className={className}
     >
       <Select value={value} onValueChange={onChange} disabled={disabled}>
-        <SelectTrigger className={error ? 'border-red-300 focus:ring-red-500' : ''}>
+        <SelectTrigger id={name} className={error ? 'border-red-300 focus:ring-red-500' : ''}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>

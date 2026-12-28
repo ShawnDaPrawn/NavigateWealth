@@ -8,7 +8,7 @@
  *   §14.1 — Destructive actions require confirmation
  */
 
-import React, { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { Card, CardContent } from '../../../../ui/card';
 import { Button } from '../../../../ui/button';
 import { Badge } from '../../../../ui/badge';
@@ -27,13 +27,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../../../ui/alert-dialog';
-import { ChevronLeft, Users, Plus, Trash2, Loader2, Save, X, Eye, EyeOff } from 'lucide-react';
+import { ChevronLeft, Users, Plus, Trash2, Loader2, Save, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { projectId, publicAnonKey } from '../../../../../utils/supabase/info';
 import { createClient } from '../../../../../utils/supabase/client';
 import { ErrorState, FormErrorBanner, PageHeader } from '../../../layout/page';
 import { Switch } from '../../../../ui/switch';
 import { useSubPage } from '../hooks/useSubPage';
+import { WordListField } from './WordListField';
 
 // ============================================================================
 // TYPES
@@ -119,7 +120,6 @@ export function TeamManager() {
   const [submitted, setSubmitted] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormData>({ ...EMPTY_FORM });
-  const [specialtyInput, setSpecialtyInput] = useState('');
 
   // Delete confirmation
   const [deleteTarget, setDeleteTarget] = useState<TeamMember | null>(null);
@@ -148,33 +148,10 @@ export function TeamManager() {
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
-  const addSpecialty = () => {
-    const trimmed = specialtyInput.trim();
-    if (trimmed && !form.specialties.includes(trimmed)) {
-      updateForm('specialties', [...form.specialties, trimmed]);
-      setSpecialtyInput('');
-    }
-  };
-
-  const removeSpecialty = (s: string) => {
-    updateForm(
-      'specialties',
-      form.specialties.filter((sp) => sp !== s),
-    );
-  };
-
-  const handleSpecialtyKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      addSpecialty();
-    }
-  };
-
   // ── Open dialog ─────────────────────────────────────────────────────
   const openCreate = () => {
     setEditingId(null);
     setForm({ ...EMPTY_FORM, sortOrder: members.length + 1 });
-    setSpecialtyInput('');
     setSubmitted(false);
     setPageId('new');
   };
@@ -193,7 +170,6 @@ export function TeamManager() {
       sortOrder: member.sortOrder,
       active: member.active,
     });
-    setSpecialtyInput('');
     setSubmitted(false);
   };
 
@@ -211,7 +187,6 @@ export function TeamManager() {
       if (editingId !== null) {
         setEditingId(null);
         setForm({ ...EMPTY_FORM, sortOrder: members.length + 1 });
-        setSpecialtyInput('');
         setSubmitted(false);
       }
       return;
@@ -423,47 +398,14 @@ export function TeamManager() {
             </div>
 
             {/* Specialties */}
-            <div className="space-y-1.5">
-              <Label>Specialties</Label>
-              <div className="flex items-center gap-2">
-                <Input
-                  value={specialtyInput}
-                  onChange={(e) => setSpecialtyInput(e.target.value)}
-                  onKeyDown={handleSpecialtyKeyDown}
-                  placeholder="Type and press Enter"
-                  className="flex-1"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={addSpecialty}
-                  disabled={!specialtyInput.trim()}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-              {form.specialties.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 mt-1">
-                  {form.specialties.map((s) => (
-                    <Badge
-                      key={s}
-                      variant="secondary"
-                      className="text-xs bg-purple-50 text-purple-600 pr-1"
-                    >
-                      {s}
-                      <button
-                        type="button"
-                        onClick={() => removeSpecialty(s)}
-                        className="ml-1 hover:text-red-500"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </Badge>
-                  ))}
-                </div>
-              )}
-            </div>
+            <WordListField
+              key={`specialties-${pageId}`}
+              look="chips"
+              label="Specialties"
+              addLabel="Add specialty"
+              words={form.specialties}
+              onChange={(words) => updateForm('specialties', words)}
+            />
 
             {/* LinkedIn & Email */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

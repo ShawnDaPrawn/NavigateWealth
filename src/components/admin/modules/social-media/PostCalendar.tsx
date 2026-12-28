@@ -48,6 +48,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
 import type { PostStatus, SocialPlatform, SocialPost, SocialProfile } from './types';
 import { startOfWeek, type CalendarViewMode } from './calendarModel';
+import { pressable } from '@/utils/pressable';
 
 export type { CalendarViewMode };
 
@@ -197,12 +198,15 @@ export function PostCalendar({
     return (
       <div className="grid grid-cols-7 gap-px bg-border rounded-lg overflow-hidden">
         {days.map((day) => (
-          <div
+          <button
+            type="button"
             key={`h-${day.toISOString()}`}
+            aria-pressed={isSameDay(day, selectedDate)}
+            onClick={() => onDateChange(day)}
             className="bg-card border-b px-0.5 py-2 text-center text-xs font-medium sm:p-3 sm:text-sm"
           >
             {day.toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric' })}
-          </div>
+          </button>
         ))}
         {days.map((day) => {
           const dayPosts = postsForDate(day);
@@ -290,8 +294,8 @@ export function PostCalendar({
             return (
               <Card
                 key={post.id}
+                {...pressable(() => setSelectedPost(post))}
                 className="cursor-pointer hover:shadow-md transition-shadow"
-                onClick={() => setSelectedPost(post)}
               >
                 <CardContent className="p-4">
                   <div className="flex items-start justify-between mb-3 gap-2">

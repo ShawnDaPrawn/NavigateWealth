@@ -273,9 +273,11 @@ export const TableBlock: BlockDefinition = {
                         onChange('columnHeaders', newCols);
                       }}
                       className="h-8 text-xs"
+                      aria-label={`Heading of column ${i + 1}`}
                       placeholder={`Column ${i + 1}`}
                     />
                     <Button
+                      aria-label={`Remove column ${i + 1}`}
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8 shrink-0 text-red-400"
@@ -316,6 +318,7 @@ export const TableBlock: BlockDefinition = {
                       placeholder={`Row ${i + 1}`}
                     />
                     <Button
+                      aria-label={`Remove row ${i + 1}`}
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8 shrink-0 text-red-400"
@@ -338,6 +341,7 @@ export const TableBlock: BlockDefinition = {
                     >
                       <span className="text-xs font-mono">Row {i + 1}</span>
                       <Button
+                        aria-label={`Remove row ${i + 1}`}
                         variant="ghost"
                         size="sm"
                         className="h-6 w-6 p-0 text-red-400"
@@ -374,21 +378,23 @@ export const TableBlock: BlockDefinition = {
                         <Label className="text-[10px] uppercase text-gray-500 font-bold">
                           {data.columnHeaders[cellIndex] || `Column ${cellIndex + 1}`}
                         </Label>
-                        <div className="flex gap-1">
-                          <Badge
-                            variant={cell.type === 'static' ? 'secondary' : 'outline'}
-                            className="text-[10px] cursor-pointer"
-                            onClick={() => updateCell(rowIndex, cellIndex, { type: 'static' })}
-                          >
-                            Text
-                          </Badge>
-                          <Badge
-                            variant={cell.type === 'field' ? 'secondary' : 'outline'}
-                            className="text-[10px] cursor-pointer"
-                            onClick={() => updateCell(rowIndex, cellIndex, { type: 'field' })}
-                          >
-                            Field
-                          </Badge>
+                        <div role="group" aria-label="Kind of cell" className="flex gap-1">
+                          {(['static', 'field'] as const).map((type) => (
+                            <Badge
+                              asChild
+                              key={type}
+                              variant={cell.type === type ? 'secondary' : 'outline'}
+                              className="text-[10px] cursor-pointer"
+                            >
+                              <button
+                                type="button"
+                                aria-pressed={cell.type === type}
+                                onClick={() => updateCell(rowIndex, cellIndex, { type })}
+                              >
+                                {type === 'static' ? 'Text' : 'Field'}
+                              </button>
+                            </Badge>
+                          ))}
                         </div>
                       </div>
 
@@ -409,7 +415,7 @@ export const TableBlock: BlockDefinition = {
                               CLIENT_FIELDS.some((f) => f.value === cell.value) ? cell.value : ''
                             }
                           >
-                            <SelectTrigger className="h-8 text-xs w-full">
+                            <SelectTrigger aria-label="Client field" className="h-8 text-xs w-full">
                               <SelectValue placeholder="Select Field..." />
                             </SelectTrigger>
                             <SelectContent>

@@ -36,10 +36,6 @@ import {
   Check,
   Copy,
   ArrowRight,
-  Linkedin,
-  Instagram,
-  Facebook,
-  Twitter,
   BookOpen,
   TrendingUp,
   Users,
@@ -67,7 +63,8 @@ import type {
   CreateCustomTemplateInput,
   GeneratePostTextInput,
 } from '../types';
-import { BRAND } from '../constants';
+import { AI_PLATFORM_CONFIG, BRAND } from '../constants';
+import { PlatformPicker } from './PlatformPicker';
 import { ErrorState } from '../../../layout/page';
 import { Skeleton } from '../../../../ui/skeleton';
 
@@ -258,13 +255,6 @@ function resolveIcon(slug: string): React.ReactNode {
 // ============================================================================
 // Constants
 // ============================================================================
-
-const PLATFORM_DISPLAY: Record<SocialAIPlatform, { label: string; icon: React.ReactNode }> = {
-  linkedin: { label: 'LinkedIn', icon: <Linkedin className="h-4 w-4" /> },
-  instagram: { label: 'Instagram', icon: <Instagram className="h-4 w-4" /> },
-  facebook: { label: 'Facebook', icon: <Facebook className="h-4 w-4" /> },
-  x: { label: 'X', icon: <Twitter className="h-4 w-4" /> },
-};
 
 const PLATFORM_CARD_CONFIG: Record<SocialAIPlatform, { color: string; bgColor: string }> = {
   linkedin: { color: 'text-blue-700', bgColor: 'bg-blue-50' },
@@ -588,6 +578,7 @@ export function AIBrandTemplates({ onUseContent }: AIBrandTemplatesProps) {
                   {isCustom && (
                     <div className="absolute top-1.5 right-1.5 flex gap-1">
                       <button
+                        aria-label={`Edit ${template.name}`}
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -598,6 +589,7 @@ export function AIBrandTemplates({ onUseContent }: AIBrandTemplatesProps) {
                         <Pencil className="h-3 w-3" />
                       </button>
                       <button
+                        aria-label={`Delete ${template.name}`}
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -613,7 +605,13 @@ export function AIBrandTemplates({ onUseContent }: AIBrandTemplatesProps) {
                     className={`flex items-center gap-2 mb-1.5 ${isSelected ? template.color : 'text-gray-700'}`}
                   >
                     {resolveIcon(template.icon)}
-                    <span className="text-sm font-semibold">{template.name}</span>
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
+                      className="text-sm font-semibold text-left"
+                    >
+                      {template.name}
+                    </button>
                     {isCustom && (
                       <Badge variant="outline" className="text-[9px] px-1 py-0">
                         Custom
@@ -722,7 +720,7 @@ export function AIBrandTemplates({ onUseContent }: AIBrandTemplatesProps) {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {generatedPosts.map((post) => {
               const pcfg = PLATFORM_CARD_CONFIG[post.platform];
-              const pdis = PLATFORM_DISPLAY[post.platform];
+              const pdis = AI_PLATFORM_CONFIG[post.platform];
               const isCopied = copiedPlatform === post.platform;
               return (
                 <Card key={post.platform} className={`${pcfg?.bgColor || 'bg-gray-50'} border`}>
@@ -829,11 +827,13 @@ export function AIBrandTemplates({ onUseContent }: AIBrandTemplatesProps) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label className="text-sm font-medium">Icon</Label>
-                <div className="flex flex-wrap gap-1.5">
+                <div role="group" className="flex flex-wrap gap-1.5">
                   {ICON_OPTIONS.map((slug) => (
                     <button
                       key={slug}
                       type="button"
+                      aria-label={slug.replace(/(?<=[a-z])(?=[A-Z0-9])/g, ' ')}
+                      aria-pressed={formIcon === slug}
                       onClick={() => setFormIcon(slug)}
                       className={`p-1.5 rounded border transition-all ${formIcon === slug ? 'border-gray-400 bg-gray-50' : 'border-gray-200 hover:border-gray-300'}`}
                     >
@@ -844,11 +844,12 @@ export function AIBrandTemplates({ onUseContent }: AIBrandTemplatesProps) {
               </div>
               <div className="space-y-1.5">
                 <Label className="text-sm font-medium">Colour</Label>
-                <div className="flex flex-wrap gap-1.5">
+                <div role="group" className="flex flex-wrap gap-1.5">
                   {COLOUR_PRESETS.map((preset, idx) => (
                     <button
                       key={idx}
                       type="button"
+                      aria-pressed={formColorIdx === idx}
                       onClick={() => setFormColorIdx(idx)}
                       title={preset.label}
                       className={`w-6 h-6 rounded-full ${preset.bgColor} border-2 transition-all ${formColorIdx === idx ? 'border-gray-800 ring-2 ring-offset-1 ring-gray-300' : 'border-transparent'}`}
@@ -863,22 +864,7 @@ export function AIBrandTemplates({ onUseContent }: AIBrandTemplatesProps) {
             </div>
             <div className="space-y-1.5">
               <Label className="text-sm font-medium">Platforms</Label>
-              <div className="flex flex-wrap gap-2">
-                {(Object.keys(PLATFORM_DISPLAY) as SocialAIPlatform[]).map((p) => {
-                  const isActive = formPlatforms.includes(p);
-                  return (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => toggleFormPlatform(p)}
-                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs font-medium transition-all ${isActive ? 'bg-gray-50 text-gray-900 border-gray-400' : 'bg-white text-gray-500 border-gray-200'}`}
-                    >
-                      {PLATFORM_DISPLAY[p].icon} {PLATFORM_DISPLAY[p].label}
-                      {isActive && <Check className="h-3 w-3" />}
-                    </button>
-                  );
-                })}
-              </div>
+              <PlatformPicker chosen={formPlatforms} onPress={toggleFormPlatform} />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">

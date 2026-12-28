@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Upload, X, Loader2, Image as ImageIcon, Link } from 'lucide-react';
 import { Button } from '../../../ui/button';
+import { Label } from '../../../ui/label';
 import { PublicationsAPI } from './api';
 
 interface ImageUploaderProps {
@@ -78,7 +79,7 @@ export function ImageUploader({
 
   return (
     <div className="space-y-3">
-      <label className="block text-sm font-medium text-gray-700">{label}</label>
+      <Label className="block text-sm font-medium text-gray-700">{label}</Label>
       {description && <p className="text-xs text-gray-500 -mt-1">{description}</p>}
 
       {error && (
@@ -99,7 +100,7 @@ export function ImageUploader({
                   'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="400" height="300"%3E%3Crect fill="%23ddd" width="400" height="300"/%3E%3Ctext fill="%23999" x="50%25" y="50%25" text-anchor="middle" dominant-baseline="middle"%3EImage not found%3C/text%3E%3C/svg%3E';
               }}
             />
-            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+            <div className="ds-reveal absolute inset-0 bg-black/50 flex items-center justify-center gap-2">
               <Button
                 variant="outline"
                 size="sm"

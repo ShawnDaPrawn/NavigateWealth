@@ -315,13 +315,12 @@ describe('Generation history', () => {
     render(<AIGenerationHistory onUseImage={io.compose} />);
     expect(screen.getByRole('img').getAttribute('src')).toBe(image.signedUrl);
     click('Use');
-    const [grid, list, save] = screen.getAllByRole('button', { name: '' });
-    fireEvent.click(save);
+    click('Download picture');
     await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:preview'));
     expect(download).toHaveBeenCalledOnce();
     expect(fetchBlob).toHaveBeenCalledWith(image.signedUrl);
     expect(io.success).toHaveBeenCalledWith('Image downloaded');
-    fireEvent.click(list);
+    click('Show as a list');
     expect(screen.getByText('Spring')).toBeTruthy();
     click('Use in Post');
     expect(io.compose).toHaveBeenCalledTimes(2);
@@ -329,7 +328,7 @@ describe('Generation history', () => {
     click('Download');
     await waitFor(() => expect(io.error).toHaveBeenCalledWith('Failed to download image'));
     expect(download).toHaveBeenCalledOnce();
-    fireEvent.click(grid);
+    click('Show as a grid');
     expect(screen.queryByText('Spring')).toBeNull();
   });
 });

@@ -29,6 +29,7 @@ export const TextBlock: BlockDefinition = {
     return (
       <div className="space-y-3">
         <RichTextEditor
+          label="Text"
           value={data.content || ''}
           onChange={(html) => onChange('content', html)}
           placeholder="Start typing your content…"

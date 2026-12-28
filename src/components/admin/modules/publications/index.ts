@@ -39,6 +39,5 @@ export { InitializePublications } from './InitializePublications';
 export { PublicationsSettings } from './PublicationsSettings';
 export { RichTextEditor } from './RichTextEditor';
 export { ArticlesAPI, StatsAPI } from './api';
-export { ConfirmDialog } from './components/ConfirmDialog';
 export { PublicationsSkeleton } from './components/PublicationsSkeleton';
 export type { PublicationStats } from './types';

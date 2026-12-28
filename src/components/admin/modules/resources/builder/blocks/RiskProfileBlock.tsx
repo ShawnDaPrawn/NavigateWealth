@@ -98,6 +98,7 @@ export const RiskProfileBlock: BlockDefinition = {
           <div className="flex items-center justify-between">
             <Label className="text-xs font-semibold uppercase text-gray-500">Labels</Label>
             <Button
+              aria-label="Add level"
               variant="ghost"
               size="sm"
               className="h-6 w-6 p-0"
@@ -114,6 +115,7 @@ export const RiskProfileBlock: BlockDefinition = {
               <div key={idx} className="flex gap-2 items-center">
                 <span className="text-[10px] text-gray-400 w-4">{idx + 1}</span>
                 <Input
+                  aria-label={`Level ${idx + 1}`}
                   value={label}
                   onChange={(e) => {
                     const newLabels = [...labels];
@@ -123,6 +125,7 @@ export const RiskProfileBlock: BlockDefinition = {
                   className="h-7 text-xs"
                 />
                 <Button
+                  aria-label={`Remove level ${idx + 1}`}
                   variant="ghost"
                   size="icon"
                   className="h-7 w-7 shrink-0 text-red-400 hover:text-red-500"

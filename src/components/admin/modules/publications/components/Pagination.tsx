@@ -57,6 +57,7 @@ export function Pagination({ currentPage, totalPages, onPageChange, className }:
     <div className={`flex items-center justify-center gap-2 ${className || ''}`}>
       {/* Previous Button */}
       <Button
+        aria-label="Previous page"
         variant="outline"
         size="sm"
         onClick={() => onPageChange(currentPage - 1)}
@@ -81,6 +82,8 @@ export function Pagination({ currentPage, totalPages, onPageChange, className }:
         return (
           <Button
             key={pageNumber}
+            aria-label={`Page ${pageNumber}`}
+            aria-current={isActive ? 'page' : undefined}
             variant={isActive ? 'default' : 'outline'}
             size="sm"
             onClick={() => onPageChange(pageNumber)}
@@ -93,6 +96,7 @@ export function Pagination({ currentPage, totalPages, onPageChange, className }:
 
       {/* Next Button */}
       <Button
+        aria-label="Next page"
         variant="outline"
         size="sm"
         onClick={() => onPageChange(currentPage + 1)}

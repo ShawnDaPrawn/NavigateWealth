@@ -314,6 +314,7 @@ export function ReviewQueue({ articles, categories, onEditArticle, onRefresh }: 
             <div className="flex items-center gap-2">
               {/* Pipeline filter */}
               <select
+                aria-label="Pipeline"
                 value={filterPipeline}
                 onChange={(e) => {
                   setFilterPipeline(e.target.value);
@@ -331,6 +332,7 @@ export function ReviewQueue({ articles, categories, onEditArticle, onRefresh }: 
 
               {/* Status filter */}
               <select
+                aria-label="Status"
                 value={filterStatus}
                 onChange={(e) => {
                   setFilterStatus(e.target.value);
@@ -402,6 +404,7 @@ export function ReviewQueue({ articles, categories, onEditArticle, onRefresh }: 
               {/* Select-all header */}
               <div className="flex items-center gap-3 px-4 py-2 bg-gray-50/60 text-xs text-gray-500">
                 <Checkbox
+                  aria-label="Select all articles"
                   checked={allSelected}
                   data-state={
                     someSelected ? 'indeterminate' : allSelected ? 'checked' : 'unchecked'
@@ -491,7 +494,12 @@ function ReviewRow({
         isSelected && 'bg-purple-50/40',
       )}
     >
-      <Checkbox checked={isSelected} onCheckedChange={onToggle} className="h-3.5 w-3.5" />
+      <Checkbox
+        aria-label={`Select ${article.title}`}
+        checked={isSelected}
+        onCheckedChange={onToggle}
+        className="h-3.5 w-3.5"
+      />
 
       {/* Article info */}
       <div className="flex-1 min-w-0">
@@ -547,7 +555,7 @@ function ReviewRow({
       </div>
 
       {/* Actions */}
-      <div className="w-16 flex items-center justify-end gap-1 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity">
+      <div className="ds-reveal w-16 flex items-center justify-end gap-1">
         <Button
           size="sm"
           variant="ghost"

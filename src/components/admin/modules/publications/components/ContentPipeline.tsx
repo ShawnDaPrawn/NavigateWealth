@@ -27,6 +27,7 @@ import {
 import { cn } from '../../../../ui/utils';
 import type { Article, ArticleStatus, Category } from '../types';
 import { getRelativeTime, truncateText } from '../utils';
+import { pressable } from '@/utils/pressable';
 
 interface ContentPipelineProps {
   articles: Article[];
@@ -301,7 +302,7 @@ function PipelineCard({
       draggable={draggable}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
-      onClick={onEdit}
+      {...pressable(onEdit)}
     >
       {/* Title */}
       <p className="text-sm font-medium text-gray-900 line-clamp-2 leading-snug">{article.title}</p>

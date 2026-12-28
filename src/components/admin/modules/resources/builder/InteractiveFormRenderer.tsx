@@ -187,12 +187,13 @@ export const InteractiveFormRenderer = ({
                   <TableRow key={rowIdx}>
                     <TableCell className="font-medium">{row}</TableCell>
                     {(block.data as CheckboxTableData).columns?.map(
-                      (_col: string, colIdx: number) => {
+                      (col: string, colIdx: number) => {
                         // One true or false answer for each box.
                         const cellKey = tickAnswerKey(block.id, rowIdx, colIdx);
                         return (
                           <TableCell key={colIdx} className="text-center">
                             <Checkbox
+                              aria-label={`${row}: ${col}`}
                               checked={(responses[cellKey] as boolean) || false}
                               onCheckedChange={(c) => onChange(cellKey, c)}
                               disabled={readOnly}
@@ -318,15 +319,15 @@ export const InteractiveFormRenderer = ({
                           </p>
                         </div>
                       ) : (
-                        <div
+                        <button
+                          type="button"
+                          disabled={readOnly}
                           className="text-center text-gray-400"
-                          onClick={() =>
-                            !readOnly && onChange(sigKey, prompt('Type your full name to sign:'))
-                          }
+                          onClick={() => onChange(sigKey, prompt('Type your full name to sign:'))}
                         >
                           <Hand className="h-8 w-8 mx-auto mb-2 opacity-50" />
                           <span className="text-sm">Click to Sign</span>
-                        </div>
+                        </button>
                       )}
                     </div>
                     {!!(block.data as SignatureData).showDate && (
@@ -488,7 +489,7 @@ export const InteractiveFormRenderer = ({
                           <td className="px-2 py-1 border-b border-gray-100 text-center">
                             <button
                               onClick={() => removeRow(ri)}
-                              className="h-7 w-7 inline-flex items-center justify-center rounded text-gray-400 hover:text-red-500 hover:bg-red-50 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 transition-all"
+                              className="h-7 w-7 inline-flex items-center justify-center rounded text-gray-400 hover:text-red-500 hover:bg-red-50 ds-reveal"
                               title="Remove row"
                               aria-label={`Remove row ${ri + 1}`}
                             >

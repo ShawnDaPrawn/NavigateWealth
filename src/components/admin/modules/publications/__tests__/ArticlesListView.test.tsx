@@ -9,6 +9,7 @@
  * With isLoading=false and articles=[] the component renders the full UI.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { waitFor, within } from '@testing-library/react';
 import { render, screen, fireEvent } from '@/test/utils';
 import { toast } from 'sonner';
 
@@ -62,6 +63,11 @@ function clickBulkArchive() {
   fireEvent.click(screen.getByText('Archive').closest('button')!);
 }
 
+/** Answer the open question: 'Cancel', or the word of the action itself. */
+function answer(name: string) {
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name }));
+}
+
 import { ArticlesListView } from '../ArticlesListView';
 
 const noop = vi.fn();
@@ -100,7 +106,7 @@ describe('ArticlesListView', () => {
   });
 
   describe('bulk delete', () => {
-    it('deletes the selected drafts and leaves published articles out', () => {
+    it('deletes the selected drafts and leaves published articles out', async () => {
       mocks.articles = [article('d1', 'draft'), article('p1', 'published'), article('d2', 'draft')];
       const { container } = render(<ArticlesListView onCreateNew={noop} onEditArticle={noop} />);
 
@@ -109,24 +115,28 @@ describe('ArticlesListView', () => {
       expect(
         screen.getByText(/1 published article\(s\) in your selection will be kept/),
       ).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+      answer('Delete');
 
-      expect(mocks.deleteArticles).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(mocks.deleteArticles).toHaveBeenCalledTimes(1));
       const [vars] = mocks.deleteArticles.mock.calls[0];
       expect(vars.mode).toBe('bulk');
       expect([...vars.ids].sort()).toEqual(['d1', 'd2']);
     });
 
-    it('clears the selection as soon as the delete is confirmed', () => {
+    it('clears the selection as soon as the delete is confirmed, and not before', async () => {
       mocks.articles = [article('d1', 'draft')];
       const { container } = render(<ArticlesListView onCreateNew={noop} onEditArticle={noop} />);
 
       selectAll(container);
       expect(screen.getByText('1 selected')).toBeTruthy();
       clickBulkDelete();
-      fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+      answer('Cancel');
+      expect(await screen.findByText('1 selected')).toBeTruthy();
+      expect(mocks.deleteArticles).not.toHaveBeenCalled();
 
-      expect(screen.queryByText('1 selected')).toBeNull();
+      clickBulkDelete();
+      answer('Delete');
+      await waitFor(() => expect(screen.queryByText('1 selected')).toBeNull());
     });
 
     it('refuses a selection of only published articles without opening the dialog', () => {
@@ -137,7 +147,7 @@ describe('ArticlesListView', () => {
       clickBulkDelete();
 
       expect(mocks.deleteArticles).not.toHaveBeenCalled();
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(toast.info).toHaveBeenCalledWith(
         expect.stringMatching(/Published articles cannot be bulk deleted/),
       );
@@ -145,7 +155,7 @@ describe('ArticlesListView', () => {
   });
 
   describe('bulk archive', () => {
-    it('archives the selection in one call and warns that published ones go offline', () => {
+    it('archives the selection in one call and warns that published ones go offline', async () => {
       mocks.articles = [article('d1', 'draft'), article('p1', 'published')];
       const { container } = render(<ArticlesListView onCreateNew={noop} onEditArticle={noop} />);
 
@@ -154,23 +164,24 @@ describe('ArticlesListView', () => {
       expect(
         screen.getByText(/1 of them are published and will be taken off the live site/),
       ).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+      answer('Archive');
 
-      expect(mocks.archiveArticles).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(mocks.archiveArticles).toHaveBeenCalledTimes(1));
       const [vars] = mocks.archiveArticles.mock.calls[0];
       expect(vars.mode).toBe('bulk');
       expect([...vars.ids].sort()).toEqual(['d1', 'p1']);
       expect(screen.queryByText('2 selected')).toBeNull();
     });
 
-    it('leaves already archived articles out of the request', () => {
+    it('leaves already archived articles out of the request', async () => {
       mocks.articles = [article('d1', 'draft'), article('a1', 'archived')];
       const { container } = render(<ArticlesListView onCreateNew={noop} onEditArticle={noop} />);
 
       selectAll(container);
       clickBulkArchive();
-      fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+      answer('Archive');
 
+      await waitFor(() => expect(mocks.archiveArticles).toHaveBeenCalledTimes(1));
       expect(mocks.archiveArticles.mock.calls[0][0].ids).toEqual(['d1']);
     });
 
@@ -182,7 +193,7 @@ describe('ArticlesListView', () => {
       clickBulkArchive();
 
       expect(mocks.archiveArticles).not.toHaveBeenCalled();
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(toast.info).toHaveBeenCalledWith('The selected articles are already archived.');
     });
   });

@@ -51,6 +51,23 @@ describe('PostCalendar', () => {
     expect(baseProps.onPostDelete).toHaveBeenCalledWith('post-1');
   });
 
+  it('chooses a day by its head, and says which one is chosen', () => {
+    render(<PostCalendar {...baseProps} posts={[]} />);
+    const day = (name: RegExp) => screen.getByRole('button', { name });
+    // The week of Monday 15 June 2026.
+    expect(day(/^Mon,? 15$/).getAttribute('aria-pressed')).toBe('true');
+    expect(day(/^Thu,? 18$/).getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(day(/^Thu,? 18$/));
+    expect(baseProps.onDateChange).toHaveBeenCalledWith(new Date(2026, 5, 18));
+  });
+
+  it('opens a post of the day view with the keyboard', async () => {
+    render(<PostCalendar {...baseProps} viewMode="day" />);
+    const card = screen.getByText('Scheduled post content here.').closest('[role="button"]')!;
+    fireEvent.keyDown(card, { key: 'Enter' });
+    expect(await screen.findByText('Post in Buffer')).toBeDefined();
+  });
+
   it('routes the empty day view to Compose', () => {
     render(<PostCalendar {...baseProps} posts={[]} viewMode="day" />);
     expect(screen.getByText('Nothing queued for this day')).toBeDefined();

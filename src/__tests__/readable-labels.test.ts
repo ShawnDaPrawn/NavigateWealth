@@ -6,14 +6,29 @@
  * Five labels gave it a solid green ground and no text colour of their own, so
  * "Published" on a client's needs analysis was purple on green: hardly there.
  *
+ * And "Save" on a client's bank account was an outlined button painted violet
+ * by hand. Under the pointer an outlined button takes its own dark text, so the
+ * word was gone just where one is about to press.
+ *
  * WHEN THIS FAILS, it names the file and the classes. Add `text-white` (or a
- * dark text on a light ground), or use a pale ground such as `bg-green-50`.
+ * dark text on a light ground), or use a pale ground such as `bg-green-50`. For
+ * a button, leave `variant` and the colours out: the plain one is filled.
  */
 import { expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import ts from 'typescript';
+import {
+  attributesOf,
+  everywhere,
+  lineOf,
+  parse,
+  says,
+  tagName,
+  tagOf,
+  visit,
+} from '../test/screen-source';
 
 const repoRoot = resolve(__dirname, '../..');
 const SOLID = /(?:^|\s)bg-(?!white|black)[a-z]+-(?:500|600|700|800|900|950)(?=\s|$)/;
@@ -72,3 +87,29 @@ it('gives every label on a solid colour a text colour', () => {
   });
   expect(unreadable).toEqual([]);
 });
+
+/** Outlined and ghost buttons with white words that turn dark under the pointer. */
+function losesItsWords(source: string): string[] {
+  const found: string[] = [];
+  visit(parse(source), (node) => {
+    const tag = tagOf(node);
+    if (!tag || tagName(node) !== 'Button') return;
+    const attributes = attributesOf(tag);
+    if (!says(attributes, 'variant', /^["'](outline|ghost|secondary)["']$/)) return;
+    const isWhite = says(attributes, 'className', /(^|[\s'"`])text-white(?=[\s'"`/])/);
+    if (isWhite && !says(attributes, 'className', /hover:text-/)) found.push(`${lineOf(node)}`);
+  });
+  return found;
+}
+
+it('keeps the words of a painted button under the pointer', () => {
+  const button = (rest: string) => `const a = <Button ${rest}>Save</Button>;`;
+  expect(losesItsWords(button('variant="outline" className="bg-black text-white"'))).toHaveLength(
+    1,
+  );
+  expect(losesItsWords(button('variant="ghost" className="text-white hover:text-white"'))).toEqual(
+    [],
+  );
+  expect(losesItsWords(button('className="bg-black text-white"'))).toEqual([]);
+  expect(everywhere(losesItsWords)).toEqual([]);
+}, 60_000);
