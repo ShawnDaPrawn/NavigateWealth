@@ -106,7 +106,7 @@ async function readNewest(
   now: Date,
   elapsed: () => number,
 ): Promise<ReadAt> {
-  const link = fund.factSheetUrl ?? '';
+  const link = fund.factSheetUrl ?? fund.newerSheetUrl ?? '';
   const found = fund.newerSheetUrl && fund.newerSheetUrl !== link ? [fund.newerSheetUrl] : [];
   for (const url of new Set([...found, ...newerMonthLinks(link, now)])) {
     if (elapsed() > TRY_MONTHS_WITHIN_MS) break;

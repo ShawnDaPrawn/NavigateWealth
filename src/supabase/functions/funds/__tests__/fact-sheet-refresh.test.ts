@@ -117,6 +117,18 @@ describe('a link that names its month', () => {
     expect(draft.input.factSheetUrl).toBe(fake.rows[0].newerSheetUrl);
   });
 
+  it('reads the sheet found for a fund that has figures and no link', async () => {
+    const { fake, read, deps } = await setup({}, [{ ...FUND, factSheetUrl: null }]);
+    const FOUND = 'https://example.com/media/x9k2/balanced.pdf';
+    expect((await runRefresh(deps)).checked).toBe(0);
+    fake.rows[0].newerSheetUrl = FOUND;
+    expect((await runRefresh(deps)).outcomes[0].result).toBe('waiting');
+    expect(read).toHaveBeenCalledTimes(1);
+    const [draft] = await fake.drafts.open();
+    expect(draft).toMatchObject({ linkWas: null, input: { factSheetUrl: FOUND } });
+    expect(draft.fund.factSheetUrl).toBeNull();
+  });
+
   it('leaves alone a sheet its site does not let programs read, and asks again a month on', async () => {
     const { fake, read, deps } = await setup(new LinkOnlyError('Linked, not read.'), [
       { ...FUND, factSheetUrl: OCTOBER },

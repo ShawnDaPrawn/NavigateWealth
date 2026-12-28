@@ -103,7 +103,7 @@ export function createFakeFundStore() {
     },
     async dueForCheck({ sheetBefore, checkedBefore, limit }) {
       return rows
-        .filter((r) => !r.archived && r.factSheetUrl)
+        .filter((r) => !r.archived && (r.factSheetUrl || r.newerSheetUrl))
         .filter((r) => !r.factSheetDate || r.factSheetDate < sheetBefore)
         .filter((r) => !r.sheetSeen || r.sheetSeen < sheetBefore)
         .filter((r) => !r.factSheetCheck || r.factSheetCheck.at < checkedBefore)

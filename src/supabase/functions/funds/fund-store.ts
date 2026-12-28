@@ -346,7 +346,7 @@ export function createSupabaseFundStore(client?: SupabaseClient): FundStore {
         .from('funds')
         .select(`${FUND_COLUMNS}, sheet_hash, newer_sheet_url`)
         .is('archived_at', null)
-        .not('fact_sheet_url', 'is', null)
+        .or('fact_sheet_url.not.is.null,newer_sheet_url.not.is.null')
         // Both values are dates this module was handed by the job, quoted so
         // their punctuation cannot be read as filter syntax.
         .or(`fact_sheet_date.is.null,fact_sheet_date.lt."${sheetBefore}"`)
