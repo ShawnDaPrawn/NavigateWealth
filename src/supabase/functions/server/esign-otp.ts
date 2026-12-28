@@ -6,6 +6,7 @@
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { constantTimeEqual, secureRandomDigits } from './crypto-utils.ts';
+import { notTheAccessCode, sameAccessCode } from './esign-access-code.ts';
 
 const log = createModuleLogger('esign-otp');
 
@@ -133,9 +134,9 @@ export async function verifyAccessCode(
     }
 
     // Check if provided access code matches
-    if (!constantTimeEqual(accessCode, signer.access_code)) {
+    if (!sameAccessCode(accessCode, signer.access_code)) {
       log.warn(`Invalid access code for signer ${signerId}`);
-      return { valid: false, error: 'Invalid access code' };
+      return { valid: false, error: await notTheAccessCode(signer) };
     }
 
     log.success(`Access code verified for signer ${signerId}`);

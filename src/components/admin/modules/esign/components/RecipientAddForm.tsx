@@ -165,6 +165,12 @@ export function RecipientAddForm({
     setAddMode(mode);
   }
 
+  let accessCodeHelp =
+    'Additional security code the signer must enter. Give it to them yourself: the email does not mention it.';
+  if (signerKind === 'cc') accessCodeHelp = 'Not applicable for CC recipients';
+  else if (accessCode && accessCode === selectedClient?.nationalId)
+    accessCodeHelp = 'The client’s own ID or passport number. The signing page asks them for it.';
+
   return (
     <Card className="border-2 border-dashed border-purple-300 bg-purple-50/30">
       <CardContent className="p-5 space-y-5">
@@ -412,11 +418,7 @@ export function RecipientAddForm({
                   disabled={signerKind === 'cc'}
                 />
               </div>
-              <p className="text-xs text-gray-400">
-                {signerKind === 'cc'
-                  ? 'Not applicable for CC recipients'
-                  : 'Additional security code the signer must enter'}
-              </p>
+              <p className="text-xs text-gray-400">{accessCodeHelp}</p>
             </div>
             <div className="flex items-center space-x-2 pt-6">
               <Checkbox

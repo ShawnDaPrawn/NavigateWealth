@@ -6,6 +6,7 @@ import { kvStore, request } from './helpers/contract-harness.ts';
 import { EsignKeys } from '../esign-keys.ts';
 import { storeOTP } from '../esign-otp.ts';
 import app from '../esign-signer-otp-routes.ts';
+import accessApp from '../esign-signer-access-routes.ts';
 
 const { rpc, sendEmail, sendOtpSms } = vi.hoisted(() => {
   vi.stubGlobal('Deno', { env: { get: () => 'test' } });
@@ -95,6 +96,62 @@ describe('signing invitation verification', () => {
       { action: 'signer_status_changed', metadata: { from: 'sent', to: 'viewed' } },
       { action: 'otp_verified', actor_id: signer.id, envelope_id: signer.envelope_id },
     ]);
+  });
+
+  it('takes the client’s own number as they write it, and says which number a wrong one is not', async () => {
+    kvStore.set('user_profile:client-1:personal_info', { idNumber: '8506155012089' });
+    kvStore.set(signerKey, {
+      ...signer,
+      client_id: 'client-1',
+      requires_otp: false,
+      access_code: '8506155012089',
+    });
+    const wrong = await post('verify', { access_code: '8001015009087' });
+    expect(wrong.status).toBe(401);
+    expect((await wrong.json()).error).toBe(
+      'This is not the ID number on your client file. Please check it.',
+    );
+    expect((await post('verify', { access_code: '850615 5012 089' })).status).toBe(200);
+  });
+
+  it('tells the page which number is asked for, and never the number', async () => {
+    const hint = async (over: Record<string, unknown>) => {
+      const asked = { ...signer, client_id: 'client-1', requires_otp: false, ...over };
+      kvStore.set(signerKey, asked);
+      const res = await request(accessApp, '/signer/validate', {
+        method: 'POST',
+        auth: false,
+        body: { access_token: 'invite' },
+      });
+      expect(res.status).toBe(200);
+      const session = (await res.json()) as Record<string, unknown>;
+      expect(session.missing_factors).toEqual(['access_code']);
+      expect(JSON.stringify(session)).not.toContain(asked.access_code);
+      return session.access_code_hint;
+    };
+    // The page opens also when the client's file cannot be read.
+    expect(await hint({ access_code: '8506155012089' })).toBeNull();
+    kvStore.set('user_profile:client-1:personal_info', {
+      idNumber: '850615 5012 089',
+      passportNumber: 'A1234567',
+    });
+    expect(await hint({ access_code: '8506155012089' })).toBe('id_number');
+    expect(await hint({ access_code: 'a1234567' })).toBe('passport_number');
+    expect(await hint({ access_code: 'NW-2026' })).toBeNull();
+    expect(await hint({ access_code: '8506155012089', client_id: undefined })).toBeNull();
+  });
+
+  it('does not mind spaces, dashes or capitals in a code that the sender passed on', async () => {
+    kvStore.set(signerKey, { ...signer, requires_otp: false, access_code: 'NW-Mandate 7' });
+    const wrong = await post('verify', { access_code: 'NW-Mandate 8' });
+    expect((await wrong.json()).error).toBe(
+      'This is not the code the sender set. Please check it.',
+    );
+    expect((await post('verify', { access_code: 'nw mandate7' })).status).toBe(200);
+    // Nothing is left of this one without its dashes: then it has to be exact.
+    kvStore.set(signerKey, { ...signer, requires_otp: false, access_code: '---' });
+    expect((await post('verify', { access_code: '-' })).status).toBe(401);
+    expect((await post('verify', { access_code: '---' })).status).toBe(200);
   });
 
   it('discards an expired code without marking the document viewed', async () => {

@@ -457,6 +457,12 @@
   font-weight: 500;
   color: var(--nw-text);
 }
+.nw-site .nwes-formfield-help {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--nw-text);
+}
 .nw-site .nwes-alert {
   display: flex;
   gap: 10px;

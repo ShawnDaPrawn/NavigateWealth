@@ -8,6 +8,7 @@ import { audActor, getRequestMetadata, FieldRecord } from './esign-route-helpers
 import { checkRateLimit } from './rateLimiter.ts';
 import { getEnvelopeDetails, getSignerByToken, logAuditEvent } from './esign-services.ts';
 import { getDocumentUrl } from './esign-storage.ts';
+import { accessCodeHint } from './esign-access-code.ts';
 import { generateAndStoreOTP, hasRecentOTP, OTP_VALID_MINUTES } from './esign-otp.ts';
 import { createOTPEmail } from './esign-email-templates.ts';
 import { getFirmBranding, toPublicBranding } from './esign-branding-service.ts';
@@ -233,6 +234,7 @@ app.post('/signer/validate', rateLimit('SIGNER_ACCESS'), async (c) => {
         otp_required: signer.requires_otp,
         otp_verified: signer.otp_verified,
         access_code_required: !!signer.access_code,
+        access_code_hint: await accessCodeHint(signer),
         missing_factors: missingFactors,
         is_turn: isTurn,
         all_signers: signersSummary,
