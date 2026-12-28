@@ -21,6 +21,7 @@ import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../utils/api';
 import { invalidateClientPolicies } from '../../../shared/api/clientPolicies';
+import { useUnfinishedWork } from '../../shared/unsaved-changes';
 import { calculateRetirementMaturityValue } from '../../../utils/retirementCalculations';
 import { PolicyDocumentUpload } from './PolicyDocumentUpload';
 import {
@@ -74,8 +75,12 @@ export function PolicyFormDialog({
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  /** True after any field edit while editing — drives "Recalculate & update" footer label when maturity projection applies. */
+  /** True after any field edit. Leaving asks then, and the button says "Recalculate & update" where a maturity projection applies. */
   const [hasUnsavedEdits, setHasUnsavedEdits] = useState(false);
+  const { leave, finish, leaveDialog } = useUnfinishedWork({
+    unfinished: hasUnsavedEdits,
+    message: 'This policy is not saved yet. What you filled in here is lost when you leave.',
+  });
 
   // Resolve initial category ID from the subtab
   const initialCategoryId = SUBTAB_TO_CATEGORY[categorySubtabId];
@@ -302,9 +307,9 @@ export function PolicyFormDialog({
       toast.success(editingPolicy ? 'Policy updated successfully' : 'Policy added successfully', {
         id: toastId,
       });
-      setHasUnsavedEdits(false);
+      finish();
       onSave();
-      handleClose();
+      onClose();
     } catch (err: unknown) {
       console.error('Error saving policy:', err);
       toast.error(err instanceof Error ? err.message : 'Failed to save policy', { id: toastId });
@@ -313,13 +318,7 @@ export function PolicyFormDialog({
     }
   };
 
-  const handleClose = () => {
-    setStep('provider');
-    setSelectedProvider(null);
-    setFormData({});
-    setErrors({});
-    onClose();
-  };
+  const handleClose = () => leave(onClose);
 
   // Breadcrumb: Policy details / <category> / Add policy (back to the category on close).
   useClientSubCrumbs(
@@ -377,6 +376,7 @@ export function PolicyFormDialog({
 
   return (
     <div className="flex flex-col gap-5" data-testid="policy-form-page">
+      {leaveDialog}
       <button
         type="button"
         onClick={handleClose}

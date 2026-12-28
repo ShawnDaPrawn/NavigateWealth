@@ -1,6 +1,6 @@
 /** Staff are told once the tax year behind the calculations is over. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, renderInRouter, screen } from '@/test/utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { TAX_YEAR_END } from '@/shared/tax/taxPeriod';
@@ -43,7 +43,7 @@ it.each<[FNAWizardType, boolean]>([
   ['risk', false],
 ])('tells an adviser in the analyses that use the tables (%s: %s)', (fnaType, uses) => {
   vi.setSystemTime(NEXT);
-  render(
+  renderInRouter(
     <FNAWizardShell
       open
       onClose={vi.fn()}

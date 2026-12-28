@@ -1,4 +1,5 @@
 import { ChevronLeft } from 'lucide-react';
+import { useFilledIn, useUnfinishedWork } from '../../../../shared/unsaved-changes';
 import { Tabs, TabsContent } from '../../../../ui/tabs';
 import { PageHeader, SegmentedList, SegmentedTrigger } from '../../../layout/page';
 import { SingleClientForm } from './SingleClientForm';
@@ -12,6 +13,30 @@ interface AddClientPageProps {
   /** Back to the client list. */
   onClose: () => void;
   onClientAdded: () => void;
+}
+
+/** The form for one client. It asks before it is left with something filled in. */
+function SingleClient({
+  onClientAdded,
+  onClose,
+}: Pick<AddClientPageProps, 'onClientAdded' | 'onClose'>) {
+  const { filledIn, watch } = useFilledIn();
+  const { leave, finish, leaveDialog } = useUnfinishedWork({
+    unfinished: filledIn,
+    message: 'This client is not added yet. What you filled in here is lost when you leave.',
+  });
+  return (
+    <div {...watch}>
+      <SingleClientForm
+        onSuccess={() => {
+          finish();
+          onClientAdded();
+        }}
+        onClose={() => leave(onClose)}
+      />
+      {leaveDialog}
+    </div>
+  );
 }
 
 /**
@@ -44,7 +69,7 @@ export function AddClientPage({ view, onViewChange, onClose, onClientAdded }: Ad
           <SegmentedTrigger value="bulk">Bulk import</SegmentedTrigger>
         </SegmentedList>
         <TabsContent value="single" className="mt-0 max-w-[960px]">
-          <SingleClientForm onSuccess={onClientAdded} onClose={onClose} />
+          <SingleClient onClientAdded={onClientAdded} onClose={onClose} />
         </TabsContent>
         <TabsContent value="bulk" className="mt-0">
           <BulkImportTab onSuccess={onClientAdded} onClose={onClose} />

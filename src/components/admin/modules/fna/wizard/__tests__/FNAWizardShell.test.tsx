@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@/test/utils';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, renderInRouter as render, screen } from '@/test/utils';
 import { FNAWizardShell } from '../FNAWizardShell';
 import { FNAStepNavigation } from '../FNAStepNavigation';
-import { buildFNAWizardSteps } from '../fnaWizardFlow';
+import { buildFNAWizardSteps, type FNAWizardStepNumber } from '../fnaWizardFlow';
 import { BreadcrumbContext } from '@/components/admin/layout/page';
 
 const steps = buildFNAWizardSteps();
@@ -76,6 +76,65 @@ describe('FNAWizardShell', () => {
       </FNAWizardShell>,
     );
     expect(screen.getByText('Publishing Tax Planning FNA…')).toBeTruthy();
+  });
+});
+
+// Nothing of an analysis is stored before it is published, so leaving one asks first.
+describe('leaving an analysis that is under way', () => {
+  const page = (currentStep: FNAWizardStepNumber, more: { isPublishing?: boolean } = {}) => (
+    <FNAWizardShell
+      open
+      onClose={onClose}
+      fnaType="investment"
+      steps={steps}
+      currentStep={currentStep}
+      {...more}
+    >
+      <input aria-label="Monthly amount" />
+    </FNAWizardShell>
+  );
+  const onClose = vi.fn();
+  const back = () => fireEvent.click(screen.getByRole('button', { name: /Investments/ }));
+  const question = () => screen.queryByRole('alertdialog');
+  const windowAsks = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  beforeEach(() => onClose.mockClear());
+
+  it.each([1, 2] as const)('leaves at once while nothing was done (opened on step %i)', (step) => {
+    render(page(step));
+    back();
+    expect(question()).toBeNull();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('asks once something was filled in, and keeps it for whoever stays', () => {
+    render(page(1));
+    const amount = screen.getByLabelText('Monthly amount') as HTMLInputElement;
+    fireEvent.change(amount, { target: { value: '2500' } });
+    back();
+    expect(question()?.textContent).toContain('This analysis is not published yet.');
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Stay on Page' }));
+    expect(amount.value).toBe('2500');
+    back();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard Changes' }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('asks after a step was taken, also back on the first one, but not while it publishes', () => {
+    const { rerender } = render(page(1));
+    rerender(page(2));
+    expect(windowAsks()).toBe(true);
+    rerender(page(1));
+    back();
+    expect(question()).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Stay on Page' }));
+    // The published analysis closes the page by itself, and that must not ask.
+    rerender(page(4, { isPublishing: true }));
+    expect(windowAsks()).toBe(false);
   });
 });
 

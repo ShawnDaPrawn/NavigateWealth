@@ -7,9 +7,10 @@
  * re-implementing the boilerplate. Import from `@/test/utils` instead of
  * `@testing-library/react` to get both.
  */
-import type { ReactElement, ReactNode } from 'react';
+import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { fireEvent, render, type RenderOptions } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { DataRouter } from './DataRouter';
 import { vi } from 'vitest';
 
 export * from '@testing-library/react';
@@ -27,15 +28,25 @@ export function makeTestQueryClient(): QueryClient {
 /**
  * Render a component wrapped in a fresh QueryClientProvider. Use for components
  * that call react-query hooks (e.g. ClientOverviewTab). Returns the RTL result
- * plus the `queryClient` so a test can seed or inspect the cache.
+ * plus the `queryClient` so a test can seed or inspect the cache. A `wrapper`
+ * goes inside the provider.
  */
-export function renderWithQueryClient(ui: ReactElement, options?: Omit<RenderOptions, 'wrapper'>) {
+export function renderWithQueryClient(
+  ui: ReactElement,
+  { wrapper: Inner = Fragment, ...options }: RenderOptions = {},
+) {
   const queryClient = makeTestQueryClient();
   const Wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    <QueryClientProvider client={queryClient}>
+      <Inner>{children}</Inner>
+    </QueryClientProvider>
   );
   return { queryClient, ...render(ui, { wrapper: Wrapper, ...options }) };
 }
+
+/** `render`, inside the kind of router the app has: for a page that asks before it is left. */
+export const renderInRouter = (ui: ReactElement, options?: Omit<RenderOptions, 'wrapper'>) =>
+  render(ui, { wrapper: DataRouter, ...options });
 
 /**
  * A browser takes the keyboard out of a field that is switched off; jsdom leaves it there.

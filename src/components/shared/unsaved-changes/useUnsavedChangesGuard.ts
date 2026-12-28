@@ -116,7 +116,7 @@ export function useUnsavedChangesGuard({
   }, [blocker, closeDialog]);
 
   const handleDiscard = useCallback(() => {
-    onDiscard();
+    onDiscard?.();
     markResolved();
     if (blocker.state === 'blocked') {
       // The page may stay mounted after the navigation (a change of ?tab=).
@@ -128,6 +128,7 @@ export function useUnsavedChangesGuard({
   }, [blocker, closeDialog, markResolved, onDiscard, runPendingAction]);
 
   const handleSaveAndLeave = useCallback(async () => {
+    if (!onSave) return;
     setIsSaving(true);
     try {
       const saved = await onSave();
@@ -168,7 +169,7 @@ export function useUnsavedChangesGuard({
       isSaving,
       onStay: handleStay,
       onDiscard: handleDiscard,
-      onSaveAndLeave: handleSaveAndLeave,
+      onSaveAndLeave: onSave && handleSaveAndLeave,
     },
     tryAction,
     markResolved,

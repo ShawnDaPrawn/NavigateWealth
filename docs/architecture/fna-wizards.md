@@ -42,7 +42,10 @@ The pieces every wizard uses, all exported from the `fna` module barrel:
   the analysis name as the H1 with "&lt;client&gt; · Draft" under it, the stepper,
   the step body in one white panel, and the publishing overlay. The stepper is
   one compact row (number, title, state, joined by a hairline); on a phone it
-  becomes "Step n of 4 · &lt;title&gt;" over a four-part progress bar.
+  becomes "Step n of 4 · &lt;title&gt;" over a four-part progress bar. Nothing is
+  stored before Step 4 publishes, so the shell asks before a wizard that is under
+  way is left: by the back link, another tab, client or module, the browser's
+  Back or closing the window (`useUnfinishedWork`).
 - `FNAStepNavigation` — the footer each step ends with: "Back" on the left
   ("Step 1 of 4" on Step 1), the step's primary action on the right. It is
   sticky to the bottom of the window on a solid white background, and on a phone its buttons stack full

@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { renderWithQueryClient, render, screen, fireEvent, waitFor } from '@/test/utils';
+import {
+  renderWithQueryClient,
+  renderInRouter as render,
+  screen,
+  fireEvent,
+  waitFor,
+} from '@/test/utils';
+import { DataRouter } from '@/test/DataRouter';
 import { RiskPlanningFNAWizard } from '../../risk-planning-fna/components/RiskPlanningFNAWizard';
 import { RiskPlanningFNAResultsView } from '../../risk-planning-fna/components/RiskPlanningFNAResultsView';
 import { RiskPlanningFNAPdfExport } from '../../risk-planning-fna/components/RiskPlanningFNAPdfExport';
@@ -129,6 +136,7 @@ describe('financial planning, from intake to published results', () => {
     const props = wizard();
     const view = renderWithQueryClient(
       <RiskPlanningFNAWizard {...props} startAtStep={2} intakePrefill={intake} />,
+      { wrapper: DataRouter },
     );
     for (const label of [
       '1. Immediate Capital',
@@ -206,6 +214,7 @@ describe('financial planning, from intake to published results', () => {
     const props = wizard();
     renderWithQueryClient(
       <RiskPlanningFNAWizard {...props} startAtStep={2} intakePrefill={intake} />,
+      { wrapper: DataRouter },
     );
     await click(/Next: Adjustments/);
     await overrideLifeCover();
@@ -233,6 +242,7 @@ describe('financial planning, from intake to published results', () => {
         {...wizard()}
         intakePrefill={{ currentAge: 38, grossMonthlyIncome: 42000 }}
       />,
+      { wrapper: DataRouter },
     );
     expect((screen.getByLabelText('Current age') as HTMLInputElement).value).toBe('38');
     const select = (name: RegExp) =>

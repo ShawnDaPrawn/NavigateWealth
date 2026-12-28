@@ -18,6 +18,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderWithQueryClient, screen, fireEvent, waitFor } from '@/test/utils';
+import { DataRouter } from '@/test/DataRouter';
 
 const RETIREMENT_FIELDS = [
   {
@@ -81,6 +82,7 @@ function renderDialog(openAssumptions = false) {
       onSave={() => {}}
       openAssumptions={openAssumptions}
     />,
+    { wrapper: DataRouter },
   );
 }
 

@@ -12,7 +12,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@/test/utils';
+import { fireEvent, renderInRouter as render, screen, waitFor } from '@/test/utils';
 import type { InformationGatheringInput } from '../../types';
 
 vi.mock('@/components/admin/modules/form-prefill/useFormPrefill', () => ({

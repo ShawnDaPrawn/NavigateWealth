@@ -4,7 +4,7 @@
  * The API and the review prefill are mocked so no HTTP calls run.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@/test/utils';
+import { fireEvent, renderInRouter as render, screen, waitFor } from '@/test/utils';
 
 const { autoPopulateInputsMock, calculateINAMock, startPrefillMock } = vi.hoisted(() => ({
   autoPopulateInputsMock: vi.fn(),
