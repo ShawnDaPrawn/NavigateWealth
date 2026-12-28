@@ -40,6 +40,8 @@ const io = vi.hoisted(() => {
     files: new Map<string, Uint8Array>(),
     /** Runs right after a row is stored. */
     afterWrite: null as null | ((key: string, value: unknown) => Promise<void> | void),
+    /** A key that cannot be read. */
+    unreadable: null as string | null,
   };
 });
 
@@ -49,6 +51,11 @@ vi.mock('../kv_store.tsx', async () => {
   kv.set.mockImplementation(async (key, value) => {
     await store(key, value);
     await io.afterWrite?.(key, value);
+  });
+  const read = kv.get.getMockImplementation()!;
+  kv.get.mockImplementation(async (key) => {
+    if (key === io.unreadable) throw new Error('Storage is unavailable');
+    return read(key);
   });
   const swap = kv.setIfFieldEquals.getMockImplementation()!;
   kv.setIfFieldEquals.mockImplementation(async (key, value, field, equals) => {
@@ -232,6 +239,7 @@ beforeEach(() => {
   io.duringSeal = null;
   io.realSeal = false;
   io.afterWrite = null;
+  io.unreadable = null;
 });
 
 describe('the signed copy', () => {
@@ -290,6 +298,20 @@ describe('the signed copy', () => {
       signed_document_path: 'signed/sealed.pdf',
     });
     expect(io.emails).not.toEqual([]);
+  });
+
+  it('is not sealed without its signatures when the signers cannot be read', async () => {
+    seed();
+    await submit();
+    vi.mocked(downloadDocument).mockImplementationOnce(async () => {
+      vi.mocked(kv.get).mockRejectedValueOnce(new Error('Storage is unavailable'));
+      return onePage();
+    });
+    await drainCompletionQueue();
+    expect(envelope().status).toBe('completing');
+    expect(uploadSignedDocument).not.toHaveBeenCalled();
+    await drainCompletionQueue();
+    expect(envelope().status).toBe('completed');
   });
 
   it('is recorded as sealed only once it is stored', async () => {
@@ -500,6 +522,16 @@ describe('sending', () => {
     expect(envelope().status).toBe('draft');
     expect(io.emails).toEqual([]);
 
+    // Nor when the people it was meant for could not be read back.
+    io.afterWrite = (key) => {
+      if (!key.startsWith(keys.PREFIX_FIELD)) return;
+      io.unreadable = keys.envelopeSigners(ENV);
+    };
+    expect((await send()).status).toBe(500);
+    expect(envelope().status).toBe('draft');
+    expect(io.emails).toEqual([]);
+
+    io.unreadable = null;
     io.afterWrite = null;
     expect((await send()).status).toBe(200);
     expect(kvStore.get(keys.envelopeFields(ENV))).toHaveLength(1);

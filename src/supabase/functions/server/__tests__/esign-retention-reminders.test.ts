@@ -135,8 +135,7 @@ describe('firm-scoped retention', () => {
     expect(io.purge).not.toHaveBeenCalled();
   });
 
-  // An all-invalid timestamp list currently produces -Infinity, making any retention window pass.
-  it.fails('keeps a completed document when the only terminal date is malformed', async () => {
+  it('keeps a completed document when the only terminal date is malformed', async () => {
     await setRetentionPolicy('firm', { completed_retention_days: 90, delete_artifacts: true });
     seed('invalid-time', 'completed', { completed_at: 'not-a-date' });
     const result = await runRetentionSweep();

@@ -134,6 +134,10 @@ export async function runExpirySweep(dryRun = true): Promise<ExpirySweepResult> 
           continue;
         }
 
+        // Read first: once expired, the envelope is not looked at again, and a
+        // failure after that point would lose its history entry and the notice.
+        const signers = await getEnvelopeSigners(envelope.id);
+
         // 3. Transition to expired. The list above was read once, before every
         // earlier envelope's emails: this one may have been signed or recalled
         // since, and then it is not expired.
@@ -149,7 +153,6 @@ export async function runExpirySweep(dryRun = true): Promise<ExpirySweepResult> 
           result.skippedCount++;
           continue;
         }
-        const signers = await getEnvelopeSigners(envelope.id);
         const signedCount = signers.filter((s: EsignSigner) => s.status === 'signed').length;
 
         result.expired.push({

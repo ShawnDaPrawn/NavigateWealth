@@ -1,5 +1,4 @@
 import { Hono } from 'npm:hono';
-import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { asyncHandler } from './error.middleware.ts';
@@ -7,7 +6,7 @@ import { taskFiles } from './repositories/task-files.ts';
 import { getTaskDirectory } from './task-directory.ts';
 import { deleteStoredFile, storeTaskFile, taskFileUrl } from './task-files.ts';
 import { requireTaskPermission } from './task-permission.ts';
-import { TaskIdParamSchema, DateQuerySchema, validateAttachmentFile } from './todo-validation.ts';
+import { TaskIdParamSchema, validateAttachmentFile } from './todo-validation.ts';
 
 const app = new Hono();
 const log = createModuleLogger('todo');
@@ -87,60 +86,6 @@ app.delete(
       );
     }
     return c.json({ success: true });
-  }),
-);
-
-// Get tasks due today
-app.get(
-  '/due-today',
-  asyncHandler(async (c) => {
-    // Get all tasks from KV store
-    const allTasksRaw = await kv.getByPrefix('task:');
-
-    // Parse and filter tasks for today
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    const tasksDueToday = (allTasksRaw as Record<string, unknown>[])
-      .map((item) => item.value as Record<string, unknown>)
-      .filter((task) => {
-        if (!task || !task.dueDate) return false;
-        const dueDate = new Date(task.dueDate as string);
-        dueDate.setHours(0, 0, 0, 0);
-        return dueDate.getTime() === today.getTime() && task.status !== 'completed';
-      });
-
-    log.info('Fetched tasks due today', { count: tasksDueToday.length });
-    return c.json(tasksDueToday);
-  }),
-);
-
-// Get tasks by date
-app.get(
-  '/by-date',
-  asyncHandler(async (c) => {
-    const dateParam = DateQuerySchema.parse(c.req.query('date') ?? '');
-
-    // Get all tasks from KV store
-    const allTasksRaw = await kv.getByPrefix('task:');
-
-    // Parse and filter tasks for the specified date
-    const targetDate = new Date(dateParam);
-    targetDate.setHours(0, 0, 0, 0);
-
-    const tasksByDate = (allTasksRaw as Record<string, unknown>[])
-      .map((item) => item.value as Record<string, unknown>)
-      .filter((task) => {
-        if (!task || !task.dueDate) return false;
-        const dueDate = new Date(task.dueDate as string);
-        dueDate.setHours(0, 0, 0, 0);
-        return dueDate.getTime() === targetDate.getTime();
-      });
-
-    log.info('Fetched tasks by date', { date: dateParam, count: tasksByDate.length });
-    return c.json(tasksByDate);
   }),
 );
 

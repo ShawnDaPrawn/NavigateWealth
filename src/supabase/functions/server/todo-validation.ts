@@ -26,21 +26,6 @@ export const TaskIdParamSchema = z
     'taskId must contain only alphanumeric characters, hyphens, or underscores',
   );
 
-// ── Query Parameters ───────────────────────────────────────────────────────
-
-/**
- * Date query param for the /by-date endpoint.
- * Must be a valid ISO 8601 date string (YYYY-MM-DD).
- */
-export const DateQuerySchema = z
-  .string()
-  .min(1, 'Date parameter is required')
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format')
-  .refine((val) => {
-    const d = new Date(val);
-    return !isNaN(d.getTime());
-  }, 'Date must be a valid calendar date');
-
 // ── Attachment Upload ──────────────────────────────────────────────────────
 
 /**

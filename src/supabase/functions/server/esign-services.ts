@@ -652,22 +652,19 @@ export async function clearDraftSigners(envelopeId: string): Promise<number> {
 }
 
 /**
- * Get envelope signers
+ * Get envelope signers. Throws when they cannot be read: an empty list means
+ * that there are none, and on the word of one a document was sealed without
+ * its signatures, or sent without inviting anybody.
  */
 export async function getEnvelopeSigners(envelopeId: string): Promise<EsignSigner[]> {
-  try {
-    const rawIds = await kv.get(EsignKeys.envelopeSigners(envelopeId));
-    const signerIds = Array.isArray(rawIds) ? rawIds : [];
-    const signers = await Promise.all(
-      signerIds.map((id: string) => kv.get(EsignKeys.PREFIX_SIGNER + id)),
-    );
-    return signers
-      .filter(Boolean)
-      .sort((a: EsignSigner, b: EsignSigner) => (a.order || 0) - (b.order || 0));
-  } catch (error: unknown) {
-    log.error('Failed to get signers:', error);
-    return [];
-  }
+  const rawIds = await kv.get(EsignKeys.envelopeSigners(envelopeId));
+  const signerIds = Array.isArray(rawIds) ? rawIds : [];
+  const signers = await Promise.all(
+    signerIds.map((id: string) => kv.get(EsignKeys.PREFIX_SIGNER + id)),
+  );
+  return signers
+    .filter(Boolean)
+    .sort((a: EsignSigner, b: EsignSigner) => (a.order || 0) - (b.order || 0));
 }
 
 /**

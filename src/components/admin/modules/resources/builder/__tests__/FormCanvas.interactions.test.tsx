@@ -197,8 +197,7 @@ describe('dragging blocks', () => {
     expect(add).toHaveBeenCalledExactlyOnceWith('signature');
   });
 
-  // The drop currently bubbles to the background, which appends a second copy.
-  it.fails('inserts a toolbox block once at the drop point without appending a second copy', () => {
+  it('inserts a toolbox block once at the drop point without appending a second copy', () => {
     const add = vi.fn();
     render(<FormCanvas {...basic} onAddToolboxBlock={add} />);
     const target = screen.getByText('Details');

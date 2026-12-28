@@ -10,6 +10,7 @@
  *   /manifest.json                 — envelope + signer metadata snapshot
  *   /consent.txt                   — verbatim consent text (with version)
  *   /attachments/<id>-<filename>   — every signer-uploaded attachment
+ *   /not-included.txt              — only when a part could not be read
  *
  * The ZIP is generated fully in-memory with `@zip.js/zip.js` (the same
  * dependency used by the documents module) and returned as a Uint8Array
@@ -62,18 +63,21 @@ export async function buildEvidencePack(envelopeId: string): Promise<EvidencePac
 
   const signers = await getEnvelopeSigners(envelopeId);
   const audit = await getAuditTrail(envelopeId);
-  const consent = envelope.consent_version
-    ? await getConsentByVersion(envelope.consent_version as string)
-    : null;
+  // Somebody relies on this pack in a dispute, so it names what it lacks.
+  const missing: string[] = [];
+
+  // An unknown version comes back as today's wording, which nobody agreed to.
+  const version = envelope.consent_version as string | undefined;
+  const wording = version ? await getConsentByVersion(version) : null;
+  const consent = wording?.id === version ? wording : null;
+  if (version && !consent) missing.push(`The consent wording, version ${version}`);
 
   // ── Pull the sealed signed PDF ─────────────────────────────────────
   let signedPdf: Uint8Array | null = null;
   if (envelope.signed_document_path) {
     signedPdf = await downloadDocument(envelope.signed_document_path as string);
-    if (!signedPdf) {
-      log.warn(`Signed PDF missing from storage for envelope ${envelopeId}`);
-    }
   }
+  if (!signedPdf) missing.push('The signed document');
 
   // ── Pull the standalone certificate ────────────────────────────────
   const certInfo = await getCertificate(envelopeId);
@@ -81,6 +85,7 @@ export async function buildEvidencePack(envelopeId: string): Promise<EvidencePac
   if (certInfo.exists && certInfo.storagePath) {
     certPdf = await downloadCertificate(certInfo.storagePath);
   }
+  if (!certPdf) missing.push('The completion certificate');
 
   // ── Discover attachments via audit events and field metadata ───────
   // Attachment records live at EsignKeys.envelopeAttachments(envelopeId).
@@ -110,6 +115,7 @@ export async function buildEvidencePack(envelopeId: string): Promise<EvidencePac
     }
   } catch (err) {
     log.warn('Failed to read attachments index; continuing without:', { error: String(err) });
+    missing.push('The list of attachments, and the attachments themselves');
   }
 
   // ── Shape manifest + audit JSON ────────────────────────────────────
@@ -196,9 +202,22 @@ export async function buildEvidencePack(envelopeId: string): Promise<EvidencePac
 
   for (const a of attachments) {
     const bytes = await downloadAttachment(a.path);
-    if (!bytes) continue;
+    if (!bytes) {
+      missing.push(`The attachment "${a.originalName}"`);
+      continue;
+    }
     const safeName = safeFilename(a.originalName, `${a.attachmentId}.bin`);
     await addBinary(`attachments/${a.attachmentId}-${safeName}`, bytes);
+  }
+
+  if (missing.length > 0) {
+    log.warn(`Evidence pack for envelope ${envelopeId} is incomplete`, { parts: missing.length });
+    await addText(
+      'not-included.txt',
+      'These parts could not be read and are not in this pack:\n\n' +
+        missing.map((part) => `- ${part}\n`).join('') +
+        '\nDownload the pack again. If this file is still in it, they are no longer stored.\n',
+    );
   }
 
   const zipBytes = await zipWriter.close();

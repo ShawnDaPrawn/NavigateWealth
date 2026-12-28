@@ -170,6 +170,11 @@ function clearDraft() {
   }
 }
 
+/** Whether the form asks about an existing document of this kind. */
+function asksAbout(kind: 'last_will' | 'living_will', selectedDocument: string): boolean {
+  return [kind, 'both', 'not_sure'].includes(selectedDocument);
+}
+
 function ynsLabel(val: string): string {
   if (val === 'yes') return 'Yes';
   if (val === 'no') return 'No';
@@ -254,14 +259,8 @@ function Step2ExistingDocs({
   existingDocs: ExistingDocsState;
   onChange: (d: ExistingDocsState) => void;
 }) {
-  const showWillQuestions =
-    selectedDocument === 'last_will' ||
-    selectedDocument === 'both' ||
-    selectedDocument === 'not_sure';
-  const showLivingWillQuestions =
-    selectedDocument === 'living_will' ||
-    selectedDocument === 'both' ||
-    selectedDocument === 'not_sure';
+  const showWillQuestions = asksAbout('last_will', selectedDocument);
+  const showLivingWillQuestions = asksAbout('living_will', selectedDocument);
 
   return (
     <div className="space-y-5">
@@ -556,14 +555,8 @@ function Step4Review({
   const maritalLabel =
     MARITAL_STATUS_OPTIONS.find((m) => m.value === context.marital_status)?.label ?? '';
 
-  const showWillQuestions =
-    selectedDocument === 'last_will' ||
-    selectedDocument === 'both' ||
-    selectedDocument === 'not_sure';
-  const showLivingWillQuestions =
-    selectedDocument === 'living_will' ||
-    selectedDocument === 'both' ||
-    selectedDocument === 'not_sure';
+  const showWillQuestions = asksAbout('last_will', selectedDocument);
+  const showLivingWillQuestions = asksAbout('living_will', selectedDocument);
 
   function SectionHeader({ title, step }: { title: string; step: number }) {
     return (
@@ -683,21 +676,12 @@ export function EstatePlanningQuoteWizard({
   const step1Valid = useMemo(() => Boolean(selectedDocument), [selectedDocument]);
 
   const step2Valid = useMemo(() => {
-    const showWill =
-      selectedDocument === 'last_will' ||
-      selectedDocument === 'both' ||
-      selectedDocument === 'not_sure';
-    const showLiving =
-      selectedDocument === 'living_will' ||
-      selectedDocument === 'both' ||
-      selectedDocument === 'not_sure';
-
-    if (showWill) {
+    if (asksAbout('last_will', selectedDocument)) {
       if (!existingDocs.has_valid_will) return false;
       if (existingDocs.has_valid_will === 'yes' && !existingDocs.replace_existing_will)
         return false;
     }
-    if (showLiving) {
+    if (asksAbout('living_will', selectedDocument)) {
       if (!existingDocs.has_living_will) return false;
       if (existingDocs.has_living_will === 'yes' && !existingDocs.replace_existing_living_will)
         return false;
@@ -747,30 +731,29 @@ export function EstatePlanningQuoteWizard({
         MARITAL_STATUS_OPTIONS.find((m) => m.value === context.marital_status)?.label ??
         context.marital_status;
 
+      // An answer about a document the client no longer wants stays out, as on the review.
+      const will = asksAbout('last_will', selectedDocument) ? existingDocs.has_valid_will : '';
+      const livingWill = asksAbout('living_will', selectedDocument)
+        ? existingDocs.has_living_will
+        : '';
+
       const productDetails = {
         vertical: 'EstatePlanning',
         phase: 2,
         selected_document: documentLabel,
         selected_document_id: selectedDocument,
         existing_documents: {
-          has_valid_will: ynsLabel(existingDocs.has_valid_will),
-          has_valid_will_id: existingDocs.has_valid_will,
+          has_valid_will: ynsLabel(will),
+          has_valid_will_id: will,
           replace_existing_will:
-            existingDocs.has_valid_will === 'yes'
-              ? ynsLabel(existingDocs.replace_existing_will)
-              : null,
-          replace_existing_will_id:
-            existingDocs.has_valid_will === 'yes' ? existingDocs.replace_existing_will : null,
-          has_living_will: ynsLabel(existingDocs.has_living_will),
-          has_living_will_id: existingDocs.has_living_will,
+            will === 'yes' ? ynsLabel(existingDocs.replace_existing_will) : null,
+          replace_existing_will_id: will === 'yes' ? existingDocs.replace_existing_will : null,
+          has_living_will: ynsLabel(livingWill),
+          has_living_will_id: livingWill,
           replace_existing_living_will:
-            existingDocs.has_living_will === 'yes'
-              ? ynsLabel(existingDocs.replace_existing_living_will)
-              : null,
+            livingWill === 'yes' ? ynsLabel(existingDocs.replace_existing_living_will) : null,
           replace_existing_living_will_id:
-            existingDocs.has_living_will === 'yes'
-              ? existingDocs.replace_existing_living_will
-              : null,
+            livingWill === 'yes' ? existingDocs.replace_existing_living_will : null,
         },
         personal_context: {
           marital_status: maritalLabel,

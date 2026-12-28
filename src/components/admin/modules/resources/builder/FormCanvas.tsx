@@ -206,6 +206,12 @@ const DraggableBlock = ({
     (dragState === null ||
       (dragState.blockIndex !== flatIndex && dragState.blockIndex !== flatIndex + 1));
 
+  /** Before this block, or after it when the pointer is over its lower half. */
+  const indexAt = (e: React.DragEvent) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return e.clientY < rect.top + rect.height / 2 ? flatIndex : flatIndex + 1;
+  };
+
   return (
     <div className="contents">
       {/* Drop indicator before block */}
@@ -225,22 +231,16 @@ const DraggableBlock = ({
         onDragOver={(e) => {
           e.preventDefault();
           e.dataTransfer.dropEffect = 'move';
-          // Determine if dropping before or after based on mouse Y position
-          const rect = e.currentTarget.getBoundingClientRect();
-          const midY = rect.top + rect.height / 2;
-          const targetIdx = e.clientY < midY ? flatIndex : flatIndex + 1;
-          onDragOverBlock(targetIdx);
+          onDragOverBlock(indexAt(e));
         }}
         onDrop={(e) => {
           e.preventDefault();
           // Check if this is a toolbox item drop (not a canvas block reorder)
           const blockType = e.dataTransfer.getData('application/x-block-type');
           if (blockType && onAddToolboxBlock) {
-            // Determine insert position based on mouse Y relative to block
-            const rect = e.currentTarget.getBoundingClientRect();
-            const midY = rect.top + rect.height / 2;
-            const insertIndex = e.clientY < midY ? flatIndex : flatIndex + 1;
-            onAddToolboxBlock(blockType as BlockType, insertIndex);
+            // Or the canvas behind takes the same drop and adds a second one at the end.
+            e.stopPropagation();
+            onAddToolboxBlock(blockType as BlockType, indexAt(e));
             return;
           }
           onDropOnBlock();

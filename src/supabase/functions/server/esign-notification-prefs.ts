@@ -205,9 +205,14 @@ export async function queueForDigest(entry: Omit<DigestEntry, 'id' | 'queued_at'
   await kv.set(KEYS.digestEntry(entry.userId, id), record);
 }
 
+/** How long the first entry waits, so nobody gets more than one digest a day. */
+const DIGEST_WAIT_MS = 24 * 60 * 60 * 1000;
+
 /**
- * Run the nightly flush. For every user with pending digest entries, send a
- * single summary email and delete the entries. Called from the scheduler.
+ * For every user whose oldest pending entry has waited a day, send a single
+ * summary email and delete the entries. The scheduler calls this whenever a
+ * server instance starts, which is many times a day, so the entries' own age
+ * is what makes the digest daily.
  */
 export async function flushDigests(): Promise<{ usersNotified: number; entriesSent: number }> {
   const result = { usersNotified: 0, entriesSent: 0 };
@@ -235,6 +240,7 @@ export async function flushDigests(): Promise<{ usersNotified: number; entriesSe
 
     for (const [userId, entries] of byUser) {
       entries.sort((a, b) => a.queued_at.localeCompare(b.queued_at));
+      if (Date.now() - Date.parse(entries[0].queued_at) < DIGEST_WAIT_MS) continue;
       try {
         const { data: userData } = await supabase.auth.admin.getUserById(userId);
         const email = userData?.user?.email;
@@ -250,6 +256,9 @@ export async function flushDigests(): Promise<{ usersNotified: number; entriesSe
           subject: `Daily e-signature digest (${entries.length} event${entries.length === 1 ? '' : 's'})`,
           html,
           text,
+          // A refused email otherwise only returns false, and the entries
+          // below would be cleared without ever having been sent.
+          throwOnError: true,
         });
 
         // Clear delivered entries.
