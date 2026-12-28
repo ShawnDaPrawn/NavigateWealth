@@ -30,6 +30,9 @@ vi.mock('../vasco-rag-service.ts', () => ({
       text: 'Pays monthly.',
     },
   ]),
+  loadSources: vi.fn(async () => ({
+    sources: [{ sourceType: 'article', title: 'Income protection', slug: 'ip' }],
+  })),
 }));
 vi.mock('../client-portal-service.ts', () => ({ getPortfolioSummary: vi.fn(async () => ({})) }));
 vi.mock('../client-management-service.ts', () => ({ ClientsService: class {} }));
@@ -133,7 +136,8 @@ describe('a portal turn', () => {
         type: 'done',
         artifacts: [],
         sessionId: 's-1',
-        citations: [{ title: 'Income protection', slug: 'ip', url: '/resources/article/ip' }],
+        // "Income protection" came up in the search, but the answer does not name it.
+        citations: [],
       },
     ]);
 
@@ -146,6 +150,22 @@ describe('a portal turn', () => {
       ['user', 'How much life cover do I have?'],
       ['assistant', 'You have R2 000 000 of life cover.'],
     ]);
+  });
+
+  it('links the article the answer names, on screen and in the saved chat', async () => {
+    api.queue(textRound('It replaces your salary. Read “Income protection”.'));
+
+    const events = await readEvents(
+      await buildAdvisorSseResponse(
+        CLIENT,
+        [{ role: 'user', content: 'What if I cannot work?' }],
+        's-1',
+      ),
+    );
+
+    const citations = [{ title: 'Income protection', slug: 'ip', url: '/resources/article/ip' }];
+    expect(events.at(-1)).toMatchObject({ type: 'done', citations });
+    expect(store.sessions.get('s-1')!.at(-1)).toMatchObject({ role: 'assistant', citations });
   });
 
   it('starts from a snapshot of the client rather than their whole record', async () => {

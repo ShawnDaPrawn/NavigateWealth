@@ -19,7 +19,7 @@ import {
   vascoSseStream,
   type VascoMessage,
 } from './vasco-engine.ts';
-import { SURFACE_AGENT_ID, preparePortalTurn } from './vasco-surfaces.ts';
+import { SURFACE_AGENT_ID, articlesNamedIn, preparePortalTurn } from './vasco-surfaces.ts';
 import { appendAdvisorSessionMessages, ensureAdvisorSession } from './ai-advisor-store.ts';
 
 const log = createModuleLogger('ai-advisor');
@@ -115,13 +115,14 @@ export async function buildAdvisorSseResponse(
 
   const stream = vascoSseStream(turn, {
     onDone: async (result) => {
+      const citations = await articlesNamedIn(result.text);
       if (result.text) {
         await appendAdvisorSessionMessages(subjectUserId, session.id, [
           {
             role: 'assistant',
             content: result.text,
             timestamp: new Date().toISOString(),
-            citations: prepared.citations,
+            citations,
             artifacts: [],
           },
         ]);
@@ -132,7 +133,7 @@ export async function buildAdvisorSseResponse(
         inputTokens: result.inputTokens,
         outputTokens: result.outputTokens,
       });
-      return { sessionId: session.id, citations: prepared.citations };
+      return { sessionId: session.id, citations };
     },
   });
 

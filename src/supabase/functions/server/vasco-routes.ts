@@ -171,7 +171,7 @@ app.post('/chat', asyncHandler(async (c) => {
     trackChatEvent({
       ip,
       sessionId: result.sessionId,
-      hadRagContext: result.citations.length > 0,
+      hadRagContext: result.hadRagContext,
       estimatedTokens: guardrail.estimatedTokens,
     }),
     lastUserMsg ? trackTopic(lastUserMsg.content) : Promise.resolve(),
@@ -291,7 +291,7 @@ app.post('/chat/stream', asyncHandler(async (c) => {
     trackChatEvent({
       ip,
       sessionId: result.sessionId,
-      hadRagContext: result.citations.length > 0,
+      hadRagContext: result.hadRagContext,
       estimatedTokens: guardrail.estimatedTokens,
     }),
     lastUserMsg ? trackTopic(lastUserMsg.content) : Promise.resolve(),

@@ -85,6 +85,20 @@ uploaded in AI Management › Knowledge › Upload Markdown; one file is one ent
 titled by its front-matter title or first heading. Everything else Vasco knows
 comes from the platform's own data through the tools above.
 
+## Links under an answer
+
+An answer links the published articles it names by title, in the order it names
+them, and no others. `articlesNamedIn` in `vasco-surfaces.ts` compares the
+finished answer with the title of every indexed article, so one that Vasco found
+itself or named earlier in the conversation counts too.
+
+The library search hands over its closest passages even when none is close, so a
+match does not mean an article helps. Until December 2026 every match was linked,
+and "What are your fees?" offered an article about university bills. The brief
+tells Vasco that naming an article is what links it, and to name the ones that
+help. Keep the two together: without that line Vasco names few articles, and the
+links go with them.
+
 ## Book figures
 
 `book-insights-core.ts` and `book-insights-service.ts` compute the practice's

@@ -14,7 +14,18 @@ vi.mock('../stderr-logger.ts', async () =>
 vi.mock('../auth-mw.ts', async () => ({
   requireAdmin: (await import('./helpers/contract-harness.ts')).makeRoleGate(['admin'], 'ADMIN'),
 }));
-vi.mock('../vasco-rag-service.ts', () => ({ retrieveContext: vi.fn(async () => []) }));
+vi.mock('../vasco-rag-service.ts', () => ({
+  retrieveContext: vi.fn(async () => []),
+  loadSources: vi.fn(async () => ({
+    sources: [
+      {
+        sourceType: 'article',
+        title: 'The university bill that arrives before the first lecture',
+        slug: 'university-bill',
+      },
+    ],
+  })),
+}));
 vi.mock('../vasco-analytics-service.ts', () => ({
   trackChatEvent: vi.fn(async () => undefined),
   trackGuardrailEvent: vi.fn(async () => undefined),
@@ -24,6 +35,8 @@ vi.mock('../vasco-analytics-service.ts', () => ({
 import { kvStore, request } from './helpers/contract-harness.ts';
 import { installResponsesApi, readEvents, textRound } from './helpers/responses-api.ts';
 import vasco from '../vasco-routes.ts';
+import { trackChatEvent } from '../vasco-analytics-service.ts';
+import { retrieveContext } from '../vasco-rag-service.ts';
 
 describe('Vasco public route guardrail wiring', () => {
   it('checks public guardrails before calling streaming chat', () => {
@@ -59,12 +72,12 @@ describe('Vasco public route guardrail wiring', () => {
  * and instructions.
  */
 describe('a visitor with an everyday question', () => {
-  async function ask(content: string) {
+  async function ask(content: string, path = '/chat/stream') {
     const openAi = installResponsesApi();
     openAi.queue(textRound('Yes, anywhere in South Africa.'));
     kvStore.clear();
     kvStore.set('platform:feature_flags:vasco_public', { enabled: true });
-    const res = await request(vasco, '/chat/stream', {
+    const res = await request(vasco, path, {
       method: 'POST',
       auth: false,
       body: { messages: [{ role: 'user', content }], visitorId: 'visitor-a' },
@@ -98,6 +111,31 @@ describe('a visitor with an everyday question', () => {
     expect(sent.input).toEqual([{ role: 'user', content: question }]);
     expect(sent.instructions).toContain('it advises clients anywhere in South Africa');
   });
+
+  // The dashboard's "used article context" counts what Vasco was given, which it
+  // did before links were limited to the articles an answer names.
+  it.each(['/chat', '/chat/stream'])(
+    'is counted as having had an article to draw on: %s',
+    async (path) => {
+      vi.mocked(trackChatEvent).mockClear();
+      vi.mocked(retrieveContext).mockResolvedValueOnce([
+        {
+          sourceType: 'article',
+          sourceId: 'a1',
+          articleTitle: 'The university bill that arrives before the first lecture',
+          articleSlug: 'university-bill',
+          text: 'Fees are due in January.',
+          score: 0.4,
+        },
+      ]);
+
+      const { res } = await ask('What are your fees?', path);
+
+      const body = await res.text();
+      expect(body).toContain('"citations":[]');
+      expect(trackChatEvent).toHaveBeenCalledWith(expect.objectContaining({ hadRagContext: true }));
+    },
+  );
 
   it('is told what Vasco covers, and costs nothing, when the question is general knowledge', async () => {
     const { res, openAi } = await ask('What is the capital of France?');
