@@ -105,6 +105,8 @@ export function PortalQuoteFlowModal({
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  // The fields the client has been in and left: only those say what is wrong.
+  const [left, setLeft] = useState({ email: false, phone: false });
   const [isSuccess, setIsSuccess] = useState(false);
 
   useEffect(() => {
@@ -117,12 +119,13 @@ export function PortalQuoteFlowModal({
     setLastName(user?.lastName || '');
     setEmail(user?.email || '');
     setPhone('');
+    setLeft({ email: false, phone: false });
     setIsSuccess(false);
   }, [isOpen, serviceId, user?.email, user?.firstName, user?.lastName]);
 
   // The server's own rules: it would refuse the quote after the last question.
-  const contactValid =
-    Boolean(firstName.trim() && lastName.trim()) && !emailError(email) && !phoneError(phone);
+  const wrong = { email: emailError(email), phone: phoneError(phone) };
+  const contactValid = Boolean(firstName.trim() && lastName.trim()) && !wrong.email && !wrong.phone;
 
   if (!serviceConfig) {
     return null;
@@ -264,10 +267,16 @@ export function PortalQuoteFlowModal({
                               type="email"
                               value={email}
                               onChange={(e) => setEmail(e.target.value)}
+                              onBlur={() => setLeft((was) => ({ ...was, email: true }))}
+                              aria-invalid={left.email && !!wrong.email}
+                              aria-describedby="portal-quote-email-wrong"
                               className="h-11 pl-9"
                               placeholder="name@example.com"
                             />
                           </div>
+                          <p id="portal-quote-email-wrong" className="text-xs text-red-600">
+                            {left.email && wrong.email}
+                          </p>
                         </div>
 
                         <div className="space-y-1.5">
@@ -279,10 +288,16 @@ export function PortalQuoteFlowModal({
                               type="tel"
                               value={phone}
                               onChange={(e) => setPhone(e.target.value)}
+                              onBlur={() => setLeft((was) => ({ ...was, phone: true }))}
+                              aria-invalid={left.phone && !!wrong.phone}
+                              aria-describedby="portal-quote-phone-wrong"
                               className="h-11 pl-9"
                               placeholder="082 345 6789"
                             />
                           </div>
+                          <p id="portal-quote-phone-wrong" className="text-xs text-red-600">
+                            {left.phone && wrong.phone}
+                          </p>
                         </div>
                       </div>
                     </div>

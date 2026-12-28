@@ -75,6 +75,24 @@ describe('PortalQuoteFlowModal', () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it('says beside a field what is wrong with it, once the client has left it', () => {
+    render(modal());
+    const phone = screen.getByLabelText('Contact number');
+    change(phone, '082 345');
+    expect(screen.queryByText('Enter a valid phone number')).toBeNull();
+    fireEvent.blur(phone);
+    expect(screen.getByText('Enter a valid phone number').id).toBe(
+      phone.getAttribute('aria-describedby'),
+    );
+    expect(phone.getAttribute('aria-invalid')).toBe('true');
+    change(phone, '082 345 6789');
+    expect(screen.queryByText('Enter a valid phone number')).toBeNull();
+    const email = screen.getByLabelText('Email address');
+    change(email, 'alex@example');
+    fireEvent.blur(email);
+    expect(screen.getByText('Enter a valid email address')).toBeTruthy();
+  });
+
   it('prefills the profile and requires all four contact fields before showing a wizard', () => {
     const { rerender } = render(modal({ serviceId: null }));
     expect(screen.queryByRole('dialog')).toBeNull();
