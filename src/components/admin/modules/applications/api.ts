@@ -114,6 +114,7 @@ export const applicationsApi = {
     success: boolean;
     applicationId?: string;
     applicationNumber?: string;
+    emailSent?: boolean;
     error?: string;
   }> => {
     try {
@@ -121,6 +122,7 @@ export const applicationsApi = {
         success: boolean;
         applicationId?: string;
         applicationNumber?: string;
+        emailSent?: boolean;
         error?: string;
       }>(`/${ENDPOINTS.INVITE}`, data);
       return result;

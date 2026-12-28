@@ -21,6 +21,7 @@ import {
   buildClientProfileFromApplication,
 } from './application-utils.ts';
 import { AdminClientOnboardingService } from './admin-client-onboarding-service.ts';
+import { resolveAdminDisplayName } from './communication-service-helpers.ts';
 import { resolveContactEmail } from './client-email-identity.ts';
 import { ERROR_MESSAGES } from './constants.ts';
 
@@ -175,17 +176,19 @@ export async function approveApplication(
     } else {
       // Self-service client: send normal approval email
       await sendEmailSafely(
-        () => sendClientApprovalEmail(extractApprovalEmailData(deliverTo, appData, applicationId)),
+        () => sendClientApprovalEmail(extractApprovalEmailData(deliverTo, appData, appNumber)),
         'client approval',
       );
     }
 
     // Always send admin notification
+    const approvedBy = await resolveAdminDisplayName(adminUserId);
     await sendEmailSafely(
       () =>
-        sendAdminApprovalNotification(
-          extractAdminNotificationData(deliverTo, appData, applicationId, adminUserId),
-        ),
+        sendAdminApprovalNotification({
+          ...extractAdminNotificationData(deliverTo, appData, applicationId, approvedBy),
+          applicationNumber: appNumber,
+        }),
       'admin notification',
     );
   }
@@ -247,7 +250,12 @@ export async function declineApplication(
     await sendEmailSafely(
       () =>
         sendClientDeclineEmail(
-          extractDeclineEmailData(deliverTo, appData, reason || '', applicationId),
+          extractDeclineEmailData(
+            deliverTo,
+            appData,
+            reason || '',
+            application.application_number || applicationId,
+          ),
         ),
       'client decline',
     );

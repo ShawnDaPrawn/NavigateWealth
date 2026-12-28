@@ -136,120 +136,112 @@ async function requireAdmin(c: Context, next: Next) {
  * Excludes soft-deleted, suspended, and closed accounts
  */
 async function searchClients(searchTerm: string) {
-  try {
-    // Fetch all user profiles from KV store
-    const { data, error } = await getSupabase()
-      .from('kv_store_91ed8379')
-      .select('*')
-      .like('key', 'user_profile:%:personal_info');
+  // Fetch all user profiles from KV store
+  const { data, error } = await getSupabase()
+    .from('kv_store_91ed8379')
+    .select('*')
+    .like('key', 'user_profile:%:personal_info');
 
-    if (error) throw error;
+  if (error) throw error;
 
-    log.info(
-      `🔍 Searching clients for term: "${searchTerm}", found ${data?.length || 0} total profiles`,
-    );
+  log.info('Searching clients', { profiles: data?.length ?? 0 });
 
-    // Filter profiles by search term
-    const searchLower = searchTerm.toLowerCase();
-    const textMatches = (data || [])
-      .filter((item) => {
-        const profile = item.value;
-        if (!profile) return false;
+  // Filter profiles by search term
+  const searchLower = searchTerm.toLowerCase();
+  const textMatches = (data || [])
+    .filter((item) => {
+      const profile = item.value;
+      if (!profile) return false;
 
-        // Exclude admin users from client search
-        if (profile.role === 'admin' || profile.role === 'super_admin') {
-          return false;
-        }
-
-        // Check accountStatus — exclude closed and suspended accounts
-        const excludedAccountStatuses = ['closed', 'suspended'];
-        if (profile.accountStatus && excludedAccountStatuses.includes(profile.accountStatus)) {
-          return false;
-        }
-
-        // Only include approved clients and those in application stages
-        // If no applicationStatus is set, include by default (for backwards compatibility)
-        const excludedStatuses = ['archived', 'rejected', 'withdrawn', 'cancelled', 'suspended'];
-
-        if (profile.applicationStatus) {
-          // If status exists and is explicitly excluded, filter out
-          if (excludedStatuses.includes(profile.applicationStatus)) {
-            return false;
-          }
-        }
-
-        // Get name fields (handle different field name variations)
-        const firstName =
-          profile.firstName || profile.first_name || profile.personalInformation?.firstName || '';
-        const lastName =
-          profile.surname || profile.last_name || profile.personalInformation?.lastName || '';
-        const email = profile.email || profile.personalInformation?.email || '';
-        const fullName = `${firstName} ${lastName}`.toLowerCase();
-
-        // Match against search term
-        return (
-          firstName.toLowerCase().includes(searchLower) ||
-          lastName.toLowerCase().includes(searchLower) ||
-          fullName.includes(searchLower) ||
-          email.toLowerCase().includes(searchLower)
-        );
-      })
-      .slice(0, 20) // Take extra to account for security-filtered removals
-      .map((item) => {
-        // Extract user_id from key pattern: user_profile:{userId}:personal_info
-        const userIdMatch = item.key.match(/user_profile:([^:]+):/);
-        const userId = userIdMatch ? userIdMatch[1] : null;
-
-        const profile = item.value;
-
-        return {
-          user_id: userId,
-          first_name:
-            profile.firstName || profile.first_name || profile.personalInformation?.firstName || '',
-          last_name:
-            profile.surname || profile.last_name || profile.personalInformation?.lastName || '',
-          email: profile.email || profile.personalInformation?.email || '',
-          phone:
-            profile.phone || profile.phoneNumber || profile.personalInformation?.cellphone || '',
-        };
-      })
-      .filter((profile) => profile.user_id && profile.first_name); // Only return profiles with valid user_id and name
-
-    // Cross-reference security entries to exclude soft-deleted and suspended accounts
-    const validProfiles: typeof textMatches = [];
-    for (const profile of textMatches) {
-      try {
-        const security = await kv.get(`security:${profile.user_id}`);
-        if (security?.deleted === true) {
-          log.info('Excluding deleted client from search results', { userId: profile.user_id });
-          continue;
-        }
-        if (security?.suspended === true) {
-          log.info('Excluding suspended client from search results', { userId: profile.user_id });
-          continue;
-        }
-        validProfiles.push(profile);
-      } catch {
-        // If security entry doesn't exist or errors, include the profile
-        validProfiles.push(profile);
+      // Exclude admin users from client search
+      if (profile.role === 'admin' || profile.role === 'super_admin') {
+        return false;
       }
-      if (validProfiles.length >= 10) break;
+
+      // Check accountStatus — exclude closed and suspended accounts
+      const excludedAccountStatuses = ['closed', 'suspended'];
+      if (profile.accountStatus && excludedAccountStatuses.includes(profile.accountStatus)) {
+        return false;
+      }
+
+      // Only include approved clients and those in application stages
+      // If no applicationStatus is set, include by default (for backwards compatibility)
+      const excludedStatuses = ['archived', 'rejected', 'withdrawn', 'cancelled', 'suspended'];
+
+      if (profile.applicationStatus) {
+        // If status exists and is explicitly excluded, filter out
+        if (excludedStatuses.includes(profile.applicationStatus)) {
+          return false;
+        }
+      }
+
+      // Get name fields (handle different field name variations)
+      const firstName =
+        profile.firstName || profile.first_name || profile.personalInformation?.firstName || '';
+      const lastName =
+        profile.surname || profile.last_name || profile.personalInformation?.lastName || '';
+      const email = profile.email || profile.personalInformation?.email || '';
+      const fullName = `${firstName} ${lastName}`.toLowerCase();
+
+      // Match against search term
+      return (
+        firstName.toLowerCase().includes(searchLower) ||
+        lastName.toLowerCase().includes(searchLower) ||
+        fullName.includes(searchLower) ||
+        email.toLowerCase().includes(searchLower)
+      );
+    })
+    .slice(0, 20) // Take extra to account for security-filtered removals
+    .map((item) => {
+      // Extract user_id from key pattern: user_profile:{userId}:personal_info
+      const userIdMatch = item.key.match(/user_profile:([^:]+):/);
+      const userId = userIdMatch ? userIdMatch[1] : null;
+
+      const profile = item.value;
+
+      return {
+        user_id: userId,
+        first_name:
+          profile.firstName || profile.first_name || profile.personalInformation?.firstName || '',
+        last_name:
+          profile.surname || profile.last_name || profile.personalInformation?.lastName || '',
+        email: profile.email || profile.personalInformation?.email || '',
+        phone: profile.phone || profile.phoneNumber || profile.personalInformation?.cellphone || '',
+      };
+    })
+    .filter((profile) => profile.user_id && profile.first_name); // Only return profiles with valid user_id and name
+
+  // Cross-reference security entries to exclude soft-deleted and suspended accounts
+  const validProfiles: typeof textMatches = [];
+  for (const profile of textMatches) {
+    try {
+      const security = await kv.get(`security:${profile.user_id}`);
+      if (security?.deleted === true) {
+        log.info('Excluding deleted client from search results', { userId: profile.user_id });
+        continue;
+      }
+      if (security?.suspended === true) {
+        log.info('Excluding suspended client from search results', { userId: profile.user_id });
+        continue;
+      }
+      validProfiles.push(profile);
+    } catch {
+      // If security entry doesn't exist or errors, include the profile
+      validProfiles.push(profile);
     }
-
-    // Note: Orphaned KV profiles (auth account fully removed) are handled by
-    // the periodic cleanup job at POST /clients/maintenance/cleanup, which
-    // marks them accountStatus:'closed'. This avoids expensive per-request
-    // auth.admin.getUserById() calls during search.
-
-    log.info(
-      `✅ Found ${validProfiles.length} matching active client profiles (from ${textMatches.length} text matches)`,
-    );
-
-    return validProfiles;
-  } catch (error) {
-    log.error('Error searching clients:', error);
-    return [];
+    if (validProfiles.length >= 10) break;
   }
+
+  // Note: Orphaned KV profiles (auth account fully removed) are handled by
+  // the periodic cleanup job at POST /clients/maintenance/cleanup, which
+  // marks them accountStatus:'closed'. This avoids expensive per-request
+  // auth.admin.getUserById() calls during search.
+
+  log.info(
+    `✅ Found ${validProfiles.length} matching active client profiles (from ${textMatches.length} text matches)`,
+  );
+
+  return validProfiles;
 }
 
 /**

@@ -297,8 +297,11 @@ export async function sendAdminSignupNotification(params: {
   userName: string;
   timestamp: string;
 }): Promise<boolean> {
-  const { userEmail, userName, timestamp } = params;
+  const { userEmail, userName } = params;
   const safe = escapeHtmlDeep(params);
+  const signedUpAt = new Date(params.timestamp).toLocaleString('en-ZA', {
+    timeZone: 'Africa/Johannesburg',
+  });
 
   const footerSettings = await getFooterSettings();
 
@@ -309,7 +312,7 @@ export async function sendAdminSignupNotification(params: {
       <ul>
         <li>Name: ${safe.userName}</li>
         <li>Email: ${safe.userEmail}</li>
-        <li>Signup Time: ${safe.timestamp}</li>
+        <li>Signup Time: ${signedUpAt}</li>
       </ul>
       <p>Please review the user's application in the admin panel.</p>
     `,
@@ -327,7 +330,7 @@ New User Signup
 User Details:
 - Name: ${userName}
 - Email: ${userEmail}
-- Signup Time: ${timestamp}
+- Signup Time: ${signedUpAt}
 
 Please review the user's application in the admin panel.
 
@@ -415,7 +418,8 @@ If you did not expect this email, please contact us at info@navigatewealth.co.
 /**
  * Send an invitation email to a prospective client inviting them to create
  * their Navigate Wealth account. Uses the `application_invite` transactional
- * template and the base email HTML layout.
+ * template and the base email HTML layout. Answers false when nothing went
+ * out, including when the template is switched off.
  */
 export async function sendApplicationInviteEmail(params: {
   to: string;
@@ -428,8 +432,8 @@ export async function sendApplicationInviteEmail(params: {
   const template = await getEmailTemplate('application_invite');
 
   if (!template.enabled) {
-    log.info('Application invite email disabled, skipping', { to });
-    return true;
+    log.warn('Application invite email is switched off, nothing was sent');
+    return false;
   }
 
   const footerSettings = await getFooterSettings();

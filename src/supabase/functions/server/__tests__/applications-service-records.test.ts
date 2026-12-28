@@ -45,6 +45,7 @@ beforeEach(() => {
   kvStore.clear();
   vi.clearAllMocks();
   admin.getUserById.mockResolvedValue({ data: { user: profile } });
+  send.mockResolvedValue(true);
 });
 
 describe('application list and details', () => {

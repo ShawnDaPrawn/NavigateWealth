@@ -276,12 +276,12 @@ export function buildClientProfileFromApplication(
 export function extractApprovalEmailData(
   email: string,
   appData: ApplicationData,
-  applicationId: string,
+  applicationNumber: string,
 ) {
   return {
     to: email,
     clientName: `${appData.firstName || ''} ${appData.lastName || ''}`.trim(),
-    applicationNumber: applicationId,
+    applicationNumber,
   };
 }
 
@@ -292,12 +292,12 @@ export function extractDeclineEmailData(
   email: string,
   appData: ApplicationData,
   reason: string,
-  applicationId: string,
+  applicationNumber: string,
 ) {
   return {
     to: email,
     clientName: `${appData.firstName || ''} ${appData.lastName || ''}`.trim(),
-    applicationNumber: applicationId,
+    applicationNumber,
     reason: reason || 'Please contact support for more information.',
   };
 }

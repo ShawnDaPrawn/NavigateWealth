@@ -285,7 +285,7 @@ app.get('/history', requireAdmin, async (c) => {
     return c.json(sorted);
   } catch (e) {
     log.error('History fetch error:', e);
-    return c.json([]);
+    return c.json({ error: 'Could not load the upload history. Please try again.' }, 500);
   }
 });
 

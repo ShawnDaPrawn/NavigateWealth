@@ -137,53 +137,59 @@ export function requireIdempotency(opts?: { required?: boolean }): MiddlewareHan
     // ── Existing record? ──
     const cached = (await kv.get(storeKey)) as CachedRecord | InFlightMarker | null;
 
-    if (cached) {
-      const now = Date.now();
+    const now = Date.now();
+    const inProgress = () => {
+      c.header('Retry-After', '5');
+      return c.json(
+        {
+          error: 'A request with this Idempotency-Key is still in progress',
+          code: 'idempotency_in_progress',
+        },
+        409,
+      );
+    };
+
+    if (cached && cached.expiresAt > now) {
       // In-flight marker (no body field)
-      if (!('body' in cached)) {
-        if (cached.expiresAt > now) {
-          c.header('Retry-After', '5');
-          return c.json(
-            {
-              error: 'A request with this Idempotency-Key is still in progress',
-              code: 'idempotency_in_progress',
-            },
-            409,
-          );
-        }
-        // Stale in-flight marker — let this attempt take over.
-      } else {
-        if (cached.expiresAt > now) {
-          if (cached.bodyHash !== bodyHash) {
-            log.warn('Idempotency-Key body mismatch', {
-              path,
-              keyHashPrefix: bodyHash.slice(0, 8),
-            });
-            return c.json(
-              {
-                error: 'Idempotency-Key was reused with a different request body',
-                code: 'idempotency_body_mismatch',
-              },
-              409,
-            );
-          }
-          // Replay the original response verbatim.
-          c.header('Idempotency-Replayed', 'true');
-          c.header('Content-Type', cached.contentType);
-          return c.body(cached.body, cached.status as ContentfulStatusCode);
-        }
-        // Expired — fall through and re-execute.
+      if (!('body' in cached)) return inProgress();
+      if (cached.bodyHash !== bodyHash) {
+        log.warn('Idempotency-Key body mismatch', {
+          path,
+          keyHashPrefix: bodyHash.slice(0, 8),
+        });
+        return c.json(
+          {
+            error: 'Idempotency-Key was reused with a different request body',
+            code: 'idempotency_body_mismatch',
+          },
+          409,
+        );
       }
+      // Replay the original response verbatim.
+      c.header('Idempotency-Replayed', 'true');
+      c.header('Content-Type', cached.contentType);
+      return c.body(cached.body, cached.status as ContentfulStatusCode);
     }
 
-    // Mark in-flight so a parallel retry sees a clean 409 instead of racing.
-    const now = Date.now();
-    await kv.set(storeKey, {
-      startedAt: now,
-      expiresAt: now + IN_FLIGHT_TTL_MS,
-    } satisfies InFlightMarker);
+    // Claim the key, in one step: of two requests that arrive together, only
+    // one gets to do the work. An expired record is out of the way first, and
+    // only that one: the other request may have claimed the key by now.
+    if (cached) await kv.delIfFieldEquals(storeKey, 'expiresAt', String(cached.expiresAt));
+    const claim: InFlightMarker = { startedAt: now, expiresAt: now + IN_FLIGHT_TTL_MS };
+    if (!(await kv.setIfAbsent(storeKey, claim))) return inProgress();
 
     await next();
+
+    // The work is done by now. A record that cannot be written must not turn it
+    // into an error, or the caller does it all again.
+    const settle = async (record: CachedRecord | null) => {
+      try {
+        if (record) await kv.set(storeKey, record);
+        else await kv.del(storeKey);
+      } catch (error) {
+        log.error('Could not store the answer for a repeated request', error, { path });
+      }
+    };
 
     // ── Persist the response ──
     // Hono's `c.res` is the canonical response object the framework will
@@ -199,14 +205,12 @@ export function requireIdempotency(opts?: { required?: boolean }): MiddlewareHan
     } catch (err) {
       log.warn('Failed to capture idempotent response body', { err });
       // Drop the in-flight marker so the next retry can proceed.
-      await kv.del(storeKey);
-      return;
+      return settle(null);
     }
 
     if (body.length > MAX_CACHED_BODY_BYTES) {
       log.info('Idempotent response too large — not caching', { path, sizeBytes: body.length });
-      await kv.del(storeKey);
-      return;
+      return settle(null);
     }
 
     // Only an answer that did the work is remembered. A refusal did none, and
@@ -214,18 +218,17 @@ export function requireIdempotency(opts?: { required?: boolean }): MiddlewareHan
     // somebody else had open, a fault of ours. Remembering it would refuse the
     // same request for a day.
     if (res.status >= 400) {
-      await kv.del(storeKey);
-      return;
+      return settle(null);
     }
 
     const completedAt = Date.now();
-    await kv.set(storeKey, {
+    await settle({
       bodyHash,
       status: res.status,
       body,
       contentType,
       completedAt,
       expiresAt: completedAt + IDEMPOTENCY_TTL_MS,
-    } satisfies CachedRecord);
+    });
   };
 }

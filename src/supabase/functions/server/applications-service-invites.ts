@@ -31,6 +31,8 @@ export async function inviteApplicant(
   success: boolean;
   applicationId?: string;
   applicationNumber?: string;
+  /** False when the application was made but the email did not go out. */
+  emailSent?: boolean;
   error?: string;
   errorCode?: string;
 }> {
@@ -159,23 +161,21 @@ export async function inviteApplicant(
   await kv.set(`user_profile:${userId}:personal_info`, defaultProfile);
   log.info('Profile skeleton created for invited applicant');
 
-  // 4. Generate password-setup link and send invitation email
+  // 4. Generate password-setup link and send invitation email. The invitation
+  // stands without it, so the adviser is told and can resend it.
+  let emailSent = false;
   try {
     const setupLink = await AdminClientOnboardingService.generatePasswordResetLink(email, origin);
     if (setupLink) {
-      const clientName = `${firstName} ${lastName}`;
-      await sendApplicationInviteEmail({
+      emailSent = await sendApplicationInviteEmail({
         to: email,
-        clientName,
+        clientName: `${firstName} ${lastName}`,
         setupLink,
         applicationNumber,
       });
-      log.info('Invitation email sent to applicant');
-    } else {
-      log.warn('Could not generate setup link for invited applicant — email not sent');
     }
+    if (!emailSent) log.warn('Invitation email not sent to applicant', { applicationId });
   } catch (emailError) {
-    // Non-blocking: email failure should not prevent the invite from being recorded
     log.error('Failed to send invitation email', emailError as Error);
   }
 
@@ -183,6 +183,7 @@ export async function inviteApplicant(
     success: true,
     applicationId,
     applicationNumber,
+    emailSent,
   };
 }
 
@@ -227,20 +228,21 @@ export async function resendInvite(
     };
   }
 
-  // Re-send the invitation email
+  // Re-send the invitation email. A refusal is answered with `false`, not thrown.
   try {
-    await sendApplicationInviteEmail({
+    const sent = await sendApplicationInviteEmail({
       to: email,
       clientName,
       setupLink,
       applicationNumber,
     });
+    if (!sent) throw new Error('The email provider did not accept the invitation');
   } catch (emailError) {
     log.error('Failed to resend invitation email', emailError as Error);
     return {
       success: false,
       error:
-        'Setup link generated but the email could not be sent. Check email service configuration.',
+        'The invitation email could not be sent. Check that the Application Invitation email is switched on, then try again.',
     };
   }
 

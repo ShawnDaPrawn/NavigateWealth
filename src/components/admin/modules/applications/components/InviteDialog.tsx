@@ -104,9 +104,15 @@ export function InviteDialog({ open, onOpenChange, onInviteSent }: InviteDialogP
       });
 
       if (result.success) {
-        toast.success(`Invitation sent to ${form.firstName} ${form.lastName}`, {
-          description: `Application ${result.applicationNumber} created`,
-        });
+        if (result.emailSent === false) {
+          toast.warning(`The invitation email to ${form.firstName} ${form.lastName} was not sent`, {
+            description: `Application ${result.applicationNumber} was created. Find it under Invited and choose Resend invite.`,
+          });
+        } else {
+          toast.success(`Invitation sent to ${form.firstName} ${form.lastName}`, {
+            description: `Application ${result.applicationNumber} created`,
+          });
+        }
         resetForm();
         onOpenChange(false);
         onInviteSent();
