@@ -15,7 +15,16 @@ import type {
 
 const API_BASE = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379/esign`;
 
+/** Signers open this page on any device: `crypto.randomUUID` is missing on older iPhones. */
+const newKey = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('');
+
 class EsignSignerService {
+  /** The last signing that was sent, and the key it was sent under. */
+  private sent = { body: '', key: '' };
+
   /**
    * Validate access token and get signer session data
    */
@@ -32,9 +41,16 @@ class EsignSignerService {
 
       if (!response.ok) {
         const errorData = await response.json();
+        const { status } = response;
         return {
           success: false,
-          error: errorData.error || errorData.message || 'Failed to validate token',
+          // The page has its own words for a link that nobody knows and for a
+          // server that failed.
+          error:
+            status === 404 || status >= 500
+              ? ''
+              : errorData.error || errorData.message || 'Failed to validate token',
+          retryable: status === 429 || status >= 500,
         };
       }
 
@@ -47,7 +63,8 @@ class EsignSignerService {
       console.error('Error validating access token:', error);
       return {
         success: false,
-        error: 'Network error. Please check your connection.',
+        error: '',
+        retryable: true,
       };
     }
   }
@@ -166,32 +183,42 @@ class EsignSignerService {
     token: string,
     signatures: SignatureData[],
   ): Promise<SignatureSubmissionResult> {
+    const body = JSON.stringify({
+      access_token: token,
+      signature_data: signatures.map((s) => ({
+        field_id: s.field_id,
+        type: s.type,
+        value: s.value,
+      })),
+      field_values: signatures.map((s) => ({
+        field_id: s.field_id,
+        value: s.value,
+      })),
+    });
+    // Signing uses the link up. When the answer got lost on the way, pressing
+    // Finish again was refused although the document was signed. Under the same
+    // key the server gives the first answer again.
+    if (body !== this.sent.body) this.sent = { body, key: newKey() };
+
     try {
       const response = await fetch(`${API_BASE}/signer/submit`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${publicAnonKey}`,
+          'Idempotency-Key': this.sent.key,
         },
-        body: JSON.stringify({
-          access_token: token,
-          signature_data: signatures.map((s) => ({
-            field_id: s.field_id,
-            type: s.type,
-            value: s.value,
-          })),
-          field_values: signatures.map((s) => ({
-            field_id: s.field_id,
-            value: s.value,
-          })),
-        }),
+        body,
       });
 
       if (!response.ok) {
         const errorData = await response.json();
         return {
           success: false,
-          error: errorData.error || errorData.message || 'Failed to submit signature',
+          error:
+            errorData.code === 'idempotency_in_progress'
+              ? 'Your signature is still being saved. Please wait a few seconds and press Finish again.'
+              : errorData.error || errorData.message || 'Failed to submit signature',
         };
       }
 

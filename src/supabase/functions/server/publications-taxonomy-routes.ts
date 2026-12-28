@@ -11,11 +11,32 @@ import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { generateSlug } from './publications-route-helpers.ts';
 import type { Article, ArticleCategory, ArticleType } from './publications-route-helpers.ts';
+import {
+  articleCategories,
+  articleTypes,
+  countArticlesWith,
+} from './repositories/articles-repository.ts';
 import { requireAdmin } from './auth-mw.ts';
 
 const log = createModuleLogger('publications-taxonomy-routes');
 
 const taxonomyRoutes = new Hono();
+
+/**
+ * Why a category or type has to stay, or null. An article keeps only its id: once
+ * the category is gone the website calls every article in it "Uncategorized", and
+ * nothing is left to say where each of them belonged.
+ */
+async function reasonToKeep(
+  field: 'category_id' | 'type_id',
+  id: string,
+  words: { are: string; another: string },
+): Promise<string | null> {
+  const count = await countArticlesWith(field, id);
+  if (count === 0) return null;
+  const [articles, them] = count === 1 ? ['1 article is', 'it'] : [`${count} articles are`, 'them'];
+  return `${articles} ${words.are}. Give ${them} ${words.another} first, or make this one inactive.`;
+}
 
 // ============================================================================
 // CATEGORIES ROUTES
@@ -140,6 +161,14 @@ taxonomyRoutes.put('/categories/:id', requireAdmin, async (c) => {
 taxonomyRoutes.delete('/categories/:id', requireAdmin, async (c) => {
   try {
     const id = c.req.param('id')!;
+    if (!(await articleCategories.get(id))) {
+      return c.json({ success: false, error: 'Category not found' }, 404);
+    }
+    const reason = await reasonToKeep('category_id', id, {
+      are: 'in this category',
+      another: 'another category',
+    });
+    if (reason) return c.json({ success: false, error: reason }, 409);
     await kv.del(`article_category:${id}`);
     return c.json({ success: true });
   } catch (error) {
@@ -244,6 +273,14 @@ taxonomyRoutes.put('/types/:id', requireAdmin, async (c) => {
 taxonomyRoutes.delete('/types/:id', requireAdmin, async (c) => {
   try {
     const id = c.req.param('id')!;
+    if (!(await articleTypes.get(id))) {
+      return c.json({ success: false, error: 'Type not found' }, 404);
+    }
+    const reason = await reasonToKeep('type_id', id, {
+      are: 'of this type',
+      another: 'another type',
+    });
+    if (reason) return c.json({ success: false, error: reason }, 409);
     await kv.del(`article_type:${id}`);
     return c.json({ success: true });
   } catch (error) {

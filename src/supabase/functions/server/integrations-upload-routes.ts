@@ -213,12 +213,18 @@ app.post('/upload', requireAdmin, async (c) => {
         ignoreBlankValues: true,
       });
 
-      const finalRun = settings.autoPublish
-        ? await publishSyncRun(syncRun, { autoOnly: true })
-        : syncRun;
+      // Kept before any policy is changed, claimed while its rows are written:
+      // a file cut off half way can then be opened and accepted again. It used
+      // to leave changed policies and no record of what had changed them.
+      const { autoPublish } = settings;
+      if (autoPublish) syncRun.publishingAt = new Date().toISOString();
+      await kv.set(`sync-run:${syncRun.id}`, syncRun);
 
-      const runKey = `sync-run:${finalRun.id}`;
-      await kv.set(runKey, finalRun);
+      const finalRun = autoPublish ? await publishSyncRun(syncRun, { autoOnly: true }) : syncRun;
+      if (autoPublish) {
+        delete finalRun.publishingAt;
+        await syncRuns.put(finalRun.id, finalRun);
+      }
 
       const historyEntry: UploadHistory = {
         id: crypto.randomUUID(),

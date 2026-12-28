@@ -52,6 +52,7 @@ import {
   withArticleNotificationJobDefaults,
   persistArticleNotificationJob,
 } from './publications-notification-state.ts';
+import { hasLeftNewsletter } from './newsletter-consent.ts';
 import {
   getActiveArticleNotificationJob,
   hydrateArticleNotificationJob,
@@ -97,7 +98,7 @@ export async function deliverTrackedNotificationRecord(
 
   // A retry can run days after the audience was read, so the consent record has the last word.
   const consent = await newsletterSubscriberRecords.get(record.recipientEmail);
-  if (consent?.active === false) {
+  if (hasLeftNewsletter(consent)) {
     const reason = 'Unsubscribed before this email was sent';
     await markArticleEmailDeliveryFailed(record.token, reason, 'failed_terminal');
     throw new Error(reason);

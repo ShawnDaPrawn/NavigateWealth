@@ -11,15 +11,61 @@
  *
  * Flow: loading → otp → signing → complete
  *       loading → waiting (sequential signing)
+ *       loading → already_signed (the link opened again after signing)
  *       loading → expired (invalid token)
+ *       loading → unreachable (no answer: the link may be fine, so offer to try again)
  *       signing → rejected (signer declines)
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import type { SignerSessionData } from '../types';
 import { useSignerSession } from './useSignerSession';
 
 export type SigningStep =
-  'loading' | 'expired' | 'otp' | 'kba' | 'signing' | 'waiting' | 'complete' | 'rejected' | 'error';
+  | 'loading'
+  | 'expired'
+  | 'unreachable'
+  | 'otp'
+  | 'kba'
+  | 'signing'
+  | 'waiting'
+  | 'complete'
+  | 'already_signed'
+  | 'rejected';
+
+/**
+ * The link, for as long as its tab is open. It leaves the address bar at once
+ * (below), and a phone reloads a tab that was left to read the code in the
+ * mailbox: without this the page then called a good link expired. Unlike the
+ * address, session storage is in no history, is sent nowhere and goes with the
+ * tab. The answers kept beside it have always been stored under the same token.
+ */
+const TAB_KEY = 'nw-esign-link';
+
+function linkOfThisTab(fromAddress: string | null): string | null {
+  try {
+    if (fromAddress) sessionStorage.setItem(TAB_KEY, fromAddress);
+    return fromAddress ?? sessionStorage.getItem(TAB_KEY);
+  } catch {
+    return fromAddress; // storage switched off: the link works until a reload
+  }
+}
+
+/**
+ * The step a good link opens on. The server names every check that is still
+ * open. Going by the signer's status as well asked somebody who came back
+ * within the half hour for a code that nobody had sent them.
+ */
+function stepFor(data: SignerSessionData): SigningStep {
+  const missing = data.missing_factors ?? [];
+  if (data.signer_status === 'signed') return 'already_signed';
+  if (data.signer_status === 'rejected' || data.signer_status === 'declined') return 'rejected';
+  // Sequential signing: not this signer's turn yet
+  if (data.is_turn === false) return 'waiting';
+  if (missing.includes('otp') || missing.includes('access_code')) return 'otp';
+  if (missing.includes('kba')) return 'kba';
+  return data.challenge_required ? 'expired' : 'signing';
+}
 
 export function useSignerLandingFlow() {
   const [searchParams] = useSearchParams();
@@ -30,13 +76,12 @@ export function useSignerLandingFlow() {
   // `location.href`. It is therefore captured ONCE here and stripped from the
   // URL below.
   //
-  // The capture must be a ref rather than a plain read: after the
+  // The capture must be kept rather than a plain read: after the
   // `replaceState` the query string is gone, so re-reading `searchParams` on a
   // later render would yield null and bounce a valid signer to the "expired"
   // screen. Every later use in this component (OTP, KBA, submit, reject) reads
   // this captured value.
-  const tokenRef = useRef<string | null>(searchParams.get('token'));
-  const token = tokenRef.current;
+  const [token] = useState(() => linkOfThisTab(searchParams.get('token')));
 
   useEffect(() => {
     if (!token) return;
@@ -64,76 +109,33 @@ export function useSignerLandingFlow() {
     resendOtp,
   } = useSignerSession();
 
-  // Initial token validation
-  useEffect(() => {
+  /** Asks the server about the link and goes to the step it names. */
+  const openDocument = useCallback(async () => {
     if (!token) {
       setCurrentStep('expired');
       return;
     }
-
-    validateToken(token).then((result) => {
-      if (result.success && result.data) {
-        // Check envelope status first
-        if (result.data.envelope_status === 'voided') {
-          setErrorMessage('This document has been voided by the sender.');
-          setCurrentStep('expired');
-          return;
-        }
-
-        // Check if already signed
-        if (result.data.signer_status === 'signed') {
-          setCurrentStep('complete');
-        } else if (
-          result.data.signer_status === 'rejected' ||
-          result.data.signer_status === 'declined'
-        ) {
-          setCurrentStep('rejected');
-        } else if (result.data.is_turn === false) {
-          // Sequential signing: not this signer's turn yet
-          setCurrentStep('waiting');
-        } else if (
-          result.data.missing_factors?.includes('otp') ||
-          result.data.missing_factors?.includes('access_code') ||
-          (result.data.otp_required && result.data.signer_status !== 'otp_verified')
-        ) {
-          setCurrentStep('otp');
-        } else if (result.data.missing_factors?.includes('kba')) {
-          setCurrentStep('kba');
-        } else if (result.data.challenge_required) {
-          setErrorMessage('This signing challenge is not supported. Please contact the sender.');
-          setCurrentStep('expired');
-        } else {
-          setCurrentStep('signing');
-        }
-      } else {
-        setErrorMessage(result.error || 'This link has expired or is invalid.');
-        setCurrentStep('expired');
-      }
-    });
+    const { success, data, error, retryable } = await validateToken(token);
+    if (!success || !data) {
+      setErrorMessage(error || '');
+      // Nothing is wrong with the link itself when there was no proper answer.
+      setCurrentStep(retryable ? 'unreachable' : 'expired');
+      return;
+    }
+    const step = stepFor(data);
+    if (step === 'expired') {
+      setErrorMessage('This signing challenge is not supported. Please contact the sender.');
+    }
+    setCurrentStep(step);
   }, [token, validateToken]);
 
-  const handleChallengeVerified = async () => {
-    if (!token) return;
-    const refreshed = await validateToken(token);
-    if (refreshed.success && refreshed.data) {
-      if (
-        refreshed.data.missing_factors?.includes('otp') ||
-        refreshed.data.missing_factors?.includes('access_code')
-      ) {
-        setCurrentStep('otp');
-        return;
-      }
-      if (refreshed.data.missing_factors?.includes('kba')) {
-        setCurrentStep('kba');
-        return;
-      }
-      if (!refreshed.data.challenge_required) {
-        setCurrentStep('signing');
-        return;
-      }
-    }
-    setErrorMessage(refreshed.error || 'Unable to open the document after verification.');
-    setCurrentStep('expired');
+  useEffect(() => {
+    void openDocument();
+  }, [openDocument]);
+
+  const tryAgain = () => {
+    setCurrentStep('loading');
+    void openDocument();
   };
 
   const handleSigningComplete = () => {
@@ -145,7 +147,7 @@ export function useSignerLandingFlow() {
   // back to the check instead. What they filled in is kept in this browser and
   // returns with the document (useInProgressSignatures).
   const checkAgainIfLapsed = async (error?: string) => {
-    if (error?.startsWith('Required verification incomplete')) await handleChallengeVerified();
+    if (error?.startsWith('Required verification incomplete')) await openDocument();
   };
 
   const handleSubmit: typeof submitSignature = async (...args) => {
@@ -176,7 +178,8 @@ export function useSignerLandingFlow() {
     verifyKba,
     submitSignature: handleSubmit,
     resendOtp,
-    handleChallengeVerified,
+    handleChallengeVerified: openDocument,
+    tryAgain,
     handleSigningComplete,
     handleReject,
     checkAgainIfLapsed,

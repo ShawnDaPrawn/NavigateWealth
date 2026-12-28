@@ -55,11 +55,11 @@ export function makeKvMock() {
         equals: string,
         also: Record<string, string | null> = {},
       ) => {
+        // Compared as text, as `value->>field` is.
         const current = kvStore.get(key) as Record<string, unknown> | undefined;
-        if (!current || current[field] !== equals) return false;
-        for (const [name, held] of Object.entries(also)) {
-          if ((current[name] == null ? null : String(current[name])) !== held) return false;
-        }
+        const text = (name: string) => (current?.[name] == null ? null : String(current[name]));
+        if (text(field) !== equals) return false;
+        if (Object.entries(also).some(([name, held]) => text(name) !== held)) return false;
         kvStore.set(key, clone(value));
         return true;
       },

@@ -22,7 +22,7 @@ vi.mock('../../server/kv_store.tsx', () => ({
 
 import type { PolicySummaryInput, SummaryField } from '../policy-summary-model';
 import { buildPolicySummaryDetail, waitingText } from '../policy-summary-detail';
-import { buildPolicySummary } from '../policy-summary-model';
+import { buildPolicySummary, PolicyReader, premiumOf } from '../policy-summary-model';
 import { renderPolicySummaryPdf } from '../policy-summary-pdf';
 import { importantInformation } from '../policy-summary-pdf-detail';
 import { builderWill, goalLinksFrom, olderWill, readWills } from '../policy-summary-sources';
@@ -509,5 +509,22 @@ describe('policy summary, review fixes', () => {
     expect(lines.length).toBeGreaterThan(10);
     for (const [, , y] of lines) expect(Number(y)).toBeGreaterThan(footerTop);
     expect(pdf).toContain('Clause 120:');
+  });
+});
+
+describe('a group retirement policy', () => {
+  const premium = (type: string) =>
+    premiumOf(
+      new PolicyReader(
+        { id: 'g', categoryId: 'eb', data: { own: '7.5', firm: '7.5' } } as never,
+        fields(`
+          own|Employee Contribution|${type}|eb_retirement_contribution_employee
+          firm|Employer Contribution|${type}|eb_retirement_contribution_employer`),
+      ),
+    );
+
+  it('has no premium when its contributions are percentages of salary', () => {
+    expect(premium('percentage')).toBeNull();
+    expect(premium('currency')).toBe(15);
   });
 });

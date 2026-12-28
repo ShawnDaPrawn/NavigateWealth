@@ -105,4 +105,33 @@ describe('when the sign-in service does not answer', () => {
     supa.signInWithPassword.mockRejectedValue(new TypeError('boom'));
     expect((await login(STRANGER, PASSWORDS[STRANGER])).status).toBe(503);
   });
+
+  // It asks people to try again, and five tries used to lock them out for half an hour.
+  it.each([STRANGER, SUPER_ADMIN])('does not count the tries of %s', async (email) => {
+    for (let slip = 0; slip < 3; slip += 1) await login(email, 'typing-mistake');
+    const answers = vi.mocked(supa.signInWithPassword).getMockImplementation()!;
+    for (let round = 0; round < 6; round += 1) {
+      const down = { data: null, error: { message: 'HTTP 503', status: 503 } };
+      supa.signInWithPassword.mockImplementationOnce(async () => down);
+      expect((await login(email, PASSWORDS[email])).status).toBe(503);
+      supa.signInWithPassword.mockRejectedValueOnce(new TypeError('boom'));
+      expect((await login(email, PASSWORDS[email])).status).toBe(503);
+    }
+    supa.signInWithPassword.mockImplementation(answers);
+
+    // The three wrong passwords before it still count.
+    expect((await login(email, 'typing-mistake')).status).toBe(401);
+    expect((await login(email, 'typing-mistake')).status).toBe(401);
+    expect((await login(email, PASSWORDS[email])).status).toBe(429);
+  });
+
+  it('never takes back an attempt that somebody else made meanwhile', async () => {
+    supa.signInWithPassword.mockImplementationOnce(async () => {
+      for (let guess = 0; guess < 3; guess += 1) await login(STRANGER, 'guess');
+      return { data: null, error: { message: 'HTTP 503', status: 503 } };
+    });
+    expect((await login(STRANGER, PASSWORDS[STRANGER])).status).toBe(503);
+    expect(kvStore.get(`ratelimit:login:${STRANGER}`)).toEqual({ attempts: 3 });
+    expect(kvStore.get(`ratelimit:login:${CLEAN_IP}`)).toEqual({ attempts: 3 });
+  });
 });

@@ -321,19 +321,20 @@ export function useSignatureCapture({
     const reader = new FileReader();
     reader.onload = (event) => {
       const dataUrl = event.target?.result as string;
-      // The signed PDF can only embed PNG and JPEG; anything else (WebP,
-      // GIF…) printed as a grey "[Signature]". Convert it to PNG here.
-      if (/^data:image\/(png|jpe?g)/i.test(dataUrl)) {
+      if (/^data:image\/png/i.test(dataUrl)) {
         setUploadedImage(dataUrl);
         setHasContent(true);
         return;
       }
-      void toPngDataUrl(dataUrl).then((png) => {
-        if (!png) {
+      // The signed PDF can only embed PNG and JPEG; anything else (WebP,
+      // GIF…) printed as a grey "[Signature]". A photo stays a JPEG.
+      const type = /^data:image\/jpe?g/i.test(dataUrl) ? 'image/jpeg' : 'image/png';
+      void redraw(dataUrl, type).then((picture) => {
+        if (!picture) {
           reportUploadError('That image could not be read. Please upload a PNG or JPG.');
           return;
         }
-        setUploadedImage(png);
+        setUploadedImage(picture);
         setHasContent(true);
       });
     };
@@ -491,19 +492,30 @@ function trimmedPng(canvas: HTMLCanvasElement): string {
   }
 }
 
-/** Re-encode any browser-readable image as PNG; null if it cannot be read. */
-function toPngDataUrl(dataUrl: string): Promise<string | null> {
+/** The longest side of a stored picture, far finer than a signature is printed. */
+const LONGEST_SIDE = 1600;
+
+/**
+ * Any browser-readable image drawn again as a PNG or JPEG; null if it cannot be
+ * read. A phone stores a photo the way its sensor saw it, with a note how to
+ * turn it. The browser turns it, the signed PDF ignores the note, and the
+ * signature printed sideways.
+ */
+function redraw(dataUrl: string, type: 'image/png' | 'image/jpeg'): Promise<string | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
       try {
         const c = document.createElement('canvas');
-        c.width = img.naturalWidth || img.width;
-        c.height = img.naturalHeight || img.height;
+        const width = img.naturalWidth || img.width;
+        const height = img.naturalHeight || img.height;
+        const scale = Math.min(1, LONGEST_SIDE / Math.max(width, height));
+        c.width = Math.round(width * scale);
+        c.height = Math.round(height * scale);
         const ctx = c.getContext('2d');
         if (!ctx || !c.width || !c.height) return resolve(null);
-        ctx.drawImage(img, 0, 0);
-        resolve(c.toDataURL('image/png'));
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL(type, 0.92));
       } catch {
         resolve(null);
       }

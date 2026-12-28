@@ -22,6 +22,7 @@
  * is the same route `computeClientTotals` takes for a single client.
  */
 
+import { isShareOfSalary } from '../../../shared/contributionShare.ts';
 import { isBusinessCover } from '../../../shared/policyPurpose.ts';
 import type { KvPolicy, SchemaField } from './integrations-types.ts';
 
@@ -122,10 +123,10 @@ export function policyAmountsByKey(
   const byId = new Map(fields.map((field) => [field.id, field]));
 
   for (const [fieldId, raw] of Object.entries(data)) {
-    const keyId = byId.get(fieldId)?.keyId;
-    if (!keyId) continue;
+    const field = byId.get(fieldId);
+    if (!field?.keyId || isShareOfSalary(field)) continue;
     const amount = toAmount(raw);
-    if (amount > 0) amounts[keyId] = (amounts[keyId] ?? 0) + amount;
+    if (amount > 0) amounts[field.keyId] = (amounts[field.keyId] ?? 0) + amount;
   }
   // An old parent field id only counts where the current schema gave nothing.
   for (const [fieldId, raw] of Object.entries(data)) {

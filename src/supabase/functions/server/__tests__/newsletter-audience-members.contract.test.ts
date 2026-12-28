@@ -46,6 +46,21 @@ it('and not to the ones who matched when the group was last looked at', async ()
   expect(items.map(({ email }) => email)).toEqual(['joined@example.com']);
 });
 
+// Anybody can type an address into the form on the website.
+it('and to a client whose own sign-up waits for a confirmation, unless they had left', async () => {
+  lookUp.mockResolvedValue([born('c1', '1950-01-01'), born('c2', '1950-01-01')]);
+  const waiting = { confirmed: false, active: false, subscribedAt: '2026-12-27T08:00:00Z' };
+  kvStore.set('newsletter:joined@example.com', { ...waiting, email: 'joined@example.com' });
+  kvStore.set('newsletter:left@example.com', {
+    ...waiting,
+    email: 'left@example.com',
+    unsubscribedAt: '2026-05-01T08:00:00Z',
+  });
+  const { items, excludedUnsubscribed } = await resolveAudience(['retired']);
+  expect(items.map(({ email }) => email)).toEqual(['joined@example.com']);
+  expect(excludedUnsubscribed).toBe(1);
+});
+
 it('and waits while the clients cannot be read', async () => {
   lookUp.mockRejectedValue(new Error('down'));
   await expect(resolveAudience(['retired'])).rejects.toMatchObject({ statusCode: 503 });

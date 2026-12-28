@@ -314,8 +314,8 @@ const article = (over: Record<string, unknown> = {}) => ({
   category_id: 'c1',
   type_id: 't1',
   status: 'published',
-  is_featured: false,
   created_at: '2026-01-01T00:00:00.000Z',
+  updated_at: '2026-01-01T00:00:00.000Z',
   ...over,
 });
 

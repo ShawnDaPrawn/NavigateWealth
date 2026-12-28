@@ -101,7 +101,7 @@ export function EditorTabContent({
                   Auto
                 </Button>
               </div>
-              <p className="text-xs text-gray-500 mt-1">URL: /resources/{formData.slug}</p>
+              <p className="text-xs text-gray-500 mt-1">URL: /resources/article/{formData.slug}</p>
             </div>
 
             <TextareaField

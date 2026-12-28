@@ -39,16 +39,23 @@ describe('validateAccessToken', () => {
     expect(res.success).toBe(true);
     expect(res.data).toEqual({ envelope: { id: 'e1' } });
   });
-  it('surfaces the server error on a non-ok response', async () => {
-    fetchResolving({ error: 'expired link' }, { ok: false, status: 401 });
+  // The page called a link expired whenever this failed, a lost connection
+  // included, and told the signer to ask for a new one.
+  it.each([
+    [410, 'The sender has withdrawn it.', { error: 'The sender has withdrawn it.' }],
+    [429, 'Too many requests.', { error: 'Too many requests.', retryable: true }],
+    // The page has its own words for these two.
+    [404, 'Invalid or expired access token', { error: '' }],
+    [500, 'connection reset by peer', { error: '', retryable: true }],
+  ])('tells a dead link (%i) from an answer that did not come', async (status, error, expected) => {
+    fetchResolving({ error }, { ok: false, status });
     const res = await esignSignerService.validateAccessToken('tok');
-    expect(res).toEqual({ success: false, error: 'expired link' });
+    expect(res).toEqual({ success: false, retryable: false, ...expected });
   });
-  it('returns a friendly network error when fetch throws', async () => {
+  it('can be tried again when the server was not reached', async () => {
     fetchRejecting();
     const res = await esignSignerService.validateAccessToken('tok');
-    expect(res.success).toBe(false);
-    expect(res.error).toMatch(/network/i);
+    expect(res).toEqual({ success: false, error: '', retryable: true });
   });
 });
 
@@ -126,6 +133,30 @@ describe('submitSignature', () => {
       success: false,
       error: 'missing field',
     });
+  });
+
+  // Signing uses the link up. When the answer was lost on the way, pressing
+  // Finish again was refused although the document was signed. The server gives
+  // the first answer again to the same signing under the same key.
+  it('sends the same signing under the same key, and a changed one under another', async () => {
+    fetchRejecting();
+    const changed = [...sigs, { field_id: 'f9', type: 'text', value: 'x' }] as SignatureData[];
+    for (const signing of [sigs, sigs, changed])
+      await esignSignerService.submitSignature('tok', signing);
+    const [first, again, other] = vi
+      .mocked(global.fetch)
+      .mock.calls.map(([, init]) => new Headers(init?.headers).get('Idempotency-Key'));
+    expect(first).toMatch(/^[A-Za-z0-9_-]{8,128}$/); // what the server takes for a key
+    expect(again).toBe(first);
+    expect(other).not.toBe(first);
+  });
+  it('asks to wait while the first press is still being saved', async () => {
+    const code = 'idempotency_in_progress';
+    fetchResolving({ error: 'Request already in progress', code }, { ok: false, status: 409 });
+    const { error } = await esignSignerService.submitSignature('tok', sigs);
+    expect(error).toBe(
+      'Your signature is still being saved. Please wait a few seconds and press Finish again.',
+    );
   });
 });
 

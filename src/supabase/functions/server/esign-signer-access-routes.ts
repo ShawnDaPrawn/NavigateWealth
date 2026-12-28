@@ -21,6 +21,7 @@ import {
   getMissingSignerFactors,
   isSignerTurn,
 } from './esign-signer-guards.ts';
+import { alreadySigned, alreadySignedThrough } from './esign-used-links.ts';
 
 const log = createModuleLogger('esign-signer-access-routes');
 
@@ -186,6 +187,21 @@ async function autoSendSignerOtp(
   }
 }
 
+const LAST_DAY_PASSED =
+  'The last day to sign this document has passed. Please contact the sender if you still need to sign it.';
+const UNAVAILABLE: Partial<Record<EsignEnvelope['status'], string>> = {
+  voided: 'The sender has withdrawn this document, so it can no longer be signed.',
+  declined: 'This document was declined, so it can no longer be signed.',
+  expired: LAST_DAY_PASSED,
+};
+
+/** The signer reads this on the page, so it is about the document and not about an "envelope". */
+function whyUnavailable(envelope: Pick<EsignEnvelope, 'status'>, error: unknown): string {
+  const reason = error instanceof Error ? error.message : '';
+  if (reason === 'Document has expired') return LAST_DAY_PASSED;
+  return UNAVAILABLE[envelope.status] ?? 'This document can no longer be signed.';
+}
+
 /**
  * POST /signer/validate
  * Validate access token and get signer session data (public endpoint)
@@ -215,7 +231,10 @@ app.post('/signer/validate', rateLimit('SIGNER_ACCESS'), async (c) => {
     const signer = await getSignerByToken(access_token);
 
     if (!signer) {
-      return c.json({ error: 'Invalid or expired access token' }, 404);
+      const finished = await alreadySignedThrough(access_token);
+      return finished
+        ? c.json(finished)
+        : c.json({ error: 'Invalid or expired access token' }, 404);
     }
 
     // Get envelope
@@ -225,13 +244,14 @@ app.post('/signer/validate', rateLimit('SIGNER_ACCESS'), async (c) => {
       return c.json({ error: 'Envelope not found' }, 404);
     }
 
+    // The link in the client portal is renewed when they sign, so it gets here.
+    const finished = alreadySigned(envelope, signer);
+    if (finished) return c.json(finished);
+
     try {
       assertActiveSigningState(envelope, signer);
     } catch (stateError) {
-      return c.json(
-        { error: stateError instanceof Error ? stateError.message : 'Document unavailable' },
-        410,
-      );
+      return c.json({ error: whyUnavailable(envelope, stateError) }, 410);
     }
 
     const allSigners = envelope.signers || [];

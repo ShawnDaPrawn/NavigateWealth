@@ -31,6 +31,7 @@ vi.mock('../newsletter-group-service.ts', () => ({
 
 import * as kv from '../kv_store.tsx';
 import { kvStore } from './helpers/contract-harness.ts';
+import type { NewsletterSubscription } from '../publications-notification-types.ts';
 import {
   collectArticleNotificationRecipients,
   extractFirstName,
@@ -51,15 +52,12 @@ const seedGroup = (group: Group) => kvStore.set(NEWSLETTER_GROUP_KEY, group);
 const seedProfile = (clientId: string, profile: Record<string, unknown>) =>
   kvStore.set(`user_profile:${clientId}:personal_info`, profile);
 
-const seedLegacy = (
-  email: string,
-  overrides: Partial<{ name: string; confirmed: boolean; active: boolean }> = {},
-) =>
+const seedLegacy = (email: string, overrides: Partial<NewsletterSubscription> = {}) =>
   kvStore.set(`${NEWSLETTER_PREFIX}${email}`, {
     email,
-    name: overrides.name,
-    confirmed: overrides.confirmed ?? true,
-    active: overrides.active ?? true,
+    confirmed: true,
+    active: true,
+    ...overrides,
   });
 
 /**
@@ -153,6 +151,25 @@ describe('collectArticleNotificationRecipients — the Newsletter Contacts group
 
     const recipients = await collectArticleNotificationRecipients();
     expect(recipients.map((r) => r.email)).toEqual(['stays@example.com']);
+  });
+
+  // Anybody can type an address into the form on the website. Until it was
+  // confirmed, that took a client off the article emails.
+  it('keeps a member whose address waits for a confirmation, unless they had left', async () => {
+    seedGroup({ clientIds: ['c1', 'c2'] });
+    seedProfile('c1', { email: 'client@example.com' });
+    seedProfile('c2', { email: 'left@example.com' });
+    const waiting = { confirmed: false, active: false };
+    seedLegacy('client@example.com', waiting);
+    seedLegacy('left@example.com', { ...waiting, unsubscribedAt: '2026-05-01T08:00:00Z' });
+
+    const everybody = await collectArticleNotificationRecipients();
+    const chosen = await collectArticleNotificationRecipients([
+      'client@example.com',
+      'left@example.com',
+    ]);
+    for (const list of [everybody, chosen])
+      expect(list.map((r) => r.email)).toEqual(['client@example.com']);
   });
 
   it('skips a clientId with no resolvable email rather than inventing one', async () => {

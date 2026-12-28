@@ -77,6 +77,7 @@ vi.mock('../../esign-signer/hooks/useSignerSession', () => ({
 import { SignerLandingPage } from '../SignerLandingPage';
 
 beforeEach(() => {
+  sessionStorage.clear();
   searchParams = new URLSearchParams(`token=${TOKEN}`);
   window.history.replaceState({}, '', `/sign?token=${TOKEN}`);
   validateToken.mockClear();
@@ -121,5 +122,38 @@ describe('signer token in the address bar', () => {
 
     await waitFor(() => expect(window.location.pathname).toBe('/sign'));
     expect(validateToken).not.toHaveBeenCalled();
+  });
+
+  // A phone reloads a tab that was left to read the code in the mailbox, and
+  // by then the link is out of the address bar. The page called it expired.
+  it('still knows the link when its tab is loaded again', async () => {
+    render(<SignerLandingPage />);
+    await waitFor(() => expect(window.location.search).not.toContain(TOKEN));
+    cleanup();
+    validateToken.mockClear();
+
+    searchParams = new URLSearchParams();
+    render(<SignerLandingPage />);
+    await waitFor(() => expect(validateToken).toHaveBeenCalledWith(TOKEN));
+  });
+
+  it('opens the link in its address, not the one the tab opened before', async () => {
+    render(<SignerLandingPage />);
+    await waitFor(() => expect(validateToken).toHaveBeenCalledWith(TOKEN));
+    cleanup();
+
+    searchParams = new URLSearchParams('token=another');
+    render(<SignerLandingPage />);
+    await waitFor(() => expect(validateToken).toHaveBeenLastCalledWith('another'));
+  });
+
+  it('works where the browser keeps nothing for a tab', async () => {
+    const refuse = () => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    };
+    const kept = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(refuse);
+    render(<SignerLandingPage />);
+    await waitFor(() => expect(validateToken).toHaveBeenCalledWith(TOKEN));
+    kept.mockRestore();
   });
 });

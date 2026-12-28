@@ -171,6 +171,16 @@ describe('the unsubscribe gate', () => {
     expect(body.skipped_unsubscribed).toBe(1);
   });
 
+  it('still mails a client whose newsletter sign-up waits for a confirmation', async () => {
+    getAllClients.mockResolvedValue([
+      client({ dob: '1980-06-10', consent: true, email: 'here@example.com' }),
+    ]);
+    listSubscribers.mockResolvedValue([
+      { email: 'here@example.com', confirmed: false, active: false, unsubscribedAt: null },
+    ]);
+    expect((await run()).body.sent).toBe(1);
+  });
+
   it('still mails someone who is on the list but active', async () => {
     getAllClients.mockResolvedValue([
       client({ dob: '1980-06-10', consent: true, email: 'here@example.com' }),

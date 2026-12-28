@@ -48,6 +48,7 @@ import {
   getEmailTemplate,
   createPlainTextEmail,
 } from './email-service.ts';
+import { hasLeftNewsletter } from './newsletter-consent.ts';
 import { listSubscribers } from './newsletter-service.ts';
 import { escapeHtml } from './shared-validation-utils.ts';
 
@@ -181,9 +182,7 @@ app.post(
     let unsubscribed: Set<string>;
     try {
       unsubscribed = new Set(
-        (await listSubscribers())
-          .filter((s) => s.active === false)
-          .map((s) => s.email.toLowerCase()),
+        (await listSubscribers()).filter(hasLeftNewsletter).map((s) => s.email.toLowerCase()),
       );
     } catch (error) {
       // DO NOT continue with an empty set. An unreadable unsubscribe list
