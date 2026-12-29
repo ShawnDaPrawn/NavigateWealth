@@ -5,7 +5,7 @@ vi.mock('../api', () => ({
   esignApi: { addEnvelopeDocument: (...a: unknown[]) => addEnvelopeDocument(...a) },
 }));
 
-import { expiryCell } from '../types';
+import { expiryCell } from '../utils/standing';
 import { describeDraftDocumentSync, diffWizardFiles, syncDraftDocuments } from '../draftDocuments';
 
 const inDays = (d: number) => new Date(Date.now() + d * 24 * 60 * 60 * 1000).toISOString();

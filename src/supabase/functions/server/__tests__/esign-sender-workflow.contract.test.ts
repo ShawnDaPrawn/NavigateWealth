@@ -72,8 +72,11 @@ async function call(route: string, status = 200, method = 'GET', body?: unknown)
   expect(res.status, route).toBe(status);
   return res;
 }
+/** Who got the email that the request was recalled. */
+const told = () =>
+  io.sendRecallNotification.mock.calls.map(([mail]) => mail.signerEmail.replace(/@.*/, ''));
 const json = async (...args: Parameters<typeof call>) => (await call(...args)).json();
-const remind = (status = 200) => call('/remind', status, 'POST');
+const remind = (status = 200, body?: unknown) => call('/remind', status, 'POST', body);
 beforeEach(() => {
   vi.resetAllMocks();
   kvStore.clear();
@@ -122,32 +125,39 @@ it('never discards completed or partially executed envelopes', async () => {
 
 it.each(['sent', 'viewed', 'draft'])('discards %s only once', async (status) => {
   seed(status);
-  recipients('pending', 'viewed');
-  io.sendRecallNotification.mockRejectedValueOnce(new Error('mail offline'));
-  const route = status === 'draft' ? '' : '?reason=replaced';
-  const count = status === 'draft' ? 0 : 2;
-  const result = await json(route, 200, 'DELETE');
-  expect(result).toMatchObject({ recovery_window_days: 90, notifiedSigners: count });
-  const reason = count ? 'replaced' : 'Discarded by admin';
+  recipients('sent', 'viewed', 'pending', 'cc');
+  // One email fails and one is accepted: only that one counts as told.
+  io.sendRecallNotification
+    .mockRejectedValueOnce(new Error('mail offline'))
+    .mockResolvedValue(true);
+  const sent = status !== 'draft';
+  const result = await json(sent ? '?reason=replaced' : '', 200, 'DELETE');
+  expect(result).toMatchObject({ recovery_window_days: 90, notifiedSigners: sent ? 1 : 0 });
+  const reason = sent ? 'replaced' : 'Discarded by admin';
   expect(kvStore.get(key)).toMatchObject({ deleted_by: 'sender', delete_reason: reason });
   expect(await json('', 200, 'DELETE')).toMatchObject({ already: true });
-  expect(io.sendRecallNotification).toHaveBeenCalledTimes(count);
+  expect(told()).toEqual(sent ? ['sent', 'viewed'] : []);
   expect(await getSignerByToken('old-pending')).toEqual(
-    count ? null : expect.objectContaining({ id: 'pending' }),
+    sent ? null : expect.objectContaining({ id: 'pending' }),
   );
 });
 
 it('recalls pending invitations, preserves completed signatures and notifies the sender', async () => {
   seed('partially_signed', { created_by_user_id: 'owner' });
-  recipients('signed', 'sent', 'viewed', 'pending');
+  recipients('signed', 'sent', 'viewed', 'pending', 'cc');
   io.sendRecallNotification.mockRejectedValueOnce(new Error('mail offline'));
   const reason = 'Incorrect date';
   const { envelope } = await json('/recall', 200, 'POST', { reason });
   expect(envelope).toMatchObject({ status: 'voided', void_reason: reason });
+  // The sender took the document back. Nobody refused to sign it, and neither
+  // the page nor the audit trail may say that they did.
   const statuses = envelope.signers.map((s: { status: string }) => s.status);
-  expect(statuses).toEqual(['signed', 'declined', 'declined', 'declined']);
+  expect(statuses).toEqual(['signed', 'sent', 'viewed', 'pending', 'sent']);
+  const { events } = await json('/audit');
+  expect(JSON.stringify(events)).not.toMatch(/declined|signer_status_changed/);
   expect(await getSignerByToken('old-sent')).toBeNull();
-  expect(io.sendRecallNotification).toHaveBeenCalledTimes(4);
+  // Whoever was never asked has not heard of the document.
+  expect(told()).toEqual(['signed', 'sent', 'viewed']);
   expect(io.enqueue.mock.calls[0][0]).toMatchObject({ userId: 'owner', metadata: { reason } });
   expect(io.emitWebhookEvent.mock.calls[0][0].payload).toMatchObject({ signer_count: 4, reason });
   await call('/recall', 400, 'POST', {});
@@ -166,6 +176,52 @@ it('only reminds the next eligible signer and uses the newly issued link', async
   const token = new URL(signingUrl).searchParams.get('token')!;
   expect(await getSignerByToken(token)).toMatchObject({ id: 'sent' });
   expect(await getSignerByToken('old-sent')).toBeNull();
+});
+
+it('reminds only the one signer it was asked to, and only when they can sign', async () => {
+  seed('sent', mode);
+  recipients('signed', 'viewed', 'sent');
+  io.sendSigningReminder.mockResolvedValue(true);
+  await remind(200, { signerId: 'sent' });
+  expect(io.sendSigningReminder.mock.calls.map(([m]) => m.signerEmail)).toEqual([
+    'sent@example.test',
+  ]);
+  await remind(400, { signerId: 'signed' });
+  await remind(400, { signerId: 'somebody-else' });
+  await remind(400, { signerId: ['sent'] });
+  await remind(200, {});
+  expect(io.sendSigningReminder).toHaveBeenCalledTimes(3);
+});
+
+it('counts somebody as invited once a reminder reaches them, and tells them of a recall', async () => {
+  // The invitation of all three had failed: nobody has written to them yet.
+  seed('sent', mode);
+  recipients('pending', 'viewed');
+  kvStore.set(keys.PREFIX_SIGNER + 'viewed', {
+    ...(kvStore.get(keys.PREFIX_SIGNER + 'viewed') as object),
+    invite_sent_at: '2026-12-01T08:00:00.000Z',
+  });
+  const record = (id: string) => kvStore.get(keys.PREFIX_SIGNER + id) as Record<string, unknown>;
+  io.sendSigningReminder.mockResolvedValueOnce(false);
+  await remind(200, { signerId: 'pending' });
+  expect(record('pending')).toMatchObject({ status: 'pending' });
+  expect(record('pending')).not.toHaveProperty('invite_sent_at');
+
+  io.sendSigningReminder.mockResolvedValue(true);
+  await remind();
+  expect(record('pending')).toMatchObject({ status: 'sent', invite_sent_at: expect.any(String) });
+  // Who had been invited before keeps the day on which they were.
+  expect(record('viewed')).toMatchObject({
+    status: 'viewed',
+    invite_sent_at: '2026-12-01T08:00:00.000Z',
+  });
+  const changes = (await getAuditTrail('e')).filter((e) => e.action === 'signer_status_changed');
+  expect(changes).toMatchObject([
+    { email: 'pending@example.test', metadata: { from: 'pending', to: 'sent' } },
+  ]);
+
+  await call('/recall', 200, 'POST', {});
+  expect(told()).toEqual(['pending', 'viewed']);
 });
 
 it('counts and audits only accepted reminders when delivery partially fails', async () => {

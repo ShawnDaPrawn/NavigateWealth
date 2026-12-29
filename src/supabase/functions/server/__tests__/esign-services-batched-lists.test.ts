@@ -122,6 +122,16 @@ describe('getAllEnvelopes — payload', () => {
     );
   });
 
+  it('does not count somebody who only gets a copy as a signature still missing', async () => {
+    const [signed, copy] = seedEnvelope('e1', { signerCount: 2, status: 'completed' }).signerIds;
+    seedClientLink('c1', ['e1']);
+    kvStore.set(`esign:signer:${copy}`, { ...kvStore.get(`esign:signer:${copy}`), kind: 'cc' });
+    // The list said "1 of 2 signed" about a finished document.
+    const done = { signers: [{ id: signed }, { id: copy }], totalSigners: 1, signedCount: 1 };
+    expect(await getAllEnvelopes()).toMatchObject([done]);
+    expect(await getClientEnvelopes('c1')).toMatchObject([done]);
+  });
+
   it('projects recipients from the signers', async () => {
     seedEnvelope('e1', { signerCount: 1 });
 

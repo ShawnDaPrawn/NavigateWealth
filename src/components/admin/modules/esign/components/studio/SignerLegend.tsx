@@ -31,6 +31,22 @@ export function SignerLegend({
   toggleSignerFilter,
   visibleSignerIds,
 }: SignerLegendProps) {
+  /**
+   * Pressing a name shows that person's fields, and the next field is for them.
+   * It only did the first: the next signature went to whoever was chosen before,
+   * and the one just pressed had nothing to sign.
+   */
+  const pressName = (id: string) => {
+    toggleSignerFilter(id);
+    if (!visibleSignerIds?.has(id)) {
+      setSelectedSignerId(id);
+      return;
+    }
+    // Pressed away: the next field is for somebody whose fields are still shown.
+    const stillShown = [...visibleSignerIds].filter((other) => other !== id).pop();
+    if (stillShown && selectedSignerId === id) setSelectedSignerId(stillShown);
+  };
+
   return (
     <div className="bg-white border-b px-4 py-2 flex items-center gap-2 overflow-x-auto shrink-0">
       <span className="text-xs uppercase tracking-wider text-gray-400 mr-1 shrink-0">Signers</span>
@@ -61,13 +77,17 @@ export function SignerLegend({
               aria-pressed={isFiltering && isVisible}
               onClick={() => {
                 if (isCC) return;
-                toggleSignerFilter(id);
+                pressName(id);
               }}
               className={[
                 'inline-flex items-center gap-2 px-2.5 py-1',
                 isCC ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-gray-50',
               ].join(' ')}
-              title={isCC ? `${name} — Receives a copy` : `Filter to ${name}'s fields`}
+              title={
+                isCC
+                  ? `${name} — Receives a copy`
+                  : `Show ${name}'s fields, and place the next ones for them`
+              }
             >
               <span
                 className="w-3 h-3 rounded-full shrink-0 ring-1 ring-black/5"

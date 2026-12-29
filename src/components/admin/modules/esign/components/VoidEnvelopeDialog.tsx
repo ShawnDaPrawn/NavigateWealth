@@ -52,7 +52,7 @@ export function VoidEnvelopeDialog({
           </DialogTitle>
           <DialogDescription>
             Are you sure you want to void "{title || 'this envelope'}"? This action cannot be
-            undone. All parties will be notified that the envelope has been voided.
+            undone. Everybody who was asked to sign is told by email that the request was recalled.
           </DialogDescription>
         </DialogHeader>
 

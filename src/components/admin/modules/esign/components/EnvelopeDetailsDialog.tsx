@@ -40,6 +40,7 @@ import { StatusBadge } from './StatusBadge';
 import { SigningProgressTimeline } from './SigningProgressTimeline';
 import { ReminderConfigPanel, SigningModeSelector } from './ReminderSettingsPanel';
 import type { EsignEnvelope } from '../types';
+import { expiryMatters, signerStanding, whoSigns } from '../utils/standing';
 import { openEnvelopeCertificate, openEnvelopeDocument } from '../utils/openEnvelopeFile';
 import { format, differenceInDays } from 'date-fns';
 import { EnvelopeActivity } from './EnvelopeActivity';
@@ -252,36 +253,38 @@ export function EnvelopeDetailsDialog({
                     label="Created"
                     value={formatDateTime(envelope.created_at)}
                   />
-                  <DetailItem
-                    icon={Calendar}
-                    label="Expires"
-                    value={
-                      envelope.expires_at ? formatDateTime(envelope.expires_at) : 'No expiry set'
-                    }
-                    valueClassName={
-                      isExpired
-                        ? 'text-red-600 font-medium'
-                        : isExpiringSoon
-                          ? 'text-amber-600 font-medium'
-                          : undefined
-                    }
-                    suffix={
-                      daysUntilExpiry !== null && daysUntilExpiry > 0
-                        ? `(${daysUntilExpiry} days)`
-                        : daysUntilExpiry !== null && daysUntilExpiry < 0
-                          ? '(Expired)'
-                          : undefined
-                    }
-                  />
+                  {expiryMatters(envelope.status) && (
+                    <DetailItem
+                      icon={Calendar}
+                      label="Expires"
+                      value={
+                        envelope.expires_at ? formatDateTime(envelope.expires_at) : 'No expiry set'
+                      }
+                      valueClassName={
+                        isExpired
+                          ? 'text-red-600 font-medium'
+                          : isExpiringSoon
+                            ? 'text-amber-600 font-medium'
+                            : undefined
+                      }
+                      suffix={
+                        daysUntilExpiry !== null && daysUntilExpiry > 0
+                          ? `(${daysUntilExpiry} days)`
+                          : daysUntilExpiry !== null && daysUntilExpiry < 0
+                            ? '(Expired)'
+                            : undefined
+                      }
+                    />
+                  )}
                   <DetailItem
                     icon={Users}
                     label="Total Signers"
-                    value={String(envelope.totalSigners || envelope.signers?.length || 0)}
+                    value={String(whoSigns(envelope.signers ?? []).length)}
                   />
                   <DetailItem
                     icon={FileText}
                     label="Document"
-                    value={envelope.document?.filename || envelope.title}
+                    value={envelope.document?.original_filename || envelope.title}
                   />
                   {envelope.signing_mode && (
                     <DetailItem
@@ -392,7 +395,7 @@ export function EnvelopeDetailsDialog({
                           </Tooltip>
                         )}
                         <StatusBadge
-                          status={signer.status}
+                          status={signerStanding(envelope.status, signer)}
                           type="signer"
                           showIcon={true}
                           size="sm"

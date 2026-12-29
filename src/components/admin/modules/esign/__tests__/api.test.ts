@@ -150,10 +150,10 @@ describe('esignApi envelope operations', () => {
 });
 
 describe('esignApi reminder and recall operations', () => {
-  it('sendReminder posts to remind endpoint', async () => {
+  it('sendReminder names the signer who is to be reminded', async () => {
     mockApiPost.mockResolvedValue({ success: true, remindersSent: [], totalReminders: 2 });
-    const result = await esignApi.sendReminder('env-001');
-    expect(result.success).toBe(true);
+    await esignApi.sendReminder('env-001', 'signer-2');
+    expect(mockApiPost.mock.lastCall?.[1]).toEqual({ signerId: 'signer-2' });
   });
 
   it('recallEnvelope posts to recall endpoint', async () => {

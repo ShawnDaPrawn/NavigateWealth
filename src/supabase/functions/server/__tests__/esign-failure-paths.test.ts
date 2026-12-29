@@ -242,6 +242,31 @@ beforeEach(() => {
   io.unreadable = null;
 });
 
+describe('somebody who only gets a copy', () => {
+  const people = [{ id: 'one' }, { id: 'two' }, { id: 'copy', kind: 'cc' }];
+
+  it('is not counted when the sender reads how far a document is', async () => {
+    seed(people);
+    await submit();
+    const progress = 'Progress: Signer one signed "Investment mandate" (1/2)';
+    expect(io.emails.map((mail) => mail.subject)).toContain(progress);
+  });
+
+  it('is not named as missing when the document expires', async () => {
+    seed(people, { expires_at: inDays(-1) });
+    kvStore.set(`${keys.PREFIX_SIGNER}one`, {
+      ...(kvStore.get(`${keys.PREFIX_SIGNER}one`) as Row),
+      status: 'signed',
+    });
+    await runExpirySweep(false);
+    expect(vi.mocked(notifySender).mock.calls[0][0].body).toContain('(1/2)');
+    expect(vi.mocked(emitWebhookEvent).mock.calls[0][0].payload).toMatchObject({
+      total_signers: 2,
+      pending_signers: [{ id: 'two' }],
+    });
+  });
+});
+
 describe('the signed copy', () => {
   it('is not handed over until it carries the seal', async () => {
     seed();

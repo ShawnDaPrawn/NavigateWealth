@@ -25,6 +25,7 @@ import {
   ChevronDown as ChevronDownIcon,
   CircleDot,
 } from 'lucide-react';
+import { fieldLabel } from '../../shared/esign/fieldLabel';
 import { useFieldHighlight, type FieldHighlightProps } from './hooks/useFieldHighlight';
 
 export function FieldHighlight(props: FieldHighlightProps) {
@@ -166,7 +167,7 @@ export function FieldHighlight(props: FieldHighlightProps) {
           // Focus state is the visual signal — no other chrome needed.
           className="w-full h-full min-w-0 bg-transparent leading-none text-gray-900 outline-none"
           style={editorStyle}
-          aria-label={`${field.type} field${field.required ? ', required' : ''}`}
+          aria-label={`${fieldLabel(field)} field${field.required ? ', required' : ''}`}
         />
       </div>
     );
@@ -194,8 +195,8 @@ export function FieldHighlight(props: FieldHighlightProps) {
       // bounding box.
       aria-label={
         isFilled
-          ? `${field.type} field, completed${isTextPreview ? `: ${displayValue}` : ''}`
-          : `${field.type} field${field.required ? ', required' : ''}`
+          ? `${fieldLabel(field)} field, completed${isTextPreview ? `: ${displayValue}` : ''}`
+          : `${fieldLabel(field)} field${field.required ? ', required' : ''}`
       }
       initial={false}
       animate={

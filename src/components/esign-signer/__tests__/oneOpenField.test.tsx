@@ -211,17 +211,17 @@ describe.each([
     // iOS Safari leaves the input focused when a button is tapped, so no blur
     // arrives here: the typed value must still be kept.
     fireEvent.change(textboxes()[0]!, { target: { value: '082 555 0100' } });
-    fireEvent.click(screen.getByRole('button', { name: 'text field, required' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Text field, required' }));
 
     await waitFor(() => expect(textboxes()).toHaveLength(1));
     // Its name carries the text, or a screen reader could not say what was filled in.
-    const filled = screen.getByRole('button', { name: 'text field, completed: 082 555 0100' });
+    const filled = screen.getByRole('button', { name: 'Text field, completed: 082 555 0100' });
     expect(filled.textContent).toContain('082 555 0100');
 
     // And a third: still only one open.
-    fireEvent.click(screen.getByRole('button', { name: 'text field' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Text field' }));
     await waitFor(() => expect(textboxes()).toHaveLength(1));
-    expect(screen.getAllByRole('button', { name: /^text field/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Text field/ })).toHaveLength(2);
   });
 
   it('keeps a value committed on blur and drops one abandoned with Escape', async () => {
@@ -231,7 +231,7 @@ describe.each([
     fireEvent.blur(cell!);
     await waitFor(() => expect(textboxes()).toHaveLength(0));
 
-    fireEvent.click(screen.getByRole('button', { name: 'text field, required' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Text field, required' }));
     await waitFor(() => expect(textboxes()).toHaveLength(1));
     fireEvent.change(textboxes()[0]!, { target: { value: 'dropped' } });
     fireEvent.keyDown(textboxes()[0]!, { key: 'Escape' });

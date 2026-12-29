@@ -11,6 +11,7 @@ import type {
   EnvelopeStats,
   FieldType,
 } from '../types';
+import { whoSigns } from './standing';
 
 // ==================== PROGRESS CALCULATION ====================
 
@@ -18,7 +19,7 @@ import type {
  * Calculate signing progress for an envelope
  */
 export function calculateSigningProgress(envelope: EsignEnvelope): SigningProgress {
-  const signers = envelope.signers || [];
+  const signers = whoSigns(envelope.signers || []);
   const totalSigners = signers.length;
   const signedCount = signers.filter((s) => s.status === 'signed').length;
   const pendingCount = signers.filter((s) =>

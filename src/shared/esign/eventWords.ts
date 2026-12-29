@@ -52,12 +52,14 @@ const EVENT_LABELS: Record<string, string> = {
   envelope_expired_auto: 'Envelope expired',
   envelope_voided_bulk: 'Envelope voided',
   esign_bulk_void: 'Envelope voided',
-  envelope_completion_queued: 'Completion started',
+  envelope_completion_queued: 'All signatures received',
   completion_enqueued: 'Completion started',
   completion_failed: 'Completion attempt failed',
   completion_dead_lettered: 'Completion stopped after repeated failures',
   completed: 'Envelope completed',
   digital_signature_applied: 'Digital seal applied',
+  signed_copy_made_later: 'Missing signed copy made',
+  stuck_alert_emitted: 'Sender told that it is still waiting',
   evidence_pack_exported: 'Evidence pack exported',
 };
 

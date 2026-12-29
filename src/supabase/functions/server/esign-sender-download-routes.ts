@@ -8,6 +8,7 @@ import {
 } from './esign-route-helpers.ts';
 import { getAuditTrail, logAuditEvent } from './esign-services.ts';
 import { inviteEverybody, NOBODY } from './esign-invitations.ts';
+import { documentSender } from './esign-sender.ts';
 import { documents as records } from './repositories/esign-documents-repository.ts';
 import { downloadDocument } from './esign-storage.ts';
 import { makeMissingSignedCopy } from './esign-workflow.ts';
@@ -262,7 +263,7 @@ app.patch('/envelopes/:envelopeId/signing-mode', requireAdmin, async (c) => {
     // others get theirs now, or "any order" would leave them waiting for good.
     const invitations =
       was.status === 'sent' && signing_mode === 'parallel'
-        ? await inviteEverybody(was, { senderName: user.email, request })
+        ? await inviteEverybody(was, { senderName: (await documentSender(user.id)).name, request })
         : NOBODY;
     return c.json({ success: true, signing_mode, ...invitations });
   } catch (error: unknown) {

@@ -120,9 +120,9 @@ test('Start and each save take the signer through the required fields in order',
   const agree = page.locator('#field-agree');
   await expect(agree).toBeFocused();
   await expect(agree).toBeInViewport();
-  await expect(agree).toHaveAccessibleName('checkbox field, required');
+  await expect(agree).toHaveAccessibleName('Checkbox field, required');
   await agree.click();
-  await expect(agree).toHaveAccessibleName('checkbox field, completed');
+  await expect(agree).toHaveAccessibleName('Checkbox field, completed');
 
   // 4. Next field scrolls to the signature on page 2 and opens it.
   await expect(main(page)).toHaveText('Next field');
@@ -147,7 +147,7 @@ test('Start and each save take the signer through the required fields in order',
   await expect(page.getByRole('status').filter({ hasText: 'required' })).toHaveText(
     '5 of 5 required',
   );
-  await expect(page.locator('#field-note')).toHaveAccessibleName('text field');
+  await expect(page.locator('#field-note')).toHaveAccessibleName('Text field');
 });
 
 test('a field left empty is passed over and comes round again', async ({ page }, info) => {
@@ -224,10 +224,10 @@ test('on a phone each field is asked in the sheet, with Back and Next', async ({
   await expect(page.locator('#field-agree')).toBeFocused();
   await expect(page.locator('#field-agree')).toBeInViewport();
   await expect(page.locator('#field-name')).toHaveAccessibleName(
-    'text field, completed: Step Signer',
+    'Full name field, completed: Step Signer',
   );
   await expect(page.locator('#field-email')).toHaveAccessibleName(
-    /^text field, completed: \S+@\S+$/,
+    /^Text field, completed: \S+@\S+$/,
   );
   await page.locator('#field-agree').click();
 

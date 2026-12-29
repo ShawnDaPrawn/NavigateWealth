@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 export interface FieldSelection {
   /** Currently-selected field ids. */
@@ -41,11 +41,21 @@ export interface FieldSelection {
  * Behaviour is lifted verbatim from the component's former inline setState
  * calls, including the quirk that `toggleInSelection` sets primary to the
  * toggled id even when the toggle DESELECTS it.
+ *
+ * @param placingFor Whose fields are being placed: never hidden by the filter.
  */
-export function useFieldSelection(): FieldSelection {
+export function useFieldSelection(placingFor?: string): FieldSelection {
   const [selectedFieldIds, setSelectedFieldIds] = useState<Set<string>>(new Set());
   const [primarySelectedId, setPrimarySelectedId] = useState<string | undefined>(undefined);
   const [visibleSignerIds, setVisibleSignerIds] = useState<Set<string> | null>(null);
+
+  // A field placed for somebody who is hidden would not be seen.
+  useEffect(() => {
+    if (!placingFor) return;
+    setVisibleSignerIds((shown) =>
+      !shown || shown.has(placingFor) ? shown : new Set([...shown, placingFor]),
+    );
+  }, [placingFor]);
 
   const selectOnly = useCallback((id: string) => {
     setSelectedFieldIds(new Set([id]));

@@ -84,6 +84,31 @@ describe('envelope details dialog', () => {
     expect(screen.getByText('15 Jun 2026')).toBeTruthy();
   });
 
+  it.each(['declined', 'voided'] as const)(
+    'waits for nobody once a document is %s, and says when only an open one expires',
+    (status) => {
+      const people = [
+        { ...signers[1], status: 'viewed' as const },
+        { ...signers[0], status: 'pending' as const },
+        { ...signer('c', 3, 'pending'), name: 'Cas', kind: 'cc' as const },
+      ];
+      const envelope = { ...base, signers: people, expires_at: '2026-06-17T12:00:00' };
+      const view = render(<EnvelopeDetailsDialog {...props} envelope={envelope} />);
+      expect(screen.getByText('Current')).toBeTruthy();
+      expect(screen.getByText('(2 days)')).toBeTruthy();
+      expect(screen.getByText('0 of 2 signed')).toBeTruthy();
+
+      view.rerender(<EnvelopeDetailsDialog {...props} envelope={{ ...envelope, status }} />);
+      expect(screen.queryByText('Current')).toBeNull();
+      expect(screen.queryByText('Expires')).toBeNull();
+      expect(screen.getAllByText('Did not sign')).toHaveLength(2);
+      tab(/Signers/);
+      expect(screen.getAllByText('Did not sign')).toHaveLength(2);
+      expect(screen.getByText('Receives a copy')).toBeTruthy();
+      expect(screen.queryByText(/Pending|Viewed/)).toBeNull();
+    },
+  );
+
   it('stays on its tab when the document in it has news', () => {
     const waiting = [signers[1], { ...signers[0], status: 'pending' as const }];
     const view = render(
@@ -193,7 +218,8 @@ describe('envelope details dialog', () => {
     api.getDocumentUrl.mockResolvedValueOnce({}).mockResolvedValue({ url });
     api.getCertificateUrl.mockRejectedValueOnce({ status: 404 }).mockResolvedValue({ url: cert });
     render(<EnvelopeDetailsDialog {...props} envelope={envelope} />);
-    expect(screen.getByText('(Expired)')).toBeTruthy();
+    // It is signed: the last day to sign it means nothing any more.
+    expect(screen.queryByText(/Expire/)).toBeNull();
     click('Download PDF');
     expect(props.onDownloadDocument).toHaveBeenCalledWith(base.id);
     click('Preview Document');
@@ -259,9 +285,9 @@ describe('envelope inspector', () => {
     click('Activity');
     await screen.findByText('Signing invitation to Bea could not be sent');
     expect(screen.getByText('2 documents merged and uploaded')).toBeTruthy();
-    expect(screen.getByText('Signer identity verified via OTP')).toBeTruthy();
+    expect(screen.getByText('The signer entered the code they were sent')).toBeTruthy();
     expect(screen.getByText('Sent by SMS')).toBeTruthy();
-    expect(screen.getByText('Document Opened')).toBeTruthy();
+    expect(screen.getByText('Document opened')).toBeTruthy();
     expect(screen.getByText(/emailed to a@example.test, b@example.test\. Please/)).toBeTruthy();
     expect(screen.getByText('Reminder queued')).toBeTruthy();
     expect(screen.getByText('2 of 3 had signed')).toBeTruthy();
@@ -276,6 +302,51 @@ describe('envelope inspector', () => {
     click('Export CSV');
     expect(api.downloadAuditTrailCsv).toHaveBeenCalledWith(base.id);
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to export audit trail'));
+  });
+
+  it('tells what happened in the words of the certificate, not in stored codes', async () => {
+    api.getAuditTrail.mockResolvedValue({
+      events: [
+        { action: 'document_uploaded', metadata: { filename: 'mandate.pdf', pageCount: 2 } },
+        { action: 'fields_updated', metadata: { fieldCount: 1 } },
+        { action: 'status_changed', metadata: { from: 'sent', to: 'partially_signed' } },
+        { action: 'signer_status_changed', metadata: { from: 'viewed', to: 'signed' } },
+        { action: 'signer_token_rotated', metadata: { reason: 'post_submit' } },
+        { action: 'envelope_completion_queued', metadata: { queued: true } },
+        { action: 'completion_enqueued', metadata: null },
+      ],
+    });
+    render(<EnvelopeInspector {...props} envelope={base} />);
+    click('Activity');
+    await screen.findByText('Document uploaded');
+    for (const words of [
+      'mandate.pdf, 2 pages',
+      'Signature fields placed',
+      '1 field',
+      'From “sent” to “partially signed”',
+      'From “viewed” to “signed”',
+      'Signing link replaced',
+      'Once they had signed',
+      // Both used to be "Completion started".
+      'All signatures received',
+      'Completion started',
+    ])
+      expect(screen.getByText(words)).toBeTruthy();
+    expect(screen.queryByText(/partially_signed|post_submit/)).toBeNull();
+  });
+
+  it('names the document by its file and its days the way the rest of the app does', async () => {
+    const file = { original_filename: 'mandate.pdf', page_count: 2 };
+    api.getEnvelope.mockResolvedValue({ ...base, document: file });
+    const shown = { ...base, expires_at: '2027-01-14T15:51:00' };
+    const { rerender } = render(<EnvelopeInspector {...props} envelope={shown} />);
+    // It said "Document.pdf" for every document, and "Jan 14, 3:51 PM".
+    await screen.findByText('mandate.pdf · 2 pages');
+    expect(screen.getByText('14 Jan 2027, 15:51')).toBeTruthy();
+    api.getEnvelope.mockResolvedValue({ ...base, id: 'envelope-456', document: null });
+    rerender(<EnvelopeInspector {...props} envelope={{ ...shown, id: 'envelope-456' }} />);
+    await waitFor(() => expect(screen.queryByText('mandate.pdf · 2 pages')).toBeNull());
+    expect(screen.queryByText(/Document\.pdf/)).toBeNull();
   });
 
   it('orders recipients and disables both reminder buttons while the request is pending', async () => {
@@ -296,13 +367,35 @@ describe('envelope inspector', () => {
     expect(screen.getByText(/Waiting for their signature/)).toBeTruthy();
     expect(screen.getByText(/Not their turn yet/)).toBeTruthy();
     expect(screen.getByText(/Declined: “Wrong fee”/)).toBeTruthy();
-    click('Remind');
+    click('Remind Bea');
     expect(button('Sending').disabled).toBe(true);
-    expect(button('Remind').disabled).toBe(true);
-    expect(props.onSendReminder).toHaveBeenCalledWith(base.id);
+    expect(button('Remind Bea').disabled).toBe(true);
+    // The button beside one person is not for everybody who still has to sign.
+    expect(props.onSendReminder).toHaveBeenCalledWith(base.id, 'b');
     expect(toast.success).not.toHaveBeenCalled();
     await act(async () => pending.resolve());
-    expect(button('Send reminder').disabled).toBe(false);
+    click('Send reminder');
+    expect(props.onSendReminder).toHaveBeenLastCalledWith(base.id, undefined);
+    await waitFor(() => expect(button('Send reminder').disabled).toBe(false));
+  });
+
+  it('waits for nobody, reminds nobody and expires no more once a signer has declined', async () => {
+    const people = [
+      { ...signer('a', 1, 'declined'), name: 'Alex', decline_reason: 'Wrong fee' },
+      { ...signer('b', 2, 'pending'), name: 'Bea' },
+      { ...signer('c', 3, 'pending'), name: 'Cas', kind: 'cc' as const },
+    ];
+    const declined = { ...base, status: 'declined', signers: people } as const;
+    render(<EnvelopeInspector {...props} envelope={{ ...declined, expires_at: '2026-07-15' }} />);
+    expect(screen.queryByText(/expires|Expires/)).toBeNull();
+    expect(screen.queryByText('Reminder settings')).toBeNull();
+    fireEvent.click(await screen.findByText('Signers · 3'));
+    expect(screen.getByText(/Declined: “Wrong fee”/)).toBeTruthy();
+    expect(screen.getByText('Did not sign')).toBeTruthy();
+    expect(screen.getByText('Receives a copy')).toBeTruthy();
+    // Bea will never be asked.
+    expect(screen.queryByText(/Not their turn yet|Pending|Waiting for/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Remind/ })).toBeNull();
   });
 
   it('acts on the document that is open, also when the one before answers last', async () => {
@@ -324,7 +417,7 @@ describe('envelope inspector', () => {
       ...base,
       status: 'completed',
       signing_mode: 'parallel',
-      document: { filename: 'signed.pdf', page_count: 2 },
+      document: { original_filename: 'signed.pdf', page_count: 2 },
     });
     api.downloadEvidencePack.mockRejectedValue(new Error('Evidence unavailable'));
     render(<EnvelopeInspector {...props} envelope={base} />);
@@ -378,7 +471,10 @@ describe('envelope inspector', () => {
     expect(screen.getByText('No signers added yet.')).toBeTruthy();
     menu();
     fireEvent.click(await screen.findByText('Discard draft'));
-    await screen.findByRole('alertdialog');
+    const question = (await screen.findByRole('alertdialog')).textContent;
+    // The server keeps it for 90 days. The window said it was gone for good.
+    expect(question).toContain('It can be restored from the recovery bin');
+    expect(question).not.toMatch(/cannot be undone|permanently|by email/);
     expect(props.onDeleteEnvelope).not.toHaveBeenCalled();
     click('Discard Envelope');
     await waitFor(() => expect(props.onDeleteEnvelope).toHaveBeenCalledWith(draft.id));

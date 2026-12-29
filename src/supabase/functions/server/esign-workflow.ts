@@ -22,8 +22,10 @@ import { emitWebhookEvent } from './webhook-service.ts';
 import {
   createEnvelopeCompleteEmail,
   createSigningCompleteEmail,
+  plural,
 } from './esign-email-templates.ts';
-import { createClient } from './supabase-sdk.ts';
+import { documentSender } from './esign-sender.ts';
+import { whoSigns } from './esign-signer-guards.ts';
 
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
@@ -41,11 +43,6 @@ const log = createModuleLogger('esign-workflow');
 
 /** What the history calls the seal. */
 const SEALED = 'digital_signature_applied';
-
-// Lazy Supabase client for admin operations (e.g. getUserById)
-// Must NOT be top-level to avoid deployment crashes in edge functions.
-const getSupabase = () =>
-  createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 /** Steps 2 to 6 below: the certificate, the burn-in, the seal and the upload. */
 async function storeSealedCopy(envelope: EsignEnvelopeDetails) {
@@ -82,7 +79,7 @@ async function storeSealedCopy(envelope: EsignEnvelopeDetails) {
   // will display in the Signature Panel. Any modification to the PDF
   // after this point will invalidate the signature.
   const sealed = await signAndProtectPdf(finalPdfBuffer, {
-    reason: `All ${signers.length} signer(s) completed — document sealed`,
+    reason: `Signed by ${plural(whoSigns(signers).length, 'signer')} — document sealed`,
     envelopeId: envelope.id,
     envelopeTitle: envelope.title,
   });
@@ -108,7 +105,7 @@ async function recordSeal(
     envelopeId,
     actorType: 'system',
     action: SEALED,
-    metadata: { signerCount: signers.length, pdfSizeBytes: sealed.length },
+    metadata: { signerCount: whoSigns(signers).length, pdfSizeBytes: sealed.length },
   });
 
   // Index the sealed hash so the public /verify page answers with a single
@@ -193,20 +190,6 @@ async function sealOnce(envelope: EsignEnvelopeDetails) {
   return { sealed, signers };
 }
 
-/** Who sent the document. The signers get their copy also when this cannot be read. */
-async function senderOf(envelope: EsignEnvelope) {
-  const nobody = { email: '', name: 'Sender' };
-  if (!envelope.created_by_user_id) return nobody;
-  try {
-    const { data } = await getSupabase().auth.admin.getUserById(envelope.created_by_user_id);
-    const { full_name: fullName, name } = data?.user?.user_metadata ?? {};
-    return { email: data?.user?.email || '', name: fullName || name || nobody.name };
-  } catch (error: unknown) {
-    log.warn(`The sender of envelope ${envelope.id} could not be looked up: ${getErrMsg(error)}`);
-    return nobody;
-  }
-}
-
 /** Step 8. Everybody gets the signed copy once, also when a run is cut off half way. */
 async function emailSignedCopy(
   envelope: EsignEnvelopeDetails,
@@ -246,8 +229,11 @@ async function emailSignedCopy(
     }
   };
 
+  // Somebody who only gets a copy signed nothing, and is not said to have.
+  const signed = whoSigns(signers);
+
   // Email Sender (Admin/User)
-  const sender = await senderOf(envelope);
+  const sender = await documentSender(senderId);
   if (sender.email && !haveIt.has(senderId)) {
     // P5.2 — completion is terminal; `completion_only` senders MUST
     // still see it. Only `off` and `digest` affect it (and even
@@ -262,7 +248,7 @@ async function emailSignedCopy(
         envelopeId,
         envelopeTitle: title,
         completedAt: envelope.completed_at ?? new Date().toISOString(),
-        signers: signers.map((s) => ({
+        signers: signed.map((s) => ({
           name: s.name,
           signedAt: s.signed_at || new Date().toISOString(),
         })),
@@ -277,7 +263,7 @@ async function emailSignedCopy(
     const mail = await createSigningCompleteEmail({
       signerName: signer.name,
       envelopeTitle: title,
-      signedAt: signer.signed_at || new Date().toISOString(),
+      signedAt: signer.signed_at,
       certificateAvailable: true,
       isClient: !!signer.client_id,
     });
@@ -322,12 +308,12 @@ async function emailSignedCopy(
       type: 'envelope.completed',
       title: 'Envelope completed',
       body:
-        `"${title}" was signed by all ${signers.length} recipient(s).` +
+        `"${title}" was signed by ${plural(signed.length, 'signer')}.` +
         (unsent.length > 0
           ? ` The signed copy could not be emailed to ${unsent.join(', ')}. Please send it to them.`
           : ''),
       envelopeId,
-      metadata: { signer_count: signers.length },
+      metadata: { signer_count: signed.length },
     });
   }
 

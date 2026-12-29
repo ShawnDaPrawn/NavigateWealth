@@ -17,6 +17,7 @@ import {
 } from '../../components/esign-signer/hooks/useFieldHighlight';
 import { priorEntryLayout } from '../../components/esign-signer/priorEntryLayout';
 import type { CompletedField } from '../../components/esign-signer/types';
+import { fieldLabel } from '../../shared/esign/fieldLabel';
 import { ESignIcon, type ESignIconName } from './ESignIcons';
 
 /** The board's empty-field marks: a pen to sign, a calendar for a date, a box to tick. */
@@ -107,7 +108,7 @@ export function ESignField(props: FieldHighlightProps) {
               cancelInline();
             }
           }}
-          aria-label={`${field.type} field${field.required ? ', required' : ''}`}
+          aria-label={`${fieldLabel(field)} field${field.required ? ', required' : ''}`}
         />
       </div>
     );
@@ -179,8 +180,8 @@ export function ESignField(props: FieldHighlightProps) {
       disabled={locked || inactive}
       aria-label={
         isFilled
-          ? `${field.type} field, completed${isTextPreview ? `: ${displayValue}` : ''}`
-          : `${field.type} field${field.required ? ', required' : ''}`
+          ? `${fieldLabel(field)} field, completed${isTextPreview ? `: ${displayValue}` : ''}`
+          : `${fieldLabel(field)} field${field.required ? ', required' : ''}`
       }
     >
       {content}

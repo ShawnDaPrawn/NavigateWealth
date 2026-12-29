@@ -4,9 +4,8 @@
  * AlertDialog-based confirmation for discarding envelopes that are
  * still in progress (draft, sent, or viewed — with no completed signatures).
  *
- * Shows contextual messaging:
- *  - Draft:       "This draft will be permanently removed."
- *  - Sent/Viewed: "All recipients will be notified that this envelope has been discarded."
+ * It says what the server does: the envelope waits in the recovery bin, and
+ * whoever was asked to sign is told. It said that a draft was gone for good.
  */
 
 import { useState } from 'react';
@@ -42,7 +41,6 @@ export function DiscardEnvelopeDialog({
 }: DiscardEnvelopeDialogProps) {
   const [confirming, setConfirming] = useState(false);
 
-  const isDraft = envelopeStatus === 'draft';
   const isSent = envelopeStatus === 'sent' || envelopeStatus === 'viewed';
 
   const handleConfirm = async () => {
@@ -70,19 +68,17 @@ export function DiscardEnvelopeDialog({
               <span className="font-medium text-foreground">
                 &ldquo;{title || 'this envelope'}&rdquo;
               </span>
-              ? This action cannot be undone.
+              ?
             </span>
-            {isDraft && (
-              <span className="block text-muted-foreground">
-                This draft and all associated fields will be permanently removed.
-              </span>
-            )}
             {isSent && (
               <span className="block text-amber-600">
-                All recipients will be notified that this envelope has been discarded and signing
-                links will be invalidated.
+                Everybody who was asked to sign is told by email that the request was recalled, and
+                their signing links stop working.
               </span>
             )}
+            <span className="block text-muted-foreground">
+              It can be restored from the recovery bin, under Manage.
+            </span>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

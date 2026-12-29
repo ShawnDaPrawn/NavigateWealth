@@ -36,6 +36,7 @@ import {
 } from './esign-services.ts';
 import { getTemplate, getTemplateVersion } from './esign-template-service.ts';
 import { inviteToSign } from './esign-invitations.ts';
+import { documentSender } from './esign-sender.ts';
 import { isCarbonCopy } from './esign-signer-guards.ts';
 import { recipientsToFinish } from '../../../shared/esign/recipients.ts';
 import type {
@@ -157,8 +158,6 @@ export interface StartPacketRunParams {
    *  later auto-advances do not need user interaction. */
   documentIdsByStep: string[];
   createdByUserId: string;
-  /** Optional sender email used to populate the From line in invites. */
-  senderEmail?: string;
   expiryDays?: number;
   message?: string;
 }
@@ -222,7 +221,6 @@ export async function startPacketRun(
     await kv.set(`${EsignKeys.packetRun(id)}:plan`, {
       documentIdsByStep: params.documentIdsByStep,
       clientId: params.clientId,
-      senderEmail: params.senderEmail,
       expiryDays: params.expiryDays,
       message: params.message,
     });
@@ -359,7 +357,6 @@ export async function advancePacketRunFromCompletion(
 interface PlanRecord {
   documentIdsByStep: string[];
   clientId: string;
-  senderEmail?: string;
   expiryDays?: number;
   message?: string;
 }
@@ -497,7 +494,7 @@ async function materialisePacketStep(
       await inviteToSign({
         envelope: { id: envelopeId, title },
         signer: first,
-        senderName: plan.senderEmail,
+        senderName: (await documentSender(run.created_by_user_id)).name,
         message: plan.message ?? tpl.defaultMessage,
         note: { via: 'packet_run', packetRunId: run.id, packetStepIndex: stepIndex },
       });

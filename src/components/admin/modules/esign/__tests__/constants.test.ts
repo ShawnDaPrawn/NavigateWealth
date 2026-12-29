@@ -6,7 +6,6 @@ import {
   ENVELOPE_STATUS_COLORS,
   SIGNER_STATUS_LABELS,
   SIGNER_STATUS_COLORS,
-  FIELD_TYPE_LABELS,
   FIELD_TYPE_ICONS,
   FIELD_TYPE_COLORS,
   DEFAULT_EXPIRY_DAYS,
@@ -92,15 +91,6 @@ describe('derived label and color maps', () => {
 });
 
 describe('FIELD_TYPE constants', () => {
-  it('FIELD_TYPE_LABELS covers signature, initials, text, date, checkbox, attachment', () => {
-    expect(FIELD_TYPE_LABELS.signature).toBeTruthy();
-    expect(FIELD_TYPE_LABELS.initials).toBeTruthy();
-    expect(FIELD_TYPE_LABELS.text).toBeTruthy();
-    expect(FIELD_TYPE_LABELS.date).toBeTruthy();
-    expect(FIELD_TYPE_LABELS.checkbox).toBeTruthy();
-    expect(FIELD_TYPE_LABELS.attachment).toBeTruthy();
-  });
-
   it('FIELD_TYPE_ICONS is non-empty with string values', () => {
     Object.values(FIELD_TYPE_ICONS).forEach((v) => expect(typeof v).toBe('string'));
   });

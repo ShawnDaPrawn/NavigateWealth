@@ -2,7 +2,7 @@
  * The Activity tab of an envelope: what happened to the document, newest first.
  * A trail that did not load is said to be missing, never to be empty.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import {
@@ -27,219 +27,166 @@ import {
   RefreshCw,
   FileDown,
   Eye,
+  type LucideIcon,
 } from 'lucide-react';
 import { Button } from '../../../../ui/button';
 import { cn } from '../../../../ui/utils';
 import { describeAction } from '../../../../../shared/esign/eventWords';
 import { esignApi } from '../api';
+import { ENVELOPE_STATUS_LABELS, SIGNER_STATUS_LABELS } from '../constants';
 import type { EsignAuditEvent, EsignEnvelope } from '../types';
 import { DsButton, Notice } from '../../../layout/page';
 
-interface AuditDisplayInfo {
-  icon: ReactNode;
-  label: string;
-  description: string;
-  color: string;
-  bgColor: string;
+const TONES = {
+  grey: 'border-gray-200 bg-gray-50 text-gray-600',
+  blue: 'border-blue-200 bg-blue-50 text-blue-600',
+  indigo: 'border-indigo-200 bg-indigo-50 text-indigo-600',
+  purple: 'border-purple-200 bg-purple-50 text-purple-600',
+  cyan: 'border-cyan-200 bg-cyan-50 text-cyan-600',
+  green: 'border-green-200 bg-green-50 text-green-600',
+  amber: 'border-amber-200 bg-amber-50 text-amber-600',
+  red: 'border-red-200 bg-red-50 text-red-600',
+};
+
+type Metadata = Record<string, unknown>;
+
+/** An event's sign in the list. Its name comes from the words the certificate prints. */
+interface Look {
+  icon: LucideIcon;
+  tone: keyof typeof TONES;
+  /** What is said beneath the name; without it, the event's reason, person or file. */
+  about?: (of: Metadata) => string;
 }
 
-function getAuditDisplayInfo(action: string, metadata?: Record<string, unknown>): AuditDisplayInfo {
-  switch (action) {
-    case 'envelope_created':
-      return {
-        icon: <FileText className="h-4 w-4" />,
-        label: 'Envelope Created',
-        description: `Envelope "${metadata?.title || ''}" was created`,
-        color: 'text-blue-600',
-        bgColor: 'bg-blue-50 border-blue-200',
-      };
-    case 'document_uploaded':
-      return {
-        icon: <ArrowDownToLine className="h-4 w-4" />,
-        label: 'Document Uploaded',
-        description:
-          Number(metadata?.fileCount) > 1
-            ? `${metadata?.fileCount} documents merged and uploaded`
-            : `Document "${metadata?.filename || ''}" uploaded (${metadata?.pageCount || '?'} pages)`,
-        color: 'text-blue-600',
-        bgColor: 'bg-blue-50 border-blue-200',
-      };
-    case 'fields_updated':
-      return {
-        icon: <PenTool className="h-4 w-4" />,
-        label: 'Form Fields Updated',
-        description: `${metadata?.fieldCount || 0} field(s) configured on document`,
-        color: 'text-indigo-600',
-        bgColor: 'bg-indigo-50 border-indigo-200',
-      };
-    case 'status_changed':
-      return {
-        icon: <RefreshCw className="h-4 w-4" />,
-        label: 'Status Changed',
-        description: `Status changed from "${metadata?.from}" to "${metadata?.to}"`,
-        color: 'text-gray-600',
-        bgColor: 'bg-gray-50 border-gray-200',
-      };
-    case 'invite_sent':
-      return {
-        icon: <MailCheck className="h-4 w-4" />,
-        label: 'Invitation Sent',
-        description: `Signing invitation sent to ${metadata?.signerName || 'recipient'}`,
-        color: 'text-purple-600',
-        bgColor: 'bg-purple-50 border-purple-200',
-      };
-    // Rendered in red rather than falling through to the neutral default.
-    // This is the event that explains a stalled envelope: the recipient was
-    // never told, so nobody is waiting on a signature they know about. It has
-    // to be findable at a glance in the timeline.
-    case 'invite_send_failed':
-      return {
-        icon: <AlertTriangle className="h-4 w-4" />,
-        label: 'Invitation Not Delivered',
-        description: `Signing invitation to ${metadata?.signerName || 'recipient'} could not be sent`,
-        color: 'text-red-700',
-        bgColor: 'bg-red-50 border-red-200',
-      };
-    case 'otp_sent':
-      return {
-        icon: <ShieldCheck className="h-4 w-4" />,
-        label: 'OTP Sent',
-        description: (metadata?.note as string) || 'Verification code sent to signer',
-        color: 'text-amber-600',
-        bgColor: 'bg-amber-50 border-amber-200',
-      };
-    case 'otp_resent':
-      return {
-        icon: <ShieldCheck className="h-4 w-4" />,
-        label: 'OTP Resent',
-        description: 'Verification code resent to signer',
-        color: 'text-amber-600',
-        bgColor: 'bg-amber-50 border-amber-200',
-      };
-    case 'otp_verified':
-      return {
-        icon: <Fingerprint className="h-4 w-4" />,
-        label: 'Identity Verified',
-        description: 'Signer identity verified via OTP',
-        color: 'text-green-600',
-        bgColor: 'bg-green-50 border-green-200',
-      };
-    case 'signer_status_changed':
-      return {
-        icon: <UserCheck className="h-4 w-4" />,
-        label: 'Signer Status Updated',
-        description: `Signer status changed from "${metadata?.from}" to "${metadata?.to}"`,
-        color: 'text-gray-600',
-        bgColor: 'bg-gray-50 border-gray-200',
-      };
-    case 'viewed':
-      return {
-        icon: <Eye className="h-4 w-4" />,
-        label: 'Document Opened',
-        description: 'Signer opened the document for the first time',
-        color: 'text-cyan-600',
-        bgColor: 'bg-cyan-50 border-cyan-200',
-      };
-    case 'signed':
-      return {
-        icon: <FileSignature className="h-4 w-4" />,
-        label: 'Document Signed',
-        description: `${metadata?.signerName || 'Signer'} signed the document`,
-        color: 'text-green-600',
-        bgColor: 'bg-green-50 border-green-200',
-      };
-    case 'declined':
-      return {
-        icon: <XCircle className="h-4 w-4" />,
-        label: 'Signing Declined',
-        description: metadata?.reason
-          ? `Signer declined: "${metadata.reason}"`
-          : 'Signer declined to sign',
-        color: 'text-red-600',
-        bgColor: 'bg-red-50 border-red-200',
-      };
-    case 'envelope_completed':
-      return {
-        icon: <CheckCircle2 className="h-4 w-4" />,
-        label: 'Envelope Completed',
-        description: 'All signers have completed signing',
-        color: 'text-green-700',
-        bgColor: 'bg-green-50 border-green-200',
-      };
-    case 'completion_failed':
-      return {
-        icon: <AlertTriangle className="h-4 w-4" />,
-        label: 'Completion Failed',
-        description: (metadata?.error as string) || 'Envelope completion workflow failed',
-        color: 'text-red-600',
-        bgColor: 'bg-red-50 border-red-200',
-      };
-    case 'email_failed':
-      return {
-        icon: <AlertTriangle className="h-4 w-4" />,
-        label: 'Email Failed',
-        description: Array.isArray(metadata?.recipients)
-          ? `The signed copy could not be emailed to ${metadata.recipients.join(', ')}. Please send it to them.`
-          : 'Failed to send notification email',
-        color: 'text-amber-600',
-        bgColor: 'bg-amber-50 border-amber-200',
-      };
-    case 'reminder_sent':
-      return {
-        icon: <Bell className="h-4 w-4" />,
-        label: 'Reminder Sent',
-        description: `Reminder sent to ${metadata?.signerName || 'recipient'}`,
-        color: 'text-amber-600',
-        bgColor: 'bg-amber-50 border-amber-200',
-      };
-    case 'envelope_expired_auto':
-      return {
-        icon: <AlertTriangle className="h-4 w-4" />,
-        label: 'Envelope Expired',
-        description: `${metadata?.signedCount ?? 0} of ${metadata?.totalSigners ?? '?'} had signed`,
-        color: 'text-amber-700',
-        bgColor: 'bg-amber-50 border-amber-200',
-      };
-    case 'recalled':
-      return {
-        icon: <Ban className="h-4 w-4" />,
-        label: 'Envelope Recalled',
-        description: (metadata?.reason as string) || 'The links of its signers no longer open',
-        color: 'text-red-600',
-        bgColor: 'bg-red-50 border-red-200',
-      };
-    case 'voided':
-    case 'envelope_voided':
-    case 'envelope_voided_bulk':
-      return {
-        icon: <Ban className="h-4 w-4" />,
-        label: 'Envelope Voided',
-        description: (metadata?.reason as string) || 'Envelope was voided by admin',
-        color: 'text-red-600',
-        bgColor: 'bg-red-50 border-red-200',
-      };
-    case 'field_deleted':
-      return {
-        icon: <Trash2 className="h-4 w-4" />,
-        label: 'Field Deleted',
-        description: 'A form field was removed',
-        color: 'text-gray-500',
-        bgColor: 'bg-gray-50 border-gray-200',
-      };
-    default:
-      return {
-        icon: <History className="h-4 w-4" />,
-        label: describeAction(action),
-        description: eventDetail(metadata),
-        color: 'text-gray-600',
-        bgColor: 'bg-gray-50 border-gray-200',
-      };
-  }
-}
+const to = (of: Metadata) => (of.signerName as string) || 'recipient';
+
+/** From “sent” to “partially signed”: the words of the badges, not the stored codes. */
+const moved =
+  (labels: Record<string, string>) =>
+  ({ from, to: next }: Metadata) =>
+    [from, next].every((status) => typeof status === 'string' && labels[status])
+      ? `From “${labels[from as string].toLowerCase()}” to “${labels[next as string].toLowerCase()}”`
+      : '';
+
+/** Why a signer's link was replaced: the reasons the server records. */
+const LINK_REPLACED: Record<string, string> = {
+  post_submit: 'Once they had signed',
+  manual_reminder: 'For a reminder',
+  envelope_recalled: 'Because the document was recalled',
+  soft_deleted: 'Because the document was deleted',
+};
+
+const VOIDED: Look = {
+  icon: Ban,
+  tone: 'red',
+  about: ({ reason }) => (reason as string) || 'Envelope was voided by admin',
+};
+
+const LOOKS: Record<string, Look> = {
+  envelope_created: { icon: FileText, tone: 'blue', about: ({ title }) => (title as string) || '' },
+  document_uploaded: {
+    icon: ArrowDownToLine,
+    tone: 'blue',
+    about: ({ fileCount, filename, pageCount }) =>
+      Number(fileCount) > 1
+        ? `${fileCount} documents merged and uploaded`
+        : [filename, pageCount && `${pageCount} pages`].filter(Boolean).join(', '),
+  },
+  fields_updated: {
+    icon: PenTool,
+    tone: 'indigo',
+    about: ({ fieldCount = 0 }) => `${fieldCount} ${fieldCount === 1 ? 'field' : 'fields'}`,
+  },
+  status_changed: { icon: RefreshCw, tone: 'grey', about: moved(ENVELOPE_STATUS_LABELS) },
+  signer_status_changed: { icon: UserCheck, tone: 'grey', about: moved(SIGNER_STATUS_LABELS) },
+  signer_token_rotated: {
+    icon: History,
+    tone: 'grey',
+    about: ({ reason }) => LINK_REPLACED[reason as string] ?? '',
+  },
+  invite_sent: {
+    icon: MailCheck,
+    tone: 'purple',
+    about: (of) => `Signing invitation sent to ${to(of)}`,
+  },
+  // In red rather than the neutral default. This is the event that explains a
+  // stalled envelope: the recipient was never told, so nobody is waiting on a
+  // signature they know about. It has to be findable at a glance.
+  invite_send_failed: {
+    icon: AlertTriangle,
+    tone: 'red',
+    about: (of) => `Signing invitation to ${to(of)} could not be sent`,
+  },
+  otp_sent: {
+    icon: ShieldCheck,
+    tone: 'amber',
+    about: ({ note }) => (note as string) || 'Verification code sent to signer',
+  },
+  otp_resent: {
+    icon: ShieldCheck,
+    tone: 'amber',
+    about: () => 'Verification code resent to signer',
+  },
+  otp_verified: {
+    icon: Fingerprint,
+    tone: 'green',
+    about: () => 'The signer entered the code they were sent',
+  },
+  viewed: {
+    icon: Eye,
+    tone: 'cyan',
+    about: () => 'Signer opened the document for the first time',
+  },
+  signed: {
+    icon: FileSignature,
+    tone: 'green',
+    about: ({ signerName }) => `${signerName || 'Signer'} signed the document`,
+  },
+  declined: {
+    icon: XCircle,
+    tone: 'red',
+    about: ({ reason }) => (reason ? `Signer declined: “${reason}”` : 'Signer declined to sign'),
+  },
+  envelope_completed: {
+    icon: CheckCircle2,
+    tone: 'green',
+    about: () => 'All signers have completed signing',
+  },
+  completion_failed: {
+    icon: AlertTriangle,
+    tone: 'red',
+    about: ({ error }) => (error as string) || 'Envelope completion workflow failed',
+  },
+  email_failed: {
+    icon: AlertTriangle,
+    tone: 'amber',
+    about: ({ recipients }) =>
+      Array.isArray(recipients)
+        ? `The signed copy could not be emailed to ${recipients.join(', ')}. Please send it to them.`
+        : 'Failed to send notification email',
+  },
+  reminder_sent: { icon: Bell, tone: 'amber', about: (of) => `Reminder sent to ${to(of)}` },
+  envelope_expired_auto: {
+    icon: AlertTriangle,
+    tone: 'amber',
+    about: ({ signedCount = 0, totalSigners = '?' }) =>
+      `${signedCount} of ${totalSigners} had signed`,
+  },
+  recalled: {
+    icon: Ban,
+    tone: 'red',
+    about: ({ reason }) => (reason as string) || 'The links of its signers no longer open',
+  },
+  voided: VOIDED,
+  envelope_voided: VOIDED,
+  envelope_voided_bulk: VOIDED,
+  field_deleted: { icon: Trash2, tone: 'grey', about: () => 'A form field was removed' },
+};
+
+const OTHER: Look = { icon: History, tone: 'grey' };
 
 /** What an event without a sentence of its own is about: its reason, person or file. */
-function eventDetail(metadata: Record<string, unknown> = {}): string {
-  const { reason, signerName, filename } = metadata;
+function eventDetail({ reason, signerName, filename }: Metadata): string {
   if (typeof reason === 'string') return `Reason: ${reason}`;
   if (typeof signerName === 'string') return `For ${signerName}`;
   return typeof filename === 'string' ? filename : '';
@@ -358,7 +305,9 @@ export function EnvelopeActivity({ envelope }: { envelope: EsignEnvelope }) {
 
           <div className="space-y-0">
             {newestFirst.map((event, index) => {
-              const display = getAuditDisplayInfo(event.action || '', event.metadata);
+              const { action = '' } = event;
+              const { icon: Icon, tone, about = eventDetail } = LOOKS[action] ?? OTHER;
+              const detail = about(event.metadata ?? {});
               const eventTime = event.at;
               const isFirst = index === 0;
 
@@ -368,17 +317,10 @@ export function EnvelopeActivity({ envelope }: { envelope: EsignEnvelope }) {
                   <div
                     className={cn(
                       'relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border bg-background',
-                      isFirst ? display.bgColor : 'border-muted bg-muted/30',
+                      isFirst ? TONES[tone] : 'border-muted bg-muted/30 text-muted-foreground',
                     )}
                   >
-                    <span
-                      className={cn(
-                        'flex items-center justify-center',
-                        isFirst ? display.color : 'text-muted-foreground',
-                      )}
-                    >
-                      {display.icon}
-                    </span>
+                    <Icon className="h-4 w-4" />
                   </div>
 
                   {/* Event content */}
@@ -386,11 +328,11 @@ export function EnvelopeActivity({ envelope }: { envelope: EsignEnvelope }) {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-foreground leading-tight">
-                          {display.label}
+                          {describeAction(action)}
                         </p>
-                        {display.description && (
+                        {detail && (
                           <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                            {display.description}
+                            {detail}
                           </p>
                         )}
                       </div>

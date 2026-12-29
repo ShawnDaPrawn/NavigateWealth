@@ -1,5 +1,4 @@
 import { Hono } from 'npm:hono';
-import { createClient } from './supabase-sdk.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { requireIdempotency } from './idempotency.ts';
 import { rateLimit } from './esign-rate-limit.ts';
@@ -36,14 +35,16 @@ import { emitWebhookEvent } from './webhook-service.ts';
 import { enqueue as enqueueInAppNotification } from './esign-inapp-notifications.ts';
 import { enqueueCompletion, kickCompletionDrain } from './esign-completion-queue.ts';
 import { inviteToSign, nextInLine } from './esign-invitations.ts';
-import { assertSignerFieldOwnership, signingRefusal } from './esign-signer-guards.ts';
+import { documentSender } from './esign-sender.ts';
+import {
+  assertSignerFieldOwnership,
+  signingProgress,
+  signingRefusal,
+  whoSigns,
+} from './esign-signer-guards.ts';
 import { rememberUsedLink } from './esign-used-links.ts';
 
 const log = createModuleLogger('esign-signer-submit-routes');
-
-// Lazy Supabase admin client (sender lookups). Must not be top-level.
-const getSupabase = () =>
-  createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 const app = new Hono();
 
@@ -234,10 +235,11 @@ app.post(
         // Not all signers have signed yet — handle next-signer notification and progress updates
         const envelopeForProgress = await getEnvelopeDetails(signer.envelope_id);
         const currentMode = envelopeForProgress?.signing_mode || 'sequential';
-        const allSigners = await getEnvelopeSigners(signer.envelope_id);
-        const sorted = [...allSigners].sort((a, b) => (a.order || 0) - (b.order || 0));
-        const signedCount = sorted.filter((s) => s.status === 'signed').length;
-        const totalSigners = sorted.length;
+        const sorted = whoSigns(await getEnvelopeSigners(signer.envelope_id)).sort(
+          (a, b) => (a.order || 0) - (b.order || 0),
+        );
+        const { signedCount, totalSigners } = signingProgress(sorted);
+        const sender = await documentSender(envelopeForProgress?.created_by_user_id);
 
         // One after the other: the next in line is told that it is their turn.
         const next = currentMode === 'sequential' ? nextInLine(sorted, signer) : undefined;
@@ -246,6 +248,7 @@ app.post(
             await inviteToSign({
               envelope: envelopeForProgress,
               signer: next,
+              senderName: sender.name,
               message: envelopeForProgress.message,
               request: { ip, userAgent },
               note: { signingMode: 'sequential', triggeredBy: signer.id },
@@ -263,12 +266,7 @@ app.post(
         // nightly tick rather than blasting every signer event to inbox.
         try {
           if (envelopeForProgress?.created_by_user_id) {
-            const { data: senderUser } = await getSupabase().auth.admin.getUserById(
-              envelopeForProgress.created_by_user_id,
-            );
-            const senderEmail = senderUser?.user?.email;
-
-            if (senderEmail) {
+            if (sender.email) {
               const decision = await shouldDeliverSenderEvent(
                 envelopeForProgress.created_by_user_id,
                 'signer.signed' as SenderEvent,
@@ -286,7 +284,7 @@ app.post(
                 });
                 await sendEmail({
                   kind: 'esign_staff_update',
-                  to: senderEmail,
+                  to: sender.email,
                   subject: progressSubject,
                   html,
                   text,
@@ -429,10 +427,7 @@ app.post(
       try {
         const envelopeForNotify = await getEnvelopeDetails(signer.envelope_id);
         if (envelopeForNotify?.created_by_user_id) {
-          const { data: senderUser } = await getSupabase().auth.admin.getUserById(
-            envelopeForNotify.created_by_user_id,
-          );
-          const senderEmail = senderUser?.user?.email;
+          const { email: senderEmail } = await documentSender(envelopeForNotify.created_by_user_id);
 
           if (senderEmail) {
             const declineDecision = await shouldDeliverSenderEvent(

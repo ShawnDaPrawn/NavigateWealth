@@ -46,6 +46,7 @@ import type {
   CalculatedMetadata,
 } from '../types';
 import { findRecipient, recipientIdOf, recipientLabel } from '../recipientIdentity';
+import { fieldLabel } from '../../../../../shared/esign/fieldLabel';
 import { AssigneeSelect } from './studio/AssigneeSelect';
 import { MIN_FIELD_PT, mmToPct, mmToPt, pctToMm, ptToMm } from './placementMath';
 
@@ -123,8 +124,7 @@ function fieldDisplayName(f: EsignField, idx: number): string {
   if (meta.helpText && typeof meta.helpText === 'string') {
     return meta.helpText.length > 32 ? `${meta.helpText.slice(0, 32)}…` : meta.helpText;
   }
-  const typed = `${f.type[0].toUpperCase()}${f.type.slice(1)}`;
-  return `${typed} field #${idx + 1} (page ${f.page + 1})`;
+  return `${fieldLabel(f)} #${idx + 1} (page ${f.page})`;
 }
 
 // Text-format presets for the validation editor. Each option maps to a
@@ -213,7 +213,7 @@ export function FieldPropertiesPanel({
       <div className="p-4 border-b border-gray-200 flex items-center justify-between bg-gray-50">
         <div className="flex items-center gap-2">
           <Type className="h-4 w-4 text-purple-600" />
-          <span className="font-semibold text-sm capitalize">{field.type} Field</span>
+          <span className="font-semibold text-sm">{fieldLabel(field)}</span>
         </div>
         <Button
           variant="ghost"

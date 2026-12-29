@@ -56,10 +56,11 @@ import {
   reorderEnvelopeDocuments,
 } from './esign-documents.ts';
 import { resolvePrefilledFields, withPrefillSourceSigner } from './esign-prefill.ts';
-import { isCarbonCopy } from './esign-signer-guards.ts';
+import { whoSigns } from './esign-signer-guards.ts';
 import { clientOfDraft } from './esign-client-link.ts';
 import { recipientsToFinish } from '../../../shared/esign/recipients.ts';
 import { inviteToSign, type InvitedSigner } from './esign-invitations.ts';
+import { documentSender } from './esign-sender.ts';
 import { getActiveConsent } from './esign-consent-registry.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
@@ -686,25 +687,26 @@ documentsRoutes.post(
       const { ip, userAgent } = getRequestMetadata(c);
 
       // Copy-only recipients are never sent a signing link.
-      const signingRecipients = sortedSigners.filter((s) => !isCarbonCopy(s));
+      const signingRecipients = whoSigns(sortedSigners);
       const signersToInvite =
         effectiveMode === 'parallel' ? signingRecipients : signingRecipients.slice(0, 1); // Sequential: first signer only
 
+      const { name: senderName } = await documentSender(user.id);
       for (const signer of signersToInvite) {
         const invited = await inviteToSign({
           envelope: { id: envelopeId, title: envelope.title },
           signer: signer as InvitedSigner,
-          senderName: user.email,
+          senderName,
           message,
           request: { ip, userAgent },
-          note: { signingMode: effectiveMode, totalSigners: sortedSigners.length },
+          note: { signingMode: effectiveMode, totalSigners: signingRecipients.length },
         });
         if (invited) invitesSent.push({ signerId: signer.id, email: signer.email, success: true });
         else refused.push(signer.name);
       }
 
       log.info(
-        `Invites sent for envelope ${envelopeId} in ${effectiveMode} mode: ${invitesSent.length} of ${sortedSigners.length} signers`,
+        `Invites sent for envelope ${envelopeId} in ${effectiveMode} mode: ${invitesSent.length} of ${signingRecipients.length} signers`,
       );
 
       // Admin audit trail (non-blocking — §12.2)
@@ -713,14 +715,14 @@ documentsRoutes.post(
         actorRole: 'admin',
         category: 'communication',
         action: 'esign_invites_sent',
-        summary: `Signing invitations sent (${invitesSent.length} of ${sortedSigners.length} signers)`,
+        summary: `Signing invitations sent (${invitesSent.length} of ${signingRecipients.length} signers)`,
         severity: 'warning',
         entityType: 'envelope',
         entityId: envelopeId,
         metadata: {
           signingMode: effectiveMode,
           inviteCount: invitesSent.length,
-          totalSigners: sortedSigners.length,
+          totalSigners: signingRecipients.length,
         },
       }).catch(() => {});
 

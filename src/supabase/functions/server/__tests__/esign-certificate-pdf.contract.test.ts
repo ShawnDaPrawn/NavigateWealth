@@ -226,6 +226,20 @@ describe('rendering', () => {
     expect(bytes.byteLength).toBeGreaterThan(1000);
   });
 
+  it('says so when nothing asked a signer for a signature', async () => {
+    // It said "Shown in place on the signed document", where there was none.
+    const evidenceOf = async (one: Partial<CertificateSigner>) => {
+      const bytes = await renderCertificatePdf(data({ signers: [signer(one)] }));
+      return (await readPdfPages(bytes.slice().buffer)).join(' ');
+    };
+    expect(await evidenceOf({ no_signature_field: true })).toContain(
+      'No signature field for this signer',
+    );
+    expect(await evidenceOf({ no_signature_field: false })).toContain(
+      'Shown in place on the signed document',
+    );
+  });
+
   it('survives a corrupt signature image and a typed signature', async () => {
     const bytes = await renderCertificatePdf(
       data({

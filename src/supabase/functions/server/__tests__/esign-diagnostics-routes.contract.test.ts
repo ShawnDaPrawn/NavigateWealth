@@ -173,6 +173,14 @@ describe('the alert about a document nobody opened', () => {
     expect(audited()).toBe(0);
   });
 
+  it('counts the people who should sign, not those who only get a copy', async () => {
+    document('a');
+    kvStore.set('esign:envelope:a:signers', ['a-s1', 'a-s2']);
+    kvStore.set('esign:signer:a-s2', { id: 'a-s2', email: 'copy@example.com', kind: 'cc' });
+    expect(await sweep()).toMatchObject({ alerted: 1 });
+    expect(mail.send.mock.calls[0][0].text).toContain('the signer has not opened it yet');
+  });
+
   it.each(['off', 'digest', 'completion_only'])(
     'sends no email to someone who chose "%s", but still shows it in the app',
     async (mode) => {

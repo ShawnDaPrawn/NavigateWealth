@@ -858,9 +858,9 @@ export function EsignModule() {
   };
 
   /** Manual reminder from the envelope page; reports what actually happened. */
-  const handleSendReminder = async (envelopeId: string) => {
+  const handleSendReminder = async (envelopeId: string, signerId?: string) => {
     try {
-      const result = await esignApi.sendReminder(envelopeId);
+      const result = await esignApi.sendReminder(envelopeId, signerId);
       if (result.totalReminders > 0) {
         toast.success(
           `Reminder sent to ${result.totalReminders} signer${result.totalReminders > 1 ? 's' : ''}`,

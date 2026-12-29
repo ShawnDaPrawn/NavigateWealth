@@ -28,6 +28,7 @@ import * as kv from './kv_store.tsx';
 import { EsignKeys } from './esign-keys.ts';
 import { mgetIdLists, mgetKeyed } from './kv-batch.ts';
 import { createModuleLogger } from './stderr-logger.ts';
+import { whoSigns } from './esign-signer-guards.ts';
 import type { EsignEnvelope, EsignSigner } from './esign-types.ts';
 
 const log = createModuleLogger('esign-metrics');
@@ -269,7 +270,7 @@ export async function getEsignMetrics(firmId: string): Promise<EsignMetrics> {
         title: envelope.title,
         sent_at: sentAt,
         days_since_sent: days,
-        signer_count: signers.length,
+        signer_count: whoSigns(signers).length,
         client_id: envelope.client_id,
       };
     })

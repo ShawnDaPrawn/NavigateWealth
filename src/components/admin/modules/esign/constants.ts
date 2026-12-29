@@ -7,6 +7,7 @@
  */
 
 import type { EnvelopeStatus, SignerStatus, FieldType } from './types';
+import type { SignerStanding } from './utils/standing';
 import {
   FileText,
   Send,
@@ -110,7 +111,7 @@ export const ENVELOPE_STATUS_CONFIG: Record<EnvelopeStatus, StatusConfig> = {
 /**
  * Unified signer status configuration.
  */
-export const SIGNER_STATUS_CONFIG: Record<SignerStatus, StatusConfig> = {
+export const SIGNER_STATUS_CONFIG: Record<SignerStanding, StatusConfig> = {
   pending: {
     label: 'Pending',
     badgeClass: 'bg-gray-100 text-gray-800 border-gray-200',
@@ -153,6 +154,18 @@ export const SIGNER_STATUS_CONFIG: Record<SignerStatus, StatusConfig> = {
     dotClass: 'bg-red-500',
     icon: XCircle,
   },
+  not_signed: {
+    label: 'Did not sign',
+    badgeClass: 'bg-gray-100 text-gray-800 border-gray-200',
+    dotClass: 'bg-gray-500',
+    icon: Clock,
+  },
+  copy: {
+    label: 'Receives a copy',
+    badgeClass: 'bg-gray-100 text-gray-800 border-gray-200',
+    dotClass: 'bg-gray-500',
+    icon: Send,
+  },
 } as const;
 
 // ============================================================================
@@ -182,22 +195,6 @@ export const SIGNER_STATUS_COLORS: Record<SignerStatus, string> = Object.fromEnt
 // ============================================================================
 // FIELD TYPE CONSTANTS
 // ============================================================================
-
-/**
- * Human-readable labels for field types
- */
-export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
-  signature: 'Signature',
-  initials: 'Initials',
-  text: 'Text',
-  date: 'Date',
-  checkbox: 'Checkbox',
-  attachment: 'Attachment',
-  auto_date: 'Date signed',
-  dropdown: 'Dropdown',
-  radio: 'Radio buttons',
-  note: 'Note',
-};
 
 /**
  * Icons for field types (lucide-react icon names)

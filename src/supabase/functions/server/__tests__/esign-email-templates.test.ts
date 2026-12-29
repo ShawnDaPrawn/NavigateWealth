@@ -143,7 +143,7 @@ describe('e-sign emails', () => {
     vi.stubGlobal('fetch', fetchMock);
     const to = { signerEmail: 'signer@example.com', signerName: 'Ann', envelopeTitle: 'Consent' };
     expect(await sendSigningReminder({ ...to, signingUrl: 'https://example.com/sign' })).toBe(true);
-    expect(await sendRecallNotification({ ...to, reason: 'internal only' })).toBe(true);
+    expect(await sendRecallNotification(to)).toBe(true);
     const [reminder, recall] = fetchMock.mock.calls.map(([, init]) => init.body);
     expect(reminder).toContain('Reminder: Signature Request for Consent');
     expect(reminder).toContain('https://example.com/sign');

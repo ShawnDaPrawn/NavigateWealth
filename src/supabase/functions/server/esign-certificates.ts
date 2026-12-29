@@ -114,6 +114,16 @@ async function fetchEnvelopeData(
       return null;
     }
 
+    // A document can go out with nothing for somebody to sign (the sender is asked first).
+    const fields = envelope.fields ?? [];
+    const signsNowhere = (signer: EsignSigner) =>
+      fields.length > 0 &&
+      !fields.some(
+        ({ type, signer_id: whose }) =>
+          (type === 'signature' || type === 'initials') &&
+          (whose === signer.id || whose === signer.email),
+      );
+
     const auditEvents = await getAuditTrail(envelopeId);
     const about = (e: EsignAuditEvent) => signerOf(e, envelope.signers || [])?.id;
 
@@ -160,6 +170,7 @@ async function fetchEnvelopeData(
         requires_otp: Boolean(signer.requires_otp),
         sms_invite: Boolean(signer.sms_opt_in && signer.phone),
         signature_data: signer.signature_data,
+        no_signature_field: signsNowhere(signer),
         signature_telemetry: signer.signature_telemetry,
         consent_version: signer.consent_version,
         signing_reason: signer.signing_reason,

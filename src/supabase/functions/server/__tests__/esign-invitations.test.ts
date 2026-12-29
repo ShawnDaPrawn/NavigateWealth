@@ -258,6 +258,28 @@ describe('signing one after the other', () => {
     expect(signer(1).status).toBe('signed');
   });
 
+  it('asks everybody in the name of the colleague who sent the document', async () => {
+    // The first signer read an email address, the next ones the firm's name.
+    const askedBy = async (next: () => Promise<unknown>) => {
+      io.sendEmail.mockClear();
+      seed({ created_by_user_id: 'sender' });
+      await next();
+      return written().map((m) => m.text.match(/^(.*) has sent you/m)?.[1]);
+    };
+    const oneSigns = () => sign(1);
+    expect(await askedBy(oneSigns)).toEqual(['Navigate Wealth']);
+
+    const named = (next: () => Promise<unknown>) => async () => {
+      kvStore.set('personnel:profile:sender', { firstName: 'Zanele', lastName: 'Dube' });
+      await next();
+    };
+    expect(await askedBy(named(oneSigns))).toEqual(['Zanele Dube']);
+    expect(await askedBy(named(() => setOrder('parallel')))).toEqual([
+      'Zanele Dube',
+      'Zanele Dube',
+    ]);
+  });
+
   it('writes to nobody who could sign all along', () => {
     const at = (order: number, status: EsignSigner['status']) => ({ order, status });
     const both = [at(1, 'sent'), at(1, 'signed'), at(2, 'pending')];

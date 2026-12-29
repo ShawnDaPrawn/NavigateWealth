@@ -35,6 +35,30 @@ export interface Invitation {
   note?: Record<string, unknown>;
 }
 
+/** The activity log's line about somebody who counts as invited from now on. */
+const logInvited = (envelopeId: string, { id, email }: Pick<EsignSigner, 'id' | 'email'>) =>
+  logAuditEvent({
+    envelopeId,
+    actorType: 'signer',
+    actorId: id,
+    action: 'signer_status_changed',
+    email,
+    metadata: { from: 'pending', to: 'sent' },
+  });
+
+/**
+ * A reminder reached a signer. When their invitation had failed, this is it:
+ * the page says that they were asked, the automatic reminders begin, and they
+ * hear of it when the document is taken back.
+ */
+export async function reminderDelivered(
+  envelopeId: string,
+  signer: Pick<EsignSigner, 'id' | 'email'>,
+): Promise<void> {
+  const was = await signerRecords.reminded(signer.id, new Date().toISOString());
+  if (was) await logInvited(envelopeId, signer);
+}
+
 const signingLink = (token: string) => `https://www.navigatewealth.co/sign?token=${token}`;
 
 /** Invite one signer. False when the email was refused: they are not invited then. */
@@ -64,16 +88,7 @@ export async function inviteToSign(invitation: Invitation): Promise<boolean> {
   };
   if (sent) {
     const was = await signerRecords.invited(signer.id, new Date().toISOString());
-    if (was?.status === 'pending') {
-      await logAuditEvent({
-        envelopeId: envelope.id,
-        actorType: 'signer',
-        actorId: signer.id,
-        action: 'signer_status_changed',
-        email: signer.email,
-        metadata: { from: was.status, to: 'sent' },
-      });
-    }
+    if (was?.status === 'pending') await logInvited(envelope.id, signer);
   }
   await logAuditEvent({
     ...event,

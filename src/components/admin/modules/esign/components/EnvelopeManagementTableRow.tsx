@@ -24,13 +24,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../../../ui/dropdown-menu';
-import {
-  formatEnvelopeDate,
-  expiryCell,
-  getEnvelopeStatusColor,
-  getEnvelopeStatusLabel,
-} from '../types';
+import { formatEnvelopeDate, getEnvelopeStatusColor, getEnvelopeStatusLabel } from '../types';
 import { calculateSigningProgress } from '../utils/esignHelpers';
+import { expiryCell } from '../utils/standing';
 import { openEnvelopeCertificate } from '../utils/openEnvelopeFile';
 import type { EsignEnvelope } from '../types';
 

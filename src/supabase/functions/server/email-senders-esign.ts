@@ -33,7 +33,6 @@ export async function sendRecallNotification(params: {
   signerEmail: string;
   signerName: string;
   envelopeTitle: string;
-  reason?: string;
 }): Promise<boolean> {
   const { html, text } = await createRecallEmail(params);
   return await sendEmail({

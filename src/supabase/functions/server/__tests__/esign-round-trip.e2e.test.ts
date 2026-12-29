@@ -558,7 +558,6 @@ it('issues one completed artifact and one notification after a submit and a work
     'status_changed',
     'completion_enqueued',
     'envelope_completion_queued',
-    'status_changed',
     // The sealed copy is stored first, and only then recorded as sealed.
     'status_changed',
     'digital_signature_applied',
