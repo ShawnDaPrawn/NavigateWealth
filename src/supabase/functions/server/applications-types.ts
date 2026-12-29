@@ -117,15 +117,3 @@ export interface KvTask {
   status?: string;
   [key: string]: unknown;
 }
-
-export interface KvRequest {
-  id?: string;
-  status?: string;
-  [key: string]: unknown;
-}
-
-export interface KvEsignEnvelope {
-  id?: string;
-  status?: string;
-  [key: string]: unknown;
-}

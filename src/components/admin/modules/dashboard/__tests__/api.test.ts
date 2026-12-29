@@ -74,36 +74,6 @@ describe('dashboardStatsApi.getStats', () => {
   );
 });
 
-describe('dashboardStatsApi.getClientCount', () => {
-  it('returns total_clients from stats', async () => {
-    mockApiGet.mockResolvedValue({ stats: MOCK_STATS });
-    const count = await dashboardStatsApi.getClientCount();
-    expect(count).toBe(42);
-  });
-
-  it('returns 0 on failure', async () => {
-    mockApiGet.mockRejectedValue(new Error('Network fail'));
-    const count = await dashboardStatsApi.getClientCount();
-    expect(count).toBe(0);
-  });
-});
-
-describe('dashboardStatsApi.getPendingApplicationsCount', () => {
-  it('returns pending_applications count', async () => {
-    mockApiGet.mockResolvedValue({ stats: MOCK_STATS });
-    const count = await dashboardStatsApi.getPendingApplicationsCount();
-    expect(count).toBe(5);
-  });
-});
-
-describe('dashboardStatsApi.getPendingTasksCount', () => {
-  it('returns pending_tasks count', async () => {
-    mockApiGet.mockResolvedValue({ stats: MOCK_STATS });
-    const count = await dashboardStatsApi.getPendingTasksCount();
-    expect(count).toBe(8);
-  });
-});
-
 describe('dashboardMetricsApi.getMetrics', () => {
   it('returns metrics from API', async () => {
     mockApiGet.mockResolvedValue(MOCK_METRICS);
@@ -116,30 +86,6 @@ describe('dashboardMetricsApi.getMetrics', () => {
   it('reports a failed read, never zeros in its place', async () => {
     mockApiGet.mockRejectedValue(new Error('Network fail'));
     await expect(dashboardMetricsApi.getMetrics()).rejects.toThrow('Network fail');
-  });
-});
-
-describe('dashboardMetricsApi.getActivePoliciesCount', () => {
-  it('returns activePolicies from metrics', async () => {
-    mockApiGet.mockResolvedValue(MOCK_METRICS);
-    const count = await dashboardMetricsApi.getActivePoliciesCount();
-    expect(count).toBe(100);
-  });
-});
-
-describe('dashboardMetricsApi.getNewPoliciesCount', () => {
-  it('returns newPoliciesCount from metrics', async () => {
-    mockApiGet.mockResolvedValue(MOCK_METRICS);
-    const count = await dashboardMetricsApi.getNewPoliciesCount();
-    expect(count).toBe(12);
-  });
-});
-
-describe('dashboardMetricsApi.getCompletedFNAsCount', () => {
-  it('returns completedFNAs from metrics', async () => {
-    mockApiGet.mockResolvedValue(MOCK_METRICS);
-    const count = await dashboardMetricsApi.getCompletedFNAsCount();
-    expect(count).toBe(20);
   });
 });
 
@@ -186,24 +132,6 @@ describe('tasksApi.getByDate', () => {
     const tasks = await tasksApi.getByDate(new Date(2025, 0, 15));
     expect(tasks.length).toBe(1);
     expect(mockApiGet).toHaveBeenCalledWith('/tasks/by-date?start=2025-01-15&end=2025-01-15');
-  });
-});
-
-describe('tasksApi.getDueTodayCount', () => {
-  it('returns count of tasks due today', async () => {
-    mockApiGet.mockResolvedValue({ success: true, data: [MOCK_TASK, MOCK_TASK] });
-    const count = await tasksApi.getDueTodayCount();
-    expect(count).toBe(2);
-  });
-});
-
-describe('tasksApi.getHighPriorityDueToday', () => {
-  it('returns only high/critical priority tasks', async () => {
-    const lowTask = { ...MOCK_TASK, id: 't2', priority: 'low' };
-    mockApiGet.mockResolvedValue({ success: true, data: [MOCK_TASK, lowTask] });
-    const tasks = await tasksApi.getHighPriorityDueToday();
-    expect(tasks.length).toBe(1);
-    expect(tasks[0].priority).toBe('high');
   });
 });
 

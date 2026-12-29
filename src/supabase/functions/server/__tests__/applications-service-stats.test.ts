@@ -2,16 +2,12 @@
  * `getStats` — the payload behind `/admin/stats`.
  *
  * This is the route the admin dashboard blocks its first paint on, and it
- * reads five unrelated namespaces. Those reads used to be awaited one after
- * another, so the route cost the sum of five round trips; they are now issued
- * together and reconciled with `allSettled`.
+ * reads three unrelated things: the applications, the tasks and the clients.
  *
- * Two things are worth pinning. The reads must actually overlap — a future
- * edit that puts an `await` back between them would keep every count correct
- * and quietly restore the latency. And the endpoint must still answer when one
- * namespace fails: the sequential version wrapped each read in its own
- * try/catch precisely so a single bad namespace degraded its own counts rather
- * than taking the response down, and `allSettled` has to preserve that.
+ * Two things are worth pinning. The reads must actually overlap: a future edit
+ * that puts an `await` between them would keep every count correct and quietly
+ * restore the latency. And a figure that could not be read must not look like a
+ * figure: it is null, never a 0 and never a count made some other way.
  *
  * Run: npx vitest run src/supabase/functions/server/__tests__/applications-service-stats.test.ts
  */
@@ -79,8 +75,6 @@ const { getStats } = await import('../applications-service-queries.ts');
 
 const APPLICATION_PREFIX = 'application:';
 const TASK_PREFIX = 'task:';
-const REQUEST_PREFIX = 'requests:request:';
-const ESIGN_PREFIX = 'esign:envelope:';
 
 /** A root application document, which is what the stats filters keep. */
 function application(id: string, status: string, createdAt = new Date().toISOString()) {
@@ -154,25 +148,6 @@ describe('getStats — counts', () => {
     expect(stats.pending_tasks).toBe(2);
   });
 
-  it('counts open requests and pending signatures', async () => {
-    namespaces.set(REQUEST_PREFIX, [
-      { status: 'New' },
-      { status: 'In Sign-Off' },
-      { status: 'Completed' },
-    ]);
-    namespaces.set(ESIGN_PREFIX, [
-      { status: 'sent' },
-      { status: 'in_progress' },
-      { status: 'completed' },
-    ]);
-
-    const stats = await getStats();
-
-    expect(stats.total_requests).toBe(3);
-    expect(stats.pending_requests).toBe(2);
-    expect(stats.pending_esignatures).toBe(2);
-  });
-
   it('takes the client count from Client Management, so the two cannot disagree', async () => {
     eligibleClients = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
     namespaces.set(APPLICATION_PREFIX, [application('1', 'approved')]);
@@ -184,8 +159,8 @@ describe('getStats — counts', () => {
   });
 });
 
-describe('getStats — the reads run together', () => {
-  it('starts every namespace read before the first one has resolved', async () => {
+describe('getStats — what it reads', () => {
+  it('starts every read before the first one has resolved', async () => {
     // Hold the applications read open; if the others were awaiting it, they
     // would not have been issued by the time we look.
     const applicationsStarted = new Promise<void>((resolve) => {
@@ -195,53 +170,33 @@ describe('getStats — the reads run together', () => {
     await applicationsStarted;
 
     expect(prefixCallOrder).toContain(TASK_PREFIX);
-    expect(prefixCallOrder).toContain(REQUEST_PREFIX);
-    expect(prefixCallOrder).toContain(ESIGN_PREFIX);
 
     gates.get(APPLICATION_PREFIX)?.();
     await pending;
   });
+
+  it('reads nothing that no screen shows', async () => {
+    await getStats();
+    // Every admin tab asks for these figures once a minute.
+    expect([...prefixCallOrder].sort()).toEqual([APPLICATION_PREFIX, TASK_PREFIX]);
+  });
 });
 
-describe('getStats — one bad namespace does not take the response down', () => {
-  it('still answers when the applications read fails', async () => {
-    failingPrefixes.add(APPLICATION_PREFIX);
-    namespaces.set(TASK_PREFIX, [{ status: 'new' }]);
+describe('getStats — a read that fails', () => {
+  it('leaves the task figures out, and the others stand', async () => {
+    failingPrefixes.add(TASK_PREFIX);
     eligibleClients = [{ id: 'a' }];
+    namespaces.set(APPLICATION_PREFIX, [application('1', 'approved')]);
 
     const stats = await getStats();
 
-    expect(stats.total).toBe(0);
-    expect(stats.new_this_month).toBe(0);
-    // The namespaces that did answer are still counted.
-    expect(stats.new_tasks).toBe(1);
+    expect(stats.new_tasks).toBeNull();
+    expect(stats.pending_tasks).toBeNull();
+    expect(stats.total).toBe(1);
     expect(stats.total_clients).toBe(1);
   });
 
-  it('still answers when the task read fails', async () => {
-    failingPrefixes.add(TASK_PREFIX);
-    namespaces.set(APPLICATION_PREFIX, [application('1', 'approved')]);
-
-    const stats = await getStats();
-
-    expect(stats.pending_tasks).toBe(0);
-    expect(stats.total).toBe(1);
-  });
-
-  it('still answers when the request and e-signature reads fail', async () => {
-    failingPrefixes.add(REQUEST_PREFIX);
-    failingPrefixes.add(ESIGN_PREFIX);
-    namespaces.set(APPLICATION_PREFIX, [application('1', 'approved')]);
-
-    const stats = await getStats();
-
-    expect(stats.total_requests).toBe(0);
-    expect(stats.pending_requests).toBe(0);
-    expect(stats.pending_esignatures).toBe(0);
-    expect(stats.total).toBe(1);
-  });
-
-  it('falls back to distinct application owners when the client count fails', async () => {
+  it('leaves the client figure out, rather than count the owners of applications', async () => {
     clientsServiceFails = true;
     namespaces.set(APPLICATION_PREFIX, [
       application('1', 'approved'),
@@ -252,21 +207,16 @@ describe('getStats — one bad namespace does not take the response down', () =>
 
     const stats = await getStats();
 
-    expect(stats.total_clients).toBe(2);
+    expect(stats.total_clients).toBeNull();
+    expect(stats.active_users).toBeNull();
+    expect(stats.total).toBe(3);
   });
 
-  it('answers with zeroes rather than throwing when every read fails', async () => {
+  it('fails when the applications could not be read: most of the figures are theirs', async () => {
     failingPrefixes.add(APPLICATION_PREFIX);
-    failingPrefixes.add(TASK_PREFIX);
-    failingPrefixes.add(REQUEST_PREFIX);
-    failingPrefixes.add(ESIGN_PREFIX);
-    clientsServiceFails = true;
+    namespaces.set(TASK_PREFIX, [{ status: 'new' }]);
+    eligibleClients = [{ id: 'a' }];
 
-    const stats = await getStats();
-
-    expect(stats.total).toBe(0);
-    expect(stats.pending_tasks).toBe(0);
-    expect(stats.total_clients).toBe(0);
-    expect(stats.pending_esignatures).toBe(0);
+    await expect(getStats()).rejects.toThrow('application: unavailable');
   });
 });

@@ -35,6 +35,9 @@ const PERIOD_LABELS: Record<DashboardPeriod, string> = {
   year: 'this year',
 };
 
+/** What a tile shows for a figure that could not be read: never a 0. */
+const NOT_LOADED = { value: '—', subtitle: "Couldn't load", hideChange: true } as const;
+
 export function useDashboardKPIs(options: UseDashboardKPIsOptions): UseDashboardKPIsReturn {
   const {
     stats,
@@ -60,6 +63,7 @@ export function useDashboardKPIs(options: UseDashboardKPIsOptions): UseDashboard
           format: 'number',
           subtitle: 'active clients in system',
           hideChange: true,
+          ...(stats.total_clients === null && NOT_LOADED),
         }
       : {
           title: 'Total clients',
@@ -111,6 +115,7 @@ export function useDashboardKPIs(options: UseDashboardKPIsOptions): UseDashboard
           subtitle: completedLine,
           valueSuffix: 'open',
           hideChange: true,
+          ...(stats.pending_tasks === null && { ...NOT_LOADED, valueSuffix: undefined }),
         }
       : {
           title: 'Tasks',
@@ -143,12 +148,10 @@ export function useDashboardKPIs(options: UseDashboardKPIsOptions): UseDashboard
         }
       : {
           title: 'Active policies',
-          value: '—',
           change: 0,
           icon: TrendingUp,
           format: 'number',
-          subtitle: "Couldn't load",
-          hideChange: true,
+          ...NOT_LOADED,
           loading: metricsLoading,
         };
 
