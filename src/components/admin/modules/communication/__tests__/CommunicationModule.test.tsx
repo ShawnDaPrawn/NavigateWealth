@@ -76,14 +76,22 @@ vi.mock('../components/steps/Step3Review', () => ({
     </div>
   ),
 }));
-vi.mock('../components/EmailTemplateEditor', () => ({
-  EmailTemplateEditor: (props: { templateId: string; onBack: () => void }) => (
-    <div>
-      <h1>editing {props.templateId}</h1>
-      <button onClick={props.onBack}>Back to transactional emails</button>
-    </div>
-  ),
-}));
+vi.mock('../components/EmailTemplateEditor', async () => {
+  const { useUnfinishedWork } = await import('../../../../shared/unsaved-changes');
+  return {
+    // Like the real one it asks before it is left with something changed. Nothing is here.
+    EmailTemplateEditor: (props: { templateId: string; onBack: () => void }) => {
+      const { leaveDialog } = useUnfinishedWork({ unfinished: false, message: 'Not saved.' });
+      return (
+        <div>
+          <h1>editing {props.templateId}</h1>
+          <button onClick={props.onBack}>Back to transactional emails</button>
+          {leaveDialog}
+        </div>
+      );
+    },
+  };
+});
 vi.mock('../components/GlobalFooterEditor', () => ({
   GlobalFooterEditor: (props: { onBack: () => void }) => (
     <div>
@@ -198,6 +206,21 @@ describe('Communication module', () => {
     press('Send now');
     await openClients();
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(search()).toBe('?module=clients');
+  });
+
+  it('asks about the message also while the wording of an email is open in front of it', async () => {
+    renderAt();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to message' }));
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: '<p>Your review</p>' } });
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Transactional emails' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Welcome email' }));
+    await screen.findByRole('heading', { level: 1, name: 'editing welcome' });
+
+    await act(async () => goTo('/admin?module=clients'));
+    expect(screen.getByRole('alertdialog').textContent).toContain('has not been sent');
+    expect(search()).toBe('?module=communication&tab=transactional&edit=welcome');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Discard Changes' })));
     expect(search()).toBe('?module=clients');
   });
 
