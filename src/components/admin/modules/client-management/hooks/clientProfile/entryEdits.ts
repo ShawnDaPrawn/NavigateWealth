@@ -151,6 +151,9 @@ export function createEntryEdits(
     if ((SELF_EMPLOYMENT as readonly string[]).includes(field)) {
       keepPart('selfEmployment', readSelfEmployment);
     }
+    // Answered by hand after "Add" had set it: a form left empty no longer
+    // takes it back to what it was before.
+    for (const { added: form } of copies.values()) if (form) delete form.withAdd[field];
   };
   const forgetSelfEmployment = () => {
     copies.delete('selfEmployment');

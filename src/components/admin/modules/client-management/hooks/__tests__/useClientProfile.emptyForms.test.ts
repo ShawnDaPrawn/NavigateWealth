@@ -173,6 +173,23 @@ it('does not say that a client has a condition because "Add condition" was press
   expect(state().hasChanges).toBe(false);
 });
 
+it.each(['saved', 'cancelled'])(
+  'keeps a "No" that was answered while an empty condition stood open, once that is %s',
+  async (then) => {
+    const { run, state, last } = await open({ ...stored, hasChronicConditions: true });
+    await run('addChronicCondition');
+    await run('handleInputChange', 'hasChronicConditions', false);
+    expect(state().hasChanges).toBe(true);
+    if (then === 'cancelled') {
+      await run('cancelEditChronicCondition', last('chronicConditions'));
+      expect(state().profileData.hasChronicConditions).toBe(false);
+    }
+    expect(await run('handleSave')).toBe(true);
+    expect(sent()).toMatchObject({ hasChronicConditions: false, chronicConditions: [] });
+    expect(state().profileData.hasChronicConditions).toBe(false);
+  },
+);
+
 it("takes the client's own newer entries over behind an empty form", async () => {
   const { run, state, last } = await open();
   await run('addAsset');
