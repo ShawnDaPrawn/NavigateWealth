@@ -439,11 +439,8 @@ export class AdminClientOnboardingService {
         };
       }
 
-      return {
-        success: false,
-        error: lastError?.message || 'Failed to create user account',
-        errorCode: 'AUTH_ERROR',
-      };
+      const error = lastError?.message || 'Failed to create user account';
+      return { success: false, error, errorCode: 'AUTH_ERROR' };
     }
 
     if (sharedLink) sharedLink.signInEmail = signInEmail;
@@ -451,6 +448,9 @@ export class AdminClientOnboardingService {
     log.info('Auth user created for admin-onboarded client', {
       derivedSignInAlias: signInEmail !== email,
     });
+
+    // Most clients are South African. One with a passport may well not be.
+    const nationality = input.nationality || (input.idType === 'passport' ? '' : 'South Africa');
 
     // 2. Create application record
     const applicationNumber = await generateApplicationNumber();
@@ -466,7 +466,7 @@ export class AdminClientOnboardingService {
       lastName,
       dateOfBirth: input.dateOfBirth || '',
       gender: input.gender || '',
-      nationality: input.nationality || 'South Africa',
+      nationality,
       idType: input.idType || '',
       idNumber: input.idNumber || '',
       taxNumber: input.taxNumber || '',
@@ -569,7 +569,7 @@ export class AdminClientOnboardingService {
         lastName,
         dateOfBirth: input.dateOfBirth || '',
         gender: input.gender || '',
-        nationality: input.nationality || 'South Africa',
+        nationality,
         taxNumber: input.taxNumber || '',
         maritalStatus: input.maritalStatus || '',
         maritalRegime: input.maritalRegime || '',

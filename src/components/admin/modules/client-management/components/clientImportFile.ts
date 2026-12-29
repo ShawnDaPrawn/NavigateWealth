@@ -7,8 +7,9 @@
  * what the person meant, or says what to write instead.
  */
 import * as XLSX from 'xlsx';
+import { saToday } from '@/shared/compliance/calendar';
 import { spreadsheetSource } from '@/shared/formatting/csv';
-import { readSaId } from '@/shared/wills/saId';
+import { birthDateFromSaId, readSaId, saIdMatchesBirthDate } from '@/shared/wills/saId';
 
 const COLUMNS = [
   { header: 'Title', field: 'title', required: false, hint: 'Mr, Mrs, Ms, Miss, Dr, Prof' },
@@ -18,7 +19,12 @@ const COLUMNS = [
   { header: 'Last Name', field: 'lastName', required: true },
   { header: 'Date of Birth', field: 'dateOfBirth', required: false, hint: 'YYYY-MM-DD' },
   { header: 'Gender', field: 'gender', required: false, hint: 'Male, Female, Other' },
-  { header: 'Nationality', field: 'nationality', required: false, hint: 'Default: South Africa' },
+  {
+    header: 'Nationality',
+    field: 'nationality',
+    required: false,
+    hint: 'Default: South Africa, or open for a passport',
+  },
   { header: 'ID Type', field: 'idType', required: false, hint: 'sa_id or passport' },
   { header: 'ID Number', field: 'idNumber', required: false },
   { header: 'Tax Number', field: 'taxNumber', required: false },
@@ -72,6 +78,8 @@ const TEXT_COLUMNS = [
 ];
 /** How many rows of the template have those columns set to text. */
 const TEMPLATE_ROWS = 1000;
+/** Whose address the template's example row has. Nobody is added from it. */
+const EXAMPLE_EMAIL = 'john.smith@example.com';
 
 export const MAX_BULK_IMPORT_ROWS = 10_000;
 const MAX_BULK_IMPORT_FILE_MB = 20;
@@ -124,10 +132,10 @@ export function downloadTemplate() {
     Gender: 'Male',
     Nationality: 'South Africa',
     'ID Type': 'sa_id',
-    'ID Number': '8506155012081',
+    'ID Number': '8506155012089',
     'Tax Number': '',
     'Marital Status': 'Married',
-    'Email Address': 'john.smith@example.com',
+    'Email Address': EXAMPLE_EMAIL,
     'Cellphone Number': '+27821234567',
     'Alternative Email': '',
     'WhatsApp Number': '+27821234567',
@@ -278,18 +286,26 @@ function readRow(
   }
   if (!data.cellphoneNumber) errors.push('Cellphone number is required');
 
+  if (data.emailAddress === EXAMPLE_EMAIL) errors.push('This is the example from the template');
+
+  let born: string | null = null;
   if (data.dateOfBirth) {
     const cell = cells[columns.get('dateOfBirth')!];
-    const day = birthDate(typeof cell === 'number' ? cell : data.dateOfBirth, date1904);
-    if (day) data.dateOfBirth = day;
+    born = birthDate(typeof cell === 'number' ? cell : data.dateOfBirth, date1904);
+    if (born) data.dateOfBirth = born;
     else errors.push('Date of birth must be written like 1985-06-15');
   }
 
   const idType = identityType(data.idType ?? '', data.idNumber ?? '');
   if (idType) data.idType = idType;
   if (idType === null) errors.push('ID type must be sa_id or passport');
-  if (idType === 'sa_id' && data.idNumber && !/^\d{13}$/.test(data.idNumber)) {
-    errors.push('SA ID number must be exactly 13 digits');
+  if (idType === 'sa_id' && data.idNumber) {
+    if (!/^\d{13}$/.test(data.idNumber)) errors.push('SA ID number must be exactly 13 digits');
+    else if (!readSaId(data.idNumber).valid) errors.push('SA ID number has a wrong digit');
+    else if (!data.dateOfBirth) data.dateOfBirth = birthDateFromSaId(data.idNumber, saToday())!;
+    else if (born && !saIdMatchesBirthDate(data.idNumber, born)) {
+      errors.push('Date of birth is not the one in the SA ID number');
+    }
   }
 
   return { rowNum, data, errors, valid: errors.length === 0 };

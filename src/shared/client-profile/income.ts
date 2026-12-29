@@ -35,6 +35,20 @@ export function withBothIncomes(record: Fields): Fields {
   return both;
 }
 
+/**
+ * The income on a client's application, as a profile holds it. The application's
+ * own answers are ranges ("R50,001 – R75,000"), which are no amount: R0. An
+ * import can hold the amount itself.
+ */
+export function incomeFromApplication(answer: unknown) {
+  const text = String(answer ?? '')
+    .replace(/[R\s]/g, '')
+    .replace(/,(?=\d{3}(?!\d))/g, '')
+    .replace(',', '.');
+  const month = /^\d+(\.\d{1,2})?$/.test(text) ? Number(text) : 0;
+  return { grossIncome: month, grossMonthlyIncome: month, grossAnnualIncome: month * 12 };
+}
+
 /** A change to one of the two names, made to both: also when the income is now R0. */
 export function incomeUnderBothNames(change: Fields): Fields {
   const both = { ...change };

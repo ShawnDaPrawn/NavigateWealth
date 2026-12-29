@@ -64,7 +64,7 @@ describe('single client identity and contact rules', () => {
   });
 });
 
-describe('date of birth eligibility on 2 June 2026', () => {
+describe('a date of birth on 2 June 2026', () => {
   beforeAll(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 5, 2, 12));
@@ -76,13 +76,13 @@ describe('date of birth eligibility on 2 June 2026', () => {
   it.each([
     ['not a date', /Invalid date/],
     ['2026-06-03', /future/],
-    ['2008-06-03', /at least 18/],
     ['1905-06-02', /verify/],
   ] as const)('rejects %s with the appropriate reason', (date, error) => {
     expect(validateField('dateOfBirth', date, {})).toMatch(error);
   });
 
-  it.each(['2008-06-02', '1906-06-02'])('accepts the age boundary on %s', (date) => {
+  // A child is a client too, usually on a parent's email address.
+  it.each(['2026-06-02', '2015-05-06', '1906-06-02'])('accepts %s', (date) => {
     expect(validateField('dateOfBirth', date, {})).toBeUndefined();
   });
 });

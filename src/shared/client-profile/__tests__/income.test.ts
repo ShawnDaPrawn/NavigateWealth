@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { incomeUnderBothNames, withBothIncomes } from '../income';
+import { incomeFromApplication, incomeUnderBothNames, withBothIncomes } from '../income';
 
 describe('withBothIncomes', () => {
   it('gives an amount stored under one name under both', () => {
@@ -58,4 +58,28 @@ describe('incomeUnderBothNames', () => {
     const change = { title: 'Dr', grossIncome: 1, grossMonthlyIncome: 2 };
     expect(incomeUnderBothNames(change)).toEqual(change);
   });
+});
+
+describe('incomeFromApplication', () => {
+  it.each([
+    ['45500', 45_500],
+    ['45500.5', 45_500.5],
+    ['R 30 000', 30_000],
+    ['R30,000.00', 30_000],
+    ['1,234,567', 1_234_567],
+    ['30000,50', 30_000.5],
+  ])('reads the amount %s', (answer, amount) => {
+    expect(incomeFromApplication(answer)).toEqual({
+      grossIncome: amount,
+      grossMonthlyIncome: amount,
+      grossAnnualIncome: amount * 12,
+    });
+  });
+
+  it.each(['R50,001 – R75,000', 'over R100 000', '30.000', '', null, undefined])(
+    'takes %s for no amount',
+    (answer) => {
+      expect(incomeFromApplication(answer).grossMonthlyIncome).toBe(0);
+    },
+  );
 });

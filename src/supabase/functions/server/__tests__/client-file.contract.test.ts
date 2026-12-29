@@ -241,6 +241,37 @@ describe('what the file shows', () => {
   });
 });
 
+describe('the income of an import', () => {
+  const given = (grossMonthlyIncome: string) =>
+    kvStore.set(appKey, {
+      ...application,
+      application_data: { ...answered, grossMonthlyIncome },
+    });
+  const amount = { grossIncome: 45_500, grossMonthlyIncome: 45_500, grossAnnualIncome: 546_000 };
+
+  it('is on the file when it is an amount, and stored with the approval', async () => {
+    given('45500');
+    expect(await open()).toMatchObject(amount);
+    expect(await approve()).toMatchObject(amount);
+  });
+
+  it('gives way to one on the profile, also to one that was taken out', async () => {
+    given('45500');
+    const none = { grossIncome: 0, grossMonthlyIncome: 0, grossAnnualIncome: 0 };
+    await save({ ...(await open()), ...none });
+    expect(await open()).toMatchObject(none);
+    expect(await approve()).toMatchObject(none);
+  });
+
+  it('is no amount when a range was given', async () => {
+    given('R50,001 – R75,000');
+    expect(await open()).not.toHaveProperty('grossMonthlyIncome');
+    expect((await approve())._applicationMeta).toMatchObject({
+      grossMonthlyIncomeRange: 'R50,001 – R75,000',
+    });
+  });
+});
+
 describe('what staff do with it', () => {
   it('stores the answers with the first save, once, and never the list of their names', async () => {
     await save({ ...(await open()), taxNumber: '9000000000' });
