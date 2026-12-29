@@ -461,11 +461,10 @@ describe('deploy workflow wires the smoke as blocking', () => {
       2,
     );
     // A change to the shared will code alone redeploys.
-    expect(workflow).toContain("- 'src/shared/wills/**'");
+    expect(workflow).toContain("- 'src/shared/**'");
   });
 
   it('deploys the operating manual and checks public health and protected reads and writes', () => {
-    expect(workflow).toContain("- 'src/shared/operating-manual.ts'");
     expect(workflow).toMatch(
       /functions deploy operating-manual[\s\S]*post-deploy-smoke\.mjs --function operating-manual/,
     );
