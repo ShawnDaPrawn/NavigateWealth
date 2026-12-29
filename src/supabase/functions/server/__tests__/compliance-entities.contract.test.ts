@@ -200,12 +200,10 @@ describe('entity records', () => {
     expect((await call(entities, '/', { auth: asUser('a2', 'admin', []) })).status).toBe(403);
     const viewer = asUser('v', 'admin', ['view']);
     expect((await call(entities, '/', { auth: viewer })).status).toBe(200);
-    expect((await call(entities, '/', { body: COMPANY, auth: viewer })).status).toBe(403);
+    const saving = { body: COMPANY, auth: viewer };
+    expect((await call(entities, '/', saving)).status).toBe(403);
     const entity = await addCompany();
-    expect(
-      (await call(entities, `/${entity.id}`, { method: 'PUT', body: COMPANY, auth: viewer }))
-        .status,
-    ).toBe(403);
+    expect((await call(entities, `/${entity.id}`, { method: 'PUT', ...saving })).status).toBe(403);
     expect((await addPerson(entity.id, { roles: ['director'], fullName: 'A B' })).status).toBe(201);
     expect(
       (

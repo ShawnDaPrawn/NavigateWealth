@@ -22,6 +22,7 @@ import {
   type RegisterDefinition,
   type RegisterEntry,
 } from '../../../../../shared/compliance';
+import { midSentence } from '../../../../../shared/formatting/format';
 import { complianceApi, errorText } from '../api';
 import { useComplianceMutation } from '../hooks';
 import { formatDate, formatDateTime } from '../format';
@@ -153,7 +154,7 @@ export function EntryDialog({
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {entry ? 'Edit entry' : `Add to ${definition.name.toLowerCase()}`}
+            {entry ? 'Edit entry' : `Add to ${midSentence(definition.name)}`}
           </DialogTitle>
           <DialogDescription>
             {definition.basis}. {definition.guidance}
@@ -204,7 +205,7 @@ export function EntryDialog({
                     )
                   }
                   hint={hint(column)}
-                  error={invalid ? `Enter ${column.label.toLowerCase()}.` : undefined}
+                  error={invalid ? `Enter ${midSentence(column.label)}.` : undefined}
                   className={column.type === 'long' ? 'sm:col-span-2' : undefined}
                 >
                   {control(column, id, invalid)}

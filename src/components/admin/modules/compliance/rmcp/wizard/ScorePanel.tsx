@@ -10,14 +10,14 @@ import { DsCard, DsMeta } from '../../../../layout/page';
 import {
   RISK_BAND_LABELS,
   currentRating,
-  entityHasForeignPep,
-  pepCategoryOf,
+  ratingFloors,
   scoreAnswers,
   type FactorScore,
   type ComplianceEntity,
   type RiskReport,
   type RmcpFramework,
 } from '../../../../../../shared/compliance';
+import { midSentence } from '../../../../../../shared/formatting/format';
 import { BandPill } from '../../parts';
 
 /** The 0 to 100 scale, split where Medium and High begin. */
@@ -85,7 +85,8 @@ export function ScorePanel({
   const [open, setOpen] = useState(false);
   const score = scoreAnswers(framework, report.answers);
   const rating = currentRating(report, framework, entity);
-  const relevantMedia = report.adverseMedia.findings.some((f) => f.decision === 'relevant');
+  const floors = ratingFloors(report, framework, entity);
+  const highest = floors.filter((f) => f.band === floors[0].band);
 
   return (
     <DsCard aria-label="Risk score so far" className="lg:sticky lg:top-4">
@@ -122,26 +123,10 @@ export function ScorePanel({
         <div id="wizard-score-detail" className={cn('gap-3', open ? 'grid' : 'hidden', 'lg:grid')}>
           <ScaleBar framework={framework} score={rating.score} />
           <FactorBreakdown factors={score.factors} />
-          {score.alwaysHigh.length > 0 && (
+          {highest.length > 0 && (
             <p className="rounded-[4px] border border-amber-200 bg-nw-amber-100 px-3 py-2 text-[13px] text-nw-amber-700">
-              Rated High whatever the score: {score.alwaysHigh.join('; ').toLowerCase()}.
-            </p>
-          )}
-          {score.alwaysHigh.length === 0 && score.atLeastMedium.length > 0 && (
-            <p className="rounded-[4px] border border-amber-200 bg-nw-amber-100 px-3 py-2 text-[13px] text-nw-amber-700">
-              Rated at least Medium whatever the score:{' '}
-              {score.atLeastMedium.join('; ').toLowerCase()}.
-            </p>
-          )}
-          {score.band === 'low' && !relevantMedia && pepCategoryOf(report, framework, entity) && (
-            <p className="rounded-[4px] border border-amber-200 bg-nw-amber-100 px-3 py-2 text-[13px] text-nw-amber-700">
-              Rated {entityHasForeignPep(entity) ? 'High' : 'at least Medium'} whatever the score: a
-              politically exposed person is confirmed.
-            </p>
-          )}
-          {relevantMedia && (
-            <p className="rounded-[4px] border border-amber-200 bg-nw-amber-100 px-3 py-2 text-[13px] text-nw-amber-700">
-              Rated High: an adverse media result was marked relevant.
+              Rated {highest[0].band === 'high' ? 'High' : 'at least Medium'} whatever the score:{' '}
+              {highest.map((f) => midSentence(f.because)).join('; ')}.
             </p>
           )}
           {report.manualBand && (

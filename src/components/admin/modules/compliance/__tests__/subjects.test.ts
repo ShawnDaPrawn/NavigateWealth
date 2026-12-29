@@ -82,7 +82,8 @@ describe('staffToPerson', () => {
     expect(person.passportNumber).toBe('');
     expect(person.dateOfBirth).toBe('');
     expect(person.nationality).toBe('');
-    expect(person.roleLabel).toBe('Staff');
+    // Without a job title, the role they have on the system.
+    expect(person.roleLabel).toBe('Financial Adviser');
     expect(person.declared).toEqual([]);
     expect(person.proofOfAddressOnFile).toBe(false);
   });

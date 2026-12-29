@@ -9,8 +9,6 @@
  */
 
 import {
-  entityHasForeignPep,
-  entityPepCategory,
   entityScreeningSubjects,
   isEntityKind,
   isForeignPep,
@@ -28,6 +26,7 @@ import {
   nextReviewDate,
   pepCategoryOf,
   pepConfirmed,
+  ratingFloors,
   relationshipOf,
   reportNumber,
   requirementRows,
@@ -44,7 +43,6 @@ import {
 import {
   isRaise,
   type RiskBand,
-  scoreAnswers,
   type RmcpAnswers,
   type RmcpFramework,
   type SubjectKind,
@@ -602,22 +600,15 @@ export async function approve(
   // marked relevant, cannot be approved away to a lower rating.
   // The people behind an entity are read as they were frozen at sign-off.
   const frozenEntity = report.snapshot?.entity ?? null;
-  const locked =
-    scoreAnswers(framework, report.answers).alwaysHigh.length > 0 ||
-    entityHasForeignPep(frozenEntity) ||
-    report.adverseMedia.findings.some((f) => f.decision === 'relevant');
-  if (locked && band !== 'high') {
+  const [floor] = ratingFloors(report, framework, frozenEntity);
+  if (floor?.band === 'high' && band !== 'high') {
     throw new APIError(
       'The RMCP rates this person High whatever the score, so the rating cannot be lowered.',
       422,
       'RATING_LOCKED',
     );
   }
-  const floor =
-    scoreAnswers(framework, report.answers).atLeastMedium.length > 0 ||
-    pepConfirmed(report) ||
-    Boolean(entityPepCategory(frozenEntity));
-  if (floor && band === 'low') {
+  if ((floor || pepConfirmed(report)) && band === 'low') {
     throw new APIError(
       'The RMCP rates this person at least Medium, so the rating cannot be Low.',
       422,

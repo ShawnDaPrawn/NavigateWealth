@@ -9,11 +9,14 @@ import {
   handSearch,
   listInWords,
   mediaOutcome,
+  pepConfirmed,
   sanctionsChecked,
   sanctionsConfirmed,
+  scoreAnswers,
   type AdverseMedia,
   type MediaFinding,
   type RiskReport,
+  type RmcpFramework,
 } from '../../../../../../shared/compliance';
 import { formatDate, formatDateTime } from '../../format';
 import type { ReportModel } from './reportModel';
@@ -31,6 +34,31 @@ export function sanctionsTile(report: RiskReport): Tile {
   return sanctionsChecked(report)
     ? { label, value: 'Clear', tone: 'ok' }
     : { label, value: 'Not screened', tone: 'warn' };
+}
+
+/**
+ * A colleague's own answer needs no approval and sets no rating, so nothing
+ * else on the report carries it.
+ */
+const colleagueIsExposed = (report: RiskReport, framework: RmcpFramework) =>
+  report.subjectKind === 'staff' &&
+  framework.factors
+    .flatMap((f) => f.questions)
+    .some(
+      (q) =>
+        /politically exposed/i.test(q.text) && (q.answers[report.answers[q.id]]?.points ?? 0) > 0,
+    );
+
+export function exposureTile(report: RiskReport, framework: RmcpFramework): Tile {
+  const label = 'Politically exposed';
+  if (pepConfirmed(report) || colleagueIsExposed(report, framework)) {
+    return { label, value: ['Yes', report.pepCategory].filter(Boolean).join(': '), tone: 'warn' };
+  }
+  const { answered, questions } = scoreAnswers(framework, report.answers);
+  // Only a report that was stopped can leave the question open.
+  return report.status === 'stopped' && answered < questions
+    ? { label, value: 'Not answered', tone: 'na' }
+    : { label, value: 'No', tone: 'ok' };
 }
 
 export function mediaTile(media: AdverseMedia): Tile {
@@ -137,7 +165,7 @@ export function mediaPart(
   media: AdverseMedia,
   /** What a skipped check is called, and who signed when nobody is named on it. */
   { skipped, signedBy }: { skipped: string; signedBy: string },
-): NonNullable<ReportModel['media']> {
+): ReportModel['media'] {
   const by = media.ranBy || 'unknown';
   const said = handSearch(media);
   const count = media.findings.length;

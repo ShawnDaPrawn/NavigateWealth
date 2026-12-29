@@ -9,11 +9,10 @@ import {
   beneficialOwners,
   currentRating,
   entityCheckOf,
-  entityHasForeignPep,
-  entityPepCategory,
   identityVerified,
   isEntityKind,
   ratingChange,
+  ratingFloors,
   registrationLabel,
   rolesText,
   pepConfirmed,
@@ -26,10 +25,11 @@ import {
   type RmcpFramework,
   type SubjectRecord,
 } from '../../../../../../shared/compliance';
+import { midSentence } from '../../../../../../shared/formatting/format';
 import { formatDate, formatDateTime } from '../../format';
 import type { Person } from '../../subjects';
 import { checklistRows, type ChecklistRow } from '../subject/requirements';
-import { mediaPart, mediaTile, sanctionsTile, screeningPart } from './checksPart';
+import { exposureTile, mediaPart, mediaTile, sanctionsTile, screeningPart } from './checksPart';
 
 export type CheckTone = 'ok' | 'warn' | 'bad' | 'na';
 
@@ -170,7 +170,7 @@ export interface ReportModel {
     status: string;
     note: string;
     findings: Array<{ source: string; what: string; aiView: string; decision: string }>;
-  } | null;
+  };
   /** Staff only: the fit and proper checks kept on the person's record. */
   competence: Array<{ check: string; basis: string; result: string; tone: CheckTone }>;
   /** Clients only: purpose of the relationship and where the money comes from. */
@@ -251,8 +251,14 @@ export function buildReportModel(
   const bandLabel =
     report.status === 'stopped' ? 'Stopped: no rating' : `${RISK_BAND_LABELS[band]} risk`;
 
-  const relevantMedia = report.adverseMedia.findings.filter((f) => f.decision === 'relevant');
-  const exposedBehind = entityPepCategory(entity);
+  const floors = ratingFloors(report, framework, entity);
+  // The rules that set this rating. One for Medium changes nothing once the
+  // score is there by itself; one for High is named even then, because nobody
+  // may lower such a rating.
+  const setBy = floors.filter(
+    (f) => f.band === floors[0].band && (f.band === 'high' || scoreBand === 'low'),
+  );
+  const [floor] = setBy;
   const change = ratingChange(report, framework, entity);
   const signedBy = report.finalisedBy || report.createdByName || 'the adviser';
   const pep = pepConfirmed(report);
@@ -263,14 +269,16 @@ export function buildReportModel(
   let summary = `${firstName} is rated ${bandLabel.toLowerCase()} under the Navigate Wealth risk management and compliance programme, version ${version}.`;
   if (change) {
     summary += ` The answers give a score of ${score} (${lower(change.from)}); the rating was ${change.how} to ${lower(band)} by ${change.by || signedBy}.`;
-  } else if (scored.alwaysHigh.length) {
-    summary += ` An override applies: ${scored.alwaysHigh[0].toLowerCase()}.`;
-  } else if (scored.atLeastMedium.length && scoreBand === 'low') {
-    summary += ` The answers score ${score}, and the rating is at least medium because of: ${scored.atLeastMedium[0].toLowerCase()}.`;
-  } else if (relevantMedia.length && scoreBand !== 'high') {
-    summary += ' A relevant adverse media result makes the rating high.';
-  } else if ((exposedBehind || pep) && band !== scoreBand) {
-    summary += ` The answers score ${score}, and the rating is ${entityHasForeignPep(entity) ? 'high' : 'at least medium'} because ${entityKind ? 'a person behind it' : firstName} is politically exposed.`;
+  } else if (floor?.kind === 'answer') {
+    summary +=
+      floor.band === 'high'
+        ? ` An override applies: ${midSentence(floor.because)}.`
+        : ` The answers score ${score}, and the rating is at least medium because of: ${midSentence(floor.because)}.`;
+  } else if (floor && floor.band !== scoreBand) {
+    summary +=
+      floor.kind === 'media'
+        ? ' A relevant adverse media result makes the rating high.'
+        : ` The answers score ${score}, and the rating is ${floor.band === 'high' ? 'high' : 'at least medium'} because ${entityKind ? 'a person behind it' : firstName} is politically exposed.`;
   }
   if (stopped) {
     summary =
@@ -291,7 +299,12 @@ export function buildReportModel(
               'Approved with enhanced screening',
               `Approved by ${report.approvedBy || signedBy}. Closer supervision applies.`,
             ]
-          : ['Screening complete', 'No concerns recorded about competence or integrity.']
+          : [
+              'Screening complete',
+              band === 'low'
+                ? 'No concerns recorded about competence or integrity.'
+                : 'The answers behind the rating are listed below.',
+            ]
         : report.approvedAt
           ? pep
             ? ['Approved by senior management', 'Politically exposed. Approval is on record.']
@@ -398,16 +411,8 @@ export function buildReportModel(
   }
   tiles.push(
     sanctionsTile(report),
-    pep
-      ? {
-          label: 'Politically exposed',
-          value: `Yes${report.pepCategory ? `: ${report.pepCategory}` : ''}`,
-          tone: 'warn',
-        }
-      : // Only a report that was stopped can leave the question open.
-        stopped && scored.answered < scored.questions
-        ? { label: 'Politically exposed', value: 'Not answered', tone: 'na' }
-        : { label: 'Politically exposed', value: 'No', tone: 'ok' },
+    exposureTile(report, framework),
+    mediaTile(report.adverseMedia),
   );
   if (staff) {
     for (const [id, label] of [
@@ -424,8 +429,6 @@ export function buildReportModel(
         tone: row.status === 'done' ? 'ok' : row.need === 'optional' ? 'na' : 'warn',
       });
     }
-  } else {
-    tiles.push(mediaTile(report.adverseMedia));
   }
 
   // ── Page 2 ────────────────────────────────────────────────────────────────
@@ -462,13 +465,7 @@ export function buildReportModel(
   const totals = {
     score: `${score} of 100`,
     fromScore: stopped ? 'None' : RISK_BAND_LABELS[scoreBand],
-    overrides:
-      scored.alwaysHigh[0] ??
-      (relevantMedia.length
-        ? 'Relevant adverse media result'
-        : exposedBehind
-          ? 'A politically exposed person behind the entity'
-          : 'None'),
+    overrides: setBy.map((f, i) => (i ? midSentence(f.because) : f.because)).join('; ') || 'None',
     final: stopped ? 'None' : RISK_BAND_LABELS[band] + (change ? ` (${change.how})` : ''),
   };
 
@@ -507,13 +504,10 @@ export function buildReportModel(
   ];
 
   const { lists, decisions, screeningNote } = screeningPart(report, entityKind);
-  const needsMedia = rowById.has('media');
-  const media = staff
-    ? null
-    : mediaPart(report.adverseMedia, {
-        skipped: `${needsMedia ? 'Optional' : 'Not required'} for a ${lower(band)} rating under RMCP version ${version}.`,
-        signedBy,
-      });
+  const media = mediaPart(report.adverseMedia, {
+    skipped: `${rowById.has('media') ? 'Optional' : 'Not required'} for a ${lower(band)} rating under RMCP version ${version}.`,
+    signedBy,
+  });
 
   const competence: ReportModel['competence'] = staff
     ? rows
@@ -786,12 +780,7 @@ export function buildReportModel(
     scoreBand,
     band,
     bandLabel,
-    lowestAllowed:
-      scored.alwaysHigh.length || relevantMedia.length || entityHasForeignPep(entity)
-        ? 'high'
-        : scored.atLeastMedium.length || pep || exposedBehind
-          ? 'medium'
-          : '',
+    lowestAllowed: floors[0]?.band ?? (pep ? 'medium' : ''),
     mediumFrom: framework.mediumFrom,
     highFrom: framework.highFrom,
     summary,

@@ -352,26 +352,64 @@ export function identityVerified(identity: IdentityCheck): boolean {
   return identity.method === 'manual' && identity.photoCompared && identity.namesMatch;
 }
 
+/** A rule of the RMCP that a rating may not fall below, whatever the score. */
+export interface RatingFloor {
+  band: Exclude<RiskBand, 'low'>;
+  kind: 'answer' | 'media' | 'exposed';
+  /** What sets it: the answer as it reads, or the finding in words. */
+  because: string;
+}
+
+/**
+ * Every floor under a report's rating, the highest first. FICA s21F–H: foreign
+ * exposure is always High, domestic at least Medium, whatever the answers say.
+ * A confirmed list match counts like an answer, or the report is signed off as
+ * Low and nobody can approve it.
+ */
+export function ratingFloors(
+  report: Pick<RiskReport, 'answers' | 'adverseMedia'> & Partial<Pick<RiskReport, 'screening'>>,
+  framework: RmcpFramework,
+  /** Company and trust reports: a politically exposed person behind the entity sets a floor. */
+  entity?: ComplianceEntity | null,
+): RatingFloor[] {
+  const { alwaysHigh, atLeastMedium, declaredPep } = scoreAnswers(framework, report.answers);
+  const floor = (band: RatingFloor['band'], kind: RatingFloor['kind']) => (because: string) => ({
+    band,
+    kind,
+    because,
+  });
+  const relevant = report.adverseMedia.findings.some((f) => f.decision === 'relevant');
+  const foreign = entityHasForeignPep(entity);
+  const exposed = foreign
+    ? 'A foreign politically exposed person behind the entity'
+    : entityPepCategory(entity)
+      ? 'A politically exposed person behind the entity'
+      : pepMatchConfirmed(report)
+        ? 'Confirmed match on a list of politically exposed people'
+        : '';
+  // The person or the list is no second reason where the answer about exposure
+  // already asks for as much.
+  const answered = (foreign ? alwaysHigh : [...alwaysHigh, ...atLeastMedium]).includes(declaredPep);
+  const exposure = exposed && !answered ? [exposed] : [];
+  return [
+    ...alwaysHigh.map(floor('high', 'answer')),
+    ...(relevant ? ['Relevant adverse media result'] : []).map(floor('high', 'media')),
+    ...(foreign ? exposure : []).map(floor('high', 'exposed')),
+    ...atLeastMedium.map(floor('medium', 'answer')),
+    ...(foreign ? [] : exposure).map(floor('medium', 'exposed')),
+  ];
+}
+
 /** The rating a draft would get if finalised now. */
 export function currentRating(
   report: Pick<RiskReport, 'answers' | 'manualBand' | 'adverseMedia'> &
     Partial<Pick<RiskReport, 'screening'>>,
   framework: RmcpFramework,
-  /** Company and trust reports: a politically exposed person behind the entity sets a floor. */
   entity?: ComplianceEntity | null,
 ): { score: number; scoreBand: RiskBand; band: RiskBand } {
   const result = scoreAnswers(framework, report.answers);
-  const relevantMedia = report.adverseMedia.findings.some((f) => f.decision === 'relevant');
-  // FICA s21F–H: foreign exposure is always High, domestic at least Medium,
-  // whatever the answers say. A confirmed list match counts like an answer, or
-  // the report is signed off as Low and nobody can approve it.
-  const exposed = Boolean(entityPepCategory(entity)) || pepMatchConfirmed(report);
-  const calculated: RiskBand =
-    relevantMedia || entityHasForeignPep(entity)
-      ? 'high'
-      : exposed && result.band === 'low'
-        ? 'medium'
-        : result.band;
+  const [floor] = ratingFloors(report, framework, entity);
+  const calculated = floor && isRaise(result.scoreBand, floor.band) ? floor.band : result.scoreBand;
   // A rating chosen by hand can raise the calculated one, never lower it:
   // lowering is the approver's decision, taken when they approve.
   const manual = report.manualBand && isRaise(calculated, report.manualBand);

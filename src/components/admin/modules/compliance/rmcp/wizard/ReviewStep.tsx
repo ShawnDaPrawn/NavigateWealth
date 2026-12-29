@@ -28,12 +28,14 @@ import {
   needsSourceOfWealth,
   nextReviewDate,
   pepCategoryOf,
+  ratingFloors,
   relationshipOf,
   requirementsForBand,
   scoreAnswers,
   type RiskBand,
   type RmcpSettings,
 } from '../../../../../../shared/compliance';
+import { midSentence } from '../../../../../../shared/formatting/format';
 import { formatDate, plural, today } from '../../format';
 import { BandPill, Facts, Field } from '../../parts';
 import { blockerStep } from '../reportHelpers';
@@ -95,13 +97,13 @@ export function ReviewStep({
   const emptyLists = (screening?.lists ?? []).filter((l) => l.entries === 0).length;
   const media = report.adverseMedia;
   const relevantMedia = media.findings.filter((f) => f.decision === 'relevant').length;
-  const raisedBy = relevantMedia
-    ? 'a relevant adverse media result'
-    : score.alwaysHigh.length
-      ? 'an answer that the RMCP always rates High'
-      : score.atLeastMedium.length
-        ? 'an answer that the RMCP rates at least Medium'
-        : 'a politically exposed person';
+  const [floor] = ratingFloors(report, framework, entity);
+  const raisedBy =
+    floor?.kind === 'media'
+      ? 'a relevant adverse media result'
+      : floor?.kind === 'exposed'
+        ? 'a politically exposed person'
+        : `an answer that the RMCP ${floor?.band === 'high' ? 'always rates High' : 'rates at least Medium'}`;
   const mediaWaiting = media.findings.filter(
     (f) => f.aiView !== 'not_adverse' && !f.decision,
   ).length;
@@ -121,7 +123,7 @@ export function ReviewStep({
             title="Risk questions"
             detail={`${score.answered} of ${score.questions} answered · score ${rating.score} of 100${
               score.alwaysHigh.length
-                ? ` · always High: ${score.alwaysHigh.join('; ').toLowerCase()}`
+                ? ` · always High: ${score.alwaysHigh.map(midSentence).join('; ')}`
                 : ''
             }`}
             state={

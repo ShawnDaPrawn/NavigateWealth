@@ -515,22 +515,20 @@ function ScreeningSheet({ model }: { model: ReportModel }) {
         </div>
       )}
 
-      {m.media && (
-        <div>
-          <H2>Adverse media</H2>
-          {m.media.findings.length > 0 && (
-            <DocTable
-              label="Adverse media results"
-              columns="110px minmax(0,1.6fr) 96px minmax(0,1fr)"
-              head={['Source', 'What it says', 'AI view', 'Decision']}
-              rows={m.media.findings.map((f) => [f.source, f.what, f.aiView, f.decision])}
-            />
-          )}
-          <P className="mt-2">
-            <b className="text-[#0D1626]">{m.media.status}.</b> {m.media.note}
-          </P>
-        </div>
-      )}
+      <div>
+        <H2>Adverse media</H2>
+        {m.media.findings.length > 0 && (
+          <DocTable
+            label="Adverse media results"
+            columns="110px minmax(0,1.6fr) 96px minmax(0,1fr)"
+            head={['Source', 'What it says', 'AI view', 'Decision']}
+            rows={m.media.findings.map((f) => [f.source, f.what, f.aiView, f.decision])}
+          />
+        )}
+        <P className="mt-2">
+          <b className="text-[#0D1626]">{m.media.status}.</b> {m.media.note}
+        </P>
+      </div>
 
       {m.staff ? (
         <div>
