@@ -2,6 +2,7 @@
  * Shared Form Prefill Resolver — consolidates profile, keys, policies, and intake sources.
  */
 
+import { INA_RISK_PROFILE_ORDER } from '../../../shared/fna-calculations/investment.ts';
 import { getFormFieldMappings } from '../../../shared/form-prefill/form-field-registry.ts';
 import type {
   FormPrefillId,
@@ -245,12 +246,7 @@ function resolveCanonicalKey(
       'totalHouseholdMonthlyExpenditure',
       'profile_monthly_expenses',
     ],
-    profile_risk_tolerance: [
-      'riskTolerance',
-      'riskAssessment',
-      'profile_risk_tolerance',
-      'clientRiskProfile',
-    ],
+    profile_risk_tolerance: ['riskTolerance', 'profile_risk_tolerance', 'clientRiskProfile'],
     profile_investment_horizon: [
       'investmentHorizonYears',
       'investmentHorizon',
@@ -292,6 +288,18 @@ function resolveCanonicalKey(
   const picked = pickProfile(sources, keys);
   if (picked) {
     return { value: picked.value, source: picked.source, confidence: picked.confidence };
+  }
+
+  if (canonicalKey === 'profile_risk_tolerance') {
+    // The assessment's outcome ("Moderate"), which stays empty until it is completed.
+    const assessment = profile.riskAssessment as { riskCategory?: unknown } | undefined;
+    if (isEmptyValue(assessment?.riskCategory)) return null;
+    return {
+      value: assessment?.riskCategory,
+      source: 'profile',
+      confidence: 'exact',
+      sourceDetail: 'Risk assessment',
+    };
   }
 
   const fromMedicalAidPolicy = medicalAidValueFromPolicies(sources, canonicalKey);
@@ -369,6 +377,10 @@ function formatFormValue(
   if (formId === 'estate-fna-step1' && formField === 'familyInfo.maritalStatus') {
     return normalizeMaritalStatusForEstate(withMaritalRegime(value, profile.maritalRegime));
   }
+  if (formId === 'investment-ina-step1' && formField === 'clientRiskProfile') {
+    const riskProfile = String(value).trim().toLowerCase();
+    return INA_RISK_PROFILE_ORDER.find((option) => option === riskProfile);
+  }
   if (formId === 'medical-fna-step1') {
     if (formField === 'spousePartner') return Boolean(value);
     if (formField === 'existingHospitalCover') return normalizeHospitalTariff(value);
@@ -409,6 +421,7 @@ export async function resolveFormPrefill(
       resolved.value,
       sources.profile,
     );
+    if (isEmptyValue(proposedValue)) continue;
     const currentFormValue = getNestedValue(currentFormValues, mapping.formField);
 
     matches.push({

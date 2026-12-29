@@ -24,6 +24,25 @@ const mappingsOf = (formId: FormId) => (formId ? getFormFieldMappings(formId) : 
 const mappingOf = (formId: FormId, field: string) =>
   mappingsOf(formId).find((mapping) => mapping.formField === field);
 
+const SOURCE_LABELS: Record<string, string> = {
+  profile: 'Client profile',
+  client_keys: 'Client keys',
+  policies: 'Policies',
+  intake: 'Client intake',
+  fna_draft: 'FNA draft',
+  derived: 'Calculated',
+  template: 'Template',
+};
+
+/** The forms' codes for a marriage, which do not read as words. */
+const MARRIAGE: Record<string, string> = {
+  married_cop: 'Married in community of property',
+  married_in_community: 'Married in community of property',
+  married_anc: 'Married out of community (ANC)',
+  married_out_community: 'Married out of community of property',
+  married_customary: 'Customary marriage',
+};
+
 /** The label of a field of the form, for a field that found nothing. */
 export function fieldLabel(formId: FormId, field: string): string {
   return mappingOf(formId, field)?.label ?? field;
@@ -40,11 +59,18 @@ export function valueInWords(formId: FormId, match: PrefillMatch, value: unknown
     return formatRand(Number(text));
   }
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return formatDay(text);
-  // A stored code: "self-employed", "married_in_community".
+  if (MARRIAGE[text]) return MARRIAGE[text];
+  // A stored code: "self-employed".
   if (/^[a-z]+([_-][a-z]+)*$/.test(text)) {
     return text[0].toUpperCase() + text.slice(1).replaceAll('_', ' ');
   }
   return text;
+}
+
+/** Where a value comes from: "Client profile", or "DOB: 15 Jun 1985". */
+export function sourceInWords({ source, sourceDetail }: PrefillMatch): string {
+  const day = /\d{4}-\d{2}-\d{2}/;
+  return sourceDetail?.replace(day, (date) => formatDay(date)) ?? SOURCE_LABELS[source] ?? source;
 }
 
 /** What to fill in on the client's profile, of the things this form asks for. */

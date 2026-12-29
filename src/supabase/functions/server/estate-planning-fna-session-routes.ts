@@ -146,6 +146,7 @@ app.post('/save', async (c) => {
       adviserNotes: adviserNotes || '',
       createdAt: timestamp,
       updatedAt: timestamp,
+      createdBy: authUser.id,
     };
     // Stamped as the publish button does: readers take the newest publish date first.
     const session = saved.status === 'published' ? withPublished(saved, true, authUser.id) : saved;

@@ -23,6 +23,10 @@ interface Step2Props {
 }
 
 export function Step2SystemCalculation({ inputs, calculations, onNext, onBack }: Step2Props) {
+  // The recommendation counts the client too, so the plan of today has to as well.
+  const hasPlan = Boolean(inputs.existingPlanType || inputs.existingTotalPremium);
+  const membersNow = hasPlan ? 1 + (inputs.existingDependents ?? 0) : undefined;
+
   return (
     <div className="space-y-8">
       <Alert>
@@ -101,23 +105,23 @@ export function Step2SystemCalculation({ inputs, calculations, onNext, onBack }:
         </CardContent>
       </Card>
 
-      {/* Dependents Coverage */}
+      {/* Members to cover */}
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
             <Users className="w-5 h-5 text-primary" />
-            <CardTitle className="text-lg font-semibold">Dependents Coverage</CardTitle>
+            <CardTitle className="text-lg font-semibold">Members to Cover</CardTitle>
           </div>
-          <CardDescription>Recommended policy members</CardDescription>
+          <CardDescription>The client and everybody on the same medical aid</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {inputs.existingDependents !== undefined && (
+            {membersNow !== undefined && (
               <div className="p-3 bg-muted/30 rounded-lg border">
                 <p className="text-xs text-muted-foreground uppercase font-semibold tracking-wider mb-1">
-                  Current Dependents
+                  Members Now
                 </p>
-                <p className="text-lg font-medium">{inputs.existingDependents}</p>
+                <p className="text-lg font-medium">{membersNow}</p>
               </div>
             )}
             <div className="p-3 bg-muted/50 rounded-lg">

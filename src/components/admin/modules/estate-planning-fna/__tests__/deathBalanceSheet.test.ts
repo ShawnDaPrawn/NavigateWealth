@@ -406,6 +406,29 @@ describe('assumptions and advisory notes', () => {
     expect(calc(makeInputs()).advisoryNotes).toEqual([]);
   });
 
+  it('says that nobody recorded who a life policy pays, as the liquidity rests on it', () => {
+    const policy = (id: string, sumAssured: number, payableToEstate = true): LifePolicy => ({
+      id,
+      policyType: 'life_cover',
+      sumAssured,
+      ownership: 'client',
+      beneficiaryType: 'estate',
+      beneficiaries: [],
+      payableToEstate,
+    });
+    const notes = (lifePolicies: LifePolicy[]) =>
+      (calc(makeInputs({ lifePolicies })).advisoryNotes ?? []).filter((note) =>
+        note.startsWith('The policy register does not record who a life policy pays'),
+      );
+
+    // From the register: taken as paid to the estate, for want of an answer.
+    const [note] = notes([policy('policy-life:1', 2_000_000), policy('policy-life:2', 500_000)]);
+    expect(note).toContain('R2,500,000 of life cover is counted as paid to the estate');
+    // An answer somebody gave needs no such note.
+    expect(notes([policy('own', 2_000_000)])).toEqual([]);
+    expect(notes([policy('policy-life:1', 2_000_000, false)])).toEqual([]);
+  });
+
   it('says so when an asset has no base cost, instead of passing nil CGT off as worked out', () => {
     // What the Estate records step delivers from Assets & liabilities: a value,
     // with purchasePrice and unrealisedGain both 0.

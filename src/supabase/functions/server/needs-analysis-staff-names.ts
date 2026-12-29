@@ -10,8 +10,13 @@ import { resolveAdminDisplayNames } from './communication-service-helpers.ts';
 
 interface Signed {
   createdBy?: string;
+  /** The author of the tax and estate analyses made until December 2026. */
+  adviserId?: string;
   publishedBy?: string;
 }
+
+/** Those tax analyses hold the word "Adviser" as `createdBy`, and the estate ones nothing. */
+const author = ({ adviserId, createdBy }: Signed): string => adviserId ?? createdBy ?? '';
 
 /** The same records with `createdByName` and `publishedByName` beside the ids. */
 export async function withStaffNames<T extends object>(
@@ -19,11 +24,11 @@ export async function withStaffNames<T extends object>(
 ): Promise<(T & { createdByName?: string; publishedByName?: string })[]> {
   const signed = records as readonly (T & Signed)[];
   const names = await resolveAdminDisplayNames(
-    signed.flatMap((record) => [record.createdBy ?? '', record.publishedBy ?? '']),
+    signed.flatMap((record) => [author(record), record.publishedBy ?? '']),
   );
   return signed.map((record) => ({
     ...record,
-    createdByName: names.get(record.createdBy ?? ''),
+    createdByName: names.get(author(record)),
     publishedByName: names.get(record.publishedBy ?? ''),
   }));
 }

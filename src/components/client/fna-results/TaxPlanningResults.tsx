@@ -54,6 +54,12 @@ export function TaxPlanningResults({ fna }: TaxPlanningResultsProps) {
     finalResults.actualRADeduction;
   const taxableGain = incomeBeforeGain < 0 ? 0 : finalResults.taxableIncome - incomeBeforeGain;
 
+  // The adviser chooses what goes into the report. What they left out stays with them.
+  const advised = (recommendations ?? []).filter((rec) => rec.status !== 'rejected');
+  const savesTax =
+    finalResults.raTaxSavingPotential > 0 &&
+    advised.some((rec) => rec.impactValue === finalResults.raTaxSavingPotential);
+
   return (
     <div className="space-y-6">
       {/* Summary Banner */}
@@ -383,7 +389,7 @@ export function TaxPlanningResults({ fna }: TaxPlanningResultsProps) {
       )}
 
       {/* Recommendations */}
-      {recommendations && recommendations.length > 0 && (
+      {advised.length > 0 && (
         <Card className="border-gray-200">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
@@ -393,7 +399,7 @@ export function TaxPlanningResults({ fna }: TaxPlanningResultsProps) {
                 </div>
                 <CardTitle className="text-base">Tax Planning Recommendations</CardTitle>
               </div>
-              {finalResults.raTaxSavingPotential > 0 && (
+              {savesTax && (
                 <Badge className="bg-green-600 text-white hover:bg-green-700">
                   Potential Savings: {formatCurrency(finalResults.raTaxSavingPotential)}
                 </Badge>
@@ -401,7 +407,7 @@ export function TaxPlanningResults({ fna }: TaxPlanningResultsProps) {
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            {recommendations.map((rec) => (
+            {advised.map((rec) => (
               <div key={rec.id} className="p-4 bg-teal-50 rounded-lg border border-teal-100">
                 <div className="flex items-start gap-3">
                   <CheckCircle className="h-4 w-4 text-teal-600 flex-shrink-0 mt-0.5" />
@@ -410,19 +416,11 @@ export function TaxPlanningResults({ fna }: TaxPlanningResultsProps) {
                       <strong>{rec.title}</strong>
                     </p>
                     <p className="text-xs text-gray-600 mb-2">{rec.description}</p>
-                    <div className="flex items-center gap-2">
-                      {rec.impactValue > 0 && (
-                        <Badge variant="outline" className="bg-white">
-                          Impact: {formatCurrency(rec.impactValue)}
-                        </Badge>
-                      )}
-                      <Badge
-                        variant={rec.status === 'accepted' ? 'default' : 'outline'}
-                        className="capitalize"
-                      >
-                        {rec.status}
+                    {rec.impactValue > 0 && (
+                      <Badge variant="outline" className="bg-white">
+                        Impact: {formatCurrency(rec.impactValue)}
                       </Badge>
-                    </div>
+                    )}
                   </div>
                 </div>
               </div>

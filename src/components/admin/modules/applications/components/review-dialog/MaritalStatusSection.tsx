@@ -42,7 +42,7 @@ export function MaritalStatusSection({
             )}
           </div>
           {hasPartner(fv('maritalStatus')) && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <Label className="text-[11px] text-gray-400 uppercase tracking-wider font-medium flex items-center gap-1.5">
                 <Users className="h-3 w-3" /> Spouse / Partner Details

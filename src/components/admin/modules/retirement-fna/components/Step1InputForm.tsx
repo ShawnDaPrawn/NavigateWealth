@@ -138,24 +138,17 @@ export function Step1InputForm({
   // inputs, so it clears as soon as the adviser fixes what it names.
   const [checked, setChecked] = useState(false);
   const [activeTab, setActiveTab] = useState<string>('profile');
-  const [prefillStarted, setPrefillStarted] = useState(false);
 
-  const { PrefillUI, startPrefill } = useFormPrefill({
+  const { PrefillUI } = useFormPrefill({
     clientId: intakeMode ? undefined : clientId,
     formId: 'retirement-fna-step1',
     currentValues: data as Record<string, unknown>,
     onApplyValues: (values) => {
       setData((prev) => ({ ...prev, ...mapPrefillToRetirementInputs(values) }));
     },
+    autoStart: Object.keys(initialData).length === 0,
     autoOpenReview: !intakeMode,
   });
-
-  useEffect(() => {
-    if (clientId && !intakeMode && !prefillStarted && Object.keys(initialData).length === 0) {
-      setPrefillStarted(true);
-      void startPrefill();
-    }
-  }, [clientId, intakeMode, prefillStarted, initialData, startPrefill]);
 
   // After every render, so the reader always sees what is in the form now.
   useEffect(() => trackDraft?.(() => [data as RetirementFNAInputs, assumptions]));

@@ -1,21 +1,28 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { useFormPrefill } from '../../form-prefill';
 import { RetirementFNAResultsView } from '../components/RetirementFNAResultsView';
 import { calculateRetirementFNA } from '../utils/calculation-engine';
 import { Step1InputForm } from '../components/Step1InputForm';
 import { Step3ManualAdjustment } from '../components/Step3ManualAdjustment';
 
 const prefill = vi.hoisted(() => vi.fn());
-vi.mock('../../form-prefill', () => ({
-  useFormPrefill: ({
-    onApplyValues,
-  }: {
-    onApplyValues: (values: Record<string, unknown>) => void;
-  }) => ({
-    PrefillUI: null,
-    startPrefill: () => onApplyValues(prefill()),
-  }),
-}));
+// Like the real one: asks once when a new form opens for a client.
+vi.mock('../../form-prefill', async () => {
+  const { useEffect, useRef } = await import('react');
+  return {
+    useFormPrefill: (options: Parameters<typeof useFormPrefill>[0]) => {
+      const { clientId, autoStart, onApplyValues } = options;
+      const started = useRef(false);
+      useEffect(() => {
+        if (!clientId || !autoStart || started.current) return;
+        started.current = true;
+        onApplyValues(prefill());
+      });
+      return { PrefillUI: null };
+    },
+  };
+});
 
 function enter(label: RegExp, value: string) {
   const field = screen.getByLabelText(label);

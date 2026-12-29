@@ -196,15 +196,17 @@ export function Step1InformationGathering({
     mode: 'onChange',
   });
 
-  const [prefillStarted, setPrefillStarted] = React.useState(false);
+  const isNew = !hasPersistedRiskIntake(initialData);
 
   // Client keys reach this form only through the shared review prefill. The
   // review stays available throughout; only the automatic start is gated.
-  const { PrefillUI, startPrefill, refreshFromPolicies, refreshing } = useFormPrefill({
+  const { PrefillUI, refreshFromPolicies, refreshing } = useFormPrefill({
     // Only staff may read the record this way; a client's own form was refused.
     clientId: intakeMode ? undefined : clientId,
     formId: 'risk-fna-step1',
-    currentValues: form.getValues() as Record<string, unknown>,
+    currentValues: form.getValues as () => Record<string, unknown>,
+    startingValues: isNew ? DEFAULT_FORM_VALUES : undefined,
+    autoStart: isNew,
     autoOpenReview: !intakeMode,
     onApplyValues: (values) => {
       Object.entries(values).forEach(([key, value]) => {
@@ -215,13 +217,6 @@ export function Step1InformationGathering({
       });
     },
   });
-
-  React.useEffect(() => {
-    if (clientId && !hasPersistedRiskIntake(initialData) && !prefillStarted) {
-      setPrefillStarted(true);
-      void startPrefill();
-    }
-  }, [clientId, initialData, prefillStarted, startPrefill]);
 
   const populateFromInitialData = useCallback(
     (data: Partial<InformationGatheringInput>) => {

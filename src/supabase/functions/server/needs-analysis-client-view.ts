@@ -39,12 +39,23 @@ function withoutTheWhy(value: unknown, inChanges = false): unknown {
   );
 }
 
+/**
+ * Without the recommendations the adviser left out. They choose what goes into
+ * the client's report, and the record keeps what they decided against.
+ */
+export function withoutLeftOut<T extends { recommendations?: unknown }>(analysis: T): T {
+  const { recommendations } = analysis;
+  if (!Array.isArray(recommendations)) return analysis;
+  const kept = recommendations.filter((item) => (item as Row | null)?.status !== 'rejected');
+  return { ...analysis, recommendations: kept };
+}
+
 /** A published analysis as this caller may read it; null while it is not published. */
 export function publishedAnalysisFor(caller: ClientAccessCaller, analysis: unknown): unknown {
   if (!analysis || canHoldClientBook(caller.role)) return analysis ?? null;
   const row = analysis as Row;
   if (row.status !== 'published') return null;
-  const shown = withoutTheWhy(row) as Row;
+  const shown = withoutTheWhy(withoutLeftOut(row)) as Row;
   // The notes the client reads stand beside the results. The investment
   // analysis keeps the adviser's own among the answers, and shows them nowhere.
   const inputs = shown.inputs as Row | undefined;

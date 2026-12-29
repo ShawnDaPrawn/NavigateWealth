@@ -51,7 +51,7 @@ export function StepOrganDonation({
           </div>
 
           {organDonation.isDonor && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <FormField label="Donation Type">
                 <Select

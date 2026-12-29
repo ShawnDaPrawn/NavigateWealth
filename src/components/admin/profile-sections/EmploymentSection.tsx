@@ -120,7 +120,7 @@ export function EmploymentSection({
 
           {/* Employed Section */}
           {asksForEmployers(profileData.employmentStatus, employers) && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div className="space-y-4">
                 <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -437,7 +437,7 @@ export function EmploymentSection({
 
           {/* Self-Employed Section */}
           {isSelfEmployed(profileData.employmentStatus) && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div className="space-y-4">
                 <div
@@ -603,7 +603,7 @@ export function EmploymentSection({
 
           {!!profileData.additionalIncomeSources &&
             (profileData.additionalIncomeSources as unknown[]).length > 0 && (
-              <div className="contents">
+              <div className="space-y-4">
                 <Separator />
                 <div>
                   <h4 className="text-sm text-gray-700 mb-3">Additional income sources</h4>

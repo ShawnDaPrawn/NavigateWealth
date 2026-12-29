@@ -24,6 +24,7 @@ import {
   Shield,
 } from 'lucide-react';
 import { EstatePlanningFNA, formatCurrency } from '../../../services/fna-api';
+import { codesInWords } from '../../../shared/fna-calculations/words';
 import { NetEstateValueRow } from './NetEstateValueRow';
 
 interface EstatePlanningResultsProps {
@@ -244,8 +245,8 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
               </div>
               <div className="p-3 bg-gray-50 rounded-lg">
                 <p className="text-xs text-gray-600 mb-1">Marital Status</p>
-                <p className="text-gray-900 capitalize">
-                  {familyInfo.maritalStatus?.replace(/_/g, ' ') || 'Not specified'}
+                <p className="text-gray-900">
+                  {codesInWords(familyInfo.maritalStatus) || 'Not specified'}
                 </p>
               </div>
               <div className="p-3 bg-gray-50 rounded-lg">
@@ -265,7 +266,7 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
             )}
 
             {dependants.length > 0 && (
-              <div className="contents">
+              <div className="space-y-4">
                 <Separator />
                 <div>
                   <p className="text-xs text-gray-700 mb-2">
@@ -322,7 +323,7 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
 
           {/* Assets Breakdown */}
           {assets.length > 0 && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div>
                 <p className="text-xs text-gray-700 mb-3">
@@ -339,8 +340,8 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
                           {String(asset.description || asset.name || 'Asset')}
                         </p>
                         {asset.type && (
-                          <p className="text-gray-600 text-xs capitalize">
-                            {asset.type} {asset.subType ? `- ${asset.subType}` : ''}
+                          <p className="text-gray-600 text-xs">
+                            {codesInWords(asset.type, asset.subType)}
                           </p>
                         )}
                       </div>
@@ -356,7 +357,7 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
 
           {/* Liabilities Breakdown */}
           {liabilities.length > 0 && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div>
                 <p className="text-xs text-gray-700 mb-3">
@@ -373,9 +374,7 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
                           {String(liability.description || liability.name || 'Liability')}
                         </p>
                         {!!liability.type && (
-                          <p className="text-gray-600 text-xs capitalize">
-                            {String(liability.type)}
-                          </p>
+                          <p className="text-gray-600 text-xs">{codesInWords(liability.type)}</p>
                         )}
                       </div>
                       <p className="text-gray-900">
@@ -513,7 +512,7 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
           </div>
 
           {liquidityAvailable > 0 && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div className="space-y-2">
                 <div className="flex justify-between text-xs p-2 bg-green-50 rounded">
@@ -577,8 +576,8 @@ export function EstatePlanningResults({ fna }: EstatePlanningResultsProps) {
                   className="flex justify-between items-center text-xs p-3 bg-teal-50 rounded-lg border border-teal-100"
                 >
                   <div>
-                    <p className="text-gray-900 capitalize">
-                      {String(policy.policyType || 'Life Cover').replace(/_/g, ' ')}
+                    <p className="text-gray-900">
+                      {codesInWords(policy.policyType || 'life_cover')}
                     </p>
                     <p className="text-gray-600">
                       {policy.payableToEstate ? 'Payable to Estate' : 'Nominated Beneficiary'}

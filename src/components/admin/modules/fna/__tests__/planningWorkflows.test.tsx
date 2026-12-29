@@ -264,11 +264,22 @@ describe('financial planning, from intake to published results', () => {
     const view = render(
       <MedicalFNAWizard
         {...props}
-        intakePrefill={{ currentAge: 48, yearsWithoutCoverAfter35: 8, childrenCount: 2 }}
+        intakePrefill={{
+          currentAge: 48,
+          yearsWithoutCoverAfter35: 8,
+          childrenCount: 2,
+          existingPlanType: 'Classic Core',
+          existingDependents: 1,
+        }}
       />,
     );
     await click(/Run calculation/);
     expect(await screen.findByText('Late Joiner Penalty')).toBeTruthy();
+    // Both figures count the client: two are on the plan today, three should be.
+    expect(screen.getByText('Members Now').nextElementSibling?.textContent).toBe('2');
+    expect(
+      screen.getByText('"Family composition indicates 3 members to be covered."'),
+    ).toBeTruthy();
     await click(/Next: Adjustments/);
     const note = 'Review family benefits after school enrolment';
     edit(screen.getByPlaceholderText(/Explain any adjustments/), note);
@@ -287,6 +298,9 @@ describe('financial planning, from intake to published results', () => {
     expect(screen.getByText(note)).toBeTruthy();
     expect(screen.getByText('25%')).toBeTruthy();
     expect(screen.getByText('Hospital Cover Analysis')).toBeTruthy();
+    // There is a plan; only its hospital tariff was not filled in.
+    expect(screen.getByText('Not given')).toBeTruthy();
+    expect(screen.getByText('Optional')).toBeTruthy();
   });
 
   it('recalculates retirement assumptions before publication and displays the resulting shortfall', async () => {
@@ -398,6 +412,8 @@ describe('published analysis views', () => {
   it('shows structural risks from a calculated estate without a will', () => {
     const inputs = buildDefaultEstateInputs();
     inputs.willInfo.hasValidWill = 'no';
+    inputs.willInfo.guardianNominated = 'yes';
+    inputs.dependants = [{ name: 'Child', age: 9, relationship: 'child', specialNeeds: false }];
     const results = EstatePlanningCalculationService.calculateEstatePlan(inputs);
     render(
       <EstatePlanningResultsView
@@ -413,6 +429,14 @@ describe('published analysis views', () => {
     );
     expect(screen.getByText(/Structural Risks & Issues/)).toBeTruthy();
     expect(screen.getAllByText(/will/i).length).toBeGreaterThan(0);
+    const words = document.body.textContent;
+    expect(words).toContain('2 Critical Risks Identified');
+    expect(words).toContain('Address 2 critical estate planning risks urgently');
+    expect(words).toContain('Net Estate for Heirs-R55,000');
+    expect(words).toContain('Capital Management: None');
+    expect(screen.getByText('Liquidity Status').nextElementSibling?.textContent).toBe(
+      'Severe risk',
+    );
   });
   it('shows the investment funding gap and delegates PDF export', () => {
     const onDownloadPDF = vi.fn();
@@ -449,7 +473,14 @@ describe('published analysis views', () => {
         portfolioSummary,
         economicAssumptions: {
           inflationRate: DEFAULT_ECONOMIC_ASSUMPTIONS.longTermInflationRate,
-          realReturnsByProfile: DEFAULT_ECONOMIC_ASSUMPTIONS.expectedRealReturns,
+          // The database gives a stored object back in its own order of fields.
+          realReturnsByProfile: {
+            growth: 0.065,
+            balanced: 0.05,
+            moderate: 0.035,
+            aggressive: 0.08,
+            conservative: 0.02,
+          },
         },
         goalResults: [],
         recommendations: [],
@@ -458,6 +489,11 @@ describe('published analysis views', () => {
     render(<InvestmentINAResultsView session={session} onDownloadPDF={onDownloadPDF} />);
     expect(screen.getByText('NEEDS ATTENTION')).toBeTruthy();
     expect(screen.getByText(/^-.*50[ ,]000/)).toBeTruthy();
+    expect(
+      screen
+        .getAllByText(/^(conservative|moderate|balanced|growth|aggressive)$/)
+        .map((one) => one.textContent),
+    ).toEqual(['conservative', 'moderate', 'balanced', 'growth', 'aggressive']);
     fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
     expect(onDownloadPDF).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();

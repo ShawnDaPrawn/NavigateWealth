@@ -3,20 +3,22 @@ import { fireEvent, render, screen, waitFor } from '@/test/utils';
 import type { useFormPrefill } from '../../form-prefill';
 import { Step1InputForm } from '../components/Step1InputForm';
 
-const startPrefill = vi.hoisted(() => vi.fn());
+const starts = vi.hoisted(() => vi.fn());
 vi.mock('../../form-prefill', () => ({
-  useFormPrefill: ({ onApplyValues }: Parameters<typeof useFormPrefill>[0]) => ({
-    PrefillUI: null,
-    startPrefill,
-    refreshing: false,
-    refreshFromPolicies: () =>
-      onApplyValues({
-        existingPlanType: 'Savings plan',
-        existingTotalPremium: 2800,
-        existingLJP: null,
-        childrenCount: undefined,
-      }),
-  }),
+  useFormPrefill: ({ autoStart, onApplyValues }: Parameters<typeof useFormPrefill>[0]) => {
+    starts(autoStart);
+    return {
+      PrefillUI: null,
+      refreshing: false,
+      refreshFromPolicies: () =>
+        onApplyValues({
+          existingPlanType: 'Savings plan',
+          existingTotalPremium: 2800,
+          existingLJP: null,
+          childrenCount: undefined,
+        }),
+    };
+  },
 }));
 
 const tab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
@@ -31,7 +33,7 @@ it('applies policy details without overwriting unrelated household and premium e
   tab('Existing cover');
   enter(/Current Late Joiner Penalty/, '120');
   enter(/Medical Savings Account/, '6300');
-  enter('Number of Dependents', '3');
+  enter(/Dependants on This Plan/, '3');
   fireEvent.click(screen.getByText('Load from Policies'));
   expect(screen.getByDisplayValue('Savings plan')).toBeTruthy();
   enter(/Total Monthly Premium/, '2850.50');
@@ -39,7 +41,7 @@ it('applies policy details without overwriting unrelated household and premium e
   enter('Current Age', '44');
   fireEvent.click(screen.getByText('Run calculation'));
   await waitFor(() => expect(next).toHaveBeenCalledOnce());
-  expect(startPrefill).toHaveBeenCalledOnce();
+  expect(starts).toHaveBeenLastCalledWith(true);
   expect(next.mock.calls[0][0]).toMatchObject({
     childrenCount: 2,
     adultDependantsCount: 1,

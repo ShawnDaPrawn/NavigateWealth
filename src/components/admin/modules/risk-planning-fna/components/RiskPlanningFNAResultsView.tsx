@@ -97,7 +97,7 @@ export function RiskPlanningFNAResultsView({ fna }: RiskPlanningFNAResultsViewPr
           </div>
 
           {hasOverride && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div className="p-3 bg-muted/50 rounded-md space-y-2 text-sm">
                 <p>
@@ -115,7 +115,7 @@ export function RiskPlanningFNAResultsView({ fna }: RiskPlanningFNAResultsViewPr
           )}
 
           {need.assumptions && need.assumptions.length > 0 && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div>
                 <p className="text-sm font-medium mb-2">Assumptions:</p>
@@ -131,7 +131,7 @@ export function RiskPlanningFNAResultsView({ fna }: RiskPlanningFNAResultsViewPr
           )}
 
           {need.riskNotes && need.riskNotes.length > 0 && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div>
                 <p className="text-sm font-medium mb-2">Risk Notes:</p>

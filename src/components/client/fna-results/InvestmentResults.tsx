@@ -24,6 +24,8 @@ import {
   BarChart3,
 } from 'lucide-react';
 import { InvestmentINA, formatCurrency } from '../../../services/fna-api';
+import { INA_RISK_PROFILE_ORDER } from '../../../shared/fna-calculations/investment';
+import { codeInWords } from '../../../shared/fna-calculations/words';
 
 interface InvestmentResultsProps {
   fna: InvestmentINA;
@@ -76,6 +78,11 @@ export function InvestmentResults({ fna }: InvestmentResultsProps) {
   const goalResults = (results?.goalResults || []) as unknown as GoalResult[];
   const recommendations = results?.recommendations || [];
   const economicAssumptions = results?.economicAssumptions;
+  // What the projection counts. The client's policies can say something else.
+  const paidTowardsGoals = (inputs?.goals ?? []).reduce(
+    (total, goal) => total + (Number(goal.currentContributionToGoal) || 0),
+    0,
+  );
 
   return (
     <div className="space-y-6">
@@ -110,10 +117,8 @@ export function InvestmentResults({ fna }: InvestmentResultsProps) {
                   </p>
                 </div>
                 <div className="bg-white p-3 rounded-lg border border-purple-100">
-                  <p className="text-xs text-gray-600 mb-1">Monthly Contributions</p>
-                  <p className="text-gray-900">
-                    {formatCurrency(inputs?.totalDiscretionaryMonthlyContributions || 0)}
-                  </p>
+                  <p className="text-xs text-gray-600 mb-1">Monthly Contributions to Goals</p>
+                  <p className="text-gray-900">{formatCurrency(paidTowardsGoals)}</p>
                 </div>
               </div>
             </div>
@@ -133,7 +138,7 @@ export function InvestmentResults({ fna }: InvestmentResultsProps) {
                 <CardTitle className="text-base">Portfolio Overview</CardTitle>
               </div>
               <Badge
-                className={`${getHealthColor(portfolioSummary.overallPortfolioHealth)} capitalize`}
+                className={`${getHealthColor(portfolioSummary.overallPortfolioHealth)} text-white capitalize`}
               >
                 {portfolioSummary.overallPortfolioHealth.replace(/-/g, ' ')}
               </Badge>
@@ -286,9 +291,7 @@ export function InvestmentResults({ fna }: InvestmentResultsProps) {
                         {goal.goalName || `Goal ${index + 1}`}
                       </h4>
                       {goal.goalType && (
-                        <p className="text-xs text-gray-600 capitalize">
-                          {goal.goalType.replace(/_/g, ' ')}
-                        </p>
+                        <p className="text-xs text-gray-600">{codeInWords(goal.goalType)}</p>
                       )}
                     </div>
                     <Badge
@@ -466,7 +469,7 @@ export function InvestmentResults({ fna }: InvestmentResultsProps) {
 
           {/* Real Returns by Risk Profile */}
           {inputs?.expectedRealReturns && (
-            <div className="contents">
+            <div className="space-y-4">
               <Separator />
               <div>
                 <p className="text-xs text-gray-700 mb-2">
@@ -475,7 +478,7 @@ export function InvestmentResults({ fna }: InvestmentResultsProps) {
                   </strong>
                 </p>
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-                  {Object.entries(inputs.expectedRealReturns).map(([profile, rate]) => (
+                  {INA_RISK_PROFILE_ORDER.map((profile) => (
                     <div
                       key={profile}
                       className={`p-2 rounded-lg border text-center ${
@@ -486,7 +489,7 @@ export function InvestmentResults({ fna }: InvestmentResultsProps) {
                     >
                       <p className="text-xs text-gray-600 capitalize">{profile}</p>
                       <p className="text-sm text-gray-900">
-                        {((rate as number) * 100).toFixed(1)}%
+                        {(inputs.expectedRealReturns[profile] * 100).toFixed(1)}%
                       </p>
                     </div>
                   ))}

@@ -154,7 +154,7 @@ taxPlanningRoutes.post('/save', async (c) => {
       createdAt: timestamp,
       updatedAt: timestamp,
       generatedAt: timestamp,
-      createdBy: 'Adviser', // Default for now since we don't have user name
+      createdBy: authUser.id,
     };
     // Stamped as the publish button does: readers take the newest publish date first.
     const session = saved.status === 'published' ? withPublished(saved, true, authUser.id) : saved;

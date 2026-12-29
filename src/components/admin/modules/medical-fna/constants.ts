@@ -18,6 +18,17 @@ export const WIZARD_STEPS = buildFNAWizardSteps({
   4: 'Check the result and publish it',
 });
 
+/** What a new form holds in the fields the record can fill. None of it is an answer. */
+export const STARTING_VALUES = {
+  netMonthlyIncome: 0,
+  spousePartner: false,
+  childrenCount: 0,
+  existingTotalPremium: 0,
+  existingMSA: 0,
+  existingLJP: 0,
+  existingDependents: 0,
+};
+
 // ==================== CALCULATION CONSTANTS ====================
 
 /**

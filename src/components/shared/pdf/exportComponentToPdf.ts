@@ -36,8 +36,9 @@ const PRINT_CSS = `
   html, body { height: auto !important; min-height: 0 !important; overflow: visible !important; }
   body > :not(.${PRINT_LAYER}) { display: none !important; }
   .${PRINT_LAYER} { position: static !important; width: auto !important; height: auto !important; }
-  .${PRINT_LAYER} [data-slot='card-header'] { break-after: avoid; }
+  .${PRINT_LAYER} [data-slot='card-header'] { break-inside: avoid; break-after: avoid; }
   .${PRINT_LAYER} [data-slot='card-content'] > * { break-inside: avoid; }
+  .${PRINT_LAYER} .grid > [data-slot='card'] { break-inside: avoid; }
 }`;
 
 export async function exportComponentToPdf(

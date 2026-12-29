@@ -45,6 +45,7 @@ import {
   FormLabel,
   FormMessage,
 } from '../../../../ui/form';
+import { STARTING_VALUES } from '../constants';
 import { MedicalFNAInputSchema, MedicalFNAFormValues } from '../schema';
 import { MedicalFNAInputs } from '../types';
 import { useFormPrefill } from '../../form-prefill';
@@ -155,7 +156,7 @@ export function Step1InputForm({
     },
   });
 
-  const [prefillStarted, setPrefillStarted] = React.useState(false);
+  const isNew = !initialData || Object.keys(initialData).length === 0;
 
   // The Regulation 13 inputs replace "years without cover" once captured.
   const creditableCoverage = form.watch('creditableCoverageYearsAfter21');
@@ -165,11 +166,13 @@ export function Step1InputForm({
 
   // Client keys reach this form only through the shared review prefill. The
   // review stays available throughout; only the automatic start is gated.
-  const { PrefillUI, startPrefill, refreshFromPolicies, refreshing } = useFormPrefill({
+  const { PrefillUI, refreshFromPolicies, refreshing } = useFormPrefill({
     // Only staff may read the record this way; a client's own form was refused.
     clientId: intakeMode ? undefined : clientId,
     formId: 'medical-fna-step1',
-    currentValues: form.getValues() as Record<string, unknown>,
+    currentValues: form.getValues as () => Record<string, unknown>,
+    startingValues: isNew ? STARTING_VALUES : undefined,
+    autoStart: isNew,
     autoOpenReview: !intakeMode,
     onApplyValues: (values) => {
       Object.entries(values).forEach(([key, value]) => {
@@ -181,13 +184,6 @@ export function Step1InputForm({
       });
     },
   });
-
-  React.useEffect(() => {
-    if (clientId && (!initialData || Object.keys(initialData).length === 0) && !prefillStarted) {
-      setPrefillStarted(true);
-      void startPrefill();
-    }
-  }, [clientId, initialData, prefillStarted, startPrefill]);
 
   const answers = () => form.getValues() as MedicalFNAInputs;
   // After every render, so the reader always sees what is in the form now.
@@ -632,7 +628,7 @@ export function Step1InputForm({
                     name="existingDependents"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Number of Dependents</FormLabel>
+                        <FormLabel>Dependants on This Plan (Without the Client)</FormLabel>
                         <FormControl>
                           <NumberInputField
                             name={field.name}

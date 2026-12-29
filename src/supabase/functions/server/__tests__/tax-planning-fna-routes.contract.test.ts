@@ -286,7 +286,7 @@ describe('POST /save', () => {
       adjustments: [],
       recommendations: [],
       adviserNotes: '',
-      createdBy: 'Adviser',
+      createdBy: 'admin-1',
     });
     expect(String(data.id)).toMatch(new RegExp(`^${CLIENT_A}-v1-[0-9a-f]{8}$`));
   });

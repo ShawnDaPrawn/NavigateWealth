@@ -1,5 +1,5 @@
 import type { EstateAdjustableAssumptions, EstatePlanningAdviserAdjustments } from './types';
-import { formatCurrency } from './utils';
+import { formatCurrencyWhole } from '../../../../utils/currencyFormatter';
 
 const OVERRIDE_LABELS: Record<keyof EstateAdjustableAssumptions, string> = {
   executorFeePercentage: 'Executor fee',
@@ -17,7 +17,7 @@ function describeOverride(key: keyof EstateAdjustableAssumptions, value: unknown
   if (key === 'cgtMarginalRate') {
     return `${OVERRIDE_LABELS[key]}: ${Math.round(Number(value) * 10000) / 100}%`;
   }
-  return `${OVERRIDE_LABELS[key]}: R${formatCurrency(Number(value))}`;
+  return `${OVERRIDE_LABELS[key]}: ${formatCurrencyWhole(Number(value))}`;
 }
 
 /** The assumptions the adviser changed, one line each. */

@@ -7,7 +7,7 @@
  * loaded by the wizard. Nothing is applied without the adviser seeing it.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { Alert, AlertDescription } from '../../../../ui/alert';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../ui/card';
@@ -28,22 +28,15 @@ import { FNASectionTrigger, FNAStep1Problems, FNAStepNavigation } from '../../fn
 import type { FNAStep1Problem } from '../../fna';
 import { useFormPrefill } from '../../form-prefill';
 import type { EstatePlanningInputs, FamilyInformation, WillInformation } from '../types';
-import { formatCurrency } from '../utils';
+import { formatCurrencyWhole } from '../../../../../utils/currencyFormatter';
+import { ESTATE_MARITAL_STATUS_LABELS } from '../../../../../shared/fna-calculations/words';
 import {
+  buildDefaultEstateInputs,
   ESTATE_STEP1_TAB_LABELS,
   findEstateStep1Problem,
   mergePrefillIntoEstateInputs,
   type EstateStep1Tab,
 } from './estateWizardInputs';
-
-const MARITAL_STATUS_LABELS: Record<FamilyInformation['maritalStatus'], string> = {
-  single: 'Single',
-  married_cop: 'Married in community of property',
-  married_anc: 'Married out of community (ANC)',
-  married_customary: 'Customary marriage',
-  divorced: 'Divorced',
-  widowed: 'Widowed',
-};
 
 const WILL_OPTIONS: Record<WillInformation['hasValidWill'], string> = {
   yes: 'Yes',
@@ -57,6 +50,9 @@ const EXECUTOR_OPTIONS: Record<WillInformation['executorNominated'], string> = {
   none: 'None',
   unknown: 'Unknown',
 };
+
+/** Age 0 and "single" are how a new analysis starts, and nobody's answers. */
+const STARTING_VALUES: Record<string, unknown> = { ...buildDefaultEstateInputs() };
 
 interface Step1Props {
   clientId: string;
@@ -75,7 +71,6 @@ export function Step1InformationGathering({
   autoStartPrefill,
 }: Step1Props) {
   const [activeTab, setActiveTab] = useState<EstateStep1Tab>('family');
-  const [prefillStarted, setPrefillStarted] = useState(false);
   // Set by a refused "Run calculation". From then on the notice follows the
   // inputs, so it clears as soon as the adviser fixes what it names.
   const [checked, setChecked] = useState(false);
@@ -85,19 +80,14 @@ export function Step1InformationGathering({
     : null;
 
   // The review stays available throughout; only the automatic start is gated.
-  const { PrefillUI, startPrefill } = useFormPrefill({
+  const { PrefillUI } = useFormPrefill({
     clientId,
     formId: 'estate-fna-step1',
     currentValues: inputs as unknown as Record<string, unknown>,
+    startingValues: autoStartPrefill ? STARTING_VALUES : undefined,
+    autoStart: autoStartPrefill,
     onApplyValues: (values) => onChange(mergePrefillIntoEstateInputs(inputs, values)),
   });
-
-  useEffect(() => {
-    if (autoStartPrefill && clientId && !prefillStarted) {
-      setPrefillStarted(true);
-      void startPrefill();
-    }
-  }, [autoStartPrefill, clientId, prefillStarted, startPrefill]);
 
   const setFamily = (updates: Partial<FamilyInformation>) =>
     onChange({ ...inputs, familyInfo: { ...inputs.familyInfo, ...updates } });
@@ -192,7 +182,7 @@ export function Step1InformationGathering({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {Object.entries(MARITAL_STATUS_LABELS).map(([value, label]) => (
+                    {Object.entries(ESTATE_MARITAL_STATUS_LABELS).map(([value, label]) => (
                       <SelectItem key={value} value={value}>
                         {label}
                       </SelectItem>
@@ -321,17 +311,17 @@ export function Step1InformationGathering({
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="rounded-lg border p-3">
                   <p className="text-muted-foreground">Assets ({inputs.assets.length})</p>
-                  <p className="text-lg font-semibold">R{formatCurrency(totalAssets)}</p>
+                  <p className="text-lg font-semibold">{formatCurrencyWhole(totalAssets)}</p>
                 </div>
                 <div className="rounded-lg border p-3">
                   <p className="text-muted-foreground">Liabilities ({inputs.liabilities.length})</p>
-                  <p className="text-lg font-semibold">R{formatCurrency(totalLiabilities)}</p>
+                  <p className="text-lg font-semibold">{formatCurrencyWhole(totalLiabilities)}</p>
                 </div>
                 <div className="rounded-lg border p-3">
                   <p className="text-muted-foreground">
                     Life policies ({inputs.lifePolicies.length})
                   </p>
-                  <p className="text-lg font-semibold">R{formatCurrency(totalCover)}</p>
+                  <p className="text-lg font-semibold">{formatCurrencyWhole(totalCover)}</p>
                 </div>
               </div>
               {inputs.assets.length === 0 && (

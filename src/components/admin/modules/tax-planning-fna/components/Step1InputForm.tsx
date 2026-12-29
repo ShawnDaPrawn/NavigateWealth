@@ -94,7 +94,6 @@ export function Step1InputForm({
   trackDraft,
 }: Step1Props) {
   const [activeTab, setActiveTab] = useState<string>('profile');
-  const [prefillStarted, setPrefillStarted] = useState(false);
 
   const [formData, setFormData] = React.useState<TaxPlanningInputs>({
     ...UNANSWERED,
@@ -103,7 +102,7 @@ export function Step1InputForm({
   // A typed zero is an answer, which its value alone does not show.
   const [answered, setAnswered] = useState<readonly string[]>(() => Object.keys(initialData));
 
-  const { PrefillUI, startPrefill } = useFormPrefill({
+  const { PrefillUI } = useFormPrefill({
     // Only staff may read the record this way; a client's own form was refused.
     clientId: intakeMode ? undefined : clientId,
     formId: 'tax-fna-step1',
@@ -111,20 +110,13 @@ export function Step1InputForm({
     currentValues: Object.fromEntries(
       Object.entries(formData).filter(([field]) => answered.includes(field)),
     ),
+    autoStart: Object.keys(initialData).length === 0,
     autoOpenReview: !intakeMode,
     onApplyValues: (values) => {
       setFormData((prev) => ({ ...prev, ...(values as Partial<TaxPlanningInputs>) }));
       setAnswered((prev) => [...prev, ...Object.keys(values)]);
     },
   });
-
-  useEffect(() => {
-    const isInitialDataEmpty = Object.keys(initialData).length === 0;
-    if (clientId && !prefillStarted && isInitialDataEmpty) {
-      setPrefillStarted(true);
-      void startPrefill();
-    }
-  }, [clientId, prefillStarted, initialData, startPrefill]);
 
   // After every render, so the reader always sees what is in the form now.
   useEffect(() => trackDraft?.(() => formData));

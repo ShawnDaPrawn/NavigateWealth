@@ -344,6 +344,32 @@ describe('estate liquidity', () => {
     expect(report).toContain('unused abatement');
   });
 
+  it('writes the stored codes as words', async () => {
+    const report = await published('estate', {
+      inputs: {
+        familyInfo: { fullName: 'Made-up Client', age: 60, maritalStatus: 'married_anc' },
+        dependants: [],
+        assets: [
+          {
+            type: 'property',
+            subType: 'primary_residence',
+            description: 'House',
+            currentValue: 1,
+          },
+          { type: 'retirement', subType: 'ra', description: 'Fund', currentValue: 1 },
+        ],
+        liabilities: [{ type: 'vehicle_finance', description: 'Car', outstandingBalance: 1 }],
+        lifePolicies: [{ policyType: 'group_life', sumAssured: 1, payableToEstate: true }],
+      },
+    });
+    expectValue('Marital Status', 'Married out of community (ANC)');
+    expect(report).toContain('Property - Primary residence');
+    expect(report).toContain('Retirement - Retirement annuity');
+    expect(report).toContain('Vehicle finance');
+    expect(report).toContain('Group life');
+    expect(report).not.toMatch(/[a-z]_[a-z]/);
+  });
+
   it('shows the net estate the adviser worked out, not everything the client owns', async () => {
     const report = await published('estate', {
       inputs: {
@@ -399,6 +425,35 @@ it.each(['investment', 'tax', 'retirement'] as const)(
   },
 );
 
+it('lists the assumed returns from cautious to aggressive, in whatever order they are stored', async () => {
+  const report = await published('investment', {
+    inputs: {
+      clientRiskProfile: 'moderate',
+      // From the client's policies, which these goals are not paid from.
+      totalDiscretionaryMonthlyContributions: 900,
+      goals: [{ currentContributionToGoal: 2500 }, { currentContributionToGoal: 500 }, {}],
+      // The database keeps a stored object's fields in its own order.
+      expectedRealReturns: {
+        growth: 0.065,
+        balanced: 0.05,
+        moderate: 0.035,
+        aggressive: 0.08,
+        conservative: 0.02,
+      },
+    },
+    results: {
+      portfolioSummary: { overallPortfolioHealth: 'critical' },
+      goalResults: [{ goalName: 'Studies', goalType: 'wealth-creation' }],
+      recommendations: [],
+    },
+  });
+  expect(report).toContain('conservative2.0%moderate3.5%balanced5.0%growth6.5%aggressive8.0%');
+  expect(report).toContain('Wealth creation');
+  expectValue('Monthly Contributions to Goals', 'R 3 000');
+  // On a solid colour, where a badge's own violet words cannot be read.
+  expect(screen.getByText('critical').className).toMatch(/bg-red-600.* text-white/);
+});
+
 it('separates senior rebates, medical credits and remaining TFSA room on a mixed income report', async () => {
   const report = await published('tax', {
     inputs: {
@@ -442,6 +497,7 @@ it('separates senior rebates, medical credits and remaining TFSA room on a mixed
     recommendations: [
       { id: 'ra', title: 'Add to pension', status: 'accepted', impactValue: 1800 },
       { id: 'tfsa', title: 'Review next year', status: 'pending' },
+      { id: 'int', title: 'Move the savings account', status: 'rejected', impactValue: 2790 },
     ],
     adviserNotes: 'Check annual limits',
   });
@@ -450,6 +506,10 @@ it('separates senior rebates, medical credits and remaining TFSA room on a mixed
   expectValue('Foreign Income', 'R 27 000');
   expect(report).toContain('R 0 of room left this year, R 50 000 lifetime capacity');
   expect(report).toContain('Impact: R 1 800');
+  expect(report).toContain('Potential Savings: R 1 800');
+  // The adviser was told that what they leave out is not in the client's report.
+  expect(report).not.toContain('Move the savings account');
+  expect(report).not.toMatch(/accepted|rejected|pending/i);
   expect(report).toContain('Check annual limits');
   expect(report).toContain('No foreign credits assumed');
 });

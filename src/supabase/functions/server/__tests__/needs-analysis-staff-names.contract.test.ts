@@ -95,6 +95,33 @@ describe('who made an analysis or a will', () => {
     ]);
   });
 
+  it.each<[string, Routes, string, object, object]>([
+    ['tax', tax, `/client/${CLIENT}`, { createdBy: 'Adviser' }, { finalResults: {} }],
+    ['estate', estate, `/client/${CLIENT}/sessions`, { createdBy: undefined }, { results: {} }],
+  ])(
+    'is named on the %s analysis that is saved now, and on one saved before',
+    async (kind, app, path, before, body) => {
+      // Until December 2026 these two kept the author as `adviserId` alone.
+      kvStore.set(`${kind}-planning-fna:client:${CLIENT}:1`, {
+        ...record('1'),
+        ...before,
+        adviserId: AUTHOR,
+      });
+      seedFnaUser('sam', { id: PUBLISHER, role: 'admin' });
+      const saved = await app.request('/save', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer sam', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId: CLIENT, inputs: {}, status: 'published', ...body }),
+      });
+      expect(saved.status).toBe(200);
+
+      expect(await data(app, path)).toEqual([
+        expect.objectContaining({ createdBy: PUBLISHER, createdByName: 'Sam Naidoo' }),
+        expect.objectContaining({ createdByName: 'Lerato Dube' }),
+      ]);
+    },
+  );
+
   it('is named on the risk analysis that is opened', async () => {
     kvStore.set('risk_planning_fna:1', record('1'));
     expect(await data(risk, '/1')).toMatchObject({ publishedByName: 'Sam Naidoo' });

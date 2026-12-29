@@ -69,6 +69,27 @@ it('shows a date as a day', () => {
   expect(screen.getByText('15 Jun 1985')).toBeTruthy();
 });
 
+it('writes a marriage out, and the date of birth an age comes from', () => {
+  open(
+    result({
+      formId: 'estate-fna-step1',
+      matches: [
+        match('familyInfo.maritalStatus', 'profile_marital_status', 'married_anc', {
+          conflict: true,
+          currentFormValue: 'married_cop',
+        }),
+        match('familyInfo.age', 'derived:age_from_dob', 41, {
+          source: 'derived',
+          sourceDetail: 'DOB: 1985-06-15',
+        }),
+      ],
+    }),
+  );
+  expect(screen.getByText('Married out of community (ANC)')).toBeTruthy();
+  expect(screen.getByText('Married in community of property')).toBeTruthy();
+  expect(screen.getByText('DOB: 15 Jun 1985')).toBeTruthy();
+});
+
 it('shows the value of a PDF field as it will be printed', () => {
   open(
     result({
