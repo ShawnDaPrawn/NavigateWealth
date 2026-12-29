@@ -53,7 +53,7 @@ import {
 // Re-export types for consumers that import from the main file
 export type { WillDraftingWizardProps } from './WillDraftingTypes';
 import { getWizardSteps } from './willWizardSteps';
-import { validateWizardStep, validateWillForSubmit } from './willWizardValidation';
+import { isRequiredStep, validateWizardStep, validateWillForSubmit } from './willWizardValidation';
 import { createWillCollectionHandlers } from './createWillCollectionHandlers';
 import { willPrefill } from './willPrefill';
 
@@ -199,11 +199,7 @@ export function WillDraftingWizard({
     if (errors.length > 0) {
       setValidationErrors(errors);
       // Show only if there are blocking errors (not warnings)
-      const isBlocking =
-        currentStep === 'personal-details' ||
-        currentStep === 'healthcare-agents' ||
-        currentStep === 'life-sustaining';
-      if (isBlocking) {
+      if (isRequiredStep(currentStep)) {
         toast.error('Please fix the required fields before proceeding', {
           description: errors[0],
         });

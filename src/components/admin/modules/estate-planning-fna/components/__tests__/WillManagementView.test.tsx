@@ -1,7 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
-import { createDefaultLivingWillData, type LivingWillData } from '../WillDraftingTypes';
+import {
+  createDefaultLivingWillData,
+  createDefaultWillData,
+  type LivingWillData,
+} from '../WillDraftingTypes';
 import { WillManagementView } from '../WillManagementView';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }));
@@ -213,7 +217,13 @@ it('makes a complete draft final after a question, so that a signed copy can be 
   const empty = createDefaultLivingWillData();
   const answers: LivingWillData = {
     ...empty,
-    personalDetails: { ...empty.personalDetails, fullName: 'Lee', idNumber: 'P-1' },
+    personalDetails: {
+      ...empty.personalDetails,
+      fullName: 'Lee',
+      idNumber: 'P-1',
+      dateOfBirth: '1970-02-01',
+      physicalAddress: '1 Main Road',
+    },
     lifeSustainingTreatment: {
       ventilator: 'refuse',
       cpr: 'refuse',
@@ -239,6 +249,8 @@ it('makes a complete draft final after a question, so that a signed copy can be 
     .mockResolvedValueOnce(
       stored({
         ...answers,
+        // "Save & exit" keeps a draft with only a name and a number in it.
+        personalDetails: { ...answers.personalDetails, dateOfBirth: '', physicalAddress: ' ' },
         healthcareAgents: [],
         lifeSustainingTreatment: { ...answers.lifeSustainingTreatment, dialysis: '' },
       }),
@@ -259,6 +271,7 @@ it('makes a complete draft final after a question, so that a signed copy can be 
   await waitFor(() =>
     expect(toast.error).toHaveBeenCalledWith('This will is not complete yet', {
       description:
+        'Date of birth is required. Physical address is required. ' +
         'At least one healthcare agent is required. Choose what the client wants for: Dialysis',
     }),
   );
@@ -287,6 +300,39 @@ it('makes a complete draft final after a question, so that a signed copy can be 
   expect(api.put).toHaveBeenLastCalledWith(base + 'd1/finalize', {});
   expect(screen.queryByRole('button', { name: 'Finalise' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+});
+
+it('names what the form only advises before a will becomes final, and leaves it to the adviser', async () => {
+  const will = { ...draft, type: 'last_will' };
+  const personalDetails = {
+    ...createDefaultWillData().personalDetails,
+    fullName: 'Lee',
+    idNumber: 'P-1',
+    dateOfBirth: '1970-02-01',
+    physicalAddress: '1 Main Road',
+  };
+  const heir = { id: 'h1', name: 'Ana', idNumber: '', relationship: 'Child', percentage: 60 };
+  api.get
+    .mockResolvedValueOnce({ success: true, data: [will] })
+    // A draft of an older form, without a list of executors.
+    .mockResolvedValueOnce({
+      success: true,
+      data: { ...will, data: { personalDetails, beneficiaries: [heir] } },
+    })
+    .mockResolvedValueOnce({ success: true, data: [{ ...will, status: 'finalized' }] });
+  api.put.mockResolvedValueOnce({ success: true });
+  show();
+  await screen.findByText('Draft');
+  click('Finalise');
+  await screen.findByText('Finalise this will?');
+  expect(screen.getByRole('alertdialog').textContent).toContain(
+    'Please check first: At least one executor is recommended. ' +
+      'Beneficiary percentages total 60% — should equal 100%.',
+  );
+  expect(toast.error).not.toHaveBeenCalled();
+  inWindow('Finalise');
+  await screen.findByText('Attach');
+  expect(api.put).toHaveBeenCalledWith(base + 'd1/finalize', {});
 });
 
 it('does not offer the form for a will the AI builder wrote, and can still make it final', async () => {

@@ -21,8 +21,19 @@
  */
 
 // ── Extracted modules ──────────────────────────────────────────────
-import type { WillData, LivingWillData, WizardStep } from './WillDraftingTypes';
+import {
+  createDefaultLivingWillData,
+  createDefaultWillData,
+  type LivingWillData,
+  type WillData,
+  type WizardStep,
+} from './WillDraftingTypes';
 import { TREATMENT_LABELS } from './WillDraftingConstants';
+import { getWizardSteps } from './willWizardSteps';
+
+/** A step that cannot be left while something is missing. The others only advise. */
+export const isRequiredStep = (step: WizardStep): boolean =>
+  step === 'personal-details' || step === 'healthcare-agents' || step === 'life-sustaining';
 
 /** The treatments nobody has chosen an answer for yet. */
 function openTreatments(will: LivingWillData): string[] {
@@ -129,4 +140,26 @@ export function validateWillForSubmit(
   }
 
   return errors;
+}
+
+/**
+ * What stands between a draft and a final will. "Save & exit" keeps a draft at
+ * any step, so every step is asked again here: what is `missing` has to be
+ * filled in first, what is `advised` is for the adviser to look at.
+ */
+export function checkBeforeFinal(
+  isLivingWill: boolean,
+  stored: Partial<WillData & LivingWillData>,
+) {
+  const blank = createDefaultWillData();
+  const personalDetails = { ...blank.personalDetails, ...stored.personalDetails };
+  const will = { ...blank, ...stored, personalDetails };
+  const livingWill = { ...createDefaultLivingWillData(), ...stored, personalDetails };
+  const missing: string[] = [];
+  const advised: string[] = [];
+  for (const { id } of getWizardSteps(isLivingWill)) {
+    const open = validateWizardStep(id, isLivingWill, will, livingWill);
+    (isRequiredStep(id) ? missing : advised).push(...open);
+  }
+  return { missing, advised };
 }
