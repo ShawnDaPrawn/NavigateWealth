@@ -91,13 +91,6 @@ export function formatDuration(minutes: number): string {
   return rest === 0 ? hourLabel : `${hourLabel} ${rest} min`;
 }
 
-/** "18:30" → "6:30 PM" for display beside the 24-hour select value. */
-export function formatTimeLabel(time: string): string {
-  const [h, m] = time.split(':').map(Number);
-  const d = set(new Date(2000, 0, 1), { hours: h, minutes: m, seconds: 0, milliseconds: 0 });
-  return format(d, 'h:mm a');
-}
-
 // ============================================================================
 // COMBINING & SPLITTING
 // ============================================================================

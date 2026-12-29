@@ -78,11 +78,14 @@ export function NoteGrid({
 export function EmptyState({
   isSearch,
   isArchived = false,
+  hasArchived = false,
   onNewNote,
   onClearFilters,
 }: {
   isSearch: boolean;
   isArchived?: boolean;
+  /** There are notes, only none that is not archived. */
+  hasArchived?: boolean;
   onNewNote: () => void;
   onClearFilters?: () => void;
 }) {
@@ -107,14 +110,16 @@ export function EmptyState({
         </DsState>
       ) : (
         <DsState
-          title="No notes yet"
+          title={hasArchived ? 'No active notes' : 'No notes yet'}
           action={
             <DsButton size="sm" variant="primary" onClick={onNewNote}>
-              Create first note
+              {hasArchived ? 'New note' : 'Create first note'}
             </DsButton>
           }
         >
-          Create your first note to start capturing ideas, meeting notes and client information.
+          {hasArchived
+            ? 'All your notes are archived.'
+            : 'Create your first note to start capturing ideas, meeting notes and client information.'}
         </DsState>
       )}
     </div>

@@ -43,7 +43,7 @@ const hooks = vi.hoisted(() => ({
 
 vi.mock('../../hooks', () => ({
   usePromptBundle: () => ({
-    data: hooks.isError ? undefined : hooks.bundle,
+    data: hooks.isError || hooks.isLoading ? undefined : hooks.bundle,
     isLoading: hooks.isLoading,
     isError: hooks.isError,
     refetch: hooks.refetch,
@@ -251,6 +251,14 @@ describe('PromptStudio (Instructions tab)', () => {
     expect(screen.queryByText('Using the built-in default')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(hooks.refetch).toHaveBeenCalled();
+  });
+
+  it('says nothing about published versions, and offers no reset, before they are read', () => {
+    hooks.isLoading = true;
+    render(<PromptStudio />, { wrapper: Wrapper });
+    expect(screen.queryByText(/Nothing published yet/)).toBeNull();
+    const reset = screen.getByRole('button', { name: 'Reset to built-in default' });
+    expect((reset as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('publishing an unsaved edit saves the draft first, then publishes', async () => {

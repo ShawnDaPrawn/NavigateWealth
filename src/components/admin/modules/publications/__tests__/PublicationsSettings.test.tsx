@@ -46,6 +46,23 @@ describe('PublicationsSettings', () => {
     expect(screen.getByText('Clear all drafts')).toBeDefined();
   });
 
+  it('offers only what it can save or do, also at the address of a page it had before', () => {
+    rtlRender(
+      <MemoryRouter initialEntries={['/admin?section=general']}>
+        <PublicationsSettings />
+      </MemoryRouter>,
+    );
+    const nav = screen.getByRole('navigation', { name: 'Settings sections' });
+    expect(Array.from(nav.children, (page) => page.textContent)).toEqual([
+      'Press page stats',
+      'Data management',
+      'Maintenance',
+    ]);
+    expect(screen.getByText('Press Page Stats')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Maintenance' }));
+    expect(screen.queryByRole('button', { name: 'Rebuild' })).toBeNull();
+  });
+
   it('confirms in a dialog before clearing drafts', async () => {
     render(<PublicationsSettings />);
     fireEvent.click(screen.getByRole('button', { name: 'Maintenance' }));

@@ -259,16 +259,6 @@ export const STORAGE_KEYS = {
   listViewSort: 'publications_list_sort',
 } as const;
 
-// ==================== Date Formats ====================
-
-export const DATE_FORMATS = {
-  display: 'MMM d, yyyy',
-  displayWithTime: 'MMM d, yyyy h:mm a',
-  input: 'yyyy-MM-dd',
-  inputWithTime: "yyyy-MM-dd'T'HH:mm",
-  api: "yyyy-MM-dd'T'HH:mm:ss'Z'",
-} as const;
-
 // ==================== Image Upload ====================
 
 export const IMAGE_UPLOAD_CONFIG = {
@@ -290,6 +280,14 @@ export const EDITOR_CONFIG = {
 } as const;
 
 // ==================== Press Category Configuration ====================
+
+/** The pages of Publications → Settings, in the order of the list on the left. */
+export const SETTINGS_SECTIONS = {
+  press: 'Press page stats',
+  data: 'Data management',
+  maintenance: 'Maintenance',
+} as const;
+export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
 
 /**
  * Press category options for the Press page.

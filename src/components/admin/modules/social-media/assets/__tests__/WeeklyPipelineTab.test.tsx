@@ -155,6 +155,14 @@ describe('WeeklyPipelineTab', () => {
     hooks.state.batchesData = [];
     render(<WeeklyPipelineTab />, { wrapper });
     expect(screen.getByText('No weekly batches yet')).toBeDefined();
+    expect(screen.getByText('No batch yet')).toBeDefined();
+  });
+
+  it('does not say that there is no batch before the batches have been read', () => {
+    hooks.state.batchesData = undefined as never;
+    hooks.state.batchesLoading = true;
+    render(<WeeklyPipelineTab />, { wrapper });
+    expect(screen.queryByText('No batch yet')).toBeNull();
   });
 
   it('asks for the automation settings page', () => {

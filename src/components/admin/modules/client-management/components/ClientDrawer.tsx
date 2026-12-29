@@ -54,6 +54,7 @@ import { AskVascoPortalTab } from './AskVascoPortalTab';
 import { ClientAvatar } from './ClientAvatar';
 import { useOptionalUnsavedChangesRegistry } from '../../../../shared/unsaved-changes';
 import { Button } from '../../../../ui/button';
+import { Skeleton } from '../../../../ui/skeleton';
 import { useFreshClientOnOpen, type FreshClientState } from '../hooks/useFreshClientOnOpen';
 
 const loadClientProfileViewerFull = () =>
@@ -329,9 +330,8 @@ function ClientDrawerPending({
         <p className="text-sm text-nw-text-3">Loading the latest details from the server.</p>
       </div>
       <div className="mt-6 space-y-3" aria-hidden>
-        <div className="h-10 w-full animate-pulse rounded-md bg-muted" />
-        <div className="h-40 w-full animate-pulse rounded-lg bg-muted/70" />
-        <div className="h-40 w-full animate-pulse rounded-lg bg-muted/50" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-80 w-full rounded-lg" />
       </div>
     </>
   );

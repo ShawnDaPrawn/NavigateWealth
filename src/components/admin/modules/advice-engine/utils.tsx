@@ -21,27 +21,11 @@ import type {
   RoADraft,
   ApiKeyStatus,
 } from './types';
+import { formatTime } from '@/shared/formatting/format';
 
 // ============================================================================
 // Message Utilities
 // ============================================================================
-
-/**
- * Format timestamp for display
- *
- * @param date - Date to format
- * @returns Formatted time string (e.g., "2:30 PM")
- *
- * @example
- * formatTimestamp(new Date()); // "2:30 PM"
- */
-export function formatTimestamp(date: Date): string {
-  return date.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-}
 
 /**
  * Truncate message content
@@ -385,11 +369,11 @@ export function formatDate(date: Date): string {
  * @returns Formatted date/time string
  *
  * @example
- * formatDateTime(new Date()); // "04 Jan 2026 at 2:30 PM"
+ * formatDateTime(new Date()); // "04 Jan 2026 at 14:30"
  */
 export function formatDateTime(date: Date): string {
   const dateStr = formatDate(date);
-  const timeStr = formatTimestamp(date);
+  const timeStr = formatTime(date);
   return `${dateStr} at ${timeStr}`;
 }
 

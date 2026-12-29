@@ -107,6 +107,9 @@ const TAB_LABEL: Record<SocialTab, string> = {
 /** Tabs that show the four KPI tiles above their content (per the boards). */
 const TABS_WITH_TILES: readonly SocialTab[] = ['assets', 'weekly', 'calendar'];
 
+/** Under a figure that has not been read: a 0 there would say that there is nothing. */
+const notRead = (failed: boolean) => (failed ? 'Could not be loaded' : 'Loading');
+
 export function SocialMediaTab() {
   const [activeTab, setActiveTab] = useUrlState<SocialTab>('tab', 'assets', SOCIAL_TABS);
   const [aiSubTab, setAiSubTab] = useUrlState<AiView>('ai', 'text', AI_VIEWS);
@@ -326,20 +329,24 @@ export function SocialMediaTab() {
     <div className="ds-stats">
       <StatCard
         label="Assets this week"
-        value={assetsThisWeek}
+        value={batchesQuery.data ? assetsThisWeek : '—'}
         meta={
-          postingBatch
-            ? `${postingBatch.scheduled_count} scheduled · ${postingWeek}`
-            : `No batch yet for ${postingWeek}`
+          !batchesQuery.data
+            ? notRead(Boolean(batchesQuery.error))
+            : postingBatch
+              ? `${postingBatch.scheduled_count} scheduled · ${postingWeek}`
+              : `No batch yet for ${postingWeek}`
         }
       />
       <StatCard
         label="Queued in Buffer"
-        value={scheduledPosts.length}
+        value={postsError || postsLoading ? '—' : scheduledPosts.length}
         meta={
-          nextScheduled
-            ? `Next ${nextScheduled.toLocaleString('en-ZA', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`
-            : 'Nothing queued'
+          postsError || postsLoading
+            ? notRead(Boolean(postsError))
+            : nextScheduled
+              ? `Next ${nextScheduled.toLocaleString('en-ZA', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+              : 'Nothing queued'
         }
       />
       <StatCard

@@ -49,6 +49,8 @@ describe('ReportingModule', () => {
       screen.getByText('Generate insights and export data with custom reports.'),
     ).toBeDefined();
     expect(screen.getByText('5 reports')).toBeDefined();
+    // Runs before this visit are not known: a report is not said to have never run.
+    expect(screen.queryByText(/never/i)).toBeNull();
   });
 
   it('creates a report from the New report dialog and lists it', async () => {

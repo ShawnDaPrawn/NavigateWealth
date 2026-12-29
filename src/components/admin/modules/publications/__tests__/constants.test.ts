@@ -14,7 +14,6 @@ import {
   CATEGORY_ICON_MAP,
   CATEGORY_SLUG_MAP,
   STORAGE_KEYS,
-  DATE_FORMATS,
   IMAGE_UPLOAD_CONFIG,
   EDITOR_CONFIG,
 } from '../constants';
@@ -98,10 +97,6 @@ describe('publications mapping constants', () => {
 describe('publications storage and format constants', () => {
   it('STORAGE_KEYS is an object with string values', () => {
     Object.values(STORAGE_KEYS).forEach((v) => expect(typeof v).toBe('string'));
-  });
-
-  it('DATE_FORMATS is an object with string values', () => {
-    Object.values(DATE_FORMATS).forEach((v) => expect(typeof v).toBe('string'));
   });
 });
 

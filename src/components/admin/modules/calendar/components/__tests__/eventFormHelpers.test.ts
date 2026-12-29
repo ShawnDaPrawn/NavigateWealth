@@ -4,7 +4,6 @@ import {
   buildTimeOptions,
   buildDurationOptions,
   formatDuration,
-  formatTimeLabel,
   combineDateAndTime,
   computeEndAt,
   splitEventTimes,
@@ -48,11 +47,6 @@ describe('time slots and durations', () => {
     expect(formatDuration(60)).toBe('1 hr');
     expect(formatDuration(90)).toBe('1 hr 30 min');
     expect(formatDuration(120)).toBe('2 hrs');
-  });
-
-  it('shows 12-hour labels next to 24-hour values', () => {
-    expect(formatTimeLabel('18:30')).toBe('6:30 PM');
-    expect(formatTimeLabel('00:00')).toBe('12:00 AM');
   });
 });
 

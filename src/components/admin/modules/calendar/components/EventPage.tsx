@@ -71,7 +71,6 @@ import {
   clashTime,
   findConflict,
   formatDuration,
-  formatTimeLabel,
   FREQUENCY_UNIT,
   isOutsideBusinessHours,
   isValidMeetingLink,
@@ -693,7 +692,7 @@ export function EventPage({
                     <SelectContent className="max-h-64">
                       {timeOptions.map((time) => (
                         <SelectItem key={time} value={time}>
-                          {formatTimeLabel(time)}
+                          {time}
                         </SelectItem>
                       ))}
                     </SelectContent>

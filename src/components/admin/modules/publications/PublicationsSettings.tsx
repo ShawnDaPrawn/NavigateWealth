@@ -6,14 +6,11 @@ import { cn } from '../../../ui/utils';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui/card';
 import { Input } from '../../../ui/input';
 import { Label } from '../../../ui/label';
-import { NumberInputField } from '../../../ui/number-input';
 import {
-  Settings,
   Database,
   Trash2,
   Download,
   Upload,
-  RefreshCw,
   CheckCircle,
   AlertCircle,
   Loader2,
@@ -21,32 +18,21 @@ import {
   Save,
 } from 'lucide-react';
 import { PublicationsAPI } from './api';
+import { SETTINGS_SECTIONS, type SettingsSection } from './constants';
 import { toast } from 'sonner';
 import { api } from '../../../../utils/api';
-import { formatDay } from '../../../../shared/formatting/format';
 
-const SECTIONS = ['general', 'seo', 'press', 'data', 'maintenance', 'system'] as const;
-type SettingsSection = (typeof SECTIONS)[number];
-const SECTION_LABEL: Record<SettingsSection, string> = {
-  general: 'General',
-  seo: 'SEO defaults',
-  press: 'Press page stats',
-  data: 'Data management',
-  maintenance: 'Maintenance',
-  system: 'System information',
-};
+const SECTIONS = Object.keys(SETTINGS_SECTIONS) as SettingsSection[];
 
 export function PublicationsSettings() {
   const { confirm, confirmDialog } = useConfirm();
   // One section at a time, chosen from the list on the left (?section=).
-  const [section, setSection] = useUrlState<SettingsSection>('section', 'general', SECTIONS);
+  const [section, setSection] = useUrlState<SettingsSection>('section', 'press', SECTIONS);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  // Local only: settings persistence is not implemented yet (see the note under Save Settings).
-  const [articlesPerPage, setArticlesPerPage] = useState<number | undefined>(12);
 
   // ── Press Stats Config ──────────────────────────────────────────────────
   const [pressAum, setPressAum] = useState('R500 mil+');
@@ -181,10 +167,6 @@ export function PublicationsSettings() {
     }
   };
 
-  const handleRebuildCache = () => {
-    setMessage({ type: 'success', text: 'Cache rebuild complete (no action needed for KV store)' });
-  };
-
   return (
     <div className="grid gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
       {confirmDialog}
@@ -202,7 +184,7 @@ export function PublicationsSettings() {
                 : 'text-nw-text-2 hover:bg-gray-50 hover:text-nw-ink',
             )}
           >
-            {SECTION_LABEL[id]}
+            {SETTINGS_SECTIONS[id]}
           </button>
         ))}
       </nav>
@@ -240,127 +222,6 @@ export function PublicationsSettings() {
               </span>
             </button>
           </div>
-        )}
-
-        {/* General Settings */}
-        {section === 'general' && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Settings className="h-5 w-5" />
-                General Settings
-              </CardTitle>
-              <CardDescription>
-                Configure default settings for the publications system
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-4">
-                <div>
-                  <Label>Default Article Author</Label>
-                  <Input
-                    type="text"
-                    defaultValue="Navigate Wealth"
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  />
-                </div>
-
-                <div>
-                  <Label>Articles per Page (Public)</Label>
-                  <NumberInputField
-                    value={articlesPerPage}
-                    onValueChange={setArticlesPerPage}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  />
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="auto_publish"
-                    defaultChecked={true}
-                    className="w-4 h-4 text-purple-600 rounded focus:ring-purple-500"
-                  />
-                  <label htmlFor="auto_publish" className="text-sm font-medium text-gray-700">
-                    Auto-publish scheduled articles
-                  </label>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="track_views"
-                    defaultChecked={true}
-                    className="w-4 h-4 text-purple-600 rounded focus:ring-purple-500"
-                  />
-                  <label htmlFor="track_views" className="text-sm font-medium text-gray-700">
-                    Track article view counts
-                  </label>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="show_featured"
-                    defaultChecked={true}
-                    className="w-4 h-4 text-purple-600 rounded focus:ring-purple-500"
-                  />
-                  <label htmlFor="show_featured" className="text-sm font-medium text-gray-700">
-                    Show featured articles on homepage
-                  </label>
-                </div>
-              </div>
-
-              <div className="pt-4">
-                <Button disabled>
-                  <CheckCircle className="h-4 w-4 mr-2" />
-                  Save Settings
-                </Button>
-                <p className="text-xs text-gray-500 mt-2">
-                  Note: Settings persistence will be implemented in a future update
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* SEO Settings */}
-        {section === 'seo' && (
-          <Card>
-            <CardHeader>
-              <CardTitle>SEO defaults</CardTitle>
-              <CardDescription>Default SEO settings for new articles</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <Label>Default Meta Description Template</Label>
-                <textarea
-                  defaultValue="Read {title} on Navigate Wealth. {excerpt}"
-                  rows={2}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                />
-                <p className="text-xs text-gray-500 mt-1">
-                  Available variables: {'{title}'}, {'{excerpt}'}, {'{category}'}, {'{author}'}
-                </p>
-              </div>
-
-              <div>
-                <Label>Canonical URL Base</Label>
-                <Input
-                  type="text"
-                  defaultValue="https://www.navigatewealth.co/resources"
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                />
-              </div>
-
-              <div className="pt-2">
-                <Button disabled>
-                  <CheckCircle className="h-4 w-4 mr-2" />
-                  Save SEO Settings
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
         )}
 
         {/* Press Page Stats Config */}
@@ -514,16 +375,6 @@ export function PublicationsSettings() {
               <CardTitle>Maintenance</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                <div>
-                  <p className="font-medium text-sm">Rebuild search cache</p>
-                  <p className="text-xs text-gray-500">Refresh search index for all articles</p>
-                </div>
-                <Button variant="outline" size="sm" onClick={handleRebuildCache}>
-                  <RefreshCw className="h-4 w-4 mr-2" />
-                  Rebuild
-                </Button>
-              </div>
               <div className="flex items-center justify-between p-3 bg-red-50 border border-red-200 rounded-lg">
                 <div>
                   <p className="font-medium text-sm text-red-900">Clear all drafts</p>
@@ -545,33 +396,6 @@ export function PublicationsSettings() {
                   )}
                   {clearing ? 'Deleting' : 'Clear drafts'}
                 </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* System Info */}
-        {section === 'system' && (
-          <Card>
-            <CardHeader>
-              <CardTitle>System information</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-gray-600">Publications System Version:</span>
-                <span className="font-medium">1.0.0</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Database Schema:</span>
-                <span className="font-medium">v1 (Stage 1)</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">API Endpoint:</span>
-                <code className="text-xs bg-gray-100 px-2 py-1 rounded">/publications</code>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Last Updated:</span>
-                <span className="font-medium">{formatDay(new Date())}</span>
               </div>
             </CardContent>
           </Card>

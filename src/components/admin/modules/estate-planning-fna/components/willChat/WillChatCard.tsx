@@ -12,7 +12,8 @@ import { Badge } from '../../../../../ui/badge';
 import { Alert, AlertDescription } from '../../../../../ui/alert';
 import { Scroll, Send, Loader2, Bot, Copy, Check, X } from 'lucide-react';
 import { MessageRenderer } from '../../../../../shared/MessageRenderer';
-import { formatTimestamp, MAX_MESSAGE_LENGTH } from './willChatModel';
+import { formatTime } from '@/shared/formatting/format';
+import { MAX_MESSAGE_LENGTH } from './willChatModel';
 import type { ChatMessage } from './willChatModel';
 
 // ── Chat Card (extracted for clarity) ─────────────────────────────
@@ -159,7 +160,7 @@ export function ChatCard({
                   className={`flex items-center gap-2 px-1 ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}
                 >
                   <span className="text-[10px] text-muted-foreground">
-                    {formatTimestamp(msg.timestamp)}
+                    {formatTime(msg.timestamp)}
                   </span>
                   {msg.role === 'assistant' && (
                     <button

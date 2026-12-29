@@ -63,6 +63,7 @@ const CareersManager = React.lazy(() =>
 import { usePublicationsInit, useArticles, useCategories } from './hooks';
 import { SUB_PAGE_KEY } from './hooks/useSubPage';
 import { PublicationsAPI } from './api';
+import { SETTINGS_SECTIONS, type SettingsSection } from './constants';
 import { useCurrentUserPermissions } from '../personnel';
 
 // Types
@@ -88,14 +89,6 @@ const TAB_LABEL: Record<string, string> = {
 /** `?article=` names an article id, a new article, or the AI generator page. */
 const NEW_ARTICLE = 'new';
 const GENERATE_ARTICLE = 'generate';
-
-const SETTINGS_SECTION_LABEL: Record<string, string> = {
-  seo: 'SEO defaults',
-  press: 'Press page stats',
-  data: 'Data management',
-  maintenance: 'Maintenance',
-  system: 'System information',
-};
 
 /** Breadcrumb label for a form page inside a tab. */
 function SUB_PAGE_LABEL(page: string): string {
@@ -210,7 +203,7 @@ export function PublicationsModule() {
   // A form page inside a tab (?page=template-new, team-<id>, career-new …).
   const subPage = searchParamsForCrumbs.get(SUB_PAGE_KEY);
   const subPageCrumb = subPage ? SUB_PAGE_LABEL(subPage) : null;
-  const settingsSection = searchParamsForCrumbs.get('section');
+  const settingsPage = SETTINGS_SECTIONS[searchParamsForCrumbs.get('section') as SettingsSection];
   const closeSettingsSection = () =>
     setSearchParams(
       (current) => {
@@ -243,11 +236,8 @@ export function PublicationsModule() {
               { label: TAB_LABEL[activeTab] ?? 'Analytics', onClick: closeSubPage },
               { label: subPageCrumb },
             ]
-          : activeTab === 'settings' && settingsSection && settingsSection !== 'general'
-            ? [
-                { label: 'Settings', onClick: closeSettingsSection },
-                { label: SETTINGS_SECTION_LABEL[settingsSection] ?? 'Settings' },
-              ]
+          : activeTab === 'settings' && settingsPage
+            ? [{ label: 'Settings', onClick: closeSettingsSection }, { label: settingsPage }]
             : [{ label: TAB_LABEL[activeTab] ?? 'Analytics' }],
   );
 

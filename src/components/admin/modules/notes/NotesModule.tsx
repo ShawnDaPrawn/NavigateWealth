@@ -250,9 +250,8 @@ export function NotesModule() {
       total: active.length,
       pinned: active.filter((n) => n.isPinned).length,
       linked: active.filter((n) => !!n.clientId).length,
-      converted: notes.filter((n) => !!n.convertedToTaskId).length,
+      converted: active.filter((n) => !!n.convertedToTaskId).length,
       archived: notes.filter((n) => n.isArchived).length,
-      all: notes.length,
     };
   }, [notes]);
 
@@ -637,7 +636,7 @@ export function NotesModule() {
           <NavTabsTrigger value="archived" count={isLoading || error ? undefined : stats.archived}>
             Archived
           </NavTabsTrigger>
-          <NavTabsTrigger value="all" count={isLoading || error ? undefined : stats.all}>
+          <NavTabsTrigger value="all" count={isLoading || error ? undefined : notes.length}>
             All
           </NavTabsTrigger>
         </NavTabsList>
@@ -727,6 +726,7 @@ export function NotesModule() {
             <EmptyState
               isSearch={filtersActive}
               isArchived={isArchivedTab}
+              hasArchived={stats.archived > 0}
               onNewNote={handleNewNote}
               onClearFilters={handleClearFilters}
             />

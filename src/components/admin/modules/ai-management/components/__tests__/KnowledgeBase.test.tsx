@@ -21,7 +21,9 @@ function renderKB(url = '/admin?module=ai-management&tab=knowledge') {
 }
 
 const hooks = vi.hoisted(() => ({
-  entries: [] as KBEntry[],
+  entries: [] as KBEntry[] | undefined,
+  entriesLoading: false,
+  refetchEntries: vi.fn(),
   indexStatus: null as KnowledgeIndexStatus | null,
   updateMutate: vi.fn(),
   rebuildMutate: vi.fn(),
@@ -33,7 +35,11 @@ const hooks = vi.hoisted(() => ({
 vi.mock('sonner', () => ({ toast: { error: hooks.toastError, success: vi.fn() } }));
 
 vi.mock('../../hooks', () => ({
-  useKBEntries: () => ({ data: hooks.entries, isLoading: false }),
+  useKBEntries: () => ({
+    data: hooks.entries,
+    isLoading: hooks.entriesLoading,
+    refetch: hooks.refetchEntries,
+  }),
   useRagIndexStatus: () => ({ data: hooks.indexStatus, isLoading: false }),
   useTriggerReindex: () => ({ mutate: hooks.rebuildMutate, isPending: false }),
   useCreateKBEntry: () => ({ mutate: vi.fn(), isPending: false }),
@@ -96,6 +102,8 @@ function status(overrides: Partial<KnowledgeIndexStatus> = {}): KnowledgeIndexSt
 
 beforeEach(() => {
   hooks.entries = [];
+  hooks.entriesLoading = false;
+  hooks.refetchEntries.mockReset();
   hooks.indexStatus = status();
   hooks.updateMutate.mockReset();
   hooks.rebuildMutate.mockReset();
@@ -158,6 +166,21 @@ describe('KnowledgeBase (Knowledge tab)', () => {
     fireEvent.click(screen.getByRole('button', { name: /add your first entry/i }));
     expect(screen.getByTestId('kb-entry-page').textContent).toContain('new entry');
     expect(screen.getByTestId('search').textContent).toContain('entry=new');
+  });
+
+  it('says that the entries are on their way, or could not be loaded, never that none match', () => {
+    hooks.entries = undefined;
+    hooks.entriesLoading = true;
+    const { unmount } = renderKB();
+    expect(screen.getByLabelText('Loading entries')).toBeDefined();
+    expect(screen.queryByText('0 live')).toBeNull();
+    unmount();
+    hooks.entriesLoading = false;
+    renderKB();
+    expect(screen.getByRole('alert').textContent).toContain('Unable to load the entries');
+    expect(screen.queryByText('No entries match these filters')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(hooks.refetchEntries).toHaveBeenCalled();
   });
 
   it('shows status counts on the segmented filter and filters by it', () => {

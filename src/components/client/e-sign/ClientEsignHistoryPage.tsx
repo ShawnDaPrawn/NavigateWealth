@@ -64,13 +64,8 @@ export function ClientEsignHistoryPage() {
 
   const cid = user?.id ?? '';
   const loadEnvelopes = Boolean(user?.id);
-  const {
-    data: sent = NONE,
-    isLoading: loading,
-    error: envelopeQueryErr,
-    refetch,
-  } = useClientEnvelopes(cid, loadEnvelopes);
-  const error = envelopeQueryErr?.message ?? null;
+  const { data, isLoading: loading, isError, refetch } = useClientEnvelopes(cid, loadEnvelopes);
+  const sent = data ?? NONE;
   const envelopes = useMemo(() => sent.filter((e) => e.status !== 'draft'), [sent]);
   const waiting = signaturesWaiting(envelopes);
 
@@ -141,7 +136,8 @@ export function ClientEsignHistoryPage() {
     );
   }
 
-  if (error) {
+  // What was read before stays when only a refresh of it fails.
+  if (isError && !data) {
     return (
       <div className="min-h-full">
         <PortalPageHeader
@@ -154,8 +150,10 @@ export function ClientEsignHistoryPage() {
           <Card>
             <CardContent className="pt-10 pb-10 text-center space-y-3">
               <AlertCircle className="h-10 w-10 text-red-500 mx-auto" />
-              <h3 className="font-semibold">Could not load envelopes</h3>
-              <p className="text-sm text-muted-foreground">{error}</p>
+              <h3 className="font-semibold">Your documents could not be loaded</h3>
+              <p className="text-sm text-muted-foreground">
+                We could not reach them just now. Nothing has been lost. Try again in a moment.
+              </p>
               <Button variant="outline" size="sm" onClick={() => refetch()}>
                 Try again
               </Button>
@@ -301,7 +299,7 @@ export function ClientEsignHistoryPage() {
           <Card>
             <CardContent className="py-12 text-center">
               <Search className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
-              <p className="font-medium text-sm">No envelopes match your filters</p>
+              <p className="font-medium text-sm">No documents match your filters</p>
               <Button variant="outline" size="sm" className="mt-4" onClick={clearFilters}>
                 Clear filters
               </Button>

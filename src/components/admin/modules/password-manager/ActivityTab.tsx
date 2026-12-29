@@ -51,7 +51,17 @@ export function ActivityTab() {
         <DsCardHead
           title={'Waiting for you' + (waiting.length ? ' (' + waiting.length + ')' : '')}
         />
-        {waiting.length === 0 ? (
+        {approvals.isLoading ? (
+          <Loading what="what waits for you" />
+        ) : approvals.error && !approvals.data ? (
+          <DsCardBody>
+            <ErrorState
+              title="What waits for you did not load"
+              description={errorText(approvals.error)}
+              onRetry={() => void approvals.refetch()}
+            />
+          </DsCardBody>
+        ) : waiting.length === 0 ? (
           <DsCardBody>
             <p className="text-sm text-nw-text-3">
               Nothing waiting. When an agent asks for a password that needs your approval, it

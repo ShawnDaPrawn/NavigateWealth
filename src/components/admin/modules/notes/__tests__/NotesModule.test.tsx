@@ -127,6 +127,14 @@ describe('NotesModule', () => {
     });
   });
 
+  it('does not say that there are no notes when all of them are archived', () => {
+    notesData.list = [makeNote({ id: 'c', isArchived: true, convertedToTaskId: 'task-1' })];
+    renderAt();
+    expect(screen.getByText('No active notes')).toBeTruthy();
+    expect(screen.queryByText('No notes yet')).toBeNull();
+    expect(screen.getByText('Converted to tasks').parentElement?.textContent).toMatch(/0$/);
+  });
+
   it('shows Active, Archived and All as tabs with counts, kept in the address', async () => {
     notesData.list = [
       makeNote({ id: 'a', title: 'Annual review prep', clientId: 'c1', clientName: 'Elsa' }),

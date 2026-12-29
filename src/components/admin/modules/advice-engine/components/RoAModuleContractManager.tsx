@@ -6,6 +6,7 @@ import { Button } from '../../../../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../ui/card';
 import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
+import { Skeleton } from '../../../../ui/skeleton';
 import {
   Select,
   SelectContent,
@@ -280,10 +281,14 @@ export function RoAModuleContractManager() {
     return (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
         <Card>
-          <CardContent className="h-96 animate-pulse bg-muted/30" />
+          <CardContent className="h-96 p-6">
+            <Skeleton className="h-full w-full" />
+          </CardContent>
         </Card>
         <Card>
-          <CardContent className="h-96 animate-pulse bg-muted/30" />
+          <CardContent className="h-96 p-6">
+            <Skeleton className="h-full w-full" />
+          </CardContent>
         </Card>
       </div>
     );

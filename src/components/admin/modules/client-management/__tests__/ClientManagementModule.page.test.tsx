@@ -39,13 +39,14 @@ const clients = [
 const toastError = vi.fn();
 vi.mock('sonner', () => ({ toast: { error: (m: string) => toastError(m), success: vi.fn() } }));
 const list = vi.hoisted(() => ({
+  loading: false,
   error: null as Error | null,
   retry: (() => undefined) as () => void,
 }));
 vi.mock('../hooks/useClientList', () => ({
   useClientList: () =>
-    list.error
-      ? { clients: [], loading: false, error: list.error, refetch: vi.fn(), retry: list.retry }
+    list.error || list.loading
+      ? { ...list, clients: [], refetch: vi.fn() }
       : { clients, loading: false, error: null, refetch: vi.fn(), retry: vi.fn() },
 }));
 vi.mock('../../personnel', () => ({
@@ -306,6 +307,17 @@ describe('Client Management page', () => {
       expect(retry).toHaveBeenCalled();
     } finally {
       list.error = null;
+    }
+  });
+
+  it('gives no number of clients before the list has been read', () => {
+    list.loading = true;
+    try {
+      renderAt();
+      expect(screen.getByText('A–Z by first name')).toBeDefined();
+      expect(screen.queryByText(/0 clients/)).toBeNull();
+    } finally {
+      list.loading = false;
     }
   });
 

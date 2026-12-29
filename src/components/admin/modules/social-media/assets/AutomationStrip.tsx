@@ -23,6 +23,8 @@ interface AutomationStripProps {
   postingWeek: string;
   postingBatch?: SocialBatchSummary;
   latestBatch?: SocialBatchSummary;
+  /** False until the batches have been read: until then nothing is said about them. */
+  batchesRead: boolean;
   toggling?: boolean;
   runningJob?: SocialJobName | null;
   onToggleEnabled: (enabled: boolean) => void;
@@ -35,6 +37,7 @@ export function AutomationStrip({
   postingWeek,
   postingBatch,
   latestBatch,
+  batchesRead,
   toggling,
   runningJob,
   onToggleEnabled,
@@ -84,7 +87,7 @@ export function AutomationStrip({
                 {batchStatus.label}
               </span>
             ) : (
-              <span className="ds-pill">No batch yet</span>
+              batchesRead && <span className="ds-pill">No batch yet</span>
             )}
           </div>
           <span className="ds-meta">{metaParts.join(' · ')}</span>

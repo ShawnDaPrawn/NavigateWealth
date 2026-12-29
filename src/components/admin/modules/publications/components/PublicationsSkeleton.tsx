@@ -62,13 +62,13 @@ export function PublicationsSkeleton() {
 
           {/* Charts row */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="rounded-lg border border-border bg-white p-5 h-72">
+            <div className="flex h-72 flex-col rounded-lg border border-border bg-white p-5">
               <Skeleton className="h-5 w-40 mb-4" />
-              <Skeleton className="h-full w-full rounded" />
+              <Skeleton className="flex-1 rounded" />
             </div>
-            <div className="rounded-lg border border-border bg-white p-5 h-72">
+            <div className="flex h-72 flex-col rounded-lg border border-border bg-white p-5">
               <Skeleton className="h-5 w-44 mb-4" />
-              <Skeleton className="h-full w-full rounded" />
+              <Skeleton className="flex-1 rounded" />
             </div>
           </div>
         </div>

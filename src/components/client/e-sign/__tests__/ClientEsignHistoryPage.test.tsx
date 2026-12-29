@@ -88,6 +88,20 @@ it('lists what was sent, and never a draft of the practice', async () => {
   expect(screen.getByText('Showing 1 of 3 documents')).toBeTruthy();
 });
 
+it('says that the documents could not be loaded, in words for a client', async () => {
+  answers[LIST] = () => {
+    throw new Error('relation "envelopes" timed out');
+  };
+  renderWithQueryClient(
+    <MemoryRouter>
+      <ClientEsignHistoryPage />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText('Your documents could not be loaded')).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/envelope/i);
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+});
+
 it('saves the signed copy as a PDF, from the row and from the details', async () => {
   answers['/esign/signer/download/my-copy'] = () => {
     const file = new Response(null);

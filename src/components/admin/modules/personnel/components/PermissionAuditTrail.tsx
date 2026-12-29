@@ -11,6 +11,7 @@ import React from 'react';
 import { Button } from '../../../../ui/button';
 import { Badge } from '../../../../ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../ui/card';
+import { Skeleton } from '../../../../ui/skeleton';
 import { ShieldPlus, ShieldMinus, KeyRound, Clock, History } from 'lucide-react';
 import { usePermissionAudit } from '../hooks';
 import { formatDistanceToNow } from 'date-fns';
@@ -78,7 +79,7 @@ export function PermissionAuditTrail({ personnelId, enabled = true }: Permission
         <CardContent>
           <div className="space-y-2">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-10 bg-muted/50 rounded animate-pulse" />
+              <Skeleton key={i} className="h-10" />
             ))}
           </div>
         </CardContent>

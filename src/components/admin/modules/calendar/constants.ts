@@ -120,6 +120,3 @@ export const EVENTS_PER_PAGE = 20;
 export const QUERY_STALE_TIME = 30000;
 export const QUERY_GC_TIME = 5 * 60 * 1000;
 export const SEARCH_DEBOUNCE_MS = 300;
-export const DISPLAY_DATE_FORMAT = 'MMM d, yyyy';
-export const DISPLAY_TIME_FORMAT = 'h:mm a';
-export const DISPLAY_DATETIME_FORMAT = 'MMM d, yyyy h:mm a';
