@@ -7,6 +7,7 @@
  */
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
 import { NumberInputField } from '../../../../ui/number-input';
 import { DsButton, DsCard, Notice, useConfirm } from '../../../layout/page';
 import {
@@ -21,7 +22,6 @@ import type { CompliancePages } from '../pages';
 import { Field, LoadFailed, LoadingRows, StickyFooter } from '../parts';
 import { Automatic, ConfigCard, FormSection, NotAutomatic, SwitchRow } from './config/configParts';
 import { wholeNumber } from './config/configHelpers';
-import { useLeaveGuard } from './config/useLeaveGuard';
 import { NightlyRunCard } from './lists/NightlyRun';
 import { NIGHTLY_TIME } from './lists/nightly';
 import { useRmcpDraft } from './config/useRmcpDraft';
@@ -59,9 +59,8 @@ export function AutomationPage({ pages }: { pages: CompliancePages }) {
     }
   }, [config, save, reset]);
 
-  const guard = useLeaveGuard({
-    id: 'compliance-rmcp-automation',
-    dirty,
+  const { leave, leaveDialog } = useUnfinishedWork({
+    unfinished: dirty,
     onSave: saveNow,
     onDiscard: reset,
     message: 'You have unsaved changes to the automation settings.',
@@ -82,7 +81,7 @@ export function AutomationPage({ pages }: { pages: CompliancePages }) {
       c.automation[key] = value;
     });
 
-  const openConfig = (section: string) => guard.tryAction(() => pages.openRmcp('config', section));
+  const openConfig = (section: string) => leave(() => pages.openRmcp('config', section));
 
   const discardChanges = async () => {
     const ok = await confirm({
@@ -341,7 +340,7 @@ export function AutomationPage({ pages }: { pages: CompliancePages }) {
         </StickyFooter>
       )}
       {confirmDialog}
-      {guard.leaveDialog}
+      {leaveDialog}
     </div>
   );
 }

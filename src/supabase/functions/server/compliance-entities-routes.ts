@@ -57,7 +57,8 @@ const detailFields = {
   regulator: text(120).default(''),
   beneficiariesDetermined: text(1000).default(''),
   contactName: text(160).default(''),
-  contactEmail: z.union([z.literal(''), z.string().trim().email().max(200)]).default(''),
+  // Its form is checked with the other details, which say in words what is wrong.
+  contactEmail: text(200).default(''),
   contactPhone: text(40).default(''),
   adviserId: text(80).default(''),
 };

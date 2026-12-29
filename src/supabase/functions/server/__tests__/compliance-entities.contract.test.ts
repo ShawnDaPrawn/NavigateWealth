@@ -260,6 +260,8 @@ describe('entity records', () => {
     const listed = await call(entities, '/', { body: { ...COMPANY, listed: true } });
     expect(listed.status).toBe(400);
     expect(listed.body.error).toBe('Say which exchange it is listed on.');
+    const email = await call(entities, '/', { body: { ...COMPANY, contactEmail: 'a@b' } });
+    expect(email.body.error).toMatch(/^Enter a full email address for the contact person/);
   });
 
   it('keeps the people behind it, and works out the beneficial owners', async () => {

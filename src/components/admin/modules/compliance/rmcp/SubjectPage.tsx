@@ -50,6 +50,7 @@ import {
   openReport,
   type ChecklistRow,
 } from './subject/requirements';
+import { useRecordSection } from './subject/useRecordSection';
 
 type SectionId =
   'summary' | 'requirements' | 'relationship' | 'reports' | 'screening' | 'declarations' | 'ending';
@@ -130,7 +131,7 @@ function Record({
   live: boolean;
 }) {
   const lists = useLists();
-  const [section, setSection] = useState<SectionId>('summary');
+  const [section, openSection] = useRecordSection<SectionId>('summary');
   const [starting, setStarting] = useState(false);
 
   const staff = subject.kind === 'staff';
@@ -309,7 +310,7 @@ function Record({
               <button
                 type="button"
                 className="text-sm font-semibold underline"
-                onClick={() => setSection('requirements')}
+                onClick={() => openSection('requirements')}
               >
                 See what is missing
               </button>
@@ -329,7 +330,7 @@ function Record({
           label="Compliance record sections"
           sections={sections}
           value={section}
-          onChange={setSection}
+          onChange={openSection}
         />
 
         <div className="grid min-w-0 gap-5">
@@ -349,7 +350,7 @@ function Record({
               ended={ended}
               retentionYears={retentionYears}
               onOpenReport={pages.openReport}
-              onOpenRequirements={() => setSection('requirements')}
+              onOpenRequirements={() => openSection('requirements')}
             />
           )}
           {section === 'requirements' && (
@@ -364,7 +365,7 @@ function Record({
               access={access}
               onOpenReport={pages.openReport}
               onStartReport={canStart ? () => setStarting(true) : undefined}
-              onOpenRelationship={() => setSection('relationship')}
+              onOpenRelationship={() => openSection('relationship')}
             />
           )}
           {section === 'relationship' && !staff && (

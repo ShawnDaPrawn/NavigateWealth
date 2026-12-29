@@ -562,7 +562,7 @@ describe('the people behind an entity', () => {
     expect(dialog.getByRole('alert').textContent).toBe('Enter the full name.');
 
     fireEvent.change(dialog.getByLabelText('Already a client or staff member?'), {
-      target: { value: 'thandi' },
+      target: { value: 'nkosi thandi' },
     });
     fireEvent.click(
       within(dialog.getByRole('list', { name: 'Clients and staff' })).getByText('Thandi Nkosi'),

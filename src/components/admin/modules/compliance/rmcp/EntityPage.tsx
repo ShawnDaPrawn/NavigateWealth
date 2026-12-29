@@ -7,9 +7,8 @@
  * The record lives in Compliance only. Nothing is checked against CIPC or the
  * Master's Office.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { FileText, RotateCcw } from 'lucide-react';
-import { toast } from 'sonner';
 import {
   DsButton,
   DsCard,
@@ -19,7 +18,6 @@ import {
   DsMeta,
   DsPill,
   Notice,
-  useConfirm,
 } from '../../../layout/page';
 import {
   beneficialOwners,
@@ -27,19 +25,15 @@ import {
   entityIdOfSubject,
   ownershipIncomplete,
   registrationLabel,
-  validateEntityDetails,
   type ComplianceEntity,
-  type EntityDetails,
   type EntityKind,
   type RiskReport,
   type RmcpFramework,
   type SubjectRecord,
 } from '../../../../../shared/compliance';
-import { complianceApi, errorText } from '../api';
 import { entityToPerson } from '../entities';
 import {
   useComplianceAccess,
-  useComplianceMutation,
   useEntityRecords,
   useLists,
   useRmcp,
@@ -52,9 +46,9 @@ import type { CompliancePages, SubjectRef } from '../pages';
 import { BackLink, BandPill, Facts, LoadFailed, LoadingRows, SectionRail } from '../parts';
 import { usePeople } from '../subjects';
 import { StartReportDialog } from './StartReportDialog';
-import { EntityDetailsForm } from './entity/EntityDetailsForm';
+import { EntityDetailsSection } from './entity/EntityDetailsSection';
 import { PeopleBehindSection } from './entity/PeopleBehindSection';
-import { detailsOf, kindWord } from './entity/entityHelpers';
+import { kindWord } from './entity/entityHelpers';
 import { ReportsSection, ScreeningSection } from './subject/RecordSections';
 import { EndRelationshipSection, RelationshipSection } from './subject/RelationshipSection';
 import { RequirementsSection } from './subject/RequirementsSection';
@@ -65,6 +59,7 @@ import {
   newestFirst,
   openReport,
 } from './subject/requirements';
+import { useRecordSection } from './subject/useRecordSection';
 
 type SectionId =
   | 'summary'
@@ -176,7 +171,7 @@ function Record({
 }) {
   const lists = useLists();
   const { staffName } = usePeople();
-  const [section, setSection] = useState<SectionId>('summary');
+  const [section, openSection] = useRecordSection<SectionId>('summary');
   const [starting, setStarting] = useState(false);
 
   const word = kindWord(entity.kind);
@@ -366,7 +361,7 @@ function Record({
             <button
               type="button"
               className="text-sm font-semibold underline"
-              onClick={() => setSection('people')}
+              onClick={() => openSection('people')}
             >
               See what is missing
             </button>
@@ -385,7 +380,7 @@ function Record({
           label="Compliance record sections"
           sections={sections}
           value={section}
-          onChange={setSection}
+          onChange={openSection}
         />
 
         <div className="grid min-w-0 gap-5">
@@ -400,11 +395,11 @@ function Record({
               outstanding={outstanding.map((r) => r.name)}
               retentionYears={retentionYears}
               onOpenReport={pages.openReport}
-              onOpenRequirements={() => setSection('requirements')}
+              onOpenRequirements={() => openSection('requirements')}
             />
           )}
           {section === 'details' && (
-            <DetailsSection
+            <EntityDetailsSection
               entity={entity}
               access={access}
               locked={ended}
@@ -431,7 +426,7 @@ function Record({
               access={access}
               onOpenReport={pages.openReport}
               onStartReport={canStart ? () => setStarting(true) : undefined}
-              onOpenRelationship={() => setSection('relationship')}
+              onOpenRelationship={() => openSection('relationship')}
             />
           )}
           {section === 'relationship' && (
@@ -643,109 +638,5 @@ function Summary({
         </DsCardBody>
       </DsCard>
     </>
-  );
-}
-
-function DetailsSection({
-  entity,
-  access,
-  locked,
-  hasReports,
-  onRemoved,
-}: {
-  entity: ComplianceEntity;
-  access: ComplianceAccess;
-  locked: boolean;
-  hasReports: boolean;
-  onRemoved: () => void;
-}) {
-  const { people } = usePeople();
-  const advisers = useMemo(() => people.filter((p) => p.kind === 'staff'), [people]);
-  const { confirm, confirmDialog } = useConfirm();
-  const stored = useMemo(() => detailsOf(entity), [entity]);
-  const [details, setDetails] = useState<EntityDetails>(stored);
-  const [tried, setTried] = useState(false);
-  useEffect(() => setDetails(stored), [stored]);
-
-  const save = useComplianceMutation((input: EntityDetails) => {
-    const { kind: _kind, ...rest } = input;
-    return complianceApi.updateEntity(entity.id, rest);
-  });
-  const remove = useComplianceMutation(() => complianceApi.deleteEntity(entity.id));
-
-  const disabled = locked || !access.canEdit;
-  const problems = validateEntityDetails(details);
-  const dirty = JSON.stringify(details) !== JSON.stringify(stored);
-
-  const submit = () => {
-    setTried(true);
-    if (problems.length) return;
-    save.mutate(details, {
-      onSuccess: () => {
-        toast.success('Details saved');
-        setTried(false);
-      },
-      onError: (e) => toast.error(errorText(e)),
-    });
-  };
-
-  const removeEntity = async () => {
-    const ok = await confirm({
-      title: `Remove ${entity.name}?`,
-      description:
-        'Use this only for a record added by mistake. It has no risk report, so nothing else is lost.',
-      confirmLabel: 'Remove',
-      destructive: true,
-    });
-    if (!ok) return;
-    remove.mutate(undefined, {
-      onSuccess: () => {
-        toast.success(`${entity.name} removed`);
-        onRemoved();
-      },
-      onError: (e) => toast.error(errorText(e)),
-    });
-  };
-
-  return (
-    <DsCard>
-      <DsCardHead title="Details" />
-      <DsCardBody className="grid gap-4">
-        <EntityDetailsForm
-          value={details}
-          advisers={advisers}
-          disabled={disabled || save.isPending}
-          onChange={(patch) => setDetails((current) => ({ ...current, ...patch }))}
-        />
-        {tried && problems.length > 0 && (
-          <p role="alert" className="text-[13px] text-red-700">
-            {problems[0]}
-          </p>
-        )}
-        <DsMeta>
-          Last changed {formatDate(entity.updatedAt)} by {entity.updatedBy || 'unknown'}. A risk
-          report confirms these details against the registration document.
-        </DsMeta>
-        {!disabled && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {hasReports ? (
-              <span />
-            ) : (
-              <DsButton
-                variant="ghost"
-                disabled={remove.isPending}
-                onClick={() => void removeEntity()}
-              >
-                Remove this record
-              </DsButton>
-            )}
-            <DsButton variant="primary" disabled={!dirty || save.isPending} onClick={submit}>
-              {save.isPending ? 'Saving' : 'Save details'}
-            </DsButton>
-          </div>
-        )}
-      </DsCardBody>
-      {confirmDialog}
-    </DsCard>
   );
 }

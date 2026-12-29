@@ -25,6 +25,7 @@ import {
   type RelatedPerson,
   type RelatedRole,
 } from '../../../../../../shared/compliance';
+import { matchesTyped } from '../../../../../../shared/utils/matchesTyped';
 import { complianceApi, errorText, type RelatedPersonInput } from '../../api';
 import { today } from '../../format';
 import { useComplianceMutation } from '../../hooks';
@@ -109,10 +110,9 @@ function Body({
   ];
 
   const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
+    if (!query.trim()) return [];
     return people
-      .filter((p) => (p.name + ' ' + p.idNumber + ' ' + p.email).toLowerCase().includes(q))
+      .filter((p) => matchesTyped(query, [p.name, p.idNumber, p.email]))
       .slice(0, PICK_LIMIT);
   }, [people, query]);
 

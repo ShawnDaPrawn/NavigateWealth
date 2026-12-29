@@ -1,9 +1,9 @@
 /** Sample data and a render helper shared by the Configuration, Screening lists and Automation tests. */
 import type { ReactElement } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
+import { DataRouter } from '@/test/DataRouter';
 import {
   defaultRmcpConfig,
   type RmcpConfig,
@@ -172,7 +172,7 @@ export function renderScreen(ui: ReactElement, path = '/admin?module=compliance'
   });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
+      <DataRouter initialEntries={[path]}>{ui}</DataRouter>
     </QueryClientProvider>,
   );
 }

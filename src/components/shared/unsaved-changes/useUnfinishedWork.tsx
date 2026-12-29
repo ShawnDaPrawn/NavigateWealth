@@ -17,11 +17,14 @@ export function useUnfinishedWork({
   unfinished,
   message,
   onSave,
+  onDiscard,
   ownParams,
 }: {
   unfinished: boolean;
   message: string;
   onSave?: () => Promise<boolean>;
+  /** For a page that can stay open once the changes are discarded: put back what was there. */
+  onDiscard?: () => void;
   /** Address parameters that only switch the view inside the page. A constant, not a new array. */
   ownParams?: readonly string[];
 }) {
@@ -31,6 +34,7 @@ export function useUnfinishedWork({
     isDirty: unfinished,
     message,
     onSave,
+    onDiscard,
     ownParams,
   });
 

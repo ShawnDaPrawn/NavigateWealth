@@ -3,7 +3,7 @@
  * expects to see (FICA s21A), whether it is watched more closely, and the
  * record made when it is declined or ended (FICA s21E).
  */
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -22,6 +22,7 @@ import {
 } from '../../../../../ui/select';
 import { Switch } from '../../../../../ui/switch';
 import { Textarea } from '../../../../../ui/textarea';
+import { useUnfinishedWork } from '../../../../../shared/unsaved-changes';
 import {
   DsButton,
   DsCard,
@@ -40,6 +41,8 @@ import { END_REASONS, PAYMENT_OPTIONS, VALUE_OPTIONS } from './relationshipOptio
 import { useUpdateSubject } from './useUpdateSubject';
 
 const NOT_SET = '__none__';
+
+type Purpose = Pick<SubjectRecord, 'purpose' | 'expectedPayments' | 'expectedValue'>;
 
 function Choice({
   id,
@@ -89,14 +92,10 @@ export function RelationshipSection({
   access: ComplianceAccess;
 }) {
   const id = useId();
-  const [purpose, setPurpose] = useState(record.purpose);
-  const [payments, setPayments] = useState(record.expectedPayments);
-  const [value, setValue] = useState(record.expectedValue);
-  useEffect(() => {
-    setPurpose(record.purpose);
-    setPayments(record.expectedPayments);
-    setValue(record.expectedValue);
-  }, [record.purpose, record.expectedPayments, record.expectedValue]);
+  // Only what was changed here: the rest always shows what is stored.
+  const [changed, setChanged] = useState<Partial<Purpose>>({});
+  const { purpose, expectedPayments, expectedValue } = { ...record, ...changed };
+  const change = (fields: Partial<Purpose>) => setChanged((now) => ({ ...now, ...fields }));
 
   const save = useUpdateSubject(subject);
   const monitor = useUpdateSubject(subject);
@@ -104,8 +103,26 @@ export function RelationshipSection({
   const locked = !access.canEdit || ended;
   const dirty =
     purpose !== record.purpose ||
-    payments !== record.expectedPayments ||
-    value !== record.expectedValue;
+    expectedPayments !== record.expectedPayments ||
+    expectedValue !== record.expectedValue;
+
+  /** Whether it was stored. */
+  const store = async () => {
+    try {
+      await save.mutateAsync({ purpose: purpose.trim(), expectedPayments, expectedValue });
+    } catch (error) {
+      toast.error(errorText(error));
+      return false;
+    }
+    toast.success('Saved');
+    setChanged((now) => (now === changed ? {} : now));
+    return true;
+  };
+  const { leaveDialog } = useUnfinishedWork({
+    unfinished: dirty && !locked,
+    message: 'What you changed about this relationship is not saved yet.',
+    onSave: store,
+  });
 
   return (
     <>
@@ -135,8 +152,9 @@ export function RelationshipSection({
                 <Textarea
                   id={`${id}-purpose`}
                   rows={2}
+                  maxLength={1000}
                   value={purpose}
-                  onChange={(e) => setPurpose(e.target.value)}
+                  onChange={(e) => change({ purpose: e.target.value })}
                   placeholder="For example, retirement planning and life cover"
                 />
               </Field>
@@ -144,18 +162,18 @@ export function RelationshipSection({
                 <Field label="Expected payments" htmlFor={`${id}-payments`}>
                   <Choice
                     id={`${id}-payments`}
-                    value={payments}
+                    value={expectedPayments}
                     options={PAYMENT_OPTIONS}
-                    onChange={setPayments}
+                    onChange={(next) => change({ expectedPayments: next })}
                     disabled={false}
                   />
                 </Field>
                 <Field label="Expected yearly value" htmlFor={`${id}-value`}>
                   <Choice
                     id={`${id}-value`}
-                    value={value}
+                    value={expectedValue}
                     options={VALUE_OPTIONS}
-                    onChange={setValue}
+                    onChange={(next) => change({ expectedValue: next })}
                     disabled={false}
                   />
                 </Field>
@@ -164,19 +182,7 @@ export function RelationshipSection({
                 <DsButton
                   variant="primary"
                   disabled={!dirty || save.isPending}
-                  onClick={() =>
-                    save.mutate(
-                      {
-                        purpose: purpose.trim(),
-                        expectedPayments: payments,
-                        expectedValue: value,
-                      },
-                      {
-                        onSuccess: () => toast.success('Saved'),
-                        onError: (e) => toast.error(errorText(e)),
-                      },
-                    )
-                  }
+                  onClick={() => void store()}
                 >
                   {save.isPending ? 'Saving' : 'Save'}
                 </DsButton>
@@ -220,6 +226,7 @@ export function RelationshipSection({
           </div>
         </DsCardBody>
       </DsCard>
+      {leaveDialog}
     </>
   );
 }
