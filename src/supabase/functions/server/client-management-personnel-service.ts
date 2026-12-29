@@ -559,11 +559,11 @@ export const PersonnelService = {
   },
 
   /**
-   * Backfill user_metadata.role on Auth records for all personnel.
+   * Write the role on each staff record to the person's Auth account.
    *
    * Reads every personnel:profile: KV entry, fetches the corresponding
-   * Supabase Auth user, and updates user_metadata.role if it is missing
-   * or does not match the KV profile's role.
+   * Supabase Auth user, and updates app_metadata.role (the one the server
+   * trusts) and user_metadata.role where one of them differs from the record.
    *
    * Follows the dry-run-first pattern (§14.1): when dryRun is true
    * (default), no writes are performed — only an audit summary is returned.

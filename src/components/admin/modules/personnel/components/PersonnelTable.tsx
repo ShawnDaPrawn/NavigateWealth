@@ -2,26 +2,14 @@ import React, { useMemo } from 'react';
 import { DataTable, Column } from '../../../components/DataTable';
 import { Personnel, PermissionSet } from '../types';
 import { Avatar, AvatarFallback, AvatarImage } from '../../../../ui/avatar';
-
-import { cn } from '../../../../ui/utils';
 import { PermissionSummaryBadge } from './PermissionSummaryBadge';
+import { StatusPill } from './StatusPill';
 import { useAllPermissions } from '../hooks';
 
 interface PersonnelTableProps {
   data: Personnel[];
   onRowClick: (person: Personnel) => void;
   roles: Record<string, { label: string; color: string }>;
-}
-
-/** Status as the board's pill (PE-List). */
-function StatusIndicator({ status }: { status: string }) {
-  const config: Record<string, { tone: string; label: string }> = {
-    active: { tone: 'ok', label: 'Active' },
-    suspended: { tone: 'bad', label: 'Suspended' },
-    pending: { tone: 'warn', label: 'Pending' },
-  };
-  const c = config[status] || config.pending;
-  return <span className={cn('ds-pill', c.tone)}>{c.label}</span>;
 }
 
 export function PersonnelTable({ data, onRowClick, roles }: PersonnelTableProps) {
@@ -98,7 +86,7 @@ export function PersonnelTable({ data, onRowClick, roles }: PersonnelTableProps)
       key: 'status',
       hideOnMobile: true,
       title: 'Status',
-      render: (status) => <StatusIndicator status={status as string} />,
+      render: (status) => <StatusPill status={status as string} />,
       width: '110px',
     },
     {

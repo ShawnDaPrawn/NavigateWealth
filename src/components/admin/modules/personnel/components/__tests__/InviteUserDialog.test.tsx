@@ -95,3 +95,24 @@ it('reports a missing setup link on direct creation and waits for the admin to f
   fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   expect(noop).toHaveBeenCalledWith(false);
 });
+
+it('says that only an administrator can open the admin, before and after creating the account', async () => {
+  const create = vi.fn().mockResolvedValue({ recoveryLink: 'https://example.test/set-password' });
+  render(
+    <InviteUserDialog open onOpenChange={noop} onInvite={noopInvite} onCreateAccount={create} />,
+  );
+  const cannot = () => screen.queryByText(/A (.*) cannot open the admin yet\./)?.textContent;
+  expect(cannot()).toBe('A Financial Adviser cannot open the admin yet.');
+  fireEvent.click(screen.getByRole('button', { name: /^Compliance Officer/ }));
+  expect(cannot()).toBe('A Compliance Officer cannot open the admin yet.');
+  fireEvent.click(screen.getByRole('button', { name: /^Administrator/ }));
+  expect(cannot()).toBeUndefined();
+
+  fireEvent.click(screen.getByRole('button', { name: /^Paraplanner/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
+  fillDetails();
+  fireEvent.submit(screen.getByLabelText(/Email Address/).closest('form')!);
+  await screen.findByText('Account Created');
+  expect(cannot()).toBe('A Paraplanner cannot open the admin yet.');
+  expect(screen.queryByText(/confirm view access/)).toBeNull();
+});

@@ -5,18 +5,20 @@ import { render, screen, fireEvent, within, cleanup } from '@testing-library/rea
 import type { AdminModule, PendingCounts } from '../types';
 
 let role = 'super_admin';
+let person: { firstName?: string; lastName?: string } = {};
+let staffName = '';
 const navigate = vi.fn();
 const logout = vi.fn();
 
 vi.mock('react-router', () => ({ useNavigate: () => navigate }));
 vi.mock('../../../auth/AuthContext', () => ({
   useAuth: () => ({
-    user: { name: 'Erica', role, email: 'erica@example.com' },
+    user: { ...person, role, email: 'erica@example.com' },
     logout,
   }),
 }));
 vi.mock('../../modules/personnel/shell', () => ({
-  useCurrentUserPermissions: () => ({ can: () => true }),
+  useCurrentUserPermissions: () => ({ can: () => true, permissions: { name: staffName } }),
 }));
 vi.mock('../../moduleLoaders', () => ({ preloadAdminModule: vi.fn() }));
 vi.mock('../../../../hooks/usePWAInstall', () => ({
@@ -58,6 +60,8 @@ const desktopNav = () => screen.getByRole('complementary', { name: 'Admin naviga
 describe('admin Sidebar', () => {
   beforeEach(() => {
     role = 'super_admin';
+    person = { firstName: 'Erica', lastName: 'Made-Up' };
+    staffName = '';
     localStorage.clear();
   });
   afterEach(() => cleanup());
@@ -181,6 +185,19 @@ describe('admin Sidebar', () => {
     expect(screen.queryByRole('menuitem', { name: /password manager/i })).toBeNull();
     fireEvent.click(settings);
     expect(navigate).toHaveBeenCalledWith('/admin?module=personnel&profile=me');
+  });
+  it('calls the person by the name on the staff list, on the account, or by their address', () => {
+    staffName = 'Erica New-Name';
+    renderSidebar();
+    expect(within(desktopNav()).getByRole('button', { name: /Erica New-Name/ })).toBeDefined();
+    cleanup();
+    staffName = '';
+    renderSidebar();
+    expect(within(desktopNav()).getByRole('button', { name: /Erica Made-Up/ })).toBeDefined();
+    cleanup();
+    person = {};
+    renderSidebar();
+    expect(within(desktopNav()).getByRole('button', { name: /erica@example\.com/ })).toBeDefined();
   });
   it('lists the Agent Hub, once the Password Manager, under Practice', () => {
     renderSidebar();

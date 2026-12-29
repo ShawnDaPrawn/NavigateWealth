@@ -107,6 +107,23 @@ describe('TabProfile — access actions', () => {
     expect(screen.queryByRole('button', { name: 'Suspend user access' })).toBeNull();
   });
 
+  it('calls the roles what the invitation calls them, and says which cannot open the admin', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    render(<TabProfile selectedPersonnel={person({ role: 'admin' })} onUpdate={vi.fn()} />);
+    const role = screen.getByRole('combobox', { name: 'System role' });
+    expect(role.textContent).toBe('Administrator');
+    expect(screen.queryByText(/cannot open the admin yet/)).toBeNull();
+    fireEvent.keyDown(role, { key: 'Enter' });
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Administrator',
+      'Financial Adviser',
+      'Paraplanner',
+      'Compliance Officer',
+    ]);
+    fireEvent.click(screen.getByRole('option', { name: 'Paraplanner' }));
+    expect(screen.getByText('A Paraplanner cannot open the admin yet.')).toBeDefined();
+  });
+
   it('confirms before cancelling a pending invitation', async () => {
     const onCancelled = vi.fn();
     render(

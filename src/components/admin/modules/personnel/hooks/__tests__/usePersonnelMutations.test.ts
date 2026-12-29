@@ -9,7 +9,8 @@ import {
   useResendPersonnelInvite,
   useCancelPersonnelInvite,
   useUpdateSuperAdmin,
-  useBackfillAuthRoles,
+  useAccountRoles,
+  useSetAccountRoles,
 } from '../usePersonnelMutations';
 
 // ============================================================================
@@ -25,6 +26,7 @@ const mockQueryClient = {
 
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => mockQueryClient,
+  useQuery: (options: unknown) => options,
   useMutation: (options: {
     mutationFn: (...args: unknown[]) => unknown;
     onSuccess?: (...args: unknown[]) => void;
@@ -466,60 +468,85 @@ describe('useUpdateSuperAdmin', () => {
   });
 });
 
-describe('useBackfillAuthRoles', () => {
-  it('returns a mutation object with expected shape', () => {
-    const { result } = renderHook(() => useBackfillAuthRoles());
-    expect(typeof result.current.mutate).toBe('function');
-    expect(result.current.isPending).toBe(false);
+describe('the role on the accounts', () => {
+  it('is asked for without changing anything', async () => {
+    mockBackfillAuthRoles.mockResolvedValue({ details: [] });
+    const { result } = renderHook(() => useAccountRoles(true));
+    const { queryFn, enabled } = result.current as unknown as {
+      queryFn: () => Promise<unknown>;
+      enabled: boolean;
+    };
+    expect(enabled).toBe(true);
+    await queryFn();
+    expect(mockBackfillAuthRoles).toHaveBeenCalledExactlyOnceWith(true);
   });
 
-  it('mutationFn calls personnelApi.backfillAuthRoles defaulting dryRun to true', async () => {
-    mockBackfillAuthRoles.mockResolvedValue({
-      dryRun: true,
-      updated: 2,
-      skipped: 5,
-      errors: 0,
-    });
-    const { result } = renderHook(() => useBackfillAuthRoles());
+  it('is set when asked, and then asked for again', async () => {
+    const { toast } = await import('sonner');
+    const { result } = renderHook(() => useSetAccountRoles());
     const opts = getMutationOptions(result.current);
     await opts.mutationFn(undefined);
-    expect(mockBackfillAuthRoles).toHaveBeenCalledWith(true);
-  });
-
-  it('mutationFn passes explicit dryRun=false when provided', async () => {
-    mockBackfillAuthRoles.mockResolvedValue({
-      dryRun: false,
-      updated: 3,
-      skipped: 4,
-      errors: 0,
+    expect(mockBackfillAuthRoles).toHaveBeenCalledExactlyOnceWith(false);
+    opts.onSuccess?.({ updated: 1, errors: 0 }, undefined, undefined);
+    expect(toast.success).toHaveBeenLastCalledWith('The role is on the account');
+    opts.onSuccess?.({ updated: 3, errors: 0 }, undefined, undefined);
+    expect(toast.success).toHaveBeenLastCalledWith('The roles are on the accounts');
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['personnel', 'account-roles'],
     });
-    const { result } = renderHook(() => useBackfillAuthRoles());
-    const opts = getMutationOptions(result.current);
-    await opts.mutationFn(false);
-    expect(mockBackfillAuthRoles).toHaveBeenCalledWith(false);
   });
 
-  it('onSuccess fires toast.info when dryRun is true', async () => {
+  it('is not said to be set when it was not', async () => {
     const { toast } = await import('sonner');
-    const { result } = renderHook(() => useBackfillAuthRoles());
+    const { result } = renderHook(() => useSetAccountRoles());
     const opts = getMutationOptions(result.current);
-    opts.onSuccess?.({ dryRun: true, updated: 2, skipped: 5, errors: 0 }, undefined, undefined);
-    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Dry run'));
+    vi.mocked(toast.success).mockClear();
+    opts.onSuccess?.({ updated: 1, errors: 2 }, undefined, undefined);
+    expect(toast.error).toHaveBeenLastCalledWith(
+      'The role could not be set on 2 accounts. Try again.',
+    );
+    opts.onError?.(new Error('no answer'), undefined, undefined);
+    expect(toast.error).toHaveBeenLastCalledWith('The roles could not be set: no answer');
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+});
+
+describe('the lists after an invitation', () => {
+  it('show the first modules of a new colleague', () => {
+    for (const hook of [useInvitePersonnel, useCreatePersonnelAccount]) {
+      mockInvalidateQueries.mockClear();
+      const { result } = renderHook(() => hook());
+      getMutationOptions(result.current).onSuccess?.({}, undefined, undefined);
+      expect(mockInvalidateQueries).toHaveBeenCalledWith({
+        queryKey: ['personnel', 'permissions', 'all'],
+      });
+    }
   });
 
-  it('onSuccess fires toast.success when dryRun is false', async () => {
-    const { toast } = await import('sonner');
-    const { result } = renderHook(() => useBackfillAuthRoles());
-    const opts = getMutationOptions(result.current);
-    opts.onSuccess?.({ dryRun: false, updated: 3, skipped: 4, errors: 0 }, undefined, undefined);
-    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('Backfill complete'));
+  it('are read again when cancelling or resending was refused', () => {
+    for (const hook of [useCancelPersonnelInvite, useResendPersonnelInvite]) {
+      mockInvalidateQueries.mockClear();
+      const { result } = renderHook(() => hook());
+      const refused = new Error('They have already opened their invitation.');
+      getMutationOptions(result.current).onError?.(refused, undefined, undefined);
+      expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['personnel', 'list'] });
+    }
   });
+});
 
-  it('onError fires toast.error with the error message', async () => {
-    const { toast } = await import('sonner');
-    const { result } = renderHook(() => useBackfillAuthRoles());
-    const opts = getMutationOptions(result.current);
-    opts.onError?.(new Error('backfill failed'), undefined, undefined);
-    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('backfill failed'));
-  });
+it('a changed name reaches the staff list and the frame', () => {
+  for (const [hook, variables] of [
+    [useUpdatePersonnel, { id: 'p-1', lastName: 'New-Name' }],
+    [useUpdateSuperAdmin, { lastName: 'New-Name' }],
+  ] as const) {
+    mockInvalidateQueries.mockClear();
+    const { result } = renderHook(() => hook() as unknown);
+    getMutationOptions(result.current).onSuccess?.({}, variables, undefined);
+    for (const queryKey of [
+      ['personnel', 'list'],
+      ['personnel', 'permissions', 'me'],
+    ]) {
+      expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey });
+    }
+  }
 });

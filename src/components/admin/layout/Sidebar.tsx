@@ -58,7 +58,8 @@ interface SidebarProps {
 type SidebarUser = {
   id?: string;
   email?: string;
-  name?: string;
+  firstName?: string;
+  lastName?: string;
   role?: string;
   user_metadata?: Record<string, unknown>;
   [key: string]: unknown;
@@ -193,7 +194,7 @@ function SidebarContent({
 }: SidebarContentProps) {
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [closedGroups, setClosedGroups] = useState<string[]>(readClosedGroups);
-  const { can } = useCurrentUserPermissions();
+  const { can, permissions } = useCurrentUserPermissions();
 
   const countOf = (module: AdminModule) => pendingCounts[module]?.count || 0;
   const showsCount = (module: AdminModule): boolean =>
@@ -208,7 +209,12 @@ function SidebarContent({
     writeClosedGroups(next);
   };
 
-  const userName = (user?.name as string) || 'Admin User';
+  // The name on the staff list, then the account's own, which may hold none.
+  const userName =
+    permissions?.name ||
+    [user?.firstName, user?.lastName].filter(Boolean).join(' ') ||
+    user?.email ||
+    'Admin';
   const userRole = formatRole(user?.role as string | undefined);
 
   const renderItem = (module: AdminModule) => {

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { act } from 'react';
+import { DataRouter } from '@/test/DataRouter';
 import type { Personnel } from '../types';
 import { BreadcrumbContext } from '../../../layout/page/breadcrumbContext';
 
@@ -50,6 +51,14 @@ vi.mock('../hooks', () => {
     useCreatePersonnelAccount: mutation,
     useUpdatePersonnel: mutation,
     useUpdateSuperAdmin: mutation,
+    useAccountRoles: () => ({
+      data: {
+        details: [
+          { id: 'p-naledi', email: 'naledi@example.com', kvRole: 'adviser', serverRole: 'client' },
+        ],
+      },
+    }),
+    useSetAccountRoles: mutation,
   };
 });
 const me = vi.hoisted(() => ({
@@ -100,8 +109,18 @@ vi.mock('../components/SuperAdminProfileCard', () => ({
 }));
 vi.mock('../components/drawer/TabProfile', () => ({
   PROFILE_FORM_ID: 'personnel-profile-form',
-  TabProfile: (props: { selectedPersonnel: Personnel }) => (
-    <div>profile of {props.selectedPersonnel.firstName}</div>
+  TabProfile: (props: {
+    selectedPersonnel: Personnel;
+    onFormStateChange?: (state: { dirty: boolean; saving: boolean }) => void;
+    onInviteCancelled?: () => void;
+  }) => (
+    <div>
+      profile of {props.selectedPersonnel.firstName}
+      <button onClick={() => props.onFormStateChange?.({ dirty: true, saving: false })}>
+        change something
+      </button>
+      <button onClick={props.onInviteCancelled}>invitation cancelled</button>
+    </div>
   ),
 }));
 vi.mock('../components/drawer/TabPermissions', () => ({ TabPermissions: () => null }));
@@ -111,6 +130,7 @@ vi.mock('../components/drawer/TabClientBook', () => ({
   TabClientBook: () => <div>client book</div>,
 }));
 
+import { UnsavedChangesRegistryProvider } from '../../../../shared/unsaved-changes';
 import { PersonnelModule } from '../PersonnelModule';
 
 afterEach(() => {
@@ -130,10 +150,12 @@ function Location() {
 
 function renderAt(url = '/admin?module=personnel') {
   render(
-    <MemoryRouter initialEntries={[url]}>
-      <PersonnelModule />
-      <Location />
-    </MemoryRouter>,
+    <DataRouter initialEntries={[url]}>
+      <UnsavedChangesRegistryProvider>
+        <PersonnelModule />
+        <Location />
+      </UnsavedChangesRegistryProvider>
+    </DataRouter>,
   );
 }
 
@@ -316,11 +338,9 @@ describe('Personnel page', () => {
     const setTrail = vi.fn();
     render(
       <BreadcrumbContext.Provider value={{ trail: [], setTrail }}>
-        <MemoryRouter
-          initialEntries={['/admin?module=personnel&person=p-naledi&personTab=clients']}
-        >
+        <DataRouter initialEntries={['/admin?module=personnel&person=p-naledi&personTab=clients']}>
           <PersonnelModule />
-        </MemoryRouter>
+        </DataRouter>
       </BreadcrumbContext.Provider>,
     );
     await waitFor(() =>
@@ -329,5 +349,47 @@ describe('Personnel page', () => {
         { label: 'Client book' },
       ]),
     );
+  });
+
+  it('says the status on the page as the list says it', async () => {
+    renderAt('/admin?module=personnel&person=p-ruan');
+    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Ruan Steyn' }));
+    expect(screen.getByText('Suspended').className).toMatch(/ds-pill bad/);
+    expect(screen.queryByText('suspended')).toBeNull();
+  });
+
+  it('asks before another tab, or the way back, takes unsaved changes with it', async () => {
+    renderAt('/admin?module=personnel&person=p-naledi');
+    fireEvent.click(await screen.findByRole('button', { name: 'change something' }));
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Compliance' }));
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('has not been saved');
+    fireEvent.click(screen.getByRole('button', { name: 'Stay on Page' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(screen.getByText('profile of Naledi')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to personnel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard Changes' }));
+    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Personnel' }));
+    expect(screen.getByTestId('search').textContent).toBe('?module=personnel');
+  });
+
+  it('does not ask about the form of somebody whose invitation was cancelled', async () => {
+    renderAt('/admin?module=personnel&person=p-naledi');
+    fireEvent.click(await screen.findByRole('button', { name: 'change something' }));
+    fireEvent.click(screen.getByRole('button', { name: 'invitation cancelled' }));
+    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Personnel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('tells a super admin, and nobody else, whose account does not carry their role', () => {
+    renderAt();
+    expect(screen.queryByText(/a client when signed in/)).toBeNull();
+    cleanup();
+    me.isSuperAdmin = true;
+    renderAt();
+    expect(
+      screen.getByText(/Naledi Khumalo: Financial Adviser here, a client when signed in\./),
+    ).toBeDefined();
   });
 });

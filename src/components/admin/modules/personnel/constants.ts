@@ -6,7 +6,7 @@
  * and configuration values.
  */
 
-import { moduleActions } from '../../../../shared/personnel-permissions';
+import { moduleActions, staffRoleLabels } from '../../../../shared/personnel-permissions';
 import type { UserRole, PersonnelStatus, Capability } from './types';
 import type { AdminModule } from '../../layout/types';
 import { SUPER_ADMIN_EMAIL } from '../../../../utils/auth/constants';
@@ -18,14 +18,7 @@ import { SUPER_ADMIN_EMAIL } from '../../../../utils/auth/constants';
 /**
  * Human-readable labels for personnel roles
  */
-export const ROLE_LABELS: Record<UserRole, string> = {
-  super_admin: 'Super Admin',
-  admin: 'Administrator',
-  adviser: 'Financial Adviser',
-  paraplanner: 'Paraplanner',
-  compliance: 'Compliance Officer',
-  viewer: 'Viewer',
-};
+export const ROLE_LABELS: Record<UserRole, string> = staffRoleLabels;
 
 /**
  * Color classes for personnel roles (Tailwind CSS)

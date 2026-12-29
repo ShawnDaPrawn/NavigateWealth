@@ -22,6 +22,7 @@ vi.mock('../hooks', () => ({
   usePermissions: () => ({ data: access }),
   useUpdatePermissions: () => ({ mutate: save, isPending: false }),
   usePermissionAudit: () => ({ data: [] }),
+  usePersonnel: () => ({ data: [] }),
 }));
 
 const staff: Personnel = {
@@ -30,7 +31,7 @@ const staff: Personnel = {
   firstName: 'Ari',
   lastName: 'Kay',
   email: 'ari@example.test',
-  role: 'adviser',
+  role: 'admin',
   phone: '0123456789',
   status: 'active',
   commissionSplit: 0.25,
@@ -51,7 +52,7 @@ it('associates access counts with staff IDs and opens the selected row', () => {
     <PersonnelTable
       data={[unconfigured, staff]}
       onRowClick={onRowClick}
-      roles={{ adviser: { label: 'Adviser', color: '' } }}
+      roles={{ admin: { label: 'Administrator', color: '' } }}
     />,
   );
   const configured = screen.getByRole('button', { name: /Ari Kay/ });
@@ -93,4 +94,14 @@ it('does not offer toggle controls for the super admin role', () => {
   expect(screen.getByText('Full access')).toBeTruthy();
   expect(screen.queryByRole('switch')).toBeNull();
   expect(screen.queryByText('Revoke all')).toBeNull();
+});
+
+it('says beside the switches that a role cannot open the admin yet', () => {
+  const { rerender } = render(<TabPermissions selectedPersonnel={staff} />);
+  expect(screen.queryByText(/cannot open the admin yet/)).toBeNull();
+  rerender(<TabPermissions selectedPersonnel={{ ...staff, role: 'adviser' }} />);
+  expect(screen.getByRole('status').textContent).toContain(
+    'A Financial Adviser cannot open the admin yet.',
+  );
+  expect(screen.getAllByRole('switch').length).toBeGreaterThan(0);
 });

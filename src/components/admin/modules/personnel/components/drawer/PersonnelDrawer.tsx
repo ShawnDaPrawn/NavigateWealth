@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import { Avatar, AvatarFallback } from '../../../../../ui/avatar';
-import { Badge } from '../../../../../ui/badge';
 import { Button } from '../../../../../ui/button';
 import { Tabs, TabsContent } from '../../../../../ui/tabs';
 import { ChevronLeft, Mail, Save } from 'lucide-react';
@@ -12,6 +11,8 @@ import { TabCommission } from './TabCommission';
 import { TabClientBook } from './TabClientBook';
 import { TabPermissions } from './TabPermissions';
 import { useCurrentUserPermissions } from '../../hooks/usePermissions';
+import { useUnfinishedWork } from '../../../../../shared/unsaved-changes';
+import { StatusPill } from '../StatusPill';
 
 interface PersonnelDrawerProps {
   open: boolean;
@@ -54,6 +55,11 @@ export function PersonnelDrawer({
     saving: false,
   });
   const saveCommissionRef = useRef<(() => void) | null>(null);
+  // One form is open at a time, and another tab closes it with what it holds.
+  const { finish, leaveDialog } = useUnfinishedWork({
+    unfinished: profileForm.dirty || permissionsForm.dirty || commissionForm.dirty,
+    message: 'What you changed for this person has not been saved. It is lost if you leave now.',
+  });
 
   if (!selectedPersonnel || !open) return null;
 
@@ -63,6 +69,7 @@ export function PersonnelDrawer({
   // A staff member is a page of its own (design system: records are pages).
   return (
     <div className="flex flex-col gap-4">
+      {leaveDialog}
       <button
         type="button"
         onClick={() => onOpenChange(false)}
@@ -90,9 +97,7 @@ export function PersonnelDrawer({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant={selectedPersonnel.status === 'active' ? 'default' : 'destructive'}>
-              {selectedPersonnel.status}
-            </Badge>
+            <StatusPill status={selectedPersonnel.status} />
             {tab === 'profile' && (
               <Button
                 type="submit"
@@ -143,7 +148,10 @@ export function PersonnelDrawer({
           <TabProfile
             selectedPersonnel={selectedPersonnel}
             onUpdate={onUpdate}
-            onInviteCancelled={onInviteCancelled}
+            onInviteCancelled={() => {
+              finish(); // The record is gone, and its form with it.
+              onInviteCancelled?.();
+            }}
             onFormStateChange={setProfileForm}
           />
         </TabsContent>

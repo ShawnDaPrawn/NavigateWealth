@@ -27,6 +27,7 @@ const tick = (name: string) => screen.getByRole('checkbox', { name });
 const ticked = (name: string) => tick(name).getAttribute('aria-checked') === 'true';
 
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn(); // jsdom has none, and an open list calls it
   mocks.canDo.mockReturnValue(true);
 });
 afterEach(() => {
@@ -52,10 +53,30 @@ describe('TabCompliance', () => {
     expect([ticked('RE5 certificate'), ticked('Class of business')]).toEqual([true, false]);
   });
 
+  it('records the FSP status, which nobody could, and goes back when that fails', () => {
+    render(<TabCompliance selectedPersonnel={{ id: 'p-2' } as Personnel} />);
+    const status = screen.getByRole('combobox', { name: 'FSP representative' });
+    // Nothing is claimed about somebody whose status nobody has looked up.
+    expect(status.textContent).toBe('Not recorded');
+    fireEvent.keyDown(status, { key: 'Enter' });
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Active',
+      'Debarred',
+      'Pending',
+    ]);
+    fireEvent.click(screen.getByRole('option', { name: 'Active' }));
+    const [input, { onError }] = mocks.save.mock.calls[0];
+    expect(input).toEqual({ id: 'p-2', fscaStatus: 'active' });
+    expect(status.textContent).toBe('Active');
+    act(() => onError());
+    expect(status.textContent).toBe('Not recorded');
+  });
+
   it('says the standing in words, and lets nobody tick without the right to edit staff', () => {
     mocks.canDo.mockReturnValue(false);
     render(<TabCompliance selectedPersonnel={person} />);
     expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.getByText('Debarred')).toBeTruthy();
     expect((tick('RE5 certificate') as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole('button', { name: 'Upload' })).toBeNull();

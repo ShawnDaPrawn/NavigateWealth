@@ -13,7 +13,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { personnelApi } from '../api';
-import type { PermissionSet, UpdatePermissionsInput, Capability } from '../types';
+import type { OwnPermissions, UpdatePermissionsInput, Capability } from '../types';
 import type { AdminModule } from '../../../layout/types';
 import { QUERY_STALE_TIME, QUERY_GC_TIME, ALWAYS_ACCESSIBLE_MODULES } from '../constants';
 
@@ -131,7 +131,7 @@ interface ResolvedPermissions {
   accessibleModules: AdminModule[];
 
   /** The raw permission data (for advanced use) */
-  permissions: (PermissionSet & { isSuperAdmin: boolean }) | undefined;
+  permissions: OwnPermissions | undefined;
 
   /** Whether permissions are still loading */
   isLoading: boolean;

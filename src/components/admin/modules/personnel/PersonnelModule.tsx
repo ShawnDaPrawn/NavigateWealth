@@ -19,6 +19,7 @@ import {
 } from '../../layout/page';
 
 // Components
+import { AccountRolesNotice } from './components/AccountRolesNotice';
 import { PersonnelTable } from './components/PersonnelTable';
 import { PersonnelFilters } from './components/PersonnelFilters';
 import { InviteUserDialog } from './components/InviteUserDialog';
@@ -451,6 +452,8 @@ export function PersonnelModule() {
           onEditingChange={setEditingAdminProfile}
         />
       )}
+
+      {isSuperAdmin && !isLoading && <AccountRolesNotice team={personnel} />}
 
       {/* ── Figures ───────────────────────────────────────────── */}
       <div className="ds-stats">

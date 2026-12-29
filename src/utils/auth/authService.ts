@@ -5,6 +5,7 @@ import { User } from '@supabase/supabase-js';
 import { AuthUser, SignUpResult, SignInResult, AuthCallback } from './types';
 import { AuthError, parseAuthError } from './errorHandler';
 import { AUTH_ERRORS, AUTH_ROUTES } from './constants';
+import { accountRole } from './accountRole';
 import { projectId, publicAnonKey } from '../supabase/info';
 import { validateSignupData, logLogout, logPasswordChange } from './securityService';
 import { logger } from '../logger';
@@ -364,18 +365,19 @@ export type SupabaseUserMetadataSnapshot = {
 
 export function mapSupabaseUserToMetadataSnapshot(user: User): SupabaseUserMetadataSnapshot {
   const metadata = user.user_metadata || {};
-  const role = typeof metadata.role === 'string' ? metadata.role : undefined;
   return {
     id: user.id,
     email: user.email || '',
-    firstName: metadata.first_name || '',
-    lastName: metadata.surname || metadata.firstName || '',
+    // A client's account holds firstName and surname, a colleague's firstName
+    // and lastName, an old one first_name.
+    firstName: metadata.firstName || metadata.first_name || '',
+    lastName: metadata.surname || metadata.lastName || '',
     phoneNumber: metadata.full_phone_number || '',
     displayName: metadata.display_name || '',
     accountStatus: metadata.accountStatus || undefined,
     emailConfirmed: user.email_confirmed_at !== null,
     createdAt: user.created_at || '',
-    role,
+    role: accountRole(user),
     invited: metadata.invited === true,
   };
 }

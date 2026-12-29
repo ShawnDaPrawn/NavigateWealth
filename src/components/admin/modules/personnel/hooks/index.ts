@@ -29,7 +29,8 @@ export {
   useReassignPersonnelClients,
   useUploadPersonnelDocument,
   useUpdateSuperAdmin,
-  useBackfillAuthRoles,
+  useAccountRoles,
+  useSetAccountRoles,
 } from './usePersonnelMutations';
 
 // Permission hooks

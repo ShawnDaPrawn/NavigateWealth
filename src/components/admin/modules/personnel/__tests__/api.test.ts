@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { logger } from '../../../../../utils/logger';
 import {
   REASSIGN_BATCH_SIZE,
   reassignPersonnelClients,
@@ -13,6 +14,7 @@ import {
   fetchPersonnelClients,
   addPersonnelDocument,
   fetchSuperAdminProfile,
+  updateSuperAdminProfile,
   fetchPermissions,
   updatePermissions,
   fetchMyPermissions,
@@ -619,4 +621,31 @@ describe('reassignPersonnelClients', () => {
       'Moved 200 of 250 clients, then the rest failed: Server error',
     );
   });
+});
+
+it('keeps names, addresses and links out of the log when a request fails', async () => {
+  for (const send of [mockApiPost, mockApiPut]) send.mockRejectedValue(new Error('No answer'));
+  mockApiGet.mockResolvedValue({ data: [{ ...MOCK_PERSONNEL, role: 'super_admin' }] });
+  const person = {
+    firstName: 'Nomsa',
+    lastName: 'Made-Up',
+    email: 'nomsa@example.test',
+    phone: '0821234567',
+    name: 'nomsa-contract.pdf',
+    url: 'https://files.example.test/nomsa',
+    personnelId: 'per-001',
+    role: 'adviser',
+  } as never;
+  for (const request of [
+    invitePersonnel,
+    createPersonnelAccount,
+    addPersonnelDocument,
+    updateSuperAdminProfile,
+  ]) {
+    await expect(request(person)).rejects.toThrow('No answer');
+  }
+  expect(logger.error).toHaveBeenCalledTimes(4);
+  expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toMatch(
+    /nomsa|Made-Up|0821234567/i,
+  );
 });

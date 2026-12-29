@@ -18,6 +18,7 @@ import type {
   ClientSummary,
   PersonnelFilters,
   SuperAdminProfile,
+  OwnPermissions,
   PermissionSet,
   UpdatePermissionsInput,
 } from './types';
@@ -84,7 +85,7 @@ export async function invitePersonnel(input: InvitePersonnelInput): Promise<Pers
     const response = await api.post<{ data: Personnel }>('personnel/invite', input);
     return response.data;
   } catch (error) {
-    logger.error('[API] Failed to invite personnel', error, { input });
+    logger.error('[API] Failed to invite personnel', error, { role: input.role });
     throw error;
   }
 }
@@ -108,7 +109,7 @@ export async function createPersonnelAccount(input: InvitePersonnelInput): Promi
       recoveryLink: response.data.recoveryLink,
     };
   } catch (error) {
-    logger.error('[API] Failed to create personnel account', error, { input });
+    logger.error('[API] Failed to create personnel account', error, { role: input.role });
     throw error;
   }
 }
@@ -392,7 +393,7 @@ export async function addPersonnelDocument(
       }
     );
   } catch (error) {
-    logger.error('[API] Failed to add document', error, { input });
+    logger.error('[API] Failed to add document', error, { personnelId: input.personnelId });
     throw error;
   }
 }
@@ -460,7 +461,7 @@ export async function updateSuperAdminProfile(
       updatedAt: updated.updatedAt,
     };
   } catch (error) {
-    logger.error('[API] Failed to update super admin', error, { updates });
+    logger.error('[API] Failed to update super admin', error, { fields: Object.keys(updates) });
     throw error;
   }
 }
@@ -502,11 +503,9 @@ export async function updatePermissions(input: UpdatePermissionsInput): Promise<
 /**
  * Fetch permissions for the currently authenticated user (sidebar use)
  */
-export async function fetchMyPermissions(): Promise<PermissionSet & { isSuperAdmin: boolean }> {
+export async function fetchMyPermissions(): Promise<OwnPermissions> {
   try {
-    const response = await api.get<{ data: PermissionSet & { isSuperAdmin: boolean } }>(
-      'personnel/permissions/me',
-    );
+    const response = await api.get<{ data: OwnPermissions }>('personnel/permissions/me');
     return response.data;
   } catch (error) {
     // No response at all is not an answer about permissions. Caching the
@@ -537,13 +536,19 @@ export async function fetchAllPermissions(): Promise<PermissionSet[]> {
 /**
  * Raw permission audit entry from the server
  */
-interface PermissionAuditEntry {
+export interface PermissionChange {
+  module: string;
+  type: 'access_granted' | 'access_revoked' | 'capability_added' | 'capability_removed';
+  capability?: string;
+}
+
+export interface PermissionAuditEntry {
   id: string;
+  timestamp: string;
+  targetPersonnelId: string;
+  changedByPersonnelId: string;
   action: string;
-  changedBy: string;
-  changedAt: string;
-  previousPermissions?: Record<string, unknown>;
-  newPermissions?: Record<string, unknown>;
+  changes: PermissionChange[];
 }
 
 /**
@@ -569,6 +574,8 @@ interface BackfillRoleDetail {
   email: string;
   kvRole: string;
   authRole: string | undefined;
+  /** What the server takes this person for today. */
+  serverRole?: string;
   action: 'updated' | 'skipped' | 'error';
   reason?: string;
 }
