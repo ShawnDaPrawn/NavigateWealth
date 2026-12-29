@@ -54,6 +54,7 @@ function edit(
   initial: Partial<EsignField> = {},
   otherFields: EsignField[] = [],
   pageSize?: { width: number; height: number },
+  people = signers,
 ) {
   const update = vi.fn<(id: string, patch: Partial<EsignField>) => void>();
   const remove = vi.fn();
@@ -62,7 +63,7 @@ function edit(
     return (
       <FieldPropertiesPanel
         field={field}
-        signers={signers}
+        signers={people}
         allFields={[field, ...otherFields]}
         onUpdate={(id, patch) => {
           update(id, patch);
@@ -211,6 +212,15 @@ describe('text field rules', () => {
     await choose('Request ID', /^No pre-fill$/);
     expect(metadata()).toEqual({ label: 'Total' });
     expect(input.disabled).toBe(false);
+  });
+
+  it('does not say of a place in a template that nobody’s record is linked', () => {
+    // The client is chosen when the template is used.
+    const place = { recipientKey: 'r1', name: '', email: '', role: 'Spouse', otpRequired: true };
+    const metadata = { label: 'Total', prefill: { token: 'client.name' as const } };
+    edit({ metadata }, [], undefined, [place]);
+    screen.getByText(/from the recipient's client record/);
+    expect(screen.queryByText(/isn't linked/)).toBeNull();
   });
 
   it('appends tokens from other fields and bounds the precision of a calculated value', async () => {

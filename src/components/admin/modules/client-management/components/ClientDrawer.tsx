@@ -424,7 +424,7 @@ function ClientWorkspace({
         await queryClient.prefetchQuery({
           queryKey: esignKeys.clientEnvelopes(client.id),
           queryFn: async () => {
-            const response = await esignApi.getClientEnvelopes(client.id, client.email);
+            const response = await esignApi.getClientEnvelopes(client.id);
             return response.envelopes || [];
           },
           staleTime: QUERY_STALE_TIME,
@@ -456,7 +456,7 @@ function ClientWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [client.email, client.id, open, queryClient]);
+  }, [client.id, open, queryClient]);
 
   // Refresh and Download PDF sit in the record header (design: CM 5). The PDF
   // is built from the Overview's figures, so the Overview hands its actions up;

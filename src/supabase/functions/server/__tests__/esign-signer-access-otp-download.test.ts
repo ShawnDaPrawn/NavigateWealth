@@ -294,21 +294,46 @@ const post = (action: string, body: Record<string, unknown> = {}) =>
     body: { access_token: 'tok-live', ...body },
   });
 const signerKey = EsignKeys.PREFIX_SIGNER + SIGNER;
-const profileKey = 'esign:signer-profile:thandi@example.test';
 const audit = async (action: string) => (await getAuditTrail(ENV)).find((e) => e.action === action);
 
 /** A signer who has given the code, a moment ago. */
 const passed = () => ({ otp_verified: true, otp_verified_at: new Date().toISOString() });
 
+/** The next document is for this person. */
+const nextFor = (person: { name: string; email?: string }) =>
+  kvStore.set(signerKey, { ...(kvStore.get(signerKey) as object), ...person });
+/** The signature and initials the signing page starts with. */
+const offered = async () => {
+  const { saved_signature, saved_initials } = await (await validate('tok-live')).json();
+  return [saved_signature, saved_initials];
+};
+
 describe('saved signatures and pauses', () => {
-  it('merges individual updates under the normalised signer email', async () => {
-    seed({}, { ...passed(), email: ' Thandi@EXAMPLE.TEST ' });
+  it('offers somebody what they drew before, however their name and address are typed', async () => {
+    seed({}, { ...passed(), name: 'Thandi  MADE-UP ', email: ' Thandi@EXAMPLE.TEST ' });
     const save = (data: Record<string, string>) => post('saved-signature', data);
     expect((await save({ signature: 'image' })).status).toBe(200);
-    expect(kvStore.get(profileKey)).toMatchObject({ signature: 'image', initials: null });
+    expect(await offered()).toEqual(['image', null]);
     await save({ initials: 'TM' });
     await save({ signature: 'updated' });
-    expect(kvStore.get(profileKey)).toMatchObject({ signature: 'updated', initials: 'TM' });
+    nextFor({ name: 'Thandi Made-Up', email: 'thandi@example.test' });
+    expect(await offered()).toEqual(['updated', 'TM']);
+  });
+
+  it('never offers the signature of somebody else with the same address', async () => {
+    seed({}, { ...passed(), name: 'Thandi Made-Up' });
+    // One kept before the name counted: nobody can tell whose it is.
+    kvStore.set('esign:signer-profile:thandi@example.test', { signature: 'whose?' });
+    expect(await offered()).toEqual([null, null]);
+    await post('saved-signature', { signature: 'hers', initials: 'TM' });
+    expect(kvStore.has('esign:signer-profile:thandi@example.test')).toBe(false);
+
+    nextFor({ name: 'Sipho Made-Up' });
+    expect(await offered()).toEqual([null, null]);
+    await post('saved-signature', { signature: 'his' });
+    expect(await offered()).toEqual(['his', null]);
+    nextFor({ name: 'Thandi Made-Up' });
+    expect(await offered()).toEqual(['hers', 'TM']);
   });
 
   it.each([
@@ -321,9 +346,9 @@ describe('saved signatures and pauses', () => {
     'rejects invalid signature request %# without replacing the profile',
     async (body, status) => {
       seed({}, passed());
-      kvStore.set(profileKey, { signature: 'original' });
+      await post('saved-signature', { signature: 'original' });
       expect((await post('saved-signature', body)).status).toBe(status);
-      expect(kvStore.get(profileKey)).toEqual({ signature: 'original' });
+      expect(await offered()).toEqual(['original', null]);
     },
   );
 
@@ -332,7 +357,7 @@ describe('saved signatures and pauses', () => {
     const res = await post('saved-signature', { initials: 'TM' });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'Signer email missing' });
-    expect(kvStore.has('esign:signer-profile:')).toBe(false);
+    expect([...kvStore.keys()].filter((key) => key.includes('signer-profile'))).toEqual([]);
   });
 
   it('records only numeric progress and leaves the signer active', async () => {

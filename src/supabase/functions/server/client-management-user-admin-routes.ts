@@ -10,6 +10,7 @@ import {
 import { listAllAuthUsers } from './auth-admin-list-users.ts';
 import { createServiceClient } from './client-management-utils.ts';
 import { requireAdmin, requireSuperAdmin } from './auth-mw.ts';
+import { normalizeEmail, resolveContactEmail } from './client-email-identity.ts';
 import { readClientDirectory } from './repositories/client-file-repository.ts';
 import type { ClientDirectoryRow } from './repositories/client-file-repository.ts';
 
@@ -37,9 +38,16 @@ async function loadPersonnelIds(): Promise<Set<string>> {
  * client profile can never disagree about the shape.
  */
 function toClientDirectoryEntry(user: AuthUserBrief, { profile, security }: ClientDirectoryRow) {
+  const signInEmail = normalizeEmail(user.email);
+  const email = resolveContactEmail(user.email, profile);
   return {
     id: user.id,
-    email: user.email,
+    // The address to WRITE to, as in ClientsService.getAllClients. A client on a
+    // relative's mailbox signs in with one that was made up for them, and this
+    // gave it to every screen that sends something.
+    email,
+    signInEmail,
+    emailIsShared: email !== signInEmail,
     created_at: user.created_at,
     user_metadata: user.user_metadata,
     profile,

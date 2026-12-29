@@ -5,9 +5,10 @@
  * come from the `email` query whoever asked, and every signer went out whole,
  * so a signed-in client could name anyone's address and read their envelopes
  * with each signer's signing token, access code and OTP hash: enough to sign
- * as them. Now a client is looked up by their own account address only, and
- * no signer's secrets leave the server except the viewer's own signing token,
- * which the portal links to `/sign` with (it is the token their email holds).
+ * as them. Now a client is looked up by the address of their own account only,
+ * whoever asks, and no signer's secrets leave the server except the viewer's own
+ * signing token, which the portal links to `/sign` with (it is the token their
+ * email holds).
  */
 import { isCarbonCopy, signingRefusal } from './esign-signer-guards.ts';
 
@@ -30,8 +31,13 @@ interface SignerLike extends Addressee {
 const sameAddress = (a?: string | null, b?: string | null) =>
   !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/**
+ * A signer who was chosen from the clients is that client, and nobody else. Only
+ * one who was typed in is known by the address: a family can share a mailbox, and
+ * a parent's own documents are not the child's, nor the child's the parent's.
+ */
 const isOwn = (signer: Addressee, viewer: EnvelopeViewer) =>
-  signer.client_id === viewer.id || sameAddress(signer.email, viewer.email);
+  signer.client_id ? signer.client_id === viewer.id : sameAddress(signer.email, viewer.email);
 
 /** Is a document about this client, kept in their file, or for them to sign? */
 export const concernsClient = (
@@ -41,19 +47,6 @@ export const concernsClient = (
   envelope.client_id === viewer.id ||
   envelope.file_client_id === viewer.id ||
   !!envelope.signers?.some((signer) => isOwn(signer, viewer));
-
-/**
- * The address to look envelopes up by: the client's own when the client asks,
- * so a client cannot name someone else's; otherwise the one the route gives.
- */
-export function envelopeLookupEmail(
-  viewer: EnvelopeViewer,
-  clientId: string,
-  otherwise?: string | null,
-): string | undefined {
-  if (viewer.id === clientId) return viewer.email || undefined;
-  return otherwise || undefined;
-}
 
 /** For staff: the envelope with every signer's secrets removed, but the viewer's own signing token. */
 export function envelopeForViewer<T extends { signers?: SignerLike[] }>(

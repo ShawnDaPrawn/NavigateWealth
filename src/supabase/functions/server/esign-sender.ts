@@ -22,11 +22,13 @@ export interface DocumentSender {
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
-async function signInAccount(userId: string) {
-  const { data } = await createClient(
+/** Null when there is no such account. That it could not be read is an error. */
+export async function signInAccount(userId: string) {
+  const { data, error } = await createClient(
     Deno.env.get('SUPABASE_URL')!,
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   ).auth.admin.getUserById(userId);
+  if (error && error.status !== 404) throw error;
   return data?.user ?? null;
 }
 

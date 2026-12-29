@@ -69,7 +69,7 @@ export function ClientEsignHistoryPage() {
     isLoading: loading,
     error: envelopeQueryErr,
     refetch,
-  } = useClientEnvelopes(cid, loadEnvelopes, user?.email || undefined);
+  } = useClientEnvelopes(cid, loadEnvelopes);
   const error = envelopeQueryErr?.message ?? null;
   const envelopes = useMemo(() => sent.filter((e) => e.status !== 'draft'), [sent]);
   const waiting = signaturesWaiting(envelopes);

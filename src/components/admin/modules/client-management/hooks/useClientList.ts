@@ -48,6 +48,8 @@ function transformApiUser(user: ApiUser): Client {
     lastName,
     preferredName: firstName,
     email: user.email,
+    signInEmail: user.signInEmail,
+    emailIsShared: user.emailIsShared,
     idNumber: personalIdentifier,
     createdAt: user.created_at,
     applicationNumber: user.application_number,

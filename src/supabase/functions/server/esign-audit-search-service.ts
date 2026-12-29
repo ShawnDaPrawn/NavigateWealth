@@ -17,8 +17,10 @@
  * contextually.
  */
 
+import { describeAction } from '../../../shared/esign/eventWords.ts';
 import * as kv from './kv_store.tsx';
 import { EsignKeys } from './esign-keys.ts';
+import { mgetKeyed } from './kv-batch.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import type { EsignAuditEvent, EsignEnvelope } from './esign-types.ts';
 
@@ -76,21 +78,8 @@ export async function searchAuditEvents(filters: AuditSearchFilters): Promise<Au
   const raw = await kv.getByPrefix(EsignKeys.PREFIX_AUDIT);
   const all = (raw as unknown[]).filter(isAuditEvent);
 
-  // Prefetch envelope lookups we need to enforce firm scope and render
-  // titles. We cache by envelope_id to avoid N lookups for N events on
-  // the same envelope.
-  const envelopeCache = new Map<string, EsignEnvelope | null>();
-  const resolveEnvelope = async (envelopeId: string): Promise<EsignEnvelope | null> => {
-    if (envelopeCache.has(envelopeId)) return envelopeCache.get(envelopeId)!;
-    const record = await kv.get(EsignKeys.envelope(envelopeId));
-    const envelope =
-      record && typeof record === 'object' && 'id' in record ? (record as EsignEnvelope) : null;
-    envelopeCache.set(envelopeId, envelope);
-    return envelope;
-  };
-
-  // Early coarse filter by action / dates / email / envelope to keep
-  // the per-event envelope lookup footprint small.
+  // Narrow by action, dates, email and envelope first, so that only the
+  // documents of what is left have to be read.
   const actionFilter = filters.action?.trim().toLowerCase();
   const emailFilter = filters.signerEmail?.trim().toLowerCase();
   const fromMs = filters.from ? new Date(filters.from).getTime() : null;
@@ -98,7 +87,13 @@ export async function searchAuditEvents(filters: AuditSearchFilters): Promise<Au
 
   const scoredCandidates = all.filter((event) => {
     if (filters.envelopeId && event.envelope_id !== filters.envelopeId) return false;
-    if (actionFilter && !event.action.toLowerCase().includes(actionFilter)) return false;
+    // Staff read "Document opened"; the record says "viewed". Both find it.
+    if (
+      actionFilter &&
+      !`${event.action}\n${describeAction(event.action)}`.toLowerCase().includes(actionFilter)
+    ) {
+      return false;
+    }
     if (emailFilter && event.email?.toLowerCase() !== emailFilter) return false;
     if (fromMs || toMs) {
       const t = new Date(event.at).getTime();
@@ -108,40 +103,37 @@ export async function searchAuditEvents(filters: AuditSearchFilters): Promise<Au
     return true;
   });
 
-  // Firm scope + title enrichment. We iterate newest-first so we stop
-  // at `limit` without scanning the long tail.
   scoredCandidates.sort((a, b) => (a.at < b.at ? 1 : -1));
 
-  const hits: AuditSearchHit[] = [];
-  let truncated = false;
-  for (const event of scoredCandidates) {
-    const envelope = await resolveEnvelope(event.envelope_id);
-    if (!envelope) continue;
-    if (envelope.deleted_at) continue;
+  // Firm scope and titles, from the documents the events belong to.
+  const envelopes = await mgetKeyed<EsignEnvelope>(
+    EsignKeys.PREFIX_ENVELOPE,
+    scoredCandidates.map((event) => event.envelope_id),
+  );
+  const matches = scoredCandidates.flatMap((event) => {
+    const envelope = envelopes.get(event.envelope_id);
+    if (!envelope || envelope.deleted_at) return [];
     const firmId = envelope.firm_id || 'standalone';
-    if (filters.firmId !== '__all__' && firmId !== filters.firmId) continue;
+    if (filters.firmId !== '__all__' && firmId !== filters.firmId) return [];
+    return [{ event, title: envelope.title, firmId }];
+  });
 
-    hits.push({
-      id: event.id,
-      envelope_id: event.envelope_id,
-      envelope_title: envelope.title,
-      firm_id: firmId,
-      actor_type: event.actor_type,
-      actor_id: event.actor_id,
-      action: event.action,
-      at: event.at,
-      ip: event.ip,
-      user_agent: event.user_agent,
-      email: event.email,
-      phone: event.phone,
-      metadata: event.metadata,
-    });
-
-    if (hits.length >= limit) {
-      truncated = true;
-      break;
-    }
-  }
+  const truncated = matches.length > limit;
+  const hits: AuditSearchHit[] = matches.slice(0, limit).map(({ event, title, firmId }) => ({
+    id: event.id,
+    envelope_id: event.envelope_id,
+    envelope_title: title,
+    firm_id: firmId,
+    actor_type: event.actor_type,
+    actor_id: event.actor_id,
+    action: event.action,
+    at: event.at,
+    ip: event.ip,
+    user_agent: event.user_agent,
+    email: event.email,
+    phone: event.phone,
+    metadata: event.metadata,
+  }));
 
   const durationMs = Date.now() - start;
   log.info(

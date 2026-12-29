@@ -177,6 +177,9 @@ describe('e-sign administration', () => {
     expect(esignApi.searchAudit).toHaveBeenCalledWith(
       expect.objectContaining({ signer_email: 'alice@example.test', action: 'signed' }),
     );
+    // In the words of the certificate, not in the codes they are stored under.
+    expect(screen.getByText('Document signed')).toBeTruthy();
+    expect(screen.getByText('Signer')).toBeTruthy();
     click('Open');
     expect(onOpenEnvelope).toHaveBeenCalledWith(envelope.id);
     click('Reset');
@@ -221,7 +224,16 @@ describe('e-sign administration', () => {
         openedToStartedPct: 100,
         startedToCompletedPct: 100,
       },
-      timeToSign: { averageMs: 5400000, medianMs: 5400000, completedCount: 1, byTemplate: [] },
+      timeToSign: {
+        averageMs: 5400000,
+        medianMs: 5400000,
+        completedCount: 1,
+        byTemplate: [
+          { templateId: 'tpl-1', name: 'Annual mandate', count: 4, averageMs: 60_000 },
+          { templateId: 'tpl-gone', count: 2, averageMs: 60_000 },
+          { templateId: null, count: 1, averageMs: 60_000 },
+        ],
+      },
       stuckEnvelopes: [{ ...envelope, signer_count: 1, days_since_sent: 9 }],
       throughput30d: [{ date: '2026-01-01', completed: 1 }],
     });
@@ -229,6 +241,9 @@ describe('e-sign administration', () => {
     render(<MetricsPanel onOpenEnvelope={onOpenEnvelope} />);
     await screen.findByText(envelope.title);
     expect(screen.getAllByText('1h 30m')).toHaveLength(2);
+    for (const label of ['First signature', 'Annual mandate', 'Unknown template', 'No template'])
+      expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.queryByText(/tpl-/)).toBeNull();
     click('Open');
     expect(onOpenEnvelope).toHaveBeenCalledWith(envelope.id);
   });

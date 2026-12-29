@@ -120,6 +120,17 @@ describe('the corrected name wins over the signup snapshot', () => {
   });
 });
 
+describe('the address', () => {
+  it('is the mailbox of the family, for a client who was enrolled on it', async () => {
+    seed('zoe', {}, { firstName: 'Zoe', sharedEmail: { contactEmail: 'family@example.com' } });
+    seed('ann', {}, { firstName: 'Ann' });
+
+    const clients = await getAllClients(supabase);
+
+    expect(clients.map((c) => c.email)).toEqual(['family@example.com', 'ann@example.com']);
+  });
+});
+
 describe('the fallbacks that were already there', () => {
   it('uses auth metadata when the profile holds no name', async () => {
     seed('ben', { firstName: 'Ben', surname: 'Jones' }, { dateOfBirth: '1980-01-01' });

@@ -15,7 +15,7 @@
  *
  * Run: npx vitest run src/supabase/functions/server/__tests__/esign-metrics-service.test.ts
  */
-import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll, onTestFinished } from 'vitest';
 
 beforeAll(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = {
@@ -95,13 +95,70 @@ describe('getEsignMetrics — aggregation', () => {
     expect(metrics.funnel.opened).toBe(1);
   });
 
-  it('counts a signer past pending as a started envelope', async () => {
-    seedEnvelope('e1', { status: 'sent', sent_at: daysAgo(1) }, [{ status: 'signed' }]);
-    seedEnvelope('e2', { status: 'sent', sent_at: daysAgo(1) }, [{ status: 'pending' }]);
+  it('lets no stage of the funnel hold more documents than the stage before it', async () => {
+    // Being asked makes a signer 'sent': with that counted as started, every
+    // document that went out had started, also the ones nobody had opened.
+    const sent = { status: 'sent', sent_at: daysAgo(1) };
+    seedEnvelope('asked', sent, [{ status: 'sent' }, {}]);
+    seedEnvelope('opened', sent, [{ status: 'viewed', viewed_at: daysAgo(1) }]);
+    seedEnvelope('declined', { ...sent, status: 'declined' }, [{ status: 'declined' }]);
+    seedEnvelope('half', { ...sent, status: 'partially_signed' }, [{ status: 'signed' }, {}]);
+    seedEnvelope('done', { ...sent, status: 'completed' }, [{ status: 'signed' }]);
 
-    const metrics = await getEsignMetrics('firm-1');
+    expect((await getEsignMetrics('firm-1')).funnel).toEqual({
+      sent: 5,
+      opened: 4,
+      started: 2,
+      completed: 1,
+      sentToOpenedPct: 80,
+      openedToStartedPct: 50,
+      startedToCompletedPct: 50,
+    });
+  });
 
-    expect(metrics.funnel.started).toBe(1);
+  it('works out the time to sign, and calls a template by its name', async () => {
+    kvStore.set('esign:template:fees', { id: 'fees', name: 'Fee agreement' });
+    const took = (id: string, days: number, template_id?: string) =>
+      seedEnvelope(id, {
+        status: 'completed',
+        sent_at: daysAgo(10),
+        completed_at: daysAgo(10 - days),
+        template_id,
+      });
+    took('a', 1, 'fees');
+    took('b', 2, 'fees');
+    took('c', 4, 'gone');
+    took('d', 9);
+
+    const { timeToSign } = await getEsignMetrics('firm-1');
+    expect(timeToSign.averageMs).toBeCloseTo(4 * DAY_MS, -3);
+    // Between the second and the third of four.
+    expect(timeToSign.medianMs).toBeCloseTo(3 * DAY_MS, -3);
+    expect(
+      timeToSign.byTemplate.map(({ templateId, name, count }) => [templateId, name, count]),
+    ).toEqual([
+      ['fees', 'Fee agreement', 2],
+      ['gone', undefined, 1],
+      [null, undefined, 1],
+    ]);
+  });
+
+  it('shows the last 30 days as the office counts them, today included', async () => {
+    // Half past midnight in South Africa, still the day before in UTC.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T22:30:00Z') });
+    onTestFinished(() => void vi.useRealTimers());
+    const finished = (id: string, completed_at: string) =>
+      seedEnvelope(id, { status: 'completed', sent_at: '2026-11-01T08:00:00Z', completed_at });
+    finished('today', '2026-12-28T22:10:00Z');
+    finished('first', '2026-11-29T22:10:00Z');
+    finished('too long ago', '2026-11-29T21:50:00Z');
+
+    const { throughput30d } = await getEsignMetrics('firm-1');
+    expect(throughput30d).toHaveLength(30);
+    expect(throughput30d.filter((day) => day.completed > 0)).toEqual([
+      { date: '2026-11-30', completed: 1 },
+      { date: '2026-12-29', completed: 1 },
+    ]);
   });
 
   it('attributes each envelope its own signers rather than a neighbour’s', async () => {
@@ -192,6 +249,10 @@ describe('findStuckEnvelopes', () => {
     seedEnvelope('viewed', { status: 'sent', sent_at: daysAgo(20) }, [{ viewed_at: daysAgo(19) }]);
     seedEnvelope('fresh', { status: 'sent', sent_at: daysAgo(1) }, [{}]);
     seedEnvelope('done', { status: 'completed', sent_at: daysAgo(20) }, [{}]);
+    seedEnvelope('half', { status: 'partially_signed', sent_at: daysAgo(20) }, [
+      { status: 'signed' },
+      { status: 'sent' },
+    ]);
 
     const stuck = await findStuckEnvelopes('firm-1');
 

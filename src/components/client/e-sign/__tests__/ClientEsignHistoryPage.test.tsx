@@ -21,7 +21,7 @@ vi.mock('sonner', () => ({ toast }));
 
 import { ClientEsignHistoryPage } from '../ClientEsignHistoryPage';
 
-const LIST = '/esign/clients/client-1/envelopes?email=thandi%40example.test';
+const LIST = '/esign/clients/client-1/envelopes';
 const envelope = (id: string, title: string, status: string, token?: string) => ({
   id,
   title,

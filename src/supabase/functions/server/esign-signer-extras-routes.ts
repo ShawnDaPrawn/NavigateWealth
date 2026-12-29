@@ -30,6 +30,7 @@ import { authErrorResponse } from './esign-auth-error-response.ts';
 import { kickCompletionDrain } from './esign-completion-queue.ts';
 import { signingRefusal } from './esign-signer-guards.ts';
 import { attachmentHeader, signedCopyName } from './file-name-header.ts';
+import { savedSignatures } from './repositories/esign-saved-signatures.ts';
 
 const log = createModuleLogger('esign-signer-extras-routes');
 
@@ -114,10 +115,9 @@ app.get('/signer/download/:token', async (c) => {
 /**
  * POST /signer/saved-signature
  * Persist the signer's adopted signature/initials so it can be reused on
- * future envelopes addressed to the same email. Public endpoint — must
- * present a valid signing token, which scopes the operation to the email
- * the token was issued for. Either field is optional; only the provided
- * one(s) are written.
+ * future envelopes sent to the same person. Public endpoint — must present a
+ * valid signing token, which scopes the operation to whom the token was
+ * issued for. Either field is optional; only the provided one(s) are written.
  */
 app.post('/signer/saved-signature', async (c) => {
   try {
@@ -148,14 +148,13 @@ app.post('/signer/saved-signature', async (c) => {
       return c.json({ error: 'Invalid or expired access token' }, 404);
     }
 
-    // What is saved here is offered on the next document sent to this address,
+    // What is saved here is offered on the next document sent to this person,
     // so it takes the same proof as signing does.
     const envelope = await getEnvelopeDetails(signer.envelope_id);
     const refusal = signingRefusal(envelope, signer, { verified: true });
     if (refusal) return c.json({ error: refusal }, 403);
 
-    const email = (signer.email || '').toLowerCase().trim();
-    if (!email) {
+    if (!signer.email?.trim()) {
       return c.json({ error: 'Signer email missing' }, 400);
     }
 
@@ -165,14 +164,7 @@ app.post('/signer/saved-signature', async (c) => {
       return c.json({ error: 'Signature image is too large. Please use a smaller image.' }, 413);
     }
 
-    const profileKey = `esign:signer-profile:${email}`;
-    const existing = (await kv.get(profileKey)) as { signature?: string; initials?: string } | null;
-    const next = {
-      signature: signature ?? existing?.signature ?? null,
-      initials: initials ?? existing?.initials ?? null,
-      updated_at: new Date().toISOString(),
-    };
-    await kv.set(profileKey, next);
+    await savedSignatures.keep(signer, { signature, initials });
 
     return c.json({ success: true });
   } catch (error: unknown) {

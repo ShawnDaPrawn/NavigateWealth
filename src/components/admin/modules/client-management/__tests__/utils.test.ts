@@ -15,10 +15,12 @@ import {
   deriveAccountStatus,
   countByStatus,
   filterClients,
+  isStaffTestProfile,
   generateClientCSV,
   readClientNumber,
 } from '../utils';
 import { UTF8_MARK } from '../../../../../shared/formatting/csv';
+import { CONFIG } from '../constants';
 
 const makeClient = (overrides: Partial<Client> = {}): Client => ({
   id: 'c1',
@@ -386,6 +388,23 @@ describe('filterClients', () => {
     const result = filterClients(clients, { search: 'bob@test' });
     expect(result).toHaveLength(1);
     expect(result[0].firstName).toBe('Bob');
+  });
+
+  it('finds a client on a shared mailbox by what they sign in with, too', () => {
+    const child = makeClient({
+      id: 'c4',
+      email: 'family@test.com',
+      signInEmail: 'family+zoe@test.com',
+    });
+    expect(filterClients([...clients, child], { search: '+zoe' })).toEqual([child]);
+    expect(filterClients([...clients, child], { search: 'family@' })).toEqual([child]);
+  });
+
+  it("knows the owner's test profile from a relative whose mail goes to the owner", () => {
+    const owner = makeClient({ email: CONFIG.SUPER_ADMIN_EMAIL });
+    expect(isStaffTestProfile(owner)).toBe(true);
+    expect(isStaffTestProfile({ ...owner, signInEmail: CONFIG.SUPER_ADMIN_EMAIL })).toBe(true);
+    expect(isStaffTestProfile({ ...owner, signInEmail: 'owner+child@test.com' })).toBe(false);
   });
 
   it('finds a client by client number, whole or by its digits', () => {

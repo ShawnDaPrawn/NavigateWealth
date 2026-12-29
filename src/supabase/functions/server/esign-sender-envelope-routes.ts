@@ -23,23 +23,12 @@ import { getAuthContext } from './auth-mw.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { belongsToFirm } from './esign-firm-scope.ts';
 import { getClientEnvelopes } from './esign-services.ts';
-import { canAccessClientAs, isPlatformAdminRole } from './client-access.ts';
-import { clientProfileId, clientProfiles } from './repositories/client-adviser-repository.ts';
+import { canAccessClientAs } from './client-access.ts';
+import { signInAccount } from './esign-sender.ts';
 import { authErrorResponse } from './esign-auth-error-response.ts';
-import {
-  envelopeForClient,
-  envelopeForViewer,
-  envelopeLookupEmail,
-} from './esign-client-envelope-view.ts';
+import { envelopeForClient, envelopeForViewer } from './esign-client-envelope-view.ts';
 
 const log = createModuleLogger('esign-sender-envelope-routes');
-
-/** The client's own address, in either shape a profile comes in (client-display-name.ts). */
-async function addressOnFile(clientId: string): Promise<string | undefined> {
-  const profile = await clientProfiles.get(clientProfileId(clientId));
-  const address = profile?.email || profile?.personalInformation?.email;
-  return typeof address === 'string' ? address : undefined;
-}
 
 const app = new Hono();
 
@@ -56,20 +45,16 @@ app.get('/clients/:clientId/envelopes', async (c) => {
       return c.json({ error: 'Forbidden: You may only view your own envelopes' }, 403);
     }
 
-    // A client is looked up by their own address only, and sees what their own
-    // pages show (esign-client-envelope-view.ts). An adviser may open their own
-    // clients, so for them the address is the one on the client's file, whatever
-    // the request says. A platform administrator can read every envelope.
+    // A client is looked up by the address of their own account, whoever asks and
+    // whatever the request says. It is theirs alone. The one their mail goes to can
+    // be a parent's, and would list the parent's documents (client-email-identity.ts).
     const viewer = { id: ctx.userId, email: ctx.user?.email ?? null };
-    const address =
-      viewer.id === clientId || isPlatformAdminRole(ctx.role)
-        ? c.req.query('email')
-        : await addressOnFile(clientId);
-    const clientEmail = envelopeLookupEmail(viewer, clientId, address);
-    const envelopes = await getClientEnvelopes(clientId, clientEmail);
+    const address = viewer.id === clientId ? viewer.email : (await signInAccount(clientId))?.email;
+    const envelopes = await getClientEnvelopes(clientId, address || undefined);
 
-    // A client is nobody's staff: the firm check below gave them an empty list,
-    // whatever had been sent to them.
+    // They see what their own pages show (esign-client-envelope-view.ts). A client
+    // is nobody's staff: the firm check below gave them an empty list, whatever had
+    // been sent to them.
     if (ctx.role === 'client') {
       const sentToThem = envelopes
         .map((e) => envelopeForClient(e as unknown as Record<string, unknown>, viewer))

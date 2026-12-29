@@ -17,7 +17,7 @@ const caller = vi.hoisted(() => ({
   current: { id: 'client-1', email: 'Thandi@Example.com', role: 'client' } as Caller,
 }));
 const getClientEnvelopes = vi.hoisted(() => vi.fn());
-const profile = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
+const getUserById = vi.hoisted(() => vi.fn());
 
 vi.mock('../stderr-logger.ts', () => ({
   createModuleLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
@@ -37,11 +37,10 @@ vi.mock('../auth-mw.ts', () => ({
 vi.mock('../client-access.ts', () => ({
   canAccessClientAs: async (who: { id: string; role: string }, clientId: string) =>
     who.id === clientId || who.role !== 'client',
-  isPlatformAdminRole: (role: string) => role === 'admin',
 }));
-vi.mock('../kv_store.tsx', () => ({
-  get: async (key: string) =>
-    key === 'user_profile:client-1:personal_info' ? profile.current : null,
+vi.mock('../kv_store.tsx', () => ({ get: async () => null }));
+vi.mock('../supabase-sdk.ts', () => ({
+  createClient: () => ({ auth: { admin: { getUserById } } }),
 }));
 vi.mock('../esign-services.ts', () => ({ getClientEnvelopes }));
 vi.mock('../esign-auth-error-response.ts', () => ({
@@ -51,9 +50,9 @@ vi.mock('../esign-auth-error-response.ts', () => ({
 
 import app from '../esign-sender-envelope-routes';
 import {
+  concernsClient,
   envelopeForClient,
   envelopeForViewer,
-  envelopeLookupEmail,
 } from '../esign-client-envelope-view';
 
 const FIRM = { firm_id: 'navigate' };
@@ -101,7 +100,11 @@ const ENVELOPE = {
   signers: [signer('s-client', 'thandi@example.com'), signer('s-spouse', 'sipho@example.com')],
 };
 
+const ADVISER: Caller = { id: 'adviser-1', email: 'adviser@example.com', role: 'adviser' };
+
 beforeEach(() => {
+  vi.stubGlobal('Deno', { env: { get: () => 'test' } });
+  getUserById.mockReset().mockResolvedValue({ data: { user: { email: 'thandi@example.com' } } });
   caller.current = { id: 'client-1', email: 'Thandi@Example.com', role: 'client' };
   getClientEnvelopes.mockReset().mockResolvedValue([structuredClone(ENVELOPE)]);
 });
@@ -117,25 +120,27 @@ describe('GET /clients/:clientId/envelopes', () => {
     expect(getClientEnvelopes).toHaveBeenCalledWith('client-1', 'Thandi@Example.com');
   });
 
-  it('still lets staff name the address to look up', async () => {
+  // The address on their file is where their mail goes, which can be a parent's.
+  it.each([ADMIN, ADVISER])(
+    'looks it up by the address the client signs in with, for staff too ($role)',
+    async (staff) => {
+      caller.current = staff;
+      await list('?email=someone-else@example.com');
+      expect(getUserById).toHaveBeenCalledExactlyOnceWith('client-1');
+      expect(getClientEnvelopes).toHaveBeenLastCalledWith('client-1', 'thandi@example.com');
+    },
+  );
+
+  it('goes by the client alone when they have no account, and says when it cannot be read', async () => {
     caller.current = ADMIN;
-    await list('?email=thandi@example.com');
-    expect(getClientEnvelopes).toHaveBeenCalledWith('client-1', 'thandi@example.com');
-  });
-
-  it("gives an adviser their own client's envelopes, whatever address the request names", async () => {
-    caller.current = { id: 'adviser-1', email: 'adviser@example.com', role: 'adviser' };
-    profile.current = { email: 'thandi@example.com' };
-    await list('?email=someone-else@example.com');
-    expect(getClientEnvelopes).toHaveBeenLastCalledWith('client-1', 'thandi@example.com');
-
-    profile.current = { personalInformation: { email: 'older@example.com' } };
-    await list('?email=someone-else@example.com');
-    expect(getClientEnvelopes).toHaveBeenLastCalledWith('client-1', 'older@example.com');
-
-    profile.current = null;
-    await list('?email=someone-else@example.com');
+    getUserById.mockResolvedValue({ data: { user: null }, error: { status: 404 } });
+    expect((await list()).status).toBe(200);
     expect(getClientEnvelopes).toHaveBeenLastCalledWith('client-1', undefined);
+
+    getClientEnvelopes.mockClear();
+    getUserById.mockResolvedValue({ data: { user: null }, error: { status: 503 } });
+    expect((await list()).status).toBe(500);
+    expect(getClientEnvelopes).not.toHaveBeenCalled();
   });
 
   it('gives a client the documents sent to them, though they belong to no firm', async () => {
@@ -241,9 +246,24 @@ describe('the view rules', () => {
     ).toHaveProperty('access_token');
   });
 
-  it("uses the query's address only for someone other than the client", () => {
-    expect(envelopeLookupEmail({ id: 'c', email: 'c@x.co' }, 'c', 'other@x.co')).toBe('c@x.co');
-    expect(envelopeLookupEmail({ id: 'c' }, 'c', 'other@x.co')).toBeUndefined();
-    expect(envelopeLookupEmail({ id: 'admin' }, 'c', 'c@x.co')).toBe('c@x.co');
+  it('keeps what was sent to a child from the parent whose mailbox they share', () => {
+    const parent = { id: 'parent', email: 'family@example.com' };
+    const child = { id: 'child', email: 'family+child@example.com' };
+    const sentTo = (extra: object) => ({
+      ...ENVELOPE,
+      client_id: 'somebody-else',
+      signers: [signer('s', 'family@example.com', extra)],
+    });
+
+    const toTheChild = sentTo({ client_id: 'child' });
+    expect([child, parent].map((who) => concernsClient(toTheChild, who))).toEqual([true, false]);
+    expect(envelopeForClient(toTheChild, parent)).toBeNull();
+    expect(envelopeForClient(toTheChild, child)).toMatchObject({
+      signers: [{ access_token: 'token-s' }],
+    });
+
+    // Typed in, it is whoever signs in with that address.
+    const typedIn = sentTo({ client_id: undefined });
+    expect([child, parent].map((who) => concernsClient(typedIn, who))).toEqual([false, true]);
   });
 });

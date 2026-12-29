@@ -136,6 +136,25 @@ describe('GET /client-record/:userId', () => {
     });
   });
 
+  it('gives the mailbox a client can be written to, beside what they sign in with', async () => {
+    addClient(
+      { ...AARON, email: 'family+aaron@example.com' },
+      { firstName: 'Aaron', sharedEmail: { contactEmail: 'family@example.com' } },
+    );
+    expect(((await (await getRecord(AARON.id)).json()) as { user: object }).user).toMatchObject({
+      email: 'family@example.com',
+      signInEmail: 'family+aaron@example.com',
+      emailIsShared: true,
+    });
+
+    addClient(AARON, { firstName: 'Aaron' });
+    expect(((await (await getRecord(AARON.id)).json()) as { user: object }).user).toMatchObject({
+      email: AARON.email,
+      signInEmail: AARON.email,
+      emailIsShared: false,
+    });
+  });
+
   it('reads the current KV values, not a copy', async () => {
     addClient(AARON, { firstName: 'Aaron', lastName: 'Teng', applicationStatus: 'submitted' });
     kvStore.set(`user_profile:${AARON.id}:personal_info`, {

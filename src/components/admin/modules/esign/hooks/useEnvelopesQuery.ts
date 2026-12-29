@@ -64,28 +64,22 @@ export function useAllEnvelopes(status?: string, enabled: boolean = true) {
 
 /**
  * Hook to fetch envelopes for a specific client.
- * Passes clientEmail so the server can merge client_id + signer-email indexes.
  *
  * @param clientId - Client ID
  * @param enabled - Whether the query should run (default: true)
- * @param clientEmail - Optional client email for cross-origin envelope discovery
  * @returns React Query result with client envelopes
  *
  * @example
  * ```tsx
- * const { data: envelopes = [], isLoading } = useClientEnvelopes('client-123', true, 'client@example.com');
+ * const { data: envelopes = [], isLoading } = useClientEnvelopes('client-123');
  * ```
  */
-export function useClientEnvelopes(
-  clientId: string,
-  enabled: boolean = true,
-  clientEmail?: string,
-) {
+export function useClientEnvelopes(clientId: string, enabled: boolean = true) {
   return useQuery({
     queryKey: esignKeys.clientEnvelopes(clientId),
     queryFn: async () => {
       logger.debug('[E-Sign Query] Fetching envelopes for client', { clientId });
-      const response = await esignApi.getClientEnvelopes(clientId, clientEmail);
+      const response = await esignApi.getClientEnvelopes(clientId);
       // Same guard on the per-client history — the view a client is shown of
       // their own signature record.
       parseContract(EnvelopeListSchema, response, {
@@ -182,16 +176,15 @@ export function useAuditTrail(envelopeId: string, enabled: boolean = false) {
 export function useEnvelopes(
   options: {
     clientId?: string;
-    clientEmail?: string;
     status?: string;
     autoLoad?: boolean;
   } = {},
 ) {
-  const { clientId, clientEmail, status, autoLoad = true } = options;
+  const { clientId, status, autoLoad = true } = options;
 
   // Use appropriate query based on whether clientId is provided
   const adminQuery = useAllEnvelopes(status, autoLoad && !clientId);
-  const clientQuery = useClientEnvelopes(clientId!, autoLoad && !!clientId, clientEmail);
+  const clientQuery = useClientEnvelopes(clientId!, autoLoad && !!clientId);
 
   // Return the active query
   const activeQuery = clientId ? clientQuery : adminQuery;

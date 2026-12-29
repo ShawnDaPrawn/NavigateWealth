@@ -20,8 +20,8 @@ interface RecipientsStepViewProps {
   signers: SignerFormData[];
   onSignersChange: (signers: SignerFormData[]) => void;
   templateContext?: TemplateContext | null;
-  /** True while the wizard is building/editing a reusable template, which
-   *  hides the express-send shortcut (there is nothing to send yet). */
+  /** True while the wizard is building/editing a reusable template: asks what
+   *  each recipient does, not who they are, and has nothing to send yet. */
   isTemplateBuilder?: boolean;
   autoPopulateSuggestedFields: boolean;
   onAutoPopulateChange: (value: boolean) => void;
@@ -68,6 +68,7 @@ export function RecipientsStepView({
           clientContext={clientContext}
           disabled={disabled}
           signingMode={signingMode ?? templateContext?.template.signingMode}
+          placesOnly={isTemplateBuilder}
         />
       </EsignWizardSection>
 

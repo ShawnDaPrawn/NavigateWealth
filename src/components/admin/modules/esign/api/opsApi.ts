@@ -77,7 +77,12 @@ export const opsApi = {
       completedCount: number;
       averageMs: number | null;
       medianMs: number | null;
-      byTemplate: Array<{ templateId: string | null; count: number; averageMs: number }>;
+      byTemplate: Array<{
+        templateId: string | null;
+        name?: string;
+        count: number;
+        averageMs: number;
+      }>;
     };
     stuckEnvelopes: Array<{
       id: string;
@@ -106,7 +111,12 @@ export const opsApi = {
         completedCount: number;
         averageMs: number | null;
         medianMs: number | null;
-        byTemplate: Array<{ templateId: string | null; count: number; averageMs: number }>;
+        byTemplate: Array<{
+          templateId: string | null;
+          name?: string;
+          count: number;
+          averageMs: number;
+        }>;
       };
       stuckEnvelopes: Array<{
         id: string;

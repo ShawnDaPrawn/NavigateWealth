@@ -1,5 +1,4 @@
 import { Hono } from 'npm:hono';
-import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { rateLimit } from './esign-rate-limit.ts';
 import { formatZodError } from './shared-validation-utils.ts';
@@ -15,6 +14,7 @@ import { getFirmBranding, toPublicBranding } from './esign-branding-service.ts';
 import { sendEmail } from './email-service.ts';
 import { sendOtpSms } from './sms-service.ts';
 import { emitWebhookEvent } from './webhook-service.ts';
+import { type SavedSignature, savedSignatures } from './repositories/esign-saved-signatures.ts';
 import { signerRecords } from './repositories/esign-signers-repository.ts';
 import type { Context } from 'npm:hono';
 import type { EsignEnvelope, EsignSigner } from './esign-types.ts';
@@ -289,21 +289,11 @@ app.post('/signer/validate', rateLimit('SIGNER_ACCESS'), async (c) => {
       }));
 
     // Determine if it's this signer's turn based on signing mode
-    // ── Look up the signer's saved signature profile (Phase 1 — signature reuse).
-    // Keyed by lowercased email so a returning signer sees their adopted
-    // signature pre-loaded across envelopes, no matter which firm sent it.
-    let savedSignature: string | null = null;
-    let savedInitials: string | null = null;
+    // A returning signer finds the signature they adopted before, no matter
+    // which firm sent the document.
+    let saved: Partial<SavedSignature> = {};
     try {
-      const profileKey = `esign:signer-profile:${(signer.email || '').toLowerCase().trim()}`;
-      const profile = (await kv.get(profileKey)) as {
-        signature?: string;
-        initials?: string;
-      } | null;
-      if (profile && typeof profile === 'object') {
-        savedSignature = typeof profile.signature === 'string' ? profile.signature : null;
-        savedInitials = typeof profile.initials === 'string' ? profile.initials : null;
-      }
+      saved = await savedSignatures.of(signer);
     } catch (profileErr) {
       log.warn('Failed to load signer profile (non-critical):', { error: String(profileErr) });
     }
@@ -355,8 +345,8 @@ app.post('/signer/validate', rateLimit('SIGNER_ACCESS'), async (c) => {
       all_signers: signersSummary,
       fields: signerFields,
       completed_fields: completedFields,
-      saved_signature: savedSignature,
-      saved_initials: savedInitials,
+      saved_signature: saved.signature ?? null,
+      saved_initials: saved.initials ?? null,
       branding,
     });
   } catch (error: unknown) {

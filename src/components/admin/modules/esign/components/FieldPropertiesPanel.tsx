@@ -453,7 +453,7 @@ export function FieldPropertiesPanel({
                             ))}
                         </SelectContent>
                       </Select>
-                      {sourceRecipient && !sourceRecipient.clientId ? (
+                      {sourceRecipient?.email && !sourceRecipient.clientId ? (
                         <p className="text-xs text-amber-700 flex items-start gap-1">
                           <AlertCircle className="h-3 w-3 mt-0.5 shrink-0" />
                           {sourceRecipient.name || 'This recipient'} isn't linked to a client
@@ -463,8 +463,8 @@ export function FieldPropertiesPanel({
                       ) : (
                         <p className="text-xs text-gray-500">
                           Filled when you send, from{' '}
-                          {sourceRecipient ? `${sourceRecipient.name}'s` : "the recipient's"} client
-                          record.
+                          {sourceRecipient?.name ? `${sourceRecipient.name}'s` : "the recipient's"}{' '}
+                          client record.
                         </p>
                       )}
                     </div>
