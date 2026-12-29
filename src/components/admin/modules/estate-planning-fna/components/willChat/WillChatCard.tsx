@@ -3,10 +3,11 @@
  * and status chrome. Pure view — WillChatInterface owns all state and
  * passes it down through the explicit prop list.
  */
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../../ui/card';
 import { Button } from '../../../../../ui/button';
 import { Textarea } from '../../../../../ui/textarea';
+import { useKeyboardBack } from '../../../../../ui/useKeyboardBack';
 import { Badge } from '../../../../../ui/badge';
 import { Alert, AlertDescription } from '../../../../../ui/alert';
 import { Scroll, Send, Loader2, Bot, Copy, Check, X } from 'lucide-react';
@@ -31,7 +32,6 @@ export function ChatCard({
   willReady,
   clientName,
   chatContainerRef,
-  textareaRef,
   agentConnected,
 }: {
   messages: ChatMessage[];
@@ -48,9 +48,17 @@ export function ChatCard({
   willReady: boolean;
   clientName: string;
   chatContainerRef: React.Ref<HTMLDivElement>;
-  textareaRef: React.Ref<HTMLTextAreaElement>;
   agentConnected: boolean;
 }) {
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  useKeyboardBack(textareaRef, isLoading);
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
+    }
+  }, [input]);
+
   return (
     <Card className="flex flex-col" style={{ height: '700px' }}>
       <CardHeader className="flex-none border-b bg-white px-6 py-3">

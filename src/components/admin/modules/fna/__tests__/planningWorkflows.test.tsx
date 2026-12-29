@@ -74,45 +74,59 @@ function edit(input: HTMLElement, value: string) {
   fireEvent.blur(input);
 }
 
+const empty = { personal: 0, group: 0 };
+const intake = {
+  grossMonthlyIncome: 80000,
+  grossAnnualIncome: 960000,
+  netMonthlyIncome: 55000,
+  netAnnualIncome: 660000,
+  incomeEscalationAssumption: 6,
+  currentAge: 35,
+  retirementAge: 65,
+  employmentType: 'employed',
+  dependants: [],
+  totalOutstandingDebts: 1500000,
+  totalCurrentAssets: 3000000,
+  totalEstateValue: 1500000,
+  combinedHouseholdIncome: 80000,
+  clientIncomePercentage: 100,
+  totalHouseholdMonthlyExpenditure: 45000,
+  existingCover: {
+    life: { personal: 75000, group: 25000 },
+    disability: empty,
+    severeIllness: empty,
+    incomeProtection: { temporary: empty, permanent: empty },
+  },
+  incomeProtectionSettings: {
+    temporary: { benefitPeriod: '12-months' },
+    permanent: { escalation: 'cpi-linked' },
+  },
+};
+
+/** Replaces the calculated life cover by a figure of the adviser's own. */
+async function overrideLifeCover() {
+  fireEvent.click(screen.getAllByRole('button', { name: 'Override' })[0]);
+  edit(screen.getByLabelText(/Reason/), 'Premium exceeds the budget');
+  fireEvent.keyDown(screen.getByLabelText(/Classification/), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('option', { name: 'Affordability Constraint' }));
+  await click(/Save Override/);
+}
+
+/** jsdom has no layout, and the list of classifications scrolls to its first item. */
+function withoutScrolling() {
+  const { scrollIntoView } = Element.prototype;
+  Element.prototype.scrollIntoView = vi.fn();
+  return () => {
+    Element.prototype.scrollIntoView = scrollIntoView;
+  };
+}
+
 describe('financial planning, from intake to published results', () => {
   it('records the reviewed cover and distinguishes the adviser override in the PDF', async ({
     onTestFinished,
   }) => {
-    // jsdom has no layout, and the list of classifications scrolls to its first item.
-    const { scrollIntoView } = Element.prototype;
-    Element.prototype.scrollIntoView = vi.fn();
-    onTestFinished(() => {
-      Element.prototype.scrollIntoView = scrollIntoView;
-    });
+    onTestFinished(withoutScrolling());
     const props = wizard();
-    const empty = { personal: 0, group: 0 };
-    const intake = {
-      grossMonthlyIncome: 80000,
-      grossAnnualIncome: 960000,
-      netMonthlyIncome: 55000,
-      netAnnualIncome: 660000,
-      incomeEscalationAssumption: 6,
-      currentAge: 35,
-      retirementAge: 65,
-      employmentType: 'employed',
-      dependants: [],
-      totalOutstandingDebts: 1500000,
-      totalCurrentAssets: 3000000,
-      totalEstateValue: 1500000,
-      combinedHouseholdIncome: 80000,
-      clientIncomePercentage: 100,
-      totalHouseholdMonthlyExpenditure: 45000,
-      existingCover: {
-        life: { personal: 75000, group: 25000 },
-        disability: empty,
-        severeIllness: empty,
-        incomeProtection: { temporary: empty, permanent: empty },
-      },
-      incomeProtectionSettings: {
-        temporary: { benefitPeriod: '12-months' },
-        permanent: { escalation: 'cpi-linked' },
-      },
-    };
     const view = renderWithQueryClient(
       <RiskPlanningFNAWizard {...props} startAtStep={2} intakePrefill={intake} />,
     );
@@ -126,11 +140,7 @@ describe('financial planning, from intake to published results', () => {
     }
     await click(/Next: Adjustments/);
     expect(screen.getAllByRole('button', { name: 'Override' })).toHaveLength(5);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Override' })[0]);
-    edit(screen.getByLabelText(/Reason/), 'Premium exceeds the budget');
-    fireEvent.keyDown(screen.getByLabelText(/Classification/), { key: 'Enter' });
-    fireEvent.click(await screen.findByRole('option', { name: 'Affordability Constraint' }));
-    await click(/Save Override/);
+    await overrideLifeCover();
     await lookBack();
     await click(/Reset/);
     await publish(props, 'cover');
@@ -186,6 +196,29 @@ describe('financial planning, from intake to published results', () => {
     expect(sheets[0]).toContain('Executive Summary');
     expect(sheets[0]).not.toContain('Key Assumptions');
     expect(sheets[1]).toContain('Key Assumptions Used in Analysis');
+  });
+
+  it('records beside an override what was calculated from the final answers', async ({
+    onTestFinished,
+  }) => {
+    onTestFinished(withoutScrolling());
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const props = wizard();
+    renderWithQueryClient(
+      <RiskPlanningFNAWizard {...props} startAtStep={2} intakePrefill={intake} />,
+    );
+    await click(/Next: Adjustments/);
+    await overrideLifeCover();
+    await click(/^Back/);
+    await click(/^Back/);
+    edit(screen.getByLabelText(/outstanding debts/i), '2500000');
+    await click(/Run calculation/);
+    await click(/Next: Adjustments/);
+    await publish(props, 'cover');
+    const record = endpoints.risk.create.mock.lastCall?.[1];
+    expect(record.inputData.totalOutstandingDebts).toBe(2500000);
+    expect(record.adjustments.life.reason).toBe('Premium exceeds the budget');
+    expect(record.adjustments.life.originalValue).toBe(record.calculations.life.netShortfall);
   });
 
   it('keeps a new dependant and the derived annual income when switching cover tabs', async ({

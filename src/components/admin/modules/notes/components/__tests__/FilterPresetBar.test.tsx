@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FILTER_PRESETS_STORAGE_KEY } from '../../constants';
 import { FilterPresetBar, type CurrentFilterState } from '../FilterPresetBar';
@@ -72,6 +73,18 @@ describe('a saved filter in its menu', () => {
     fireEvent.keyDown(await entry('Update Reviews with the current filters'), { key: 'Enter' });
     expect(stored()[0].filters.search).toBe('review');
     expect(onApplyPreset).not.toHaveBeenCalled();
+  });
+
+  it('is not called updated when the browser refuses to keep it', async () => {
+    const said = { good: vi.spyOn(toast, 'success'), bad: vi.spyOn(toast, 'error') };
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    fireEvent.keyDown(await entry('Update Reviews with the current filters'), { key: 'Enter' });
+    refuse.mockRestore();
+    expect(said.good).not.toHaveBeenCalled();
+    expect(said.bad.mock.lastCall?.[0]).toBe('This browser did not store the change');
+    expect(stored()[0].filters.search).toBe('old');
   });
 
   it('is deleted after a question', async () => {

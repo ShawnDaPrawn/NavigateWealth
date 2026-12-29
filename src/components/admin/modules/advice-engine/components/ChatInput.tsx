@@ -11,6 +11,7 @@ import React, { useRef, useEffect } from 'react';
 import { Send, Loader2 } from 'lucide-react';
 import { Textarea } from '../../../../ui/textarea';
 import { Button } from '../../../../ui/button';
+import { useKeyboardBack } from '../../../../ui/useKeyboardBack';
 import type { ChatInputProps } from '../types';
 
 /**
@@ -36,6 +37,7 @@ export function ChatInput({
   maxLength = 4000,
 }: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  useKeyboardBack(textareaRef, isLoading);
 
   // Auto-resize textarea
   useEffect(() => {

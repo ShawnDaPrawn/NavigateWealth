@@ -9,13 +9,13 @@ const clients = [
   { id: 'c2', firstName: 'Ben', surname: 'Nel', email: 'ben@example.test' },
 ] as Client[];
 
-function Picker() {
+function Picker({ search = '' }) {
   const [chosen, setChosen] = useState<string[]>(['c2']);
   return (
     <ManualSelection
       clients={clients}
       selectedIds={chosen}
-      searchTerm=""
+      searchTerm={search}
       onSearchChange={() => {}}
       onToggle={(id) =>
         setChosen((ids) => (ids.includes(id) ? ids.filter((one) => one !== id) : [...ids, id]))
@@ -34,4 +34,9 @@ it('says which clients are chosen, and lets the keyboard choose them', () => {
   fireEvent.keyDown(ann, { key: ' ' });
   expect(ann.getAttribute('aria-checked')).toBe('true');
   expect(screen.getByRole('group', { name: 'Clients' }).contains(ann)).toBe(true);
+});
+
+it('finds a client by both names', () => {
+  render(<Picker search="Dube Ann" />);
+  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
 });

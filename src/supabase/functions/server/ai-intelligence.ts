@@ -21,6 +21,7 @@ import * as kv from './kv_store.tsx';
 import { enforceAccountSecurity, AuthError } from './auth-mw.ts';
 import { resolveTrustedRole } from './constants.ts';
 import { isPlatformAdminRole } from './client-access.ts';
+import { resolveClientFirstName, resolveClientLastName } from './client-display-name.ts';
 import { aiUsageLimit } from './ai-usage-limit.ts';
 import { readTokenIssuedAt, readTokenSessionId } from './jwt-claims.ts';
 import { createModuleLogger } from './stderr-logger.ts';
@@ -37,6 +38,7 @@ import {
 } from './vasco-engine.ts';
 import { SURFACE_AGENT_ID, articlesNamedIn, prepareTeamTurn } from './vasco-surfaces.ts';
 import type { VascoStaffMember } from './vasco-tools.ts';
+import { matchesTyped } from '../../../shared/utils/matchesTyped.ts';
 
 const app = new Hono();
 const log = createModuleLogger('ai-intelligence');
@@ -147,7 +149,6 @@ async function searchClients(searchTerm: string) {
   log.info('Searching clients', { profiles: data?.length ?? 0 });
 
   // Filter profiles by search term
-  const searchLower = searchTerm.toLowerCase();
   const textMatches = (data || [])
     .filter((item) => {
       const profile = item.value;
@@ -175,21 +176,11 @@ async function searchClients(searchTerm: string) {
         }
       }
 
-      // Get name fields (handle different field name variations)
-      const firstName =
-        profile.firstName || profile.first_name || profile.personalInformation?.firstName || '';
-      const lastName =
-        profile.surname || profile.last_name || profile.personalInformation?.lastName || '';
-      const email = profile.email || profile.personalInformation?.email || '';
-      const fullName = `${firstName} ${lastName}`.toLowerCase();
-
-      // Match against search term
-      return (
-        firstName.toLowerCase().includes(searchLower) ||
-        lastName.toLowerCase().includes(searchLower) ||
-        fullName.includes(searchLower) ||
-        email.toLowerCase().includes(searchLower)
-      );
+      return matchesTyped(searchTerm, [
+        resolveClientFirstName(profile, null),
+        resolveClientLastName(profile, null),
+        profile.email || profile.personalInformation?.email,
+      ]);
     })
     .slice(0, 20) // Take extra to account for security-filtered removals
     .map((item) => {
@@ -201,10 +192,8 @@ async function searchClients(searchTerm: string) {
 
       return {
         user_id: userId,
-        first_name:
-          profile.firstName || profile.first_name || profile.personalInformation?.firstName || '',
-        last_name:
-          profile.surname || profile.last_name || profile.personalInformation?.lastName || '',
+        first_name: resolveClientFirstName(profile, null),
+        last_name: resolveClientLastName(profile, null),
         email: profile.email || profile.personalInformation?.email || '',
         phone: profile.phone || profile.phoneNumber || profile.personalInformation?.cellphone || '',
       };

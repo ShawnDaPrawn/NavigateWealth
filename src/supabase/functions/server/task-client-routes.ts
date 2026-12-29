@@ -12,6 +12,7 @@ import {
 } from './repositories/task-activity.ts';
 import { tasks } from './repositories/tasks-repository.ts';
 import { UUID_REGEX } from './shared-validation-utils.ts';
+import { matchesTyped } from '../../../shared/utils/matchesTyped.ts';
 import { label, openClient } from './task-client.ts';
 import { requireTaskPermission } from './task-permission.ts';
 import { body, validateBody } from './validate.ts';
@@ -43,7 +44,7 @@ app.post(
   asyncHandler(async (c) => {
     const { q } = body(c, search);
     const matches = (client: ReturnType<typeof label>) =>
-      client && [client.name, client.reference].some((s) => s?.toLowerCase().includes(q));
+      client && matchesTyped(q, [client.name, client.reference]);
     const clients = new Map<string, NonNullable<ReturnType<typeof label>>>();
     for await (const page of clientCandidatePages()) {
       const hits = page.filter((row) => matches(label(row, row.clientNumber)));

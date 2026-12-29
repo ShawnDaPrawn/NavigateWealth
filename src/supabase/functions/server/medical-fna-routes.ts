@@ -13,6 +13,7 @@ import {
   assertStaffRecordAccess,
 } from './client-access.ts';
 import { publishedAnalysisFor } from './needs-analysis-client-view.ts';
+import { hasCalculatedResults, NOT_CALCULATED } from '../../../shared/fna-calculations/results.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import {
   CreateSessionSchema,
@@ -420,6 +421,9 @@ medicalFnaRoutes.post('/publish/:fnaId', async (c) => {
     const { key, fna } = found;
 
     await assertStaffRecordAccess(user, fna, 'medical-fna:publish');
+    if (!hasCalculatedResults(fna)) {
+      return c.json({ success: false, error: NOT_CALCULATED }, 400);
+    }
 
     fna.status = 'published';
     fna.publishedAt = new Date().toISOString();

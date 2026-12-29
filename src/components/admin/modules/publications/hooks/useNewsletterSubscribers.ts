@@ -10,6 +10,7 @@ import { useMemo } from 'react';
 import { NewsletterAPI } from '../api';
 import { newsletterKeys } from './queryKeys';
 import type { Subscriber, SubscriberStatusFilter, UnsubTimeRange } from '../types';
+import { matchesTyped } from '../../../../../shared/utils/matchesTyped';
 import { deriveSubscriberStatus, filterByTimeRange } from '../utils';
 
 // ── Stats shape ────────────────────────────────────────────────────────
@@ -101,16 +102,7 @@ export function useNewsletterSubscribers(
     const withinStatus = result.length;
 
     // Search
-    const q = search.trim().toLowerCase();
-    if (q) {
-      result = result.filter(
-        (s) =>
-          s.email.toLowerCase().includes(q) ||
-          s.firstName.toLowerCase().includes(q) ||
-          s.surname.toLowerCase().includes(q) ||
-          s.name.toLowerCase().includes(q),
-      );
-    }
+    result = result.filter((s) => matchesTyped(search, [s.email, s.firstName, s.surname, s.name]));
 
     // Unsubscribed-specific: time-range + date sort
     let hidden = 0;

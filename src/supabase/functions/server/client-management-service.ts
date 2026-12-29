@@ -48,6 +48,7 @@ import {
   isSensitiveEmailKind,
   KINDS_IN_CAMPAIGN_HISTORY,
 } from '../../../shared/email/emailKinds.ts';
+import { matchesTyped } from '../../../shared/utils/matchesTyped.ts';
 
 const log = createModuleLogger('clients-service');
 
@@ -256,15 +257,11 @@ export class ClientsService {
     }
 
     if (filters?.search) {
-      const search = filters.search.toLowerCase();
-      filteredClients = filteredClients.filter(
-        (c) =>
-          (c.email ?? '').toLowerCase().includes(search) ||
-          // Also match the login identity, so searching a shared mailbox finds
-          // both the owner and the household members linked off it.
-          (c.signInEmail ?? '').toLowerCase().includes(search) ||
-          c.firstName?.toLowerCase().includes(search) ||
-          c.lastName?.toLowerCase().includes(search),
+      const { search } = filters;
+      filteredClients = filteredClients.filter((c) =>
+        // Also match the login identity, so searching a shared mailbox finds
+        // both the owner and the household members linked off it.
+        matchesTyped(search, [c.email, c.signInEmail, c.firstName, c.lastName]),
       );
     }
 

@@ -152,7 +152,9 @@ it.each([
   { application_id: 'missing' },
 ])('finds, names and links someone whose application is not approved yet (%o)', async (status) => {
   kvStore.set(profileKey, { ...profile, ...status });
-  expect(await (await search('Lee')).json()).toEqual({ clients: [option], more: false });
+  for (const typed of ['Lee', 'day lee', 'Lee 0042']) {
+    expect(await (await search(typed)).json()).toEqual({ clients: [option], more: false });
+  }
   rpc.mockResolvedValueOnce({ data: link });
   expect(await (await request(app, path)).json()).toMatchObject({ client: option });
   rpc.mockResolvedValueOnce({ data: null }).mockResolvedValueOnce({ data: true });

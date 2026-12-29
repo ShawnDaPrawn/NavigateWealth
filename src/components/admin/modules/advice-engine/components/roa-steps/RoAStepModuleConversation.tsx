@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../../../../ui/card
 import { Button } from '../../../../../ui/button';
 import { Badge } from '../../../../../ui/badge';
 import { Textarea } from '../../../../../ui/textarea';
+import { useKeyboardBack } from '../../../../../ui/useKeyboardBack';
 import { MessageRenderer } from '../../../../../shared/MessageRenderer';
 import { RoADraft, RoAModule } from '../DraftRoAInterface';
 import { getFallbackRuntimeModule } from '../../roaModuleRuntime';
@@ -209,6 +210,8 @@ function ModuleConversationPanel({
   const [draftMessage, setDraftMessage] = useState('');
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  useKeyboardBack(composerRef, isLoading);
 
   // Bubble status changes up so the wizard stepper / canProceed stay in sync.
   useEffect(() => {
@@ -306,6 +309,7 @@ function ModuleConversationPanel({
           {/* Composer */}
           <div className="space-y-2">
             <Textarea
+              ref={composerRef}
               value={draftMessage}
               onChange={(event) => setDraftMessage(event.target.value)}
               onKeyDown={(event) => {

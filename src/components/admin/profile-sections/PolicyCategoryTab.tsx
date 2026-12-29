@@ -33,9 +33,8 @@ import {
   AlertDialogTitle,
 } from '../../ui/alert-dialog';
 import { getFNAConfig, hasFNASupport } from './fna-config';
-import { useFNAManagement } from '../modules/fna';
 import { useInvalidateFnaBatchStatus } from '@/shared/fna-intake/hooks/useFnaBatchStatus';
-import { FNACard, PublishFNADialog, ViewPublishedFNADialog } from '../modules/fna';
+import { ViewPublishedFNADialog } from '../modules/fna';
 import { isPortalAutomationCategoryId } from '@/shared/integrations/portal-categories';
 import type { PolicyRecord, SchemaField, LinkedGoalStatus } from './PolicyTable';
 
@@ -130,11 +129,7 @@ export function PolicyCategoryTab({
   const fnaConfig = getFNAConfig(categorySubtabId);
   const hasFNA = hasFNASupport(categorySubtabId);
 
-  const fnaManagement = useFNAManagement({
-    config: fnaConfig,
-    clientId,
-    enabled: hasFNA,
-  });
+  const [wizardOpen, setWizardOpen] = useState(false);
 
   // Map subtab IDs to category IDs for API
   const categoryIdMap: Record<string, string> = {
@@ -174,18 +169,20 @@ export function PolicyCategoryTab({
     () => (categorySubtabId === 'investments' ? goalLinksByPolicyId(goalLinksQuery.data) : {}),
     [categorySubtabId, goalLinksQuery.data],
   );
-  const refreshPublishedFNA = () =>
+  // Published, taken back or deleted: the list and everything that reads "the
+  // client's latest" ask again.
+  const refreshFNAs = () => {
+    invalidateFnaBatchStatus(clientId);
     void queryClient.invalidateQueries({ queryKey: fnaKeys.latestPublished(clientId) });
+    setRefreshFNAManagementTrigger((prev) => prev + 1);
+  };
 
   // A publish lands on this category's FNA list with the new FNA highlighted.
   const handleFNAPublished = (fnaId: string) => {
-    fnaManagement.handleFNAComplete(fnaId);
-    invalidateFnaBatchStatus(clientId);
-    refreshPublishedFNA();
+    refreshFNAs();
     setHighlightedFnaId(fnaId);
     setShowWillManagement(false);
     setView('fnas');
-    setRefreshFNAManagementTrigger((prev) => prev + 1);
   };
 
   const loadTableStructure = useCallback(async () => {
@@ -446,7 +443,7 @@ export function PolicyCategoryTab({
   // FNA wizards, the FNA report and the will wizards are pages of their own:
   // while one is open it takes the place of the category's content.
   const fnaPageOpen =
-    (hasFNA && !!fnaConfig && fnaManagement.wizardOpen) ||
+    (hasFNA && !!fnaConfig && wizardOpen) ||
     (hasFNA && !!fnaConfig && !!selectedHistoricalFnaId && viewFNADialogOpen) ||
     (categorySubtabId === 'estate-planning' &&
       (willDraftingWizardOpen ||
@@ -562,7 +559,7 @@ export function PolicyCategoryTab({
                   </DsButton>
                 )}
                 {view === 'fnas' ? (
-                  <DsButton variant="primary" onClick={() => fnaManagement.handleRunFNA()}>
+                  <DsButton variant="primary" onClick={() => setWizardOpen(true)}>
                     <Plus className="h-4 w-4" aria-hidden="true" />
                     Run new {fnaConfig?.labels?.item ?? 'FNA'}
                   </DsButton>
@@ -669,26 +666,6 @@ export function PolicyCategoryTab({
             </div>
 
             <div className="space-y-4" hidden={view !== 'fnas'}>
-              {/* FNA Card - Only show for draft FNAs (published FNAs are in the FNA list) */}
-              {hasFNA &&
-                fnaManagement.fna &&
-                fnaConfig &&
-                fnaManagement.fna.status !== 'published' && (
-                  <FNACard
-                    fna={fnaManagement.fna}
-                    config={fnaConfig}
-                    onEdit={fnaManagement.handleEditFNA}
-                    onDelete={() => fnaManagement.setDeleteDialogOpen(true)}
-                    onPublish={() => fnaManagement.setPublishDialogOpen(true)}
-                    onView={() => {
-                      if (fnaManagement.fna) {
-                        setSelectedHistoricalFnaId(fnaManagement.fna.id as string);
-                        setViewFNADialogOpen(true);
-                      }
-                    }}
-                  />
-                )}
-
               {/* The category's FNAs (Goals for Investments) */}
               {hasFNA && fnaConfig && (
                 <div>
@@ -768,67 +745,16 @@ export function PolicyCategoryTab({
 
       {/* FNA Wizard - Unified for all FNA types. Mounted per opening so every
           session starts on Step 1 with fresh state, like the intake hand-off. */}
-      {hasFNA && fnaConfig && fnaManagement.wizardOpen && (
+      {hasFNA && fnaConfig && wizardOpen && (
         <Suspense fallback={null}>
           <fnaConfig.Wizard
-            open={fnaManagement.wizardOpen}
-            onClose={() => fnaManagement.setWizardOpen(false)}
+            open={wizardOpen}
+            onClose={() => setWizardOpen(false)}
             clientId={clientId}
             clientName={clientDisplayName || undefined}
             onFNAComplete={handleFNAPublished}
           />
         </Suspense>
-      )}
-
-      {/* Delete FNA Confirmation Dialog - Unified for all FNA types */}
-      {hasFNA && fnaConfig && (
-        <AlertDialog
-          open={fnaManagement.deleteDialogOpen}
-          onOpenChange={fnaManagement.setDeleteDialogOpen}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete {fnaConfig.name}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Are you sure you want to delete this {fnaConfig.name}? This action cannot be undone.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={fnaManagement.deleting}>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={fnaManagement.handleDeleteFNA}
-                disabled={fnaManagement.deleting}
-                className="bg-red-600 hover:bg-red-700"
-              >
-                {fnaManagement.deleting ? (
-                  <div className="contents">
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Deleting
-                  </div>
-                ) : (
-                  'Delete FNA'
-                )}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      )}
-
-      {/* Publish FNA Dialog - Unified for all FNA types */}
-      {hasFNA && fnaConfig && fnaManagement.fna && (
-        <PublishFNADialog
-          open={fnaManagement.publishDialogOpen}
-          onOpenChange={fnaManagement.setPublishDialogOpen}
-          fnaType={fnaConfig.type}
-          fnaTypeName={fnaConfig.name}
-          fnaData={fnaManagement.fna}
-          currentStatus={
-            (fnaManagement.fna.status || 'draft') as 'draft' | 'published' | 'archived'
-          }
-          onPublishSuccess={() => fnaManagement.loadFNA()}
-          publishFunction={fnaManagement.handlePublishFNA}
-          unpublishFunction={fnaManagement.handleUnpublishFNA}
-        />
       )}
 
       {/* View Historical FNA Dialog */}
@@ -854,20 +780,11 @@ export function PolicyCategoryTab({
           ResultsView={fnaConfig.ResultsView}
           loadFn={(fnaId) => fnaConfig.getById(fnaId, clientId)}
           deleteFn={(fnaId) => fnaConfig.deleteFNA(fnaId, clientId)}
+          publishFn={(fnaId) => fnaConfig.publishFNA(fnaId, clientId)}
           unpublishFn={(fnaId) => fnaConfig.unpublishFNA(fnaId, clientId)}
-          onUnpublished={() => {
-            refreshPublishedFNA();
-            setRefreshFNAManagementTrigger((prev) => prev + 1);
-            fnaManagement.loadFNA();
-          }}
+          onVisibilityChanged={refreshFNAs}
           backLabel={fnaListTitle}
-          onDeleted={() => {
-            refreshPublishedFNA();
-            // Refresh the FNA management view
-            setRefreshFNAManagementTrigger((prev) => prev + 1);
-            // Reload the current FNA
-            fnaManagement.loadFNA();
-          }}
+          onDeleted={refreshFNAs}
         />
       )}
 

@@ -148,6 +148,15 @@ describe('knowledge management', () => {
     await call('POST', path + '/refresh', {}, 400);
   });
 
+  it('forgets the question and answer of an entry that becomes an article', async () => {
+    const entry = await create({ type: 'qa', title: 'Fee', question: 'Fee?', answer: 'R100' });
+    await call('PUT', '/kb/' + entry.id, { type: 'article', content: 'Fees depend on the work.' });
+    const { entry: stored } = await read(entry.id);
+    expect(stored).toMatchObject({ type: 'article', content: 'Fees depend on the work.' });
+    expect(stored).not.toHaveProperty('question');
+    expect(stored).not.toHaveProperty('answer');
+  });
+
   it('retains a long reference when embedding fails and deletes it despite index cleanup failure', async () => {
     io.sync.mockRejectedValueOnce(new Error('Index unavailable'));
     const source = { sourceFileName: 'r'.repeat(270), agentScope: 'all', status: 'active' };

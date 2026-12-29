@@ -1,5 +1,12 @@
 import { describe, it, vi, expect, expectTypeOf } from 'vitest';
-import { cleanup, fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
+import {
+  cleanup,
+  fireEvent,
+  renderWithQueryClient,
+  screen,
+  takeKeyboardFrom,
+  waitFor,
+} from '@/test/utils';
 import { MemoryRouter } from 'react-router';
 import { AdviceEngineModule } from '../../AdviceEngineModule';
 import { RoAStepModuleConversation } from '../roa-steps/RoAStepModuleConversation';
@@ -220,8 +227,12 @@ describe('client and module capture', () => {
       expect(sendModuleMessage).toHaveBeenCalledWith('draft1', moduleId, 'Cover mortgage');
       expect(screen.queryByText('Cover mortgage', { selector: 'div' })).toBeNull();
       await waitFor(() => expect(send.hasAttribute('disabled')).toBe(false));
+      composer.focus();
       fireEvent.click(send);
+      const { focus, restore } = takeKeyboardFrom(composer);
       expect(await screen.findByText('Needs captured')).toBeTruthy();
+      await waitFor(() => expect(focus).toHaveBeenCalledOnce());
+      restore();
       await waitFor(() =>
         expect(onUpdate).toHaveBeenCalledWith({
           moduleConversationStatus: { [moduleId]: 'complete' },

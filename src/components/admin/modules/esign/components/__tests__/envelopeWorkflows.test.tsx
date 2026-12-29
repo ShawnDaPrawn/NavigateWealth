@@ -82,6 +82,22 @@ describe('template library and selection', () => {
     click('Use');
     await waitFor(() => expect(onUseTemplate).toHaveBeenCalledWith(revised));
   });
+  it('says so when the description and the standard message were emptied', async () => {
+    esignApi.listTemplates.mockResolvedValue({
+      templates: [{ ...template, description: 'Old words', defaultMessage: 'Please sign' }],
+    });
+    esignApi.updateTemplate.mockClear();
+    esignApi.updateTemplate.mockResolvedValue({ template });
+    render(<TemplateLibrary onUseTemplate={vi.fn()} />);
+    await screen.findByText('Mandate');
+    click('Edit');
+    change(screen.getByLabelText('Description'), ' ');
+    change(screen.getByLabelText(/Message/), '');
+    click('Save Changes');
+    await waitFor(() => expect(esignApi.updateTemplate).toHaveBeenCalled());
+    const sent = esignApi.updateTemplate.mock.lastCall?.[1];
+    expect(sent).toMatchObject({ description: '', defaultMessage: '' });
+  });
   it('matches by description and counts usage only after confirmation', async () => {
     esignApi.useTemplate.mockClear();
     esignApi.listTemplates.mockResolvedValue({

@@ -71,11 +71,13 @@ function loadPresets(personnelId: string): SavedFilterPreset[] {
   }
 }
 
-function savePresetsToStorage(personnelId: string, presets: SavedFilterPreset[]): void {
+/** False when the browser refuses, because its storage is full or switched off. */
+function savePresetsToStorage(personnelId: string, presets: SavedFilterPreset[]): boolean {
   try {
     localStorage.setItem(getStorageKey(personnelId), JSON.stringify(presets));
+    return true;
   } catch {
-    // Storage full or unavailable — fail silently
+    return false;
   }
 }
 
@@ -136,9 +138,15 @@ export function FilterPresetBar({
 
   // Persist to localStorage on change
   const persistPresets = useCallback(
-    (updated: SavedFilterPreset[]) => {
+    (updated: SavedFilterPreset[], done: string) => {
       setPresets(updated);
-      savePresetsToStorage(personnelId, updated);
+      if (savePresetsToStorage(personnelId, updated)) {
+        toast.success(done);
+      } else {
+        toast.error('This browser did not store the change', {
+          description: 'Its storage is full or switched off. The change lasts until you leave.',
+        });
+      }
     },
     [personnelId],
   );
@@ -157,11 +165,10 @@ export function FilterPresetBar({
       createdAt: new Date().toISOString(),
     };
 
-    persistPresets([...presets, newPreset]);
+    persistPresets([...presets, newPreset], `Preset "${name}" saved`);
     setActivePresetId(newPreset.id);
     setShowSaveDialog(false);
     setSavePresetName('');
-    toast.success(`Preset "${name}" saved`);
   }, [savePresetName, currentFilters, presets, persistPresets]);
 
   const handleDeletePreset = useCallback(
@@ -174,9 +181,11 @@ export function FilterPresetBar({
         destructive: true,
       });
       if (!ok) return;
-      persistPresets(presets.filter((p) => p.id !== id));
+      persistPresets(
+        presets.filter((p) => p.id !== id),
+        'Preset deleted',
+      );
       if (activePresetId === id) setActivePresetId(null);
-      toast.success('Preset deleted');
     },
     [presets, activePresetId, persistPresets, confirm],
   );
@@ -185,10 +194,12 @@ export function FilterPresetBar({
     (id: string) => {
       const name = editingName.trim();
       if (!name) return;
-      persistPresets(presets.map((p) => (p.id === id ? { ...p, name } : p)));
+      persistPresets(
+        presets.map((p) => (p.id === id ? { ...p, name } : p)),
+        'Preset renamed',
+      );
       setEditingPresetId(null);
       setEditingName('');
-      toast.success('Preset renamed');
     },
     [editingName, presets, persistPresets],
   );
@@ -209,8 +220,8 @@ export function FilterPresetBar({
             ? { ...p, filters: { ...currentFilters }, createdAt: new Date().toISOString() }
             : p,
         ),
+        'Preset updated with the current filters',
       );
-      toast.success('Preset updated with the current filters');
     },
     [presets, currentFilters, persistPresets],
   );

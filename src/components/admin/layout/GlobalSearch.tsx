@@ -15,6 +15,7 @@ import {
   CommandSeparator,
 } from '../../ui/command';
 import { Badge } from '../../ui/badge';
+import { findPeople } from '../../ui/findPeople';
 import { useGlobalSearchData } from './useGlobalSearchData';
 import { useAdminNavigation } from './AdminNavigationContext';
 import type { SearchableAccount } from './useGlobalSearchData';
@@ -93,6 +94,7 @@ export function GlobalSearch() {
         open={open}
         onOpenChange={setOpen}
         title="Account Search"
+        filter={findPeople}
         description="Search for client and personnel accounts by name, email or client number."
       >
         <CommandInput
@@ -197,7 +199,8 @@ function AccountItem({ account, onSelect }: AccountItemProps) {
 
   return (
     <CommandItem
-      value={`${displayName} ${account.email} ${account.clientNumber ?? ''}`}
+      value={account.id}
+      keywords={[displayName, account.email, account.clientNumber ?? '']}
       onSelect={() => onSelect(account)}
       className="flex items-center gap-3 py-2.5 px-2 cursor-pointer"
     >

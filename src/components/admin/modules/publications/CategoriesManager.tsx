@@ -237,7 +237,7 @@ export function CategoriesManager() {
     const formData: CreateCategoryInput = {
       name: name.trim(),
       slug: slug.trim(),
-      description: description.trim() || undefined,
+      description: description.trim(),
       is_active: isActive,
     };
 

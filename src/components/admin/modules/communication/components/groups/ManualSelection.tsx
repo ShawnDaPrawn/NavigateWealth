@@ -2,6 +2,7 @@ import { Search } from 'lucide-react';
 import { Input } from '../../../../../ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../../../../ui/card';
 import { Checkbox } from '../../../../../ui/checkbox';
+import { matchesClientSearch } from '../../clientSearch';
 import { Client } from '../../types';
 import { useVirtualizedRows } from '../../../../../shared/useVirtualizedRows';
 import { useSearchInputAutofillGuard } from '@/shared/forms/useSearchInputAutofillGuard';
@@ -27,12 +28,7 @@ export function ManualSelection({
     id: 'communication-group-manual-selection-search',
   });
 
-  const filteredClients = clients.filter(
-    (c) =>
-      c.firstName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.surname?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.email?.toLowerCase().includes(searchTerm.toLowerCase()),
-  );
+  const filteredClients = clients.filter((client) => matchesClientSearch(client, searchTerm));
 
   const { parentRef, virtualItems, totalSize, isVirtualized } = useVirtualizedRows({
     count: filteredClients.length,

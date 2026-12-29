@@ -25,6 +25,8 @@ vi.mock('@/utils/api', () => ({
 
 const FNAS = [{ id: 'f1', status: 'published', version: 1, createdAt: '2026-06-02T09:00:00Z' }];
 const listForClient = vi.fn(async () => FNAS);
+const publishFNA = vi.fn(async () => ({}));
+const unpublishFNA = vi.fn(async () => ({}));
 vi.mock('../fna-config', () => ({
   hasFNASupport: (id: string) => id === 'risk-planning',
   getFNAConfig: (id: string) =>
@@ -33,7 +35,9 @@ vi.mock('../fna-config', () => ({
           type: 'risk',
           name: 'Risk Planning FNA',
           listForClient: () => listForClient(),
-          getLatestPublished: async () => FNAS[0],
+          getById: async () => ({ ...FNAS[0], calculations: {} }),
+          publishFNA: (...args: []) => publishFNA(...args),
+          unpublishFNA: (...args: []) => unpublishFNA(...args),
           Wizard: () => null,
           ResultsView: () => null,
         }
@@ -141,6 +145,28 @@ describe('PolicyCategoryTab layout', () => {
     const fnas = await screen.findByRole('region', { name: 'Risk planning FNAs' });
     expect(await within(fnas).findByText('Just published')).toBeTruthy();
     expect(screen.getByTestId('search').textContent).toBe('?pcat=risk-planning&pview=fnas');
+  });
+
+  it('takes an FNA back and publishes it again from its page, and the list follows', async () => {
+    const settle = async (action: string) => {
+      fireEvent.click(await screen.findByRole('button', { name: action }));
+      const asked = await screen.findByRole('alertdialog', {
+        name: `${action} Risk Planning FNA?`,
+      });
+      fireEvent.click(within(asked).getByRole('button', { name: action }));
+    };
+    renderTab({}, '/?pcat=risk-planning&pview=fnas');
+    fireEvent.click(await screen.findByRole('button', { name: 'View FNA version 1' }));
+
+    await settle('Unpublish');
+    await waitFor(() => expect(unpublishFNA).toHaveBeenCalledWith('f1', 'client-1'));
+    await settle('Publish');
+    await waitFor(() => expect(publishFNA).toHaveBeenCalledWith('f1', 'client-1'));
+
+    const asked = listForClient.mock.calls.length;
+    fireEvent.click(await screen.findByRole('button', { name: 'Risk planning FNAs' }));
+    expect(await screen.findByRole('region', { name: 'Risk planning FNAs' })).toBeTruthy();
+    await waitFor(() => expect(listForClient.mock.calls.length).toBeGreaterThan(asked));
   });
 
   it('has no switch in a category without an FNA, whatever the address says', async () => {

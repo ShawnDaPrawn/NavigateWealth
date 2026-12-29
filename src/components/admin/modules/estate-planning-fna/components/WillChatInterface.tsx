@@ -42,12 +42,10 @@ import {
   ArrowLeft,
   Download,
   Save,
-  FileText,
   AlertTriangle,
   Shield,
   ClipboardList,
   CheckCircle2,
-  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { MessageRenderer } from '../../../../shared/MessageRenderer';
@@ -55,7 +53,8 @@ import { api } from '../../../../../utils/api/client';
 import { logger } from '../../../../../utils/logger';
 
 import { ChatCard } from './willChat/WillChatCard';
-import { ENDPOINTS, formatDate, sessionState } from './willChat/willChatModel';
+import { EarlierInterviews } from './willChat/EarlierInterviews';
+import { ENDPOINTS, formatDate } from './willChat/willChatModel';
 import type { ChatMessage, OutputPack, SessionSummary } from './willChat/willChatModel';
 import { generateTextPdf } from './willChat/willTextPdf';
 
@@ -77,7 +76,8 @@ export function WillChatInterface({
 }: WillChatInterfaceProps) {
   // Session state
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  /** `null` when they could not be loaded. */
+  const [sessions, setSessions] = useState<SessionSummary[] | null>([]);
   const [isLoadingSessions, setIsLoadingSessions] = useState(true);
 
   const [agentConnected, setAgentConnected] = useState(false);
@@ -102,7 +102,6 @@ export function WillChatInterface({
 
   // Refs
   const chatContainerRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState<number | null>(null);
 
   // ── API Calls ──────────────────────────────────────────────────
@@ -112,7 +111,8 @@ export function WillChatInterface({
       const result = await api.get<{ configured: boolean }>(ENDPOINTS.STATUS);
       setIsConfigured(result.configured);
     } catch {
-      setIsConfigured(false);
+      // Not known. Beginning an interview says what is wrong, if anything is.
+      setIsConfigured(true);
     }
   };
 
@@ -122,11 +122,10 @@ export function WillChatInterface({
       const result = await api.get<{ success: boolean; data: SessionSummary[] }>(
         ENDPOINTS.CLIENT_SESSIONS(clientId),
       );
-      if (result.success) {
-        setSessions(result.data || []);
-      }
+      setSessions(result.success ? result.data || [] : null);
     } catch (err) {
       console.error('Failed to load will chat sessions:', err);
+      setSessions(null);
     } finally {
       setIsLoadingSessions(false);
     }
@@ -147,13 +146,6 @@ export function WillChatInterface({
       });
     }
   }, [messages, isLoading]);
-
-  useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
-    }
-  }, [input]);
 
   /**
    * Send a message to the agent via our server.
@@ -372,8 +364,9 @@ export function WillChatInterface({
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to send message';
       setError(msg);
-      // Remove the optimistic user message
+      // It was not sent: back into the box with it.
       setMessages((prev) => prev.slice(0, -1));
+      setInput(userMessage);
     } finally {
       setIsLoading(false);
     }
@@ -479,63 +472,14 @@ export function WillChatInterface({
           </CardContent>
         </Card>
 
-        {isLoadingSessions ? (
-          <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-          </div>
-        ) : sessions.length > 0 ? (
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Previous Sessions</CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              <div className="divide-y">
-                {sessions.map((s) => (
-                  <div
-                    key={s.id}
-                    className="flex items-center justify-between px-6 py-3 hover:bg-gray-50 transition-colors"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0">
-                        <FileText className="h-4 w-4 text-gray-500" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium truncate">
-                          Session {formatDate(s.createdAt)}
-                        </p>
-                        <p className="text-xs text-muted-foreground">{s.messageCount} messages</p>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
-                      <Badge
-                        variant={s.willReady ? 'default' : 'secondary'}
-                        className={s.willReady ? 'bg-green-600 hover:bg-green-700 text-white' : ''}
-                      >
-                        {sessionState(s)}
-                      </Badge>
-                      <Button variant="outline" size="sm" onClick={() => resumeSession(s.id)}>
-                        {s.willReady ? 'View' : 'Resume'}
-                      </Button>
-                      <Button
-                        aria-label="Delete this interview"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setDeleteTarget(s)}
-                        disabled={isDeleting}
-                      >
-                        {isDeleting ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-4 w-4" />
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        ) : null}
+        <EarlierInterviews
+          sessions={sessions}
+          isLoading={isLoadingSessions}
+          onRetry={loadSessions}
+          onOpen={resumeSession}
+          onDelete={setDeleteTarget}
+          isDeleting={isDeleting}
+        />
 
         <AlertDialog
           open={!!deleteTarget}
@@ -592,7 +536,6 @@ export function WillChatInterface({
       willReady={willReady}
       clientName={clientName}
       chatContainerRef={chatContainerRef}
-      textareaRef={textareaRef}
       agentConnected={agentConnected}
     />
   );

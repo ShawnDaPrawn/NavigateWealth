@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { fireEvent, render, screen, takeKeyboardFrom } from '@/test/utils';
 import { ChatInput } from '../ChatInput';
 
 describe('ChatInput', () => {
@@ -41,5 +41,18 @@ describe('ChatInput', () => {
     render(<ChatInput value="" onChange={() => {}} onSubmit={() => {}} />);
     const sendBtn = screen.getByRole('button');
     expect(sendBtn.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('has the keyboard again once the answer is there', () => {
+    const chat = (isLoading: boolean) => (
+      <ChatInput value="" onChange={() => {}} onSubmit={() => {}} isLoading={isLoading} />
+    );
+    const { rerender } = render(chat(false));
+    screen.getByRole('textbox').focus();
+    rerender(chat(true));
+    const { focus, restore } = takeKeyboardFrom(screen.getByRole('textbox'));
+    rerender(chat(false));
+    restore();
+    expect(focus).toHaveBeenCalledOnce();
   });
 });

@@ -11,7 +11,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../../auth/AuthContext';
 import { FNAWizardShell, resolveInitialFNAStep, useFNAPublish } from '../../fna';
 import type { FNAWizardProps, FNAWizardStepNumber } from '../../fna';
-import { calculateRiskAnalysis } from '../utils';
+import { calculateRiskAnalysis, rebaseAdjustments } from '../utils';
 import { WIZARD_STEPS } from '../constants';
 import { RiskPlanningFnaAPI } from '../api';
 import { riskFnaKeys } from '../hooks/queryKeys';
@@ -60,7 +60,13 @@ export function RiskPlanningFNAWizard(props: FNAWizardProps) {
 
   const handleStep1Submit = (inputData: InformationGatheringInput) => {
     const calculations = calculateRiskAnalysis(inputData, adviserName);
-    setState((prev) => ({ ...prev, inputData, calculations, currentStep: 2 }));
+    setState((prev) => ({
+      ...prev,
+      inputData,
+      calculations,
+      adjustments: rebaseAdjustments(prev.adjustments, calculations),
+      currentStep: 2,
+    }));
   };
 
   const leaveStep3 = (to: FNAWizardStepNumber) => (adjustments: Adjustments) =>

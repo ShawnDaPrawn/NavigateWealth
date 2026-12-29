@@ -162,4 +162,22 @@ describe('NoteEditorModal', () => {
     const trigger = screen.getByRole('combobox');
     expect(trigger.textContent).toContain('No client linked');
   });
+
+  it('links the client that was chosen, also when two share a name', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const clients = ['be-1', 'be-2'].map((id) => ({ id, name: 'Jane Doe' }));
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const names = { personnelId: 'p-1', personnelName: 'Test User' };
+    render(<NoteEditorModal isOpen onClose={noop} {...names} clients={clients} onSave={onSave} />);
+    fireEvent.click(screen.getByRole('combobox'));
+    const box = screen.getByPlaceholderText('Search clients...');
+    fireEvent.change(box, { target: { value: 'be' } });
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    fireEvent.change(box, { target: { value: 'doe ja' } });
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    fireEvent.change(screen.getByLabelText(/title/i), { target: { value: 'Call Jane' } });
+    fireEvent.click(screen.getByRole('button', { name: /create note/i }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ clientId: 'be-2' }));
+  });
 });

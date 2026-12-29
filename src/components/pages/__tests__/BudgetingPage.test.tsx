@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { toast } from 'sonner';
 
 vi.mock('../ui/svg-charts', () => ({
   SVGBarChart: () => <div data-testid="bar-chart" />,
@@ -227,22 +228,25 @@ describe('Budget changes', () => {
     expect(screen.queryByText(/Excellent Budget!/)).toBeNull();
   });
 
-  it('validates local expenses and requires confirmation before removing one', () => {
-    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
-    vi.stubGlobal('alert', vi.fn());
-    vi.stubGlobal('confirm', confirm);
+  it('validates local expenses and requires confirmation before removing one', async () => {
+    const refused = vi.spyOn(toast, 'error');
+    const answer = async (name: string) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Transport' }));
+      const ask = within(await screen.findByRole('alertdialog'));
+      fireEvent.click(ask.getByRole('button', { name }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    };
     render(<BudgetingPage netIncome={10000} />, { wrapper: MemoryRouter });
     click('Add Expense');
     change(/Monthly Amount/, '650');
     click('Save');
-    expect(window.alert).toHaveBeenCalledWith('Please enter a description');
+    expect(refused).toHaveBeenCalledWith('Enter a description');
     change(/Description/, 'Transport');
     click('Save');
     expect(screen.getByText('Transport')).toBeTruthy();
-    const remove = screen.getByRole('button', { name: 'Delete Transport' });
-    fireEvent.click(remove);
+    await answer('Cancel');
     expect(screen.getByText('Transport')).toBeTruthy();
-    fireEvent.click(remove);
+    await answer('Delete');
     expect(screen.getByText('No Expenses Yet')).toBeTruthy();
     expect(screen.queryByText('Transport')).toBeNull();
   });

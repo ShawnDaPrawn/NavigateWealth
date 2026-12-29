@@ -5,15 +5,13 @@
 
 import type React from 'react';
 
-export type FNAStatus = 'draft' | 'published' | 'archived';
-
 // ==================== FNA REGISTRY CONTRACT ====================
 
 /**
  * The shape of one entry in the FNA registry.
  *
- * The shared FNA components consume this — FNACard renders `Wizard` and
- * `ResultsView`, useFNAManagement calls the API functions — so the contract
+ * A client's category page and the shared FNA parts work from this (which
+ * wizard to open, how to show the results, which API to call), so the contract
  * belongs to this module and the registry that populates it (the FNA_CONFIGS
  * table in profile-sections) conforms to it. Keeping the type here also keeps
  * this module from importing anything outside itself.

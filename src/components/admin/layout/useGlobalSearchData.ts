@@ -22,6 +22,7 @@ import { personnelApi } from '../modules/personnel/shell';
 import type { Client } from '../modules/client-management';
 import type { Personnel } from '../modules/personnel';
 import { clientKeys, personnelKeys } from '../../../utils/queryKeys';
+import { matchesTyped } from '../../../shared/utils/matchesTyped';
 
 // ============================================================================
 // TYPES
@@ -86,20 +87,10 @@ function selectSearchablePersonnel(personnel: Personnel[]): SearchableAccount[] 
   return personnel.map(personnelToSearchable);
 }
 
-function includesSearch(account: SearchableAccount, normalizedSearch: string): boolean {
-  if (!normalizedSearch) return true;
-  const fn = (account.firstName ?? '').toLowerCase();
-  const ln = (account.lastName ?? '').toLowerCase();
-  const em = (account.email ?? '').toLowerCase();
-  const no = (account.clientNumber ?? '').toLowerCase();
-  return (
-    fn.includes(normalizedSearch) ||
-    ln.includes(normalizedSearch) ||
-    `${fn} ${ln}`.includes(normalizedSearch) ||
-    em.includes(normalizedSearch) ||
-    no.includes(normalizedSearch)
-  );
-}
+const includesSearch = (
+  { firstName, lastName, email, clientNumber }: SearchableAccount,
+  search: string,
+) => matchesTyped(search, [firstName, lastName, email, clientNumber]);
 
 // ============================================================================
 // HOOK

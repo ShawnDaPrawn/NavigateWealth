@@ -9,12 +9,12 @@ import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
 import {
-  Command,
   CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
+  PeopleCommand,
 } from '../../../../ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '../../../../ui/popover';
 import {
@@ -113,7 +113,7 @@ export function NoteEditorMetadata({
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-[min(360px,calc(100vw-2rem))] p-0" align="start">
-                <Command>
+                <PeopleCommand>
                   <CommandInput placeholder="Search clients..." />
                   <CommandList>
                     <CommandEmpty>No client found.</CommandEmpty>
@@ -133,7 +133,8 @@ export function NoteEditorMetadata({
                       {clients.map((c) => (
                         <CommandItem
                           key={c.id}
-                          value={`${c.name} ${c.id}`}
+                          value={c.id}
+                          keywords={[c.name]}
                           onSelect={() => {
                             handleClientChange(c.id);
                             setClientPickerOpen(false);
@@ -150,7 +151,7 @@ export function NoteEditorMetadata({
                       ))}
                     </CommandGroup>
                   </CommandList>
-                </Command>
+                </PeopleCommand>
               </PopoverContent>
             </Popover>
           ) : clientName ? (

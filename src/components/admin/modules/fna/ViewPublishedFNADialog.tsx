@@ -1,8 +1,9 @@
 /**
  * View Published FNA — the FNA report page.
  * A full page (not a pop-up) with "‹ <category> FNAs", the report title,
- * status and version, and Export PDF / Unpublish in the header; Delete sits
- * under ⋯ and asks first. Renders nothing while `open` is false.
+ * status and version, and Export PDF / Publish / Unpublish in the header;
+ * Delete sits under ⋯. Publishing, taking back and deleting ask first.
+ * Renders nothing while `open` is false.
  *
  * Moved from risk-planning-fna/components/ during Phase 8 alignment.
  * This component is FNA-type-agnostic — callers inject the ResultsView
@@ -10,6 +11,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { hasCalculatedResults } from '../../../../shared/fna-calculations/results';
 import { formatDate } from '../../../../shared/formatting/format';
 import type { FNAConfig } from './types';
 import { AcceptedIntakeWizard } from './wizard/AcceptedIntakeWizard';
@@ -62,10 +64,12 @@ interface ViewPublishedFNADialogProps {
   /** Async function to delete the FNA. When omitted and apiBaseUrl is
    *  not provided, the delete button is hidden. */
   deleteFn?: (fnaId: string) => Promise<void>;
+  /** Publishes a calculated draft, for example one that was taken back (header "Publish"). */
+  publishFn?: (fnaId: string) => Promise<unknown>;
   /** Unpublishes the FNA (header "Unpublish", shown when it is published). */
   unpublishFn?: (fnaId: string) => Promise<unknown>;
-  /** Called after a successful unpublish. */
-  onUnpublished?: () => void;
+  /** Called after the client was given the FNA, or it was taken back. */
+  onVisibilityChanged?: () => void;
   /** Back-link text ("Risk planning FNAs"). Defaults to the FNA name in the plural. */
   backLabel?: string;
   /** Only the client's own category page can reopen an accepted intake. */
@@ -77,17 +81,22 @@ interface ViewPublishedFNADialogProps {
   };
 }
 
-/**
- * Where each FNA type keeps its calculated results: Risk in `calculations`,
- * Tax in `finalResults`, the rest in `results`. A draft made from a client
- * intake has none yet, and the results views are not built for that (Tax's
- * threw), so the dialog says so instead of rendering one.
- */
-const RESULT_FIELDS = ['results', 'calculations', 'finalResults'] as const;
-
-function hasCalculatedResults(fna: Record<string, unknown>): boolean {
-  return RESULT_FIELDS.some((field) => fna[field] !== null && fna[field] !== undefined);
-}
+/** What the adviser is asked before the client is given the FNA, or it is taken back. */
+const VISIBILITY = {
+  published: {
+    action: 'Publish',
+    done: 'published',
+    question: 'The client can open it in their portal from then on.',
+    failed: 'Could not publish',
+  },
+  draft: {
+    action: 'Unpublish',
+    done: 'unpublished',
+    question:
+      'It goes back to draft and stops showing on the client record until you publish it again.',
+    failed: 'Could not unpublish',
+  },
+} as const;
 
 /** e.g. "Sam Example · Published · 02 Nov 2026 · version 1" */
 function reportLine(fna: Record<string, unknown>, status: string, clientName?: string): string {
@@ -117,8 +126,9 @@ export function ViewPublishedFNADialog({
   loadFn,
   apiBaseUrl,
   deleteFn,
+  publishFn,
   unpublishFn,
-  onUnpublished,
+  onVisibilityChanged,
   backLabel,
   resume,
 }: ViewPublishedFNADialogProps) {
@@ -200,34 +210,44 @@ export function ViewPublishedFNADialog({
     }
   };
 
-  // ---- Unpublish / export ----
+  // ---- Publish / unpublish / export ----
 
-  const [isUnpublishing, setIsUnpublishing] = useState(false);
+  const [isChangingVisibility, setIsChangingVisibility] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const status = (currentStatus || (fnaData?.status as string) || 'draft') as string;
   const statusLabel =
     status === 'published' ? 'Published' : status === 'archived' ? 'Archived' : 'Draft';
 
-  const handleUnpublish = async () => {
-    if (!fnaId || !unpublishFn) return;
+  const changeVisibility = async (to: 'published' | 'draft') => {
+    const change = to === 'published' ? publishFn : unpublishFn;
+    if (!fnaId || !change) return;
+    const { action, done, question, failed } = VISIBILITY[to];
     const ok = await confirm({
-      title: `Unpublish ${fnaTypeName}?`,
-      description:
-        'It goes back to draft and stops showing on the client record until you publish it again.',
-      confirmLabel: 'Unpublish',
+      title: `${action} ${fnaTypeName}?`,
+      description: question,
+      confirmLabel: action,
     });
     if (!ok) return;
-    setIsUnpublishing(true);
+    setIsChangingVisibility(true);
     try {
-      await unpublishFn(fnaId);
-      toast.success(`${fnaTypeName} unpublished`);
-      onUnpublished?.();
-      setFnaData((prev) => (prev ? { ...prev, status: 'draft' } : prev));
+      await change(fnaId);
+      const now = new Date().toISOString();
+      setFnaData(
+        (prev) =>
+          prev && {
+            ...prev,
+            status: to,
+            publishedAt: to === 'published' ? now : undefined,
+            updatedAt: now,
+          },
+      );
+      toast.success(`${fnaTypeName} ${done}`);
+      onVisibilityChanged?.();
     } catch (err) {
-      console.error(`Error unpublishing ${fnaTypeName}:`, err);
-      toast.error(`Could not unpublish the ${fnaTypeName}`);
+      console.error(`${failed} ${fnaTypeName}:`, err);
+      toast.error(`${failed} the ${fnaTypeName}`);
     } finally {
-      setIsUnpublishing(false);
+      setIsChangingVisibility(false);
     }
   };
 
@@ -287,7 +307,15 @@ export function ViewPublishedFNADialog({
     );
   }
 
-  const canExport = !!(fnaData && ResultsView && hasCalculatedResults(fnaData));
+  const calculated = !!fnaData && hasCalculatedResults(fnaData);
+  const canExport = calculated && !!ResultsView;
+  /** The one step open from here: give a calculated draft to the client, or take it back. */
+  const nextStatus =
+    fnaId && status === 'published' && unpublishFn
+      ? 'draft'
+      : fnaId && status === 'draft' && calculated && publishFn
+        ? 'published'
+        : null;
   const description =
     fnaData &&
     reportLine(fnaData, statusLabel, handoff?.clientName || (fnaData.clientName as string));
@@ -319,12 +347,16 @@ export function ViewPublishedFNADialog({
                   Export PDF
                 </Button>
               )}
-              {unpublishFn && fnaId && status === 'published' && (
-                <Button variant="outline" onClick={handleUnpublish} disabled={isUnpublishing}>
-                  {isUnpublishing && (
+              {nextStatus && (
+                <Button
+                  variant={nextStatus === 'published' ? 'default' : 'outline'}
+                  onClick={() => void changeVisibility(nextStatus)}
+                  disabled={isChangingVisibility}
+                >
+                  {isChangingVisibility && (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   )}
-                  Unpublish
+                  {VISIBILITY[nextStatus].action}
                 </Button>
               )}
               {fnaId && canDelete && (
@@ -356,7 +388,7 @@ export function ViewPublishedFNADialog({
           <div className="flex items-center justify-center py-12">
             <Loader2 className="h-8 w-8 animate-spin text-[#6d28d9]" aria-hidden="true" />
           </div>
-        ) : fnaData && !hasCalculatedResults(fnaData) ? (
+        ) : fnaData && !calculated ? (
           <div className="rounded-lg border border-nw-line bg-white px-4 py-12 text-center text-nw-text-2">
             <p className="font-medium text-nw-ink">Not calculated yet</p>
             {handoff ? (

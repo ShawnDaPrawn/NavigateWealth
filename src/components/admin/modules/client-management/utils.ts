@@ -1,6 +1,7 @@
 import { Client, ClientFilters } from './types';
 import { CONFIG, PERSONNEL_ROLES } from './constants';
 import type { KPIStatus } from './constants';
+import { matchesTyped } from '../../../../shared/utils/matchesTyped';
 
 /** `NAV-` + ISO country code + firm-wide sequence of at least four digits. */
 const CLIENT_NUMBER_PATTERN = /^NAV-[A-Z]{2}-\d{4,}$/;
@@ -396,19 +397,16 @@ export const filterClients = (clients: Client[], filters: ClientFilters): Client
   }
 
   // 3. Apply search filters
-  return statusFiltered.filter((client) => {
-    if (filters.search) {
-      const searchTerm = filters.search.toLowerCase();
-      return (
-        client.firstName.toLowerCase().includes(searchTerm) ||
-        client.lastName.toLowerCase().includes(searchTerm) ||
-        client.email.toLowerCase().includes(searchTerm) ||
-        (client.idNumber && client.idNumber.toLowerCase().includes(searchTerm)) ||
-        (client.clientNumber && client.clientNumber.toLowerCase().includes(searchTerm))
-      );
-    }
-    return true;
-  });
+  return statusFiltered.filter((client) =>
+    matchesTyped(filters.search ?? '', [
+      client.firstName,
+      client.lastName,
+      client.email,
+      client.signInEmail,
+      client.idNumber,
+      client.clientNumber,
+    ]),
+  );
 };
 
 export const generateClientCSV = (clients: Client[]) => {

@@ -53,12 +53,12 @@ import {
   SelectValue,
 } from '../../../../ui/select';
 import {
-  Command,
   CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
+  PeopleCommand,
 } from '../../../../ui/command';
 import { cn } from '../../../../ui/utils';
 import { useClients } from '../../../../../hooks/useClients';
@@ -841,7 +841,7 @@ export function EventPage({
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
-                    <Command>
+                    <PeopleCommand>
                       <CommandInput
                         {...(clientSearchInputGuard as React.ComponentProps<typeof CommandInput>)}
                         placeholder="Search by name or email"
@@ -860,8 +860,8 @@ export function EventPage({
                             return (
                               <CommandItem
                                 key={client.id}
-                                value={client.full_name}
-                                keywords={[client.email]}
+                                value={client.id}
+                                keywords={[client.full_name, client.email]}
                                 onSelect={() => toggleClient(client.id)}
                               >
                                 <Check
@@ -881,7 +881,7 @@ export function EventPage({
                           })}
                         </CommandGroup>
                       </CommandList>
-                    </Command>
+                    </PeopleCommand>
                   </PopoverContent>
                 </Popover>
                 {selectedClients.length > 0 && (

@@ -14,7 +14,7 @@ vi.mock('@/shared/api/clientPolicies', () => ({ invalidateClientPolicies: invali
 vi.mock('sonner', () => ({ toast: { loading: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 vi.mock('../PolicyDocumentViewer', () => ({ PolicyDocumentViewer: () => null }));
 vi.mock('../fna-config', () => ({ getFNAConfig: () => null, hasFNASupport: () => false }));
-vi.mock('../../modules/fna', () => ({ useFNAManagement: () => ({}) }));
+vi.mock('../../modules/fna', () => ({}));
 vi.mock('../../modules/investment-ina', () => ({}));
 vi.mock('../../modules/risk-planning-fna', () => ({}));
 vi.mock('../../modules/estate-planning-fna', () => ({}));

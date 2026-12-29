@@ -80,19 +80,20 @@ type Status = {
   inputs?: { currentAge?: number };
 };
 
-// [label, app, KV prefix, path for one session, publish/unpublish verb]
+const session = (id: string) => `/session/${id}`;
+// [label, app, KV prefix, path for one session, its results once calculated]
 const CASES = [
-  ['Investment INA', investment, 'investment-ina', (id: string) => `/session/${id}`],
-  ['Estate Planning', estate, 'estate-planning-fna', (id: string) => `/session/${id}`],
-  ['Tax Planning', tax, 'tax-planning-fna', (id: string) => `/${id}`],
+  ['Investment INA', investment, 'investment-ina', session, { results: {} }],
+  ['Estate Planning', estate, 'estate-planning-fna', session, { results: {} }],
+  ['Tax Planning', tax, 'tax-planning-fna', (id: string) => `/${id}`, { finalResults: {} }],
 ] as const;
 
-describe.each(CASES)('%s', (_label, app, prefix, at) => {
+describe.each(CASES)('%s', (_label, app, prefix, at, results) => {
   const key = (id: string) => `${prefix}:client:${CLIENT_A}:${id}`;
   const stored = (id: string) => kvStore.get(key(id)) as Status | undefined;
 
   it('publishes a wizard session and stamps who published it', async () => {
-    kvStore.set(key(WIZARD_ID), { id: WIZARD_ID, clientId: CLIENT_A, status: 'draft' });
+    kvStore.set(key(WIZARD_ID), { id: WIZARD_ID, clientId: CLIENT_A, status: 'draft', ...results });
     const res = await req(app, 'PUT', `${at(WIZARD_ID)}/publish`);
     expect(res.status).toBe(200);
     expect(stored(WIZARD_ID)).toMatchObject({ status: 'published', publishedBy: 'admin-1' });
@@ -142,7 +143,7 @@ describe.each(CASES)('%s', (_label, app, prefix, at) => {
     // `?clientId=` is an empty string. Treating that as the owner would build
     // `prefix:client::id` and refuse the real session (admins are not allowed
     // an empty client id).
-    kvStore.set(key(WIZARD_ID), { id: WIZARD_ID, clientId: CLIENT_A, status: 'draft' });
+    kvStore.set(key(WIZARD_ID), { id: WIZARD_ID, clientId: CLIENT_A, status: 'draft', ...results });
     expect((await req(app, 'PUT', `${at(WIZARD_ID)}/publish?clientId=`)).status).toBe(200);
     expect(stored(WIZARD_ID)?.status).toBe('published');
     expect(kvStore.has(`${prefix}:client::${WIZARD_ID}`)).toBe(false);
@@ -179,12 +180,17 @@ describe.each(CASES)('%s', (_label, app, prefix, at) => {
     expect(stored(INTAKE_ID)?.status).toBe('draft');
   });
 
-  it('publishes and deletes an intake draft when the client is named', async () => {
-    kvStore.set(key(INTAKE_ID), { id: INTAKE_ID, clientId: CLIENT_A, status: 'draft' });
+  it("deletes a client's own form when the client is named, but does not publish it", async () => {
+    // It holds the client's answers and no results: published, the client would
+    // open an empty analysis.
+    const form = { id: INTAKE_ID, clientId: CLIENT_A, status: 'draft', results: null };
+    kvStore.set(key(INTAKE_ID), form);
     const q = `?clientId=${CLIENT_A}`;
 
-    expect((await req(app, 'PUT', `${at(INTAKE_ID)}/publish${q}`)).status).toBe(200);
-    expect(stored(INTAKE_ID)?.status).toBe('published');
+    const refused = await req(app, 'PUT', `${at(INTAKE_ID)}/publish${q}`);
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error).toMatch(/not been calculated yet/);
+    expect(stored(INTAKE_ID)).toEqual(form);
 
     expect((await req(app, 'DELETE', `${at(INTAKE_ID)}${q}`)).status).toBe(200);
     expect(stored(INTAKE_ID)).toBeUndefined();
@@ -218,6 +224,18 @@ it.each([
   },
 );
 
+it.each([
+  ['Investment INA', investment, `/client/${CLIENT_A}/save`],
+  ['Estate Planning', estate, '/save'],
+] as const)('%s is not saved as published without its results', async (_label, app, path) => {
+  const body = { clientId: CLIENT_A, inputs: { age: 45 }, results: null, status: 'published' };
+  const refused = await req(app, 'POST', path, 'admin', body);
+  expect(refused.status).toBe(400);
+  expect((await refused.json()).error).toMatch(/not been calculated yet/);
+  expect(kvStore.size).toBe(0);
+  expect((await req(app, 'POST', path, 'admin', { ...body, status: 'draft' })).status).toBe(200);
+});
+
 describe('Medical FNA created from a client intake', () => {
   const key = `medical-fna:client:${CLIENT_A}:${INTAKE_ID}`;
   const q = `?clientId=${CLIENT_A}`;
@@ -228,6 +246,8 @@ describe('Medical FNA created from a client intake', () => {
   });
 
   it('publishes, unpublishes, archives and drafts at the key it is stored under', async () => {
+    expect((await req(medical, 'POST', `/publish/${INTAKE_ID}${q}`)).status).toBe(400);
+    kvStore.set(key, { ...stored(), results: { recommendedPremium: 2200 } });
     expect((await req(medical, 'POST', `/publish/${INTAKE_ID}${q}`)).status).toBe(200);
     expect(stored()?.status).toBe('published');
     expect((await req(medical, 'POST', `/unpublish/${INTAKE_ID}${q}`)).status).toBe(200);

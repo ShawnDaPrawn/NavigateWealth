@@ -305,7 +305,7 @@ describe('investment session history', () => {
     expect((await save({ inputs, status: 'invalid' })).status).toBe(400);
     expect(await get('/latest-published')).toBeNull();
     for (const status of ['published', 'published', undefined]) {
-      expect((await save({ inputs, status })).status).toBe(200);
+      expect((await save({ inputs, results: {}, status })).status).toBe(200);
     }
     const history = await get('/sessions');
     expect(history).toMatchObject([

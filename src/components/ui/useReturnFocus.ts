@@ -12,6 +12,9 @@ if (typeof document !== 'undefined') {
   });
 }
 
+/** What has the keyboard, or had it when it was switched off and nothing took it since. */
+export const keyboardHolder = () => holder;
+
 /** A menu closes behind the window it opens, so its button stands for the menu. */
 function placeInPage(): HTMLElement | null {
   const focused = document.activeElement;

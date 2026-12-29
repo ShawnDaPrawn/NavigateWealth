@@ -8,8 +8,13 @@ import { TaxPlanningInputs, TaxCalculationResults, AdjustmentLog } from '../type
 import { RefreshCw, ArrowRightLeft } from 'lucide-react';
 import { Badge } from '../../../../ui/badge';
 import { FNAStepNavigation } from '../../fna';
-
-const COUNT_FIELDS = new Set<keyof TaxPlanningInputs>(['medicalSchemeMembers']);
+import {
+  DEDUCTION_FIELDS,
+  INCOME_FIELDS,
+  adjustmentLabel,
+  adjustmentValue,
+  isCount,
+} from '../adjustments';
 
 interface Step3Props {
   baselineInputs: TaxPlanningInputs;
@@ -75,13 +80,9 @@ export function Step3ManualAdjustment({
 
   const formatMoney = (val: number) => formatCurrencyWhole(val);
 
-  /** Medical scheme members is a count; every other overridable input is rands. */
-  const formatFieldValue = (field: keyof TaxPlanningInputs, val: number) =>
-    COUNT_FIELDS.has(field) ? String(val) : formatMoney(val);
-
   // A render function, not a component: a component declared in here would be a
   // new type on every render, remounting the input and losing focus per keystroke.
-  const renderOverrideRow = (label: string, field: keyof TaxPlanningInputs) => {
+  const renderOverrideRow = ([field, label]: readonly [keyof TaxPlanningInputs, string]) => {
     const isModified = adjustments.some((a) => a.field === field);
     // Optional inputs are absent on FNAs saved before they existed.
     const original = (baselineInputs[field] as number | undefined) ?? 0;
@@ -97,10 +98,10 @@ export function Step3ManualAdjustment({
       >
         <div className="col-span-4 text-sm font-medium text-slate-700">{label}</div>
 
-        <div className="col-span-3 text-sm text-slate-500">{formatFieldValue(field, original)}</div>
+        <div className="col-span-3 text-sm text-slate-500">{adjustmentValue(field, original)}</div>
 
         <div className="col-span-4">
-          {COUNT_FIELDS.has(field) ? (
+          {isCount(field) ? (
             <NumberInputField
               aria-label={label}
               className={inputClass}
@@ -161,16 +162,7 @@ export function Step3ManualAdjustment({
               <CardTitle className="text-base">Income Adjustments</CardTitle>
               <CardDescription>Exclude once-off income or normalize earnings</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-1">
-              {renderOverrideRow('Employment Income', 'employmentIncome')}
-              {renderOverrideRow('Variable (Bonus)', 'variableIncome')}
-              {renderOverrideRow('Business Income', 'businessIncome')}
-              {renderOverrideRow('Business Expenses', 'businessExpenses')}
-              {renderOverrideRow('Rental Income', 'rentalIncome')}
-              {renderOverrideRow('Rental Expenses', 'rentalExpenses')}
-              {renderOverrideRow('Capital Gains', 'capitalGainsRealised')}
-              {renderOverrideRow('Foreign Income', 'foreignIncome')}
-            </CardContent>
+            <CardContent className="space-y-1">{INCOME_FIELDS.map(renderOverrideRow)}</CardContent>
           </Card>
 
           <Card>
@@ -179,12 +171,7 @@ export function Step3ManualAdjustment({
               <CardDescription>Test impact of contribution changes</CardDescription>
             </CardHeader>
             <CardContent className="space-y-1">
-              {renderOverrideRow('RA Contributions', 'raContributions')}
-              {renderOverrideRow('Pension / Provident Contributions', 'employerFundContributions')}
-              {renderOverrideRow('TFSA Contributions This Year', 'tfsaContributionsThisYear')}
-              {renderOverrideRow('Medical Members', 'medicalSchemeMembers')}
-              {renderOverrideRow('Medical Scheme Contributions', 'medicalSchemeContributions')}
-              {renderOverrideRow('Out-of-Pocket Medical Expenses', 'outOfPocketMedicalExpenses')}
+              {DEDUCTION_FIELDS.map(renderOverrideRow)}
             </CardContent>
           </Card>
         </div>
@@ -299,7 +286,8 @@ export function Step3ManualAdjustment({
             <Card className="border-amber-200 bg-amber-50">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm text-amber-900">
-                  Audit Trail ({adjustments.length} changes)
+                  Audit Trail ({adjustments.length}{' '}
+                  {adjustments.length === 1 ? 'change' : 'changes'})
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -310,9 +298,9 @@ export function Step3ManualAdjustment({
                       className="text-xs text-amber-800 flex justify-between border-b border-amber-200 pb-1"
                     >
                       <span>
-                        Changed <b>{adj.field}</b> from{' '}
-                        {formatFieldValue(adj.field, Number(adj.originalValue))} to{' '}
-                        {formatFieldValue(adj.field, Number(adj.newValue))}
+                        Changed <b>{adjustmentLabel(adj.field)}</b> from{' '}
+                        {adjustmentValue(adj.field, adj.originalValue)} to{' '}
+                        {adjustmentValue(adj.field, adj.newValue)}
                       </span>
                     </li>
                   ))}

@@ -79,6 +79,10 @@ describe('TaxPlanningFNAWizard', () => {
     );
     fireEvent.click(button(/Next: Adjustments/));
     fireEvent.change(raField(), { target: { value: '60000' } });
+    expect(screen.getByText('Audit Trail (1 change)')).toBeTruthy();
+    expect(
+      screen.getByText('RA Contributions', { selector: 'b' }).parentElement?.textContent,
+    ).toMatch(/^Changed RA Contributions from R[\d,]+ to R60,000$/);
     fireEvent.click(button(/Next: Review/));
     await screen.findByText(/Includes 1 manual adjustment/);
 
@@ -130,7 +134,7 @@ describe('TaxPlanningFNAWizard', () => {
   });
 });
 
-describe('the tax year on a saved plan', () => {
+describe('a saved plan', () => {
   const plan = (generatedAt: string, taxYear?: string): FinalTaxPlan => ({
     inputs,
     adjustments: [],
@@ -154,5 +158,17 @@ describe('the tax year on a saved plan', () => {
     expect(TaxPlanningCalculationService.calculate(inputs).taxYear).toBe(TAX_YEAR.label);
     render(<TaxPlanningResultsView plan={plan('2027-03-05T08:00:00Z', '2026/27')} />);
     expect(screen.getByText('2026/2027 Tax Year')).toBeTruthy();
+  });
+
+  it('names what the adviser changed, and counts members instead of pricing them', () => {
+    const change = { reason: 'Manual override', timestamp: new Date() };
+    const adjustments: FinalTaxPlan['adjustments'] = [
+      { ...change, id: 'a', field: 'raContributions', originalValue: 24000, newValue: 60000 },
+      { ...change, id: 'b', field: 'medicalSchemeMembers', originalValue: 1, newValue: 3 },
+    ];
+    render(<TaxPlanningResultsView plan={{ ...plan('2026-12-28T08:00:00Z'), adjustments }} />);
+    const row = (label: string) => screen.getByText(label).parentElement?.textContent;
+    expect(row('RA Contributions')).toBe('RA ContributionsR24,000 → R60,000');
+    expect(row('Medical Members')).toBe('Medical Members1 → 3');
   });
 });

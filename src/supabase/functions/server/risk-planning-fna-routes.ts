@@ -15,6 +15,7 @@ import {
   assertStaffRecordAccess,
 } from './client-access.ts';
 import { publishedAnalysisFor } from './needs-analysis-client-view.ts';
+import { hasCalculatedResults, NOT_CALCULATED } from '../../../shared/fna-calculations/results.ts';
 import { CreateRiskPlanningFnaSchema, UpdateRiskPlanningFnaSchema } from './fna-validation.ts';
 import { formatZodError } from './shared-validation-utils.ts';
 import { nextVersion } from './fna-versioning.ts';
@@ -430,6 +431,10 @@ riskPlanningFnaRoutes.post('/publish/:fnaId', async (c) => {
     }
 
     await assertStaffRecordAccess(user, fna, 'risk-planning-fna:publish');
+
+    if (!hasCalculatedResults(fna)) {
+      return c.json({ success: false, error: NOT_CALCULATED }, 400);
+    }
 
     if (fna.status === 'published') {
       return c.json(

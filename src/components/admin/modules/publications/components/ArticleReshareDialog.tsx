@@ -27,6 +27,7 @@ import { toast } from 'sonner';
 import { PublicationsAPI } from '../api';
 import { useNewsletterSubscribers } from '../hooks/useNewsletterSubscribers';
 import type { Article, ArticleReshareResponse } from '../types';
+import { matchesTyped } from '../../../../../shared/utils/matchesTyped';
 import { formatDate } from '../utils';
 
 interface ArticleReshareDialogProps {
@@ -62,18 +63,13 @@ export function ArticleReshareDialog({ article, open, onOpenChange }: ArticleRes
     }
   }, [open]);
 
-  const visibleSubscribers = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    if (!query) return activeSubscribers;
-
-    return activeSubscribers.filter(
-      (subscriber) =>
-        subscriber.email.toLowerCase().includes(query) ||
-        subscriber.firstName.toLowerCase().includes(query) ||
-        subscriber.surname.toLowerCase().includes(query) ||
-        subscriber.name.toLowerCase().includes(query),
-    );
-  }, [activeSubscribers, search]);
+  const visibleSubscribers = useMemo(
+    () =>
+      activeSubscribers.filter(({ email, firstName, surname, name }) =>
+        matchesTyped(search, [email, firstName, surname, name]),
+      ),
+    [activeSubscribers, search],
+  );
 
   const selectedCount = selectedEmails.size;
   const canPreview = targetMode === 'all' || selectedCount > 0;

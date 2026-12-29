@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { useUrlState } from '../../../layout/page';
 import { ROLE_LABELS } from '../constants';
 import { Personnel, PersonnelStatus } from '../types';
+import { matchesTyped } from '../../../../../shared/utils/matchesTyped';
 
 export const PERSONNEL_STATUS_FILTERS = ['all', 'active', 'suspended', 'pending'] as const;
 export type PersonnelStatusFilter = (typeof PERSONNEL_STATUS_FILTERS)[number];
@@ -52,14 +53,8 @@ export function usePersonnelFilters(personnel: Personnel[]) {
     }
 
     if (searchTerm) {
-      const searchLower = searchTerm.toLowerCase();
-      filtered = filtered.filter(
-        (p) =>
-          (p.name || '').toLowerCase().includes(searchLower) ||
-          (p.firstName || '').toLowerCase().includes(searchLower) ||
-          (p.lastName || '').toLowerCase().includes(searchLower) ||
-          (p.email || '').toLowerCase().includes(searchLower) ||
-          (p.jobTitle || '').toLowerCase().includes(searchLower),
+      filtered = filtered.filter((p) =>
+        matchesTyped(searchTerm, [p.name, p.firstName, p.lastName, p.email, p.jobTitle]),
       );
     }
 
