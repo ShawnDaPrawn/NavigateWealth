@@ -4,6 +4,7 @@
  * page it really starts on.
  */
 import { describe, expect, it } from 'vitest';
+import { readPdfPages } from '@/test/pdfText';
 import type { Report, Table } from '../reportModel';
 import { buildReportPdf } from '../reportPdf';
 
@@ -118,4 +119,20 @@ describe('report PDF', () => {
     expect(text).toContain(`(${pages}) Tj`);
     expect(text).toContain('(Protecting your family · Page 4 of');
   });
+
+  it('leaves the notes under a short table on its page, however full that is', async () => {
+    const cover = table('Cover held', 1);
+    cover.rows[0][1] = { text: 'Life cover\nDisability\nSevere illness\nIncome protection' };
+    for (let before = 10; before < 24; before += 1) {
+      const made = report(before);
+      made.sections[0].blocks = [
+        { kind: 'table', table: table('Risk cover', before) },
+        { kind: 'table', table: cover },
+        { kind: 'notes', notes: ['The contract decides.', 'Cover at work is not counted.'] },
+      ];
+      const doc = await buildReportPdf(made);
+      const pages = await readPdfPages(doc.output('arraybuffer'));
+      expect(pages.find((page) => page.includes('The contract decides.'))).toContain('Cover held');
+    }
+  }, 30_000);
 });

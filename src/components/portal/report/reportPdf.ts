@@ -26,6 +26,7 @@ import {
   notes,
   setText,
   type AutoTable,
+  type Cell,
   type Doc,
   type Frame,
 } from '@/utils/pdf/brandPdf';
@@ -165,6 +166,13 @@ function bars(doc: jsPDF, items: Bar[], y: number): number {
   return at + 4;
 }
 
+/** From here on a table is long: it may start low on a page and run on. */
+const LONG_TABLE = 70;
+
+/** A row is as tall as its cell with the most lines. */
+const rowHeight = (row: Cell[]) =>
+  5 + 3.4 * Math.max(...row.map((c) => `${c.text}${c.sub ? `\n${c.sub}` : ''}`.split('\n').length));
+
 /** Roughly how tall a block is, to keep it off the foot of a page. */
 function heightOf(doc: jsPDF, block: Block): number {
   const lines = (text: string, size: number) => {
@@ -177,7 +185,10 @@ function heightOf(doc: jsPDF, block: Block): number {
     case 'table':
       // The heading, the head row, a row each and the totals; a long table may start
       // lower and run on, but never leaves its head alone at the foot of a page.
-      return Math.min(18 + (block.table.rows.length + block.table.foot.length) * 12, 70);
+      return Math.min(
+        [...block.table.rows, ...block.table.foot].reduce((h, row) => h + rowHeight(row), 18),
+        LONG_TABLE,
+      );
     case 'bars':
       return 13 + block.bars.length * 8;
     case 'notes':
@@ -239,8 +250,12 @@ function drawSection(
     titles[doc.getNumberOfPages() - 1] = page.title;
     runningHead(doc, r);
   };
-  for (const block of page.blocks) {
-    if (y + heightOf(doc, block) > FOOT - 4) {
+  for (const [i, block] of page.blocks.entries()) {
+    const height = heightOf(doc, block);
+    // The notes under a short table go where it goes: no page holds two lines of them alone.
+    const next = page.blocks[i + 1];
+    const keepsNotes = block.kind === 'table' && height < LONG_TABLE && next?.kind === 'notes';
+    if (y + height + (keepsNotes ? heightOf(doc, next) : 0) > FOOT - 4) {
       doc.addPage();
       continued();
       y = TOP;
