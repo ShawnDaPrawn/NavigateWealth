@@ -16,7 +16,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:path((?!resources/article/).*)",
+      "source": "/:path((?!resources/article/|assets/).*)",
       "has": [
         {
           "type": "host",

@@ -7,6 +7,7 @@
  * recipients and service modules keep their import surface.
  */
 import * as kv from './kv_store.tsx';
+import { articleLinkOrigin } from './article-link-origin.ts';
 import { sendEmail } from './email-service.ts';
 import { createArticleNotificationEmail } from './article-notification-template.ts';
 import { createModuleLogger } from './stderr-logger.ts';
@@ -114,10 +115,9 @@ export async function deliverTrackedNotificationRecord(
       const current = await markArticleEmailDeliveryAttemptStarted(record.token);
       // Another run may have reached this person since the row was read.
       if (isArticleEmailDeliveryTerminalStatus(current?.deliveryStatus)) return;
-      const articleUrl = buildTrackedArticleUrl(
-        publishedArticle.slug || record.articleSlug,
-        record.token,
-      );
+      const slug = publishedArticle.slug || record.articleSlug;
+      const siteUrl = await articleLinkOrigin(`/resources/article/${slug}`);
+      const articleUrl = buildTrackedArticleUrl(siteUrl, slug, record.token);
       const unsubscribeUrl = `https://www.navigatewealth.co/newsletter/unsubscribe?email=${encodeURIComponent(record.recipientEmail)}`;
       const { html, text } = await createArticleNotificationEmail({
         firstName: record.recipientFirstName,

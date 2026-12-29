@@ -61,6 +61,14 @@ describe('apex host redirects', () => {
     expect(isRedirectedFromApex('/resources/article/two-percent-rule')).toBe(false);
   });
 
+  it('serves the scripts of those pages itself, so that each of them runs once', () => {
+    // Behind a redirect every script had two addresses, and the browser ran it
+    // twice: two copies of the app fought over one page (seen in Chrome).
+    expect(isRedirectedFromApex('/assets/index-abc123.js')).toBe(false);
+    expect(isRedirectedFromApex('/assets/vendor-react-abc123.js')).toBe(false);
+    expect(isRedirectedFromApex('/assets/index-abc123.css')).toBe(false);
+  });
+
   it('still sends every other apex path to the canonical www host', () => {
     for (const path of [
       '/',
@@ -89,7 +97,7 @@ describe('apex host redirects', () => {
     const catchAll = apexRedirects.find((redirect) =>
       redirect.source.includes('resources/article'),
     );
-    expect(catchAll?.source).toContain('(?!resources/article/)');
+    expect(catchAll?.source).toContain('(?!resources/article/|');
   });
 });
 

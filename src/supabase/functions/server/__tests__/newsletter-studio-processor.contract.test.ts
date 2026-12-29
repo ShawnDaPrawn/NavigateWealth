@@ -292,7 +292,7 @@ describe('delivery', () => {
       expect(call.subject).toBe('Run subject');
       // The Read button is the tracked click-through for THIS recipient.
       expect(call.html).toMatch(
-        /button="https:\/\/navigatewealth\.co\/newsletter\/click\?c=.*&l=pdf"/,
+        /button="https:\/\/www\.navigatewealth\.co\/newsletter\/click\?c=.*&l=pdf"/,
       );
     }
 

@@ -1,18 +1,9 @@
 import * as kv from './kv_store.tsx';
-import { SITE_ORIGIN_APEX } from '../../../utils/siteOrigin.ts';
 
 const ARTICLE_EMAIL_TRACKING_PREFIX = 'article_email_tracking:';
 const ARTICLE_EMAIL_TOKEN_PREFIX = 'article_email_token:';
 const ARTICLE_EMAIL_PUBLISH_RECIPIENT_PREFIX = 'article_email_publish_recipient:';
 
-// Origin used for article links sent in notification emails. Deliberately the
-// apex (no www) so the link falls outside the installed PWA's scope and always
-// opens in the browser rather than being captured into the portal-only app.
-// This depends on the apex SERVING article pages rather than redirecting them to
-// www: Android applies installed-app link capture to server redirects too, so an
-// apex link that 301s into www is handed to the PWA just like a www link. See
-// the `/resources/article/` exclusion on the apex redirect in `vercel.json`.
-const ARTICLE_EMAIL_LINK_ORIGIN = SITE_ORIGIN_APEX;
 // Each publish recipient currently fans out to three KV entries
 // (article, token, and publish recipient lookup). Large bulk upserts were
 // timing out in production during article publish, so keep batches small.
@@ -234,13 +225,13 @@ export function isArticleEmailDeliveryRetryableStatus(
   return normalized === 'pending' || normalized === 'sending' || normalized === 'failed_retryable';
 }
 
-export function buildTrackedArticleUrl(articleSlug: string, token: string): string {
-  // Use the apex origin (NOT www) so this link is outside the installed PWA's
-  // scope. Clients who installed the portal PWA would otherwise have this link
-  // captured into the app on their phone, which bounced them away from the
-  // article. The apex 301-redirects to the canonical www URL in the browser, so
-  // the article opens on the public website for everyone. See SITE_ORIGIN_APEX.
-  return `${ARTICLE_EMAIL_LINK_ORIGIN}/resources/article/${articleSlug}?nt=${encodeURIComponent(token)}`;
+/** `siteUrl` is the address `articleLinkOrigin` chose. */
+export function buildTrackedArticleUrl(
+  siteUrl: string,
+  articleSlug: string,
+  token: string,
+): string {
+  return `${siteUrl}/resources/article/${articleSlug}?nt=${encodeURIComponent(token)}`;
 }
 
 export async function createArticleEmailTrackingRecord(

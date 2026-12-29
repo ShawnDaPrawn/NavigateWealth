@@ -12,6 +12,25 @@ that changes behaviour next time. An entry without a lesson is just a story.
 
 ---
 
+### 2026-12-29 - Links In Emails Led To An Address Nobody Answered
+
+- **What was wrong:** `navigatewealth.co` without `www` had stopped answering, and
+  nobody knew. Article emails since June, the newsletter's button and email templates
+  stored before then named that address, so their buttons led to an error page.
+- **Why it was not caught:** the address depends on the domain's DNS and on Vercel's
+  list of domains, and no check looks at either. The tests said that the links were
+  spelled as intended.
+- **Also found:** the steps in the runbook that would bring it back had never been
+  tried. In a browser, with the rules of that day, every script of an article page ran
+  twice, once from each address.
+- **Fix:** the server looks at the address before it puts it into an article email
+  (`article-link-origin.ts`), every other link in an email names `www`, a rule test
+  keeps it that way, and `vercel.json` serves the scripts on both addresses. The DNS is
+  the owner's to change: [`runbooks/deployment.md`](runbooks/deployment.md).
+- **Lesson:** a link that is sent out lives for years. Name an address the repository
+  deploys, or look at the other one right before sending. And try an operator's
+  instruction before handing it over.
+
 ### 2026-12-28 - The Unsaved Changes Question Did Not Open Again After A Refused Save
 
 - **What was wrong:** `useUnsavedChangesGuard` opened its question when the

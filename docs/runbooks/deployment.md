@@ -43,8 +43,12 @@ installed-app link capture to server redirects as well as to the tapped URL, so
 an apex link that 301s to `www` is handed to the app anyway — and the app's
 escape interstitial then aimed back at the apex, which redirected into scope
 again. Clients saw the browser and the app trade the link back and forth in an
-endless loading loop. The `(?!resources/article/)` exclusion in `vercel.json` is
-what stops it, and `src/__tests__/apex-article-escape-routing.test.ts` pins it.
+endless loading loop. The `(?!resources/article/|assets/)` exclusion in
+`vercel.json` is what stops it, and
+`src/__tests__/apex-article-escape-routing.test.ts` pins it. `assets/` stands in it
+because those pages need their scripts from the same address: behind a redirect
+every script came from two addresses and ran twice, so two copies of the app fought
+over one page.
 
 This requires `navigatewealth.co` to be **attached to the Vercel project as a
 serving domain**, so requests reach the deployment and `vercel.json` decides what
@@ -53,9 +57,15 @@ to redirect. It does _not_ work if the apex is configured as a Vercel
 level — those happen before the deployment is reached, so the exclusion never
 runs and the loop returns.
 
-**As of 2026-09-20 neither half of that is in place**, and it is the reason
-Search Console reports the home page variants as "Page with redirect" from a
-redirect the repository does not control:
+**As of 2026-12-29 neither half of that is in place, and the address is down.**
+Browsers refuse the connection, because nothing holds a certificate for it, and over
+plain http the registrar's forwarder answers `409` with `error code: 1001`. Whoever
+types the address without `www` gets an error page. So does whoever presses an
+article link in an email sent between June and December 2026: those links work again
+once the two steps below are done. Later emails name the address only after it has
+shown the article itself (`article-link-origin.ts`), and `www` otherwise.
+
+What stands in the way:
 
 - The `navigate-wealth` Vercel project serves only `www.navigatewealth.co`
   (plus the `*.vercel.app` alias). `navigatewealth.co` is registered on the
@@ -63,9 +73,9 @@ redirect the repository does not control:
 - DNS for `navigatewealth.co` is hosted at the registrar
   (`ns1–ns4.digisource.net.za`), not Vercel. `www` is a CNAME into
   `vercel-dns.com` and works. The apex `A` record points at `204.69.207.1`, a
-  registrar web-forwarding host, so every apex request is answered by the
-  registrar's forwarder — with whatever status code and target it chooses —
-  and never reaches Vercel or `vercel.json`.
+  registrar web-forwarding host, so no apex request ever reaches Vercel or
+  `vercel.json`. While the forwarder still answered, its redirect was the reason
+  Search Console reported the home page variants as "Page with redirect".
 
 To make the apex behave as designed, both steps are needed and both are
 dashboard/registrar changes, not code:
@@ -79,8 +89,8 @@ dashboard/registrar changes, not code:
    (`76.76.21.21` at the time of writing). Leave the `www` CNAME alone.
 
 Once DNS has propagated, Vercel issues the apex certificate automatically and
-`vercel.json` takes over: `/` and every non-article path 301 to `www`, article
-paths are served on the apex.
+`vercel.json` takes over: article paths and `/assets/` are served on the apex, and
+everything else goes to `www` with a 301.
 
 To check the apex is set up correctly:
 
