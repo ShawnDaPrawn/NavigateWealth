@@ -471,11 +471,16 @@ describe('character encoding', () => {
     expect(pdf({ fields: [{ label: 'Name', value: 'Thabo Mokoena' }] })).toContain('Thabo Mokoena');
   });
 
-  it('prints a question mark for a character the fonts do not have', () => {
+  it('prints a name in the nearest letters the fonts have', () => {
     // KNOWN LIMITATION: the two standard fonts are WinAnsi-encoded. A name
     // outside it needs an embedded Unicode font, which is a feature.
-    const out = pdf({ fields: [{ label: 'Name', value: 'Zoë 张伟 🎉' }] });
-    expect(out).toContain('(Zo\u00eb ?? ?) Tj');
+    const out = pdf({ fields: [{ label: 'Name', value: 'Zoë Ṋetshiavha 张伟' }] });
+    expect(out).toContain('(Zo\u00eb Netshiavha ??) Tj');
+  });
+
+  it('prints a number copied from a contact card without its unseen marks', () => {
+    const out = pdf({ fields: [{ label: 'Phone', value: '\u202a+27 82 000 0000\u202c' }] });
+    expect(out).toContain('(+27 82 000 0000) Tj');
   });
 
   it('prints the quotes and dashes a phone types by itself', () => {
@@ -484,11 +489,16 @@ describe('character encoding', () => {
     );
   });
 
-  it.each(['ĩ', 'Ĩ', 'ŝ', '⨩'])('never lets the last byte of %s act as a bracket', (char) => {
+  it.each([
+    ['ĩ', 'i'],
+    ['Ĩ', 'I'],
+    ['ŝ', 's'],
+    ['⨩', '?'],
+  ])('never lets the last byte of %s act as a bracket', (char, printed) => {
     // U+0129 ends in 0x29, a closing bracket: the text would end there and the
     // rest of the visitor's answer would be read as drawing instructions.
     const out = pdf({ fields: [{ label: 'Name', value: `A${char} Tj ET 0 0 9 9 re f` }] });
-    expect(out).toContain('(A? Tj ET 0 0 9 9 re f) Tj');
+    expect(out).toContain(`(A${printed} Tj ET 0 0 9 9 re f) Tj`);
   });
 
   it('produces a file that still decodes as base64 with non-ASCII input', () => {

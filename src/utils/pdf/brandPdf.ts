@@ -1,8 +1,7 @@
 /**
  * What every Navigate Wealth PDF a client downloads shares: the palette, the
- * logo, text the built-in fonts can draw, and the table style (an ink rule
- * above the head and the foot, a hairline under each row, a cell's second line
- * smaller and in its tone).
+ * logo and the table style (an ink rule above the head and the foot, a hairline
+ * under each row, a cell's second line smaller and in its tone).
  *
  * The portfolio schedule (landscape) and the client report (portrait) draw
  * with it, each inside its own `Frame`. jsPDF and AutoTable are passed in by
@@ -11,6 +10,7 @@
 import type { jsPDF } from 'jspdf';
 import type { CellHookData, UserOptions } from 'jspdf-autotable';
 import { BRAND_LOGO_LIGHT_PNG } from '@/shared/brand/brandLogoPng';
+import { pdfLetters } from '@/shared/formatting/pdfLetters';
 
 export type Doc = jsPDF & { lastAutoTable?: { finalY: number } };
 export type AutoTable = (doc: jsPDF, options: UserOptions) => void;
@@ -77,26 +77,6 @@ export const LOGO = `data:image/png;base64,${BRAND_LOGO_LIGHT_PNG.base64}`;
 export const FSP_LINE =
   'Wealthfront (Pty) Ltd t/a Navigate Wealth is an authorised financial services provider, FSP 54606.';
 
-/** The built-in PDF fonts cover Latin-1 only: swap the few characters they cannot draw. */
-const SWAPS: Record<string, string> = {
-  '\u2018': "'",
-  '\u2019': "'",
-  '\u201c': '"',
-  '\u201d': '"',
-  '\u2013': '-',
-  '\u2014': '-',
-  '\u2026': '...',
-  '\u00a0': ' ',
-  '\u202f': ' ',
-  '\u2212': '-',
-};
-export function pdfText(value: string): string {
-  return value.replace(
-    /[\u2018\u2019\u201c\u201d\u2013\u2014\u2026\u00a0\u202f\u2212]/g,
-    (c) => SWAPS[c] ?? c,
-  );
-}
-
 export function setText(
   doc: jsPDF,
   size: number,
@@ -132,9 +112,9 @@ interface RawCell {
 }
 
 const raw = (cell: Cell): RawCell => ({
-  content: pdfText(cell.sub ? `${cell.text}\n${cell.sub}` : cell.text),
-  text: pdfText(cell.text),
-  sub: cell.sub ? pdfText(cell.sub) : undefined,
+  content: pdfLetters(cell.sub ? `${cell.text}\n${cell.sub}` : cell.text),
+  text: pdfLetters(cell.text),
+  sub: cell.sub ? pdfLetters(cell.sub) : undefined,
   tone: cell.tone,
 });
 
@@ -203,10 +183,10 @@ export function drawTable(
   let top = startY;
   if (table.title) {
     setText(doc, style.titleSize, INK, 'normal', 'times');
-    doc.text(pdfText(table.title), frame.left, startY + 4);
+    doc.text(pdfLetters(table.title), frame.left, startY + 4);
     setText(doc, 9, MUTED);
     if (table.caption) {
-      doc.text(pdfText(table.caption), frame.right, startY + 4, { align: 'right' });
+      doc.text(pdfLetters(table.caption), frame.right, startY + 4, { align: 'right' });
     }
     top = startY + 7;
   }
@@ -228,7 +208,7 @@ export function drawTable(
     theme: 'plain',
     tableWidth: width,
     columnStyles,
-    head: [table.columns.map((c) => pdfText(c.label).toUpperCase())],
+    head: [table.columns.map((c) => pdfLetters(c.label).toUpperCase())],
     body: table.rows.map((row) => row.map(raw)) as unknown as UserOptions['body'],
     foot: table.foot.map((row) => row.map(raw)) as unknown as UserOptions['foot'],
     showFoot: 'lastPage',
@@ -321,7 +301,7 @@ export function notes(doc: jsPDF, lines: string[], y: number, columns: number, f
     const col = i % columns;
     const x = frame.left + col * (colW + gap);
     const rowY = columns === 1 ? bottom : y;
-    const wrapped = doc.splitTextToSize(pdfText(line), colW - 3);
+    const wrapped = doc.splitTextToSize(pdfLetters(line), colW - 3);
     doc.setFillColor(140, 133, 119);
     doc.circle(x + 0.6, rowY - 1, 0.35, 'F');
     doc.text(wrapped, x + 3, rowY);

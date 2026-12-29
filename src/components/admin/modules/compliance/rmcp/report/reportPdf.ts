@@ -20,6 +20,7 @@ import {
   type ReportModelOptions,
 } from './reportModel';
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
+import { drawsAnyText, pdfLetters } from '@/shared/formatting/pdfLetters';
 
 export interface ReportPdfOptions extends ReportModelOptions {
   /** The logo as a PNG data URL. Without it the header carries the name in type. */
@@ -46,33 +47,6 @@ export const LINE = '#E2DDD3';
 export const PAPER = '#F6F4EF';
 export const VIOLET = '#6D28D9';
 
-const REPLACEMENTS: Record<string, string> = {
-  '‘': "'",
-  '’': "'",
-  '“': '"',
-  '”': '"',
-  '–': '-',
-  '—': '-',
-  '•': '*',
-  '…': '...',
-  ' ': ' ',
-  ' ': ' ',
-};
-
-/** Tab, line feed, printable ASCII and the printable half of Latin-1. */
-const drawable = (code: number) =>
-  code === 9 || code === 10 || (code >= 0x20 && code <= 0x7e) || (code >= 0xa1 && code <= 0xff);
-
-/** The built-in PDF fonts only cover Latin-1: swap what they cannot draw. */
-export function pdfSafe(value: string): string {
-  let out = '';
-  for (const char of value) {
-    const swapped = REPLACEMENTS[char] ?? char;
-    for (const c of swapped) if (drawable(c.codePointAt(0) ?? 0)) out += c;
-  }
-  return out;
-}
-
 export type Doc = jsPDF & { lastAutoTable?: { finalY: number } };
 export type AutoTable = (doc: jsPDF, options: UserOptions) => void;
 
@@ -88,7 +62,7 @@ export async function buildReportPdf(
     import('jspdf-autotable'),
   ]);
   const model = buildReportModel(report, framework, person, options);
-  const doc: Doc = new JsPdf({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+  const doc: Doc = drawsAnyText(new JsPdf({ unit: 'mm', format: 'a4', orientation: 'portrait' }));
   doc.setProperties({
     title: `${model.eyebrow} ${report.number}`,
     subject: model.name,
@@ -153,7 +127,7 @@ export class Writer {
   }
 
   lines(text: string, width: number): string[] {
-    return this.doc.splitTextToSize(pdfSafe(text), width) as string[];
+    return this.doc.splitTextToSize(pdfLetters(text), width) as string[];
   }
 
   /** Wrapped text that breaks across pages line by line. */
@@ -172,7 +146,7 @@ export class Writer {
   /** The part title at the top of a page. */
   title(eyebrow: string, title: string, sub: string, size = 18) {
     this.font(7.5, 'bold', VIOLET);
-    this.doc.text(pdfSafe(eyebrow.toUpperCase()), LEFT, this.y, { charSpace: 0.4 });
+    this.doc.text(pdfLetters(eyebrow.toUpperCase()), LEFT, this.y, { charSpace: 0.4 });
     this.y += 3;
     this.font(size, 'normal', INK, 'times');
     for (const line of this.lines(title, WIDTH)) {
@@ -195,7 +169,7 @@ export class Writer {
   heading(text: string, following = 22) {
     this.ensure(10 + following);
     this.font(12, 'normal', INK, 'times');
-    this.doc.text(pdfSafe(text), LEFT, this.y + 4);
+    this.doc.text(pdfLetters(text), LEFT, this.y + 4);
     this.doc.setDrawColor(LINE);
     this.doc.setLineWidth(0.2);
     this.doc.line(LEFT, this.y + 6.2, LEFT + WIDTH, this.y + 6.2);
@@ -223,8 +197,8 @@ export class Writer {
   ) {
     this.autoTable(this.doc, {
       startY: this.y,
-      head: head ? [head.map(pdfSafe)] : undefined,
-      body: body.map((row) => row.map(pdfSafe)),
+      head: head ? [head.map(pdfLetters)] : undefined,
+      body: body.map((row) => row.map(pdfLetters)),
       theme: 'plain',
       margin: { top: TOP, bottom: PAGE_H - BOTTOM, left: LEFT, right: RIGHT },
       tableWidth: WIDTH,
@@ -304,7 +278,7 @@ function summaryPage(w: Writer, m: ReportModel) {
   w.font(10, 'normal', '#9AA3B2');
   doc.text('/ 100', LEFT + 8 + scoreW, top + 23);
   w.font(8, 'bold', BAND_COLOUR[m.band]);
-  const label = pdfSafe(m.bandLabel.toUpperCase());
+  const label = pdfLetters(m.bandLabel.toUpperCase());
   doc.setFillColor('#FFFFFF');
   doc.roundedRect(LEFT + 6, top + 28, doc.getTextWidth(label) + 6, 6.5, 0.8, 0.8, 'F');
   doc.text(label, LEFT + 9, top + 32.5);
@@ -331,7 +305,7 @@ function summaryPage(w: Writer, m: ReportModel) {
     const x = LEFT + i * colW;
     if (i > 0) doc.line(x, w.y, x, w.y + boxH);
     w.font(6.8, 'bold', MUTED);
-    doc.text(pdfSafe(cell.label.toUpperCase()), x + 4, w.y + 5.5, { charSpace: 0.3 });
+    doc.text(pdfLetters(cell.label.toUpperCase()), x + 4, w.y + 5.5, { charSpace: 0.3 });
     w.font(10, 'bold', INK);
     doc.text(cell.valueLines, x + 4, w.y + 10.5, { lineHeightFactor: 1.25 });
     w.font(8, 'normal', MUTED);
@@ -353,7 +327,7 @@ function summaryPage(w: Writer, m: ReportModel) {
     doc.setFillColor(TONE_COLOUR[tile.tone]);
     doc.circle(x + 4.5, w.y + 6.2, 1.6, 'F');
     w.font(7.2, 'normal', MUTED);
-    doc.text(pdfSafe(tile.label), x + 8, w.y + 5);
+    doc.text(pdfLetters(tile.label), x + 8, w.y + 5);
     w.font(8.5, 'bold', INK);
     doc.text(w.lines(tile.value, tileW - 9)[0] ?? '', x + 8, w.y + 9.6);
   });
@@ -446,7 +420,7 @@ function assessmentPage(w: Writer, m: ReportModel) {
       {
         head: [
           [
-            { content: pdfSafe(factor.name), colSpan: 2 },
+            { content: pdfLetters(factor.name), colSpan: 2 },
             {
               content: `Weight ${factor.weight}%   ${factor.score.toFixed(1)} of ${factor.weight}`,
               styles: { halign: 'right' },
@@ -483,7 +457,7 @@ function assessmentPage(w: Writer, m: ReportModel) {
   cells.forEach(([label, value], i) => {
     const x = LEFT + i * colW + 4;
     w.font(6.8, 'bold', '#C5CAD3');
-    doc.text(pdfSafe(label.toUpperCase()), x, w.y + 6, { charSpace: 0.3 });
+    doc.text(pdfLetters(label.toUpperCase()), x, w.y + 6, { charSpace: 0.3 });
     w.font(9.5, 'bold', '#FFFFFF');
     doc.text(w.lines(value, colW - 6)[0] ?? '', x, w.y + 11.5);
   });
@@ -678,9 +652,9 @@ function signOffPage(w: Writer, m: ReportModel) {
     doc.setLineWidth(0.3);
     doc.line(x, w.y, x + colW, w.y);
     w.font(9.5, 'bold', INK);
-    doc.text(pdfSafe(s.name), x, w.y + 5);
+    doc.text(pdfLetters(s.name), x, w.y + 5);
     w.font(8.5, 'normal', MUTED);
-    doc.text(pdfSafe(s.line), x, w.y + 9.5);
+    doc.text(pdfLetters(s.line), x, w.y + 9.5);
     w.font(8, 'normal', MUTED);
     if (notes[i].length) doc.text(notes[i], x, w.y + 13.5, { lineHeightFactor: 1.35 });
   });
@@ -726,14 +700,14 @@ function runningHeadAndFoot(doc: Doc, m: ReportModel, logo?: string) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(INK);
-    doc.text(pdfSafe(m.report.number), PAGE_W - RIGHT, 13, { align: 'right' });
+    doc.text(pdfLetters(m.report.number), PAGE_W - RIGHT, 13, { align: 'right' });
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
     doc.setTextColor(MUTED);
-    doc.text(pdfSafe(`${m.date} · RMCP version ${m.version}`), PAGE_W - RIGHT, 17, {
+    doc.text(pdfLetters(`${m.date} · RMCP version ${m.version}`), PAGE_W - RIGHT, 17, {
       align: 'right',
     });
-    doc.text(pdfSafe(m.name), PAGE_W - RIGHT, 21, { align: 'right' });
+    doc.text(pdfLetters(m.name), PAGE_W - RIGHT, 21, { align: 'right' });
     doc.setDrawColor(LINE);
     doc.setLineWidth(0.2);
     doc.line(LEFT, 26, PAGE_W - RIGHT, 26);
@@ -741,13 +715,13 @@ function runningHeadAndFoot(doc: Doc, m: ReportModel, logo?: string) {
     doc.line(LEFT, 277, PAGE_W - RIGHT, 277);
     doc.setFontSize(6.8);
     doc.setTextColor(MUTED);
-    doc.text(doc.splitTextToSize(pdfSafe(m.legalBasis), WIDTH - 62) as string[], LEFT, 281, {
+    doc.text(doc.splitTextToSize(pdfLetters(m.legalBasis), WIDTH - 62) as string[], LEFT, 281, {
       lineHeightFactor: 1.3,
     });
     doc.setFont('helvetica', 'bold');
     doc.text('Confidential', PAGE_W - RIGHT, 281, { align: 'right' });
     doc.setFont('helvetica', 'normal');
-    doc.text(`RMCP version ${pdfSafe(m.version)}`, PAGE_W - RIGHT, 284.2, { align: 'right' });
+    doc.text(`RMCP version ${pdfLetters(m.version)}`, PAGE_W - RIGHT, 284.2, { align: 'right' });
     doc.text(`Page ${page} of ${pages}`, PAGE_W - RIGHT, 287.4, { align: 'right' });
   }
 }

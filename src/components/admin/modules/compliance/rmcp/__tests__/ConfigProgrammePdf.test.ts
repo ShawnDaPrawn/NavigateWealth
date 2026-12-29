@@ -6,7 +6,7 @@ import {
   programmeFileName,
   programmeStatus,
 } from '../config/programmePdf';
-import { pdfSafe } from '../report/reportPdf';
+import { pdfLetters } from '@/shared/formatting/pdfLetters';
 import { VERSIONS, draftConfig, liveConfig } from './ConfigHarness';
 
 /** A 1×1 PNG. */
@@ -15,7 +15,8 @@ const PIXEL =
 
 /** Every string the PDF draws, in order, one per page. Wrapped lines are joined by a space. */
 function pagesOf(doc: jsPDF): string[] {
-  const raw = doc.output();
+  // Read as the built-in fonts store text: a ’ is one byte there.
+  const raw = new TextDecoder('windows-1252').decode(doc.output('arraybuffer'));
   const count = doc.getNumberOfPages();
   // Each page's content is one stream; the strings sit in `(…) Tj` operators.
   const streams = raw.split(/\bstream\n/).slice(1);
@@ -106,28 +107,28 @@ describe('buildProgrammePdf', () => {
     expect(text).toContain('Tebogo Sithole');
 
     // Business risk assessment.
-    expect(text).toContain(pdfSafe(config.businessRisk[0].area));
+    expect(text).toContain(pdfLetters(config.businessRisk[0].area));
 
     // Every live account type: factors, a question with its answers, points and flags.
     const individual = config.frameworks.individual;
     const factor = individual.factors[0];
     expect(text).toContain(`${factor.name} (${factor.weight}% of the score)`);
     const question = factor.questions[0];
-    expect(text).toContain(pdfSafe(`1. ${question.text}`).slice(0, 40));
-    expect(text).toContain(pdfSafe(question.answers[0].label).slice(0, 30));
+    expect(text).toContain(pdfLetters(`1. ${question.text}`).slice(0, 40));
+    expect(text).toContain(pdfLetters(question.answers[0].label).slice(0, 30));
     expect(text).toContain('Always High');
     expect(text).toContain('At least Medium');
     const lastStaffQuestion = config.frameworks.staff.factors.flatMap((f) => f.questions).at(-1);
-    expect(text).toContain(pdfSafe(lastStaffQuestion?.text ?? '').slice(0, 30));
+    expect(text).toContain(pdfLetters(lastStaffQuestion?.text ?? '').slice(0, 30));
 
     // Ratings, requirements with their basis, and override rules.
-    expect(text).toContain(pdfSafe(individual.bandRules.high.dueDiligence));
-    expect(text).toContain(`${individual.mediumFrom}-${individual.highFrom - 1}`);
+    expect(text).toContain(pdfLetters(individual.bandRules.high.dueDiligence));
+    expect(text).toContain(`${individual.mediumFrom}–${individual.highFrom - 1}`);
     expect(text).toContain(`${individual.bandRules.high.reviewMonths} months`);
     const requirement = individual.requirements[0];
-    expect(text).toContain(pdfSafe(requirement.name).slice(0, 30));
-    expect(text).toContain(pdfSafe(requirement.basis));
-    expect(text).toContain(pdfSafe(individual.overrides[0].when).slice(0, 30));
+    expect(text).toContain(pdfLetters(requirement.name).slice(0, 30));
+    expect(text).toContain(pdfLetters(requirement.basis));
+    expect(text).toContain(pdfLetters(individual.overrides[0].when).slice(0, 30));
 
     // Screening, reporting, records, training.
     expect(text).toContain('88% similarity');

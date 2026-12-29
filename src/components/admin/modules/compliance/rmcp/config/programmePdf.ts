@@ -44,10 +44,10 @@ import {
   VIOLET,
   WIDTH,
   Writer,
-  pdfSafe,
   type AutoTable,
   type Doc,
 } from '../report/reportPdf';
+import { drawsAnyText, pdfLetters } from '@/shared/formatting/pdfLetters';
 import { bandRange } from './configHelpers';
 
 export interface ProgrammePdfOptions {
@@ -101,7 +101,7 @@ export async function buildProgrammePdf(
     import('jspdf-autotable'),
   ]);
   const status = programmeStatus(config);
-  const doc: Doc = new JsPdf({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+  const doc: Doc = drawsAnyText(new JsPdf({ unit: 'mm', format: 'a4', orientation: 'portrait' }));
   doc.setProperties({
     title: `${PROGRAMME_TITLE}, version ${config.version}${status === 'draft' ? ' (draft)' : ''}`,
     subject: 'Financial Intelligence Centre Act 38 of 2001, section 42',
@@ -137,7 +137,7 @@ export async function buildProgrammePdf(
 function sub(w: Writer, text: string, following = 20) {
   w.ensure(6 + following);
   w.font(9.5, 'bold', INK);
-  w.doc.text(pdfSafe(text), LEFT, w.y + 3.5);
+  w.doc.text(pdfLetters(text), LEFT, w.y + 3.5);
   w.y += 6.5;
 }
 
@@ -150,10 +150,10 @@ function part(w: Writer, eyebrow: string, title: string) {
   w.doc.line(LEFT, w.y, LEFT + WIDTH, w.y);
   w.y += 6;
   w.font(7.5, 'bold', VIOLET);
-  w.doc.text(pdfSafe(eyebrow.toUpperCase()), LEFT, w.y, { charSpace: 0.4 });
+  w.doc.text(pdfLetters(eyebrow.toUpperCase()), LEFT, w.y, { charSpace: 0.4 });
   w.y += 6.5;
   w.font(16, 'normal', INK, 'times');
-  w.doc.text(pdfSafe(title), LEFT, w.y);
+  w.doc.text(pdfLetters(title), LEFT, w.y);
   w.y += 6;
 }
 
@@ -648,7 +648,7 @@ function approval(w: Writer, config: RmcpConfig, status: ProgrammeStatus) {
     w.font(7.5, 'normal', MUTED);
     doc.text('Signature', x, top + 4);
     w.font(9.5, 'bold', INK);
-    doc.text(pdfSafe(signer.name || 'Name:'), x, top + 11);
+    doc.text(pdfLetters(signer.name || 'Name:'), x, top + 11);
     w.font(8.5, 'normal', MUTED);
     doc.text(signer.role, x, top + 15.5);
     doc.line(x, top + 26, x + colW * 0.55, top + 26);
@@ -668,7 +668,7 @@ function runningHeadAndFoot(
   GStateClass: GStateConstructor,
 ) {
   const pages = doc.getNumberOfPages();
-  const version = pdfSafe(config.version);
+  const version = pdfLetters(config.version);
   for (let page = 1; page <= pages; page += 1) {
     doc.setPage(page);
 

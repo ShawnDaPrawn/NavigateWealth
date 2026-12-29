@@ -3,7 +3,7 @@
  * references that stay right when a long table runs onto another page.
  */
 import { describe, expect, it } from 'vitest';
-import { buildSchedulePdf, pdfText } from '../schedulePdf';
+import { buildSchedulePdf } from '../schedulePdf';
 import type { Schedule, Table } from '../scheduleModel';
 
 const table = (title: string, rows: number): Table => ({
@@ -109,11 +109,5 @@ describe('schedule PDF', () => {
       s.sections[0].tables.map((_, i) => `${word}${i}`),
     );
     expect(drawn.filter((word) => !out.includes(`(${word}) Tj`))).toEqual([]);
-  });
-
-  it('swaps characters the built-in fonts cannot draw', () => {
-    expect(pdfText('Client’s – “cover”… R1')).toBe('Client\'s - "cover"... R1');
-    // A minus sign, as the report's "less what you already have" line uses.
-    expect(pdfText(`${String.fromCharCode(0x2212)}R200`)).toBe('-R200');
   });
 });

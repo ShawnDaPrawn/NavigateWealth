@@ -239,6 +239,23 @@ describe('living will', () => {
   );
 });
 
+it('prints names and copied text the built-in fonts have no letters for', async () => {
+  // A line with one such character came out as letters nobody can read.
+  const pages = await renderWill('last_will', {
+    ...lastWill,
+    personalDetails: {
+      ...personalDetails,
+      fullName: 'Mulalo Ṋetshiavha',
+      physicalAddress: '\u202a1 Example Road\u202c',
+    },
+    additionalClauses: 'Keep the farm if its value is ≥ R1 000 000.',
+  });
+  const text = pages.join(' ');
+  expect(text).toContain('I, Mulalo Netshiavha,');
+  expect(text).toContain('residing at 1 Example Road,');
+  expect(text).toContain('Keep the farm if its value is >= R1 000 000.');
+});
+
 it('prints a will the AI builder wrote as the text it is', async () => {
   const data = { aiGenerated: true, willText: '1. REVOCATION' } as unknown as WillDataPayload;
   await downloadWillPdf({ ...record, type: 'last_will', clientName: 'Jo Nkosi', data });

@@ -21,14 +21,12 @@ import {
   drawTable,
   loadPdf,
   notes,
-  pdfText,
   setText,
   type Doc,
   type Frame,
 } from '@/utils/pdf/brandPdf';
+import { drawsAnyText, pdfLetters } from '@/shared/formatting/pdfLetters';
 import type { Card, Schedule } from './scheduleModel';
-
-export { pdfText };
 
 const W = 297;
 const H = 210;
@@ -42,9 +40,9 @@ const FRAME: Frame = { pageW: W, pageH: H, left: LEFT, right: RIGHT, top: 37, fo
 
 function sectionHead(doc: jsPDF, title: string, s: Schedule) {
   setText(doc, 20, INK, 'normal', 'times');
-  doc.text(pdfText(title), LEFT, 21);
+  doc.text(pdfLetters(title), LEFT, 21);
   setText(doc, 9, MUTED);
-  doc.text(pdfText(`${s.clientName}  ·  As at ${s.asAt}`), LEFT, 27);
+  doc.text(pdfLetters(`${s.clientName}  ·  As at ${s.asAt}`), LEFT, 27);
   const h = 9;
   doc.addImage(LOGO, 'PNG', RIGHT - h * LOGO_RATIO, 13, h * LOGO_RATIO, h);
   doc.setDrawColor(...INK);
@@ -57,10 +55,15 @@ function foot(doc: jsPDF, s: Schedule, title: string, page: number, pages: numbe
   doc.setLineWidth(0.25);
   doc.line(LEFT, FOOT, RIGHT, FOOT);
   setText(doc, 7, MUTED);
-  doc.text(pdfText(`${FSP_LINE} Prepared for ${s.clientName} only.`), LEFT, FOOT + 4.5);
-  doc.text(pdfText(`Portfolio schedule · ${title} · Page ${page} of ${pages}`), RIGHT, FOOT + 4.5, {
-    align: 'right',
-  });
+  doc.text(pdfLetters(`${FSP_LINE} Prepared for ${s.clientName} only.`), LEFT, FOOT + 4.5);
+  doc.text(
+    pdfLetters(`Portfolio schedule · ${title} · Page ${page} of ${pages}`),
+    RIGHT,
+    FOOT + 4.5,
+    {
+      align: 'right',
+    },
+  );
 }
 
 // ── Summary ─────────────────────────────────────────────────────────────────
@@ -71,7 +74,7 @@ function card(doc: jsPDF, c: Card, page: number, x: number, y: number, w: number
   doc.roundedRect(x, y, w, h, 2, 2, 'S');
   const pad = 5;
   setText(doc, 15, INK, 'normal', 'times');
-  doc.text(pdfText(c.title), x + pad, y + 9);
+  doc.text(pdfLetters(c.title), x + pad, y + 9);
   setText(doc, 8, MUTED);
   doc.text(`Page ${page}`, x + w - pad, y + 9, { align: 'right' });
   let rowY = y + 14;
@@ -79,9 +82,9 @@ function card(doc: jsPDF, c: Card, page: number, x: number, y: number, w: number
     doc.setDrawColor(236, 231, 222);
     doc.line(x + pad, rowY, x + w - pad, rowY);
     setText(doc, 8.5, BODY);
-    doc.text(pdfText(label), x + pad, rowY + 4.6);
+    doc.text(pdfLetters(label), x + pad, rowY + 4.6);
     setText(doc, 8.5, INK, 'bold');
-    const fitted = doc.splitTextToSize(pdfText(value), w - pad * 2 - 24)[0] ?? '';
+    const fitted = doc.splitTextToSize(pdfLetters(value), w - pad * 2 - 24)[0] ?? '';
     doc.text(fitted, x + w - pad, rowY + 4.6, { align: 'right' });
     rowY += 7;
   }
@@ -89,10 +92,10 @@ function card(doc: jsPDF, c: Card, page: number, x: number, y: number, w: number
   doc.line(x + pad, rowY, x + w - pad, rowY);
   const tone = c.verdict.tone ?? 'muted';
   setText(doc, 8.5, TONE[tone], tone === 'muted' ? 'normal' : 'bold');
-  doc.text(pdfText(c.verdict.text), x + pad, rowY + 5);
+  doc.text(pdfLetters(c.verdict.text), x + pad, rowY + 5);
   if (c.verdict.sub) {
     setText(doc, 8, BODY);
-    const lines = doc.splitTextToSize(pdfText(c.verdict.sub), w - pad * 2).slice(0, 3);
+    const lines = doc.splitTextToSize(pdfLetters(c.verdict.sub), w - pad * 2).slice(0, 3);
     doc.text(lines, x + pad, rowY + 9.2);
   }
 }
@@ -103,13 +106,13 @@ function summary(doc: jsPDF, s: Schedule, pageOf: (section: number) => number, p
   setText(doc, 20, INK, 'normal', 'times');
   doc.text('Portfolio schedule', RIGHT, 19.5, { align: 'right' });
   setText(doc, 10, INK);
-  doc.text(pdfText(`As at ${s.asAt}`), RIGHT, 25.5, { align: 'right' });
+  doc.text(pdfLetters(`As at ${s.asAt}`), RIGHT, 25.5, { align: 'right' });
   doc.setDrawColor(...INK);
   doc.setLineWidth(0.6);
   doc.line(LEFT, 31, RIGHT, 31);
 
   setText(doc, 28, INK, 'normal', 'times');
-  doc.text(pdfText(s.clientName), LEFT, 45);
+  doc.text(pdfLetters(s.clientName), LEFT, 45);
   setText(doc, 11, BODY);
   doc.text(
     `Every policy Navigate Wealth looks after for you, as we hold it today. ${pages} pages.`,
@@ -131,9 +134,9 @@ function summary(doc: jsPDF, s: Schedule, pageOf: (section: number) => number, p
       doc.line(x, bandY + 3, x, bandY + bandH - 3);
     }
     setText(doc, 6.5, ON_INK, 'bold');
-    doc.text(pdfText(label).toUpperCase(), x + 5, bandY + 7);
+    doc.text(pdfLetters(label).toUpperCase(), x + 5, bandY + 7);
     setText(doc, 14, [255, 255, 255]);
-    doc.text(pdfText(value), x + 5, bandY + 14.5);
+    doc.text(pdfLetters(value), x + 5, bandY + 14.5);
   });
 
   const cardsY = 84;
@@ -152,10 +155,10 @@ function summary(doc: jsPDF, s: Schedule, pageOf: (section: number) => number, p
 
 export async function buildSchedulePdf(s: Schedule): Promise<jsPDF> {
   const { JsPdf, autoTable } = await loadPdf();
-  const doc: Doc = new JsPdf({ unit: 'mm', format: 'a4', orientation: 'landscape' });
+  const doc: Doc = drawsAnyText(new JsPdf({ unit: 'mm', format: 'a4', orientation: 'landscape' }));
   doc.setProperties({
-    title: pdfText(`Portfolio schedule, ${s.clientName}`),
-    subject: pdfText(`As at ${s.asAt}`),
+    title: pdfLetters(`Portfolio schedule, ${s.clientName}`),
+    subject: pdfLetters(`As at ${s.asAt}`),
     author: 'Navigate Wealth',
   });
 

@@ -134,7 +134,8 @@ it('downloads a paginated review with masked identity, consent decisions and onl
       existingProducts: ['None of the above', 'Annuity'],
       popiaConsent: false,
       communicationConsent: true,
-      financialGoals: 'Long term savings '.repeat(32) + 'and education.',
+      financialGoals:
+        'Long term savings '.repeat(32) + 'and education.\nRetire at 60\nGrowth ≥ inflation',
     },
   });
   expect(create).toHaveBeenCalledOnce();
@@ -154,12 +155,12 @@ it('downloads a paginated review with masked identity, consent decisions and onl
     expect(page).toContain('Page ' + (index + 1) + ' of ' + pages.length);
   });
   const text = pages.join(' ');
-  expect(text).toContain('800325****82');
+  expect(text).toContain('800325••••82');
   expect(text).not.toContain(app.application_data.idNumber);
   expect(text).toContain('POPIA consent Not accepted');
   expect(text).toContain('Marketing consent Yes');
   expect(text).toContain('Products Annuity');
   expect(text).not.toContain('None of the above');
-  expect(text).toContain('and education.');
+  expect(text).toContain('and education. Retire at 60 Growth >= inflation');
   expect(text).toContain(app.review_notes);
 });

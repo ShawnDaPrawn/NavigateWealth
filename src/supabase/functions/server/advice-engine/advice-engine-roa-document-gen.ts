@@ -11,6 +11,7 @@ import {
   Paragraph,
   TextRun,
 } from 'npm:docx';
+import { takesAnyText } from '../../../../shared/formatting/pdfLetters.ts';
 import type { RoACompiledOutput } from './advice-engine-roa-draft-types.ts';
 import { getRoABrandKit, type RoABrandKit } from './advice-engine-roa-branding.ts';
 
@@ -46,8 +47,8 @@ export async function createCanonicalRoAPdf(
 ): Promise<Uint8Array> {
   const kit = brand || (await getRoABrandKit());
   const pdfDoc = await PDFDocument.create();
-  const regularFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const regularFont = takesAnyText(await pdfDoc.embedFont(StandardFonts.Helvetica));
+  const boldFont = takesAnyText(await pdfDoc.embedFont(StandardFonts.HelveticaBold));
 
   const headingColor = rgb(kit.heading.r, kit.heading.g, kit.heading.b);
   const primaryColor = rgb(kit.primary.r, kit.primary.g, kit.primary.b);

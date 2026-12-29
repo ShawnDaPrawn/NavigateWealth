@@ -10,6 +10,7 @@
 
 import { createModuleLogger } from './stderr-logger.ts';
 import { BRAND_LOGO_ON_INK_PNG } from '../../../shared/brand/brandLogoPng.ts';
+import { pdfLetters } from '../../../shared/formatting/pdfLetters.ts';
 
 const log = createModuleLogger('contact-pdf');
 
@@ -19,22 +20,19 @@ const log = createModuleLogger('contact-pdf');
 const WIN_ANSI = '€\0‚ƒ„…†‡ˆ‰Š‹Œ\0Ž\0\0‘’“”•–—˜™š›œ\0žŸ';
 
 /**
- * Escape special PDF text characters.
+ * Escape special PDF text characters, in letters the fonts have.
  *
- * A character the fonts do not have becomes a question mark. `encode` keeps
- * only its last byte, which can be a bracket: `ĩ` would end the text early and
- * what follows it would be read as drawing instructions.
+ * `encode` keeps only a character's last byte, which can be a bracket: `ĩ`
+ * would end the text early and what follows it would be read as drawing
+ * instructions.
  */
 function pdfEscape(text: string): string {
-  return text
+  return pdfLetters(text)
     .replace(/\\/g, '\\\\')
     .replace(/\(/g, '\\(')
     .replace(/\)/g, '\\)')
     .replace(/\r/g, '')
-    .replace(/[^\0-\xff]/gu, (char) => {
-      const at = WIN_ANSI.indexOf(char);
-      return at < 0 ? '?' : `\\${(0x80 + at).toString(8)}`;
-    });
+    .replace(/[^\0-\xff]/gu, (char) => `\\${(0x80 + WIN_ANSI.indexOf(char)).toString(8)}`);
 }
 
 /** Encode a JS string as a Uint8Array of Latin-1 bytes */

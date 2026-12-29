@@ -176,7 +176,7 @@ describe('submission PDF download', () => {
       members: [{ relation: 'Spouse' }],
     });
     expect(text).toContain('Dear adviser, Please call me.');
-    expect(text).toMatch(/Regards \? \u0160imon \u017Div(c|\u0107)/);
+    expect(text).toContain('Regards \u0160imon \u017Divc');
     expect(text).toContain('Members Relation: Spouse');
   });
 

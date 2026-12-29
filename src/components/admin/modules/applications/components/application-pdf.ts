@@ -22,6 +22,7 @@ import {
 } from '@/shared/client-profile';
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { loadBrandLogoPng } from '@/shared/brand/loadBrandLogo';
+import { takesAnyText } from '@/shared/formatting/pdfLetters';
 
 export interface PdfSection {
   title: string;
@@ -237,9 +238,9 @@ export function applicationPdfFileName(app: Application): string {
 export async function downloadApplicationAsPdf(app: Application): Promise<void> {
   const { PDFDocument, rgb, StandardFonts } = await import('pdf-lib');
   const pdfDoc = await PDFDocument.create();
-  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  const italicFont = await pdfDoc.embedFont(StandardFonts.HelveticaOblique);
+  const font = takesAnyText(await pdfDoc.embedFont(StandardFonts.Helvetica));
+  const boldFont = takesAnyText(await pdfDoc.embedFont(StandardFonts.HelveticaBold));
+  const italicFont = takesAnyText(await pdfDoc.embedFont(StandardFonts.HelveticaOblique));
 
   // A4 portrait — same geometry and colours as the Submissions PDF.
   const PAGE_W = 595;
@@ -268,13 +269,6 @@ export async function downloadApplicationAsPdf(app: Application): Promise<void> 
   const name =
     [d.firstName, d.lastName].filter(Boolean).join(' ') || app.user_name || 'Unknown applicant';
 
-  // pdf-lib's standard fonts are WinAnsi: drop characters they cannot draw.
-  const safe = (s: string) =>
-    s
-      .replace(/\u00A0/g, ' ')
-      .replace(/•/g, '*')
-      .replace(/[^\x20-\x7E\xA1-\xFF\u2013\u2014\u2018\u2019\u201C\u201D]/g, '');
-
   type PDFPage = ReturnType<typeof pdfDoc.addPage>;
   const pages: PDFPage[] = [];
   let page = pdfDoc.addPage([PAGE_W, PAGE_H]);
@@ -283,7 +277,7 @@ export async function downloadApplicationAsPdf(app: Application): Promise<void> 
 
   const wrap = (value: string, size: number, usedFont: typeof font, maxWidth: number) => {
     const lines: string[] = [];
-    for (const paragraph of safe(value).split('\n')) {
+    for (const paragraph of value.split(/\r\n?|\n/)) {
       let current = '';
       for (const word of paragraph.split(' ')) {
         const test = current ? `${current} ${word}` : word;
@@ -332,7 +326,7 @@ export async function downloadApplicationAsPdf(app: Application): Promise<void> 
       font,
       color: rgb(0.75, 0.75, 0.85),
     });
-    const ref = safe(app.application_number || '');
+    const ref = app.application_number || '';
     if (ref) {
       p.drawText(ref, {
         x: PAGE_W - MARGIN - font.widthOfTextAtSize(ref, 8),
@@ -358,7 +352,7 @@ export async function downloadApplicationAsPdf(app: Application): Promise<void> 
     ensureSpace(h + 30);
     y -= 6;
     page.drawRectangle({ x: MARGIN, y: y - h + 8, width: CONTENT_W, height: h, color: PURPLE });
-    page.drawText(safe(title.toUpperCase()), {
+    page.drawText(title.toUpperCase(), {
       x: MARGIN + 10,
       y: y - h + 16,
       size: 9.5,
@@ -388,7 +382,7 @@ export async function downloadApplicationAsPdf(app: Application): Promise<void> 
       thickness: 0.5,
       color: isLast ? TABLE_BORDER : LINE_COLOR,
     });
-    page.drawText(safe(label), { x: MARGIN + 10, y: y - 6, size: 8, font: boldFont, color: MUTED });
+    page.drawText(label, { x: MARGIN + 10, y: y - 6, size: 8, font: boldFont, color: MUTED });
     lines.forEach((line, i) => {
       page.drawText(line, {
         x: MARGIN + labelW + 10,
@@ -402,7 +396,7 @@ export async function downloadApplicationAsPdf(app: Application): Promise<void> 
   };
 
   drawHeader(page);
-  page.drawText(safe(name), { x: MARGIN, y, size: 14, font: boldFont, color: TEXT_COLOR });
+  page.drawText(name, { x: MARGIN, y, size: 14, font: boldFont, color: TEXT_COLOR });
   y -= 24;
 
   for (const section of applicationPdfSections(app)) {

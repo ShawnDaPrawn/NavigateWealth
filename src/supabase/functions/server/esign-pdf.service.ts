@@ -16,7 +16,7 @@ import {
 } from 'npm:pdf-lib@1.17.1';
 import type { PDFFont, PDFImage, PDFPage, RGB } from 'npm:pdf-lib@1.17.1';
 import { fitFieldText, formatFieldDate, helveticaWidth } from '../../../shared/esign/fieldText.ts';
-import { makeSanitiser } from './esign-certificate-format.ts';
+import { oneLine } from './esign-certificate-format.ts';
 import { fieldRectInDisplay, pageFrame } from './esign-page-frame.ts';
 import type { EsignField, EsignSigner } from './esign-types.ts';
 import { calculateHash } from './esign-storage.ts';
@@ -206,7 +206,6 @@ export class PDFService {
 
       const pages = pdfDoc.getPages();
       const helveticaFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
-      const sanitise = makeSanitiser(helveticaFont);
 
       // Group fields by page for efficiency
       const fieldsByPage: Record<number, EsignField[]> = {};
@@ -231,7 +230,6 @@ export class PDFService {
           for (const field of pageFields) {
             await PDFService.burnField(pdfDoc, page, field, signers, frame, {
               font: helveticaFont,
-              sanitise,
             });
           }
         } finally {
@@ -262,7 +260,7 @@ export class PDFService {
     field: EsignField,
     signers: EsignSigner[],
     frame: { width: number; height: number },
-    ctx: { font: PDFFont; sanitise: (s: string) => string },
+    ctx: { font: PDFFont },
   ): Promise<void> {
     const value = field.value ?? '';
     const box = fieldRectInDisplay(frame, field);
@@ -279,7 +277,7 @@ export class PDFService {
     if (textLike) {
       const shown =
         field.type === 'date' || field.type === 'auto_date' ? formatFieldDate(value) : value;
-      PDFService.drawFittedText(page, ctx.font, ctx.sanitise(shown), box);
+      PDFService.drawFittedText(page, ctx.font, oneLine(shown), box);
       return;
     }
 
@@ -320,7 +318,7 @@ export class PDFService {
         }
       } else {
         // Typed signature/initials — drawn as text, a little larger.
-        PDFService.drawFittedText(page, ctx.font, ctx.sanitise(value), imageBox, { maxSize: 18 });
+        PDFService.drawFittedText(page, ctx.font, oneLine(value), imageBox, { maxSize: 18 });
       }
     } catch (imgError: unknown) {
       log.error(`Failed to embed image for field ${field.id}:`, imgError);
@@ -338,7 +336,7 @@ export class PDFService {
       PDFService.drawFittedText(
         page,
         ctx.font,
-        ctx.sanitise(parts.join(PDFService.META_SEP)),
+        oneLine(parts.join(PDFService.META_SEP)),
         { x: box.x, y: box.y, w: box.w, h: stampH },
         { maxSize: PDFService.STAMP_MAX_SIZE, color: PDFService.META_COLOR },
       );
