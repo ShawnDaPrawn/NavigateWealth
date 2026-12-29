@@ -257,21 +257,18 @@ export function getModuleRuntimeStatus(
 
   for (const rule of module.validation?.rules || []) {
     const fieldKeys = rule.fieldKeys || [];
-    const ruleMissing =
-      fieldKeys.length > 0 &&
-      fieldKeys.some((fieldKey) => !hasValue((moduleData as Record<string, unknown>)[fieldKey]));
-    if (fieldKeys.length === 0 || ruleMissing) {
-      const issue: RoAValidationIssue = {
-        id: `${module.id}:runtime:${rule.id}`,
-        moduleId: module.id,
-        moduleTitle: module.title,
-        severity: rule.severity,
-        message: rule.message,
-        fieldKeys,
-      };
-      if (rule.severity === 'blocking') blocking.push(issue);
-      else warnings.push(issue);
-    }
+    // A rule that names no field is for the adviser to check, so it never blocks.
+    const severity = fieldKeys.length === 0 ? 'warning' : rule.severity;
+    const filledIn = (key: string) => hasValue((moduleData as Record<string, unknown>)[key]);
+    if (fieldKeys.length > 0 && fieldKeys.every(filledIn)) continue;
+    (severity === 'blocking' ? blocking : warnings).push({
+      id: `${module.id}:runtime:${rule.id}`,
+      moduleId: module.id,
+      moduleTitle: module.title,
+      severity,
+      message: rule.message,
+      fieldKeys,
+    });
   }
 
   for (const field of missingFields) {

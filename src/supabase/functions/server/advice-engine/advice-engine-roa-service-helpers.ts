@@ -458,32 +458,18 @@ export function validateDraftWithContracts(
     }
 
     for (const rule of contract.validation.rules) {
-      const targetedFields = rule.fieldKeys || [];
-      const targetMissing =
-        targetedFields.length > 0 &&
-        targetedFields.some((fieldKey) => !hasValue(moduleData[fieldKey]));
-      if (targetedFields.length === 0 && rule.severity === 'warning') {
-        warnings.push({
-          id: `${moduleId}:rule:${rule.id}`,
-          moduleId,
-          moduleTitle: contract.title,
-          severity: 'warning',
-          message: rule.message,
-        });
-        continue;
-      }
-      if (targetMissing) {
-        const issue: RoAValidationIssue = {
-          id: `${moduleId}:rule:${rule.id}`,
-          moduleId,
-          moduleTitle: contract.title,
-          severity: rule.severity,
-          message: rule.message,
-          fieldKeys: targetedFields,
-        };
-        if (rule.severity === 'blocking') blocking.push(issue);
-        else warnings.push(issue);
-      }
+      const fieldKeys = rule.fieldKeys || [];
+      // A rule that names no field is for the adviser to check, so it never blocks.
+      const severity = fieldKeys.length === 0 ? 'warning' : rule.severity;
+      if (fieldKeys.length > 0 && fieldKeys.every((key) => hasValue(moduleData[key]))) continue;
+      (severity === 'blocking' ? blocking : warnings).push({
+        id: `${moduleId}:rule:${rule.id}`,
+        moduleId,
+        moduleTitle: contract.title,
+        severity,
+        message: rule.message,
+        fieldKeys,
+      });
     }
   }
 

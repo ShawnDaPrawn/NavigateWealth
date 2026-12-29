@@ -120,6 +120,23 @@ describe('roaModuleRuntime', () => {
     expect(status.blocking.some((issue) => issue.id.includes(':mime_type'))).toBe(true);
   });
 
+  it('asks to check a rule that names no field, and holds nothing back for it', () => {
+    const message = 'The investment must suit the risk profile.';
+    const runtimeModule = {
+      ...moduleContractToRuntimeModule(comparisonContract!),
+      evidence: { requirements: [] },
+      validation: {
+        requiredFields: ['replacement_rationale'],
+        rules: [{ id: 'suitable', severity: 'blocking' as const, message }],
+      },
+    };
+    const status = getModuleRuntimeStatus(runtimeModule, { replacement_rationale: 'It fits.' });
+    expect(status.complete).toBe(true);
+    expect(status.warnings.map((issue) => [issue.severity, issue.message])).toEqual([
+      ['warning', message],
+    ]);
+  });
+
   it('renders document-section templates from the generic runtime context', () => {
     const text = renderRuntimeTemplate(
       'Client: {{client.displayName}}\nProvider: {{module.proposed_provider}}\nPremium: {{module.proposed_monthly_premium | currency}}',

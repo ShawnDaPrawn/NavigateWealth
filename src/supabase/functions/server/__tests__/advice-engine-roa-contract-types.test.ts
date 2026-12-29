@@ -279,6 +279,32 @@ describe('RoA module contract definitions', () => {
     );
   });
 
+  it('asks to check a rule that names no field, and holds nothing back for it', () => {
+    const contract = DEFAULT_ROA_MODULE_CONTRACTS.find(
+      (item) => item.id === 'new_investment_proposal',
+    )!;
+    const { rules, requiredFields } = contract.validation;
+    expect(rules.map(({ severity, fieldKeys }) => [severity, fieldKeys])).toEqual([
+      ['blocking', undefined],
+      ['blocking', undefined],
+    ]);
+    const result = new AdviceEngineRoAService().validateDraftWithContracts(
+      {
+        id: 'draft-1',
+        clientId: 'client-1',
+        selectedModules: [contract.id],
+        moduleData: {
+          [contract.id]: Object.fromEntries(requiredFields.map((key) => [key, 'Filled in'])),
+        },
+      } as unknown as RoADraftRecord,
+      [{ ...contract, authoringMode: 'form', evidence: { requirements: [] } }],
+    );
+    expect(result.valid).toBe(true);
+    expect(result.warnings.map(({ severity, message }) => [severity, message])).toEqual(
+      rules.map(({ message }) => ['warning', message]),
+    );
+  });
+
   it('validates attached evidence metadata against contract requirements', () => {
     const service = new AdviceEngineRoAService();
     const contract = {
