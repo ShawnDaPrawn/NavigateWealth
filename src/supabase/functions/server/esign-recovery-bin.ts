@@ -82,115 +82,64 @@ export async function restoreEnvelope(
   return updated as unknown as EsignEnvelope;
 }
 
+/** The ids that a list of an envelope names. */
+async function idsIn(listKey: string): Promise<string[]> {
+  const list: unknown = await kv.get(listKey);
+  return Array.isArray(list) ? list.filter((id) => typeof id === 'string') : [];
+}
+
 /**
  * Permanently hard-delete an envelope. Used both by the retention
  * sweeper and by the explicit "purge" admin action on the recovery bin.
+ *
+ * Throws when something could not be deleted. A list goes after what it names
+ * and the envelope goes last, so that it is still in the bin then and asking
+ * again takes the rest.
  */
 export async function hardDeleteEnvelope(envelopeId: string): Promise<void> {
-  try {
-    const envelope = (await kv.get(EsignKeys.envelope(envelopeId))) as Record<
-      string,
-      unknown
-    > | null;
-    if (!envelope) return;
+  const envelope: Partial<EsignEnvelope> | null = await kv.get(EsignKeys.envelope(envelopeId));
+  if (!envelope) return;
 
-    const signerIds = (await kv.get(EsignKeys.envelopeSigners(envelopeId))) as string[] | null;
-    if (Array.isArray(signerIds)) {
-      for (const id of signerIds) {
-        const signer = await kv.get(EsignKeys.PREFIX_SIGNER + id);
-        if (signer?.access_token) {
-          try {
-            await kv.del(EsignKeys.signerToken(signer.access_token));
-          } catch {
-            /* ignore */
-          }
-        }
-        try {
-          await kv.del(EsignKeys.PREFIX_SIGNER + id);
-        } catch {
-          /* ignore */
-        }
-      }
-    }
-    try {
-      await kv.del(EsignKeys.envelopeSigners(envelopeId));
-      await forgetUsedLinks(envelopeId);
-    } catch {
-      /* ignore */
-    }
-
-    const fieldIds = (await kv.get(EsignKeys.envelopeFields(envelopeId))) as unknown;
-    if (Array.isArray(fieldIds)) {
-      for (const item of fieldIds) {
-        if (typeof item === 'string') {
-          try {
-            await kv.del(EsignKeys.field(item));
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-    }
-    try {
-      await kv.del(EsignKeys.envelopeFields(envelopeId));
-    } catch {
-      /* ignore */
-    }
-
-    const auditIds = (await kv.get(EsignKeys.envelopeAudit(envelopeId))) as string[] | null;
-    if (Array.isArray(auditIds)) {
-      for (const id of auditIds) {
-        try {
-          await kv.del(EsignKeys.PREFIX_AUDIT + id);
-        } catch {
-          /* ignore */
-        }
-      }
-    }
-    try {
-      await kv.del(EsignKeys.envelopeAudit(envelopeId));
-    } catch {
-      /* ignore */
-    }
-
-    try {
-      await kv.del(EsignKeys.envelopeManifest(envelopeId));
-    } catch {
-      /* ignore */
-    }
-    try {
-      await kv.del(EsignKeys.envelopeAttachments(envelopeId));
-    } catch {
-      /* ignore */
-    }
-
-    const clientId = (envelope as { client_id?: string }).client_id;
-    if (clientId) {
-      const list = (await kv.get(EsignKeys.clientEnvelopes(clientId))) as string[] | null;
-      if (Array.isArray(list)) {
-        const updated = list.filter((id) => id !== envelopeId);
-        try {
-          await kv.set(EsignKeys.clientEnvelopes(clientId), updated);
-        } catch {
-          /* ignore */
-        }
-      }
-    }
-
-    try {
-      await kv.del(EsignKeys.envelope(envelopeId));
-    } catch {
-      /* ignore */
-    }
-    log.info(`Hard-deleted envelope ${envelopeId}`);
-  } catch (err) {
-    log.warn(`Failed to hard-delete envelope ${envelopeId}:`, { error: String(err) });
+  for (const id of await idsIn(EsignKeys.envelopeSigners(envelopeId))) {
+    const signer = await kv.get(EsignKeys.PREFIX_SIGNER + id);
+    if (signer?.access_token) await kv.del(EsignKeys.signerToken(signer.access_token));
+    await kv.del(EsignKeys.PREFIX_SIGNER + id);
   }
+  await forgetUsedLinks(envelopeId);
+  for (const id of await idsIn(EsignKeys.envelopeFields(envelopeId))) {
+    await kv.del(EsignKeys.field(id));
+  }
+  for (const id of await idsIn(EsignKeys.envelopeAudit(envelopeId))) {
+    await kv.del(EsignKeys.PREFIX_AUDIT + id);
+  }
+
+  const { client_id: clientId } = envelope;
+  if (clientId) {
+    const list = await kv.get(EsignKeys.clientEnvelopes(clientId));
+    if (Array.isArray(list)) {
+      const others = list.filter((id) => id !== envelopeId);
+      await kv.set(EsignKeys.clientEnvelopes(clientId), others);
+    }
+  }
+
+  for (const own of [
+    EsignKeys.envelopeSigners,
+    EsignKeys.envelopeFields,
+    EsignKeys.envelopeAudit,
+    EsignKeys.envelopeManifest,
+    EsignKeys.envelopeAttachments,
+    EsignKeys.envelope,
+  ]) {
+    await kv.del(own(envelopeId));
+  }
+  log.info(`Hard-deleted envelope ${envelopeId}`);
 }
 
 export interface RecoveryBinSweepResult {
   scannedCount: number;
   purgedCount: number;
+  /** Still in the bin: the next sweep tries again. */
+  failedCount: number;
   durationMs: number;
 }
 
@@ -212,18 +161,24 @@ export async function purgeExpiredDeletedEnvelopes(
   );
 
   let purged = 0;
+  let failed = 0;
   for (const env of records) {
     if (!isSoftDeleted(env)) continue;
     const deletedAt = new Date(env.deleted_at).getTime();
     if (!Number.isFinite(deletedAt)) continue;
     if (deletedAt > cutoff.getTime()) continue;
-    await hardDeleteEnvelope(env.id as string);
-    purged += 1;
+    try {
+      await hardDeleteEnvelope(env.id as string);
+      purged += 1;
+    } catch (error) {
+      failed += 1;
+      log.error(`Envelope ${env.id} could not be deleted for good`, error);
+    }
   }
 
   const durationMs = Date.now() - startedAt;
   log.info(
-    `Recovery bin sweep: scanned=${records.length}, purged=${purged}, duration=${durationMs}ms`,
+    `Recovery bin sweep: scanned=${records.length}, purged=${purged}, failed=${failed}, duration=${durationMs}ms`,
   );
-  return { scannedCount: records.length, purgedCount: purged, durationMs };
+  return { scannedCount: records.length, purgedCount: purged, failedCount: failed, durationMs };
 }
