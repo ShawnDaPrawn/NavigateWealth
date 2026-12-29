@@ -52,6 +52,8 @@ const ev = vi.hoisted(() => ({
   loading: false,
   error: null as Error | null,
   linked: false,
+  withoutToDo: false,
+  accessUnknown: false,
   rule: null as string | null,
   /** The whole list is not there; only a filtered one is. */
   unfilteredMissing: false,
@@ -87,12 +89,16 @@ vi.mock('../hooks/usePolicyRenewals', () => ({
   usePolicyRenewals: () => ({ data: ev.linked ? [renewal] : [] }),
 }));
 vi.mock('../../tasks', () => ({
-  useTasks: () => ({ data: ev.linked ? tasks : [] }),
+  useTasks: (enabled: boolean) => ({ data: ev.linked && enabled ? tasks : [] }),
   useBoardClients: (_: unknown, wanted: boolean) =>
     wanted ? new Map([['t1', { id: ev.taskClient }]]) : undefined,
 }));
 vi.mock('../../personnel', () => ({
-  useCurrentUserPermissions: () => ({ canDo: () => true }),
+  useCurrentUserPermissions: () => ({
+    can: (module: string) => module !== 'tasks' || !ev.withoutToDo,
+    canDo: () => true,
+    isLoading: ev.accessUnknown,
+  }),
 }));
 vi.mock('@/hooks/useClients', () => ({
   useClients: () => ({ data: [client] }),
@@ -146,6 +152,8 @@ afterEach(() => {
   ev.loading = false;
   ev.error = null;
   ev.linked = false;
+  ev.withoutToDo = false;
+  ev.accessUnknown = false;
   ev.rule = null;
   ev.unfilteredMissing = false;
   ev.more = [];
@@ -331,6 +339,18 @@ describe('Linked calendar entries', () => {
     expect(item('Policy due').queryByText('Cape Town')).toBeNull();
     click('Policy due', 'Open client');
     expect(screen.getByTestId('search').textContent).toContain('clientId=c1');
+  });
+
+  it('asks for no tasks, and does not explain their colour, without To-Do', () => {
+    renderAt('/admin?module=calendar&view=agenda');
+    expect(screen.getAllByText('Send quote').length).toBeGreaterThan(0);
+    expect(within(screen.getByLabelText('Colour key')).getByText('Task due')).toBeDefined();
+    cleanup();
+    ev.withoutToDo = true;
+    renderAt('/admin?module=calendar&view=agenda');
+    expect(screen.queryByText('Send quote')).toBeNull();
+    expect(within(screen.getByLabelText('Colour key')).queryByText('Task due')).toBeNull();
+    expect(screen.getByText('Birthday today')).toBeDefined();
   });
 
   it.each(['month', 'agenda'])(

@@ -15,12 +15,14 @@ import { AuditTrailPage } from './audit-trail/AuditTrailPage';
 import { AUDIT_FILTER_PARAMS } from './audit-trail/useAuditFilters';
 import { NeedsAttentionCard } from './components/NeedsAttentionCard';
 import { KPIGrid } from './components/KPIGrid';
+import { ModuleCard } from './components/ModuleCard';
 import { CardError } from './components/CardError';
 import { QuickActionsCard } from './components/QuickActionsCard';
 import { TasksWidget } from './components/TasksWidget';
 import { RecentNotesWidget } from './components/RecentNotesWidget';
 import { NewsletterKPICard } from './components/NewsletterKPICard';
 import { PublicationsCard } from './components/PublicationsCard';
+import { useCurrentUserPermissions } from '../personnel/shell';
 import { useDashboardData, useDashboardKPIs } from './hooks';
 import { dashboardKeys } from './hooks/queryKeys';
 import { taskStatsApi } from './api';
@@ -35,6 +37,9 @@ type DashboardView = (typeof DASHBOARD_VIEWS)[number];
 export function DashboardModule({ onModuleChange, onViewTask }: DashboardModuleProps = {}) {
   const { isAuthenticated, user } = useAuth();
   const isAdmin = isAuthenticated && (user?.role === 'admin' || user?.role === 'super_admin');
+  // A card of a module that somebody cannot open leads them nowhere, and the
+  // server refuses what it asks for.
+  const { can, isLoading: accessUnknown } = useCurrentUserPermissions();
   const [view, setView] = useUrlState<DashboardView>('view', 'home', DASHBOARD_VIEWS);
   const [period, setPeriod] = useUrlState<DashboardPeriod>('period', 'month', DASHBOARD_PERIODS);
   // Top-bar breadcrumb: Dashboard / Audit trail.
@@ -61,7 +66,7 @@ export function DashboardModule({ onModuleChange, onViewTask }: DashboardModuleP
   const { data: taskTotals = null } = useQuery({
     queryKey: [...dashboardKeys.all, 'task-totals'] as const,
     queryFn: () => taskStatsApi.getStats(),
-    enabled: isAdmin,
+    enabled: isAdmin && !accessUnknown && can('tasks'),
     staleTime: 30_000,
     retry: false,
   });
@@ -131,15 +136,21 @@ export function DashboardModule({ onModuleChange, onViewTask }: DashboardModuleP
 
       {/* ── Due today + Quick actions ────────────────────────────────── */}
       <div className="ds-split">
-        <TasksWidget onModuleChange={onModuleChange} onViewTask={onViewTask} maxTasks={5} />
+        {can('tasks') && (
+          <TasksWidget onModuleChange={onModuleChange} onViewTask={onViewTask} maxTasks={5} />
+        )}
         <QuickActionsCard onModuleChange={onModuleChange} />
       </div>
 
       {/* ── Recent notes | Publications | Newsletter ─────────────────── */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <RecentNotesWidget onModuleChange={onModuleChange} maxNotes={4} />
-        <PublicationsCard onModuleChange={onModuleChange} maxArticles={3} />
-        <NewsletterKPICard onModuleChange={onModuleChange} />
+        <ModuleCard module="publications">
+          <PublicationsCard onModuleChange={onModuleChange} maxArticles={3} />
+        </ModuleCard>
+        <ModuleCard module="newsletter">
+          <NewsletterKPICard onModuleChange={onModuleChange} />
+        </ModuleCard>
       </div>
     </DsPage>
   );

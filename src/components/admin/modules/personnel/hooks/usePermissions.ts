@@ -133,7 +133,11 @@ interface ResolvedPermissions {
   /** The raw permission data (for advanced use) */
   permissions: OwnPermissions | undefined;
 
-  /** Whether permissions are still loading */
+  /**
+   * The server has not said yet what this person may open: the answer is on its
+   * way, or the connection is down. Until then `can` says yes to every module,
+   * so that the sidebar is not empty; whatever reads a module's data waits.
+   */
   isLoading: boolean;
 }
 
@@ -159,7 +163,7 @@ interface ResolvedPermissions {
  * ```
  */
 export function useCurrentUserPermissions(): ResolvedPermissions {
-  const { data, isLoading, isError } = useQuery({
+  const { data, isError } = useQuery({
     queryKey: permissionKeys.me(),
     queryFn: () => personnelApi.fetchMyPermissions(),
     staleTime: 2 * 60 * 1000, // 2 minutes — slightly longer for sidebar stability
@@ -173,9 +177,9 @@ export function useCurrentUserPermissions(): ResolvedPermissions {
 
   // No answer YET: loading, or paused while offline (fetchMyPermissions
   // rethrows network failures rather than caching "no access", and React Query
-  // holds the query paused until the connection returns). `isLoading` alone
-  // misses the paused case — a paused query is not "loading" — which is how
-  // the sidebar collapsed to Dashboard and Notes offline. A query that ENDED in
+  // holds the query paused until the connection returns). The query's own
+  // `isLoading` misses the paused case — a paused query is not "loading" —
+  // which is how the sidebar collapsed to Dashboard and Notes offline. A query that ENDED in
   // an error while the backend was reachable is not "yet": it fails closed, and
   // refetches when the next observer mounts.
   const unresolved = data === undefined && !isError;
@@ -250,6 +254,6 @@ export function useCurrentUserPermissions(): ResolvedPermissions {
     canDo,
     accessibleModules,
     permissions: data,
-    isLoading,
+    isLoading: unresolved,
   };
 }

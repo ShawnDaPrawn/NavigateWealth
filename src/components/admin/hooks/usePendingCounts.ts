@@ -6,6 +6,7 @@ import type { AdminModule } from '../layout/types';
 import { dashboardKeys, pendingCountsKeys } from '../../../utils/queryKeys';
 import { getIncompleteCount } from '../modules/applications/shell';
 import { dashboardApi } from '../modules/dashboard/shell';
+import { useCurrentUserPermissions } from '../modules/personnel/shell';
 
 // All admin modules — stable list used for initialisation
 const ALL_MODULES: AdminModule[] = [
@@ -69,16 +70,21 @@ function safeCount(value: unknown): number {
  * twice a minute by every admin tab on the dashboard.
  *
  * Each count is best-effort: a failing endpoint leaves its badge at 0 without
- * affecting the others.
+ * affecting the others. The count of a module that the person cannot open is
+ * not asked for: nobody sees it, and the server refused it every minute.
  */
 async function fetchPendingCounts(
   queryClient: QueryClient,
+  can: (module: AdminModule) => boolean,
 ): Promise<Record<AdminModule, PendingCount>> {
   const session = await getSession();
   if (!session?.access_token) {
     // Silently return empty counts if not authenticated
     return EMPTY_COUNTS;
   }
+
+  const read = async <T>(module: AdminModule, path: string) =>
+    can(module) ? api.get<T>(path) : undefined;
 
   const [statsResult, tasksResult, submissionsResult, issuesResult] = await Promise.allSettled([
     queryClient.fetchQuery({
@@ -87,9 +93,9 @@ async function fetchPendingCounts(
       staleTime: 30_000,
       retry: false,
     }),
-    api.get<{ new?: number; in_progress?: number }>('/tasks/stats'),
-    api.get<{ count?: number }>('/submissions/count/new'),
-    api.get<{ snapshot?: { summary?: { open?: unknown } } }>('/quality-issues'),
+    read<{ new?: number; in_progress?: number }>('tasks', '/tasks/stats'),
+    read<{ count?: number }>('submissions', '/submissions/count/new'),
+    read<{ snapshot?: { summary?: { open?: unknown } } }>('issues', '/quality-issues'),
   ]);
 
   // `/admin/stats` returns the full ApplicationStats; the dashboard's type
@@ -105,11 +111,11 @@ async function fetchPendingCounts(
   // Tasks count (New + In Progress) via the tasks/stats KV-backed endpoint
   const tasksPending =
     tasksResult.status === 'fulfilled'
-      ? safeCount(tasksResult.value.new) + safeCount(tasksResult.value.in_progress)
+      ? safeCount(tasksResult.value?.new) + safeCount(tasksResult.value?.in_progress)
       : 0;
 
   const submissionsNew =
-    submissionsResult.status === 'fulfilled' ? safeCount(submissionsResult.value.count) : 0;
+    submissionsResult.status === 'fulfilled' ? safeCount(submissionsResult.value?.count) : 0;
 
   // Open issue count for the Issue Manager
   const issuesOpen =
@@ -136,9 +142,11 @@ async function fetchPendingCounts(
 // Hook for fetching pending counts with React Query
 export function usePendingCounts(): Record<AdminModule, PendingCount> {
   const queryClient = useQueryClient();
+  const { can, isLoading } = useCurrentUserPermissions();
   const { data } = useQuery({
     queryKey: pendingCountsKeys.all,
-    queryFn: () => fetchPendingCounts(queryClient),
+    queryFn: () => fetchPendingCounts(queryClient, can),
+    enabled: !isLoading, // which counts to ask for depends on what the person may open
     refetchInterval: 60_000, // 60 seconds — badge counts don't need sub-minute freshness
     staleTime: 30_000, // 30 seconds
     gcTime: 5 * 60 * 1000, // 5 minutes — clean up when admin panel unmounts

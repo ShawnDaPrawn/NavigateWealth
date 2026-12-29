@@ -70,10 +70,11 @@ export function useTaskPeople() {
  * }
  * ```
  */
-export function useTasks() {
+export function useTasks(enabled = true) {
   return useQuery({
     queryKey: taskKeys.lists(),
     queryFn: TasksAPI.getTasks,
+    enabled,
     staleTime: 30000, // 30 seconds
     gcTime: 5 * 60 * 1000, // 5 minutes
     meta: { persist: false },

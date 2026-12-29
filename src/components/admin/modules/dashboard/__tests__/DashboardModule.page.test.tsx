@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -65,11 +65,20 @@ vi.mock('../../../hooks/usePendingCounts', () => ({
   }),
 }));
 
+const open = vi.hoisted(() => ({ only: null as null | string[], unknown: false }));
+vi.mock('../../personnel/shell', () => ({
+  useCurrentUserPermissions: () => ({
+    can: (module: string) => open.unknown || (open.only?.includes(module) ?? true),
+    isLoading: open.unknown,
+  }),
+}));
+
 // Cards with their own data are covered elsewhere.
 vi.mock('../components/RecentNotesWidget', () => ({ RecentNotesWidget: () => null }));
-vi.mock('../components/PublicationsCard', () => ({ PublicationsCard: () => null }));
-vi.mock('../components/NewsletterKPICard', () => ({ NewsletterKPICard: () => null }));
+vi.mock('../components/PublicationsCard', () => ({ PublicationsCard: () => <p>Publications</p> }));
+vi.mock('../components/NewsletterKPICard', () => ({ NewsletterKPICard: () => <p>Newsletter</p> }));
 
+import { taskStatsApi } from '../api';
 import { DashboardModule } from '../DashboardModule';
 import { BreadcrumbContext } from '../../../layout/page/breadcrumbContext';
 
@@ -96,6 +105,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   auth.role = 'admin';
+  open.only = null;
+  open.unknown = false;
   data.errors.stats = false;
   data.errors.tasks = false;
   api.lastRun = null;
@@ -126,6 +137,40 @@ describe('Dashboard', () => {
     expect(screen.getAllByText('Overdue')).toHaveLength(1);
     fireEvent.click(screen.getByText('Open issues').closest('button')!);
     expect(onModuleChange).toHaveBeenCalledWith('issues');
+  });
+
+  it('leaves out the cards and links of modules that the person cannot open', () => {
+    open.only = ['clients', 'calendar'];
+    renderAt();
+    expect(screen.queryByText('Needs your attention')).toBeNull();
+    for (const card of ['Due today', 'Publications', 'Newsletter']) {
+      expect(screen.queryByText(card)).toBeNull();
+    }
+    const actions = within(screen.getByLabelText('Quick actions')).getAllByRole('button');
+    expect(actions.map((action) => action.textContent)).toEqual([
+      'New client',
+      'Find client',
+      'Calendar',
+    ]);
+    expect(screen.getByText('Practice at a glance')).toBeDefined();
+    expect(taskStatsApi.getStats).not.toHaveBeenCalled();
+    cleanup();
+
+    open.only = ['issues'];
+    renderAt();
+    const waiting = screen.getByText('Needs your attention').closest('section')!;
+    expect(within(waiting).getAllByRole('button')).toHaveLength(1);
+    expect(screen.queryByLabelText('Quick actions')).toBeNull();
+  });
+
+  it('asks a module for nothing before it is known what the person can open', () => {
+    open.unknown = true;
+    renderAt();
+    expect(screen.queryByText('Publications')).toBeNull();
+    expect(screen.queryByText('Newsletter')).toBeNull();
+    expect(taskStatsApi.getStats).not.toHaveBeenCalled();
+    // Their places are kept meanwhile.
+    expect(document.querySelectorAll('[aria-busy="true"]')).toHaveLength(2);
   });
 
   it('shows the health status on the System health button', async () => {

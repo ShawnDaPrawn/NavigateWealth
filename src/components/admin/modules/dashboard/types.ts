@@ -1,4 +1,5 @@
 import { LucideIcon } from 'lucide-react';
+import type { AdminModule } from '../../layout/types';
 import type { TaskPriority } from '../tasks';
 
 // Re-export TaskPriority so dashboard/utils.ts and other consumers can import it from here
@@ -83,7 +84,7 @@ export interface QuickAction {
   label: string;
   description?: string;
   icon: LucideIcon;
-  module?: string;
+  module?: AdminModule;
   onClick?: () => void;
   variant?: 'default' | 'outline' | 'secondary' | 'ghost';
   badgeCount?: number;

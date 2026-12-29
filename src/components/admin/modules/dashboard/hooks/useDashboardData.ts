@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../../../auth/AuthContext';
 import { dashboardApi } from '../api';
 import { buildSystemActivity } from '../utils';
+import { useCurrentUserPermissions } from '../../personnel/shell';
 import { dashboardKeys } from './queryKeys';
 import type {
   DashboardPeriod,
@@ -85,7 +86,9 @@ export function useDashboardData(period: DashboardPeriod = 'month'): UseDashboar
     staleTime: 30000,
   });
 
-  // Fetch tasks due today
+  // Fetch tasks due today, which the server gives only to those who have To-Do
+  const { can, isLoading: accessUnknown } = useCurrentUserPermissions();
+  const readsTasks = isAdmin && !accessUnknown && can('tasks');
   const {
     data: tasks,
     isLoading: tasksLoading,
@@ -94,8 +97,8 @@ export function useDashboardData(period: DashboardPeriod = 'month'): UseDashboar
   } = useQuery({
     queryKey: dashboardKeys.tasksToday(),
     queryFn: () => dashboardApi.tasks.getDueToday(),
-    enabled: isAdmin,
-    refetchInterval: isAdmin ? 60000 : false,
+    enabled: readsTasks,
+    refetchInterval: readsTasks ? 60000 : false,
     retry: false,
     staleTime: 30000,
   });
@@ -136,7 +139,7 @@ export function useDashboardData(period: DashboardPeriod = 'month'): UseDashboar
     loadingStates: {
       stats: statsLoading,
       metrics: metricsLoading,
-      tasks: tasksLoading,
+      tasks: tasksLoading || (isAdmin && accessUnknown),
       activities: statsLoading || metricsLoading,
     },
   };

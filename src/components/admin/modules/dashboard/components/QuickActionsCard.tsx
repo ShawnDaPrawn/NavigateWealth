@@ -9,6 +9,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { DsCard, DsCardBody, DsCardHead } from '../../../layout/page';
+import { useCurrentUserPermissions } from '../../personnel/shell';
 import type { QuickActionsCardProps, QuickAction } from '../types';
 
 const DEFAULT_ACTIONS: QuickAction[] = [
@@ -22,9 +23,14 @@ const DEFAULT_ACTIONS: QuickAction[] = [
   { id: 'reports', label: 'Reports', icon: BarChart3, module: 'reporting' },
 ];
 
-/** Quick actions (DB-Main board): eight shortcuts in two columns, all alike. */
+/**
+ * Quick actions (DB-Main board): eight shortcuts in two columns, all alike. One
+ * to a module that the person cannot open is left out.
+ */
 export function QuickActionsCard({ onModuleChange, customActions }: QuickActionsCardProps) {
-  const actions = customActions || DEFAULT_ACTIONS;
+  const { can } = useCurrentUserPermissions();
+  const actions = (customActions || DEFAULT_ACTIONS).filter(({ module }) => !module || can(module));
+  if (actions.length === 0) return null;
 
   const handleAction = (action: QuickAction) => {
     if (action.onClick) action.onClick();

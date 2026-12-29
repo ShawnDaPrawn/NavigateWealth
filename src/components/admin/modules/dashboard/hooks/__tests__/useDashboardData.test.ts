@@ -32,6 +32,12 @@ vi.mock('../../../../../auth/AuthContext', () => ({
   useAuth: () => mockUseAuth(),
 }));
 
+const mockCan = vi.fn((_module: string) => true);
+let accessUnknown = false;
+vi.mock('../../../personnel/shell', () => ({
+  useCurrentUserPermissions: () => ({ can: mockCan, isLoading: accessUnknown }),
+}));
+
 vi.mock('../../api', () => ({
   dashboardApi: {
     stats: { getStats: (...args: unknown[]) => mockGetStats(...args) },
@@ -177,6 +183,35 @@ describe('useDashboardData — query configuration (admin user)', () => {
     });
     useDashboardData();
     captured.forEach((opts) => expect(opts.enabled).toBe(true));
+  });
+
+  it('asks for no tasks when the person has no To-Do', () => {
+    mockCan.mockReturnValue(false);
+    const captured = new Map<unknown, QueryOptions>();
+    mockUseQuery.mockImplementation((opts: unknown) => {
+      captured.set((opts as QueryOptions).queryKey[0], opts as QueryOptions);
+      return { data: undefined, isLoading: false, error: null, refetch: vi.fn() };
+    });
+    useDashboardData();
+    mockCan.mockReturnValue(true);
+    const { enabled, refetchInterval } = captured.get('dashboard-tasks-today')!;
+    expect([enabled, refetchInterval]).toEqual([false, false]);
+    expect(captured.get('dashboard-stats')!.enabled).toBe(true);
+  });
+
+  it('waits with the tasks until it is known whether the person has To-Do', () => {
+    accessUnknown = true;
+    const captured = new Map<unknown, QueryOptions>();
+    mockUseQuery.mockImplementation((opts: unknown) => {
+      captured.set((opts as QueryOptions).queryKey[0], opts as QueryOptions);
+      return { data: undefined, isLoading: false, error: null, refetch: vi.fn() };
+    });
+    const { loadingStates } = useDashboardData();
+    accessUnknown = false;
+    expect(captured.get('dashboard-tasks-today')!.enabled).toBe(false);
+    // "0 tasks due today" would be a claim.
+    expect(loadingStates.tasks).toBe(true);
+    expect(loadingStates.stats).toBe(false);
   });
 
   it('queries have refetchInterval of 60 000ms for admin users', () => {
