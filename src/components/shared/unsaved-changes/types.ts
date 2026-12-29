@@ -1,7 +1,8 @@
 export type UnsavedChangesGuardOptions = {
   isDirty: boolean;
-  onSave: () => Promise<boolean>;
-  onDiscard: () => void;
+  /** Left out where nothing can be saved half way: the question then offers no "Save & Leave". */
+  onSave?: () => Promise<boolean>;
+  onDiscard?: () => void;
   enabled?: boolean;
   message?: string;
   /**
@@ -17,7 +18,7 @@ export type UnsavedChangesDialogProps = {
   isSaving: boolean;
   onStay: () => void;
   onDiscard: () => void;
-  onSaveAndLeave: () => void;
+  onSaveAndLeave?: () => void;
 };
 
 export type UnsavedChangesRegistryEntry = {

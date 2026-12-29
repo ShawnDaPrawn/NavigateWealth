@@ -5,7 +5,7 @@
  * calculation itself is real.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@/test/utils';
+import { fireEvent, renderInRouter as render, screen, waitFor } from '@/test/utils';
 import { TAX_YEAR } from '@/shared/tax/taxYear';
 
 const { saveSessionMock } = vi.hoisted(() => ({ saveSessionMock: vi.fn() }));

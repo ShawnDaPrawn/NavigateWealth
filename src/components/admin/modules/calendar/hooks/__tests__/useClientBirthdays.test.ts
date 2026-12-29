@@ -105,6 +105,25 @@ describe('useClientBirthdays', () => {
     expect(events[0].title).toContain('Alice Smith');
   });
 
+  it('takes the corrected date and name, and leaves closed accounts out', async () => {
+    const personalInformation = { lastName: 'Smith', dateOfBirth: '1990-03-15' };
+    const born = { firstName: 'Alice', lastName: 'Jones', dateOfBirth: '1990-03-16' };
+    mockClientApiGetClients.mockResolvedValue({
+      users: [
+        { id: 'c-1', name: 'Alice Smith', profile: { ...born, personalInformation } },
+        { id: 'c-2', profile: born, deleted: true },
+        { id: 'c-3', profile: born, account_status: 'closed' },
+        { id: 'c-4', profile: born, suspended: true },
+      ],
+    });
+    renderHook(() => useClientBirthdays(TEST_DATE));
+    const events = await mockUseQuery.mock.calls[0][0].queryFn();
+    expect(events.map((event: { title: string }) => event.title)).toEqual(
+      Array(3).fill('Birthday: Alice Jones'),
+    );
+    expect(new Date(events[1].start_at).getDate()).toBe(16);
+  });
+
   it('queryFn skips clients with invalid DOB format', async () => {
     mockClientApiGetClients.mockResolvedValue({
       users: [

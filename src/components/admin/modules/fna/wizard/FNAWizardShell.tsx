@@ -5,11 +5,13 @@
  * The wizard is a full page (not a pop-up): "‹ <category>" back link, the FNA
  * name as the page title with "<client> · Draft" under it, the four-step
  * progress, the step body and the publishing overlay. It also extends the
- * top-bar breadcrumb with "<FNA> / <step>". A wizard supplies only
- * the body of its current step, which ends with <FNAStepNavigation />.
+ * top-bar breadcrumb with "<FNA> / <step>", and asks before an analysis that is
+ * under way is left: nothing of it is stored before it is published. A wizard
+ * supplies only the body of its current step, which ends with
+ * <FNAStepNavigation />.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, ChevronLeft, Loader2 } from 'lucide-react';
 import { Alert, AlertDescription } from '../../../../ui/alert';
 import { Button } from '../../../../ui/button';
@@ -17,6 +19,7 @@ import { Card } from '../../../../ui/card';
 import { PageHeader } from '../../../layout/page';
 import { useAppendBreadcrumb } from '../../../layout/page';
 import { TaxTablesNotice } from '../../../layout/page/TaxTablesNotice';
+import { useFilledIn, useUnfinishedWork } from '../../../../shared/unsaved-changes';
 import {
   FNA_WIZARD_TITLES,
   type FNAWizardFlowStep,
@@ -175,6 +178,17 @@ export function FNAWizardShell({
   const current = steps[currentStep - 1];
   const back = backLabel ?? FNA_BACK_LABELS[fnaType];
 
+  // Under way: something was filled in, or it is past the step it opened on (an accepted
+  // client intake opens on the second). Publishing leaves the page by itself.
+  const [firstStep] = useState(currentStep);
+  const [moved, setMoved] = useState(false);
+  if (!moved && currentStep !== firstStep) setMoved(true);
+  const { filledIn, watch } = useFilledIn();
+  const { leave, leaveDialog } = useUnfinishedWork({
+    unfinished: open && !isPublishing && (moved || filledIn),
+    message: 'This analysis is not published yet. What you filled in here is lost when you leave.',
+  });
+
   useAppendBreadcrumb([{ label: title }, ...(current ? [{ label: current.title }] : [])], open);
 
   // Every step starts at the top, whichever wizard it belongs to.
@@ -196,7 +210,7 @@ export function FNAWizardShell({
         type="button"
         onClick={() => {
           // A publish in flight must finish; leaving mid-way would orphan it.
-          if (!isPublishing) onClose();
+          if (!isPublishing) leave(onClose);
         }}
         disabled={isPublishing}
         className="inline-flex w-fit items-center gap-1 rounded text-sm text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60 disabled:opacity-50"
@@ -215,7 +229,7 @@ export function FNAWizardShell({
 
       {USES_TAX_TABLES.includes(fnaType) && <TaxTablesNotice />}
 
-      <div className="rounded-lg border border-nw-line bg-white p-4 sm:p-6">
+      <div className="rounded-lg border border-nw-line bg-white p-4 sm:p-6" {...watch}>
         {loading ? (
           <div className="flex flex-col items-center justify-center gap-3 py-16 text-muted-foreground">
             <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
@@ -240,6 +254,7 @@ export function FNAWizardShell({
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         Step {currentStep} of {steps.length}: {current?.title}
       </div>
+      {leaveDialog}
 
       {isPublishing && (
         <div className="absolute inset-0 z-[100] flex items-start justify-center bg-background/80 pt-40 backdrop-blur-sm">

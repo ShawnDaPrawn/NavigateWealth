@@ -9,7 +9,9 @@ import { Input } from '../ui/input';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Search, User, X, Loader2, CheckCircle2 } from 'lucide-react';
-import { api } from '../../utils/api';
+import { fetchClientDirectory } from '../../shared/api/clientDirectory';
+import { directoryPerson } from '../../shared/client-profile';
+import { matchesTyped } from '../../shared/utils/matchesTyped';
 
 interface ClientOption {
   id: string;
@@ -20,6 +22,9 @@ interface ClientOption {
   profile?: Record<string, unknown>;
 }
 
+/** The most clients listed at once. */
+const SHOWN = 20;
+
 interface ClientPickerProps {
   selectedClient: ClientOption | null;
   onSelect: (client: ClientOption | null) => void;
@@ -29,66 +34,39 @@ export function ClientPicker({ selectedClient, onSelect }: ClientPickerProps) {
   const [search, setSearch] = useState('');
   const [clients, setClients] = useState<ClientOption[]>([]);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [showResults, setShowResults] = useState(false);
   const [blockBrowserAutofill, setBlockBrowserAutofill] = useState(true);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Fetch clients on mount
   const fetchClients = useCallback(async () => {
     setLoading(true);
+    setFailed(false);
     try {
-      const data = await api.get<{
-        users?: Array<{
-          id: string;
-          email?: string;
-          name?: string;
-          user_metadata?: Record<string, unknown>;
-          profile?: { personalInformation?: Record<string, unknown>; [key: string]: unknown };
-        }>;
-      }>('/profile/all-users');
-      const users = data.users || [];
-
-      const mapped: ClientOption[] = users.map(
-        (u: {
-          id: string;
-          email?: string;
-          name?: string;
-          user_metadata?: Record<string, unknown>;
-          profile?: { personalInformation?: Record<string, unknown>; [key: string]: unknown };
-        }) => ({
-          id: u.id,
-          firstName: String(
-            u.user_metadata?.firstName ||
-              u.profile?.personalInformation?.firstName ||
-              u.name?.split(' ')[0] ||
-              'Unknown',
-          ),
-          lastName: String(
-            u.user_metadata?.surname ||
-              u.profile?.personalInformation?.lastName ||
-              u.name?.split(' ').slice(1).join(' ') ||
-              '',
-          ),
-          email: u.email || '',
-          idNumber: String(
-            u.profile?.personalInformation?.idNumber ||
-              u.profile?.personalInformation?.passportNumber ||
-              '',
-          ),
-          profile: u.profile,
+      const { users, clients: listed } = await fetchClientDirectory();
+      setClients(
+        (users ?? listed ?? []).map((entry) => {
+          const { firstName, lastName, idNumber } = directoryPerson(entry);
+          return {
+            id: entry.id,
+            firstName: firstName || 'Unknown',
+            lastName,
+            email: entry.email || '',
+            idNumber,
+            profile: entry.profile as ClientOption['profile'],
+          };
         }),
       );
-
-      setClients(mapped);
-    } catch (err) {
-      console.error('[ClientPicker] Error fetching clients:', err);
+    } catch {
+      // The directory has logged why.
+      setFailed(true);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchClients();
+    void fetchClients();
   }, [fetchClients]);
 
   // Close dropdown on outside click
@@ -102,16 +80,9 @@ export function ClientPicker({ selectedClient, onSelect }: ClientPickerProps) {
     return () => document.removeEventListener('mousedown', handleClick);
   }, []);
 
-  const filtered = clients.filter((c) => {
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return (
-      c.firstName.toLowerCase().includes(q) ||
-      c.lastName.toLowerCase().includes(q) ||
-      c.email.toLowerCase().includes(q) ||
-      (c.idNumber && c.idNumber.includes(q))
-    );
-  });
+  const filtered = clients.filter(({ firstName, lastName, email, idNumber }) =>
+    matchesTyped(search, [firstName, lastName, email, idNumber]),
+  );
 
   if (selectedClient) {
     return (
@@ -180,13 +151,20 @@ export function ClientPicker({ selectedClient, onSelect }: ClientPickerProps) {
           role="listbox"
           className="absolute z-[200] w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-y-auto"
         >
-          {filtered.length === 0 ? (
+          {failed ? (
+            <div className="p-4 text-center text-sm text-muted-foreground">
+              <p>The clients could not be loaded.</p>
+              <Button type="button" variant="link" size="sm" onClick={() => void fetchClients()}>
+                Try again
+              </Button>
+            </div>
+          ) : filtered.length === 0 ? (
             <div className="p-4 text-center text-sm text-muted-foreground">
               <User className="h-8 w-8 mx-auto mb-2 opacity-40" />
               No clients found
             </div>
           ) : (
-            filtered.slice(0, 20).map((client) => (
+            filtered.slice(0, SHOWN).map((client) => (
               <button
                 key={client.id}
                 type="button"
@@ -214,6 +192,11 @@ export function ClientPicker({ selectedClient, onSelect }: ClientPickerProps) {
                 )}
               </button>
             ))
+          )}
+          {!failed && filtered.length > SHOWN && (
+            <p className="px-3 py-2 text-xs text-muted-foreground">
+              The first {SHOWN} of {filtered.length}. Type more of the name to find the others.
+            </p>
           )}
         </div>
       )}

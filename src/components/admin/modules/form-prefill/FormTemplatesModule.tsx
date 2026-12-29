@@ -34,7 +34,8 @@ import {
 import { PrefillReviewModal } from './PrefillReviewModal';
 import { ErrorState } from '../../layout/page';
 import { ClientPicker } from '../../../shared/ClientPicker';
-import { api } from '../../../../utils/api';
+import { fetchClientDirectory } from '../../../../shared/api/clientDirectory';
+import { directoryPerson } from '../../../../shared/client-profile';
 import { resourceKeys } from '../../../../utils/queryKeys';
 
 interface ClientOption {
@@ -88,27 +89,10 @@ export function FormTemplatesModule({
     let cancelled = false;
     void (async () => {
       try {
-        const data = await api.get<{
-          users?: Array<{
-            id: string;
-            user_metadata?: Record<string, unknown>;
-            profile?: Record<string, unknown>;
-            name?: string;
-          }>;
-        }>('/profile/all-users');
-        const match = (data.users ?? []).find((u) => u.id === selectedClientIdProp);
+        const { users, clients } = await fetchClientDirectory();
+        const match = (users ?? clients ?? []).find((u) => u.id === selectedClientIdProp);
         if (cancelled || !match) return;
-        const first =
-          match.user_metadata?.firstName ||
-          (match.profile?.personalInformation as Record<string, unknown>)?.firstName ||
-          match.name?.split(' ')[0] ||
-          'Client';
-        const last =
-          match.user_metadata?.surname ||
-          (match.profile?.personalInformation as Record<string, unknown>)?.lastName ||
-          match.name?.split(' ').slice(1).join(' ') ||
-          '';
-        setLinkedClientLabel(`${first} ${last}`.trim());
+        setLinkedClientLabel(directoryPerson(match).name || 'Client');
       } catch {
         if (!cancelled) setLinkedClientLabel(null);
       }

@@ -51,23 +51,25 @@ export function UnsavedChangesDialog({
           >
             Discard Changes
           </Button>
-          <AlertDialogAction
-            onClick={onSaveAndLeave}
-            disabled={isSaving}
-            className="bg-[#6d28d9] hover:bg-[#5b21b6] text-white"
-          >
-            {isSaving ? (
-              <div className="contents">
-                <Activity className="h-4 w-4 mr-2 animate-spin" />
-                Saving
-              </div>
-            ) : (
-              <div className="contents">
-                <Save className="h-4 w-4 mr-2" />
-                Save & Leave
-              </div>
-            )}
-          </AlertDialogAction>
+          {onSaveAndLeave && (
+            <AlertDialogAction
+              onClick={onSaveAndLeave}
+              disabled={isSaving}
+              className="bg-[#6d28d9] hover:bg-[#5b21b6] text-white"
+            >
+              {isSaving ? (
+                <div className="contents">
+                  <Activity className="h-4 w-4 mr-2 animate-spin" />
+                  Saving
+                </div>
+              ) : (
+                <div className="contents">
+                  <Save className="h-4 w-4 mr-2" />
+                  Save & Leave
+                </div>
+              )}
+            </AlertDialogAction>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

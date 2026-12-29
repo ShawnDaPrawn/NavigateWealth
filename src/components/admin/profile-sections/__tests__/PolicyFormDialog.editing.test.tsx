@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 import { act, fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
+import { DataRouter } from '@/test/DataRouter';
 import { clientPolicyKeys } from '@/utils/queryKeys';
 import { PolicyFormDialog } from '../PolicyFormDialog';
 import type { ProductField } from '../policyFormModel';
@@ -50,6 +51,7 @@ function openForm(categorySubtabId = 'risk-planning', editingPolicy?: Policy, is
   const props = { categorySubtabId, editingPolicy, onSave, onClose, isOpen };
   return renderWithQueryClient(
     <PolicyFormDialog {...props} clientId="client" categoryName="Cover" />,
+    { wrapper: DataRouter },
   );
 }
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
@@ -255,6 +257,25 @@ it('keeps the original policy and typed changes available after a failed update'
     }),
   );
   expect(api.post).not.toHaveBeenCalled();
+});
+
+it('asks before it is left with something changed, and keeps that for whoever stays', async () => {
+  configure([field('reference', 'text')]);
+  openForm('risk-planning', { ...stored, data: { reference: 'Old' } });
+  await screen.findByDisplayValue('Old');
+  click('Cancel');
+  expect(onClose).toHaveBeenCalledOnce();
+
+  change('reference', 'Revised');
+  click('Cancel');
+  expect(screen.getByRole('alertdialog').textContent).toContain('This policy is not saved yet.');
+  expect(onClose).toHaveBeenCalledOnce();
+  click('Stay on Page');
+  expect(screen.getByDisplayValue('Revised')).toBeTruthy();
+
+  click('Update policy');
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
 });
 
 it('recalculates a migrated investment on its premium anniversary using only populated statement fields', async () => {

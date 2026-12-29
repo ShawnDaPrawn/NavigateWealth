@@ -6,6 +6,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../utils/api/client';
 import type { Client } from '../shared/types/calendar';
+import { directoryPerson } from '../shared/client-profile';
 import { logger } from '../utils/logger';
 
 // Query keys
@@ -44,25 +45,15 @@ export function useClients(search?: string) {
 
         // Transform API users to Calendar Client type
         const clients: Client[] = data.users.map((user: ApiUserRecord) => {
-          const firstName =
-            user.user_metadata?.firstName ||
-            user.profile?.personalInformation?.firstName ||
-            user.name?.split(' ')[0] ||
-            'Unknown';
-          const lastName =
-            user.user_metadata?.surname ||
-            user.profile?.personalInformation?.lastName ||
-            user.name?.split(' ').slice(1).join(' ') ||
-            '';
-          const fullName = `${firstName} ${lastName}`.trim();
+          const person = directoryPerson(user);
 
           return {
             id: user.id,
-            full_name: fullName || 'Unknown User',
-            preferred_name: user.profile?.personalInformation?.preferredName || firstName,
+            full_name: person.name || 'Unknown User',
+            preferred_name: person.firstName || null,
             email: user.email || '',
             phone: user.profile?.contactDetails?.mobileNumber || null,
-            date_of_birth: user.profile?.personalInformation?.dateOfBirth || null,
+            date_of_birth: person.dateOfBirth ?? null,
             created_by: 'system',
             created_at: String(user.created_at || new Date().toISOString()),
             updated_at: String(user.updated_at || new Date().toISOString()),

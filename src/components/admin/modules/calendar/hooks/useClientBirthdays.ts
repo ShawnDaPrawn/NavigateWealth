@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { clientApi } from '../../client-management';
+import { directoryPerson, isClosedAccount } from '../../../../../shared/client-profile';
 import { CalendarEvent } from '../types';
 import { setYear, parseISO, isValid } from 'date-fns';
 import { calendarKeys } from './queryKeys';
@@ -17,21 +18,14 @@ export function useClientBirthdays(currentDate: Date) {
       const yearsToGenerate = [currentYear - 1, currentYear, currentYear + 1];
 
       (response.users ?? []).forEach((client) => {
-        // Try to find date of birth in various locations based on the structure
-        const dobString =
-          client.profile?.personalInformation?.dateOfBirth ||
-          client.user_metadata?.dateOfBirth ||
-          (client.profile as Record<string, unknown>)?.dateOfBirth;
+        const { name, dateOfBirth } = directoryPerson(client);
+        // Closed accounts are left out, as in the adviser’s birthday email.
+        if (!dateOfBirth || isClosedAccount(client)) return;
 
-        if (!dobString) return;
-
-        const dob = parseISO(dobString as string);
+        const dob = parseISO(dateOfBirth);
         if (!isValid(dob)) return;
 
-        const clientName =
-          client.name ||
-          `${client.user_metadata?.firstName || ''} ${client.user_metadata?.surname || ''}`.trim() ||
-          client.email;
+        const clientName = name || client.email;
 
         yearsToGenerate.forEach((year) => {
           // Create birthday date for this year

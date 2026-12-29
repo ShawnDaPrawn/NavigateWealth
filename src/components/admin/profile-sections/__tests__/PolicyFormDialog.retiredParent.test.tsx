@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { renderWithQueryClient, screen } from '@/test/utils';
+import { DataRouter } from '@/test/DataRouter';
 
 vi.mock('../../../../utils/api', () => ({
   api: {
@@ -41,6 +42,7 @@ describe('editing a policy filed under the general Employee Benefits structure',
         }}
         onSave={() => {}}
       />,
+      { wrapper: DataRouter },
     );
     expect(await screen.findByRole('button', { name: /Risk Benefits/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Retirement Funds/ })).toBeTruthy();

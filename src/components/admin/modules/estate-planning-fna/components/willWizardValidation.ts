@@ -21,10 +21,33 @@
  */
 
 // ── Extracted modules ──────────────────────────────────────────────
-import type { WillData, LivingWillData, WizardStep } from './WillDraftingTypes';
-// Constants are now consumed by the extracted step components in ./will-steps/
+import {
+  createDefaultLivingWillData,
+  createDefaultWillData,
+  type LivingWillData,
+  type WillData,
+  type WizardStep,
+} from './WillDraftingTypes';
+import { TREATMENT_LABELS } from './WillDraftingConstants';
+import { getWizardSteps } from './willWizardSteps';
 
-// Re-export types for consumers that import from the main file
+/** A step that cannot be left while something is missing. The others only advise. */
+export const isRequiredStep = (step: WizardStep): boolean =>
+  step === 'personal-details' || step === 'healthcare-agents' || step === 'life-sustaining';
+
+/** The treatments nobody has chosen an answer for yet. */
+function openTreatments(will: LivingWillData): string[] {
+  const treatments = [
+    'ventilator',
+    'cpr',
+    'artificialNutrition',
+    'dialysis',
+    'antibiotics',
+  ] as const;
+  return treatments
+    .filter((key) => !will.lifeSustainingTreatment[key])
+    .map((key) => `Choose what the client wants for: ${TREATMENT_LABELS[key]}`);
+}
 
 export function validateWizardStep(
   currentStep: WizardStep,
@@ -55,20 +78,9 @@ export function validateWizardStep(
       }
       break;
 
-    case 'life-sustaining': {
-      const t = livingWillData.lifeSustainingTreatment;
-      const treatments = [
-        'ventilator',
-        'cpr',
-        'artificialNutrition',
-        'dialysis',
-        'antibiotics',
-      ] as const;
-      treatments.forEach((key) => {
-        if (!t[key]) errors.push(`Treatment preference for ${key} is required`);
-      });
+    case 'life-sustaining':
+      errors.push(...openTreatments(livingWillData));
       break;
-    }
 
     case 'executors':
       if (willData.executors.length === 0) {
@@ -124,7 +136,30 @@ export function validateWillForSubmit(
       const unnamed = livingWillData.healthcareAgents.filter((a) => !a.name.trim());
       if (unnamed.length > 0) errors.push(`${unnamed.length} healthcare agent(s) have no name`);
     }
+    errors.push(...openTreatments(livingWillData));
   }
 
   return errors;
+}
+
+/**
+ * What stands between a draft and a final will. "Save & exit" keeps a draft at
+ * any step, so every step is asked again here: what is `missing` has to be
+ * filled in first, what is `advised` is for the adviser to look at.
+ */
+export function checkBeforeFinal(
+  isLivingWill: boolean,
+  stored: Partial<WillData & LivingWillData>,
+) {
+  const blank = createDefaultWillData();
+  const personalDetails = { ...blank.personalDetails, ...stored.personalDetails };
+  const will = { ...blank, ...stored, personalDetails };
+  const livingWill = { ...createDefaultLivingWillData(), ...stored, personalDetails };
+  const missing: string[] = [];
+  const advised: string[] = [];
+  for (const { id } of getWizardSteps(isLivingWill)) {
+    const open = validateWizardStep(id, isLivingWill, will, livingWill);
+    (isRequiredStep(id) ? missing : advised).push(...open);
+  }
+  return { missing, advised };
 }

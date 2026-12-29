@@ -6,12 +6,14 @@ import { Label } from '../../../../ui/label';
 import { Switch } from '../../../../ui/switch';
 import { Card, CardContent } from '../../../../ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../../ui/tabs';
-import { Loader2, ChevronLeft, Save, RefreshCw, Eye, ZoomIn, ZoomOut } from 'lucide-react';
+import { Loader2, ChevronLeft, Save, Eye, ZoomIn, ZoomOut } from 'lucide-react';
 import { renderEmailLayout } from '@/shared/email/emailLayout';
 import { communicationApi } from '../api';
 import { EmailTemplate, EmailFooterSettings } from '../types';
 import { toast } from 'sonner';
 import { EmailPreviewFrame, EmailSchemeToggle, type EmailPreviewScheme } from './EmailPreviewFrame';
+import { ErrorState } from '../../../layout/page';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
 
 interface EmailTemplateEditorProps {
   templateId: string;
@@ -37,6 +39,8 @@ function fillSample(value: string | undefined): string {
 
 export function EmailTemplateEditor({ templateId, onBack }: EmailTemplateEditorProps) {
   const [template, setTemplate] = useState<EmailTemplate | null>(null);
+  // As it is stored. Every edit makes a new object, so the two differ from then on.
+  const [stored, setStored] = useState<EmailTemplate | null>(null);
   const [footerSettings, setFooterSettings] = useState<EmailFooterSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -52,6 +56,7 @@ export function EmailTemplateEditor({ templateId, onBack }: EmailTemplateEditorP
         communicationApi.getFooterSettings(),
       ]);
       setTemplate(templateData);
+      setStored(templateData);
       setFooterSettings(footerData);
     } catch (error) {
       toast.error('Failed to load template');
@@ -69,7 +74,10 @@ export function EmailTemplateEditor({ templateId, onBack }: EmailTemplateEditorP
     if (!template) return;
     setSaving(true);
     try {
-      setTemplate(await communicationApi.saveTemplate(template));
+      const saved = await communicationApi.saveTemplate(template);
+      setStored(saved);
+      // What was typed while it was being saved stays, and is still to be saved.
+      setTemplate((current) => (current === template ? saved : current));
       toast.success('Template saved successfully');
     } catch (error) {
       // The server names the field it cannot fill in.
@@ -78,6 +86,20 @@ export function EmailTemplateEditor({ templateId, onBack }: EmailTemplateEditorP
     } finally {
       setSaving(false);
     }
+  };
+
+  const { leave, leaveDialog } = useUnfinishedWork({
+    unfinished: template !== stored,
+    message:
+      'What you changed in this email is not saved, and is lost when you leave. To keep it, stay and choose Save changes.',
+  });
+
+  /** The text box writes the stored text its own way when it opens; nobody has changed it then. */
+  const changeBody = (bodyHtml: string, _change: unknown, by: string) => {
+    if (!template) return;
+    const next = { ...template, bodyHtml };
+    if (by !== 'user' && template === stored) setStored(next);
+    setTemplate(next);
   };
 
   /** The real layout, as the server sends it, with this template and the saved footer. */
@@ -104,18 +126,22 @@ export function EmailTemplateEditor({ templateId, onBack }: EmailTemplateEditorP
     );
   }
 
+  const backLink = (
+    <button
+      type="button"
+      onClick={() => leave(onBack)}
+      className="inline-flex w-fit items-center gap-1 rounded text-sm text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
+    >
+      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+      Back to transactional emails
+    </button>
+  );
+
   if (!template) {
     return (
       <div className="space-y-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex w-fit items-center gap-1 rounded text-sm text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
-        >
-          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          Back to transactional emails
-        </button>
-        <p>Template not found</p>
+        {backLink}
+        <ErrorState title="This email could not be loaded" onRetry={() => void loadTemplate()} />
       </div>
     );
   }
@@ -123,16 +149,7 @@ export function EmailTemplateEditor({ templateId, onBack }: EmailTemplateEditorP
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2">
-        <div>
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex w-fit items-center gap-1 rounded text-sm text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            Back to transactional emails
-          </button>
-        </div>
+        <div>{backLink}</div>
         <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-end sm:justify-between border-b pb-6 mt-2">
           <div>
             <h1 className="text-[26px] leading-tight font-semibold tracking-tight text-nw-ink">
@@ -200,7 +217,7 @@ export function EmailTemplateEditor({ templateId, onBack }: EmailTemplateEditorP
                       <FormattedTextBox
                         label="Email Body"
                         value={template.bodyHtml}
-                        onChange={(value) => setTemplate({ ...template, bodyHtml: value })}
+                        onChange={changeBody}
                         className="h-[350px]"
                         modules={{
                           toolbar: [
@@ -311,15 +328,6 @@ export function EmailTemplateEditor({ templateId, onBack }: EmailTemplateEditorP
               </Button>
               <div className="w-px h-4 bg-border mx-1" aria-hidden="true" />
               <EmailSchemeToggle value={scheme} onChange={setScheme} />
-              <div className="w-px h-4 bg-border mx-1" aria-hidden="true" />
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setTemplate({ ...template })}
-                aria-label="Refresh preview"
-              >
-                <RefreshCw className="h-4 w-4" />
-              </Button>
             </div>
           </div>
           <div className="flex-1 overflow-auto p-4 flex items-start justify-center bg-gray-50/50">
@@ -333,6 +341,7 @@ export function EmailTemplateEditor({ templateId, onBack }: EmailTemplateEditorP
           </div>
         </div>
       </div>
+      {leaveDialog}
     </div>
   );
 }

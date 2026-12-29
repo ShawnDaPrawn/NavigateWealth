@@ -104,7 +104,7 @@ describe('what belongs to one person', () => {
       } else {
         // A client can be selected by name from more than one matching record.
         const box = search();
-        if (mode === 'a new search') write(box, 'CLIENT2');
+        if (mode === 'a new search') write(box, other.email);
         fireEvent.click(screen.getByText(other.email));
       }
       expect(input(/e.g. 1234/).value).toBe('');

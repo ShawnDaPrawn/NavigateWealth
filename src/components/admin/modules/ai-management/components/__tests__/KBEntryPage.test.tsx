@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, renderInRouter as render, screen, waitFor } from '@/test/utils';
 import type { KBEntry } from '../../types';
 
 import { KBEntryPage } from '../KBEntryPage';
@@ -29,6 +29,29 @@ describe('KBEntryPage', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Back to knowledge' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['typed', () => fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'A' } })],
+    ['chosen', () => fireEvent.click(screen.getByRole('radio', { name: /^Draft/ }))],
+  ])('asks before it is left with something %s, and not while it is saved', (_what, fillIn) => {
+    const onClose = vi.fn();
+    const page = (isSubmitting: boolean) => (
+      <KBEntryPage onClose={onClose} entry={null} onSubmit={vi.fn()} isSubmitting={isSubmitting} />
+    );
+    const { rerender } = render(page(false));
+    const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    fillIn();
+    press('Cancel');
+    press('Stay on Page');
+    press('Back to knowledge');
+    expect(onClose).not.toHaveBeenCalled();
+    press('Discard Changes');
+    expect(onClose).toHaveBeenCalledOnce();
+
+    rerender(page(true));
+    press('Cancel');
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 

@@ -5,7 +5,7 @@
  * estate calculation itself is real.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@/test/utils';
+import { fireEvent, renderInRouter as render, screen, waitFor } from '@/test/utils';
 
 const { autoPopulateInputsMock, saveSessionMock, startPrefillMock } = vi.hoisted(() => ({
   autoPopulateInputsMock: vi.fn(),

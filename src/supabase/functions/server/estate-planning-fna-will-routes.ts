@@ -171,7 +171,7 @@ app.post('/wills/create', async (c) => {
       version,
       status: 'draft',
       data,
-      createdBy: user?.email || user?.id || 'admin',
+      createdBy: user?.id || user?.email || 'admin',
       createdAt: timestamp,
       updatedAt: timestamp,
       finalizedAt: null,

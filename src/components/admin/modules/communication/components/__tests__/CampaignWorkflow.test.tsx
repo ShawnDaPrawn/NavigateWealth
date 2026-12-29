@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, renderInRouter, screen, waitFor, within } from '@/test/utils';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 import { communicationApi } from '../../api';
@@ -190,7 +190,7 @@ it('enforces the WhatsApp message limit at 4096 characters', () => {
 });
 
 it('saves transactional greeting changes without replacing the message body', async () => {
-  render(<EmailTemplateEditor templateId="welcome" onBack={vi.fn()} />);
+  renderInRouter(<EmailTemplateEditor templateId="welcome" onBack={vi.fn()} />);
   fireEvent.change(await screen.findByDisplayValue('Hello'), { target: { value: 'Good day' } });
   const save = screen.getByRole('button', { name: 'Save changes' });
   fireEvent.click(save);
@@ -201,7 +201,7 @@ it('saves transactional greeting changes without replacing the message body', as
 });
 
 it('round-trips stored footer breaks through a multiline address field', async () => {
-  render(<GlobalFooterEditor onBack={vi.fn()} />);
+  renderInRouter(<GlobalFooterEditor onBack={vi.fn()} />);
   const address = await screen.findByPlaceholderText(/Enter physical address/);
   expect((address as HTMLTextAreaElement).value).toBe('Office\nPretoria');
   fireEvent.change(address, { target: { value: 'Branch\nDurban' } });

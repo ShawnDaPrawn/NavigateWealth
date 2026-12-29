@@ -46,6 +46,46 @@ it('matches on the client identity number, returns the matching profile and allo
   expect(select).toHaveBeenLastCalledWith(null);
 });
 
+it('finds a client by first and last name together, and by an ID number stored on the profile', async () => {
+  const filler = Array.from({ length: 24 }, (_, i) => ({ id: `f${i}`, name: `Filler Person${i}` }));
+  get.mockResolvedValue({
+    users: [
+      ...filler,
+      {
+        id: 'one',
+        email: 'ada@example.test',
+        user_metadata: { firstName: 'Ada', surname: 'Oldname' },
+        profile: { firstName: 'Ada', lastName: 'Example', idNumber: '9001015000082' },
+      },
+    ],
+  });
+  render(<ClientPicker selectedClient={null} onSelect={vi.fn()} />);
+  const input = screen.getByRole('combobox');
+  const search = (value: string) => fireEvent.change(input, { target: { value } });
+  fireEvent.focus(input);
+  expect(await screen.findByText(/The first 20 of 25/)).toBeTruthy();
+  expect(screen.getAllByRole('option')).toHaveLength(20);
+  for (const words of ['ada example', ' Ada Example ', '9001015000082']) {
+    search(words);
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    expect(screen.getByText('Ada Example')).toBeTruthy();
+  }
+  expect(screen.queryByText(/The first 20/)).toBeNull();
+  search('Oldname');
+  expect(screen.getByText('No clients found')).toBeTruthy();
+});
+
+it('says that the clients could not be loaded, and tries again', async () => {
+  get.mockRejectedValueOnce(new Error('offline'));
+  render(<ClientPicker selectedClient={null} onSelect={vi.fn()} />);
+  fireEvent.focus(screen.getByRole('combobox'));
+  expect(await screen.findByText('The clients could not be loaded.')).toBeTruthy();
+  expect(screen.queryByText('No clients found')).toBeNull();
+  get.mockResolvedValue({ users: [{ id: 'two', name: 'Other Example' }] });
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('Other Example')).toBeTruthy();
+});
+
 it('retains unsaved changes until explicitly discarded and closes a clean edit without prompting', () => {
   const cancel = vi.fn();
   const record = { name: 'Old' };

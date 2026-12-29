@@ -68,8 +68,10 @@ import { ErrorState } from '../../../layout/page';
 import { useClientWills, type WillSummary } from '../hooks/useClientWills';
 import { downloadWillPdf, type WillRecord } from '../utils/will-pdf-generator';
 import { willTime } from '../utils/willTime';
+import { writtenWill } from '../utils/writtenWill';
 import { WillChatInterface } from './WillChatInterface';
 import { EstateDocumentsSection } from './EstateDocumentsSection';
+import { FinaliseWill } from './FinaliseWill';
 
 interface WillManagementViewProps {
   clientId: string;
@@ -118,7 +120,7 @@ export function WillManagementView({
       );
       if (!result.success || !result.data) throw new Error(result.error || 'Will not found');
 
-      downloadWillPdf(result.data as WillRecord);
+      await downloadWillPdf(result.data as WillRecord);
       toast.success('PDF downloaded successfully');
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Unknown error';
@@ -218,7 +220,7 @@ export function WillManagementView({
         className: 'bg-amber-100 text-amber-800 hover:bg-amber-100',
       },
       finalized: {
-        label: 'Finalized',
+        label: 'Finalised',
         className: 'bg-amber-100 text-amber-800 hover:bg-amber-100',
       },
       signed: { label: 'Signed', className: 'bg-green-100 text-green-800 hover:bg-green-100' },
@@ -260,9 +262,7 @@ export function WillManagementView({
         throw new Error(result.error || 'Failed to discard draft');
       }
 
-      const typeLabel =
-        discardTarget.type === 'living_will' ? 'Living Will' : 'Last Will & Testament';
-      toast.success(`Draft ${typeLabel} discarded`, {
+      toast.success(`Draft ${getDiscardTypeLabel(discardTarget)} discarded`, {
         description: `Version ${discardTarget.version} has been permanently removed.`,
       });
 
@@ -464,8 +464,6 @@ export function WillManagementView({
                             )}
                           </TooltipContent>
                         </Tooltip>
-                      ) : canAttachSigned(will) ? (
-                        <span className="text-sm text-muted-foreground">—</span>
                       ) : (
                         <span className="text-sm text-muted-foreground">—</span>
                       )}
@@ -487,8 +485,8 @@ export function WillManagementView({
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex gap-1 justify-end flex-wrap">
-                        {/* Resume draft */}
-                        {will.status === 'draft' && (
+                        {/* A will the AI builder wrote is a text; the form cannot open it. */}
+                        {will.status === 'draft' && !writtenWill(will.data) && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -498,6 +496,7 @@ export function WillManagementView({
                             Resume
                           </Button>
                         )}
+                        {will.status === 'draft' && <FinaliseWill will={will} onDone={loadWills} />}
 
                         {/* View system-generated will */}
                         <Button variant="ghost" size="sm" onClick={() => onViewWill(will.id)}>
@@ -647,7 +646,7 @@ export function WillManagementView({
                   <FileText className="h-5 w-5 text-amber-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-muted-foreground">Finalized</p>
+                  <p className="text-sm text-muted-foreground">Finalised</p>
                   <p className="text-2xl font-bold">
                     {
                       wills.filter((w) => ['published', 'finalized', 'signed'].includes(w.status))
@@ -803,7 +802,7 @@ export function WillManagementView({
                 this {removeSignedTarget ? getDiscardTypeLabel(removeSignedTarget) : ''}.
               </span>
               <span className="block text-muted-foreground">
-                The will status will revert to &ldquo;Finalized&rdquo;. You can re-attach a signed
+                The will status will revert to &ldquo;Finalised&rdquo;. You can re-attach a signed
                 copy later.
               </span>
             </AlertDialogDescription>

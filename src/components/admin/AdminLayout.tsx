@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, Fragment } from 'react';
 import { usePendingCounts } from './hooks/usePendingCounts';
 import { Menu, ChevronRight, Search, X } from 'lucide-react';
 import { cn } from '../ui/utils';
+import { useOptionalUnsavedChangesRegistry } from '../shared/unsaved-changes';
 
 import { Sidebar } from './layout/Sidebar';
 import { GlobalSearch } from './layout/GlobalSearch';
@@ -37,6 +38,11 @@ export function AdminLayout({ activeModule, onModuleChange, children }: AdminLay
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
   const pendingCounts = usePendingCounts();
+
+  // A step of the path leaves what is open below it, so it asks like any other way out.
+  const unsavedChanges = useOptionalUnsavedChangesRegistry();
+  const follow = (goBack: () => void) =>
+    unsavedChanges ? unsavedChanges.tryLeaveAny(goBack) : goBack();
 
   // The theme lives on <html> rather than on this tree, so dialogs, sheets,
   // menus and tooltips (portalled to <body>) are themed too. It comes off
@@ -144,7 +150,7 @@ export function AdminLayout({ activeModule, onModuleChange, children }: AdminLay
                               <button
                                 type="button"
                                 className={cn(crumbLink, 'truncate')}
-                                onClick={crumb.onClick}
+                                onClick={() => follow(crumb.onClick!)}
                               >
                                 {crumb.label}
                               </button>

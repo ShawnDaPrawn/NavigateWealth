@@ -1,7 +1,17 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readPdfPages } from '@/test/pdfText';
-import { generateWillPdf, type WillDataPayload, type WillRecord } from '../will-pdf-generator';
+import { generateTextPdf } from '../../components/willChat/willTextPdf';
+import {
+  downloadWillPdf,
+  generateWillPdf,
+  type WillDataPayload,
+  type WillRecord,
+} from '../will-pdf-generator';
+
+vi.mock('../../components/willChat/willTextPdf', () => ({
+  generateTextPdf: vi.fn().mockResolvedValue(undefined),
+}));
 
 const personalDetails = {
   fullName: 'Jo Nkosi',
@@ -227,4 +237,10 @@ describe('living will', () => {
       expect(text).toContain('8. SIGNATURES');
     },
   );
+});
+
+it('prints a will the AI builder wrote as the text it is', async () => {
+  const data = { aiGenerated: true, willText: '1. REVOCATION' } as unknown as WillDataPayload;
+  await downloadWillPdf({ ...record, type: 'last_will', clientName: 'Jo Nkosi', data });
+  expect(generateTextPdf).toHaveBeenCalledWith('1. REVOCATION', 'Jo Nkosi');
 });

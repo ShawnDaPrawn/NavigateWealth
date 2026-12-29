@@ -147,3 +147,49 @@ it('says when the earlier interviews could not be loaded, and does not call the 
   await screen.findByText('Resume');
   expect(screen.queryByText('Unable to load the earlier interviews')).toBeNull();
 });
+
+it('saves the next interview and a later version of the same will too', async () => {
+  show(true);
+  const ready = { success: true, data: { messages: [], willReady: true, outputPack } };
+  const sessions = { success: true, data: [{ ...session, willReady: true }] };
+  api.get.mockResolvedValueOnce(ready).mockResolvedValueOnce(sessions).mockResolvedValueOnce(ready);
+  api.post.mockResolvedValueOnce({ success: true, data: { willId: 'w1' } }).mockResolvedValueOnce({
+    success: true,
+    data: { assistantReply: 'Changed', willReady: true, outputPack },
+  });
+  fireEvent.click(await screen.findByText('View'));
+  await screen.findByText('Will Ready');
+  click('Save Will');
+  confirm('Save Will');
+  await screen.findByRole('button', { name: 'Saved' });
+
+  const input = screen.getByRole('textbox');
+  fireEvent.change(input, { target: { value: 'Another executor' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await screen.findByRole('button', { name: 'Save Will' });
+
+  api.post.mockResolvedValueOnce({ success: true, data: { willId: 'w2' } });
+  click('Save Will');
+  confirm('Save Will');
+  await screen.findByRole('button', { name: 'Saved' });
+  click('Sessions');
+  fireEvent.click(await screen.findByText('View'));
+  await screen.findByRole('button', { name: 'Save Will' });
+});
+
+it('says that a PDF is there only once it is', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  show(true);
+  api.get.mockResolvedValueOnce({
+    success: true,
+    data: { messages: [], willReady: true, outputPack },
+  });
+  pdf.mockRejectedValueOnce(new Error('No space')).mockResolvedValueOnce(undefined);
+  fireEvent.click(await screen.findByText('View'));
+  await screen.findByText('Will Ready');
+  click('PDF');
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to generate PDF'));
+  expect(toast.success).not.toHaveBeenCalled();
+  click('PDF');
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('PDF downloaded'));
+});

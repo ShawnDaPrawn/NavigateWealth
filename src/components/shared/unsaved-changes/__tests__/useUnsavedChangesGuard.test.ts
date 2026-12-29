@@ -118,7 +118,7 @@ describe('useUnsavedChangesGuard', () => {
     });
 
     await act(async () => {
-      await result.current.dialogProps.onSaveAndLeave();
+      await result.current.dialogProps.onSaveAndLeave!();
     });
 
     expect(onSave).toHaveBeenCalledTimes(1);
@@ -141,7 +141,7 @@ describe('useUnsavedChangesGuard', () => {
     });
 
     await act(async () => {
-      await result.current.dialogProps.onSaveAndLeave();
+      await result.current.dialogProps.onSaveAndLeave!();
     });
 
     expect(onSave).toHaveBeenCalledTimes(1);
@@ -168,7 +168,7 @@ describe('useUnsavedChangesGuard', () => {
       const { leave, result } = guardWithNestedAction();
 
       await act(async () => {
-        await result.current.dialogProps.onSaveAndLeave();
+        await result.current.dialogProps.onSaveAndLeave!();
       });
 
       expect(onSave).toHaveBeenCalledTimes(1);
@@ -193,7 +193,7 @@ describe('useUnsavedChangesGuard', () => {
       const { leave, result } = guardWithNestedAction();
 
       await act(async () => {
-        await result.current.dialogProps.onSaveAndLeave();
+        await result.current.dialogProps.onSaveAndLeave!();
       });
       expect(leave).not.toHaveBeenCalled();
 
@@ -231,7 +231,7 @@ describe('useUnsavedChangesGuard', () => {
       rerender();
 
       await act(async () => {
-        await result.current.dialogProps.onSaveAndLeave();
+        await result.current.dialogProps.onSaveAndLeave!();
       });
 
       expect(mockBlocker.proceed).toHaveBeenCalledTimes(1);

@@ -1,9 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
+import {
+  createDefaultLivingWillData,
+  createDefaultWillData,
+  type LivingWillData,
+} from '../WillDraftingTypes';
 import { WillManagementView } from '../WillManagementView';
 
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }));
 const pdf = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/api', () => ({ api }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -62,7 +67,7 @@ it('names who drafted a will, never by their sign-in code', async () => {
     ],
   });
   show();
-  expect((await screen.findByRole('row', { name: /Finalized/ })).textContent).toContain(
+  expect((await screen.findByRole('row', { name: /Finalised/ })).textContent).toContain(
     'Lerato Dube',
   );
   expect(screen.queryByText(/code-/)).toBeNull();
@@ -76,8 +81,8 @@ it('sorts newest first, filters by type and refreshes only after discarding the 
     .mockResolvedValueOnce({ success: false, error: 'Locked' })
     .mockResolvedValueOnce({ success: true });
   show();
-  await screen.findByRole('row', { name: /Finalized/ });
-  expect(screen.getAllByRole('row')[1].textContent).toContain('Finalized');
+  await screen.findByRole('row', { name: /Finalised/ });
+  expect(screen.getAllByRole('row')[1].textContent).toContain('Finalised');
   expect(within(screen.getByRole('row', { name: /Living Will/ })).queryByText('Attach')).toBeNull();
   const original = Element.prototype.scrollIntoView;
   Element.prototype.scrollIntoView = vi.fn();
@@ -89,7 +94,7 @@ it('sorts newest first, filters by type and refreshes only after discarding the 
   } finally {
     Element.prototype.scrollIntoView = original;
   }
-  expect(screen.queryByRole('row', { name: /Finalized/ })).toBeNull();
+  expect(screen.queryByRole('row', { name: /Finalised/ })).toBeNull();
   click('Discard');
   click('Cancel');
   expect(api.delete).not.toHaveBeenCalled();
@@ -102,7 +107,7 @@ it('sorts newest first, filters by type and refreshes only after discarding the 
   fireEvent.click(await screen.findByText('Show All Will Types'));
   expect(api.delete).toHaveBeenLastCalledWith(base + 'd1');
   expect(api.get).toHaveBeenLastCalledWith(base + 'client/c4');
-  expect(row().getByText('Finalized')).toBeTruthy();
+  expect(row().getByText('Finalised')).toBeTruthy();
   expect(screen.queryByText('Draft')).toBeNull();
 });
 
@@ -180,7 +185,7 @@ it('keeps the signed scan separate from the generated PDF and reverts only that 
   expect(screen.getByText('Attached')).toBeTruthy();
   action('Remove signed copy');
   click('Remove Signed Copy');
-  await screen.findByRole('row', { name: /Finalized/ });
+  await screen.findByRole('row', { name: /Finalised/ });
   expect(api.delete).toHaveBeenLastCalledWith(base + 'f1/signed-document');
   expect(screen.queryByText('Attached')).toBeNull();
   expect(screen.getByText('Draft')).toBeTruthy();
@@ -201,5 +206,152 @@ it('never says that a client has no will when the list could not be loaded', asy
     expect(screen.queryByText('No Wills Drafted')).toBeNull();
     click('Try again');
   }
-  await screen.findByRole('row', { name: /Finalized/ });
+  await screen.findByRole('row', { name: /Finalised/ });
+});
+
+const inWindow = (name: string) =>
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name }));
+
+it('makes a complete draft final after a question, so that a signed copy can be attached', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const empty = createDefaultLivingWillData();
+  const answers: LivingWillData = {
+    ...empty,
+    personalDetails: {
+      ...empty.personalDetails,
+      fullName: 'Lee',
+      idNumber: 'P-1',
+      dateOfBirth: '1970-02-01',
+      physicalAddress: '1 Main Road',
+    },
+    lifeSustainingTreatment: {
+      ventilator: 'refuse',
+      cpr: 'refuse',
+      artificialNutrition: 'limited',
+      dialysis: 'refuse',
+      antibiotics: 'accept',
+      additionalInstructions: '',
+    },
+    healthcareAgents: [
+      {
+        id: 'a1',
+        name: 'Ana',
+        idNumber: 'P-2',
+        relationship: 'Sister',
+        contactDetails: '',
+        isPrimary: true,
+      },
+    ],
+  };
+  const stored = (data: LivingWillData) => ({ success: true, data: { ...draft, data } });
+  api.get
+    .mockResolvedValueOnce({ success: true, data: [draft] })
+    .mockResolvedValueOnce(
+      stored({
+        ...answers,
+        // "Save & exit" keeps a draft with only a name and a number in it.
+        personalDetails: { ...answers.personalDetails, dateOfBirth: '', physicalAddress: ' ' },
+        healthcareAgents: [],
+        lifeSustainingTreatment: { ...answers.lifeSustainingTreatment, dialysis: '' },
+      }),
+    )
+    .mockResolvedValueOnce(stored(answers))
+    .mockResolvedValueOnce(stored(answers))
+    .mockResolvedValueOnce(stored(answers))
+    .mockResolvedValueOnce({ success: true, data: [{ ...draft, status: 'finalized' }] });
+  api.put
+    .mockRejectedValueOnce(new Error('No connection'))
+    .mockResolvedValueOnce({ success: true });
+  show();
+  await screen.findByText('Draft');
+  // The server refuses a signed copy for a draft.
+  expect(screen.queryByText('Attach')).toBeNull();
+
+  click('Finalise');
+  await waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith('This will is not complete yet', {
+      description:
+        'Date of birth is required. Physical address is required. ' +
+        'At least one healthcare agent is required. Choose what the client wants for: Dialysis',
+    }),
+  );
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+
+  click('Finalise');
+  await screen.findByText('Finalise this will?');
+  inWindow('Cancel');
+  await waitFor(() => expect(button('Finalise').disabled).toBe(false));
+  expect(api.put).not.toHaveBeenCalled();
+
+  click('Finalise');
+  await screen.findByText('Finalise this will?');
+  inWindow('Finalise');
+  await waitFor(() =>
+    expect(toast.error).toHaveBeenLastCalledWith('The will could not be finalised', {
+      description: 'No connection',
+    }),
+  );
+  expect(screen.getByText('Draft')).toBeTruthy();
+
+  click('Finalise');
+  await screen.findByText('Finalise this will?');
+  inWindow('Finalise');
+  await screen.findByText('Attach');
+  expect(api.put).toHaveBeenLastCalledWith(base + 'd1/finalize', {});
+  expect(screen.queryByRole('button', { name: 'Finalise' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+});
+
+it('names what the form only advises before a will becomes final, and leaves it to the adviser', async () => {
+  const will = { ...draft, type: 'last_will' };
+  const personalDetails = {
+    ...createDefaultWillData().personalDetails,
+    fullName: 'Lee',
+    idNumber: 'P-1',
+    dateOfBirth: '1970-02-01',
+    physicalAddress: '1 Main Road',
+  };
+  const heir = { id: 'h1', name: 'Ana', idNumber: '', relationship: 'Child', percentage: 60 };
+  api.get
+    .mockResolvedValueOnce({ success: true, data: [will] })
+    // A draft of an older form, without a list of executors.
+    .mockResolvedValueOnce({
+      success: true,
+      data: { ...will, data: { personalDetails, beneficiaries: [heir] } },
+    })
+    .mockResolvedValueOnce({ success: true, data: [{ ...will, status: 'finalized' }] });
+  api.put.mockResolvedValueOnce({ success: true });
+  show();
+  await screen.findByText('Draft');
+  click('Finalise');
+  await screen.findByText('Finalise this will?');
+  expect(screen.getByRole('alertdialog').textContent).toContain(
+    'Please check first: At least one executor is recommended. ' +
+      'Beneficiary percentages total 60% — should equal 100%.',
+  );
+  expect(toast.error).not.toHaveBeenCalled();
+  inWindow('Finalise');
+  await screen.findByText('Attach');
+  expect(api.put).toHaveBeenCalledWith(base + 'd1/finalize', {});
+});
+
+it('does not offer the form for a will the AI builder wrote, and can still make it final', async () => {
+  const written = {
+    ...draft,
+    type: 'last_will',
+    data: { aiGenerated: true, willText: '1. REVOCATION' },
+  };
+  api.get
+    .mockResolvedValueOnce({ success: true, data: [written] })
+    .mockResolvedValueOnce({ success: true, data: written })
+    .mockResolvedValueOnce({ success: true, data: [{ ...written, status: 'finalized' }] });
+  api.put.mockResolvedValueOnce({ success: true });
+  show();
+  await screen.findByText('Draft');
+  expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+  click('Finalise');
+  await screen.findByText('Finalise this will?');
+  inWindow('Finalise');
+  await screen.findByText('Attach');
+  expect(api.put).toHaveBeenCalledWith(base + 'd1/finalize', {});
 });

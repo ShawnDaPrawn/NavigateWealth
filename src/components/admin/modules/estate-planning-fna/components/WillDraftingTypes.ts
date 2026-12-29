@@ -80,15 +80,18 @@ export interface HealthcareAgent {
   isPrimary: boolean;
 }
 
+/** What the client wants for one treatment. Empty until somebody has answered. */
+export type TreatmentChoice = 'accept' | 'refuse' | 'limited' | '';
+
 export interface LivingWillData {
   personalDetails: PersonalDetails;
   healthcareAgents: HealthcareAgent[];
   lifeSustainingTreatment: {
-    ventilator: 'accept' | 'refuse' | 'limited';
-    cpr: 'accept' | 'refuse' | 'limited';
-    artificialNutrition: 'accept' | 'refuse' | 'limited';
-    dialysis: 'accept' | 'refuse' | 'limited';
-    antibiotics: 'accept' | 'refuse' | 'limited';
+    ventilator: TreatmentChoice;
+    cpr: TreatmentChoice;
+    artificialNutrition: TreatmentChoice;
+    dialysis: TreatmentChoice;
+    antibiotics: TreatmentChoice;
     additionalInstructions: string;
   };
   painManagement: {
@@ -167,16 +170,17 @@ export const createDefaultLivingWillData = (): LivingWillData => ({
   },
   healthcareAgents: [],
   lifeSustainingTreatment: {
-    ventilator: 'refuse',
-    cpr: 'refuse',
-    artificialNutrition: 'refuse',
-    dialysis: 'refuse',
-    antibiotics: 'accept',
+    ventilator: '',
+    cpr: '',
+    artificialNutrition: '',
+    dialysis: '',
+    antibiotics: '',
     additionalInstructions: '',
   },
   painManagement: {
-    comfortCareOnly: true,
-    maximumPainRelief: true,
+    // Both are requests. The client makes them, not the form.
+    comfortCareOnly: false,
+    maximumPainRelief: false,
     additionalInstructions: '',
   },
   organDonation: {

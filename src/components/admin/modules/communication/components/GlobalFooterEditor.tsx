@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
@@ -8,52 +8,42 @@ import { Loader2, ChevronLeft, Save, Globe, Mail, Phone, Building } from 'lucide
 import { communicationApi } from '../api';
 import { EmailFooterSettings } from '../types';
 import { toast } from 'sonner';
+import { ErrorState } from '../../../layout/page';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
 
 interface GlobalFooterEditorProps {
   onBack: () => void;
 }
 
-const DEFAULT_SETTINGS: EmailFooterSettings = {
-  companyName: '',
-  address: '',
-  contactEmail: '',
-  contactPhone: '',
-  socialLinks: {
-    linkedin: '',
-    instagram: '',
-    facebook: '',
-    twitter: '',
-  },
-  copyrightText: '© {{Year}} Navigate Wealth. All rights reserved.',
-};
-
 export function GlobalFooterEditor({ onBack }: GlobalFooterEditorProps) {
-  const [settings, setSettings] = useState<EmailFooterSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<EmailFooterSettings | null>(null);
+  // As it is stored. Every edit makes a new object, so the two differ from then on.
+  const [stored, setStored] = useState<EmailFooterSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    loadSettings();
-  }, []);
-
-  const loadSettings = async () => {
+  const loadSettings = useCallback(async () => {
     setLoading(true);
     try {
       const data = await communicationApi.getFooterSettings();
-      // Convert HTML breaks to newlines for WYSIWYG editing
-      if (data.address) {
-        data.address = data.address.replace(/<br\s*\/?>/gi, '\n');
-      }
-      setSettings(data);
+      // The address is stored with HTML breaks and typed with new lines.
+      const shown = { ...data, address: (data.address ?? '').replace(/<br\s*\/?>/gi, '\n') };
+      setSettings(shown);
+      setStored(shown);
     } catch (error) {
       toast.error('Failed to load footer settings');
       console.error(error);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    void loadSettings();
+  }, [loadSettings]);
 
   const handleSave = async () => {
+    if (!settings) return;
     setSaving(true);
     try {
       // Convert newlines to HTML breaks for storage/email rendering
@@ -63,6 +53,7 @@ export function GlobalFooterEditor({ onBack }: GlobalFooterEditorProps) {
       };
 
       await communicationApi.saveFooterSettings(settingsToSave);
+      setStored(settings);
       toast.success('Footer settings saved successfully');
     } catch (error) {
       toast.error('Failed to save footer settings');
@@ -71,6 +62,12 @@ export function GlobalFooterEditor({ onBack }: GlobalFooterEditorProps) {
       setSaving(false);
     }
   };
+
+  const { leave, leaveDialog } = useUnfinishedWork({
+    unfinished: settings !== stored,
+    message:
+      'What you changed in the footer is not saved, and is lost when you leave. To keep it, stay and choose Save changes.',
+  });
 
   if (loading) {
     return (
@@ -81,19 +78,35 @@ export function GlobalFooterEditor({ onBack }: GlobalFooterEditorProps) {
     );
   }
 
+  const backLink = (
+    <button
+      type="button"
+      onClick={() => leave(onBack)}
+      className="inline-flex w-fit items-center gap-1 rounded text-sm text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
+    >
+      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+      Back to transactional emails
+    </button>
+  );
+
+  // Never an empty form here: saving it would replace the footer of every email.
+  if (!settings) {
+    return (
+      <div className="space-y-4">
+        {backLink}
+        <ErrorState
+          title="The footer could not be loaded"
+          description="It is still stored as it was."
+          onRetry={() => void loadSettings()}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2">
-        <div>
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex w-fit items-center gap-1 rounded text-sm text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            Back to transactional emails
-          </button>
-        </div>
+        <div>{backLink}</div>
         <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-end sm:justify-between border-b pb-6 mt-2">
           <div>
             <h1 className="text-[26px] leading-tight font-semibold tracking-tight text-nw-ink">
@@ -251,6 +264,7 @@ export function GlobalFooterEditor({ onBack }: GlobalFooterEditorProps) {
           </Card>
         </div>
       </div>
+      {leaveDialog}
     </div>
   );
 }

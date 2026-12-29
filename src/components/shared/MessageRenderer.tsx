@@ -240,7 +240,12 @@ function renderMarkdownLines(text: string, keyPrefix: string, _isUser: boolean):
         i++;
       }
       elements.push(
-        <ol key={`${keyPrefix}-ol${elemIdx++}`} className="list-decimal pl-5 my-1 space-y-0.5">
+        // A list goes on after a paragraph with its own number, not with 1 again.
+        <ol
+          key={`${keyPrefix}-ol${elemIdx++}`}
+          start={cl.number}
+          className="list-decimal pl-5 my-1 space-y-0.5"
+        >
           {items.map((item, ii) => (
             <li key={ii} className="leading-relaxed">
               {renderInline(item, `${keyPrefix}-ol${elemIdx}-${ii}`)}

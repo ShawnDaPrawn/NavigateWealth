@@ -5,8 +5,8 @@
  */
 import { useCallback, useState } from 'react';
 import { fetchClientDirectory } from '../../../../../shared/api/clientDirectory';
+import { directoryPerson, isClosedAccount } from '../../../../../shared/client-profile';
 import { logger } from '../../../../../utils/logger';
-import { resolvePersonName } from '../../../../../utils/personName';
 
 export interface SystemClient {
   id: string;
@@ -34,37 +34,17 @@ interface DirectoryClient {
 }
 
 /** Nobody is asked to sign whose application was declined or whose account is not open. */
-const NOT_ASKED = ['declined', 'suspended', 'closed'];
-
-const canBeAsked = ({ deleted, suspended, account_status, application_status }: DirectoryClient) =>
-  !deleted &&
-  !suspended &&
-  !NOT_ASKED.includes(account_status ?? '') &&
-  !NOT_ASKED.includes(application_status ?? '');
+const canBeAsked = (client: DirectoryClient) =>
+  !isClosedAccount(client) && client.application_status !== 'declined';
 
 function toSystemClient(entry: DirectoryClient): SystemClient {
-  // What was corrected last stands flat on the profile. The nested block and the
-  // sign-in account can still hold the name or ID number of the first day.
-  const { personalInformation, ...latest } = entry.profile ?? {};
-  const own = { ...(personalInformation as object | undefined), ...latest } as Record<
-    'firstName' | 'lastName' | 'idNumber' | 'passportNumber',
-    string | undefined
-  >;
-  const { firstName, lastName } = resolvePersonName({
-    profileFirstName: own.firstName,
-    profileLastName: own.lastName,
-    metadataFirstName: entry.user_metadata?.firstName as string | undefined,
-    metadataLastName: entry.user_metadata?.surname as string | undefined,
-    fullName: entry.name,
-    fallbackFirstName: '',
-    fallbackLastName: '',
-  });
+  const { name, idNumber } = directoryPerson(entry);
   return {
     id: entry.id,
-    name: `${firstName} ${lastName}`.trim(),
+    name,
     email: entry.email || '',
     status: (entry.application_status || 'active').replace(/_/g, ' '),
-    nationalId: own.idNumber?.trim() || own.passportNumber?.trim() || undefined,
+    nationalId: idNumber,
   };
 }
 

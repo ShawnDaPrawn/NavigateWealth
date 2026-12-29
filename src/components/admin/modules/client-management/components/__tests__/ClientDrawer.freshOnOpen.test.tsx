@@ -17,10 +17,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeTestQueryClient } from '@/test/utils';
 
 const mockGet = vi.fn();
-const { complianceDirty, complianceTryAction } = vi.hoisted(() => ({
-  complianceDirty: { value: false },
-  complianceTryAction: vi.fn(),
-}));
+const { dirtyTab, tryAction, unsavedWorkOn } = vi.hoisted(() => {
+  const dirtyTab = { value: '' };
+  const tryAction = vi.fn();
+  /** What a tab does while it holds something unsaved, for the tab that `dirtyTab` names. */
+  const unsavedWorkOn = async (tab: string) => {
+    const { useEffect } = await import('react');
+    const { useOptionalUnsavedChangesRegistry } =
+      await import('@/components/shared/unsaved-changes/UnsavedChangesRegistry');
+    return () => {
+      const registry = useOptionalUnsavedChangesRegistry();
+      useEffect(() => {
+        if (!registry || dirtyTab.value !== tab) return;
+        registry.register({ id: tab, isDirty: true, tryAction });
+        return () => registry.unregister(tab);
+      }, [registry]);
+    };
+  };
+  return { dirtyTab, tryAction, unsavedWorkOn };
+});
 vi.mock('@/utils/api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/utils/api/client')>();
   return {
@@ -73,10 +88,12 @@ vi.mock('../clientProfile/ClientProfileViewerFull', () => ({ ClientProfileViewer
 vi.mock('../../../../profile-sections/PolicyDetailsSection', async () => {
   const { useState } = await import('react');
   const { usePageTakeover } = await import('../../../../layout/page');
+  const useUnsavedWork = await unsavedWorkOn('policies');
   return {
     PolicyDetailsSection: () => {
       const [open, setOpen] = useState(false);
       usePageTakeover(open);
+      useUnsavedWork();
       return (
         <button onClick={() => setOpen((v) => !v)}>{open ? 'Close wizard' : 'Open wizard'}</button>
       );
@@ -85,23 +102,11 @@ vi.mock('../../../../profile-sections/PolicyDetailsSection', async () => {
 });
 vi.mock('../DocumentsTab', () => ({ DocumentsTab: Empty }));
 vi.mock('../SecurityTab', () => ({ SecurityTab: Empty }));
-// A Compliance tab holding an unsaved edit when `complianceDirty.value` is set.
 vi.mock('../ComplianceTab', async () => {
-  const { useEffect } = await import('react');
-  const { useOptionalUnsavedChangesRegistry } =
-    await import('@/components/shared/unsaved-changes/UnsavedChangesRegistry');
+  const useUnsavedWork = await unsavedWorkOn('compliance');
   return {
     ComplianceTab: () => {
-      const registry = useOptionalUnsavedChangesRegistry();
-      useEffect(() => {
-        if (!registry || !complianceDirty.value) return;
-        registry.register({
-          id: 'compliance-test',
-          isDirty: true,
-          tryAction: complianceTryAction,
-        });
-        return () => registry.unregister('compliance-test');
-      }, [registry]);
+      useUnsavedWork();
       return <div>compliance tab</div>;
     },
   };
@@ -151,8 +156,8 @@ function respond(url: string) {
 beforeEach(() => {
   mockGet.mockReset();
   mockGet.mockImplementation(respond);
-  complianceDirty.value = false;
-  complianceTryAction.mockReset();
+  dirtyTab.value = '';
+  tryAction.mockReset();
 });
 
 describe('ClientDrawer opens on fresh data only', () => {
@@ -340,15 +345,17 @@ describe('Client page', () => {
   });
 });
 
-// The Compliance tab edits the client's compliance record in place. Leaving it
-// with an unsaved edit, by closing the client or by switching tabs, must ask
-// first, as Personal details does.
-describe('Client page with an unsaved Compliance edit', () => {
+// A tab that edits in place (Compliance), or holds a form nobody saved yet (a policy, an
+// analysis): closing the client or switching tabs must ask first, as Personal details does.
+describe.each([
+  ['compliance', 'compliance tab'],
+  ['policies', 'Open wizard'],
+])('Client page with unsaved work on the %s tab', (tab, shown) => {
   function renderGuarded(onOpenChange = vi.fn()) {
-    complianceDirty.value = true;
+    dirtyTab.value = tab;
     render(
       <QueryClientProvider client={makeTestQueryClient()}>
-        <MemoryRouter initialEntries={['/admin?module=clients&client=c-aaron&ctab=compliance']}>
+        <MemoryRouter initialEntries={[`/admin?module=clients&client=c-aaron&ctab=${tab}`]}>
           <UnsavedChangesRegistryProvider>
             <ClientDrawer client={STALE_ROW} open onOpenChange={onOpenChange} />
           </UnsavedChangesRegistryProvider>
@@ -361,19 +368,19 @@ describe('Client page with an unsaved Compliance edit', () => {
 
   it('asks before closing the client', async () => {
     const onOpenChange = renderGuarded();
-    await screen.findByText('compliance tab');
+    await screen.findByText(shown);
     fireEvent.click(screen.getByRole('button', { name: 'Personal clients' }));
-    expect(complianceTryAction).toHaveBeenCalledTimes(1);
+    expect(tryAction).toHaveBeenCalledTimes(1);
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it('asks before switching to another tab', async () => {
     renderGuarded();
-    await screen.findByText('compliance tab');
+    await screen.findByText(shown);
     // Radix fires the change on mouse-down and again on the focus that
     // follows; the guard's dialog holds one pending action either way.
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Notes' }));
-    expect(complianceTryAction).toHaveBeenCalled();
-    expect(screen.getByTestId('search').textContent).toContain('ctab=compliance');
+    expect(tryAction).toHaveBeenCalled();
+    expect(screen.getByTestId('search').textContent).toContain(`ctab=${tab}`);
   });
 });

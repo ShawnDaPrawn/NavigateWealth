@@ -29,6 +29,19 @@ it('keeps interview instructions in order and displays pasted tags as text', () 
   expect(container.querySelector('b')).toBeNull();
 });
 
+it('goes on counting when a paragraph stands between the points of a list', () => {
+  render(
+    <MessageRenderer
+      content={'1. Executor\n\nLerato is the executor.\n\n2. Heirs\n3. Guardians\n\nNobody yet.'}
+    />,
+  );
+  const lists = screen.getAllByRole<HTMLOListElement>('list');
+  expect(lists.map((list) => [list.start, list.children.length])).toEqual([
+    [1, 1],
+    [2, 2],
+  ]);
+});
+
 /**
  * Vasco writes an article's name in italics, and the website showed it with its
  * asterisks: "Navigate Wealth's article *Before you put it in a trust* explains".

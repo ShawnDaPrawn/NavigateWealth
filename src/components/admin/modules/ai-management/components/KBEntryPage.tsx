@@ -41,6 +41,7 @@ import {
 } from '../../../../ui/select';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../../ui/collapsible';
 import { cn } from '../../../../ui/utils';
+import { useFilledIn, useUnfinishedWork } from '../../../../shared/unsaved-changes';
 import {
   KB_ENTRY_TYPE_CONFIG,
   KB_DEFAULT_CATEGORIES,
@@ -49,10 +50,16 @@ import {
   KB_MAX_CONTENT_CHARS,
   KB_MAX_LONG_CONTENT_CHARS,
   ADVISER_ASSISTANT_ID,
-  importanceFromPriority,
   priorityFromImportance,
-  type KBImportance,
 } from '../constants';
+import {
+  AVAILABILITY,
+  EMPTY_ENTRY,
+  isLongFormat,
+  looksLikeWebAddress,
+  toFormValues,
+  type KBEntryFormValues,
+} from '../kbEntryForm';
 import { formatDateTime } from '../format';
 import {
   DocumentReadError,
@@ -84,79 +91,6 @@ interface KBEntryPageProps {
   submittingLabel?: string;
 }
 
-interface FormValues {
-  title: string;
-  type: KBEntryType;
-  status: KBEntryStatus;
-  content: string;
-  question: string;
-  answer: string;
-  category: string;
-  tags: string;
-  agentScope: string; // 'all' or comma-separated IDs
-  importance: KBImportance;
-  sourceUrl: string;
-  refreshIntervalDays: string;
-  sourceFileName: string;
-}
-
-const EMPTY: FormValues = {
-  title: '',
-  type: 'article',
-  status: 'active',
-  content: '',
-  question: '',
-  answer: '',
-  category: 'General',
-  tags: '',
-  agentScope: 'all',
-  importance: 'normal',
-  sourceUrl: '',
-  refreshIntervalDays: '30',
-  sourceFileName: '',
-};
-
-function toFormValues(entry: KBEntry): FormValues {
-  return {
-    title: entry.title,
-    type: entry.type,
-    status: entry.status,
-    content: entry.content,
-    question: entry.question || '',
-    answer: entry.answer || '',
-    category: entry.category,
-    tags: entry.tags.join(', '),
-    agentScope: entry.agentScope === 'all' ? 'all' : (entry.agentScope as string[]).join(', '),
-    importance: importanceFromPriority(entry.priority),
-    sourceUrl: entry.sourceUrl || '',
-    refreshIntervalDays: String(entry.refreshIntervalDays ?? 30),
-    sourceFileName: entry.sourceFileName || '',
-  };
-}
-
-/** Formats whose text may be long (handbooks, fetched pages). */
-function isLongFormat(type: KBEntryType): boolean {
-  return type === 'reference' || type === 'link';
-}
-
-function looksLikeWebAddress(v: string): boolean {
-  try {
-    const u = new URL(v.trim());
-    return (u.protocol === 'https:' || u.protocol === 'http:') && u.hostname.includes('.');
-  } catch {
-    return false;
-  }
-}
-
-const AVAILABILITY: Array<{ id: KBEntryStatus; label: string; description: string }> = [
-  { id: 'active', label: 'Live', description: 'Vasco can use this entry as soon as you save.' },
-  {
-    id: 'draft',
-    label: 'Draft',
-    description: 'Kept here, but hidden from Vasco until you switch it on.',
-  },
-];
-
 const FORM_ID = 'kb-entry-form';
 
 export function KBEntryPage({
@@ -168,6 +102,12 @@ export function KBEntryPage({
 }: KBEntryPageProps) {
   const isEditing = !!entry;
   const [moreOpen, setMoreOpen] = useState(false);
+  const { filledIn, watch: noticed } = useFilledIn();
+  const { leave, leaveDialog } = useUnfinishedWork({
+    unfinished: filledIn && !isSubmitting,
+    message:
+      'What you filled in is not saved, and is lost when you leave. To keep it, stay and save the entry.',
+  });
 
   const {
     register,
@@ -176,7 +116,7 @@ export function KBEntryPage({
     setValue,
     reset,
     formState: { errors, isSubmitted },
-  } = useForm<FormValues>({ defaultValues: EMPTY });
+  } = useForm<KBEntryFormValues>({ defaultValues: EMPTY_ENTRY });
 
   // Reset the form when the page opens for another entry (or a new one)
   useEffect(() => {
@@ -184,7 +124,7 @@ export function KBEntryPage({
       reset(toFormValues(entry));
       setMoreOpen(entry.tags.length > 0);
     } else {
-      reset(EMPTY);
+      reset(EMPTY_ENTRY);
       setMoreOpen(false);
     }
   }, [entry, reset]);
@@ -264,7 +204,7 @@ export function KBEntryPage({
     }
   };
 
-  const onFormSubmit = (values: FormValues) => {
+  const onFormSubmit = (values: KBEntryFormValues) => {
     const tags = values.tags
       .split(',')
       .map((t) => t.trim())
@@ -334,7 +274,7 @@ export function KBEntryPage({
     <div className="space-y-6">
       <button
         type="button"
-        onClick={onClose}
+        onClick={() => leave(onClose)}
         className="inline-flex items-center gap-1 text-sm text-nw-text-3 hover:text-nw-ink"
       >
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -349,7 +289,7 @@ export function KBEntryPage({
         }
         actions={
           <>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={() => leave(onClose)}>
               Cancel
             </Button>
             <Button
@@ -370,6 +310,7 @@ export function KBEntryPage({
       <form
         id={FORM_ID}
         onSubmit={handleSubmit(onFormSubmit)}
+        {...noticed}
         className="max-w-[880px] space-y-5 rounded-xl border border-nw-line bg-white p-5 sm:p-6"
       >
         {isSubmitted && (
@@ -791,6 +732,7 @@ export function KBEntryPage({
           </CollapsibleContent>
         </Collapsible>
       </form>
+      {leaveDialog}
     </div>
   );
 }
