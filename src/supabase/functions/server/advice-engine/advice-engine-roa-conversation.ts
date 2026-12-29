@@ -16,7 +16,7 @@ import { createModuleLogger } from '../stderr-logger.ts';
 import { NotFoundError, ValidationError } from '../error.middleware.ts';
 import { getErrMsg } from '../shared-logger-utils.ts';
 import { clientForAssistant } from './advice-engine-roa-client.ts';
-import { completionGuardsPass, mapNarrative } from './advice-engine-roa-outcome.ts';
+import { mapNarrative, stillMissing } from './advice-engine-roa-outcome.ts';
 import type { RoAModuleContract } from './advice-engine-roa-contract-types.ts';
 import type {
   AuthUserLike,
@@ -270,6 +270,8 @@ export class AdviceEngineRoAConversationService {
 
     const record = await this.getConversation(draftId, moduleId);
     if (!record) throw new NotFoundError('No conversation found for this module.');
+    const missing = stillMissing(contract, record);
+    if (missing) throw new ValidationError(missing);
 
     const turn = await this.runModelTurn(contract, draft, record, [], true);
     if (turn.reply) {
@@ -606,7 +608,7 @@ export class AdviceEngineRoAConversationService {
     const requested =
       source === 'manual' ||
       (contract.conversation?.completion?.mode !== 'manual' && turn.isComplete);
-    const shouldComplete = requested && completionGuardsPass(contract, record);
+    const shouldComplete = requested && !stillMissing(contract, record);
     if (turn.narrative && turn.narrative.sections.length > 0) {
       narrative = mapNarrative(contract, record.moduleId, turn.narrative.sections);
       record.narrative = narrative;

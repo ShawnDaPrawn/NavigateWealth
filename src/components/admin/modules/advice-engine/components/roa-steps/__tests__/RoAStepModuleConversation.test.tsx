@@ -102,6 +102,20 @@ describe('Complete & continue', () => {
     expect(onAllComplete).not.toHaveBeenCalled();
     expect(current()).toBe('Module talk');
   });
+
+  it('stays, and says so, when the server leaves the module open', async () => {
+    const conversation = { status: 'in_progress', messages: [] };
+    roaApi.completeModule.mockResolvedValue({ conversation });
+    const onAllComplete = show({ selectedModules: ['talk'] });
+    await goOn();
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "This module is not finished yet. Read the assistant's last message, then try again.",
+      ),
+    );
+    expect(onAllComplete).not.toHaveBeenCalled();
+    expect(screen.queryAllByLabelText('Complete')).toHaveLength(0);
+  });
 });
 
 describe('a conversation that is read', () => {

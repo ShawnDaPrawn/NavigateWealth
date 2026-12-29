@@ -275,15 +275,16 @@ function ModuleConversationPanel({
     }
   };
 
-  // Manual mode lets advisers complete at any time; ai-signal mode waits for
-  // the assistant to flag completion (isComplete).
+  // In manual mode the adviser decides, and the server says what the contract still
+  // asks for; ai-signal mode waits for the assistant to flag completion (isComplete).
   const canComplete = completionMode === 'manual' || isComplete;
   const handleContinue = async () => {
     try {
       if (!isComplete) {
-        await completeModule();
+        const reached = await completeModule();
         // Said here as well: this panel may be gone before its effect runs.
-        onStatusChange('complete');
+        onStatusChange(reached);
+        if (reached !== 'complete') return; // useRoAModuleChat has said so.
       }
     } catch {
       return; // useRoAModuleChat has said why, and the module stays open.
@@ -349,7 +350,7 @@ function ModuleConversationPanel({
             <div className="flex items-center justify-between">
               <p className="text-xs text-muted-foreground">
                 {completionMode === 'manual'
-                  ? 'You can mark this module complete at any time.'
+                  ? 'You decide when this module is complete.'
                   : isComplete
                     ? 'The assistant has gathered everything needed.'
                     : 'Keep chatting until the assistant has what it needs.'}

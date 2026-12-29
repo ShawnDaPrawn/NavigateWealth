@@ -163,6 +163,23 @@ describe('the client in the document', () => {
     expect(says.needs_and_objectives).toContain('- Stop working at 60');
   });
 
+  it('has the identity number that stands only in the block from the day of sign-up', async () => {
+    const { idNumber, ...file } = FILE;
+    const firstDay = { ...FILE.personalInformation, idNumber, passportNumber: 'M00000001' };
+    seed({ ...file, personalInformation: firstDay });
+    const { clientSnapshot } = await draftFor(LIFE);
+    expect(clientSnapshot?.personalInformation).toMatchObject({
+      idNumber,
+      passportNumber: 'M00000001',
+    });
+    // An answer given since then is the newer one, a blank one too.
+    seed({ ...FILE, passportNumber: '', personalInformation: { ...firstDay, idNumber: 'old' } });
+    expect((await draftFor(LIFE)).clientSnapshot?.personalInformation).toMatchObject({
+      idNumber,
+      passportNumber: '',
+    });
+  });
+
   it.each([
     [
       'their own business',

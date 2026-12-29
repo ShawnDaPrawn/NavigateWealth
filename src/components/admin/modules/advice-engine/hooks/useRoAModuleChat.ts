@@ -38,10 +38,14 @@ export interface UseRoAModuleChatReturn {
   reload: () => void;
   sendMessage: (text: string) => Promise<void>;
   uploadFile: (uploadId: string, file: File) => Promise<void>;
-  completeModule: () => Promise<void>;
+  /** Resolves with how far the module is then: the server can leave it open. */
+  completeModule: () => Promise<RoAModuleConversationStatus>;
 }
 
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+
+const STILL_OPEN =
+  "This module is not finished yet. Read the assistant's last message, then try again.";
 
 /**
  * Read a file as a base64 data URL (mirrors RoAStepModuleDetails).
@@ -183,8 +187,9 @@ export function useRoAModuleChat({
     mutationFn: async () => {
       return roaApi.completeModule(draftId, moduleId);
     },
-    onSuccess: (data) => {
-      applyConversation(data.conversation);
+    onSuccess: ({ conversation: reached }) => {
+      applyConversation(reached);
+      if (reached.status !== 'complete') toast.error(STILL_OPEN);
     },
     onError: (error: Error) => {
       toast.error(error.message || 'Failed to complete module');
@@ -211,9 +216,10 @@ export function useRoAModuleChat({
     [uploadFileMutation],
   );
 
-  const completeModule = useCallback(async (): Promise<void> => {
-    await completeModuleMutation.mutateAsync();
-  }, [completeModuleMutation]);
+  const completeModule = useCallback(
+    async () => (await completeModuleMutation.mutateAsync()).conversation.status,
+    [completeModuleMutation],
+  );
 
   return {
     messages,
