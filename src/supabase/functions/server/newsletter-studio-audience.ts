@@ -120,21 +120,24 @@ export async function resolveAudience(listIds: string[]): Promise<ResolvedAudien
     });
   };
 
+  // The first to name an address names its recipient. A client is greeted by the
+  // name on their file, so the groups come before the subscribers' own records,
+  // which keep the name that somebody signed up with.
+  for (const group of groups) {
+    for (const clientId of group.clientIds || []) {
+      const client = clientById.get(clientId);
+      if (client) consider(client.email, client.name);
+    }
+    for (const contact of group.externalContacts || []) {
+      consider(contact.email, contact.name);
+    }
+  }
+
   // The subscriber base itself, whether or not its group record has been
   // created or backfilled yet. Only confirmed, active consent records count.
   if (listIds.includes(SUBSCRIBER_LIST_ID)) {
     for (const subscriber of eligibleSubscribers(subscribers)) {
       consider(subscriber.email, subscriber.name);
-    }
-  }
-
-  for (const group of groups) {
-    for (const contact of group.externalContacts || []) {
-      consider(contact.email, contact.name);
-    }
-    for (const clientId of group.clientIds || []) {
-      const client = clientById.get(clientId);
-      if (client) consider(client.email, client.name);
     }
   }
 
