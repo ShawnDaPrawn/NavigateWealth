@@ -13,11 +13,13 @@
  *     with type recovery or invite go to setSession; otherwise getSession is
  *     retried at 0, 150, 350 and 600 ms for a session detectSessionInUrl may
  *     already have made; the tokens are then cleared from the address bar;
- *   - an invite (type=invite, router state fromInvite, or user_metadata.invited)
- *     shows the "Set up your account" wording and lands on /admin;
+ *   - an invite (type=invite, router state fromInvite, or an account of staff
+ *     made in the last day, see setsFirstPassword) shows the "Set up your
+ *     account" wording and lands on /admin;
  *   - the password must pass validatePassword and match its confirmation
  *     before the button enables; updatePassword(newPassword) is the one call;
- *   - success redirects after 2 seconds to /login (or /admin for an invite);
+ *   - success redirects after 2 seconds to /login (or /admin for an invite,
+ *     unless an emailed code is due, which the sign-in asks for);
  *   - every message is the live page's, errors through getUserErrorMessage.
  *
  * The live page emits no SEO tags (robots.txt and the X-Robots-Tag header keep
@@ -25,7 +27,9 @@
  */
 import { useNavigate, useLocation } from 'react-router';
 import { useState, useEffect } from 'react';
+import { useAuth } from '../../components/auth/AuthContext';
 import { updatePassword } from '../../utils/auth/authService';
+import { setsFirstPassword } from '../../utils/auth/firstPassword';
 import { getSupabaseClient } from '../../utils/supabase/client';
 import { validatePassword } from '../../utils/auth/passwordValidation';
 import { getUserErrorMessage } from '../../utils/errorUtils';
@@ -44,6 +48,7 @@ export function NavigatorResetPasswordPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const locationState = location.state as { fromInvite?: boolean } | null;
+  const { passwordOnly } = useAuth();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -55,6 +60,8 @@ export function NavigatorResetPasswordPage() {
   const [hasValidToken, setHasValidToken] = useState(false);
   const [isExpired, setIsExpired] = useState(false);
   const [isInviteFlow, setIsInviteFlow] = useState(locationState?.fromInvite === true);
+  // With an emailed code due, the link only sets the password: they sign in with it.
+  const toAdmin = isInviteFlow && !passwordOnly;
 
   const passwordStrength = validatePassword(newPassword);
   const passwordsMatch = newPassword === confirmPassword && confirmPassword.length > 0;
@@ -94,7 +101,7 @@ export function NavigatorResetPasswordPage() {
         if (code) {
           const { data, error } = await supabase.auth.exchangeCodeForSession(code);
           if (data.session && !error) {
-            if (pick('type') === 'invite' || data.session.user.user_metadata?.invited) {
+            if (pick('type') === 'invite' || setsFirstPassword(data.session.user)) {
               setIsInviteFlow(true);
             }
             setHasValidToken(true);
@@ -125,7 +132,7 @@ export function NavigatorResetPasswordPage() {
             setHasValidToken(true);
             setIsExpired(false);
 
-            if (data.session.user.user_metadata?.invited) {
+            if (setsFirstPassword(data.session.user)) {
               setIsInviteFlow(true);
             }
 
@@ -155,7 +162,7 @@ export function NavigatorResetPasswordPage() {
         if (session) {
           setHasValidToken(true);
           setIsExpired(false);
-          if (session.user.user_metadata?.invited) {
+          if (setsFirstPassword(session.user)) {
             setIsInviteFlow(true);
           }
         } else {
@@ -203,7 +210,7 @@ export function NavigatorResetPasswordPage() {
       setSuccess(true);
 
       // Invited personnel → admin panel; regular users → login
-      const redirectTarget = isInviteFlow ? '/admin' : '/login';
+      const redirectTarget = toAdmin ? '/admin' : '/login';
       setTimeout(() => {
         navigate(redirectTarget);
       }, 2000);
@@ -236,6 +243,7 @@ export function NavigatorResetPasswordPage() {
     <ResetPasswordShell footnote={FOOTNOTE}>
       <ResetPasswordForm
         invite={isInviteFlow}
+        toAdmin={toAdmin}
         success={success}
         error={error}
         newPassword={newPassword}
