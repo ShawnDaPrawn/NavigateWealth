@@ -115,6 +115,15 @@ export class AdviceEngineRoAService {
     return draft as RoADraftRecord;
   }
 
+  /** A draft to add to. A finalised record stays as it was signed off. */
+  private async getOpenDraft(draftId: string): Promise<RoADraftRecord> {
+    const draft = await this.getDraft(draftId);
+    if (draft.lockedAt) {
+      throw new ValidationError('Finalised RoA records are locked. Create a new version instead.');
+    }
+    return draft;
+  }
+
   async listDrafts(filters: {
     status?: string;
     clientId?: string;
@@ -349,10 +358,7 @@ export class AdviceEngineRoAService {
     contracts: RoAModuleContract[],
     user: AuthUserLike,
   ): Promise<RoADraftRecord> {
-    const draft = await this.getDraft(draftId);
-    if (draft.lockedAt) {
-      throw new ValidationError('Finalised RoA records are locked. Create a new version instead.');
-    }
+    const draft = await this.getOpenDraft(draftId);
     if (!draft.selectedModules.includes(input.moduleId)) {
       throw new ValidationError('Evidence can only be attached to a selected RoA module.');
     }
@@ -425,40 +431,19 @@ export class AdviceEngineRoAService {
       uploadedAt: now,
     };
 
-    const kvKey = storagePath;
-    let kvPayload: Record<string, unknown>;
-
+    let kept: { blobStoragePath: string } | { bytesBase64: string };
     try {
-      const objectPath = roaEvidenceBlobPath(
-        draft.clientId,
-        draftId,
-        id,
-        evidenceItem.mimeType || mimeType,
-      );
-      await uploadRoABlob(
-        objectPath,
-        bytes,
-        evidenceItem.mimeType || mimeType || 'application/octet-stream',
-      );
-      kvPayload = {
-        ...evidenceItem,
-        draftId,
-        contractVersion: contract.version,
-        blobStoragePath: objectPath,
-      };
+      const blobStoragePath = roaEvidenceBlobPath(draft.clientId, draftId, id, mimeType);
+      await uploadRoABlob(blobStoragePath, bytes, mimeType || 'application/octet-stream');
+      kept = { blobStoragePath };
     } catch (error) {
       log.warn('RoA evidence storage upload failed — KV byte fallback', {
         error: getErrMsg(error),
       });
-      kvPayload = {
-        ...evidenceItem,
-        draftId,
-        contractVersion: contract.version,
-        bytesBase64: bytesToBase64(bytes),
-      };
+      kept = { bytesBase64: bytesToBase64(bytes) };
     }
-
-    await kv.set(kvKey, kvPayload);
+    const contractVersion = contract.version;
+    await kv.set(storagePath, { ...evidenceItem, draftId, contractVersion, ...kept });
 
     if (draft.clientId) {
       const clientFile: RoAClientFileEntry = {
@@ -482,20 +467,25 @@ export class AdviceEngineRoAService {
       await publishClientDocumentRegisterEntry(draft.clientId, clientFile, user);
     }
 
-    const nextModuleEvidence = {
-      ...(asRecord(draft.moduleEvidence?.[input.moduleId]) as Record<string, RoAEvidenceItem>),
-      [requirement.id]: evidenceItem,
-    };
+    // Storing a file takes seconds and the adviser goes on meanwhile, so it is
+    // added to the draft as it is by now.
+    const current = await this.getOpenDraft(draftId);
+    if (current.clientId !== draft.clientId) {
+      throw new ValidationError('This draft now belongs to another client. Attach the file again.');
+    }
     const updated: RoADraftRecord = {
-      ...draft,
+      ...current,
       moduleEvidence: {
-        ...(draft.moduleEvidence || {}),
-        [input.moduleId]: nextModuleEvidence,
+        ...current.moduleEvidence,
+        [input.moduleId]: {
+          ...current.moduleEvidence?.[input.moduleId],
+          [requirement.id]: evidenceItem,
+        },
       },
       updatedAt: now,
       updatedBy: user.id,
       auditEvents: appendAuditEvent(
-        draft,
+        current,
         'evidence_uploaded',
         `${requirement.label} evidence uploaded`,
         user,

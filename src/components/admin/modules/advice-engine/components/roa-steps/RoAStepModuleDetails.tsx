@@ -25,7 +25,6 @@ import {
   CheckCircle,
   AlertCircle,
   FileText,
-  Save,
   Upload,
 } from 'lucide-react';
 import {
@@ -72,7 +71,6 @@ function formatEvidenceSize(bytes: number): string {
 
 export function RoAStepModuleDetails({ draft, onUpdate, modules }: RoAStepModuleDetailsProps) {
   const [currentModuleIndex, setCurrentModuleIndex] = useState(0);
-  const [isSaving, setIsSaving] = useState(false);
   const [uploadingEvidenceId, setUploadingEvidenceId] = useState<string | null>(null);
 
   if (!draft || !draft.selectedModules.length) {
@@ -120,7 +118,7 @@ export function RoAStepModuleDetails({ draft, onUpdate, modules }: RoAStepModule
     };
   };
 
-  const handleFieldChange = async (fieldKey: string, value: FieldValue) => {
+  const handleFieldChange = (fieldKey: string, value: FieldValue) => {
     const nextModuleData = {
       ...currentModuleData,
       [fieldKey]: value,
@@ -134,9 +132,6 @@ export function RoAStepModuleDetails({ draft, onUpdate, modules }: RoAStepModule
       moduleData: updatedModuleData,
       ...persistModuleRuntime(nextModuleData, currentEvidence),
     });
-
-    setIsSaving(true);
-    setTimeout(() => setIsSaving(false), 1000);
   };
 
   const handleEvidenceFile = async (
@@ -315,12 +310,6 @@ export function RoAStepModuleDetails({ draft, onUpdate, modules }: RoAStepModule
               </p>
             </div>
             <div className="flex items-center gap-2">
-              {isSaving && (
-                <Badge variant="outline" className="text-blue-600 border-blue-200">
-                  <Save className="h-3 w-3 mr-1" />
-                  Saving...
-                </Badge>
-              )}
               {runtimeStatus.complete && (
                 <Badge variant="default" className="bg-green-100 text-green-700 border-green-200">
                   <CheckCircle className="h-3 w-3 mr-1" />

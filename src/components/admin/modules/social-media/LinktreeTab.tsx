@@ -53,7 +53,7 @@ import {
 } from './linktree/linktreeModel';
 import { QuickAddDialog } from './linktree/QuickAddDialog';
 import { LinktreeSettingsDialog } from './linktree/LinktreeSettingsDialog';
-import { useChangesInTurn } from './linktree/useChangesInTurn';
+import { useChangesInTurn } from '../../../shared/useChangesInTurn';
 
 export function LinktreeTab() {
   const [links, setLinks] = useState<LinktreeLink[]>([]);

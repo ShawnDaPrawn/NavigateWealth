@@ -11,6 +11,8 @@ import { RoAStepModules } from './roa-steps/RoAStepModules';
 import { RoAStepModuleConversation } from './roa-steps/RoAStepModuleConversation';
 import { RoAStepReview } from './roa-steps/RoAStepReview';
 import { Check, Save } from 'lucide-react';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
+import { useNarrativeEdits } from './roa-steps/useNarrativeEdits';
 import { RoADraft, RoAModule, RoAField, RoAEvidenceItem } from '../types';
 import type { RoAModuleConversationStatus } from '../types';
 import { roaApi } from '../api';
@@ -23,6 +25,12 @@ import {
 import { ErrorState, useBreadcrumbTrail, useConfirm } from '../../../layout/page';
 
 export type { RoADraft, RoAModule, RoAField, RoAEvidenceItem };
+
+/**
+ * What changes on the open draft, or how to work that out from the newest one. A
+ * whole draft, with its id, is the server's newest copy of it.
+ */
+export type RoADraftUpdate = Partial<RoADraft> | ((current: RoADraft) => Partial<RoADraft>);
 
 /**
  * Conversation is the default authoring mode; only modules explicitly set to
@@ -53,6 +61,9 @@ const EDITED_HERE = [
   'moduleOutputs',
 ] as const;
 
+/** The client step's "existing or new client" stands in the address: no way out. */
+const OWN_PARAMS = ['roaClient'] as const;
+
 /** The saved draft, with what the adviser changed while the save was on its way. */
 function withLaterEdits(saved: RoADraft, sent: RoADraft, current: RoADraft): RoADraft {
   const later = EDITED_HERE.filter((field) => current[field] !== sent[field]);
@@ -79,7 +90,29 @@ export function DraftRoAInterface() {
   const openDraft = (draft: RoADraft) => {
     savedDraft.current = draft;
     setRoaDraft(draft);
+    narratives.forget();
   };
+  /**
+   * The draft as the server has it now. Its copy does not hold what was changed
+   * here since `sent`, so that stays.
+   */
+  const takeStored = (stored: RoADraft, sent = savedDraft.current ?? stored) => {
+    savedDraft.current = stored;
+    setRoaDraft((current) =>
+      current?.id === stored.id ? withLaterEdits(stored, sent, current) : current,
+    );
+  };
+  const updateDraft = (updates: RoADraftUpdate) => {
+    if (typeof updates !== 'function' && updates.id) {
+      takeStored(updates as RoADraft);
+      return;
+    }
+    setRoaDraft((prev) =>
+      prev ? { ...prev, ...(typeof updates === 'function' ? updates(prev) : updates) } : null,
+    );
+  };
+
+  const narratives = useNarrativeEdits(roaDraft, updateDraft);
   const [isAutoSaving, setIsAutoSaving] = useState(false);
   const [discardingDraftId, setDiscardingDraftId] = useState<string | null>(null);
   // Synchronous re-entry guard so a double-click on "Begin RoA Draft" can't fire
@@ -149,8 +182,7 @@ export function DraftRoAInterface() {
 
   const handleNext = async () => {
     if (currentStep >= STEPS.length - 1) return;
-    const saved = savedDraft.current;
-    if (currentStep === 1 && saved?.clientId && saved.clientId !== roaDraft?.clientId) {
+    if (currentStep === 1 && saved && changesClient) {
       await changeClient(saved);
       return;
     }
@@ -191,11 +223,8 @@ export function DraftRoAInterface() {
 
     setIsAutoSaving(true);
     try {
-      const saved = await roaApi.saveDraft(sent.id, sent);
-      savedDraft.current = saved;
-      setRoaDraft((current) =>
-        current?.id === saved.id ? withLaterEdits(saved, sent, current) : current,
-      );
+      const saved = await narratives.inTurn(() => roaApi.saveDraft(sent.id, sent));
+      takeStored(saved, sent);
       queryClient.invalidateQueries({ queryKey: adviceEngineKeys.roa.drafts() });
       return true;
     } catch (error) {
@@ -219,9 +248,19 @@ export function DraftRoAInterface() {
     }
   };
 
-  const updateDraft = (updates: Partial<RoADraft>) => {
-    setRoaDraft((prev) => (prev ? { ...prev, ...updates } : null));
-  };
+  const saved = savedDraft.current;
+  const changedHere =
+    !!roaDraft && !!saved && EDITED_HERE.some((field) => roaDraft[field] !== saved[field]);
+  // The server clears a draft's answers when its client changes: "Continue" asks first.
+  const changesClient = !!saved?.clientId && saved.clientId !== roaDraft?.clientId;
+  const { leave, leaveDialog } = useUnfinishedWork({
+    unfinished: changedHere || narratives.unsaved,
+    message: 'What you changed in this Record of Advice is not saved yet.',
+    onSave: changesClient
+      ? undefined
+      : async () => (await narratives.saveAll()) && (!changedHere || (await autoSave())),
+    ownParams: OWN_PARAMS,
+  });
 
   const createNewDraft = async () => {
     // Create the draft on the server up front (POST) so it owns a real id. The
@@ -255,9 +294,8 @@ export function DraftRoAInterface() {
     }
   };
 
-  const resumeExistingDraft = (draft: RoADraft) => {
-    openDraft(draft);
-    // Determine appropriate step based on draft completion
+  /** Goes on at the first step that is not filled in. */
+  const goOnWith = (draft: RoADraft) => {
     if (!draft.clientId && !draft.clientData) {
       setCurrentStep(1); // Client step
     } else if (draft.selectedModules.length === 0) {
@@ -265,6 +303,18 @@ export function DraftRoAInterface() {
     } else {
       setCurrentStep(3); // Details step
     }
+  };
+
+  const resumeExistingDraft = (listed: RoADraft) => {
+    // The draft in hand goes on as it stands: the list's copy can be older.
+    if (roaDraft?.id === listed.id) {
+      goOnWith(roaDraft);
+      return;
+    }
+    leave(() => {
+      openDraft(listed);
+      goOnWith(listed);
+    });
   };
 
   const discardDraft = async (draft: RoADraft) => {
@@ -298,10 +348,11 @@ export function DraftRoAInterface() {
     }
   };
 
-  const resumeFinalisedDraft = (draft: RoADraft) => {
-    openDraft(draft);
-    setCurrentStep(4); // Locked finals are reviewed on the compile/export step only
-  };
+  const resumeFinalisedDraft = (draft: RoADraft) =>
+    leave(() => {
+      openDraft(draft);
+      setCurrentStep(4); // Locked finals are reviewed on the compile/export step only
+    });
 
   const canProceed = () => {
     switch (currentStep) {
@@ -342,7 +393,7 @@ export function DraftRoAInterface() {
       case 0:
         return (
           <RoAStepStart
-            onCreateNew={createNewDraft}
+            onCreateNew={() => leave(() => void createNewDraft())}
             onResume={resumeExistingDraft}
             onResumeFinal={resumeFinalisedDraft}
             onDiscardDraft={discardDraft}
@@ -386,6 +437,7 @@ export function DraftRoAInterface() {
         return (
           <RoAStepReview
             draft={roaDraft}
+            narratives={narratives}
             onUpdate={updateDraft}
             onDraftReplaced={(nextDraft) => {
               openDraft(nextDraft);
@@ -412,6 +464,7 @@ export function DraftRoAInterface() {
       <div className="space-y-6">
         {renderStepContent()}
         {confirmDialog}
+        {leaveDialog}
       </div>
     );
   }
@@ -477,6 +530,7 @@ export function DraftRoAInterface() {
         )}
       </div>
       {confirmDialog}
+      {leaveDialog}
     </div>
   );
 }

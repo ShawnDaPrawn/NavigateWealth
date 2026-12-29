@@ -66,6 +66,7 @@ vi.mock('../../api', () => ({
 }));
 
 import { BreadcrumbContext } from '@/components/admin/layout/page';
+import { DataRouter } from '@/test/DataRouter';
 import { DraftRoAInterface } from '../DraftRoAInterface';
 import { roaApi } from '../../api';
 import type { RoADraft } from '../../types';
@@ -88,6 +89,7 @@ function renderInterface() {
     <QueryClientProvider client={queryClient}>
       <DraftRoAInterface />
     </QueryClientProvider>,
+    { wrapper: DataRouter },
   );
 }
 
@@ -206,6 +208,17 @@ describe('DraftRoAInterface — saving', () => {
     expect(screen.getByText('client-step')).toBeTruthy();
   });
 
+  it('offers no save when leaving would store another client without asking', async () => {
+    await resumeAtClientStep();
+    click('Pick another client');
+    click('Back');
+    fireEvent.click(await screen.findByRole('button', { name: /Begin RoA draft/i }));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    expect(dialog.queryByRole('button', { name: 'Save & Leave' })).toBeNull();
+    fireEvent.click(dialog.getByRole('button', { name: 'Stay on Page' }));
+    expect(mockedSaveDraft).not.toHaveBeenCalled();
+  });
+
   it('keeps a module ticked while the save was on its way', async () => {
     await resumeAtClientStep();
     const answerSave = holdSave();
@@ -272,6 +285,7 @@ describe('DraftRoAInterface — breadcrumb', () => {
           <DraftRoAInterface />
         </QueryClientProvider>
       </BreadcrumbContext.Provider>,
+      { wrapper: DataRouter },
     );
     const labels = () =>
       (setTrail.mock.calls.at(-1)?.[0] as Array<{ label: string }>).map((c) => c.label);
