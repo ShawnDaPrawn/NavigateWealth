@@ -8,6 +8,7 @@
 import { Badge } from '../../../../../ui/badge';
 import { Button } from '../../../../../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../../ui/card';
+import { MessageRenderer } from '../../../../../shared/MessageRenderer';
 import { Clock, Download, FileCheck, Shield } from 'lucide-react';
 import type { RoAModule } from '../DraftRoAInterface';
 import type {
@@ -27,30 +28,13 @@ export const displayText = (value: unknown): string => {
   return String(value);
 };
 
-export const renderContentLines = (content: string) => (
-  <div className="space-y-2">
-    {content
-      .split('\n')
-      .filter(Boolean)
-      .map((line, index) => {
-        const cleaned = line.replace(/^[-#]\s*/, '').trim();
-        if (!cleaned) return null;
-        return (
-          <p key={`${cleaned}-${index}`} className="text-sm leading-relaxed text-muted-foreground">
-            {cleaned}
-          </p>
-        );
-      })}
-  </div>
-);
-
 export const renderCompiledSection = (section: RoACompiledSection, index: number) => (
   <div key={section.id} className="rounded-lg border p-4">
     <div className="mb-3 flex items-center gap-2">
       <Badge variant="outline">{String(index + 1).padStart(2, '0')}</Badge>
       <h3 className="font-semibold">{section.title}</h3>
     </div>
-    {renderContentLines(section.content)}
+    <MessageRenderer content={section.content} />
   </div>
 );
 
@@ -100,7 +84,7 @@ export const renderCompiledModule = (module: RoACompiledModule) => (
         {module.outputValues.map((item) => (
           <div key={`${module.moduleId}-${item.label}`} className="rounded-md bg-muted/30 p-2">
             <p className="text-xs text-muted-foreground">{item.label}</p>
-            <p className="text-sm font-medium">{item.value}</p>
+            <p className="whitespace-pre-line text-sm font-medium">{item.value}</p>
           </div>
         ))}
       </div>
@@ -116,7 +100,7 @@ export const renderCompiledModule = (module: RoACompiledModule) => (
             <Badge variant="outline">{index + 1}</Badge>
             <p className="font-medium">{section.title}</p>
           </div>
-          {renderContentLines(section.content)}
+          <MessageRenderer content={section.content} />
         </div>
       ))}
     </div>
