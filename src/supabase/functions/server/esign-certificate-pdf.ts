@@ -36,6 +36,7 @@ import {
   legalParagraphs,
   sast,
   signerIdentityRows,
+  widthOfRun,
   wrapRuns,
 } from './esign-certificate-format.ts';
 import { describeAction } from '../../../shared/esign/eventWords.ts';
@@ -298,9 +299,18 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
       let cx = x;
       for (const r of ln) {
         text(r.text, cx, top + i * lh + (lh - size) / 2, size, r.font, r.color ?? C.ink);
-        cx += r.font.widthOfTextAtSize(oneLine(r.text), size);
+        cx += widthOfRun(r, size);
       }
     });
+  };
+
+  /** One line of a table's cell: names in full size, smaller print beside them. */
+  const drawCellLine = (line: Run[], x: number, top: number, lh: number) => {
+    for (const run of line) {
+      const size = run.font === fonts.mono ? 9.4 : run.color === C.text2 ? 9 : 9.75;
+      text(run.text, x, top + (lh - size) / 2, size, run.font, run.color ?? C.ink);
+      x += widthOfRun(run, size);
+    }
   };
 
   const wrap = (s: string, font: PDFFont, size: number, maxW: number, color?: RGB) =>
@@ -655,21 +665,7 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
       }
       let cx = MX;
       r.cells.forEach((lines, j) => {
-        lines.forEach((ln, k) => {
-          let lx = cx + PADX;
-          for (const run of ln) {
-            const size = run.font === fonts.mono ? 9.4 : run.color === C.text2 ? 9 : 9.75;
-            text(
-              run.text,
-              lx,
-              y + 7.5 + k * 13.5 + (13.5 - size) / 2,
-              size,
-              run.font,
-              run.color ?? C.ink,
-            );
-            lx += run.font.widthOfTextAtSize(oneLine(run.text), size);
-          }
-        });
+        lines.forEach((ln, k) => drawCellLine(ln, cx + PADX, y + 7.5 + k * 13.5, 13.5));
         cx += cols[j].w;
       });
       y += r.h;
@@ -847,7 +843,7 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
     } else if (sig && !sig.startsWith('data:')) {
       const size = 15;
       const typed = wrap(sig, fonts.regular, size, LEFT_W - 18)[0] ?? [];
-      const tw = typed.reduce((a, r) => a + r.font.widthOfTextAtSize(r.text, size), 0);
+      const tw = typed.reduce((a, r) => a + widthOfRun(r, size), 0);
       drawLines([typed], MX + PADX + (LEFT_W - tw) / 2, boxTop + (SIG_BOX - 18) / 2, size, 18);
       drewSignature = true;
     }
@@ -1054,21 +1050,7 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
 
         text(fmtTime(e.at) || '—', MX + PADX, y + 5.25 + (12.75 - 9.4) / 2, 9.4, fonts.mono, C.ink);
         const drawCell = (lines: Run[][], x: number) =>
-          lines.forEach((ln, k) => {
-            let lx = x;
-            for (const run of ln) {
-              const size = run.font === fonts.mono ? 9.4 : run.color === C.text2 ? 9 : 9.75;
-              text(
-                run.text,
-                lx,
-                y + 5.25 + k * 12.75 + (12.75 - size) / 2,
-                size,
-                run.font,
-                run.color ?? C.ink,
-              );
-              lx += run.font.widthOfTextAtSize(oneLine(run.text), size);
-            }
-          });
+          lines.forEach((ln, k) => drawCellLine(ln, x, y + 5.25 + k * 12.75, 12.75));
         drawCell(evLines, MX + cols[0].w + PADX);
         drawCell(byLines, MX + cols[0].w + cols[1].w + PADX);
         drawCell(ipLines, MX + cols[0].w + cols[1].w + cols[2].w + PADX);

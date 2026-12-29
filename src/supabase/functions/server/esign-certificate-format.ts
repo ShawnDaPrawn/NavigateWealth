@@ -10,6 +10,7 @@ import { rgb } from 'npm:pdf-lib@1.17.1';
 import type { PDFFont, RGB } from 'npm:pdf-lib@1.17.1';
 
 import { pdfLetters } from '../../../shared/formatting/pdfLetters.ts';
+import { drawnWidth, wrapRuns as wrapWords } from '../../../shared/formatting/textLayout.ts';
 
 const hex = (h: string): RGB =>
   rgb(
@@ -235,65 +236,12 @@ export const oneLine = (text: string): string => pdfLetters(text.replace(/[\r\n\
 export type Run = { text: string; font: PDFFont; color?: RGB };
 
 /** Wraps runs of mixed fonts to lines no wider than maxW. Long words break by character. */
-export function wrapRuns(runs: Run[], size: number, maxW: number): Run[][] {
-  type Tok = { text: string; font: PDFFont; color?: RGB; space: boolean };
-  const toks: Tok[] = [];
-  for (const r of runs) {
-    for (const part of r.text.split(/(\s+)/)) {
-      if (!part) continue;
-      toks.push({ text: part, font: r.font, color: r.color, space: /^\s+$/.test(part) });
-    }
-  }
-  const lines: Run[][] = [];
-  let line: Run[] = [];
-  let w = 0;
-  const push = (t: Tok) => {
-    const last = line[line.length - 1];
-    if (last && last.font === t.font && last.color === t.color) last.text += t.text;
-    else line.push({ text: t.text, font: t.font, color: t.color });
-    w += t.font.widthOfTextAtSize(t.text, size);
-  };
-  const breakLine = () => {
-    if (line.length) {
-      const last = line[line.length - 1];
-      last.text = last.text.replace(/\s+$/, '');
-    }
-    lines.push(line);
-    line = [];
-    w = 0;
-  };
-  for (const t of toks) {
-    if (t.space) {
-      if (line.length) push({ ...t, text: ' ' });
-      continue;
-    }
-    const tw = t.font.widthOfTextAtSize(t.text, size);
-    if (w + tw <= maxW) {
-      push(t);
-      continue;
-    }
-    if (line.length && tw <= maxW) {
-      breakLine();
-      push(t);
-      continue;
-    }
-    // A word longer than a whole line (a user agent, a long email): split it.
-    let rest = t.text;
-    while (rest) {
-      let n = rest.length;
-      while (n > 1 && w + t.font.widthOfTextAtSize(rest.slice(0, n), size) > maxW) n -= 1;
-      if (w > 0 && w + t.font.widthOfTextAtSize(rest.slice(0, n), size) > maxW) {
-        breakLine();
-        continue;
-      }
-      push({ ...t, text: rest.slice(0, n) });
-      rest = rest.slice(n);
-      if (rest) breakLine();
-    }
-  }
-  if (line.length || lines.length === 0) breakLine();
-  return lines;
-}
+export const wrapRuns = (runs: Run[], size: number, maxW: number): Run[][] =>
+  wrapWords(runs, maxW, (run) => widthOfRun(run, size));
+
+/** How far a run reaches as it is drawn, so that the next one starts where it ends. */
+export const widthOfRun = (run: Run, size: number): number =>
+  drawnWidth(oneLine(run.text), (sign) => run.font.widthOfTextAtSize(sign, size));
 
 // ============================================================================
 // LEGAL BASIS — worded from what the records show

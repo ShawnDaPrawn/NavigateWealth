@@ -459,7 +459,7 @@
 }
 /* The shared markdown renderer's utility sizes give way to the bubble's. */
 .nw-site.nwav .nwav-answer .message-content,
-.nw-site.nwav .nwav-answer .message-content :is(p, span, li) {
+.nw-site.nwav .nwav-answer .message-content :is(div, span, li, table) {
   font-size: inherit;
   line-height: inherit;
 }
