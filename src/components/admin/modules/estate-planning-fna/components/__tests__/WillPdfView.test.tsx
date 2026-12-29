@@ -11,6 +11,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@/test/utils';
+import { onPaper } from '@/test/print-css';
 
 const { mockApiGet } = vi.hoisted(() => ({ mockApiGet: vi.fn() }));
 vi.mock('@/utils/api', () => ({
@@ -116,6 +117,16 @@ describe('saved will preview', () => {
     }
   }
 
+  it('leaves the edge of every sheet free and numbers the sheets by themselves', async () => {
+    await preview({ ...createDefaultWillData(), personalDetails });
+    const body = printBody();
+    const css = body.ownerDocument.querySelector('style')!.textContent;
+    expect(onPaper(css, '@page').margin).toBe('10mm 0 14mm');
+    expect(onPaper(css, '.pdf-page').height).toBe('auto');
+    expect(onPaper(css, '.section')['page-break-inside']).toBe('avoid');
+    expect(body.querySelector('footer')!.textContent.trim()).toMatch(/^Wealthfront/);
+  });
+
   it('identifies the testator, prints each appointment and bequest and retains draft signing instructions', async () => {
     await preview({
       ...createDefaultWillData(),
@@ -179,12 +190,12 @@ describe('saved will preview', () => {
     expect(printed.textContent).toContain('Kit Example (ID: Passport-2)');
     // The footer flows under the text here. With the sheet's offsets still on it,
     // it stood 10 mm too far to the right and ran over the edge.
-    for (const page of [document, printed.ownerDocument]) {
-      const css = [...page.querySelectorAll('style')].map((style) => style.textContent).join('');
-      const flowing = css.match(/\.pdf-footer \{[^}]*position: relative[^}]*\}/g);
-      expect(flowing).toHaveLength(1);
-      expect(flowing![0]).toContain('inset: auto !important');
-    }
+    const styles = (page: Document) =>
+      [...page.querySelectorAll('style')].map((style) => style.textContent).join('');
+    const flowing = styles(document).match(/\.pdf-footer \{[^}]*position: relative[^}]*\}/g);
+    expect(flowing).toHaveLength(1);
+    expect(flowing![0]).toContain('inset: auto !important');
+    expect(onPaper(styles(printed.ownerDocument), '.pdf-footer').position).toBe('static');
   });
 
   it('omits stale spouse information and empty sections from a divorced testator’s preview and printout', async () => {
