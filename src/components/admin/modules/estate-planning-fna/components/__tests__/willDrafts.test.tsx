@@ -36,6 +36,8 @@ const pdf = vi.hoisted(() => ({
   setTextColor: vi.fn(),
   line: vi.fn(),
   splitTextToSize: (text: string) => text.split('\n'),
+  getTextWidth: (text: string) => text.length * 2,
+  getNumberOfPages: () => pdf.addPage.mock.calls.length + 1,
   internal: { events: { subscribe: vi.fn() } },
 }));
 vi.mock('jspdf', () => ({

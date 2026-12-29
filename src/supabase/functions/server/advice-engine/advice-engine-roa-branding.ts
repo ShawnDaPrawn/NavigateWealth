@@ -94,20 +94,12 @@ export async function getRoABrandKit(): Promise<RoABrandKit> {
 
   try {
     const logos = await brandService.getLogos();
-    // Prefer a light combined logo for document headers/cover pages.
-    const preferredOrder = [
-      'light_combined_1',
-      'light_combined_2',
-      'light_logo_only',
-      'dark_combined_1',
-    ];
-    const candidates = logos
-      .slice()
-      .sort((a, b) => preferredOrder.indexOf(a.variant) - preferredOrder.indexOf(b.variant) || 0);
-    for (const entry of candidates) {
+    // The page is white: only a logo made for a light background, the whole one first.
+    const onWhite = ['light_combined_1', 'light_combined_2', 'light_logo_only', 'light_icon_only'];
+    for (const variant of onWhite) {
+      const assets = logos.find((entry) => entry.variant === variant)?.assets ?? [];
       const asset =
-        entry.assets.find((a) => a.format === 'png') ||
-        entry.assets.find((a) => a.format === 'jpeg');
+        assets.find((a) => a.format === 'png') || assets.find((a) => a.format === 'jpeg');
       if (!asset) continue;
       const bytes = await brandService.downloadBrandAsset(asset.storagePath);
       if (bytes && bytes.byteLength > 0) {
