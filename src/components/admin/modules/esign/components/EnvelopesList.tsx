@@ -41,7 +41,8 @@ import { useEnvelopeActions } from '../hooks/useEnvelopeActions';
 import { StatusBadge } from './StatusBadge';
 import { EsignEnvelope } from '../types';
 import { recipientLabel } from '../recipientIdentity';
-import { format, isWithinInterval, startOfDay, endOfDay } from 'date-fns';
+import { formatDay } from '@/shared/formatting/format';
+import { isWithinInterval, startOfDay, endOfDay } from 'date-fns';
 import { cn } from '../../../../ui/utils';
 import { DateRange } from 'react-day-picker';
 import { VoidEnvelopeDialog } from './VoidEnvelopeDialog';
@@ -292,11 +293,10 @@ export function EnvelopesList({
                     {dateRange?.from ? (
                       dateRange.to ? (
                         <div className="contents">
-                          {format(dateRange.from, 'LLL dd, y')} -{' '}
-                          {format(dateRange.to, 'LLL dd, y')}
+                          {formatDay(dateRange.from)} – {formatDay(dateRange.to)}
                         </div>
                       ) : (
-                        format(dateRange.from, 'LLL dd, y')
+                        formatDay(dateRange.from)
                       )
                     ) : (
                       <span>Pick a date range</span>
@@ -454,7 +454,7 @@ export function EnvelopesList({
                   </TableCell>
                   <TableCell className="hidden sm:table-cell">{signedLine(envelope)}</TableCell>
                   <TableCell className="hidden sm:table-cell">
-                    {format(new Date(envelope.updated_at || envelope.created_at), 'd MMM yyyy')}
+                    {formatDay(envelope.updated_at || envelope.created_at)}
                   </TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu>

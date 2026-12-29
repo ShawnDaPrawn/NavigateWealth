@@ -14,14 +14,17 @@ import { Step3Review } from '../Step3Review';
 beforeEach(() => createCampaign.mockReset().mockResolvedValue({ id: 'campaign-1' }));
 afterEach(cleanup);
 
-function renderStep(scheduling: SchedulingConfig) {
+function renderStep(
+  scheduling: SchedulingConfig,
+  selectedRecipients: { id: string; firstName: string; surname: string }[] = [],
+) {
   render(
     <Step3Review
       draft={{
         step: 3,
         channel: 'email',
         recipientType: 'single',
-        selectedRecipients: [],
+        selectedRecipients: selectedRecipients as never,
         subject: 'Year end',
         bodyHtml: '<p>Hi</p>',
         attachments: [],
@@ -64,4 +67,13 @@ it('needs a time before it can be scheduled', () => {
   renderStep({ type: 'scheduled', startDate: new Date(2099, 0, 31) });
   expect(screen.getByRole('status').textContent).toBe('Choose a date and time to send.');
   expect(screen.getByRole('button', { name: /Schedule for/ })).toHaveProperty('disabled', true);
+});
+
+it('counts who it goes to in words', () => {
+  const lindiwe = { id: 'c1', firstName: 'Lindiwe', surname: 'Dube' };
+  renderStep({ type: 'immediate' }, [lindiwe]);
+  expect(screen.getByText('1 client selected')).toBeDefined();
+  cleanup();
+  renderStep({ type: 'immediate' }, [lindiwe, { ...lindiwe, id: 'c2' }]);
+  expect(screen.getByText('2 clients selected')).toBeDefined();
 });
