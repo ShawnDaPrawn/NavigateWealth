@@ -134,6 +134,20 @@ describe('Make a task', () => {
     expect(task.description).toContain(`/admin?module=submissions&id=${id}`);
   });
 
+  it('names the product of a quote once', async () => {
+    const quote = { service: 'medical-aid', productName: 'Medical Aid', stage: 'full' };
+    const { id } = await submissionsService.create({
+      type: 'quote',
+      sourceChannel: 'website_form',
+      submitterName: 'Thandi Nkosi',
+      payload: { ...quote, productDetails: { health: { has_chronic_conditions: 'Yes' } } },
+    });
+    await makeTask(id);
+    const [task] = taskRows();
+    expect(task.title).toBe('Quote request from Thandi Nkosi: Medical Aid');
+    expect(task.description).toContain('WHAT THEY SENT\nProduct: Medical Aid\n\nHow to reach them');
+  });
+
   it('leaves contact details and internal numbers on the submission', async () => {
     await makeTask((await contactForm()).id);
     const text = JSON.stringify(taskRows());

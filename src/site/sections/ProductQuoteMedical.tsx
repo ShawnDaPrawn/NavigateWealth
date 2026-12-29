@@ -29,6 +29,7 @@ import {
   getMemberLabels,
   healthForMembers,
   validHealth,
+  ageProblem,
   hasSpouse,
   membersComplete,
   loadDraft,
@@ -118,14 +119,13 @@ export function ProductQuoteMedical({ contact, parentSubmissionId, onSuccess }: 
     return true;
   }, [history, mainMemberAge]);
 
-  const step4Valid = validHealth(health);
   const changeMembers = (next: MembersState) => {
     setHealth((current) => healthForMembers(current, next, members));
     setMembers(next);
   };
 
   const canProceed =
-    [true, step1Valid, step2Valid, step3Valid, step4Valid, true][currentStep] ?? false;
+    [true, step1Valid, step2Valid, step3Valid, validHealth(health), true][currentStep] ?? false;
 
   const { submitting, failure, send } = useQuoteSend({
     contact,
@@ -148,7 +148,7 @@ export function ProductQuoteMedical({ contact, parentSubmissionId, onSuccess }: 
       step={currentStep}
       onStep={setCurrentStep}
       valid={canProceed}
-      hint={COMPLETE_FIELDS}
+      hint={(currentStep === 1 && ageProblem(members)) || COMPLETE_FIELDS}
       backHref="/get-quote/medical-aid/contact"
       submitting={submitting}
       failure={failure}

@@ -157,18 +157,13 @@ export function escapeHtml(text: string): string {
 /**
  * Recursively escape every string in a value, preserving its shape.
  *
- * SECURITY (SECURITY-AUDIT S10): the public lead-gen forms accept
- * `z.record(z.string(), z.unknown())` payloads from anonymous visitors and
- * render them into the staff notification emails. Escaping each interpolation
- * site by hand does not scale — `quote-request-routes.ts` alone has over 140 of
- * them across seven verticals, so a single missed site reintroduces the hole.
- * Escaping the whole object graph once, at the boundary where it enters an HTML
- * builder, cannot miss a site.
+ * SECURITY (SECURITY-AUDIT S10): what a stranger types ends up in the emails to
+ * staff, and a builder with many places to escape forgets one. Escaping the whole
+ * object once, where it enters the builder, cannot miss a place.
  *
  * Only strings are transformed. Numbers, booleans and null pass through
- * unchanged so downstream `Number()`/`formatRand()` calls still work, and the
- * plain-text, PDF and KV paths must keep using the UNESCAPED original — escaping
- * those would show `&amp;` to staff rather than protect anyone.
+ * unchanged, and the plain-text, PDF and KV paths must keep using the UNESCAPED
+ * original: escaping those would show `&amp;` to staff rather than protect anyone.
  *
  * Cycles are not expected (the input is parsed JSON) but are handled rather than
  * overflowing the stack, because the input is attacker-controlled.
@@ -193,8 +188,7 @@ export function escapeHtmlDeep<T>(value: T, seen = new WeakSet<object>()): T {
 
   const escaped: Record<string, unknown> = {};
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    // Keys are interpolated as labels too (`id.replace(/_/g, ' ')`), so they are
-    // attacker-controlled on a `z.record` payload and must be escaped as well.
+    // A builder may print a key as a label, and a stranger can choose it too.
     escaped[escapeHtml(key)] = escapeHtmlDeep(entry, seen);
   }
   return escaped as unknown as T;

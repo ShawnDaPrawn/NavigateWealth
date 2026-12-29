@@ -26,6 +26,7 @@ import {
   sygniaLogo,
 } from '../../shared/assets/provider-logos';
 
+import { ESTATE_QUESTIONS } from '../../../shared/quotes/quoteAnswers';
 import type { QuoteServiceConfig, QuoteServiceId, QuoteProvider } from './types';
 
 // ── Provider registries per service ───────────────────────────────────────────
@@ -431,51 +432,7 @@ export const QUOTE_SERVICES: QuoteServiceConfig[] = [
       "Protect your legacy and ensure your loved ones are taken care of. From trusts to estate duty planning, we'll help you create a strategy that preserves and transfers your wealth effectively.",
     providers: ESTATE_PROVIDERS,
     accentColor: '#9333ea',
-    productFields: [
-      {
-        id: 'estateNeed',
-        label: 'Estate planning need',
-        type: 'select',
-        required: true,
-        options: [
-          { value: 'trust-setup', label: 'Trust Structure Setup' },
-          { value: 'succession', label: 'Succession Planning' },
-          { value: 'estate-duty', label: 'Estate Duty Planning' },
-          { value: 'business-succession', label: 'Business Succession' },
-          { value: 'buy-sell', label: 'Buy-Sell Agreement' },
-          { value: 'general', label: 'General Consultation' },
-        ],
-      },
-      {
-        id: 'hasWill',
-        label: 'Do you have a current will?',
-        type: 'select',
-        required: true,
-        options: [
-          { value: 'yes', label: 'Yes' },
-          { value: 'no', label: 'No' },
-          { value: 'outdated', label: 'Yes, but outdated' },
-        ],
-      },
-      {
-        id: 'estimatedEstateValue',
-        label: 'Estimated estate value (R)',
-        type: 'currency',
-        placeholder: '5,000,000',
-        required: false,
-      },
-      {
-        id: 'hasTrust',
-        label: 'Do you have existing trust structures?',
-        type: 'select',
-        required: false,
-        options: [
-          { value: 'yes', label: 'Yes' },
-          { value: 'no', label: 'No' },
-          { value: 'considering', label: 'Considering it' },
-        ],
-      },
-    ],
+    productFields: ESTATE_QUESTIONS,
   },
 ];
 

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { getPhase2Data, isPhase2Payload, Phase2DetailRenderer } from '../Phase2DetailRenderer';
 import { SubmissionRow } from '../SubmissionRow';
+import { SubmissionSent } from '../SubmissionSent';
 import type { Submission } from '../../types';
 
 const submittedAt = '2026-04-20T11:00:00Z';
@@ -72,11 +72,11 @@ describe('quote submissions', () => {
       },
       values: [
         'TFSA',
-        'Both · Lump sum: R4,000 · Monthly: R450',
-        'Lump sum: Adviser assist · Monthly: Adviser assist',
+        'Lump sum: R4,000 · Monthly: R450 /month',
+        'Lump sum: Adviser assistance requested · Monthly: Adviser assistance requested',
         '—',
         'Education',
-        'R2,766',
+        'R2,765.50',
       ],
     },
     {
@@ -88,7 +88,7 @@ describe('quote submissions', () => {
         timeline: { retire_at: 65 },
         financial_snapshot,
       },
-      values: ['RA', 'R35,000', '65', 'R2,766'],
+      values: ['RA', 'R35,000', '65', 'R2,765.50'],
     },
     {
       vertical: 'EmployeeBenefits',
@@ -99,7 +99,7 @@ describe('quote submissions', () => {
         budget: { limit: 5300 },
         workforce: { size: 9 },
       },
-      values: ['Cape Works', 'Group life', 'R5,300', '9'],
+      values: ['Cape Works', 'Group life', '5300', '9'],
     },
     {
       vertical: 'EstatePlanning',
@@ -160,45 +160,25 @@ describe('quote submissions', () => {
     'keeps the $preview summary consistent with details',
     ({ vertical, preview, details, values }) => {
       const productDetails = { phase: 2, vertical, ...details };
-      const payload = { stage: 'full', productName: 'Advice', productDetails };
-      expect(isPhase2Payload(payload)).toBe(true);
-      expect(getPhase2Data(payload)).toEqual(productDetails);
-      row(payload);
+      const { submission } = row({ stage: 'full', productName: 'Advice', productDetails });
       expect(screen.getByText('Quote request · Advice')).toBeTruthy();
       expect(screen.getByText('Full quote · ' + preview)).toBeTruthy();
-      const { container } = render(<Phase2DetailRenderer productDetails={productDetails} />);
+      const { container } = render(<SubmissionSent submission={submission} />);
       for (const value of values) expect(container.textContent).toContain(value);
       expect(container.textContent).not.toMatch(/private|2,323|94,000/);
     },
   );
 
-  it.each([
-    {},
-    { productDetails: null },
-    { productDetails: { phase: '2' } },
-    { productDetails: { phase: 1 } },
-  ])('ignores incomplete or untyped phase markers', (payload) => {
-    expect(isPhase2Payload(payload)).toBe(false);
-    expect(getPhase2Data(payload)).toBeNull();
-  });
-
-  it('renders custom categories while keeping tracking data out of nested sections', () => {
-    const { container } = render(
-      <Phase2DetailRenderer
-        productDetails={{
-          vertical: 'Other',
-          ...hidden,
-          preferences: ['Phone'],
-          notes: null,
-          location: { province: 'Gauteng', empty: { ...hidden } },
-          optional: [],
-        }}
-      />,
-    );
-    expect(screen.getByText('Phone')).toBeTruthy();
-    expect(screen.getByText('Gauteng')).toBeTruthy();
-    expect(screen.getByText('—')).toBeTruthy();
-    expect(container.textContent).not.toMatch(/private|Empty|Metadata|Optional/);
+  it('names every child of a family, as the form asked for them', () => {
+    const children = [{ dob: '2015-03-02' }, { dob: null, age: 4 }];
+    const { submission } = row({ productDetails: { members: { children } } });
+    render(<SubmissionSent submission={submission} />);
+    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual([
+      'Child 1',
+      'Child 2',
+    ]);
+    expect(screen.getByText('02 Mar 2015')).toBeTruthy();
+    expect(screen.getByText('Age 4')).toBeTruthy();
   });
 
   it('opens the original request even without submitter details', () => {

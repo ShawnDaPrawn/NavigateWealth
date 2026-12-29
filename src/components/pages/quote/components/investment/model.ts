@@ -5,6 +5,7 @@
  */
 import { TrendingUp, DollarSign, Target, ClipboardList, Briefcase } from 'lucide-react';
 import { type WizardStep } from '../wizard/StepIndicator';
+import { INVESTMENT_NAMES } from '../../../../../shared/quotes/quoteAnswers';
 
 export const DRAFT_KEY = 'nw_investment_quote_draft';
 
@@ -17,32 +18,32 @@ export interface InvestmentOption {
 export const INVESTMENT_OPTIONS: InvestmentOption[] = [
   {
     id: 'unit_trust',
-    label: 'Unit Trust',
+    label: INVESTMENT_NAMES.unit_trust,
     info: 'A flexible investment in professionally managed funds. No fixed term. Accessible and suitable for medium to long-term growth.',
   },
   {
     id: 'tfsa',
-    label: 'Tax-Free Savings Account (TFSA)',
+    label: INVESTMENT_NAMES.tfsa,
     info: 'Growth and withdrawals are tax-free, subject to annual and lifetime contribution limits set by SARS.',
   },
   {
     id: 'endowment',
-    label: 'Endowment',
+    label: INVESTMENT_NAMES.endowment,
     info: 'A 5-year investment policy with potential tax efficiency for higher-income earners and estate planning benefits.',
   },
   {
     id: 'offshore_unit_trust',
-    label: 'Offshore Unit Trust',
+    label: INVESTMENT_NAMES.offshore_unit_trust,
     info: 'A foreign currency investment giving exposure to global markets outside South Africa.',
   },
   {
     id: 'offshore_endowment',
-    label: 'Offshore Endowment',
+    label: INVESTMENT_NAMES.offshore_endowment,
     info: 'A foreign investment policy structure with estate planning and potential tax advantages.',
   },
   {
     id: 'not_sure',
-    label: 'Not sure — require adviser assistance',
+    label: INVESTMENT_NAMES.not_sure,
     info: "We'll recommend the most suitable structure based on your goals and tax position.",
   },
 ];

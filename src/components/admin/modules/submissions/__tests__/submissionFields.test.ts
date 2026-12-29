@@ -2,13 +2,24 @@ import { expect, it } from 'vitest';
 import { submissionFields } from '../submissionFields';
 import type { Submission } from '../types';
 
-const fields = (submission: Partial<Submission>) =>
-  submissionFields({
-    type: 'contact',
-    sourceChannel: 'website_form',
-    payload: {},
-    ...submission,
-  } as Submission).map(({ label, value }) => `${label}: ${value}`);
+const fields = (submission: Partial<Submission>, options?: { inDownload: boolean }) =>
+  submissionFields(
+    { type: 'contact', sourceChannel: 'website_form', payload: {}, ...submission } as Submission,
+    options,
+  ).map(({ label, value }) => `${label}: ${value}`);
+
+const signUp: Partial<Submission> = {
+  type: 'client_signup',
+  payload: {
+    userId: 'u',
+    applicationId: 'a',
+    applicationNumber: 'APP-1',
+    accountType: 'Personal',
+    applicationStatus: 'draft',
+    cellphone: '082',
+    signupTimestamp: '2026-12-18T07:05:00Z',
+  },
+};
 
 it.each<[string, Partial<Submission>, string[]]>([
   [
@@ -77,72 +88,44 @@ it.each<[string, Partial<Submission>, string[]]>([
     ['Topic: Retiring at 60', 'Message: Can I?'],
   ],
   [
-    'the second step of a quote, whose details have a layout of their own',
-    {
-      type: 'quote',
-      payload: { productName: 'Life cover', stage: 'full', productDetails: { phase: 2, a: 1 } },
-    },
-    ['Product: Life cover', 'Form: Full quote'],
-  ],
-  [
-    'an older quote, whose details do not',
+    'a quote, whose answers have headings of their own, with its service said once',
     {
       type: 'quote',
       payload: {
-        stage: 'initial',
-        productDetails: {
-          life_cover: { selected: true, adviser_assist: false, amount: 2500000 },
-          income: { selected: true, adviser_assist: false, amount_per_month: 45000 },
-          severe_illness: { selected: true, adviser_assist: true },
-          disability: { selected: true, adviser_assist: false },
-          funeral: { selected: false, adviser_assist: false },
-          smoker: false,
-          children: [{ dob: '2015-03-02' }, { age: 4 }],
-          goals: ['Growth', 'Income'],
-          other: [],
-        },
+        service: 'medical-aid',
+        productName: 'Medical Aid',
+        stage: 'full',
+        productDetails: { province: 'Gauteng' },
       },
     },
-    [
-      'Form: First step only',
-      'Life cover: R2,500,000',
-      'Income: R45,000 /month',
-      'Severe illness: Adviser assistance requested',
-      'Disability: Amount not specified',
-      'Smoker: No',
-      'Children: Child 1: 2 Mar 2015, Child 2: Age 4',
-      'Goals: Growth, Income',
-    ],
+    ['Product: Medical Aid', 'Form: Full quote'],
   ],
   [
-    'a sign-up, whose application is shown beside it',
+    'a quote for something its service does not say',
     {
-      type: 'client_signup',
-      payload: {
-        userId: 'u',
-        applicationId: 'a',
-        applicationNumber: 'APP-1',
-        accountType: 'Personal',
-        applicationStatus: 'draft',
-        cellphone: '082',
-        signupTimestamp: '2026-12-18T07:05:00Z',
-      },
+      type: 'quote',
+      payload: { service: 'estate-planning', productName: 'Will drafting', stage: 'initial' },
     },
-    [],
+    ['Service: Estate planning', 'Product: Will drafting', 'Form: First step only'],
   ],
+  ['a sign-up, whose application is shown beside it', signUp, []],
   [
     'a form nobody has written yet',
     { payload: { sentAt: '2026-12-18T07:05:00Z', monthlyIncome: 5, extra: { deep: 'x' } } },
     ['Sent at: 18 Dec 2026 at 07:05', 'Monthly income: 5', 'Deep: x'],
   ],
   [
-    'a list that mixes answers and plain text, as it was sent',
-    { payload: { children: [{ age: 4 }, 'Unknown'], others: [null, 'x'] } },
-    [
-      'Children: ' + JSON.stringify([{ age: 4 }, 'Unknown'], null, 2),
-      'Others: ' + JSON.stringify([null, 'x'], null, 2),
-    ],
+    'a list, whatever is in it',
+    { payload: { children: [{ age: 4 }, 'Unknown'], others: [null, { colour: 'red' }], no: [{}] } },
+    ['Children: Age 4, Unknown', 'Others: Colour: red'],
   ],
 ])('shows %s', (_, submission, lines) => {
   expect(fields(submission)).toEqual(lines);
+});
+
+it('names the application of a sign-up in the download, which has nothing beside it', () => {
+  expect(fields(signUp, { inDownload: true })).toEqual([
+    'Application number: APP-1',
+    'Account type: Personal',
+  ]);
 });

@@ -214,23 +214,32 @@ export function getMainMemberAge(main: MemberEntry): number | null {
   return null;
 }
 
+const filledIn = (m: MemberEntry) => Boolean(m.dob || m.age);
+
+/** An age somebody can have. A date field reads the year "85" as the year 85, not as 1985. */
 export function hasMemberAge(m: MemberEntry): boolean {
-  return Boolean(m.dob || m.age);
+  const age = getMainMemberAge(m);
+  return age !== null && age >= 0 && age <= 120;
 }
 
 /** Whether a partner is on the quote. A family may be one parent with children. */
 export function hasSpouse({ membership_type, spouse }: MembersState): boolean {
-  return (
-    membership_type === 'main_spouse' || (membership_type === 'family' && hasMemberAge(spouse))
-  );
+  return membership_type === 'main_spouse' || (membership_type === 'family' && filledIn(spouse));
 }
 
 /** Whether the ages of everyone on the quote are filled in. */
-export function membersComplete({ membership_type, main, spouse, children }: MembersState) {
+export function membersComplete(members: MembersState): boolean {
+  const { membership_type, main, spouse, children } = members;
   if (!membership_type || !hasMemberAge(main)) return false;
-  if (membership_type === 'main_spouse') return hasMemberAge(spouse);
+  if (hasSpouse(members) && !hasMemberAge(spouse)) return false;
   return membership_type !== 'family' || (children.length > 0 && children.every(hasMemberAge));
 }
+
+/** What to say when a date of birth or an age that was typed cannot be right, as the year 85 cannot. */
+export const ageProblem = ({ main, spouse, children }: MembersState): string | null =>
+  [main, spouse, ...children].some((m) => filledIn(m) && !hasMemberAge(m))
+    ? 'Check the dates of birth and ages'
+    : null;
 
 export function displayDob(m: MemberEntry): string {
   if (m.dob) {

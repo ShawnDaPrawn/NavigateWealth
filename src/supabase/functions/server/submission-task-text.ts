@@ -57,6 +57,8 @@ const words = (value: string) =>
     ? value.charAt(0).toUpperCase() + value.slice(1).replace(/[-_]/g, ' ')
     : value;
 
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 export const submissionUrl = (id: string) =>
   `${SITE_ORIGIN}/admin?${new URLSearchParams({ module: 'submissions', id })}`;
 
@@ -75,10 +77,11 @@ export function requestText(request: Request): { title: string; sent: string } {
   const about =
     field('changeTypeLabel') || field('productName') || field('service') || field('calculator');
   const title = `${noun} from ${who}${about ? ': ' + words(flat(about)) : ''}`;
-  const lines = LINES.filter(
-    // The portal sends a service twice: its name, and the word its address uses.
-    ([name]) => field(name) && !(name === 'service' && field('serviceLabel')),
-  ).map(([name, label]) => `${label}: ${cut(words(field(name)), LINE_MAX)}`);
+  // The portal and the quote forms send a service twice: its name, and the word its address uses.
+  const twice = field('serviceLabel') || same(words(field('service')), field('productName'));
+  const lines = LINES.filter(([name]) => field(name) && !(name === 'service' && twice)).map(
+    ([name, label]) => `${label}: ${cut(words(field(name)), LINE_MAX)}`,
+  );
   return {
     title: cut(title, TITLE_MAX),
     sent: lines.join('\n') || 'Nothing besides their details.',

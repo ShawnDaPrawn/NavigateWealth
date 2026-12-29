@@ -15,6 +15,7 @@
  */
 
 import type { Submission } from '../types';
+import { phoneOf, submissionFields } from '../submissionFields';
 import {
   SUBMISSION_STATUS_CONFIG,
   SUBMISSION_TYPE_CONFIG,
@@ -22,6 +23,7 @@ import {
 } from '../constants';
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { loadBrandLogoPng } from '@/shared/brand/loadBrandLogo';
+import { quoteSections } from '@/shared/quotes/quoteDetails';
 import { printable, wrapText } from './submission-pdf-text';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -38,210 +40,6 @@ function formatDate(dateStr: string): string {
   } catch {
     return dateStr;
   }
-}
-
-function formatPayloadKey(key: string): string {
-  return key
-    .replace(/([A-Z])/g, ' $1')
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase())
-    .trim();
-}
-
-function formatPayloadValue(value: unknown): string {
-  if (value === null || value === undefined || value === '') return '\u2014';
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-  if (Array.isArray(value)) {
-    if (value.length === 0) return '\u2014';
-    if (value.every((v) => typeof v === 'string')) return value.join(', ');
-    if (value.every((v) => typeof v === 'object' && v !== null && ('dob' in v || 'age' in v))) {
-      return value
-        .map((child, i) => {
-          const c = child as Record<string, unknown>;
-          if (c.dob) {
-            try {
-              return `Child ${i + 1}: ${new Date(String(c.dob)).toLocaleDateString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric' })}`;
-            } catch {
-              return `Child ${i + 1}: ${c.dob}`;
-            }
-          }
-          return `Child ${i + 1}: Age ${c.age}`;
-        })
-        .join(', ');
-    }
-    return JSON.stringify(value, null, 2);
-  }
-  if (typeof value === 'object') return JSON.stringify(value, null, 2);
-  return String(value);
-}
-
-/** Keys to skip entirely — shown elsewhere or internal references */
-const SKIP_KEYS = new Set([
-  'quoteRequestId',
-  'contactFormId',
-  'consultationId',
-  'parentSubmissionId',
-]);
-
-function isInternalPdfKey(key: string): boolean {
-  if (key === 'phase' || key === 'vertical' || key === 'metadata') return true;
-  if (key.endsWith('_id') || key.endsWith('_ids')) return true;
-  if (SKIP_KEYS.has(key)) return true;
-  return false;
-}
-
-function flattenForPdf(
-  obj: Record<string, unknown>,
-  prefix = '',
-): Array<{ label: string; value: string; section?: string }> {
-  const rows: Array<{ label: string; value: string; section?: string }> = [];
-
-  for (const [key, value] of Object.entries(obj)) {
-    if (isInternalPdfKey(key)) continue;
-
-    const label = formatPayloadKey(key);
-
-    if (Array.isArray(value)) {
-      if (value.length === 0) continue;
-      if (value.every((v) => typeof v === 'string')) {
-        rows.push({ label, value: value.join(', '), section: prefix || undefined });
-      } else if (
-        value.every((v) => typeof v === 'object' && v !== null && ('dob' in v || 'age' in v))
-      ) {
-        const childStr = value
-          .map((child, i) => {
-            const c = child as Record<string, unknown>;
-            if (c.dob) {
-              try {
-                return `Child ${i + 1}: ${new Date(String(c.dob)).toLocaleDateString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric' })}`;
-              } catch {
-                return `Child ${i + 1}: ${c.dob}`;
-              }
-            }
-            return `Child ${i + 1}: Age ${c.age}`;
-          })
-          .join(', ');
-        rows.push({ label, value: childStr, section: prefix || undefined });
-      }
-      continue;
-    }
-
-    if (value !== null && typeof value === 'object') {
-      const vObj = value as Record<string, unknown>;
-      if ('selected' in vObj && 'adviser_assist' in vObj) {
-        if (vObj.selected) {
-          let val = 'Amount not specified';
-          if (vObj.adviser_assist) val = 'Adviser assistance requested';
-          else if (vObj.amount)
-            val = `R${Math.round(Number(vObj.amount))
-              .toString()
-              .replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
-          else if (vObj.amount_per_month)
-            val = `R${Math.round(Number(vObj.amount_per_month))
-              .toString()
-              .replace(/\B(?=(\d{3})+(?!\d))/g, ',')} /month`;
-          rows.push({ label, value: val, section: prefix || undefined });
-        }
-        continue;
-      }
-      rows.push(...flattenForPdf(vObj, label));
-      continue;
-    }
-
-    if (value === null || value === undefined || value === '') continue;
-
-    let displayValue = String(value);
-    if (typeof value === 'boolean') displayValue = value ? 'Yes' : 'No';
-    else if (typeof value === 'number' && value >= 1000) {
-      displayValue = `R${Math.round(value)
-        .toString()
-        .replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
-    }
-
-    rows.push({ label, value: displayValue, section: prefix || undefined });
-  }
-
-  return rows;
-}
-
-function flattenPayload(
-  payload: Record<string, unknown>,
-  skipKeys: Set<string> = SKIP_KEYS,
-): Array<{
-  key: string;
-  label: string;
-  value: string;
-  group?: string;
-}> {
-  const result: Array<{ key: string; label: string; value: string; group?: string }> = [];
-
-  function recurse(
-    obj: Record<string, unknown>,
-    keyPath: string,
-    group: string | undefined,
-    depth: number,
-  ) {
-    for (const [key, value] of Object.entries(obj)) {
-      if (depth === 0 && skipKeys.has(key)) continue;
-
-      const fullKey = keyPath ? `${keyPath}.${key}` : key;
-      const label = formatPayloadKey(key);
-      const effectiveGroup =
-        group ?? (depth > 0 ? formatPayloadKey(keyPath.split('.').pop() || keyPath) : undefined);
-
-      if (value !== null && typeof value === 'object' && !Array.isArray(value) && depth < 3) {
-        const vObj = value as Record<string, unknown>;
-        if ('selected' in vObj && 'adviser_assist' in vObj) {
-          if (vObj.selected) {
-            const coverLabel = formatPayloadKey(key);
-            let coverValue: string;
-            if (vObj.adviser_assist) {
-              coverValue = 'Adviser assistance requested';
-            } else {
-              const amt = vObj.amount ?? vObj.amount_per_month ?? null;
-              const suffix = vObj.amount_per_month !== undefined ? ' /month' : '';
-              coverValue = amt
-                ? `R${Math.round(Number(amt))
-                    .toString()
-                    .replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${suffix}`
-                : 'Amount not specified';
-            }
-            result.push({
-              key: fullKey,
-              label: coverLabel,
-              value: coverValue,
-              group: effectiveGroup,
-            });
-          }
-          continue;
-        }
-
-        recurse(vObj, fullKey, effectiveGroup ?? label, depth + 1);
-      } else {
-        result.push({
-          key: fullKey,
-          label,
-          value: formatPayloadValue(value),
-          group: effectiveGroup,
-        });
-      }
-    }
-  }
-
-  recurse(payload, '', undefined, 0);
-  return result;
-}
-
-interface Phase2Data {
-  vertical?: string;
-  phase?: number;
-  [key: string]: unknown;
-}
-
-function getPhase2Data(payload: Record<string, unknown>): Phase2Data | null {
-  const pd = payload.productDetails as Phase2Data | undefined;
-  if (pd?.phase === 2) return pd;
-  return null;
 }
 
 // ── Main PDF Generator ────────────────────────────────────────────────────────
@@ -430,7 +228,8 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
       ? value
       : wrapText(value || '\u2014', 8.5, valueFont, valueMaxW);
     const valueLines = lines.slice(0, PAGE_LINES);
-    const rowH = Math.max(18, valueLines.length * 12 + 6);
+    const labelLines = wrapText(label, 8, boldFont, labelW - 10).slice(0, PAGE_LINES);
+    const rowH = Math.max(valueLines.length, labelLines.length) * 12 + 6;
 
     y = ensureSpace(rowH + 2);
 
@@ -466,12 +265,14 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
     });
 
     // Label
-    currentPage.drawText(label, {
-      x: MARGIN + 10,
-      y: y - 6,
-      size: 8,
-      font: boldFont,
-      color: MUTED,
+    labelLines.forEach((line, i) => {
+      currentPage.drawText(line, {
+        x: MARGIN + 10,
+        y: y - 6 - i * 12,
+        size: 8,
+        font: boldFont,
+        color: MUTED,
+      });
     });
 
     // Value (potentially multi-line)
@@ -487,6 +288,30 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
 
     y -= rowH;
     if (lines.length > PAGE_LINES) formRow('', lines.slice(PAGE_LINES), options);
+  };
+
+  /** A muted row with the name of what follows, kept on the page of its first line. */
+  const subHeading = (title: string) => {
+    y = ensureSpace(44);
+    y -= 2;
+    const subH = 20;
+    currentPage.drawRectangle({
+      x: MARGIN,
+      y: y - subH + 4,
+      width: CONTENT_W,
+      height: subH,
+      color: rgb(0.94, 0.94, 0.96),
+      borderColor: TABLE_BORDER,
+      borderWidth: 0.5,
+    });
+    currentPage.drawText(printable(title.toUpperCase(), boldFont), {
+      x: MARGIN + 10,
+      y: y - subH + 12,
+      size: 7.5,
+      font: boldFont,
+      color: MUTED,
+    });
+    y -= subH;
   };
 
   // ── Draw header on first page ──────────────────────────────────────
@@ -516,7 +341,7 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
   sectionHeading('CONTACT DETAILS');
   if (submission.submitterName) formRow('Name', submission.submitterName, { valueBold: true });
   if (submission.submitterEmail) formRow('Email', submission.submitterEmail);
-  const phone = submission.payload.phone as string | undefined;
+  const phone = phoneOf(submission.payload);
   if (phone) formRow('Phone', phone);
   formRow('Source', SOURCE_CHANNEL_LABELS[submission.sourceChannel] ?? submission.sourceChannel);
   formRow('Submitted', formatDate(submission.submittedAt));
@@ -527,145 +352,26 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
   // ── SUBMISSION DETAILS section ─────────────────────────────────────
   sectionHeading('SUBMISSION DETAILS');
 
-  const payload = submission.payload;
-  const phase2Data = getPhase2Data(payload);
-
-  if (phase2Data) {
-    // Phase 2 structured data
-    if (payload.productName) {
-      formRow('Service', String(payload.productName), { valueBold: true });
-    }
-    if (payload.stage) {
-      const stageLabel = payload.stage === 'full' ? 'Full Quote Request' : 'Initial Enquiry';
-      formRow('Stage', stageLabel);
-    }
-
-    const pdfRows = flattenForPdf(phase2Data);
-    let currentSection: string | undefined;
-    let isLastInGroup = false;
-
-    pdfRows.forEach((row, idx) => {
-      if (row.section && row.section !== currentSection) {
-        currentSection = row.section;
-        // Sub-section heading: a muted row with section name
-        y = ensureSpace(22);
-        y -= 2;
-        const subH = 20;
-        currentPage.drawRectangle({
-          x: MARGIN,
-          y: y - subH + 4,
-          width: CONTENT_W,
-          height: subH,
-          color: rgb(0.94, 0.94, 0.96),
-        });
-        currentPage.drawLine({
-          start: { x: MARGIN, y: y + 4 },
-          end: { x: MARGIN + CONTENT_W, y: y + 4 },
-          thickness: 0.5,
-          color: TABLE_BORDER,
-        });
-        currentPage.drawLine({
-          start: { x: MARGIN, y: y - subH + 4 },
-          end: { x: MARGIN + CONTENT_W, y: y - subH + 4 },
-          thickness: 0.5,
-          color: TABLE_BORDER,
-        });
-        currentPage.drawLine({
-          start: { x: MARGIN, y: y + 4 },
-          end: { x: MARGIN, y: y - subH + 4 },
-          thickness: 0.5,
-          color: TABLE_BORDER,
-        });
-        currentPage.drawLine({
-          start: { x: MARGIN + CONTENT_W, y: y + 4 },
-          end: { x: MARGIN + CONTENT_W, y: y - subH + 4 },
-          thickness: 0.5,
-          color: TABLE_BORDER,
-        });
-        currentPage.drawText(row.section.toUpperCase(), {
-          x: MARGIN + 10,
-          y: y - subH + 12,
-          size: 7.5,
-          font: boldFont,
-          color: MUTED,
-        });
-        y -= subH;
-      }
-
-      // Determine if this is the last row (or last in this section)
-      const nextRow = pdfRows[idx + 1];
-      isLastInGroup = !nextRow || nextRow.section !== currentSection;
-
-      formRow(row.label, row.value, { isLast: isLastInGroup });
+  const facts = submissionFields(submission, { inDownload: true });
+  const answers = quoteSections(submission.payload.productDetails);
+  const formRows = (rows: { label: string; value: string }[]) =>
+    rows.forEach(({ label, value }, i) => formRow(label, value, { isLast: i === rows.length - 1 }));
+  if (facts.length + answers.length === 0) {
+    y = ensureSpace(20);
+    currentPage.drawText('No submission fields recorded.', {
+      x: MARGIN,
+      y,
+      size: 9,
+      font: italicFont,
+      color: MUTED,
     });
-  } else {
-    // Legacy / generic payload
-    const topEntries = flattenPayload(payload);
-    if (topEntries.length === 0) {
-      y = ensureSpace(20);
-      currentPage.drawText('No submission fields recorded.', {
-        x: MARGIN,
-        y,
-        size: 9,
-        font: italicFont,
-        color: MUTED,
-      });
-      y -= 18;
-    } else {
-      let currentGroup: string | undefined;
-      topEntries.forEach((entry, idx) => {
-        if (entry.group && entry.group !== currentGroup) {
-          currentGroup = entry.group;
-          // Sub-section heading
-          y = ensureSpace(22);
-          y -= 2;
-          const subH = 20;
-          currentPage.drawRectangle({
-            x: MARGIN,
-            y: y - subH + 4,
-            width: CONTENT_W,
-            height: subH,
-            color: rgb(0.94, 0.94, 0.96),
-          });
-          currentPage.drawLine({
-            start: { x: MARGIN, y: y + 4 },
-            end: { x: MARGIN + CONTENT_W, y: y + 4 },
-            thickness: 0.5,
-            color: TABLE_BORDER,
-          });
-          currentPage.drawLine({
-            start: { x: MARGIN, y: y - subH + 4 },
-            end: { x: MARGIN + CONTENT_W, y: y - subH + 4 },
-            thickness: 0.5,
-            color: TABLE_BORDER,
-          });
-          currentPage.drawLine({
-            start: { x: MARGIN, y: y + 4 },
-            end: { x: MARGIN, y: y - subH + 4 },
-            thickness: 0.5,
-            color: TABLE_BORDER,
-          });
-          currentPage.drawLine({
-            start: { x: MARGIN + CONTENT_W, y: y + 4 },
-            end: { x: MARGIN + CONTENT_W, y: y - subH + 4 },
-            thickness: 0.5,
-            color: TABLE_BORDER,
-          });
-          currentPage.drawText(entry.group.toUpperCase(), {
-            x: MARGIN + 10,
-            y: y - subH + 12,
-            size: 7.5,
-            font: boldFont,
-            color: MUTED,
-          });
-          y -= subH;
-        }
-        const nextEntry = topEntries[idx + 1];
-        const isLast = !nextEntry || nextEntry.group !== currentGroup;
-        formRow(entry.label, entry.value, { isLast });
-      });
-    }
+    y -= 18;
   }
+  formRows(facts);
+  answers.forEach(({ title, rows }) => {
+    subHeading(title);
+    formRows(rows);
+  });
 
   // ── INTERNAL NOTES section ─────────────────────────────────────────
   const notesBox = (noteLines: string[]) => {
