@@ -29,6 +29,7 @@
 import { supabaseUrl } from '../supabase/info';
 import { createClient } from '../supabase/client';
 import { setLoggerErrorSink } from '../logger';
+import { refusesAccount } from '../auth/accountRefused';
 import { isAutomatedUserAgent } from '../../shared/quality/automatedUserAgent';
 import { RUNTIME_REPORTER_VERSION, runtimeReportNoise } from '../../shared/quality/runtimeNoise';
 import { checkConnectivityNow, isNetworkFailure } from '../network/connectivity';
@@ -339,7 +340,9 @@ function isExpectedError(error: unknown): boolean {
   // caller logs is the same failure a second time.
   if ((error as { code?: unknown }).code === 'NETWORK_ERROR') return true;
   // Session expiry is handled by the auth layer and self-heals on re-login.
-  return statusCode === 401 || status === 401;
+  if (statusCode === 401 || status === 401) return true;
+  // So is a suspended or closed account, and a code that has to be entered again.
+  return refusesAccount(statusCode ?? status ?? 0, (error as { code?: string }).code);
 }
 
 function describeContext(parts: unknown[]): string | undefined {
@@ -357,7 +360,11 @@ function describeContext(parts: unknown[]): string | undefined {
  * becomes the issue's headline, which is why it matters so much for labels.
  */
 export function reportHandledError(context: string | undefined, error: unknown): void {
-  if (wasErrorReported(error) || isExpectedError(error)) return;
+  // A module's own error (TaskApiError, NotesApiError) keeps the one it was made
+  // from in `details`, and is the same failure a second time.
+  const madeFrom = error instanceof Error && (error as { details?: unknown }).details;
+  const known = [error, madeFrom instanceof Error ? madeFrom : undefined];
+  if (known.some((each) => wasErrorReported(each) || isExpectedError(each))) return;
   if (!(error instanceof Error) && !context) return;
   markErrorReported(error);
 

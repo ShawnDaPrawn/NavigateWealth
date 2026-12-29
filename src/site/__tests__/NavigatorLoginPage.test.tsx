@@ -27,7 +27,11 @@ type Design = 'legacy' | 'navigator';
 const state = vi.hoisted(() => ({
   design: 'navigator' as 'legacy' | 'navigator',
   standalone: false,
-  auth: { isAuthenticated: false, user: null as null | { id: string } },
+  auth: { isAuthenticated: false, user: null } as {
+    isAuthenticated: boolean;
+    user: null | { id: string };
+    endedBecause?: string;
+  },
   calls: [] as unknown[][],
 }));
 
@@ -575,6 +579,30 @@ describe('Navigator log-in page: the board', () => {
     const message = screen.getByText('Your email has been verified! Please sign in to continue.');
     expect(message.closest('[aria-live="polite"]')).not.toBeNull();
   });
+
+  it.each(['legacy', 'navigator'] as const)(
+    'says why somebody was signed out, until the next attempt (%s design)',
+    async (design) => {
+      const ended = 'Your account has been suspended. Please contact Navigate Wealth support.';
+      state.auth = { isAuthenticated: false, user: null, endedBecause: ended };
+      await renderLogin(design);
+      expect(screen.getByRole('alert').textContent).toContain(ended);
+      expect(screen.getByLabelText(/email address/i).getAttribute('aria-invalid')).not.toBe('true');
+
+      authService.authenticateWithPassword.mockReturnValueOnce(new Promise(() => {}));
+      await submit();
+      expect(screen.queryByText(ended)).toBeNull();
+      cleanup();
+
+      authService.authenticateWithPassword.mockRejectedValueOnce(
+        new AuthError('x', 'invalid_credentials'),
+      );
+      await renderLogin(design);
+      await submit();
+      expect(screen.queryByText(ended)).toBeNull();
+      expect(screen.getByRole('alert').textContent).toBeTruthy();
+    },
+  );
 
   it('waits with the live wording and holds the fields while signing in', async () => {
     authService.authenticateWithPassword.mockReturnValue(new Promise(() => {}));

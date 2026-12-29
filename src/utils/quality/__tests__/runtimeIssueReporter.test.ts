@@ -216,9 +216,28 @@ describe('reportHandledError', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("reports a module's own error only when the one it was made from was not dealt with", async () => {
+    const made = (details: unknown) => Object.assign(new Error('Could not load'), { details });
+    const reported = new Error('once');
+    markErrorReported(reported);
+    reportHandledError('React Query error', made(reported));
+    reportHandledError(
+      'React Query error',
+      made(Object.assign(new Error('expired'), { statusCode: 401 })),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    reportHandledError('React Query error', made(new Error('new')));
+    const [body] = await sentBodies();
+    expect(body.message).toContain('Could not load');
+  });
+
   it('skips expected failures: aborts and expired sessions', async () => {
     reportHandledError('aborted', Object.assign(new Error('x'), { name: 'AbortError' }));
     reportHandledError('expired', Object.assign(new Error('y'), { statusCode: 401 }));
+    for (const code of ['TWO_FACTOR_REQUIRED', 'ACCOUNT_SUSPENDED', 'ACCOUNT_DELETED'])
+      reportHandledError('refused', Object.assign(new Error(code), { statusCode: 403, code }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(fetchSpy).not.toHaveBeenCalled();
   });

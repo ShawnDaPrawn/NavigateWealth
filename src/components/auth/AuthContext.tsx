@@ -1,7 +1,14 @@
 /* eslint-disable react-refresh/only-export-components */
 // Authentication Context - Global auth state management
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useState,
+  useEffect,
+  ReactNode,
+} from 'react';
 import {
   AppUser,
   signOut as authSignOut,
@@ -17,8 +24,15 @@ import {
 } from '../../utils/auth/profileService';
 import type { AuthUser } from '../../utils/auth/types';
 import type { User as SupabaseSessionUser } from '@supabase/supabase-js';
-import { broadcastLogout, onLogoutBroadcast } from '../../utils/auth/sessionSync';
-import { AUTH_SESSION_EXPIRED_EVENT } from '../../utils/api/client';
+import {
+  answerInUse,
+  broadcastLogout,
+  inUseElsewhere,
+  onLogoutBroadcast,
+} from '../../utils/auth/sessionSync';
+import { ACCOUNT_REFUSED_EVENT, AUTH_SESSION_EXPIRED_EVENT } from '../../utils/api/client';
+import { accountEnded } from '../../utils/auth/accountRefused';
+import { beganByEmail, isPasswordPage } from '../../utils/auth/emailedLink';
 import { forgetPushDeviceOnSignOut } from '../../utils/push/pushSignOut';
 import { toast } from 'sonner';
 
@@ -29,8 +43,13 @@ interface AuthContextType {
   isLoading: boolean;
   updateUser: (userData: Partial<AppUser>) => Promise<void>;
   completeApplication: (data?: { accountStatus?: string }) => Promise<void>;
-  logout: () => Promise<void>;
+  /** `onlyHere`: nobody asked for it, so other devices stay signed in. */
+  logout: (options?: { onlyHere?: boolean }) => Promise<void>;
   refreshUser: () => Promise<void>;
+  /** Why the account cannot be used any more, in words for the login page. */
+  endedBecause?: string;
+  /** Somebody came by an emailed link and may only choose a password with it. */
+  passwordOnly?: boolean;
 }
 
 // WORKAROUND: Persist context reference across HMR module re-evaluations.
@@ -88,13 +107,36 @@ async function getSessionUserSnapshotForFallback() {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [endedBecause, setEndedBecause] = useState<string>();
+  const [passwordOnly, setPasswordOnly] = useState(false);
   // Guard flag: prevents refreshUser / onAuthStateChange from re-setting user after logout
   const logoutGuardRef = React.useRef(false);
   const currentAuthUserRef = React.useRef<string | null>(null);
 
   const profileLoadedForUserRef = React.useRef<string | null>(null);
+  // The functions this context hands out work with the newest user from here and
+  // stay the same for good. They used to be new after every answer, and a page
+  // that asks once "per function" then asked without end.
+  const latestUserRef = React.useRef<AppUser | null>(null);
+  latestUserRef.current = user;
   /** One shared in-flight hydrate per user id — dedupes INITIAL_SESSION vs SIGNED_IN. */
   const profileHydrateInFlightRef = React.useRef<Map<string, Promise<void>>>(new Map());
+
+  /** Refused at the door (TWO_FACTOR_REQUIRED, suspended, closed): sign this browser out. */
+  const endRefusedSession = useCallback(() => {
+    logoutGuardRef.current = true;
+    profileLoadedForUserRef.current = null;
+    profileHydrateInFlightRef.current.clear();
+    setPasswordOnly(false);
+    setUser(null);
+    void authSignOut({ onlyHere: true })
+      .catch((signOutError) => {
+        console.error('Failed to clear a refused session', signOutError);
+      })
+      .finally(() => {
+        logoutGuardRef.current = false;
+      });
+  }, []);
 
   // Supabase client emits INITIAL_SESSION (and SIGNED_IN) via onAuthStateChange;
   // parallel getSession() bootstrap was removed — it contended with auth and produced 30s timeouts.
@@ -120,6 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           profileHydrateInFlightRef.current.clear();
           profileLoadedForUserRef.current = null;
           logger.info('No auth user');
+          setPasswordOnly(false);
           setUser(null);
           logoutGuardRef.current = false;
           return;
@@ -147,22 +190,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                   'profile_hydration_timeout',
                 );
               } catch (loadErr) {
-                if (
-                  loadErr instanceof ProfileAccessError &&
-                  loadErr.code === 'TWO_FACTOR_REQUIRED'
-                ) {
+                const ended =
+                  loadErr instanceof ProfileAccessError ? accountEnded(loadErr.code) : undefined;
+                const codeDue =
+                  loadErr instanceof ProfileAccessError && loadErr.code === 'TWO_FACTOR_REQUIRED';
+                if (ended || codeDue) {
+                  setEndedBecause(ended);
+                  if (isPasswordPage(window.location.pathname) && beganByEmail(opts?.accessToken)) {
+                    // The page needs this session for the new password. It lets
+                    // nobody in: whoever set one signs in with it afterwards.
+                    setPasswordOnly(true);
+                    setUser(null);
+                    return;
+                  }
+                  if (codeDue && (await inUseElsewhere())) {
+                    // That tab asks for the code itself (SecondStep), and what was
+                    // typed in it must not be lost because a second one was opened.
+                    setUser(null);
+                    return;
+                  }
                   logger.info('Pending 2FA session found without resumable challenge; signing out');
-                  logoutGuardRef.current = true;
-                  profileLoadedForUserRef.current = null;
-                  profileHydrateInFlightRef.current.clear();
-                  setUser(null);
-                  void authSignOut()
-                    .catch((signOutError) => {
-                      console.error('Failed to clear interrupted 2FA session', signOutError);
-                    })
-                    .finally(() => {
-                      logoutGuardRef.current = false;
-                    });
+                  endRefusedSession();
                   return;
                 }
                 const timedOut =
@@ -187,6 +235,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               }
 
               profileLoadedForUserRef.current = authUser.id;
+              setEndedBecause(undefined);
+              setPasswordOnly(false);
               setUser(userData);
               logger.info('User loaded', { role: userData.role });
             } catch (error) {
@@ -218,7 +268,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [endRefusedSession]);
+
+  const isSignedIn = user !== null;
+  useEffect(() => (isSignedIn ? answerInUse() : undefined), [isSignedIn]);
 
   // Listen for logout events from other tabs
   useEffect(() => {
@@ -232,7 +285,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logoutGuardRef.current = true;
         profileLoadedForUserRef.current = null;
         profileHydrateInFlightRef.current.clear();
-        await authSignOut();
+        await authSignOut({ onlyHere: true });
         setUser(null);
         logger.info('Synced logout from other tab');
       } catch (error) {
@@ -266,7 +319,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
 
         // Attempt a clean sign-out (non-blocking) to clear Supabase local storage
-        authSignOut().catch(() => {}).finally(() => {
+        authSignOut({ onlyHere: true }).catch(() => {}).finally(() => {
           broadcastLogout();
           logoutGuardRef.current = false;
 
@@ -290,8 +343,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [user]);
 
+  // The account was suspended or closed while the app stood open. Every part of
+  // the page would fail for itself, and none of them could say why.
+  useEffect(() => {
+    const handleAccountRefused = (event: Event) => {
+      const ended = accountEnded((event as CustomEvent<string>).detail);
+      if (!ended || !user || logoutGuardRef.current) return;
+      setEndedBecause(ended);
+      endRefusedSession();
+    };
+
+    window.addEventListener(ACCOUNT_REFUSED_EVENT, handleAccountRefused);
+    return () => {
+      window.removeEventListener(ACCOUNT_REFUSED_EVENT, handleAccountRefused);
+    };
+  }, [user, endRefusedSession]);
+
   // Update user data (local state + database)
-  const updateUser = async (userData: Partial<AppUser>): Promise<void> => {
+  const updateUser = useCallback(async (userData: Partial<AppUser>): Promise<void> => {
+    const user = latestUserRef.current;
     if (!user) return;
 
     try {
@@ -332,37 +402,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logger.info('User updated successfully');
     } catch (error) {
       console.error('❌ Failed to update user:', error);
-      // Revert local state on error
-      setUser(user);
+      // Revert local state on error, unless the person has signed out meanwhile
+      setUser((now) => (now?.id === user.id ? user : now));
       throw error;
     }
-  };
+  }, []);
 
   // Complete application (approve user or update status)
-  const completeApplication = async (data?: { accountStatus?: string }): Promise<void> => {
-    if (!user) return;
-
-    await updateUser({
-      accountStatus: (data?.accountStatus || 'approved') as AppUser['accountStatus'],
-      adviserAssigned: !data?.accountStatus || data.accountStatus === 'approved',
-    });
-  };
+  const completeApplication = useCallback(
+    async (data?: { accountStatus?: string }): Promise<void> => {
+      await updateUser({
+        accountStatus: (data?.accountStatus || 'approved') as AppUser['accountStatus'],
+        adviserAssigned: !data?.accountStatus || data.accountStatus === 'approved',
+      });
+    },
+    [updateUser],
+  );
 
   // Logout user
-  const logout = async (): Promise<void> => {
+  const logout = useCallback(async ({
+    onlyHere = false,
+  }: { onlyHere?: boolean } = {}): Promise<void> => {
     try {
       // Set guard BEFORE signOut to prevent any in-flight refreshUser calls
       // from re-setting the user after we clear it
       logoutGuardRef.current = true;
       profileLoadedForUserRef.current = null;
       profileHydrateInFlightRef.current.clear();
+      setPasswordOnly(false);
 
       // Stop this browser receiving the signed-out person's notifications. It
       // needs the session, so it goes first; it never fails or long delays
       // the sign-out (docs/architecture/push-notifications.md).
       await forgetPushDeviceOnSignOut();
 
-      await authSignOut();
+      await authSignOut({ onlyHere });
       logger.info('Logout successful on backend');
     } catch (error) {
       // Even on error (e.g. session already expired on backend), 
@@ -373,25 +447,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logger.info('Local logout successful');
       broadcastLogout();
     }
-  };
+  }, []);
 
   // Refresh user data from database
-  const refreshUser = async (): Promise<void> => {
+  const refreshUser = useCallback(async (): Promise<void> => {
+    const user = latestUserRef.current;
     if (!user) return;
     // If logout is in progress, bail out to avoid re-setting the user
     if (logoutGuardRef.current) return;
 
     try {
       const userData = await loadUserProfile(user.id, user.email);
-      // Double-check guard after the async gap — logout may have started while we waited
-      if (logoutGuardRef.current) return;
+      // Double-check guard after the async gap — logout may have started while we
+      // waited, or somebody else may have signed in.
+      if (logoutGuardRef.current || latestUserRef.current?.id !== user.id) return;
       setUser(userData);
       logger.info('User data refreshed');
     } catch (error) {
       console.error('❌ Failed to refresh user:', error);
       throw error;
     }
-  };
+  }, []);
 
   const contextValue: AuthContextType = {
     user,
@@ -401,6 +477,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     completeApplication,
     logout,
     refreshUser,
+    endedBecause,
+    passwordOnly,
   };
 
   return (

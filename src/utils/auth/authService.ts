@@ -267,9 +267,12 @@ export async function signIn(email: string, password: string): Promise<SignInRes
 }
 
 /**
- * Sign out current user
+ * Sign out current user, on every device that is signed in.
+ *
+ * `onlyHere` is for a sign-out that nobody asked for: an idle device, a session
+ * the server refuses. It leaves alone what is open on the person's others.
  */
-export async function signOut(): Promise<void> {
+export async function signOut({ onlyHere = false }: { onlyHere?: boolean } = {}): Promise<void> {
   const supabase = getSupabaseClient();
 
   try {
@@ -285,7 +288,7 @@ export async function signOut(): Promise<void> {
       await logLogout(session.access_token);
     }
 
-    const { error } = await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut({ scope: onlyHere ? 'local' : 'global' });
 
     if (error) {
       console.error('❌ Sign out error:', error);

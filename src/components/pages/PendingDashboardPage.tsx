@@ -18,7 +18,7 @@
  * §8.4 (AI builder — use react-router not react-router-dom)
  */
 
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { Badge } from '../ui/badge';
@@ -67,30 +67,27 @@ export function PendingDashboardPage() {
   const { user, logout, refreshUser } = useAuth();
   const navigate = useNavigate();
   const intervalRef = useRef<number | null>(null);
-  const [_lastChecked, setLastChecked] = useState<Date>(new Date());
+  const latestRefresh = useRef(refreshUser);
+  latestRefresh.current = refreshUser;
 
-  const checkApprovalStatus = useCallback(async () => {
-    try {
-      await refreshUser();
-      setLastChecked(new Date());
-
-      if (user?.accountStatus === 'approved') {
-        navigate('/dashboard', { replace: true });
-      }
-    } catch (err) {
-      console.error('Status check failed:', err);
-    }
-  }, [user?.accountStatus, refreshUser, navigate]);
-
-  // Poll for approval status every 15 seconds
+  // Poll for approval status every 15 seconds. PendingRoute, the guard around
+  // this page, sends the client on as soon as an answer says it was decided.
+  // Nothing may start this effect again: it asks at once whenever it starts.
   useEffect(() => {
-    checkApprovalStatus();
-    intervalRef.current = window.setInterval(checkApprovalStatus, 15000);
+    const checkApprovalStatus = async () => {
+      try {
+        await latestRefresh.current();
+      } catch (err) {
+        console.error('Status check failed:', err);
+      }
+    };
+    void checkApprovalStatus();
+    intervalRef.current = window.setInterval(() => void checkApprovalStatus(), 15000);
 
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, [checkApprovalStatus]);
+  }, []);
 
   const handleLogout = async () => {
     try {

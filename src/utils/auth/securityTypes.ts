@@ -18,6 +18,8 @@ export interface SecurityStatus {
   loginNotifications: boolean;
   passwordLastChanged: string | null;
   pendingEmailChange?: PendingEmailChangeSummary | null;
+  /** Whether this sign-in entered a code within the last three hours. */
+  sessionTwoFactorVerified?: boolean;
 }
 
 export interface PasswordUpdateData {

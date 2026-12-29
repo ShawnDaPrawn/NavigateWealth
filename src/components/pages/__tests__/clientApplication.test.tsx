@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { answersUntil } from '@/shared/client-application/__tests__/completeAnswers';
 import { MemoryRouter, Routes, Route } from 'react-router';
@@ -28,7 +28,10 @@ vi.mock('@/components/auth/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('@/utils/api/client', () => ({ api: { post, getAccessToken: async () => null } }));
 vi.mock('@/utils/services/applicationService', () => ({ getApplication, saveApplicationProgress }));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 it('synchronizes personal account metadata before opening the application', async () => {
   render(
@@ -99,6 +102,31 @@ it.each([
     </MemoryRouter>,
   );
   expect(await screen.findByText(done)).toBeTruthy();
+});
+
+it('looks every 15 seconds whether an application was decided, however the answers come in', async () => {
+  vi.useFakeTimers();
+  const asked = vi.fn();
+  const page = () => (
+    <MemoryRouter>
+      <PendingDashboardPage />
+    </MemoryRouter>
+  );
+  // An answer brings new data of the client, and may bring a new function.
+  const answered = () =>
+    Object.assign(auth, { user: { ...auth.user }, refreshUser: () => asked() });
+  answered();
+  const { rerender, unmount } = render(page());
+  for (let answer = 0; answer < 5; answer++) {
+    answered();
+    rerender(page());
+  }
+  expect(asked).toHaveBeenCalledOnce();
+  await act(async () => void (await vi.advanceTimersByTimeAsync(45_000)));
+  expect(asked).toHaveBeenCalledTimes(4);
+  unmount();
+  await vi.advanceTimersByTimeAsync(45_000);
+  expect(asked).toHaveBeenCalledTimes(4);
 });
 
 it.each([

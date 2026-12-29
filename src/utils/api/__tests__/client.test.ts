@@ -16,7 +16,7 @@ vi.mock('../../supabase/client', () => ({
   }),
 }));
 
-import { APIError, api } from '../client';
+import { ACCOUNT_REFUSED_EVENT, APIError, api } from '../client';
 import { isRetriedByCaller } from '../../quality/fetchRetryOwnership';
 
 describe('APIClient retry behavior', () => {
@@ -263,6 +263,57 @@ describe('Authorization header (P1.1)', () => {
 
     const [, options] = fetchMock.mock.calls[0];
     expect(options.headers.Authorization).toBe('Bearer caller-supplied');
+  });
+});
+
+describe('an account that the server refuses', () => {
+  const heard = vi.fn((event: Event) => (event as CustomEvent<string>).detail);
+
+  beforeEach(() => {
+    heard.mockClear();
+    window.addEventListener(ACCOUNT_REFUSED_EVENT, heard);
+  });
+  afterEach(() => {
+    window.removeEventListener(ACCOUNT_REFUSED_EVENT, heard);
+    vi.unstubAllGlobals();
+  });
+
+  const refuse = (body: object, status = 403) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify(body), {
+            status,
+            headers: { 'content-type': 'application/json' },
+          }),
+      ),
+    );
+
+  it.each(['TWO_FACTOR_REQUIRED', 'ACCOUNT_SUSPENDED', 'ACCOUNT_DELETED'])(
+    'is passed on, once for each answer, besides failing the request (%s)',
+    async (code) => {
+      refuse({ error: 'No', code });
+      await expect(api.get('/anything')).rejects.toMatchObject({ statusCode: 403, code });
+      expect(heard).toHaveBeenCalledOnce();
+      expect(heard).toHaveReturnedWith(code);
+    },
+  );
+
+  it.each([
+    ['a refusal of one part of the app', { error: 'No', code: 'FORBIDDEN_STAFF_ONLY' }, 403],
+    ['a refusal without a code', { error: 'No' }, 403],
+    ['the same code with another status', { error: 'No', code: 'TWO_FACTOR_REQUIRED' }, 400],
+  ])('keeps %s to itself', async (_what, body, status) => {
+    refuse(body, status);
+    await expect(api.get('/anything')).rejects.toMatchObject({ statusCode: status });
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('keeps quiet about a session that is not the one signed in here', async () => {
+    refuse({ error: 'No', code: 'TWO_FACTOR_REQUIRED' });
+    await expect(api.get('/anything', { accessToken: 'pending' })).rejects.toThrow('No');
+    expect(heard).not.toHaveBeenCalled();
   });
 });
 

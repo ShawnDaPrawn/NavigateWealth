@@ -12,6 +12,9 @@ export enum SessionSyncEvent {
   LOGOUT = 'session:logout',
   LOGIN = 'session:login',
   NAVIGATE = 'session:navigate',
+  /** "Is somebody signed in in another tab?", and the answer to it. */
+  IN_USE_QUESTION = 'session:in-use?',
+  IN_USE = 'session:in-use',
 }
 
 interface SessionMessage {
@@ -201,6 +204,29 @@ export function onLogoutBroadcast(callback: () => void): () => void {
  */
 export function onLoginBroadcast(callback: () => void): () => void {
   return getSessionSync().on(SessionSyncEvent.LOGIN, callback);
+}
+
+/** Answers the other tabs, for as long as somebody is signed in here. */
+export function answerInUse(): () => void {
+  const sync = getSessionSync();
+  return sync.on(SessionSyncEvent.IN_USE_QUESTION, () => sync.broadcast(SessionSyncEvent.IN_USE));
+}
+
+/**
+ * Whether somebody is signed in in another tab of this browser. All its tabs
+ * share one session, so ending it here ends it for them too.
+ */
+export function inUseElsewhere(waitMs = 400): Promise<boolean> {
+  return new Promise((resolve) => {
+    const settle = (inUse: boolean) => {
+      clearTimeout(timer);
+      stopListening();
+      resolve(inUse);
+    };
+    const stopListening = getSessionSync().on(SessionSyncEvent.IN_USE, () => settle(true));
+    const timer = setTimeout(() => settle(false), waitMs);
+    getSessionSync().broadcast(SessionSyncEvent.IN_USE_QUESTION);
+  });
 }
 
 /**
