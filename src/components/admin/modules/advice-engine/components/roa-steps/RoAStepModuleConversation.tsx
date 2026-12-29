@@ -5,8 +5,13 @@ import { Badge } from '../../../../../ui/badge';
 import { Textarea } from '../../../../../ui/textarea';
 import { useKeyboardBack } from '../../../../../ui/useKeyboardBack';
 import { MessageRenderer } from '../../../../../shared/MessageRenderer';
-import { RoADraft, RoAModule } from '../DraftRoAInterface';
-import { getFallbackRuntimeModule } from '../../roaModuleRuntime';
+import { ErrorState } from '../../../../layout/page';
+import type { RoADraft, RoADraftUpdate, RoAModule } from '../DraftRoAInterface';
+import {
+  getFallbackRuntimeModule,
+  isConversationModule,
+  isModuleComplete,
+} from '../../roaModuleRuntime';
 import { useRoAModuleChat } from '../../hooks/useRoAModuleChat';
 import { RoAStepModuleDetails } from './RoAStepModuleDetails';
 import {
@@ -28,7 +33,7 @@ import type {
 
 interface RoAStepModuleConversationProps {
   draft: RoADraft | null;
-  onUpdate: (updates: Partial<RoADraft>) => void;
+  onUpdate: (updates: RoADraftUpdate) => void;
   modules?: RoAModule[];
   /** Called when every selected module is complete and the adviser proceeds. */
   onAllComplete?: () => void;
@@ -36,11 +41,6 @@ interface RoAStepModuleConversationProps {
 
 function resolveModule(modules: RoAModule[] | undefined, moduleId: string): RoAModule | undefined {
   return modules?.find((module) => module.id === moduleId) || getFallbackRuntimeModule(moduleId);
-}
-
-function isConversationModule(module: RoAModule | undefined): boolean {
-  // Conversation is the default authoring mode; only explicit 'form' uses legacy.
-  return (module?.authoringMode ?? 'conversation') !== 'form';
 }
 
 export function RoAStepModuleConversation({
@@ -74,30 +74,19 @@ export function RoAStepModuleConversation({
     );
   }
 
-  const conversationStatus = draft.moduleConversationStatus || {};
+  const moduleIsComplete = (moduleId: string) =>
+    isModuleComplete(draft, moduleId, resolveModule(modules, moduleId));
 
-  const moduleIsComplete = (moduleId: string): boolean => {
-    return conversationStatus[moduleId] === 'complete';
-  };
-
+  /** From a module that is finished to the next one that is not, else on to the review. */
   const goToNextIncompleteModule = () => {
-    const nextIncomplete = draft.selectedModules.findIndex(
-      (moduleId, index) => index > currentModuleIndex && !moduleIsComplete(moduleId),
+    const open = draft.selectedModules.filter(
+      (moduleId) => moduleId !== currentModuleId && !moduleIsComplete(moduleId),
     );
-    if (nextIncomplete >= 0) {
-      setCurrentModuleIndex(nextIncomplete);
-      return;
-    }
-    // No later incomplete module — check whether anything remains anywhere.
-    const anyIncomplete = draft.selectedModules.findIndex(
-      (moduleId) => !moduleIsComplete(moduleId),
-    );
-    if (anyIncomplete >= 0) {
-      setCurrentModuleIndex(anyIncomplete);
-      return;
-    }
-    // All complete — signal the wizard to move on.
-    onAllComplete?.();
+    const next =
+      open.find((moduleId) => draft.selectedModules.indexOf(moduleId) > currentModuleIndex) ??
+      open[0];
+    if (next) setCurrentModuleIndex(draft.selectedModules.indexOf(next));
+    else onAllComplete?.();
   };
 
   const useFormFallback = !isConversationModule(currentModule);
@@ -170,15 +159,15 @@ export function RoAStepModuleConversation({
             moduleId={currentModuleId}
             module={currentModule}
             onProceed={goToNextIncompleteModule}
-            onStatusChange={(nextStatus) => {
-              if (conversationStatus[currentModuleId] === nextStatus) return;
-              onUpdate({
+            onStatusChange={(nextStatus) =>
+              // From the newest draft: the module that was just left may have reported as well.
+              onUpdate(({ moduleConversationStatus }) => ({
                 moduleConversationStatus: {
-                  ...conversationStatus,
+                  ...moduleConversationStatus,
                   [currentModuleId]: nextStatus,
                 },
-              });
-            }}
+              }))
+            }
           />
         )}
       </div>
@@ -205,19 +194,31 @@ function ModuleConversationPanel({
   onProceed,
   onStatusChange,
 }: ModuleConversationPanelProps) {
-  const { messages, status, isComplete, isLoading, sendMessage, uploadFile, completeModule } =
-    useRoAModuleChat({ draftId, moduleId });
+  const {
+    messages,
+    status,
+    isComplete,
+    isLoading,
+    conversation,
+    loadError,
+    reload,
+    sendMessage,
+    uploadFile,
+    completeModule,
+  } = useRoAModuleChat({ draftId, moduleId });
   const [draftMessage, setDraftMessage] = useState('');
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   useKeyboardBack(composerRef, isLoading);
 
-  // Bubble status changes up so the wizard stepper / canProceed stay in sync.
+  // The wizard goes by what the server holds. Before it has answered nothing is known,
+  // and a finished module must not count as open meanwhile.
+  const storedStatus = conversation?.status;
   useEffect(() => {
-    onStatusChange(status);
+    if (storedStatus) onStatusChange(storedStatus);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status]);
+  }, [storedStatus]);
 
   const conversationConfig: RoAModuleConversationConfig | undefined = module.conversation;
   const uploads = conversationConfig?.uploads || [];
@@ -277,6 +278,29 @@ function ModuleConversationPanel({
   // Manual mode lets advisers complete at any time; ai-signal mode waits for
   // the assistant to flag completion (isComplete).
   const canComplete = completionMode === 'manual' || isComplete;
+  const handleContinue = async () => {
+    try {
+      if (!isComplete) {
+        await completeModule();
+        // Said here as well: this panel may be gone before its effect runs.
+        onStatusChange('complete');
+      }
+    } catch {
+      return; // useRoAModuleChat has said why, and the module stays open.
+    }
+    onProceed();
+  };
+
+  if (loadError) {
+    return (
+      <ErrorState
+        title="Unable to load this conversation"
+        description="What was said in it so far is kept."
+        onRetry={reload}
+        details={loadError.message}
+      />
+    );
+  }
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
@@ -341,14 +365,7 @@ function ModuleConversationPanel({
           <div className="flex items-center justify-end border-t pt-4">
             <Button
               variant="default"
-              onClick={() => {
-                void (async () => {
-                  if (!isComplete && completionMode === 'manual') {
-                    await completeModule();
-                  }
-                  onProceed();
-                })();
-              }}
+              onClick={() => void handleContinue()}
               disabled={!canComplete || isLoading}
             >
               <CheckCircle className="mr-2 h-4 w-4" />

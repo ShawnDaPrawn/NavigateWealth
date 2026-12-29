@@ -31,7 +31,11 @@ export interface UseRoAModuleChatReturn {
   status: RoAModuleConversationStatus;
   isComplete: boolean;
   isLoading: boolean;
+  /** What the server holds: null until it has answered, and for a module nobody has spoken in. */
   conversation: RoAModuleConversationRecord | null;
+  /** The conversation could not be read, so an empty transcript says nothing. */
+  loadError: Error | null;
+  reload: () => void;
   sendMessage: (text: string) => Promise<void>;
   uploadFile: (uploadId: string, file: File) => Promise<void>;
   completeModule: () => Promise<void>;
@@ -72,7 +76,12 @@ export function useRoAModuleChat({
   const [messages, setMessages] = useState<RoAConvMessage[]>([]);
   const [status, setStatus] = useState<RoAModuleConversationStatus>('pending');
 
-  const { data: conversation = null, isLoading } = useQuery({
+  const {
+    data: conversation = null,
+    isLoading,
+    error: loadError,
+    refetch,
+  } = useQuery({
     queryKey: conversationKey(draftId, moduleId),
     queryFn: async () => {
       const response = await roaApi.getModuleConversation(draftId, moduleId);
@@ -93,15 +102,18 @@ export function useRoAModuleChat({
     }
   }, [conversation, moduleId, draftId]);
 
+  const storedStatus = conversation?.status;
   const applyConversation = useCallback(
     (next: RoAModuleConversationRecord) => {
       setMessages(next.messages || []);
       setStatus(next.status || 'pending');
       queryClient.setQueryData(conversationKey(draftId, moduleId), next);
-      // The draft carries moduleConversationStatus/narratives — keep it fresh.
-      queryClient.invalidateQueries({ queryKey: adviceEngineKeys.roa.draft(draftId) });
+      // The list of drafts says how far each one is.
+      if (next.status !== storedStatus) {
+        void queryClient.invalidateQueries({ queryKey: adviceEngineKeys.roa.drafts() });
+      }
     },
-    [draftId, moduleId, queryClient],
+    [draftId, moduleId, queryClient, storedStatus],
   );
 
   // ==========================================================================
@@ -213,6 +225,8 @@ export function useRoAModuleChat({
       uploadFileMutation.isPending ||
       completeModuleMutation.isPending,
     conversation,
+    loadError: conversation ? null : loadError,
+    reload: () => void refetch(),
     sendMessage,
     uploadFile,
     completeModule,

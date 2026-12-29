@@ -2,7 +2,8 @@ import { Button } from '../../../../../ui/button';
 import { ErrorState } from '../../../../layout/page';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../../ui/card';
 import { Badge } from '../../../../../ui/badge';
-import { RoADraft } from '../DraftRoAInterface';
+import { RoADraft, RoAModule } from '../DraftRoAInterface';
+import { isModuleComplete } from '../../roaModuleRuntime';
 import { Plus, Clock, FileText, User, Calendar, Lock, Trash2 } from 'lucide-react';
 import { formatDay } from '../../../../../../shared/formatting/format';
 
@@ -21,6 +22,8 @@ interface RoAStepStartProps {
   onRetryDrafts?: () => void;
   /** True while a new draft is being created server-side (disables the button). */
   isCreating?: boolean;
+  /** The modules on offer: they say whether a module is a form or a conversation. */
+  modules?: RoAModule[];
 }
 
 // Empty array is correct initial state when no drafts exist yet.
@@ -36,6 +39,7 @@ export function RoAStepStart({
   draftsError = null,
   onRetryDrafts,
   isCreating = false,
+  modules = [],
 }: RoAStepStartProps) {
   const getClientName = (draft: RoADraft): string => {
     if (draft.clientData) {
@@ -47,13 +51,17 @@ export function RoAStepStart({
     return 'Client TBD';
   };
 
-  const getCompletionStatus = (draft: RoADraft): { completed: number; total: number } => {
-    const total = draft.selectedModules.length;
-    const completed = draft.selectedModules.filter(
-      (moduleId) =>
-        draft.moduleData[moduleId] && Object.keys(draft.moduleData[moduleId]).length > 0,
-    ).length;
-    return { completed, total };
+  /** The share of a draft's modules that need nothing more, in percent. */
+  const percentageComplete = ({ selectedModules, ...draft }: RoADraft): number => {
+    if (selectedModules.length === 0) return 0;
+    const complete = selectedModules.filter((moduleId) =>
+      isModuleComplete(
+        draft,
+        moduleId,
+        modules.find(({ id }) => id === moduleId),
+      ),
+    );
+    return Math.round((complete.length / selectedModules.length) * 100);
   };
 
   const formatLastUpdated = (date: Date | string): string => {
@@ -123,11 +131,7 @@ export function RoAStepStart({
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {existingDrafts.map((draft) => {
-              const completion = getCompletionStatus(draft);
-              const completionPercentage =
-                completion.total > 0
-                  ? Math.round((completion.completed / completion.total) * 100)
-                  : 0;
+              const completionPercentage = percentageComplete(draft);
 
               return (
                 <Card key={draft.id} className="hover:shadow-md transition-shadow">

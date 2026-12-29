@@ -12,7 +12,6 @@
  * status index and the finished narratives.
  */
 
-import * as kv from '../kv_store.tsx';
 import { createModuleLogger } from '../stderr-logger.ts';
 import { NotFoundError, ValidationError } from '../error.middleware.ts';
 import { getErrMsg } from '../shared-logger-utils.ts';
@@ -28,7 +27,11 @@ import type {
   RoAModuleConversationStatus,
   RoAModuleNarrative,
 } from './advice-engine-roa-draft-types.ts';
-import { AdviceEngineRoAService, CONVERSATION_PREFIX } from './advice-engine-roa-service.ts';
+import { AdviceEngineRoAService } from './advice-engine-roa-service.ts';
+import {
+  readConversation,
+  storeConversation,
+} from '../repositories/roa-conversations-repository.ts';
 import { downloadRoABlob, roaEvidenceBlobPath } from './advice-engine-roa-storage.ts';
 import { bytesToBase64 } from './advice-engine-roa-utils.ts';
 import {
@@ -69,21 +72,13 @@ export class AdviceEngineRoAConversationService {
   private roaService = new AdviceEngineRoAService();
   private brandService = new BrandService();
 
-  private convKey(draftId: string, moduleId: string): string {
-    return `${CONVERSATION_PREFIX}${draftId}:${moduleId}`;
-  }
-
-  async getConversation(
-    draftId: string,
-    moduleId: string,
-  ): Promise<RoAModuleConversationRecord | null> {
-    const raw = await kv.get(this.convKey(draftId, moduleId));
-    return raw ? (raw as RoAModuleConversationRecord) : null;
+  getConversation(draftId: string, moduleId: string): Promise<RoAModuleConversationRecord | null> {
+    return readConversation(draftId, moduleId);
   }
 
   private async saveConversation(record: RoAModuleConversationRecord): Promise<void> {
     record.updatedAt = new Date().toISOString();
-    await kv.set(this.convKey(record.draftId, record.moduleId), record);
+    await storeConversation(record);
   }
 
   private requireConversationContract(

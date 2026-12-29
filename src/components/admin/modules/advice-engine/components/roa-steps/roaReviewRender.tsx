@@ -10,7 +10,6 @@ import { Button } from '../../../../../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../../ui/card';
 import { MessageRenderer } from '../../../../../shared/MessageRenderer';
 import { Clock, Download, FileCheck, Shield } from 'lucide-react';
-import type { RoAModule } from '../DraftRoAInterface';
 import type {
   RoAAdviserSnapshot,
   RoAAuditEvent,
@@ -273,7 +272,3 @@ export const renderAuditTrail = (events: RoAAuditEvent[] = [], adviser?: RoAAdvi
     </Card>
   );
 };
-
-export function isConversationModule(module: RoAModule | undefined): boolean {
-  return (module?.authoringMode ?? 'conversation') !== 'form';
-}
