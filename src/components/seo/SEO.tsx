@@ -10,6 +10,7 @@
 import { useEffect } from 'react';
 import { SITE_ORIGIN } from '@/utils/siteOrigin';
 import organization from './organization.json';
+import { useDocumentTitle } from './useDocumentTitle';
 import {
   BRAND_SHARE_IMAGE_PATH,
   SHARE_IMAGE_SIZE,
@@ -89,10 +90,9 @@ export function SEO({
   structuredData,
   articleMeta,
 }: SEOProps) {
-  useEffect(() => {
-    // Title
-    document.title = title;
+  useDocumentTitle(title);
 
+  useEffect(() => {
     // Helper: set or create a <meta> tag
     const setMeta = (attr: string, key: string, content: string) => {
       let el = document.querySelector(`meta[${attr}="${key}"]`) as HTMLMetaElement | null;

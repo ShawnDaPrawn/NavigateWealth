@@ -330,6 +330,24 @@ describe.each([
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['the website', '(display-mode: browser)', '/'],
+    ['Log in, in the installed app', '(display-mode: standalone)', '/login'],
+  ])('goes to %s when the signer leaves and the tab stays open', async (_, mode, home) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === mode }));
+    open([signature('sig')]);
+    await startAndSign();
+    const address = { ...window.location, href: '' };
+    vi.stubGlobal('location', address);
+    fireEvent.click(await screen.findByRole('button', { name: /finish later/i }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: /save (and|&) (close|exit|leave)/i,
+      }),
+    );
+    await waitFor(() => expect(address.href).toBe(home));
+  });
+
   it('leaves nothing on the device once the document is declined, and everything if that failed', async () => {
     onReject.mockResolvedValueOnce('Network error. Please check your connection.');
     open([signature('sig')]);

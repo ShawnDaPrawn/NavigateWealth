@@ -84,9 +84,11 @@ All of it hangs off one function, `isNativeApp()`. It reads the
 `@capacitor/core`, so the website's entry bundle is unchanged.
 
 1. **It is the installed app.** `isStandaloneDisplay()` answers true, so the
-   store app is portal-only exactly as the installed PWA is: it opens on Log
-   in, uses the app's Log in and Sign up shell, and never shows the marketing
-   site or the install prompt. The shell is asked about first because on
+   store app is the portal exactly as the installed PWA is: it opens on Log
+   in, uses the app's Log in and Sign up shell, and never shows the install
+   prompt. A public page that one of its own screens names, such as the terms, is
+   shown with a bar that leads back to the portal and out to the phone's browser
+   (`src/components/pwa/WebsiteInApp.tsx`). The shell is asked about first because on
    Android it is itself a WebView, and its user agent carries the same marker
    that identifies another app's in-app browser.
 2. **No service worker.** The files are already on the phone, and iOS offers

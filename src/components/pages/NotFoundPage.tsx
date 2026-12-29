@@ -7,6 +7,7 @@ import { ArrowLeft, Home, FileText, BookOpen, MessageCircle, ArrowRight } from '
 import { SITE_DESIGN } from '../../site/design';
 import { useIsStandalone } from '../../hooks/useIsStandalone';
 import { AppNotFoundPage } from '../pwa/AppNotFoundPage';
+import { useDocumentTitle } from '../seo/useDocumentTitle';
 
 const NavigatorNotFoundPage = React.lazy(() =>
   import('../../site/pages/NavigatorNotFoundPage').then((m) => ({
@@ -38,8 +39,8 @@ export function NotFoundPage() {
 function LegacyNotFoundPage() {
   const navigate = useNavigate();
 
+  useDocumentTitle('Page Not Found | Navigate Wealth');
   useEffect(() => {
-    document.title = 'Page Not Found | Navigate Wealth';
     let el = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
     if (!el) {
       el = document.createElement('meta');

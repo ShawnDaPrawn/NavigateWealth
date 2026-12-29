@@ -7,7 +7,12 @@
  */
 
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { isInAppBrowser, isStandaloneDisplay } from '../displayMode';
+import {
+  homeAddress,
+  isInAppBrowser,
+  isStandaloneDisplay,
+  startsOnlyFromItsIcon,
+} from '../displayMode';
 
 function setUserAgent(ua: string): void {
   Object.defineProperty(window.navigator, 'userAgent', {
@@ -73,12 +78,17 @@ describe('isStandaloneDisplay', () => {
     setUserAgent(CHROME_UA);
     setDisplayModeStandalone(true);
     expect(isStandaloneDisplay()).toBe(true);
+    expect(homeAddress()).toBe('/login');
+    // Android and a computer hand it links to the website too.
+    expect(startsOnlyFromItsIcon()).toBe(false);
   });
 
   it('is false in a normal browser tab', () => {
     setUserAgent(CHROME_UA);
     setDisplayModeStandalone(false);
     expect(isStandaloneDisplay()).toBe(false);
+    expect(homeAddress()).toBe('/');
+    expect(startsOnlyFromItsIcon()).toBe(false);
   });
 
   it('is false in an in-app browser that fakes display-mode: standalone', () => {
@@ -92,6 +102,7 @@ describe('isStandaloneDisplay', () => {
     setIosStandalone(true);
     setDisplayModeStandalone(false);
     expect(isStandaloneDisplay()).toBe(true);
+    expect(startsOnlyFromItsIcon()).toBe(true);
   });
 });
 
@@ -113,6 +124,7 @@ describe('the store app (Capacitor shell)', () => {
     setDisplayModeStandalone(false);
     expect(isInAppBrowser()).toBe(false);
     expect(isStandaloneDisplay()).toBe(true);
+    expect(startsOnlyFromItsIcon()).toBe(true);
   });
 
   it('leaves the same user agent a plain in-app browser when it is not our shell', () => {

@@ -4,9 +4,9 @@
  * The whole point of this helper is to answer one question reliably: "are we
  * running as the genuinely installed Navigate Wealth app, or in a web browser?"
  *
- * This matters because the installed PWA is a portal-only app (custom login →
- * client portal, no marketing site), whereas the website must always stay the
- * full website. The two experiences are gated on this single signal.
+ * This matters because the installed app is the client portal, with a Log in of
+ * its own, whereas the website must always stay the full website. The two
+ * experiences are gated on this single signal.
  *
  * The naive check — `matchMedia('(display-mode: standalone)')` — is NOT enough:
  * in-app browsers (Facebook, Instagram, WhatsApp, LinkedIn, …) and Android
@@ -63,4 +63,18 @@ export function isStandaloneDisplay(): boolean {
   // in-app browser faking it.
   const displayStandalone = window.matchMedia?.('(display-mode: standalone)').matches ?? false;
   return displayStandalone && !isInAppBrowser();
+}
+
+/** "Home": the website's first page, or Log in, where the installed app starts. */
+export function homeAddress(): string {
+  return isStandaloneDisplay() ? '/login' : '/';
+}
+
+/**
+ * True where no link from outside can open the installed app: the store app owns
+ * none, and an iPhone opens links in Safari. A visit that begins there began with
+ * a tap on the icon.
+ */
+export function startsOnlyFromItsIcon(): boolean {
+  return isNativeApp() || (window.navigator as NavigatorWithStandalone).standalone === true;
 }

@@ -1,11 +1,10 @@
 /**
  * AppNotFoundPage — the 404 inside the installed app.
  *
- * The installed PWA is a portal-only app (see StandaloneRedirect), so the
- * website's 404, with its marketing header, page search and footer, sent
- * people towards pages the app bounces straight back from. This is the app's
- * own: the Navigator status card on paper, a way back, and one way forward,
- * to the portal when signed in or to Log in when not.
+ * The installed app is the client portal, and the website's 404, with its
+ * marketing header, page search and footer, sends people away from it. This is
+ * the app's own: the Navigator status card on paper, a way back, and one way
+ * forward, to the portal when signed in or to Log in when not.
  *
  * It sets the same title and noindex robots tag as the website's 404.
  */
@@ -15,13 +14,14 @@ import { ArrowLeft, LayoutDashboard, LogIn } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { getAuthenticatedRedirectPath } from '../auth/RouteGuards';
 import { StatusScreen } from '../shared/StatusScreen';
+import { useDocumentTitle } from '../seo/useDocumentTitle';
 
 export function AppNotFoundPage() {
   const navigate = useNavigate();
   const { isAuthenticated, user } = useAuth();
 
+  useDocumentTitle('Page Not Found | Navigate Wealth');
   useEffect(() => {
-    document.title = 'Page Not Found | Navigate Wealth';
     let el = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
     if (!el) {
       el = document.createElement('meta');

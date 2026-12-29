@@ -7,6 +7,7 @@ import { QueryCachePersistence } from '../components/providers/QueryCachePersist
 import { Toaster } from '../components/ui/sonner';
 import { ErrorBoundary } from '../components/shared/ErrorBoundary';
 import { OfflineScreen } from '../components/shared/OfflineScreen';
+import { WebsiteInApp } from '../components/pwa/WebsiteInApp';
 import { InactivityManager } from '../components/auth/InactivityManager';
 import { SecondStep } from '../components/auth/SecondStep';
 import { ScrollToTop } from '../components/shared/ScrollToTop';
@@ -108,6 +109,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
       <UnsavedChangesRegistryProvider>
         <ErrorBoundary fallbackTitle="Navigation Error">{children}</ErrorBoundary>
       </UnsavedChangesRegistryProvider>
+      <WebsiteInApp />
       {/* Here, outside the routes' Suspense and error boundaries, so it still
           covers a page whose chunk is loading or failed to load. Signed-in
           only: everything behind a sign-in is server-backed. */}
