@@ -19,6 +19,8 @@ export type EventType =
   | 'other';
 
 export type EventStatus = 'scheduled' | 'completed' | 'cancelled' | 'rescheduled';
+/** What an event can be marked as from its page. */
+export type EventMark = Exclude<EventStatus, 'rescheduled'>;
 
 export type LocationType =
   | 'in_person'

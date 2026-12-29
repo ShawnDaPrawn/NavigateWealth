@@ -1,5 +1,5 @@
 import { format, isValid, parseISO } from 'date-fns';
-import { FREQUENCY_UNIT, parseRecurrenceRule, savedClients } from './components/eventFormHelpers';
+import { repeatInWords, savedClients } from './components/eventFormHelpers';
 import { toCsv } from '../../../../shared/formatting/csv';
 import type { CalendarEvent } from './types';
 
@@ -16,15 +16,6 @@ function clients(event: CalendarEvent): string {
   return names.length > 0 ? names.join(', ') : (event.client?.full_name ?? '');
 }
 
-/** A series is one row, so the file says how it repeats. */
-function repeats(event: CalendarEvent): string {
-  const { frequency, interval, endDate } = parseRecurrenceRule(event.recurrence_rule);
-  if (frequency === 'none') return '';
-  const [one, many] = FREQUENCY_UNIT[frequency];
-  const every = interval > 1 ? `Every ${interval} ${many}` : `Every ${one}`;
-  return endDate ? `${every} until ${endDate}` : every;
-}
-
 /** The events on the calendar as a CSV file, one row each. */
 export function calendarCsv(events: CalendarEvent[]): string {
   const rows = events.map((event) => [
@@ -34,7 +25,8 @@ export function calendarCsv(events: CalendarEvent[]): string {
     event.status,
     clients(event),
     event.description ?? '',
-    repeats(event),
+    // A series is one row, so the file says how it repeats.
+    repeatInWords(event.recurrence_rule, (day) => day),
   ]);
   return toCsv([
     ['Type', 'Title', 'Date/Time', 'Status', 'Client', 'Description', 'Repeats'],

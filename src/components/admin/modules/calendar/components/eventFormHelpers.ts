@@ -18,6 +18,7 @@ import {
   isValid,
   set,
   startOfDay,
+  parseISO,
 } from 'date-fns';
 import {
   DEFAULT_RECURRENCE,
@@ -26,6 +27,7 @@ import {
   type RecurrenceFrequency,
   type RecurrenceState,
 } from '@/shared/calendar/recurrence';
+import { formatDay } from '@/shared/formatting/format';
 import type { CalendarEvent, LocationType } from '../types';
 
 export { DEFAULT_RECURRENCE, parseRecurrenceRule };
@@ -255,6 +257,18 @@ export const FREQUENCY_UNIT: Record<Exclude<RecurrenceFrequency, 'none'>, [strin
   monthly: ['month', 'months'],
   yearly: ['year', 'years'],
 };
+
+/** "Every 2 weeks until 30 Aug 2026", or nothing for an event that does not repeat. */
+export function repeatInWords(
+  rule: string | null | undefined,
+  day: (date: string) => string = (date) => formatDay(parseISO(date)),
+): string {
+  const { frequency, interval, endDate } = parseRecurrenceRule(rule);
+  if (frequency === 'none') return '';
+  const [one, many] = FREQUENCY_UNIT[frequency];
+  const every = interval > 1 ? `Every ${interval} ${many}` : `Every ${one}`;
+  return endDate ? `${every} until ${day(endDate)}` : every;
+}
 
 // ============================================================================
 // CLIENTS

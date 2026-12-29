@@ -6,19 +6,22 @@ import {
   DropdownMenuTrigger,
 } from '../../../../ui/dropdown-menu';
 import { Button } from '../../../../ui/button';
+import type { EventMark, EventStatus } from '../types';
 
 /** What can be done with an event besides changing it. Draws nothing when that is nothing. */
 export function EventMenu({
-  eventId,
-  onUpdateStatus,
+  status,
+  onMark,
   onDelete,
 }: {
-  eventId: string;
-  /** Left out when the event can no longer be marked completed or cancelled. */
-  onUpdateStatus?: (id: string, status: 'completed' | 'cancelled') => void;
-  onDelete?: (id: string) => void;
+  status: EventStatus;
+  onMark?: (mark: EventMark) => void;
+  onDelete?: () => void;
 }) {
-  if (!onUpdateStatus && !onDelete) return null;
+  if (!onMark && !onDelete) return null;
+  // One that was marked by mistake can be put back.
+  const marks: EventMark[] =
+    status === 'completed' || status === 'cancelled' ? ['scheduled'] : ['completed', 'cancelled'];
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -27,19 +30,15 @@ export function EventMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
-        {onUpdateStatus && (
-          <>
-            <DropdownMenuItem onSelect={() => onUpdateStatus(eventId, 'completed')}>
-              Mark as completed
+        {onMark &&
+          marks.map((mark) => (
+            <DropdownMenuItem key={mark} onSelect={() => onMark(mark)}>
+              Mark as {mark}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onUpdateStatus(eventId, 'cancelled')}>
-              Mark as cancelled
-            </DropdownMenuItem>
-          </>
-        )}
+          ))}
         {onDelete && (
           <DropdownMenuItem
-            onSelect={() => onDelete(eventId)}
+            onSelect={onDelete}
             className="text-red-600 focus:bg-red-50 focus:text-red-700"
           >
             Delete

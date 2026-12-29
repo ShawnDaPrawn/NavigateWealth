@@ -58,7 +58,7 @@ import { cn } from '../../../../ui/utils';
 import { useClients } from '../../../../../hooks/useClients';
 import { useSearchInputAutofillGuard } from '@/shared/forms/useSearchInputAutofillGuard';
 
-import type { CalendarEvent, CreateEventInput, EventType } from '../types';
+import type { CalendarEvent, CreateEventInput, EventMark, EventType } from '../types';
 import { EVENT_TYPE_LABELS, EVENT_TYPE_COLORS } from '../constants';
 import {
   buildDurationOptions,
@@ -78,6 +78,7 @@ import {
   normaliseLocationType,
   parseRecurrenceRule,
   recurrenceError,
+  repeatInWords,
   savedClients,
   splitEventTimes,
   type FormLocationType,
@@ -259,7 +260,7 @@ function EventDetails({ event }: { event: CalendarEvent }) {
   const system = isSystemEvent(event);
   const start = new Date(event.start_at);
   const end = new Date(event.end_at);
-  const recurrence = parseRecurrenceRule(event.recurrence_rule);
+  const repeats = repeatInWords(event.recurrence_rule);
   const attendees = Object.values(savedClients(event))
     .map((a) => a?.name)
     .filter(Boolean);
@@ -270,7 +271,7 @@ function EventDetails({ event }: { event: CalendarEvent }) {
           {EVENT_TYPE_LABELS[event.event_type] || 'Event'}
         </Badge>
       </DetailRow>
-      <DetailRow label="When">
+      <DetailRow label={repeats ? 'First meeting' : 'When'}>
         {format(start, 'EEEE, d MMMM yyyy')}
         {!system && (
           <span className="text-nw-text-2">
@@ -298,15 +299,7 @@ function EventDetails({ event }: { event: CalendarEvent }) {
           )}
         </DetailRow>
       )}
-      {!system && (
-        <DetailRow label="Repeats">
-          {recurrence.frequency === 'none'
-            ? 'Does not repeat'
-            : `${REPEAT_OPTIONS.find((o) => o.value === recurrence.frequency)?.label ?? recurrence.frequency}${
-                recurrence.interval > 1 ? `, every ${recurrence.interval}` : ''
-              }${recurrence.endDate ? ` until ${recurrence.endDate}` : ''}`}
-        </DetailRow>
-      )}
+      {!system && <DetailRow label="Repeats">{repeats || 'Does not repeat'}</DetailRow>}
       {(event.client || attendees.length > 0) && (
         <DetailRow label="Clients">
           {attendees.length > 0 ? attendees.join(', ') : event.client?.full_name}
@@ -336,7 +329,7 @@ interface EventPageProps {
   /** Leaves the page, back to the calendar. */
   onClose: () => void;
   onSubmit: (data: CreateEventInput) => void;
-  onDelete?: (id: string) => void;
+  onDelete?: () => void;
   /** null / undefined for a new event. */
   event?: CalendarEvent | null;
   events?: CalendarEvent[];
@@ -349,8 +342,8 @@ interface EventPageProps {
   onOpenTask?: (taskId: string) => void;
   /** A birthday or renewal: open the client. */
   onOpenClient?: (clientId: string) => void;
-  /** Mark a scheduled event completed or cancelled (under ⋯). */
-  onUpdateStatus?: (id: string, status: 'completed' | 'cancelled') => void;
+  /** Mark the event as completed or cancelled, or as scheduled again (under ⋯). */
+  onMark?: (mark: EventMark) => void;
 }
 
 interface FormErrors {
@@ -421,7 +414,7 @@ export function EventPage({
   canEdit = true,
   onOpenTask,
   onOpenClient,
-  onUpdateStatus,
+  onMark,
 }: EventPageProps) {
   const open = true;
   const system = isSystemEvent(event);
@@ -552,14 +545,9 @@ export function EventPage({
       'What you filled in is not saved, and is lost when you leave. To keep it, stay and save the event.',
   });
   const cancelEdit = () => leave(event ? () => setMode('view') : onClose);
-  const canMark = canEdit && event?.status === 'scheduled';
   const menu =
     event && !system ? (
-      <EventMenu
-        eventId={event.id}
-        onUpdateStatus={canMark ? onUpdateStatus : undefined}
-        onDelete={onDelete}
-      />
+      <EventMenu status={event.status} onMark={canEdit ? onMark : undefined} onDelete={onDelete} />
     ) : null;
 
   return (

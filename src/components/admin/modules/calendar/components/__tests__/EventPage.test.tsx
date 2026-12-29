@@ -366,3 +366,38 @@ describe('leaving the form', () => {
     expect(asksBeforeClosing()).toBe(false);
   });
 });
+
+describe('what else can be done with an event', () => {
+  const menu = async () => {
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More event actions' }), { key: 'Enter' });
+    return (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
+  };
+  const page = (event: CalendarEvent, props = {}) =>
+    renderInRouter(<EventPage onClose={noop} onSubmit={noopSubmit} event={event} {...props} />);
+
+  it('marks it, and takes a mark back that was made by mistake', async () => {
+    const onMark = vi.fn();
+    const first = page(existingEvent, { onMark, onDelete: noop });
+    expect(await menu()).toEqual(['Mark as completed', 'Mark as cancelled', 'Delete']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Mark as cancelled' }));
+    expect(onMark).toHaveBeenCalledWith('cancelled');
+    first.unmount();
+
+    page({ ...existingEvent, status: 'cancelled' }, { onMark });
+    expect(await menu()).toEqual(['Mark as scheduled']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Mark as scheduled' }));
+    expect(onMark).toHaveBeenLastCalledWith('scheduled');
+  });
+
+  it('offers nothing to someone who may not change it', () => {
+    page(existingEvent, { onMark: noop, canEdit: false });
+    expect(screen.queryByRole('button', { name: 'More event actions' })).toBeNull();
+  });
+
+  it('says how an event repeats, and that its date is the first meeting', () => {
+    const rule = '{"frequency":"weekly","interval":2,"endDate":"2026-12-01"}';
+    page({ ...existingEvent, recurrence_rule: rule });
+    expect(screen.getByText('Every 2 weeks until 01 Dec 2026')).toBeTruthy();
+    expect(screen.getByText('First meeting')).toBeTruthy();
+  });
+});

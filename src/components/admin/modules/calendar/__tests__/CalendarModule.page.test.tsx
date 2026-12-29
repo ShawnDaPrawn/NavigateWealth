@@ -57,6 +57,8 @@ const ev = vi.hoisted(() => ({
   unfilteredMissing: false,
   more: [] as unknown[],
   taskClient: 'c1',
+  update: vi.fn(async (_: unknown) => ({})),
+  remove: vi.fn(async (_: string) => undefined),
 }));
 vi.mock('../hooks', () => {
   const mutation = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
@@ -76,8 +78,8 @@ vi.mock('../hooks', () => {
       refetch: vi.fn(),
     }),
     useCreateEvent: mutation,
-    useUpdateEvent: mutation,
-    useDeleteEvent: mutation,
+    useUpdateEvent: () => ({ ...mutation(), mutateAsync: ev.update }),
+    useDeleteEvent: () => ({ ...mutation(), mutateAsync: ev.remove }),
     useClientBirthdays: () => ({ data: ev.linked ? [birthday] : [] }),
   };
 });
@@ -100,12 +102,16 @@ vi.mock('../components/EventPage', () => ({
     event?: CalendarEvent | null;
     events?: CalendarEvent[];
     onClose: () => void;
+    onMark?: (mark: 'cancelled') => void;
+    onDelete?: () => void;
   }) => (
     <div>
       <h1>{props.event ? props.event.title : 'New event'}</h1>
       <p>Starts {props.event?.start_at}</p>
       <p>Checked for clashes with: {props.events?.map((e) => e.title).join(', ')}</p>
       <button onClick={props.onClose}>Back to calendar</button>
+      <button onClick={() => props.onMark?.('cancelled')}>Mark as cancelled</button>
+      <button onClick={props.onDelete}>Delete this event</button>
     </div>
   ),
 }));
@@ -198,6 +204,34 @@ describe('Calendar page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Annual review' }));
     expect(screen.getByText(`Starts ${at(10)}`)).toBeDefined();
+  });
+
+  it('cancels every meeting of a series only after a question, and closes a deleted event', async () => {
+    ev.rule = '{"frequency":"weekly","interval":1,"endDate":null}';
+    renderAt('/admin?module=calendar&event=ev-1');
+    const press = async (name: string) =>
+      fireEvent.click(await screen.findByRole('button', { name }));
+    await press('Mark as cancelled');
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('repeats every week');
+    expect(ev.update).not.toHaveBeenCalled();
+    await press('Cancel all meetings');
+    await waitFor(() =>
+      expect(ev.update).toHaveBeenCalledWith({ id: 'ev-1', status: 'cancelled' }),
+    );
+    expect(screen.getByTestId('search').textContent).toContain('event=ev-1');
+
+    // An event the server kept stays open.
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    ev.remove.mockRejectedValueOnce(new Error('offline'));
+    await press('Delete this event');
+    await press('Delete all meetings');
+    await waitFor(() => expect(quiet).toHaveBeenCalled());
+    quiet.mockRestore();
+    expect(screen.getByTestId('search').textContent).toContain('event=ev-1');
+    await press('Delete this event');
+    await press('Delete all meetings');
+    await waitFor(() => screen.getByRole('heading', { level: 1, name: 'Calendar' }));
+    expect(ev.remove).toHaveBeenLastCalledWith('ev-1');
   });
 
   it('opens Add event as a page at ?event=new and goes back', async () => {
