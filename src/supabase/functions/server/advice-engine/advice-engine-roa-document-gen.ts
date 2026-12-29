@@ -75,10 +75,10 @@ function documentBlocks({
 }
 
 /** The lines under the document's title. */
-const openingLines = ({ client, adviser, generatedAt, version }: RoACompiledOutput) => [
+const openingLines = ({ client, adviser, generatedAt, version, status }: RoACompiledOutput) => [
   `Prepared for ${client?.displayName || 'Unknown Client'}`,
   `Adviser: ${adviser?.displayName || 'Unknown Adviser'}`,
-  `Generated: ${generatedAt} | Version ${version}`,
+  `Generated: ${generatedAt} | Version ${version} | ${status}`,
 ];
 
 // ---------------------------------------------------------------------------

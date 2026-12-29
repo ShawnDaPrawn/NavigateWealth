@@ -190,6 +190,11 @@ describe('the Word file', () => {
     expect(words.slice(words.indexOf('<Costs>'))).not.toMatch(/\*\*|\||#|---/);
   });
 
+  it('says on its first page whether it is a draft', async () => {
+    const { paragraphs } = await docxOf('Text');
+    expect(paragraphs.find((text) => text.startsWith('Generated'))).toMatch(/Version 1 \| draft$/);
+  });
+
   it('gives a table the width of its words, and the titles their level', async () => {
     const { columns, styles } = await docxOf(
       `# Written title\n| Fund | Why |\n|---|---|\n| A | ${'A long reason. '.repeat(20)} |`,
