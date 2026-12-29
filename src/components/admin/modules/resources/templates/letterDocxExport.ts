@@ -22,7 +22,9 @@ import type { LetterMeta } from './LetterheadPdfLayout';
 import { resolveRecipients, resolveSignatories } from './LetterheadPdfLayout';
 import type { FormBlock } from '../builder/types';
 
+import { resolveNestedKey } from '../components/resolveNestedKey';
 import { convertBlock } from './letterDocxBlocks';
+import { letterFor } from './letterFor';
 import { buildLetterheadHeader, buildLetterFooter } from './letterDocxChrome';
 import { loadBrandLogoPng } from '@/shared/brand/loadBrandLogo';
 import {
@@ -54,9 +56,12 @@ function formatLetterDate(dateStr?: string): string {
 
 export async function exportLetterAsDocx(
   blocks: FormBlock[],
-  meta: LetterMeta,
+  settings: LetterMeta,
   fileName?: string,
+  /** The chosen client's details (`prefillData`), for the letter to them. */
+  data: Record<string, unknown> = {},
 ): Promise<void> {
+  const meta = letterFor(settings, data);
   const fontSize = meta.fontSize || 10;
   const lineHeight = meta.lineHeight || 1.65;
   const recipients = resolveRecipients(meta);
@@ -221,7 +226,8 @@ export async function exportLetterAsDocx(
     if (block.type === 'page_break') {
       bodyChildren.push(new Paragraph({ pageBreakBefore: true }));
     } else {
-      bodyChildren.push(...convertBlock(block, fontSize, lineHeight));
+      const known = (key: string) => resolveNestedKey(data, key);
+      bodyChildren.push(...convertBlock(block, fontSize, lineHeight, known));
     }
   });
 

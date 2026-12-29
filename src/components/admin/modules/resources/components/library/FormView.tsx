@@ -22,7 +22,7 @@ import { LETTER_CSS } from '../../templates/LetterheadPdfLayout';
 import type { FormDefinition } from '../../types';
 import { BackLink } from '../BackLink';
 import { BreadcrumbTrail } from '../BreadcrumbTrail';
-import { recordBoxes } from './clientRecord';
+import { recordBoxes } from './recordBoxes';
 import { FillSummary } from './FillSummary';
 import { FitToWidth, FormPages } from './FormPages';
 import { givenAnswers } from './givenAnswers';
@@ -125,7 +125,7 @@ export function FormView({
   const hasLetter = forms.some((form) => form.renderer === 'letter');
   const built = useMemo(() => forms.filter((form) => !isUploaded(form)), [forms]);
   const uploaded = useMemo(() => forms.filter(isUploaded), [forms]);
-  const boxes = useMemo(() => recordBoxes(built.map((form) => form.blocks ?? [])), [built]);
+  const boxes = useMemo(() => recordBoxes(built), [built]);
   // With uploaded PDFs in the download, each fill note says which forms it is about.
   const builtLabel =
     uploaded.length === 0
@@ -158,7 +158,8 @@ export function FormView({
     setWordBusy(true);
     try {
       const { exportLetterAsDocx } = await import('../../templates/letterDocxExport');
-      await exportLetterAsDocx(letter.blocks, letter.letterMeta, downloadTitle(forms, filledFor));
+      const name = downloadTitle(forms, filledFor);
+      await exportLetterAsDocx(letter.blocks, letter.letterMeta, name, data);
     } catch (error) {
       console.error('[FormView] Word export failed:', error);
       toast.error('The Word document could not be made');
@@ -337,6 +338,7 @@ export function FormView({
             onOpenChange={setSending}
             resourceId={single.id}
             formName={single.name}
+            blocks={single.blocks ?? []}
           />
         </Suspense>
       )}

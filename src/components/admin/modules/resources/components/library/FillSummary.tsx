@@ -6,8 +6,10 @@
  * This is the forms built here. An uploaded PDF in the same download says its
  * own (UploadedFillNote), so each line then leads with the forms it is about.
  */
-import type { PickedClient, RecordBox } from './clientRecord';
+import { resolveNestedKey } from '../resolveNestedKey';
+import type { PickedClient } from './clientRecord';
 import { ledBy, listOf } from './formLibrary';
+import type { RecordBox } from './recordBoxes';
 
 const hasValue = (value: unknown) =>
   typeof value === 'number' || (typeof value === 'string' && value.trim() !== '');
@@ -23,14 +25,23 @@ export function FillSummary({
   client: PickedClient;
   boxes: RecordBox[];
   data: Record<string, unknown>;
-  /** A letter fills the client's name and address by itself. */
+  /** A letter among them: it has no question to link, only words that can name a detail. */
   hasLetter: boolean;
   several: boolean;
   /** The forms this is about, when uploaded PDFs are filled with them. */
   label?: string;
 }) {
   if (boxes.length === 0) {
-    if (hasLetter) return null;
+    if (hasLetter && !several) {
+      return (
+        <p role="status" className="ds-notice mt-3">
+          {ledBy(
+            label,
+            'This letter names its own recipient and no detail of the client, so nothing is filled in.',
+          )}
+        </p>
+      );
+    }
     const sentence = label
       ? `No box is linked to the client record, so ${several ? 'they print' : 'it prints'} blank.`
       : `${several ? 'None of these forms has a' : 'This form has no'} box linked to the client record, so nothing is filled in.`;
@@ -46,7 +57,9 @@ export function FillSummary({
     String(data.profile_full_name ?? '').trim() ||
     `${client.firstName} ${client.lastName}`.trim() ||
     'the client';
-  const missing = boxes.filter((box) => !hasValue(data[box.key])).map((box) => box.label);
+  const missing = boxes
+    .filter((box) => !hasValue(resolveNestedKey(data, box.key)))
+    .map((box) => box.label);
   const filled = boxes.length - missing.length;
   const them = missing.length === 1 ? 'it' : 'them';
   const sentence =

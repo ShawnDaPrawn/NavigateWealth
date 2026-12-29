@@ -184,7 +184,7 @@ export function staticColumnShares(columns: readonly string[][]): number[] {
   return weights.map((weight) => Math.round((weight / total) * 1000) / 10);
 }
 
-/** A table of the author's own: headings shaded, cells white, `{{key}}` filled in. */
+/** A table of the author's own: headings shaded, cells white, linked cells answered. */
 export function renderTable(
   data: TableData,
   formData: Record<string, unknown>,
@@ -195,12 +195,7 @@ export function renderTable(
     if (cell.type === 'field') {
       return answerFor(resolveNestedKey(formData, cell.value), cell.value, options);
     }
-    return (cell.value ?? '').replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (match, key: string) => {
-      const resolved = resolveNestedKey(formData, key);
-      return typeof resolved === 'string' || typeof resolved === 'number'
-        ? String(resolved)
-        : match;
-    });
+    return cell.value ?? '';
   };
 
   const shares = allFixedText(data) ? staticColumnShares(columnTexts(data)) : null;

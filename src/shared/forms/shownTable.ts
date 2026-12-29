@@ -17,8 +17,7 @@ const words = (value: unknown): string => (typeof value === 'string' ? value : '
 
 /**
  * A table block's words. A cell that takes an answer shows nothing: a table's
- * cells are not asked on screen, and no answer to one is kept. A `{{key}}`
- * placeholder, filled in only on the printed form, shows nothing either.
+ * cells are not asked on screen, and no answer to one is kept.
  */
 export function shownTable(data: Record<string, unknown>): ShownTable {
   const rowHeaders = data.hasRowHeaders === true ? list(data.rowHeaders).map(words) : null;
@@ -29,7 +28,7 @@ export function shownTable(data: Record<string, unknown>): ShownTable {
   const rows = list(data.rows).map((row, index) => {
     const cells = list((row as { cells?: unknown } | null)?.cells).map((cell) => {
       const { type, value } = (cell ?? {}) as { type?: unknown; value?: unknown };
-      return type === 'static' ? words(value).replace(/\{\{\s*[a-zA-Z0-9_.]+\s*\}\}/g, '') : '';
+      return type === 'static' ? words(value) : '';
     });
     return { header: rowHeaders ? (rowHeaders[index] ?? '') : null, cells };
   });

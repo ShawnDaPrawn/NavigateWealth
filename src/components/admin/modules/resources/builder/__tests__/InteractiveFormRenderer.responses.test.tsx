@@ -55,6 +55,15 @@ describe('interactive lists', () => {
     expect(change).toHaveBeenLastCalledWith('assets', []);
   });
 
+  it('starts empty when its name is a detail of the client, which holds text', () => {
+    const change = form([list('profile_total_assets', true)], {
+      profile_total_assets: 'R1,000,000.00',
+    });
+    expect(screen.getByText(/No items yet/)).toBeTruthy();
+    click('Add Row');
+    expect(change).toHaveBeenLastCalledWith('profile_total_assets', [{ item: '', amount: '' }]);
+  });
+
   it.each([true, false])(
     'shows values without editing in a locked or bound list (readOnly=%s)',
     (readOnly) => {

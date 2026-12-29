@@ -79,3 +79,14 @@ it('preserves the key identifier and display name from category search to the bi
   const { container } = render(<KeySelector value={key.id} onChange={vi.fn()} />);
   expect(within(container).getByRole('combobox').textContent).toBe(key.name);
 });
+
+it('offers only the details that a client’s record can fill', () => {
+  Element.prototype.scrollIntoView ??= () => undefined;
+  render(<KeySelector value="" onChange={vi.fn()} />);
+  fireEvent.click(screen.getByRole('combobox'));
+  const offered = screen.getAllByRole('option').map((option) => option.textContent ?? '');
+  expect(offered.some((name) => name.includes('First Name'))).toBe(true);
+  expect(offered.length).toBeLessThan(KeyAPI.getAllKeys().length);
+  const policyFigure = KeyAPI.getAllKeys().find((item) => !item.id.startsWith('profile_'))!;
+  expect(offered.some((name) => name.includes(policyFigure.id))).toBe(false);
+});

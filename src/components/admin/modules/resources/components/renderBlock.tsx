@@ -48,6 +48,7 @@ import {
   yesNoAnswerKey,
   yesNoDetailsKey,
 } from '@/shared/forms/answerKeys';
+import { withDetails } from '@/shared/forms/blockDetails';
 import { isBlockVisible, sectionShown } from '@/shared/forms/blockVisibility';
 import type { ResolveFunction } from './renderBlockShared';
 import type { RenderOptions } from './formSheetParts';
@@ -91,13 +92,15 @@ import {
  * Routes each block type to its specific renderer
  */
 export const renderBlock = (
-  block: FormBlock,
+  stored: FormBlock,
   data: Record<string, unknown>,
   resolveNestedKey: ResolveFunction,
   options?: RenderOptions,
 ): React.ReactNode => {
   // The answer given to a question, by the key the fill renderers save it under.
   const answer = (key: string) => resolveNestedKey(data ?? {}, key);
+  // The builder's page shows which detail a text names, a printed page the detail.
+  const block = options?.design ? stored : withDetails(stored, answer);
   switch (block.type) {
     case 'section_header':
       return renderSectionHeader(block.data as SectionHeaderData);
@@ -191,7 +194,7 @@ export const renderBlock = (
       return renderRepeater(block.data as RepeaterData, data, resolveNestedKey, options?.rows);
 
     case 'smart_clause':
-      return renderSmartClause(block.data as SmartClauseData, data, resolveNestedKey);
+      return renderSmartClause(block.data as SmartClauseData);
 
     case 'container':
       return renderContainer(block.data as ContainerData, data, resolveNestedKey, options);

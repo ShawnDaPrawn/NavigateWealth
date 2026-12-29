@@ -10,13 +10,15 @@
  * conditions on a conditional container, the same sanitising of rich text,
  * and the same "Type your full name to sign:" prompt. A table of fixed text
  * is shown to read, its words from `@/shared/forms/shownTable` as there. Block
- * types the live renderer does not draw are left out here too.
+ * types the live renderer does not draw are left out here too
+ * (`@/shared/forms/onlineBlocks`).
  */
 import { cleanHtml } from '@/utils/safeHtml';
 import { useId, type ReactNode } from 'react';
 import { FieldLabel, GroupLegend, OptionGroup } from './RequestCompletionControls';
 import { SectionHeading } from './RequestCompletionFields';
 import { RequestCompletionIcon } from './RequestCompletionIcons';
+import { withDetails } from '@/shared/forms/blockDetails';
 import { isRequestBlockVisible, type VisibilityRule } from '@/shared/forms/blockVisibility';
 import { shownTable, tickItemHeader } from '@/shared/forms/shownTable';
 import { answerLines, screenRows } from '@/shared/forms/longAnswer';
@@ -95,16 +97,42 @@ interface BlockProps extends Omit<BlocksProps, 'blocks'> {
   afterHeading: boolean;
 }
 
-function Block({ block, base, afterHeading, responses, invalidKeys, onChange }: BlockProps) {
+function Block({
+  block: stored,
+  base,
+  afterHeading,
+  responses,
+  invalidKeys,
+  onChange,
+}: BlockProps) {
+  const block = withDetails(stored, (key) => responses[key]);
   const data = block.data;
   switch (block.type) {
     case 'text':
+    case 'fine_print':
       return (
         <div
           className={cx('nwrc-para nwrc-rich', afterHeading && 'nwrc-para--lead')}
           dangerouslySetInnerHTML={{ __html: cleanHtml(data.content as string) }}
         />
       );
+
+    case 'smart_clause': {
+      const heading = [data.clauseNumber, data.title].filter(Boolean).join(' ');
+      return (
+        <div className="nwrc-para nwrc-rich">
+          {heading && (
+            <p>
+              <strong>{heading}</strong>
+            </p>
+          )}
+          <div
+            className="nwrc-rich"
+            dangerouslySetInnerHTML={{ __html: cleanHtml(data.content as string) }}
+          />
+        </div>
+      );
+    }
 
     case 'section_header':
       return <SectionHeading number={data.number as string} title={data.title as string} />;

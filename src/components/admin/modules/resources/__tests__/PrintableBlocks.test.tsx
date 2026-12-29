@@ -1,9 +1,11 @@
 import { render, screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
+import { TO_WRITE_IN } from '@/shared/forms/blockDetails';
 import type { FormBlock } from '../builder/types';
 import { resolveNestedKey } from '../components/DynamicFormRenderer';
 import { renderBlock } from '../components/renderBlock';
 import { LetterRenderer } from '../components/LetterRenderer';
+import { prefillData } from '../components/library/formLibrary';
 
 // Render the actual printable blocks without the duplicate, hidden measurement copy.
 function PrintableBlocks({
@@ -75,16 +77,32 @@ it('prints zero income in the field grid, direct table cell and interpolated cur
 });
 
 it.each([undefined, null])(
-  'keeps missing values (%j) blank in fields and unresolved in static text',
+  'leaves room to write a missing value (%j), in fields and in the author’s words',
   (netIncome) => {
     render(<PrintableBlocks blocks={income} data={{ employment: { netIncome } }} />);
     expect(
       resultTable()
         .getAllByRole('cell')
         .map((cell) => cell.textContent),
-    ).toEqual(['', 'Amount R{{ employment.netIncome }}', '', 'Gross R{{employment.grossIncome}}']);
+    ).toEqual(['', `Amount R${TO_WRITE_IN}`, '', `Gross R${TO_WRITE_IN}`]);
   },
 );
+
+it('prints the detail that a text names, and on the builder’s page its name', () => {
+  const text: FormBlock = {
+    id: 't',
+    type: 'text',
+    data: { content: '<p>Dear <span class="variable-tag">{{client.name}}</span></p>' },
+  };
+  const data = { client: { name: 'Bongani & Co' } };
+  const printed = render(<PrintableBlocks blocks={[text]} data={data} />);
+  expect(printed.container.textContent).toBe('Dear Bongani & Co');
+  expect(printed.container.querySelector('.variable-tag')).toBeNull();
+  const blank = render(<PrintableBlocks blocks={[text]} />);
+  expect(blank.container.textContent).toBe(`Dear ${TO_WRITE_IN}`);
+  const building = render(<>{renderBlock(text, data, resolveNestedKey, { design: true })}</>);
+  expect(building.container.querySelector('.variable-tag')?.textContent).toBe('{{client.name}}');
+});
 
 it.each(['{{ fee }}', '{fee}'])(
   'uses a zero fee ahead of the clause default in %s',
@@ -141,6 +159,36 @@ it('prioritises current bank details, falls back per field and prints the debit 
   expect(screen.queryByText(/authorise the Financial Services Provider/i)).toBeNull();
 });
 
+it.each([
+  ['Cheque or current', { Current: true, Savings: false }],
+  ['Savings', { Current: false, Savings: true }],
+  ['Transmission', { Current: false, Savings: false, Transmission: true }],
+  ['', { Current: false, Savings: false }],
+])('ticks the kind of account on file: %s', (accountType, ticks) => {
+  const block: FormBlock = { id: 'b', type: 'bank_details', data: {} };
+  const { container } = render(
+    <PrintableBlocks blocks={[block]} data={{ 'banking.accountType': accountType }} />,
+  );
+  const shown = [...container.querySelectorAll('.nwf-tick')].map((tick) => [
+    tick.textContent,
+    tick.querySelector('.is-ticked, svg') !== null,
+  ]);
+  expect(Object.fromEntries(shown)).toEqual(ticks);
+});
+
+it('never cuts a number short that is longer than its boxes', () => {
+  const block: FormBlock = {
+    id: 'n',
+    type: 'comb_input',
+    data: { charCount: 5, key: 'profile_account_number' },
+  };
+  const { container } = render(
+    <PrintableBlocks blocks={[block]} data={{ profile_account_number: '0012345' }} />,
+  );
+  const boxes = [...container.querySelectorAll('.nwf-comb span')].map((box) => box.textContent);
+  expect(boxes.join('')).toBe('0012345');
+});
+
 it('prints the bound identity code one character per box and falls back to the city for missing suburbs', () => {
   const blocks: FormBlock[] = [
     {
@@ -156,8 +204,8 @@ it('prints the bound identity code one character per box and falls back to the c
       data={{
         client: { idNumber: '01234' },
         address: {
-          physicalLine1: 'Unit 10',
-          physicalLine2: '1 High St',
+          physicalLine1: '1 High St',
+          physicalLine2: 'Unit 10',
           physicalCity: 'Pretoria',
           physicalCode: '0001',
         },
@@ -166,17 +214,41 @@ it('prints the bound identity code one character per box and falls back to the c
   );
   expect(container.textContent).toContain('Identity number01234');
   expect(container.textContent).not.toContain('XXXXX');
-  for (const field of ['Unit 10', '1 High St', 'Pretoria', '0001', 'Same as Physical'])
+  for (const field of ['Pretoria', '0001', 'Same as Physical'])
     expect(screen.getByText(field)).toBeTruthy();
+  // A profile keeps the street on its first line and the unit on its second.
+  expect(container.textContent).toContain('Unit / ComplexUnit 10Street Name & Number1 High St');
   rerender(
     <PrintableBlocks
       blocks={blocks}
       data={{ address: { physicalSuburb: 'Hatfield', physicalCity: 'Pretoria' } }}
     />,
   );
-  expect(screen.getByText('Hatfield')).toBeTruthy();
-  expect(screen.queryByText('Pretoria')).toBeNull();
+  expect(screen.getByText('Hatfield, Pretoria')).toBeTruthy();
   expect(container.textContent).toContain('Identity numberXXXXX');
+});
+
+it('prints the postal address on file, or that it is the same', () => {
+  const block: FormBlock = { id: 'a', type: 'address_block', data: {} };
+  const shown = (profile: Record<string, unknown>) => {
+    const client = { id: 'c', firstName: 'Thandi', lastName: 'Mokoena', email: '', profile };
+    const { container, unmount } = render(
+      <PrintableBlocks blocks={[block]} data={prefillData(client)} />,
+    );
+    const ticked = container.querySelector('.nwf-tick svg') !== null;
+    const words = container.textContent;
+    unmount();
+    return [ticked, words?.slice(words.indexOf('Same as Physical'))];
+  };
+  const box = { postalAddressLine1: 'PO Box 12', postalCity: 'Hatfield', postalPostalCode: '0028' };
+  expect(shown({ postalSameAsResidential: false, ...box })).toEqual([
+    false,
+    'Same as PhysicalBox / StreetPO Box 12City / Post OfficeHatfieldCode0028',
+  ]);
+  const blank = 'Same as PhysicalBox / StreetCity / Post OfficeCode';
+  // What an older address left behind does not stand beside the tick.
+  expect(shown({ postalSameAsResidential: true, ...box })).toEqual([true, blank]);
+  expect(shown({})).toEqual([false, blank]);
 });
 
 it('provides a row per beneficiary, a total and the requested witness lines', () => {

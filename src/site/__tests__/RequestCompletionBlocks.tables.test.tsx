@@ -60,6 +60,27 @@ describe('the client link page', () => {
     expect(within(table).queryByRole('textbox')).toBeNull();
   });
 
+  it('lets a client read a clause and the fine print before signing', () => {
+    const { container } = show([
+      {
+        id: 'k',
+        type: 'smart_clause',
+        data: {
+          clauseNumber: '4.',
+          title: 'Fees',
+          content: '<p>{{profile_first_name}} pays {rate}.</p><script>1</script>',
+          variables: [{ key: 'rate', label: 'Rate', defaultValue: '1%' }],
+        },
+      },
+      { id: 'f', type: 'fine_print', data: { content: '<p>Small print</p>' } },
+      { id: 'n', type: 'smart_clause', data: { content: '<p>No heading</p>' } },
+    ]);
+    // Nobody who opens the link is told what is on the client's record.
+    expect(container.textContent).toBe(`4. Fees${'_'.repeat(20)} pays 1%.Small printNo heading`);
+    expect(screen.getByText('4. Fees').tagName).toBe('STRONG');
+    expect(container.querySelectorAll('strong')).toHaveLength(1);
+  });
+
   it('asks a long answer in a text box across the grid', () => {
     show([
       {

@@ -23,7 +23,7 @@ describe('shownTable', () => {
     });
   });
 
-  it('shows no answer cell and no unfilled placeholder', () => {
+  it('shows no answer cell: a table’s cells are not asked on screen', () => {
     expect(
       shownTable({
         hasColumnHeaders: false,
@@ -33,12 +33,12 @@ describe('shownTable', () => {
             id: 'a',
             cells: [
               { type: 'field', value: 'client.name' },
-              { type: 'static', value: 'Dear {{ client.name }},' },
+              { type: 'static', value: 'Dear client,' },
             ],
           },
         ],
       }),
-    ).toEqual({ columnHeaders: null, rows: [{ header: null, cells: ['', 'Dear ,'] }] });
+    ).toEqual({ columnHeaders: null, rows: [{ header: null, cells: ['', 'Dear client,'] }] });
   });
 
   it('copes with a table stored without its parts', () => {

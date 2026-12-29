@@ -41,6 +41,27 @@ describe('FillSummary', () => {
     );
   });
 
+  it('says what a letter took from the record, and when it takes nothing', () => {
+    const letter = render(
+      <FillSummary
+        client={thandi}
+        boxes={[
+          { key: 'client.addressee', label: 'Name' },
+          { key: 'client.addressLines', label: 'Address' },
+        ]}
+        data={{ 'client.addressee': 'Ms Thandi Mokoena', 'client.addressLines': '' }}
+        hasLetter
+        several={false}
+      />,
+    );
+    expect(said()).toMatch(/^Filled 1 of 2 details .* Not on the record: Address\./);
+    letter.unmount();
+    render(<FillSummary client={thandi} boxes={[]} data={{}} hasLetter several={false} />);
+    expect(said()).toBe(
+      'This letter names its own recipient and no detail of the client, so nothing is filled in.',
+    );
+  });
+
   it('says a labelled form with no box linked prints blank', () => {
     render(
       <FillSummary

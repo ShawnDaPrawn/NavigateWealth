@@ -14,6 +14,7 @@ import {
   SpacerData,
   ContainerData,
   RepeaterData,
+  SmartClauseData,
 } from './types';
 import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
@@ -31,6 +32,7 @@ import {
 import { cn } from '../../../../ui/utils';
 import { AlertCircle, Info, Hand, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../../../../ui/button';
+import { withDetails } from '@/shared/forms/blockDetails';
 import { isRequestBlockVisible } from '@/shared/forms/blockVisibility';
 import { shownTable, tickItemHeader } from '@/shared/forms/shownTable';
 import { answerLines, screenRows } from '@/shared/forms/longAnswer';
@@ -58,23 +60,36 @@ const GRID_CLASS: Record<number, string> = {
   4: 'grid-cols-1 md:grid-cols-4',
 };
 
+const RichText = ({ html }: { html: string }) => (
+  <div
+    className="mb-4 text-sm text-gray-700 [&_li]:text-sm [&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-2 [&_p]:text-sm [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-5"
+    dangerouslySetInnerHTML={{ __html: cleanHtml(html) }}
+  />
+);
+
 export const InteractiveFormRenderer = ({
   blocks,
   responses,
   onChange,
   readOnly = false,
 }: InteractiveFormRendererProps) => {
-  const renderBlock = (block: FormBlock) => {
+  const renderBlock = (stored: FormBlock) => {
+    const block = withDetails(stored, (key) => responses[key]);
     switch (block.type) {
       case 'text':
+      case 'fine_print':
+        return <RichText html={(block.data as TextData).content} />;
+
+      case 'smart_clause': {
+        const { clauseNumber, title, content } = block.data as SmartClauseData;
+        const heading = [clauseNumber, title].filter(Boolean).join(' ');
         return (
-          <div
-            className="mb-4 text-sm text-gray-700 [&_li]:text-sm [&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:mb-2 [&_p]:text-sm [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-5"
-            dangerouslySetInnerHTML={{
-              __html: cleanHtml((block.data as TextData).content),
-            }}
-          />
+          <div>
+            {heading && <p className="mb-1 text-sm font-semibold text-gray-900">{heading}</p>}
+            <RichText html={content} />
+          </div>
         );
+      }
 
       case 'section_header':
         return (
@@ -396,8 +411,9 @@ export const InteractiveFormRenderer = ({
       case 'repeater': {
         // Repeater — iterate over array data in responses
         const repData = block.data as RepeaterData;
-        const items: Record<string, unknown>[] =
-          (responses[repData.variableName] as Record<string, unknown>[]) || [];
+        // The name can be that of a client's detail, which is no list.
+        const rows = responses[repData.variableName];
+        const items: Record<string, unknown>[] = Array.isArray(rows) ? rows : [];
         const columns: RepeaterColumn[] = (repData.columns as RepeaterColumn[]) || [];
         const isUserPopulated = !!repData.userPopulated;
 

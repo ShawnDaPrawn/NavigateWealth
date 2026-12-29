@@ -31,7 +31,7 @@ const STYLES = new Set(
 
 /** The classes that our own editors write, and nothing else of the site's style sheet. */
 const CLASSES =
-  /^(?:(?:editor|article|legal|preview|ql|language)-[\w-]+|(?:hover:)?(?:text|bg|border|font|rounded|shadow)-[\w-]+|[mp][xytrbl]?-(?:\d+|auto)|max-w-full|underline|cursor-pointer)$/;
+  /^(?:(?:editor|article|legal|preview|ql|language)-[\w-]+|(?:hover:)?(?:text|bg|border|font|rounded|shadow)-[\w-]+|[mp][xytrbl]?-(?:\d+|auto)|max-w-full|underline|cursor-pointer|variable-tag)$/;
 
 function keepsItsPlace(rule: string): boolean {
   const colon = rule.indexOf(':');

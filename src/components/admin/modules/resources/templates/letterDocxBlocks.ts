@@ -12,7 +12,10 @@ import {
   WidthType,
   convertMillimetersToTwip,
 } from 'docx';
-import type { FormBlock } from '../builder/types';
+import { gridAnswerKey } from '@/shared/forms/answerKeys';
+import { withDetails, type Known } from '@/shared/forms/blockDetails';
+import { sectionShown } from '@/shared/forms/blockVisibility';
+import type { FieldGridItem, FormBlock } from '../builder/types';
 import { htmlToParagraphs } from './letterDocxHtml';
 import {
   NW_PURPLE,
@@ -23,11 +26,17 @@ import {
   NO_BORDERS,
 } from './letterDocxTheme';
 
+/** A detail as a cell shows it, or nothing. */
+const wordsOf = (value: unknown): string =>
+  typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+
 export function convertBlock(
-  block: FormBlock,
+  stored: FormBlock,
   fontSize: number,
   lineHeight?: number,
+  known: Known = () => undefined,
 ): (Paragraph | Table)[] {
+  const block = withDetails(stored, known);
   const elements: (Paragraph | Table)[] = [];
 
   switch (block.type) {
@@ -73,7 +82,7 @@ export function convertBlock(
     case 'field_grid': {
       const { columns = 2, fields = [] } = block.data as {
         columns?: number;
-        fields?: { label?: string; value?: string }[];
+        fields?: (FieldGridItem & { value?: string })[];
       };
       // Render as a two-column table of label: value pairs
       const rows: TableRow[] = [];
@@ -81,6 +90,8 @@ export function convertBlock(
         const cells: TableCell[] = [];
         for (let j = 0; j < columns; j++) {
           const field = fields[i + j];
+          const answer =
+            field && wordsOf(known(gridAnswerKey(block.id, field, i + j)) ?? field.value);
           cells.push(
             new TableCell({
               children: [
@@ -94,7 +105,7 @@ export function convertBlock(
                       color: TEXT_MUTED,
                     }),
                     new TextRun({
-                      text: field?.value || '______________________',
+                      text: field ? answer || '______________________' : '',
                       size: fontSize * 2,
                       font: 'Calibri',
                       color: TEXT_DARK,
@@ -125,7 +136,9 @@ export function convertBlock(
     case 'table': {
       const {
         hasColumnHeaders,
+        hasRowHeaders,
         columnHeaders = [],
+        rowHeaders = [],
         rows: tableRows = [],
       } = block.data as {
         hasColumnHeaders?: boolean;
@@ -135,55 +148,45 @@ export function convertBlock(
         rows?: { id: string; cells: { type: string; value?: string }[] }[];
       };
 
+      const cellOf = (text: string, heading = false) =>
+        new TableCell({
+          children: [
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text,
+                  bold: heading,
+                  size: fontSize * 2,
+                  font: 'Calibri',
+                  color: TEXT_DARK,
+                }),
+              ],
+            }),
+          ],
+          shading: heading ? { fill: 'F3F4F6' } : undefined,
+        });
       const docxRows: TableRow[] = [];
 
       if (hasColumnHeaders && columnHeaders.length > 0) {
         docxRows.push(
           new TableRow({
             tableHeader: true,
-            children: columnHeaders.map(
-              (header) =>
-                new TableCell({
-                  children: [
-                    new Paragraph({
-                      children: [
-                        new TextRun({
-                          text: header,
-                          bold: true,
-                          size: fontSize * 2,
-                          font: 'Calibri',
-                          color: TEXT_DARK,
-                        }),
-                      ],
-                    }),
-                  ],
-                  shading: { fill: 'F3F4F6' },
-                }),
+            children: [...(hasRowHeaders ? [''] : []), ...columnHeaders].map((header) =>
+              cellOf(header, true),
             ),
           }),
         );
       }
 
-      tableRows.forEach((row) => {
+      tableRows.forEach((row, index) => {
         docxRows.push(
           new TableRow({
-            children: row.cells.map(
-              (cell) =>
-                new TableCell({
-                  children: [
-                    new Paragraph({
-                      children: [
-                        new TextRun({
-                          text: cell.value || '',
-                          size: fontSize * 2,
-                          font: 'Calibri',
-                          color: TEXT_DARK,
-                        }),
-                      ],
-                    }),
-                  ],
-                }),
-            ),
+            children: [
+              ...(hasRowHeaders ? [cellOf(rowHeaders[index] || `Row ${index + 1}`, true)] : []),
+              ...row.cells.map(({ type, value = '' }) =>
+                cellOf(type === 'field' ? wordsOf(known(value)) : value),
+              ),
+            ],
           }),
         );
       });
@@ -257,11 +260,58 @@ export function convertBlock(
 
     case 'fine_print': {
       const content = (block.data as { content?: string }).content || '';
-      const paras = htmlToParagraphs(content, Math.max(fontSize - 2, 7), lineHeight);
-      paras.forEach((p) => {
-        // Override text color to muted
-        elements.push(p);
-      });
+      elements.push(...htmlToParagraphs(content, Math.max(fontSize - 2, 7), lineHeight));
+      break;
+    }
+
+    case 'smart_clause': {
+      const { clauseNumber, title, content } = block.data as {
+        clauseNumber?: string;
+        title?: string;
+        content?: string;
+      };
+      const heading = [clauseNumber, title].filter(Boolean).join(' ');
+      if (heading) {
+        elements.push(
+          new Paragraph({
+            children: [
+              new TextRun({
+                text: heading,
+                bold: true,
+                size: fontSize * 2,
+                font: 'Calibri',
+                color: TEXT_DARK,
+              }),
+            ],
+            spacing: { before: 100, after: 40 },
+            keepNext: true,
+          }),
+        );
+      }
+      elements.push(...htmlToParagraphs(content || '', fontSize, lineHeight));
+      break;
+    }
+
+    case 'container': {
+      if (!sectionShown(block.data, known)) break;
+      for (const nested of (block.data as { blocks?: FormBlock[] }).blocks ?? []) {
+        elements.push(...convertBlock(nested, fontSize, lineHeight, known));
+      }
+      break;
+    }
+
+    case 'clause_initial': {
+      const { text, initialLabel } = block.data as { text?: string; initialLabel?: string };
+      for (const line of [text, `${initialLabel || 'Initial'}: ${'_'.repeat(12)}`]) {
+        elements.push(
+          new Paragraph({
+            children: [
+              new TextRun({ text: line, size: fontSize * 2, font: 'Calibri', color: TEXT_DARK }),
+            ],
+            spacing: { after: 100 },
+          }),
+        );
+      }
       break;
     }
 
@@ -276,12 +326,11 @@ export function convertBlock(
     }
 
     case 'instructional_callout': {
-      const content = (block.data as { content?: string }).content || '';
       elements.push(
         new Paragraph({
           children: [
             new TextRun({
-              text: content,
+              text: wordsOf(block.data.text),
               italics: true,
               size: fontSize * 2,
               font: 'Calibri',
