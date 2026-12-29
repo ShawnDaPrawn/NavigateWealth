@@ -16,6 +16,11 @@ describe('password CSV import', () => {
       },
     ]);
   });
+  it('reads a file with semicolons, as Excel saves it with South African settings', () => {
+    expect(importCsv('url;username;password\nhttps://example.com;"a;b";1,50\n')).toEqual([
+      { name: '', url: 'https://example.com', username: 'a;b', password: '1,50', notes: '' },
+    ]);
+  });
   it.each([
     'url,username,password\na,b,"oops',
     'url,username,password\na,b,"oops"x',

@@ -20,6 +20,7 @@
 import { pdfText } from './pdf-text.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
+import { textOf } from '../../../shared/formatting/fileText.ts';
 import { decodeEntities } from '../../../shared/formatting/htmlEntities.ts';
 
 const log = createModuleLogger('kb-link-fetcher');
@@ -323,7 +324,7 @@ export async function fetchLinkedSource(rawUrl: string): Promise<FetchedLink> {
     contentType.includes('html') ||
     contentType.includes('xml')
   ) {
-    const raw = new TextDecoder().decode(bytes);
+    const raw = textOf(bytes);
     if (contentType === 'text/plain') {
       text = raw.trim();
     } else {

@@ -51,6 +51,14 @@ describe('extractDocumentText', () => {
     expect(doc.text).not.toContain('Menu');
   });
 
+  it('keeps the letters of a file saved in the Windows alphabet', async () => {
+    const text = 'The caf\u00e9 rule: an adviser may accept a r\u00e9sum\u00e9 and one coffee.';
+    const bytes = Uint8Array.from(text, (c) => c.charCodeAt(0));
+    expect((await extractDocumentText(new File([bytes], 'notes.txt'))).text).toBe(text);
+    const page = await extractDocumentText(new File([bytes], 'notes.html'));
+    expect(page.text).toBe(text);
+  });
+
   it('refuses a format it cannot read, in words an admin understands', async () => {
     const file = new File(['PK'], 'handbook.docx', {
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

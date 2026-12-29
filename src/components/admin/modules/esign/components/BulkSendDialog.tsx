@@ -61,6 +61,7 @@ import type { Client } from '../../communication';
 import { useBulkSendLists } from '../hooks/useBulkSendLists';
 import { DsButton, Notice } from '../../../layout/page';
 import { parseCsv, toCsv } from '../../../../../shared/formatting/csv';
+import { fileText } from '../../../../../shared/formatting/fileText';
 import { saveCsv } from '../../../../../utils/platform/saveFile';
 
 interface BulkSendDialogProps {
@@ -258,8 +259,7 @@ export function BulkSendDialog({
   const handleCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    setCsvText(text);
+    setCsvText(await fileText(file));
   };
 
   const handleDownloadCsvTemplate = () => {

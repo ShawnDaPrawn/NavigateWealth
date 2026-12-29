@@ -51,10 +51,8 @@ describe('ImportDialog', () => {
     Element.prototype.scrollIntoView = scrollIntoView;
   });
 
-  function csv(contents: string) {
-    const file = new File([contents], 'logins.csv', { type: 'text/csv' });
-    return Object.assign(file, { text: vi.fn(async () => contents) });
-  }
+  const csv = (contents: string | Uint8Array<ArrayBuffer>) =>
+    new File([contents], 'logins.csv', { type: 'text/csv' });
 
   function chooseFile(file?: File) {
     fireEvent.change(screen.getByLabelText('File'), { target: { files: file ? [file] : [] } });
@@ -102,6 +100,22 @@ describe('ImportDialog', () => {
     expect(toast.success).toHaveBeenCalledWith('2 logins imported');
   });
 
+  // Every accented letter came in as "\uFFFD", in the password too, and nothing said so.
+  it('keeps the letters of a file saved in the Windows alphabet', async () => {
+    vi.mocked(api.post).mockResolvedValue({ count: 1, ids: ['one'] });
+    show(<ImportDialog onClose={vi.fn()} />);
+    const text =
+      'name;url;username;password\nAndr\u00e9;https://example.test;andr\u00e9;\u00dcbung77';
+    chooseFile(csv(Uint8Array.from(text, (c) => c.charCodeAt(0))));
+    await screen.findByText('1 login found.');
+    await chooseService();
+    fireEvent.click(button('Import'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('1 login imported'));
+    expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({
+      entries: [{ name: 'Andr\u00e9', username: 'andr\u00e9', password: '\u00dcbung77' }],
+    });
+  });
+
   it('drops the previous rows when a replacement file is oversized, invalid or cleared', async () => {
     show(<ImportDialog onClose={vi.fn()} />);
     await chooseService();
@@ -111,8 +125,9 @@ describe('ImportDialog', () => {
     expect(button('Import').disabled).toBe(false);
 
     const large = csv('x'.repeat(1024 * 1024 + 1));
+    const read = vi.spyOn(large, 'arrayBuffer');
     chooseFile(large);
-    expect(large.text).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
     expect(screen.getByRole('alert').textContent).toBe('Choose a file under 1 MB.');
     expect(screen.queryByText('1 login found.')).toBeNull();
     expect(button('Import').disabled).toBe(true);

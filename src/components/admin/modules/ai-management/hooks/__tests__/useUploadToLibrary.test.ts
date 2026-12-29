@@ -57,6 +57,15 @@ beforeEach(() => {
 });
 
 describe('useUploadToLibrary', () => {
+  it('keeps the letters of a file saved in the Windows alphabet', async () => {
+    const options = capture();
+    saved();
+    const text = '# R\u00e9sum\u00e9s\n\nWhat a r\u00e9sum\u00e9 for the team must hold.';
+    const file = new File([Uint8Array.from(text, (c) => c.charCodeAt(0))], 'cv.md');
+    await options.mutationFn({ files: [file], library: 'team', status: 'active' });
+    expect(mockCreate.mock.calls[0][0]).toMatchObject({ title: 'R\u00e9sum\u00e9s' });
+  });
+
   it('saves each file as one entry in the chosen library, in order', async () => {
     const options = capture();
     saved();

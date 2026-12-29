@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from '../../../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select';
+import { fileText } from '../../../../shared/formatting/fileText';
 import { errorText, vaultApi } from './api';
 import { useServices, useVaultMutation } from './hooks';
 import { Field } from './parts';
@@ -48,7 +49,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                 if (!file) return;
                 if (file.size > 1024 * 1024) return setError('Choose a file under 1 MB.');
                 try {
-                  setRows(importCsv(await file.text()));
+                  setRows(importCsv(await fileText(file)));
                 } catch (err) {
                   setError(errorText(err, 'This file could not be read.'));
                 }
@@ -91,7 +92,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                 rows!.map((r) => ({ ...r, serviceId, aiUse: 'ask' as const })),
                 {
                   onSuccess: (r) => {
-                    toast.success(r.count + ' logins imported');
+                    toast.success(r.count + (r.count === 1 ? ' login' : ' logins') + ' imported');
                     onClose();
                   },
                   onError: (e) => setError(errorText(e)),

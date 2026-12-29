@@ -108,6 +108,17 @@ async function selectGroup() {
 }
 
 describe('BulkSendDialog', () => {
+  it('reads a list that Excel saved in the Windows alphabet', async () => {
+    await compose();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'CSV Import' }), { button: 0 });
+    const list = Uint8Array.from('email,name\na@example.test,Andr\u00e9', (c) => c.charCodeAt(0));
+    fireEvent.change(screen.getByRole('dialog').querySelector('input[accept=".csv,text/csv"]')!, {
+      target: { files: [new File([list], 'signers.csv', { type: 'text/csv' })] },
+    });
+    const box = screen.getByPlaceholderText<HTMLTextAreaElement>(/Paste CSV here/);
+    await waitFor(() => expect(box.value).toBe('email,name\na@example.test,Andr\u00e9'));
+  });
+
   it('says that the templates did not load, and loads them on request', async () => {
     api.listTemplates.mockRejectedValueOnce(new Error('Offline'));
     render(<BulkSendDialog open onCompleted={vi.fn()} onOpenChange={vi.fn()} />);

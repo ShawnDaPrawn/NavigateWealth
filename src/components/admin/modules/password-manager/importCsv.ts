@@ -1,4 +1,5 @@
 import type { CredentialInput } from '../../../../shared/password-manager';
+import { csvDelimiter } from '../../../../shared/formatting/csv';
 
 /** A CSV row, before it is given a service. */
 export type ImportedLogin = Pick<
@@ -22,6 +23,7 @@ export function importCsv(text: string): ImportedLogin[] {
     closed = false;
   };
   const source = text.replace(/^\uFEFF/, '');
+  const delimiter = csvDelimiter(source);
   for (let i = 0; i < source.length; i++) {
     const ch = source[i];
     if (quoted) {
@@ -33,7 +35,7 @@ export function importCsv(text: string): ImportedLogin[] {
         quoted = false;
         closed = true;
       }
-    } else if (ch === ',') {
+    } else if (ch === delimiter) {
       row.push(field);
       field = '';
       closed = false;

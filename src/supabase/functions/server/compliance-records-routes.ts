@@ -22,6 +22,7 @@ import {
   LIST_UPLOAD_PART_ENTRIES,
   MAX_LIST_ENTRIES,
 } from '../../../shared/compliance/screening.ts';
+import { fileText } from '../../../shared/formatting/fileText.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { getConfigState, getMeta, saveMeta } from './compliance-config-service.ts';
 import { actor, audit, can, hasCapability, idOf } from './compliance-http.ts';
@@ -163,13 +164,9 @@ app.post(
     if (file.size > MAX_LIST_FILE_BYTES)
       return c.json({ error: 'The file is larger than 40 MB.' }, 413);
     if (file.size > ONE_SHOT_MAX_BYTES) return c.json(TOO_LARGE_FOR_ONE_REQUEST, 413);
-    const versionDate = String(form?.get('versionDate') ?? '').slice(0, 10);
-    const result = await replaceListFromFile(
-      idOf(c),
-      { text: await file.text(), name: file.name || 'list' },
-      /^\d{4}-\d{2}-\d{2}$/.test(versionDate) ? versionDate : '',
-      await actor(c),
-    );
+    const versionDate = /^\d{4}-\d{2}-\d{2}/.exec(String(form?.get('versionDate') ?? ''))?.[0];
+    const source = { text: await fileText(file), name: file.name || 'list' };
+    const result = await replaceListFromFile(idOf(c), source, versionDate ?? '', await actor(c));
     audit(
       c,
       'screening_list_replaced',

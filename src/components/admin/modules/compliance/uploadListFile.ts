@@ -8,6 +8,7 @@
  * itself changes only when every part has been stored.
  */
 import { api } from '../../../../utils/api/client';
+import { fileText } from '../../../../shared/formatting/fileText';
 import {
   openListFile,
   type ParsedList,
@@ -52,7 +53,7 @@ export async function uploadListInParts(
   onProgress?: (message: string) => void,
 ): Promise<UploadedList> {
   onProgress?.('Reading the file');
-  const reader = openListFile(await file.text(), file.name || 'list');
+  const reader = openListFile(await fileText(file), file.name || 'list');
   const first = reader.next();
   if (!first || !reader.format) {
     throw new Error(
