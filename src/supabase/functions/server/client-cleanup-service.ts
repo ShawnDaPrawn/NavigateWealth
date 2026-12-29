@@ -208,7 +208,12 @@ export async function runClientCleanup(dryRun = false): Promise<CleanupResult> {
     }
 
     // ── Case 3: security.suspended but profile not suspended (backfill)
-    if (security?.suspended === true && profile?.accountStatus !== 'suspended') {
+    // Closing an account suspends it too (`storeClosure`): it stays closed.
+    if (
+      security?.suspended === true &&
+      security.deleted !== true &&
+      profile?.accountStatus !== 'suspended'
+    ) {
       log.info('Backfilling accountStatus for suspended client', { userId });
 
       if (!dryRun) {
