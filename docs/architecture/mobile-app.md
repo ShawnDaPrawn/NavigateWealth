@@ -71,11 +71,9 @@ When upgrading Gradle, check both files against the
 wrapper JAR checksum in `mobile-build.yml` and the **all** ZIP checksum in
 `android/gradle/wrapper/gradle-wrapper.properties` together.
 
-On 14 December 2026 the first build of `834cf6e` failed during Kotlin classpath
-resolution. The [same revision built on retry](https://github.com/ShawnDaPrawn/NavigateWealth/actions/runs/49248875426/job/151526613500).
-The cold and offline classpaths also matched locally. The cause remains
-unconfirmed. If this recurs, compare the failed dependency and repository with
-the last successful run and retry the same revision before changing versions.
+If a build fails while resolving Kotlin's classpath, run the same revision again
+before changing a version. It happened once, in December 2026, the retry passed,
+and the cause is unknown.
 
 ## What the web app does differently inside the shell
 
@@ -108,10 +106,9 @@ Built end to end, and not yet run on a phone.
 
 **In place**
 
-- A Firebase project, `navigate-wealth-app` (shown as "Navigate"), in the
-  Google organisation that also holds NavigateEd, owned by
-  `info@tokensoft.tech`. It has an Android app and an iOS app registered, both
-  as `co.navigatewealth.app`.
+- A Firebase project, `navigate-wealth-app` (shown as "Navigate"). It has an
+  Android app and an iOS app registered, both as `co.navigatewealth.app`. Ask the
+  owner which Google account holds it.
 - `@capacitor-firebase/messaging`, linked into both native projects. It
   returns one Firebase token on Android and on iOS; Capacitor's own push
   plugin returns Apple's token on iOS, which Firebase cannot send to.
@@ -194,9 +191,10 @@ in ROADMAP §9b.
   `localhost` page addresses. Both stores ask what an app collects, so this is
   a decision to make before submission: declare it, or switch it off in the
   shell. Vercel's two analytics scripts are simply absent there.
-- **The app carries the whole website.** `dist` is about 75 MB, most of it
-  marketing imagery the portal-only app never shows. Trimming what is copied
-  in is worth doing before release.
+- **The app carries the whole website.** Most of `dist` is marketing imagery the
+  portal-only app never shows (its size is `totalDistBytes` in
+  `quality/baselines/bundle-size-baseline.json`). Trimming what is copied in is
+  worth doing before release.
 - **Staff screens.** The admin runs in the shell and was not adapted for it.
   Its flows that build links from the page address (e-sign links, the LinkedIn
   connection, the Linktree address) would produce `localhost` links there.

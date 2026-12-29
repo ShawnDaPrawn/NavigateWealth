@@ -3,14 +3,13 @@
 **Who this is for:** anyone sending a notification from a new place, changing
 what a notification says, or switching push on for the store app.
 
-**State (2026-12-12):** all five slices are built: the device table, the
-delivery log and the `notifications` Edge Function that sends; the PWA's
-opt-in; the push outbox, fed by delivered client emails (e-sign requests and
-reminders, adviser messages, documents and form requests); the admin's
-view of a client's devices and notifications; and registration from the
-store app (`nativePush.ts`), not yet run on a phone. A client can turn notifications on for a browser once an operator
-has set the two Firebase secrets below; until then the opt-in card stays
-hidden and nothing is sent. The slices are listed at the end.
+**State.** Everything described here is built: the device table, the delivery
+log and the `notifications` Edge Function that sends; the PWA's opt-in; the push
+outbox, fed by delivered client emails; the admin's view of a client's devices
+and notifications; and registration from the store app (`nativePush.ts`), which
+has not yet run on a phone. A client can turn notifications on once an operator
+has set the two Firebase secrets [below](#switching-it-on--operator-steps). Until
+then the opt-in card stays hidden and nothing is sent.
 
 ## The shape
 
@@ -23,18 +22,16 @@ something to tell a client ──kind──▶ sendPushToUser ──FCM HTTP v1�
 ```
 
 - **One provider for every platform: Firebase Cloud Messaging.** The PWA gets
-  a Firebase token through the Firebase JS SDK. The store app will get one
-  through `@capacitor-firebase/messaging`, which is already linked into
-  `android/` and `ios/`. Both kinds of token go in the same table and go out
-  through the same sender, so the native app needs no server change. The
-  standard Web Push protocol (VAPID, without Firebase) would have meant a
-  second sender for the phones.
+  a Firebase token through the Firebase JS SDK. The store app gets one through
+  `@capacitor-firebase/messaging`, linked into `android/` and `ios/`. Both kinds
+  of token go in the same table and go out through the same sender. The standard
+  Web Push protocol (VAPID, without Firebase) would have meant a second sender
+  for the phones.
 - **Its own Edge Function, `notifications`.** The main function is at its
-  deploy size limit (STATUS, "Standing constraints"), so push lives beside
-  `wills`: `src/supabase/functions/notifications`, deployed by the same
-  workflow after `wills`, and checked by
-  `post-deploy-smoke.mjs --function notifications`. Both small functions are
-  built in the same shell, `server/function-shell.ts`.
+  deploy size limit (STATUS, "Standing constraints"), so push lives in
+  `src/supabase/functions/notifications`, deployed by the same workflow and
+  checked by `post-deploy-smoke.mjs --function notifications`. It is built in the
+  shell every small function shares, `server/function-shell.ts`.
   `notifications-function-graph.test.ts` keeps the two import graphs apart.
 - **Push follows the email.** Everything that tells a client something
   already goes through `sendEmail()`, which records each attempt in
@@ -114,7 +111,7 @@ something to tell a client ──kind──▶ sendPushToUser ──FCM HTTP v1�
   token that was turned off: by the client on another device, at sign-out,
   or by an adviser from the Security tab. The browser or app then lets go of
   the token and reads "Off" until the client turns it on there. Only a
-  device retired for going unseen (`stale`) comes back by itself A token
+  device retired for going unseen (`stale`) comes back by itself. A token
   Firebase rotated is sent with the one it replaces (`previousToken`): turned
   off under the old token stays off under the new one, and an active
   device's old token is retired as `replaced`. The card reads the permission
@@ -170,17 +167,20 @@ active device gets no outbox row at all.
 
 ## Tables
 
-`push_devices` and `push_delivery_log`, migration
-`20261212002215_push_devices.sql`; `push_outbox`, migration
-`…_push_outbox.sql`; the slice 4 mappings and the stale-device job,
-`…_push_more_events.sql`.
+| Table                                | Migration                                                                                 |
+| ------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `push_devices`, `push_delivery_log`  | `20261212002215_push_devices.sql`                                                         |
+| `push_outbox`                        | `20261212032615_push_outbox.sql`, then `20261212121354_push_outbox_delivered_devices.sql` |
+| The email mappings and the stale job | `20261212071214_push_more_events.sql`                                                     |
+
+Row level security is on with no policies, so only the service role reads or
+writes. Every route scopes to the signed-in user in code, the way
+`email_delivery_log` works.
 
 **Stale devices.** `push-devices-stale-sweep` runs daily at 01:41 UTC and
 stops sending to a device not seen for 60 days (`revoked_reason = 'stale'`).
 A browser with the portal open refreshes its registration at most daily, so
-60 days unseen is a browser or phone nobody uses. RLS on with no policies: only the service
-role reads or writes, and every route scopes to the signed-in user in code,
-the way `email_delivery_log` works.
+60 days unseen is a browser or phone nobody uses.
 
 ## Routes
 
@@ -247,21 +247,3 @@ where created_at > now() - interval '7 days' group by 1, 2, 3 order by 1, 2;
 select id, kind, attempts, next_attempt_at, claimed_at from public.push_outbox
 where status in ('pending', 'sending') order by created_at;
 ```
-
-## Slices
-
-1. **Device table and sender** (done). Tables, the function, the test route.
-2. **Opt-in on the PWA** (done). The service worker's `push` and
-   `notificationclick` handlers, the "Notifications on this device" card,
-   sign-out removing the device, the test button.
-3. **The first real events** (done). The push outbox, its trigger on
-   `email_delivery_log` and the dispatch route; e-sign requests and
-   reminders. Turning push off stays per device (see above).
-4. **More events and admin visibility** (done). Adviser messages, documents
-   and form requests; the "Push notifications" card on the client profile's
-   Security tab (devices, recent notifications, stop a device); the daily
-   job retiring devices unseen for 60 days.
-5. **The store app** (done, not run on a phone). Register through
-   `@capacitor-firebase/messaging` behind `isNativeApp()`, from the same
-   card; taps open their portal page; no server change. iPhones also need
-   the Apple push key in Firebase (ROADMAP §9b item 1).

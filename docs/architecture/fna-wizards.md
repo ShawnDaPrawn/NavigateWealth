@@ -164,6 +164,23 @@ list); on the others it removes the record.
 "View" on an FNA with no calculated results — a draft made from a client
 intake — says it is not calculated yet instead of rendering a results view.
 
+### What the client may open
+
+An analysis is the practice's record until it is published. Every route of the
+six analyses, the will drafts and their documents asks for the practice, an
+administrator or the client's own adviser (`assertStaffClientAccess` in
+`client-access.ts`), except six reads of the published analysis.
+`practice-records-staff-only.contract.test.ts` sends a client's own session to
+every route as registered.
+
+What those six reads and the portal's overview send a client is decided in
+`needs-analysis-client-view.ts` and nowhere else: a published analysis without
+the reasons for changed figures, who changed them and the points still to check;
+of a draft, its dates only. The portal shows the adviser's notes of an estate or
+tax analysis word for word, and the wizard's box says so. The notes and reasons
+of an investment analysis stay with the practice. The saved result shows them on
+the "Adviser Adjustments" card, which is left off the printed page.
+
 ### Client intakes
 
 Accepting a client intake makes a draft FNA from the client's answers
@@ -205,6 +222,14 @@ against `src/shared/form-prefill/form-field-registry.ts`, and the adviser
 reviews them before anything is applied. "Load from policies" recalculates the
 client's keys from their saved policies and opens the same review. No wizard
 reads the client keys, the profile or the policies for these values itself.
+
+A new analysis asks for the matches as it opens (`autoStart`). It hands over what an
+unanswered form holds (`startingValues`: R0, "No", "Single"), and a field that has held
+nothing else counts as open, so the client's record fills it instead of standing under
+"The form already has a different value". A draft and an accepted intake leave
+`startingValues` out: there the same value can be an answer. A form that redraws only the
+field being typed in passes `currentValues` as a function, because its own copy is older
+than what stands on the screen.
 
 The keys the analyses share are declared once, in `FNA_CLIENT_KEYS`: one
 canonical key, one label. A form maps its own field name onto a shared key with

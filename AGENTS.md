@@ -97,13 +97,17 @@ needed before the code is safe, do not open the PR yet: ask first.
 
 Merging to `main` deploys. Nothing else does.
 
-- **Edge Function** (`make-server-91ed8379`, project `vpjmdsltwrnpefzcgdmz`):
-  `.github/workflows/deploy-supabase-function.yml` deploys on every push to
-  `main` that touches `src/supabase/functions/**`. The entrypoint is
-  `supabase/functions/make-server-91ed8379/index.ts`, which imports
-  `src/supabase/functions/server/index.tsx`.
-- **The will builder's function** (`wills`): the same workflow deploys it
-  after the main function, from `supabase/functions/wills/index.ts`.
+- **Edge Functions** (project `vpjmdsltwrnpefzcgdmz`): there are eight, and
+  `.github/workflows/deploy-supabase-function.yml` deploys all of them on every
+  push to `main` that touches `src/supabase/functions/**` or the shared code
+  they import.
+  - The main one is `make-server-91ed8379`. Its entrypoint,
+    `supabase/functions/make-server-91ed8379/index.ts`, imports
+    `src/supabase/functions/server/index.tsx`.
+  - The seven small ones are `wills`, `notifications`, `funds`,
+    `operating-manual`, `calculators`, `reports` and `agent-hub`. Each has its
+    entrypoint in `supabase/functions/<name>/` and its code in
+    `src/supabase/functions/<name>/`.
 - **Frontend**: Vercel deploys `main`.
 
 When the owner says "deploy", finish the shipping steps so the PR merges, then
@@ -145,14 +149,15 @@ financial advisory platform. One `package.json`, not a monorepo.
 
 The backend is remote Supabase Edge Functions on Deno and Hono; there is no
 local backend. Supabase credentials have hardcoded fallbacks in
-`src/utils/supabase/info.tsx`. The frontend calls:
+`src/utils/supabase/info.tsx`. The frontend calls the main function here, and
+the small ones at `/functions/v1/<name>` on the same host:
 
 ```text
 https://vpjmdsltwrnpefzcgdmz.supabase.co/functions/v1/make-server-91ed8379
 ```
 
 **Do not tighten the CORS fallback in passing.** If `NW_ALLOWED_ORIGINS` is
-unset the Edge Function reflects the browser's origin and logs a warning. A
+unset the Edge Functions reflect the browser's origin and log a warning. A
 stricter fallback once locked production out. Auth middleware is the security
 boundary. `docs/STATUS.md` lists this and the other deliberate fallbacks.
 
@@ -161,7 +166,7 @@ boundary. `docs/STATUS.md` lists this and the other deliberate fallbacks.
 - The Vite dev server opens on port 3000, not 5173.
 - `npm test` runs the backend suites too.
 - `tsconfig.typecheck.json` excludes the Edge Functions, so only
-  `npm run typecheck:deno` type-checks `server/` and `wills/`.
+  `npm run typecheck:deno` type-checks them, all eight.
 
 `@` maps to `./src`. Section numbers in `docs/GUIDELINES.md` are cited across
 the source and are permanent; never renumber them. `docs/README.md` indexes

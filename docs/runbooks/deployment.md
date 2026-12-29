@@ -5,9 +5,9 @@ when one of them needs a hand.
 
 > **Deployment is automatic and should stay that way.** Edge Function changes
 > deploy when they land on `main`; the frontend deploys from `main` through
-> Vercel. **Do not run `supabase functions deploy` by hand** — `AGENTS.md`
-> explains why a manual deploy has caused problems before. What follows describes
-> the machinery and the manual paths that exist for recovery, not a routine.
+> Vercel. **Do not run `supabase functions deploy` by hand** (`AGENTS.md`, and
+> [why it cannot work](#supabase-edge-functions)). What follows describes the
+> machinery and the paths that exist for recovery, not a routine.
 
 ## Frontend
 
@@ -22,13 +22,10 @@ The frontend is built by Vite and deployed from `dist/`. `vercel.json` configure
 
 **`vercel.json` must never contain a legacy `routes` array.** `routes` is the
 pre-2020 routing format and Vercel treats it as mutually exclusive with
-`redirects`, `headers`, `rewrites`, `cleanUrls` and `trailingSlash`. From
-2026-09-05 to 2026-09-20 the file carried both, the build did not fail, and
-production silently ran on the `routes` block alone: every `redirects` entry
-(the apex→www canonical redirect, the duplicate-article redirect) and every
-security header in `headers` was dead configuration for those two weeks. See
-`docs/INCIDENTS.md` (2026-09-20). The SPA fallback and the per-path headers now
-live in `rewrites` and `headers`, which compose with `redirects`.
+`redirects`, `headers`, `rewrites`, `cleanUrls` and `trailingSlash`. With both in
+the file the build does not fail, and production silently runs on `routes` alone:
+for two weeks in September 2026 every redirect and every security header was dead
+configuration ([`../INCIDENTS.md`](../INCIDENTS.md), 2026-09-20).
 
 ### The apex host serves articles on purpose
 
@@ -122,18 +119,21 @@ registers no service worker and exposes no manifest
 (`src/utils/pwa/escapeHost.ts`), so it can never become an installable origin of
 its own — which would recreate the capture problem on a second app.
 
-## Supabase Edge Function
+## Supabase Edge Functions
+
+`.github/workflows/deploy-supabase-function.yml` deploys all eight functions, one
+after another: `make-server-91ed8379`, `wills`, `notifications`, `funds`,
+`operating-manual`, `calculators`, `reports`, `agent-hub`. After each one it runs
+a **blocking** check of the live function (`scripts/ops/post-deploy-smoke.mjs`), so
+a failure stops the ones after it.
 
 **There is no working manual deploy, and this is the important part of this
-page.** An earlier revision of this runbook printed a raw
-`npx supabase functions deploy …` command. Running it does not merely skip a
-check — it fails: the function's source graph measures over Supabase's hard
-5 MB payload limit, and `scripts/build/strip-edge-function.mjs` is what brings it
-down to roughly 3.2 MB. The workflow also runs a **blocking** post-deploy smoke
-(`scripts/ops/post-deploy-smoke.mjs`) that verifies the live authorization boundary
-before the deploy is considered good. A hand-run CLI deploy does neither.
+page.** Running `supabase functions deploy` by hand does not merely skip that
+check. For the main function it fails: its source is over Supabase's hard 5 MB
+limit, and the workflow shrinks it first with
+`scripts/build/strip-edge-function.mjs`.
 
-The stripped payload must stay under the script's guard (4.25 MB), or the
+The stripped main function must stay under the script's guard (4.25 MB), or the
 deploy stops before uploading. To see where a branch stands, without changing
 a file:
 
@@ -144,16 +144,11 @@ node scripts/build/strip-edge-function.mjs --check
 The unit suite runs the same check (`src/__tests__/edge-function-payload.test.ts`),
 so a change that goes over fails `npm run verify` and CI before it merges.
 
-Deployment happens automatically when a change to any of these lands on `main`:
-
-```text
-src/supabase/functions/**
-supabase/functions/**
-supabase/config.toml
-scripts/ops/post-deploy-smoke.mjs
-scripts/build/strip-edge-function.mjs
-.github/workflows/deploy-supabase-function.yml
-```
+The deploy runs when a change to `src/supabase/functions/**`,
+`supabase/functions/**`, `supabase/config.toml` or one of the shared folders the
+functions import lands on `main`. The exact list is `paths:` at the top of the
+workflow. **When a function starts importing a new shared folder, add the folder
+there**, or a change to it alone will not deploy.
 
 ### Re-running a deploy
 
@@ -177,11 +172,10 @@ which on a rollback is precisely the revision you are trying to get away from.
 
 The workflow needs `SUPABASE_ACCESS_TOKEN` configured as a repository secret.
 
-## Database Migrations
+## Database migrations
 
-Migrations live in `supabase/migrations/`. Current notable migrations include:
-
-- `20260420000001_esign_core_tables.sql`
-- `20260522225558_fna_intake_sessions.sql`
-
-Apply database migrations deliberately and verify against staging/disposable environments before production promotion.
+Nothing applies a migration on merge. Apply it through the Supabase MCP server's
+`apply_migration`, name the file after the version production records, and check
+it: [`../../supabase/migrations/README.md`](../../supabase/migrations/README.md)
+has the rules. There is no staging project, so try a migration on a local or
+disposable Postgres first.
