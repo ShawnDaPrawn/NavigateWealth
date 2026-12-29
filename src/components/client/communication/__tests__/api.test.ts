@@ -55,6 +55,30 @@ describe('fetchInbox', () => {
     expect(result[0].timestamp).toBeInstanceOf(Date);
   });
 
+  it('hands on the files of a message, and no address that is not a web address', async () => {
+    mockApiGet.mockResolvedValue({
+      messages: [
+        {
+          id: 'm1',
+          subject: 'Quote',
+          attachments: [
+            { id: 'a1', name: 'quote.pdf', url: 'https://x.test/1_quote.pdf', size: 12, path: 'p' },
+            { name: 'trap.pdf', url: 'javascript:alert(1)' },
+            {},
+          ],
+        },
+        { id: 'm2', subject: 'None', attachments: null },
+      ],
+    });
+    const [quote, none] = await fetchInbox();
+    expect(quote.files).toEqual([
+      { name: 'quote.pdf', url: 'https://x.test/1_quote.pdf', size: 12 },
+      { name: 'trap.pdf' },
+      { name: 'File' },
+    ]);
+    expect(none.files).toEqual([]);
+  });
+
   it('falls back to default values for missing DTO fields', async () => {
     const rawMessages = [
       {

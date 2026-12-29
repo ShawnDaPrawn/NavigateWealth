@@ -108,7 +108,7 @@ export function CommunicationPage() {
                       <BrandInlineLoader label="Loading messages..." />
                     ) : unavailable ? null : (
                       <span>
-                        Showing {filtered.length} messages
+                        Showing {filtered.length} {filtered.length === 1 ? 'message' : 'messages'}
                         {unread > 0 && <span> · {unread} unread</span>}
                       </span>
                     )}

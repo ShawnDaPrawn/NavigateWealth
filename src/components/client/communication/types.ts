@@ -19,6 +19,14 @@ export type CommunicationCategory =
 export type CommunicationPriority = 'normal' | 'high' | 'urgent';
 export type SenderRole = 'Adviser' | 'Administrator' | 'System';
 
+/** A file that was sent with a message. */
+export interface MessageFile {
+  name: string;
+  /** Where it opens; not every old message has kept one. */
+  url?: string;
+  size?: number;
+}
+
 export interface Communication {
   id: string;
   from: string;
@@ -29,6 +37,7 @@ export interface Communication {
   timestamp: Date;
   read: boolean;
   priority: CommunicationPriority;
+  files: MessageFile[];
 }
 
 // ── Filter Types ────────────────────────────────────────────────────────────
@@ -57,6 +66,7 @@ export interface InboxMessageDTO {
   timestamp?: string;
   read?: boolean;
   priority?: string;
+  attachments?: Partial<MessageFile>[] | null;
 }
 
 export interface InboxResponse {

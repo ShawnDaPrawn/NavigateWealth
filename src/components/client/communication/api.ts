@@ -31,6 +31,12 @@ export async function fetchInbox(): Promise<Communication[]> {
     timestamp: new Date(msg.created_at || msg.timestamp || Date.now()),
     read: msg.read || false,
     priority: (msg.priority || 'normal') as Communication['priority'],
+    files: (msg.attachments ?? []).map(({ name, url, size }) => ({
+      name: name || 'File',
+      // Nothing but a web address may stand behind a link.
+      url: url && /^https?:\/\//i.test(url) ? url : undefined,
+      size,
+    })),
   }));
 }
 
