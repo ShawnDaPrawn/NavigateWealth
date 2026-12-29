@@ -59,7 +59,7 @@ const TOOLS: Array<{
     title: 'PDF Decryptor',
     card: 'Remove the password from a PDF you are allowed to open.',
     description:
-      'Unlock PDF files so they can be viewed, edited, or printed without entering a password every time. Does not support AES-256 encryption.',
+      'Unlock PDF files so they can be viewed, edited, or printed without entering a password every time.',
   },
 ];
 
