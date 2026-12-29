@@ -32,6 +32,7 @@ import {
   Lock,
   HeartHandshake,
 } from 'lucide-react';
+import { STEPS } from '@/components/features/onboarding/constants';
 import { TRUST_FACTS } from '@/config/companyFacts';
 
 interface AccountTypeOption {
@@ -86,14 +87,6 @@ const TRUST_STATS = TRUST_FACTS.slice(0, 3).map(({ icon, value, label }) => ({
   label: value,
   sublabel: label,
 }));
-
-const PROCESS_STEPS = [
-  { number: '1', label: 'Personal Details' },
-  { number: '2', label: 'Contact Info' },
-  { number: '3', label: 'Employment' },
-  { number: '4', label: 'Services' },
-  { number: '5', label: 'Review & Submit' },
-] as const;
 
 export function AccountTypeSelectionPage() {
   const navigate = useNavigate();
@@ -233,23 +226,21 @@ export function AccountTypeSelectionPage() {
                           5-Step Application
                         </h5>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        {PROCESS_STEPS.map((step, i) => (
-                          <div className="contents" key={step.number}>
-                            <div className="flex flex-col items-center flex-1 min-w-0">
-                              <div className="w-6 h-6 rounded-full bg-purple-100 border border-purple-200 flex items-center justify-center text-[10px] font-bold text-purple-700">
-                                {step.number}
-                              </div>
-                              <span className="text-[9px] text-gray-500 mt-1 text-center leading-tight truncate w-full">
-                                {step.label}
-                              </span>
-                            </div>
-                            {i < PROCESS_STEPS.length - 1 && (
-                              <div className="w-3 h-px bg-purple-200 flex-shrink-0 mt-[-10px]" />
-                            )}
-                          </div>
+                      <ol className="flex">
+                        {STEPS.map((step) => (
+                          <li
+                            key={step.number}
+                            className="relative flex min-w-0 flex-1 flex-col items-center before:absolute before:right-1/2 before:top-3 before:h-px before:w-full before:bg-purple-200 first:before:hidden"
+                          >
+                            <span className="relative w-6 h-6 rounded-full bg-purple-100 border border-purple-200 flex items-center justify-center text-[10px] font-bold text-purple-700">
+                              {step.number}
+                            </span>
+                            <span className="text-[9px] text-gray-500 mt-1 text-center leading-tight">
+                              {step.title}
+                            </span>
+                          </li>
                         ))}
-                      </div>
+                      </ol>
                     </div>
 
                     <div className="flex items-center gap-3 text-xs text-gray-500 px-1">

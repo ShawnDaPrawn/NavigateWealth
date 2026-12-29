@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -139,9 +139,12 @@ it.each([
 
 it('only shows the condition editor after a health declaration', async () => {
   openProfile('health');
-  const title = await screen.findByText('Health Conditions');
+  const question = await screen.findByRole('radiogroup', {
+    name: 'Do you have any health conditions?',
+  });
+  expect(within(question).queryByRole('radio', { checked: true })).toBeNull();
   expect(screen.queryByText('Manage Health Conditions')).toBeNull();
-  fireEvent.click(title.parentElement!.parentElement!.querySelector('[role="switch"]')!);
+  fireEvent.click(within(question).getByRole('radio', { name: 'Yes' }));
   click('Add Condition');
   fireEvent.change(screen.getByPlaceholderText('e.g., Diabetes, Hypertension'), {
     target: { value: 'Asthma' },
@@ -260,6 +263,7 @@ const bankAccount = {
   id: 'local',
   accountHolderName: 'Alex J',
   accountNumber: '00123456',
+  accountType: 'checking',
   bankName: 'Other',
   customBankName: 'Local Mutual',
   customBranchCode: '012345',
@@ -281,6 +285,7 @@ it('requires a custom branch code and saves edits against the correct bank accou
   click('Save');
   expect(screen.getByText('Primary')).toBeTruthy();
   expect(screen.getByText('City Bank')).toBeTruthy();
+  expect(screen.getByText('Cheque or current')).toBeTruthy();
   await expectSavedPatch({
     bankAccounts: [
       {
@@ -378,7 +383,9 @@ it('clears the persisted proof path and filename when the user removes their pre
 });
 
 const passport = {
-  ...createIdentityDocument('passport', 'passport.pdf', 1024),
+  ...createIdentityDocument('passport'),
+  fileName: 'passport.pdf',
+  fileSize: 1024,
   id: 'passport',
   number: 'P000123',
   expiryDate: '2035-03-01',

@@ -7,14 +7,17 @@
 import { Input } from '../../ui/input';
 import { Label } from '../../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
-import { ALCOHOL_CONSUMPTION_OPTIONS } from '../../../shared/client-profile';
+import {
+  ALCOHOL_CONSUMPTION_OPTIONS,
+  SMOKING_LABELS,
+  type SmokingAnswer,
+  smokingAnswer,
+} from '../../../shared/client-profile';
 import { type Audience, says } from './fieldHelpers';
 
-type SmokingStatus = 'never' | 'former' | 'current';
-
 export interface SmokingAlcoholValue {
-  smokerStatus: boolean;
-  formerSmoker: boolean;
+  smokerStatus?: boolean;
+  formerSmoker?: boolean;
   quitSmokingYear: string;
   alcoholConsumption: string;
 }
@@ -28,13 +31,9 @@ export function SmokingAlcoholFields({
   onChange: (field: keyof SmokingAlcoholValue, value: string | boolean) => void;
   audience: Audience;
 }) {
-  const status: SmokingStatus = value.smokerStatus
-    ? 'current'
-    : value.formerSmoker
-      ? 'former'
-      : 'never';
+  const status = smokingAnswer(value);
 
-  const setStatus = (next: SmokingStatus) => {
+  const setStatus = (next: SmokingAnswer) => {
     onChange('smokerStatus', next === 'current');
     onChange('formerSmoker', next === 'former');
     if (next !== 'former') onChange('quitSmokingYear', '');
@@ -44,14 +43,16 @@ export function SmokingAlcoholFields({
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div>
         <Label htmlFor="smokingStatus">Smoking (including vaping and other nicotine)</Label>
-        <Select value={status} onValueChange={(v) => setStatus(v as SmokingStatus)}>
+        <Select value={status ?? ''} onValueChange={(v) => setStatus(v as SmokingAnswer)}>
           <SelectTrigger id="smokingStatus" className="mt-1.5">
-            <SelectValue />
+            <SelectValue placeholder="Select" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="never">Never smoked</SelectItem>
-            <SelectItem value="former">Former smoker</SelectItem>
-            <SelectItem value="current">Current smoker</SelectItem>
+            {(['never', 'former', 'current'] as const).map((answer) => (
+              <SelectItem key={answer} value={answer}>
+                {SMOKING_LABELS[answer]}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>

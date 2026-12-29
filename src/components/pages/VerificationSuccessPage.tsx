@@ -98,8 +98,9 @@ function LegacyVerificationSuccessPage() {
           <div className="mt-6 text-center">
             <h2 className="text-gray-900">Email Verified Successfully!</h2>
             <p className="mt-3 text-gray-600">
-              Your email has been successfully verified. You can now log in to access your Navigate
-              Wealth account.
+              {isAuthenticated
+                ? 'Your email has been successfully verified, and you are signed in.'
+                : 'Your email has been successfully verified. You can now log in to access your Navigate Wealth account.'}
             </p>
           </div>
 

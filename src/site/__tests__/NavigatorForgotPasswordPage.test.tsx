@@ -154,7 +154,7 @@ describe('Navigator forgot-password page', () => {
       'Bank-Level Encryption',
       '256-bit SSL encryption protects your data and reset tokens at all times.',
       'Time-Limited Tokens',
-      'Reset links expire after 15 minutes to prevent unauthorized access.',
+      'A reset link works once, and only for a short time.',
       'Verified Access Only',
       'Only registered email addresses can receive password reset links.',
       'We take your security seriously with industry-leading protection measures.',
@@ -230,9 +230,7 @@ describe('Navigator forgot-password page', () => {
     expect(document.activeElement).toBe(done);
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByText('thandi@example.com').tagName).toBe('STRONG');
-    expect(document.body.textContent).toContain(
-      'The reset link will expire in 15 minutes for security reasons.',
-    );
+    expect(document.body.textContent).toContain('The link works once, and only for a short time.');
     expect(document.body.textContent).toContain('Reset link sent securely');
     expect(screen.getByRole('link', { name: 'Back to Login' }).getAttribute('href')).toBe('/login');
 

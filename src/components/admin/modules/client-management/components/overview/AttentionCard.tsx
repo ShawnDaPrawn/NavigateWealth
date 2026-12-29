@@ -53,7 +53,7 @@ const WORDS = {
     short: 'short of the recommendation',
     shortDetail: 'The plan below has each figure against its needs analysis.',
     noneAll: 'No needs analyses yet',
-    noneSome: (n: number) => `No needs analysis yet for ${n} areas`,
+    noneSome: (n: number) => `No needs analysis yet for ${n === 1 ? 'one area' : `${n} areas`}`,
     noneDetail: 'Until one is published, cover and savings cannot be measured against need.',
     later: 'Worth raising at the next meeting',
     kind: ACTION_KIND,
@@ -70,8 +70,9 @@ const WORDS = {
     short: 'short of what your plan recommends',
     shortDetail: 'Your plan below shows each against what you need.',
     noneAll: 'Your plan has not been reviewed yet',
-    noneSome: (n: number) => `${n} areas of your plan not reviewed yet`,
-    noneDetail: 'A review with your adviser measures your cover and savings against what you need.',
+    // Without a number: tax is among these, and is not one of the plan's five areas.
+    noneSome: () => 'Still to be reviewed with your adviser',
+    noneDetail: 'A review measures your cover and savings against what you need.',
     later: 'When you have a moment',
     kind: {
       fna: 'Your review',

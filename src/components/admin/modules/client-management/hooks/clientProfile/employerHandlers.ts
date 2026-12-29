@@ -12,10 +12,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { toast } from 'sonner';
 import { ProfileData, Employer } from '../../types';
 import { asBefore, type EntryEdits } from './entryEdits';
-import {
-  occupationalDutiesError,
-  withPrimaryEmployer,
-} from '../../../../../../shared/client-profile';
+import { newEntry, withPrimaryEmployer } from '../../../../../../shared/client-profile';
 
 interface Deps {
   edits: EntryEdits;
@@ -37,12 +34,7 @@ export function createEmployerHandlers({
   setSelfEmployedInEditMode,
 }: Deps) {
   const addEmployer = () => {
-    const newEmployer: Employer = {
-      id: Date.now().toString(),
-      jobTitle: '',
-      employerName: '',
-      industry: '',
-    };
+    const newEmployer: Employer = newEntry('employers');
     edits.added('employers', newEmployer.id);
     setProfileData((prev) => ({
       ...prev,
@@ -92,22 +84,7 @@ export function createEmployerHandlers({
   };
 
   const saveEmployer = (id: string): boolean => {
-    const employer = profileData.employers.find((e) => e.id === id);
-
-    if (!employer?.employerName || !employer?.jobTitle || !employer?.industry) {
-      toast.error(
-        'Please fill in all required fields (Employer Name, Job Title, and Industry) before saving',
-      );
-      return false;
-    }
-
-    const dutiesError = occupationalDutiesError(employer.occupationalDuties);
-    if (dutiesError) {
-      toast.error(dutiesError);
-      return false;
-    }
-
-    edits.forget('employers', id);
+    if (!edits.finish('employers', id)) return false;
     setEmployersInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -128,10 +105,10 @@ export function createEmployerHandlers({
       // whole: it is not part of the edit, and stays as it is now.
       const isPrimary = prev.employers.find((employer) => employer.id === id)?.isPrimary;
       const employers = asBefore(
+        'employers',
         prev.employers,
         id,
         before && { ...before, isPrimary },
-        (employer) => !employer.employerName && !employer.jobTitle && !employer.industry,
       );
       const removed = employers.length < prev.employers.length;
       return { ...prev, employers: removed ? withPrimaryEmployer(employers) : employers };

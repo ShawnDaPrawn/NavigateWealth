@@ -202,6 +202,10 @@ describe('HomeSummary', () => {
     expect(plan.textContent).toContain('Reviewed 3 Sep 2026');
     expect(plan.textContent).not.toMatch(/FNA|needs analysis published/);
     expect(screen.getByText('Your life cover is short of what your plan recommends')).toBeTruthy();
+    // Three of the plan's five areas and tax: a number here would contradict the line above.
+    const open = screen.getByText('Still to be reviewed with your adviser').parentElement!;
+    expect(open.textContent).not.toMatch(/\d/);
+    expect(within(open).getAllByRole('listitem')).toHaveLength(4);
   });
 
   it('puts a signature still waiting for this client first in What’s next, as a link to sign', () => {

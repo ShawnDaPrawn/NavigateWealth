@@ -142,7 +142,7 @@ export function NavigatorVerifyEmailPage() {
       {!verified && (
         <p className="nw-mono nwve-expiry">
           <VerifyEmailIcon name="clock" size={14} />
-          The verification link will expire in 24 hours
+          The link works once, and only for a limited time
         </p>
       )}
       <p className="nw-mono nwve-fsp">Proudly South African · FSP No. {COMPANY.fspNumber}</p>

@@ -63,6 +63,8 @@ describe('personal client spreadsheet', () => {
             lastName: 'B',
             grossMonthlyIncome: 3900,
             smokerStatus: false,
+            formerSmoker: false,
+            hasChronicConditions: false,
             employers: [{ employerName: 'First', jobTitle: 'Job' }, { employerName: 'Ignored' }],
             familyMembers: [
               null,
@@ -81,7 +83,13 @@ describe('personal client spreadsheet', () => {
         { key: key(2), value: null },
         {
           key: key(3),
-          value: { employers: [null], identityDocuments: [null], netIncome: 2100 },
+          value: {
+            employers: [null],
+            identityDocuments: [null],
+            netIncome: 2100,
+            // By itself this was stored for everybody whose application was approved.
+            smokerStatus: false,
+          },
         },
       ],
       { cap: 1 },
@@ -94,6 +102,8 @@ describe('personal client spreadsheet', () => {
       Employer: '',
       'ID Doc Type': '',
       'Net Monthly Income': 2100,
+      Smoker: '',
+      'Has Chronic Conditions': '',
     });
     expect(rows[0]).toMatchObject({
       'User ID': 'alpha:with:colons',
@@ -101,6 +111,7 @@ describe('personal client spreadsheet', () => {
       'Last Name': 'B',
       'Gross Monthly Income': 3900,
       Smoker: 'No',
+      'Has Chronic Conditions': 'No',
       Employer: 'First',
       'Job Title': 'Job',
       'Spouse Name': 'Second',

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { newEntry } from '@/shared/client-profile/profileEntries';
 import {
   PROFILE_GROUPS,
   profileSectionFromTab,
@@ -48,14 +49,15 @@ describe('profile sections', () => {
 
   it('hints only at what the profile records', () => {
     const data = {
-      familyMembers: [{}, {}, {}, {}],
-      bankAccounts: [{}],
+      familyMembers: ['Ann', 'Ben', 'Cas'].map((fullName) => ({ fullName })),
+      // The second one is a form that "Add" has just opened.
+      bankAccounts: [{ bankName: 'Capitec' }, newEntry('bankAccounts')],
       riskAssessment: { riskCategory: 'Moderate' },
       netIncome: 40_000,
       budgetExpenses: [{ id: 'a', description: 'Groceries', amount: 6_000, category: 'needs' }],
       liabilities: [{ id: 'l', name: 'Home loan', type: 'Home Loan', monthlyPayment: 14_000 }],
     };
-    expect(profileSectionHint('family', data)).toBe('4 people');
+    expect(profileSectionHint('family', data)).toBe('3 people');
     expect(profileSectionHint('banking', data)).toBe('1 account');
     expect(profileSectionHint('risk', data)).toBe('Moderate');
     expect(profileSectionHint('budgeting', data)).toBe('Needs 50%');

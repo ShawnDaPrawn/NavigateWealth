@@ -9,9 +9,9 @@
  * The hook still owns the state; this owns the operations on one slice of it.
  */
 import type { Dispatch, SetStateAction } from 'react';
-import { toast } from 'sonner';
 import { ProfileData, ChronicCondition } from '../../types';
 import type { EntryEdits } from './entryEdits';
+import { newEntry } from '../../../../../../shared/client-profile';
 
 interface Deps {
   edits: EntryEdits;
@@ -31,14 +31,7 @@ export function createChronicConditionHandlers({
   setProfileData,
 }: Deps) {
   const addChronicCondition = () => {
-    const newCondition: ChronicCondition = {
-      id: Date.now().toString(),
-      conditionName: '',
-      monthDiagnosed: '',
-      yearDiagnosed: '',
-      onTreatment: false,
-      treatingDoctor: '',
-    };
+    const newCondition: ChronicCondition = newEntry('chronicConditions');
     edits.added('chronicConditions', newCondition.id, {
       hasChronicConditions: profileData.hasChronicConditions,
     });
@@ -84,14 +77,7 @@ export function createChronicConditionHandlers({
   };
 
   const saveChronicCondition = (id: string): boolean => {
-    const condition = profileData.chronicConditions.find((c) => c.id === id);
-
-    if (!condition?.conditionName) {
-      toast.error('Please enter the name of the condition before saving');
-      return false;
-    }
-
-    edits.forget('chronicConditions', id);
+    if (!edits.finish('chronicConditions', id)) return false;
     setChronicConditionsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -106,7 +92,7 @@ export function createChronicConditionHandlers({
   };
 
   const cancelEditChronicCondition = (id: string) => {
-    edits.cancel('chronicConditions', id, (condition) => !condition.conditionName);
+    edits.cancel('chronicConditions', id);
     setChronicConditionsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);

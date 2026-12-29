@@ -39,6 +39,7 @@ it('uses custom banking details when supplied and masks account and family ident
     bankAccounts: [
       {
         accountNumber: '123 4567',
+        accountType: 'checking',
         isPrimary: true,
         customBankName: 'Other bank',
         customBranchCode: '001',
@@ -48,7 +49,7 @@ it('uses custom banking details when supplied and masks account and family ident
     ],
   });
   expect(bankingTable(data).rows).toEqual([
-    ['Other bank', '', '', '•••• 4567', '001', 'Primary · Proof uploaded'],
+    ['Other bank', '', 'Cheque or current', '•••• 4567', '001', 'Primary · Proof uploaded'],
     ['Bank', '', '', '4321', '002', 'No proof'],
   ]);
   expect(familyTable(data).rows).toEqual([
@@ -99,6 +100,22 @@ it('uses default measurement units and includes treatment and smoking history', 
   expect(summary.tables[0].rows).toEqual([
     ['A', '', '', 'On treatment'],
     ['B', '', '', 'Not on treatment'],
+  ]);
+});
+
+it('leaves open what nobody has answered', () => {
+  const shown = (fields: Record<string, unknown>) => {
+    const rows = healthView(legacyProfile(fields)).groups.flatMap((group) => group.rows);
+    return ['Smoking', 'Health conditions'].map(
+      (label) => rows.find((row) => row.label === label)?.value,
+    );
+  };
+  expect(shown({})).toEqual(['', '']);
+  expect(shown({ smokerStatus: false })).toEqual(['', '']);
+  expect(shown({ smokerStatus: false, formerSmoker: false })).toEqual(['Never smoked', '']);
+  expect(shown({ smokerStatus: true, hasChronicConditions: false })).toEqual([
+    'Current smoker',
+    'No',
   ]);
 });
 

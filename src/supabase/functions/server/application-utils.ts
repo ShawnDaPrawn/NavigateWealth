@@ -230,8 +230,7 @@ export function buildClientProfileFromApplication(
     weight: 0,
     weightUnit: 'kg',
     bloodType: '',
-    smokerStatus: false,
-    hasChronicConditions: false,
+    // Smoking and health conditions are left out: the application does not ask.
     riskAssessment: {
       question1: 0,
       question2: 0,

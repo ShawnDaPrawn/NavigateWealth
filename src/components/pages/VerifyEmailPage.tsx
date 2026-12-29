@@ -218,7 +218,7 @@ function LegacyVerifyEmailPage() {
         {/* Footer Note */}
         {!isVerified && !success && (
           <p className="text-center text-sm text-gray-500 mt-6">
-            The verification link will expire in 24 hours
+            The link works once, and only for a limited time
           </p>
         )}
       </div>

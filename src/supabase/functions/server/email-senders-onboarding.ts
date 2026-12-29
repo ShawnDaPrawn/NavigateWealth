@@ -380,7 +380,7 @@ export async function sendAdminOnboardedWelcomeEmail(params: {
       buttonUrl: passwordResetLink,
       buttonLabel: 'Set Your Password',
       footerNote:
-        'This link will expire in 24 hours. If it has expired, visit <a href="https://www.navigatewealth.co/forgot-password" style="color: #6d28d9;">navigatewealth.co/forgot-password</a> to request a new one.<br/><br/>If you did not expect this email, please contact us at <a href="mailto:info@navigatewealth.co" style="color: #6d28d9;">info@navigatewealth.co</a>.',
+        'The link works once, and only for a limited time. If it no longer works, visit <a href="https://www.navigatewealth.co/forgot-password" style="color: #6d28d9;">navigatewealth.co/forgot-password</a> to request a new one.<br/><br/>If you did not expect this email, please contact us at <a href="mailto:info@navigatewealth.co" style="color: #6d28d9;">info@navigatewealth.co</a>.',
       footerSettings,
     },
   );
@@ -401,7 +401,7 @@ What you'll find in your portal:
 - Secure document management
 - Direct communication with your adviser
 
-This link will expire in 24 hours. If it has expired, visit https://www.navigatewealth.co/forgot-password to request a new one.
+The link works once, and only for a limited time. If it no longer works, visit https://www.navigatewealth.co/forgot-password to request a new one.
 
 If you did not expect this email, please contact us at info@navigatewealth.co.
   `.trim();

@@ -154,6 +154,14 @@ it('stores a number that can be dialled when it was typed with its 0', async () 
   });
 });
 
+it('stores no answer to a question that the form does not ask', async () => {
+  await signup(SITE);
+  const { personalInformation } = kvStore.get('user_profile:user_1:personal_info') as {
+    personalInformation: Record<string, unknown>;
+  };
+  expect(personalInformation).toMatchObject({ nationality: '', maritalStatus: '', gender: '' });
+});
+
 describe('signup creates an UNVERIFIED account', () => {
   it('passes email_confirm: false to admin.createUser', async () => {
     // The whole fix in one assertion. `true` here is an account that can sign

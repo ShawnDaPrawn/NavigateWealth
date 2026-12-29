@@ -21,11 +21,11 @@ import {
 import type { ProfileData } from '../types';
 
 describe('entity factories', () => {
-  it('createBankAccount has the expected defaults', () => {
+  it('createBankAccount leaves every question open', () => {
     expect(createBankAccount()).toMatchObject({
       accountHolderName: '',
       bankName: '',
-      accountType: 'checking',
+      accountType: '',
       isPrimary: false,
     });
   });
@@ -40,20 +40,15 @@ describe('entity factories', () => {
     expect(createChronicCondition()).toMatchObject({ conditionName: '', onTreatment: false });
     expect(createEmployer()).toMatchObject({ jobTitle: '', employerName: '', industry: '' });
   });
-  it('createIdentityDocument stamps file metadata only when a file is given', () => {
-    const withFile = createIdentityDocument('passport', 'doc.pdf', 1024);
-    expect(withFile).toMatchObject({
+  it('createIdentityDocument starts without a file, and not verified', () => {
+    const passport = createIdentityDocument('passport');
+    expect(passport).toMatchObject({
       type: 'passport',
       countryOfIssue: 'South Africa',
-      fileName: 'doc.pdf',
-      fileSize: 1024,
       isVerified: false,
     });
-    expect(typeof withFile.uploadDate).toBe('string');
-
-    const noFile = createIdentityDocument('national-id');
-    expect(noFile.fileName).toBeUndefined();
-    expect(noFile.uploadDate).toBeUndefined();
+    expect(passport.fileName).toBeUndefined();
+    expect(passport.uploadDate).toBeUndefined();
   });
 });
 

@@ -14,6 +14,7 @@ import {
   RELATIONSHIP_OPTIONS,
   answerLabel,
   isMarried,
+  smokingAnswer,
 } from '@/shared/client-profile';
 import type {
   ClientOverviewReportData,
@@ -90,6 +91,7 @@ const RISK_SCORE_MAX = 30;
 function reportProfile(p: ProfileData, client: Client, age: number | null): ReportProfile {
   const employer = primaryEmployer(p);
   const risk = p.riskAssessment;
+  const smoking = smokingAnswer(p);
   return {
     title: p.title,
     firstName: p.firstName,
@@ -105,7 +107,7 @@ function reportProfile(p: ProfileData, client: Client, age: number | null): Repo
     maritalRegime: isMarried(p.maritalStatus)
       ? answerLabel(MARITAL_REGIME_OPTIONS, p.maritalRegime)
       : undefined,
-    smokerStatus: p.smokerStatus,
+    smokerStatus: smoking ? smoking === 'current' : undefined,
     email: p.email || client.email,
     phone: p.phoneNumber,
     address: addressLine(p),

@@ -9,17 +9,16 @@
  * The hook still owns the state; this owns the operations on one slice of it.
  */
 import type { Dispatch, SetStateAction } from 'react';
-import { toast } from 'sonner';
 import type { StoreFile } from '@/hooks/useProofOfResidenceUpload';
 import { ProfileData, BankAccount } from '../../types';
 import type { EntryEdits } from './entryEdits';
+import { newEntry } from '../../../../../../shared/client-profile';
 
 interface Deps {
   /** Give up on the file that is being stored for this account. */
   cancelUpload: (id: string) => void;
   edits: EntryEdits;
   bankAccountToDelete: string | null;
-  profileData: ProfileData;
   proofOfBankToDelete: string | null;
   setBankAccountToDelete: Dispatch<SetStateAction<string | null>>;
   setBankAccountsInEditMode: Dispatch<SetStateAction<Set<string>>>;
@@ -32,7 +31,6 @@ export function createBankAccountHandlers({
   cancelUpload,
   edits,
   bankAccountToDelete,
-  profileData,
   proofOfBankToDelete,
   setBankAccountToDelete,
   setBankAccountsInEditMode,
@@ -41,15 +39,7 @@ export function createBankAccountHandlers({
   storeFile,
 }: Deps) {
   const addBankAccount = () => {
-    const newAccount: BankAccount = {
-      id: Date.now().toString(),
-      accountHolderName: '',
-      bankName: '',
-      accountNumber: '',
-      accountType: 'checking',
-      branchCode: '',
-      isPrimary: false,
-    };
+    const newAccount: BankAccount = newEntry('bankAccounts');
     edits.added('bankAccounts', newAccount.id);
     setProfileData((prev) => ({
       ...prev,
@@ -88,35 +78,7 @@ export function createBankAccountHandlers({
   };
 
   const saveBankAccount = (id: string): boolean => {
-    const account = profileData.bankAccounts.find((a) => a.id === id);
-
-    if (
-      !account?.accountHolderName ||
-      !account?.bankName ||
-      !account?.accountNumber ||
-      !account?.accountType
-    ) {
-      toast.error(
-        'Please fill in all required fields (Account Holder Name, Bank Name, Account Number, and Account Type) before saving',
-      );
-      return false;
-    }
-
-    if (account.bankName === 'Other') {
-      if (!account.customBankName || !account.customBranchCode) {
-        toast.error(
-          'For "Other" banks, please provide the Custom Bank Name and Custom Branch Code',
-        );
-        return false;
-      }
-    } else {
-      if (!account.branchCode) {
-        toast.error('Please provide the Branch Code before saving');
-        return false;
-      }
-    }
-
-    edits.forget('bankAccounts', id);
+    if (!edits.finish('bankAccounts', id)) return false;
     setBankAccountsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -132,11 +94,7 @@ export function createBankAccountHandlers({
 
   const cancelEditBankAccount = (id: string) => {
     cancelUpload(id);
-    edits.cancel(
-      'bankAccounts',
-      id,
-      (account) => !account.accountHolderName && !account.bankName && !account.accountNumber,
-    );
+    edits.cancel('bankAccounts', id);
     setBankAccountsInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);

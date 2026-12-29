@@ -82,11 +82,10 @@ describe('useClientProfile', () => {
     expect(result.current.state.profileData.email).toBe('jane.doe@example.com');
   });
 
-  it('initializes profileData with South African defaults', () => {
+  it('leaves open what nobody has answered', () => {
     const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
-    expect(result.current.state.profileData.nationality).toBe('South Africa');
-    expect(result.current.state.profileData.idCountry).toBe('South Africa');
-    expect(result.current.state.profileData.residentialCountry).toBe('South Africa');
+    const { idCountry, nationality, maritalStatus } = result.current.state.profileData;
+    expect([idCountry, nationality, maritalStatus]).toEqual(['South Africa', '', '']);
   });
 
   it('initializes arrays as empty', () => {
@@ -158,12 +157,12 @@ describe('useClientProfile', () => {
     expect(result.current.state.profileData.netAnnualIncome).toBe(96000);
   });
 
-  it('addAsset adds a new asset to the list and marks dirty', () => {
+  it('addAsset adds a new asset to the list, a change once it is filled in', () => {
     const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
-    act(() => {
-      result.current.actions.addAsset();
-    });
-    expect(result.current.state.profileData.assets.length).toBe(1);
+    act(() => result.current.actions.addAsset());
+    const [asset] = result.current.state.profileData.assets;
+    expect(result.current.state.hasChanges).toBe(false);
+    act(() => result.current.actions.updateAsset(asset.id, { name: 'House' }));
     expect(result.current.state.hasChanges).toBe(true);
   });
 
@@ -304,7 +303,7 @@ describe('useClientProfile', () => {
 
   it('addChronicCondition turns on "has chronic conditions", or the row is hidden', () => {
     const { result } = renderHook(() => useClientProfile(MINIMAL_CLIENT));
-    expect(result.current.state.profileData.hasChronicConditions).toBe(false);
+    expect(result.current.state.profileData.hasChronicConditions).toBeUndefined();
     act(() => {
       result.current.actions.addChronicCondition();
     });
@@ -668,7 +667,7 @@ describe('useClientProfile', () => {
     it('is not a change when a new row is added and cancelled', async () => {
       const { result } = await openStored();
       act(() => result.current.actions.addBankAccount());
-      expect(result.current.state.hasChanges).toBe(true);
+      expect(result.current.state.hasChanges).toBe(false);
       const id = result.current.state.profileData.bankAccounts[0].id;
       act(() => result.current.actions.cancelEditBankAccount(id));
       expect(result.current.state.profileData.bankAccounts).toHaveLength(0);
@@ -782,6 +781,7 @@ describe('useClientProfile', () => {
           accountHolderName: 'A Teng',
           bankName: 'FNB',
           accountNumber: '62000000000',
+          accountType: 'savings',
           branchCode: '250655',
         }),
       );

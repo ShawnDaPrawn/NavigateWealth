@@ -156,6 +156,19 @@ describe('sections', () => {
     expect(JSON.stringify(profile)).not.toContain('8806010123081');
   });
 
+  it('tells whether the client smokes only once somebody has answered', async () => {
+    const smokes = async (answers: Record<string, unknown>) => {
+      kvStore.set(`user_profile:${CLIENT}:personal_info`, { firstName: 'Lerato', ...answers });
+      const record = (await loadClientRecord(CLIENT, ['profile'])) as {
+        profile: { profile: Record<string, unknown> };
+      };
+      return record.profile.profile.smokerStatus;
+    };
+    expect(await smokes({ smokerStatus: false })).toBeUndefined();
+    expect(await smokes({ smokerStatus: false, formerSmoker: false })).toBe(false);
+    expect(await smokes({ smokerStatus: true })).toBe(true);
+  });
+
   it('gives the published needs analysis per area, from where each area keeps it', async () => {
     // Risk and retirement: records by id, a per-client id list and a pointer
     // to the last published one. These were read from namespaces that never

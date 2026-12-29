@@ -9,14 +9,13 @@
  * The hook still owns the state; this owns the operations on one slice of it.
  */
 import type { Dispatch, SetStateAction } from 'react';
-import { toast } from 'sonner';
 import { ProfileData, FamilyMember } from '../../types';
 import type { EntryEdits } from './entryEdits';
+import { newEntry } from '../../../../../../shared/client-profile';
 
 interface Deps {
   edits: EntryEdits;
   familyMemberToDelete: string | null;
-  profileData: ProfileData;
   setFamilyMemberToDelete: Dispatch<SetStateAction<string | null>>;
   setFamilyMembersInEditMode: Dispatch<SetStateAction<Set<string>>>;
   setProfileData: Dispatch<SetStateAction<ProfileData>>;
@@ -25,25 +24,12 @@ interface Deps {
 export function createFamilyMemberHandlers({
   edits,
   familyMemberToDelete,
-  profileData,
   setFamilyMemberToDelete,
   setFamilyMembersInEditMode,
   setProfileData,
 }: Deps) {
   const addFamilyMember = () => {
-    const newMember: FamilyMember = {
-      id: Date.now().toString(),
-      fullName: '',
-      relationship: '',
-      dateOfBirth: '',
-      gender: '',
-      idPassportNumber: '',
-      isFinanciallyDependent: false,
-      isIncludedInEstatePlanning: false,
-      shareProfileInformation: false,
-      shareEmail: '',
-      notes: '',
-    };
+    const newMember: FamilyMember = newEntry('familyMembers');
     edits.added('familyMembers', newMember.id);
     setProfileData((prev) => ({
       ...prev,
@@ -82,14 +68,7 @@ export function createFamilyMemberHandlers({
   };
 
   const saveFamilyMember = (id: string): boolean => {
-    const member = profileData.familyMembers.find((m) => m.id === id);
-
-    if (!member?.fullName || !member?.relationship) {
-      toast.error('Please fill in all required fields (Full Name and Relationship) before saving');
-      return false;
-    }
-
-    edits.forget('familyMembers', id);
+    if (!edits.finish('familyMembers', id)) return false;
     setFamilyMembersInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);
@@ -104,7 +83,7 @@ export function createFamilyMemberHandlers({
   };
 
   const cancelEditFamilyMember = (id: string) => {
-    edits.cancel('familyMembers', id, (member) => !member.fullName && !member.relationship);
+    edits.cancel('familyMembers', id);
     setFamilyMembersInEditMode((prev) => {
       const newSet = new Set(prev);
       newSet.delete(id);

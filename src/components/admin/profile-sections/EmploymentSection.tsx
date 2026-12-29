@@ -26,7 +26,7 @@ import {
   EMPLOYMENT_STATUS_OPTIONS,
   employerBenefitLines,
   employerRoleLabel,
-  hasEmployer,
+  asksForEmployers,
   isSelfEmployed,
   occupationalDutiesError,
   primaryEmployerId,
@@ -119,7 +119,7 @@ export function EmploymentSection({
           </div>
 
           {/* Employed Section */}
-          {hasEmployer(profileData.employmentStatus) && (
+          {asksForEmployers(profileData.employmentStatus, employers) && (
             <div className="contents">
               <Separator />
               <div className="space-y-4">

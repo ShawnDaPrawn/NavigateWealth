@@ -2,7 +2,6 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { answersUntil } from '@/shared/client-application/__tests__/completeAnswers';
 import { MemoryRouter, Routes, Route } from 'react-router';
-import { GetStartedPage } from '../GetStartedPage';
 import { AccountTypeSelectionPage } from '../AccountTypeSelectionPage';
 import { ApplicationPage } from '../ApplicationPage';
 import { PendingDashboardPage } from '../PendingDashboardPage';
@@ -31,21 +30,6 @@ vi.mock('@/utils/services/applicationService', () => ({ getApplication, saveAppl
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('prefills the profile but requires a phone number to continue', () => {
-  render(
-    <MemoryRouter>
-      <GetStartedPage />
-    </MemoryRouter>,
-  );
-  expect(screen.getByDisplayValue('ari@example.test')).toBeTruthy();
-  const next = screen.getByRole('button', { name: 'Continue to Application' });
-  expect(next.hasAttribute('disabled')).toBe(true);
-  fireEvent.change(screen.getByPlaceholderText('+1 (555) 123-4567'), {
-    target: { value: '0123456789' },
-  });
-  expect(next.hasAttribute('disabled')).toBe(false);
-});
-
 it('synchronizes personal account metadata before opening the application', async () => {
   render(
     <MemoryRouter>
@@ -55,6 +39,15 @@ it('synchronizes personal account metadata before opening the application', asyn
       </Routes>
     </MemoryRouter>,
   );
+  // The steps are named as on the application itself.
+  const steps = screen.getAllByRole('listitem').filter((item) => /^\d/.test(item.textContent!));
+  expect(steps.map((item) => item.textContent)).toEqual([
+    '1Personal',
+    '2Contact',
+    '3Employment',
+    '4Services',
+    '5Terms',
+  ]);
   fireEvent.click(screen.getByText('Continue as Personal Client'));
   expect(await screen.findByText('Application route')).toBeTruthy();
   const status = { accountStatus: 'application_in_progress', accountType: 'personal' };
@@ -89,6 +82,23 @@ it('hides the form on load failure and resumes saved employment details after re
   fireEvent.click(screen.getByText('Try again'));
   expect(await screen.findByDisplayValue('Example Employer')).toBeTruthy();
   expect(getApplication).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  [2, 'Step 1 is complete.'],
+  [4, 'Steps 1–3 are complete.'],
+] as const)('says what is done when a client comes back to step %i', async (step, done) => {
+  vi.stubGlobal('scrollTo', vi.fn());
+  getApplication.mockResolvedValue({
+    success: true,
+    data: { id: 'draft', application_data: { ...answersUntil(step), currentStep: step } },
+  });
+  render(
+    <MemoryRouter>
+      <ApplicationPage />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText(done)).toBeTruthy();
 });
 
 it.each([

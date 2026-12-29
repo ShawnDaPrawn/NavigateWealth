@@ -212,6 +212,7 @@ export function personalClientExportRows() {
     'emergencyContactRelationship',
     'emergencyContactPhone',
     'smokerStatus',
+    'formerSmoker',
     'hasChronicConditions',
     'bloodType',
   ]);

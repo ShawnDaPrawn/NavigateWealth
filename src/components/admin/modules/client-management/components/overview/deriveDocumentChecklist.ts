@@ -1,129 +1,118 @@
 /**
- * Which papers a client's file should hold, and which it does: identity and
- * address, income, one schedule per policy category, one record per published
- * needs analysis. Shown in the client rail and printed in the overview PDF.
+ * Which papers a client's file should hold, and which it does: identity,
+ * address and bank account, one schedule for each kind of policy the client
+ * has, one record for each needs analysis. Shown in the client rail and printed
+ * in the overview PDF.
+ *
+ * A paper is on file when the file itself is stored. An ID number or an address
+ * that somebody typed is no copy of the document, and for FICA the copy is what
+ * counts. Income and tax have no upload of their own, so those two rows ask for
+ * the answer and are named after it.
  */
 
-export type DocumentStatus = 'available' | 'missing' | 'not-applicable';
+import { isStoredFile } from '../../../../../../shared/client-profile';
+import type { IdentityDocumentType, ProfileData } from '../../types';
+import type { Policy } from '../clientOverview/policyFields';
+
+type DocumentStatus = 'available' | 'missing' | 'not-applicable';
+
+type DocumentCategory = 'fica' | 'income' | 'policies' | 'fna';
 
 export interface DocumentItem {
   id: string;
   label: string;
   category: DocumentCategory;
   status: DocumentStatus;
-  detail?: string;
 }
 
-export type DocumentCategory = 'fica' | 'income' | 'policies' | 'fna';
+/** The parts of a client's profile that name a stored paper. */
+type Papers = Partial<
+  Pick<ProfileData, 'identityDocuments' | 'proofOfResidencePath' | 'bankAccounts' | 'taxNumber'>
+>;
 
-/**
- * Derives document checklist items from profile data and policy/FNA state.
- * Pure function — no side effects.
- *
- * Guidelines §7.1 — pure utility for derived display state.
- */
+const POLICY_PAPERS = [
+  { bucket: 'risk', label: 'Risk Planning Policy Schedule' },
+  { bucket: 'medical', label: 'Medical Aid Membership Certificate' },
+  { bucket: 'retirement', label: 'Retirement Fund Statement' },
+  { bucket: 'investment', label: 'Investment Portfolio Statement' },
+  { bucket: 'employee', label: 'Employee Benefits Schedule' },
+  { bucket: 'estate', label: 'Estate Plan / Will' },
+];
+
+const status = (onFile: boolean): DocumentStatus => (onFile ? 'available' : 'missing');
+
 export function deriveDocumentChecklist({
-  hasIdNumber,
-  hasAddress,
-  hasBankDetails,
-  hasPayslip,
-  hasTaxNumber,
+  profile,
   hasIncome,
-  policyCategoriesWithDocs,
-  publishedFnaModules,
+  policiesByCategory,
+  analyses,
 }: {
-  hasIdNumber: boolean;
-  hasAddress: boolean;
-  hasBankDetails: boolean;
-  hasPayslip: boolean;
-  hasTaxNumber: boolean;
+  profile: Papers | null | undefined;
   hasIncome: boolean;
-  /** Category IDs that have at least one policy on record */
-  policyCategoriesWithDocs: string[];
-  /** FNA module keys that have been published */
-  publishedFnaModules: string[];
+  policiesByCategory: Record<string, Policy[]>;
+  /** The needs analyses of every area, as far as they have been read. */
+  analyses: { key: string; name: string; status: string; loading?: boolean }[];
 }): DocumentItem[] {
-  const docs: DocumentItem[] = [];
+  const stored = (...types: IdentityDocumentType[]) =>
+    (profile?.identityDocuments ?? []).some(
+      (document) => types.includes(document.type) && isStoredFile(document.fileUrl),
+    );
+  const proofOfBank = (profile?.bankAccounts ?? []).some((account) =>
+    isStoredFile(account.proofOfBankDocument),
+  );
 
-  // ── FICA / KYC ──
-  docs.push({
-    id: 'fica-id',
-    label: 'ID Document / Passport',
-    category: 'fica',
-    status: hasIdNumber ? 'available' : 'missing',
-    detail: hasIdNumber ? 'ID number on file' : undefined,
-  });
-  docs.push({
-    id: 'fica-address',
-    label: 'Proof of Address',
-    category: 'fica',
-    status: hasAddress ? 'available' : 'missing',
-    detail: hasAddress ? 'Residential address captured' : undefined,
-  });
-  docs.push({
-    id: 'fica-bank',
-    label: 'Bank Confirmation / Statement',
-    category: 'fica',
-    status: hasBankDetails ? 'available' : 'missing',
-    detail: hasBankDetails ? 'Banking details on file' : undefined,
-  });
-
-  // ── Income Verification ──
-  docs.push({
-    id: 'income-payslip',
-    label: 'Recent Payslip',
-    category: 'income',
-    status: hasPayslip || hasIncome ? 'available' : 'missing',
-    detail: hasIncome ? 'Income recorded' : undefined,
-  });
-  docs.push({
-    id: 'income-tax',
-    label: 'Tax Reference (IRP5 / IT12)',
-    category: 'income',
-    status: hasTaxNumber ? 'available' : 'missing',
-    detail: hasTaxNumber ? 'Tax number on file' : undefined,
-  });
-
-  // ── Policy Schedules ──
-  const policyCategories = [
-    { id: 'risk_planning', label: 'Risk Planning Policy Schedule' },
-    { id: 'medical_aid', label: 'Medical Aid Membership Certificate' },
-    { id: 'retirement_planning', label: 'Retirement Fund Statement' },
-    { id: 'investments', label: 'Investment Portfolio Statement' },
-    { id: 'employee_benefits', label: 'Employee Benefits Schedule' },
-    { id: 'estate_planning', label: 'Estate Plan / Will' },
-  ];
-
-  policyCategories.forEach((pc) => {
-    const hasDoc = policyCategoriesWithDocs.includes(pc.id);
-    docs.push({
-      id: `policy-${pc.id}`,
-      label: pc.label,
-      category: 'policies',
-      status: hasDoc ? 'available' : 'missing',
-      detail: hasDoc ? 'On record' : undefined,
-    });
-  });
-
-  // ── FNA Records ──
-  const fnaModules = [
-    { key: 'risk', label: 'Risk Planning FNA' },
-    { key: 'medical', label: 'Medical Aid FNA' },
-    { key: 'retirement', label: 'Retirement Planning FNA' },
-    { key: 'investment', label: 'Investment Planning FNA' },
-    { key: 'estate', label: 'Estate Planning FNA' },
-  ];
-
-  fnaModules.forEach((fm) => {
-    const isPublished = publishedFnaModules.includes(fm.key);
-    docs.push({
-      id: `fna-roa-${fm.key}`,
-      label: fm.label,
+  return [
+    {
+      id: 'fica-id',
+      label: 'ID Document / Passport',
+      category: 'fica',
+      status: status(stored('national-id', 'passport')),
+    },
+    {
+      id: 'fica-address',
+      label: 'Proof of Address',
+      category: 'fica',
+      status: status(
+        isStoredFile(profile?.proofOfResidencePath) || stored('proof-of-residence', 'utility-bill'),
+      ),
+    },
+    {
+      id: 'fica-bank',
+      label: 'Bank Confirmation / Statement',
+      category: 'fica',
+      status: status(proofOfBank || stored('proof-primary-bank-account')),
+    },
+    {
+      id: 'income-details',
+      label: 'Income Details',
+      category: 'income',
+      status: status(hasIncome),
+    },
+    {
+      id: 'income-tax',
+      label: 'Tax Number',
+      category: 'income',
+      status: status(Boolean(profile?.taxNumber)),
+    },
+    // A schedule can only be missing for a policy the client has.
+    ...POLICY_PAPERS.map(({ bucket, label }): DocumentItem => {
+      const policies = policiesByCategory[bucket] ?? [];
+      return {
+        id: `policy-${bucket}`,
+        label,
+        category: 'policies',
+        status:
+          policies.length === 0
+            ? 'not-applicable'
+            : status(policies.every((policy) => policy.document)),
+      };
+    }),
+    // One that has not been read yet may be there, so it is not called missing.
+    ...analyses.map((analysis): DocumentItem => ({
+      id: `fna-${analysis.key}`,
+      label: analysis.name,
       category: 'fna',
-      status: isPublished ? 'available' : 'missing',
-      detail: isPublished ? 'Published' : undefined,
-    });
-  });
-
-  return docs;
+      status: analysis.loading ? 'not-applicable' : status(analysis.status === 'published'),
+    })),
+  ];
 }

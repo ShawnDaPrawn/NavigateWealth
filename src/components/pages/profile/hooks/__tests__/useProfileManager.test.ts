@@ -318,8 +318,9 @@ describe('useProfileManager', () => {
     expect(result.current.profileData.postalSameAsResidential).toBe(true);
     expect(result.current.isDirty).toBe(false);
 
-    // Six changed fields: the size of patch the server used to read as a
-    // whole record, wiping everything else.
+    // Six changed fields, and the country that goes with a new address: the
+    // size of patch the server used to read as a whole record, wiping
+    // everything else.
     act(() => {
       for (const [field, value] of [
         ['residentialAddressLine1', '1 New Street'],
@@ -344,6 +345,7 @@ describe('useProfileManager', () => {
       'residentialAddressLine1',
       'residentialAddressLine2',
       'residentialCity',
+      'residentialCountry',
       'residentialPostalCode',
       'residentialProvince',
       'residentialSuburb',

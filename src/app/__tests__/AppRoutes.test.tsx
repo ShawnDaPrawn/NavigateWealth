@@ -14,7 +14,6 @@ vi.mock('@/components/auth/RouteGuards', () => ({
   FlexibleRoute: wrapper('flexible'),
   DashboardRoute: wrapper('dashboard'),
   AdminRoute: wrapper('admin'),
-  ProtectedRoute: wrapper('protected'),
   PublicRoute: wrapper('public'),
   ApplicationRoute: wrapper('application'),
   OnboardingRoute: wrapper('onboarding'),
@@ -118,7 +117,6 @@ const routes: Destination[] = [
   ['/verification-success', 'VerificationSuccess', 'flexible layout minimal'],
   ['/account-type', 'AccountTypeSelection', 'onboarding layout'],
   ['/onboarding/choose-account', 'AccountTypeSelection', 'onboarding layout'],
-  ['/get-started', 'GetStarted', 'protected layout'],
   ['/application', 'Application', 'application layout'],
   ['/application/personal-client', 'Application', 'application layout'],
   ['/dashboard/pending', 'PendingDashboard', 'pending layout'],
@@ -255,6 +253,7 @@ it.each(routes)(
 
 it.each([
   ['/preview_page.html', '/', 'Home', site],
+  ['/get-started', '/application', 'Application', 'application layout'],
   ['/admin/issues', '/admin?module=issues', 'AdminDashboard', 'admin'],
   [
     '/admin/esign?envelope=sample#details',

@@ -22,6 +22,8 @@ import {
 } from '../../../ui/alert-dialog';
 import { Pill, Plus, Edit2, Trash2, X, Check } from 'lucide-react';
 import { SmokingAlcoholFields } from '../../../shared/client-profile';
+import { YesNoQuestion } from '../../../shared/client-profile/fields';
+import { yesOrNo } from '../../../../shared/client-profile';
 
 interface HealthSectionProps {
   profileData: ProfileData;
@@ -151,17 +153,12 @@ export function HealthSection({
               onChange={handleInputChange}
               audience="client"
             />
-            <div className="flex items-center justify-between">
-              <div>
-                <h4 className="text-sm text-gray-900">Health Conditions</h4>
-                <p className="text-xs text-gray-500">Do you have any health conditions?</p>
-              </div>
-              <Switch
-                aria-label="Health conditions"
-                checked={profileData.hasChronicConditions}
-                onCheckedChange={(checked) => handleInputChange('hasChronicConditions', checked)}
-              />
-            </div>
+            <YesNoQuestion
+              id="healthConditions"
+              question="Do you have any health conditions?"
+              value={yesOrNo(profileData.hasChronicConditions)}
+              onChange={(answer) => handleInputChange('hasChronicConditions', answer === 'yes')}
+            />
           </div>
 
           {profileData.hasChronicConditions && (

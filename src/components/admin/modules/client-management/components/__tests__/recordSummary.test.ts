@@ -78,7 +78,7 @@ describe('glanceFacts', () => {
       Age: 'Not recorded',
       'Marital status': 'Not recorded',
       Occupation: 'Not recorded',
-      Dependants: 'None',
+      Dependants: 'Not recorded',
       'Gross income': 'Not recorded',
       'Risk profile': 'Not completed',
       Smoker: 'Not recorded',
@@ -101,6 +101,7 @@ describe('glanceFacts', () => {
       grossMonthlyIncome: 95_000,
       riskAssessment: { riskCategory: 'Moderate' },
       smokerStatus: false,
+      formerSmoker: false,
     } as unknown as Partial<ProfileData>;
     const byLabel = Object.fromEntries(glanceFacts(profile, 41).map((f) => [f.label, f.value]));
     expect(byLabel).toMatchObject({
@@ -113,6 +114,12 @@ describe('glanceFacts', () => {
       'Risk profile': 'Moderate',
       Smoker: 'No',
     });
+  });
+
+  it('says that nobody depends on the client only when their family is on file', () => {
+    const spouse = { id: '1', isFinanciallyDependent: false };
+    const facts = glanceFacts({ familyMembers: [spouse] } as Partial<ProfileData>, null);
+    expect(facts.find((f) => f.label === 'Dependants')?.value).toBe('None');
   });
 
   it('falls back to the employment status when no job title is held', () => {

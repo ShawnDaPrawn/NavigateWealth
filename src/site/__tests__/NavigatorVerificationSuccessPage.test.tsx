@@ -329,6 +329,15 @@ describe('Navigator verification-success page: the board', () => {
     expect(screen.getByText(`Proudly South African · FSP No. ${COMPANY.fspNumber}`)).toBeTruthy();
   });
 
+  it.each(['navigator', 'legacy'] as const)(
+    'does not tell somebody who is signed in to log in (%s)',
+    async (design) => {
+      await renderPage(design, APPROVED);
+      expect(screen.getByText(/successfully verified, and you are signed in\.$/)).toBeTruthy();
+      expect(screen.queryByText(/now log in/)).toBeNull();
+    },
+  );
+
   it('sets no SEO tags, as the live page sets none', async () => {
     const title = document.title;
     await renderPage('navigator', SIGNED_OUT);

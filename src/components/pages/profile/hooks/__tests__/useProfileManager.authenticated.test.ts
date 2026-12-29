@@ -35,6 +35,7 @@ describe('useProfileManager with a saved client profile', () => {
     bankName: 'FNB',
     accountHolderName: 'Alice Smith',
     accountNumber: '0123456789',
+    accountType: 'savings',
     branchCode: '250655',
   };
 
@@ -135,15 +136,40 @@ describe('useProfileManager with a saved client profile', () => {
   it('does not send a second identity update when only the address changes', async () => {
     const result = await loadProfile();
     act(() => result.current.handleInputChange('residentialCity', 'Cape Town'));
+    // The first part of an address brings its country, in a field the client sees.
+    expect(result.current.profileData.residentialCountry).toBe('South Africa');
     await act(async () => {
       expect(await result.current.handleSave()).toBe(true);
     });
     expect(api.post).toHaveBeenCalledExactlyOnceWith('/profile/personal-info', {
       key: 'user_profile:client-1:personal_info',
       mode: 'merge',
-      data: { residentialCity: 'Cape Town' },
+      data: { residentialCity: 'Cape Town', residentialCountry: 'South Africa' },
     });
     expect(mockUpdateUser).not.toHaveBeenCalled();
+  });
+
+  it('records what used to be chosen in advance, once the client chooses it', async () => {
+    const result = await loadProfile();
+    expect(result.current.profileData.maritalStatus).toBe('');
+    act(() => {
+      result.current.handleInputChange('maritalStatus', 'single');
+      result.current.handleInputChange('employmentStatus', 'employed');
+      result.current.handleInputChange('hasChronicConditions', false);
+    });
+    await act(async () => {
+      expect(await result.current.handleSave()).toBe(true);
+    });
+    expect(api.post).toHaveBeenCalledExactlyOnceWith(
+      '/profile/personal-info',
+      expect.objectContaining({
+        data: {
+          maritalStatus: 'single',
+          employmentStatus: 'employed',
+          hasChronicConditions: false,
+        },
+      }),
+    );
   });
 
   it('keeps unsaved changes after a failed write and retries the same patch', async () => {

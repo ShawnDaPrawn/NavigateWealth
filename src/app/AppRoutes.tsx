@@ -39,7 +39,6 @@ import { FirstLoginTermsGate } from '../components/portal/FirstLoginTermsGate';
 
 // Route Guards (small, always needed)
 import {
-  ProtectedRoute,
   PublicRoute,
   FlexibleRoute,
   AdminRoute,
@@ -80,7 +79,6 @@ const LegalPdfQaPage = React.lazy(() => import('../components/pages/LegalPdfQaPa
 const ForgotPasswordPage = React.lazy(() => import('../components/pages/ForgotPasswordPage'));
 const ResetPasswordPage = React.lazy(() => import('../components/pages/ResetPasswordPage'));
 const VerifyEmailPage = React.lazy(() => import('../components/pages/VerifyEmailPage'));
-const GetStartedPage = React.lazy(() => import('../components/pages/GetStartedPage'));
 const GetQuotePage = React.lazy(() => import('../components/pages/GetQuotePage'));
 const QuoteServiceContactPage = React.lazy(
   () => import('../components/pages/QuoteServiceContactPage'),
@@ -443,16 +441,7 @@ export function AppRoutes() {
             </OnboardingRoute>
           }
         />
-        <Route
-          path="/get-started"
-          element={
-            <ProtectedRoute>
-              <AppLayout>
-                <GetStartedPage />
-              </AppLayout>
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/get-started" element={<Navigate to="/application" replace />} />
         <Route
           path="/application"
           element={

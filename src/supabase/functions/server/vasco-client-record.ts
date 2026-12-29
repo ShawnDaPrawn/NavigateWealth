@@ -45,6 +45,7 @@ import {
   pickAllowed,
   type Allowed,
 } from './vasco-client-view.ts';
+import { smokingAnswer } from '../../../shared/client-profile/unanswered.ts';
 
 const log = createModuleLogger('vasco-client-record');
 
@@ -246,8 +247,11 @@ async function profileSection(clientId: string, view: RecordView): Promise<unkno
     clientProfiles.get(profileId(clientId)),
     profileFacets.get(clientKeysId(clientId)),
   ]);
+  // Without an answer about smoking a stored "no" may be nobody's.
+  const said =
+    profile && !smokingAnswer(profile) ? { ...profile, smokerStatus: undefined } : profile;
   return {
-    profile: read(profile, CLIENT_VIEW.profile, view) ?? {},
+    profile: read(said, CLIENT_VIEW.profile, view) ?? {},
     ...(totals && view === 'staff' ? { productTotals: compact(totals) } : {}),
     note: 'Identity numbers, tax numbers and bank account details are deliberately withheld from Vasco.',
   };

@@ -2,11 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { getInitialProfileData } from '../profileDefaults';
 
 describe('getInitialProfileData', () => {
-  it('returns an object with default personal info fields', () => {
+  it('answers no question for the client', () => {
     const data = getInitialProfileData();
-    expect(data.firstName).toBe('');
-    expect(data.lastName).toBe('');
-    expect(data.nationality).toBe('South Africa');
+    const open = [
+      data.firstName,
+      data.lastName,
+      data.nationality,
+      data.maritalStatus,
+      data.employmentStatus,
+      data.preferredContactMethod,
+      data.residentialCountry,
+      data.workCountry,
+    ];
+    expect(new Set(open)).toEqual(new Set(['']));
+    expect(data.smokerStatus).toBeUndefined();
+    expect(data.formerSmoker).toBeUndefined();
+    expect(data.hasChronicConditions).toBeUndefined();
   });
 
   it('uses provided email when supplied', () => {

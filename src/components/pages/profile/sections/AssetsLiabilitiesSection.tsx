@@ -111,7 +111,7 @@ export function AssetsLiabilitiesSection({
     <div className="space-y-5">
       {hasBalanceSheetData && (
         <Card className="overflow-hidden border-[#6d28d9]/20 shadow-sm">
-          <CardContent className="p-0">
+          <CardContent className="p-0 [&:last-child]:pb-0">
             <div className="grid grid-cols-1 lg:grid-cols-[1.05fr_1.95fr]">
               <div className="relative overflow-hidden bg-gradient-to-br from-[#22183f] via-[#31235d] to-[#6d28d9] p-6 text-white">
                 <div className="absolute -right-12 -top-16 h-40 w-40 rounded-full bg-white/10" />
@@ -157,7 +157,7 @@ export function AssetsLiabilitiesSection({
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <SummaryMetric
                     label="Manual Assets"
                     value={formatCurrency(totalAssets)}

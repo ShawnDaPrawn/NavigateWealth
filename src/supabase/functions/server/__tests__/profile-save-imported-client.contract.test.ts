@@ -35,7 +35,7 @@ const answers = {
   residentialAddressLine1: '1 Example Street',
   residentialCountry: 'Namibia',
 };
-/** What the editor shows for a field the profile does not hold. */
+/** What the editor sent until 2026-12 for a field the profile does not hold: an app left open still does. */
 const emptyForm = {
   title: '',
   phoneNumber: '',
@@ -95,6 +95,15 @@ describe('saving the profile of an imported client', () => {
   it('does not present what sign-up filled in as something the client said', async () => {
     kvStore.set(key, { personalInformation: { maritalStatus: 'single', gender: '' } });
     expect(await load()).toEqual({ personalInformation: { maritalStatus: 'single', gender: '' } });
+  });
+
+  it('shows the nationality that the import recorded, and takes it for no change', async () => {
+    kvStore.set(key, { personalInformation: { nationality: 'South Africa' } });
+    expect(await load()).toMatchObject({ nationality: 'South Africa' });
+    await editAndSave({ nationality: 'South Africa' });
+    expect(application()).toEqual(answers);
+    await editAndSave({ nationality: 'Namibia' });
+    expect(application()).toEqual({ ...answers, nationality: 'Namibia' });
   });
 
   it('changes only what the adviser changed', async () => {

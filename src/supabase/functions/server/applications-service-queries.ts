@@ -26,6 +26,23 @@ import {
 
 const log = createModuleLogger('admin-applications-service');
 
+/** What the list and the page of one application both show of the record itself. */
+const recordFields = (app: KvApplication) => ({
+  id: app.id,
+  user_id: app.user_id,
+  status: app.status,
+  created_at: app.created_at,
+  updated_at: app.updated_at,
+  submitted_at: app.submitted_at || null,
+  reviewed_at: app.reviewed_at || null,
+  reviewed_by: app.reviewed_by || null,
+  review_notes: app.review_notes || null,
+  application_number: app.application_number || null,
+  origin: app.origin || null,
+  onboarded_by: app.onboarded_by || null,
+  application_data: app.application_data || {},
+});
+
 /**
  * Get all applications with filtering and sorting
  */
@@ -80,22 +97,7 @@ export async function getApplications(
   // Enrich with user data
   const enrichedApplications = await Promise.all(
     applications.map(async (app: KvApplication) => {
-      // Common fields included in all enrichment paths
-      const baseFields = {
-        id: app.id,
-        user_id: app.user_id,
-        status: app.status,
-        created_at: app.created_at,
-        updated_at: app.updated_at,
-        submitted_at: app.submitted_at || null,
-        reviewed_at: app.reviewed_at || null,
-        reviewed_by: app.reviewed_by || null,
-        review_notes: app.review_notes || null,
-        application_number: app.application_number || null,
-        origin: app.origin || null,
-        onboarded_by: app.onboarded_by || null,
-        application_data: app.application_data || {},
-      };
+      const baseFields = recordFields(app);
 
       try {
         const pi = app.application_data?.personalInfo as Record<string, unknown> | undefined;
@@ -162,15 +164,7 @@ export async function getApplicationById(
     } = await supabase.auth.admin.getUserById(application.user_id);
 
     const detailedApplication = {
-      id: application.id,
-      user_id: application.user_id,
-      status: application.status,
-      created_at: application.created_at,
-      updated_at: application.updated_at,
-      reviewed_at: application.reviewed_at || null,
-      reviewed_by: application.reviewed_by || null,
-      review_notes: application.review_notes || null,
-      application_data: application.application_data || {},
+      ...recordFields(application),
       user_email: user?.email || null,
       user_name: (() => {
         const pi = application.application_data?.personalInfo as

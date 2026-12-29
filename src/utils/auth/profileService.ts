@@ -178,11 +178,7 @@ async function fetchSecurityStatus(
   }
 }
 
-async function fetchProfileResponse(
-  encodedKey: string,
-  encodedEmail: string,
-  accessToken: string,
-): Promise<Response> {
+async function fetchProfileResponse(encodedKey: string, accessToken: string): Promise<Response> {
   let retries = 3;
   let lastError: unknown;
 
@@ -191,18 +187,15 @@ async function fetchProfileResponse(
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-      const response = await fetch(
-        `${API_BASE}/profile/personal-info?key=${encodedKey}&email=${encodedEmail}`,
-        {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${accessToken}`,
-            apikey: publicAnonKey,
-          },
-          signal: controller.signal,
+      const response = await fetch(`${API_BASE}/profile/personal-info?key=${encodedKey}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+          apikey: publicAnonKey,
         },
-      );
+        signal: controller.signal,
+      });
       clearTimeout(timeoutId);
 
       return response;
@@ -237,7 +230,7 @@ export async function loadUserProfile(
   authAccessTokenHint?: string,
 ): Promise<AppUser> {
   try {
-    logger.info('Loading user profile', { userId, email });
+    logger.info('Loading user profile', { userId });
 
     if (!userId || !email) {
       console.warn('Missing userId or email for profile load, skipping fetch.');
@@ -246,7 +239,6 @@ export async function loadUserProfile(
 
     const key = `user_profile:${userId}:personal_info`;
     const encodedKey = encodeURIComponent(key);
-    const encodedEmail = encodeURIComponent(email);
     const accessToken = await getRequiredAccessToken(authAccessTokenHint);
 
     const supabaseMetaPromise =
@@ -257,7 +249,7 @@ export async function loadUserProfile(
     const [supabaseUserData, securityStatus, response] = await Promise.all([
       supabaseMetaPromise,
       fetchSecurityStatus(userId, accessToken),
-      fetchProfileResponse(encodedKey, encodedEmail, accessToken),
+      fetchProfileResponse(encodedKey, accessToken),
     ]);
 
     if (response.ok) {
@@ -359,7 +351,7 @@ export async function loadUserProfile(
       });
       await createDefaultProfile(userId, email, supabaseUserData?.firstName || '', accessToken);
 
-      const retryResponse = await fetchProfileResponse(encodedKey, encodedEmail, accessToken);
+      const retryResponse = await fetchProfileResponse(encodedKey, accessToken);
 
       if (retryResponse.ok) {
         const result = await retryResponse.json();

@@ -272,7 +272,11 @@ export function ApplicationPage() {
                     <span className="font-medium text-gray-700">{resumeInfo.stepTitle}</span> has
                     been restored.
                     {resumeInfo.step > 1 && (
-                      <span> Steps 1–{resumeInfo.step - 1} are complete.</span>
+                      <span>
+                        {resumeInfo.step === 2
+                          ? ' Step 1 is complete.'
+                          : ` Steps 1–${resumeInfo.step - 1} are complete.`}
+                      </span>
                     )}
                   </p>
                 </div>

@@ -13,6 +13,8 @@ import { Link } from 'react-router';
 import { VerificationSuccessBadge, VerificationSuccessIcon } from './VerificationSuccessIcons';
 
 interface VerificationSuccessCardProps {
+  /** Confirming the address from the emailed link signs the person in as well. */
+  signedIn: boolean;
   /** Where "Continue" goes: the same path the countdown sends the person to. */
   ctaHref: string;
   ctaText: string;
@@ -24,6 +26,7 @@ interface VerificationSuccessCardProps {
 }
 
 export function VerificationSuccessCard({
+  signedIn,
   ctaHref,
   ctaText,
   countdown,
@@ -45,8 +48,9 @@ export function VerificationSuccessCard({
         </div>
         <h1 className="nwvs-title">Email Verified Successfully!</h1>
         <p className="nwvs-lead">
-          Your email has been successfully verified. You can now log in to access your Navigate
-          Wealth account.
+          {signedIn
+            ? 'Your email has been successfully verified, and you are signed in.'
+            : 'Your email has been successfully verified. You can now log in to access your Navigate Wealth account.'}
         </p>
 
         <div className="nwvs-rule" aria-hidden="true" />

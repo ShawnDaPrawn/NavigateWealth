@@ -1,5 +1,5 @@
 import type { Client, ProfileData } from '../../types';
-import { normalizeProfileExtensionFields } from '@/shared/client-profile';
+import { isAnswer, normalizeProfileExtensionFields } from '@/shared/client-profile';
 import { normalizeComplianceReview } from '@/shared/compliance';
 
 /**
@@ -14,8 +14,15 @@ export function extensionFieldsFrom(record: unknown) {
   };
 }
 
+/**
+ * What the editor shows until the client's record has loaded, and for whatever
+ * the record does not say. A question nobody has answered starts empty: with an
+ * answer already chosen, staff read it as the client's, and the first save made
+ * it so (`shared/client-profile/unanswered.ts`).
+ */
 export function initialProfile(clientData: Client): ProfileData {
   const initialPersonalInfo = clientData.profile?.personalInformation;
+  const maritalStatus = initialPersonalInfo?.maritalStatus;
 
   return {
     title: initialPersonalInfo?.title || '',
@@ -24,9 +31,10 @@ export function initialProfile(clientData: Client): ProfileData {
     lastName: initialPersonalInfo?.lastName || clientData.lastName || '',
     dateOfBirth: initialPersonalInfo?.dateOfBirth || '',
     gender: initialPersonalInfo?.gender || '',
-    nationality: initialPersonalInfo?.nationality || 'South Africa',
+    nationality: initialPersonalInfo?.nationality || '',
     taxNumber: initialPersonalInfo?.taxNumber || '',
-    maritalStatus: initialPersonalInfo?.maritalStatus || 'single',
+    // Until 2026-12 a sign-up stored "single" for everybody.
+    maritalStatus: maritalStatus && isAnswer('maritalStatus', maritalStatus) ? maritalStatus : '',
     maritalRegime: initialPersonalInfo?.maritalRegime || '',
     grossIncome: initialPersonalInfo?.grossIncome || 0,
     netIncome: initialPersonalInfo?.netIncome || 0,
@@ -43,7 +51,7 @@ export function initialProfile(clientData: Client): ProfileData {
     secondaryEmail: initialPersonalInfo?.secondaryEmail || '',
     phoneNumber: initialPersonalInfo?.phoneNumber || '',
     alternativePhone: initialPersonalInfo?.alternativePhone || '',
-    preferredContactMethod: initialPersonalInfo?.preferredContactMethod || 'email',
+    preferredContactMethod: initialPersonalInfo?.preferredContactMethod || '',
     emergencyContactName: initialPersonalInfo?.emergencyContactName || '',
     emergencyContactRelationship: initialPersonalInfo?.emergencyContactRelationship || '',
     emergencyContactPhone: initialPersonalInfo?.emergencyContactPhone || '',
@@ -64,7 +72,7 @@ export function initialProfile(clientData: Client): ProfileData {
     residentialCity: initialPersonalInfo?.residentialCity || '',
     residentialProvince: initialPersonalInfo?.residentialProvince || '',
     residentialPostalCode: initialPersonalInfo?.residentialPostalCode || '',
-    residentialCountry: initialPersonalInfo?.residentialCountry || 'South Africa',
+    residentialCountry: initialPersonalInfo?.residentialCountry || '',
     proofOfResidenceUploaded: initialPersonalInfo?.proofOfResidenceUploaded || false,
     proofOfResidenceFileName: initialPersonalInfo?.proofOfResidenceFileName,
     proofOfResidencePath: initialPersonalInfo?.proofOfResidencePath,
@@ -74,8 +82,8 @@ export function initialProfile(clientData: Client): ProfileData {
     workCity: initialPersonalInfo?.workCity || '',
     workProvince: initialPersonalInfo?.workProvince || '',
     workPostalCode: initialPersonalInfo?.workPostalCode || '',
-    workCountry: initialPersonalInfo?.workCountry || 'South Africa',
-    employmentStatus: initialPersonalInfo?.employmentStatus || 'employed',
+    workCountry: initialPersonalInfo?.workCountry || '',
+    employmentStatus: initialPersonalInfo?.employmentStatus || '',
     employers: initialPersonalInfo?.employers || [],
     selfEmployedCompanyName: initialPersonalInfo?.selfEmployedCompanyName || '',
     selfEmployedIndustry: initialPersonalInfo?.selfEmployedIndustry || '',
@@ -86,8 +94,8 @@ export function initialProfile(clientData: Client): ProfileData {
     weight: initialPersonalInfo?.weight || 0,
     weightUnit: initialPersonalInfo?.weightUnit || 'kg',
     bloodType: initialPersonalInfo?.bloodType || '',
-    smokerStatus: initialPersonalInfo?.smokerStatus || false,
-    hasChronicConditions: initialPersonalInfo?.hasChronicConditions || false,
+    smokerStatus: initialPersonalInfo?.smokerStatus,
+    hasChronicConditions: initialPersonalInfo?.hasChronicConditions,
     chronicConditions: initialPersonalInfo?.chronicConditions || [],
     familyMembers: initialPersonalInfo?.familyMembers || [],
     bankAccounts: initialPersonalInfo?.bankAccounts || [],

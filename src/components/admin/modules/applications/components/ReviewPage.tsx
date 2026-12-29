@@ -305,7 +305,9 @@ export function ReviewPage({
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex min-w-0 items-start gap-3">
-          <ClientAvatar name={fullName} />
+          <ClientAvatar
+            name={[data?.firstName, data?.lastName].filter(Boolean).join(' ') || fullName}
+          />
           <div className="min-w-0">
             <h1 className="flex flex-wrap items-center gap-2 text-[26px] leading-tight font-semibold tracking-tight text-nw-ink">
               {fullName}

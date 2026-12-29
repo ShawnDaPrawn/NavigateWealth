@@ -30,7 +30,7 @@ import {
 import {
   EMPLOYMENT_STATUS_OPTIONS,
   employerRoleLabel,
-  hasEmployer,
+  asksForEmployers,
   isSelfEmployed,
   occupationalDutiesError,
   primaryEmployerId,
@@ -102,7 +102,7 @@ export function EmploymentSection({
             </div>
           </div>
 
-          {hasEmployer(profileData.employmentStatus) && (
+          {asksForEmployers(profileData.employmentStatus, profileData.employers) && (
             <div className="contents">
               <Separator />
               <div className="space-y-4">

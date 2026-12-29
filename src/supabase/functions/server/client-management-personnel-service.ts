@@ -748,7 +748,7 @@ function buildInviteEmailHtml(fullName: string, inviteLink: string): string {
             <a href="${inviteLink}" class="cta">Set Up Your Account</a>
             <p>If the button above doesn't work, copy and paste this link into your browser:</p>
             <p style="font-size: 13px; color: #6b7280; word-break: break-all;">${inviteLink}</p>
-            <p>This link will expire in 24 hours. If you need a new invitation, please contact your administrator.</p>
+            <p>The link works once, and only for a limited time. If you need a new invitation, please contact your administrator.</p>
           </div>
           <div class="footer">
             <p>Navigate Wealth &middot; Sent by the admin team</p>

@@ -3,7 +3,12 @@ import type { ProfileData, BankAccount } from '../types';
 import { EmptyState } from '../EmptyState';
 import { emptyStateConfigs } from '../emptyStateConfigs';
 import { FileNotStored } from '../FileNotStored';
-import { isStoredFile } from '../../../../shared/client-profile';
+import {
+  answerLabel,
+  BANK_ACCOUNT_TYPE_OPTIONS,
+  isStoredFile,
+} from '../../../../shared/client-profile';
+import { AnswerSelect } from '../../../shared/client-profile';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui/card';
 import { Input } from '../../../ui/input';
 import { Label } from '../../../ui/label';
@@ -141,7 +146,7 @@ export function BankingSection({
                           {!isInEditMode && account.bankName && (
                             <p className="text-sm text-gray-600">
                               {isOtherBank ? account.customBankName : account.bankName} •{' '}
-                              {account.accountType}
+                              {answerLabel(BANK_ACCOUNT_TYPE_OPTIONS, account.accountType)}
                             </p>
                           )}
                         </div>
@@ -293,21 +298,16 @@ export function BankingSection({
                         )}
                         <div className="sm:col-span-2">
                           <Label htmlFor={`account-type-${account.id}`}>Account Type *</Label>
-                          <Select
-                            value={account.accountType}
-                            onValueChange={(value) =>
+                          <AnswerSelect
+                            id={`account-type-${account.id}`}
+                            options={BANK_ACCOUNT_TYPE_OPTIONS}
+                            answer={account.accountType}
+                            onChange={(value) =>
                               updateBankAccount(account.id, { accountType: value })
                             }
-                          >
-                            <SelectTrigger id={`account-type-${account.id}`} className="mt-1.5">
-                              <SelectValue placeholder="Select type" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="checking">Checking</SelectItem>
-                              <SelectItem value="savings">Savings</SelectItem>
-                              <SelectItem value="transmission">Transmission</SelectItem>
-                            </SelectContent>
-                          </Select>
+                            placeholder="Select type"
+                            className="mt-1.5"
+                          />
                         </div>
 
                         {/* Proof of Bank Document Upload */}
@@ -431,7 +431,9 @@ export function BankingSection({
                           </div>
                           <div>
                             <p className="text-gray-600 text-[12px]">Account Type</p>
-                            <p className="text-gray-900 capitalize">{account.accountType}</p>
+                            <p className="text-gray-900">
+                              {answerLabel(BANK_ACCOUNT_TYPE_OPTIONS, account.accountType)}
+                            </p>
                           </div>
                         </div>
                         {account.proofOfBankDocument && !proofStored && (

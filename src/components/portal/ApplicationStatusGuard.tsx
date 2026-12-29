@@ -50,7 +50,7 @@ export function ApplicationStatusGuard({
       // Fetch user profile which contains application info
       const profileKey = `user_profile:${user.id}:personal_info`;
       const profileRes = await fetch(
-        `${API_BASE}/profile/personal-info?key=${encodeURIComponent(profileKey)}&email=${encodeURIComponent(user.email)}`,
+        `${API_BASE}/profile/personal-info?key=${encodeURIComponent(profileKey)}`,
         {
           headers: authHeaders,
         },

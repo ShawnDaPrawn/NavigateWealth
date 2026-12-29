@@ -37,6 +37,8 @@ export function formatMinor(amountMinor: number, currency = DEFAULT_CURRENCY): s
 export function parseToMinor(value: string): number | null {
   if (value.includes('-')) return null;
   if (/[^0-9.,\s$€£]/.test(value)) return null;
+  // "10,50" may mean 10.50, not 1050: only a comma between thousands is dropped.
+  if (/,(?!\d{3}(?!\d))/.test(value)) return null;
   const cleaned = value.replace(/[^0-9.]/g, '');
   if (!cleaned) return null;
   const major = Number(cleaned);

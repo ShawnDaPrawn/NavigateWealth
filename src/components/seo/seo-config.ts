@@ -224,15 +224,6 @@ export const seoPages: Record<string, SEOPageData> = {
     canonicalUrl: `${BASE_URL}/solutions/advisers`,
     ogType: 'website',
   },
-  'get-started': {
-    title: 'Get Started | Create Your Account | Navigate Wealth',
-    description:
-      'Create your Navigate Wealth account to access personalised financial planning, portfolio management, and independent advisory services across South Africa.',
-    keywords:
-      'Navigate Wealth sign up, create account, financial planning account, wealth management portal, South Africa',
-    canonicalUrl: `${BASE_URL}/get-started`,
-    ogType: 'website',
-  },
   resources: {
     title: 'Resources & Insights | Navigate Wealth',
     description:

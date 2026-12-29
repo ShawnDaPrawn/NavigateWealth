@@ -92,6 +92,7 @@ export function NavigatorVerificationSuccessPage() {
       </Link>
 
       <VerificationSuccessCard
+        signedIn={isAuthenticated}
         ctaHref={ctaPath}
         ctaText={ctaText}
         countdown={countdown}

@@ -37,9 +37,7 @@ export function ForgotPasswordSent({ email, onSendAnother, headingRef }: ForgotP
         <p className="nwfp-done-hint">
           Didn&apos;t receive the email? Check your spam folder or try again.
         </p>
-        <p className="nwfp-done-expiry nw-mono">
-          The reset link will expire in 15 minutes for security reasons.
-        </p>
+        <p className="nwfp-done-expiry nw-mono">The link works once, and only for a short time.</p>
       </div>
       <div className="nwfp-done-actions">
         <button type="button" className="nw-outline nwfp-again" onClick={onSendAnother}>
