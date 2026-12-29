@@ -7,11 +7,11 @@
  * authored HTML — the title and description are data and are escaped.
  *
  * The button is the only tracked link. It goes through the click-through
- * page (SPA, apex origin) which asks the server for a short-lived signed URL
+ * page (SPA) which asks the server for a short-lived signed URL
  * to the campaign's own PDF and records the read — no tracking pixel.
  */
 
-import { SITE_ORIGIN, SITE_ORIGIN_APEX } from '../../../utils/siteOrigin.ts';
+import { SITE_ORIGIN } from '../../../utils/siteOrigin.ts';
 import { createEmailTemplate, createPlainTextEmail } from './email-service.ts';
 import type { EmailFooterSettings } from './email-core.ts';
 import { PDF_LINK_ID } from './newsletter-studio-types.ts';
@@ -25,11 +25,7 @@ export const NEWSLETTER_REPLY_TO = {
   name: 'Navigate Wealth Support',
 };
 
-/**
- * SPA page that records the click and forwards to the signed PDF URL.
- * Apex origin on purpose: links in emails must open in the browser, not get
- * captured into the installed portal PWA (see SITE_ORIGIN_APEX docs).
- */
+/** SPA page that records the click and forwards to the signed PDF URL. */
 export const CLICK_THROUGH_PATH = '/newsletter/click';
 
 export function buildUnsubscribeUrl(email: string): string {
@@ -38,7 +34,7 @@ export function buildUnsubscribeUrl(email: string): string {
 
 export function buildClickThroughUrl(campaignId: string, token: string, linkId: string): string {
   const params = new URLSearchParams({ c: campaignId, t: token, l: linkId });
-  return `${SITE_ORIGIN_APEX}${CLICK_THROUGH_PATH}?${params.toString()}`;
+  return `${SITE_ORIGIN}${CLICK_THROUGH_PATH}?${params.toString()}`;
 }
 
 /** The tracked read link for one recipient. */

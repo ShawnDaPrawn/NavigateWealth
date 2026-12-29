@@ -22,6 +22,9 @@ vi.mock('../kv_store.tsx', async () =>
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
+vi.mock('../article-link-origin.ts', () => ({
+  articleLinkOrigin: vi.fn(async () => 'https://www.navigatewealth.co'),
+}));
 vi.mock('../newsletter-group-service.ts', () => ({
   backfillLegacyNewsletterSubscribersToGroup: vi.fn(async () => undefined),
 }));

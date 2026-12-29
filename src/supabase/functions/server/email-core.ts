@@ -15,6 +15,7 @@ import { getSesConfig, sendViaSes } from './email-transport-ses.ts';
 import { recordEmailDelivery } from './email-delivery-log.ts';
 import type { EmailKind } from '../../../shared/email/emailKinds.ts';
 import { emailText } from '../../../shared/email/emailText.ts';
+import { onWww } from '../../../utils/siteOrigin.ts';
 import {
   EMAIL_LAYOUT_FOOTER_DEFAULTS,
   renderEmailLayout,
@@ -228,11 +229,13 @@ export async function getEmailTemplate(id: string): Promise<EmailTemplate> {
   }
 
   // Merge default with custom data
-  return {
+  const template: EmailTemplate = {
     ...defaultTemplate,
     ...(templateData || {}),
     id, // Ensure ID is preserved
   };
+  // Rows stored before December 2026 name the address without www, where nothing answers.
+  return { ...template, buttonUrl: onWww(template.buttonUrl ?? '') };
 }
 
 export async function getFooterSettings(): Promise<EmailFooterSettings> {

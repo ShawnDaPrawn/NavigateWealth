@@ -6,14 +6,17 @@
  * attempting a tracked send, classifying a failure as retryable or terminal,
  * and the immediate blast that fans out across batches.
  *
- * The only mocked collaborator is `email-service.ts` — the provider boundary.
+ * The mocked collaborators are `email-service.ts` — the provider boundary — and
+ * the look at the website's other address (`article-link-origin.test.ts`).
  * Everything else runs for real against the in-memory KV, so the tracking
  * records these tests assert on are written by the production code paths.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { sendEmail } = vi.hoisted(() => ({
+const WWW = 'https://www.navigatewealth.co';
+const { sendEmail, articleLinkOrigin } = vi.hoisted(() => ({
   sendEmail: vi.fn(async () => ({ success: true })),
+  articleLinkOrigin: vi.fn(async (_path: string) => ''),
 }));
 
 vi.mock('../kv_store.tsx', async () =>
@@ -22,6 +25,7 @@ vi.mock('../kv_store.tsx', async () =>
 vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
+vi.mock('../article-link-origin.ts', () => ({ articleLinkOrigin }));
 vi.mock('../newsletter-group-service.ts', () => ({
   backfillLegacyNewsletterSubscribersToGroup: vi.fn(async () => undefined),
 }));
@@ -90,6 +94,7 @@ beforeEach(() => {
   kvStore.clear();
   sendEmail.mockReset();
   sendEmail.mockResolvedValue({ success: true });
+  articleLinkOrigin.mockReset().mockResolvedValue(WWW);
 });
 
 describe('resolvePublishedArticleForDelivery', () => {
@@ -137,7 +142,7 @@ describe('deliverTrackedNotificationRecord', () => {
 
     // The tracking token has to be on the link, or the open/read counters that
     // the engagement dashboard reports can never be attributed.
-    const trackedUrl = `https://navigatewealth.co/resources/article/${ARTICLE.slug}?nt=${record.token}`;
+    const trackedUrl = `${WWW}/resources/article/${ARTICLE.slug}?nt=${record.token}`;
     expect(html).toContain(trackedUrl);
     expect(text).toContain(trackedUrl);
     expect(html).toContain(
@@ -148,6 +153,20 @@ describe('deliverTrackedNotificationRecord', () => {
     expect(stored).toMatchObject({ deliveryStatus: 'sent', attemptCount: 1 });
     expect(stored?.sentAt).toBeTruthy();
     expect(stored?.deliveryError).toBeNull();
+  });
+
+  it('leaves www out of the link while the address without it shows the article', async () => {
+    publishArticle({ slug: 'renamed-slug' });
+    articleLinkOrigin.mockResolvedValue('https://navigatewealth.co');
+    const record = await newRecord();
+
+    await deliverTrackedNotificationRecord(ARTICLE, record);
+
+    // The page that is asked for is the one the email leads to.
+    expect(articleLinkOrigin).toHaveBeenCalledWith('/resources/article/renamed-slug');
+    expect(sendEmail.mock.calls[0][2]).toContain(
+      `"https://navigatewealth.co/resources/article/renamed-slug?nt=${record.token}"`,
+    );
   });
 
   it('does nothing at all for a record that already reached a terminal status', async () => {

@@ -115,9 +115,9 @@ describe('escapeHtml', () => {
 });
 
 describe('buildReadUrl / buildClickThroughUrl', () => {
-  it('targets the apex-origin click page with campaign, token and the pdf link id', () => {
+  it('targets the click page on www, where the website answers, with campaign, token and the pdf link id', () => {
     const url = new URL(buildReadUrl('c1', 't1'));
-    expect(url.origin).toBe('https://navigatewealth.co');
+    expect(url.origin).toBe('https://www.navigatewealth.co');
     expect(url.pathname).toBe('/newsletter/click');
     expect(url.searchParams.get('c')).toBe('c1');
     expect(url.searchParams.get('t')).toBe('t1');

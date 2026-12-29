@@ -11,9 +11,10 @@ export const SITE_ORIGIN = 'https://www.navigatewealth.co' as const;
  * served from the `www` host with `scope: "/"`, so Android mints a WebAPK whose
  * intent filter covers every `www` path and none of the apex.
  *
- * Use this ONLY for links sent to users out-of-band (e.g. article notification
- * emails) that must open on the public website rather than inside the
- * portal-only PWA. Everything else should keep using {@link SITE_ORIGIN}.
+ * Use this ONLY for article links that must open on the public website rather
+ * than inside the portal-only PWA, and only after the address has shown the
+ * article (the server's `article-link-origin.ts`): it depends on the domain's DNS,
+ * and in December 2026 it answered nobody. Everything else uses {@link SITE_ORIGIN}.
  *
  * IMPORTANT - the apex must *serve* these pages, never redirect them to `www`.
  * Android applies installed-app link capture to server redirects as well as to
@@ -32,6 +33,16 @@ export const SITE_ORIGIN_APEX = 'https://navigatewealth.co' as const;
  * install prompt - see `src/utils/pwa/escapeHost.ts`) compares against this.
  */
 export const SITE_ORIGIN_APEX_HOST = 'navigatewealth.co' as const;
+
+/**
+ * A link to the website, at the address where the website itself answers.
+ *
+ * Only its start is replaced, as text: the address of a button in an email can
+ * still hold fields that the sender fills in, and a URL parser would encode them.
+ */
+export function onWww(link: string): string {
+  return link.replace(/^https?:\/\/(?:www\.)?navigatewealth\.co(?:\.za)?(?=[/?#]|$)/i, SITE_ORIGIN);
+}
 
 export function siteAbsoluteUrl(path: string): string {
   const p = path.startsWith('/') ? path : `/${path}`;

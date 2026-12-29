@@ -20,7 +20,7 @@ const repoRoot = resolve(__dirname, '../..');
 const read = (file: string) => readFileSync(resolve(repoRoot, file), 'utf8');
 
 /** Names that stand for the address of the website, inside a template string. */
-const SITE = /^(?:SITE_ORIGIN|SITE|ARTICLE_EMAIL_LINK_ORIGIN|siteUrl)$/;
+const SITE = /^(?:SITE_ORIGIN|SITE|siteUrl)$/;
 const EXPRESSION = /\$\{((?:[^{}`'"]|'[^']*'|"[^"]*")*)\}/g;
 
 /** The source with every `${…}` replaced: by the site's address, or by `{}` for "anything". */
@@ -85,6 +85,26 @@ describe('addresses in the server’s emails and messages', () => {
   it('are all pages of the site', () => {
     const lost = links.filter(({ path }) => !known.some((page) => page.test(path)));
     expect(lost).toEqual([]);
+  });
+
+  it('name www, where the website itself answers', () => {
+    // The address without www depends on the domain's DNS alone. In December 2026
+    // it answered nobody, and every link that named it led to an error page.
+    const newsletter = execFileSync('git', ['ls-files', 'templates/newsletter'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+    })
+      .split('\n')
+      .filter((file) => /\.(html|json)$/.test(file))
+      .map((file) => ({ file, text: read(file) }));
+    expect(newsletter).toHaveLength(2);
+    const withoutWww = [...sources, ...newsletter].flatMap(({ file, text }) =>
+      [...text.matchAll(/https?:\/\/navigatewealth\.co\/[^\s'"`<>)\\|]*/g)].map(([hit]) => ({
+        file,
+        hit,
+      })),
+    );
+    expect(withoutWww).toEqual([]);
   });
 
   it('name an admin module that exists', () => {

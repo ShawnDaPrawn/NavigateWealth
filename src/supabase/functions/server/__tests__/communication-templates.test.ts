@@ -52,6 +52,18 @@ describe('email templates', () => {
     });
   });
 
+  it('sends people to the address the website answers on, whatever an older row holds', async () => {
+    const id = 'new_documents_notification';
+    store.set(`email_template:${id}`, { id, buttonUrl: 'https://navigatewealth.co/login' });
+    expect((await getEmailTemplate(id)).buttonUrl).toBe('https://www.navigatewealth.co/login');
+    expect((await getTemplateById(id))?.buttonUrl).toBe('https://www.navigatewealth.co/login');
+    // The link that a sender fills in, and an address elsewhere, stay as they are.
+    expect((await getEmailTemplate(ID)).buttonUrl).toBe('{{ .SigningUrl }}');
+    expect((await getEmailTemplate('goaml_scan_digest')).buttonUrl).toBe(
+      DEFAULT_TEMPLATES.goaml_scan_digest.buttonUrl,
+    );
+  });
+
   it('shows the body that is sent, not the unused copy older rows hold', async () => {
     store.set(`email_template:${ID}`, { id: ID, content: '<p>January</p>', enabled: true });
     expect((await getTemplateById(ID))?.content).toBe(DEFAULT_TEMPLATES[ID].bodyHtml);

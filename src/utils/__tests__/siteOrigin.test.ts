@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { normalizeNavigateWealthUrl, SITE_ORIGIN, siteAbsoluteUrl } from '../siteOrigin';
+import { normalizeNavigateWealthUrl, onWww, SITE_ORIGIN, siteAbsoluteUrl } from '../siteOrigin';
 
 describe('siteOrigin helpers', () => {
   it('builds canonical site URLs', () => {
@@ -28,5 +28,25 @@ describe('siteOrigin helpers', () => {
     expect(normalizeNavigateWealthUrl('https://linkedin.com/company/navigate-wealth')).toBe(
       'https://linkedin.com/company/navigate-wealth',
     );
+  });
+
+  it.each([
+    ['https://navigatewealth.co/login', `${SITE_ORIGIN}/login`],
+    ['http://navigatewealth.co', SITE_ORIGIN],
+    ['https://www.navigatewealth.co/admin?module=tasks', `${SITE_ORIGIN}/admin?module=tasks`],
+    // What a sender still has to fill in is kept to the letter.
+    [
+      'https://navigatewealth.co/request?id={{ .RequestId }}#now',
+      `${SITE_ORIGIN}/request?id={{ .RequestId }}#now`,
+    ],
+    ['{{ .SigningUrl }}', '{{ .SigningUrl }}'],
+    [
+      'https://navigatewealth.co.attacker.test/login',
+      'https://navigatewealth.co.attacker.test/login',
+    ],
+    ['https://goweb.fic.gov.za/', 'https://goweb.fic.gov.za/'],
+    ['', ''],
+  ])('puts a link to the website on www: %s', (link, expected) => {
+    expect(onWww(link)).toBe(expected);
   });
 });
