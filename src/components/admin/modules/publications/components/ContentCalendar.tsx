@@ -236,13 +236,25 @@ export function ContentCalendar({
             Today
           </Button>
           <div className="flex items-center gap-1 flex-wrap">
-            <Button variant="ghost" size="sm" onClick={goToPreviousMonth} className="h-8 w-8 p-0">
+            <Button
+              aria-label="Previous month"
+              variant="ghost"
+              size="sm"
+              onClick={goToPreviousMonth}
+              className="h-8 w-8 p-0"
+            >
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <span className="min-w-[120px] text-center text-sm font-semibold text-gray-900 sm:min-w-[160px]">
               {MONTH_NAMES[currentMonth]} {currentYear}
             </span>
-            <Button variant="ghost" size="sm" onClick={goToNextMonth} className="h-8 w-8 p-0">
+            <Button
+              aria-label="Next month"
+              variant="ghost"
+              size="sm"
+              onClick={goToNextMonth}
+              className="h-8 w-8 p-0"
+            >
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
@@ -298,6 +310,7 @@ export function ContentCalendar({
           {calendarDays.map((day, i) => (
             <button
               key={i}
+              aria-pressed={!!selectedDay && isSameDay(selectedDay.date, day.date)}
               onClick={() => setSelectedDay(day.articles.length > 0 ? day : null)}
               className={cn(
                 'min-h-[56px] p-1 border-b border-r border-gray-100 text-left transition-colors sm:min-h-[100px] sm:p-1.5',
@@ -437,13 +450,14 @@ export function ContentCalendar({
                   </div>
 
                   <Button
+                    aria-label={`Edit ${article.title}`}
                     variant="ghost"
                     size="sm"
                     onClick={(e) => {
                       e.stopPropagation();
                       onEditArticle(article);
                     }}
-                    className="h-7 w-7 p-0 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity"
+                    className="ds-reveal h-7 w-7 p-0"
                   >
                     <Edit2 className="h-3.5 w-3.5" />
                   </Button>

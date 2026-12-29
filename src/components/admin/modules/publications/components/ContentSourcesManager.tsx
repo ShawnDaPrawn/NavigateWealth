@@ -407,6 +407,7 @@ export function ContentSourcesManager({ onArticlesGenerated }: ContentSourcesMan
           />
           {searchQuery && (
             <button
+              aria-label="Clear search"
               onClick={() => setSearchQuery('')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
             >
@@ -585,6 +586,7 @@ export function ContentSourcesManager({ onArticlesGenerated }: ContentSourcesMan
                           <Power className="h-3.5 w-3.5" />
                         </Button>
                         <Button
+                          aria-label={`Edit ${source.name}`}
                           variant="ghost"
                           size="sm"
                           onClick={() => handleEdit(source)}
@@ -593,6 +595,7 @@ export function ContentSourcesManager({ onArticlesGenerated }: ContentSourcesMan
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
                         <Button
+                          aria-label={`Delete ${source.name}`}
                           variant="ghost"
                           size="sm"
                           onClick={() => setDeleteTarget(source)}

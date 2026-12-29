@@ -72,6 +72,7 @@ function ToolbarButton({
       type="button"
       variant="ghost"
       size="sm"
+      aria-pressed={isActive}
       onClick={onClick}
       disabled={disabled}
       title={title}

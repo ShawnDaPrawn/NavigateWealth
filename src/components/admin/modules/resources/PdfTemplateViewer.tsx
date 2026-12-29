@@ -13,6 +13,7 @@ import { printPdfPreview } from '../../../shared/pdf/pdfPrint';
 import { LETTER_CSS } from './templates/LetterheadPdfLayout';
 import type { LetterMeta } from './templates/LetterheadPdfLayout';
 import type { FormBlock } from './builder/types';
+import { Dialog, DialogContent, DialogTitle } from '../../../ui/dialog';
 import { ZoomIn, ZoomOut, Maximize, X, Download, FileText, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -57,8 +58,6 @@ export const PdfTemplateViewer = ({
   const [wordExporting, setWordExporting] = useState(false);
   const [pdfExporting, setPdfExporting] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
-
-  if (!open) return null;
 
   const handleZoomIn = () => setScale((prev) => Math.min(prev + 0.1, 2));
   const handleZoomOut = () => setScale((prev) => Math.max(prev - 0.1, 0.5));
@@ -128,11 +127,14 @@ export const PdfTemplateViewer = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 animate-in fade-in-0">
-      <div className="relative w-full max-w-6xl h-[90vh] bg-background rounded-lg shadow-lg flex flex-col overflow-hidden">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        hideCloseButton
+        className="flex h-[90vh] max-w-6xl flex-col gap-0 overflow-hidden p-0"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b bg-white z-10">
-          <h2 className="text-xl font-semibold">{title}</h2>
+          <DialogTitle className="text-xl leading-normal">{title}</DialogTitle>
 
           <div className="flex items-center gap-4">
             {/* Zoom Controls */}
@@ -206,6 +208,7 @@ export const PdfTemplateViewer = ({
             </div>
 
             <button
+              aria-label="Close"
               onClick={() => onOpenChange(false)}
               className="p-2 text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-100 transition-colors"
             >
@@ -224,7 +227,7 @@ export const PdfTemplateViewer = ({
             {children}
           </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };

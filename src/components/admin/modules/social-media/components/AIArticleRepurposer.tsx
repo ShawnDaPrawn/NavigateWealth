@@ -8,7 +8,7 @@
  * @module social-media/components/AIArticleRepurposer
  */
 
-import React, { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../ui/card';
 import { Button } from '../../../../ui/button';
 import { Badge } from '../../../../ui/badge';
@@ -31,10 +31,6 @@ import {
   Check,
   Copy,
   ArrowRight,
-  Linkedin,
-  Instagram,
-  Facebook,
-  Twitter,
   AlertCircle,
   Inbox,
   RefreshCw,
@@ -53,7 +49,8 @@ import type {
   GeneratedImage,
   GeneratePostTextInput,
 } from '../types';
-import { BRAND } from '../constants';
+import { AI_PLATFORM_CONFIG, BRAND } from '../constants';
+import { PlatformPicker } from './PlatformPicker';
 import { ErrorState } from '../../../layout/page';
 import { Skeleton } from '../../../../ui/skeleton';
 
@@ -76,13 +73,6 @@ interface PublishedArticle {
 // ============================================================================
 // Constants
 // ============================================================================
-
-const PLATFORM_CONFIG: Record<SocialAIPlatform, { label: string; icon: React.ReactNode }> = {
-  linkedin: { label: 'LinkedIn', icon: <Linkedin className="h-4 w-4" /> },
-  instagram: { label: 'Instagram', icon: <Instagram className="h-4 w-4" /> },
-  facebook: { label: 'Facebook', icon: <Facebook className="h-4 w-4" /> },
-  x: { label: 'X (Twitter)', icon: <Twitter className="h-4 w-4" /> },
-};
 
 const TONE_OPTIONS: { value: ContentTone; label: string }[] = [
   { value: 'professional', label: 'Professional' },
@@ -389,6 +379,7 @@ export function AIArticleRepurposer({ onUseContent }: AIArticleRepurposerProps) 
                   <button
                     key={article.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setSelectedArticle(isSelected ? null : article)}
                     className={`w-full text-left p-3 rounded-lg border transition-all ${isSelected ? 'border-emerald-500 bg-emerald-50 ring-1 ring-emerald-200' : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50'}`}
                   >
@@ -433,26 +424,7 @@ export function AIArticleRepurposer({ onUseContent }: AIArticleRepurposerProps) 
             {/* Platform Selection */}
             <div className="space-y-2">
               <Label className="text-sm font-medium">Target Platforms</Label>
-              <div className="flex flex-wrap gap-2">
-                {(
-                  Object.entries(PLATFORM_CONFIG) as [
-                    SocialAIPlatform,
-                    (typeof PLATFORM_CONFIG)[SocialAIPlatform],
-                  ][]
-                ).map(([key, config]) => {
-                  const isSelected = selectedPlatforms.includes(key);
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => togglePlatform(key)}
-                      className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition-all duration-150 ${isSelected ? 'bg-gray-50 text-gray-900 border-current' : 'bg-white text-gray-500 border-gray-200 hover:border-gray-300'}`}
-                    >
-                      {config.icon} {config.label} {isSelected && <Check className="h-3 w-3" />}
-                    </button>
-                  );
-                })}
-              </div>
+              <PlatformPicker chosen={selectedPlatforms} onPress={togglePlatform} />
             </div>
 
             {/* Tone & Goal */}
@@ -564,9 +536,9 @@ export function AIArticleRepurposer({ onUseContent }: AIArticleRepurposerProps) 
                       </SelectTrigger>
                       <SelectContent>
                         {(
-                          Object.entries(PLATFORM_CONFIG) as [
+                          Object.entries(AI_PLATFORM_CONFIG) as [
                             SocialAIPlatform,
-                            (typeof PLATFORM_CONFIG)[SocialAIPlatform],
+                            (typeof AI_PLATFORM_CONFIG)[SocialAIPlatform],
                           ][]
                         ).map(([key, config]) => (
                           <SelectItem key={key} value={key}>
@@ -683,7 +655,7 @@ export function AIArticleRepurposer({ onUseContent }: AIArticleRepurposerProps) 
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {generatedPosts.map((post) => {
-              const config = PLATFORM_CONFIG[post.platform];
+              const config = AI_PLATFORM_CONFIG[post.platform];
               const isCopied = copiedPlatform === post.platform;
               return (
                 <Card key={post.platform} className="bg-gray-50 border">

@@ -94,6 +94,7 @@ export const SmartClauseBlock: BlockDefinition = {
         <div className="space-y-1.5">
           <Label className="text-xs">Content</Label>
           <RichTextEditor
+            label="Content"
             value={data.content || ''}
             onChange={(html) => onChange('content', html)}
             placeholder="Draft the clause text. Use the {x} button to insert data variables…"

@@ -111,7 +111,7 @@ it('passes the chosen template including the full article body', async () => {
 });
 
 it('opens inline image insertion from the editor and prevents inserting a blank URL', async () => {
-  workspace(<RichTextEditor value="<p>Market watch</p>" onChange={vi.fn()} />);
+  workspace(<RichTextEditor label="Article Body" value="<p>Market watch</p>" onChange={vi.fn()} />);
   fireEvent.click(await screen.findByTitle('Insert Image'));
   expect(
     screen.getAllByRole('button', { name: 'Insert Image' }).at(-1)!.hasAttribute('disabled'),

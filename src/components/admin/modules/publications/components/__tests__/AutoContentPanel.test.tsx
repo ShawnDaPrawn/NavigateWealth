@@ -62,8 +62,8 @@ it('only applies automatic publication and scheduling changes after confirmation
   click(config.description);
   await screen.findByText(/No runs yet/);
   const publish = screen.getByRole('switch');
-  const schedule = screen.getByRole('combobox');
-  expect(screen.getByText('Every week')).toBeTruthy();
+  const schedule = screen.getByRole<HTMLSelectElement>('combobox');
+  expect(schedule.selectedOptions[0].textContent).toBe('Every week');
   api.updateConfig.mockRejectedValueOnce(new Error('offline'));
   fireEvent.click(publish);
   await waitFor(() =>
@@ -77,7 +77,7 @@ it('only applies automatic publication and scheduling changes after confirmation
   }
   for (const hours of [24, 6, 48, 336, 0]) {
     change(schedule, String(hours));
-    await waitFor(() => expect((schedule as HTMLSelectElement).value).toBe(String(hours)));
+    await waitFor(() => expect(schedule.value).toBe(String(hours)));
     expect(api.updateConfig).toHaveBeenLastCalledWith(id, { scheduleIntervalHours: hours });
   }
   api.updateConfig.mockResolvedValueOnce({ ...config, enabled: false });

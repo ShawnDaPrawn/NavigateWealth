@@ -92,6 +92,7 @@ export const FinancialTableBlock: BlockDefinition = {
           <div className="flex items-center justify-between">
             <Label className="text-xs font-semibold uppercase text-gray-500">Items</Label>
             <Button
+              aria-label="Add item"
               variant="ghost"
               size="sm"
               className="h-6 w-6 p-0"
@@ -129,6 +130,7 @@ export const FinancialTableBlock: BlockDefinition = {
                   />
                 </div>
                 <Button
+                  aria-label={`Remove item ${idx + 1}`}
                   variant="ghost"
                   size="icon"
                   className="h-7 w-7 shrink-0 text-red-400 hover:text-red-500 mt-1"

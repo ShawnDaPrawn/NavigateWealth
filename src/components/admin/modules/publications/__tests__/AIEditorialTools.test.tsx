@@ -239,7 +239,7 @@ it('continues from the last 2,000 characters before the cursor and inserts witho
   expect(editor.getText()).toBe(before + 'NextEnd');
 });
 
-it('keeps analysis read-only, shows warnings and limits full-article requests to 8,000 characters', async () => {
+it('keeps analysis read-only, shows warnings and reads the whole article for a check', async () => {
   const content = 'b'.repeat(8000);
   const { editor } = panel(content + 'Tail');
   AI.generate
@@ -276,7 +276,12 @@ it('keeps analysis read-only, shows warnings and limits full-article requests to
     'seo_optimize',
     'headline',
   ]);
-  for (const [request] of AI.generate.mock.calls) expect(request.content).toBe(content);
+  // A headline needs only the opening; a check that stops half way would mislead.
+  expect(AI.generate.mock.calls.map(([request]) => request.content)).toEqual([
+    content + 'Tail',
+    content + 'Tail',
+    content,
+  ]);
   expect(editor.getText()).toBe(content + 'Tail');
 });
 

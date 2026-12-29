@@ -21,6 +21,7 @@ import { StatusBadge } from './StatusBadge';
 import { formatDate, getArticleImageUrl } from '../utils';
 import type { Article } from '../types';
 import { ImageWithFallback } from '../../../../shared/ImageWithFallback';
+import { pressable } from '@/utils/pressable';
 
 interface ArticleCardProps {
   /** The article data to display */
@@ -67,7 +68,7 @@ export function ArticleCard({
 
   return (
     <div
-      onClick={onClick}
+      {...(onClick && pressable(onClick))}
       className={`bg-white border border-gray-200 rounded-lg overflow-hidden hover:shadow-lg transition-shadow ${
         onClick ? 'cursor-pointer' : ''
       } ${className || ''}`}
@@ -164,7 +165,7 @@ export function ArticleCardCompact({
 
   return (
     <div
-      onClick={onClick}
+      {...(onClick && pressable(onClick))}
       className={`flex items-center justify-between p-4 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors ${
         onClick ? 'cursor-pointer' : ''
       } ${className || ''}`}

@@ -59,6 +59,7 @@ export function CategoryFilterButton({
 }) {
   return (
     <button
+      aria-pressed={isActive}
       onClick={onClick}
       className={`px-4 py-2 rounded-lg text-sm transition-colors ${
         isActive ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'

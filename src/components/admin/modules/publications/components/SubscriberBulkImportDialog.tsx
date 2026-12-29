@@ -27,6 +27,7 @@ import {
 import { toast } from 'sonner';
 import { parseSubscriberFile } from '../utils';
 import { useBulkUpload } from '../hooks/useNewsletterMutations';
+import { pressable } from '@/utils/pressable';
 
 interface SubscriberBulkImportDialogProps {
   bulkOpen: boolean;
@@ -110,7 +111,7 @@ export function SubscriberBulkImportDialog({
               <Label>Upload File</Label>
               <div
                 className="border-2 border-dashed rounded-lg p-6 text-center hover:border-purple-300 hover:bg-purple-50/30 transition-colors cursor-pointer"
-                onClick={() => fileInputRef.current?.click()}
+                {...pressable(() => fileInputRef.current?.click())}
                 onDragOver={(e) => {
                   e.preventDefault();
                   e.currentTarget.classList.add('border-purple-400', 'bg-purple-50/50');

@@ -25,6 +25,7 @@ import { Button } from '../../../../ui/button';
 import { cn } from '../../../../ui/utils';
 import { Skeleton } from '../../../../ui/skeleton';
 import { Badge } from '../../../../ui/badge';
+import { Label } from '../../../../ui/label';
 import { PublicationsAPI } from '../api';
 import type { ContentTemplate, CreateTemplateInput, UpdateTemplateInput } from '../types';
 import { toast } from 'sonner';
@@ -89,7 +90,7 @@ function TemplateForm({ template, onSave }: TemplateFormProps) {
       <div className="grid grid-cols-[80px_1fr] gap-4">
         {/* Icon */}
         <div>
-          <label className="text-xs font-medium text-gray-700 block mb-1">Icon</label>
+          <Label className="text-xs font-medium text-gray-700 block mb-1">Icon</Label>
           <input
             type="text"
             value={icon}
@@ -154,9 +155,9 @@ function TemplateForm({ template, onSave }: TemplateFormProps) {
 
       {/* Tags */}
       <div>
-        <label className="text-xs font-medium text-gray-700 block mb-1">
+        <Label className="text-xs font-medium text-gray-700 block mb-1">
           Tags (comma-separated)
-        </label>
+        </Label>
         <input
           type="text"
           value={tags}
@@ -168,7 +169,7 @@ function TemplateForm({ template, onSave }: TemplateFormProps) {
 
       {/* Body HTML */}
       <div>
-        <label className="text-xs font-medium text-gray-700 block mb-1">Content (HTML)</label>
+        <Label className="text-xs font-medium text-gray-700 block mb-1">Content (HTML)</Label>
         <textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}

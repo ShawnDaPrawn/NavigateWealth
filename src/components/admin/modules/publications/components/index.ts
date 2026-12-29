@@ -44,7 +44,6 @@ export type {
 export { SearchInput } from './SearchInput';
 
 // Interaction
-export { ConfirmDialog, useConfirmDialog } from './ConfirmDialog';
 export { ActionMenu } from './ActionMenu';
 export type { ActionMenuItem } from './ActionMenu';
 export { Pagination, PaginationInfo } from './Pagination';

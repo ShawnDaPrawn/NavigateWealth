@@ -75,6 +75,7 @@ export function QuickAddDialog({
               size="sm"
               className={`h-7 text-xs ${quickAddCategory === cat ? 'text-white' : ''}`}
               style={quickAddCategory === cat ? { backgroundColor: BRAND.navy } : undefined}
+              aria-pressed={quickAddCategory === cat}
               onClick={() => setQuickAddCategory(cat)}
             >
               {cat === 'all' ? 'All' : CATEGORY_LABELS[cat]}

@@ -109,6 +109,7 @@ export const NonBreakingSignatureBlock = {
                 />
               </div>
               <Button
+                aria-label={`Remove signatory ${i + 1}`}
                 variant="ghost"
                 size="sm"
                 onClick={() => removeSignatory(i)}

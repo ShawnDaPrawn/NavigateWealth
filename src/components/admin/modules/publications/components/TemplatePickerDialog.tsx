@@ -10,9 +10,10 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { cleanHtml } from '@/utils/safeHtml';
-import { FileText, Search, Sparkles, X, ChevronRight, Check, Zap } from 'lucide-react';
+import { FileText, Search, Sparkles, ChevronRight, Check, Zap } from 'lucide-react';
 import { Button } from '../../../../ui/button';
 import { Badge } from '../../../../ui/badge';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../../ui/dialog';
 import { cn } from '../../../../ui/utils';
 import { PublicationsAPI } from '../api';
 import type { ContentTemplate } from '../types';
@@ -117,27 +118,22 @@ export function TemplatePickerDialog({
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col mx-4">
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="flex max-h-[85vh] max-w-3xl flex-col gap-0 rounded-2xl p-0">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+        <div className="px-6 py-4 border-b border-gray-200">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-purple-100 flex items-center justify-center">
               <Sparkles className="h-4.5 w-4.5 text-purple-600" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold text-gray-900">Choose a Template</h2>
-              <p className="text-xs text-gray-500">
+              <DialogTitle>Choose a Template</DialogTitle>
+              <DialogDescription className="mt-1 text-xs">
                 Start with a pre-built structure or a blank canvas
-              </p>
+              </DialogDescription>
             </div>
           </div>
-          <Button variant="ghost" size="sm" onClick={onClose} className="h-8 w-8 p-0">
-            <X className="h-4 w-4" />
-          </Button>
         </div>
 
         {/* Search */}
@@ -148,6 +144,7 @@ export function TemplatePickerDialog({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search templates"
               placeholder="Search templates..."
               className="w-full pl-9 pr-4 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition-colors"
             />
@@ -185,6 +182,7 @@ export function TemplatePickerDialog({
                 return (
                   <button
                     key={template.id}
+                    aria-pressed={isSelected}
                     onClick={() => {
                       setSelectedId(template.id);
                       setPreviewTemplate(template);
@@ -211,7 +209,7 @@ export function TemplatePickerDialog({
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-semibold text-gray-900">{template.name}</h3>
+                        <p className="text-sm font-semibold text-gray-900">{template.name}</p>
                         {isSelected && <Check className="h-4 w-4 text-purple-600 flex-shrink-0" />}
                       </div>
                       <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">
@@ -298,7 +296,7 @@ export function TemplatePickerDialog({
             </Button>
           </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

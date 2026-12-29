@@ -192,21 +192,16 @@ export function NewsletterList({
               <ul>
                 {visible.map((campaign) => (
                   <li key={campaign.id}>
-                    <div
-                      role="link"
-                      tabIndex={0}
-                      onClick={() => onOpen(campaign.id)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          onOpen(campaign.id);
-                        }
-                      }}
-                      className="ds-todo-row cursor-pointer focus:outline-none focus-visible:bg-[#fbfaf7]"
-                    >
+                    <div onClick={() => onOpen(campaign.id)} className="ds-todo-row cursor-pointer">
                       <div className="grow">
                         <div className="flex flex-wrap items-center gap-2">
-                          <b className="truncate">{campaign.title}</b>
+                          {/* Its press goes on to the row. */}
+                          <button
+                            type="button"
+                            className="max-w-full truncate text-left font-medium"
+                          >
+                            {campaign.title}
+                          </button>
                           <CampaignStatusBadge status={campaign.status} />
                           {campaign.source === 'routine' && campaign.status === 'draft' ? (
                             <span className="ds-pill warn">From monthly routine</span>

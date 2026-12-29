@@ -64,6 +64,7 @@ export const BeneficiaryTableBlock: BlockDefinition = {
           <Label className="text-xs">Number of Rows</Label>
           <div className="flex items-center gap-2 flex-wrap">
             <Button
+              aria-label="One row fewer"
               variant="outline"
               size="icon"
               className="h-8 w-8"
@@ -80,6 +81,7 @@ export const BeneficiaryTableBlock: BlockDefinition = {
               {(block.data as BeneficiaryTableData).rowCount || 3}
             </span>
             <Button
+              aria-label="One row more"
               variant="outline"
               size="icon"
               className="h-8 w-8"

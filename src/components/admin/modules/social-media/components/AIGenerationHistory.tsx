@@ -334,17 +334,21 @@ export function AIGenerationHistory({ onUseText, onUseImage }: AIGenerationHisto
               {/* View toggle */}
               <div className="flex items-center justify-end gap-1 flex-wrap">
                 <Button
+                  aria-label="Show as a grid"
                   variant={imageView === 'grid' ? 'secondary' : 'ghost'}
                   size="sm"
                   className="h-7 w-7 p-0"
+                  aria-pressed={imageView === 'grid'}
                   onClick={() => setImageView('grid')}
                 >
                   <Grid3X3 className="h-3.5 w-3.5" />
                 </Button>
                 <Button
+                  aria-label="Show as a list"
                   variant={imageView === 'list' ? 'secondary' : 'ghost'}
                   size="sm"
                   className="h-7 w-7 p-0"
+                  aria-pressed={imageView === 'list'}
                   onClick={() => setImageView('list')}
                 >
                   <List className="h-3.5 w-3.5" />
@@ -371,10 +375,11 @@ export function AIGenerationHistory({ onUseText, onUseImage }: AIGenerationHisto
                         </div>
 
                         {/* Overlay on hover */}
-                        <div className="absolute inset-0 rounded-lg bg-black/0 group-hover:bg-black/40 transition-all flex items-end opacity-0 group-hover:opacity-100">
+                        <div className="ds-reveal absolute inset-0 rounded-lg bg-black/40 flex items-end">
                           <div className="p-2 w-full flex items-center justify-between">
                             <div className="flex items-center gap-1 flex-wrap">
                               <Button
+                                aria-label="Download picture"
                                 variant="secondary"
                                 size="sm"
                                 className="h-6 text-[10px] px-2"

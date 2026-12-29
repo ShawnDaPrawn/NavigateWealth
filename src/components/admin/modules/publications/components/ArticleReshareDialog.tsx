@@ -204,6 +204,7 @@ export function ArticleReshareDialog({ article, open, onOpenChange }: ArticleRes
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
+                        aria-pressed={targetMode === 'selected'}
                         onClick={() => {
                           setTargetMode('selected');
                           setPreviewResult(null);
@@ -226,6 +227,7 @@ export function ArticleReshareDialog({ article, open, onOpenChange }: ArticleRes
 
                       <button
                         type="button"
+                        aria-pressed={targetMode === 'all'}
                         onClick={() => {
                           setTargetMode('all');
                           setPreviewResult(null);

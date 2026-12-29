@@ -229,7 +229,7 @@ export function PublicationsSettings() {
                 {message.text}
               </p>
             </div>
-            <button onClick={() => setMessage(null)}>
+            <button aria-label="Close this message" onClick={() => setMessage(null)}>
               <span
                 className={`text-sm ${
                   message.type === 'success' ? 'text-green-600' : 'text-red-600'

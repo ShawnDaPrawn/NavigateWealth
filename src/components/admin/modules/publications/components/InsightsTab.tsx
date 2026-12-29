@@ -312,17 +312,20 @@ export const InsightsTab = memo(function InsightsTab({
                         <span className="truncate">{article.author_name || 'Navigate Wealth'}</span>
                       </div>
                       {article.slug || article.id ? (
-                        <Link to={`/resources/article/${article.slug || article.id}`}>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-purple-600 hover:text-purple-700 hover:bg-purple-50 -mr-2 flex-shrink-0"
-                            aria-label={`Read ${article.title}`}
+                        <Button
+                          asChild
+                          variant="ghost"
+                          size="sm"
+                          className="text-purple-600 hover:text-purple-700 hover:bg-purple-50 -mr-2 flex-shrink-0"
+                        >
+                          <Link
+                            to={`/resources/article/${article.slug || article.id}`}
+                            aria-label={`Read more: ${article.title}`}
                           >
                             Read More
                             <ArrowRight className="ml-2 h-4 w-4" />
-                          </Button>
-                        </Link>
+                          </Link>
+                        </Button>
                       ) : (
                         <Button
                           variant="ghost"

@@ -61,6 +61,7 @@ export function PdfDropzone({
         ref={inputRef}
         id={inputId}
         type="file"
+        aria-label="Newsletter PDF"
         accept="application/pdf,.pdf"
         className="sr-only"
         disabled={disabled || pending}

@@ -224,7 +224,7 @@ export function ContentSourceDialogs({
             {/* Pipelines */}
             <div className="space-y-2">
               <Label>Assign to Pipelines</Label>
-              <div className="flex flex-wrap gap-2">
+              <div role="group" className="flex flex-wrap gap-2">
                 {(Object.entries(PIPELINE_LABELS) as [PipelineId, string][]).map(([id, label]) => {
                   // Calendar content is not RSS-driven
                   if (id === 'calendar_content') return null;
@@ -233,6 +233,7 @@ export function ContentSourceDialogs({
                     <button
                       key={id}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => togglePipeline(id)}
                       className={cn(
                         'px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors',

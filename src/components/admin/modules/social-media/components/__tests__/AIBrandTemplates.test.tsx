@@ -36,8 +36,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// The edit and delete controls on the single custom card have icons only.
-const templateActions = () => screen.getAllByRole('button', { name: '' });
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const fill = (placeholder: RegExp, value: string) =>
   fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } });
@@ -91,7 +89,7 @@ it('validates required fields and saves the chosen platform and branding', async
 it('keeps unsaved changes after a failed update and retries against the same template', async () => {
   library.updateTemplate.mockRejectedValueOnce(new Error('offline'));
   render(<AIBrandTemplates />);
-  fireEvent.click(templateActions()[0]);
+  click(`Edit ${template.name}`);
   expect(screen.getByDisplayValue(template.topicPrompt)).toBeTruthy();
   fill(/Short description/, 'Updated advice');
   await act(async () => {
@@ -110,7 +108,7 @@ it('keeps unsaved changes after a failed update and retries against the same tem
 it('cancels deletion, then clears the selected template only on confirmation', async () => {
   render(<AIBrandTemplates />);
   fireEvent.click(screen.getByText(template.name));
-  const remove = templateActions()[1];
+  const remove = screen.getByRole('button', { name: `Delete ${template.name}` });
   fireEvent.click(remove);
   click('Cancel');
   expect(library.deleteTemplate).not.toHaveBeenCalled();

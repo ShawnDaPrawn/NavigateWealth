@@ -160,16 +160,19 @@ export function MiniBar({
   value,
   tone = 'purple',
   className,
+  'aria-label': label,
 }: {
   value: number;
   tone?: Tone;
   className?: string;
+  'aria-label': string;
 }) {
   const clamped = Math.max(0, Math.min(100, value || 0));
   return (
     <div
       className={cn('h-1.5 w-full overflow-hidden rounded-full bg-muted', className)}
       role="progressbar"
+      aria-label={label}
       aria-valuenow={Math.round(clamped)}
       aria-valuemin={0}
       aria-valuemax={100}

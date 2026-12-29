@@ -60,11 +60,17 @@ export function CategoryFilter({
       <ScrollRow className="gap-2 p-0.5 sm:flex-wrap sm:overflow-visible">
         {/* All Categories Badge */}
         <Badge
+          asChild
           variant={selectedCategory === 'all' ? 'default' : 'outline'}
           className="cursor-pointer px-3 py-1.5 text-sm"
-          onClick={() => onCategoryChange('all')}
         >
-          All ({totalCount})
+          <button
+            type="button"
+            aria-pressed={selectedCategory === 'all'}
+            onClick={() => onCategoryChange('all')}
+          >
+            All ({totalCount})
+          </button>
         </Badge>
 
         {/* Individual Category Badges */}
@@ -78,13 +84,19 @@ export function CategoryFilter({
 
           return (
             <Badge
+              asChild
               key={category.id}
               variant={selectedCategory === category.id ? 'default' : 'outline'}
               className="cursor-pointer px-3 py-1.5 text-sm flex items-center gap-1.5"
-              onClick={() => onCategoryChange(category.id)}
             >
-              {showIcons && Icon && <Icon className="w-3.5 h-3.5" />}
-              {category.name} ({count})
+              <button
+                type="button"
+                aria-pressed={selectedCategory === category.id}
+                onClick={() => onCategoryChange(category.id)}
+              >
+                {showIcons && Icon && <Icon className="w-3.5 h-3.5" />}
+                {category.name} ({count})
+              </button>
             </Badge>
           );
         })}

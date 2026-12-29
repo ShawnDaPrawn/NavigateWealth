@@ -121,12 +121,13 @@ describe('NewsletterList', () => {
     renderR(<NewsletterList caps={caps} onOpen={onOpen} onNew={vi.fn()} />);
 
     expect(screen.getByText('Waiting for your review')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'From the routine' }));
+    // Once in the note at the top, once in the list.
+    fireEvent.click(screen.getAllByRole('button', { name: 'From the routine' })[0]);
     expect(onOpen).toHaveBeenCalledWith('r1');
 
     // The board puts delivery figures in the row's meta line.
     expect(screen.getByText(/198 delivered · 25\.3% read/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('link', { name: /August issue/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'August issue' }));
     expect(onOpen).toHaveBeenCalledWith('s1');
   });
 
@@ -169,6 +170,20 @@ describe('NewsletterList', () => {
     expect(screen.getByText(/Delete “Draft one”\?/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(hooks.remove.mutate).toHaveBeenCalledWith('d1'));
+  });
+
+  // The row took both keys, so Delete could be pressed with the mouse only; and
+  // inside a row that is itself a link, a screen reader does not find it.
+  it('opens a row with the button of its title, and leaves the keys on Delete alone', () => {
+    hooks.campaigns.data = result([campaign({ id: 'd1', title: 'Draft one' })]);
+    const onOpen = vi.fn();
+    renderR(<NewsletterList caps={caps} onOpen={onOpen} onNew={vi.fn()} />);
+    const remove = screen.getByRole('button', { name: 'Delete Draft one' });
+    expect(remove.parentElement?.closest('button, [role="link"], [role="button"]')).toBeNull();
+    for (const key of ['Enter', ' ']) expect(fireEvent.keyDown(remove, { key })).toBe(true);
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Draft one' }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith('d1');
   });
 
   it('shows an error state with retry', () => {

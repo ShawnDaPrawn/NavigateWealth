@@ -98,6 +98,7 @@ export const CheckboxTableBlock: BlockDefinition = {
           <div className="flex items-center justify-between">
             <Label className="text-xs font-semibold uppercase text-gray-500">Columns</Label>
             <Button
+              aria-label="Add column"
               variant="ghost"
               size="sm"
               className="h-6 w-6 p-0"
@@ -123,6 +124,7 @@ export const CheckboxTableBlock: BlockDefinition = {
                   placeholder="Column Header"
                 />
                 <Button
+                  aria-label={`Remove column ${idx + 1}`}
                   variant="ghost"
                   size="icon"
                   className="h-8 w-8 shrink-0 text-red-400 hover:text-red-500"
@@ -146,6 +148,7 @@ export const CheckboxTableBlock: BlockDefinition = {
           <div className="flex items-center justify-between">
             <Label className="text-xs font-semibold uppercase text-gray-500">Rows</Label>
             <Button
+              aria-label="Add row"
               variant="ghost"
               size="sm"
               className="h-6 w-6 p-0"
@@ -171,6 +174,7 @@ export const CheckboxTableBlock: BlockDefinition = {
                   placeholder="Row Label"
                 />
                 <Button
+                  aria-label={`Remove row ${idx + 1}`}
                   variant="ghost"
                   size="icon"
                   className="h-8 w-8 shrink-0 text-red-400 hover:text-red-500"

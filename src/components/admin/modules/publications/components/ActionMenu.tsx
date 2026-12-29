@@ -52,6 +52,8 @@ export function ActionMenu({ items, className }: ActionMenuProps) {
     <div ref={menuRef} className={`relative ${className || ''}`}>
       {/* Trigger Button */}
       <button
+        aria-label="More actions"
+        aria-expanded={isOpen}
         onClick={(e) => {
           e.stopPropagation();
           setIsOpen(!isOpen);

@@ -16,7 +16,7 @@ import React, { useState, useRef } from 'react';
 import { Card, CardContent } from '../../../../ui/card';
 import { Button } from '../../../../ui/button';
 import { cn } from '../../../../ui/utils';
-import { ErrorState } from '../../../layout/page';
+import { DsSegmented, ErrorState } from '../../../layout/page';
 import { Badge } from '../../../../ui/badge';
 import { Input } from '../../../../ui/input';
 import { Skeleton } from '../../../../ui/skeleton';
@@ -429,21 +429,12 @@ export function NewsletterSubscribers() {
           <div className="flex items-center gap-2">
             <Calendar className="h-4 w-4 text-muted-foreground" />
             <span className="text-xs text-muted-foreground font-medium">Time range:</span>
-            <div className="flex items-center border rounded-lg overflow-hidden">
-              {UNSUB_TIME_RANGE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  onClick={() => setUnsubTimeRange(opt.value as UnsubTimeRange)}
-                  className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    unsubTimeRange === opt.value
-                      ? 'bg-red-100 text-red-700'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-gray-50'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            <DsSegmented
+              label="Time range"
+              value={unsubTimeRange}
+              onChange={setUnsubTimeRange}
+              options={UNSUB_TIME_RANGE_OPTIONS}
+            />
           </div>
         </div>
       )}
@@ -700,6 +691,7 @@ function SubscriberRow({ sub, onEdit, onRemove, onResubscribe }: SubscriberRowPr
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
+                aria-label={`Edit ${sub.email}`}
                 size="icon"
                 variant="ghost"
                 className="h-7 w-7 text-blue-500 hover:text-blue-700 hover:bg-blue-50"
@@ -714,6 +706,7 @@ function SubscriberRow({ sub, onEdit, onRemove, onResubscribe }: SubscriberRowPr
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
+                  aria-label={`Remove ${sub.email}`}
                   size="icon"
                   variant="ghost"
                   className="h-7 w-7 text-red-400 hover:text-red-600 hover:bg-red-50"
@@ -729,6 +722,7 @@ function SubscriberRow({ sub, onEdit, onRemove, onResubscribe }: SubscriberRowPr
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
+                  aria-label={`Subscribe ${sub.email} again`}
                   size="icon"
                   variant="ghost"
                   className="h-7 w-7 text-green-500 hover:text-green-700 hover:bg-green-50"

@@ -9,6 +9,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { type Category } from '../types';
 import { Button } from '../../../../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../ui/card';
+import { Label } from '../../../../ui/label';
 import { ImageUploader } from '../ImageUploader';
 import { RichTextEditor } from '../RichTextEditor';
 import {
@@ -78,9 +79,9 @@ export function EditorTabContent({
             />
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <Label className="block text-sm font-medium text-gray-700 mb-1">
                 URL Slug <span className="text-red-500">*</span>
-              </label>
+              </Label>
               <div className="flex items-center gap-2">
                 <input
                   type="text"
@@ -117,10 +118,11 @@ export function EditorTabContent({
             />
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-3">
+              <Label className="block text-sm font-medium text-gray-700 mb-3">
                 Article Body <span className="text-red-500">*</span>
-              </label>
+              </Label>
               <RichTextEditor
+                label="Article Body"
                 value={formData.body ?? ''}
                 onChange={(value) => updateField('body', value)}
                 placeholder='Start writing, or type "/" for commands…'

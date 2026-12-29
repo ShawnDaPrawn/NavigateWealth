@@ -630,7 +630,7 @@ export function ArticleEditor({
           <div className="flex-1">
             <p className="text-sm text-green-600">{successMessage}</p>
           </div>
-          <button onClick={() => setSuccessMessage(null)}>
+          <button aria-label="Close this message" onClick={() => setSuccessMessage(null)}>
             <X className="h-4 w-4 text-green-600" />
           </button>
         </div>
@@ -643,7 +643,7 @@ export function ArticleEditor({
           <div className="flex-1">
             <p className="text-sm text-red-600">{error}</p>
           </div>
-          <button onClick={() => setError(null)}>
+          <button aria-label="Close this message" onClick={() => setError(null)}>
             <X className="h-4 w-4 text-red-600" />
           </button>
         </div>

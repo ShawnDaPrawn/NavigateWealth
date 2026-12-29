@@ -7,7 +7,7 @@
  * @module social-media/components/AIBundleGenerator
  */
 
-import React, { useState, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../ui/card';
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
@@ -27,10 +27,6 @@ import {
   Loader2,
   Copy,
   Check,
-  Linkedin,
-  Instagram,
-  Facebook,
-  Twitter,
   ArrowRight,
   Layers,
   Image as ImageIcon,
@@ -38,7 +34,8 @@ import {
   Download,
 } from 'lucide-react';
 import { useSocialMediaAI } from '../hooks/useSocialMediaAI';
-import { BRAND } from '../constants';
+import { AI_PLATFORM_CONFIG, BRAND } from '../constants';
+import { PlatformPicker } from './PlatformPicker';
 import type {
   SocialAIPlatform,
   ContentTone,
@@ -54,25 +51,6 @@ import { Skeleton } from '../../../../ui/skeleton';
 // ============================================================================
 // Constants
 // ============================================================================
-
-const PLATFORM_CONFIG: Record<SocialAIPlatform, { label: string; icon: React.ReactNode }> = {
-  linkedin: {
-    label: 'LinkedIn',
-    icon: <Linkedin className="h-4 w-4" />,
-  },
-  instagram: {
-    label: 'Instagram',
-    icon: <Instagram className="h-4 w-4" />,
-  },
-  facebook: {
-    label: 'Facebook',
-    icon: <Facebook className="h-4 w-4" />,
-  },
-  x: {
-    label: 'X (Twitter)',
-    icon: <Twitter className="h-4 w-4" />,
-  },
-};
 
 const TONE_OPTIONS: { value: ContentTone; label: string }[] = [
   { value: 'professional', label: 'Professional' },
@@ -289,36 +267,7 @@ export function AIBundleGenerator({ onUseContent, onUseImage, onUseBoth }: AIBun
           {/* Platform */}
           <div className="space-y-2">
             <Label className="text-sm font-medium">Platform</Label>
-            <div className="flex flex-wrap gap-2">
-              {(
-                Object.entries(PLATFORM_CONFIG) as [
-                  SocialAIPlatform,
-                  (typeof PLATFORM_CONFIG)[SocialAIPlatform],
-                ][]
-              ).map(([key, config]) => {
-                const isSelected = platform === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setPlatform(key)}
-                    className={`
-                        flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium
-                        transition-all duration-150
-                        ${
-                          isSelected
-                            ? 'bg-white text-gray-900 border-gray-400 shadow-sm'
-                            : 'bg-white text-gray-500 border-gray-200 hover:border-gray-300'
-                        }
-                      `}
-                  >
-                    {config.icon}
-                    {config.label}
-                    {isSelected && <Check className="h-3 w-3" />}
-                  </button>
-                );
-              })}
-            </div>
+            <PlatformPicker chosen={[platform]} onPress={setPlatform} />
           </div>
 
           {/* Topic */}
@@ -498,7 +447,7 @@ export function AIBundleGenerator({ onUseContent, onUseImage, onUseBoth }: AIBun
               </div>
 
               {generatedPosts.map((post) => {
-                const config = PLATFORM_CONFIG[post.platform];
+                const config = AI_PLATFORM_CONFIG[post.platform];
                 const isCopied = copiedPlatform === post.platform;
 
                 return (

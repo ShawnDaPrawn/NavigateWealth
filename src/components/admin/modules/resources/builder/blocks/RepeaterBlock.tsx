@@ -200,6 +200,7 @@ export const RepeaterBlock: BlockDefinition = {
                   className="h-7 text-xs flex-1"
                 />
                 <button
+                  aria-label={`Move column ${i + 1} up`}
                   onClick={() => moveColumn(i, 'up')}
                   disabled={i === 0}
                   className="h-6 w-6 flex items-center justify-center text-gray-400 hover:text-gray-600 disabled:opacity-30"
@@ -209,6 +210,7 @@ export const RepeaterBlock: BlockDefinition = {
                   </svg>
                 </button>
                 <button
+                  aria-label={`Move column ${i + 1} down`}
                   onClick={() => moveColumn(i, 'down')}
                   disabled={i === columns.length - 1}
                   className="h-6 w-6 flex items-center justify-center text-gray-400 hover:text-gray-600 disabled:opacity-30"
@@ -218,6 +220,7 @@ export const RepeaterBlock: BlockDefinition = {
                   </svg>
                 </button>
                 <button
+                  aria-label={`Remove column ${i + 1}`}
                   onClick={() => removeColumn(i)}
                   className="h-6 w-6 flex items-center justify-center text-gray-400 hover:text-red-500"
                 >
@@ -291,6 +294,7 @@ export const RepeaterBlock: BlockDefinition = {
               </p>
             </div>
             <button
+              aria-label="User-populated mode"
               type="button"
               role="switch"
               aria-checked={!!data.userPopulated}

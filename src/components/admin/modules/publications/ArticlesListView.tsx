@@ -24,22 +24,9 @@ import { ArticleReshareDialog } from './components/ArticleReshareDialog';
 
 import { Badge } from '../../../ui/badge';
 import { Card, CardContent } from '../../../ui/card';
-import {
-  Mail,
-  MoreHorizontal,
-  Eye,
-  Copy,
-  Archive,
-  Trash2,
-  Clock,
-  Star,
-  X,
-  ArrowUpDown,
-  CheckSquare,
-  Square,
-} from 'lucide-react';
+import { Mail, MoreHorizontal, Eye, Copy, Archive, Trash2, Clock, Star, X } from 'lucide-react';
 import { cn } from '../../../ui/utils';
-import { DsButton, DsSegmented, DsState } from '../../layout/page';
+import { DsButton, DsSegmented, DsState, useConfirm } from '../../layout/page';
 
 // Hooks & components
 import {
@@ -52,7 +39,7 @@ import {
 import { LoadingState } from './components/LoadingState';
 import { ErrorState } from './components/ErrorState';
 import { StatusBadge } from './components/StatusBadge';
-import { ConfirmDialog, useConfirmDialog } from './components/ConfirmDialog';
+import { SelectTick, SortableHeader } from './components/articleListParts';
 import { getRelativeTime } from './utils';
 import type { Article } from './types';
 import { toast } from 'sonner';
@@ -95,7 +82,7 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
   const { mutate: archiveArticles, isPending: isArchiving } = useArchiveArticles();
   const isBusy = isProcessing || isDeleting || isArchiving;
 
-  const confirmDialog = useConfirmDialog();
+  const { confirm, confirmDialog } = useConfirm();
 
   // ── Helpers ──────────────────────────────────────────────────────────
   const getCategoryName = useCallback(
@@ -178,7 +165,7 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
     });
   }, []);
 
-  const handleBulkArchive = useCallback(() => {
+  const handleBulkArchive = useCallback(async () => {
     const selected = articles.filter((a) => selectedIds.has(a.id));
     const toArchive = selected.filter((a) => a.status !== 'archived');
 
@@ -193,17 +180,18 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
       liveCount > 0
         ? ` ${liveCount} of them are published and will be taken off the live site.`
         : '';
-    confirmDialog.open({
+    const ok = await confirm({
       title: 'Archive Selected',
       description: `Are you sure you want to archive ${toArchive.length} article(s)?${liveNote}`,
-      onConfirm: () => {
-        setSelectedIds(new Set());
-        archiveArticles({ ids: toArchive.map((a) => a.id), mode: 'bulk' });
-      },
+      confirmLabel: 'Archive',
+      destructive: true,
     });
-  }, [articles, selectedIds, archiveArticles, confirmDialog]);
+    if (!ok) return;
+    setSelectedIds(new Set());
+    archiveArticles({ ids: toArchive.map((a) => a.id), mode: 'bulk' });
+  }, [articles, selectedIds, archiveArticles, confirm]);
 
-  const handleBulkDelete = useCallback(() => {
+  const handleBulkDelete = useCallback(async () => {
     // Published articles are never bulk deleted (the server refuses them too),
     // so they are left out up front and the dialog says so.
     const selected = articles.filter((a) => selectedIds.has(a.id));
@@ -221,15 +209,16 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
       publishedCount > 0
         ? ` ${publishedCount} published article(s) in your selection will be kept.`
         : '';
-    confirmDialog.open({
+    const ok = await confirm({
       title: 'Delete Selected',
       description: `Are you sure you want to permanently delete ${deletable.length} article(s)? This cannot be undone.${keptNote}`,
-      onConfirm: () => {
-        setSelectedIds(new Set());
-        deleteArticles({ ids: deletable, mode: 'bulk' });
-      },
+      confirmLabel: 'Delete',
+      destructive: true,
     });
-  }, [articles, selectedIds, deleteArticles, confirmDialog]);
+    if (!ok) return;
+    setSelectedIds(new Set());
+    deleteArticles({ ids: deletable, mode: 'bulk' });
+  }, [articles, selectedIds, deleteArticles, confirm]);
 
   // ── Sort toggle ──────────────────────────────────────────────────────
   const toggleSort = useCallback(
@@ -449,18 +438,11 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
               <thead className="border-b border-nw-line bg-[#fbfaf7]">
                 <tr>
                   <th className="w-10 px-4 py-3">
-                    <button
-                      type="button"
-                      onClick={toggleSelectAll}
-                      aria-label={allSelected ? 'Deselect all' : 'Select all'}
-                      className="text-nw-text-3 hover:text-nw-ink"
-                    >
-                      {allSelected ? (
-                        <CheckSquare className="h-4 w-4 text-purple-600" />
-                      ) : (
-                        <Square className="h-4 w-4" />
-                      )}
-                    </button>
+                    <SelectTick
+                      checked={allSelected}
+                      label="Select all articles"
+                      onToggle={toggleSelectAll}
+                    />
                   </th>
                   <SortableHeader
                     label="Title"
@@ -507,16 +489,11 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
                     onClick={() => onEditArticle(article)}
                   >
                     <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        onClick={() => toggleSelect(article.id)}
-                        className="text-gray-400 hover:text-gray-600"
-                      >
-                        {selectedIds.has(article.id) ? (
-                          <CheckSquare className="h-4 w-4 text-purple-600" />
-                        ) : (
-                          <Square className="h-4 w-4" />
-                        )}
-                      </button>
+                      <SelectTick
+                        checked={selectedIds.has(article.id)}
+                        label={`Select ${article.title}`}
+                        onToggle={() => toggleSelect(article.id)}
+                      />
                     </td>
                     <td className="px-2 py-3 sm:px-4">
                       <div className="flex items-center gap-2 min-w-0">
@@ -586,16 +563,17 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
                             </DropdownMenuItem>
                             {article.status !== 'archived' && (
                               <DropdownMenuItem
-                                onSelect={() => {
-                                  confirmDialog.open({
+                                onSelect={async () => {
+                                  const ok = await confirm({
                                     title: 'Archive article',
                                     description:
                                       article.status === 'published'
                                         ? `Archive "${article.title}"? It is published and will be taken off the live site.`
                                         : `Archive "${article.title}"?`,
-                                    onConfirm: () =>
-                                      archiveArticles({ ids: [article.id], mode: 'single' }),
+                                    confirmLabel: 'Archive',
+                                    destructive: true,
                                   });
+                                  if (ok) archiveArticles({ ids: [article.id], mode: 'single' });
                                 }}
                               >
                                 <Archive className="h-4 w-4" aria-hidden="true" />
@@ -605,13 +583,14 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
                             <DropdownMenuSeparator />
                             <DropdownMenuItem
                               className="text-red-600 focus:text-red-700"
-                              onSelect={() => {
-                                confirmDialog.open({
+                              onSelect={async () => {
+                                const ok = await confirm({
                                   title: 'Delete article',
                                   description: `Permanently delete "${article.title}"? This cannot be undone.`,
-                                  onConfirm: () =>
-                                    deleteArticles({ ids: [article.id], mode: 'single' }),
+                                  confirmLabel: 'Delete',
+                                  destructive: true,
                                 });
+                                if (ok) deleteArticles({ ids: [article.id], mode: 'single' });
                               }}
                             >
                               <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -663,17 +642,7 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
       )}
 
       {/* ── Confirm dialog ────────────────────────────────────────── */}
-      {confirmDialog.isOpen && confirmDialog.config && (
-        <ConfirmDialog
-          isOpen={confirmDialog.isOpen}
-          onClose={confirmDialog.close}
-          onConfirm={confirmDialog.confirm}
-          title={confirmDialog.config.title}
-          description={confirmDialog.config.description}
-          variant="danger"
-          isLoading={isProcessing}
-        />
-      )}
+      {confirmDialog}
     </div>
   );
 }
@@ -704,8 +673,8 @@ function FilterSelect({
   options: { value: string; label: string }[];
 }) {
   return (
-    <div>
-      <label className="block text-xs font-medium text-gray-500 mb-1">{label}</label>
+    <label className="block">
+      <span className="block text-xs font-medium text-gray-500 mb-1">{label}</span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -717,7 +686,7 @@ function FilterSelect({
           </option>
         ))}
       </select>
-    </div>
+    </label>
   );
 }
 
@@ -725,43 +694,10 @@ function FilterPill({ label, onClear }: { label: string; onClear: () => void }) 
   return (
     <span className="inline-flex items-center gap-1 text-xs bg-purple-100 text-purple-700 rounded-full px-2 py-0.5 capitalize">
       {label}
-      <button onClick={onClear} className="hover:text-purple-900">
+      <button onClick={onClear} aria-label={`Remove ${label}`} className="hover:text-purple-900">
         <X className="h-3 w-3" />
       </button>
     </span>
-  );
-}
-
-function SortableHeader({
-  label,
-  field,
-  current,
-  onSort,
-  className,
-}: {
-  className?: string;
-  label: string;
-  field: SortField;
-  current: SortField;
-  dir: SortDir;
-  onSort: (f: SortField) => void;
-}) {
-  const isActive = current === field;
-  return (
-    <th
-      className={cn(
-        'px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider',
-        className,
-      )}
-    >
-      <button
-        onClick={() => onSort(field)}
-        className={cn('flex items-center gap-1 hover:text-gray-700', isActive && 'text-purple-600')}
-      >
-        {label}
-        <ArrowUpDown className={cn('h-3 w-3', isActive ? 'text-purple-600' : 'text-gray-300')} />
-      </button>
-    </th>
   );
 }
 
@@ -786,20 +722,12 @@ function ArticleCardItem({
       )}
       onClick={onClick}
     >
-      {/* Selection checkbox */}
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggleSelect();
-        }}
-        className="absolute top-3 left-3 z-10 text-gray-300 hover:text-gray-600"
-      >
-        {selected ? (
-          <CheckSquare className="h-4 w-4 text-purple-600" />
-        ) : (
-          <Square className="h-4 w-4" />
-        )}
-      </button>
+      <SelectTick
+        checked={selected}
+        label={`Select ${article.title}`}
+        onToggle={onToggleSelect}
+        className="absolute top-3 left-3 z-10"
+      />
 
       <CardContent className="pt-5 pb-4 px-4">
         <div className="flex items-start justify-between gap-2 mb-2">
@@ -813,7 +741,9 @@ function ArticleCardItem({
         </div>
 
         <h3 className="font-semibold text-gray-900 line-clamp-2 leading-snug mb-1 group-hover:text-purple-700 transition-colors">
-          {article.title}
+          <button type="button" className="text-left">
+            {article.title}
+          </button>
         </h3>
 
         {article.excerpt && (

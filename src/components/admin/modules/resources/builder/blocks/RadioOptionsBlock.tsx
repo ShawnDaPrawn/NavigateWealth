@@ -87,6 +87,7 @@ export const RadioOptionsBlock: BlockDefinition = {
           <div className="flex items-center justify-between">
             <Label className="text-xs font-semibold uppercase text-gray-500">Options</Label>
             <Button
+              aria-label="Add option"
               variant="ghost"
               size="sm"
               className="h-6 w-6 p-0"
@@ -102,6 +103,7 @@ export const RadioOptionsBlock: BlockDefinition = {
             {(block.data as RadioOptionsData).options.map((opt, idx) => (
               <div key={idx} className="flex gap-2">
                 <Input
+                  aria-label={`Option ${idx + 1}`}
                   value={opt}
                   onChange={(e) => {
                     const newOpts = [...(block.data as RadioOptionsData).options];
@@ -111,6 +113,7 @@ export const RadioOptionsBlock: BlockDefinition = {
                   className="h-8 text-xs"
                 />
                 <Button
+                  aria-label={`Remove option ${idx + 1}`}
                   variant="ghost"
                   size="icon"
                   className="h-8 w-8 shrink-0 text-red-400 hover:text-red-500"

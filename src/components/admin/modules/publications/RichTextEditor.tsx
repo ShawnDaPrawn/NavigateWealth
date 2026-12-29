@@ -48,6 +48,8 @@ import { AIWritingPanel } from './editor/AIWritingPanel';
 // ---------------------------------------------------------------------------
 
 interface RichTextEditorProps {
+  /** What a screen reader calls the box. */
+  label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -72,6 +74,7 @@ function countText({ state: { doc } }: Editor) {
 // ---------------------------------------------------------------------------
 
 export function RichTextEditor({
+  label,
   value,
   onChange,
   placeholder = 'Start writing, or type "/" for commands…',
@@ -159,6 +162,8 @@ export function RichTextEditor({
     content: value || '<p></p>',
     editorProps: {
       attributes: {
+        'aria-label': label,
+        'aria-multiline': 'true',
         class: cn(
           'prose prose-lg max-w-none focus:outline-none px-6 py-5',
           minHeight,

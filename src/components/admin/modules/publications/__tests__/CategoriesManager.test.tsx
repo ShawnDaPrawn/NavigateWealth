@@ -33,7 +33,8 @@ const reason =
 it('says why a category could not be deleted, until something else works', async () => {
   api.deleteCategory.mockRejectedValueOnce(new Error(reason));
   fireEvent.click(screen.getByTitle('Delete'));
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
+  const question = screen.getByRole('alertdialog', { name: 'Delete Category' });
+  fireEvent.click(within(question).getByRole('button', { name: 'Delete' }));
   expect((await screen.findByRole('alert')).textContent).toBe(reason);
   expect(screen.getByText('Tax')).toBeTruthy();
 

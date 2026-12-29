@@ -26,6 +26,7 @@ import {
 import { PageHeader } from '../../../layout/page';
 import { Button } from '../../../../ui/button';
 import { cn } from '../../../../ui/utils';
+import { Label } from '../../../../ui/label';
 import { PublicationsAPI } from '../api';
 import type {
   GenerateArticleBrief,
@@ -313,9 +314,9 @@ export function AIArticleGenerator({
         <div className="space-y-5 p-6">
           {/* Topic */}
           <div>
-            <label className="text-sm font-medium text-gray-700 block mb-1.5">
+            <Label className="text-sm font-medium text-gray-700 block mb-1.5">
               Topic <span className="text-red-500">*</span>
-            </label>
+            </Label>
             <input
               type="text"
               value={topic}
@@ -331,7 +332,7 @@ export function AIArticleGenerator({
 
           {/* Category */}
           <div>
-            <label className="text-sm font-medium text-gray-700 block mb-1.5">Category</label>
+            <Label className="text-sm font-medium text-gray-700 block mb-1.5">Category</Label>
             <div className="relative">
               <select
                 value={categoryId}
@@ -355,14 +356,15 @@ export function AIArticleGenerator({
 
           {/* Audience */}
           <div>
-            <label className="text-sm font-medium text-gray-700 block mb-1.5">
+            <Label className="text-sm font-medium text-gray-700 block mb-1.5">
               Target audience
-            </label>
-            <div className="grid grid-cols-3 gap-2">
+            </Label>
+            <div role="group" className="grid grid-cols-3 gap-2">
               {AUDIENCE_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
+                  aria-pressed={audience === opt.value}
                   onClick={() => setAudience(opt.value)}
                   disabled={isGenerating}
                   className={cn(
@@ -384,12 +386,13 @@ export function AIArticleGenerator({
           <div className="grid grid-cols-2 gap-4">
             {/* Tone */}
             <div>
-              <label className="text-sm font-medium text-gray-700 block mb-1.5">Tone</label>
-              <div className="space-y-1">
+              <Label className="text-sm font-medium text-gray-700 block mb-1.5">Tone</Label>
+              <div role="group" className="space-y-1">
                 {TONE_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
                     type="button"
+                    aria-pressed={tone === opt.value}
                     onClick={() => setTone(opt.value)}
                     disabled={isGenerating}
                     className={cn(
@@ -408,14 +411,15 @@ export function AIArticleGenerator({
 
             {/* Length */}
             <div>
-              <label className="text-sm font-medium text-gray-700 block mb-1.5">
+              <Label className="text-sm font-medium text-gray-700 block mb-1.5">
                 Article length
-              </label>
-              <div className="space-y-1.5">
+              </Label>
+              <div role="group" className="space-y-1.5">
                 {LENGTH_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
                     type="button"
+                    aria-pressed={targetLength === opt.value}
                     onClick={() => setTargetLength(opt.value)}
                     disabled={isGenerating}
                     className={cn(
@@ -433,10 +437,10 @@ export function AIArticleGenerator({
 
               {/* Template (optional) */}
               <div className="mt-4">
-                <label className="text-sm font-medium text-gray-700 block mb-1.5">
+                <Label className="text-sm font-medium text-gray-700 block mb-1.5">
                   Structure template
                   <span className="text-gray-400 font-normal ml-1">(optional)</span>
-                </label>
+                </Label>
                 <div className="relative">
                   <select
                     value={selectedTemplateId}
@@ -460,10 +464,10 @@ export function AIArticleGenerator({
 
           {/* Key Points */}
           <div>
-            <label className="text-sm font-medium text-gray-700 block mb-1.5">
+            <Label className="text-sm font-medium text-gray-700 block mb-1.5">
               Key points to cover
               <span className="text-gray-400 font-normal ml-1">(optional, up to 8)</span>
-            </label>
+            </Label>
             {keyPoints.length > 0 && (
               <div className="space-y-1 mb-2">
                 {keyPoints.map((point, idx) => (
@@ -474,10 +478,11 @@ export function AIArticleGenerator({
                     <span className="text-xs text-gray-400 w-4">{idx + 1}.</span>
                     <span className="text-sm text-gray-700 flex-1">{point}</span>
                     <button
+                      aria-label={`Remove key point ${idx + 1}`}
                       type="button"
                       onClick={() => removeKeyPoint(idx)}
                       disabled={isGenerating}
-                      className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity"
+                      className="ds-reveal"
                     >
                       <Trash2 className="h-3 w-3 text-red-400 hover:text-red-600" />
                     </button>
@@ -497,6 +502,7 @@ export function AIArticleGenerator({
                   disabled={isGenerating}
                 />
                 <Button
+                  aria-label="Add key point"
                   type="button"
                   variant="outline"
                   size="sm"
@@ -512,10 +518,10 @@ export function AIArticleGenerator({
 
           {/* Additional instructions */}
           <div>
-            <label className="text-sm font-medium text-gray-700 block mb-1.5">
+            <Label className="text-sm font-medium text-gray-700 block mb-1.5">
               Additional instructions
               <span className="text-gray-400 font-normal ml-1">(optional)</span>
-            </label>
+            </Label>
             <textarea
               value={additionalInstructions}
               onChange={(e) => setAdditionalInstructions(e.target.value)}
