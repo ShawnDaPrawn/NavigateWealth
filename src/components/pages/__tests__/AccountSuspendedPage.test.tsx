@@ -18,14 +18,14 @@ describe('AccountSuspendedPage', () => {
     expect(screen.getByText(/Call Us/i)).toBeDefined();
   });
 
-  it('renders with custom reason', () => {
-    render(<AccountSuspendedPage reason="Suspicious login activity" />);
-    expect(screen.getByText(/Suspicious login activity/i)).toBeDefined();
+  it('says since when, and gives no reason: that note is for staff', () => {
+    render(<AccountSuspendedPage suspendedAt="2026-01-01T09:00:00Z" />);
+    screen.getByText('Suspended on 01 Jan 2026');
+    expect(document.body.textContent).not.toMatch(/reason for suspension|activity review/i);
   });
 
-  it('renders with suspendedAt date', () => {
-    render(<AccountSuspendedPage suspendedAt="2026-01-01T00:00:00Z" />);
-    const { container } = render(<AccountSuspendedPage suspendedAt="2026-01-01T00:00:00Z" />);
-    expect(container.firstChild).toBeDefined();
+  it('names no day that it does not know', () => {
+    render(<AccountSuspendedPage />);
+    expect(screen.queryByText(/Suspended on/)).toBeNull();
   });
 });

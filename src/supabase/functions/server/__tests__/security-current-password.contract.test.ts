@@ -10,7 +10,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { kvStore, request, DEFAULT_TEST_USER as owner } from './helpers/contract-harness.ts';
 import { AdminAuditService } from '../admin-audit-service.ts';
-import { sendEmail } from '../email-service.ts';
+import { createEmailTemplate, sendEmail } from '../email-service.ts';
 import app from '../security.ts';
 
 const PASSWORD = 'Invented-Pass-1';
@@ -149,6 +149,17 @@ it.each([
   expect(vi.mocked(AdminAuditService.record)).toHaveBeenLastCalledWith(
     expect.objectContaining({ metadata: expect.objectContaining({ emailedResetLink: linkSent }) }),
   );
+});
+
+it('writes to a client about their own password, not about the admin panel', async () => {
+  await request(app, '/somebody-else/password', {
+    method: 'POST',
+    as: 'admin',
+    body: { currentPassword: 'x', newPassword: 'Kh1mba!Zwelithu#7', emailPassword: true },
+  });
+  const [body] = vi.mocked(createEmailTemplate).mock.lastCall ?? [];
+  expect(body).toContain('Your Navigate Wealth password has been reset by an administrator.');
+  expect(body).not.toMatch(/admin panel/i);
 });
 
 it.each([

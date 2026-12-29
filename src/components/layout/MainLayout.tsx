@@ -118,13 +118,7 @@ export function MainLayout({
   // This check uses real auth state — suspension should always be enforced.
   // Placed after the hooks above so they always run in order (rules-of-hooks).
   if (isAuthenticated && !forcePublicLayout && user?.suspended) {
-    return (
-      <AccountSuspendedPage
-        reason={user.suspendedReason}
-        suspendedAt={user.suspendedAt}
-        onLogout={logout}
-      />
-    );
+    return <AccountSuspendedPage suspendedAt={user.suspendedAt} onLogout={logout} />;
   }
 
   if (!showNavAndFooter) {

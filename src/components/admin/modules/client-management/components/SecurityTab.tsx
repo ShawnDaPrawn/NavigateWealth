@@ -374,11 +374,6 @@ export function SecurityTab({ selectedClient }: SecurityTabProps) {
 
   const lastActivity = sortedActivityLogs[0];
   const recentLogs = sortedActivityLogs.slice(0, 5);
-  const loggedBy = (log: ActivityLogEntry): string => {
-    const m = log.metadata ?? {};
-    const by = m.performedByRole ?? m.actorRole ?? m.by ?? m.performedBy ?? m.actor;
-    return typeof by === 'string' && by ? by : '—';
-  };
 
   if (statusError) {
     return (
@@ -548,7 +543,7 @@ export function SecurityTab({ selectedClient }: SecurityTabProps) {
                     {formatEventType(log.type)}
                     {!log.success && <span className="ml-2 text-xs text-red-700">Failed</span>}
                   </td>
-                  <td className="px-5 py-2 text-nw-text-2">{loggedBy(log)}</td>
+                  <td className="px-5 py-2 text-nw-text-2">{log.by ?? '—'}</td>
                 </tr>
               ))}
             </tbody>

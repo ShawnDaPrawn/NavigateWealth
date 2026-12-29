@@ -487,7 +487,6 @@ function mapProfileToAppUser(
     accountType: (profileData.accountType as AppUser['accountType']) || undefined,
     adviserAssigned: profileData.adviserAssigned || isSuperAdmin,
     suspended: securityStatus?.suspended || false,
-    suspendedReason: securityStatus?.suspendedReason,
     suspendedAt: securityStatus?.suspendedAt,
   };
 

@@ -18,7 +18,6 @@ export type AccountStatus =
 
 export interface UserSuspensionStatus {
   suspended: boolean;
-  suspendedReason?: string;
   suspendedAt?: string;
 }
 
@@ -40,7 +39,6 @@ export interface AppUser {
   accountType?: 'personal' | 'business' | 'adviser' | 'broker';
   adviserAssigned?: boolean;
   suspended?: boolean; // Account suspension status
-  suspendedReason?: string; // Reason for suspension
   suspendedAt?: string; // When account was suspended
   /** The client's profile did not load, so `accountStatus` is a default and says nothing. */
   profileUnavailable?: boolean;

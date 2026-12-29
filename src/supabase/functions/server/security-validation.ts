@@ -6,13 +6,6 @@
 
 import { z } from 'npm:zod@4.6.7';
 
-export const LogActivitySchema = z.object({
-  type: z.string().min(1, 'Activity type is required').max(100),
-  success: z.boolean().optional(),
-  errorMessage: z.string().max(2000).optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
-});
-
 export const ChangePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
   // How strong it must be is checked in the route, which can say what is wrong.

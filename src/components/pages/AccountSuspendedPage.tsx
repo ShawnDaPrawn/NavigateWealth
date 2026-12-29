@@ -2,32 +2,15 @@ import { Button } from '../ui/button';
 import { Card, CardContent } from '../ui/card';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Ban, Mail, Phone, AlertTriangle } from 'lucide-react';
+import { formatDay } from '../../shared/formatting/format';
 import { CONTACT_INFO } from '../../utils/auth/securityConstants';
 
 interface AccountSuspendedPageProps {
-  reason?: string;
   suspendedAt?: string;
   onLogout?: () => void;
 }
 
-export function AccountSuspendedPage({
-  reason = 'Account activity review',
-  suspendedAt,
-  onLogout,
-}: AccountSuspendedPageProps) {
-  const formatDate = (dateString?: string) => {
-    if (!dateString) return 'recently';
-    try {
-      return new Date(dateString).toLocaleDateString('en-GB', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-      });
-    } catch {
-      return 'recently';
-    }
-  };
-
+export function AccountSuspendedPage({ suspendedAt, onLogout }: AccountSuspendedPageProps) {
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center p-4">
       <div className="w-full max-w-2xl">
@@ -50,19 +33,14 @@ export function AccountSuspendedPage({
               time.
             </p>
 
-            {/* Reason Alert */}
-            <Alert className="border-red-200 bg-red-50 mb-8">
-              <AlertTriangle className="h-5 w-5 text-red-600" />
-              <AlertDescription className="text-red-800">
-                <p className="font-medium mb-1">Reason for suspension:</p>
-                <p className="text-sm">{reason}</p>
-                {suspendedAt && (
-                  <p className="text-xs mt-2 text-red-700">
-                    Suspended on {formatDate(suspendedAt)}
-                  </p>
-                )}
-              </AlertDescription>
-            </Alert>
+            {suspendedAt && (
+              <Alert className="border-red-200 bg-red-50 mb-8">
+                <AlertTriangle className="h-5 w-5 text-red-600" />
+                <AlertDescription className="text-red-800">
+                  <p className="text-sm">Suspended on {formatDay(suspendedAt)}</p>
+                </AlertDescription>
+              </Alert>
+            )}
 
             {/* Information */}
             <div className="space-y-4 mb-8">

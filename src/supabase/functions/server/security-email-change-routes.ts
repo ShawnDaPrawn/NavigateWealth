@@ -267,6 +267,7 @@ app.post('/:userId/email-change/resend', requireAuth, async (c) => {
     await kv.set(emailChangeKey(userId), nextRequest);
     await writeActivityLog(userId, 'email_change_code_resent', true, {
       target: parsed.data.target,
+      actorId: c.get('userId'),
     });
 
     return c.json({
@@ -358,6 +359,7 @@ app.post('/:userId/email-change/verify', requireAuth, async (c) => {
           await kv.del(emailChangeKey(userId));
           await writeActivityLog(userId, 'email_change_verification_failed', false, {
             stage: 'current_email',
+            actorId: authUserId,
             exhausted: true,
           });
           return c.json(
@@ -372,6 +374,7 @@ app.post('/:userId/email-change/verify', requireAuth, async (c) => {
         await kv.set(emailChangeKey(userId), nextRequest);
         await writeActivityLog(userId, 'email_change_verification_failed', false, {
           stage: 'current_email',
+          actorId: authUserId,
           attempts: nextRequest.currentEmailCodeAttempts,
         });
         return c.json(
@@ -408,6 +411,7 @@ app.post('/:userId/email-change/verify', requireAuth, async (c) => {
         await kv.del(emailChangeKey(userId));
         await writeActivityLog(userId, 'email_change_verification_failed', false, {
           stage: 'new_email',
+          actorId: authUserId,
           exhausted: true,
         });
         return c.json(
@@ -422,6 +426,7 @@ app.post('/:userId/email-change/verify', requireAuth, async (c) => {
       await kv.set(emailChangeKey(userId), nextRequest);
       await writeActivityLog(userId, 'email_change_verification_failed', false, {
         stage: 'new_email',
+        actorId: authUserId,
         attempts: nextRequest.newEmailCodeAttempts,
       });
       return c.json({ success: false, error: 'New email verification code is incorrect' }, 400);

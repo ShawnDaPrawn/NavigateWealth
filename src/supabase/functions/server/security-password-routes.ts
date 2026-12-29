@@ -30,6 +30,7 @@ import {
   getPendingEmailChange,
   getEmailChangeSummary,
   resolveSecurityContact,
+  writeActivityLog,
   type UserSecurityStatus,
 } from './security-shared.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
@@ -205,7 +206,7 @@ app.post('/:userId/password', requireAuth, async (c) => {
           const greeting = `Hello ${escapeHtml(firstName)},`;
 
           const bodyContent = `
-          <p>Your password for the Navigate Wealth Admin Panel has been reset by an administrator.</p>
+          <p>Your Navigate Wealth password has been reset by an administrator.</p>
           <p>For your security we do not send passwords by email. Use the button below to choose a new password — the link can only be used once, and it expires shortly.</p>
           <p><strong>Username:</strong> ${user.user.email}</p>
           <p style="color: #d97706; background-color: #fffbeb; padding: 12px; border-radius: 6px; border: 1px solid #fcd34d;">
@@ -308,15 +309,7 @@ Didn't expect this? Contact us immediately.
     // set, silently un-revoking every session this route just revoked.
 
     // Log activity
-    const timestamp = new Date().toISOString();
-    const logId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-    await kv.set(`activity:${userId}:${logId}`, {
-      id: logId,
-      userId,
-      type: 'password_changed',
-      timestamp,
-      success: true,
-    });
+    await writeActivityLog(userId, 'password_changed', true, { actorId: authUserId });
 
     log.info('✅ Password changed successfully');
 
@@ -353,6 +346,11 @@ app.get(
         suspended: false,
         twoFactorEnabled: false,
       };
+      // What staff wrote down about a suspension or a closure is for staff.
+      if (c.get('userId') === userId) {
+        for (const note of ['suspendedBy', 'suspendedReason', 'closedBy', 'closureReason'] as const)
+          delete securityStatus[note];
+      }
       const twoFactorRequiredByRole = await factorRequiredForTarget(c, userId);
       const pendingEmailChange = getEmailChangeSummary(await getPendingEmailChange(userId));
 

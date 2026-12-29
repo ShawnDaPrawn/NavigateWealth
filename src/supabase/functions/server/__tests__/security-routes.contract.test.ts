@@ -8,7 +8,7 @@
  * these tests fail.
  *
  * Covers:
- *   GET/POST  /:userId/activity       (activity log)
+ *   GET       /:userId/activity       (activity log; see security-log.contract.test.ts)
  *   POST      /:userId/password       (password change)
  *   GET       /:userId/status         (security status)
  *   POST      /:userId/suspend        (admin-only suspend/unsuspend)
@@ -251,40 +251,6 @@ describe('security.ts route contracts', () => {
       const body = (await res.json()) as { count: number; logs: Array<{ id: string }> };
       expect(body.count).toBe(2);
       expect(body.logs[0].id).toBe('log2'); // newer first
-    });
-  });
-
-  // ── POST /:userId/activity ─────────────────────────────────────────────────
-  describe('POST /:userId/activity', () => {
-    it('returns 401 without Authorization header', async () => {
-      const res = await securityApp.request('/test-user/activity', {
-        method: 'POST',
-        body: JSON.stringify({ type: 'login', success: true }),
-        headers: { 'Content-Type': 'application/json' },
-      });
-      expect(res.status).toBe(401);
-    });
-
-    it('returns 400 on invalid body (missing required fields)', async () => {
-      const res = await securityApp.request('/test-user/activity', {
-        method: 'POST',
-        body: JSON.stringify({}),
-        headers: { ...AUTH, 'Content-Type': 'application/json' },
-      });
-      expect(res.status).toBe(400);
-      expect(await res.json()).toMatchObject({ error: 'Validation failed' });
-    });
-
-    it('returns 200 and stores the activity log entry', async () => {
-      const res = await securityApp.request('/test-user/activity', {
-        method: 'POST',
-        body: JSON.stringify({ type: 'login_success', success: true }),
-        headers: { ...AUTH, 'Content-Type': 'application/json' },
-      });
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as { success: boolean; log: Record<string, unknown> };
-      expect(body.success).toBe(true);
-      expect(body.log).toMatchObject({ userId: 'test-user', type: 'login_success' });
     });
   });
 

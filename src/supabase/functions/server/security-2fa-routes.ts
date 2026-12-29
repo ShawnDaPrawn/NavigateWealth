@@ -34,6 +34,7 @@ import {
   ensureCanAdministerTarget,
   resolveDeliveryEmail,
   resolveSecurityContact,
+  writeActivityLog,
   type UserSecurityStatus,
 } from './security-shared.ts';
 import { secureRandomDigits, constantTimeEqual } from './crypto-utils.ts';
@@ -186,16 +187,8 @@ app.post('/:userId/suspend', requireAuth, async (c) => {
       : await liftSuspension(userId, securityStatus);
 
     // Log activity
-    const timestamp = new Date().toISOString();
-    const logId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-    await kv.set(`activity:${userId}:${logId}`, {
-      id: logId,
-      userId,
-      type: suspended ? 'account_suspended' : 'account_unsuspended',
-      timestamp,
-      success: true,
-      metadata: { adminId, reason },
-    });
+    const type = suspended ? 'account_suspended' : 'account_unsuspended';
+    await writeActivityLog(userId, type, true, { adminId, reason });
 
     await AdminAuditService.record({
       actorId: adminId,
@@ -287,16 +280,8 @@ app.post('/:userId/2fa', requireAuth, async (c) => {
     }
 
     // Log activity
-    const timestamp = new Date().toISOString();
-    const logId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-    await kv.set(`activity:${userId}:${logId}`, {
-      id: logId,
-      userId,
-      type: enabled ? '2fa_enabled' : '2fa_disabled',
-      timestamp,
-      success: true,
-      metadata: { method },
-    });
+    const type = enabled ? '2fa_enabled' : '2fa_disabled';
+    await writeActivityLog(userId, type, true, { method, actorId });
 
     log.info(`✅ 2FA ${enabled ? 'enabled' : 'disabled'} successfully`);
 
@@ -375,15 +360,7 @@ app.post('/:userId/2fa/send-code', requirePrimaryAuth, async (c) => {
     }
 
     // Log activity
-    const timestamp = new Date().toISOString();
-    const logId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-    await kv.set(`activity:${userId}:${logId}`, {
-      id: logId,
-      userId,
-      type: '2fa_code_sent',
-      timestamp,
-      success: true,
-    });
+    await writeActivityLog(userId, '2fa_code_sent', true);
 
     log.info('Two-factor code dispatched');
 
@@ -508,15 +485,8 @@ app.post('/:userId/2fa/verify-code', requirePrimaryAuth, async (c) => {
       });
 
       // Log failed attempt
-      const timestamp = new Date().toISOString();
-      const logId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-      await kv.set(`activity:${userId}:${logId}`, {
-        id: logId,
-        userId,
-        type: '2fa_verification_failed',
-        timestamp,
-        success: false,
-        metadata: { cumulativeFailures: newCount },
+      await writeActivityLog(userId, '2fa_verification_failed', false, {
+        cumulativeFailures: newCount,
       });
 
       // ── 15 cumulative failures → suspend + alert emails ────────
@@ -537,17 +507,9 @@ app.post('/:userId/2fa/verify-code', requirePrimaryAuth, async (c) => {
         await loginChallenges.consume(userId, failed);
 
         // Log the suspension activity
-        const suspLogId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-        await kv.set(`activity:${userId}:${suspLogId}`, {
-          id: suspLogId,
-          userId,
-          type: 'account_suspended',
-          timestamp: new Date().toISOString(),
-          success: true,
-          metadata: {
-            reason: securityStatus.suspendedReason,
-            trigger: '2fa_cumulative_failures',
-          },
+        await writeActivityLog(userId, 'account_suspended', true, {
+          reason: securityStatus.suspendedReason,
+          trigger: '2fa_cumulative_failures',
         });
 
         // ── Send alert emails (non-blocking) ─────────────────────
@@ -670,15 +632,7 @@ app.post('/:userId/2fa/verify-code', requirePrimaryAuth, async (c) => {
     // earlier snapshot of account security over a concurrent suspension.
 
     // Log successful verification
-    const timestamp = new Date().toISOString();
-    const logId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-    await kv.set(`activity:${userId}:${logId}`, {
-      id: logId,
-      userId,
-      type: '2fa_verified',
-      timestamp,
-      success: true,
-    });
+    await writeActivityLog(userId, '2fa_verified', true);
 
     log.info(`✅ 2FA code verified successfully for user ${userId}`);
 
