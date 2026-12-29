@@ -8,10 +8,11 @@ import {
 } from './client-management-personnel-types.ts';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
-import { isSuperAdminEmail } from './constants.ts';
+import { isSuperAdminEmail, resolveTrustedRole } from './constants.ts';
 import { sendEmail } from './email-service.ts';
 import { escapeHtml } from './shared-validation-utils.ts';
 import { clientBook } from './personnel-client-reassign-service.ts';
+import { listStaff, openInvitation, refusal } from './personnel-invitations.ts';
 
 const log = createModuleLogger('personnel-service');
 
@@ -52,15 +53,6 @@ const PersonnelRepository = {
   async listAll(): Promise<PersonnelProfile[]> {
     const profiles = await kv.getByPrefix(PERSONNEL_PREFIX);
     return profiles as PersonnelProfile[];
-  },
-
-  async updateStatus(id: string, status: 'active' | 'suspended'): Promise<void> {
-    const profile = await this.getProfile(id);
-    if (profile) {
-      profile.status = status;
-      profile.updatedAt = new Date().toISOString();
-      await this.saveProfile(profile);
-    }
   },
 
   async deleteProfile(id: string): Promise<void> {
@@ -133,8 +125,6 @@ export const PersonnelService = {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       invitedAt: new Date().toISOString(),
-      // Defaults
-      fscaStatus: 'active',
     };
 
     await PersonnelRepository.saveProfile(newProfile);
@@ -157,11 +147,16 @@ export const PersonnelService = {
       throw new Error('Unauthorized: Only admins can resend invitations.');
     }
 
-    const profile = await PersonnelRepository.getProfile(personnelId);
-    if (!profile) throw new Error('Personnel profile not found');
-    if (profile.status !== 'pending') {
-      throw new Error('Can only resend invitations for pending personnel');
-    }
+    const profile = await openInvitation(
+      personnelId,
+      'They have already opened their invitation. If they cannot sign in, use "Reset password".',
+    );
+    // Invitations from before the role was kept on the account: whoever
+    // accepts one of those would be a client to the server.
+    const { error: roleError } = await getSupabase().auth.admin.updateUserById(personnelId, {
+      app_metadata: { role: profile.role },
+    });
+    if (roleError) throw roleError;
 
     const redirectTo = siteUrl ? `${siteUrl}/auth/callback?type=invite` : undefined;
 
@@ -244,19 +239,23 @@ export const PersonnelService = {
       throw new Error('Unauthorized: Only admins can cancel invitations.');
     }
 
-    const profile = await PersonnelRepository.getProfile(personnelId);
-    if (!profile) throw new Error('Personnel profile not found');
-    if (profile.status !== 'pending') {
-      throw new Error('Can only cancel invitations for pending personnel');
-    }
+    const profile = await openInvitation(
+      personnelId,
+      'They have already opened their invitation and can sign in. Suspend their access instead.',
+    );
 
-    // 1. Delete the auth user (this invalidates any outstanding invite links)
+    // 1. Delete the auth user (this invalidates any outstanding invite links).
+    // One that is gone already is fine; one that stays would leave an
+    // invitation that works and that nobody can see any more.
     const { error: authError } = await getSupabase().auth.admin.deleteUser(personnelId);
-    if (authError) {
+    if (authError && authError.status !== 404) {
       log.error('Failed to delete auth user during invite cancellation', authError, {
         personnelId,
       });
-      // Continue with KV cleanup even if auth deletion fails
+      throw refusal(
+        'The account could not be removed, so the invitation still stands. Please try again.',
+        502,
+      );
     }
 
     // 2. Remove the KV profile
@@ -302,7 +301,7 @@ export const PersonnelService = {
     currentUserRole: UserRole,
     currentUserEmail?: string,
   ): Promise<PersonnelProfile[]> {
-    const allProfiles = await PersonnelRepository.listAll();
+    const allProfiles = await listStaff('List the team');
 
     // Auto-bootstrap: if the current user is the super admin and their profile
     // doesn't exist in KV yet, create it so they appear in the personnel table.
@@ -334,7 +333,6 @@ export const PersonnelService = {
           jobTitle: 'Super Administrator',
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
-          fscaStatus: 'active',
         };
 
         await PersonnelRepository.saveProfile(superAdminProfile);
@@ -522,7 +520,7 @@ export const PersonnelService = {
       commissionSplit: payload.commissionSplit || 0.7,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      fscaStatus: payload.fscaStatus || 'active',
+      fscaStatus: payload.fscaStatus,
     };
 
     await PersonnelRepository.saveProfile(newProfile);
@@ -584,6 +582,8 @@ export const PersonnelService = {
       email: string;
       kvRole: string;
       authRole: string | undefined;
+      /** What the server takes this person for, before the change. */
+      serverRole?: string;
       action: 'updated' | 'skipped' | 'error';
       reason?: string;
     }>;
@@ -596,6 +596,8 @@ export const PersonnelService = {
       email: string;
       kvRole: string;
       authRole: string | undefined;
+      /** What the server takes this person for, before the change. */
+      serverRole?: string;
       action: 'updated' | 'skipped' | 'error';
       reason?: string;
     }> = [];
@@ -628,6 +630,7 @@ export const PersonnelService = {
         const currentAuthRole = user.user_metadata?.role as string | undefined;
         const currentAppRole = (user.app_metadata as Record<string, unknown> | undefined)?.role as
           string | undefined;
+        const serverRole = resolveTrustedRole(user);
 
         // Already correct in BOTH metadata stores — skip. app_metadata is the
         // authoritative source for authorization (resolveTrustedRole), so a
@@ -638,6 +641,7 @@ export const PersonnelService = {
             email: profile.email,
             kvRole: profile.role,
             authRole: currentAuthRole,
+            serverRole,
             action: 'skipped',
             reason: 'Role already matches',
           });
@@ -666,6 +670,7 @@ export const PersonnelService = {
               email: profile.email,
               kvRole: profile.role,
               authRole: currentAuthRole,
+              serverRole,
               action: 'error',
               reason: `Update failed: ${updateErr.message}`,
             });
@@ -679,6 +684,7 @@ export const PersonnelService = {
           email: profile.email,
           kvRole: profile.role,
           authRole: currentAuthRole,
+          serverRole,
           action: 'updated',
           reason: dryRun
             ? `Would update role from '${currentAuthRole || '(none)'}' to '${profile.role}'`

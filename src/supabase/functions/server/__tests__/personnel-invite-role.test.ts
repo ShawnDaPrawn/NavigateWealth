@@ -16,6 +16,8 @@ vi.hoisted(() => {
 });
 
 const auth = vi.hoisted(() => ({
+  // Nobody in these tests has opened their invitation yet.
+  getUserById: vi.fn(async (id: string) => ({ data: { user: { id } }, error: null })),
   inviteUserByEmail: vi.fn(async () => ({ data: { user: { id: 'new-user' } }, error: null })),
   updateUserById: vi.fn(async () => ({ data: {}, error: null as unknown })),
   deleteUser: vi.fn(async () => ({ data: {}, error: null })),
