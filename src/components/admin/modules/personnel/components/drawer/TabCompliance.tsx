@@ -292,16 +292,21 @@ export function UploadComplianceDocumentDialog({
   const [type, setType] = useState<ComplianceDocumentType>('qualification');
   const [name, setName] = useState('');
   const [file, setFile] = useState<File | null>(null);
-  const [errors, setErrors] = useState<{ name?: string; file?: string }>({});
+  const [tried, setTried] = useState(false);
+
+  const missing: { name?: string; file?: string } = {};
+  if (!name.trim()) missing.name = 'Enter a name for the document';
+  if (!file) missing.file = 'Choose a file';
+  else if (!ACCEPTED_TYPES.includes(file.type)) missing.file = 'Choose a PDF, JPG or PNG file';
+  // Said from the first try on, and only for as long as it is true.
+  const errors = tried ? missing : {};
 
   const submit = () => {
-    const found: { name?: string; file?: string } = {};
-    if (!name.trim()) found.name = 'Enter a name for the document';
-    if (!file) found.file = 'Choose a file';
-    else if (!ACCEPTED_TYPES.includes(file.type)) found.file = 'Choose a PDF, JPG or PNG file';
-    setErrors(found);
-    if (found.name || found.file || !file) {
-      document.getElementById(found.name ? 'compliance-doc-name' : 'compliance-doc-file')?.focus();
+    setTried(true);
+    if (missing.name || missing.file || !file) {
+      document
+        .getElementById(missing.name ? 'compliance-doc-name' : 'compliance-doc-file')
+        ?.focus();
       return;
     }
     onUpload({ type, name: name.trim(), file });

@@ -59,6 +59,9 @@ describe('staff documents and client book actions', () => {
     render(<TabClientBook personnelId="p-1" clients={clients} loading={false} />);
     const button = screen.getByRole('button', { name: 'Bulk reassign' }) as HTMLButtonElement;
     expect(button.disabled).toBe(false);
+    // Where each client stands, in the client list's words.
+    expect(screen.getByText('Active')).toBeDefined();
+    expect(screen.getByText('In application')).toBeDefined();
     fireEvent.click(button);
     expect(screen.getByRole('dialog').textContent).toContain('Bulk reassign clients');
     expect(screen.getByRole('button', { name: 'Reassign 2 clients' })).toBeDefined();
@@ -77,6 +80,20 @@ describe('staff documents and client book actions', () => {
     expect(screen.getByText('Enter a name for the document')).toBeDefined();
     expect(screen.getByText('Choose a file')).toBeDefined();
     expect(onUpload).not.toHaveBeenCalled();
+
+    // Each hint goes as soon as it is no longer true.
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'RE5 certificate' } });
+    expect(screen.queryByText('Enter a name for the document')).toBeNull();
+    const choose = (type: string) =>
+      fireEvent.change(screen.getByLabelText('Choose file'), {
+        target: { files: [new File(['x'], 'file', { type })] },
+      });
+    choose('text/plain');
+    expect(screen.getByText('Choose a PDF, JPG or PNG file')).toBeDefined();
+    choose('image/png');
+    expect(screen.queryByText(/^Choose a/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
+    expect(onUpload).toHaveBeenCalledOnce();
   });
 
   it('reassign dialog needs a target and counts the selected clients', () => {
@@ -92,9 +109,17 @@ describe('staff documents and client book actions', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Reassign 2 clients' }));
     expect(screen.getByRole('alert').textContent).toBe('Choose who the clients move to');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Thabo Mahlangu' }));
-    expect(screen.getByRole('button', { name: 'Reassign 1 client' })).toBeDefined();
     expect(onReassign).not.toHaveBeenCalled();
+
+    // Said only for as long as it is true.
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Reassign to' }), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('option', { name: 'Ruan Steyn' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    for (const { name } of clients) fireEvent.click(screen.getByRole('checkbox', { name }));
+    expect(screen.getByRole('alert').textContent).toBe('Select at least one client');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Thabo Mahlangu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reassign 1 client' }));
+    expect(onReassign).toHaveBeenCalledWith('p-1', ['c-1']);
   });
 });
 
