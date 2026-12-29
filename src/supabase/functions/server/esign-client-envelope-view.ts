@@ -19,17 +19,28 @@ export interface EnvelopeViewer {
   email?: string | null;
 }
 
-interface SignerLike {
+interface Addressee {
   email?: string | null;
   client_id?: string | null;
+}
+interface SignerLike extends Addressee {
   [key: string]: unknown;
 }
 
 const sameAddress = (a?: string | null, b?: string | null) =>
   !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
-const isOwn = (signer: SignerLike, viewer: EnvelopeViewer) =>
+const isOwn = (signer: Addressee, viewer: EnvelopeViewer) =>
   signer.client_id === viewer.id || sameAddress(signer.email, viewer.email);
+
+/** Is a document about this client, kept in their file, or for them to sign? */
+export const concernsClient = (
+  envelope: { client_id?: string; file_client_id?: string; signers?: Addressee[] },
+  viewer: EnvelopeViewer,
+) =>
+  envelope.client_id === viewer.id ||
+  envelope.file_client_id === viewer.id ||
+  !!envelope.signers?.some((signer) => isOwn(signer, viewer));
 
 /**
  * The address to look envelopes up by: the client's own when the client asks,

@@ -19,6 +19,7 @@ import { resolveFirmId, ensureStorageBuckets } from './esign-route-helpers.ts';
 import { createEnvelope, getEnvelopeDetails } from './esign-services.ts';
 import { setEnvelopeDocuments } from './esign-documents.ts';
 import { getDocumentUrl } from './esign-storage.ts';
+import { NO_CLIENT } from './esign-client-link.ts';
 import {
   createTemplate,
   cloneTemplateDocumentsToEnvelope,
@@ -246,9 +247,7 @@ templatesRoutes.post('/templates/:templateId/materialise-draft', requireAdmin, a
         ? Math.max(1, Math.round(body.expiryDays))
         : template.defaultExpiryDays || 30;
     const clientId =
-      typeof body.clientId === 'string' && body.clientId.trim()
-        ? body.clientId.trim()
-        : 'standalone';
+      typeof body.clientId === 'string' && body.clientId.trim() ? body.clientId.trim() : NO_CLIENT;
 
     const cloned = await cloneTemplateDocumentsToEnvelope({
       template,

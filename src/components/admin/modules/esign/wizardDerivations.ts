@@ -73,6 +73,24 @@ export const mapTemplateRecipientsToWizard = (template: EsignTemplateRecord): Si
     isSystemClient: false,
   }));
 
+/** What the wizard holds between its steps. */
+export interface WizardData {
+  files: File[];
+  title: string;
+  message: string;
+  expiryDays: number;
+  signers: SignerFormData[];
+}
+
+/** The wizard filled in from a template: its wording, its expiry and its recipient slots. */
+export const wizardDataFromTemplate = (template: EsignTemplateRecord): WizardData => ({
+  files: [],
+  title: template.name,
+  message: template.defaultMessage || '',
+  expiryDays: template.defaultExpiryDays ?? 30,
+  signers: mapTemplateRecipientsToWizard(template),
+});
+
 /** The wire shape `esignApi.saveDraftSigners` expects, built from wizard signers. */
 export const toDraftSignerPayload = (signers: SignerFormData[]) =>
   signers.map((signer, index) => ({

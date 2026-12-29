@@ -4,21 +4,13 @@
  */
 
 import { useState, useCallback, useEffect, useRef, useMemo, useLayoutEffect } from 'react';
-import { Button } from '../../../../ui/button';
-import { Loader2, ChevronDown, Magnet, Plus, X, FileText } from 'lucide-react';
+import { Loader2, Magnet, Plus, X, FileText } from 'lucide-react';
 import { PDFViewer } from './PDFViewer';
 import { FieldPalette } from './FieldPalette';
 import { FieldPropertiesPanel } from './FieldPropertiesPanel';
 import type { EsignEnvelope, EsignField, SignerFormData } from '../types';
 import { esignApi } from '../api';
-import { SIGNER_COLORS } from '../constants';
 import { toast } from 'sonner';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../../../../ui/dropdown-menu';
 import { logger } from '../../../../../utils/logger';
 import { PageManagerDialog } from './PageManagerDialog';
 import { createFieldsFromCandidates, buildPageReplicas } from './prepareFormStudioUtils';
@@ -30,6 +22,8 @@ import { useCandidateManagement } from './useCandidateManagement';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { StudioToolbar } from './studio/StudioToolbar';
 import { SignerLegend } from './studio/SignerLegend';
+import { SignerPicker } from './studio/SignerPicker';
+import { placeInView } from './studio/placeInView';
 import { BulkActionBar } from './studio/BulkActionBar';
 import { SettingsDialog } from './studio/SettingsDialog';
 import { ShortcutsDialog } from './studio/ShortcutsDialog';
@@ -42,6 +36,7 @@ import {
   findRecipient,
   normaliseFieldRecipients,
   recipientIdOf,
+  recipientLabel,
   withRecipientKeys,
 } from '../recipientIdentity';
 import { toDraftSignerPayload } from '../wizardDerivations';
@@ -303,16 +298,10 @@ export function PrepareFormStudio({
     });
   }, [fields, envelopeDocuments.length, activeDocumentId, envelope.document_id]);
 
-  // Build signer color map for consistent color assignment
-  const signerColorMap = signers.reduce(
-    (map, signer, index) => {
-      map[recipientIdOf(signer)] = SIGNER_COLORS[index % SIGNER_COLORS.length].hex;
-      return map;
-    },
-    {} as Record<string, string>,
-  );
-
   // ==================== FIELD OPERATIONS ====================
+
+  /** The document's part of the screen: a pressed field goes on the page in view. */
+  const canvasRef = useRef<HTMLDivElement>(null);
 
   const handleFieldPlace = useCallback(
     (newField: Partial<EsignField>) => {
@@ -752,58 +741,19 @@ export function PrepareFormStudio({
         <div className="flex-1 flex overflow-hidden min-h-0">
           {/* Left Sidebar: Toolbox */}
           <div className="w-64 bg-white border-r flex flex-col z-10 overflow-hidden">
-            <div className="p-4 border-b">
-              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 block">
-                Placing Fields For
-              </label>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" className="w-full justify-between">
-                    <div className="flex items-center gap-2 min-w-0 overflow-hidden">
-                      <div
-                        className="w-3 h-3 rounded-full shrink-0"
-                        style={{
-                          backgroundColor: signerColorMap[selectedSignerId || ''] || '#6d28d9',
-                        }}
-                      />
-                      <span className="truncate text-sm">
-                        {findRecipient(eligibleSigners, selectedSignerId)?.name || 'Select signer'}
-                      </span>
-                    </div>
-                    <ChevronDown className="h-4 w-4 opacity-50 shrink-0 ml-2" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent className="w-56" align="start">
-                  {eligibleSigners.map((signer) => {
-                    const id = recipientIdOf(signer);
-                    const idx = signers.indexOf(signer);
-                    const color = SIGNER_COLORS[Math.max(0, idx) % SIGNER_COLORS.length];
-                    return (
-                      <DropdownMenuItem
-                        key={id}
-                        onClick={() => setSelectedSignerId(id)}
-                        className="flex items-center gap-2"
-                      >
-                        <div
-                          className="w-3 h-3 rounded-full shrink-0"
-                          style={{ backgroundColor: color.hex }}
-                        />
-                        <span className="flex-1 truncate">{signer.name}</span>
-                        <span className="text-xs text-gray-400">
-                          {signer.kind === 'witness' ? 'Witness' : signer.role || 'Signer'}
-                        </span>
-                      </DropdownMenuItem>
-                    );
-                  })}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+            <SignerPicker
+              signers={signers}
+              selectedSignerId={selectedSignerId}
+              onSelect={setSelectedSignerId}
+            />
 
             <div className="flex-1 overflow-y-auto p-4">
               <FieldPalette
                 signers={eligibleSigners}
                 fields={fields}
-                onAddField={handleFieldPlace}
+                onAddField={(field) =>
+                  handleFieldPlace(placeInView(field, canvasRef.current, visibleFields))
+                }
                 onUpdateField={handlePropertyUpdate}
                 onDeleteField={handleFieldDelete}
                 selectedSignerId={selectedSignerId}
@@ -815,6 +765,7 @@ export function PrepareFormStudio({
           <div
             className="flex-1 bg-gray-100/50 relative min-h-0 min-w-0 overflow-hidden"
             data-esign-canvas
+            ref={canvasRef}
           >
             {/* P3.1 + P3.2 — Suggested-fields banner. Shows once after upload
               when the backend's PDF analysis pipeline returned candidates.
@@ -848,7 +799,7 @@ export function PrepareFormStudio({
                     >
                       {eligibleSigners.map((s) => (
                         <option key={recipientIdOf(s)} value={recipientIdOf(s)}>
-                          {s.name || s.email}
+                          {recipientLabel(s)}
                         </option>
                       ))}
                     </select>

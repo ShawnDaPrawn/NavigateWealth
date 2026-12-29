@@ -153,6 +153,17 @@ describe('preflightIssues', () => {
     ).toEqual([]);
   });
 
+  it('blocks a recipient without a name or an address, a copy-only one too', () => {
+    const slot = signer({ recipientKey: 'r_a', name: '', email: '', role: 'Client' });
+    const copy = { ...cc, email: 'c@' };
+    const fields = [field({ id: '1', signer_id: 'r_a' })];
+    expect(preflightIssues(fields, [slot, b, copy]).blocking).toEqual([
+      'Add a name and a valid email address for Client, Copy. Open Recipients to do it.',
+    ]);
+    // The recipients of a template are places, to be filled in when it is used.
+    expect(preflightIssues(fields, [slot, copy], { isTemplate: true }).blocking).toEqual([]);
+  });
+
   it('blocks an empty envelope', () => {
     expect(preflightIssues([], [a]).blocking).toEqual(['Place at least one field.']);
   });

@@ -37,7 +37,10 @@ export interface EsignEnvelopeDocumentRef {
 export interface EsignEnvelope {
   id: string;
   firm_id: string;
+  /** Who it is about. Follows the recipients while it is a draft (`clientOfDraft`). */
   client_id: string;
+  /** In whose file it was started. Older records do not say. */
+  file_client_id?: string;
   title: string;
   // P3.4 — `document_id` is the legacy "primary document" and is kept
   // as a mirror of `documents[0].document_id` for backward compatibility
@@ -84,6 +87,8 @@ export interface EsignEnvelope {
    * early instead of mailing everyone a second time.
    */
   completion_notified_at?: string;
+  /** Who has been emailed the signed copy so far: signers' ids, and the sender's user id. */
+  copy_sent_to?: string[];
   // P4.1 / P4.2 — pinned template provenance. Stamped at create-time
   // when the envelope is materialised from a saved template so the
   // exact template snapshot can always be retrieved.

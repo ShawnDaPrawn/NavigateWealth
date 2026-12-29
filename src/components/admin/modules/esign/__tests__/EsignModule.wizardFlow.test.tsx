@@ -13,7 +13,7 @@
  */
 import { MemoryRouter } from 'react-router';
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@/test/utils';
+import { renderWithQueryClient, screen, fireEvent, waitFor } from '@/test/utils';
 import { toast } from 'sonner';
 
 import type { EsignTemplateRecord } from '../types';
@@ -103,11 +103,9 @@ const spies = vi.hoisted(() => ({
         message: string;
         expiryDays: number;
       },
-    ) => ({ success: true }),
+    ): Promise<{ success: boolean; refused?: string[] }> => ({ success: true }),
   ),
-  saveFields: vi.fn(async (_envelopeId: string, _fields: Array<Record<string, unknown>>) => ({
-    success: true,
-  })),
+  saveFields: vi.fn(async (_envelopeId: string, _fields: Array<Record<string, unknown>>) => true),
   voidEnvelope: vi.fn(async () => ({ success: true })),
   deleteEnvelope: vi.fn(async () => ({ success: true })),
   downloadDocument: vi.fn(),
@@ -338,8 +336,15 @@ const DRAFT_ENVELOPE = {
   },
 };
 
+const show = (address = '/admin?module=esign') =>
+  renderWithQueryClient(
+    <MemoryRouter initialEntries={[address]}>
+      <EsignModule />
+    </MemoryRouter>,
+  );
+
 async function openTemplate(testId: string) {
-  render(<EsignModule />, { wrapper: MemoryRouter });
+  show();
   fireEvent.click(screen.getByTestId(testId));
   await waitFor(() => screen.getByText('Add recipients'));
   // RecipientsManager is React.lazy — the heading paints before the child.
@@ -377,7 +382,7 @@ describe('EsignModule wizard flow', () => {
   });
 
   it('template without saved documents goes to the upload step instead', async () => {
-    render(<EsignModule />, { wrapper: MemoryRouter });
+    show();
     fireEvent.click(screen.getByTestId('use-tpl-no-docs'));
     await waitFor(() => screen.getByTestId('upload-step'));
     expect(screen.queryByText('Add recipients')).toBeNull();
@@ -409,11 +414,9 @@ describe('EsignModule wizard flow', () => {
   it('express send refuses when a recipient has no email', async () => {
     await openTemplate('use-tpl-no-email');
     fireEvent.click(screen.getByRole('button', { name: /send now \(express\)/i }));
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith(
-        'Add the name and email for "Signer" before sending.',
-      );
-    });
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Add a name and a valid email address for Signer.'),
+    );
     expect(spies.materialiseTemplateDraft).not.toHaveBeenCalled();
   });
 
@@ -422,16 +425,13 @@ describe('EsignModule wizard flow', () => {
     fireEvent.click(screen.getByTestId('fill-recipients'));
     fireEvent.click(screen.getByRole('button', { name: /send now \(express\)/i }));
 
-    await waitFor(() => {
-      expect(spies.saveFields).toHaveBeenCalledTimes(1);
-    });
+    await waitFor(() => expect(spies.saveFields).toHaveBeenCalledTimes(1));
 
     expect(spies.materialiseTemplateDraft).toHaveBeenCalledWith({
       templateId: 'tpl-ready',
       title: 'Std Contract',
       message: 'Please sign.',
       expiryDays: 14,
-      clientId: undefined,
       campaignId: undefined,
       packetRunId: undefined,
       packetStepIndex: undefined,
@@ -483,6 +483,18 @@ describe('EsignModule wizard flow', () => {
     expect(toast.success).toHaveBeenCalledWith('Document sent for signature!');
   });
 
+  it('says whose invitation could not be sent, although the document is out', async () => {
+    spies.sendInvites.mockResolvedValueOnce({ success: true, refused: ['Client'] });
+    await openTemplate('use-tpl-ready');
+    fireEvent.click(screen.getByTestId('fill-recipients'));
+    fireEvent.click(screen.getByRole('button', { name: /send now \(express\)/i }));
+    await waitFor(() => screen.getByTestId('esign-dashboard'));
+    expect(toast.error).toHaveBeenCalledWith(
+      'The document is sent, but no email could be sent to Client. Send a reminder to try again.',
+    );
+    expect(toast.success).not.toHaveBeenCalledWith('Document sent for signature!');
+  });
+
   it('shows the three-step stepper and a "Save draft & exit" escape on every wizard step', async () => {
     await openTemplate('use-tpl-ready');
     const stepper = screen.getByTestId('esign-wizard-stepper');
@@ -501,9 +513,7 @@ describe('EsignModule wizard flow', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /save as draft/i }));
 
-    await waitFor(() => {
-      expect(spies.materialiseTemplateDraft).toHaveBeenCalledTimes(1);
-    });
+    await waitFor(() => expect(spies.materialiseTemplateDraft).toHaveBeenCalledTimes(1));
     await waitFor(() => screen.getByTestId('esign-dashboard'));
     expect(toast.success).toHaveBeenCalledWith(
       'Saved as a draft — continue it any time from the dashboard.',
@@ -518,9 +528,7 @@ describe('EsignModule wizard flow', () => {
     await waitFor(() => screen.getByText(/leave without sending\?/i));
     fireEvent.click(screen.getByRole('button', { name: /save as draft/i }));
 
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith('network died');
-    });
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('network died'));
     // Still on the recipients step, with everything intact.
     expect(screen.getByText('Add recipients')).toBeTruthy();
     expect(screen.queryByTestId('esign-dashboard')).toBeNull();
@@ -554,7 +562,7 @@ describe('EsignModule wizard flow', () => {
     });
     spies.getDocumentUrl.mockResolvedValue({ url: 'https://x/fresh.pdf' });
 
-    render(<EsignModule />, { wrapper: MemoryRouter });
+    show();
     fireEvent.click(screen.getByTestId('resume-draft'));
     await waitFor(() => screen.getByTestId('prepare-step'));
 
@@ -615,7 +623,7 @@ describe('EsignModule wizard flow', () => {
     });
     spies.getDocumentUrl.mockResolvedValue({ url: 'https://x/fresh.pdf' });
 
-    render(<EsignModule />, { wrapper: MemoryRouter });
+    show();
     fireEvent.click(screen.getByTestId('resume-draft'));
     await waitFor(() => screen.getByTestId('prepare-step'));
 
@@ -654,14 +662,12 @@ describe('EsignModule wizard flow', () => {
     });
     spies.getDocumentUrl.mockResolvedValue({ url: 'https://x/fresh.pdf' });
 
-    render(<EsignModule />, { wrapper: MemoryRouter });
+    show();
     fireEvent.click(screen.getByTestId('resume-draft'));
     await waitFor(() => screen.getByTestId('prepare-step'));
 
     fireEvent.click(screen.getByTestId('studio-send'));
-    await waitFor(() => {
-      expect(spies.sendInvites).toHaveBeenCalledTimes(1);
-    });
+    await waitFor(() => expect(spies.sendInvites).toHaveBeenCalledTimes(1));
 
     const [envelopeId, payload] = spies.sendInvites.mock.calls[0];
     expect(envelopeId).toBe('env-9');
@@ -677,7 +683,7 @@ describe('EsignModule wizard flow', () => {
   });
 
   it('bulk send opens its dialog; Manage tools are on the page, not in dialogs', async () => {
-    render(<EsignModule />, { wrapper: MemoryRouter });
+    show();
     fireEvent.click(screen.getByTestId('open-bulk-send'));
     await waitFor(() => screen.getByTestId('bulk-send-dialog'));
     expect(JSON.parse(screen.getByTestId('manage-access').textContent ?? '{}')).toEqual({
@@ -695,13 +701,7 @@ describe('EsignModule wizard flow', () => {
 
   it('opens the envelope named in the address as a page, with Back to envelopes', async () => {
     spies.getEnvelope.mockResolvedValueOnce({ id: 'env-7', title: 'Mandate', status: 'sent' });
-    render(<EsignModule />, {
-      wrapper: ({ children }) => (
-        <MemoryRouter initialEntries={['/admin?module=esign&envelope=env-7']}>
-          {children}
-        </MemoryRouter>
-      ),
-    });
+    show('/admin?module=esign&envelope=env-7');
     await waitFor(() => screen.getByTestId('inspector'));
     expect(spies.getEnvelope).toHaveBeenCalledWith('env-7');
     // The list stays mounted (keeping its filters) but hidden.
@@ -712,13 +712,7 @@ describe('EsignModule wizard flow', () => {
     spies.getEnvelope.mockRejectedValueOnce(
       Object.assign(new Error('Not found'), { statusCode: 404 }),
     );
-    render(<EsignModule />, {
-      wrapper: ({ children }) => (
-        <MemoryRouter initialEntries={['/admin?module=esign&envelope=missing']}>
-          {children}
-        </MemoryRouter>
-      ),
-    });
+    show('/admin?module=esign&envelope=missing');
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Envelope not found'));
     expect(screen.getByTestId('esign-dashboard').closest('[hidden]')).toBeNull();
     expect(screen.queryByTestId('inspector')).toBeNull();
@@ -726,13 +720,7 @@ describe('EsignModule wizard flow', () => {
 
   it('says it could not open the envelope on other errors', async () => {
     spies.getEnvelope.mockRejectedValueOnce(Object.assign(new Error('boom'), { statusCode: 500 }));
-    render(<EsignModule />, {
-      wrapper: ({ children }) => (
-        <MemoryRouter initialEntries={['/admin?module=esign&envelope=env-x']}>
-          {children}
-        </MemoryRouter>
-      ),
-    });
+    show('/admin?module=esign&envelope=env-x');
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Could not open this envelope. Please try again.'),
     );
@@ -740,7 +728,7 @@ describe('EsignModule wizard flow', () => {
   });
 
   it('opens an envelope found only by id (audit log rows)', async () => {
-    render(<EsignModule />, { wrapper: MemoryRouter });
+    show();
     fireEvent.click(screen.getByTestId('open-env-by-id'));
     await waitFor(() => expect(spies.getEnvelope).toHaveBeenCalledWith('env-9'));
   });

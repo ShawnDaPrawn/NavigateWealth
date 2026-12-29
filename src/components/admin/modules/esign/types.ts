@@ -254,7 +254,8 @@ export interface EsignCompletionCertificate {
 export interface UploadDocumentRequest {
   files: File[];
   context: {
-    clientId?: string; // Optional for standalone envelopes
+    /** The client in whose file it is started. The recipients say who it is about. */
+    clientId?: string;
     title: string;
     message?: string;
     expiryDays?: number;
@@ -365,12 +366,8 @@ export interface SendInvitesRequest {
 
 export interface SendInvitesResponse {
   envelopeId: string;
-  signers: Array<{
-    id: string;
-    name: string;
-    email: string;
-    status: SignerStatus;
-  }>;
+  /** The names of those whose email could not be sent. */
+  refused?: string[];
 }
 
 export interface VerifyOTPRequest {

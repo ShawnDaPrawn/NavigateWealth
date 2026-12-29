@@ -12,6 +12,7 @@
  */
 import type { EsignField, SignerFormData } from '../types';
 import { findRecipient } from '../recipientIdentity';
+import { recipientsToFinish } from '../../../../../shared/esign/recipients';
 
 export interface PreflightResult {
   blocking: string[];
@@ -60,6 +61,8 @@ export function preflightIssues(
   }
 
   if (!options.isTemplate) {
+    const unfinished = recipientsToFinish(signers);
+    if (unfinished) blocking.push(`${unfinished} Open Recipients to do it.`);
     for (const s of eligible) {
       const own = fields.filter((f) => findRecipient(eligible, f.signer_id) === s);
       const label = s.name || s.email || 'A recipient';

@@ -26,7 +26,7 @@ export interface EsignEmail {
   text: string;
 }
 
-const PORTAL_URL = 'https://www.navigatewealth.co/portal';
+const PORTAL_URL = 'https://www.navigatewealth.co/e-signatures';
 const VERIFY_URL = 'https://www.navigatewealth.co/verify';
 const PLATFORM_NOTE =
   "This notification was sent via Navigate Wealth's secure e-signature platform.";
@@ -236,8 +236,10 @@ export async function createSigningCompleteEmail(params: {
   envelopeTitle: string;
   signedAt: string;
   certificateAvailable: boolean;
+  /** A client finds the document in the portal. Anybody else has only this email. */
+  isClient: boolean;
 }): Promise<EsignEmail> {
-  const { signerName, envelopeTitle, signedAt, certificateAvailable } = params;
+  const { signerName, envelopeTitle, signedAt, certificateAvailable, isClient } = params;
   const html = await render(
     `<p>The document ${strong(envelopeTitle)} has been fully executed. All required signatures were collected.</p>` +
       `<p>Your signature was recorded on ${strong(formatDate(signedAt))}.</p>` +
@@ -250,8 +252,7 @@ export async function createSigningCompleteEmail(params: {
       title: 'Document Completed',
       subtitle: escapeHtml(envelopeTitle),
       greeting: `Hello ${escapeHtml(signerName)},`,
-      buttonUrl: PORTAL_URL,
-      buttonLabel: 'View in Portal',
+      ...(isClient && { buttonUrl: PORTAL_URL, buttonLabel: 'View in Portal' }),
       footerNote: PLATFORM_NOTE,
     },
   );
@@ -261,7 +262,7 @@ export async function createSigningCompleteEmail(params: {
       (certificateAvailable
         ? '\nA completion certificate is included with the attached document.\n'
         : '') +
-      `\nA copy of the completed document is attached to this email.\n\nView in portal: ${PORTAL_URL}\n\nVerify document integrity: ${VERIFY_URL}`,
+      `\nA copy of the completed document is attached to this email.\n\n${isClient ? `View in portal: ${PORTAL_URL}\n\n` : ''}Verify document integrity: ${VERIFY_URL}`,
   );
   return { html, text };
 }
@@ -272,33 +273,33 @@ export async function createSigningCompleteEmail(params: {
 
 export async function createEnvelopeCompleteEmail(params: {
   senderName: string;
+  envelopeId: string;
   envelopeTitle: string;
   completedAt: string;
   signers: Array<{ name: string; signedAt: string }>;
-  downloadLink: string;
 }): Promise<EsignEmail> {
-  const { senderName, envelopeTitle, completedAt, signers, downloadLink } = params;
+  const { senderName, envelopeId, envelopeTitle, completedAt, signers } = params;
   const html = await render(
     `<p>All signatures have been collected for ${strong(envelopeTitle)}. The document was completed on ${strong(formatDate(completedAt))}.</p>` +
       table(
         signers.map((s) => [s.name, formatDate(s.signedAt)]),
         ['Signer', 'Signed at'],
       ) +
-      '<p>A copy of the fully executed document with a completion certificate is attached to this email. You can also access it from your portal.</p>' +
+      '<p>A copy of the fully executed document with a completion certificate is attached to this email. You can also download it from the envelope.</p>' +
       VERIFY_PANEL,
     {
       title: 'Document Completed',
       subtitle: escapeHtml(envelopeTitle),
       greeting: `Hello ${escapeHtml(senderName)},`,
-      buttonUrl: downloadLink,
-      buttonLabel: 'View in Portal',
+      buttonUrl: envelopeUrl(envelopeId),
+      buttonLabel: 'Open Envelope',
       footerNote: PLATFORM_NOTE,
     },
   );
   const text = createPlainTextEmail(
     `Hello ${senderName},\n\nAll signatures have been collected for "${envelopeTitle}".\nCompleted: ${formatDate(completedAt)}\n\nSigners:\n` +
       signers.map((s) => `  - ${s.name} (signed ${formatDate(s.signedAt)})`).join('\n') +
-      `\n\nView in portal: ${downloadLink}\n\nVerify document integrity: ${VERIFY_URL}`,
+      `\n\nOpen envelope: ${envelopeUrl(envelopeId)}\n\nVerify document integrity: ${VERIFY_URL}`,
   );
   return { html, text };
 }

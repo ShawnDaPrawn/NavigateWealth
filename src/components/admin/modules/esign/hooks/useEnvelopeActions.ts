@@ -14,6 +14,7 @@ import { logger } from '../../../../../utils/logger';
 import type {
   UploadDocumentRequest,
   SendInvitesRequest,
+  SendInvitesResponse,
   EsignEnvelope,
   EsignField,
 } from '../types';
@@ -31,7 +32,11 @@ interface UseEnvelopeActionsReturn {
 
   sending: boolean;
   sendError: string | null;
-  sendInvites: (envelopeId: string, request: SendInvitesRequest) => Promise<boolean>;
+  /** Null when the document did not go out. */
+  sendInvites: (
+    envelopeId: string,
+    request: SendInvitesRequest,
+  ) => Promise<SendInvitesResponse | null>;
 
   savingFields: boolean;
   saveFieldsError: string | null;
@@ -110,20 +115,20 @@ export function useEnvelopeActions(): UseEnvelopeActionsReturn {
 
   // ==================== SEND INVITES ====================
 
-  const sendInvites = async (envelopeId: string, request: SendInvitesRequest): Promise<boolean> => {
+  const sendInvites = async (envelopeId: string, request: SendInvitesRequest) => {
     setSending(true);
     setSendError(null);
 
     try {
       logger.debug('📧 Sending invites for envelope:', { envelopeId });
-      await esignApi.sendInvites(envelopeId, request);
+      const sent = await esignApi.sendInvites(envelopeId, request);
       logger.debug('✅ Invites sent successfully');
-      return true;
+      return sent;
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to send invites';
       logger.error('❌ Send error:', errorMessage);
       setSendError(errorMessage);
-      return false;
+      return null;
     } finally {
       setSending(false);
     }

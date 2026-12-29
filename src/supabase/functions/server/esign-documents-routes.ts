@@ -57,6 +57,8 @@ import {
 } from './esign-documents.ts';
 import { resolvePrefilledFields, withPrefillSourceSigner } from './esign-prefill.ts';
 import { isCarbonCopy } from './esign-signer-guards.ts';
+import { clientOfDraft } from './esign-client-link.ts';
+import { recipientsToFinish } from '../../../shared/esign/recipients.ts';
 import { inviteToSign, type InvitedSigner } from './esign-invitations.ts';
 import { getActiveConsent } from './esign-consent-registry.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
@@ -484,9 +486,11 @@ documentsRoutes.post(
       const body = await c.req.json();
       const { signers, fields, expiryDays, message, signingMode } = body;
 
-      if (!signers || signers.length === 0) {
+      if (!Array.isArray(signers) || signers.length === 0) {
         return c.json({ error: 'At least one signer required' }, 400);
       }
+      const unfinished = recipientsToFinish(signers);
+      if (unfinished) return c.json({ error: unfinished }, 400);
 
       // Check ownership before taking a claim. Re-read after claiming, since
       // a previous sender could have finished between the read and the insert.
@@ -541,8 +545,8 @@ documentsRoutes.post(
       const { signerIds, error: signerError } = await addSignersToEnvelope(
         envelopeId,
         signers.map((s: SignerRecord, _index: number) => ({
-          name: s.name,
-          email: s.email,
+          name: s.name.trim(),
+          email: s.email.trim(),
           phone: s.phone,
           role: s.role || 'Signer',
           // P2.5 2.8 — pass through kind ('signer' | 'witness' | 'cc') so the
@@ -655,6 +659,7 @@ documentsRoutes.post(
         sent_at: new Date().toISOString(),
         signing_mode: effectiveMode,
         consent_version: pinnedConsent,
+        client_id: clientOfDraft(envelope, signers),
         // The signing window starts when the envelope is SENT. It used to be
         // fixed at upload time and the sender's choice ignored, so a draft
         // older than its window went out already expired.
@@ -677,6 +682,7 @@ documentsRoutes.post(
         (a: SignerRecord, b: SignerRecord) => (a.order || 0) - (b.order || 0),
       );
       const invitesSent: Array<{ signerId: string; email: string; success: boolean }> = [];
+      const refused: string[] = [];
       const { ip, userAgent } = getRequestMetadata(c);
 
       // Copy-only recipients are never sent a signing link.
@@ -694,6 +700,7 @@ documentsRoutes.post(
           note: { signingMode: effectiveMode, totalSigners: sortedSigners.length },
         });
         if (invited) invitesSent.push({ signerId: signer.id, email: signer.email, success: true });
+        else refused.push(signer.name);
       }
 
       log.info(
@@ -720,6 +727,8 @@ documentsRoutes.post(
       return c.json({
         success: true,
         invitesSent,
+        // Whose email could not be sent: the sender was told that all went well.
+        refused,
         envelopeId,
         totalSigners: sortedSigners.length,
         signingMode: effectiveMode,

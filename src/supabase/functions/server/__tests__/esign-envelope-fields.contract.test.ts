@@ -2,6 +2,7 @@ import { Hono } from 'npm:hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { alignFileGlobal, kvStore, multipart, request } from './helpers/contract-harness.ts';
 import { EsignKeys as keys } from '../esign-keys.ts';
+import { mset } from '../kv_store.tsx';
 import fields from '../esign-fields-routes.ts';
 import envelopes from '../esign-envelopes-routes.ts';
 
@@ -190,6 +191,20 @@ describe('signature field editing', () => {
     expect(await put([])).toEqual({ success: true, count: 0, fields: [] });
     expect(kvStore.has(keys.field(first.id))).toBe(false);
     expect(kvStore.get(index)).toEqual([]);
+  });
+
+  it('keeps the fields of a draft when a save fails, and those of another document always', async () => {
+    const a = { ...signature, id: 'a' };
+    await put([a]);
+    const before = structuredClone([...kvStore]);
+    vi.mocked(mset).mockRejectedValueOnce(new Error('connection lost'));
+    await put([{ ...signature, id: 'b' }], 500);
+    expect([...kvStore]).toEqual(before);
+
+    kvStore.set(keys.field('theirs'), { ...signature, id: 'theirs', envelope_id: 'other' });
+    await put([a, { ...signature, id: 'theirs', x: 99 }], 409);
+    expect(kvStore.get(keys.field('theirs'))).toMatchObject({ envelope_id: 'other', x: 4 });
+    expect(kvStore.get(index)).toEqual(['a']);
   });
 
   it.each(['inline', 'indexed'])(

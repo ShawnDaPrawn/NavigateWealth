@@ -18,6 +18,7 @@ import {
   personnelProfiles,
 } from './repositories/client-adviser-repository.ts';
 import { renderCertificatePdf } from './esign-certificate-pdf.ts';
+import { pinChannels, signerOf } from './esign-certificate-format.ts';
 import type { CertificateData, CertificateSigner } from './esign-certificate-pdf.ts';
 
 const log = createModuleLogger('esign-certificates');
@@ -114,27 +115,18 @@ async function fetchEnvelopeData(
     }
 
     const auditEvents = await getAuditTrail(envelopeId);
-    const sameEmail = (e: EsignAuditEvent, email: string) =>
-      (e.email || '').toLowerCase() === (email || '').toLowerCase();
+    const about = (e: EsignAuditEvent) => signerOf(e, envelope.signers || [])?.id;
 
     // Evidence per signer. IP and user agent prefer the `signed` audit event —
     // the contemporaneous observation — over the signer record, which can be
     // updated later.
     const signers: CertificateSigner[] = signedSigners.map((signer: EsignSigner, index) => {
-      const mine = auditEvents.filter((e: EsignAuditEvent) => sameEmail(e, signer.email));
+      const mine = auditEvents.filter((e: EsignAuditEvent) => about(e) === signer.id);
       const signEvent = mine.find((e) => e.action === 'signed');
       const viewedEvent = mine.find((e) => e.action === 'viewed');
       const otpVerified = mine.find((e) => e.action === 'otp_verified');
-      const otpChannels = new Set<string>();
-      for (const ev of mine) {
-        if (ev.action === 'otp_sent' || ev.action === 'otp_resent') {
-          const ch =
-            (ev.metadata?.channel as string | undefined) ||
-            (ev.metadata?.method as string | undefined) ||
-            'email';
-          otpChannels.add(ch);
-        }
-      }
+      const pins = mine.filter((e) => e.action === 'otp_sent' || e.action === 'otp_resent');
+      const otpChannels = new Set(pins.flatMap((e) => pinChannels(e.metadata)));
 
       let time_to_sign_ms: number | undefined;
       const first = signer.invite_sent_at || viewedEvent?.at;
@@ -147,6 +139,7 @@ async function fetchEnvelopeData(
       }
 
       return {
+        id: signer.id,
         order: index + 1,
         name: signer.name,
         email: signer.email,
@@ -250,6 +243,7 @@ async function fetchEnvelopeData(
         actor_type: e.actor_type,
         actor_id: e.actor_id,
         actor_name: e.actor_id ? staffNames.get(e.actor_id) : undefined,
+        signer_id: about(e),
         email: e.email,
         ip: e.ip,
         metadata: e.metadata,

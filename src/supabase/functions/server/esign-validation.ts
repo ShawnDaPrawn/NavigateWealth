@@ -29,8 +29,12 @@ export const SignerSchema = z
   })
   .passthrough();
 
+/**
+ * A draft may be unfinished: nobody on it yet, a template's places still
+ * empty, an address half typed. `recipientsToFinish` checks it when it is sent.
+ */
 export const DraftSignersSchema = z.object({
-  signers: z.array(SignerSchema).min(1, 'At least one signer is required'),
+  signers: z.array(SignerSchema.extend({ name: z.string().max(200), email: z.string().max(320) })),
 });
 
 // --- Fields ---

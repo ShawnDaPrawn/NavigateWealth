@@ -48,6 +48,7 @@ export {
   toInviteSignerPayload,
 } from './wizardDerivations';
 export { withRecipientKeys } from './recipientIdentity';
+export { announceSent } from './announceSent';
 export { describeDraftDocumentSync, syncDraftDocuments } from './draftDocuments';
 export type { DocumentUploadValue } from './components/documentStepModel';
 

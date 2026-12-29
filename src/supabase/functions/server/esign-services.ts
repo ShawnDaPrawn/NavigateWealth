@@ -17,6 +17,7 @@ import type {
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { esignPgRepo } from './esign-postgres-repo.ts';
+import { concernsClient } from './esign-client-envelope-view.ts';
 import { documents as records } from './repositories/esign-documents-repository.ts';
 import { remapFieldReferences } from '../../../shared/esign/fieldReferences.ts';
 
@@ -94,6 +95,7 @@ export async function logAuditEvent(data: {
  */
 export async function createEnvelope(params: {
   firmId: string;
+  /** In whose file it is started, or `NO_CLIENT`. */
   clientId: string;
   title: string;
   documentId: string;
@@ -151,6 +153,7 @@ export async function createEnvelope(params: {
       id: envelopeId,
       firm_id: params.firmId,
       client_id: params.clientId,
+      file_client_id: params.clientId,
       title: params.title,
       document_id: params.documentId,
       status: 'draft',
@@ -199,11 +202,7 @@ export async function createEnvelope(params: {
       updated_at: now,
     });
 
-    // Add to client's envelope list
-    const clientListKey = EsignKeys.clientEnvelopes(params.clientId);
-    const clientEnvelopes = (await kv.get(clientListKey)) || [];
-    clientEnvelopes.push(envelopeId);
-    await kv.set(clientListKey, clientEnvelopes);
+    await records.listForClient(params.clientId, envelopeId);
 
     // Initialize empty arrays for signers, fields, and audits
     await kv.set(EsignKeys.envelopeSigners(envelopeId), []);
@@ -369,8 +368,9 @@ export async function getClientEnvelopes(
       };
     });
 
+    // Both lists go on holding a document whose recipient was replaced.
     return envelopes
-      .filter(Boolean)
+      .filter((envelope) => concernsClient(envelope, { id: clientId, email: clientEmail }))
       .sort(
         (a: EsignEnvelope, b: EsignEnvelope) =>
           new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime(),
@@ -475,7 +475,7 @@ export async function getAllEnvelopes(status?: string): Promise<Record<string, u
     );
   } catch (error: unknown) {
     log.error('Failed to get all envelopes:', error);
-    return [];
+    throw error;
   }
 }
 
@@ -590,12 +590,7 @@ export async function addSignersToEnvelope(
       // If signer is a system client, link envelope to their client envelope list
       // so it appears on their client management page
       if (signerData.clientId) {
-        const clientListKey = EsignKeys.clientEnvelopes(signerData.clientId);
-        const clientEnvelopes = (await kv.get(clientListKey)) || [];
-        if (!clientEnvelopes.includes(envelopeId)) {
-          clientEnvelopes.push(envelopeId);
-          await kv.set(clientListKey, clientEnvelopes);
-        }
+        await records.listForClient(signerData.clientId, envelopeId);
         log.info(`Linked envelope ${envelopeId} to system client ${signerData.clientId}`);
       }
 
@@ -668,8 +663,10 @@ export async function getEnvelopeSigners(envelopeId: string): Promise<EsignSigne
 }
 
 /**
- * Get signer by token
+ * The signer a link belongs to, or null for a link that nobody knows. A failed
+ * read is neither: "no signer" told people that their good link was unavailable.
  */
+const LINK_NOT_CHECKED = 'The link could not be checked just now. Please try again.';
 export async function getSignerByToken(token: string): Promise<EsignSigner | null> {
   try {
     const signerId = await kv.get(EsignKeys.signerToken(token));
@@ -679,7 +676,7 @@ export async function getSignerByToken(token: string): Promise<EsignSigner | nul
     return signer || null;
   } catch (error: unknown) {
     log.error('Failed to get signer by token:', error);
-    return null;
+    throw new Error(LINK_NOT_CHECKED, { cause: error });
   }
 }
 
@@ -727,7 +724,7 @@ export async function getSignerByDownloadGrant(grant: string): Promise<EsignSign
     return signer && signer.envelope_id === record.envelope_id ? signer : null;
   } catch (error: unknown) {
     log.error('Failed to resolve signer download grant:', error);
-    return null;
+    throw new Error(LINK_NOT_CHECKED, { cause: error });
   }
 }
 

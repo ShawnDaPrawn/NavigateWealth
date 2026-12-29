@@ -63,6 +63,7 @@ vi.mock('../email-service.ts', async (importOriginal) => ({
 }));
 
 import { kvStore } from './helpers/contract-harness.ts';
+import { sendEmail } from '../email-service.ts';
 import { EsignKeys } from '../esign-keys.ts';
 
 const {
@@ -439,6 +440,29 @@ describe('startPacketRun', () => {
     expect(await listPacketRuns()).toEqual([]);
   });
 
+  it('rejects a run with a recipient nobody could write to, and sends nothing', async () => {
+    seedTemplate('tpl-a');
+    const { packet } = await createPacket({
+      firmId: FIRM,
+      name: 'P',
+      steps: [{ templateId: 'tpl-a' }],
+      createdByUserId: USER,
+    });
+    mail.sent.length = 0;
+    const started = await startPacketRun({
+      packetId: packet!.id,
+      firmId: FIRM,
+      clientId: CLIENT,
+      recipients: [RECIPIENTS[0], { ...RECIPIENTS[1], email: 'pieter@' }],
+      documentIdsByStep: ['doc-a'],
+      createdByUserId: USER,
+    });
+    expect(started).toEqual({
+      error: 'Add a name and a valid email address for Pieter van Wyk.',
+    });
+    expect(mail.sent).toEqual([]);
+  });
+
   it('rejects a run with no recipients, and one against an unknown packet', async () => {
     seedTemplate('tpl-a');
     const { packet } = await createPacket({
@@ -541,6 +565,42 @@ describe('advancePacketRunFromCompletion', () => {
     expect(mail.sent).toEqual([
       { to: 'thandi@example.com', subject: 'Signature Request: Risk Disclosure' },
     ]);
+  });
+
+  it('sends step N+1 once when the completion of step N is run again', async () => {
+    const { run, firstEnvelopeId } = await startTwoStepRun();
+    mail.sent.length = 0;
+    await advancePacketRunFromCompletion(firstEnvelopeId!, run!.id, 0);
+    const once = (await getPacketRun(run!.id))!;
+    await advancePacketRunFromCompletion(firstEnvelopeId!, run!.id, 0);
+
+    const twice = (await getPacketRun(run!.id))!;
+    expect(mail.sent).toHaveLength(1);
+    expect(twice.steps[1]).toEqual(once.steps[1]);
+    expect(twice.status).toBe('running');
+  });
+
+  it('says so, and makes no other, when the work stopped while step N+1 was being sent', async () => {
+    const { run, firstEnvelopeId } = await startTwoStepRun();
+    vi.mocked(sendEmail)
+      .mockClear()
+      .mockImplementationOnce(() => new Promise(() => {}));
+    void advancePacketRunFromCompletion(firstEnvelopeId!, run!.id, 0);
+    await vi.waitFor(() => expect(sendEmail).toHaveBeenCalled());
+    mail.sent.length = 0;
+
+    await advancePacketRunFromCompletion(firstEnvelopeId!, run!.id, 0);
+    const after = (await getPacketRun(run!.id))!;
+    expect(after.status).toBe('failed');
+    expect(after.steps[1]).toMatchObject({
+      status: 'failed',
+      error: expect.stringContaining('nobody was invited'),
+    });
+    expect(await getEnvelopeDetails(after.steps[1].envelope_id!)).toMatchObject({
+      title: 'Risk Disclosure',
+    });
+    expect([...kvStore.keys()].filter((key) => /^esign:envelope:[^:]+$/.test(key))).toHaveLength(2);
+    expect(mail.sent).toEqual([]);
   });
 
   it('finalises the run when the LAST step completes, spawning nothing further', async () => {

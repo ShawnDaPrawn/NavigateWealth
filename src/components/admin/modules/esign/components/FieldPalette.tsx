@@ -37,12 +37,18 @@ import {
 } from 'lucide-react';
 import type { EsignField, FieldType, SignerFormData } from '../types';
 import { SIGNER_COLORS } from '../constants';
-import { findRecipient, findRecipientIndex, recipientIdOf } from '../recipientIdentity';
+import {
+  findRecipient,
+  findRecipientIndex,
+  recipientIdOf,
+  recipientLabel,
+} from '../recipientIdentity';
 
 interface FieldPaletteProps {
   signers: SignerFormData[];
   fields: EsignField[];
-  onAddField: (field: Omit<EsignField, 'id'>) => void;
+  /** Puts a field on the page in view; dragging puts it where it is dropped. */
+  onAddField: (field: Partial<EsignField>) => void;
   onUpdateField: (fieldId: string, updates: Partial<EsignField>) => void;
   onDeleteField: (fieldId: string) => void;
   selectedSignerId?: string;
@@ -299,13 +305,14 @@ const FIELD_TEMPLATES: FieldTemplate[] = FIELD_TEMPLATE_GROUPS.flatMap((g) => g.
 export function FieldPalette({
   signers,
   fields,
+  onAddField,
   onUpdateField,
   onDeleteField,
   selectedSignerId,
   disabled = false,
 }: FieldPaletteProps) {
   const [expandedSection, setExpandedSection] = useState<'palette' | 'list' | null>('palette');
-  const [selectedFieldType, setSelectedFieldType] = useState<FieldType | null>(null);
+  const canAdd = !disabled && !!selectedSignerId;
 
   // Get signer color for field
   const getSignerColor = (signerId: string): string => {
@@ -316,11 +323,11 @@ export function FieldPalette({
 
   // Get signer name
   const getSignerName = (signerId: string): string =>
-    findRecipient(signers, signerId)?.name || 'No recipient';
+    recipientLabel(findRecipient(signers, signerId));
 
   // Handle drag start
   const handleDragStart = (e: React.DragEvent, template: FieldTemplate) => {
-    if (disabled || !selectedSignerId) return;
+    if (!canAdd) return;
 
     e.dataTransfer.effectAllowed = 'copy';
     e.dataTransfer.setData(
@@ -335,6 +342,17 @@ export function FieldPalette({
         required: template.required,
       }),
     );
+  };
+
+  const handlePress = (template: FieldTemplate) => {
+    if (!canAdd) return;
+    onAddField({
+      type: template.type,
+      signer_id: selectedSignerId,
+      required: template.required,
+      metadata: template.metadata,
+      value: template.defaultValue,
+    });
   };
 
   // Toggle section expansion
@@ -418,22 +436,23 @@ export function FieldPalette({
                       return (
                         <div
                           key={template.key}
-                          draggable={!disabled && !!selectedSignerId}
+                          // Not a <button>: Firefox does not let one be dragged.
+                          role="button"
+                          tabIndex={canAdd ? 0 : -1}
+                          aria-disabled={!canAdd}
+                          draggable={canAdd}
                           onDragStart={(e) => handleDragStart(e, template)}
-                          onClick={() => setSelectedFieldType(template.type)}
-                          className={`
-                            p-2 border-2 rounded-lg cursor-move transition-all
-                            ${
-                              disabled || !selectedSignerId
-                                ? 'opacity-50 cursor-not-allowed'
-                                : 'hover:border-purple-500 hover:bg-purple-50'
-                            }
-                            ${
-                              selectedFieldType === template.type
-                                ? 'border-purple-500 bg-purple-50'
-                                : 'border-gray-200'
-                            }
-                          `}
+                          onClick={() => handlePress(template)}
+                          onKeyDown={(e) => {
+                            if (e.key !== 'Enter' && e.key !== ' ') return;
+                            e.preventDefault();
+                            handlePress(template);
+                          }}
+                          className={`p-2 border-2 border-gray-200 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 ${
+                            canAdd
+                              ? 'cursor-move hover:border-purple-500 hover:bg-purple-50'
+                              : 'opacity-50 cursor-not-allowed'
+                          }`}
                         >
                           <div className="flex items-center gap-2.5">
                             <div
@@ -461,8 +480,8 @@ export function FieldPalette({
             {/* Instructions */}
             <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
               <p className="text-xs text-gray-600">
-                <strong>Drag & Drop:</strong> Drag field types onto the document to place them.
-                Fields will be assigned to the currently selected signer.
+                <strong>Press</strong> a field to put it on the page in view, or{' '}
+                <strong>drag</strong> it to its place. It goes to the signer chosen above.
               </p>
             </div>
           </CardContent>

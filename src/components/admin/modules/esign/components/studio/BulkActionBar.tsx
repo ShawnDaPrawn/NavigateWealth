@@ -19,7 +19,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../../../../ui/dropdown-menu';
-import { recipientIdOf } from '../../recipientIdentity';
+import { recipientIdOf, recipientLabel } from '../../recipientIdentity';
 
 interface BulkActionBarProps {
   eligibleSigners: SignerFormData[];
@@ -96,7 +96,7 @@ export function BulkActionBar({
                     className="w-2.5 h-2.5 rounded-full ring-1 ring-black/10"
                     style={{ backgroundColor: color }}
                   />
-                  <span className="truncate">{s.name}</span>
+                  <span className="truncate">{recipientLabel(s)}</span>
                 </DropdownMenuItem>
               );
             })

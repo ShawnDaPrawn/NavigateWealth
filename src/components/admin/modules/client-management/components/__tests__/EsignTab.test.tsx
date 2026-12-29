@@ -242,6 +242,44 @@ describe('client e-signature history', () => {
   });
 });
 
+describe('a document that starts in this client’s file', () => {
+  const start = async () => {
+    http.post.mockResolvedValue({ envelope: draft });
+    openTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'New envelope' }));
+    const file = new File(['%PDF'], 'Mandate.pdf', { type: 'application/pdf' });
+    fireEvent.change(await screen.findByLabelText(/Drop PDFs here/), { target: { files: [file] } });
+    click(/Next: Add Recipients/);
+    await screen.findByText(client.email);
+  };
+
+  it('can be saved as a draft while nobody is on it', async () => {
+    await start();
+    click(/Remove/);
+    await waitFor(() => expect(screen.queryByText(client.email)).toBeNull());
+    click('Exit');
+    click('Save as draft');
+    await screen.findByText('New envelope');
+    expect(http.put).toHaveBeenCalledWith(`${path}/draft-signers`, { signers: [] });
+    const [, form] = http.post.mock.lastCall!;
+    expect(JSON.parse(form.get('context'))).toMatchObject({ clientId: client.id });
+  });
+
+  it('says whose invitation could not be sent', async () => {
+    await start();
+    click(/Next: Prepare Fields/);
+    await screen.findByText('Send invites');
+    http.post.mockResolvedValue({ envelopeId: 'd1', refused: ['Alex Lee'] });
+    vi.mocked(toast.success).mockClear();
+    click('Send invites');
+    await screen.findByText('New envelope');
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('no email could be sent to Alex Lee'),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+});
+
 describe('client envelope recovery and actions', () => {
   it('exits an untouched upload without creating a draft', async () => {
     http.get.mockResolvedValue({ envelopes: [] });
@@ -283,6 +321,7 @@ describe('client envelope recovery and actions', () => {
       .mockResolvedValueOnce({})
       .mockResolvedValueOnce({ ...draft, documentUrl: '/original.pdf' })
       .mockRejectedValueOnce(new Error('Unavailable'));
+    http.post.mockResolvedValue({ envelopeId: 'd1' });
     openTab();
     fireEvent.click(await screen.findByText('Mandate'));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Envelope not found'));

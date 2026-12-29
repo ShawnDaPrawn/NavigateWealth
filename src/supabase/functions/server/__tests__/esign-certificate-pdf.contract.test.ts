@@ -20,6 +20,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
+import { readPdfPages } from '../../../../test/pdfText.ts';
 import { renderCertificatePdf } from '../esign-certificate-pdf.ts';
 import {
   auditActor,
@@ -33,6 +34,7 @@ import {
 import type { CertificateData, CertificateSigner } from '../esign-certificate-pdf.ts';
 
 const signer = (over: Partial<CertificateSigner> = {}): CertificateSigner => ({
+  id: 's1',
   order: 1,
   name: 'Thandiwe Mokoena',
   email: 't.mokoena@example.com',
@@ -53,9 +55,7 @@ const data = (over: Partial<CertificateData> = {}): CertificateData => ({
   issued_at: '2026-11-12T09:36:59.000Z',
   sender_name: 'Navigate Wealth',
   signers: [signer()],
-  audit_events: [
-    { action: 'signed', at: '2026-11-12T08:11:42.000Z', email: 't.mokoena@example.com' },
-  ],
+  audit_events: [{ action: 'signed', at: '2026-11-12T08:11:42.000Z', signer_id: 's1' }],
   ...over,
 });
 
@@ -126,10 +126,8 @@ describe('audit actions in plain English', () => {
 });
 
 describe('who an audit event is credited to', () => {
+  const signer = { name: 'Thandiwe Mokoena', order: 1, role: 'Client' };
   const ctx = {
-    signerByEmail: new Map([
-      ['t@example.com', { name: 'Thandiwe Mokoena', order: 1, role: 'Client' }],
-    ]),
     senderName: 'Shawn Francisco',
     senderEmail: 'shawn@example.com',
     senderUserId: 'user-1',
@@ -166,11 +164,11 @@ describe('who an audit event is credited to', () => {
   });
 
   it('credits signers and the platform', () => {
-    expect(auditActor({ actor_type: 'signer', email: 'T@example.com' }, ctx)).toEqual({
+    expect(auditActor({ actor_type: 'signer' }, { ...ctx, signer })).toEqual({
       who: 'Thandiwe Mokoena',
       role: 'Signer 1 · Client',
     });
-    expect(auditActor({ actor_type: 'system', email: 't@example.com' }, ctx).who).toBe(
+    expect(auditActor({ actor_type: 'system' }, { ...ctx, signer }).who).toBe(
       'Navigate Wealth platform',
     );
   });
@@ -188,6 +186,34 @@ describe('rendering', () => {
 
   it('renders summary, signer evidence and audit trail on separate pages', async () => {
     expect(await pageCount(await renderCertificatePdf(data()))).toBe(3);
+  });
+
+  it('credits the right one of two signers who share an address', async () => {
+    const at = '2026-11-12T08:11:42.000Z';
+    const email = 'nel@example.com';
+    const channels = { email: true, sms: true };
+    const bytes = await renderCertificatePdf(
+      data({
+        signers: [
+          signer({ email, name: 'Anna Nel' }),
+          signer({ id: 's2', order: 2, email, name: 'Ben Nel' }),
+        ],
+        audit_events: [
+          { action: 'signed', actor_type: 'signer', at, email, signer_id: 's1' },
+          {
+            action: 'otp_sent',
+            actor_type: 'system',
+            at,
+            email,
+            signer_id: 's2',
+            metadata: { channels },
+          },
+        ],
+      }),
+    );
+    const trail = (await readPdfPages(bytes.slice().buffer)).at(-1);
+    expect(trail).toMatch(/Document signed Anna Nel Signer 1/);
+    expect(trail).toContain('By email and SMS to Ben Nel');
   });
 
   it('survives names and text outside the standard PDF character set', async () => {

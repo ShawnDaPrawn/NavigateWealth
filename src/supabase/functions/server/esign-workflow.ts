@@ -5,10 +5,12 @@
 
 import {
   updateEnvelopeStatus,
+  getAuditTrail,
   getEnvelopeDetails,
   getEnvelopeSigners,
   logAuditEvent,
 } from './esign-services.ts';
+import { bytesToBase64 } from './base64.ts';
 import { generateCompletionCertificate } from './esign-certificates.ts';
 import { PDFService } from './esign-pdf.service.ts';
 import type { EsignSigner } from './esign-types.ts';
@@ -36,6 +38,9 @@ import type { EsignEnvelope, EsignEnvelopeDetails } from './esign-types.ts';
 import { claimSignedCopy, documents } from './repositories/esign-documents-repository.ts';
 
 const log = createModuleLogger('esign-workflow');
+
+/** What the history calls the seal. */
+const SEALED = 'digital_signature_applied';
 
 // Lazy Supabase client for admin operations (e.g. getUserById)
 // Must NOT be top-level to avoid deployment crashes in edge functions.
@@ -102,7 +107,7 @@ async function recordSeal(
   await logAuditEvent({
     envelopeId,
     actorType: 'system',
-    action: 'digital_signature_applied',
+    action: SEALED,
     metadata: { signerCount: signers.length, pdfSizeBytes: sealed.length },
   });
 
@@ -158,6 +163,181 @@ export async function makeMissingSignedCopy(
 }
 
 /**
+ * Steps 2 to 7 below: the sealed copy, stored and on the envelope's record.
+ * Null when the envelope ended (recalled, declined) while it was being made.
+ *
+ * A run can be cut off after the copy was stored and before everybody was
+ * emailed. The next run takes the stored copy: each seal has its own
+ * fingerprint, so a second one left whoever had been emailed the first with a
+ * document that the public /verify page did not know.
+ */
+async function sealOnce(envelope: EsignEnvelopeDetails) {
+  const { id, signed_document_path: storedPath } = envelope;
+  if (envelope.status === 'completed' && storedPath) {
+    const sealed = await downloadDocument(storedPath);
+    if (!sealed) throw new Error('The stored signed copy could not be read');
+    const signers = await getEnvelopeSigners(id);
+    const recorded = (await getAuditTrail(id)).some((e) => e.action === SEALED);
+    if (!recorded) await recordSeal(id, { sealed, signers, hash: await calculateHash(sealed) });
+    return { sealed, signers };
+  }
+
+  const { sealed, signers, path, hash } = await storeSealedCopy(envelope);
+  const stored = await updateEnvelopeStatus(id, 'completed', {
+    signed_document_path: path,
+    signed_document_hash: hash,
+  });
+  if (!stored) return null;
+  await recordSeal(id, { sealed, signers, hash });
+  log.success(`Envelope ${id} sealed. Artifact: ${path}`);
+  return { sealed, signers };
+}
+
+/** Who sent the document. The signers get their copy also when this cannot be read. */
+async function senderOf(envelope: EsignEnvelope) {
+  const nobody = { email: '', name: 'Sender' };
+  if (!envelope.created_by_user_id) return nobody;
+  try {
+    const { data } = await getSupabase().auth.admin.getUserById(envelope.created_by_user_id);
+    const { full_name: fullName, name } = data?.user?.user_metadata ?? {};
+    return { email: data?.user?.email || '', name: fullName || name || nobody.name };
+  } catch (error: unknown) {
+    log.warn(`The sender of envelope ${envelope.id} could not be looked up: ${getErrMsg(error)}`);
+    return nobody;
+  }
+}
+
+/** Step 8. Everybody gets the signed copy once, also when a run is cut off half way. */
+async function emailSignedCopy(
+  envelope: EsignEnvelopeDetails,
+  { sealed, signers }: { sealed: Uint8Array; signers: EsignSigner[] },
+): Promise<void> {
+  const { id: envelopeId, title, created_by_user_id: senderId } = envelope;
+  log.info(`Sending completion emails for envelope ${envelopeId}...`);
+
+  const attachments = [
+    {
+      content: bytesToBase64(sealed),
+      filename:
+        envelope.document?.original_filename?.replace('.pdf', '_signed.pdf') ||
+        'signed_document.pdf',
+      type: 'application/pdf',
+      disposition: 'attachment',
+    },
+  ];
+  const haveIt = new Set(envelope.copy_sent_to);
+  // A provider can refuse an email without an error.
+  const notReached: string[] = [];
+  const send = async (
+    who: string,
+    kind: 'esign_completed' | 'esign_staff_update',
+    to: string,
+    mail: { html: string; text: string },
+  ) => {
+    if (!(await sendEmail({ kind, to, subject: `Completed: ${title}`, ...mail, attachments }))) {
+      notReached.push(to);
+      return;
+    }
+    haveIt.add(who);
+    try {
+      await documents.move(envelopeId, 'completed', { copy_sent_to: [...haveIt] });
+    } catch (error: unknown) {
+      log.warn(`Not noted who has the copy of envelope ${envelopeId}: ${getErrMsg(error)}`);
+    }
+  };
+
+  // Email Sender (Admin/User)
+  const sender = await senderOf(envelope);
+  if (sender.email && !haveIt.has(senderId)) {
+    // P5.2 — completion is terminal; `completion_only` senders MUST
+    // still see it. Only `off` and `digest` affect it (and even
+    // digest-mode gets a full email because completion carries the
+    // signed document attachment that must land immediately).
+    const decision = await shouldDeliverSenderEvent(senderId, 'envelope.completed');
+    if (decision.mode === 'off') {
+      log.info(`Completion email to the sender of ${envelopeId} suppressed (mode=off)`);
+    } else {
+      const mail = await createEnvelopeCompleteEmail({
+        senderName: sender.name,
+        envelopeId,
+        envelopeTitle: title,
+        completedAt: envelope.completed_at ?? new Date().toISOString(),
+        signers: signers.map((s) => ({
+          name: s.name,
+          signedAt: s.signed_at || new Date().toISOString(),
+        })),
+      });
+      await send(senderId, 'esign_staff_update', sender.email, mail);
+    }
+  }
+
+  // Email Signers
+  for (const signer of signers) {
+    if (!signer.email || haveIt.has(signer.id)) continue;
+    const mail = await createSigningCompleteEmail({
+      signerName: signer.name,
+      envelopeTitle: title,
+      signedAt: signer.signed_at || new Date().toISOString(),
+      certificateAvailable: true,
+      isClient: !!signer.client_id,
+    });
+    await send(signer.id, 'esign_completed', signer.email, mail);
+  }
+
+  if (notReached.length === 0) {
+    log.success(`Completion emails sent for envelope ${envelopeId}`);
+  } else {
+    log.error('Completion emails were refused', { envelopeId, count: notReached.length });
+    await logAuditEvent({
+      envelopeId,
+      actorType: 'system',
+      action: 'email_failed',
+      metadata: { event: 'envelope.completed', recipients: notReached },
+    });
+  }
+
+  // P5.4 — fan-out envelope.completed to firm webhooks.
+  await emitWebhookEvent({
+    firmId: envelope.firm_id || 'standalone',
+    eventType: 'envelope.completed',
+    envelopeId,
+    payload: {
+      envelope: { id: envelopeId, title, status: 'completed' },
+      signers: signers.map((s) => ({
+        id: s.id,
+        name: s.name,
+        email: s.email,
+        signed_at: s.signed_at,
+      })),
+      completed_at: envelope.completed_at ?? new Date().toISOString(),
+    },
+  });
+
+  // P5.7 — bell-UI copy for the sender. Unconditional; the bell is
+  // a complete log of envelope activity regardless of email prefs.
+  if (senderId) {
+    const unsent = notReached.filter((email) => email !== sender.email);
+    await enqueueInAppNotification({
+      userId: senderId,
+      type: 'envelope.completed',
+      title: 'Envelope completed',
+      body:
+        `"${title}" was signed by all ${signers.length} recipient(s).` +
+        (unsent.length > 0
+          ? ` The signed copy could not be emailed to ${unsent.join(', ')}. Please send it to them.`
+          : ''),
+      envelopeId,
+      metadata: { signer_count: signers.length },
+    });
+  }
+
+  // Last: up to here, a run that is cut off is run again.
+  await documents.move(envelopeId, 'completed', {
+    completion_notified_at: new Date().toISOString(),
+  });
+}
+
+/**
  * Complete an envelope:
  * 1. Stamp the completion time (the status stays `completing` until step 7)
  * 2. Generate Certificate
@@ -167,10 +347,15 @@ export async function makeMissingSignedCopy(
  * 6. Upload final artifact
  * 7. Update envelope with artifact path and sealed hash
  * 8. Email all parties with the signed document
+ *
+ * It can be run again after it was cut off anywhere. Two runs at the same
+ * moment are kept apart by the queue.
  */
 export async function completeEnvelope(
   envelopeId: string,
 ): Promise<{ success: boolean; error?: string }> {
+  // What the history says when a run stops with an error.
+  let failure = 'completion_failed';
   try {
     log.info(`Starting completion workflow for envelope ${envelopeId}`);
 
@@ -194,25 +379,16 @@ export async function completeEnvelope(
     // PDF, which the public /verify page does not recognise.
     // An envelope that ended before its job ran (recalled, declined) is refused
     // here, and must not be sealed or announced.
+    envelope.completed_at ??= new Date().toISOString();
     if (envelope.status !== 'completed') {
       const live = await updateEnvelopeStatus(envelopeId, 'completing', {
-        completed_at: envelope.completed_at ?? new Date().toISOString(),
+        completed_at: envelope.completed_at,
       });
       if (!live) return { success: true };
     }
 
-    // 2 to 6. Make the sealed copy and store it.
-    const { sealed, signers, path, hash } = await storeSealedCopy(envelope);
-
-    // 7. Update envelope with artifact path and sealed hash
-    const stored = await updateEnvelopeStatus(envelopeId, 'completed', {
-      signed_document_path: path,
-      signed_document_hash: hash,
-    });
-    if (!stored) return { success: true };
-    await recordSeal(envelopeId, { sealed, signers, hash });
-
-    log.success(`Envelope ${envelopeId} completion workflow finished. Artifact: ${path}`);
+    const copy = await sealOnce(envelope);
+    if (!copy) return { success: true };
 
     // 7.5 P4.8 — If the envelope was spawned from a packet run, advance
     //     the run so step N+1 sends automatically. We re-read the
@@ -232,158 +408,10 @@ export async function completeEnvelope(
       log.warn(`Packet advancement failed for envelope ${envelopeId}: ${getErrMsg(packetErr)}`);
     }
 
-    // 8. Email all parties with the signed document
-    try {
-      log.info(`Sending completion emails for envelope ${envelopeId}...`);
-
-      const attachmentContent = btoa(Array.from(sealed, (b) => String.fromCharCode(b)).join(''));
-      const attachmentName =
-        envelope.document?.original_filename?.replace('.pdf', '_signed.pdf') ||
-        'signed_document.pdf';
-
-      const attachments = [
-        {
-          content: attachmentContent,
-          filename: attachmentName,
-          type: 'application/pdf',
-          disposition: 'attachment',
-        },
-      ];
-
-      // A provider can refuse an email without an error.
-      const notReached: string[] = [];
-
-      // Email Sender (Admin/User)
-      let senderEmail = '';
-      let senderName = 'Sender';
-      if (envelope.created_by_user_id) {
-        const { data: userData } = await getSupabase().auth.admin.getUserById(
-          envelope.created_by_user_id,
-        );
-        senderEmail = userData?.user?.email || '';
-        senderName =
-          userData?.user?.user_metadata?.full_name ||
-          userData?.user?.user_metadata?.name ||
-          'Sender';
-      }
-
-      if (senderEmail) {
-        const { html, text } = await createEnvelopeCompleteEmail({
-          senderName: senderName,
-          envelopeTitle: envelope.title,
-          completedAt: new Date().toISOString(),
-          signers: signers.map((s: EsignSigner) => ({
-            name: s.name,
-            signedAt: s.signed_at || new Date().toISOString(),
-          })),
-          downloadLink: 'https://www.navigatewealth.co/portal', // TODO: Deep link to envelope
-        });
-
-        // P5.2 — completion is terminal; `completion_only` senders MUST
-        // still see it. Only `off` and `digest` affect it (and even
-        // digest-mode gets a full email because completion carries the
-        // signed document attachment that must land immediately).
-        const decision = await shouldDeliverSenderEvent(
-          envelope.created_by_user_id,
-          'envelope.completed',
-        );
-        if (decision.mode === 'off') {
-          log.info(`Completion email suppressed for ${senderEmail} (mode=off)`);
-        } else {
-          const sent = await sendEmail({
-            kind: 'esign_staff_update',
-            to: senderEmail,
-            subject: `Completed: ${envelope.title}`,
-            html,
-            text,
-            attachments,
-          });
-          if (!sent) notReached.push(senderEmail);
-        }
-      }
-
-      // Email Signers
-      for (const signer of signers) {
-        if (!signer.email) continue;
-
-        const { html, text } = await createSigningCompleteEmail({
-          signerName: signer.name,
-          envelopeTitle: envelope.title,
-          signedAt: signer.signed_at || new Date().toISOString(),
-          certificateAvailable: true,
-        });
-
-        const sent = await sendEmail({
-          kind: 'esign_completed',
-          to: signer.email,
-          subject: `Completed: ${envelope.title}`,
-          html,
-          text,
-          attachments,
-        });
-        if (!sent) notReached.push(signer.email);
-      }
-
-      if (notReached.length === 0) {
-        log.success(`Completion emails sent for envelope ${envelopeId}`);
-      } else {
-        log.error('Completion emails were refused', { envelopeId, count: notReached.length });
-        await logAuditEvent({
-          envelopeId,
-          actorType: 'system',
-          action: 'email_failed',
-          metadata: { event: 'envelope.completed', recipients: notReached },
-        });
-      }
-      await updateEnvelopeStatus(envelopeId, 'completed', {
-        completion_notified_at: new Date().toISOString(),
-      });
-
-      // P5.4 — fan-out envelope.completed to firm webhooks.
-      void emitWebhookEvent({
-        firmId: envelope.firm_id || 'standalone',
-        eventType: 'envelope.completed',
-        envelopeId,
-        payload: {
-          envelope: { id: envelope.id, title: envelope.title, status: 'completed' },
-          signers: signers.map((s: EsignSigner) => ({
-            id: s.id,
-            name: s.name,
-            email: s.email,
-            signed_at: s.signed_at,
-          })),
-          completed_at: new Date().toISOString(),
-        },
-      });
-
-      // P5.7 — bell-UI copy for the sender. Unconditional; the bell is
-      // a complete log of envelope activity regardless of email prefs.
-      if (envelope.created_by_user_id) {
-        const unsent = notReached.filter((email) => email !== senderEmail);
-        void enqueueInAppNotification({
-          userId: envelope.created_by_user_id,
-          type: 'envelope.completed',
-          title: 'Envelope completed',
-          body:
-            `"${envelope.title}" was signed by all ${signers.length} recipient(s).` +
-            (unsent.length > 0
-              ? ` The signed copy could not be emailed to ${unsent.join(', ')}. Please send it to them.`
-              : ''),
-          envelopeId,
-          metadata: { signer_count: signers.length },
-        });
-      }
-    } catch (emailError) {
-      log.error('Failed to send completion emails:', emailError);
-      // Don't fail the workflow, just log it
-      await logAuditEvent({
-        envelopeId,
-        actorType: 'system',
-        action: 'email_failed',
-        metadata: { error: String(emailError) },
-      });
-    }
-
+    // The signed copy is safe. An error while it is being emailed is a failed
+    // job like any other, so that the rest of the people get theirs.
+    failure = 'email_failed';
+    await emailSignedCopy(envelope, copy);
     return { success: true };
   } catch (error: unknown) {
     log.error(`Completion workflow failed for envelope ${envelopeId}:`, error);
@@ -393,7 +421,7 @@ export async function completeEnvelope(
     await logAuditEvent({
       envelopeId,
       actorType: 'system',
-      action: 'completion_failed',
+      action: failure,
       metadata: { error: errMsg },
     });
 

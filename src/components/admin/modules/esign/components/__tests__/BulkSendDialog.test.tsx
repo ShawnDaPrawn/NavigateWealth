@@ -75,6 +75,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   vi.resetAllMocks();
+  api.sendInvites.mockResolvedValue({ envelopeId: 'sent' });
 });
 
 async function choose(trigger: HTMLElement, name: RegExp) {
@@ -188,6 +189,26 @@ describe('BulkSendDialog', () => {
     expect(onCompleted).toHaveBeenCalledWith(done);
     fireEvent.click(close);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('counts a document that nobody was told about as failed, and says why', async () => {
+    await compose(template.recipients, [{ documentId: 'original' }]);
+    await selectGroup();
+    api.createCampaign.mockResolvedValue({
+      campaign: { ...campaign, results: [{ ...rows[0], status: 'queued' }] },
+    });
+    api.materialiseTemplateDraft.mockResolvedValue({ envelope: { id: 'a' }, documentMap: {} });
+    api.sendInvites.mockResolvedValue({ envelopeId: 'a', refused: [cedar.name] });
+    api.recordCampaignRowResult.mockResolvedValue({
+      campaign: { ...campaign, results: [], sentCount: 0, failedCount: 1 },
+    });
+    fireEvent.click(send());
+    await screen.findByRole('button', { name: 'Done' });
+    expect(api.recordCampaignRowResult).toHaveBeenCalledExactlyOnceWith('c1', rows[0].rowId, {
+      status: 'failed',
+      errorMessage: expect.stringContaining('email was refused'),
+      envelopeId: 'a',
+    });
   });
 
   it("sends each row with the template's code step, copy-only people and field rules", async () => {

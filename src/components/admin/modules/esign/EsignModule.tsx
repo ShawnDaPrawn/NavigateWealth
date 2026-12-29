@@ -27,8 +27,12 @@ import { useBreadcrumbTrail } from '../../layout/page';
 import { ArrowRight, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { logger } from '../../../../utils/logger';
+import { recipientsToFinish } from '../../../../shared/esign/recipients';
+import { announceSent } from './announceSent';
 
 import { useEnvelopeActions } from './hooks/useEnvelopeActions';
+import { useRefreshEnvelopes } from './hooks/useEnvelopes';
+import { useTemplateFields } from './hooks/useTemplateFields';
 import { EsignDashboard } from './components/EsignDashboard';
 import { StepFallback } from './components/StepFallback';
 import { RecipientsStepView } from './components/RecipientsStepView';
@@ -46,15 +50,15 @@ import { describeDraftDocumentSync, syncDraftDocuments } from './draftDocuments'
 import {
   canExpressSend,
   templateHasSavedDocuments,
-  mapTemplateRecipientsToWizard,
+  wizardDataFromTemplate,
   toDraftSignerPayload,
-  buildTemplateFieldsForEnvelope,
   attachSignerIndexes,
   toInviteSignerPayload,
   signersFromResumedEnvelope,
   deriveExpiryDays,
   type TemplateContext,
   type TemplateBuilderContext,
+  type WizardData,
 } from './wizardDerivations';
 
 import type { EsignEnvelope, SignerFormData, EsignField, EsignTemplateRecord } from './types';
@@ -81,7 +85,7 @@ export function EsignModule() {
   // reload, Back and shared links land on it (design system: records).
   const [searchParams, setSearchParams] = useSearchParams();
   const envelopeParam = searchParams.get('envelope');
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const refreshEnvelopes = useRefreshEnvelopes();
   const [resumingEnvelopeId, setResumingEnvelopeId] = useState<string | null>(null);
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [templateContext, setTemplateContext] = useState<TemplateContext | null>(null);
@@ -97,13 +101,7 @@ export function EsignModule() {
   const canDelete = canDo('esign', 'delete');
 
   // Wizard State
-  const [wizardData, setWizardData] = useState<{
-    files: File[];
-    title: string;
-    message: string;
-    expiryDays: number;
-    signers: SignerFormData[];
-  }>({
+  const [wizardData, setWizardData] = useState<WizardData>({
     files: [],
     title: '',
     message: '',
@@ -122,13 +120,17 @@ export function EsignModule() {
     sendInvites,
     voidEnvelope,
     deleteEnvelope,
-    saveFields,
+    saveFields: storeFields,
     downloadDocument,
     getLastUploadError,
     uploading,
     sending,
     savingFields,
   } = useEnvelopeActions();
+  const { saveFields, placeTemplateFields, storeWaitingFields } = useTemplateFields(
+    storeFields,
+    setActiveEnvelope,
+  );
 
   // ==================== NAVIGATION HANDLERS ====================
 
@@ -186,60 +188,45 @@ export function EsignModule() {
     await esignApi.saveDraftSigners(envelopeId, toDraftSignerPayload(signers));
   };
 
-  const hydrateTemplateFieldsOntoEnvelope = async (params: {
-    envelope: EsignEnvelope;
-    template: EsignTemplateRecord;
-    signers: SignerFormData[];
-    documentMap?: Record<string, string>;
-  }): Promise<EsignField[]> => {
-    const fields = buildTemplateFieldsForEnvelope(params);
-
-    if (fields.length > 0) {
-      await saveFields(params.envelope.id, fields);
-      setActiveEnvelope({ ...params.envelope, fields });
-    }
-
-    return fields;
-  };
-
   const materialiseTemplateDraftForWizard = async (
     template: EsignTemplateRecord,
     options?: {
-      campaignId?: string;
-      packetRunId?: string;
-      packetStepIndex?: number;
+      /**
+       * What the wizard holds, when it was set in the same press: `wizardData`
+       * is then still that of the render before. "Edit template" read it all
+       * the same, and opened without the template's fields and recipients.
+       */
+      wizard?: WizardData;
       /** See `materialiseEnvelopeFromWizard`: the exit path cannot swallow this. */
       strict?: boolean;
     },
-  ): Promise<{
-    envelope: EsignEnvelope;
-    fields: EsignField[];
-    documentMap: Record<string, string>;
-  }> => {
-    const primarySystemSigner = wizardData.signers.find(
-      (signer) => signer.isSystemClient && signer.clientId,
-    );
-    const clientId = primarySystemSigner?.clientId;
+  ): Promise<{ envelope: EsignEnvelope; fields: EsignField[] }> => {
+    const { files, title, message, expiryDays, signers } = options?.wizard ?? wizardData;
     const result = await esignApi.materialiseTemplateDraft({
       templateId: template.id,
-      title: wizardData.title || template.name,
-      message: wizardData.message,
-      expiryDays: wizardData.expiryDays,
-      clientId,
-      campaignId: options?.campaignId,
-      packetRunId: options?.packetRunId,
-      packetStepIndex: options?.packetStepIndex,
+      title: title || template.name,
+      message,
+      expiryDays,
     });
 
     setPendingEnvelopes([]);
     setActiveEnvelope(result.envelope);
-    uploadedFilesRef.current = [...wizardData.files];
+    uploadedFilesRef.current = [...files];
     sessionDraftIdRef.current = result.envelope.id;
     const url = result.envelope.document?.url || result.envelope.documentUrl;
     if (url) setDocumentUrl(url);
 
+    // Before the recipients: a draft that is there already gets those again on
+    // the next try, but not the fields of the template.
+    const fields = await placeTemplateFields({
+      envelope: result.envelope,
+      template,
+      signers,
+      documentMap: result.documentMap,
+    });
+
     try {
-      await syncDraftSigners(result.envelope.id, wizardData.signers);
+      await syncDraftSigners(result.envelope.id, signers);
     } catch (draftErr) {
       if (options?.strict) throw draftErr;
       logger.warn('Failed to persist draft signers on template draft (non-critical):', {
@@ -247,18 +234,7 @@ export function EsignModule() {
       });
     }
 
-    const hydratedFields = await hydrateTemplateFieldsOntoEnvelope({
-      envelope: result.envelope,
-      template,
-      signers: wizardData.signers,
-      documentMap: result.documentMap,
-    });
-
-    return {
-      envelope: { ...result.envelope, fields: hydratedFields },
-      fields: hydratedFields,
-      documentMap: result.documentMap,
-    };
+    return { envelope: { ...result.envelope, fields }, fields };
   };
 
   /**
@@ -277,13 +253,7 @@ export function EsignModule() {
     // Map template recipients → SignerFormData slots. Names default to
     // the template's recipient name (e.g. "Client", "Adviser") so the
     // user just has to fill in the email; this is the express-wizard win.
-    setWizardData({
-      files: [],
-      title: template.name,
-      message: template.defaultMessage || '',
-      expiryDays: template.defaultExpiryDays ?? 30,
-      signers: mapTemplateRecipientsToWizard(template),
-    });
+    setWizardData(wizardDataFromTemplate(template));
     setView(templateHasSavedDocuments(template) ? 'wizard-recipients' : 'wizard-upload');
   };
 
@@ -348,13 +318,8 @@ export function EsignModule() {
       category: template.category,
     });
     setTemplateContext({ template, version: template.version ?? 1 });
-    setWizardData({
-      files: [],
-      title: template.name,
-      message: template.defaultMessage || '',
-      expiryDays: template.defaultExpiryDays ?? 30,
-      signers: mapTemplateRecipientsToWizard(template),
-    });
+    const wizard = wizardDataFromTemplate(template);
+    setWizardData(wizard);
 
     if (!templateHasSavedDocuments(template)) {
       setView('wizard-upload');
@@ -362,11 +327,13 @@ export function EsignModule() {
     }
 
     try {
-      await materialiseTemplateDraftForWizard(template);
+      // Strict: a template saved from a draft without recipients has none.
+      await materialiseTemplateDraftForWizard(template, { wizard, strict: true });
       setView('prepare');
       toast.success(`Template "${template.name}" loaded for editing.`);
     } catch (error: unknown) {
       logger.error('Failed to open template builder:', error);
+      if (sessionDraftIdRef.current) await deleteEnvelope(sessionDraftIdRef.current);
       resetWizardState();
       toast.error(error instanceof Error ? error.message : 'Failed to load template builder');
     }
@@ -434,6 +401,7 @@ export function EsignModule() {
           error: draftErr,
         });
       }
+      await storeWaitingFields(activeEnvelope.id);
       await syncWizardFilesIntoDraft(activeEnvelope.id);
       return { envelope: activeEnvelope, fields: activeEnvelope.fields ?? [] };
     }
@@ -450,13 +418,10 @@ export function EsignModule() {
       return null;
     }
 
-    const primarySystemSigner = wizardData.signers.find((s) => s.isSystemClient && s.clientId);
-    const clientId = primarySystemSigner?.clientId;
-
+    // Which client it is about follows from the recipients, which are saved next.
     const result = await uploadDocument({
       files: wizardData.files,
       context: {
-        clientId,
         title: wizardData.title,
         message: wizardData.message,
         expiresAt: new Date(Date.now() + wizardData.expiryDays * 24 * 60 * 60 * 1000).toISOString(),
@@ -484,6 +449,14 @@ export function EsignModule() {
     const url = result.document?.url || result.documentUrl;
     if (url) setDocumentUrl(url);
 
+    const fields = templateContext
+      ? await placeTemplateFields({
+          envelope: result,
+          template: templateContext.template,
+          signers: wizardData.signers,
+        })
+      : [];
+
     try {
       await syncDraftSigners(result.id, wizardData.signers);
     } catch (draftErr) {
@@ -491,20 +464,7 @@ export function EsignModule() {
       logger.warn('Failed to persist draft signers (non-critical):', { error: draftErr });
     }
 
-    let hydratedFields: EsignField[] = [];
-    if (templateContext && templateContext.template.fields.length > 0) {
-      try {
-        hydratedFields = await hydrateTemplateFieldsOntoEnvelope({
-          envelope: result,
-          template: templateContext.template,
-          signers: wizardData.signers,
-        });
-      } catch (hydrateErr) {
-        logger.warn('Failed to hydrate template fields (non-critical):', { error: hydrateErr });
-      }
-    }
-
-    return { envelope: { ...result, fields: hydratedFields }, fields: hydratedFields };
+    return { envelope: { ...result, fields }, fields };
   };
 
   const handleRecipientsNext = async () => {
@@ -533,11 +493,11 @@ export function EsignModule() {
           expiryDays: wizardData.expiryDays,
         });
         await syncDraftSigners(activeEnvelope.id, wizardData.signers);
+        await storeWaitingFields(activeEnvelope.id);
       } catch (draftErr) {
-        logger.warn('Failed to update the existing draft (non-critical):', {
-          error: draftErr,
-        });
+        logger.error('Failed to update the existing draft:', draftErr);
         toast.error('Some changes could not be saved to the draft. Please try again.');
+        return;
       }
       await syncWizardFilesIntoDraft(activeEnvelope.id);
       setActiveEnvelope((prev) =>
@@ -610,18 +570,18 @@ export function EsignModule() {
         message: wizardData.message,
         expiryDays: wizardData.expiryDays,
       });
-      // sendInvites reports failure by returning false. Ignoring it announced
+      // sendInvites reports failure by returning null. Ignoring it announced
       // "sent" and cleared the wizard for an envelope that never went out.
       if (!sent) {
         toast.error('The envelope was not sent. Check the recipients and try again.');
         return;
       }
-      toast.success('Document sent for signature!');
+      announceSent(sent.refused);
 
       // All done — clear all wizard/prepare state so the next
       // "Start New Envelope" or "Continue Editing" begins clean.
       resetWizardState();
-      setRefreshTrigger((prev) => prev + 1);
+      refreshEnvelopes();
       setView('dashboard');
     } catch (error: unknown) {
       logger.error('Failed to send:', error);
@@ -679,7 +639,7 @@ export function EsignModule() {
           : `Template "${result.template.name}" created.`,
       );
       resetWizardState();
-      setRefreshTrigger((prev) => prev + 1);
+      refreshEnvelopes();
       setView('dashboard');
     } catch (error: unknown) {
       logger.error('Failed to save template:', error);
@@ -711,9 +671,9 @@ export function EsignModule() {
     // Template recipients arrive as empty slots (wizardDerivations), so this
     // is what stops an express send to nobody — or, before slots, to the
     // template's previous client.
-    const missingEmail = wizardData.signers.find((s) => !s.email?.trim());
-    if (missingEmail) {
-      toast.error(`Add the name and email for "${missingEmail.role || 'Signer'}" before sending.`);
+    const unfinished = recipientsToFinish(wizardData.signers);
+    if (unfinished) {
+      toast.error(unfinished);
       return;
     }
     if (templateContext.template.fields.length === 0) {
@@ -927,7 +887,7 @@ export function EsignModule() {
       if (!deleted) {
         toast.error('The draft could not be discarded. It is still on your dashboard.');
       }
-      setRefreshTrigger((prev) => prev + 1);
+      refreshEnvelopes();
     }
     resetWizardState();
     setView('dashboard');
@@ -947,7 +907,7 @@ export function EsignModule() {
       setExitDialogOpen(false);
       resetWizardState();
       setView('dashboard');
-      setRefreshTrigger((prev) => prev + 1);
+      refreshEnvelopes();
     } catch (error: unknown) {
       logger.error('Failed to save wizard draft:', error);
       toast.error(error instanceof Error ? error.message : 'Failed to save draft');
@@ -1045,7 +1005,7 @@ export function EsignModule() {
                 setActiveEnvelope(null);
                 setDocumentUrl(null);
                 setView('dashboard');
-                setRefreshTrigger((prev) => prev + 1);
+                refreshEnvelopes();
               }
             }}
             onSaveFields={handleSaveFields}
@@ -1059,7 +1019,7 @@ export function EsignModule() {
               // legend, "Placing fields for" picker, and properties panel
               // all reflect the change without a remount.
               setWizardData((prev) => ({ ...prev, signers: withRecipientKeys(next) }));
-              setRefreshTrigger((p) => p + 1);
+              refreshEnvelopes();
             }}
             onEnvelopeUpdated={(updated) => {
               // Phase 2: a settings save returns the latest envelope; mirror
@@ -1080,7 +1040,7 @@ export function EsignModule() {
                 message: updated.message || '',
                 expiryDays,
               }));
-              setRefreshTrigger((p) => p + 1);
+              refreshEnvelopes();
             }}
             saving={savingFields}
             sending={templateBuilder ? savingTemplate : sending}
@@ -1207,7 +1167,7 @@ export function EsignModule() {
                               throw new Error('void failed');
                             }
                             closeEnvelope();
-                            setRefreshTrigger((prev) => prev + 1);
+                            refreshEnvelopes();
                             toast.success('Envelope voided. Signers can no longer sign it.');
                           }
                         : undefined
@@ -1217,7 +1177,7 @@ export function EsignModule() {
                         ? async (id) => {
                             await deleteEnvelope(id);
                             closeEnvelope();
-                            setRefreshTrigger((prev) => prev + 1);
+                            refreshEnvelopes();
                             // P6.8 — soft delete: signal to the user that this is
                             // recoverable, so they feel safe discarding without
                             // reaching for "Are you sure?" guardrails.
@@ -1255,9 +1215,8 @@ export function EsignModule() {
                     retention: canDelete,
                     branding: canCreate,
                   }}
-                  onRefresh={() => setRefreshTrigger((prev) => prev + 1)}
+                  onRefresh={refreshEnvelopes}
                   onOpenEnvelopeById={handleOpenEnvelopeById}
-                  refreshTrigger={refreshTrigger}
                   viewOnly={!canCreate && !canSend}
                 />
               </div>
@@ -1291,7 +1250,7 @@ export function EsignModule() {
         onSelectTemplate={handleSelectTemplate}
         bulkSendOpen={bulkSendOpen}
         onBulkSendOpenChange={setBulkSendOpen}
-        onRefresh={() => setRefreshTrigger((prev) => prev + 1)}
+        onRefresh={refreshEnvelopes}
       />
     </div>
   );

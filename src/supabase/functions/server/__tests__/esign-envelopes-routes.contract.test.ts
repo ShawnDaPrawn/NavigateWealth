@@ -24,7 +24,7 @@
  * which keeps the single-firm install working". The test named for it is the
  * evidence, and it is pinned as current behaviour, not endorsed.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 
 vi.hoisted(() => {
   (globalThis as unknown as { Deno?: unknown }).Deno = {
@@ -88,6 +88,7 @@ vi.mock('../auth-mw.ts', async () => {
 
 import { kvStore } from './helpers/contract-harness.ts';
 import { EsignKeys } from '../esign-keys.ts';
+import * as kv from '../kv_store.tsx';
 
 const app = (await import('../esign-envelopes-routes.ts')).default;
 
@@ -511,9 +512,80 @@ describe('PUT /envelopes/:envelopeId/draft-signers', () => {
     expect(stored.draft_signers).toHaveLength(2);
   });
 
-  it('rejects an empty or malformed signer list', async () => {
+  const save = async (signers: unknown, status = 200) => {
+    const res = await req('/envelopes/e1/draft-signers', { method: 'PUT', body: { signers } });
+    expect(res.status).toBe(status);
+    return kvStore.get(EsignKeys.envelope('e1')) as Record<string, unknown>;
+  };
+  /** What another request writes while this one, having read the envelope, is about to save. */
+  const meanwhile = (fields: Record<string, unknown>) => {
+    const key = EsignKeys.envelope('e1');
+    const before = kvStore.get(key) as Record<string, unknown>;
+    const read = vi.mocked(kv.get).getMockImplementation()!;
+    let reads = 0;
+    vi.mocked(kv.get).mockImplementation(async (asked: string) => {
+      if (asked === key) reads += 1;
+      return asked === key && reads <= 2 ? before : read(asked);
+    });
+    onTestFinished(() => {
+      vi.mocked(kv.get).mockImplementation(read);
+    });
+    kvStore.set(key, { ...before, ...fields });
+  };
+
+  it('keeps a draft that is not finished', async () => {
+    // "Save as draft" before anybody was on it answered "Validation failed".
     seedEnvelope('e1', { firmId: FIRM_A });
-    for (const signers of [[], undefined, [{ name: 'No Email' }], [{ email: 'not-an-email' }]]) {
+    const unfinished = [
+      { name: '', email: '', role: 'Client' },
+      { name: 'Pieter', email: 'pieter@', role: 'Witness' },
+    ];
+    expect((await save(unfinished)).draft_signers).toEqual(unfinished);
+    expect((await save([])).draft_signers).toEqual([]);
+  });
+
+  it('follows the client who is on it', async () => {
+    seedEnvelope('e1', { firmId: FIRM_A });
+    kvStore.set(EsignKeys.envelope('e1'), {
+      ...(kvStore.get(EsignKeys.envelope('e1')) as object),
+      client_id: 'standalone',
+      file_client_id: 'standalone',
+    });
+    const [first, second] = SIGNERS;
+    expect((await save([{ ...first, clientId: 'wrong' }])).client_id).toBe('wrong');
+    // The certificate named the first client, however often they were replaced.
+    expect((await save([{ ...second, clientId: 'right' }])).client_id).toBe('right');
+    expect(kvStore.get(EsignKeys.clientEnvelopes('right'))).toEqual(['e1']);
+    expect((await save([second])).client_id).toBe('standalone');
+    expect(kvStore.has(EsignKeys.clientEnvelopes('standalone'))).toBe(false);
+  });
+
+  it('does not turn a document that was sent meanwhile back into a draft', async () => {
+    seedEnvelope('e1', { firmId: FIRM_A });
+    meanwhile({ status: 'sent', updated_at: '2026-03-01T10:00:00.000Z' });
+    const stored = await save(SIGNERS, 400);
+    expect(stored.status).toBe('sent');
+    expect(stored).not.toHaveProperty('draft_signers');
+  });
+
+  it('keeps what another save changed at the same moment', async () => {
+    seedEnvelope('e1', { firmId: FIRM_A });
+    meanwhile({ title: 'New title', updated_at: '2026-03-01T10:00:00.000Z' });
+    expect(await save(SIGNERS)).toMatchObject({ title: 'New title', draft_signers: SIGNERS });
+  });
+
+  it('gives up when the draft never stops changing', async () => {
+    seedEnvelope('e1', { firmId: FIRM_A });
+    vi.mocked(kv.setIfFieldEquals).mockResolvedValue(false);
+    const stored = await save(SIGNERS, 500).finally(() =>
+      vi.mocked(kv.setIfFieldEquals).mockReset(),
+    );
+    expect(stored).not.toHaveProperty('draft_signers');
+  });
+
+  it('rejects a malformed signer list', async () => {
+    seedEnvelope('e1', { firmId: FIRM_A });
+    for (const signers of [undefined, 'Thandi', [{ name: 'No Email' }], [{ email: 'no name' }]]) {
       const res = await req('/envelopes/e1/draft-signers', {
         as: 'adminA',
         method: 'PUT',

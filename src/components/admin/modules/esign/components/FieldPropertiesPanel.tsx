@@ -45,8 +45,8 @@ import type {
   ConditionalMetadata,
   CalculatedMetadata,
 } from '../types';
-import { SIGNER_COLORS } from '../constants';
-import { findRecipient, findRecipientIndex, recipientIdOf } from '../recipientIdentity';
+import { findRecipient, recipientIdOf, recipientLabel } from '../recipientIdentity';
+import { AssigneeSelect } from './studio/AssigneeSelect';
 import { MIN_FIELD_PT, mmToPct, mmToPt, pctToMm, ptToMm } from './placementMath';
 
 // P3.6 — closed list of CRM tokens. Adding one requires backend changes
@@ -195,11 +195,8 @@ export function FieldPropertiesPanel({
   }
 
   const assignedSigner = findRecipient(signers, field.signer_id);
-  const signerIndex = findRecipientIndex(signers, field.signer_id);
   // Copy-only recipients never complete fields, so they are not offered.
   const assignableSigners = signers.filter((s) => s.kind !== 'cc');
-  const signerColor =
-    signerIndex >= 0 ? SIGNER_COLORS[signerIndex % SIGNER_COLORS.length].hex : '#6d28d9';
 
   // Helper: merge a partial validation patch into `metadata` without losing any
   // unrelated keys the backend may have written.
@@ -230,37 +227,11 @@ export function FieldPropertiesPanel({
       </div>
 
       <div className="flex-1 overflow-auto p-4 space-y-6">
-        {/* Assigned To */}
-        <div className="space-y-2">
-          <Label>Assigned To</Label>
-          <div className="relative">
-            <select
-              className="w-full p-2 border rounded-md text-sm bg-white focus:ring-2 focus:ring-purple-500 outline-none appearance-none"
-              value={assignedSigner ? recipientIdOf(assignedSigner) : ''}
-              onChange={(e) => onUpdate(field.id, { signer_id: e.target.value })}
-            >
-              {!assignedSigner && (
-                <option value="" disabled>
-                  Nobody — choose a recipient
-                </option>
-              )}
-              {assignableSigners.map((signer) => (
-                <option key={recipientIdOf(signer)} value={recipientIdOf(signer)}>
-                  {signer.name} ({signer.role || 'Signer'})
-                </option>
-              ))}
-            </select>
-            <div className="absolute right-2 top-2.5 pointer-events-none">
-              <div className="w-2 h-2 border-r border-b border-gray-500 transform rotate-45 mb-1" />
-            </div>
-          </div>
-          {assignedSigner && (
-            <div className="flex items-center gap-2 mt-1">
-              <div className="w-2 h-2 rounded-full" style={{ backgroundColor: signerColor }} />
-              <span className="text-xs text-muted-foreground">{assignedSigner.email}</span>
-            </div>
-          )}
-        </div>
+        <AssigneeSelect
+          signers={signers}
+          signerId={field.signer_id}
+          onAssign={(id) => onUpdate(field.id, { signer_id: id })}
+        />
 
         {/* Common Properties */}
         <div className="space-y-4 pt-4 border-t border-gray-100">
@@ -466,7 +437,7 @@ export function FieldPropertiesPanel({
                         <SelectContent>
                           <SelectItem value="__assignee__">
                             {assignedSigner
-                              ? `${assignedSigner.name} (completes this field)`
+                              ? `${recipientLabel(assignedSigner)} (completes this field)`
                               : 'Whoever completes this field'}
                           </SelectItem>
                           {assignableSigners
@@ -477,7 +448,7 @@ export function FieldPropertiesPanel({
                             )
                             .map((s) => (
                               <SelectItem key={recipientIdOf(s)} value={recipientIdOf(s)}>
-                                {s.name || s.email}
+                                {recipientLabel(s)}
                               </SelectItem>
                             ))}
                         </SelectContent>

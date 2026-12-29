@@ -206,6 +206,50 @@ describe('what the certificate states', () => {
     expect(s.otp_verified_at).toBe('2026-11-12T08:04:51.000Z');
   });
 
+  it("keeps the evidence of two signers who share an address on each one's own card", async () => {
+    const [first] = envelope().signers;
+    const email = 'nel@example.com';
+    const anna = { ...first, name: 'Anna Nel', email };
+    const ben = { ...first, id: 's2', client_id: undefined, name: 'Ben Nel', email, order: 2 };
+    esign.getEnvelopeDetails.mockResolvedValue(envelope({ signers: [anna, ben] }));
+    const at = (time: string) => `2026-11-12T${time}:00.000Z`;
+    const pin = (signerId: string, sms: boolean) => ({
+      action: 'otp_sent',
+      actor_type: 'system',
+      email,
+      metadata: { signerId, channels: { email: true, sms } },
+    });
+    const did = (id: string, action: string, time: string, ip: string) => ({
+      action,
+      actor_type: 'signer',
+      actor_id: id,
+      email,
+      at: at(time),
+      ip,
+    });
+    esign.getAuditTrail.mockResolvedValue([
+      { ...pin('s1', false), at: at('08:00') },
+      did('s1', 'otp_verified', '08:01', '1.1.1.1'),
+      did('s1', 'signed', '08:02', '1.1.1.1'),
+      { ...pin('s2', true), at: at('09:00') },
+      did('s2', 'otp_verified', '09:01', '2.2.2.2'),
+      did('s2', 'signed', '09:02', '2.2.2.2'),
+    ]);
+    await certs.generateCompletionCertificate(ENV);
+    expect(lastData().signers).toMatchObject([
+      { ip_address: '1.1.1.1', otp_verified_at: at('08:01'), otp_methods: ['email'] },
+      { ip_address: '2.2.2.2', otp_verified_at: at('09:01'), otp_methods: ['email', 'sms'] },
+    ]);
+    expect(lastData().audit_events.map((e) => e.signer_id)).toEqual([
+      's1',
+      's1',
+      's1',
+      's2',
+      's2',
+      's2',
+    ]);
+  });
+
   it('shows no PIN verification for a signer who was not OTP-gated', async () => {
     esign.getEnvelopeDetails.mockResolvedValue(
       envelope({ signers: [{ ...envelope().signers[0], requires_otp: false }] }),

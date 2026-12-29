@@ -10,7 +10,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { Filter } from 'lucide-react';
 import type { SignerFormData } from '../../types';
 import { SIGNER_COLORS } from '../../constants';
-import { recipientIdOf } from '../../recipientIdentity';
+import { recipientIdOf, recipientLabel } from '../../recipientIdentity';
 
 interface SignerLegendProps {
   clearSignerFilter: () => void;
@@ -37,6 +37,7 @@ export function SignerLegend({
       {signers.map((signer, idx) => {
         const color = SIGNER_COLORS[idx % SIGNER_COLORS.length].hex;
         const id = recipientIdOf(signer);
+        const name = recipientLabel(signer);
         const isCC = signer.kind === 'cc';
         const isWitness = signer.kind === 'witness';
         const isVisible = !visibleSignerIds || visibleSignerIds.has(id);
@@ -65,17 +66,13 @@ export function SignerLegend({
                 'inline-flex items-center gap-2 px-2.5 py-1',
                 isCC ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-gray-50',
               ].join(' ')}
-              title={
-                isCC ? `${signer.name} — Receives a copy` : `Filter to ${signer.name}'s fields`
-              }
+              title={isCC ? `${name} — Receives a copy` : `Filter to ${name}'s fields`}
             >
               <span
                 className="w-3 h-3 rounded-full shrink-0 ring-1 ring-black/5"
                 style={{ backgroundColor: color }}
               />
-              <span className="truncate max-w-[120px] font-medium text-gray-700">
-                {signer.name}
-              </span>
+              <span className="truncate max-w-[120px] font-medium text-gray-700">{name}</span>
               {isCC && (
                 <span className="text-[10px] uppercase tracking-wide text-gray-400 ml-1">CC</span>
               )}
@@ -97,7 +94,7 @@ export function SignerLegend({
                     ? 'bg-purple-600 text-white'
                     : 'bg-gray-100 text-gray-600 hover:bg-gray-200',
                 ].join(' ')}
-                title={`${count} field${count === 1 ? '' : 's'} — click to place fields for ${signer.name}`}
+                title={`${count} field${count === 1 ? '' : 's'} — click to place fields for ${name}`}
               >
                 {count}
               </button>
@@ -116,7 +113,7 @@ export function SignerLegend({
                     ? 'bg-purple-600 text-white border-purple-700'
                     : 'border-amber-400 text-amber-700 bg-amber-50 hover:bg-amber-100',
                 ].join(' ')}
-                title={`${signer.name} has no fields — click to place the first one`}
+                title={`${name} has no fields — click to place the first one`}
               >
                 Place →
               </button>

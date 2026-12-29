@@ -54,6 +54,19 @@ export function findRecipient<T extends RecipientLike>(
   return idx >= 0 ? recipients[idx] : undefined;
 }
 
+/**
+ * What a recipient is called on screen. A template's recipients have a role
+ * and no name yet, so two of them would look the same without this.
+ */
+export function recipientLabel(
+  recipient: Pick<SignerFormData, 'name' | 'email' | 'role' | 'order'> | undefined,
+  nobody = 'No recipient',
+): string {
+  if (!recipient) return nobody;
+  const { name, email, role, order } = recipient;
+  return name.trim() || email.trim() || `${role || 'Signer'} ${order ?? 1}`;
+}
+
 /** True when the stored `signer_id` belongs to this recipient. */
 export const isRecipient = (recipient: RecipientLike, signerId: string | null | undefined) =>
   !!signerId &&

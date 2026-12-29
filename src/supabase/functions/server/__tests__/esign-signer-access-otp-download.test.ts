@@ -77,6 +77,7 @@ vi.mock('../supabase-sdk.ts', () => ({
 }));
 
 import { sendEmail } from '../email-service.ts';
+import { get } from '../kv_store.tsx';
 import { downloadDocument, uploadAttachment } from '../esign-storage.ts';
 import { emitWebhookEvent } from '../webhook-service.ts';
 import { enqueue } from '../esign-inapp-notifications.ts';
@@ -263,6 +264,20 @@ describe('downloading the signed copy after submitting', () => {
       expires_at: new Date(Date.now() - 1000).toISOString(),
     });
     expect((await app.request(`/signer/download/${grant}`)).status).toBe(404);
+  });
+
+  it('never calls a good link unknown because it could not be looked up', async () => {
+    seed({ status: 'completed', signed_document_path: 'p.pdf' });
+    const grant = await issueSignerDownloadGrant(SIGNER, ENV);
+    const lost = new Error('connection lost');
+    vi.mocked(get).mockRejectedValueOnce(lost);
+    const opened = await validate();
+    vi.mocked(get).mockResolvedValueOnce(null).mockRejectedValueOnce(lost);
+    const downloaded = await app.request(`/signer/download/${grant}`);
+    for (const res of [opened, downloaded]) {
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ error: expect.stringContaining('Please try again') });
+    }
   });
 
   it('does not let the grant reopen the signing session', async () => {

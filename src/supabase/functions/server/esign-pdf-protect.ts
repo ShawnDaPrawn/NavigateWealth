@@ -30,7 +30,7 @@
  */
 
 // Pin the same patched version for the PDF signer and the P12 parser.
-import forge from 'npm:node-forge@1.4.5';
+import forge from 'npm:node-forge@1.5.0';
 import { SignPdf } from 'npm:@signpdf/signpdf';
 import { P12Signer } from 'npm:@signpdf/signer-p12';
 import { pdflibAddPlaceholder } from 'npm:@signpdf/placeholder-pdf-lib';

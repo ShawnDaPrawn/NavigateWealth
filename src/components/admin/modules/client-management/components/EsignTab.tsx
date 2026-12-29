@@ -53,6 +53,7 @@ import {
   PrepareFormStudio,
   attachSignerIndexes,
   signersFromResumedEnvelope,
+  announceSent,
   toDraftSignerPayload,
   toInviteSignerPayload,
   withRecipientKeys,
@@ -219,13 +220,10 @@ export function EsignTab({ selectedClient }: EsignTabProps) {
     }
 
     {
-      const primarySystemSigner = wizardData.signers.find((s) => s.isSystemClient && s.clientId);
-      const clientId = primarySystemSigner?.clientId || selectedClient.id;
-
       const result = await uploadDocument({
         files: wizardData.files,
         context: {
-          clientId,
+          clientId: selectedClient.id,
           title: wizardData.title,
           message: wizardData.message,
           expiresAt: new Date(
@@ -375,13 +373,13 @@ export function EsignTab({ selectedClient }: EsignTabProps) {
         message: wizardData.message,
         expiryDays: wizardData.expiryDays,
       });
-      // sendInvites returns false on failure; ignoring it announced "sent".
+      // sendInvites returns null on failure; ignoring it announced "sent".
       if (!sent) {
         toast.error('The envelope was not sent. Check the recipients and try again.');
         return;
       }
 
-      toast.success('Document sent for signature!');
+      announceSent(sent.refused);
       setView('list');
       refetch();
     } catch (err: unknown) {

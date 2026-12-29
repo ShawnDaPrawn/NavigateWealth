@@ -32,6 +32,7 @@ import {
   extractPageCount,
 } from './esign-storage.ts';
 import { getTemplate, listTemplates, incrementUsageCount } from './esign-template-service.ts';
+import { recipientsToFinish } from '../../../shared/esign/recipients.ts';
 
 const log = createModuleLogger('esign-v1-routes');
 
@@ -214,6 +215,24 @@ v1Routes.post('/v1/envelopes/from-template', rateLimit('SENDER_MUTATE'), async (
       );
     }
 
+    const signerInputs = recipients.map((r, i) => {
+      const slot = template.recipients[i];
+      const name = String(r.name ?? slot?.name ?? '').trim();
+      const email = String(r.email ?? slot?.email ?? '').trim();
+      return {
+        name,
+        email,
+        phone: typeof r.phone === 'string' ? r.phone : undefined,
+        role: slot?.role,
+        kind: slot?.kind,
+        requiresOtp: slot?.otpRequired === true,
+        smsOptIn: r.smsOptIn === true,
+      };
+    });
+
+    const unfinished = recipientsToFinish(signerInputs);
+    if (unfinished) return c.json({ error: unfinished }, 400);
+
     let buffer: Uint8Array;
     try {
       const bin = atob(documentBase64.replace(/^data:.*;base64,/, ''));
@@ -274,26 +293,6 @@ v1Routes.post('/v1/envelopes/from-template', rateLimit('SENDER_MUTATE'), async (
 
     if (envError || !envelopeId) {
       return c.json({ error: envError || 'Failed to create envelope' }, 500);
-    }
-
-    const signerInputs = recipients.map((r, i) => {
-      const slot = template.recipients[i];
-      const name = String(r.name ?? slot?.name ?? '').trim();
-      const email = String(r.email ?? slot?.email ?? '').trim();
-      return {
-        name,
-        email,
-        phone: typeof r.phone === 'string' ? r.phone : undefined,
-        role: slot?.role,
-        kind: slot?.kind,
-        requiresOtp: slot?.otpRequired === true,
-        smsOptIn: r.smsOptIn === true,
-      };
-    });
-
-    const missing = signerInputs.find((s) => !s.name || !s.email);
-    if (missing) {
-      return c.json({ error: 'Every recipient must include name + email' }, 400);
     }
 
     const { signerIds, error: signerError } = await addSignersToEnvelope(envelopeId, signerInputs);

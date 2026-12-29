@@ -3,7 +3,9 @@ import {
   auditActor,
   auditDetail,
   describeDevice,
+  pinChannels,
   signerIdentityRows,
+  signerOf,
 } from '../esign-certificate-format.ts';
 
 it.each([
@@ -21,24 +23,42 @@ it.each([
 });
 
 it('distinguishes the sender, staff acting on their behalf and a witness', () => {
-  const email = 'pat@example.org';
-  const ctx = {
-    senderName: 'Lee',
-    senderUserId: 'staff-1',
-    senderEmail: 'lee@example.org',
-    signerByEmail: new Map([
-      [email, { name: 'Pat', kind: 'witness', order: 2, role: 'Attesting' }],
-    ]),
-  };
+  const ctx = { senderName: 'Lee', senderUserId: 'staff-1', senderEmail: 'lee@example.org' };
+  const signer = { name: 'Pat', kind: 'witness', order: 2, role: 'Attesting' };
   expect(
     auditActor({ actor_type: 'sender_user', actor_id: 'staff-2', actor_name: 'Kim' }, ctx),
   ).toEqual({ who: 'Kim', role: 'Navigate Wealth staff' });
   expect(auditActor({ email: ctx.senderEmail }, ctx)).toEqual({ who: 'Lee', role: 'Sender' });
-  expect(auditActor({ email: email.toUpperCase() }, ctx)).toEqual({
+  expect(auditActor({ actor_type: 'witness' }, { ...ctx, signer })).toEqual({
     who: 'Pat',
     role: 'Witness 2 · Attesting',
   });
   expect(auditActor({ actor_type: 'signer', email: 'other@example.org' }, ctx).role).toBe('Signer');
+});
+
+it('finds the signer of an event by id, and by an address only when one person has it', () => {
+  const anna = { id: 's1', email: 'nel@example.org' };
+  const ben = { id: 's2', email: 'Nel@example.org' };
+  const kim = { id: 's3', email: 'kim@example.org' };
+  const all = [anna, ben, kim];
+  expect(signerOf({ actor_id: 's2', email: anna.email }, all)).toBe(ben);
+  expect(signerOf({ metadata: { signerId: 's1' }, email: ben.email }, all)).toBe(anna);
+  expect(signerOf({ email: 'KIM@example.org' }, all)).toBe(kim);
+  // Older events carry no id. Which of the two it was cannot be said.
+  expect(signerOf({ email: anna.email }, all)).toBeUndefined();
+  expect(signerOf({ actor_id: 'staff-1' }, all)).toBeUndefined();
+});
+
+it.each([
+  [{ channels: { email: true, sms: true } }, ['email', 'sms'], 'By email and SMS to Kim'],
+  [{ channels: { email: true, sms: false } }, ['email'], 'By email to Kim'],
+  [{ channels: { email: false, sms: false } }, [], 'Not delivered to Kim'],
+  [{ channel: 'sms' }, ['sms'], 'By SMS to Kim'],
+  [{ method: 'sms' }, ['sms'], 'By SMS to Kim'],
+  [undefined, ['email'], 'By email to Kim'],
+])('says how a one-time PIN went out: %j', (metadata, ways, line) => {
+  expect(pinChannels(metadata)).toEqual(ways);
+  expect(auditDetail({ action: 'otp_sent', actor_type: 'system', metadata }, 'Kim')).toBe(line);
 });
 
 it('records the channels and proof of consent without disclosing the entire mobile number', () => {
