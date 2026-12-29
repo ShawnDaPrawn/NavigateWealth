@@ -23,7 +23,6 @@ import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { ArrowLeft, Calendar, Clock, User, BookOpen, Eye } from 'lucide-react';
 import { articleElements } from '@/utils/articleElements';
-import { cn } from '../ui/utils';
 import { SITE_ORIGIN } from '@/utils/siteOrigin';
 import {
   SEO,
@@ -449,33 +448,7 @@ function LegacyArticleDetailPage() {
               {/* ━━━ Article Body ━━━ */}
               <div
                 ref={articleContentRef}
-                className={cn(
-                  // Base prose styling — magazine quality
-                  'article-body',
-                  'prose prose-lg max-w-none',
-                  // Headings
-                  'prose-headings:font-bold prose-headings:text-gray-900 prose-headings:tracking-tight',
-                  'prose-h2:text-2xl sm:prose-h2:text-3xl prose-h2:mt-14 prose-h2:mb-5 prose-h2:pb-3 prose-h2:border-b prose-h2:border-gray-100',
-                  'prose-h3:text-xl sm:prose-h3:text-2xl prose-h3:mt-10 prose-h3:mb-4',
-                  // Paragraphs
-                  'prose-p:text-gray-700 prose-p:leading-[1.85] prose-p:mb-5 prose-p:text-[16.5px]',
-                  // Links
-                  'prose-a:text-purple-600 prose-a:font-medium prose-a:no-underline hover:prose-a:underline prose-a:transition-colors',
-                  // Strong
-                  'prose-strong:text-gray-900 prose-strong:font-semibold',
-                  // Lists
-                  'prose-ul:my-6 prose-ol:my-6',
-                  'prose-li:text-gray-700 prose-li:my-2 prose-li:leading-relaxed',
-                  // Images
-                  'prose-img:rounded-xl prose-img:shadow-lg prose-img:my-8',
-                  // Code
-                  'prose-code:text-purple-600 prose-code:bg-purple-50 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:text-sm prose-code:font-medium',
-                  'prose-pre:bg-gray-900 prose-pre:text-gray-100 prose-pre:rounded-xl prose-pre:shadow-inner',
-                  // Tables
-                  'prose-table:border-collapse prose-table:rounded-lg prose-table:overflow-hidden',
-                  'prose-th:bg-gray-50 prose-th:font-semibold prose-th:text-left prose-th:px-4 prose-th:py-3',
-                  'prose-td:px-4 prose-td:py-3 prose-td:border-t prose-td:border-gray-100',
-                )}
+                className="article-body"
                 dangerouslySetInnerHTML={{ __html: enhancedHtml }}
               />
 

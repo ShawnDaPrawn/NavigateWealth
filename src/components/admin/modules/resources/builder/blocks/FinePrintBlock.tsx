@@ -49,7 +49,10 @@ export const FinePrintBlock: BlockDefinition = {
         }}
       >
         {data.content ? (
-          <div dangerouslySetInnerHTML={{ __html: cleanHtml(data.content) }} />
+          <div
+            className="[&_ul]:list-disc [&_ul]:pl-[4mm] [&_ol]:list-decimal [&_ol]:pl-[4mm]"
+            dangerouslySetInnerHTML={{ __html: cleanHtml(data.content) }}
+          />
         ) : (
           <div className="contents">
             <p className="mb-2">

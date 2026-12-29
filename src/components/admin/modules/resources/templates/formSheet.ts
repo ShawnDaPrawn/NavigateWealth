@@ -199,10 +199,9 @@ ${S} .nwf-clause-title {
 ${S} .nwf-text { font-size: 10.5px; line-height: 1.45; color: var(--nwf-text); }
 ${S} .nwf-text p { margin: 0 0 1.2mm; line-height: 1.45; }
 ${S} .nwf-text p:last-child { margin-bottom: 0; }
-${S} .nwf-text ul,
-${S} .nwf-text ol { margin: 0 0 1.2mm; padding-left: 4.5mm; }
-${S} .nwf-text ul { list-style: disc; }
-${S} .nwf-text ol { list-style: decimal; }
+${S} :is(.nwf-text, .nwf-fine) :is(ul, ol) { margin: 0 0 1.2mm; padding-left: 4.5mm; }
+${S} :is(.nwf-text, .nwf-fine) ul { list-style: disc; }
+${S} :is(.nwf-text, .nwf-fine) ol { list-style: decimal; }
 ${S} .nwf-text h3,
 ${S} .nwf-text h4 { margin: 1.2mm 0 0.6mm; color: var(--nwf-ink); }
 ${S} .nwf-text strong { color: var(--nwf-ink); }

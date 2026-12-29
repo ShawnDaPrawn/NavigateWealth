@@ -17,7 +17,7 @@ export const TextBlock: BlockDefinition = {
     const data = block.data as TextData;
     return (
       <div
-        className="text-[9.5px] leading-relaxed text-justify [&_p]:my-[0.5mm] [&_p]:leading-[1.5] [&_h3]:text-[10.5px] [&_h3]:font-bold [&_h3]:my-[1mm] [&_h4]:text-[10px] [&_h4]:font-semibold [&_h4]:my-[0.5mm] [&_ul]:my-[0.5mm] [&_ul]:pl-[4mm] [&_ol]:my-[0.5mm] [&_ol]:pl-[4mm] [&_li]:my-0"
+        className="text-[9.5px] leading-relaxed text-justify [&_p]:my-[0.5mm] [&_p]:leading-[1.5] [&_h3]:text-[10.5px] [&_h3]:font-bold [&_h3]:my-[1mm] [&_h4]:text-[10px] [&_h4]:font-semibold [&_h4]:my-[0.5mm] [&_ul]:my-[0.5mm] [&_ul]:list-disc [&_ul]:pl-[4mm] [&_ol]:my-[0.5mm] [&_ol]:list-decimal [&_ol]:pl-[4mm] [&_li]:my-0"
         dangerouslySetInnerHTML={{
           __html: cleanHtml(data.content || '<p>Empty text block</p>'),
         }}

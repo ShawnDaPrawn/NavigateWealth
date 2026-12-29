@@ -106,13 +106,12 @@ export function CommunicationDetailDialog({
             {communication.automated ? (
               <AutomatedEmailContent communication={communication} />
             ) : (
-              <div className="prose prose-sm max-w-none p-4 bg-slate-50 rounded-md border text-slate-800">
-                <div
-                  dangerouslySetInnerHTML={{
-                    __html: cleanHtml(communication.content || communication.body || ''),
-                  }}
-                />
-              </div>
+              <div
+                className="formatted-text rounded-md border bg-slate-50 p-4 text-sm leading-relaxed text-slate-800"
+                dangerouslySetInnerHTML={{
+                  __html: cleanHtml(communication.content || communication.body || ''),
+                }}
+              />
             )}
 
             {/* Attachments */}

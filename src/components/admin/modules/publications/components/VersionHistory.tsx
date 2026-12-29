@@ -349,7 +349,7 @@ export function VersionHistory({
                                 </p>
                               )}
                               <div
-                                className="prose prose-xs max-w-none text-[11px] text-gray-600 leading-relaxed max-h-48 overflow-y-auto"
+                                className="formatted-text max-h-48 overflow-y-auto text-[11px] leading-relaxed text-gray-600"
                                 dangerouslySetInnerHTML={{
                                   __html: cleanHtml(
                                     version.body || '<p class="text-gray-400">No content</p>',

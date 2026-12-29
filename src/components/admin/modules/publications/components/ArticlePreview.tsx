@@ -16,7 +16,6 @@ import { Button } from '../../../../ui/button';
 import { Badge } from '../../../../ui/badge';
 import { Dialog, DialogContent } from '../../../../ui/dialog';
 import { ImageWithFallback } from '../../../../shared/ImageWithFallback';
-import { cn } from '../../../../ui/utils';
 import { getArticleImageUrl } from '../utils';
 
 // ---------------------------------------------------------------------------
@@ -310,20 +309,7 @@ export function ArticlePreview({ article, categories, types, onClose }: ArticleP
                 {bodyContent ? (
                   previewHtml.ok ? (
                     <div
-                      className={cn(
-                        'preview-body',
-                        'prose prose-lg max-w-none',
-                        'prose-headings:font-bold prose-headings:text-gray-900 prose-headings:tracking-tight',
-                        'prose-h2:text-2xl prose-h2:mt-12 prose-h2:mb-5 prose-h2:pb-3 prose-h2:border-b prose-h2:border-gray-100',
-                        'prose-h3:text-xl prose-h3:mt-10 prose-h3:mb-4',
-                        'prose-p:text-gray-700 prose-p:leading-[1.85] prose-p:mb-5 prose-p:text-[16px]',
-                        'prose-a:text-purple-600 prose-a:font-medium prose-a:no-underline hover:prose-a:underline',
-                        'prose-strong:text-gray-900 prose-strong:font-semibold',
-                        'prose-ul:my-6 prose-ol:my-6',
-                        'prose-li:text-gray-700 prose-li:my-2 prose-li:leading-relaxed',
-                        'prose-img:rounded-xl prose-img:shadow-lg prose-img:my-8',
-                        'prose-code:text-purple-600 prose-code:bg-purple-50 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:text-sm prose-code:font-medium',
-                      )}
+                      className="preview-body"
                       dangerouslySetInnerHTML={{ __html: previewHtml.html }}
                     />
                   ) : (

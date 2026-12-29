@@ -322,6 +322,20 @@ describe('the sheet styles', () => {
   });
 });
 
+describe('a list in formatted text', () => {
+  // The app's stylesheet takes the marks from every list, and fine print had none of its own.
+  it.each(['nwf-text', 'nwf-fine'])('keeps its marks in %s', (style) => {
+    const page = document.createElement('div');
+    page.innerHTML = `<style>${FORM_PAGE_CSS}</style><div class="nw-form-page"><div class="${style}"><ul></ul><ol></ol></div></div>`;
+    document.body.append(page);
+    const marks = ['ul', 'ol'].map((list) =>
+      getComputedStyle(page.querySelector(list)!).getPropertyValue('list-style'),
+    );
+    page.remove();
+    expect(marks).toEqual(['disc', 'decimal']);
+  });
+});
+
 describe('a new details grid', () => {
   it('never puts a question and its answer in the same cell', () => {
     for (const block of everyBlock()) {

@@ -631,9 +631,7 @@ export function WillChatInterface({
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-6">
-                <div className="prose prose-sm max-w-none">
-                  <MessageRenderer content={outputPack.willDraft} role="assistant" />
-                </div>
+                <MessageRenderer content={outputPack.willDraft} role="assistant" />
               </CardContent>
             </Card>
           </TabsContent>
@@ -648,9 +646,7 @@ export function WillChatInterface({
               </CardHeader>
               <CardContent className="p-6">
                 {outputPack.issueRegister ? (
-                  <div className="prose prose-sm max-w-none">
-                    <MessageRenderer content={outputPack.issueRegister} role="assistant" />
-                  </div>
+                  <MessageRenderer content={outputPack.issueRegister} role="assistant" />
                 ) : (
                   <p className="text-sm text-muted-foreground">No issues or risks identified.</p>
                 )}
@@ -669,9 +665,7 @@ export function WillChatInterface({
                 </CardHeader>
                 <CardContent className="p-6">
                   {outputPack.executionChecklist ? (
-                    <div className="prose prose-sm max-w-none">
-                      <MessageRenderer content={outputPack.executionChecklist} role="assistant" />
-                    </div>
+                    <MessageRenderer content={outputPack.executionChecklist} role="assistant" />
                   ) : (
                     <p className="text-sm text-muted-foreground">
                       Execution checklist will be generated.
@@ -688,9 +682,7 @@ export function WillChatInterface({
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="p-6">
-                    <div className="prose prose-sm max-w-none">
-                      <MessageRenderer content={outputPack.confirmationSummary} role="assistant" />
-                    </div>
+                    <MessageRenderer content={outputPack.confirmationSummary} role="assistant" />
                   </CardContent>
                 </Card>
               )}
