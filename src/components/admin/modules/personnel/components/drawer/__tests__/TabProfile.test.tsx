@@ -90,6 +90,21 @@ describe('TabProfile — access actions', () => {
     await waitFor(() => expect(restore).toHaveBeenCalledWith('p-naledi'));
   });
 
+  it('takes its unsaved changes with it when another tab closes it', () => {
+    const onFormStateChange = vi.fn();
+    const { unmount } = render(
+      <TabProfile
+        selectedPersonnel={person()}
+        onUpdate={vi.fn()}
+        onFormStateChange={onFormStateChange}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Job title'), { target: { value: 'Partner' } });
+    expect(onFormStateChange).toHaveBeenLastCalledWith({ dirty: true, saving: false });
+    unmount();
+    expect(onFormStateChange).toHaveBeenLastCalledWith({ dirty: false, saving: false });
+  });
+
   it('does not offer the admin password reset on your own profile', () => {
     render(<TabProfile selectedPersonnel={person({ id: 'me' })} onUpdate={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Reset password' })).toBeNull();

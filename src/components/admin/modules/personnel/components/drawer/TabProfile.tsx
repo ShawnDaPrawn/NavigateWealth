@@ -184,6 +184,9 @@ export function TabProfile({
     onFormStateChange?.({ dirty: isDirty, saving: isSubmitting });
   }, [isDirty, isSubmitting, onFormStateChange]);
 
+  // Leaving the tab takes its unsaved state with it.
+  useEffect(() => () => onFormStateChange?.({ dirty: false, saving: false }), [onFormStateChange]);
+
   const onSubmit = async (data: ProfileFormValues) => {
     // Identity details go only when this person may change them and did, so
     // an unrelated save can never blank a value this screen was not shown.
