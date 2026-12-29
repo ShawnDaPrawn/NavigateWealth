@@ -17,6 +17,8 @@ export interface Policy {
   providerName: string;
   categoryId: string;
   data: Record<string, unknown>;
+  /** When the policy was put on record, not when its cover started. */
+  createdAt?: string;
   updatedAt: string;
 }
 
@@ -94,6 +96,20 @@ export const personalRiskCover = <T extends { data: Record<string, unknown> }>(p
 /** The client's own risk cover: sums the keyIds over every policy that is not business cover. */
 export const ownCover = (pols: Policy[], ...keyIds: string[]): number =>
   sumMultiField(personalRiskCover(pols), keyIds);
+
+/**
+ * What income protection pays: the temporary benefit first, and what follows
+ * it where the permanent one is another amount. The one takes over from the
+ * other, so the two are never added up.
+ */
+export function incomeBenefit(
+  temporary: number,
+  permanent: number,
+): { first: number; then?: number } | null {
+  const first = temporary > 0 ? temporary : permanent;
+  if (!(first > 0)) return null;
+  return permanent > 0 && permanent !== first ? { first, then: permanent } : { first };
+}
 
 /** Sum all specified keyIds per policy (for additive fields, e.g. EB premiums) */
 export const sumMultiField = (pols: Policy[], keyIds: string[]): number =>

@@ -23,7 +23,7 @@ import { PolicyDetailModal } from '../modals/PolicyDetailModal';
 import { api } from '../../utils/api';
 import { BrandPageLoader } from '../ui/brand-loader';
 import { DEFAULT_SCHEMAS } from '../admin/modules/product-management';
-import { planRowsFor } from '../admin/modules/client-management';
+import { planRowsFor, type ClientOverviewData } from '../admin/modules/client-management';
 import { clientFromUser, useClientPlanAndOverview } from '../portal/home/useClientPlan';
 import {
   PLAN_AREA_FOR_SERVICE,
@@ -47,7 +47,9 @@ interface DynamicServicePageWrapperProps {
   description: string;
   themeColor: 'purple' | 'blue' | 'green' | 'red' | 'orange' | 'indigo';
   quickActions: ServicePageAction[];
-  insights: ServicePageInsight[] | null;
+  /** What to say about the client's own figures, or how to read it off their overview. */
+  insights:
+    ServicePageInsight[] | null | ((overview: ClientOverviewData) => ServicePageInsight[] | null);
   backPath?: string;
   topContent?: React.ReactNode;
   /**
@@ -77,7 +79,7 @@ function useAreaPlan(user: AppUser | null, serviceId: QuoteServiceId) {
   }, [overview, serviceId]);
   const areaId = PLAN_AREA_FOR_SERVICE[serviceId];
   const planArea = areaId ? plan?.areas.find((a) => a.id === areaId) : undefined;
-  return { measured, planArea };
+  return { measured, planArea, overview };
 }
 
 export function DynamicServicePageWrapper({
@@ -93,7 +95,7 @@ export function DynamicServicePageWrapper({
   topContent,
 }: DynamicServicePageWrapperProps) {
   const { user } = useAuth();
-  const { measured, planArea } = useAreaPlan(user, serviceId);
+  const { measured, planArea, overview } = useAreaPlan(user, serviceId);
   // Map of categoryId → schema fields
   const [schemas, setSchemas] = useState<Record<string, SchemaField[]>>({});
   const [policies, setPolicies] = useState<PolicyRecord[]>([]);
@@ -220,7 +222,7 @@ export function DynamicServicePageWrapper({
         description={description}
         sections={sections}
         quickActions={quickActions}
-        insights={insights}
+        insights={typeof insights === 'function' ? overview && insights(overview) : insights}
         backPath={backPath}
         topContent={topContent}
         measured={measured}

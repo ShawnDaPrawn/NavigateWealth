@@ -36,7 +36,13 @@ const AREA_TITLE: Record<QuoteServiceId, string> = {
  * the names the plan rows carry (`planRowsFor`).
  */
 export const PLAN_NEEDS_FOR_SERVICE: Partial<Record<QuoteServiceId, readonly string[]>> = {
-  'risk-management': ['Life cover', 'Severe illness', 'Disability', 'Income protection'],
+  'risk-management': [
+    'Life cover',
+    'Severe illness',
+    'Disability',
+    'Income protection, temporary',
+    'Income protection, permanent',
+  ],
   'medical-aid': ['Medical aid'],
   'retirement-planning': ['Retirement'],
   'investment-management': ['Investments'],

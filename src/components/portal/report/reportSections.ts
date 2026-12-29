@@ -4,11 +4,12 @@
  * the report, the schedule, Home and Policies give the same figures.
  *
  * Nothing here works out a new figure the adviser has not: a need, a gap or
- * an extra contribution is shown only as a published analysis gives it.
+ * an extra contribution is shown only from a published analysis, a gap with
+ * the cover recorded since then counted (`clientOverview/coverSince.ts`).
  */
 import type { LifeCoverCalculation } from '@/shared/fna-calculations/riskPlanning';
 import { formatCurrencyWhole } from '@/utils/currencyFormatter';
-import { extractRiskFinalNeeds } from '../../admin/modules/client-management';
+import { extractRiskFinalNeeds, incomeBenefit } from '../../admin/modules/client-management';
 import type { Schedule } from '../../pages/productsServices/schedule/scheduleModel';
 import type { ProductHolding } from '../../pages/portfolio/api';
 import { formatDay, type HomePlan } from '../home/homePlan';
@@ -90,26 +91,16 @@ export function protectionPage(
 
   const blocks: Block[] = [];
   const needs = riskOn ? extractRiskFinalNeeds(overview.fnaResultsMap.risk) : [];
-  // Every need of these types, added together: income protection has a
-  // temporary and a permanent need, as the schedule and the overview add them.
-  const need = (...types: string[]) => {
-    const matched = needs.filter((n) => types.includes(n.riskType));
-    if (matched.length === 0) return undefined;
-    return {
-      grossNeed: matched.reduce((sum, n) => sum + Math.max(0, n.grossNeed), 0),
-      netShortfall: matched.reduce((sum, n) => sum + Math.max(0, n.netShortfall), 0),
-    };
-  };
+  const need = (type: string) => needs.find((n) => n.riskType === type);
   const lines: Array<[string, number, ReturnType<typeof need>, boolean]> = [
     ['Life cover', t.life, need('life'), false],
     ['Severe illness', t.severe, need('severeIllness'), false],
     ['Capital disability', t.disability, need('disability'), false],
-    [
-      'Income protection',
-      t.income,
-      need('incomeProtectionTemporary', 'incomeProtectionPermanent'),
-      true,
-    ],
+  ];
+  // Two monthly benefits, one after the other: a line each, never one sum.
+  const incomeLines: typeof lines = [
+    ['Income protection, temporary', t.incomeTemporary, need('incomeProtectionTemporary'), true],
+    ['Income protection, permanent', t.incomePermanent, need('incomeProtectionPermanent'), true],
   ];
   const fmt = (n: number, monthly: boolean) => (monthly ? `${money(n)} pm` : money(n));
 
@@ -125,7 +116,7 @@ export function protectionPage(
           { label: 'Plan needs', width: 0.23, align: 'right' },
           { label: 'Difference', width: 0.23, align: 'right' },
         ],
-        rows: lines.map(([label, held, n, monthly]) => [
+        rows: [...lines, ...incomeLines].map(([label, held, n, monthly]) => [
           { text: label },
           held > 0 ? { text: fmt(held, monthly) } : DASH,
           n && n.grossNeed > 0 ? { text: fmt(n.grossNeed, monthly) } : DASH,
@@ -138,11 +129,11 @@ export function protectionPage(
         foot: [],
       },
     });
-    // "You hold" is today's cover and the difference is not, so say so.
+    // "You hold" is today's cover, and the difference may not be, so say so.
     blocks.push({
       kind: 'notes',
       notes: [
-        'What your plan needs, and the difference, come from your published needs analysis. They are not updated when your cover changes until your adviser reviews it.',
+        'What your plan needs comes from your published needs analysis. The difference counts policies added since then. A change to an older policy, or one that has ended, counts once your adviser reviews the analysis.',
       ],
     });
     const life = need('life');
@@ -159,12 +150,17 @@ export function protectionPage(
       }
     }
   } else {
+    const income = incomeBenefit(t.incomeTemporary, t.incomePermanent);
     blocks.push({
       kind: 'stats',
-      stats: lines.map(([label, held, , monthly]) => ({
-        label,
-        value: held > 0 ? fmt(held, monthly) : money(0),
-      })),
+      stats: [
+        ...lines.map(([label, held]) => ({ label, value: money(held) })),
+        {
+          label: 'Income protection',
+          value: income ? fmt(income.first, true) : money(0),
+          ...(income?.then ? { sub: `Then ${fmt(income.then, true)}` } : {}),
+        },
+      ],
     });
     blocks.push({
       kind: 'text',

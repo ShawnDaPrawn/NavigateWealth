@@ -5,7 +5,7 @@
  * extraction from `ClientOverviewTab.tsx`. Pure functions — no React, no
  * hooks, no I/O.
  */
-import { extractRetirementResults, extractRiskFinalNeeds } from './fnaExtract';
+import { extractRetirementResults, extractRiskFinalNeeds, worstIncomeNeed } from './fnaExtract';
 import { fmt } from './format';
 import type { GapStatus, Policy } from './policyFields';
 
@@ -97,23 +97,18 @@ export function deriveGapAnalysis(inputs: GapAnalysisInputs): GapItem[] {
       });
     }
 
-    // Income Protection (temporary + permanent)
-    const ipTempNeed = riskNeeds.find((n) => n.riskType === 'incomeProtectionTemporary');
-    const ipPermNeed = riskNeeds.find((n) => n.riskType === 'incomeProtectionPermanent');
-    const ipNeed = ipTempNeed || ipPermNeed; // Use whichever is available
+    // Income Protection: a temporary and a permanent monthly benefit, one after
+    // the other, so the worse covered of the two speaks for both.
+    const ipNeed = worstIncomeNeed(riskNeeds);
     if (ipNeed) {
-      // Combine temporary + permanent if both exist
-      const totalIpExisting =
-        (ipTempNeed?.existingCoverTotal || 0) + (ipPermNeed?.existingCoverTotal || 0);
-      const totalIpGross = (ipTempNeed?.grossNeed || 0) + (ipPermNeed?.grossNeed || 0);
-      const totalIpShortfall = (ipTempNeed?.netShortfall || 0) + (ipPermNeed?.netShortfall || 0);
-
       gaps.push({
         label: 'Income Protection',
-        status: totalIpShortfall <= 0 ? 'good' : 'gap',
-        current: totalIpExisting > 0 ? fmt(totalIpExisting) : 'None',
-        recommended: `${fmt(totalIpGross)} (FNA recommended)`,
-        detail: totalIpShortfall > 0 ? `Shortfall: ${fmt(totalIpShortfall)}` : undefined,
+        status: ipNeed.netShortfall <= 0 ? 'good' : 'gap',
+        current:
+          ipNeed.existingCoverTotal > 0 ? `${fmt(ipNeed.existingCoverTotal)} a month` : 'None',
+        recommended: `${fmt(ipNeed.grossNeed)} a month (FNA recommended)`,
+        detail:
+          ipNeed.netShortfall > 0 ? `Shortfall: ${fmt(ipNeed.netShortfall)} a month` : undefined,
       });
     }
   }

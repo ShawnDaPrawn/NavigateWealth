@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { api } from '@/utils/api';
@@ -26,19 +26,9 @@ vi.mock('@/utils/wills/willsApi', () => ({
 vi.mock('@/components/auth/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'client-1', firstName: 'Ari', email: 'ari@example.test' } }),
 }));
-vi.mock('@/components/admin/modules/client-management', () => ({ planRowsFor: () => [] }));
-vi.mock('@/components/admin/modules/risk-planning-fna', () => ({
-  RiskPlanningFnaAPI: {
-    getLatestPublished: async () => {
-      if (known.riskAnalysisFails) throw new Error('offline');
-      return {
-        finalNeeds: [
-          { label: 'Income', finalRecommendedCover: 300 },
-          { label: 'Life', finalRecommendedCover: 0 },
-        ],
-      };
-    },
-  },
+vi.mock('@/components/admin/modules/client-management', async () => ({
+  planRowsFor: () => [],
+  ...(await import('@/components/admin/modules/client-management/components/clientOverview/fnaExtract')),
 }));
 vi.mock('@/components/portal/useServiceFnaSection', () => ({ useServiceFnaSection: () => ({}) }));
 vi.mock('@/components/portal/ServiceFnaPanel', () => ({ ServiceFnaPanel: () => null }));
@@ -49,16 +39,16 @@ vi.mock('@/components/portal/PortalQuoteFlowModal', () => ({
 vi.mock('@/components/modals/ConsultationModal', () => ({ ConsultationModal: () => null }));
 vi.mock('@/components/portal/home/useClientPlan', () => ({
   clientFromUser: (user: unknown) => user,
-  useClientPlanAndOverview: () => ({ plan: null, overview: null }),
+  useClientPlanAndOverview: () => ({ plan: null, overview: known.overview }),
 }));
-const known = vi.hoisted(() => ({ portfolio: undefined as unknown, riskAnalysisFails: false }));
+const known = vi.hoisted(() => ({ portfolio: undefined as unknown, overview: null as unknown }));
 vi.mock('../portfolio/hooks', () => ({
   usePortfolioSummary: () => ({ data: known.portfolio }),
 }));
 
 beforeEach(() => {
   known.portfolio = { productHoldings: [] };
-  known.riskAnalysisFails = false;
+  known.overview = null;
 });
 
 it.each([
@@ -152,15 +142,29 @@ describe('what is worth a look', () => {
   });
 
   it('does not say that nothing needs the client when the risk analysis cannot be read', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    known.riskAnalysisFails = true;
-    const failed = show(RiskManagementDashboardPage);
-    await vi.waitFor(() => expect(console.error).toHaveBeenCalled());
-    expect(screen.queryByRole('heading', { name: 'Worth a look' })).toBeNull();
-    failed.unmount();
-
-    known.riskAnalysisFails = false;
-    show(RiskManagementDashboardPage);
+    const analysis = (status: string, finalNeeds?: unknown[]) => ({
+      fnaStatuses: [{ key: 'risk', status, loading: status === 'loading' }],
+      fnaResultsMap: { risk: finalNeeds ? { finalNeeds } : null },
+      policiesByCategory: {},
+    });
+    const showWith = async (overview: unknown) => {
+      cleanup();
+      known.overview = overview;
+      show(RiskManagementDashboardPage);
+      expect(await screen.findByRole('heading', { level: 1 })).toBeTruthy();
+    };
+    for (const notKnown of [null, analysis('loading'), analysis('error')]) {
+      await showWith(notKnown);
+      expect(screen.queryByRole('heading', { name: 'Worth a look' })).toBeNull();
+    }
+    await showWith(analysis('draft'));
+    expect(await screen.findByText(/^complete your risk assessment$/i)).toBeTruthy();
+    await showWith(
+      analysis('published', [
+        { riskType: 'incomeProtectionTemporary', label: 'Income', finalRecommendedCover: 300 },
+        { riskType: 'life', label: 'Life', finalRecommendedCover: 0 },
+      ]),
+    );
     expect(await screen.findByText(/1 coverage gap identified/i)).toBeTruthy();
   });
 });

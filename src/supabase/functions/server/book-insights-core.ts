@@ -177,6 +177,9 @@ export function measuresFromPolicies(
   fieldsByCategory: ReadonlyMap<string, readonly SchemaField[]>,
 ): Record<BookMeasure, number> {
   const measures = emptyMeasures();
+  // A temporary benefit pays while somebody recovers and a permanent one takes
+  // over from it, so they are never added up: that is twice what they get.
+  const income = { temporary: 0, permanent: 0 };
 
   for (const policy of policies) {
     if (!policy || policy.archived) continue;
@@ -186,8 +189,8 @@ export function measuresFromPolicies(
       measures.lifeCover += amounts.risk_life_cover ?? 0;
       measures.disabilityCover += amounts.risk_disability ?? 0;
       measures.severeIllnessCover += amounts.risk_severe_illness ?? 0;
-      measures.incomeProtection +=
-        (amounts.risk_temporary_icb ?? 0) + (amounts.risk_permanent_icb ?? 0);
+      income.temporary += amounts.risk_temporary_icb ?? 0;
+      income.permanent += amounts.risk_permanent_icb ?? 0;
       measures.monthlyPremiums += amounts.risk_monthly_premium ?? 0;
     } else if (RETIREMENT.has(policy.categoryId)) {
       measures.retirementAssets += firstOf(amounts, [
@@ -221,6 +224,7 @@ export function measuresFromPolicies(
     }
   }
 
+  measures.incomeProtection += income.temporary || income.permanent;
   measures.assetsUnderManagement = measures.retirementAssets + measures.investmentAssets;
   return measures;
 }

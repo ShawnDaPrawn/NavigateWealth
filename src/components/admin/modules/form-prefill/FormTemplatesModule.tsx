@@ -259,7 +259,6 @@ export function FormTemplatesModule({
 
   const templateReviewResult = prefillResult
     ? {
-        formId: 'retirement-fna-step1' as const,
         clientId: prefillResult.clientId,
         matches: prefillResult.matches,
         unmatchedFormFields: prefillResult.unmatchedFormFields,

@@ -169,8 +169,8 @@ describe('one person’s measures', () => {
       lifeCover: 3_000_000,
       disabilityCover: 1_000_000,
       severeIllnessCover: 500_000,
-      // Temporary and permanent income benefits are both monthly income protection.
-      incomeProtection: 50_000,
+      // The permanent benefit takes over from the temporary one: never both at once.
+      incomeProtection: 20_000,
       monthlyPremiums: 5_700,
       retirementAssets: 2_000_000,
       investmentAssets: 350_000,
@@ -178,6 +178,17 @@ describe('one person’s measures', () => {
       // Assets under management are retirement plus investment values. Cover is not an asset.
       assetsUnderManagement: 2_350_000,
     });
+  });
+
+  it('counts a permanent income benefit where there is no temporary one', () => {
+    const { incomeProtection } = measuresFromPolicies(
+      [
+        policy('risk_planning', { rp_5: 30_000 }),
+        policy('employee_benefits_risk', { ebr_3: 25_000 }),
+      ],
+      FIELDS,
+    );
+    expect(incomeProtection).toBe(55_000);
   });
 
   it('does not read a percentage of salary as rands a month', () => {

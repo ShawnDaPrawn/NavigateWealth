@@ -126,15 +126,31 @@ export async function loadPdf(): Promise<{
 /** A table cell as AutoTable takes it, carrying the model's second line and tone. */
 interface RawCell {
   content: string;
+  text: string;
   sub?: string;
   tone?: Tone;
 }
 
 const raw = (cell: Cell): RawCell => ({
   content: pdfText(cell.sub ? `${cell.text}\n${cell.sub}` : cell.text),
+  text: pdfText(cell.text),
   sub: cell.sub ? pdfText(cell.sub) : undefined,
   tone: cell.tone,
 });
+
+/**
+ * How many of a cell's wrapped lines belong to its first text. Counted by its
+ * letters: wrapping the second line once more to count its lines used whatever
+ * font was drawn last, and one line too many left out the first text, which is
+ * a policy's name or an amount.
+ */
+function linesOfText(lines: string[], text: string): number {
+  const letters = (words: string) => words.replace(/\s/g, '').length;
+  let missing = letters(text) - letters(lines[0] ?? '');
+  let count = 1;
+  while (missing > 0 && count < lines.length) missing -= letters(lines[count++]);
+  return count;
+}
 
 /** Draws a cell's second line smaller, in its tone, under the lines AutoTable drew. */
 function subLine(doc: jsPDF, data: CellHookData, subSize: number) {
@@ -144,9 +160,7 @@ function subLine(doc: jsPDF, data: CellHookData, subSize: number) {
   const size = data.cell.styles.fontSize;
   const lineH = (size / k) * doc.getLineHeightFactor();
   const width = data.cell.width - data.cell.padding('horizontal');
-  doc.setFontSize(size);
-  const subLines = doc.splitTextToSize(cell.sub, width).length;
-  const mainLines = data.cell.text.length - subLines;
+  const mainLines = linesOfText(data.cell.text, cell.text);
   const baseline = data.cell.y + data.cell.padding('top') + (size / k) * 0.85 + mainLines * lineH;
   const right = data.cell.styles.halign === 'right';
   const toned = cell.tone && cell.tone !== 'muted';
@@ -260,14 +274,9 @@ export function drawTable(
     willDrawCell: (data) => {
       const cell = data.cell.raw as RawCell | undefined;
       if (cell && typeof cell === 'object' && cell.sub) {
-        doc.setFontSize(data.cell.styles.fontSize);
-        const w = data.cell.width - data.cell.padding('horizontal');
-        const n = doc.splitTextToSize(cell.sub, w).length;
         // Hide the second line from AutoTable; subLine draws it.
-        data.cell.text = [
-          ...data.cell.text.slice(0, data.cell.text.length - n),
-          ...Array(n).fill(''),
-        ];
+        const own = linesOfText(data.cell.text, cell.text);
+        data.cell.text = data.cell.text.map((line, i) => (i < own ? line : ''));
       }
     },
     didDrawCell: (data) => {

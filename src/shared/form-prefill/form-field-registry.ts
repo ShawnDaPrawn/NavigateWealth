@@ -54,16 +54,19 @@ export const FNA_CLIENT_KEYS = {
     canonicalKey: 'profile_gross_monthly_income',
     label: 'Gross monthly income',
     group: 'Income',
+    amount: true,
   },
   netMonthlyIncome: {
     canonicalKey: 'profile_net_monthly_income',
     label: 'Net monthly income',
     group: 'Income',
+    amount: true,
   },
   monthlyExpenses: {
     canonicalKey: 'profile_monthly_expenses',
     label: 'Household monthly expenditure',
     group: 'Financial',
+    amount: true,
   },
 } as const satisfies Record<string, SharedClientKey>;
 
@@ -88,42 +91,49 @@ export const FORM_FIELD_REGISTRY: Record<FormPrefillId, FormFieldMapping[]> = {
       label: 'Total outstanding debts',
       canonicalKey: 'derived:total_liabilities',
       group: 'Financial',
+      amount: true,
     },
     {
       formField: 'totalCurrentAssets',
       label: 'Total current assets',
       canonicalKey: 'derived:total_assets',
       group: 'Financial',
+      amount: true,
     },
     {
       formField: 'existingCoverLifePersonal',
       label: 'Existing life cover (personal)',
       canonicalKey: 'risk_life_cover_total',
       group: 'Existing cover',
+      amount: true,
     },
     {
       formField: 'existingCoverDisabilityPersonal',
       label: 'Existing disability cover (personal)',
       canonicalKey: 'risk_disability_total',
       group: 'Existing cover',
+      amount: true,
     },
     {
       formField: 'existingCoverSevereIllnessPersonal',
       label: 'Existing severe illness cover (personal)',
       canonicalKey: 'risk_severe_illness_total',
       group: 'Existing cover',
+      amount: true,
     },
     {
       formField: 'existingCoverIPTemporaryPersonal',
       label: 'Existing temporary IP (personal)',
       canonicalKey: 'risk_temporary_icb_total',
       group: 'Existing cover',
+      amount: true,
     },
     {
       formField: 'existingCoverIPPermanentPersonal',
       label: 'Existing permanent IP (personal)',
       canonicalKey: 'risk_permanent_icb_total',
       group: 'Existing cover',
+      amount: true,
     },
   ],
   'medical-fna-step1': [
@@ -152,12 +162,14 @@ export const FORM_FIELD_REGISTRY: Record<FormPrefillId, FormFieldMapping[]> = {
       label: 'Existing total premium',
       canonicalKey: 'medical_aid_total_premium',
       group: 'Existing cover',
+      amount: true,
     },
     {
       formField: 'existingMSA',
       label: 'Existing MSA',
       canonicalKey: 'medical_aid_msa',
       group: 'Existing cover',
+      amount: true,
     },
     {
       formField: 'existingLJP',
@@ -188,12 +200,14 @@ export const FORM_FIELD_REGISTRY: Record<FormPrefillId, FormFieldMapping[]> = {
       label: 'Monthly retirement contribution',
       canonicalKey: 'retirement_monthly_contribution',
       group: 'Savings',
+      amount: true,
     },
     {
       formField: 'currentRetirementSavings',
       label: 'Current retirement capital',
       canonicalKey: 'retirement_fund_value_total',
       group: 'Savings',
+      amount: true,
     },
   ],
   'tax-fna-step1': [
@@ -210,6 +224,7 @@ export const FORM_FIELD_REGISTRY: Record<FormPrefillId, FormFieldMapping[]> = {
       label: 'Employment income (annual)',
       canonicalKey: 'derived:annual_employment_income',
       group: 'Income',
+      amount: true,
     },
     {
       formField: 'medicalSchemeMembers',
@@ -235,9 +250,11 @@ export const FORM_FIELD_REGISTRY: Record<FormPrefillId, FormFieldMapping[]> = {
   ],
 };
 
-/** Profile fields advisers should complete for richer prefill matches. */
+/** What an adviser completes on the profile so that a field finds its answer. */
 export const PREFILL_PROFILE_HINTS: Record<string, string> = {
   profile_date_of_birth: 'Date of birth',
+  'derived:age_from_dob': 'Date of birth',
+  'derived:age_at_tax_year_end': 'Date of birth',
   profile_gross_monthly_income: 'Gross monthly income',
   profile_net_monthly_income: 'Net monthly income',
   profile_marital_status: 'Marital status',

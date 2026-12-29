@@ -315,7 +315,7 @@ describe('client report', () => {
     );
   });
 
-  it('weighs income protection against both the temporary and the permanent need', () => {
+  it('gives the temporary and the permanent income need a line each, never their sum', () => {
     const o = overview({
       fnaStatuses: [{ key: 'risk', status: 'published', publishedAt: '2026-09-03T08:00:00Z' }],
       fnaResultsMap: {
@@ -329,19 +329,25 @@ describe('client report', () => {
     });
     const p = page(build(o, reviewed).sections, 'Protecting your family');
     const needs = blocks(p, 'table')[0].table;
-    const income = needs.rows.find((row) => row[0].text === 'Income protection');
-    expect(income?.slice(2).map((c) => c.text)).toEqual(['R65,000 pm', 'R12,000 pm short']);
+    const line = (label: string) =>
+      needs.rows.find((row) => row[0].text === label)?.map((cell) => cell.text);
+    expect(line('Income protection, temporary')?.slice(2)).toEqual(['R35,000 pm', 'Covered']);
+    expect(line('Income protection, permanent')?.slice(2)).toEqual([
+      'R30,000 pm',
+      'R12,000 pm short',
+    ]);
+    expect(line('Income protection')).toBeUndefined();
   });
 
-  it('says that a shortfall is the analysis’s own, and dates from it', () => {
-    // Someone who holds R2,000,000 today against a need of R6,000,000 can read
-    // "R3,000,000 short": the analysis counted the cover of its own day.
+  it('says which cover a shortfall counts, and which not yet', () => {
+    // A change to an older policy is not counted, so the difference need not
+    // be what the client holds today less what the plan needs.
     const notes = (o: OverviewForReport, plan: HomePlan) =>
       blocks(page(build(o, plan).sections, 'Protecting your family'), 'notes').flatMap(
         (b) => b.notes,
       );
     expect(notes(published, reviewed)).toContain(
-      'What your plan needs, and the difference, come from your published needs analysis. They are not updated when your cover changes until your adviser reviews it.',
+      'What your plan needs comes from your published needs analysis. The difference counts policies added since then. A change to an older policy, or one that has ended, counts once your adviser reviews the analysis.',
     );
     expect(notes(overview(), notReviewed).join(' ')).not.toContain('published needs analysis');
   });

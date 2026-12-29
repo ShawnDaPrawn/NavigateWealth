@@ -92,6 +92,7 @@ describe('planRows', () => {
     });
     expect(row(rows, 'Life cover').coverRatio).toBeUndefined();
     expect(row(rows, 'Disability').inPlace).toBe('None');
+    expect(row(rows, 'Income protection').inPlace).toBe('None');
     expect(row(rows, 'Medical aid').inPlace).toBe('No medical aid on record');
     expect(row(rows, 'Retirement').inPlace).toBe(`${R(1_310_000)} saved`);
     expect(row(rows, 'Estate').inPlace).toBe('No will on record');
@@ -128,9 +129,9 @@ describe('planRows', () => {
           },
           {
             riskType: 'incomeProtectionPermanent',
-            grossNeed: 15_000,
+            grossNeed: 18_000,
             existingCoverTotal: 15_000,
-            netShortfall: 0,
+            netShortfall: 3_000,
           },
         ],
       },
@@ -148,13 +149,59 @@ describe('planRows', () => {
     expect(row(rows, 'Severe illness')).toMatchObject({ status: 'healthy', gap: 'None' });
     // The gap analysis marks any disability shortfall as a gap, and so does the table.
     expect(row(rows, 'Disability')).toMatchObject({ status: 'shortfall', gap: R(400_000) });
-    expect(row(rows, 'Income protection')).toMatchObject({
+    // Two monthly benefits, one after the other: a row and a verdict each.
+    expect(rows.map((r) => r.need)).not.toContain('Income protection');
+    expect(row(rows, 'Income protection, temporary')).toMatchObject({
       status: 'healthy',
-      inPlace: R(35_000),
-      recommended: R(35_000),
+      inPlace: `${R(20_000)} a month`,
+      recommended: `${R(20_000)} a month`,
+      gap: 'None',
+    });
+    expect(row(rows, 'Income protection, permanent')).toMatchObject({
+      status: 'shortfall',
+      inPlace: `${R(15_000)} a month`,
+      recommended: `${R(18_000)} a month`,
+      gap: `${R(3_000)} a month`,
     });
     // A payload that carries no adviser recommendation is not read as one.
     expect(row(rows, 'Life cover').gapNote).toBeUndefined();
+  });
+
+  it('says what income protection pays without adding the two benefits up', () => {
+    const pays = (...data: Array<Record<string, unknown>>) =>
+      row(
+        planRows(inputs({ policies: { risk: data.map(riskPolicy), medical: [], estate: [] } })),
+        'Income protection',
+      ).inPlace;
+    expect(pays({ risk_temporary_icb: 30_000 })).toBe(`${R(30_000)} a month`);
+    expect(pays({ risk_temporary_icb: 30_000, risk_permanent_icb: 30_000 })).toBe(
+      `${R(30_000)} a month`,
+    );
+    expect(pays({ risk_temporary_icb: 30_000 }, { risk_permanent_icb: 20_000 })).toBe(
+      `${R(30_000)} a month, then ${R(20_000)}`,
+    );
+    expect(pays({ risk_permanent_icb: 20_000 })).toBe(`${R(20_000)} a month`);
+  });
+
+  it('says how much of the cover came after the analysis', () => {
+    const risk = {
+      finalNeeds: [
+        {
+          riskType: 'life',
+          grossNeed: 6_000_000,
+          existingCoverTotal: 5_000_000,
+          coverSince: 2_000_000,
+          netShortfall: 1_000_000,
+        },
+      ],
+    };
+    expect(
+      row(planRows(inputs({ published: ['risk'], fnaResultsMap: { risk } })), 'Life cover'),
+    ).toMatchObject({
+      inPlace: R(5_000_000),
+      gap: R(1_000_000),
+      analysis: `Risk, published 3 Sep 2026, plus ${R(2_000_000)} since`,
+    });
   });
 
   it('shows the adviser’s published recommendation when it differs from the calculation', () => {

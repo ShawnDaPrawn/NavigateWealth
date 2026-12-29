@@ -12,15 +12,14 @@
 import React, { useEffect, useCallback } from 'react';
 import { useForm, useFormContext, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle } from 'lucide-react';
 import { Button } from '../../../../ui/button';
 import { Tabs, TabsContent } from '../../../../ui/tabs';
 import { SegmentedList } from '../../../layout/page';
 import { Form } from '../../../../ui/form';
-import { Alert, AlertDescription } from '../../../../ui/alert';
 import { DEFAULT_FORM_VALUES } from '../constants';
 import {
   InformationGatheringSchema,
+  estateWorthOf,
   transformFormToInput,
   type InformationGatheringFormValues,
 } from '../schema';
@@ -129,7 +128,7 @@ function RiskStep1Summary() {
   const rows: Array<{ label: string; value: string; unit?: string }> = [
     { label: 'Gross income', value: formatCurrency(gross * 12), unit: '/ yr' },
     { label: 'Net income', value: formatCurrency(num(v.netMonthlyIncome) * 12), unit: '/ yr' },
-    { label: 'Net worth', value: formatCurrency(num(v.estateWorth)) },
+    { label: 'Net worth', value: formatCurrency(estateWorthOf(v)) },
     {
       label: 'Household income',
       value: formatCurrency(gross + num(v.spouseAverageMonthlyIncome)),
@@ -237,6 +236,9 @@ export function Step1InformationGathering({
       form.setValue('employmentType', data.employmentType ?? DEFAULT_FORM_VALUES.employmentType);
       form.setValue('totalOutstandingDebts', formatOptionalNumber(data.totalOutstandingDebts));
       form.setValue('totalCurrentAssets', formatOptionalNumber(data.totalCurrentAssets));
+      const { totalCurrentAssets: owned = 0, totalOutstandingDebts: owed = 0 } = data;
+      const worth = data.totalEstateValue ?? owned - owed;
+      form.setValue('estateWorth', worth === owned - owed ? '' : String(worth));
       form.setValue(
         'totalHouseholdMonthlyExpenditure',
         formatOptionalNumber(data.totalHouseholdMonthlyExpenditure),
@@ -367,15 +369,6 @@ export function Step1InformationGathering({
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-6">
         {!intakeMode && PrefillUI}
-        {intakeMode && (
-          <Alert>
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription className="text-sm">
-              Review suggested values from your profile. You can edit any field before continuing.
-            </AlertDescription>
-          </Alert>
-        )}
-
         {/* Which sections still need something. Each field shows its own message. */}
         <FNAStep1Problems
           problems={tabsWithErrors.map((tab) => {

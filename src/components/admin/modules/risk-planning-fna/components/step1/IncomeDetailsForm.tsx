@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useState } from 'react';
 import { useFormContext } from 'react-hook-form';
 import {
   Select,
@@ -19,7 +19,7 @@ import { CurrencyInputField } from '../../../../../ui/currency-input';
 import { NumberInputField } from '../../../../../ui/number-input';
 import { formatCurrency } from '../../utils';
 import { EMPLOYMENT_TYPE_LABELS } from '../../constants';
-import type { InformationGatheringFormValues } from '../../schema';
+import { estateWorthOf, type InformationGatheringFormValues } from '../../schema';
 import { FNAFormPanel, FNAFormSection } from '../../../fna';
 
 export function IncomeDetailsForm() {
@@ -28,26 +28,16 @@ export function IncomeDetailsForm() {
   // Watch values for derived calculations
   const watchGrossMonthly = form.watch('grossMonthlyIncome');
   const watchNetMonthly = form.watch('netMonthlyIncome');
-  const watchAssets = form.watch('totalCurrentAssets');
-  const watchDebts = form.watch('totalOutstandingDebts');
-  const watchEstateWorth = form.watch('estateWorth');
-
   const grossAnnual = watchGrossMonthly ? Number(watchGrossMonthly) * 12 : 0;
   const netAnnual = watchNetMonthly ? Number(watchNetMonthly) * 12 : 0;
 
-  // Calculate estate value from assets - debts
-  const calculatedEstateValue =
-    (watchAssets ? Number(watchAssets) : 0) - (watchDebts ? Number(watchDebts) : 0);
-
-  // Auto-sync estate worth field with calculated value when assets/debts change
-  // But allow manual override by user
-  useEffect(() => {
-    const currentEstateWorth = Number(watchEstateWorth || 0);
-    // Only auto-update if the field is empty or equals zero
-    if (currentEstateWorth === 0 || watchEstateWorth === '' || watchEstateWorth === '0') {
-      form.setValue('estateWorth', calculatedEstateValue.toString());
-    }
-  }, [watchAssets, watchDebts, calculatedEstateValue, form, watchEstateWorth]);
+  // Net worth follows the assets and debts until somebody types over it.
+  const [totalCurrentAssets, totalOutstandingDebts] = form.watch([
+    'totalCurrentAssets',
+    'totalOutstandingDebts',
+  ]);
+  const netWorth = estateWorthOf({ estateWorth: '', totalCurrentAssets, totalOutstandingDebts });
+  const [emptied, setEmptied] = useState(false);
 
   const currentAge = Number(form.watch('currentAge') || 0);
   const retirementAge = Number(form.watch('retirementAge') || 0);
@@ -212,15 +202,31 @@ export function IncomeDetailsForm() {
               <FormItem>
                 <div className="flex items-center justify-between gap-2">
                   <FormLabel>Estate worth / net worth</FormLabel>
-                  <span className="rounded-sm bg-nw-violet-tint px-1.5 py-0.5 text-[11px] font-semibold text-nw-violet-hover">
-                    Calculated
-                  </span>
+                  {!field.value && (
+                    <span className="rounded-sm bg-nw-violet-tint px-1.5 py-0.5 text-[11px] font-semibold text-nw-violet-hover">
+                      Calculated
+                    </span>
+                  )}
                 </div>
                 <FormControl>
-                  <CurrencyInputField {...field} />
+                  <CurrencyInputField
+                    {...field}
+                    allowNegative
+                    value={field.value || (emptied ? '' : netWorth)}
+                    onChange={(event) => {
+                      setEmptied(!event.target.value);
+                      field.onChange(event);
+                    }}
+                    onBlur={() => {
+                      setEmptied(false);
+                      field.onBlur();
+                    }}
+                  />
                 </FormControl>
                 <FormDescription className={hint}>
-                  Assets less debts ({formatCurrency(calculatedEstateValue)}). Type to override.
+                  {field.value
+                    ? `Typed over assets less debts (${formatCurrency(netWorth)}). Clear to use that again.`
+                    : `Assets less debts (${formatCurrency(netWorth)}). Type to override.`}
                 </FormDescription>
                 <FormMessage className="text-xs" />
               </FormItem>

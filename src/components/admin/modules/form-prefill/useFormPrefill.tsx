@@ -6,10 +6,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import type { FormPrefillId, PrefillResolveResponse } from '../../../../shared/form-prefill/types';
 import { logPrefillAudit, resolveFormPrefill } from '../../../../services/form-prefill-api';
-import { PREFILL_PROFILE_HINTS } from '../../../../shared/form-prefill/form-field-registry';
 import { clientKeysApi } from '../client-keys';
 import { PrefillReviewModal } from './PrefillReviewModal';
 import { PrefillBanner } from './PrefillBanner';
+import { missingFromProfile } from './prefillWords';
 
 /**
  * Sets `a.b.c` on `target`, copying each nested object on the way down.
@@ -172,18 +172,16 @@ export function useFormPrefill({
     }).catch(() => undefined);
   };
 
-  const missingProfileHints = useMemo(() => {
-    if (!result || result.matches.length > 0) return [];
-    const matchedKeys = new Set(result.matches.map((m) => m.canonicalKey));
-    return Object.entries(PREFILL_PROFILE_HINTS)
-      .filter(([key]) => !matchedKeys.has(key))
-      .map(([, label]) => label);
-  }, [result]);
+  const missingProfileHints = useMemo(
+    () => (result && result.matches.length === 0 ? missingFromProfile(result) : []),
+    [result],
+  );
 
   const PrefillUI = (
     <>
       <PrefillBanner
         loading={loading || refreshing}
+        compared={result !== null}
         matchCount={result?.matches.length ?? 0}
         appliedCount={appliedCount}
         resolverVersion={result?.resolverVersion}

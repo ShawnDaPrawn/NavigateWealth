@@ -13,6 +13,7 @@ import { format } from 'date-fns';
 import { isBusinessPurpose, RISK_POLICY_PURPOSE_KEY } from '@/shared/policyPurpose';
 import {
   extractRiskFinalNeeds,
+  incomeBenefit,
   type OverviewPolicy as Policy,
 } from '../../../admin/modules/client-management';
 import type { PlanAreaId } from '@/components/portal/home/homePlan';
@@ -82,7 +83,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
   let premiums = 0;
   let invested = 0;
   let retired = 0;
-  let cover = { life: 0, disability: 0, severe: 0, income: 0 };
+  let cover = { life: 0, disability: 0, severe: 0, incomeTemporary: 0, incomePermanent: 0 };
 
   const medical = pols('medical');
   if (riskAll.length + groupRisk.length + medical.length > 0) {
@@ -102,7 +103,8 @@ export function buildSchedule(input: ScheduleInput): Schedule {
         life: risk.totals.life,
         disability: risk.totals.disability,
         severe: risk.totals.severe,
-        income: risk.totals.income,
+        incomeTemporary: risk.totals.incomeTemporary,
+        incomePermanent: risk.totals.incomePermanent,
       };
       cards.push({
         title: 'Risk cover',
@@ -122,7 +124,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
       }
       if (published('risk')) {
         notes.push(
-          'What your plan needs comes from your published needs analysis. It is not updated when your cover changes until your adviser reviews it.',
+          'What your plan needs comes from your published needs analysis. What is short counts policies added since then. A change to an older policy, or one that has ended, counts once your adviser reviews the analysis.',
         );
       }
     }
@@ -209,6 +211,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
     });
   }
 
+  const income = incomeBenefit(cover.incomeTemporary, cover.incomePermanent)?.first ?? 0;
   const reviewed = plan.lastReviewedAt ? day(plan.lastReviewedAt) : '';
   return {
     clientName: input.clientName,
@@ -217,7 +220,7 @@ export function buildSchedule(input: ScheduleInput): Schedule {
       ['Life cover', money(cover.life)],
       ['Disability', money(cover.disability)],
       ['Severe illness', money(cover.severe)],
-      ['Income protection', cover.income > 0 ? `${money(cover.income)} pm` : money(0)],
+      ['Income protection', income > 0 ? `${money(income)} pm` : money(0)],
       ['Invested', money(invested)],
       ['You pay a month', money(premiums)],
     ],

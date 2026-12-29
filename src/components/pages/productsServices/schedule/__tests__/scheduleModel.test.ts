@@ -242,25 +242,54 @@ describe('portfolio schedule', () => {
     expect(table(draft, 'Risk cover').foot).toHaveLength(1);
   });
 
-  it('weighs income protection against both the temporary and the permanent need', () => {
-    const s = build({
-      overview: overview({
-        fnaStatuses: [{ key: 'risk', status: 'published' }],
-        fnaResultsMap: {
-          risk: {
-            finalNeeds: [
-              { riskType: 'incomeProtectionTemporary', grossNeed: 35_000, netShortfall: 0 },
-              { riskType: 'incomeProtectionPermanent', grossNeed: 30_000, netShortfall: 12_000 },
-            ],
+  it('says what each of the two income benefits pays and lacks, one after the other', () => {
+    const cells = (
+      held: Record<string, number>,
+      temporary: [need: number, short: number],
+      permanent: [need: number, short: number],
+    ) => {
+      const s = build({
+        overview: overview({
+          policiesByCategory: { risk: [policy('income', 'risk_planning', held, 'Discovery')] },
+          fnaStatuses: [{ key: 'risk', status: 'published' }],
+          fnaResultsMap: {
+            risk: {
+              finalNeeds: [
+                {
+                  riskType: 'incomeProtectionTemporary',
+                  grossNeed: temporary[0],
+                  netShortfall: temporary[1],
+                },
+                {
+                  riskType: 'incomeProtectionPermanent',
+                  grossNeed: permanent[0],
+                  netShortfall: permanent[1],
+                },
+              ],
+            },
           },
-        },
-      }),
-    });
-    const risk = table(s, 'Risk cover');
-    expect(risk.foot[1][column(risk, 'Income protection')]).toMatchObject({
-      text: 'R65,000',
-      sub: 'R12,000 short',
-      tone: 'short',
+        }),
+      });
+      const risk = table(s, 'Risk cover');
+      const income = column(risk, 'Income protection');
+      expect(risk.rows[0][income]).toEqual(risk.foot[0][income]);
+      return risk.foot.map((r) => r[income]);
+    };
+    const both = { risk_temporary_icb: 35_000, risk_permanent_icb: 18_000 };
+    expect(cells(both, [35_000, 0], [30_000, 12_000])).toEqual([
+      { text: 'R35,000', sub: 'a month, then R18,000' },
+      { text: 'R35,000, then R30,000', sub: 'Covered, then R12,000 short', tone: 'short' },
+    ]);
+    // The same amounts are said once, never as their sum.
+    const same = { risk_temporary_icb: 30_000, risk_permanent_icb: 30_000 };
+    expect(cells(same, [45_000, 15_000], [45_000, 15_000])).toEqual([
+      { text: 'R30,000', sub: 'a month' },
+      { text: 'R45,000', sub: 'R15,000 short', tone: 'short' },
+    ]);
+    expect(cells(same, [30_000, 0], [30_000, 0])[1]).toEqual({
+      text: 'R30,000',
+      sub: 'Covered',
+      tone: 'covered',
     });
   });
 
@@ -313,7 +342,8 @@ describe('portfolio schedule', () => {
       life: 3_000_000,
       disability: 2_000_000,
       severe: 0,
-      income: 35_000,
+      incomeTemporary: 35_000,
+      incomePermanent: 0,
       premiums: 10_910,
       retirement: 2_210_000,
       invested: 2_850_000,

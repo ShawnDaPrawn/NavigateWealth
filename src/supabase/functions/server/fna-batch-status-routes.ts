@@ -11,6 +11,7 @@ import { authenticateUser, fnaErrorResponse } from './fna-auth.ts';
 import { assertClientAccess } from './client-access.ts';
 import { getIntakeOverlayForDomain, type FnaIntakeDomain } from './fna-intake-service.ts';
 import { draftAnalysisFor, publishedAnalysisFor } from './needs-analysis-client-view.ts';
+import { currentAnalyses } from './repositories/needs-analysis-repository.ts';
 
 const fnaBatchStatusRoutes = new Hono();
 const log = createModuleLogger('fna-batch-status');
@@ -106,47 +107,7 @@ async function resolveDomainStatus(
   return { status: 'not_started' };
 }
 
-async function resolvePointerModule(
-  clientId: string,
-  domain: FnaIntakeDomain,
-  key: string,
-  latestPtr: FnaRecord | null,
-) {
-  try {
-    if (latestPtr) {
-      const baseStatus =
-        latestPtr.status === 'published'
-          ? ('published' as const)
-          : latestPtr.status === 'draft'
-            ? ('draft' as const)
-            : ('draft' as const);
-      const resolved = await resolveDomainStatus(clientId, domain, baseStatus);
-      const overlayData =
-        resolved.status === 'client_draft' || resolved.status === 'submitted'
-          ? resolved.intakeMeta
-          : latestPtr;
-      return {
-        key,
-        status: resolved.status,
-        data: overlayData ?? null,
-        intakeSessionId: resolved.intakeSessionId,
-      };
-    }
-
-    const resolved = await resolveDomainStatus(clientId, domain, 'not_started');
-    return {
-      key,
-      status: resolved.status,
-      data: resolved.intakeMeta ?? null,
-      intakeSessionId: resolved.intakeSessionId,
-    };
-  } catch (err) {
-    log.warn(`Error processing ${key} FNA status:`, { error: String(err) });
-    return { key, status: 'error' as const, data: null };
-  }
-}
-
-async function resolvePrefixModule(
+async function resolveModule(
   clientId: string,
   domain: FnaIntakeDomain,
   key: string,
@@ -204,16 +165,16 @@ fnaBatchStatusRoutes.get('/client/:clientId', async (c) => {
     await assertClientAccess(user, clientId, 'fna-batch-status');
 
     const [
-      riskLatestPtr,
-      retirementLatestPtr,
+      riskRecords,
+      retirementRecords,
       medicalRecordsLegacy,
       medicalRecordsNew,
       investmentRecords,
       estateRecords,
       taxPlanningRecords,
     ] = await Promise.all([
-      kv.get(`risk_planning_fna:${clientId}:latest`),
-      kv.get(`retirement_fna:${clientId}:latest`),
+      currentAnalyses('risk', clientId),
+      currentAnalyses('retirement', clientId),
       kv.getByPrefix(`medical-fna:client:${clientId}:`),
       kv.getByPrefix(`medical-fna:client_${clientId}_`),
       kv.getByPrefix(`investment-ina:client:${clientId}:`),
@@ -221,30 +182,25 @@ fnaBatchStatusRoutes.get('/client/:clientId', async (c) => {
       kv.getByPrefix(`tax-planning-fna:client:${clientId}:`),
     ]);
 
-    const riskResult = await resolvePointerModule(
-      clientId,
-      'risk',
-      'risk',
-      riskLatestPtr as FnaRecord | null,
-    );
-    const retirementResult = await resolvePointerModule(
+    const riskResult = await resolveModule(clientId, 'risk', 'risk', riskRecords);
+    const retirementResult = await resolveModule(
       clientId,
       'retirement',
       'retirement',
-      retirementLatestPtr as FnaRecord | null,
+      retirementRecords,
     );
-    const medicalResult = await resolvePrefixModule(clientId, 'medical', 'medical', [
+    const medicalResult = await resolveModule(clientId, 'medical', 'medical', [
       ...(medicalRecordsLegacy || []),
       ...(medicalRecordsNew || []),
     ]);
-    const investmentResult = await resolvePrefixModule(
+    const investmentResult = await resolveModule(
       clientId,
       'investment',
       'investment',
       investmentRecords,
     );
-    const estateResult = await resolvePrefixModule(clientId, 'estate', 'estate', estateRecords);
-    const taxResult = await resolvePrefixModule(clientId, 'tax', 'tax', taxPlanningRecords);
+    const estateResult = await resolveModule(clientId, 'estate', 'estate', estateRecords);
+    const taxResult = await resolveModule(clientId, 'tax', 'tax', taxPlanningRecords);
 
     const results = [
       riskResult,

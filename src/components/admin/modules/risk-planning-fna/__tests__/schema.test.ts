@@ -10,6 +10,7 @@ import {
   DependantSchema,
   InformationGatheringSchema,
   OverrideSchema,
+  estateWorthOf,
   transformFormToInput,
 } from '../schema';
 
@@ -113,6 +114,20 @@ describe('OverrideSchema', () => {
     expect(
       OverrideSchema.safeParse({ ...base, reason: 'a sufficiently long reason' }).success,
     ).toBe(true);
+  });
+});
+
+describe('estateWorthOf', () => {
+  it.each([
+    ['assets less debts while nobody typed over it', '', 400000],
+    ['the figure typed over it', '750000', 750000],
+    ['a typed nought', '0', 0],
+    ['a typed shortfall', '-25000.5', -25000.5],
+  ])('is %s', (_, estateWorth, expected) => {
+    const parsed = InformationGatheringSchema.parse({ ...validForm(), estateWorth });
+    expect(estateWorthOf(parsed)).toBe(expected);
+    // The calculation starts from the figure the adviser sees.
+    expect(transformFormToInput(parsed).totalEstateValue).toBe(expected);
   });
 });
 

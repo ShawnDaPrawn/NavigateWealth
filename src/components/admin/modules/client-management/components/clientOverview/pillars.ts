@@ -6,7 +6,7 @@
  * hooks, no I/O.
  */
 import type { ElementType } from 'react';
-import { extractRetirementResults, extractRiskFinalNeeds } from './fnaExtract';
+import { extractRetirementResults, extractRiskFinalNeeds, worstIncomeNeed } from './fnaExtract';
 import { fmt, fmtCompact, pct } from './format';
 import type { GapItem } from './gapAnalysis';
 import { type PillarHealth, type Policy, numVal, strVal, worstGapStatus } from './policyFields';
@@ -113,11 +113,10 @@ export function derivePillars(inputs: PillarsInputs): PillarData[] {
   const lifeNeed = riskNeeds.find((n) => n.riskType === 'life');
   const disabilityNeed = riskNeeds.find((n) => n.riskType === 'disability');
   const severeNeed = riskNeeds.find((n) => n.riskType === 'severeIllness');
-  const ipTempNeed = riskNeeds.find((n) => n.riskType === 'incomeProtectionTemporary');
-  const ipPermNeed = riskNeeds.find((n) => n.riskType === 'incomeProtectionPermanent');
-  const totalIpNeed = (ipTempNeed?.grossNeed || 0) + (ipPermNeed?.grossNeed || 0);
-  const totalIpExisting =
-    (ipTempNeed?.existingCoverTotal || 0) + (ipPermNeed?.existingCoverTotal || 0);
+  const incomeNeed = worstIncomeNeed(riskNeeds);
+  // Beside a need stands the cover it is measured against: a client's other
+  // income benefit may be larger.
+  const incomeCover = incomeNeed ? incomeNeed.existingCoverTotal : totalIncomeProtection;
 
   const riskFnaItem = fnaStatuses.find((f) => f.key === 'risk');
   const medFnaItem = fnaStatuses.find((f) => f.key === 'medical');
@@ -198,14 +197,9 @@ export function derivePillars(inputs: PillarsInputs): PillarData[] {
       },
       {
         label: 'Income Protection',
-        value:
-          totalIncomeProtection > 0
-            ? fmtCompact(totalIncomeProtection)
-            : totalIpExisting > 0
-              ? fmtCompact(totalIpExisting)
-              : 'None',
-        recommended: totalIpNeed > 0 ? fmtCompact(totalIpNeed) : undefined,
-        highlight: totalIpNeed > 0 && totalIpExisting < totalIpNeed,
+        value: incomeCover > 0 ? `${fmtCompact(incomeCover)}/m` : 'None',
+        recommended: incomeNeed?.grossNeed ? `${fmtCompact(incomeNeed.grossNeed)}/m` : undefined,
+        highlight: !!incomeNeed && incomeNeed.netShortfall > 0,
       },
     ],
     policyCount: riskPolicies.length,

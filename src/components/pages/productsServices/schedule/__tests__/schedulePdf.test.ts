@@ -47,7 +47,8 @@ const schedule = (riskRows: number): Schedule => ({
     life: 3_000_000,
     disability: 0,
     severe: 0,
-    income: 0,
+    incomeTemporary: 0,
+    incomePermanent: 0,
     premiums: 0,
     retirement: 0,
     invested: 0,
@@ -79,6 +80,35 @@ describe('schedule PDF', () => {
     expect(out).toContain(`(Page ${pages}) Tj`);
     expect(out).toContain('(Risk cover \\(continued\\)) Tj');
     expect(out).toContain(`(Portfolio schedule · Risk cover · Page 3 of ${pages})`);
+  });
+
+  it('keeps a name or an amount whose second line runs over several lines', async () => {
+    const s = schedule(1);
+    // Every width a column can have: the wrapping differs from one to the next.
+    const second = 'R15,000 short, then R45,000 short, for the whole of 2026';
+    s.sections[0].tables = Array.from({ length: 24 }, (_, i) => ({
+      title: '',
+      caption: '',
+      columns: [
+        { label: 'Policy', width: 0.08 + i * 0.01 },
+        { label: 'Income', width: 0.08 + i * 0.01, align: 'right' as const },
+      ],
+      rows: [
+        [
+          { text: `Name${i}`, sub: second },
+          { text: `Row${i}`, sub: second },
+        ],
+      ],
+      foot: [
+        [{ text: `Held${i}`, sub: second }, { text: 'R0' }],
+        [{ text: 'Need' }, { text: `Need${i}`, sub: second, tone: 'short' as const }],
+      ],
+    }));
+    const out = text(await buildSchedulePdf(s));
+    const drawn = ['Name', 'Row', 'Held', 'Need'].flatMap((word) =>
+      s.sections[0].tables.map((_, i) => `${word}${i}`),
+    );
+    expect(drawn.filter((word) => !out.includes(`(${word}) Tj`))).toEqual([]);
   });
 
   it('swaps characters the built-in fonts cannot draw', () => {

@@ -9,10 +9,15 @@
  * hold, and the state of that analysis, with no recommendation invented.
  */
 import { format } from 'date-fns';
-import { extractRetirementResults, extractRiskFinalNeeds } from './fnaExtract';
+import {
+  extractRetirementResults,
+  extractRiskFinalNeeds,
+  incomeNeeds,
+  type RiskFinalNeed,
+} from './fnaExtract';
 import { fmt } from './format';
 import type { GapItem } from './gapAnalysis';
-import { ownCover, type GapStatus, type Policy } from './policyFields';
+import { incomeBenefit, ownCover, type GapStatus, type Policy } from './policyFields';
 import type { ClientOverviewData } from './useClientOverviewData';
 
 export type PlanStatus = 'healthy' | 'review' | 'shortfall' | 'unmeasured';
@@ -153,68 +158,99 @@ function gapStatus(gaps: GapItem[], label: string): PlanStatus {
 const ratio = (inPlace: number, need: number) =>
   need > 0 ? Math.max(0, Math.min(1, inPlace / need)) : undefined;
 
-/** The four risk needs, from the Risk analysis's final needs when published. */
+const monthly = (n: number) => `${money(n)} a month`;
+
+/** A need the published analysis measured. Cover recorded since then counts (`coverSince.ts`). */
+function measuredRiskRow(
+  need: string,
+  found: RiskFinalNeed,
+  status: PlanStatus,
+  analysis: string,
+  amount: (n: number) => string,
+): PlanRow {
+  const shortfall = Math.max(0, found.netShortfall);
+  // An adviser override is published as the final recommendation. The row
+  // keeps the calculated need and gap, which its status is read from, and
+  // says the adviser's figure beside the gap.
+  const advised = Math.max(0, found.finalRecommendedCover);
+  return {
+    need,
+    ...measured(status),
+    inPlace: found.existingCoverTotal > 0 ? amount(found.existingCoverTotal) : NONE,
+    coverRatio: ratio(found.existingCoverTotal, found.grossNeed),
+    recommended: amount(found.grossNeed),
+    gap: shortfall > 0 ? amount(shortfall) : NONE,
+    gapNote:
+      found.finalRecommendedCover === found.netShortfall
+        ? undefined
+        : advised > 0
+          ? `Adviser recommends ${amount(advised)} more`
+          : 'Adviser recommends no more cover',
+    analysis:
+      found.coverSince > 0 ? `${analysis}, plus ${amount(found.coverSince)} since` : analysis,
+  };
+}
+
+/** The risk needs, from the Risk analysis's final needs when published. */
 function riskRows(input: PlanInputs): PlanRow[] {
   const analysis = analysisLine('risk', input);
   const published = isPublished('risk', input.fnaStatuses);
   const needs = published ? extractRiskFinalNeeds(input.fnaResultsMap.risk) : [];
-  const defs = [
-    { need: 'Life cover', gapLabel: 'Life Cover', types: ['life'], keys: ['risk_life_cover'] },
+  const unmeasuredRow = (need: string, held: string): PlanRow => ({
+    need,
+    ...(published ? measured('unmeasured') : UNANALYSED),
+    inPlace: held,
+    recommended: DASH,
+    gap: DASH,
+    analysis,
+  });
+  const own = (key: string) => ownCover(input.policies.risk, key);
+  const lumpSums = [
+    { need: 'Life cover', gapLabel: 'Life Cover', type: 'life', key: 'risk_life_cover' },
     {
       need: 'Severe illness',
       gapLabel: 'Severe Illness Cover',
-      types: ['severeIllness'],
-      keys: ['risk_severe_illness'],
+      type: 'severeIllness',
+      key: 'risk_severe_illness',
     },
     {
       need: 'Disability',
       gapLabel: 'Disability Cover',
-      types: ['disability'],
-      keys: ['risk_disability'],
+      type: 'disability',
+      key: 'risk_disability',
     },
-    {
-      need: 'Income protection',
-      gapLabel: 'Income Protection',
-      types: ['incomeProtectionTemporary', 'incomeProtectionPermanent'],
-      keys: ['risk_temporary_icb', 'risk_permanent_icb'],
-    },
-  ];
-  return defs.map((def) => {
-    const matched = needs.filter((n) => def.types.includes(n.riskType));
-    if (matched.length === 0) {
-      const held = ownCover(input.policies.risk, ...def.keys);
-      return {
-        need: def.need,
-        ...(published ? measured('unmeasured') : UNANALYSED),
-        inPlace: held > 0 ? money(held) : NONE,
-        recommended: DASH,
-        gap: DASH,
-        analysis,
-      };
-    }
-    const inPlace = matched.reduce((s, n) => s + n.existingCoverTotal, 0);
-    const need = matched.reduce((s, n) => s + n.grossNeed, 0);
-    const shortfall = matched.reduce((s, n) => s + Math.max(0, n.netShortfall), 0);
-    // An adviser override is published as the final recommendation. The row
-    // keeps the calculated need and gap, which its status is read from, and
-    // says the adviser's figure beside the gap.
-    const overridden = matched.some((n) => n.finalRecommendedCover !== n.netShortfall);
-    const advised = matched.reduce((s, n) => s + Math.max(0, n.finalRecommendedCover), 0);
-    return {
-      need: def.need,
-      ...measured(gapStatus(input.gapAnalysis, def.gapLabel)),
-      inPlace: inPlace > 0 ? money(inPlace) : NONE,
-      coverRatio: ratio(inPlace, need),
-      recommended: money(need),
-      gap: shortfall > 0 ? money(shortfall) : NONE,
-      gapNote: overridden
-        ? advised > 0
-          ? `Adviser recommends ${money(advised)} more`
-          : 'Adviser recommends no more cover'
-        : undefined,
-      analysis,
-    };
+  ].map((def) => {
+    const found = needs.find((n) => n.riskType === def.type);
+    const held = own(def.key);
+    return found
+      ? measuredRiskRow(
+          def.need,
+          found,
+          gapStatus(input.gapAnalysis, def.gapLabel),
+          analysis,
+          money,
+        )
+      : unmeasuredRow(def.need, held > 0 ? money(held) : NONE);
   });
+  // The gap analysis has one line for both income benefits, the worse covered
+  // one, so each row here is judged by its own need and by the same rule.
+  const income = incomeNeeds(needs).map((found) =>
+    measuredRiskRow(
+      found.riskType === 'incomeProtectionTemporary'
+        ? 'Income protection, temporary'
+        : 'Income protection, permanent',
+      found,
+      found.netShortfall > 0 ? 'shortfall' : 'healthy',
+      analysis,
+      monthly,
+    ),
+  );
+  if (income.length > 0) return [...lumpSums, ...income];
+  const held = incomeBenefit(own('risk_temporary_icb'), own('risk_permanent_icb'));
+  const pays = held
+    ? `${monthly(held.first)}${held.then ? `, then ${money(held.then)}` : ''}`
+    : NONE;
+  return [...lumpSums, unmeasuredRow('Income protection', pays)];
 }
 
 function plans(count: number): string {

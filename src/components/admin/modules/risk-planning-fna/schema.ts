@@ -115,10 +115,8 @@ export const InformationGatheringSchema = z
       .refine((val) => !isNaN(Number(val)), 'Must be a valid number')
       .refine((val) => Number(val) >= 0, 'Cannot be negative'),
 
-    estateWorth: z
-      .string()
-      .transform((val) => (val === '' ? '0' : val)) // Default empty to '0'
-      .refine((val) => !isNaN(Number(val)), 'Must be a valid number'),
+    // Blank until somebody types over assets less debts (`estateWorthOf`).
+    estateWorth: z.string().refine((val) => !isNaN(Number(val)), 'Must be a valid number'),
 
     // Spouse Information (optional)
     spouseFullName: z.string().optional(),
@@ -224,6 +222,17 @@ export const AdjustmentsSchema = z.object({
 
 // ==================== HELPER FUNCTIONS ====================
 
+/** What the client owns less what they owe, unless somebody typed another figure over it. */
+export function estateWorthOf(
+  form: Pick<
+    InformationGatheringFormValues,
+    'estateWorth' | 'totalCurrentAssets' | 'totalOutstandingDebts'
+  >,
+): number {
+  if (form.estateWorth) return Number(form.estateWorth);
+  return Number(form.totalCurrentAssets) - Number(form.totalOutstandingDebts);
+}
+
 /**
  * Convert form string values to typed numbers
  * Used after validation to transform data for calculations
@@ -243,7 +252,7 @@ export function transformFormToInput(formValues: InformationGatheringFormValues)
 
   const totalCurrentAssets = Number(formValues.totalCurrentAssets);
   const totalOutstandingDebts = Number(formValues.totalOutstandingDebts);
-  const totalEstateValue = totalCurrentAssets - totalOutstandingDebts;
+  const totalEstateValue = estateWorthOf(formValues);
 
   return {
     grossMonthlyIncome,

@@ -113,6 +113,22 @@ async function pointerArea(
 }
 
 /**
+ * What stands for a client's risk or retirement plan now: the published
+ * analysis, or while none is published the drafts. A draft is on the client's
+ * `:list` only, because `:latest` is first written when one is published.
+ */
+export async function currentAnalyses(
+  area: 'risk' | 'retirement',
+  clientId: string,
+): Promise<Row[]> {
+  const repo = area === 'risk' ? riskPlanning : retirement;
+  const [latest, list] = await repo.getMany([`${clientId}:latest`, `${clientId}:list`]);
+  if (isRow(latest) && latest.status === 'published') return [latest];
+  const saved = Array.isArray(list) ? await repo.getMany(list) : [];
+  return [latest, ...saved].filter(isRow).filter((row) => row.status === 'draft');
+}
+
+/**
  * Stop `:latest` serving a risk or retirement analysis that is being
  * unpublished, archived or deleted. Call it BEFORE writing the record, so a
  * retry after a failure still finds the analysis published.

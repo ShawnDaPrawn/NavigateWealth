@@ -542,6 +542,7 @@ describe('extractRiskFinalNeeds', () => {
       label: 'Life',
       grossNeed: 1000000,
       existingCoverTotal: 400000,
+      coverSince: 0,
       netShortfall: 600000,
       // Without an adviser recommendation, the finalised FNA's rule applies:
       // the override, else the calculated shortfall.
@@ -552,6 +553,7 @@ describe('extractRiskFinalNeeds', () => {
       label: '',
       grossNeed: 0,
       existingCoverTotal: 0,
+      coverSince: 0,
       netShortfall: 0,
       finalRecommendedCover: 0,
     });
@@ -667,36 +669,6 @@ describe('deriveGapAnalysis', () => {
     );
     expect(good?.status).toBe('good');
     expect(good?.detail).toBe('Adequately covered');
-  });
-
-  it('combines temporary + permanent income protection into one gap', () => {
-    const gap = find(
-      deriveGapAnalysis({
-        ...base,
-        riskFnaPublished: true,
-        fnaResultsMap: {
-          risk: {
-            finalNeeds: [
-              {
-                riskType: 'incomeProtectionTemporary',
-                grossNeed: 30_000,
-                existingCoverTotal: 10_000,
-                netShortfall: 20_000,
-              },
-              {
-                riskType: 'incomeProtectionPermanent',
-                grossNeed: 20_000,
-                existingCoverTotal: 5_000,
-                netShortfall: 15_000,
-              },
-            ],
-          },
-        },
-      }),
-      'Income Protection',
-    );
-    expect(gap?.status).toBe('gap');
-    expect(gap?.detail).toContain('Shortfall'); // combined 35k shortfall
   });
 
   it('reports medical aid by active-plan count', () => {
