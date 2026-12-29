@@ -21,8 +21,15 @@ import { ServiceRequestModal, SERVICE_REQUEST_CONFIGS } from '../modals/ServiceR
 import { PortalQuoteFlowModal } from '../portal/PortalQuoteFlowModal';
 import { useServiceFnaSection } from '../portal/useServiceFnaSection';
 
-/** Life, disability and severe illness cover on a policy. */
-const LUMP_SUM_COVER = ['risk_life_cover', 'risk_disability', 'risk_severe_illness'];
+/** Life, disability and severe illness cover: in the analysis, and on a policy (own or group). */
+const LUMP_SUM_NEEDS = ['life', 'disability', 'severeIllness'];
+const LUMP_SUM_COVER = [
+  'risk_life_cover',
+  'risk_disability',
+  'risk_severe_illness',
+  'eb_group_life_cover',
+  'eb_group_disability',
+];
 
 /**
  * What the client's own figures say: the gaps their published analysis leaves,
@@ -67,10 +74,12 @@ function riskInsights(
         onClick: openAnalysis,
       });
     }
-    const { risk: own = [], employee: throughEmployer = [] } = overview.policiesByCategory;
+    // An adviser often types a client's cover into the analysis before its policy is
+    // recorded, so what the analysis counts is cover as much as what stands on a policy.
+    const { risk: own = [], employee: group = [] } = overview.policiesByCategory;
     const covered =
-      throughEmployer.length > 0 ||
-      own.some((p) => LUMP_SUM_COVER.some((key) => Number(p.data[key]) > 0));
+      needs.some((n) => LUMP_SUM_NEEDS.includes(n.riskType) && n.existingCoverTotal > 0) ||
+      [...own, ...group].some((p) => LUMP_SUM_COVER.some((key) => Number(p.data[key]) > 0));
     if (!overview.loadError && !covered) {
       found.push({
         id: 'risk-no-cover',

@@ -115,7 +115,8 @@ it.each([
   ['is said when none is on record', {}, true],
   ['is said beside income cover only', holding('risk', { risk_temporary_icb: 30_000 }), true],
   ['is not said beside a policy', holding('risk', { risk_severe_illness: '500000' }), false],
-  ['is not said of cover through an employer', holding('employee', {}), false],
+  ['is said beside a pension only', holding('employee', { eb_pension_fund_value: 9e5 }), true],
+  ['is not said of group cover', holding('employee', { eb_group_life_cover: 750_000 }), false],
   ['is not said when the policies cannot be read', { loadError: new Error('offline') }, false],
 ])('having no cover %s', async (_, over, said) => {
   mocks.overview = riskOverview(
@@ -125,6 +126,15 @@ it.each([
   show(RiskManagementDashboardPage, {});
   await screen.findByText(/1 coverage gap identified/i);
   expect(screen.queryByText(/no active risk cover/i) !== null).toBe(said);
+});
+
+it('counts cover that stands in the analysis before its policy is on record', async () => {
+  mocks.overview = riskOverview([
+    { label: 'Life cover', riskType: 'life', existingCoverTotal: 8e5, finalRecommendedCover: 4e5 },
+  ]);
+  show(RiskManagementDashboardPage, {});
+  await screen.findByText(/1 coverage gap identified/i);
+  expect(screen.queryByText(/no active risk cover/i)).toBeNull();
 });
 
 it.each([
