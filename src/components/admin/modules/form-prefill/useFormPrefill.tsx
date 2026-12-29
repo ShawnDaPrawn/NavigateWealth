@@ -37,20 +37,15 @@ function valueAt(source: Record<string, unknown>, path: string): unknown {
     .reduce<unknown>((value, key) => (value as Record<string, unknown> | undefined)?.[key], source);
 }
 
-/** What somebody answered: without the fields that still hold what a new form starts with. */
-function answeredValues(
+/** The fields the record can fill that still hold what a new form starts with. */
+function unchangedFields(
   formId: FormPrefillId,
-  currentValues: Record<string, unknown>,
-  startingValues: Record<string, unknown> | undefined,
-): Record<string, unknown> {
-  if (!startingValues) return currentValues;
-  const answered = { ...currentValues };
-  for (const { formField } of getFormFieldMappings(formId)) {
-    if (valueAt(currentValues, formField) === valueAt(startingValues, formField)) {
-      setNestedValue(answered, formField, undefined);
-    }
-  }
-  return answered;
+  values: Record<string, unknown>,
+  startingValues: Record<string, unknown>,
+): string[] {
+  return getFormFieldMappings(formId)
+    .map(({ formField }) => formField)
+    .filter((field) => valueAt(values, field) === valueAt(startingValues, field));
 }
 
 function applyMatchesToValues(
@@ -78,12 +73,16 @@ function applyMatchesToValues(
 interface UseFormPrefillOptions {
   clientId?: string;
   formId: FormPrefillId;
-  currentValues: Record<string, unknown>;
+  /**
+   * What the form holds, or how to read it. A form that draws only the field
+   * that is typed in hands over the reader: its own copy is older than that.
+   */
+  currentValues: Record<string, unknown> | (() => Record<string, unknown>);
   /**
    * What a new form holds before anybody has answered: R0, "No", "Single". A
-   * field that still holds it is open, so the client's record fills it instead
-   * of standing under "The form already has a different value". Leave it out for
-   * a draft or an intake: there the same value can be an answer.
+   * field that has held nothing else is open, so the client's record fills it
+   * instead of standing under "The form already has a different value". Leave it
+   * out for a draft or an intake: there the same value can be an answer.
    */
   startingValues?: Record<string, unknown>;
   /** Asks for the client's record as soon as the form opens: a new analysis. */
@@ -111,6 +110,32 @@ export function useFormPrefill({
 
   useEffect(() => () => setReviewOpen(false), []);
 
+  const valuesNow = useCallback(
+    () => (typeof currentValues === 'function' ? currentValues() : currentValues),
+    [currentValues],
+  );
+
+  // A field that has held something else is answered, also when it holds its
+  // starting value again: "2 children" from the record, corrected to none.
+  const everChanged = useRef(new Set<string>());
+  useEffect(() => {
+    if (!startingValues) return;
+    const unchanged = unchangedFields(formId, valuesNow(), startingValues);
+    for (const { formField } of getFormFieldMappings(formId)) {
+      if (!unchanged.includes(formField)) everChanged.current.add(formField);
+    }
+  });
+
+  /** What somebody answered: without the fields that are still open. */
+  const answeredValues = useCallback(() => {
+    const answered = { ...valuesNow() };
+    if (!startingValues) return answered;
+    for (const field of unchangedFields(formId, answered, startingValues)) {
+      if (!everChanged.current.has(field)) setNestedValue(answered, field, undefined);
+    }
+    return answered;
+  }, [formId, startingValues, valuesNow]);
+
   const runResolve = useCallback(async () => {
     if (!clientId) return null;
     setLoading(true);
@@ -118,7 +143,7 @@ export function useFormPrefill({
       const response = await resolveFormPrefill({
         clientId,
         formId,
-        currentFormValues: answeredValues(formId, currentValues, startingValues),
+        currentFormValues: answeredValues(),
         options: { intakeInputs, includePolicies: true, includeClientKeys: true },
       });
       setResult(response);
@@ -129,7 +154,7 @@ export function useFormPrefill({
     } finally {
       setLoading(false);
     }
-  }, [clientId, formId, currentValues, startingValues, intakeInputs]);
+  }, [clientId, formId, answeredValues, intakeInputs]);
 
   const openReview = useCallback(async () => {
     const response = await runResolve();
@@ -174,7 +199,7 @@ export function useFormPrefill({
     if (response.matches.length === 0) return;
 
     const safeFields = response.matches.filter((m) => !m.conflict).map((m) => m.formField);
-    const merged = applyMatchesToValues(currentValues, response.matches, safeFields, false);
+    const merged = applyMatchesToValues(valuesNow(), response.matches, safeFields, false);
     onApplyValues(merged);
     setAppliedCount(safeFields.length);
     await logPrefillAudit({
@@ -183,7 +208,7 @@ export function useFormPrefill({
       appliedFields: safeFields,
       resolverVersion: response.resolverVersion,
     }).catch(() => undefined);
-  }, [autoOpenReview, clientId, currentValues, formId, onApplyValues, runResolve]);
+  }, [autoOpenReview, clientId, formId, onApplyValues, runResolve, valuesNow]);
 
   // A ref: the form draws itself again before a state set here would count, and
   // the record would be asked for twice.
@@ -197,7 +222,7 @@ export function useFormPrefill({
   const handleApply = async (selectedFields: string[], overwriteConflicts: boolean) => {
     if (!result || !clientId) return;
     const merged = applyMatchesToValues(
-      currentValues,
+      valuesNow(),
       result.matches,
       selectedFields,
       overwriteConflicts,

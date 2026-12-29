@@ -204,7 +204,7 @@ export function Step1InformationGathering({
     // Only staff may read the record this way; a client's own form was refused.
     clientId: intakeMode ? undefined : clientId,
     formId: 'risk-fna-step1',
-    currentValues: form.getValues() as Record<string, unknown>,
+    currentValues: form.getValues as () => Record<string, unknown>,
     startingValues: isNew ? DEFAULT_FORM_VALUES : undefined,
     autoStart: isNew,
     autoOpenReview: !intakeMode,

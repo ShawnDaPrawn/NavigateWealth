@@ -7,7 +7,7 @@
  * a different value" and were left out when the adviser pressed "Apply selected".
  */
 import { beforeEach, expect, it, vi } from 'vitest';
-import { renderWithQueryClient, waitFor } from '@/test/utils';
+import { fireEvent, renderWithQueryClient, screen, waitFor } from '@/test/utils';
 import { DataRouter } from '@/test/DataRouter';
 import { getFormFieldMappings } from '@/shared/form-prefill/form-field-registry';
 import type { FormPrefillId } from '@/shared/form-prefill/types';
@@ -18,6 +18,10 @@ const { resolveFormPrefill, records } = vi.hoisted(() => ({
   records: vi.fn(),
 }));
 vi.mock('@/services/form-prefill-api', () => ({ resolveFormPrefill, logPrefillAudit: vi.fn() }));
+vi.mock('@/components/admin/modules/client-keys', async (original) => ({
+  ...(await original<object>()),
+  clientKeysApi: { recalculateClientKeys: vi.fn() },
+}));
 vi.mock('@/components/admin/modules/investment-ina/api', () => ({
   InvestmentINAApiService: { autoPopulateInputs: records },
 }));
@@ -73,5 +77,33 @@ it.each(Object.keys(WIZARDS) as FormPrefillId[])(
     await waitFor(() => expect(resolveFormPrefill).toHaveBeenCalledOnce());
     expect(resolveFormPrefill.mock.lastCall![0].formId).toBe(formId);
     expect(sentAsAnswered(formId)).toEqual({});
+  },
+);
+
+// Both forms draw only the field that is typed in, so what the page itself last
+// knew was out of date: a number typed just before the record was asked again
+// was not sent, and the one on record stood ready to replace it.
+it.each([
+  ['medical-fna-step1', 'childrenCount', 3, 0],
+  ['risk-fna-step1', 'totalOutstandingDebts', '250000', '0'],
+] as const)(
+  'counts what was typed since, and a correction back to nothing, as answers: %s',
+  async (formId, field, typed, nothing) => {
+    const Wizard = WIZARDS[formId];
+    renderWithQueryClient(<Wizard open onClose={vi.fn()} clientId="c1" clientName="Jo Example" />, {
+      wrapper: DataRouter,
+    });
+    await waitFor(() => expect(resolveFormPrefill).toHaveBeenCalledOnce());
+    const answer = async (value: number | string) => {
+      fireEvent.change(document.querySelector(`input[name="${field}"]`)!, {
+        target: { value: String(value) },
+      });
+      resolveFormPrefill.mockClear();
+      fireEvent.click(await screen.findByRole('button', { name: 'Load from policies' }));
+      await waitFor(() => expect(resolveFormPrefill).toHaveBeenCalledOnce());
+      return sentAsAnswered(formId);
+    };
+    expect(await answer(typed)).toEqual({ [field]: typed });
+    expect(await answer(nothing)).toEqual({ [field]: nothing });
   },
 );

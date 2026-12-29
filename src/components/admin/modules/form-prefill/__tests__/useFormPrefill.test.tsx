@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { act, fireEvent, render, renderHook, screen } from '@/test/utils';
@@ -67,6 +68,36 @@ describe('useFormPrefill', () => {
     // In a draft or an intake "single" may be the client's own answer.
     rerender({ currentValues: { familyInfo }, isNew: false });
     expect(await sent()).toEqual(familyInfo);
+  });
+
+  it('takes a value that was corrected back to the starting one as an answer', async () => {
+    const start = { familyInfo: { fullName: '', age: 0, maritalStatus: 'single' } };
+    const matches = [match('familyInfo.maritalStatus', 'married')];
+    resolveMock.mockResolvedValue({ matches, resolverVersion: '1' });
+    const { result } = renderHook(() => {
+      const [currentValues, setValues] = useState<Record<string, unknown>>(start);
+      const prefill = useFormPrefill({
+        clientId: 'c-1',
+        formId: 'estate-fna-step1',
+        currentValues,
+        startingValues: start,
+        autoOpenReview: false,
+        onApplyValues: setValues,
+      });
+      return { ...prefill, currentValues, setValues };
+    });
+    const compare = async () => {
+      await act(async () => void (await result.current.runResolve()));
+      return JSON.parse(JSON.stringify(resolveMock.mock.lastCall![0].currentFormValues.familyInfo));
+    };
+    expect(await compare()).toEqual({});
+    // The record says "married", and the adviser knows better.
+    await act(async () => void (await result.current.startPrefill()));
+    expect(result.current.currentValues).toMatchObject({
+      familyInfo: { maritalStatus: 'married' },
+    });
+    act(() => result.current.setValues(start));
+    expect(await compare()).toEqual({ maritalStatus: 'single' });
   });
 
   it('recalculates the client keys from policies, then opens the review', async () => {

@@ -170,7 +170,7 @@ export function Step1InputForm({
     // Only staff may read the record this way; a client's own form was refused.
     clientId: intakeMode ? undefined : clientId,
     formId: 'medical-fna-step1',
-    currentValues: form.getValues() as Record<string, unknown>,
+    currentValues: form.getValues as () => Record<string, unknown>,
     startingValues: isNew ? STARTING_VALUES : undefined,
     autoStart: isNew,
     autoOpenReview: !intakeMode,
