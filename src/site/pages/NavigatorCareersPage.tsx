@@ -149,8 +149,8 @@ const PERKS: readonly Point[] = [
   { icon: Users, title: 'Mentorship', description: 'One-on-one mentorship from the founder' },
 ];
 
-/** Same request and fallback as the live page: any failure means no listings. */
-async function fetchJobListings(): Promise<JobListing[]> {
+/** The published openings, or null when they could not be read: not the same as "none". */
+async function fetchJobListings(): Promise<JobListing[] | null> {
   try {
     // A public route (no auth middleware, and the function runs with
     // verify_jwt = false), so no bearer: see anon-key-bearer-ratchet.test.ts.
@@ -160,7 +160,7 @@ async function fetchJobListings(): Promise<JobListing[]> {
   } catch (err) {
     console.error('Failed to fetch job listings:', err);
   }
-  return [];
+  return null;
 }
 
 function prefersReducedMotion(): boolean {
@@ -172,7 +172,7 @@ function prefersReducedMotion(): boolean {
 
 export function NavigatorCareersPage() {
   const [active, setActive] = useState(CATEGORIES[0].id);
-  const [listings, setListings] = useState<JobListing[]>([]);
+  const [listings, setListings] = useState<JobListing[] | null>([]);
   const [loading, setLoading] = useState(true);
   const [cvOpen, setCvOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);

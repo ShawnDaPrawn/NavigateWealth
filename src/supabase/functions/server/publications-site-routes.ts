@@ -241,7 +241,7 @@ siteRoutes.get('/press/articles', async (c) => {
     return c.json({ success: true, data: publicArticles });
   } catch (error) {
     log.error('Error fetching press articles', error);
-    return c.json({ success: true, data: [] });
+    return c.json({ success: false, error: 'The news could not be read' }, 500);
   }
 });
 
@@ -303,7 +303,7 @@ siteRoutes.get('/team', async (c) => {
     return c.json({ success: true, data: members });
   } catch (error) {
     log.error('Error fetching team members', error);
-    return c.json({ success: true, data: [] });
+    return c.json({ success: false, error: 'The team could not be read' }, 500);
   }
 });
 
@@ -484,7 +484,7 @@ siteRoutes.get('/careers', async (c) => {
     return c.json({ success: true, data: listings });
   } catch (error) {
     log.error('Error fetching job listings', error);
-    return c.json({ success: true, data: [] });
+    return c.json({ success: false, error: 'The openings could not be read' }, 500);
   }
 });
 
