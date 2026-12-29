@@ -197,7 +197,6 @@ export async function sendMessage(
               title: escapeHtml(resolvedSubject),
               footerSettings: await getFooterSettings(),
             }),
-            text: resolvedContent.replace(/<[^>]*>/g, ''),
             attachments: emailAttachments,
             throwOnError: true,
           });

@@ -32,7 +32,7 @@ vi.mock('../stderr-logger.ts', async () =>
 vi.mock('../email-transport-ses.ts', () => ses);
 vi.mock('../email-delivery-log.ts', () => deliveryLog);
 
-import { sendEmail } from '../email-core.ts';
+import { createEmailTemplate, sendEmail } from '../email-core.ts';
 
 const PARAMS = {
   to: 'client@example.co.za',
@@ -61,6 +61,36 @@ afterEach(() => vi.unstubAllGlobals());
 
 const recorded = () =>
   deliveryLog.recordEmailDelivery.mock.calls.map((c) => c[0] as Record<string, unknown>);
+
+describe('the plain-text part', () => {
+  /** What SendGrid is given as the text part. */
+  const textSent = (spy: ReturnType<typeof stubFetch>) => {
+    const [, request] = spy.mock.calls[0] as unknown as [string, { body: string }];
+    const { content } = JSON.parse(request.body) as { content: { type: string; value: string }[] };
+    return content.find((part) => part.type === 'text/plain')?.value;
+  };
+
+  // It used to open with the page title and Outlook's "96", then coded blanks,
+  // and those were all that the history kept of the email.
+  it('is written from the words of the email, and is what the history keeps', async () => {
+    const spy = stubFetch({ ok: true });
+    const html = createEmailTemplate('<p>Dear O&#039;Neill,</p><ul><li>Life cover</li></ul>', {
+      title: 'Quote request received',
+      subtitle: 'We are preparing it',
+    });
+    await sendEmail({ ...PARAMS, kind: 'quote_ack', html });
+    expect(textSent(spy)).toMatch(
+      /^Quote request received\n\nWe are preparing it\n\nDear O'Neill,\n\n- Life cover\n/,
+    );
+    expect(recorded()[0].text).toBe(textSent(spy));
+  });
+
+  it('is the one the sender wrote, when there is one', async () => {
+    const spy = stubFetch({ ok: true });
+    await sendEmail({ ...PARAMS, text: 'Have a great day, Michael' });
+    expect(textSent(spy)).toBe('Have a great day, Michael');
+  });
+});
 
 describe('SendGrid', () => {
   it('records an accepted email with its kind, batch and message id', async () => {

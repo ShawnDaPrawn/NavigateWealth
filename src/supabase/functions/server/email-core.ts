@@ -14,6 +14,7 @@ import { createModuleLogger } from './stderr-logger.ts';
 import { getSesConfig, sendViaSes } from './email-transport-ses.ts';
 import { recordEmailDelivery } from './email-delivery-log.ts';
 import type { EmailKind } from '../../../shared/email/emailKinds.ts';
+import { emailText } from '../../../shared/email/emailText.ts';
 import {
   EMAIL_LAYOUT_FOOTER_DEFAULTS,
   renderEmailLayout,
@@ -352,29 +353,14 @@ export async function sendEmail(
     cc = paramsOrTo.cc;
     finalSubject = paramsOrTo.subject;
     finalHtml = paramsOrTo.html;
-    // Improve text generation: remove style/script tags first, then strip tags, then collapse whitespace
-    finalText =
-      paramsOrTo.text ||
-      paramsOrTo.html
-        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
-        .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-        .replace(/<[^>]*>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+    finalText = paramsOrTo.text || emailText(finalHtml);
     finalAttachments = paramsOrTo.attachments || [];
   } else {
     // Legacy signature
     to = paramsOrTo;
     finalSubject = subject!;
     finalHtml = html!;
-    finalText =
-      text ||
-      html!
-        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
-        .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-        .replace(/<[^>]*>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+    finalText = text || emailText(finalHtml);
     finalAttachments = attachments || [];
   }
 
