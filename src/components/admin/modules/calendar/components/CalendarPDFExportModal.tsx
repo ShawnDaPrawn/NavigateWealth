@@ -18,7 +18,7 @@ import { meetingsBetween } from '@/shared/calendar/recurrence';
 import type { CalendarEvent } from '../types';
 import { EVENT_TYPE_LABELS } from '../constants';
 import { heldAs, isSystemEvent } from '../eventWords';
-import { BasePdfLayout, BASE_PDF_CSS } from '../../../../shared/pdf';
+import { BasePdfLayout, FLOWING_SHEETS_CSS } from '../../../../shared/pdf';
 import { escapeHtmlText, navigateWealthPdfDocumentTitle } from '../../../../../utils/pdfPrintTitle';
 
 interface CalendarPDFExportModalProps {
@@ -147,68 +147,17 @@ export function CalendarPDFExportModal({
       <html>
         <head>
           <title>${escapeHtmlText(navigateWealthPdfDocumentTitle(`Calendar Export - ${period}`))}</title>
-          <style>
-            ${BASE_PDF_CSS}
-            
-            /* Print Overrides */
-            @media print {
-              @page {
-                size: A4;
-                margin: 0 !important; 
-              }
-              
-              html, body {
-                width: 210mm;
-                height: 297mm;
-                margin: 0 !important;
-                padding: 0 !important;
-                background: white;
-              }
-
-              .pdf-viewport {
-                display: block !important;
-                background: none !important;
-                padding: 0 !important;
-                height: auto !important;
-                min-height: 0 !important;
-              }
-
-              .pdf-page {
-                margin: 0 !important;
-                border: none !important;
-                box-shadow: none !important;
-                width: 210mm !important;
-                min-height: 297mm !important;
-                position: relative !important; 
-                overflow: hidden !important;
-                page-break-after: always;
-              }
-              
-              .pdf-page:last-child {
-                page-break-after: auto;
-              }
-
-              .pdf-content {
-                padding: var(--margin-top) var(--margin-right) var(--margin-bottom-with-footer) var(--margin-left) !important;
-              }
-
-              .pdf-footer {
-                position: absolute !important;
-                bottom: var(--margin-bottom) !important;
-                left: var(--margin-left) !important;
-                right: var(--margin-right) !important;
-                width: auto !important;
-              }
-              
-              /* Ensure day sections don't split awkwardly if small enough */
-              .day-section {
-                page-break-inside: avoid;
-              }
-            }
-          </style>
         </head>
         <body>
           ${content}
+          <!-- After the content: the page layout in it brings BASE_PDF_CSS along. -->
+          <style>
+            ${FLOWING_SHEETS_CSS}
+            /* All of the days stand in one section; each of them stays together. */
+            .section { break-inside: auto; }
+            .day-section { break-inside: avoid; }
+            .day-section + .day-section { margin-top: 5mm; }
+          </style>
         </body>
       </html>
     `);

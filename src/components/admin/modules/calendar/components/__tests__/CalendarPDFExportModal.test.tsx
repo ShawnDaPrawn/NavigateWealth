@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { onPaper } from '@/test/print-css';
 import type { CalendarEvent } from '../../types';
 import { CalendarPDFExportModal } from '../CalendarPDFExportModal';
 
@@ -81,4 +82,18 @@ it('prints a month of next year', () => {
   fireEvent.keyDown(screen.getByRole('combobox', { name: 'Month' }), { key: 'Enter' });
   fireEvent.click(screen.getByRole('option', { name: 'January' }));
   expect(screen.getByText('In January')).toBeDefined();
+});
+
+it('prints a schedule that is longer than one sheet to its end', () => {
+  printed([event({ recurrence_rule: JSON.stringify({ frequency: 'daily', interval: 1 }) })]);
+  fireEvent.click(screen.getByRole('button', { name: 'Print / save PDF' }));
+  const sheet = document.querySelector('iframe')!.contentDocument!;
+  expect(sheet.querySelectorAll('.day-section').length).toBe(2);
+  // The page layout brings its own styles along: what counts is what wins over them.
+  const css = [...sheet.querySelectorAll('style')].map((style) => style.textContent).join('');
+  expect(onPaper(css, '@page').margin).toBe('10mm 0 14mm');
+  expect(onPaper(css, '.pdf-page')).toMatchObject({ height: 'auto', overflow: 'visible' });
+  // All of the days stand in one section; each of them stays together.
+  expect(onPaper(css, '.section')['break-inside']).toBe('auto');
+  expect(onPaper(css, '.day-section')['break-inside']).toBe('avoid');
 });
