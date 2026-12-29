@@ -198,6 +198,7 @@ export const securityService = {
       loginNotifications: data.status.loginNotifications !== false,
       passwordLastChanged: data.status.passwordLastChanged || null,
       pendingEmailChange: data.status.pendingEmailChange ?? null,
+      sessionTwoFactorVerified: data.status.sessionTwoFactorVerified === true,
     };
   },
 

@@ -26,6 +26,7 @@ import {
   type PendingSession,
 } from '../../../utils/auth/authService';
 import { AuthError } from '../../../utils/auth/errorHandler';
+import { ACCOUNT_ENDED } from '../../../utils/auth/accountRefused';
 import { useAuth } from '../../auth/AuthContext';
 import { getAuthenticatedRedirectPath } from '../../auth/RouteGuards';
 import { safeInternalPath } from '../../../utils/auth/safeRedirect';
@@ -35,7 +36,7 @@ import { projectId } from '../../../utils/supabase/info';
 export function useLoginForm() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, endedBecause = '' } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -141,17 +142,13 @@ export function useLoginForm() {
         // remains visible to admin.
         if (securityData.status?.deleted) {
           await discardPendingSession(pending);
-          setError(
-            'Your account has been closed. If you believe this is an error, please contact Navigate Wealth support.',
-          );
+          setError(ACCOUNT_ENDED.ACCOUNT_DELETED);
           return;
         }
 
         if (securityData.status?.suspended) {
           await discardPendingSession(pending);
-          setError(
-            'Your account has been suspended. Please contact Navigate Wealth support for assistance.',
-          );
+          setError(ACCOUNT_ENDED.ACCOUNT_SUSPENDED);
           return;
         }
 
@@ -344,7 +341,8 @@ export function useLoginForm() {
     rememberMe,
     setRememberMe,
     isSubmitting,
-    error,
+    // Signed out because the account ended: said until the next attempt.
+    error: error || (isSubmitting ? '' : endedBecause),
     verificationEmailSent,
     successMessage,
     isRedirectingToAuthenticatedArea,

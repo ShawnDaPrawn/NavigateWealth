@@ -8,6 +8,7 @@ import { Toaster } from '../components/ui/sonner';
 import { ErrorBoundary } from '../components/shared/ErrorBoundary';
 import { OfflineScreen } from '../components/shared/OfflineScreen';
 import { InactivityManager } from '../components/auth/InactivityManager';
+import { SecondStep } from '../components/auth/SecondStep';
 import { ScrollToTop } from '../components/shared/ScrollToTop';
 import { ImageOptimization } from '../components/shared/ImageOptimization';
 import { UnsavedChangesRegistryProvider } from '../components/shared/unsaved-changes';
@@ -102,6 +103,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
     <>
       <ImageOptimization />
       <InactivityManager />
+      <SecondStep />
       <ScrollToTop />
       <UnsavedChangesRegistryProvider>
         <ErrorBoundary fallbackTitle="Navigation Error">{children}</ErrorBoundary>

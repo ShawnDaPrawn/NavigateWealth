@@ -17,6 +17,8 @@ import {
   onLogoutBroadcast,
   onLoginBroadcast,
   onNavigateBroadcast,
+  answerInUse,
+  inUseElsewhere,
 } from '../sessionSync';
 
 function simulateReceive(s: SessionSync, type: SessionSyncEvent) {
@@ -96,5 +98,35 @@ describe('SessionSync', () => {
 
     expect(typeof onLoginBroadcast(vi.fn())).toBe('function');
     expect(typeof onNavigateBroadcast(vi.fn())).toBe('function');
+  });
+});
+
+describe('whether another tab is in use', () => {
+  const said = () => vi.spyOn(getSessionSync(), 'broadcast').mockImplementation(() => {});
+
+  it('is answered by a tab for as long as somebody is signed in there', () => {
+    const broadcast = said();
+    const stop = answerInUse();
+    simulateReceive(getSessionSync(), SessionSyncEvent.IN_USE_QUESTION);
+    expect(broadcast).toHaveBeenCalledExactlyOnceWith(SessionSyncEvent.IN_USE);
+    stop();
+    simulateReceive(getSessionSync(), SessionSyncEvent.IN_USE_QUESTION);
+    expect(broadcast).toHaveBeenCalledOnce();
+    broadcast.mockRestore();
+  });
+
+  it('is yes as soon as one tab answers, and no when none does', async () => {
+    vi.useFakeTimers();
+    const broadcast = said();
+    const asked = inUseElsewhere();
+    expect(broadcast).toHaveBeenCalledExactlyOnceWith(SessionSyncEvent.IN_USE_QUESTION);
+    simulateReceive(getSessionSync(), SessionSyncEvent.IN_USE);
+    await expect(asked).resolves.toBe(true);
+
+    const askedAgain = inUseElsewhere();
+    await vi.advanceTimersByTimeAsync(400);
+    await expect(askedAgain).resolves.toBe(false);
+    broadcast.mockRestore();
+    vi.useRealTimers();
   });
 });

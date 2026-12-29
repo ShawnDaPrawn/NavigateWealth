@@ -165,6 +165,7 @@ describe('securityService object', () => {
       loginNotifications: false,
       passwordLastChanged: '2026-01-01',
       pendingEmailChange: null,
+      sessionTwoFactorVerified: false,
     });
   });
 

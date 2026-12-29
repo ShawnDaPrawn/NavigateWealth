@@ -13,6 +13,7 @@ import { supabaseUrl } from '../supabase/info';
 import { createClient } from '../supabase/client';
 import { setRetriedByCaller } from '../quality/fetchRetryOwnership';
 import { isNetworkFailure } from '../network/connectivity';
+import { refusesAccount } from '../auth/accountRefused';
 
 /**
  * Custom event dispatched when the API client detects the auth session is
@@ -33,6 +34,13 @@ export function dispatchSessionExpired() {
     window.dispatchEvent(new CustomEvent(AUTH_SESSION_EXPIRED_EVENT));
   }
 }
+
+/**
+ * Dispatched when the server refuses the signed-in account itself: it is
+ * suspended or closed, or this sign-in has to enter an emailed code (again).
+ * `detail` is the server's code; see utils/auth/accountRefused.ts.
+ */
+export const ACCOUNT_REFUSED_EVENT = 'navigate-wealth:account-refused';
 
 /**
  * API Error Class
@@ -345,6 +353,11 @@ class APIClient {
         }
 
         if (!response.ok) {
+          if (!suppliedToken && refusesAccount(response.status, responseData?.code)) {
+            window.dispatchEvent(
+              new CustomEvent(ACCOUNT_REFUSED_EVENT, { detail: responseData.code }),
+            );
+          }
           const errorMessage =
             responseData?.error ||
             responseData?.message ||
