@@ -370,6 +370,14 @@ describe('password manager — MCP for outside AI agents', () => {
     );
   });
 
+  it('asks nobody to approve a one-time code that was never saved', async () => {
+    const s = await seed();
+    const { token } = await connect('allowed');
+    const asked = await tool(token, 'get_one_time_code', { login_id: s.b2, reason: 'Sign in' });
+    expect(asked).toMatchObject({ isError: true, text: expect.stringContaining('no one-time') });
+    expect((await admin('/approvals')).json.items).toHaveLength(0);
+  });
+
   it('asks every time for an agent set to ask, and refuses a denied request', async () => {
     const s = await seed();
     const { token } = await connect('ask');
