@@ -60,6 +60,8 @@ export function useAutosave<T>({
   const currentDataRef = useRef<T>(data);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isSavingRef = useRef(false);
+  /** The page is gone: what is not saved by now was given up, or saved on the way out. */
+  const hasLeftRef = useRef(false);
   const onSaveRef = useRef(onSave);
   const enabledRef = useRef(enabled);
   const isNewRef = useRef(isNew);
@@ -76,7 +78,7 @@ export function useAutosave<T>({
 
   // -- Core save logic --
   const performSave = useCallback(async () => {
-    if (isSavingRef.current) return;
+    if (isSavingRef.current || hasLeftRef.current) return;
 
     const dataToSave = currentDataRef.current;
     const snapshotToSave = serialize(dataToSave);
@@ -185,7 +187,9 @@ export function useAutosave<T>({
 
   // -- Cleanup on unmount --
   useEffect(() => {
+    hasLeftRef.current = false;
     return () => {
+      hasLeftRef.current = true;
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }

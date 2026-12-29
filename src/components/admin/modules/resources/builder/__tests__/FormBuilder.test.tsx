@@ -188,6 +188,36 @@ describe('FormBuilder', () => {
     );
   });
 
+  // Two saves under way at once can reach the server in the wrong order, and the
+  // older one would then stay.
+  it('sends the save on the way out after the one still under way', async () => {
+    vi.useFakeTimers();
+    try {
+      const back = vi.fn();
+      const answers: ((value: unknown) => void)[] = [];
+      mockApiPut.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+      renderInRouter(<FormBuilder onBack={back} initialData={{ id: 'f-1', name: 'Test Form' }} />);
+      const name = screen.getByRole('textbox', { name: 'Form name' });
+      fireEvent.change(name, { target: { value: 'First change' } });
+      await act(async () => void vi.advanceTimersByTime(5000));
+      expect(mockApiPut).toHaveBeenCalledTimes(1);
+
+      fireEvent.change(name, { target: { value: 'Second change' } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Back to the form' }));
+      });
+      expect(mockApiPut).toHaveBeenCalledTimes(1);
+
+      await act(async () => answers[0]({ resource: { id: 'f-1' } }));
+      expect(JSON.stringify(mockApiPut.mock.calls[1])).toContain('Second change');
+      expect(back).not.toHaveBeenCalled();
+      await act(async () => answers[1]({ resource: { id: 'f-1' } }));
+      expect(back).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // The list behind the builder is read again whenever the window is looked at.
   // Its copy of the form, saved a moment ago, then took the place of the page:
   // the last changes and every "Undo" were gone.

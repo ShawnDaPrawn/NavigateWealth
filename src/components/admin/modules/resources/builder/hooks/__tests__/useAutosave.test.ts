@@ -331,6 +331,39 @@ describe('useAutosave – changed during a save', () => {
     expect(onSave).toHaveBeenCalledTimes(2);
   });
 
+  it('saves nothing more once the page is left', async () => {
+    let answer: () => void = () => {};
+    const onSave = makeOnSave(() => new Promise<void>((resolve) => (answer = resolve)));
+    const { rerender, unmount } = renderHook(
+      ({ data }) => useAutosave({ data, onSave, debounceMs: 1000 }),
+      { initialProps: { data: { value: 'a' } } },
+    );
+    rerender({ data: { value: 'b' } });
+    await act(async () => void vi.advanceTimersByTime(1000));
+    rerender({ data: { value: 'discarded' } });
+    await act(async () => void vi.advanceTimersByTime(3000));
+    unmount();
+
+    await act(async () => answer());
+    await act(async () => void vi.advanceTimersByTime(10_000));
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not try a failed save again once the page is left', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onSave = makeOnSave(() => Promise.reject(new Error('offline')));
+    const { rerender, unmount } = renderHook(
+      ({ data }) => useAutosave({ data, onSave, debounceMs: 1000 }),
+      { initialProps: { data: { value: 'a' } } },
+    );
+    rerender({ data: { value: 'discarded' } });
+    await act(async () => void vi.advanceTimersByTime(1000));
+    unmount();
+
+    await act(async () => void vi.advanceTimersByTime(10_000));
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
   it('counts only what was sent as saved', () => {
     const { result, rerender } = renderHook(
       ({ data }) => useAutosave({ data, onSave: makeOnSave(), enabled: false }),

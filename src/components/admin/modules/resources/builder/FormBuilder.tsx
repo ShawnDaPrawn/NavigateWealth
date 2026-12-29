@@ -10,6 +10,7 @@ import { useBuilderShortcuts } from './hooks/useBuilderShortcuts';
 import { usePageFit } from './hooks/usePageFit';
 import { TooltipProvider } from '../../../../ui/tooltip';
 import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
+import { useChangesInTurn } from '../../../../shared/useChangesInTurn';
 import { cn } from '../../../../ui/utils';
 import { toast } from 'sonner';
 import type { LetterMeta } from '../templates/LetterheadPdfLayout';
@@ -168,11 +169,14 @@ const FormBuilderWorkspace = ({
   );
 
   // -- AUTOSAVE (only for existing resources) --
+  // Each save sends the whole form, so two never run side by side: the older
+  // one could be stored last.
+  const { inTurn } = useChangesInTurn();
   const autosaveOnSave = useCallback(
     async (payload: SavePayload) => {
-      await saveToApi(payload, resourceId);
+      await inTurn(() => saveToApi(payload, resourceId));
     },
-    [resourceId],
+    [resourceId, inTurn],
   );
 
   const {
@@ -213,7 +217,9 @@ const FormBuilderWorkspace = ({
   const handleManualSave = useCallback(async (): Promise<string | undefined> => {
     setManualSaving(true);
     try {
-      const data = (await saveToApi(currentPayload, resourceId)) as { resource?: { id?: string } };
+      const data = (await inTurn(() => saveToApi(currentPayload, resourceId))) as {
+        resource?: { id?: string };
+      };
       const isCreate = !resourceId;
       toast.success(`${isLetterMode ? 'Letter' : 'Form'} saved`);
 
@@ -233,7 +239,7 @@ const FormBuilderWorkspace = ({
     } finally {
       setManualSaving(false);
     }
-  }, [currentPayload, resourceId, markSaved, isLetterMode]);
+  }, [currentPayload, resourceId, inTurn, markSaved, isLetterMode]);
 
   // -- KEYBOARD SHORTCUTS --
   const clearSelection = useCallback(() => setSelectedBlockId(null), []);
