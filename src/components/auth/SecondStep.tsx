@@ -40,7 +40,7 @@ export function SecondStep() {
   // AuthContext). Once that page is left it is over.
   const leftPasswordPage = passwordOnly === true && !isPasswordPage(pathname);
   useEffect(() => {
-    if (leftPasswordPage) void logout();
+    if (leftPasswordPage) void logout({ onlyHere: true });
   }, [leftPasswordPage, logout]);
 
   return user ? (

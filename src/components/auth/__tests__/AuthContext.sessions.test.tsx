@@ -59,6 +59,8 @@ const profile: AppUser = {
   role: 'client',
   accountStatus: 'application_in_progress',
 };
+/** A sign-out that nobody asked for leaves the person's other devices alone. */
+const ONLY_HERE = { onlyHere: true };
 
 function mount() {
   const hook = renderHook(useAuth, { wrapper: AuthProvider });
@@ -167,7 +169,7 @@ describe('loading a session', () => {
     await act(async () => emit(identity, { event: 'INITIAL_SESSION' }));
     expect(result.current).toMatchObject({ isLoading: false, isAuthenticated: false, user: null });
     expect(auth.getSession).not.toHaveBeenCalled();
-    expect(auth.signOut).toHaveBeenCalledOnce();
+    expect(auth.signOut).toHaveBeenCalledExactlyOnceWith(ONLY_HERE);
     await act(async () => emit(identity, { event: 'SIGNED_IN' }));
     expect(result.current.user).toEqual(profile);
   });
@@ -273,6 +275,20 @@ describe('account changes', () => {
 });
 
 describe('ending a session', () => {
+  it('signs out every device for a person who asks for it, and one for a device left idle', async () => {
+    const { result, emit } = await signedIn();
+    // A button may hand its click along: that is no answer to `onlyHere`.
+    const press = result.current.logout as (click: unknown) => Promise<void>;
+    await act(async () => press(new MouseEvent('click')));
+    expect(auth.signOut).toHaveBeenLastCalledWith({ onlyHere: false });
+
+    await act(async () => emit(null, { event: 'SIGNED_OUT' }));
+    await act(async () => emit(identity, { event: 'SIGNED_IN' }));
+    await act(async () => result.current.logout(ONLY_HERE));
+    expect(auth.signOut).toHaveBeenLastCalledWith(ONLY_HERE);
+    expect(auth.signOut).toHaveBeenCalledTimes(2);
+  });
+
   it('clears the local user even after failed sign-out and ignores a late refresh', async () => {
     const { result, emit } = await signedIn();
     const lookup = Promise.withResolvers<AppUser>();
@@ -296,7 +312,7 @@ describe('ending a session', () => {
     const { result, logoutElsewhere } = await signedIn();
     await act(logoutElsewhere);
     expect(result.current.isAuthenticated).toBe(false);
-    expect(auth.signOut).toHaveBeenCalledOnce();
+    expect(auth.signOut).toHaveBeenCalledExactlyOnceWith(ONLY_HERE);
     expect(auth.broadcastLogout).not.toHaveBeenCalled();
   });
 
@@ -309,7 +325,7 @@ describe('ending a session', () => {
       window.dispatchEvent(new Event(AUTH_SESSION_EXPIRED_EVENT));
     });
     expect(result.current.user).toBeNull();
-    expect(auth.signOut).toHaveBeenCalledOnce();
+    expect(auth.signOut).toHaveBeenCalledExactlyOnceWith(ONLY_HERE);
     expect(auth.broadcastLogout).toHaveBeenCalledOnce();
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       expect.stringContaining('expired'),
@@ -330,7 +346,7 @@ describe('an account that the server refuses', () => {
     await act(async () => emit(identity, { event: 'INITIAL_SESSION' }));
     expect(result.current).toMatchObject({ user: null, isLoading: false });
     expect(result.current.endedBecause).toMatch(words);
-    expect(auth.signOut).toHaveBeenCalledOnce();
+    expect(auth.signOut).toHaveBeenCalledExactlyOnceWith(ONLY_HERE);
     expect(auth.inUseElsewhere).not.toHaveBeenCalled();
 
     // The reason goes with the next person who signs in here.
@@ -344,7 +360,7 @@ describe('an account that the server refuses', () => {
     await refused(code);
     expect(result.current.user).toBeNull();
     expect(result.current.endedBecause).toMatch(words);
-    expect(auth.signOut).toHaveBeenCalledOnce();
+    expect(auth.signOut).toHaveBeenCalledExactlyOnceWith(ONLY_HERE);
     expect(auth.broadcastLogout).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
   });
@@ -394,7 +410,7 @@ describe('an emailed link, with the second step on', () => {
     auth.loadUserProfile.mockRejectedValue(due());
     const { result } = await arrive(path, method);
     expect(result.current).toMatchObject({ user: null, passwordOnly: false });
-    expect(auth.signOut).toHaveBeenCalledOnce();
+    expect(auth.signOut).toHaveBeenCalledExactlyOnceWith(ONLY_HERE);
   });
 
   it('forgets the link once its session has ended', async () => {

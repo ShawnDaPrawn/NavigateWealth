@@ -333,6 +333,14 @@ describe('signOut', () => {
     expect(h.auth.signOut).toHaveBeenCalled();
   });
 
+  it('ends the sessions on every device, or only this one when nobody asked for it', async () => {
+    h.auth.getSession.mockResolvedValue({ data: { session: null } });
+    h.auth.signOut.mockReset().mockResolvedValue({ error: null });
+    await authService.signOut();
+    await authService.signOut({ onlyHere: true });
+    expect(h.auth.signOut.mock.calls).toEqual([[{ scope: 'global' }], [{ scope: 'local' }]]);
+  });
+
   it('still ends the session in this browser when the sign-out request fails', async () => {
     let storedSession: string | null = 'session';
     h.auth.getSession.mockResolvedValue({ data: { session: null } });

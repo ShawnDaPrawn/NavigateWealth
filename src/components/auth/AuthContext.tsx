@@ -43,7 +43,8 @@ interface AuthContextType {
   isLoading: boolean;
   updateUser: (userData: Partial<AppUser>) => Promise<void>;
   completeApplication: (data?: { accountStatus?: string }) => Promise<void>;
-  logout: () => Promise<void>;
+  /** `onlyHere`: nobody asked for it, so other devices stay signed in. */
+  logout: (options?: { onlyHere?: boolean }) => Promise<void>;
   refreshUser: () => Promise<void>;
   /** Why the account cannot be used any more, in words for the login page. */
   endedBecause?: string;
@@ -123,7 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     profileHydrateInFlightRef.current.clear();
     setPasswordOnly(false);
     setUser(null);
-    void authSignOut()
+    void authSignOut({ onlyHere: true })
       .catch((signOutError) => {
         console.error('Failed to clear a refused session', signOutError);
       })
@@ -279,7 +280,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logoutGuardRef.current = true;
         profileLoadedForUserRef.current = null;
         profileHydrateInFlightRef.current.clear();
-        await authSignOut();
+        await authSignOut({ onlyHere: true });
         setUser(null);
         logger.info('Synced logout from other tab');
       } catch (error) {
@@ -313,7 +314,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
 
         // Attempt a clean sign-out (non-blocking) to clear Supabase local storage
-        authSignOut().catch(() => {}).finally(() => {
+        authSignOut({ onlyHere: true }).catch(() => {}).finally(() => {
           broadcastLogout();
           logoutGuardRef.current = false;
 
@@ -412,7 +413,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   // Logout user
-  const logout = async (): Promise<void> => {
+  const logout = async ({ onlyHere = false }: { onlyHere?: boolean } = {}): Promise<void> => {
     try {
       // Set guard BEFORE signOut to prevent any in-flight refreshUser calls
       // from re-setting the user after we clear it
@@ -426,7 +427,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // the sign-out (docs/architecture/push-notifications.md).
       await forgetPushDeviceOnSignOut();
 
-      await authSignOut();
+      await authSignOut({ onlyHere });
       logger.info('Logout successful on backend');
     } catch (error) {
       // Even on error (e.g. session already expired on backend), 

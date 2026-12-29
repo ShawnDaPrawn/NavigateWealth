@@ -183,5 +183,5 @@ it('ends the session of an emailed link when its page is left, not before', asyn
   fireEvent.click(screen.getByText('set a password'));
   expect(logout).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('leave'));
-  await waitFor(() => expect(logout).toHaveBeenCalledOnce());
+  await waitFor(() => expect(logout).toHaveBeenCalledExactlyOnceWith({ onlyHere: true }));
 });
