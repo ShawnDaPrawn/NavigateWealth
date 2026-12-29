@@ -8,9 +8,6 @@ vi.mock('@/components/admin/modules/client-management', async (original) => ({
   ...(await original<typeof import('@/components/admin/modules/client-management')>()),
   useClientOverviewData: () => state.overview,
 }));
-vi.mock('@/shared/fna-intake/hooks/useFnaBatchStatus', () => ({
-  useFnaBatchStatus: () => ({ isError: false }),
-}));
 
 import { clientFromUser, useClientPlanAndOverview } from '../useClientPlan';
 
@@ -24,6 +21,7 @@ const read = (over: Record<string, unknown>) => {
     retirementCurrentValue: 0,
     investmentCurrentValue: 0,
     profile: null,
+    loading: false,
     loadError: null,
     ...over,
   };
@@ -32,7 +30,11 @@ const read = (over: Record<string, unknown>) => {
 };
 
 describe('useClientPlanAndOverview', () => {
-  it('gives no plan when the policies could not be read, not one with no cover', () => {
+  it('gives nothing while the overview is loading', () => {
+    expect(read({ loading: true })).toEqual({ plan: null, overview: null });
+  });
+
+  it('gives no plan when part of the overview could not be read, not one with no cover', () => {
     const failed = read({ loadError: new Error('offline') });
     expect(failed.plan).toBeNull();
     expect(failed.overview?.loadError).toBeInstanceOf(Error);

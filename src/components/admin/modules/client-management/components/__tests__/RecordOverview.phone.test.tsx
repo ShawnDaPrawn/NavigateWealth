@@ -10,7 +10,10 @@ import { AttentionCard } from '@/components/admin/modules/client-management/comp
 import { ClientRail } from '@/components/admin/modules/client-management/components/overview/ClientRail';
 import type { ClientOverviewData } from '@/components/admin/modules/client-management/components/clientOverview/useClientOverviewData';
 import { overviewFigures } from '@/components/admin/modules/client-management/components/clientOverview/recordSummary';
-import type { ActionItem } from '@/components/admin/modules/client-management/components/clientOverview/actionItems';
+import {
+  type ActionItem,
+  NO_ESTATE_PLAN,
+} from '@/components/admin/modules/client-management/components/clientOverview/actionItems';
 
 const item = (over: Partial<ActionItem>): ActionItem => ({
   id: 'x',
@@ -50,6 +53,27 @@ describe('record Overview attention card', () => {
     expect(title.parentElement?.className).toContain('basis-[260px]');
   });
 
+  it('does not call an estate plan that is not on record short of a figure', () => {
+    const missing = item({
+      id: NO_ESTATE_PLAN,
+      priority: 'attention',
+      title: 'We have no estate plan on record for you',
+    });
+    const short = item({ id: 'gap-severe-illness-cover', priority: 'attention' });
+    render(<AttentionCard audience="client" items={[short, missing]} />);
+    expect(
+      screen.getByText('Your severe illness cover is short of what your plan recommends'),
+    ).toBeTruthy();
+    expect(screen.getByText('We have no estate plan on record for you')).toBeTruthy();
+  });
+
+  it('words a lone shortfall in retirement savings as one says it', () => {
+    render(<AttentionCard audience="client" items={[item({ id: 'gap-retirement-savings' })]} />);
+    expect(
+      screen.getByText('Your retirement savings are short of what your plan recommends'),
+    ).toBeTruthy();
+  });
+
   it('says plainly when nothing is urgent', () => {
     render(<AttentionCard items={[]} />);
     expect(screen.getByText('Nothing urgent')).toBeTruthy();
@@ -68,8 +92,6 @@ describe('record Overview figures', () => {
       policyCount: 7,
       grossMonthly: 95_000,
       premiumToIncomeRatio: 10,
-      healthScore: 72,
-      healthLabel: 'Fair',
     });
     for (const figure of figures) {
       expect(figure.value).not.toMatch(/R /);

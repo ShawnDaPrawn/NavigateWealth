@@ -31,14 +31,14 @@ function HomeOverview({
   email?: string;
 }) {
   const overview = useClientOverviewData(client, 'client');
-  const { loadError, error, allPolicies, profile, refreshAll } = overview;
+  const { loading, loadError, refreshAll } = overview;
 
-  if (overview.loadingProfile || overview.loadingPolicies) {
+  if (loading) {
     return <BrandPageLoader title="Loading your plan" />;
   }
 
   // Nothing is shown rather than zeros when the figures could not be loaded.
-  if (loadError || (error && allPolicies.length === 0 && !profile)) {
+  if (loadError) {
     return (
       <section role="alert" className={`${CARD} flex flex-col items-start gap-3 p-5 sm:p-6`}>
         <h1 className={H2}>Your plan could not be loaded</h1>

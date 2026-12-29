@@ -13,11 +13,17 @@ import type { GapStatus, Policy } from './policyFields';
 
 export interface GapItem {
   label: string;
+  /** Which of its two benefits an income protection gap speaks of. */
+  benefit?: 'Temporary' | 'Permanent';
   status: GapStatus;
   current: string;
   recommended: string;
   detail?: string;
 }
+
+/** "Life Cover", "Income Protection (Permanent)": exactly what a gap's figures are of. */
+export const gapName = (gap: Pick<GapItem, 'label' | 'benefit'>): string =>
+  gap.benefit ? `${gap.label} (${gap.benefit})` : gap.label;
 
 export interface GapAnalysisInputs {
   fnaResultsMap: Record<string, Record<string, unknown> | null>;
@@ -103,6 +109,7 @@ export function deriveGapAnalysis(inputs: GapAnalysisInputs): GapItem[] {
     if (ipNeed) {
       gaps.push({
         label: 'Income Protection',
+        benefit: ipNeed.riskType === 'incomeProtectionPermanent' ? 'Permanent' : 'Temporary',
         status: ipNeed.netShortfall <= 0 ? 'good' : 'gap',
         current:
           ipNeed.existingCoverTotal > 0 ? `${fmt(ipNeed.existingCoverTotal)} a month` : 'None',

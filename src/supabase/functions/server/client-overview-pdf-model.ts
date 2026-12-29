@@ -1,8 +1,7 @@
 /**
- * Shared model for the client overview PDF: the report payload type, the
- * jsPDF/jsPDF-AutoTable typing workarounds, brand colours, and the small
- * formatting helpers used by every section renderer. All moved verbatim from
- * client-overview-pdf-service.ts.
+ * Shared model for the client overview PDF: the jsPDF/jsPDF-AutoTable typing
+ * workarounds, brand colours, and the small formatting helpers used by every
+ * section renderer.
  */
 
 import { jsPDF } from 'npm:jspdf';
@@ -39,158 +38,8 @@ export interface JsPDFWithAutoTable extends jsPDF {
   lastAutoTable: { finalY: number };
 }
 
-// ── Types ───────────────────────────────────────────────────────────────
-
-export interface ClientOverviewReportData {
-  client: {
-    firstName: string;
-    lastName: string;
-    preferredName?: string;
-    email: string;
-    applicationNumber?: string;
-    applicationStatus: string;
-    createdAt: string;
-  };
-  profile: {
-    title?: string;
-    firstName?: string;
-    middleName?: string;
-    lastName?: string;
-    dateOfBirth?: string;
-    age: number | null;
-    gender?: string;
-    maskedIdNumber?: string;
-    taxNumber?: string;
-    nationality?: string;
-    maritalStatus?: string;
-    maritalRegime?: string;
-    smokerStatus?: boolean;
-    email?: string;
-    phone?: string;
-    address?: string;
-    employmentStatus?: string;
-    employer?: string;
-    position?: string;
-    industry?: string;
-    riskProfile?: string;
-  } | null;
-  financials: {
-    grossMonthly: number;
-    grossAnnual: number;
-    netMonthly: number;
-    totalAllPremiums: number;
-    totalLifeCover: number;
-    totalSevereIllness: number;
-    totalDisability: number;
-    retirementCurrentValue: number;
-    investmentCurrentValue: number;
-    totalAssets: number;
-    totalLiabilities: number;
-    netWorth: number;
-    premiumToIncomeRatio: number;
-    retirementSavingsRate: number;
-    totalMonthlyDebt: number;
-  };
-  policySummary: Array<{
-    category: string;
-    provider: string;
-    premium: number;
-    coverAmount: number;
-    currentValue: number;
-  }>;
-  gapAnalysis: Array<{
-    label: string;
-    status: string;
-    current: string;
-    recommended: string;
-    detail?: string;
-  }>;
-  fnaStatuses: Array<{
-    name: string;
-    status: string;
-    updatedAt?: string;
-    publishedAt?: string;
-    nextReviewDue?: string;
-  }>;
-  actionItems: Array<{
-    priority: string;
-    category: string;
-    title: string;
-    detail?: string;
-  }>;
-  assets: Array<{
-    description: string;
-    value: number;
-  }>;
-  liabilities: Array<{
-    description: string;
-    outstandingBalance: number;
-    monthlyPayment: number;
-  }>;
-  dependants: Array<{
-    name: string;
-    relationship?: string;
-    dateOfBirth?: string;
-    isFinanciallyDependent: boolean;
-  }>;
-  // Phase 1 additions
-  healthScore?: number;
-  healthSubScores?: {
-    protection: number;
-    planning: number;
-    saving: number;
-    borrowing: number;
-  };
-  kpiSummary?: Array<{
-    id: string;
-    displayValue: string;
-    status: string;
-    detail?: string;
-  }>;
-  // Phase 2 additions
-  cashflow?: {
-    grossIncome: number;
-    netIncome: number;
-    totalPremiums: number;
-    debtPayments: number;
-  };
-  insuranceCoverage?: Array<{
-    label: string;
-    existing: number;
-    recommended: number;
-  }>;
-  // Phase 3 additions
-  assetAllocation?: Array<{
-    type: string;
-    value: number;
-  }>;
-  categoryKPIs?: Array<{
-    label: string;
-    policyCount: number;
-    monthlyPremium: number;
-    headlineValue: string;
-    headlineLabel: string;
-  }>;
-  documentsChecklist?: {
-    total: number;
-    available: number;
-    missing: number;
-    items: Array<{
-      label: string;
-      category: string;
-      status: string;
-    }>;
-  };
-  // Phase 4 additions
-  netWorthHistory?: Array<{
-    date: string;
-    totalAssets: number;
-    totalLiabilities: number;
-    netWorth: number;
-  }>;
-  generatedAt: string;
-  advisorName?: string;
-}
+// The payload is described once, for the app that sends it and for this printer.
+export type { ClientOverviewReportData } from '../../../shared/client-overview/reportData.ts';
 
 // ── Brand colours ───────────────────────────────────────────────────────
 
@@ -216,6 +65,12 @@ export const fmt = (n: number): string => {
 
 export const pct = (n: number): string => `${n.toFixed(1)}%`;
 
+/** What the report says of a detail the client's record does not hold. */
+export const NOT_RECORDED = 'Not recorded';
+
+/** An amount or a share the client gave us, which the record holds as 0 when nobody has. */
+export const recorded = (n: number, text: string = fmt(n)): string => (n > 0 ? text : NOT_RECORDED);
+
 export const fmtDate = (d: string | undefined): string => {
   if (!d) return '-';
   const dt = new Date(d);
@@ -232,11 +87,14 @@ export const statusLabel = (s: string): string => {
   const map: Record<string, string> = {
     published: 'Published',
     draft: 'Draft',
-    not_started: 'Not Started',
-    error: 'Error',
+    client_draft: 'Client draft',
+    submitted: 'Review queue',
+    not_started: 'Not started',
+    error: 'Could not be read',
     good: 'Adequate',
     caution: 'Review',
     gap: 'Shortfall',
+    'no-data': 'No data',
     none: 'N/A',
   };
   return map[s] || capitalize(s);

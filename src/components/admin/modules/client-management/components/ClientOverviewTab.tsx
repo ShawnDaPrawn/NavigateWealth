@@ -9,6 +9,7 @@ import type { Client } from '../types';
 import { ErrorState } from '../../../layout/page';
 import type { ActionItem } from './clientOverview/actionItems';
 import { useClientOverviewData } from './clientOverview/useClientOverviewData';
+import { useOverviewReport } from './clientOverview/useOverviewReport';
 import { OverviewSkeleton } from './overview/OverviewSkeleton';
 import { RecordOverview } from './overview/RecordOverview';
 
@@ -36,33 +37,17 @@ export function ClientOverviewTab({
   onOpenTab,
 }: ClientOverviewTabProps) {
   const overview = useClientOverviewData(client);
-  const {
-    loadError,
-    allPolicies,
-    error,
-    generatingPDF,
-    handleDownloadPDF,
-    loadingPolicies,
-    loadingProfile,
-    profile,
-    refreshAll,
-  } = overview;
+  const { loading, loadError, refreshAll } = overview;
+  const { download, making } = useOverviewReport(client, overview);
 
   // Hand the actions up only once the figures the PDF is built from have
   // loaded: a Download PDF clicked from another tab waits for them, instead
   // of exporting an empty profile and zero balances.
-  const isLoading = loadingProfile || loadingPolicies;
   useEffect(() => {
     onRegisterActions(
-      isLoading
-        ? null
-        : {
-            refresh: refreshAll,
-            downloadPdf: handleDownloadPDF,
-            generatingPdf: generatingPDF,
-          },
+      loading ? null : { refresh: refreshAll, downloadPdf: download, generatingPdf: making },
     );
-  }, [onRegisterActions, isLoading, refreshAll, handleDownloadPDF, generatingPDF]);
+  }, [onRegisterActions, loading, refreshAll, download, making]);
   useEffect(() => () => onRegisterActions(null), [onRegisterActions]);
 
   // The direct action offered on each "What needs doing" item.
@@ -83,19 +68,17 @@ export function ClientOverviewTab({
       }
     : undefined;
 
-  if (isLoading) {
+  if (loading) {
     return <OverviewSkeleton />;
   }
 
-  if (loadError || (error && allPolicies.length === 0 && !profile)) {
+  if (loadError) {
     return (
       <ErrorState
         title="Couldn't load the overview"
         description="This client's figures could not be loaded, so none are shown rather than zeros."
         onRetry={refreshAll}
-        details={
-          loadError instanceof Error ? loadError.message : (error ?? String(loadError ?? ''))
-        }
+        details={loadError instanceof Error ? loadError.message : String(loadError)}
       />
     );
   }

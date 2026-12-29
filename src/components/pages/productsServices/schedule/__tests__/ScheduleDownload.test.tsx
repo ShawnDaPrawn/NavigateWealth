@@ -20,44 +20,17 @@ const plan: HomePlan = {
 const overview = (over: Partial<OverviewForSchedule> = {}): OverviewForSchedule => ({
   policiesByCategory: {},
   fnaResultsMap: {},
-  fnaStatuses: [{ key: 'risk', status: 'published', loading: false }],
+  fnaStatuses: [{ key: 'risk', status: 'published' }],
   ...over,
 });
 
 const button = () => screen.getByRole<HTMLButtonElement>('button');
 
 describe('ScheduleDownload', () => {
-  it('waits for the needs analyses before it can be pressed', () => {
-    render(
-      <ScheduleDownload
-        clientName="Client"
-        holdings={[]}
-        plan={plan}
-        overview={overview({
-          fnaStatuses: [{ key: 'risk', status: 'not_started', loading: true }],
-        })}
-      />,
-    );
+  it('waits for the overview before it can be pressed', () => {
+    render(<ScheduleDownload clientName="Client" holdings={[]} plan={null} overview={null} />);
     expect(button().disabled).toBe(true);
     expect(button().textContent).toBe('Loading your plan');
-  });
-
-  it('says so, and stays off, when the needs analyses could not be loaded', () => {
-    render(
-      <ScheduleDownload
-        clientName="Client"
-        holdings={[]}
-        plan={plan}
-        overview={overview({
-          fnaStatuses: [{ key: 'risk', status: 'not_started', loading: true }],
-          fnaFailed: true,
-        })}
-      />,
-    );
-    expect(button().disabled).toBe(true);
-    expect(screen.getByRole('alert').textContent).toBe(
-      'Your plan could not be loaded, so your schedule cannot be made yet. Try again later.',
-    );
   });
 
   it('is not made when the policies or the profile could not be read', () => {
@@ -72,7 +45,9 @@ describe('ScheduleDownload', () => {
       />,
     );
     expect(button().disabled).toBe(true);
-    expect(screen.getByRole('alert').textContent).toContain('Your plan could not be loaded');
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Your plan could not be loaded, so your schedule cannot be made yet. Try again later.',
+    );
   });
 
   it('can be pressed once everything has loaded', () => {

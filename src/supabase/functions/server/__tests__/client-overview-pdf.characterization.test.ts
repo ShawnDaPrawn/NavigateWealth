@@ -1,13 +1,10 @@
 /**
- * Characterization net for the client-overview PDF generator, written BEFORE
- * splitting client-overview-pdf-service.ts so the carve is pinned by
- * behaviour, not by assertion.
+ * What the client-overview PDF says, and in which order.
  *
  * The real jsPDF renders; a recording subclass captures every text() call so
  * the tests can pin the SECTION ORDER and key content without parsing PDF
- * bytes. The y-cursor threading through eighteen sections is exactly what a
- * split could silently break — a reordered or dropped section changes the
- * recorded sequence and goes red here.
+ * bytes. The y-cursor threads through eighteen sections: a reordered or
+ * dropped one changes the recorded sequence and goes red here.
  */
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 
@@ -45,7 +42,7 @@ const FULL_DATA: ClientOverviewReportData = {
     lastName: 'Mokoena',
     email: 'thandi@example.co.za',
     applicationNumber: 'APP-0042',
-    applicationStatus: 'approved',
+    applicationStatus: 'Active',
     createdAt: '2025-03-01T08:00:00.000Z',
   },
   profile: {
@@ -61,7 +58,7 @@ const FULL_DATA: ClientOverviewReportData = {
     phone: '+27 82 000 0000',
     employmentStatus: 'Employed',
     employer: 'Acme Ltd',
-    riskProfile: 'Balanced',
+    riskProfile: 'Balanced (score 19 of 30)',
   },
   financials: {
     grossMonthly: 85000,
@@ -84,22 +81,21 @@ const FULL_DATA: ClientOverviewReportData = {
     {
       category: 'Risk',
       provider: 'Discovery',
+      number: 'LIFE-0001/A',
+      coverOrValue: 'R 2 500 000 life',
       premium: 2400,
-      coverAmount: 2500000,
-      currentValue: 0,
     },
     {
       category: 'Retirement',
       provider: 'Allan Gray',
+      coverOrValue: 'R 1 250 000',
       premium: 5000,
-      coverAmount: 0,
-      currentValue: 1250000,
     },
   ],
   gapAnalysis: [
     {
       label: 'Life Cover',
-      status: 'adequate',
+      status: 'good',
       current: 'R2,500,000',
       recommended: 'R2,400,000',
       detail: 'Covers outstanding bond and income replacement.',
@@ -115,8 +111,8 @@ const FULL_DATA: ClientOverviewReportData = {
   ],
   actionItems: [
     {
-      priority: 'high',
-      category: 'Risk',
+      priority: 'urgent',
+      category: 'Cover',
       title: 'Increase disability cover',
       detail: 'Gap of R500k.',
     },
@@ -132,11 +128,18 @@ const FULL_DATA: ClientOverviewReportData = {
     },
   ],
   healthScore: 72,
-  healthSubScores: { protection: 80, planning: 65, saving: 70, borrowing: 74 },
+  healthLabel: 'Fair',
   kpiSummary: [
-    { id: 'cover-ratio', displayValue: '29x', status: 'good', detail: 'Life cover vs income' },
+    { id: 'dti', displayValue: '21.8%', status: 'good', detail: 'Comfortable range' },
+    { id: 'savings_rate', displayValue: '—', status: 'no-data' },
   ],
-  cashflow: { grossIncome: 85000, netIncome: 62000, totalPremiums: 7400, debtPayments: 18500 },
+  cashflow: {
+    grossIncome: 85000,
+    netIncome: 62000,
+    netIncomeEstimated: false,
+    totalPremiums: 7400,
+    debtPayments: 18500,
+  },
   insuranceCoverage: [{ label: 'Life', existing: 2500000, recommended: 2400000 }],
   assetAllocation: [
     { type: 'Property', value: 2400000 },
@@ -190,13 +193,20 @@ const ALL_HEADINGS = [
 ];
 
 let bytes: Uint8Array;
-/** What the full report wrote. A copy: the minimal-data test refills `recorded.texts`. */
+/** What the full report wrote. */
 let texts: string[];
 
-beforeAll(async () => {
+/** The report of the full data with some of it changed: the file, and every line it says. */
+async function printed(over: Partial<ClientOverviewReportData> = {}) {
   recorded.texts.length = 0;
-  bytes = await generateClientOverviewPDF(FULL_DATA);
-  texts = [...recorded.texts];
+  const file = await generateClientOverviewPDF({ ...FULL_DATA, ...over });
+  return { file, lines: [...recorded.texts], words: recorded.texts.join(' ') };
+}
+
+beforeAll(async () => {
+  const full = await printed();
+  bytes = full.file;
+  texts = full.lines;
 });
 
 describe('generateClientOverviewPDF', () => {
@@ -229,6 +239,29 @@ describe('generateClientOverviewPDF', () => {
     expect(all).toContain('Life Cover'); // gap analysis row label
     expect(all).toContain('Risk FNA'); // FNA status name
     expect(all).toContain('Lwazi Mokoena'); // dependant
+    expect(all).toContain('LIFE-0001/A'); // policy number
+    expect(all).toContain('R 2 500 000 life'); // what the policy covers
+  });
+
+  it('never prints a value that is missing', () => {
+    // An app that no longer sent four of the scores made it print "undefined/100".
+    expect(texts.join('\n')).not.toMatch(/undefined|null|NaN|\[object/);
+  });
+
+  it('gives the score with its label, and the indicators in words', () => {
+    const all = texts.join(' ');
+    expect(all).toContain('72/100 (Fair)');
+    expect(all).toContain('On track');
+    expect(all).toContain('Retirement Savings Rate');
+    expect(all).toContain('No data');
+    // "Adequate" is for cover against a recommendation.
+    expect(all).toContain('Adequate');
+  });
+
+  it('says since when the net worth has changed', () => {
+    expect(
+      texts.some((t) => /^Net worth up by R.250.000 \(16\.7%\) since 31 Dec 2025\.$/.test(t)),
+    ).toBe(true);
   });
 
   it('numbers the page footers on every page', () => {
@@ -244,13 +277,21 @@ describe('generateClientOverviewPDF', () => {
 });
 
 describe('generateClientOverviewPDF with minimal data', () => {
+  it('says why there is no health score instead of printing one', async () => {
+    const { lines } = await printed({
+      healthScore: undefined,
+      healthLabel: 'Not enough on file yet',
+    });
+    expect(lines).toContain('2b. Financial Health Score');
+    expect(lines).toContain('Not enough on file yet');
+    expect(lines.join('\n')).not.toMatch(/undefined|\/100/);
+  });
+
   it('skips the optional sections and still produces a PDF', async () => {
-    recorded.texts.length = 0;
-    const minimal: ClientOverviewReportData = {
-      ...FULL_DATA,
+    const { file, lines } = await printed({
       profile: null,
       healthScore: undefined,
-      healthSubScores: undefined,
+      healthLabel: undefined,
       kpiSummary: undefined,
       cashflow: undefined,
       insuranceCoverage: undefined,
@@ -263,10 +304,9 @@ describe('generateClientOverviewPDF with minimal data', () => {
       assets: [],
       liabilities: [],
       dependants: [],
-    };
-    const out = await generateClientOverviewPDF(minimal);
-    expect(out.length).toBeGreaterThan(1000);
-    const headings = recorded.texts.filter((t) => ALL_HEADINGS.includes(t));
+    });
+    expect(file.length).toBeGreaterThan(1000);
+    const headings = lines.filter((t) => ALL_HEADINGS.includes(t));
     expect(headings).toEqual([
       '1. Client Profile',
       '2. Financial Snapshot',
@@ -274,5 +314,89 @@ describe('generateClientOverviewPDF with minimal data', () => {
       '6. FNA & Review Status',
       'Net Worth Summary',
     ]);
+  });
+
+  it('says what nobody has recorded, instead of zeros', async () => {
+    const financials = Object.fromEntries(
+      Object.keys(FULL_DATA.financials).map((name) => [name, 0]),
+    ) as unknown as ClientOverviewReportData['financials'];
+    const profile = { ...FULL_DATA.profile! };
+    const { words } = await printed({
+      financials,
+      profile,
+      gapAnalysis: [],
+      cashflow: undefined,
+      assets: [],
+      liabilities: [],
+    });
+    // Smoking, two incomes on the first page; two again, the two shares of
+    // the income and four figures of the balance sheet in the snapshot.
+    expect(words.match(/Not recorded/g)).toHaveLength(11);
+    expect(words).toContain('No needs analysis has been published yet');
+    expect(words).toContain('No assets or debts are on file.');
+  });
+
+  it('prints a repayment that is on file without the balance still owed', async () => {
+    const amounts = { totalAssets: 0, totalLiabilities: 0, netWorth: 0, totalMonthlyDebt: 4500 };
+    const { words } = await printed({
+      financials: { ...FULL_DATA.financials, ...amounts },
+      assets: [{ description: 'Caravan', value: 0 }],
+      liabilities: [{ description: 'Car finance', outstandingBalance: 0, monthlyPayment: 4500 }],
+    });
+    expect(words).toMatch(/Total Liabilities Not recorded/);
+    expect(words).toMatch(/Monthly Debt Repayments R.4.500/);
+    expect(words).toMatch(/Caravan Not recorded/);
+    expect(words).toMatch(/Car finance Not recorded R.4.500/);
+    expect(words).not.toContain('No assets or debts are on file.');
+    expect(words).toContain('No value or balance is on file for the assets and debts above.');
+  });
+
+  it('prints the amounts that a page opened before this report sends', async () => {
+    const policy = { coverAmount: 0, currentValue: 0 };
+    const { words } = await printed({
+      policySummary: [
+        { ...policy, category: 'Risk', provider: 'Discovery', premium: 2400, coverAmount: 2500000 },
+        { ...policy, category: 'Savings', provider: 'Sygnia', premium: 500, currentValue: 91000 },
+        { ...policy, category: 'Medical', provider: 'Bonitas', premium: 3000 },
+      ],
+    });
+    expect(words).toMatch(/Risk Discovery - R.2.500.000 R.2.400/);
+    expect(words).toMatch(/Savings Sygnia - R.91.000 R.500/);
+    expect(words).toMatch(/Medical Bonitas - - R.3.000/);
+  });
+
+  it.each([
+    [undefined, 'Not recorded'],
+    [true, 'Yes'],
+    [false, 'No'],
+  ])('prints the smoking answer %s as "%s"', async (smokerStatus, answer) => {
+    const { lines } = await printed({ profile: { ...FULL_DATA.profile!, smokerStatus } });
+    expect(lines[lines.findIndex((t) => t.startsWith('Smoker')) + 1]).toBe(answer);
+  });
+});
+
+describe('the monthly cash flow', () => {
+  const cashflow = { ...FULL_DATA.cashflow!, netIncomeEstimated: true };
+
+  it('says that a net income is only estimated', async () => {
+    const { words } = await printed({ cashflow });
+    expect(words).toContain('Tax & Deductions (estimated)');
+    expect(words).toContain('Net Monthly Income (estimated)');
+  });
+
+  it('says how much is short when more goes out than comes in', async () => {
+    const { words } = await printed({ cashflow: { ...cashflow, debtPayments: 60000 } });
+    expect(words).toMatch(/Short Each Month R.5.400 6\.4%/);
+    expect(words).not.toContain('Disposable Income');
+  });
+});
+
+describe('the net worth trend', () => {
+  it('leaves the percentage out when it started from nothing', async () => {
+    const [first, last] = FULL_DATA.netWorthHistory!;
+    const { lines } = await printed({ netWorthHistory: [{ ...first, netWorth: 0 }, last] });
+    expect(lines.some((t) => /^Net worth up by R.1.750.000 since 31 Dec 2025\.$/.test(t))).toBe(
+      true,
+    );
   });
 });

@@ -62,12 +62,8 @@ export interface OverviewForSchedule {
     key: string;
     status?: string;
     publishedAt?: string;
-    /** True until the needs analyses have loaded. */
-    loading?: boolean;
   }>;
-  /** The needs analyses could not be loaded. */
-  fnaFailed?: boolean;
-  /** The profile, the policies or their fields could not be read. */
+  /** Set when part of the overview could not be read. */
   loadError?: unknown;
 }
 

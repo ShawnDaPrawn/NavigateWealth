@@ -5,7 +5,7 @@
  * and the shared layout utilities are called through ctx (see PdfContext).
  */
 import type { ClientOverviewReportData } from './client-overview-pdf-model.ts';
-import { BRAND, capitalize, fmt, fmtDate } from './client-overview-pdf-model.ts';
+import { BRAND, NOT_RECORDED, capitalize, fmtDate, recorded } from './client-overview-pdf-model.ts';
 import type { PdfContext } from './client-overview-pdf-context.ts';
 import { BRAND_LOGO_DARK_PNG } from '../../../shared/brand/brandLogoPng.ts';
 
@@ -120,7 +120,10 @@ export function renderCoverAndProfile(ctx: PdfContext, data: ClientOverviewRepor
       'Marital Status',
       `${capitalize(pr.maritalStatus)}${pr.maritalRegime ? ` (${pr.maritalRegime})` : ''}`,
     );
-    ctx.kvRow('Smoker', pr.smokerStatus ? 'Yes' : 'No');
+    ctx.kvRow(
+      'Smoker',
+      pr.smokerStatus === undefined ? NOT_RECORDED : pr.smokerStatus ? 'Yes' : 'No',
+    );
 
     ctx.y += 3;
     doc.setFont('helvetica', 'bold');
@@ -138,8 +141,8 @@ export function renderCoverAndProfile(ctx: PdfContext, data: ClientOverviewRepor
     if (pr.employer) ctx.kvRow('Employer', pr.employer);
     if (pr.position) ctx.kvRow('Position', pr.position);
     if (pr.industry) ctx.kvRow('Industry', pr.industry);
-    ctx.kvRow('Gross Monthly Income', fmt(data.financials.grossMonthly));
-    ctx.kvRow('Net Monthly Income', fmt(data.financials.netMonthly));
+    ctx.kvRow('Gross Monthly Income', recorded(data.financials.grossMonthly));
+    ctx.kvRow('Net Monthly Income', recorded(data.financials.netMonthly));
     if (pr.riskProfile) ctx.kvRow('Risk Profile', pr.riskProfile);
   } else {
     doc.setFontSize(9);

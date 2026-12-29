@@ -4,6 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { type ActionItemsInputs, deriveActionItems } from '../clientOverview/actionItems';
+import type { GapItem } from '../clientOverview/gapAnalysis';
 
 const Icon = () => null;
 const base: ActionItemsInputs = {
@@ -43,6 +44,66 @@ describe('deriveActionItems wording', () => {
       deriveActionItems({ ...base, isClient }).find((i) => i.id === 'fna-draft-medical')?.title;
     expect(titleOf(true)).toBe('Your Medical Aid review is being worked on');
     expect(titleOf(false)).toBe('Medical Aid FNA — draft in progress');
+  });
+});
+
+describe('a need with nothing in place', () => {
+  const itemOf = (gap: Partial<GapItem>, isClient: boolean) =>
+    deriveActionItems({
+      ...base,
+      isClient,
+      gapAnalysis: [
+        {
+          label: 'Disability Cover',
+          status: 'gap',
+          current: 'None',
+          recommended: 'R 9 000 000',
+          ...gap,
+        },
+      ],
+    }).find((item) => item.category === 'coverage');
+
+  it('says so, instead of "Sitting at None"', () => {
+    expect(itemOf({}, false)).toMatchObject({
+      title: 'Disability Cover — nothing in place',
+      detail: expect.stringMatching(/^Nothing in place against a recommendation of R 9 000 000\./),
+    });
+    expect(itemOf({}, true)).toMatchObject({
+      title: 'You have no disability cover in place yet',
+      detail: 'Having some would go a long way toward protecting you and your family.',
+    });
+  });
+
+  it('says which income benefit is missing, since the other may be in place', () => {
+    const gap = { label: 'Income Protection', benefit: 'Permanent' } as const;
+    expect(itemOf(gap, false)).toMatchObject({
+      id: 'gap-income-protection',
+      title: 'Income Protection (Permanent) — nothing in place',
+    });
+    expect(itemOf(gap, true)?.title).toBe('You have no permanent income protection in place yet');
+  });
+
+  it('does not call an estate plan that is not on record nearly there', () => {
+    const estate = {
+      label: 'Estate Planning',
+      status: 'caution',
+      current: 'No estate plan on record',
+      recommended: 'Will, executor nomination, and estate duty planning (per FNA)',
+    } as const;
+    for (const isClient of [true, false]) {
+      const item = itemOf(estate, isClient);
+      expect(`${item?.title} ${item?.detail}`).not.toMatch(/almost|nearly|just under|tweak/i);
+    }
+    expect(itemOf(estate, false)?.title).toBe('Estate Planning — no plan on record');
+  });
+
+  it('names an analysis that has not been started without a wrong article', () => {
+    const missing = (name: string) =>
+      deriveActionItems({
+        ...base,
+        fnaStatuses: [{ key: 'estate', name, status: 'not_started' }],
+      }).find((item) => item.id === 'fna-missing-estate')?.title;
+    expect(missing('Estate Planning FNA')).toBe('Estate Planning FNA — not started yet');
   });
 });
 

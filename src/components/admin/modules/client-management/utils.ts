@@ -60,11 +60,7 @@ export function deriveDTIStatus(dti: number | null): KPIStatus {
   return 'gap';
 }
 
-/**
- * Emergency fund in months.
- * Months = liquid savings ÷ estimated monthly expenses.
- * Liquid assets are identified by type keyword matching.
- */
+/** Kinds of asset that can be spent at short notice, by a word in their name. */
 const LIQUID_ASSET_TYPES = new Set([
   'savings',
   'money_market',
@@ -77,18 +73,31 @@ const LIQUID_ASSET_TYPES = new Set([
   'call deposit',
 ]);
 
+/** Locked in until retirement, although the name may say "savings". */
+const RETIREMENT_MONEY = /retire|pension|provident|preserv|annuit/;
+
+/**
+ * How many months of expenses the client's emergency money covers.
+ *
+ * Two places on the profile answer that: the cash and savings among the
+ * assets, and the amount "currently set aside" under Planning. The larger one
+ * counts and never their sum, because the same account often stands in both.
+ * Null while the profile holds neither an asset nor an answer.
+ */
 export function calcEmergencyFundMonths(
-  assets: Array<{ type?: string; value?: number }>,
+  assets: ReadonlyArray<{ type?: string; customType?: string; value?: number }>,
   monthlyExpenses: number,
+  setAside = 0,
 ): number | null {
   if (monthlyExpenses <= 0) return null;
+  if (assets.length === 0 && setAside <= 0) return null;
   const liquidTotal = assets.reduce((sum, a) => {
-    const typeLower = (a.type || '').toLowerCase();
-    const isLiquid = [...LIQUID_ASSET_TYPES].some((kw) => typeLower.includes(kw));
+    const kind = ((a.type === 'Other' ? a.customType : a.type) || '').toLowerCase();
+    const isLiquid =
+      !RETIREMENT_MONEY.test(kind) && [...LIQUID_ASSET_TYPES].some((kw) => kind.includes(kw));
     return sum + (isLiquid ? Number(a.value) || 0 : 0);
   }, 0);
-  if (liquidTotal === 0) return 0;
-  return liquidTotal / monthlyExpenses;
+  return Math.max(liquidTotal, setAside) / monthlyExpenses;
 }
 
 /**
@@ -167,158 +176,6 @@ export function deriveNetWorthStatus(netWorth: number, hasData: boolean): KPISta
   if (netWorth > 0) return 'good';
   if (netWorth === 0) return 'caution';
   return 'gap';
-}
-
-// ── Health Sub-Scores ─────────────────────────────────────────────────────
-
-/** Input data for health sub-score computation */
-export interface HealthSubScoreInputs {
-  /** Gap analysis results — status per gap item */
-  gapStatuses: Array<{ label: string; status: 'good' | 'caution' | 'gap' | 'none' }>;
-  /** Per-pillar FNA status */
-  riskFnaPublished: boolean;
-  medicalFnaPublished: boolean;
-  retirementFnaPublished: boolean;
-  investmentFnaPublished: boolean;
-  estateFnaPublished: boolean;
-  /** Whether the client has policies in each pillar (fallback when no FNA) */
-  hasRiskPolicies: boolean;
-  hasMedicalPolicies: boolean;
-  hasRetirementPolicies: boolean;
-  hasInvestmentPolicies: boolean;
-  hasEstatePolicies: boolean;
-  /** Retirement FNA data (only when published) */
-  retirementHasShortfall: boolean | null;
-  retirementShortfallSeverity: 'none' | 'minor' | 'moderate' | 'severe' | null;
-}
-
-/** Computed sub-scores (each 0–100) with data-availability flags */
-export interface HealthSubScores {
-  risk: number;
-  medicalAid: number;
-  retirement: number;
-  investments: number;
-  estatePlanning: number;
-  overall: number;
-  /** Whether each sub-score has underlying data (vs "no data available") */
-  hasData: {
-    risk: boolean;
-    medicalAid: boolean;
-    retirement: boolean;
-    investments: boolean;
-    estatePlanning: boolean;
-  };
-}
-
-/**
- * Derive health sub-scores — pure function (§7.1).
- *
- * One for each of the five planning areas:
- *   - Risk: gap analysis (risk cover adequacy)
- *   - Medical Aid: medical FNA status + policy coverage
- *   - Retirement: retirement savings adequacy (shortfall analysis)
- *   - Investments: investment FNA status + policy coverage
- *   - Estate Planning: estate FNA status + policy coverage
- */
-export function deriveHealthSubScores(inputs: HealthSubScoreInputs): HealthSubScores {
-  // ── Risk (from gap analysis) ────────────────────────────────────────
-  let riskScore = 0;
-  const riskGaps = inputs.gapStatuses.filter((g) => g.status !== 'none');
-  const hasRiskData = riskGaps.length > 0 || inputs.hasRiskPolicies;
-  if (riskGaps.length > 0) {
-    const pointsPer = 100 / riskGaps.length;
-    riskGaps.forEach((gap) => {
-      if (gap.status === 'good') riskScore += pointsPer;
-      else if (gap.status === 'caution') riskScore += pointsPer * 0.5;
-    });
-    riskScore = Math.round(riskScore);
-  } else if (inputs.hasRiskPolicies) {
-    // Has policies but no FNA — partial credit
-    riskScore = 30;
-  }
-
-  // ── Medical Aid (FNA status + policy presence) ──────────────────────
-  let medicalAidScore = 0;
-  const hasMedicalData = inputs.medicalFnaPublished || inputs.hasMedicalPolicies;
-  if (inputs.medicalFnaPublished) {
-    medicalAidScore = 100; // Published FNA = fully assessed
-  } else if (inputs.hasMedicalPolicies) {
-    medicalAidScore = 40; // Has cover but no FNA assessment
-  }
-
-  // ── Retirement (FNA-driven shortfall analysis) ──────────────────────
-  let retirementScore = 0;
-  const hasRetirementData = inputs.retirementFnaPublished || inputs.hasRetirementPolicies;
-  if (inputs.retirementFnaPublished && inputs.retirementHasShortfall !== null) {
-    if (!inputs.retirementHasShortfall) {
-      retirementScore = 100;
-    } else {
-      switch (inputs.retirementShortfallSeverity) {
-        case 'minor':
-          retirementScore = 67;
-          break;
-        case 'moderate':
-          retirementScore = 33;
-          break;
-        case 'severe':
-          retirementScore = 10;
-          break;
-        default:
-          retirementScore = 33;
-      }
-    }
-  } else if (inputs.hasRetirementPolicies) {
-    retirementScore = 30; // Has policies but no FNA
-  }
-
-  // ── Investments (FNA status + policy presence) ──────────────────────
-  let investmentsScore = 0;
-  const hasInvestmentData = inputs.investmentFnaPublished || inputs.hasInvestmentPolicies;
-  if (inputs.investmentFnaPublished) {
-    investmentsScore = 100; // Published INA = fully assessed
-  } else if (inputs.hasInvestmentPolicies) {
-    investmentsScore = 40; // Has investments but no INA assessment
-  }
-
-  // ── Estate Planning (FNA status + policy presence) ──────────────────
-  let estateScore = 0;
-  const hasEstateData = inputs.estateFnaPublished || inputs.hasEstatePolicies;
-  if (inputs.estateFnaPublished) {
-    estateScore = 100; // Published FNA = fully assessed
-  } else if (inputs.hasEstatePolicies) {
-    estateScore = 40; // Has policies but no FNA assessment
-  }
-
-  // ── Overall (weighted average of active sub-scores) ─────────────────
-  // Only include sub-scores that have data. This prevents penalising
-  // clients who simply haven't had an FNA yet.
-  const activePillars: number[] = [];
-  if (hasRiskData) activePillars.push(riskScore);
-  if (hasMedicalData) activePillars.push(medicalAidScore);
-  if (hasRetirementData) activePillars.push(retirementScore);
-  if (hasInvestmentData) activePillars.push(investmentsScore);
-  if (hasEstateData) activePillars.push(estateScore);
-
-  const overall =
-    activePillars.length > 0
-      ? Math.round(activePillars.reduce((a, b) => a + b, 0) / activePillars.length)
-      : 0;
-
-  return {
-    risk: riskScore,
-    medicalAid: medicalAidScore,
-    retirement: retirementScore,
-    investments: investmentsScore,
-    estatePlanning: estateScore,
-    overall,
-    hasData: {
-      risk: hasRiskData,
-      medicalAid: hasMedicalData,
-      retirement: hasRetirementData,
-      investments: hasInvestmentData,
-      estatePlanning: hasEstateData,
-    },
-  };
 }
 
 export const calculateGrowthStats = (clientList: Client[]) => {

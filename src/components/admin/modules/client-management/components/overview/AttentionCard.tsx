@@ -17,7 +17,12 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { cn } from '../../../../../ui/utils';
 import { DsButton } from '../../../../layout/page';
-import type { ActionItem, ActionItemAction } from '../clientOverview/actionItems';
+import {
+  ACTION_KIND,
+  NO_ESTATE_PLAN,
+  type ActionItem,
+  type ActionItemAction,
+} from '../clientOverview/actionItems';
 
 const MISSING_FNA = 'fna-missing-';
 
@@ -51,13 +56,7 @@ const WORDS = {
     noneSome: (n: number) => `No needs analysis yet for ${n} areas`,
     noneDetail: 'Until one is published, cover and savings cannot be measured against need.',
     later: 'Worth raising at the next meeting',
-    kind: {
-      fna: 'Needs analysis',
-      coverage: 'Cover',
-      renewal: 'Renewal',
-      profile: 'Client details',
-      compliance: 'Compliance',
-    } as Record<ActionItem['category'], string>,
+    kind: ACTION_KIND,
   },
   client: {
     title: 'What’s next',
@@ -103,13 +102,16 @@ function listed(words: string[]): string {
  * there instead of repeating every figure.
  */
 function coverGroup(items: AttentionItem[], audience: Audience): AttentionItem[] {
-  const cover = items.filter((i) => i.category === 'coverage');
+  // An estate plan that is not on record is missing, not short of a figure.
+  const isCover = (i: AttentionItem) => i.category === 'coverage' && i.id !== NO_ESTATE_PLAN;
+  const cover = items.filter(isCover);
   // The adviser reads a lone shortfall as it comes; the client reads every
   // one in their own words.
   if (cover.length === 0 || (cover.length < 2 && audience === 'adviser')) return items;
   const words = WORDS[audience];
   const needs = listed(cover.map(needOf));
-  const short = `${cover.length === 1 ? 'is' : 'are'} ${words.short}`;
+  const many = cover.length > 1 || needs.endsWith('savings');
+  const short = `${many ? 'are' : 'is'} ${words.short}`;
   const grouped: AttentionItem = {
     ...cover[0],
     id: `cover-${cover[0].priority}`,
@@ -119,7 +121,7 @@ function coverGroup(items: AttentionItem[], audience: Audience): AttentionItem[]
         : `${needs.charAt(0).toUpperCase()}${needs.slice(1)} ${short}`,
     detail: words.shortDetail,
   };
-  return items.flatMap((i) => (i === cover[0] ? [grouped] : i.category === 'coverage' ? [] : [i]));
+  return items.flatMap((i) => (i === cover[0] ? [grouped] : isCover(i) ? [] : [i]));
 }
 
 type ActionFor = (item: ActionItem) => ActionItemAction | undefined;

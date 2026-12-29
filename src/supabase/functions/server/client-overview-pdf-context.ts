@@ -1,9 +1,8 @@
 /**
  * Shared drawing context for the client overview PDF: the page geometry, the
- * mutable vertical cursor, and the four layout utilities every section
- * renderer shares. These were closures inside generateClientOverviewPDF —
- * moved verbatim; the cursor `y` is now the ctx.y property and the report's
- * generation date is passed in instead of read off the payload.
+ * mutable vertical cursor, and the layout utilities every section renderer
+ * shares. The cursor `y` is the ctx.y property, and the report's generation
+ * date is passed in instead of read off the payload.
  */
 import type { jsPDF } from 'npm:jspdf';
 import { BRAND, fmtDate } from './client-overview-pdf-model.ts';
@@ -20,6 +19,8 @@ export interface PdfContext {
   ensureSpace: (needed: number) => void;
   sectionHeading: (title: string) => void;
   kvRow: (label: string, value: string, labelWidth?: number) => void;
+  /** A sentence where there is nothing to put in a table. */
+  note: (text: string) => void;
 }
 
 export function createPdfContext(doc: jsPDF, generatedAt: string): PdfContext {
@@ -57,7 +58,9 @@ export function createPdfContext(doc: jsPDF, generatedAt: string): PdfContext {
 
   // ── Utility: section heading ────────────────────────────────────────
   const sectionHeading = (title: string) => {
-    ensureSpace(14);
+    // Room for the head of its table and a first row too, so that neither the
+    // heading nor the head is left alone at the foot of a page.
+    ensureSpace(38);
     ctx.y += 4;
     doc.setFontSize(12);
     doc.setFont('helvetica', 'bold');
@@ -86,6 +89,17 @@ export function createPdfContext(doc: jsPDF, generatedAt: string): PdfContext {
     ctx.y += Math.max(lines.length * 4, 5);
   };
 
+  // ── Utility: a sentence in place of a table ─────────────────────────
+  const note = (text: string) => {
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...BRAND.muted);
+    const lines = doc.splitTextToSize(text, contentWidth);
+    ensureSpace(lines.length * 4);
+    doc.text(lines, margin, ctx.y);
+    ctx.y += lines.length * 4 + 2;
+  };
+
   const ctx: PdfContext = {
     doc,
     pageWidth,
@@ -97,6 +111,7 @@ export function createPdfContext(doc: jsPDF, generatedAt: string): PdfContext {
     ensureSpace,
     sectionHeading,
     kvRow,
+    note,
   };
   return ctx;
 }

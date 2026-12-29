@@ -8,7 +8,6 @@ import { useMemo } from 'react';
 import { useClientOverviewData } from '@/components/admin/modules/client-management';
 import type { Client } from '@/components/admin/modules/client-management';
 import type { AppUser } from '@/utils/auth/types';
-import { useFnaBatchStatus } from '@/shared/fna-intake/hooks/useFnaBatchStatus';
 import { deriveHomeFacts } from './homeFacts';
 import { deriveHomePlan, type HomePlan } from './homePlan';
 
@@ -33,27 +32,21 @@ export function clientFromUser(user: AppUser): Client {
 /**
  * The client's plan and the overview it was read from, or nulls while the
  * overview is still loading. The portfolio schedule reads both. There is no
- * plan either when the policies or the profile could not be read: one worked
- * out without them would say the client has no cover.
- *
- * `overview.fnaFailed` is true when the needs analyses could not be loaded:
- * the overview's statuses then stay `loading`, and a download says why it
- * cannot be made. The query is the overview's own (same key), so this adds
- * no request.
+ * plan either when part of the overview could not be read: one worked out
+ * without the policies would say the client has no cover, and one without the
+ * needs analyses that nobody has reviewed it.
  */
 export function useClientPlanAndOverview(client: Client) {
   const overview = useClientOverviewData(client, 'client');
-  const fnaFailed = useFnaBatchStatus(client.id).isError;
-  const loading = overview.loadingProfile || overview.loadingPolicies;
   return useMemo(
     () =>
-      loading
+      overview.loading
         ? { plan: null, overview: null }
         : {
             plan: overview.loadError ? null : deriveHomePlan(deriveHomeFacts(overview)),
-            overview: { ...overview, fnaFailed },
+            overview,
           },
-    [loading, overview, fnaFailed],
+    [overview],
   );
 }
 

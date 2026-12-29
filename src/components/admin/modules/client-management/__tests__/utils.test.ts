@@ -11,7 +11,6 @@ import {
   deriveRetirementProgressStatus,
   deriveSavingsRateStatus,
   deriveNetWorthStatus,
-  deriveHealthSubScores,
   calculateGrowthStats,
   deriveAccountStatus,
   countByStatus,
@@ -117,6 +116,38 @@ describe('calcEmergencyFundMonths', () => {
   it('treats missing value as 0', () => {
     const assets = [{ type: 'savings' }];
     expect(calcEmergencyFundMonths(assets, 10000)).toBe(0);
+  });
+
+  it('leaves out what is locked in until retirement', () => {
+    // "Retirement Savings" is a choice on both profile forms.
+    const assets = [
+      { type: 'Retirement Savings', value: 900_000 },
+      { type: 'Pension Savings Pot', value: 100_000 },
+      { type: 'Cash', value: 20_000 },
+    ];
+    expect(calcEmergencyFundMonths(assets, 10_000)).toBe(2);
+  });
+
+  it('reads the kind somebody typed for an asset of another type', () => {
+    const assets = [
+      { type: 'Other', customType: 'Fixed deposit', value: 40_000 },
+      { type: 'Other', customType: 'Krugerrands', value: 500_000 },
+      { type: 'Other', value: 500_000 },
+    ];
+    expect(calcEmergencyFundMonths(assets, 10_000)).toBe(4);
+  });
+
+  it('counts what the client says is set aside, once', () => {
+    expect(calcEmergencyFundMonths([], 10_000, 60_000)).toBe(6);
+    expect(calcEmergencyFundMonths([{ type: 'Property', value: 900_000 }], 10_000, 60_000)).toBe(6);
+    // The same account in both places: the larger figure, not the two together.
+    expect(calcEmergencyFundMonths([{ type: 'Cash', value: 50_000 }], 10_000, 60_000)).toBe(6);
+    expect(calcEmergencyFundMonths([{ type: 'Cash', value: 80_000 }], 10_000, 60_000)).toBe(8);
+  });
+
+  it('knows nothing while there is neither an asset nor an answer', () => {
+    expect(calcEmergencyFundMonths([], 10_000)).toBeNull();
+    expect(calcEmergencyFundMonths([], 10_000, 0)).toBeNull();
   });
 });
 
@@ -257,93 +288,6 @@ describe('deriveNetWorthStatus', () => {
 
   it('returns gap for negative net worth', () => {
     expect(deriveNetWorthStatus(-100, true)).toBe('gap');
-  });
-});
-
-// ── deriveHealthSubScores ────────────────────────────────────────────────────
-
-const baseInputs = {
-  gapStatuses: [],
-  riskFnaPublished: false,
-  medicalFnaPublished: false,
-  retirementFnaPublished: false,
-  investmentFnaPublished: false,
-  estateFnaPublished: false,
-  hasRiskPolicies: false,
-  hasMedicalPolicies: false,
-  hasRetirementPolicies: false,
-  hasInvestmentPolicies: false,
-  hasEstatePolicies: false,
-  retirementHasShortfall: null,
-  retirementShortfallSeverity: null,
-};
-
-describe('deriveHealthSubScores', () => {
-  it('returns all zeros when no data', () => {
-    const result = deriveHealthSubScores(baseInputs);
-    expect(result.overall).toBe(0);
-    expect(result.risk).toBe(0);
-    expect(result.medicalAid).toBe(0);
-  });
-
-  it('scores risk from gap statuses', () => {
-    const inputs = {
-      ...baseInputs,
-      gapStatuses: [
-        { label: 'Life Cover', status: 'good' as const },
-        { label: 'Disability', status: 'caution' as const },
-        { label: 'Income', status: 'gap' as const },
-      ],
-    };
-    const result = deriveHealthSubScores(inputs);
-    expect(result.risk).toBeGreaterThan(0);
-    expect(result.risk).toBeLessThan(100);
-    expect(result.hasData.risk).toBe(true);
-  });
-
-  it('gives partial credit for risk policies without FNA', () => {
-    const result = deriveHealthSubScores({ ...baseInputs, hasRiskPolicies: true });
-    expect(result.risk).toBe(30);
-  });
-
-  it('scores medical at 100 when FNA published', () => {
-    const result = deriveHealthSubScores({ ...baseInputs, medicalFnaPublished: true });
-    expect(result.medicalAid).toBe(100);
-    expect(result.hasData.medicalAid).toBe(true);
-  });
-
-  it('scores medical at 40 with policies but no FNA', () => {
-    const result = deriveHealthSubScores({ ...baseInputs, hasMedicalPolicies: true });
-    expect(result.medicalAid).toBe(40);
-  });
-
-  it('scores retirement at 100 with published FNA and no shortfall', () => {
-    const inputs = {
-      ...baseInputs,
-      retirementFnaPublished: true,
-      retirementHasShortfall: false,
-      retirementShortfallSeverity: 'none' as const,
-    };
-    expect(deriveHealthSubScores(inputs).retirement).toBe(100);
-  });
-
-  it('scores retirement by shortfall severity', () => {
-    const base = { ...baseInputs, retirementFnaPublished: true, retirementHasShortfall: true };
-    expect(
-      deriveHealthSubScores({ ...base, retirementShortfallSeverity: 'minor' }).retirement,
-    ).toBe(67);
-    expect(
-      deriveHealthSubScores({ ...base, retirementShortfallSeverity: 'moderate' }).retirement,
-    ).toBe(33);
-    expect(
-      deriveHealthSubScores({ ...base, retirementShortfallSeverity: 'severe' }).retirement,
-    ).toBe(10);
-  });
-
-  it('calculates overall as average of active pillars only', () => {
-    const inputs = { ...baseInputs, medicalFnaPublished: true, investmentFnaPublished: true };
-    const result = deriveHealthSubScores(inputs);
-    expect(result.overall).toBe(100);
   });
 });
 

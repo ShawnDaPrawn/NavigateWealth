@@ -116,7 +116,9 @@ const POLICY_EXPENSE_RULES: Record<string, PolicyExpenseRule> = {
 
 /**
  * A "contribution" as large as what the investment is worth is the lump sum
- * that opened it: a real monthly one is always less than the value it built.
+ * that opened it: a real monthly one is less than the value it built. Nothing
+ * on a policy says which of the two it is, so a monthly investment that has
+ * been paid only once so far looks the same, and counts from its second month.
  */
 export function isOpeningLumpSum(contribution: number, currentValue: number): boolean {
   return currentValue > 0 && contribution >= currentValue;

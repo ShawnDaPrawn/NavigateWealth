@@ -1,4 +1,4 @@
-import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -11,7 +11,6 @@ import { ClientProfileContactCard } from '../clientProfile/ClientProfileContactC
 import { useClientProfile } from '../clientProfile/clientProfileHook';
 import { ComposeForm } from '../communication/ComposeForm';
 import { HistoryDialog } from '../communication/HistoryDialog';
-import { downloadClientOverviewPDF } from '../overview/clientOverviewPdfExport';
 
 const recalculate = vi.hoisted(() => vi.fn());
 vi.mock('../../../client-keys', () => ({
@@ -205,91 +204,4 @@ it('keeps emergency contact fields separate from the client’s own contact deta
   for (const [id, value] of Object.entries(contacts)) {
     expect(screen.getByDisplayValue(value).id).toBe(id);
   }
-});
-
-it('masks the identity number, maps snapshot history and forwards report errors', async () => {
-  const queryClient = new QueryClient();
-  const { result } = renderHook(() => useClientProfile(client), {
-    wrapper: ({ children }) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    ),
-  });
-  await waitFor(() => expect(result.current.state.loading).toBe(false));
-  const request = vi.fn(
-    async (_url: string, _options: RequestInit) =>
-      new Response(JSON.stringify({ error: 'Report unavailable' }), { status: 503 }),
-  );
-  vi.stubGlobal('fetch', request);
-  await expect(
-    downloadClientOverviewPDF({
-      client,
-      profile: result.current.state.profileData,
-      age: null,
-      allPolicies: [],
-      categories: [],
-      gapAnalysis: [],
-      fnaStatuses: [],
-      actionItems: [],
-      grossMonthly: 0,
-      grossAnnual: 0,
-      netMonthly: 0,
-      totalAllPremiums: 0,
-      totalLifeCover: 0,
-      totalSevereIllness: 0,
-      totalDisability: 0,
-      retirementCurrentValue: 0,
-      investmentCurrentValue: 0,
-      totalAssets: 50,
-      totalLiabilities: 0,
-      netWorth: 50,
-      premiumToIncomeRatio: 0,
-      retirementSavingsRate: 0,
-      totalMonthlyDebt: 0,
-      healthScore: 0,
-      subScores: {
-        risk: 0,
-        medicalAid: 0,
-        retirement: 0,
-        investments: 0,
-        estatePlanning: 0,
-        overall: 0,
-        hasData: {
-          risk: false,
-          medicalAid: false,
-          retirement: false,
-          investments: false,
-          estatePlanning: false,
-        },
-      },
-      kpiValues: [],
-      cashflowData: {
-        grossIncome: 0,
-        netIncome: 0,
-        riskPremiums: 0,
-        medicalPremiums: 0,
-        retirementPremiums: 0,
-        investmentPremiums: 0,
-        employeePremiums: 0,
-        debtPayments: 0,
-      },
-      insuranceCoverageItems: [],
-      assetAllocationData: {
-        assets: [
-          { value: 50, type: 'Cash' },
-          { value: 0, type: 'Other' },
-        ],
-        retirementValue: 0,
-        investmentValue: 0,
-      },
-      categoryKPIs: [],
-      documentChecklist: [],
-    }),
-  ).rejects.toThrow('Report unavailable');
-  const payload = String(request.mock.calls[0][1].body);
-  expect(payload).not.toContain(client.idNumber);
-  expect(JSON.parse(payload)).toMatchObject({
-    profile: { maskedIdNumber: '123456****23' },
-    netWorthHistory: [{ netWorth: 50 }],
-    assetAllocation: [{ type: 'Cash', value: 50 }],
-  });
 });

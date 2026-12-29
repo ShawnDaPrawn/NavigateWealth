@@ -1,33 +1,29 @@
 /**
  * The head of the adviser's client Overview: where the client stands, in one
  * card. Net worth leads, with its saved history as a line; the portfolio and
- * the premiums sit beside it; the financial health score closes the row with
- * the indicators it is made of, so the score is never a bare number.
+ * the premiums sit beside it; the financial health score closes the row, with
+ * what it counts and the indicators, so the score is never a bare number.
  */
 import { cn } from '../../../../../ui/utils';
 import { DsButton } from '../../../../layout/page';
-import { fmt, fmtDate } from '../clientOverview/format';
+import { fmtDate, money } from '../clientOverview/format';
 import {
   netWorthChange,
   sparkline,
   useNetWorthSnapshots,
 } from '../clientOverview/netWorthSnapshots';
-import { overviewFigures, type FigureTone } from '../clientOverview/recordSummary';
+import {
+  HEALTH_INDICATORS,
+  type HealthReading,
+  type HealthTone,
+  healthReading,
+} from '../clientOverview/healthScore';
+import { overviewFigures } from '../clientOverview/recordSummary';
 import type { ClientOverviewData } from '../clientOverview/useClientOverviewData';
 import type { KPIStatus } from '../../constants';
 
-const money = (n: number) => fmt(Math.round(n)).replace('R ', 'R\u00a0');
-
 const EYEBROW = 'text-[11px] font-semibold uppercase leading-4 tracking-[0.12em] text-nw-muted';
 const SERIF = 'font-[family-name:var(--nw-font-serif)] font-medium tabular-nums text-nw-ink';
-
-const INDICATORS: { id: string; label: string }[] = [
-  { id: 'dti', label: 'Debt to income' },
-  { id: 'savings_rate', label: 'Retirement saving rate' },
-  { id: 'emergency_fund', label: 'Emergency fund' },
-  { id: 'insurance_coverage', label: 'Insurance coverage' },
-  { id: 'retirement_progress', label: 'Retirement progress' },
-];
 
 const DOT: Record<KPIStatus, string> = {
   good: 'bg-[#15803d]',
@@ -43,29 +39,43 @@ const STATUS_WORD: Record<KPIStatus, string> = {
   'no-data': 'no data',
 };
 
-const RING: Record<FigureTone, string> = { ok: '#15803d', warn: '#b45309', bad: '#b91c1c' };
+const RING: Record<HealthTone, string> = { ok: '#15803d', warn: '#b45309', bad: '#b91c1c' };
 
-function HealthRing({ score, tone }: { score: number; tone: FigureTone }) {
+/** What the score counts, and what it takes to have one. */
+const HEALTH_NOTE = {
+  adviser: {
+    scored: 'Out of 100: cover, needs analyses, retirement, net worth and the details on file',
+    none: 'It takes an income, or a published risk or retirement analysis',
+  },
+  client: {
+    scored: 'Out of 100: your cover, reviews, retirement, net worth and details',
+    none: 'It takes your income, or a review with your adviser',
+  },
+};
+
+function HealthRing({ score, reading }: { score: number | null; reading: HealthReading }) {
   const r = 32;
   const length = 2 * Math.PI * r;
-  const filled = (Math.max(0, Math.min(100, score)) / 100) * length;
+  const filled = (Math.max(0, Math.min(100, score ?? 0)) / 100) * length;
   return (
     <div className="relative size-[84px] shrink-0">
       <svg viewBox="0 0 84 84" className="size-full -rotate-90" aria-hidden="true">
         <circle cx="42" cy="42" r={r} fill="none" stroke="#efebe3" strokeWidth="7" />
-        <circle
-          cx="42"
-          cy="42"
-          r={r}
-          fill="none"
-          stroke={RING[tone]}
-          strokeWidth="7"
-          strokeLinecap="round"
-          strokeDasharray={`${filled} ${length}`}
-        />
+        {reading.tone && (
+          <circle
+            cx="42"
+            cy="42"
+            r={r}
+            fill="none"
+            stroke={RING[reading.tone]}
+            strokeWidth="7"
+            strokeLinecap="round"
+            strokeDasharray={`${filled} ${length}`}
+          />
+        )}
       </svg>
       <span className={cn(SERIF, 'absolute inset-0 grid place-items-center text-[26px]')}>
-        {Math.round(score)}
+        {reading.value}
       </span>
     </div>
   );
@@ -262,7 +272,7 @@ export function PositionHero({
   audience?: 'adviser' | 'client';
 }) {
   const client = audience === 'client';
-  const [, portfolio, premiums, ratio, health] = overviewFigures({
+  const [, portfolio, premiums, ratio] = overviewFigures({
     netWorth: overview.netWorth,
     totalAssets: overview.totalAssets,
     totalLiabilities: overview.totalLiabilities,
@@ -271,8 +281,6 @@ export function PositionHero({
     policyCount: overview.allPolicies.length,
     grossMonthly: overview.grossMonthly,
     premiumToIncomeRatio: overview.premiumToIncomeRatio,
-    healthScore: overview.healthScore,
-    healthLabel: overview.healthLabel,
   });
   const split = [
     overview.retirementCurrentValue > 0 && `Retirement ${money(overview.retirementCurrentValue)}`,
@@ -282,7 +290,7 @@ export function PositionHero({
     overview.grossMonthly > 0 && overview.allPolicies.length > 0
       ? `${premiums.meta}, ${ratio.value} of ${client ? 'your gross income' : 'gross income'}`
       : premiums.meta;
-  const tone = health.tone ?? 'bad';
+  const health = healthReading(overview.healthScore);
   return (
     <section
       className="ds-card overflow-hidden"
@@ -312,14 +320,16 @@ export function PositionHero({
         <div className="flex min-w-0 flex-col border-t border-nw-line-soft p-5 sm:p-6 lg:border-l lg:border-t-0">
           <p className={EYEBROW}>{client ? 'Your financial health' : 'Financial health'}</p>
           <div className="mt-3 flex items-center gap-4">
-            <HealthRing score={overview.healthScore} tone={tone} />
+            <HealthRing score={overview.healthScore} reading={health} />
             <div className="flex min-w-0 flex-col items-start gap-1.5">
-              <span className={cn('ds-pill', tone)}>{health.meta}</span>
-              <span className="ds-meta">Out of 100, from the indicators below</span>
+              <span className={cn('ds-pill', health.tone)}>{health.label}</span>
+              <span className="ds-meta">
+                {HEALTH_NOTE[audience][health.tone ? 'scored' : 'none']}
+              </span>
             </div>
           </div>
           <ul className="mt-4 flex flex-col" aria-label="Health indicators">
-            {INDICATORS.map(({ id, label }) => {
+            {HEALTH_INDICATORS.map(({ id, label }) => {
               const kpi = overview.kpiValues.find((k) => k.id === id);
               const status: KPIStatus = kpi?.status ?? 'no-data';
               return (

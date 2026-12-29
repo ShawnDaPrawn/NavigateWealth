@@ -4,8 +4,13 @@
  * not the client's family. Its premium is still part of what the client pays.
  */
 import { describe, expect, it } from 'vitest';
-import { normalizePolicyData, ownCover, personalRiskCover } from '../clientOverview/policyFields';
-import { deriveCategoryKPIs } from '../overview/CategoryPolicyKPIs';
+import { deriveCategoryKPIs } from '../clientOverview/categoryKpis';
+import {
+  monthlyPremiums,
+  normalizePolicyData,
+  ownCover,
+  personalRiskCover,
+} from '../clientOverview/policyFields';
 
 const policy = (id: string, data: Record<string, unknown>) => ({
   id,
@@ -46,16 +51,8 @@ describe('personalRiskCover', () => {
 
 describe('deriveCategoryKPIs — risk', () => {
   it('totals personal cover only, and every premium', () => {
-    const [risk] = deriveCategoryKPIs({
-      riskPolicies: [personal, unmarked, buyAndSell],
-      medicalPolicies: [],
-      retirementPolicies: [],
-      investmentPolicies: [],
-      employeePolicies: [],
-      estatePolicies: [],
-      sumField: (pols, field) => pols.reduce((s, p) => s + (Number(p.data[field]) || 0), 0),
-      dependantCount: 0,
-    });
+    const policies = { risk: [personal, unmarked, buyAndSell] };
+    const [risk] = deriveCategoryKPIs(policies, monthlyPremiums(policies));
     expect(risk.headlineValue).toBe(`R ${(4500000).toLocaleString('en-ZA')}`);
     expect(risk.metrics[0].value).toBe(`R ${(1000000).toLocaleString('en-ZA')}`);
     expect(risk.monthlyPremium).toBe(3800);

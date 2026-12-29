@@ -10,10 +10,13 @@ import type { ProfileData } from '../../types';
 
 // ── Formatting helpers ───────────────────────────────────────────────────
 
-export const fmt = (n: number | undefined | null): string => {
-  if (n === undefined || n === null || isNaN(Number(n))) return 'R 0';
-  return `R ${Number(n).toLocaleString('en-ZA')}`;
-};
+/** Whole rands, as "R 1 250". A figure that is not there reads "R 0". */
+export const fmt = (n: number | undefined | null): string =>
+  // `|| 0` also takes the sign off a rounded "-0".
+  `R ${(Math.round(Number(n ?? 0)) || 0).toLocaleString('en-ZA')}`;
+
+/** The same, with "R" held to its amount by a no-break space. */
+export const money = (n: number | undefined | null): string => fmt(n).replace('R ', 'R\u00a0');
 
 export const pct = (n: number): string => `${n.toFixed(1)}%`;
 

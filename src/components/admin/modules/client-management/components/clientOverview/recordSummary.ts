@@ -12,16 +12,12 @@ import {
   answerLabel,
 } from '@/shared/client-profile';
 import type { ProfileData } from '../../types';
-import { fmt } from './format';
-
-export type FigureTone = 'ok' | 'warn' | 'bad';
+import { money } from './format';
 
 export interface OverviewFigure {
   label: string;
   value: string;
   meta: string;
-  /** Colours the meta line as a status pill (financial health only). */
-  tone?: FigureTone;
 }
 
 export interface OverviewFigureInputs {
@@ -34,17 +30,6 @@ export interface OverviewFigureInputs {
   grossMonthly: number;
   /** Premiums as a percentage of gross monthly income. */
   premiumToIncomeRatio: number;
-  healthScore: number;
-  healthLabel: string;
-}
-
-/** Whole rands, with "R" held to its amount by a no-break space. */
-const money = (n: number) => fmt(Math.round(n)).replace('R ', 'R\u00a0');
-
-function healthTone(score: number): FigureTone {
-  if (score >= 75) return 'ok';
-  if (score >= 50) return 'warn';
-  return 'bad';
 }
 
 export function overviewFigures(input: OverviewFigureInputs): OverviewFigure[] {
@@ -79,12 +64,6 @@ export function overviewFigures(input: OverviewFigureInputs): OverviewFigure[] {
           ? `Of gross income ${money(input.grossMonthly)} pm`
           : 'No income recorded',
     },
-    {
-      label: 'Financial health',
-      value: String(input.healthScore),
-      meta: input.healthLabel,
-      tone: healthTone(input.healthScore),
-    },
   ];
 }
 
@@ -95,10 +74,15 @@ export interface GlanceFact {
 
 const NOT_RECORDED = 'Not recorded';
 
-function occupation(p: Partial<ProfileData>): string {
+/** The employer marked as the main one, or else the first on file. */
+export function primaryEmployer(p: Partial<ProfileData>) {
   const employers = p.employers ?? [];
-  const primary = employers.find((e) => e.isPrimary === true) ?? employers[0];
-  if (primary?.jobTitle?.trim()) return primary.jobTitle.trim();
+  return employers.find((e) => e.isPrimary === true) ?? employers[0];
+}
+
+function occupation(p: Partial<ProfileData>): string {
+  const jobTitle = primaryEmployer(p)?.jobTitle?.trim();
+  if (jobTitle) return jobTitle;
   return answerLabel(EMPLOYMENT_STATUS_OPTIONS, p.employmentStatus) || NOT_RECORDED;
 }
 

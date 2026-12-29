@@ -21,7 +21,6 @@ import {
   pct,
 } from '../clientOverview/format';
 import { type GapAnalysisInputs, deriveGapAnalysis } from '../clientOverview/gapAnalysis';
-import { type HealthScoreInputs, deriveHealthScore } from '../clientOverview/healthScore';
 import { type KpiValuesInputs, deriveKpiValues } from '../clientOverview/kpiValues';
 import { type PillarsInputs, derivePillars } from '../clientOverview/pillars';
 import {
@@ -43,75 +42,6 @@ const policy = (data: Record<string, unknown>): Policy => ({
   categoryId: 'c',
   data,
   updatedAt: '2024-01-01',
-});
-
-describe('deriveHealthScore', () => {
-  const baseInputs: HealthScoreInputs = {
-    gapAnalysis: [],
-    fnaStatuses: [],
-    grossMonthly: 0,
-    profile: null,
-    retirementFnaPublished: false,
-    retirementFnaResult: null,
-    netWorth: -100,
-  };
-
-  it('returns 0 when nothing is in place (only profile + net-worth buckets active, all empty)', () => {
-    expect(deriveHealthScore({ ...baseInputs })).toBe(0);
-  });
-
-  it('returns 100 when every scoring bucket is fully satisfied', () => {
-    expect(
-      deriveHealthScore({
-        gapAnalysis: [
-          { label: 'Life', status: 'good', current: '', recommended: '' },
-          { label: 'Disability', status: 'good', current: '', recommended: '' },
-        ],
-        fnaStatuses: [
-          { status: 'published', loading: false },
-          { status: 'published', loading: false },
-        ],
-        grossMonthly: 50000,
-        profile: {
-          taxNumber: '123',
-          emergencyContactName: 'Jane',
-          familyMembers: [{}],
-          assets: [{}],
-          liabilities: [],
-        },
-        retirementFnaPublished: true,
-        retirementFnaResult: { results: { hasShortfall: false } },
-        netWorth: 1_000_000,
-      }),
-    ).toBe(100);
-  });
-
-  it('awards the minor-shortfall retirement tier (10 of 15)', () => {
-    // Active buckets: profile (20 -> 0), savings (15 -> 10), net worth (10 -> 0).
-    // round(10 / 45 * 100) = 22.
-    expect(
-      deriveHealthScore({
-        ...baseInputs,
-        retirementFnaPublished: true,
-        retirementFnaResult: {
-          results: { hasShortfall: true, capitalShortfall: 10, requiredCapital: 100 },
-        },
-        netWorth: -1,
-      }),
-    ).toBe(22);
-  });
-
-  it('gives half credit for caution gaps and a break-even net worth', () => {
-    // coverage 30 -> 15 (caution); profile 20 -> 0; net worth 10 -> 5 (break-even).
-    // round((15 + 5) / 60 * 100) = 33.
-    expect(
-      deriveHealthScore({
-        ...baseInputs,
-        gapAnalysis: [{ label: 'Life', status: 'caution', current: '', recommended: '' }],
-        netWorth: 0,
-      }),
-    ).toBe(33);
-  });
 });
 
 describe('deriveKpiValues', () => {
@@ -251,18 +181,26 @@ describe('chart-data derivations', () => {
   it('deriveCashflowData maps premiums and falls back to 72% net income', () => {
     const base = {
       grossMonthly: 50000,
-      totalRiskPremium: 1000,
-      totalMedicalPremium: 2000,
-      totalRetirementPremium: 3000,
-      totalInvestmentPremium: 1500,
-      totalEmployeePremium: 500,
+      premiums: {
+        risk: 1000,
+        medical: 2000,
+        retirement: 3000,
+        investment: 1500,
+        employee: 500,
+        estate: 100,
+      },
       totalMonthlyDebt: 8000,
     };
-    expect(deriveCashflowData({ ...base, netMonthly: 40000 }).netIncome).toBe(40000);
-    expect(deriveCashflowData({ ...base, netMonthly: 0 }).netIncome).toBeCloseTo(36000);
+    // Without a net income on file one is worked out, and the figure says so.
+    const estimate = deriveCashflowData({ ...base, netMonthly: 0 });
+    expect(estimate.netIncome).toBeCloseTo(36000);
+    expect(estimate.netIncomeEstimated).toBe(true);
     const cf = deriveCashflowData({ ...base, netMonthly: 40000 });
-    expect(cf.riskPremiums).toBe(1000);
-    expect(cf.debtPayments).toBe(8000);
+    expect(cf).toMatchObject({ netIncome: 40000, netIncomeEstimated: false, debtPayments: 8000 });
+    expect(cf.premiums.risk).toBe(1000);
+    // Every premium counts, the estate fee too.
+    expect(cf.disposable).toBe(40000 - 8100 - 8000);
+    expect(deriveCashflowData({ ...base, netMonthly: 12000 }).disposable).toBe(-4100);
   });
 });
 

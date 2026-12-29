@@ -1,16 +1,43 @@
 /**
- * The single financial-health score shown at the top of the overview.
+ * The single financial-health score at the head of the overview: on the
+ * staff's page, the client's Home and in the PDF.
  *
- * Split out of `clientOverviewUtils.ts` (1,650 lines), itself an earlier
- * extraction from `ClientOverviewTab.tsx`. Pure functions — no React, no
- * hooks, no I/O.
+ * Pure functions: no React, no hooks, no I/O.
  */
+import type { KPIStatus } from '../../constants';
 import { extractRetirementResults } from './fnaExtract';
 import type { GapItem } from './gapAnalysis';
 
-// ── Financial-health score derivation ────────────────────────────────────
+/** The indicators listed under the score. */
+export const HEALTH_INDICATORS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'dti', label: 'Debt to income' },
+  { id: 'savings_rate', label: 'Retirement saving rate' },
+  { id: 'emergency_fund', label: 'Emergency fund' },
+  { id: 'insurance_coverage', label: 'Insurance coverage' },
+  { id: 'retirement_progress', label: 'Retirement progress' },
+];
+
+export type HealthTone = 'ok' | 'warn' | 'bad';
+
+/** How a score reads: its number, the word beside it and the colour of both. */
+export interface HealthReading {
+  value: string;
+  label: string;
+  /** Left out while there is no score: nothing on file is not bad health. */
+  tone?: HealthTone;
+}
+
+export function healthReading(score: number | null): HealthReading {
+  if (score === null) return { value: '—', label: 'Not enough on file yet' };
+  const value = String(score);
+  if (score >= 75) return { value, label: 'Strong', tone: 'ok' };
+  if (score >= 50) return { value, label: 'Fair', tone: 'warn' };
+  return { value, label: score >= 25 ? 'Needs Work' : 'Getting Started', tone: 'bad' };
+}
 
 export interface HealthScoreInputs {
+  /** The figures of `kpiValues.ts`, the ones listed under the score among them. */
+  indicators: ReadonlyArray<{ id: string; status: KPIStatus }>;
   gapAnalysis: GapItem[];
   fnaStatuses: ReadonlyArray<{ loading?: boolean; status?: string }>;
   grossMonthly: number;
@@ -31,11 +58,14 @@ export interface HealthScoreInputs {
 
 /**
  * Derive the 0–100 financial-health score from gap analysis, FNA completeness,
- * profile completeness, retirement shortfall and net worth. Pure: same inputs
- * -> same number. Lifted verbatim from ClientOverviewTab's healthScore useMemo
- * so the weighted scoring can be unit-tested.
+ * profile completeness, retirement shortfall and net worth, or `null` while
+ * none of the indicators under it has a figure: worked out all the same, a new
+ * client's score is a red "16" made of a tax number and a net worth of zero.
  */
-export function deriveHealthScore(inputs: HealthScoreInputs): number {
+export function deriveHealthScore(inputs: HealthScoreInputs): number | null {
+  const listed = new Set(HEALTH_INDICATORS.map((i) => i.id));
+  if (!inputs.indicators.some((i) => listed.has(i.id) && i.status !== 'no-data')) return null;
+
   const {
     gapAnalysis,
     fnaStatuses,

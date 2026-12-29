@@ -15,7 +15,7 @@ import {
   incomeNeeds,
   type RiskFinalNeed,
 } from './fnaExtract';
-import { fmt } from './format';
+import { money } from './format';
 import type { GapItem } from './gapAnalysis';
 import { incomeBenefit, ownCover, type GapStatus, type Policy } from './policyFields';
 import type { ClientOverviewData } from './useClientOverviewData';
@@ -66,8 +66,6 @@ export interface PlanInputs {
 const NONE = 'None';
 const DASH = '—';
 
-const money = (n: number) => fmt(Math.round(n)).replace('R ', 'R\u00a0');
-
 const AREA: Record<string, string> = {
   risk: 'Risk',
   medical: 'Medical aid',
@@ -83,7 +81,6 @@ function publishedOn(iso: string | undefined): string {
   return Number.isNaN(date.getTime()) ? '' : ` ${format(date, 'd MMM yyyy')}`;
 }
 
-/** "Risk, published 3 Sep 2026" / "Retirement, in progress" / ... */
 /** "Reviewed 3 Sep 2026" / "Review under way" / ...: the client's words. */
 function clientLine(item: PlanFnaStatus | undefined): string {
   if (!item) return 'Not reviewed yet';
@@ -103,6 +100,7 @@ function clientLine(item: PlanFnaStatus | undefined): string {
   }
 }
 
+/** "Risk, published 3 Sep 2026" / "Retirement, in progress" / ... */
 function analysisLine(key: string, input: PlanInputs): string {
   const statuses = input.fnaStatuses;
   const area = AREA[key] ?? key;

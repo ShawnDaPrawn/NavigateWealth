@@ -87,11 +87,7 @@ export interface OverviewForReport {
     key: string;
     status?: string;
     publishedAt?: string;
-    /** True until the needs analyses have loaded. */
-    loading?: boolean;
   }>;
-  /** The needs analyses could not be loaded. */
-  fnaFailed?: boolean;
   netWorth: number;
   totalAssets: number;
   totalLiabilities: number;

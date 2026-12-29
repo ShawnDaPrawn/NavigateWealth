@@ -7,12 +7,10 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { policySchemasQueryOptions } from '../../../../../../shared/api/clientPolicies';
 import { DsButton } from '../../../../layout/page';
-import { fmt, fmtDate } from '../clientOverview/format';
+import { fmtDate, money } from '../clientOverview/format';
 import { portfolioRows, type PortfolioRow } from '../clientOverview/portfolioRows';
 import type { SchemaField } from '../clientOverview/policyFields';
 import type { ClientOverviewData } from '../clientOverview/useClientOverviewData';
-
-const money = (n: number) => fmt(Math.round(n)).replace('R ', 'R\u00a0');
 
 /** The rows arrive sorted by kind; consecutive rows of a kind form a group. */
 function grouped(rows: PortfolioRow[]): { category: string; rows: PortfolioRow[] }[] {
