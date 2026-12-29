@@ -197,6 +197,8 @@ describe('RoA conversational module contracts', () => {
     expect(module.sections.map((s) => s.id)).toEqual(['need', 'recommendation', 'risks']);
     expect(module.sections[1].content).toContain('Discovery Life');
     expect(module.outputValues).toHaveLength(0);
-    expect(compilation.recommendationSummary[0].summary).toContain('shortfall');
+    expect(compilation.recommendationSummary[0].summary).toBe(
+      'We recommend R2m life cover with Discovery Life at R450/month.',
+    );
   });
 });

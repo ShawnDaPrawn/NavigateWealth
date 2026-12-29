@@ -358,6 +358,20 @@ describe('evidence and completion safeguards', () => {
     expect((await send()).isComplete).toBe(true);
   });
 
+  it('says what is still missing when a module is finished by hand, and asks the model nothing', async () => {
+    const completion = { mode: 'manual', minTurns: 1, requireAllUploads: true } as const;
+    const contracts = [contract({ uploads: [quote], completion })];
+    await conversations.startConversations(draftId, contracts, adviser);
+    const finish = () => conversations.complete(draftId, moduleId, contracts, adviser);
+    await expect(finish()).rejects.toThrow('Write at least 1 message in this conversation first.');
+    await conversations.sendMessage(draftId, moduleId, 'R1,000', contracts, adviser);
+    model.mockClear();
+    await expect(finish()).rejects.toThrow('Attach this first: Provider quote.');
+    expect(model).not.toHaveBeenCalled();
+    await conversations.uploadFile(draftId, moduleId, upload, contracts, adviser);
+    expect((await finish()).record.status).toBe('complete');
+  });
+
   it('cannot force completion without usable prose', async () => {
     const contracts = [contract({ openingMessage: '' })];
     await conversations.startConversations(draftId, contracts, adviser);

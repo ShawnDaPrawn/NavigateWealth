@@ -4,7 +4,6 @@
  *
  * The Record of Advice draft lifecycle: save, clone from a finalised version,
  * submit, delete, and the client/adviser snapshots pinned onto each draft.
- * 209 statements, 4% covered.
  *
  * An RoA is the FAIS record of what advice was given, to whom, on what basis.
  * The snapshotting is the part that matters: a finalised RoA has to keep the
@@ -15,9 +14,6 @@
  * KV — so `buildClientContext`, `buildAdviserSnapshot` and the audit-event
  * appending are exercised rather than mocked. Stubbed: the blob storage and the
  * PDF/DOCX generators, which are the two real IO boundaries.
- *
- * One behaviour is asserted as a DEFECT and flagged at its test: deleting a
- * draft leaves its evidence blobs in the bucket.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -70,12 +66,17 @@ vi.mock('../advice-engine/advice-engine-roa-document-gen.ts', () => ({
 }));
 
 import { kvStore } from './helpers/contract-harness.ts';
+import type { RoAModuleContract } from '../advice-engine/advice-engine-roa-contract-types.ts';
+import type { RoAModuleConversationRecord } from '../advice-engine/advice-engine-roa-draft-types.ts';
 
-const { AdviceEngineRoAService, CONVERSATION_PREFIX } =
-  await import('../advice-engine/advice-engine-roa-service.ts');
+const { AdviceEngineRoAService } = await import('../advice-engine/advice-engine-roa-service.ts');
+const { AdviceEngineRoAConversationService } =
+  await import('../advice-engine/advice-engine-roa-conversation.ts');
 const { ValidationError, NotFoundError } = await import('../error.middleware.ts');
 
 const service = new AdviceEngineRoAService();
+const conversations = new AdviceEngineRoAConversationService();
+const CONVERSATION_PREFIX = 'roa:conversation:';
 
 const CLIENT = 'client-1';
 const ADVISER = { id: 'adviser-1', email: 'adviser@navigatewealth.co' };
@@ -366,6 +367,47 @@ describe('cloneDraftFromFinal', () => {
       version: 3,
       status: 'final',
       lockedAt: '2026-03-01T09:00:00.000Z',
+    });
+  });
+
+  describe('the conversations its modules were written in', () => {
+    const talk = (draftId: string, moduleId: string) =>
+      kvStore.get(`${CONVERSATION_PREFIX}${draftId}:${moduleId}`) as RoAModuleConversationRecord;
+    const said = [{ id: 'm1', role: 'user', content: 'She wants cover to 65', createdAt: '' }];
+
+    async function finalisedWithTalk() {
+      const source = await finalised();
+      kvStore.set(DRAFT_KEY(source.id), {
+        ...source,
+        moduleConversationStatus: { risk: 'complete' },
+      });
+      const record = { draftId: source.id, moduleId: 'risk', status: 'complete', messages: said };
+      kvStore.set(`${CONVERSATION_PREFIX}${source.id}:risk`, { ...record, uploads: [] });
+      return source;
+    }
+
+    it('come along, so the finished modules stay finished when the adviser opens them', async () => {
+      const source = await finalisedWithTalk();
+      const { id } = await service.cloneDraftFromFinal(source.id, ADVISER);
+      expect(talk(id, 'risk')).toMatchObject({ draftId: id, status: 'complete', messages: said });
+
+      const contract = {
+        id: 'risk',
+        title: 'Risk',
+        authoringMode: 'conversation',
+        conversation: { openingMessage: 'Shall we begin?' },
+      } as RoAModuleContract;
+      const { progress } = await conversations.startConversations(id, [contract], ADVISER);
+      expect(progress.allComplete).toBe(true);
+      expect(talk(id, 'risk').messages).toEqual(said);
+    });
+
+    it('go with the new version when that is discarded, and stay on the finalised record', async () => {
+      const source = await finalisedWithTalk();
+      const { id } = await service.cloneDraftFromFinal(source.id, ADVISER);
+      await service.deleteDraft(id, ADVISER);
+      expect(talk(id, 'risk')).toBeUndefined();
+      expect(talk(source.id, 'risk')).toMatchObject({ draftId: source.id, messages: said });
     });
   });
 

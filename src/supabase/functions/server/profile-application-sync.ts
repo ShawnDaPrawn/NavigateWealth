@@ -136,6 +136,9 @@ const SKELETON_FIELDS: Record<string, string> = {
   cellphone: 'phoneNumber',
 };
 
+/** What else that block can hold. Read from there, never copied into it. */
+const SKELETON_IDENTITY = { idNumber: 'idNumber', passportNumber: 'passportNumber' };
+
 // The portal can send a follow-up name-only patch. Preserve the rest of the
 // nested record and keep older readers in sync with flat profile edits.
 export function mergeProfileChanges(
@@ -167,7 +170,7 @@ export function mergeProfileChanges(
 export function flatProfile(profile: Record<string, unknown>): Record<string, unknown> {
   const nested = (profile.personalInformation ?? {}) as Record<string, unknown>;
   const flat = { ...profile };
-  for (const [field, key] of Object.entries(SKELETON_FIELDS)) {
+  for (const [field, key] of Object.entries({ ...SKELETON_FIELDS, ...SKELETON_IDENTITY })) {
     const value = nested[field];
     // Until 2026-12 a sign-up stored "single" for everybody.
     const signUpsOwn = key === 'maritalStatus' && !isAnswer(key, value);

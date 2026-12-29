@@ -4,9 +4,8 @@ import { Label } from '../../../../../ui/label';
 import { Textarea } from '../../../../../ui/textarea';
 import { MessageSquare, Save } from 'lucide-react';
 import { RoADraft, RoAModule } from '../DraftRoAInterface';
-import { getFallbackRuntimeModule } from '../../roaModuleRuntime';
+import { getFallbackRuntimeModule, isConversationModule } from '../../roaModuleRuntime';
 import type { RoAModuleNarrative } from '../../types';
-import { isConversationModule } from './roaReviewRender';
 import type { NarrativeEdits } from './useNarrativeEdits';
 
 interface ModuleNarrativesEditorProps {

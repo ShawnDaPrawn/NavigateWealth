@@ -19,7 +19,8 @@ import { roaApi } from '../api';
 import { adviceEngineKeys } from '../hooks/queryKeys';
 import {
   getFallbackRuntimeModules,
-  getModuleRuntimeStatus,
+  isConversationModule,
+  isModuleComplete,
   moduleContractToRuntimeModule,
 } from '../roaModuleRuntime';
 import { ErrorState, useBreadcrumbTrail, useConfirm } from '../../../layout/page';
@@ -31,14 +32,6 @@ export type { RoADraft, RoAModule, RoAField, RoAEvidenceItem };
  * whole draft, with its id, is the server's newest copy of it.
  */
 export type RoADraftUpdate = Partial<RoADraft> | ((current: RoADraft) => Partial<RoADraft>);
-
-/**
- * Conversation is the default authoring mode; only modules explicitly set to
- * 'form' use the legacy form details flow.
- */
-function isConversationModule(module: RoAModule | undefined): boolean {
-  return (module?.authoringMode ?? 'conversation') !== 'form';
-}
 
 const STEPS = [
   { id: 'start', title: 'Start', description: 'Begin RoA draft' },
@@ -143,6 +136,7 @@ export function DraftRoAInterface() {
   const contractModules = activeContracts.map(moduleContractToRuntimeModule);
   const availableModules =
     contractModules.length > 0 ? contractModules : getFallbackRuntimeModules();
+  const moduleOf = (moduleId: string) => availableModules.find(({ id }) => id === moduleId);
 
   // Track which drafts have already had their conversation started so we only
   // POST /conversation/start once per draft when entering the conversation step.
@@ -155,7 +149,7 @@ export function DraftRoAInterface() {
     if (startedConversationFor.current.has(draftId)) return;
     // Only relevant when at least one selected module uses conversation mode.
     const hasConversationModule = roaDraft.selectedModules.some((moduleId) =>
-      isConversationModule(availableModules.find((module) => module.id === moduleId)),
+      isConversationModule(moduleOf(moduleId)),
     );
     if (!hasConversationModule) return;
 
@@ -365,21 +359,9 @@ export function DraftRoAInterface() {
       case 3: // Conversation (form fallback per module)
         return (
           roaDraft &&
-          roaDraft.selectedModules.every((moduleId) => {
-            const module = availableModules.find((item) => item.id === moduleId);
-            if (isConversationModule(module)) {
-              // Conversation modules are complete when the backend marks them so.
-              return roaDraft.moduleConversationStatus?.[moduleId] === 'complete';
-            }
-            // Legacy form modules still use the runtime form status.
-            const moduleData = roaDraft.moduleData[moduleId];
-            if (!module || !moduleData) return false;
-            return getModuleRuntimeStatus(
-              module,
-              moduleData,
-              roaDraft.moduleEvidence?.[moduleId] || {},
-            ).complete;
-          })
+          roaDraft.selectedModules.every((moduleId) =>
+            isModuleComplete(roaDraft, moduleId, moduleOf(moduleId)),
+          )
         );
       case 4: // Review
         return true;
@@ -403,6 +385,7 @@ export function DraftRoAInterface() {
             isLoadingDrafts={isLoadingDrafts}
             draftsError={draftsError as Error | null}
             onRetryDrafts={() => void refetchDrafts()}
+            modules={availableModules}
             isCreating={isAutoSaving}
           />
         );
@@ -428,9 +411,7 @@ export function DraftRoAInterface() {
             draft={roaDraft}
             onUpdate={updateDraft}
             modules={availableModules}
-            onAllComplete={() => {
-              if (canProceed()) handleNext();
-            }}
+            onAllComplete={() => void handleNext()}
           />
         );
       case 4:

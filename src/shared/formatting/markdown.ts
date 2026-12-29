@@ -336,3 +336,40 @@ function countPoints(blocks: MarkdownBlock[]): MarkdownBlock[] {
   }
   return blocks;
 }
+
+/**
+ * A text in one running line, for a summary of it: its points and the rows of
+ * its tables parted by semicolons, its titles left out.
+ */
+export function runningText(content: string): string {
+  let line = '';
+  let before: 'text' | 'item' | 'gap' = 'gap';
+  const say = (kind: 'text' | 'item', spans: readonly Span[]) => {
+    const words = textOf(spans).replace(/\s+/g, ' ').trim();
+    if (!words) return;
+    if (line && !/[.!?:;,…]$/.test(line)) {
+      if (kind === 'item') line += before === 'item' ? ';' : ':';
+      else if (before !== 'text') line += '.';
+    }
+    line += (line && ' ') + words;
+    before = kind;
+  };
+  const add = (blocks: readonly MarkdownBlock[]) => {
+    for (const block of blocks) {
+      if (block.kind === 'text' || block.kind === 'item') {
+        say(block.kind, block.spans);
+      } else if (block.kind === 'table') {
+        for (const row of block.rows) {
+          const cells = row.map(textOf).filter((cell) => cell.trim());
+          say('item', [{ text: cells.join(', ') }]);
+        }
+      } else if (block.kind === 'quote') {
+        add(block.blocks);
+      } else if (before === 'text') {
+        before = 'gap';
+      }
+    }
+  };
+  add(readMarkdown(content));
+  return line;
+}

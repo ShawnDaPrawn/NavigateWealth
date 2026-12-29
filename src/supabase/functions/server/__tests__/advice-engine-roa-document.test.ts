@@ -121,6 +121,22 @@ describe('the PDF', () => {
     expect(text).toContain('• Costs are shown per year.');
   });
 
+  it('marks every page of a draft, and none of a final record', async () => {
+    const long = compiled('Line.\n\n'.repeat(80));
+    const draft = await readPdfPages(await fileOf(long));
+    expect(draft.length).toBeGreaterThan(2);
+    for (const page of draft) expect(page).toMatch(/DRAFT .*Version 1 \| DRAFT/);
+    const final = await readPdfPages(await fileOf({ ...long, status: 'final' }));
+    for (const page of final) {
+      expect(page).not.toContain('DRAFT');
+      expect(page).toContain('Version 1 | Final');
+    }
+  });
+
+  it('says when it was made by the clock in South Africa', async () => {
+    expect(await pdfOf('Text')).toContain('Generated: 29 Dec 2026, 03:40 | Version 1');
+  });
+
   it('keeps every text between its margins', async () => {
     const wide = 'W'.repeat(30);
     const pages = await readPdfTexts(
@@ -131,7 +147,8 @@ describe('the PDF', () => {
         }),
       ),
     );
-    const texts = pages.flat().filter(({ text }) => text.trim());
+    // The mark of a draft lies across the page.
+    const texts = pages.flat().filter(({ text }) => text.trim() && text !== 'DRAFT');
     expect(Math.min(...texts.map(({ from }) => from))).toBeGreaterThanOrEqual(48);
     expect(Math.max(...texts.map(({ to }) => to))).toBeLessThanOrEqual(547.1);
   });
@@ -192,7 +209,7 @@ describe('the Word file', () => {
 
   it('says on its first page whether it is a draft', async () => {
     const { paragraphs } = await docxOf('Text');
-    expect(paragraphs.find((text) => text.startsWith('Generated'))).toMatch(/Version 1 \| draft$/);
+    expect(paragraphs.find((text) => text.startsWith('Generated'))).toMatch(/Version 1 \| DRAFT$/);
   });
 
   it('gives a table the width of its words, and the titles their level', async () => {
@@ -203,6 +220,17 @@ describe('the Word file', () => {
     expect(styles).toEqual(
       expect.arrayContaining(['Title', 'Heading1', 'Heading2', 'Heading3', 'ListParagraph']),
     );
+  });
+
+  it.each([
+    ['draft', 'Version 1 | DRAFT'],
+    ['final', 'Version 1 | Final'],
+  ] as const)('says at the top of every page that it is a %s record', async (status, says) => {
+    const zip = await JSZip.loadAsync(
+      await createCanonicalRoADocx({ ...compiled('Text'), status }, kit),
+    );
+    const [header] = zip.file(/^word\/header\d+\.xml$/);
+    expect(await header.async('string')).toContain(says);
   });
 
   it('draws the logo in its own shape, and is made without one that cannot be read', async () => {

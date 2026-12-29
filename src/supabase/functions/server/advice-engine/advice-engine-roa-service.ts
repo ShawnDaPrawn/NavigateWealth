@@ -78,12 +78,15 @@ import type {
   RoAValidationResult,
 } from './advice-engine-roa-draft-types.ts';
 import { getErrMsg } from '../shared-logger-utils.ts';
+import {
+  copyConversations,
+  removeConversations,
+} from '../repositories/roa-conversations-repository.ts';
 
 const log = createModuleLogger('advice-engine-roa-service');
 
 const DRAFT_PREFIX = 'roa:draft:';
 /** Per-module conversation transcripts (distinct namespace so it never pollutes draft listings). */
-export const CONVERSATION_PREFIX = 'roa:conversation:';
 const CLIENT_DRAFT_PREFIX = (clientId: string) => `roa:client:${clientId}:draft:`;
 const ADVISER_DRAFT_PREFIX = (adviserId: string) => `roa:adviser:${adviserId}:draft:`;
 const EVIDENCE_PREFIX = 'roa:evidence:';
@@ -314,6 +317,8 @@ export class AdviceEngineRoAService {
       ),
     };
 
+    // First, so that no version is ever open whose finished modules have lost their conversation.
+    await copyConversations(source.id, newId);
     await this.writeDraft(newDraft);
 
     log.info('Branched RoA draft from finalised record', {
@@ -555,12 +560,7 @@ export class AdviceEngineRoAService {
       }
     }
 
-    // Per-module conversation transcripts live in a distinct namespace.
-    const conversationRecords = await kv.getByPrefix(`${CONVERSATION_PREFIX}${draftId}:`);
-    for (const record of conversationRecords) {
-      const moduleId = readString(asRecord(record).moduleId);
-      if (moduleId) keysToDelete.push(`${CONVERSATION_PREFIX}${draftId}:${moduleId}`);
-    }
+    await removeConversations(draftId);
 
     const uniqueKeys = [...new Set(keysToDelete.filter(Boolean))];
 

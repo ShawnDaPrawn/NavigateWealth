@@ -31,13 +31,21 @@ export interface UseRoAModuleChatReturn {
   status: RoAModuleConversationStatus;
   isComplete: boolean;
   isLoading: boolean;
+  /** What the server holds: null until it has answered, and for a module nobody has spoken in. */
   conversation: RoAModuleConversationRecord | null;
+  /** The conversation could not be read, so an empty transcript says nothing. */
+  loadError: Error | null;
+  reload: () => void;
   sendMessage: (text: string) => Promise<void>;
   uploadFile: (uploadId: string, file: File) => Promise<void>;
-  completeModule: () => Promise<void>;
+  /** Resolves with how far the module is then: the server can leave it open. */
+  completeModule: () => Promise<RoAModuleConversationStatus>;
 }
 
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+
+const STILL_OPEN =
+  "This module is not finished yet. Read the assistant's last message, then try again.";
 
 /**
  * Read a file as a base64 data URL (mirrors RoAStepModuleDetails).
@@ -72,7 +80,12 @@ export function useRoAModuleChat({
   const [messages, setMessages] = useState<RoAConvMessage[]>([]);
   const [status, setStatus] = useState<RoAModuleConversationStatus>('pending');
 
-  const { data: conversation = null, isLoading } = useQuery({
+  const {
+    data: conversation = null,
+    isLoading,
+    error: loadError,
+    refetch,
+  } = useQuery({
     queryKey: conversationKey(draftId, moduleId),
     queryFn: async () => {
       const response = await roaApi.getModuleConversation(draftId, moduleId);
@@ -93,15 +106,18 @@ export function useRoAModuleChat({
     }
   }, [conversation, moduleId, draftId]);
 
+  const storedStatus = conversation?.status;
   const applyConversation = useCallback(
     (next: RoAModuleConversationRecord) => {
       setMessages(next.messages || []);
       setStatus(next.status || 'pending');
       queryClient.setQueryData(conversationKey(draftId, moduleId), next);
-      // The draft carries moduleConversationStatus/narratives — keep it fresh.
-      queryClient.invalidateQueries({ queryKey: adviceEngineKeys.roa.draft(draftId) });
+      // The list of drafts says how far each one is.
+      if (next.status !== storedStatus) {
+        void queryClient.invalidateQueries({ queryKey: adviceEngineKeys.roa.drafts() });
+      }
     },
-    [draftId, moduleId, queryClient],
+    [draftId, moduleId, queryClient, storedStatus],
   );
 
   // ==========================================================================
@@ -171,8 +187,9 @@ export function useRoAModuleChat({
     mutationFn: async () => {
       return roaApi.completeModule(draftId, moduleId);
     },
-    onSuccess: (data) => {
-      applyConversation(data.conversation);
+    onSuccess: ({ conversation: reached }) => {
+      applyConversation(reached);
+      if (reached.status !== 'complete') toast.error(STILL_OPEN);
     },
     onError: (error: Error) => {
       toast.error(error.message || 'Failed to complete module');
@@ -199,9 +216,10 @@ export function useRoAModuleChat({
     [uploadFileMutation],
   );
 
-  const completeModule = useCallback(async (): Promise<void> => {
-    await completeModuleMutation.mutateAsync();
-  }, [completeModuleMutation]);
+  const completeModule = useCallback(
+    async () => (await completeModuleMutation.mutateAsync()).conversation.status,
+    [completeModuleMutation],
+  );
 
   return {
     messages,
@@ -213,6 +231,8 @@ export function useRoAModuleChat({
       uploadFileMutation.isPending ||
       completeModuleMutation.isPending,
     conversation,
+    loadError: conversation ? null : loadError,
+    reload: () => void refetch(),
     sendMessage,
     uploadFile,
     completeModule,

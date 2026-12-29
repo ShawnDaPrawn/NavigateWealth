@@ -236,7 +236,7 @@ describe('client and module capture', () => {
       await waitFor(() => expect(focus).toHaveBeenCalledOnce());
       restore();
       await waitFor(() =>
-        expect(onUpdate).toHaveBeenCalledWith({
+        expect(onUpdate.mock.lastCall?.[0](draft)).toEqual({
           moduleConversationStatus: { [moduleId]: 'complete' },
         }),
       );

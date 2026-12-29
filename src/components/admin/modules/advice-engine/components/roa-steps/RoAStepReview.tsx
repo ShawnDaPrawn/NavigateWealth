@@ -10,7 +10,12 @@ import type { RoADraft, RoADraftUpdate, RoAModule } from '../DraftRoAInterface';
 import { useClient } from '../../hooks/useClient';
 import { roaApi } from '../../api';
 import { Notice } from '../../../../layout/page';
-import { getFallbackRuntimeModule, getModuleRuntimeStatus } from '../../roaModuleRuntime';
+import {
+  getFallbackRuntimeModule,
+  getModuleRuntimeStatus,
+  isConversationModule,
+  isModuleComplete,
+} from '../../roaModuleRuntime';
 import type { RoAGeneratedDocument } from '../../types';
 import {
   AlertTriangle,
@@ -32,7 +37,6 @@ import {
   renderCompiledSection,
   renderGeneratedDocuments,
   renderRecommendationSummary,
-  isConversationModule,
 } from './roaReviewRender';
 import { ModuleNarrativesEditor } from './ModuleNarrativesEditor';
 import type { NarrativeEdits } from './useNarrativeEdits';
@@ -94,16 +98,10 @@ export function RoAStepReview({
     const module =
       modules?.find((item) => item.id === moduleId) || getFallbackRuntimeModule(moduleId);
     if (!module) return { id: moduleId, label: moduleId, ready: false, note: 'unknown module' };
-    // Conversation modules are complete when the backend marks the conversation
-    // complete (they carry no form moduleData to score).
+    const ready = isModuleComplete(draft, moduleId, module);
     if (isConversationModule(module)) {
-      const ready = draft.moduleConversationStatus?.[moduleId] === 'complete';
-      return {
-        id: moduleId,
-        label: module.title,
-        ready,
-        note: ready ? undefined : 'conversation not finished',
-      };
+      const note = ready ? undefined : 'conversation not finished';
+      return { id: moduleId, label: module.title, ready, note };
     }
     const status = getModuleRuntimeStatus(
       module,
@@ -114,7 +112,7 @@ export function RoAStepReview({
     return {
       id: moduleId,
       label: module.title,
-      ready: status.complete,
+      ready,
       note: missing > 0 ? `${missing} ${missing === 1 ? 'item' : 'items'} missing` : undefined,
     };
   });
@@ -461,7 +459,7 @@ export function RoAStepReview({
 
       {renderGeneratedDocuments(draft.generatedDocuments, downloadDocument)}
 
-      {renderAuditTrail(draft.auditEvents)}
+      {renderAuditTrail(draft.auditEvents, draft.adviserSnapshot)}
 
       {draft.validationResults &&
         (!draft.validationResults.valid || draft.validationResults.warnings.length > 0) && (
@@ -546,7 +544,7 @@ export function RoAStepReview({
                 </Label>
                 <p className="text-xs text-muted-foreground">
                   This RoA will be saved to the client file and must comply with FAIS requirements.
-                  Documents will be watermarked as &quot;DRAFT&quot; until marked as final.
+                  Every page is marked &quot;DRAFT&quot; until the RoA is finalised.
                 </p>
               </div>
             </div>

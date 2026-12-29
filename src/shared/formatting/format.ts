@@ -81,17 +81,22 @@ export function formatDateTime(date: string | Date): string {
   return `${formatDate(date)} ${formatTime(date)}`;
 }
 
+/** For the server, whose own clock is two hours behind. */
+export const SA_TIME = 'Africa/Johannesburg';
+
 /** The day as the app writes it, "02 Nov 2026", whatever language the browser is set to. */
-export function formatDay(date: string | number | Date): string {
+export function formatDay(date: string | number | Date, timeZone?: string): string {
   const when = new Date(date);
   if (Number.isNaN(when.getTime())) return '—';
-  return formatDate(when, { day: '2-digit', month: 'short', year: 'numeric' });
+  return formatDate(when, { day: '2-digit', month: 'short', year: 'numeric', timeZone });
 }
 
 /** The day and the time: "02 Nov 2026, 14:30". */
-export function formatDayTime(date: string | number | Date): string {
+export function formatDayTime(date: string | number | Date, timeZone?: string): string {
   const when = new Date(date);
-  return Number.isNaN(when.getTime()) ? '—' : `${formatDay(when)}, ${formatTime(when)}`;
+  return Number.isNaN(when.getTime())
+    ? '—'
+    : `${formatDay(when, timeZone)}, ${formatTime(when, { timeZone })}`;
 }
 
 /** Human file size with the largest fitting unit: "1.5 KB", "2.34 MB", "0 Bytes". */

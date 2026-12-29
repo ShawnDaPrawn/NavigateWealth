@@ -27,23 +27,19 @@ export function mapNarrative(
   return { moduleId, sections: mapped, generatedAt: new Date().toISOString() };
 }
 
-export function completionGuardsPass(
+/** What the contract asks for before a module may be finished, as a sentence; '' when all is there. */
+export function stillMissing(
   contract: RoAModuleContract,
   record: RoAModuleConversationRecord,
-): boolean {
-  const completion = contract.conversation?.completion;
-  if (!completion) return true;
-  const userTurns = record.messages.filter((m) => m.role === 'user').length;
-  if (completion.minTurns && userTurns < completion.minTurns) return false;
-  if (completion.requireAllUploads) {
-    const requiredIds = (contract.conversation?.uploads || [])
-      .filter((u) => u.required)
-      .map((u) => u.id);
-    const presentUploadIds = new Set(
-      record.uploads.map((u) => u.uploadId).filter((id): id is string => !!id),
-    );
-    // Every required upload id must be satisfied by an attached file.
-    if (!requiredIds.every((id) => presentUploadIds.has(id))) return false;
+): string {
+  const { completion, uploads = [] } = contract.conversation ?? {};
+  const minTurns = completion?.minTurns ?? 0;
+  if (record.messages.filter((m) => m.role === 'user').length < minTurns) {
+    return `Write at least ${minTurns} message${minTurns === 1 ? '' : 's'} in this conversation first.`;
   }
-  return true;
+  if (!completion?.requireAllUploads) return '';
+  // Every required upload id must be satisfied by an attached file.
+  const attached = new Set(record.uploads.map((u) => u.uploadId));
+  const missing = uploads.filter((u) => u.required && !attached.has(u.id));
+  return missing.length ? `Attach this first: ${missing.map((u) => u.label).join(', ')}.` : '';
 }

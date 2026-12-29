@@ -323,6 +323,30 @@ export function getModuleRuntimeStatus(
   };
 }
 
+/** Conversation is the default authoring mode; only a module set to 'form' is filled in by hand. */
+export function isConversationModule(module: RoAModule | undefined): boolean {
+  return (module?.authoringMode ?? 'conversation') !== 'form';
+}
+
+/**
+ * Whether a module of a draft needs nothing more. A conversation is finished
+ * once the server says so, a form when nothing it requires is missing.
+ */
+export function isModuleComplete(
+  draft: Pick<RoADraft, 'moduleData' | 'moduleEvidence' | 'moduleConversationStatus'>,
+  moduleId: string,
+  module: RoAModule | undefined,
+): boolean {
+  if (!module || isConversationModule(module)) {
+    return draft.moduleConversationStatus?.[moduleId] === 'complete';
+  }
+  return getModuleRuntimeStatus(
+    module,
+    draft.moduleData[moduleId],
+    draft.moduleEvidence?.[moduleId],
+  ).complete;
+}
+
 function findOutputValue(key: string, moduleData: Record<string, unknown>): unknown {
   const candidates = [key, snakeCase(key), camelCase(key)];
   for (const candidate of candidates) {

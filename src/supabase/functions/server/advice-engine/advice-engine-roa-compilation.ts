@@ -1,4 +1,12 @@
+import { codeInWords, codesInWords } from '../../../../shared/fna-calculations/words.ts';
+import { runningText } from '../../../../shared/formatting/markdown.ts';
 import { ValidationError } from '../error.middleware.ts';
+import {
+  clientSections,
+  occupationOf,
+  postalLine,
+  riskCategoryOf,
+} from './advice-engine-roa-client.ts';
 import type { RoAModuleContract } from './advice-engine-roa-contract-types.ts';
 import type {
   JsonRecord,
@@ -11,24 +19,21 @@ import type {
   RoARecommendationSummary,
 } from './advice-engine-roa-draft-types.ts';
 import {
+  answerInWords,
   asRecord,
   compactList,
+  dayInWords,
   escapeHtml,
   findDataValue,
   formatLabel,
-  hasValue,
+  linesFromPairs,
   markdownishToHtml,
+  momentInWords,
   readString,
   renderTemplate,
+  snakeCase,
   valueToHumanText,
 } from './advice-engine-roa-utils.ts';
-
-function linesFromPairs(pairs: Array<[string, unknown]>): string {
-  const lines = pairs
-    .filter(([, value]) => hasValue(value))
-    .map(([label, value]) => `${label}: ${valueToHumanText(value)}`);
-  return lines.length > 0 ? lines.join('\n') : 'No information recorded in this section.';
-}
 
 export function buildSourceMap(): Record<string, string> {
   return {
@@ -69,25 +74,12 @@ export function buildDataQuality(snapshot: RoAClientSnapshot): {
         snapshot.profile?.phoneNumber,
       ),
     ],
-    [
-      'Residential address',
-      Object.keys(asRecord(contact.residentialAddress)).length > 0 ||
-        !!readString(snapshot.profile?.residentialAddressLine1),
-    ],
+    ['Residential address', !!postalLine(contact.residentialAddress)],
     [
       'Employment or occupation',
-      !!readString(
-        employment.status,
-        employment.occupation,
-        snapshot.profile?.employmentStatus,
-        snapshot.profile?.occupation,
-      ),
+      !!readString(employment.employmentStatus, occupationOf(employment)),
     ],
-    [
-      'Risk profile',
-      !!snapshot.riskProfile ||
-        !!readString(asRecord(snapshot.profile?.riskAssessment).riskCategory),
-    ],
+    ['Risk profile', !!riskCategoryOf(snapshot)],
   ];
 
   for (const [label, present] of checks) {
@@ -106,104 +98,34 @@ export function buildDataQuality(snapshot: RoAClientSnapshot): {
   return { missing, warnings, completenessScore };
 }
 
-function buildClientProfileSummary(client: RoAClientSnapshot | undefined): RoACompiledSection[] {
-  if (!client) {
-    return [
-      {
-        id: 'client_profile_summary',
-        title: 'Client Profile Summary',
-        content: 'No client profile snapshot is attached to this RoA.',
-      },
-    ];
-  }
-
-  const personal = asRecord(client.personalInformation);
-  const contact = asRecord(client.contactInformation);
-  const employment = asRecord(client.employmentInformation);
-  const financial = asRecord(client.financialInformation);
-  const risk = asRecord(client.riskProfile);
-
-  return [
-    {
-      id: 'client_personal_details',
-      title: 'Personal And Contact Details',
-      content: linesFromPairs([
-        ['Client', client.displayName],
-        ['ID or passport', readString(personal.idNumber, personal.passportNumber)],
-        ['Date of birth', readString(personal.dateOfBirth)],
-        ['Nationality', readString(personal.nationality)],
-        ['Marital status', readString(personal.maritalStatus)],
-        ['Email', readString(contact.email, personal.email)],
-        ['Cellphone', readString(contact.cellphone, personal.cellphone, personal.phoneNumber)],
-        ['Residential address', contact.residentialAddress],
-      ]),
-    },
-    {
-      id: 'client_family_employment',
-      title: 'Family, Employment And Income',
-      content: linesFromPairs([
-        [
-          'Family members or dependants',
-          client.familyMembers.length > 0
-            ? `${client.familyMembers.length} recorded`
-            : 'None recorded',
-        ],
-        ['Employment status', readString(employment.employmentStatus, employment.status)],
-        [
-          'Occupation or employer',
-          readString(
-            employment.occupation,
-            employment.employerName,
-            employment.selfEmployedCompanyName,
-          ),
-        ],
-        ['Gross monthly income', readString(employment.grossMonthlyIncome, financial.grossIncome)],
-        ['Net monthly income', readString(employment.netMonthlyIncome, financial.netIncome)],
-        ['Monthly expenses', readString(financial.monthlyExpenses)],
-      ]),
-    },
-    {
-      id: 'client_financial_position',
-      title: 'Financial Position Snapshot',
-      content: linesFromPairs([
-        ['Assets recorded', client.assets.length],
-        ['Liabilities recorded', client.liabilities.length],
-        ['Policies recorded', client.policies.length],
-        [
-          'Risk profile',
-          readString(
-            risk.riskCategory,
-            risk.category,
-            risk.profile,
-            asRecord(financial.riskAssessment).riskCategory,
-          ),
-        ],
-        ['Goals or objectives', financial.goals],
-      ]),
-    },
-  ];
-}
-
+/** What the advice rests on: only what was there, and from which day it is. */
 function buildInformationReliedUpon(
   draft: RoADraftRecord,
   contracts: RoAModuleContract[],
 ): string[] {
+  const { clientSnapshot: client, adviserSnapshot: adviser } = draft;
   const sources = new Set<string>();
-  if (draft.clientSnapshot)
-    sources.add(`Client profile snapshot captured ${draft.clientSnapshot.capturedAt}`);
-  if (draft.adviserSnapshot)
-    sources.add(`Adviser profile snapshot captured ${draft.adviserSnapshot.capturedAt}`);
-  if (draft.clientSnapshot?.policies?.length)
-    sources.add(`Policy register (${draft.clientSnapshot.policies.length} active policy records)`);
-  if (draft.clientSnapshot?.riskProfile) sources.add('Client risk profile');
-  if (draft.clientSnapshot?.clientKeys) sources.add('Client financial key totals');
+  if (client) sources.add(`Client profile as on ${momentInWords(client.capturedAt)}`);
+  if (adviser) sources.add(`Adviser profile as on ${momentInWords(adviser.capturedAt)}`);
+  if (client?.policies?.length) {
+    const count = client.policies.length;
+    sources.add(`Policy register (${count} active ${count === 1 ? 'policy' : 'policies'})`);
+  }
+  if (client && riskCategoryOf(client)) sources.add('Client risk profile');
+  if (client?.clientKeys) sources.add('Client financial key totals');
 
   for (const contract of contracts) {
     if (!draft.selectedModules.includes(contract.id)) continue;
-    for (const inputSource of contract.input.sources) {
-      sources.add(
-        `${contract.title}: ${inputSource.label}${inputSource.required ? ' (required source)' : ''}`,
-      );
+    for (const { label, type, sourcePath } of contract.input.sources) {
+      if (type === 'fna') {
+        const published = client?.publishedAnalyses?.[sourcePath?.split('.').pop() ?? ''];
+        if (published) {
+          sources.add(`${contract.title}: ${label}, published ${dayInWords(published)}`);
+        }
+      } else if (type === 'moduleInput' || type === 'calculated' || type === 'manual') {
+        sources.add(`${contract.title}: ${label}`);
+      }
+      // The profiles and the register stand above, the files below by their names.
     }
   }
 
@@ -222,49 +144,43 @@ function buildModuleOutputValues(
   moduleOutput: JsonRecord,
 ): Array<{ label: string; value: string }> {
   const outputValues = asRecord(moduleOutput.values);
-  const fields =
-    contract.output.fields.length > 0
-      ? contract.output.fields
-      : contract.formSchema.sections.flatMap((section) =>
-          section.fields.map((field) => ({
-            key: field.key,
-            label: field.label,
-            type: 'string' as const,
-            required: Boolean(field.required),
-          })),
-        );
+  const asked = contract.formSchema.sections.flatMap((section) => section.fields);
+  // The form knows what an amount is; the output calls it a number.
+  const typeOf = new Map<string, string>(asked.map(({ key, type }) => [snakeCase(key), type]));
+  const fields = contract.output.fields.length > 0 ? contract.output.fields : asked;
 
-  return fields.map((field) => ({
-    label: field.label || formatLabel(field.key),
-    value: valueToHumanText(findDataValue(field.key, outputValues, moduleData)),
+  return fields.map(({ key, label, type }) => ({
+    label: label || formatLabel(key),
+    value: answerInWords(
+      findDataValue(key, outputValues, moduleData),
+      typeOf.get(snakeCase(key)) ?? type,
+    ),
   }));
 }
 
-function buildModuleSummary(
-  contract: RoAModuleContract,
-  outputValues: Array<{ label: string; value: string }>,
-): string {
-  const recordedValues = outputValues.filter((item) => item.value !== 'Not recorded').slice(0, 3);
-  if (recordedValues.length === 0) {
-    return `${contract.title} has been completed using the configured ${contract.output.normalizedKey} module contract.`;
-  }
-  return `${contract.title}: ${recordedValues.map((item) => `${item.label} - ${item.value}`).join('; ')}.`;
+/** A module in a sentence or two. Its title stands wherever this is shown. */
+function buildModuleSummary(outputValues: Array<{ label: string; value: string }>): string {
+  const recorded = outputValues.filter((item) => item.value !== 'Not recorded').slice(0, 3);
+  return recorded.length > 0
+    ? `${recorded.map((item) => `${item.label}: ${item.value}`).join('; ')}.`
+    : 'No values have been recorded for this module.';
 }
 
-function buildNarrativeSummary(
-  contract: RoAModuleContract,
-  sections: Array<{ title: string; content: string }>,
-): string {
-  const firstWithContent = sections.find((section) => section.content && section.content.trim());
-  if (!firstWithContent) {
-    return `${contract.title} was completed through the conversational advice flow.`;
-  }
-  const plain = firstWithContent.content
-    .replace(/[#*_>`-]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const snippet = plain.length > 260 ? `${plain.slice(0, 257)}…` : plain;
-  return `${contract.title}: ${snippet}`;
+/** The start of what a conversation recommends, or of its first section. */
+function buildNarrativeSummary(sections: RoACompiledSection[]): string {
+  const recommends = ({ id, title }: RoACompiledSection) => /recommend/i.test(`${id} ${title}`);
+  const text = [...sections.filter(recommends), ...sections]
+    .map(({ content }) => runningText(content))
+    .find(Boolean);
+  return text ? shortened(text, 260) : 'No advice text has been written for this module yet.';
+}
+
+/** Whole sentences as far as they fit, else whole words. */
+function shortened(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  const start = text.slice(0, limit);
+  const sentences = start.match(/^.*(?<!\be\.g|\bi\.e)[.!?](?=\s+\p{Lu})/su)?.[0] ?? '';
+  return sentences.length > limit / 3 ? sentences : `${start.replace(/\s+\S*$/, '')}…`;
 }
 
 function buildNeedsAndObjectives(draft: RoADraftRecord, modules: RoACompiledModule[]): string[] {
@@ -349,7 +265,7 @@ export function buildCanonicalRoACompilation(input: {
         contractSchemaVersion: contract.schemaVersion,
         normalizedKey: contract.output.normalizedKey,
         compilerHints: contract.compilerHints,
-        summary: buildNarrativeSummary(contract, sections),
+        summary: buildNarrativeSummary(sections),
         outputValues: [],
         evidence,
         sections,
@@ -389,7 +305,7 @@ export function buildCanonicalRoACompilation(input: {
       contractSchemaVersion: contract.schemaVersion,
       normalizedKey: contract.output.normalizedKey,
       compilerHints: contract.compilerHints,
-      summary: buildModuleSummary(contract, outputValues),
+      summary: buildModuleSummary(outputValues),
       outputValues,
       evidence,
       sections,
@@ -398,7 +314,7 @@ export function buildCanonicalRoACompilation(input: {
   });
 
   const { scopeAndPurpose, synopsis } = buildScopeAndSynopsis(draft, modules);
-  const clientProfileSummary = buildClientProfileSummary(draft.clientSnapshot);
+  const clientProfileSummary = clientSections(draft.clientSnapshot);
   const informationReliedUpon = buildInformationReliedUpon(draft, contracts);
   const needsAndObjectives = buildNeedsAndObjectives(draft, modules);
   const recommendationSummary: RoARecommendationSummary[] = modules.map((module) => ({
@@ -442,9 +358,9 @@ export function buildCanonicalRoACompilation(input: {
       title: 'Document Control',
       content: linesFromPairs([
         ['Draft ID', draft.id],
-        ['Status', status],
+        ['Status', codeInWords(status)],
         ['Version', draft.version],
-        ['Generated at', now],
+        ['Generated at', momentInWords(now)],
         ['Client', draft.clientSnapshot?.displayName],
         ['Adviser', draft.adviserSnapshot?.displayName],
       ]),
@@ -455,10 +371,10 @@ export function buildCanonicalRoACompilation(input: {
       content: linesFromPairs([
         ['Adviser', draft.adviserSnapshot?.displayName],
         ['Email', draft.adviserSnapshot?.email],
-        ['Role', draft.adviserSnapshot?.role],
+        ['Role', codesInWords(draft.adviserSnapshot?.role)],
         ['Job title', draft.adviserSnapshot?.jobTitle],
         ['FSP reference', draft.adviserSnapshot?.fspReference],
-        ['FSCA status', draft.adviserSnapshot?.fscaStatus],
+        ['FSCA status', codesInWords(draft.adviserSnapshot?.fscaStatus)],
       ]),
     },
     ...clientProfileSummary,
@@ -666,7 +582,7 @@ function createDocumentHtml(compilation: RoACompiledOutput): string {
   <div class="pdf-preview-container">
     <header class="top-masthead">
       <div class="masthead-left">Navigate Wealth | Record of Advice</div>
-      <div class="masthead-right">Generated ${escapeHtml(compilation.generatedAt)}<br />Version ${compilation.version} | ${escapeHtml(compilation.status)}</div>
+      <div class="masthead-right">Generated ${escapeHtml(momentInWords(compilation.generatedAt))}<br />Version ${compilation.version} | ${escapeHtml(compilation.status)}</div>
     </header>
     <section class="cover">
       <h1 class="doc-title">Record of Advice</h1>

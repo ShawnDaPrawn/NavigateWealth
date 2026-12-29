@@ -13,7 +13,12 @@ import {
 } from '../../../../../ui/select';
 import { RoADraft } from '../DraftRoAInterface';
 import type { RoAModule } from '../DraftRoAInterface';
-import { getFallbackRuntimeModules, getModuleRuntimeStatus } from '../../roaModuleRuntime';
+import {
+  getFallbackRuntimeModules,
+  getModuleRuntimeStatus,
+  isConversationModule,
+  isModuleComplete,
+} from '../../roaModuleRuntime';
 import {
   Heart,
   Shield,
@@ -133,44 +138,39 @@ export function RoAStepModules({ draft, onUpdate, modules }: RoAStepModulesProps
     });
   };
 
-  const getModuleCompletionStatus = (moduleId: string) => {
-    if (!draft?.moduleData[moduleId]) return 'not-started';
-
-    const moduleData = draft.moduleData[moduleId];
-    const module = allModules.find((m) => m.id === moduleId);
-    if (!module) return 'not-started';
-
-    const runtimeStatus = getModuleRuntimeStatus(
-      module,
-      moduleData,
-      draft.moduleEvidence?.[moduleId] || {},
-    );
-
-    if (runtimeStatus.percentage === 0) return 'not-started';
-    if (runtimeStatus.complete) return 'complete';
-    return 'in-progress';
-  };
-
-  const getCompletionBadge = (moduleId: string) => {
-    const status = getModuleCompletionStatus(moduleId);
-
-    switch (status) {
-      case 'complete':
-        return (
+  /** How far a chosen module is. A form counts its required answers, a conversation has no count. */
+  const renderProgress = (module: RoAModule) => {
+    if (!draft) return null;
+    const percentage = isConversationModule(module)
+      ? null
+      : getModuleRuntimeStatus(
+          module,
+          draft.moduleData[module.id],
+          draft.moduleEvidence?.[module.id],
+        ).percentage;
+    const begun =
+      percentage === null
+        ? draft.moduleConversationStatus?.[module.id] === 'in_progress'
+        : percentage > 0;
+    return (
+      <>
+        {isModuleComplete(draft, module.id, module) ? (
           <Badge variant="default" className="bg-green-100 text-green-700 border-green-200">
             <CheckCircle className="h-3 w-3 mr-1" />
             Complete
           </Badge>
-        );
-      case 'in-progress':
-        return (
-          <Badge variant="secondary" className="bg-yellow-100 text-yellow-700 border-yellow-200">
-            In progress
-          </Badge>
-        );
-      default:
-        return null;
-    }
+        ) : (
+          begun && (
+            <Badge variant="secondary" className="bg-yellow-100 text-yellow-700 border-yellow-200">
+              In progress
+            </Badge>
+          )
+        )}
+        {percentage !== null && (
+          <span className="text-xs tabular-nums text-nw-text-3">{percentage}% complete</span>
+        )}
+      </>
+    );
   };
 
   return (
@@ -254,15 +254,7 @@ export function RoAStepModules({ draft, onUpdate, modules }: RoAStepModulesProps
                 const module = allModules.find((m) => m.id === moduleId);
                 if (!module) return null;
                 const isSelected = selectedModules.includes(moduleId);
-                const mode =
-                  (module.authoringMode ?? 'conversation') === 'form' ? 'Form' : 'AI conversation';
-                const runtime = isSelected
-                  ? getModuleRuntimeStatus(
-                      module,
-                      draft?.moduleData[moduleId] || {},
-                      draft?.moduleEvidence?.[moduleId] || {},
-                    )
-                  : null;
+                const mode = isConversationModule(module) ? 'AI conversation' : 'Form';
                 return (
                   <label
                     key={moduleId}
@@ -305,12 +297,7 @@ export function RoAStepModules({ draft, onUpdate, modules }: RoAStepModulesProps
                       )}
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
-                      {isSelected && getCompletionBadge(moduleId)}
-                      {runtime && (
-                        <span className="text-xs tabular-nums text-nw-text-3">
-                          {runtime.percentage}% complete
-                        </span>
-                      )}
+                      {isSelected && renderProgress(module)}
                     </div>
                   </label>
                 );
