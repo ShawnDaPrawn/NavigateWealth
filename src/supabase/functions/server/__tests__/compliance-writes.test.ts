@@ -146,7 +146,7 @@ describe('signing off', () => {
       requirements: { purpose: { recordedAt: '2026-11-17' } },
     });
     const [row] = await listEntries('due-diligence');
-    expect(row.values.identity).toContain('2026-11-17');
+    expect(row.values.identity).toContain('17 Nov 2026');
   });
 
   it('leaves a report waiting when its approval could not be stored in full', async () => {

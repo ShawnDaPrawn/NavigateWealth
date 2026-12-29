@@ -13,7 +13,7 @@ import {
   entityPepCategory,
   identityVerified,
   isEntityKind,
-  isRaise,
+  ratingChange,
   registrationLabel,
   rolesText,
   pepConfirmed,
@@ -252,12 +252,8 @@ export function buildReportModel(
     report.status === 'stopped' ? 'Stopped: no rating' : `${RISK_BAND_LABELS[band]} risk`;
 
   const relevantMedia = report.adverseMedia.findings.filter((f) => f.decision === 'relevant');
-  // What the RMCP itself gives: the score, lifted by any answer that forces
-  // High or rules out Low. Only a difference from this is a person's change.
-  const calculated: RiskBand = currentRating({ ...report, manualBand: '' }, framework, entity).band;
   const exposedBehind = entityPepCategory(entity);
-  const changed = band !== calculated;
-  const changedHow = changed ? (isRaise(calculated, band) ? 'raised' : 'lowered') : '';
+  const change = ratingChange(report, framework, entity);
   const signedBy = report.finalisedBy || report.createdByName || 'the adviser';
   const pep = pepConfirmed(report);
   const stopped = report.status === 'stopped';
@@ -265,8 +261,8 @@ export function buildReportModel(
 
   // ── Page 1 ────────────────────────────────────────────────────────────────
   let summary = `${firstName} is rated ${bandLabel.toLowerCase()} under the Navigate Wealth risk management and compliance programme, version ${version}.`;
-  if (changed) {
-    summary += ` The answers give a score of ${score} (${lower(calculated)}); the rating was ${changedHow} to ${lower(band)} by ${report.approvedBy || signedBy}.`;
+  if (change) {
+    summary += ` The answers give a score of ${score} (${lower(change.from)}); the rating was ${change.how} to ${lower(band)} by ${change.by || signedBy}.`;
   } else if (scored.alwaysHigh.length) {
     summary += ` An override applies: ${scored.alwaysHigh[0].toLowerCase()}.`;
   } else if (scored.atLeastMedium.length && scoreBand === 'low') {
@@ -473,7 +469,7 @@ export function buildReportModel(
         : exposedBehind
           ? 'A politically exposed person behind the entity'
           : 'None'),
-    final: stopped ? 'None' : RISK_BAND_LABELS[band] + (changed ? ` (${changedHow})` : ''),
+    final: stopped ? 'None' : RISK_BAND_LABELS[band] + (change ? ` (${change.how})` : ''),
   };
 
   // ── Page 3 ────────────────────────────────────────────────────────────────

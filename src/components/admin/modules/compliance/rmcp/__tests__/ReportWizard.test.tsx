@@ -404,6 +404,27 @@ describe('ReportWizard', () => {
     expect(api.updateReport).not.toHaveBeenCalled();
   });
 
+  it('says that the report was sent back, by whom and why, until it is sent again', async () => {
+    const history = [
+      { at: '2026-11-20T10:00:00Z', by: 'Tebogo Sithole', what: 'Sent for approval' },
+      {
+        at: '2026-11-21T10:00:00Z',
+        by: 'Shawn Francisco',
+        what: 'Sent back: The proof of address is missing.',
+      },
+    ];
+    installServer(makeReport({ history }));
+    const first = renderScreen(<WizardHarness pages={makePages()} />);
+    expect(await screen.findByText('Sent back by Shawn Francisco on 21 Nov 2026.')).toBeDefined();
+    expect(screen.getByText('The proof of address is missing.')).toBeDefined();
+    first.unmount();
+
+    installServer(makeReport({ history: history.slice(0, 1) }));
+    renderScreen(<WizardHarness pages={makePages()} />);
+    expect(await screen.findByRole('heading', { level: 1 })).toBeDefined();
+    expect(screen.queryByText(/^Sent back by/)).toBeNull();
+  });
+
   it('says when a newer RMCP version is live', async () => {
     installServer(makeReport({ rmcpVersion: '0.9' }));
     renderScreen(<WizardHarness pages={makePages()} />);

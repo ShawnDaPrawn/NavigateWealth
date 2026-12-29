@@ -75,6 +75,7 @@ export const reportFixture = (over: Partial<RiskReport>): RiskReport =>
     createdAt: '2026-11-20T08:00:00.000Z',
     finalisedAt: '',
     nextReviewOn: '',
+    history: [],
     ...over,
   }) as RiskReport;
 

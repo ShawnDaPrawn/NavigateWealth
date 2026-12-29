@@ -751,7 +751,7 @@ describe('the beneficial ownership register', () => {
       owner: 'Ayanda Zulu',
       basis: 'Holds 100% directly',
       percentage: '100%',
-      identity: 'Verified: Smart ID card, 2026-11-20',
+      identity: 'Verified: Smart ID card, 20 Nov 2026',
       relationship: 'Active',
     });
     expect(entries[0].values.identified).toMatch(/^\d{4}-\d{2}-\d{2}$/);

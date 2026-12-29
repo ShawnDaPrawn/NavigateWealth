@@ -23,6 +23,7 @@ import {
   relationshipOf,
   reportSteps,
   scoreAnswers,
+  sentBack,
   type ComplianceEntity,
   type EntityCheck,
   type IdentityCheck,
@@ -240,6 +241,7 @@ function WizardBody({
     };
   }, [report, step, answers, confirmedIds, identity, relationship, entityCheck, manualBand, note]);
 
+  const back = sentBack(report);
   const score = scoreAnswers(framework, working.answers);
   const rating = currentRating(working, framework, entity);
   const calculated = currentRating({ ...working, manualBand: '' }, framework, entity).band;
@@ -317,6 +319,11 @@ function WizardBody({
       {readOnly && (
         <Notice title="You can read this draft but not change it.">
           Changing a risk report needs the edit permission for Compliance.
+        </Notice>
+      )}
+      {back && (
+        <Notice kind="attention" title={`Sent back by ${back.by} on ${formatDate(back.at)}.`}>
+          {back.note}
         </Notice>
       )}
       {live.version !== startedUnder && (

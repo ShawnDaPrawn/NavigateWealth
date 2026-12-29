@@ -339,7 +339,7 @@ describe('Registers: one register', () => {
         owner: 'Ayanda Zulu',
         basis: 'Holds 60% directly',
         percentage: '60%',
-        identity: 'Verified: Smart ID card, 2026-11-20',
+        identity: 'Verified: Smart ID card, 20 Nov 2026',
         identified: '2026-11-10',
         relationship: 'Active',
       }),

@@ -27,7 +27,8 @@ describe('buildReportModel', () => {
     expect(m.subtitle).toContain('adviser Tebogo Sithole');
     expect(m.subtitle).toContain('ID 800101');
     expect(m.subtitle).not.toContain('8001015009087');
-    expect(m.summary).toContain('raised to high by Shawn Francisco');
+    // Tebogo raised it by hand; Shawn only approved the report.
+    expect(m.summary).toContain('raised to high by Tebogo Sithole');
     expect(m.totals.final).toBe('High (raised)');
     expect(m.outcome[0].value).toBe('Approved with enhanced measures');
     expect(m.outcome[2].value).toBe('21 Nov 2027');

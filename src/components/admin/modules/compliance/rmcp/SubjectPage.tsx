@@ -18,7 +18,6 @@ import {
   Notice,
 } from '../../../layout/page';
 import {
-  RISK_BAND_LABELS,
   emptySubjectRecord,
   type RiskReport,
   type RmcpFramework,
@@ -38,6 +37,7 @@ import { BackLink, BandPill, Facts, LoadFailed, LoadingRows, SectionRail } from 
 import { usePeople, type Person } from '../subjects';
 import { StartReportDialog } from './StartReportDialog';
 import { maskIdNumber } from './report/reportModel';
+import { RatingChange } from './subject/RatingChange';
 import { DeclarationsSection, ReportsSection, ScreeningSection } from './subject/RecordSections';
 import { EndRelationshipSection, RelationshipSection } from './subject/RelationshipSection';
 import { RequirementsSection } from './subject/RequirementsSection';
@@ -343,6 +343,7 @@ function Record({
               open={open}
               reportCount={reports.length}
               framework={framework}
+              version={version}
               overdue={overdue}
               outstanding={outstanding}
               ended={ended}
@@ -433,6 +434,7 @@ function SummarySection({
   open,
   reportCount,
   framework,
+  version,
   overdue,
   outstanding,
   ended,
@@ -448,6 +450,7 @@ function SummarySection({
   open: RiskReport | null;
   reportCount: number;
   framework: RmcpFramework | null;
+  version: string;
   overdue: boolean;
   outstanding: ChecklistRow[];
   ended: boolean;
@@ -456,10 +459,6 @@ function SummarySection({
   onOpenRequirements: () => void;
 }) {
   const rule = latest?.band && framework ? framework.bandRules[latest.band] : null;
-  const raised =
-    latest?.band && latest.scoreBand && latest.band !== latest.scoreBand
-      ? `Changed from ${RISK_BAND_LABELS[latest.scoreBand].toLowerCase()} by ${latest.approvedBy || latest.finalisedBy || 'the adviser'}${latest.note ? `: ${latest.note}` : '.'}`
-      : '';
   return (
     <>
       <DsCard>
@@ -513,7 +512,7 @@ function SummarySection({
                   },
                 ]}
               />
-              {raised && <DsMeta>{raised}</DsMeta>}
+              <RatingChange report={latest} framework={framework} version={version} />
             </>
           ) : (
             <div>

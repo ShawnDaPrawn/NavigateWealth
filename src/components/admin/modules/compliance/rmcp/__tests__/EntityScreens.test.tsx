@@ -511,7 +511,7 @@ describe('the people behind an entity', () => {
     expect(screen.queryByText(/8001015009087/)).toBeNull();
     expect(rows.getByText('Beneficial owner')).toBeTruthy();
     expect(rows.getByText('Politically exposed')).toBeTruthy();
-    expect(rows.getByText('Smart ID card · 2026-11-20 · by Shawn Francisco')).toBeTruthy();
+    expect(rows.getByText('Smart ID card · 20 Nov 2026 · by Shawn Francisco')).toBeTruthy();
     expect(rows.getAllByText('Not verified').length).toBe(2);
 
     fireEvent.click(rows.getByRole('button', { name: 'Open the record of Ayanda Zulu' }));

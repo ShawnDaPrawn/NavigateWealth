@@ -122,6 +122,24 @@ describe('ReportsList', () => {
     expect(screen.getByText('Showing 3 of 3')).toBeDefined();
   });
 
+  it('tells a report that was sent back from a draft nobody has seen', async () => {
+    api.reports.mockResolvedValue([
+      makeReport({
+        id: 'rb',
+        number: 'RR-2026-0007',
+        subjectName: 'Thandi Nkosi',
+        step: 4,
+        history: [
+          { at: '2026-11-21T10:00:00Z', by: 'Shawn Francisco', what: 'Sent back: Address missing' },
+        ],
+      }),
+    ]);
+    renderScreen(<ReportsList pages={makePages()} />);
+    const row = within(await rowFor('Thandi Nkosi'));
+    expect(row.getAllByText('Sent back by Shawn Francisco').length).toBeGreaterThan(0);
+    expect(row.queryByText(/^Step 5 of 5/)).toBeNull();
+  });
+
   it('filters by the figures at the top, by search, account type, rating and "mine"', async () => {
     renderScreen(<ReportsList pages={makePages()} />);
     await rowFor('Thandi Nkosi');

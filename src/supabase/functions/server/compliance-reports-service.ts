@@ -17,6 +17,7 @@ import {
   type ComplianceEntity,
 } from '../../../shared/compliance/entities.ts';
 import { emptyAdverseMedia, type AdverseMedia } from '../../../shared/compliance/adverseMedia.ts';
+import { SENT_BACK } from '../../../shared/compliance/reportDecisions.ts';
 import {
   asksRelationship,
   currentRating,
@@ -659,7 +660,7 @@ export async function sendBack(id: string, note: string, actor: Actor): Promise<
   }
   if (!note.trim()) throw new APIError('Say what needs to change.', 400, 'SEND_BACK_NOTE');
   const next: RiskReport = {
-    ...touch(report, actor, `Sent back: ${note}`),
+    ...touch(report, actor, SENT_BACK + note),
     status: 'draft',
     score: null,
     scoreBand: null,

@@ -11,6 +11,7 @@ export * from './rmcp';
 export * from './rmcpDefaults';
 export * from './entities';
 export * from './screening';
+export * from './reportDecisions';
 export * from './riskReport';
 export * from './adverseMedia';
 export * from './listsInWords';

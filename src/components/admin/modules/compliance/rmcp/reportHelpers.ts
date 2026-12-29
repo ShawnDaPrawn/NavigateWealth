@@ -6,6 +6,7 @@
 import {
   currentRating,
   reportSteps,
+  sentBack,
   type IdentityCheck,
   type RiskBand,
   type RiskReport,
@@ -30,6 +31,12 @@ export function stepText(step: number, kind: SubjectKind = 'individual'): string
   const steps = reportSteps(kind);
   const index = Math.max(0, Math.min(steps.length - 1, step || 0));
   return `Step ${index + 1} of ${steps.length}: ${steps[index]}`;
+}
+
+/** Where a draft stands: that the approver sent it back, or the step it has reached. */
+export function draftStanding(report: RiskReport): string {
+  const back = sentBack(report);
+  return back ? `Sent back by ${back.by}` : stepText(report.step, report.subjectKind);
 }
 
 export interface ShownRating {

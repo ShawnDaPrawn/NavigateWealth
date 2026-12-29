@@ -46,7 +46,7 @@ import { useComplianceAccess, useComplianceMutation, useReports, useRmcp } from 
 import type { CompliancePages } from '../pages';
 import { BandPill, LoadFailed, LoadingRows, StatusPill } from '../parts';
 import { usePeople } from '../subjects';
-import { KIND_LABELS, shownRating, stepText, type ShownRating } from './reportHelpers';
+import { KIND_LABELS, draftStanding, shownRating, type ShownRating } from './reportHelpers';
 import { StartReportDialog } from './StartReportDialog';
 import { matchesTyped } from '../../../../../shared/utils/matchesTyped';
 
@@ -358,7 +358,7 @@ function ReportRow({
             <span className="font-mono text-nw-text-2">{report.number}</span>
             {report.reason ? ' · ' + report.reason : ''}
           </span>
-          {draft && <span>{stepText(report.step, report.subjectKind)}</span>}
+          {draft && <span>{draftStanding(report)}</span>}
           <span>
             Updated {formatDate(report.updatedAt)}
             {rating.score != null ? ` · Score ${rating.score}` : ''}
@@ -375,9 +375,7 @@ function ReportRow({
       <TableCell className="hidden whitespace-normal sm:table-cell">
         <StatusPill status={report.status} />
         {draft && (
-          <span className="mt-1 block text-[13px] text-nw-text-3">
-            {stepText(report.step, report.subjectKind)}
-          </span>
+          <span className="mt-1 block text-[13px] text-nw-text-3">{draftStanding(report)}</span>
         )}
       </TableCell>
       <TableCell className="hidden sm:table-cell">

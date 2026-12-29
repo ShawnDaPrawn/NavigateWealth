@@ -7,6 +7,7 @@ import {
   type RelatedPerson,
 } from '../../../../../../shared/compliance';
 import type { RelatedPersonInput } from '../../api';
+import { formatDate } from '../../format';
 import type { Person } from '../../subjects';
 
 /** "company" / "trust", for sentences. */
@@ -72,7 +73,7 @@ export function identityState(person: RelatedPerson): {
       tone: 'ok',
       detail: [
         person.documentSeen,
-        person.verifiedOn,
+        person.verifiedOn && formatDate(person.verifiedOn),
         person.verifiedBy && `by ${person.verifiedBy}`,
       ]
         .filter(Boolean)
