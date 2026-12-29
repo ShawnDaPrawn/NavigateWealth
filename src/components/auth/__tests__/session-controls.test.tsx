@@ -135,6 +135,36 @@ it('takes a code that the phone fills into the first box, and stays while it is 
   expect(cancel).toHaveBeenCalledOnce();
 });
 
+it('changes only the box a digit is typed into, also when it holds one already', () => {
+  render(
+    <TwoFactorModal
+      email={user.email}
+      verifyCode={vi.fn()}
+      onVerified={vi.fn()}
+      onCancel={vi.fn()}
+      resendCode={vi.fn()}
+    />,
+  );
+  const inputs = screen.getAllByRole('textbox') as HTMLInputElement[];
+  const holds = (index: number, value: string) =>
+    fireEvent.change(inputs[index], { target: { value } });
+  const shown = () => inputs.map((field) => field.value || '-').join('');
+  [1, 2, 5].forEach((index) => holds(index, String(index)));
+  expect(shown()).toBe('-12--5');
+
+  // The browser puts the new digit after the old one or before it.
+  holds(1, '14');
+  expect(shown()).toBe('-42--5');
+  expect(document.activeElement).toBe(inputs[2]);
+  holds(2, '32');
+  expect(shown()).toBe('-43--5');
+  holds(5, '56');
+  expect(shown()).toBe('-43--6');
+  holds(2, '33');
+  expect(shown()).toBe('-43--6');
+  expect(document.activeElement).toBe(inputs[3]);
+});
+
 it.each(['enabled', 'unavailable', 'disabled'])(
   'checks the current security setting before acting on a prompt hint (%s)',
   async (mode) => {

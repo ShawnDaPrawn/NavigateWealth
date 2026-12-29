@@ -46,8 +46,11 @@ export function TwoFactorModal({
 
   /** One digit typed, or a whole code pasted or filled in by the phone. */
   const enter = (index: number, value: string) => {
-    const digits = value.replace(/\D/g, '').slice(0, code.length - index);
+    let digits = value.replace(/\D/g, '');
     if (value && !digits) return;
+    // Typed beside the digit that the box holds already: it takes its place.
+    if (code[index] && digits.length === 2) digits = digits.replace(code[index], '');
+    digits = digits.slice(0, code.length - index);
 
     const newCode = [...code];
     if (digits) newCode.splice(index, digits.length, ...digits);
