@@ -42,6 +42,12 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
               type="file"
               accept=".csv,text/csv"
               className="text-sm"
+              onClick={(e) => {
+                // A browser stays silent when the file it holds is chosen again,
+                // also when it was corrected and saved under its old name.
+                e.currentTarget.value = '';
+                setRows(null);
+              }}
               onChange={async (e) => {
                 setError('');
                 setRows(null);

@@ -374,7 +374,7 @@ describe('ListsPage: uploading and screening', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('shows why a file was refused', async () => {
+  it('shows why a file was refused, and starts over when one is chosen again', async () => {
     api.uploadList.mockRejectedValue(new Error('No names were found in the file'));
     await setup();
     click('Upload new version of UN Security Council list');
@@ -383,6 +383,13 @@ describe('ListsPage: uploading and screening', () => {
     expect((await within(dialog()).findByRole('alert')).textContent).toBe(
       'No names were found in the file',
     );
+    // Corrected and saved under its old name, the file can be chosen again.
+    const field = within(dialog()).getByLabelText<HTMLInputElement>('List file');
+    const emptied = vi.spyOn(field, 'value', 'set');
+    fireEvent.click(field);
+    expect(emptied).toHaveBeenCalledWith('');
+    click('Replace the list');
+    expect(within(dialog()).getByRole('alert').textContent).toBe('Choose the file to upload.');
   });
 
   it('screens everyone in batches of up to 50 and sums the result', async () => {

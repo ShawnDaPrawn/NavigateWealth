@@ -116,6 +116,19 @@ describe('ImportDialog', () => {
     });
   });
 
+  // A browser says nothing when the file it already holds is chosen again, so a
+  // file corrected under its old name was never read.
+  it('starts over when a file is chosen again', async () => {
+    show(<ImportDialog onClose={vi.fn()} />);
+    chooseFile(csv(oneRow));
+    await screen.findByText('1 login found.');
+    const field = screen.getByLabelText<HTMLInputElement>('File');
+    const emptied = vi.spyOn(field, 'value', 'set');
+    fireEvent.click(field);
+    expect(emptied).toHaveBeenCalledWith('');
+    expect(screen.queryByText('1 login found.')).toBeNull();
+  });
+
   it('drops the previous rows when a replacement file is oversized, invalid or cleared', async () => {
     show(<ImportDialog onClose={vi.fn()} />);
     await chooseService();

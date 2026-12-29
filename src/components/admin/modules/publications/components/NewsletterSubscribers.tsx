@@ -161,6 +161,8 @@ export function NewsletterSubscribers() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    // So that a corrected file of the same name is read again.
+    e.target.value = '';
     setBulkFile(file);
     setBulkResult(null);
     parseSubscriberFile(file, (rows) => {
@@ -186,7 +188,6 @@ export function NewsletterSubscribers() {
     setBulkFile(null);
     setBulkParsed([]);
     setBulkResult(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleRemove = async () => {

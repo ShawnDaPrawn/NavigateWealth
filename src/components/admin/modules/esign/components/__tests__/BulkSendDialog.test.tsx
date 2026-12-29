@@ -112,11 +112,16 @@ describe('BulkSendDialog', () => {
     await compose();
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'CSV Import' }), { button: 0 });
     const list = Uint8Array.from('email,name\na@example.test,Andr\u00e9', (c) => c.charCodeAt(0));
-    fireEvent.change(screen.getByRole('dialog').querySelector('input[accept=".csv,text/csv"]')!, {
+    const field = screen.getByLabelText<HTMLInputElement>('CSV file');
+    fireEvent.change(field, {
       target: { files: [new File([list], 'signers.csv', { type: 'text/csv' })] },
     });
     const box = screen.getByPlaceholderText<HTMLTextAreaElement>(/Paste CSV here/);
     await waitFor(() => expect(box.value).toBe('email,name\na@example.test,Andr\u00e9'));
+    // A corrected file of the same name can be chosen after it.
+    const emptied = vi.spyOn(field, 'value', 'set');
+    fireEvent.click(field);
+    expect(emptied).toHaveBeenCalledWith('');
   });
 
   it('says that the templates did not load, and loads them on request', async () => {

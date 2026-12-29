@@ -105,6 +105,12 @@ export function UploadListDialog({ list, onClose }: { list: StoredList; onClose:
                 id="list-file"
                 type="file"
                 accept=".csv,.xml,.json,text/csv,application/xml,text/xml,application/json"
+                onClick={(e) => {
+                  // A browser stays silent when the file it holds is chosen again,
+                  // also when it was corrected and saved under its old name.
+                  e.currentTarget.value = '';
+                  setFile(null);
+                }}
                 onChange={(e) => {
                   setFile(e.target.files?.[0] ?? null);
                   setError('');
