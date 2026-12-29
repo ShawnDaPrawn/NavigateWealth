@@ -6,7 +6,7 @@ import { Badge } from '../../../../../ui/badge';
 import { Label } from '../../../../../ui/label';
 import { ScrollArea } from '../../../../../ui/scroll-area';
 import { Checkbox } from '../../../../../ui/checkbox';
-import { RoADraft, RoAModule } from '../DraftRoAInterface';
+import type { RoADraft, RoADraftUpdate, RoAModule } from '../DraftRoAInterface';
 import { useClient } from '../../hooks/useClient';
 import { roaApi } from '../../api';
 import { Notice } from '../../../../layout/page';
@@ -35,16 +35,24 @@ import {
   isConversationModule,
 } from './roaReviewRender';
 import { ModuleNarrativesEditor } from './ModuleNarrativesEditor';
+import type { NarrativeEdits } from './useNarrativeEdits';
 import { formatDay, formatDayTime } from '../../../../../../shared/formatting/format';
 
 interface RoAStepReviewProps {
   draft: RoADraft | null;
-  onUpdate: (updates: Partial<RoADraft>) => void;
+  narratives: NarrativeEdits;
+  onUpdate: (updates: RoADraftUpdate) => void;
   onDraftReplaced?: (draft: RoADraft) => void;
   modules?: RoAModule[];
 }
 
-export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoAStepReviewProps) {
+export function RoAStepReview({
+  draft,
+  narratives,
+  onUpdate,
+  onDraftReplaced,
+  modules,
+}: RoAStepReviewProps) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [hasConfirmedAccuracy, setHasConfirmedAccuracy] = useState(false);
   const [hasReviewedCompilation, setHasReviewedCompilation] = useState(false);
@@ -79,56 +87,43 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
     return 'Unknown Client';
   })();
 
-  const allModulesComplete = draft.selectedModules.every((moduleId) => {
+  const hasCompiledOutput = Boolean(draft.compiledOutput);
+
+  type SectionReadiness = { id: string; label: string; ready: boolean; note?: string };
+  const moduleReadiness = draft.selectedModules.map((moduleId): SectionReadiness => {
     const module =
       modules?.find((item) => item.id === moduleId) || getFallbackRuntimeModule(moduleId);
-    if (!module) return false;
+    if (!module) return { id: moduleId, label: moduleId, ready: false, note: 'unknown module' };
     // Conversation modules are complete when the backend marks the conversation
     // complete (they carry no form moduleData to score).
     if (isConversationModule(module)) {
-      return draft.moduleConversationStatus?.[moduleId] === 'complete';
-    }
-    return getModuleRuntimeStatus(
-      module,
-      draft.moduleData[moduleId] || {},
-      draft.moduleEvidence?.[moduleId] || {},
-    ).complete;
-  });
-  const hasCompiledOutput = Boolean(draft.compiledOutput);
-
-  // Section readiness for the "Compiled sections" list beside the preview.
-  const sectionReadiness: Array<{ id: string; label: string; ready: boolean; note?: string }> = [
-    {
-      id: 'client',
-      label: 'Client details',
-      ready: Boolean(draft.clientId || draft.clientData),
-    },
-    ...draft.selectedModules.map((moduleId) => {
-      const module =
-        modules?.find((item) => item.id === moduleId) || getFallbackRuntimeModule(moduleId);
-      if (!module) return { id: moduleId, label: moduleId, ready: false, note: 'unknown module' };
-      if (isConversationModule(module)) {
-        const ready = draft.moduleConversationStatus?.[moduleId] === 'complete';
-        return {
-          id: moduleId,
-          label: module.title,
-          ready,
-          note: ready ? undefined : 'conversation not finished',
-        };
-      }
-      const status = getModuleRuntimeStatus(
-        module,
-        draft.moduleData[moduleId] || {},
-        draft.moduleEvidence?.[moduleId] || {},
-      );
-      const missing = status.missingFields.length + status.missingEvidence.length;
+      const ready = draft.moduleConversationStatus?.[moduleId] === 'complete';
       return {
         id: moduleId,
         label: module.title,
-        ready: status.complete,
-        note: missing > 0 ? `${missing} ${missing === 1 ? 'item' : 'items'} missing` : undefined,
+        ready,
+        note: ready ? undefined : 'conversation not finished',
       };
-    }),
+    }
+    const status = getModuleRuntimeStatus(
+      module,
+      draft.moduleData[moduleId] || {},
+      draft.moduleEvidence?.[moduleId] || {},
+    );
+    const missing = status.missingFields.length + status.missingEvidence.length;
+    return {
+      id: moduleId,
+      label: module.title,
+      ready: status.complete,
+      note: missing > 0 ? `${missing} ${missing === 1 ? 'item' : 'items'} missing` : undefined,
+    };
+  });
+  const allModulesComplete = moduleReadiness.every(({ ready }) => ready);
+
+  // Section readiness for the "Compiled sections" list beside the preview.
+  const sectionReadiness: SectionReadiness[] = [
+    { id: 'client', label: 'Client details', ready: Boolean(draft.clientId || draft.clientData) },
+    ...moduleReadiness,
   ];
   sectionReadiness.push({
     id: 'disclosures',
@@ -149,25 +144,37 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
   const errorText = (error: unknown, fallback: string) =>
     error instanceof Error && error.message ? error.message : fallback;
 
-  const generateDocuments = async (format: 'docx' | 'pdf' | 'both') => {
+  /**
+   * The server works on the stored draft and writes it back whole. So what was
+   * typed is stored first, and a later edit waits until this is done.
+   */
+  const workOnDraft = async (work: () => Promise<void>, failed: string) => {
     setIsGenerating(true);
     try {
-      const formats: Array<'docx' | 'pdf'> = format === 'both' ? ['pdf', 'docx'] : [format];
-      const result = await roaApi.generateDraftDocuments(draft.id, formats);
-      result.documents?.forEach((document) => {
-        if (document.downloadBase64) {
-          downloadBase64(document.downloadBase64, document.contentType, document.fileName);
-        }
-      });
-      onUpdate(result.draft);
-      toast.success(formats.length > 1 ? 'Documents generated' : 'Document generated');
+      if (await narratives.saveAll()) await narratives.inTurn(work);
     } catch (error) {
-      console.error('Failed to generate RoA documents:', error);
-      toast.error(errorText(error, 'Could not generate the documents. Please try again.'));
+      console.error('Record of Advice:', error);
+      toast.error(errorText(error, failed));
     } finally {
       setIsGenerating(false);
     }
   };
+
+  const downloadAll = (documents: RoAGeneratedDocument[] | undefined) =>
+    documents?.forEach((document) => {
+      if (document.downloadBase64) {
+        downloadBase64(document.downloadBase64, document.contentType, document.fileName);
+      }
+    });
+
+  const generateDocuments = (format: 'docx' | 'pdf' | 'both') =>
+    workOnDraft(async () => {
+      const formats: Array<'docx' | 'pdf'> = format === 'both' ? ['pdf', 'docx'] : [format];
+      const result = await roaApi.generateDraftDocuments(draft.id, formats);
+      downloadAll(result.documents);
+      onUpdate(result.draft);
+      toast.success(formats.length > 1 ? 'Documents generated' : 'Document generated');
+    }, 'Could not generate the documents. Please try again.');
 
   const downloadDocument = async (document: RoAGeneratedDocument) => {
     try {
@@ -190,44 +197,26 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
     }
   };
 
-  const validateAndCompile = async () => {
-    setIsGenerating(true);
-    try {
+  const validateAndCompile = () =>
+    workOnDraft(async () => {
       const validationResult = await roaApi.validateDraft(draft.id);
       onUpdate(validationResult.draft);
-      if (validationResult.validation?.valid) {
-        const compileResult = await roaApi.compileDraft(draft.id);
-        onUpdate(compileResult.draft);
-        toast.success('RoA validated and compiled');
-      } else {
+      if (!validationResult.validation?.valid) {
         toast.error('The RoA has items to fix before it can be compiled.');
+        return;
       }
-    } catch (error) {
-      console.error('Failed to validate or compile RoA:', error);
-      toast.error(errorText(error, 'Could not validate the RoA. Please try again.'));
-    } finally {
-      setIsGenerating(false);
-    }
-  };
+      const compileResult = await roaApi.compileDraft(draft.id);
+      onUpdate(compileResult.draft);
+      toast.success('RoA validated and compiled');
+    }, 'Could not validate the RoA. Please try again.');
 
-  const finaliseDraft = async () => {
-    setIsGenerating(true);
-    try {
+  const finaliseDraft = () =>
+    workOnDraft(async () => {
       const finalised = await roaApi.finaliseDraft(draft.id);
-      finalised.documents?.forEach((document) => {
-        if (document.downloadBase64) {
-          downloadBase64(document.downloadBase64, document.contentType, document.fileName);
-        }
-      });
+      downloadAll(finalised.documents);
       onUpdate(finalised.draft);
       toast.success('RoA finalised');
-    } catch (error) {
-      console.error('Failed to finalise RoA:', error);
-      toast.error(errorText(error, 'Could not finalise the RoA. Please try again.'));
-    } finally {
-      setIsGenerating(false);
-    }
-  };
+    }, 'Could not finalise the RoA. Please try again.');
 
   const cloneEditableVersion = async () => {
     if (!onDraftReplaced) return;
@@ -463,7 +452,12 @@ export function RoAStepReview({ draft, onUpdate, onDraftReplaced, modules }: RoA
         </section>
       </div>
 
-      <ModuleNarrativesEditor draft={draft} onUpdate={onUpdate} modules={modules} />
+      <ModuleNarrativesEditor
+        draft={draft}
+        edits={narratives}
+        disabled={isLocked || isGenerating}
+        modules={modules}
+      />
 
       {renderGeneratedDocuments(draft.generatedDocuments, downloadDocument)}
 

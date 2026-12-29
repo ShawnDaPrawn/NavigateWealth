@@ -14,6 +14,8 @@ const files = vi.hoisted(() => {
     kept: new Map<string, Uint8Array>(),
     buckets: [] as Array<{ name: string; public?: boolean }>,
     failure: null as object | null,
+    /** What happens while a file is on its way into storage. */
+    meanwhile: null as (() => Promise<unknown>) | null,
   };
 });
 vi.mock('../kv_store.tsx', async () =>
@@ -32,6 +34,9 @@ vi.mock('../supabase-sdk.ts', () => ({
       },
       from: () => ({
         upload: async (path: string, bytes: Uint8Array) => {
+          const { meanwhile } = files;
+          files.meanwhile = null;
+          await meanwhile?.();
           if (!files.failure) files.kept.set(path, bytes);
           return { error: files.failure };
         },
@@ -71,6 +76,7 @@ const CONTRACTS = [
     evidence: {
       requirements: [
         { id: 'quote', label: 'Quote', type: 'document', acceptedMimeTypes: ['application/pdf'] },
+        { id: 'schedule', label: 'Schedule', type: 'document' },
       ],
     },
   },
@@ -99,11 +105,14 @@ beforeEach(() => {
   kvStore.clear();
   files.kept.clear();
   files.failure = null;
-  kvStore.set('user_profile:client-1:personal_info', {
-    firstName: 'Invented',
-    lastName: 'Person',
-    email: 'one@example.com',
-  });
+  files.meanwhile = null;
+  for (const client of ['client-1', 'client-2']) {
+    kvStore.set(`user_profile:${client}:personal_info`, {
+      firstName: 'Invented',
+      lastName: 'Person',
+      email: `${client}@example.com`,
+    });
+  }
 });
 
 describe('evidence', () => {
@@ -119,6 +128,42 @@ describe('evidence', () => {
     expect(await service.listClientFiles('client-1')).toMatchObject([
       { itemType: 'evidence', title: 'Risk cover: Quote', draftId: draft.id },
     ]);
+  });
+
+  it('is added to the draft as it is by then, not as it was before the file was stored', async () => {
+    const { id } = await newDraft();
+    const moduleData = { risk: { insurer: 'Made-up Life' } };
+    files.meanwhile = async () => {
+      await service.saveDraft({ id, moduleData }, ADVISER);
+      await attach(id, 'the schedule', { requirementId: 'schedule', fileName: 'schedule.pdf' });
+    };
+    const draft = await attach(id, 'the quote');
+    expect(draft).toEqual(await service.getDraft(id));
+    expect(draft.moduleData).toEqual(moduleData);
+    expect(draft.moduleEvidence).toMatchObject({
+      risk: { quote: { fileName: 'quote.pdf' }, schedule: { fileName: 'schedule.pdf' } },
+    });
+  });
+
+  it.each([
+    [
+      'finalised',
+      (id: string) => {
+        const row = kvStore.get(`roa:draft:${id}`) as object;
+        kvStore.set(`roa:draft:${id}`, { ...row, lockedAt: '2026-02-02T08:00:00.000Z' });
+      },
+      /locked/,
+    ],
+    [
+      'given to another client',
+      (id: string) => service.saveDraft({ id, clientId: 'client-2' }, ADVISER),
+      /another client/,
+    ],
+  ])('is refused by a draft that was %s meanwhile', async (_what, change, answer) => {
+    const { id } = await newDraft();
+    files.meanwhile = async () => change(id);
+    await expect(attach(id, 'the quote')).rejects.toThrow(answer);
+    expect((await service.getDraft(id)).moduleEvidence).toBeUndefined();
   });
 
   it('is still kept when the bucket refuses it', async () => {

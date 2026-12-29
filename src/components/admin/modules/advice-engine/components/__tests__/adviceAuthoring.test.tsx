@@ -12,6 +12,7 @@ import { DataRouter } from '@/test/DataRouter';
 import { AdviceEngineModule } from '../../AdviceEngineModule';
 import { RoAStepModuleConversation } from '../roa-steps/RoAStepModuleConversation';
 import { ModuleNarrativesEditor } from '../roa-steps/ModuleNarrativesEditor';
+import { useNarrativeEdits } from '../roa-steps/useNarrativeEdits';
 import { RoAStepClient } from '../roa-steps/RoAStepClient';
 import { NewClientForm } from '../roa-steps/NewClientForm';
 import { ClientSelector } from '../ClientSelector';
@@ -256,24 +257,33 @@ describe('client and module capture', () => {
       sections: [{ ...narrative.sections[0], markdown: 'Revised advice' }],
     };
     service.roaApi.saveModuleNarrative.mockResolvedValue({ narrative: next });
-    const onUpdate = vi.fn();
-    const props = { onUpdate, modules: [runtime] };
     const record = { ...draft, moduleNarratives: { [moduleId]: narrative } };
-    const view = renderWithQueryClient(<ModuleNarrativesEditor {...props} draft={record} />);
+    const onUpdate = vi.fn();
+    function Editor({ locked = false }) {
+      const edits = useNarrativeEdits(record, onUpdate);
+      return (
+        <ModuleNarrativesEditor
+          draft={record}
+          edits={edits}
+          disabled={locked}
+          modules={[runtime]}
+        />
+      );
+    }
+    const view = renderWithQueryClient(<Editor />);
     const text = screen.getByDisplayValue('Initial advice') as HTMLTextAreaElement;
     fireEvent.blur(text);
     expect(service.roaApi.saveModuleNarrative).not.toHaveBeenCalled();
     change(text, 'Revised advice');
     fireEvent.blur(text);
-    await waitFor(() =>
-      expect(onUpdate).toHaveBeenCalledWith({ moduleNarratives: { [moduleId]: next } }),
-    );
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
+    const [[update]] = onUpdate.mock.calls;
+    expect(update(record)).toEqual({ moduleNarratives: { [moduleId]: next } });
+    expect(update({ ...record, id: 'another draft' })).toEqual({});
     expect(service.roaApi.saveModuleNarrative).toHaveBeenCalledWith('draft1', moduleId, [
       { id: 's1', markdown: 'Revised advice' },
     ]);
-    view.rerender(
-      <ModuleNarrativesEditor {...props} draft={{ ...record, lockedAt: '2026-02-03' }} />,
-    );
+    view.rerender(<Editor locked />);
     expect(text.disabled).toBe(true);
   });
 });

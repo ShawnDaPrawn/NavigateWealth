@@ -1,6 +1,7 @@
 /**
  * Record of Advice review, export, finalisation and failure feedback.
  */
+import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
@@ -32,9 +33,15 @@ const roaApi = vi.hoisted(() => ({
 }));
 vi.mock('../../../api', () => ({ roaApi }));
 
-import { RoAStepReview } from '../RoAStepReview';
+import { RoAStepReview as ReviewStep } from '../RoAStepReview';
+import { useNarrativeEdits } from '../useNarrativeEdits';
 import { displayText } from '../roaReviewRender';
 import type { RoADraft, RoAModule, RoACompiledOutput, RoAGeneratedDocument } from '../../../types';
+
+/** The step as the wizard shows it: the wizard keeps the narratives. */
+function RoAStepReview(props: Omit<ComponentProps<typeof ReviewStep>, 'narratives'>) {
+  return <ReviewStep {...props} narratives={useNarrativeEdits(props.draft, props.onUpdate)} />;
+}
 
 const draft = {
   id: 'draft-1',

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 import { RoAStepModuleDetails } from '../RoAStepModuleDetails';
@@ -61,7 +61,6 @@ const pdf = new File(['abc'], 'quote.pdf', { type: 'application/pdf' });
 const scroll = HTMLElement.prototype.scrollIntoView;
 afterEach(() => {
   vi.clearAllMocks();
-  vi.useRealTimers();
   HTMLElement.prototype.scrollIntoView = scroll;
 });
 
@@ -155,7 +154,6 @@ it('navigates between custom and built-in modules and flags missing configuratio
 });
 
 it('persists raw field values and normalized output without overwriting other module outputs', () => {
-  vi.useFakeTimers();
   const field = (key: string, type: RoAField['type']): RoAField => ({
     key,
     type,
@@ -207,17 +205,13 @@ it('persists raw field values and normalized output without overwriting other mo
     },
   });
   expect(screen.getByText('Complete')).toBeTruthy();
-  expect(screen.getByText('Saving...')).toBeTruthy();
-  act(() => {
-    vi.advanceTimersByTime(1000);
-  });
-  expect(screen.queryByText('Saving...')).toBeNull();
+  // Nothing is stored before the wizard moves on, so nothing says so.
+  expect(screen.queryByText(/Saving|Saved/)).toBeNull();
   fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [] } });
   expect(screen.getByText('schedule is required.')).toBeTruthy();
 });
 
 it('converts legacy comma-separated chips into unique, removable values on Enter', () => {
-  vi.useFakeTimers();
   const fields: RoAField[] = [{ key: 'plans', label: 'Plans', type: 'chips', required: true }];
   const changed = details(
     { ...cover, fields },
