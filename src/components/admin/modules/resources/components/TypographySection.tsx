@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Button } from '../../../../ui/button';
 
 import { Input } from '../../../../ui/input';
@@ -40,9 +40,12 @@ export function TypographySection({ onUpdate }: { onUpdate: () => void }) {
     fallback: 'sans-serif',
   });
 
+  const storedNotes = useRef('');
+
   const loadConfig = useCallback(async () => {
     try {
       const data = await brandApi.getTypography();
+      storedNotes.current = data?.notes ?? '';
       setConfig(
         data || {
           fonts: [],
@@ -135,11 +138,12 @@ export function TypographySection({ onUpdate }: { onUpdate: () => void }) {
   };
 
   const handleSaveNotes = async (notes: string) => {
-    if (!config) return;
+    if (!config || notes === storedNotes.current) return;
     const updated = { ...config, notes, updatedAt: new Date().toISOString(), updatedBy: 'admin' };
     try {
       const saved = await brandApi.saveTypography(updated);
       setConfig(saved);
+      storedNotes.current = notes;
       toast.success('Notes saved');
     } catch (_err) {
       toast.error('Failed to save notes');

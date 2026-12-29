@@ -25,6 +25,8 @@ import { Upload, FileText, Search, Download, Trash2, Loader2 } from 'lucide-reac
 import { toast } from 'sonner';
 import { brandApi, LOGO_THEME_GROUPS, LOGO_VARIANTS } from './brand-api';
 import type { LogoEntry, LogoAssetFormat } from './brand-api';
+import { downloadAddress } from './corporateIdentityUtils';
+import { formatFileSize } from '@/shared/formatting/format';
 import { SectionSkeleton } from './CorporateIdentitySkeleton';
 import { useConfirm, ErrorState } from '../../../layout/page';
 
@@ -74,13 +76,6 @@ const TRANSPARENT_PREVIEW_STYLE: React.CSSProperties = {
 
 export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
   const { confirm: askConfirm, confirmDialog } = useConfirm();
-  const createEmptyUploadFiles = (): Partial<Record<LogoAssetFormat, File | null>> => ({
-    png: null,
-    jpeg: null,
-    svg: null,
-    pdf: null,
-  });
-
   const [logos, setLogos] = useState<LogoEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -88,8 +83,7 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
   const [selectedVariant, setSelectedVariant] = useState<string>(LOGO_VARIANTS[0].value);
   const [isUploadSlotLocked, setIsUploadSlotLocked] = useState(false);
   const [usageNotes, setUsageNotes] = useState('');
-  const [uploadFiles, setUploadFiles] =
-    useState<Partial<Record<LogoAssetFormat, File | null>>>(createEmptyUploadFiles);
+  const [uploadFiles, setUploadFiles] = useState<Partial<Record<LogoAssetFormat, File | null>>>({});
   const [uploading, setUploading] = useState(false);
   const [previewTarget, setPreviewTarget] = useState<{
     logo: LogoEntry;
@@ -124,7 +118,7 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
     (variant: string, options?: { lockSlot?: boolean }) => {
       const existingLogo = logosByVariant.get(variant as LogoEntry['variant']);
       setSelectedVariant(variant);
-      setUploadFiles(createEmptyUploadFiles());
+      setUploadFiles({});
       setUsageNotes(existingLogo?.usageNotes ?? '');
       setIsUploadSlotLocked(options?.lockSlot ?? false);
       setUploadOpen(true);
@@ -132,22 +126,28 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
     [logosByVariant],
   );
 
+  // The notes belong to a slot: those nobody changed here follow the slot that is chosen.
+  const chooseSlot = (variant: string) => {
+    const notesOf = (slot: string) =>
+      logosByVariant.get(slot as LogoEntry['variant'])?.usageNotes ?? '';
+    if (usageNotes === notesOf(selectedVariant)) setUsageNotes(notesOf(variant));
+    setSelectedVariant(variant);
+  };
+
   const handleUpload = async () => {
     const hasSelectedFile = Object.values(uploadFiles).some(Boolean);
     if (!hasSelectedFile) return;
     setUploading(true);
     try {
-      const variantLabel =
-        LOGO_VARIANTS.find((v) => v.value === selectedVariant)?.label || selectedVariant;
       const updated = await brandApi.uploadLogo(
         uploadFiles,
         selectedVariant,
-        variantLabel,
+        selectedVariantConfig.label,
         usageNotes,
       );
       setLogos(updated);
       setUploadOpen(false);
-      setUploadFiles(createEmptyUploadFiles());
+      setUploadFiles({});
       setIsUploadSlotLocked(false);
       setUsageNotes('');
       onUpdate();
@@ -182,7 +182,7 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
   const handleUploadDialogChange = (open: boolean) => {
     setUploadOpen(open);
     if (!open) {
-      setUploadFiles(createEmptyUploadFiles());
+      setUploadFiles({});
       setIsUploadSlotLocked(false);
     }
   };
@@ -304,8 +304,7 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
                                       className="h-7 w-7 text-purple-500 hover:text-purple-600 hover:bg-purple-50"
                                     >
                                       <a
-                                        href={logo.signedUrl}
-                                        download={logo.fileName}
+                                        href={downloadAddress(logo.signedUrl, logo.fileName)}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         aria-label={`Download ${variant.label}`}
@@ -368,7 +367,9 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
                             <div className="space-y-2">
                               <div className="flex items-center justify-between text-xs text-muted-foreground gap-3">
                                 <span className="truncate">{logo.fileName}</span>
-                                <span className="flex-shrink-0">{`${(logo.fileSize / 1024).toFixed(0)} KB`}</span>
+                                <span className="flex-shrink-0">
+                                  {formatFileSize(logo.fileSize)}
+                                </span>
                               </div>
                               {logo.assets?.length > 0 && (
                                 <div className="flex flex-wrap gap-1.5">
@@ -431,7 +432,7 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
             ) : (
               <div className="space-y-2">
                 <Label>Upload Slot</Label>
-                <Select value={selectedVariant} onValueChange={setSelectedVariant}>
+                <Select value={selectedVariant} onValueChange={chooseSlot}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -543,7 +544,7 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
                     <p className="text-xs uppercase tracking-wide text-muted-foreground mb-1">
                       Size
                     </p>
-                    <p className="font-medium">{`${(previewTarget.logo.fileSize / 1024).toFixed(0)} KB`}</p>
+                    <p className="font-medium">{formatFileSize(previewTarget.logo.fileSize)}</p>
                   </div>
                 </div>
                 {previewTarget.logo.usageNotes && (
@@ -570,8 +571,7 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
                             className="uppercase"
                           >
                             <a
-                              href={asset.signedUrl}
-                              download={asset.fileName}
+                              href={downloadAddress(asset.signedUrl, asset.fileName)}
                               target="_blank"
                               rel="noopener noreferrer"
                             >
@@ -589,8 +589,10 @@ export function LogosSection({ onUpdate }: { onUpdate: () => void }) {
                 {previewTarget.logo.signedUrl && (
                   <Button asChild variant="outline">
                     <a
-                      href={previewTarget.logo.signedUrl}
-                      download={previewTarget.logo.fileName}
+                      href={downloadAddress(
+                        previewTarget.logo.signedUrl,
+                        previewTarget.logo.fileName,
+                      )}
                       target="_blank"
                       rel="noopener noreferrer"
                     >

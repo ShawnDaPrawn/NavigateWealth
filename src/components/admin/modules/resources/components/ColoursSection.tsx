@@ -21,7 +21,8 @@ import { Trash2, Copy, Check, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { brandApi } from './brand-api';
 import type { ColourSwatch, ColourPalette } from './brand-api';
-import { hexToRgb, getContrastRatio } from './corporateIdentityUtils';
+import { hexToRgb, getContrastRatio, readHex } from './corporateIdentityUtils';
+import { copyToClipboard } from '@/utils/clipboard';
 import { SectionSkeleton } from './CorporateIdentitySkeleton';
 import { DsButton, DsState, useConfirm, ErrorState } from '../../../layout/page';
 
@@ -38,6 +39,8 @@ export function ColoursSection({ onUpdate }: { onUpdate: () => void }) {
     group: 'primary',
   });
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const code = readHex(newSwatch.hex ?? '');
 
   const loadPalette = useCallback(async () => {
     try {
@@ -57,12 +60,12 @@ export function ColoursSection({ onUpdate }: { onUpdate: () => void }) {
   }, [loadPalette]);
 
   const handleAddSwatch = async () => {
-    if (!newSwatch.name || !newSwatch.hex || !palette) return;
+    if (!newSwatch.name || !code || !palette) return;
     const swatch: ColourSwatch = {
       id: crypto.randomUUID(),
-      name: newSwatch.name!,
-      hex: newSwatch.hex!,
-      rgb: hexToRgb(newSwatch.hex!),
+      name: newSwatch.name,
+      hex: code,
+      rgb: hexToRgb(code),
       group: (newSwatch.group as ColourSwatch['group']) || 'primary',
       order: palette.swatches.length,
     };
@@ -112,10 +115,14 @@ export function ColoursSection({ onUpdate }: { onUpdate: () => void }) {
     }
   };
 
-  const copyToClipboard = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 1500);
+  const copyCode = async (text: string, id: string) => {
+    try {
+      await copyToClipboard(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 1500);
+    } catch {
+      toast.error('Could not copy the code');
+    }
   };
 
   const groups = ['primary', 'secondary', 'accent', 'neutral', 'semantic'] as const;
@@ -179,7 +186,7 @@ export function ColoursSection({ onUpdate }: { onUpdate: () => void }) {
                         <button
                           type="button"
                           className="ds-meta flex items-center gap-1 text-left hover:text-nw-ink"
-                          onClick={() => copyToClipboard(swatch.hex, swatch.id + '-hex')}
+                          onClick={() => copyCode(swatch.hex, swatch.id + '-hex')}
                           aria-label={`Copy ${swatch.hex.toUpperCase()}`}
                         >
                           {swatch.hex.toUpperCase()} ·{' '}
@@ -193,7 +200,7 @@ export function ColoursSection({ onUpdate }: { onUpdate: () => void }) {
                         <button
                           type="button"
                           className="ds-meta flex items-center gap-1 text-left font-mono text-[11px] hover:text-nw-ink"
-                          onClick={() => copyToClipboard(rgb, swatch.id + '-rgb')}
+                          onClick={() => copyCode(rgb, swatch.id + '-rgb')}
                           aria-label={`Copy ${rgb}`}
                         >
                           {rgb}
@@ -240,7 +247,7 @@ export function ColoursSection({ onUpdate }: { onUpdate: () => void }) {
                 <input
                   type="color"
                   aria-label="Pick a colour"
-                  value={newSwatch.hex || '#6d28d9'}
+                  value={code ?? '#6d28d9'}
                   onChange={(e) => setNewSwatch((prev) => ({ ...prev, hex: e.target.value }))}
                   className="h-10 w-14 rounded border cursor-pointer"
                 />
@@ -252,6 +259,11 @@ export function ColoursSection({ onUpdate }: { onUpdate: () => void }) {
                   className="font-mono"
                 />
               </div>
+              {!code && (
+                <p role="alert" className="text-sm text-red-700">
+                  Enter the code with its six digits or letters, such as #6d28d9.
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label>Group</Label>
@@ -279,11 +291,11 @@ export function ColoursSection({ onUpdate }: { onUpdate: () => void }) {
               <div className="flex items-center gap-3">
                 <div
                   className="h-12 w-12 rounded-lg border"
-                  style={{ backgroundColor: newSwatch.hex }}
+                  style={{ backgroundColor: code ?? undefined }}
                 />
                 <div className="space-y-1">
                   <p className="text-sm font-medium">{newSwatch.name || 'Unnamed'}</p>
-                  <p className="text-xs font-mono text-muted-foreground">{newSwatch.hex}</p>
+                  <p className="text-xs font-mono text-muted-foreground">{code}</p>
                 </div>
               </div>
             </div>
@@ -295,7 +307,7 @@ export function ColoursSection({ onUpdate }: { onUpdate: () => void }) {
             <Button
               className="bg-purple-600 hover:bg-purple-700"
               onClick={handleAddSwatch}
-              disabled={!newSwatch.name || saving}
+              disabled={!newSwatch.name || !code || saving}
             >
               {saving ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : null}
               Add Colour

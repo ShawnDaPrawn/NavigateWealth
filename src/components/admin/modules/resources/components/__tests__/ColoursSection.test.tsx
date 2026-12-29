@@ -9,11 +9,6 @@ vi.mock('../brand-api', () => ({
   COLLATERAL_CATEGORIES: [],
 }));
 
-vi.mock('../corporateIdentityUtils', () => ({
-  hexToRgb: vi.fn().mockReturnValue({ r: 0, g: 0, b: 0 }),
-  getContrastRatio: vi.fn().mockReturnValue(4.5),
-}));
-
 vi.mock('../CorporateIdentitySkeleton', () => ({
   SectionSkeleton: () => <div data-testid="section-skeleton" />,
 }));

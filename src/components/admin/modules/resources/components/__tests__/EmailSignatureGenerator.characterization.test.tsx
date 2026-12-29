@@ -230,6 +230,9 @@ describe('saved formats survive a round trip through localStorage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Save signature format/i }));
     const dialog = screen.getByRole('dialog');
+    // A format is kept in this browser and nowhere else: a colleague never sees it.
+    expect(dialog.textContent).toMatch(/in this browser/);
+    expect(dialog.textContent).not.toMatch(/other staff/);
     fireEvent.change(within(dialog).getByLabelText('Format name'), {
       target: { value: 'Adviser default' },
     });

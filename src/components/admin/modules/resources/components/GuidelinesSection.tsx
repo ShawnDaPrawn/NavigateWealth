@@ -18,9 +18,17 @@ import type { BrandGuidelines } from './brand-api';
 import { SectionSkeleton } from './CorporateIdentitySkeleton';
 import { DsButton, useConfirm, ErrorState } from '../../../layout/page';
 
+/** What the page starts from while nothing is stored: the server then answers with no guidelines at all. */
+const NO_GUIDELINES: BrandGuidelines = {
+  rules: [],
+  voice: { tone: '', terminology: '', notes: '' },
+  updatedAt: '',
+  updatedBy: '',
+};
+
 export function GuidelinesSection({ onUpdate }: { onUpdate: () => void }) {
   const { confirm: askConfirm, confirmDialog } = useConfirm();
-  const [guidelines, setGuidelines] = useState<BrandGuidelines | null>(null);
+  const [guidelines, setGuidelines] = useState(NO_GUIDELINES);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -34,7 +42,7 @@ export function GuidelinesSection({ onUpdate }: { onUpdate: () => void }) {
   const loadGuidelines = useCallback(async () => {
     try {
       const data = await brandApi.getGuidelines();
-      setGuidelines(data.guidelines);
+      setGuidelines(data.guidelines ?? NO_GUIDELINES);
       setPdfUrl(data.pdfUrl);
       if (data.guidelines?.voice) {
         setVoiceDraft(data.guidelines.voice);
@@ -54,7 +62,7 @@ export function GuidelinesSection({ onUpdate }: { onUpdate: () => void }) {
 
   const handleAddRule = async () => {
     if (!newRule.title) return;
-    const rules = [...(guidelines?.rules || [])];
+    const rules = [...(guidelines.rules || [])];
     rules.push({
       id: crypto.randomUUID(),
       title: newRule.title,
@@ -64,7 +72,7 @@ export function GuidelinesSection({ onUpdate }: { onUpdate: () => void }) {
     setSaving(true);
     try {
       await brandApi.saveGuidelineRules(rules);
-      setGuidelines((prev) => (prev ? { ...prev, rules } : null));
+      setGuidelines((prev) => ({ ...prev, rules }));
       setAddRuleOpen(false);
       setNewRule({ title: '', description: '' });
       onUpdate();
@@ -83,10 +91,10 @@ export function GuidelinesSection({ onUpdate }: { onUpdate: () => void }) {
       destructive: true,
     });
     if (!ok) return;
-    const rules = (guidelines?.rules || []).filter((r) => r.id !== id);
+    const rules = (guidelines.rules || []).filter((r) => r.id !== id);
     try {
       await brandApi.saveGuidelineRules(rules);
-      setGuidelines((prev) => (prev ? { ...prev, rules } : null));
+      setGuidelines((prev) => ({ ...prev, rules }));
       onUpdate();
       toast.success('Rule removed');
     } catch (_err) {
@@ -98,7 +106,7 @@ export function GuidelinesSection({ onUpdate }: { onUpdate: () => void }) {
     setSaving(true);
     try {
       await brandApi.saveGuidelineVoice(voiceDraft);
-      setGuidelines((prev) => (prev ? { ...prev, voice: voiceDraft } : null));
+      setGuidelines((prev) => ({ ...prev, voice: voiceDraft }));
       setVoiceEditing(false);
       onUpdate();
       toast.success('Brand voice saved');
@@ -111,6 +119,8 @@ export function GuidelinesSection({ onUpdate }: { onUpdate: () => void }) {
 
   const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Emptied, or the browser says nothing when the same file is chosen again.
+    e.target.value = '';
     if (!file) return;
     setPdfUploading(true);
     try {
@@ -136,8 +146,8 @@ export function GuidelinesSection({ onUpdate }: { onUpdate: () => void }) {
     );
   }
 
-  const rules = guidelines?.rules || [];
-  const voice = guidelines?.voice || { tone: '', terminology: '', notes: '' };
+  const rules = guidelines.rules || [];
+  const voice = guidelines.voice || NO_GUIDELINES.voice;
 
   return (
     // RE-CI-Guidelines: three cards — the PDF, quick reference rules, brand voice
@@ -150,7 +160,7 @@ export function GuidelinesSection({ onUpdate }: { onUpdate: () => void }) {
         <div className="ds-card-b">
           <div className="flex flex-wrap items-center gap-2">
             <div className="grow min-w-0">
-              {guidelines?.pdfFileName ? (
+              {guidelines.pdfFileName ? (
                 <>
                   <b className="block truncate text-[13.5px] font-medium text-nw-ink">
                     {guidelines.pdfFileName}
@@ -172,10 +182,10 @@ export function GuidelinesSection({ onUpdate }: { onUpdate: () => void }) {
               </a>
             )}
             <label
-              className={`ds-btn ds-btn-sm relative cursor-pointer ${guidelines?.pdfFileName ? 'ds-btn-ghost' : 'ds-btn-primary'}`}
+              className={`ds-btn ds-btn-sm relative cursor-pointer ${guidelines.pdfFileName ? 'ds-btn-ghost' : 'ds-btn-primary'}`}
             >
               {pdfUploading && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-              {guidelines?.pdfFileName ? 'Replace' : 'Upload PDF'}
+              {guidelines.pdfFileName ? 'Replace' : 'Upload PDF'}
               <input
                 type="file"
                 accept="application/pdf"
