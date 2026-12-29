@@ -5,7 +5,6 @@ import {
   PERSONNEL_ROLES,
   ACCOUNT_STATUS_CONFIG,
   ACCOUNT_STATUS_FILTER_OPTIONS,
-  HEALTH_SUB_SCORE_CONFIG,
   KPI_DEFINITIONS,
   KPI_STATUS_CONFIG,
 } from '../constants';
@@ -67,26 +66,6 @@ describe('ACCOUNT_STATUS_FILTER_OPTIONS', () => {
     expect(values).toContain('all');
     expect(values).toContain('active');
     expect(values).toContain('suspended');
-  });
-});
-
-describe('HEALTH_SUB_SCORE_CONFIG', () => {
-  it('covers all 5 pillars: risk, medicalAid, retirement, investments, estatePlanning', () => {
-    expect(HEALTH_SUB_SCORE_CONFIG.risk).toBeDefined();
-    expect(HEALTH_SUB_SCORE_CONFIG.medicalAid).toBeDefined();
-    expect(HEALTH_SUB_SCORE_CONFIG.retirement).toBeDefined();
-    expect(HEALTH_SUB_SCORE_CONFIG.investments).toBeDefined();
-    expect(HEALTH_SUB_SCORE_CONFIG.estatePlanning).toBeDefined();
-  });
-
-  it('every pillar has label, description, color, bgClass, and textClass', () => {
-    Object.values(HEALTH_SUB_SCORE_CONFIG).forEach((cfg) => {
-      expect(cfg.label.length).toBeGreaterThan(0);
-      expect(cfg.description.length).toBeGreaterThan(0);
-      expect(cfg.color.length).toBeGreaterThan(0);
-      expect(cfg.bgClass.length).toBeGreaterThan(0);
-      expect(cfg.textClass.length).toBeGreaterThan(0);
-    });
   });
 });
 

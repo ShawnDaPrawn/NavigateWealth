@@ -7,11 +7,9 @@
 
 import React from 'react';
 import { Badge } from '../../../../../ui/badge';
-import { Button } from '../../../../../ui/button';
 import { Skeleton } from '../../../../../ui/skeleton';
 import { fmtDate, isPast } from '../clientOverview/format';
 import { getFnaStatusLabel } from '@/shared/fna-intake/fna-intake-labels';
-import type { DashboardMode } from '../clientOverviewConstants';
 
 // ── FNAStatusItem interface ──────────────────────────────────────────────
 
@@ -69,21 +67,10 @@ const FNA_STATUS_STYLES: Record<
 
 // ── FNAStatusCard component ──────────────────────────────────────────────
 
-export function FNAStatusCard({
-  fna,
-  mode = 'adviser',
-  onIntakeAction,
-}: {
-  fna: FNAStatusItem;
-  mode?: DashboardMode;
-  onIntakeAction?: () => void;
-}) {
+export function FNAStatusCard({ fna }: { fna: FNAStatusItem }) {
   const style = FNA_STATUS_STYLES[fna.status] ?? FNA_STATUS_STYLES.not_started;
   const FnaIcon = fna.icon;
   const overdue = fna.nextReviewDue && isPast(fna.nextReviewDue);
-  const isClientMode = mode === 'client';
-  const clientLabel = getFnaStatusLabel(fna.status, 'client');
-  const adviserLabel = getFnaStatusLabel(fna.status, 'adviser');
 
   if (fna.loading) {
     return (
@@ -111,51 +98,32 @@ export function FNAStatusCard({
             variant="outline"
             className={`text-[11px] px-1.5 py-0 h-4.5 border ${style.badge}`}
           >
-            {isClientMode ? clientLabel : adviserLabel}
+            {getFnaStatusLabel(fna.status, 'adviser')}
           </Badge>
         </div>
         {fna.status === 'not_started' ? (
-          <p className="text-xs text-gray-400">
-            {isClientMode
-              ? 'Start your financial discovery — your adviser will review and publish formal advice.'
-              : 'No analysis conducted yet'}
-          </p>
+          <p className="text-xs text-gray-400">No analysis conducted yet</p>
         ) : (
           <div className="space-y-0.5">
             {fna.publishedAt && (
-              <p className="text-xs text-gray-500">
-                {isClientMode ? 'Completed: ' : 'Published: '}
-                {fmtDate(fna.publishedAt)}
-              </p>
+              <p className="text-xs text-gray-500">Published: {fmtDate(fna.publishedAt)}</p>
             )}
             {fna.submittedAt && fna.status === 'submitted' && (
               <p className="text-xs text-gray-500">Submitted: {fmtDate(fna.submittedAt)}</p>
             )}
             {fna.updatedAt && !fna.publishedAt && fna.status !== 'submitted' && (
-              <p className="text-xs text-gray-500">
-                {isClientMode ? 'Last updated: ' : 'Last saved: '}
-                {fmtDate(fna.updatedAt)}
-              </p>
+              <p className="text-xs text-gray-500">Last saved: {fmtDate(fna.updatedAt)}</p>
             )}
             {typeof fna.progressPercent === 'number' && fna.status === 'client_draft' && (
               <p className="text-xs text-gray-500">Progress: {fna.progressPercent}%</p>
             )}
             {fna.nextReviewDue && (
               <p className={`text-xs ${overdue ? 'text-red-600 font-medium' : 'text-gray-500'}`}>
-                {overdue ? (isClientMode ? 'Review due — ' : 'Review overdue — ') : 'Next review: '}
+                {overdue ? 'Review overdue — ' : 'Next review: '}
                 {fmtDate(fna.nextReviewDue)}
               </p>
             )}
           </div>
-        )}
-        {onIntakeAction && (
-          <Button size="sm" variant="outline" className="mt-2 h-7 text-xs" onClick={onIntakeAction}>
-            {fna.status === 'client_draft'
-              ? 'Continue'
-              : fna.status === 'published' && overdue
-                ? 'Refresh discovery'
-                : 'Start discovery'}
-          </Button>
         )}
       </div>
       <div className={`h-2.5 w-2.5 rounded-full ${style.dot} flex-shrink-0 mt-1`} />

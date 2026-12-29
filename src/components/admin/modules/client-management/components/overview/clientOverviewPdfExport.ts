@@ -31,7 +31,7 @@ import type {
   AssetAllocationData,
 } from './OverviewCharts';
 import type { CategoryKPI } from './CategoryPolicyKPIs';
-import type { DocumentItem } from './DocumentsChecklist';
+import type { DocumentItem } from './deriveDocumentChecklist';
 import type { FNAStatusItem } from './FNAStatusCard';
 import type { CategoryDef } from '../clientOverviewConstants';
 

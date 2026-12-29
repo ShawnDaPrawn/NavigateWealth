@@ -1,11 +1,10 @@
 /**
  * Overview Visualisation Charts — Phase 2
  *
- * Provides four chart components for the Client Overview tab:
+ * Provides three chart components for the Client Overview tab:
  *   1. AssetAllocationChart  — donut pie of asset categories + portfolio values
  *   2. InsuranceCoverageChart — grouped bar: existing vs recommended per risk type
  *   3. CashflowWaterfallChart — waterfall: income → deductions → premiums → disposable
- *   4. ActionPriorityBar       — compact stacked bar showing action item distribution
  *
  * All charts use the existing SVG chart library at /components/ui/svg-charts.tsx.
  * No new API calls — all data is derived from existing overview tab state.
@@ -28,7 +27,6 @@ import {
   TrendingDown,
   Minus,
 } from 'lucide-react';
-import type { DashboardMode } from '../clientOverviewConstants';
 
 // ── Shared formatting ──────────────────────────────────────────────────
 
@@ -126,15 +124,7 @@ export interface AssetAllocationData {
   investmentValue: number;
 }
 
-export function AssetAllocationChart({
-  data,
-  mode = 'adviser',
-}: {
-  data: AssetAllocationData;
-  mode?: DashboardMode;
-}) {
-  const isClient = mode === 'client';
-
+export function AssetAllocationChart({ data }: { data: AssetAllocationData }) {
   const slices = useMemo<PieSlice[]>(() => {
     // Aggregate profile assets by category
     const categoryTotals: Record<string, number> = {};
@@ -173,7 +163,7 @@ export function AssetAllocationChart({
               <PieChartIcon className="h-3.5 w-3.5 text-[#6d28d9]" />
             </div>
             <CardTitle className="text-sm font-semibold text-gray-800 !leading-none">
-              {isClient ? 'My Asset Allocation' : 'Asset Allocation'}
+              Asset Allocation
             </CardTitle>
           </div>
         </CardHeader>
@@ -181,9 +171,7 @@ export function AssetAllocationChart({
           <div className="text-center">
             <p className="text-xs text-gray-400">No asset data available</p>
             <p className="text-[10px] text-gray-300 mt-1">
-              {isClient
-                ? 'Asset information will appear once your profile is updated'
-                : 'Add balance sheet data to view allocation'}
+              Add balance sheet data to view allocation
             </p>
           </div>
         </CardContent>
@@ -199,7 +187,7 @@ export function AssetAllocationChart({
             <PieChartIcon className="h-3.5 w-3.5 text-[#6d28d9]" />
           </div>
           <CardTitle className="text-sm font-semibold text-gray-800 !leading-none">
-            {isClient ? 'My Asset Allocation' : 'Asset Allocation'}
+            Asset Allocation
           </CardTitle>
           <Badge
             variant="outline"
@@ -249,15 +237,7 @@ export interface InsuranceCoverageItem {
   recommended: number;
 }
 
-export function InsuranceCoverageChart({
-  items,
-  mode = 'adviser',
-}: {
-  items: InsuranceCoverageItem[];
-  mode?: DashboardMode;
-}) {
-  const isClient = mode === 'client';
-
+export function InsuranceCoverageChart({ items }: { items: InsuranceCoverageItem[] }) {
   // Build bar chart data
   const barData = useMemo(() => {
     return items
@@ -270,7 +250,7 @@ export function InsuranceCoverageChart({
   }, [items]);
 
   const series: BarChartSeries[] = [
-    { key: 'existing', label: isClient ? 'Your Cover' : 'Existing Cover', color: '#16a34a' },
+    { key: 'existing', label: 'Existing Cover', color: '#16a34a' },
     { key: 'recommended', label: 'Recommended', color: '#d1d5db' },
   ];
 
@@ -283,7 +263,7 @@ export function InsuranceCoverageChart({
               <ShieldCheck className="h-3.5 w-3.5 text-green-600" />
             </div>
             <CardTitle className="text-sm font-semibold text-gray-800 !leading-none">
-              {isClient ? 'My Insurance Coverage' : 'Insurance Coverage Analysis'}
+              Insurance Coverage Analysis
             </CardTitle>
           </div>
         </CardHeader>
@@ -291,9 +271,7 @@ export function InsuranceCoverageChart({
           <div className="text-center">
             <p className="text-xs text-gray-400">No coverage data available</p>
             <p className="text-[10px] text-gray-300 mt-1">
-              {isClient
-                ? 'Coverage analysis requires a completed Risk FNA'
-                : 'Publish a Risk FNA to view coverage analysis'}
+              Publish a Risk FNA to view coverage analysis
             </p>
           </div>
         </CardContent>
@@ -312,7 +290,7 @@ export function InsuranceCoverageChart({
             <ShieldCheck className="h-3.5 w-3.5 text-green-600" />
           </div>
           <CardTitle className="text-sm font-semibold text-gray-800 !leading-none">
-            {isClient ? 'My Insurance Coverage' : 'Insurance Coverage Analysis'}
+            Insurance Coverage Analysis
           </CardTitle>
           {shortfalls > 0 && (
             <Badge
@@ -371,15 +349,7 @@ export interface CashflowWaterfallData {
  * (the bar chart library doesn't natively support waterfall,
  * so we use a horizontal stacked bar approach).
  */
-export function CashflowWaterfallChart({
-  data,
-  mode = 'adviser',
-}: {
-  data: CashflowWaterfallData;
-  mode?: DashboardMode;
-}) {
-  const isClient = mode === 'client';
-
+export function CashflowWaterfallChart({ data }: { data: CashflowWaterfallData }) {
   const segments = useMemo(() => {
     const taxDeductions = data.grossIncome - data.netIncome;
     const totalPremiums =
@@ -450,7 +420,7 @@ export function CashflowWaterfallChart({
               <ArrowDownUp className="h-3.5 w-3.5 text-blue-600" />
             </div>
             <CardTitle className="text-sm font-semibold text-gray-800 !leading-none">
-              {isClient ? 'My Monthly Cashflow' : 'Monthly Cashflow Breakdown'}
+              Monthly Cashflow Breakdown
             </CardTitle>
           </div>
         </CardHeader>
@@ -458,9 +428,7 @@ export function CashflowWaterfallChart({
           <div className="text-center">
             <p className="text-xs text-gray-400">No income data available</p>
             <p className="text-[10px] text-gray-300 mt-1">
-              {isClient
-                ? 'Income details will appear once your profile is updated'
-                : 'Add income information to view cashflow'}
+              Add income information to view cashflow
             </p>
           </div>
         </CardContent>
@@ -495,7 +463,7 @@ export function CashflowWaterfallChart({
             <ArrowDownUp className="h-3.5 w-3.5 text-blue-600" />
           </div>
           <CardTitle className="text-sm font-semibold text-gray-800 !leading-none">
-            {isClient ? 'My Monthly Cashflow' : 'Monthly Cashflow Breakdown'}
+            Monthly Cashflow Breakdown
           </CardTitle>
           <div className="flex items-center gap-1.5 ml-auto">
             <TrendIcon className={`h-3.5 w-3.5 ${trendColor}`} />
@@ -508,9 +476,7 @@ export function CashflowWaterfallChart({
       <CardContent className="pt-4 pb-4 px-5">
         {/* Gross income header */}
         <div className="flex items-center justify-between mb-3">
-          <span className="text-xs font-medium text-gray-600">
-            {isClient ? 'Monthly Income' : 'Gross Monthly Income'}
-          </span>
+          <span className="text-xs font-medium text-gray-600">Gross Monthly Income</span>
           <span className="text-sm font-bold text-gray-900">{fmtCurrency(data.grossIncome)}</span>
         </div>
 
@@ -553,83 +519,12 @@ export function CashflowWaterfallChart({
 
         {/* Bottom summary */}
         <div className="flex items-center justify-between mt-4 pt-3 border-t border-gray-100">
-          <span className="text-xs text-gray-500">
-            {isClient ? 'Remaining after obligations' : 'Disposable income'}
-          </span>
+          <span className="text-xs text-gray-500">Disposable income</span>
           <span className={`text-sm font-bold ${disposable > 0 ? 'text-sky-600' : 'text-red-600'}`}>
             {fmtCurrency(disposable)}
           </span>
         </div>
       </CardContent>
     </Card>
-  );
-}
-
-// ═══════════════════════════════════════════════════════════════════════
-// 4. ACTION PRIORITY DISTRIBUTION BAR
-// ═══════════════════════════════════════════════════════════════════════
-
-export interface ActionDistribution {
-  urgent: number;
-  attention: number;
-  recommended: number;
-  monitoring: number;
-}
-
-/**
- * Compact horizontal stacked bar showing action item priority distribution.
- * Designed to sit inside or alongside the action items section header.
- */
-export function ActionPriorityBar({
-  distribution,
-}: {
-  distribution: ActionDistribution;
-  mode?: DashboardMode;
-}) {
-  const total =
-    distribution.urgent +
-    distribution.attention +
-    distribution.recommended +
-    distribution.monitoring;
-
-  if (total === 0) return null;
-
-  const segments = [
-    { key: 'urgent', count: distribution.urgent, color: '#ef4444', label: 'Act Now' },
-    { key: 'attention', count: distribution.attention, color: '#f59e0b', label: 'Worth a Look' },
-    {
-      key: 'recommended',
-      count: distribution.recommended,
-      color: '#2563eb',
-      label: 'Nice to Have',
-    },
-    { key: 'monitoring', count: distribution.monitoring, color: '#64748b', label: 'Monitoring' },
-  ].filter((s) => s.count > 0);
-
-  return (
-    <div className="flex items-center gap-3">
-      {/* Mini stacked bar */}
-      <div className="h-2 w-24 rounded-full overflow-hidden flex bg-gray-100 flex-shrink-0">
-        {segments.map((seg) => (
-          <div
-            key={seg.key}
-            className="h-full"
-            style={{
-              width: `${(seg.count / total) * 100}%`,
-              backgroundColor: seg.color,
-            }}
-          />
-        ))}
-      </div>
-      {/* Dot labels */}
-      <div className="flex items-center gap-2">
-        {segments.map((seg) => (
-          <div key={seg.key} className="flex items-center gap-1">
-            <div className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: seg.color }} />
-            <span className="text-[10px] text-gray-500">{seg.count}</span>
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }

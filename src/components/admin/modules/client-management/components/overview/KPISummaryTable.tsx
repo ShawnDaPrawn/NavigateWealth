@@ -33,7 +33,6 @@ import {
 } from 'lucide-react';
 import { KPI_DEFINITIONS, KPI_STATUS_CONFIG } from '../../constants';
 import type { KPIStatus } from '../../constants';
-import type { DashboardMode } from '../clientOverviewConstants';
 
 // ── Types ───────────────────────────────────────────────────────────────
 
@@ -51,7 +50,6 @@ export interface KPIValue {
 
 interface KPISummaryTableProps {
   kpis: KPIValue[];
-  mode?: DashboardMode;
 }
 
 // ── Icon resolver ────────────────────────────────────────────────────────
@@ -71,9 +69,7 @@ function resolveIcon(slug: string): React.ElementType {
 
 // ── Component ───────────────────────────────────────────────────────────
 
-export function KPISummaryTable({ kpis, mode = 'adviser' }: KPISummaryTableProps) {
-  const isClient = mode === 'client';
-
+export function KPISummaryTable({ kpis }: KPISummaryTableProps) {
   // Build enriched rows by joining KPI definitions with computed values
   const rows = KPI_DEFINITIONS.map((def) => {
     const kpi = kpis.find((k) => k.id === def.id);
@@ -101,7 +97,7 @@ export function KPISummaryTable({ kpis, mode = 'adviser' }: KPISummaryTableProps
             <BarChart3 className="h-3.5 w-3.5 text-[#6d28d9]" />
           </div>
           <CardTitle className="text-sm font-semibold text-gray-800 !leading-none">
-            {isClient ? 'My Financial Snapshot' : 'Financial Health Indicators'}
+            Financial Health Indicators
           </CardTitle>
 
           {/* Status summary dots */}
@@ -163,7 +159,7 @@ export function KPISummaryTable({ kpis, mode = 'adviser' }: KPISummaryTableProps
                             {def.label}
                           </p>
                           <p className="text-xs text-gray-400 truncate leading-tight">
-                            {isClient ? def.description : def.description}
+                            {def.description}
                           </p>
                         </div>
                       </div>

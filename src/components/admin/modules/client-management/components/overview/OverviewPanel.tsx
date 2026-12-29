@@ -1,8 +1,4 @@
-/**
- * The Overview's detail sections. On the adviser's client page they are
- * always-open cards (design: CM 5 — "cards instead of collapsible rows");
- * the client's own dashboard keeps them as collapsible rows.
- */
+/** The Overview's detail sections: rows that open, closed at first. */
 import type { ReactNode } from 'react';
 import {
   Accordion,
@@ -10,12 +6,8 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '../../../../../ui/accordion';
-import { cn } from '../../../../../ui/utils';
 
-export function OverviewPanels({ asCards, children }: { asCards: boolean; children: ReactNode }) {
-  if (asCards) {
-    return <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">{children}</div>;
-  }
+export function OverviewPanels({ children }: { children: ReactNode }) {
   return (
     <Accordion type="multiple" defaultValue={[]} className="space-y-3">
       {children}
@@ -25,37 +17,13 @@ export function OverviewPanels({ asCards, children }: { asCards: boolean; childr
 
 export function OverviewPanel({
   value,
-  asCard,
   header,
-  wide = false,
   children,
 }: {
   value: string;
-  asCard: boolean;
   header: ReactNode;
-  /** Spans both columns of the card grid. */
-  wide?: boolean;
   children: ReactNode;
 }) {
-  if (asCard) {
-    return (
-      <section
-        aria-labelledby={`overview-${value}`}
-        className={cn(
-          'overflow-hidden rounded-xl border border-nw-line bg-white',
-          wide && 'lg:col-span-2',
-        )}
-      >
-        <div
-          id={`overview-${value}`}
-          className="flex min-w-0 items-center gap-3 border-b border-nw-line-2 px-5 py-3.5"
-        >
-          {header}
-        </div>
-        {children}
-      </section>
-    );
-  }
   return (
     <AccordionItem
       value={value}

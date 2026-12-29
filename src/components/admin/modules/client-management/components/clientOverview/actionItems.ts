@@ -1,17 +1,16 @@
 /**
- * Priority-ordered action items, and their distribution by priority.
+ * Priority-ordered action items.
  *
  * Split out of `clientOverviewUtils.ts` (1,650 lines), itself an earlier
  * extraction from `ClientOverviewTab.tsx`. Pure functions — no React, no
  * hooks, no I/O.
  */
 import type { ElementType } from 'react';
-import type { ActionDistribution } from '../overview/OverviewCharts';
 import { daysBetween, fmtDate, isPast, nextAnniversary } from './format';
 import type { GapItem } from './gapAnalysis';
 import type { Policy } from './policyFields';
 
-export type ActionPriority = 'urgent' | 'attention' | 'recommended';
+type ActionPriority = 'urgent' | 'attention' | 'recommended';
 
 export interface ActionItem {
   id: string;
@@ -21,6 +20,11 @@ export interface ActionItem {
   detail?: string;
   icon: ElementType;
 }
+
+/** What an item's action does: run something, or go to a page (`to`), as a link. */
+export type ActionItemAction =
+  | { label: string; run: () => void; to?: undefined }
+  | { label: string; to: string; run?: undefined };
 
 const INCEPTION_FIELD_IDS = [
   // keyIds (keyManagerConstants.ts)
@@ -363,14 +367,4 @@ export function deriveActionItems(inputs: ActionItemsInputs): ActionItem[] {
   items.sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
 
   return items;
-}
-
-export function deriveActionDistribution(actionItems: ActionItem[]): ActionDistribution {
-  const dist: ActionDistribution = { urgent: 0, attention: 0, recommended: 0, monitoring: 0 };
-  actionItems.forEach((item) => {
-    if (item.priority in dist) {
-      dist[item.priority as keyof ActionDistribution]++;
-    }
-  });
-  return dist;
 }

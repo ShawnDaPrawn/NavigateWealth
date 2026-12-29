@@ -41,11 +41,7 @@ import {
 import { getClientProfileQueryOptions } from '../../api';
 import type { Client } from '../../types';
 import { ProfileData } from '../../types';
-import {
-  type ActionItem,
-  deriveActionDistribution,
-  deriveActionItems,
-} from '../clientOverview/actionItems';
+import { type ActionItem, deriveActionItems } from '../clientOverview/actionItems';
 import {
   type ActivityEvent,
   INITIAL_ACTIVITY_COUNT,
@@ -79,10 +75,8 @@ import type {
   AssetAllocationData,
   InsuranceCoverageItem,
   CashflowWaterfallData,
-  ActionDistribution,
 } from '../overview/OverviewCharts';
-import { deriveDocumentChecklist } from '../overview/deriveDocumentChecklist';
-import type { DocumentItem } from '../overview/DocumentsChecklist';
+import { type DocumentItem, deriveDocumentChecklist } from '../overview/deriveDocumentChecklist';
 import { deriveCategoryKPIs } from '../overview/CategoryPolicyKPIs';
 import type { CategoryKPI } from '../overview/CategoryPolicyKPIs';
 import { deriveHealthSubScores } from '../../utils';
@@ -554,22 +548,6 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
         : healthScore >= 25
           ? 'Needs Work'
           : 'Getting Started';
-  const healthColor =
-    healthScore >= 75
-      ? 'text-green-600'
-      : healthScore >= 50
-        ? 'text-amber-500'
-        : healthScore >= 25
-          ? 'text-orange-500'
-          : 'text-gray-400';
-  const healthStroke =
-    healthScore >= 75
-      ? '#16a34a'
-      : healthScore >= 50
-        ? '#f59e0b'
-        : healthScore >= 25
-          ? '#f97316'
-          : '#d1d5db';
 
   // ── Health Sub-Scores ─────────────────────────────────────────────────
 
@@ -691,11 +669,6 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
       totalEmployeePremium,
       totalMonthlyDebt,
     ],
-  );
-
-  const actionDistribution = useMemo<ActionDistribution>(
-    () => deriveActionDistribution(actionItems),
-    [actionItems],
   );
 
   // ── Phase 3: Documents Checklist ──────────────────────────────────────
@@ -896,7 +869,6 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
   return {
     // Primary data for the Overview: if it failed, say so instead of showing zeros.
     loadError: policiesQuery.error ?? schemasError ?? profileLoadError ?? null,
-    actionDistribution,
     actionItems,
     activityExpanded,
     age,
@@ -917,10 +889,8 @@ export function useClientOverviewData(client: Client, mode: DashboardMode = 'adv
     generatingPDF,
     grossMonthly,
     handleDownloadPDF,
-    healthColor,
     healthLabel,
     healthScore,
-    healthStroke,
     insuranceCoverageItems,
     investmentCurrentValue,
     kpiValues,

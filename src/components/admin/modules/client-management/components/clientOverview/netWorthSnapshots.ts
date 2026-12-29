@@ -1,12 +1,23 @@
 /**
  * Net worth snapshots for the adviser's client Overview: the saved history
- * (read), a "Save snapshot" write with the same payload NetWorthHistory
- * posts, and the pure helpers that turn the history into a line and a change.
+ * (read), the "Save snapshot" write, and the pure helpers that turn the history into a line and a change.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../../../../utils/api';
-import type { NetWorthSnapshotData } from '../overview/NetWorthHistory';
 import type { ClientOverviewData } from './useClientOverviewData';
+
+interface NetWorthSnapshotData {
+  date: string;
+  totalAssets: number;
+  totalLiabilities: number;
+  netWorth: number;
+  policyCount: number;
+  monthlyPremiums: number;
+  retirementValue?: number;
+  investmentValue?: number;
+  createdAt: string;
+  createdBy: string;
+}
 
 interface AssetLine {
   type?: string;

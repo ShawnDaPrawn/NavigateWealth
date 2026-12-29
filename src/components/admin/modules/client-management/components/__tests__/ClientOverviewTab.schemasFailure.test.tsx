@@ -61,7 +61,7 @@ function renderRecordOverview() {
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <ClientOverviewTab client={client} mode="adviser" onRegisterActions={vi.fn()} />
+      <ClientOverviewTab client={client} onRegisterActions={vi.fn()} />
     </QueryClientProvider>,
   );
 }

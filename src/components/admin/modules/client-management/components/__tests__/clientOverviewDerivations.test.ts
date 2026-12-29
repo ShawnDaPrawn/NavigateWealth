@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  type ActionItemsInputs,
-  deriveActionDistribution,
-  deriveActionItems,
-} from '../clientOverview/actionItems';
+import { type ActionItemsInputs, deriveActionItems } from '../clientOverview/actionItems';
 import { deriveEnrichedActivityEvents } from '../clientOverview/activity';
 import {
   deriveAssetAllocation,
@@ -20,7 +16,6 @@ import {
   fmtCompact,
   fmtDate,
   fmtDateTime,
-  fmtRelative,
   isPast,
   nextAnniversary,
   pct,
@@ -269,19 +264,6 @@ describe('chart-data derivations', () => {
     expect(cf.riskPremiums).toBe(1000);
     expect(cf.debtPayments).toBe(8000);
   });
-
-  it('deriveActionDistribution tallies items by priority', () => {
-    const mk = (priority: string) => ({
-      id: priority,
-      priority,
-      category: 'fna',
-      title: 't',
-      icon: () => null,
-    });
-    const items = [mk('urgent'), mk('urgent'), mk('attention'), mk('recommended')];
-    const dist = deriveActionDistribution(items as Parameters<typeof deriveActionDistribution>[0]);
-    expect(dist).toEqual({ urgent: 2, attention: 1, recommended: 1, monitoring: 0 });
-  });
 });
 
 describe('deriveEnrichedActivityEvents', () => {
@@ -382,17 +364,6 @@ describe('dates', () => {
     expect(fmtDate('nonsense')).toBe('-');
     expect(fmtDateTime('2024-03-15T10:30:00Z')).toContain('2024');
     expect(fmtDateTime(undefined)).toBe('-');
-  });
-
-  it('fmtRelative bins elapsed time', () => {
-    const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
-    expect(fmtRelative(ago(0))).toBe('just now');
-    expect(fmtRelative(ago(5 * 60_000))).toBe('5m ago');
-    expect(fmtRelative(ago(2 * 3600_000))).toBe('2h ago');
-    expect(fmtRelative(ago(3 * 86_400_000))).toBe('3d ago');
-    expect(fmtRelative(ago(40 * 86_400_000))).toBe('1mo ago');
-    expect(fmtRelative(ago(400 * 86_400_000))).toBe('1y ago');
-    expect(fmtRelative('bad')).toBe('');
   });
 
   it('addMonths shifts the month', () => {

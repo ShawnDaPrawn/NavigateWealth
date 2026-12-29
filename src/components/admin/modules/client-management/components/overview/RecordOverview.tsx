@@ -14,13 +14,12 @@
  * 1280px the rail drops under the work column in two columns, and on a phone
  * everything is one column.
  *
- * The client portal keeps its own overview (PillarCard, UnifiedActionItems);
- * these parts are only used inside the admin record page.
+ * The client's own Home (`src/components/portal/home/HomeSummary.tsx`) shows the
+ * same figures in the client's words, with some of the same cards.
  */
-import type { ActionItem } from '../clientOverview/actionItems';
+import type { ActionItem, ActionItemAction } from '../clientOverview/actionItems';
 import { planRowsFor } from '../clientOverview/planRows';
 import type { ClientOverviewData } from '../clientOverview/useClientOverviewData';
-import type { ActionItemAction } from './ActionItems';
 import { AttentionCard } from './AttentionCard';
 import { CategoryPolicyKPIs } from './CategoryPolicyKPIs';
 import { ClientRail } from './ClientRail';
@@ -42,10 +41,9 @@ type Tab = 'personal' | 'policies' | 'documents' | 'compliance';
 function MoreDetail({ overview }: { overview: ClientOverviewData }) {
   return (
     <section aria-label="More detail">
-      <OverviewPanels asCards={false}>
+      <OverviewPanels>
         <OverviewPanel
           value="charts"
-          asCard={false}
           header={
             <>
               <span className="text-sm font-semibold text-nw-ink">Charts</span>
@@ -67,7 +65,6 @@ function MoreDetail({ overview }: { overview: ClientOverviewData }) {
         </OverviewPanel>
         <OverviewPanel
           value="reviews"
-          asCard={false}
           header={
             <>
               <span className="text-sm font-semibold text-nw-ink">Needs analyses</span>

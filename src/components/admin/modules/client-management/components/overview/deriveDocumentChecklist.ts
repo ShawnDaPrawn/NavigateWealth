@@ -1,12 +1,20 @@
 /**
- * Split out of DocumentsChecklist.tsx so that file exports components only —
- * a module mixing component and non-component exports defeats React Fast
- * Refresh (react-refresh/only-export-components).
- *
- * The item shape stays with the component that renders it; only this pure
- * derivation moves.
+ * Which papers a client's file should hold, and which it does: identity and
+ * address, income, one schedule per policy category, one record per published
+ * needs analysis. Shown in the client rail and printed in the overview PDF.
  */
-import type { DocumentItem } from './DocumentsChecklist';
+
+export type DocumentStatus = 'available' | 'missing' | 'not-applicable';
+
+export interface DocumentItem {
+  id: string;
+  label: string;
+  category: DocumentCategory;
+  status: DocumentStatus;
+  detail?: string;
+}
+
+export type DocumentCategory = 'fica' | 'income' | 'policies' | 'fna';
 
 /**
  * Derives document checklist items from profile data and policy/FNA state.
