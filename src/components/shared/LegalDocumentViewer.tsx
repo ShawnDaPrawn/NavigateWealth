@@ -1,14 +1,11 @@
-/* eslint-disable react-refresh/only-export-components */
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowUpRight, CalendarDays, Download, FileText, ShieldCheck } from 'lucide-react';
-import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardContent } from '../ui/card';
 import { Separator } from '../ui/separator';
-import { projectId, publicAnonKey } from '../../utils/supabase/info';
 import {
   LEGAL_DOCUMENTS_BY_SLUG,
   LEGAL_SECTION_LABELS,
@@ -20,52 +17,7 @@ import {
   normalizeLegalDocumentAnchors,
   sanitizeLegalDocumentHtml,
 } from '../../utils/legalHtml';
-
-interface FormBlock {
-  type: string;
-  id?: string;
-  data?: {
-    number?: string;
-    title?: string;
-    content?: string;
-    columns?: number;
-    fields?: Array<{ label?: string; key?: string }>;
-    signatories?: Array<{ label?: string; key?: string }>;
-    hasColumnHeaders?: boolean;
-    columnHeaders?: string[];
-    hasRowHeaders?: boolean;
-    rowHeaders?: string[];
-    rows?: Array<{ id?: string; cells?: Array<{ value?: string }> }>;
-    showDate?: boolean;
-  };
-}
-
-interface LegalDocumentResponse {
-  available: boolean;
-  slug: string;
-  document?: {
-    slug?: string;
-    id: string;
-    title: string;
-    description?: string;
-    blocks: FormBlock[];
-    version: string;
-    updatedAt: string;
-    effectiveDate?: string | null;
-    section?: string | null;
-    toc?: Array<{ id: string; title: string; level: number }>;
-    contentHtml?: string | null;
-    renderMode?: 'legacy_resource' | 'versioned_document';
-    pdfConfig?: {
-      pageSize: 'A4' | 'A3';
-      orientation: 'portrait' | 'landscape';
-    };
-  };
-}
-
-type LegalDocument = LegalDocumentResponse['document'];
-
-const BASE_URL = `https://${projectId}.supabase.co/functions/v1/make-server-91ed8379`;
+import type { FormBlock, LegalDocument } from './useLegalDocumentViewer';
 
 function formatLongDate(value: string | null | undefined): string {
   if (!value) return 'Not set';
@@ -166,58 +118,6 @@ function deriveTocFromBlocks(blocks: FormBlock[]) {
 
       return { id, title, level: 2 };
     });
-}
-
-export function useLegalDocumentViewer() {
-  const [viewerOpen, setViewerOpen] = useState(false);
-  const [viewerLoading, setViewerLoading] = useState(false);
-  const [viewerDocument, setViewerDocument] = useState<LegalDocument | null>(null);
-  const [loadingSlug, setLoadingSlug] = useState<string | null>(null);
-
-  const handleViewDocument = useCallback(async (slug: string) => {
-    setLoadingSlug(slug);
-    setViewerLoading(true);
-
-    try {
-      const res = await fetch(`${BASE_URL}/resources/legal/${slug}`, {
-        headers: { Authorization: `Bearer ${publicAnonKey}` },
-      });
-
-      if (!res.ok) {
-        throw new Error(`Failed to fetch document (${res.status})`);
-      }
-
-      const data: LegalDocumentResponse = await res.json();
-
-      if (!data.available || !data.document) {
-        toast.info('This document is not yet available. Please check back later.', {
-          description: 'This document is being prepared and will be available soon.',
-        });
-        return;
-      }
-
-      setViewerDocument({
-        ...data.document,
-        slug: data.slug,
-      });
-      setViewerOpen(true);
-    } catch (error) {
-      console.error('Error fetching legal document:', error);
-      toast.error('Unable to load document. Please try again later.');
-    } finally {
-      setViewerLoading(false);
-      setLoadingSlug(null);
-    }
-  }, []);
-
-  return {
-    openDocument: handleViewDocument,
-    loadingSlug,
-    viewerOpen,
-    setViewerOpen,
-    viewerDocument,
-    viewerLoading,
-  };
 }
 
 interface LegalDocumentDialogProps {

@@ -133,9 +133,8 @@ it('requires all legal names but tolerates case and surrounding spaces in the si
 });
 
 const openDocument = vi.hoisted(() => vi.fn());
-vi.mock('../../../shared/LegalDocumentViewer', () => ({
-  useLegalDocumentViewer: () => ({ openDocument, loadingSlug: null }),
-  LegalDocumentDialog: () => null,
+vi.mock('../../../shared/useLegalDocumentViewer', () => ({
+  useLegalDocumentViewer: () => ({ openDocument, loadingSlug: null, documentWindow: null }),
 }));
 
 function review(initial: Partial<ApplicationData>) {
