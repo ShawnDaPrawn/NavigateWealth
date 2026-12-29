@@ -46,10 +46,28 @@ function getUserId(user: AuthUserLike): string {
   return user.id || user.email || 'unknown-user';
 }
 
+function builtInContract(id: string): RoAModuleContract | undefined {
+  return DEFAULT_ROA_MODULE_CONTRACTS.find((contract) => contract.id === id);
+}
+
+/**
+ * A module stored before modules had an authoring mode says nothing about it.
+ * The app offers it as a conversation, whose questions the server then has to
+ * know: a built-in module takes them from its built-in version, together with
+ * the hints for the document. Any other module is the form it was made as.
+ */
+function withAuthoring(stored: RoAModuleContract): RoAModuleContract {
+  if (stored.authoringMode) return stored;
+  const { authoringMode, conversation, compilerHints } = builtInContract(stored.id) ?? {};
+  return authoringMode
+    ? { compilerHints, ...stored, authoringMode, conversation }
+    : { ...stored, authoringMode: 'form' };
+}
+
 function mergeDefaultsAndSaved(saved: RoAModuleContract[]): RoAModuleContract[] {
   const byId = new Map(DEFAULT_ROA_MODULE_CONTRACTS.map((contract) => [contract.id, contract]));
   for (const contract of saved) {
-    byId.set(contract.id, contract);
+    byId.set(contract.id, withAuthoring(contract));
   }
   return Array.from(byId.values());
 }
@@ -78,9 +96,9 @@ export class AdviceEngineRoAContractService {
 
   async getContract(moduleId: string): Promise<RoAModuleContract> {
     const saved = (await kv.get(contractKey(moduleId))) as RoAModuleContract | null;
-    if (saved) return saved;
+    if (saved) return withAuthoring(saved);
 
-    const seeded = DEFAULT_ROA_MODULE_CONTRACTS.find((contract) => contract.id === moduleId);
+    const seeded = builtInContract(moduleId);
     if (!seeded) throw new NotFoundError('RoA module contract not found');
     return seeded;
   }
@@ -97,7 +115,7 @@ export class AdviceEngineRoAContractService {
 
     const now = new Date().toISOString();
     const existing = (await kv.get(contractKey(incoming.id))) as RoAModuleContract | null;
-    const seeded = DEFAULT_ROA_MODULE_CONTRACTS.find((contract) => contract.id === incoming.id);
+    const seeded = builtInContract(incoming.id);
     const base = existing || seeded;
     const userId = getUserId(user);
 
