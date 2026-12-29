@@ -52,7 +52,13 @@ const OLD = 'nomsa@example.test';
 const NEW = 'nomsa.new@example.test';
 const record = (email: string) => kvStore.get(`newsletter:${email}`);
 const profileKey = (id: string) => `user_profile:${id}:personal_info`;
-const marketing = (status: string) => ({ consents: { marketing: { status, recordedAt: '' } } });
+/** The answer under "Consents" on the profile. */
+function answers(id: string, status: string, recordedAt = '2026-12-01T08:00:00.000Z') {
+  kvStore.set(profileKey(id), {
+    ...(kvStore.get(profileKey(id)) as object),
+    complianceDeclarations: { consents: { marketing: { status, recordedAt } } },
+  });
+}
 
 /** Staff change the address, and the code that went to the new one is typed in. */
 async function change(id: string, newEmail: string) {
@@ -113,6 +119,12 @@ describe('a client with an address of their own', () => {
     expect(await newsletterReaches()).toEqual([]);
   });
 
+  it('takes a sign-up along that they made after refusing the emails on the profile', async () => {
+    answers(PARENT, 'declined', '2026-04-01T08:00:00.000Z');
+    await change(PARENT, NEW);
+    expect(await newsletterReaches()).toEqual([NEW]);
+  });
+
   it('keeps what was said at the new address before', async () => {
     const own = { email: NEW, confirmed: true, active: false, unsubscribedAt: '2026-11-01' };
     kvStore.set(`newsletter:${NEW}`, own);
@@ -165,12 +177,45 @@ describe("a client who used a relative's mailbox", () => {
   });
 
   it('takes the mailbox off the list if whoever stays there does not want the emails', async () => {
-    kvStore.set(profileKey(PARENT), {
-      ...(kvStore.get(profileKey(PARENT)) as object),
-      complianceDeclarations: marketing('declined'),
-    });
+    answers(PARENT, 'declined');
     await change(CHILD, NEW);
     expect(await newsletterReaches()).toEqual([NEW]);
     expect(record(OLD)).toMatchObject({ active: false, removedBy: 'profile' });
+  });
+
+  describe('and refused the emails, which the relative wants', () => {
+    beforeEach(() => answers(CHILD, 'declined'));
+
+    it('gets none at the new address either', async () => {
+      await change(CHILD, NEW);
+      expect(await newsletterReaches()).toEqual([OLD]);
+      expect(record(NEW)).toMatchObject({ active: false, removedBy: 'profile' });
+    });
+
+    it('has the refusal recorded there also if the mailbox was on no list', async () => {
+      // A group can hold a client who is on no list, and writes to them then.
+      kvStore.delete(`newsletter:${OLD}`);
+      await change(CHILD, NEW);
+      expect(record(NEW)).toMatchObject({ active: false, removedBy: 'profile' });
+      expect(record(OLD)).toBeUndefined();
+    });
+
+    it('does not take a later sign-up of the relative for theirs', async () => {
+      kvStore.set(`newsletter:${OLD}`, {
+        ...(record(OLD) as object),
+        confirmedAt: '2026-12-20T08:00:00.000Z',
+      });
+      await change(CHILD, NEW);
+      expect(await newsletterReaches()).toEqual([OLD]);
+    });
+
+    it.each([
+      ['ends a sign-up they made there before', '2026-11-01T08:00:00.000Z', [OLD]],
+      ['leaves a sign-up they made there afterwards', '2026-12-20T08:00:00.000Z', [NEW, OLD]],
+    ])('%s', async (_, confirmedAt, reached) => {
+      kvStore.set(`newsletter:${NEW}`, { email: NEW, confirmed: true, active: true, confirmedAt });
+      await change(CHILD, NEW);
+      expect((await newsletterReaches()).sort()).toEqual([...reached].sort());
+    });
   });
 });

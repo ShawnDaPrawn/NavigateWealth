@@ -17,9 +17,11 @@
  * the emails. A birthday wish goes by the person's own answer
  * (`clientConsents`).
  *
- * The records stand under the address, so they follow a client to a new one.
+ * The records stand under the address, so they follow a client to a new one. A
+ * client who refused the emails takes that along, and not what a family's
+ * mailbox is on the list for.
  */
-import { marketingAnswer } from '../../../shared/compliance/clientConsents.ts';
+import { marketingAnswer, type OwnAnswer } from '../../../shared/compliance/clientConsents.ts';
 import {
   resolveClientFirstName,
   resolveClientFullName,
@@ -35,7 +37,10 @@ import {
   clientProfileId,
   clientProfiles,
 } from './repositories/client-adviser-repository.ts';
-import { newsletterSubscriberRecords } from './repositories/newsletter-studio-repository.ts';
+import {
+  newsletterSubscriberRecords,
+  type NewsletterSubscriberRecord,
+} from './repositories/newsletter-studio-repository.ts';
 
 /** Stands on a record that the answer on the profile has ended. */
 const BY_THE_PROFILE = 'profile';
@@ -94,33 +99,56 @@ export async function carryMarketingAnswer(
 }
 
 /** A family's mailbox is listed under one name, which need not be that of the client who leaves it. */
-async function ownName(
-  clientId: string,
-): Promise<{ name?: string; firstName?: string; surname?: string }> {
-  const profile = await clientProfiles.get(clientProfileId(clientId));
+function ownName(
+  profile: Record<string, unknown> | null | undefined,
+): Pick<NewsletterSubscriberRecord, 'name' | 'firstName' | 'surname'> {
   const firstName = resolveClientFirstName(profile, undefined);
   const surname = resolveClientLastName(profile, undefined);
   return firstName ? { name: `${firstName} ${surname}`.trim(), firstName, surname } : {};
 }
 
+/** Whether a client has refused the emails and has not signed up for them again since. */
+function stillRefuses(
+  { status, recordedAt }: OwnAnswer,
+  signUp: NewsletterSubscriberRecord | null | undefined,
+): boolean {
+  const dates = signUp?.active
+    ? [signUp.subscribedAt, signUp.confirmedAt, signUp.resubscribedAt]
+    : [];
+  return status === 'declined' && !dates.some((at) => typeof at === 'string' && at > recordedAt);
+}
+
 /**
  * Called when a client's address has changed. A subscription goes along, and so
- * does an opt-out. What was said at the new address before stands.
+ * does an opt-out. What was said at the new address before stands, unless the
+ * client has refused the emails on their profile since.
  */
 export async function followNewAddress(clientId: string, from: string, to: string): Promise<void> {
   const oldAddress = from.trim().toLowerCase();
   const newAddress = to.trim().toLowerCase();
-  const record = await newsletterSubscriberRecords.get(oldAddress);
-  const left = hasLeftNewsletter(record);
-  const neverConfirmed = record?.active === false && !left;
-  if (!record || neverConfirmed || oldAddress === newAddress) return;
-
-  const copy = { ...record, ...(await ownName(clientId)), email: newAddress };
-  const isNew = await newsletterSubscriberRecords.putIfAbsent(newAddress, copy);
-  if (left) return;
-  if (isNew) await addNewsletterSubscriber(newAddress, copy.name);
-
+  if (oldAddress === newAddress) return;
+  const profile = await clientProfiles.get(clientProfileId(clientId));
   const others = await answersOfOthersAt(oldAddress, clientId);
+  const record = await newsletterSubscriberRecords.get(oldAddress);
+  const copy = { ...record, ...ownName(profile), email: newAddress };
+  if (hasLeftNewsletter(record)) await newsletterSubscriberRecords.putIfAbsent(newAddress, copy);
+
+  // A sign-up in a family's mailbox can be that of somebody else there.
+  const there = await newsletterSubscriberRecords.get(newAddress);
+  const ownSignUp = there ?? (others.length > 0 ? null : record);
+  const refused = stillRefuses(marketingAnswer(profile), ownSignUp);
+  if (refused && !hasLeftNewsletter(there)) {
+    await recordOptOut(newAddress, {
+      name: resolveClientFullName(profile, undefined, ''),
+      source: 'Client Profile',
+      removedBy: BY_THE_PROFILE,
+    });
+  }
+
+  if (!record || record.active === false) return;
+  if (!refused && (await newsletterSubscriberRecords.putIfAbsent(newAddress, copy))) {
+    await addNewsletterSubscriber(newAddress, copy.name);
+  }
   if (others.some(wantsThem)) return;
   if (others.length > 0) {
     await recordOptOut(oldAddress, { source: 'Client Profile', removedBy: BY_THE_PROFILE });
