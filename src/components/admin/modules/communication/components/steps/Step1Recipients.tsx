@@ -191,12 +191,10 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
 
                 <div className="border rounded-md overflow-hidden">
                   {/* Sticky header */}
-                  <div className="grid grid-cols-[44px_minmax(0,1fr)] sm:grid-cols-[50px_minmax(0,1fr)_minmax(0,1fr)_100px_100px] bg-muted/50 border-b text-sm font-medium text-muted-foreground">
+                  <div className="grid grid-cols-[44px_minmax(0,1fr)] sm:grid-cols-[50px_minmax(0,1fr)_minmax(0,1fr)] bg-muted/50 border-b text-sm font-medium text-muted-foreground">
                     <div className="px-4 py-3" />
                     <div className="px-4 py-3">Name</div>
                     <div className="hidden px-4 py-3 sm:block">Email</div>
-                    <div className="hidden px-4 py-3 sm:block">Status</div>
-                    <div className="hidden px-4 py-3 sm:block">Category</div>
                   </div>
 
                   {/* Scrollable virtualised body */}
@@ -231,7 +229,7 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
                               role={activeTab === 'single' ? 'radio' : 'checkbox'}
                               aria-checked={isSelected(client.id)}
                               tabIndex={0}
-                              className={`grid grid-cols-[44px_minmax(0,1fr)] sm:grid-cols-[50px_minmax(0,1fr)_minmax(0,1fr)_100px_100px] border-b border-muted/30 cursor-pointer hover:bg-muted/50 items-center ${isSelected(client.id) ? 'bg-primary/5' : ''}`}
+                              className={`grid grid-cols-[44px_minmax(0,1fr)] sm:grid-cols-[50px_minmax(0,1fr)_minmax(0,1fr)] border-b border-muted/30 cursor-pointer hover:bg-muted/50 items-center ${isSelected(client.id) ? 'bg-primary/5' : ''}`}
                               onClick={() => handleClientSelect(client)}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' || e.key === ' ') {
@@ -280,23 +278,6 @@ export function Step1Recipients({ draft, updateDraft, onNext }: Step1Props) {
                               </div>
                               <div className="hidden truncate px-4 text-sm text-muted-foreground sm:block">
                                 {client.email}
-                              </div>
-                              <div className="hidden px-4 sm:block">
-                                <Badge
-                                  variant="outline"
-                                  className={
-                                    client.status?.toLowerCase() === 'active'
-                                      ? 'text-green-600 border-green-200 bg-green-50'
-                                      : client.status?.toLowerCase() === 'suspended'
-                                        ? 'text-amber-600 border-amber-200 bg-amber-50'
-                                        : 'text-gray-600'
-                                  }
-                                >
-                                  {client.status || 'Active'}
-                                </Badge>
-                              </div>
-                              <div className="hidden truncate px-4 text-sm text-muted-foreground sm:block">
-                                {client.category}
                               </div>
                             </div>
                           );
