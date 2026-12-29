@@ -587,7 +587,7 @@ describe('Overview: File reviews', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     const confirm = within(await screen.findByRole('alertdialog'));
-    fireEvent.click(confirm.getByRole('button', { name: 'Leave' }));
+    fireEvent.click(confirm.getByRole('button', { name: 'Discard Changes' }));
     expect(await screen.findByText('No file reviews yet')).toBeDefined();
   });
 

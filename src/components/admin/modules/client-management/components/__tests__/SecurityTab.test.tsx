@@ -84,7 +84,7 @@ describe('security status and activity', () => {
       timestamp: '2026-02-0' + (i + 1) + 'T10:00:00Z',
       success: i !== 0,
       errorMessage: i === 0 ? 'Registration cancelled' : undefined,
-      metadata: { actorRole: 'Reviewer ' + i },
+      by: i === 4 ? undefined : 'Reviewer ' + i,
     }));
     serve(active, logs);
     render(<SecurityTab selectedClient={client} />);
@@ -95,12 +95,20 @@ describe('security status and activity', () => {
         .slice(1)
         .map((row) => row.cells[1].textContent),
     ).toEqual(['IP Change', '2FA Enabled', 'Password Reset', 'Account Locked', 'Login']);
-    screen.getByText('Reviewer 5');
+    const doers = (column: number) =>
+      screen
+        .getAllByRole<HTMLTableRowElement>('row')
+        .slice(1)
+        .map((row) => row.cells[column].textContent);
+    expect(doers(2)).toEqual(['Reviewer 5', '—', 'Reviewer 3', 'Reviewer 2', 'Reviewer 1']);
     expect(screen.queryByText('Signup')).toBeNull();
     fireEvent.click(button('Full security audit log'));
     screen.getByText(/1 failed/);
     screen.getByText('Registration cancelled');
     expect(screen.getAllByRole('row')).toHaveLength(7);
+    // The full list says who it was as well.
+    expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toContain('By');
+    screen.getByText('Reviewer 0');
     fireEvent.click(button('Hide full audit log'));
     expect(screen.queryByText('Registration cancelled')).toBeNull();
     serve(active);

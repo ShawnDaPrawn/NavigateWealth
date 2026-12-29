@@ -14,7 +14,7 @@
  * "nothing found" for a search that did not happen.
  */
 
-import type { AdverseMedia, MediaFinding } from '../../../shared/compliance/riskReport.ts';
+import type { AdverseMedia, MediaFinding } from '../../../shared/compliance/adverseMedia.ts';
 import { getOpenAIKey, OPENAI_PRIMARY_MODEL, parseJsonResponse } from './ai-model-config.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 

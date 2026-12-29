@@ -20,6 +20,7 @@ import {
 import { deepSanitize } from './client-management-utils.ts';
 import { keepAddress } from './client-email-identity.ts';
 import { isPlatformAdminRole, requireClientAccess } from './client-access.ts';
+import { carryMarketingAnswer } from './client-newsletter.ts';
 import {
   FROM_APPLICATION,
   answersShown,
@@ -270,6 +271,8 @@ app.post(
       }
 
       finalProfile[ANSWERS_CHANGED_AT] = changeTimes(finalProfile, existing, shown);
+
+      await carryMarketingAnswer(userId, existing, finalProfile);
 
       // Save to KV store
       try {

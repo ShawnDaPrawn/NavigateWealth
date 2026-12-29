@@ -13,9 +13,8 @@
  * Auth: requireCronAuth — the Vault-backed shared token scheduled jobs send.
  *
  * CONSENT IS A HARD GATE. Unlike the advisor digest, which merely *reports*
- * marketing consent, nothing is sent here without
- * `_applicationMeta.communicationConsent === true`. A client who has not
- * consented is skipped and counted, never mailed.
+ * marketing consent, nothing is sent here without it (`clientConsents`). A
+ * client who has not consented is skipped and counted, never mailed.
  *
  * A second gate: anyone who has unsubscribed through the newsletter page is
  * skipped too, matched on email. That is the same list the newsletter audience
@@ -51,6 +50,7 @@ import {
 import { hasLeftNewsletter } from './newsletter-consent.ts';
 import { listSubscribers } from './newsletter-service.ts';
 import { escapeHtml } from './shared-validation-utils.ts';
+import { clientConsents } from '../../../shared/compliance/clientConsents.ts';
 import { emailText } from '../../../shared/email/emailText.ts';
 
 const app = new Hono();
@@ -83,15 +83,14 @@ export function resolveDateOfBirth(client: CommunicationClient): string | undefi
 }
 
 /**
- * Marketing consent, read from where it is actually stored.
+ * Marketing consent: the client's own answer on their profile, else what they
+ * agreed to when they applied.
  *
  * Deliberately does NOT use `client.hasEmailOptIn`: `getAllClients` hard-codes
  * that to `true` for every client, so gating on it would mail everybody.
  */
 export function hasMarketingConsent(client: CommunicationClient): boolean {
-  const profile = (client.profile || {}) as Record<string, unknown>;
-  const meta = (profile._applicationMeta || {}) as Record<string, unknown>;
-  return meta.communicationConsent === true;
+  return clientConsents(client.profile).marketing;
 }
 
 /**

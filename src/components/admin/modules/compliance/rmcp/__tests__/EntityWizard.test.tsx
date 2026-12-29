@@ -347,10 +347,10 @@ describe('the wizard for a company', () => {
     expect(card.getByText('Possible match: Bongi Khumalo')).toBeTruthy();
     expect(card.getByText('Bongi Khumalo · Director')).toBeTruthy();
 
-    fireEvent.change(card.getByLabelText('Reason for your decision'), {
+    fireEvent.change(card.getByLabelText(/^Reason for your decision on /), {
       target: { value: 'Same date of birth' },
     });
-    fireEvent.click(card.getByRole('button', { name: 'Confirmed match' }));
+    fireEvent.click(card.getByRole('button', { name: /^Confirmed match: / }));
     const confirm = await screen.findByRole('alertdialog');
     expect(
       within(confirm).getByText(/Only confirm when you are sure the entry is Bongi Khumalo/),

@@ -14,6 +14,7 @@ import {
   formatDay,
   formatDayTime,
   formatFileSize,
+  midSentence,
   formatRand,
 } from '../format';
 
@@ -88,6 +89,16 @@ describe('date helpers', () => {
     const out = formatDateTime(d);
     expect(out).toBe(`${formatDate(d)} ${formatTime(d)}`);
     expect(out).toContain(' ');
+  });
+});
+
+describe('midSentence', () => {
+  it('begins small, and leaves an abbreviation alone', () => {
+    expect(midSentence('Date filed')).toBe('date filed');
+    expect(midSentence('A FATF high-risk country')).toBe('a FATF high-risk country');
+    expect(midSentence('PEP result')).toBe('PEP result');
+    expect(midSentence('goAML ref')).toBe('goAML ref');
+    expect(midSentence('')).toBe('');
   });
 });
 

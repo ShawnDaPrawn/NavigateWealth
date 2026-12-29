@@ -335,7 +335,7 @@ describe('ListsPage: the lists', () => {
 describe('ListsPage: uploading and screening', () => {
   const uploaded = {
     list: makeList({ versionDate: '2026-11-25', entries: 1300 }),
-    format: 'UN consolidated list (XML)',
+    format: 'un-xml',
     skipped: 2,
     added: 70,
     removed: 4,
@@ -360,7 +360,10 @@ describe('ListsPage: uploading and screening', () => {
     click('Replace the list');
     await screen.findByRole('heading', { name: 'UN Security Council list replaced' });
     expect(api.uploadList).toHaveBeenCalledWith('un', file, '2026-11-25', expect.any(Function));
-    expect(within(dialog()).getByText('UN consolidated list (XML)')).toBeTruthy();
+    expect(within(dialog()).getByText('XML, in the UN’s format')).toBeTruthy();
+    // The list as it now stands, not as it was before.
+    expect(within(dialog()).getByText('The file replaced every entry on the list.')).toBeTruthy();
+    expect(within(dialog()).queryByText(/1 234 entries/)).toBeNull();
     expect(within(dialog()).getByText('1 300')).toBeTruthy();
     expect(within(dialog()).getByText('70')).toBeTruthy();
     expect(within(dialog()).getByText('25 Nov 2026')).toBeTruthy();

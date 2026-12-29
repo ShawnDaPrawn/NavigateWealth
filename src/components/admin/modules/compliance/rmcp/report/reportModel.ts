@@ -4,22 +4,19 @@
  * both render this, so the two can never disagree.
  */
 import {
-  LIST_TYPE_LABELS,
   OWNERSHIP_TIER_LABELS,
   RISK_BAND_LABELS,
   beneficialOwners,
   currentRating,
   entityCheckOf,
-  entityHasForeignPep,
-  entityPepCategory,
   identityVerified,
   isEntityKind,
-  isRaise,
+  ratingChange,
+  ratingFloors,
   registrationLabel,
   rolesText,
   pepConfirmed,
   relationshipOf,
-  sanctionsConfirmed,
   scoreAnswers,
   type BandRule,
   type ComplianceEntity,
@@ -28,9 +25,11 @@ import {
   type RmcpFramework,
   type SubjectRecord,
 } from '../../../../../../shared/compliance';
+import { midSentence } from '../../../../../../shared/formatting/format';
 import { formatDate, formatDateTime } from '../../format';
 import type { Person } from '../../subjects';
 import { checklistRows, type ChecklistRow } from '../subject/requirements';
+import { exposureTile, mediaPart, mediaTile, sanctionsTile, screeningPart } from './checksPart';
 
 export type CheckTone = 'ok' | 'warn' | 'bad' | 'na';
 
@@ -119,6 +118,8 @@ export interface ReportModel {
   outcome: Array<{ label: string; value: string; detail: string }>;
   tiles: Array<{ label: string; value: string; tone: CheckTone }>;
   drivers: Array<{ points: number; question: string; answer: string }>;
+  /** What is said instead when no answer added points. */
+  noDrivers: string;
   factors: Array<{
     id: string;
     name: string;
@@ -169,7 +170,7 @@ export interface ReportModel {
     status: string;
     note: string;
     findings: Array<{ source: string; what: string; aiView: string; decision: string }>;
-  } | null;
+  };
   /** Staff only: the fit and proper checks kept on the person's record. */
   competence: Array<{ check: string; basis: string; result: string; tone: CheckTone }>;
   /** Clients only: purpose of the relationship and where the money comes from. */
@@ -183,6 +184,8 @@ export interface ReportModel {
     }
   >;
   requirementsMet: { done: number; required: number };
+  /** The sentence above the requirements. */
+  requirementsIntro: string;
   /** True when the requirements and relationship come from the copy frozen at sign-off. */
   frozen: boolean;
   /** One line saying whether the requirements are frozen or shown as they stand today. */
@@ -248,13 +251,15 @@ export function buildReportModel(
   const bandLabel =
     report.status === 'stopped' ? 'Stopped: no rating' : `${RISK_BAND_LABELS[band]} risk`;
 
-  const relevantMedia = report.adverseMedia.findings.filter((f) => f.decision === 'relevant');
-  // What the RMCP itself gives: the score, lifted by any answer that forces
-  // High or rules out Low. Only a difference from this is a person's change.
-  const calculated: RiskBand = currentRating({ ...report, manualBand: '' }, framework, entity).band;
-  const exposedBehind = entityPepCategory(entity);
-  const changed = band !== calculated;
-  const changedHow = changed ? (isRaise(calculated, band) ? 'raised' : 'lowered') : '';
+  const floors = ratingFloors(report, framework, entity);
+  // The rules that set this rating. One for Medium changes nothing once the
+  // score is there by itself; one for High is named even then, because nobody
+  // may lower such a rating.
+  const setBy = floors.filter(
+    (f) => f.band === floors[0].band && (f.band === 'high' || scoreBand === 'low'),
+  );
+  const [floor] = setBy;
+  const change = ratingChange(report, framework, entity);
   const signedBy = report.finalisedBy || report.createdByName || 'the adviser';
   const pep = pepConfirmed(report);
   const stopped = report.status === 'stopped';
@@ -262,16 +267,18 @@ export function buildReportModel(
 
   // ── Page 1 ────────────────────────────────────────────────────────────────
   let summary = `${firstName} is rated ${bandLabel.toLowerCase()} under the Navigate Wealth risk management and compliance programme, version ${version}.`;
-  if (changed) {
-    summary += ` The answers give a score of ${score} (${lower(calculated)}); the rating was ${changedHow} to ${lower(band)} by ${report.approvedBy || signedBy}.`;
-  } else if (scored.alwaysHigh.length) {
-    summary += ` An override applies: ${scored.alwaysHigh[0].toLowerCase()}.`;
-  } else if (scored.atLeastMedium.length && scoreBand === 'low') {
-    summary += ` The answers score ${score}, and the rating is at least medium because of: ${scored.atLeastMedium[0].toLowerCase()}.`;
-  } else if (relevantMedia.length && scoreBand !== 'high') {
-    summary += ' A relevant adverse media result makes the rating high.';
-  } else if ((exposedBehind || pep) && band !== scoreBand) {
-    summary += ` The answers score ${score}, and the rating is ${entityHasForeignPep(entity) ? 'high' : 'at least medium'} because ${entityKind ? 'a person behind it' : firstName} is politically exposed.`;
+  if (change) {
+    summary += ` The answers give a score of ${score} (${lower(change.from)}); the rating was ${change.how} to ${lower(band)} by ${change.by || signedBy}.`;
+  } else if (floor?.kind === 'answer') {
+    summary +=
+      floor.band === 'high'
+        ? ` An override applies: ${midSentence(floor.because)}.`
+        : ` The answers score ${score}, and the rating is at least medium because of: ${midSentence(floor.because)}.`;
+  } else if (floor && floor.band !== scoreBand) {
+    summary +=
+      floor.kind === 'media'
+        ? ' A relevant adverse media result makes the rating high.'
+        : ` The answers score ${score}, and the rating is ${floor.band === 'high' ? 'high' : 'at least medium'} because ${entityKind ? 'a person behind it' : firstName} is politically exposed.`;
   }
   if (stopped) {
     summary =
@@ -292,7 +299,12 @@ export function buildReportModel(
               'Approved with enhanced screening',
               `Approved by ${report.approvedBy || signedBy}. Closer supervision applies.`,
             ]
-          : ['Screening complete', 'No concerns recorded about competence or integrity.']
+          : [
+              'Screening complete',
+              band === 'low'
+                ? 'No concerns recorded about competence or integrity.'
+                : 'The answers behind the rating are listed below.',
+            ]
         : report.approvedAt
           ? pep
             ? ['Approved by senior management', 'Politically exposed. Approval is on record.']
@@ -314,8 +326,10 @@ export function buildReportModel(
     { label: 'Decision', value: decision[0], detail: decision[1] },
     {
       label: staff ? 'Screening level' : 'Due diligence applied',
-      value: rule.dueDiligence,
-      detail: rule.note,
+      value: stopped ? 'None' : rule.dueDiligence,
+      detail: stopped
+        ? `No rating took effect, so no level of ${staff ? 'screening' : 'due diligence'} applies.`
+        : rule.note,
     },
     {
       label: 'Next review',
@@ -357,14 +371,6 @@ export function buildReportModel(
       : 'Requirements shown as they stand today; this report predates frozen records.';
 
   const screening = report.screening;
-  const openHits = screening?.hits.filter((h) => h.decision === 'open').length ?? 0;
-  const sanctionsTile: ReportModel['tiles'][number] = !screening
-    ? { label: 'Sanctions', value: 'Not screened', tone: 'warn' }
-    : sanctionsConfirmed(report)
-      ? { label: 'Sanctions', value: 'Match confirmed', tone: 'bad' }
-      : openHits
-        ? { label: 'Sanctions', value: 'Decision pending', tone: 'warn' }
-        : { label: 'Sanctions', value: 'Clear', tone: 'ok' };
   const idOk = identityVerified(report.identity);
   const entityCheck = entityCheckOf(report);
   const owned = entity ? beneficialOwners(entity) : null;
@@ -403,11 +409,11 @@ export function buildReportModel(
       tone: report.identity.proofOfAddress || report.identity.address ? 'ok' : 'na',
     });
   }
-  tiles.push(sanctionsTile, {
-    label: 'Politically exposed',
-    value: pep ? `Yes${report.pepCategory ? `: ${report.pepCategory}` : ''}` : 'No',
-    tone: pep ? 'warn' : 'ok',
-  });
+  tiles.push(
+    sanctionsTile(report),
+    exposureTile(report, framework),
+    mediaTile(report.adverseMedia),
+  );
   if (staff) {
     for (const [id, label] of [
       ['crim', 'Criminal record'],
@@ -423,20 +429,6 @@ export function buildReportModel(
         tone: row.status === 'done' ? 'ok' : row.need === 'optional' ? 'na' : 'warn',
       });
     }
-  } else {
-    const media = report.adverseMedia;
-    tiles.push({
-      label: 'Adverse media',
-      value:
-        media.status === 'done'
-          ? relevantMedia.length
-            ? `${relevantMedia.length} relevant`
-            : 'Nothing adverse'
-          : media.status === 'skipped'
-            ? 'Skipped'
-            : 'Not run',
-      tone: media.status === 'done' ? (relevantMedia.length ? 'warn' : 'ok') : 'na',
-    });
   }
 
   // ── Page 2 ────────────────────────────────────────────────────────────────
@@ -465,17 +457,16 @@ export function buildReportModel(
     .sort((a, b) => b.points - a.points)
     .slice(0, 3)
     .map((q) => ({ points: q.points, question: q.text, answer: q.answer }));
+  const noDrivers = !scored.answered
+    ? 'No risk question was answered.'
+    : scored.answered < scored.questions
+      ? 'No answer given so far added points.'
+      : 'Every answer was in the lowest-risk range.';
   const totals = {
     score: `${score} of 100`,
-    fromScore: RISK_BAND_LABELS[scoreBand],
-    overrides:
-      scored.alwaysHigh[0] ??
-      (relevantMedia.length
-        ? 'Relevant adverse media result'
-        : exposedBehind
-          ? 'A politically exposed person behind the entity'
-          : 'None'),
-    final: RISK_BAND_LABELS[band] + (changed ? ` (${changedHow})` : ''),
+    fromScore: stopped ? 'None' : RISK_BAND_LABELS[scoreBand],
+    overrides: setBy.map((f, i) => (i ? midSentence(f.because) : f.because)).join('; ') || 'None',
+    final: stopped ? 'None' : RISK_BAND_LABELS[band] + (change ? ` (${change.how})` : ''),
   };
 
   // ── Page 3 ────────────────────────────────────────────────────────────────
@@ -512,107 +503,11 @@ export function buildReportModel(
     ...(id.notes ? [{ label: 'Notes', value: id.notes }] : []),
   ];
 
-  const lists: ReportModel['lists'] = (screening?.lists ?? []).map((list) => {
-    const hits = screening?.hits.filter((h) => h.listId === list.listId) ?? [];
-    const [result, tone]: [string, CheckTone] = hits.some((h) => h.decision === 'confirmed')
-      ? ['Match confirmed', list.type === 'sanctions' ? 'bad' : 'warn']
-      : hits.some((h) => h.decision === 'open')
-        ? ['Waiting for a decision', 'warn']
-        : hits.length
-          ? ['Possible match ruled out', 'ok']
-          : ['No match', 'ok'];
-    return {
-      name: list.name,
-      type: LIST_TYPE_LABELS[list.type] ?? list.type,
-      version: formatDate(list.versionDate),
-      entries: list.entries.toLocaleString('en-ZA').replace(/[,\u00A0\u202F]/g, ' '),
-      result,
-      tone,
-    };
+  const { lists, decisions, screeningNote } = screeningPart(report, entityKind);
+  const media = mediaPart(report.adverseMedia, {
+    skipped: `${rowById.has('media') ? 'Optional' : 'Not required'} for a ${lower(band)} rating under RMCP version ${version}.`,
+    signedBy,
   });
-  const listName = new Map((screening?.lists ?? []).map((l) => [l.listId, l.name]));
-  const decisions: ReportModel['decisions'] = (screening?.hits ?? []).map((hit) => ({
-    entry:
-      hit.entryName +
-      (hit.matchedName && hit.matchedName !== hit.entryName
-        ? ` (listed as ${hit.matchedName})`
-        : '') +
-      // A company or trust report says whom each match is about.
-      (hit.concerns ? ` · about ${hit.concerns.name} (${hit.concerns.role.toLowerCase()})` : ''),
-    list: listName.get(hit.listId) ?? LIST_TYPE_LABELS[hit.listType] ?? '',
-    similarity: `${Math.round(hit.score)}%`,
-    decision:
-      hit.decision === 'confirmed'
-        ? 'Same person: match confirmed'
-        : hit.decision === 'cleared'
-          ? 'Not the same person: ruled out'
-          : 'Waiting for a decision',
-    reason: hit.reason || '–',
-    by: hit.decidedBy
-      ? `${hit.decidedBy}${hit.decidedAt ? ', ' + formatDate(hit.decidedAt) : ''}`
-      : '–',
-    tone:
-      hit.decision === 'cleared'
-        ? 'ok'
-        : hit.decision === 'confirmed' && hit.listType === 'sanctions'
-          ? 'bad'
-          : 'warn',
-  }));
-  const screenedParties = screening?.screened ?? [];
-  const screeningNote = screening
-    ? `${
-        entityKind && screenedParties.length
-          ? `The ${entityKind} and ${screenedParties.length - 1} related ${screenedParties.length === 2 ? 'person' : 'people'} were screened`
-          : 'Screened'
-      } on ${formatDateTime(screening.ranAt)} by ${screening.ranBy || 'unknown'} against ${screening.lists.length} ${screening.lists.length === 1 ? 'list' : 'lists'}. ${
-        decisions.length
-          ? 'Every possible match was decided by a person.'
-          : 'No possible matches came back.'
-      }`
-    : 'Screening was not run on this report.';
-
-  const am = report.adverseMedia;
-  const needsMedia = rowById.get('media');
-  const media: ReportModel['media'] = staff
-    ? null
-    : {
-        status:
-          am.status === 'done'
-            ? am.findings.length
-              ? `${am.findings.length} ${am.findings.length === 1 ? 'result' : 'results'} reviewed`
-              : 'Nothing found'
-            : am.status === 'skipped'
-              ? 'Skipped'
-              : am.status === 'unavailable'
-                ? 'Could not run'
-                : 'Not run',
-        note:
-          am.status === 'done'
-            ? `Searched on ${formatDate(am.ranAt)} by ${am.ranBy || 'unknown'}. The search is AI-assisted: it sorts what it finds on the web, and a person made each decision shown here.`
-            : am.status === 'skipped'
-              ? `${needsMedia ? 'Optional' : 'Not required'} for a ${lower(band)} rating under RMCP version ${version}. Skipped by ${am.ranBy || signedBy}${am.skipReason ? ': ' + am.skipReason : '.'}`
-              : am.status === 'unavailable'
-                ? `The check could not run${am.error ? ': ' + am.error : '.'}`
-                : 'No adverse media check was run on this report.',
-        findings: am.findings.map((f) => ({
-          source: [f.source, formatDate(f.date)].filter((s) => s && s !== '–').join(', '),
-          what: f.title + (f.summary ? '. ' + f.summary : ''),
-          aiView:
-            f.aiView === 'relevant'
-              ? 'May be relevant'
-              : f.aiView === 'possibly'
-                ? 'Possibly relevant'
-                : 'Not adverse',
-          decision:
-            f.decision === 'relevant'
-              ? `Relevant${f.decidedBy ? ' · ' + f.decidedBy : ''}`
-              : f.decision === 'dismissed'
-                ? `Not relevant${f.decidedBy ? ' · ' + f.decidedBy : ''}`
-                : f.aiView === 'not_adverse'
-                  ? 'No decision needed'
-                  : 'Waiting for a decision',
-        })),
-      };
 
   const competence: ReportModel['competence'] = staff
     ? rows
@@ -689,6 +584,11 @@ export function buildReportModel(
     done: required.filter((r) => r.status === 'done').length,
     required: required.length,
   };
+  const requirementsIntro = `${
+    stopped
+      ? `No rating was given. These are the requirements of a ${lower(band)} rating, which is what the answers so far come to.`
+      : `What a ${lower(band)} rating requires, and whether it is on file.`
+  } ${requirementsMet.done} of ${requirementsMet.required} required items are met.`;
 
   const declaration = stopped
     ? `This report on ${name} was stopped on ${date} and was not signed off. It is kept as a record of what was checked and what was found.`
@@ -811,7 +711,7 @@ export function buildReportModel(
     : [{ label: 'Record', value: `The ${entityKind || 'entity'} record could not be found.` }];
 
   const ownerBasis = new Map((owned?.owners ?? []).map((o) => [o.person.id, o.basis]));
-  const screenedIds = new Set(screenedParties.map((p) => p.personId));
+  const screenedIds = new Set((screening?.screened ?? []).map((p) => p.personId));
   const ownership: ReportModel['ownership'] =
     entityKind && entity && owned
       ? {
@@ -880,12 +780,7 @@ export function buildReportModel(
     scoreBand,
     band,
     bandLabel,
-    lowestAllowed:
-      scored.alwaysHigh.length || relevantMedia.length || entityHasForeignPep(entity)
-        ? 'high'
-        : scored.atLeastMedium.length || pep || exposedBehind
-          ? 'medium'
-          : '',
+    lowestAllowed: floors[0]?.band ?? (pep ? 'medium' : ''),
     mediumFrom: framework.mediumFrom,
     highFrom: framework.highFrom,
     summary,
@@ -893,6 +788,7 @@ export function buildReportModel(
     outcome,
     tiles,
     drivers,
+    noDrivers,
     factors,
     totals,
     identityTitle: entityKind
@@ -902,7 +798,7 @@ export function buildReportModel(
       : 'Identity',
     identity: entityKind ? entityIdentity : personIdentity,
     identityNote: entityKind
-      ? `The details were confirmed by a person who read the registration document. There is no connection to ${entityKind === 'trust' ? 'the Master’s Office' : 'CIPC'}, so nothing here was checked against ${entityKind === 'trust' ? 'the Master’s records' : 'the companies register'}. Each related person’s identity was verified by a person who looked at their document.`
+      ? `The details were confirmed by a person who read the registration document. There is no connection to ${entityKind === 'trust' ? 'the Master’s Office' : 'CIPC'}, so nothing here was checked against ${entityKind === 'trust' ? 'the Master’s records' : 'the companies register'}. Where a related person’s identity is shown as verified, a person looked at their document.`
       : 'Identity is verified by a person who looks at the document and compares the photo. A Home Affairs link is not connected, so nothing here was checked against the population register.',
     ownership,
     screeningNote,
@@ -913,6 +809,7 @@ export function buildReportModel(
     relationship,
     requirements,
     requirementsMet,
+    requirementsIntro,
     frozen: Boolean(snapshot),
     requirementsNote,
     signOffNote,
@@ -930,6 +827,9 @@ export function buildReportModel(
 
 /** "Risk report RR-2026-0042 Thandi Nkosi.pdf" */
 export function reportFileName(model: Pick<ReportModel, 'report' | 'name'>): string {
-  const safe = `${model.report.number} ${model.name}`.replace(/[^\w .-]+/g, '').trim();
+  const safe = `${model.report.number} ${model.name}`
+    .replace(/[^\w .-]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
   return `Risk report ${safe}.pdf`;
 }

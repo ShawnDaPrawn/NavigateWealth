@@ -12,14 +12,13 @@
 
 import { NotFoundError } from './error.middleware.ts';
 import { createModuleLogger } from './stderr-logger.ts';
-import { removeNewsletterSubscriber } from './newsletter-group-service.ts';
+import { recordOptOut } from './newsletter-opt-out.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { signedNewsletterPdfUrl } from './newsletter-studio-storage.ts';
 import {
   newsletterAudiences,
   newsletterCampaigns,
   newsletterRecipients,
-  newsletterSubscriberRecords,
   recipientRecordId,
 } from './repositories/newsletter-studio-repository.ts';
 import { PDF_LINK_ID } from './newsletter-studio-types.ts';
@@ -243,21 +242,11 @@ export async function unsubscribeByRecipientToken(
   if (!record) return null;
 
   const email = record.email.trim().toLowerCase();
-  const existing = await newsletterSubscriberRecords.get(email);
-  await newsletterSubscriberRecords.put(email, {
-    ...(existing ?? {
-      email,
-      name: record.name || undefined,
-      source: 'One-Click Unsubscribe',
-      subscribedAt: nowIso(),
-      confirmed: true,
-    }),
-    email,
-    active: false,
-    unsubscribedAt: nowIso(),
+  await recordOptOut(email, {
+    name: record.name,
+    source: 'One-Click Unsubscribe',
     removedBy: 'one-click',
   });
-  await removeNewsletterSubscriber(email);
   log.info('One-click unsubscribe recorded', { campaignId });
   return { email };
 }

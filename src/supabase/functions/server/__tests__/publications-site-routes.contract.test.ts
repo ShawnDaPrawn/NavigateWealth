@@ -130,8 +130,6 @@ describe('publications-site-routes — admin guard', () => {
     ['GET', '/versions/a1'],
     ['POST', '/versions/a1'],
     ['POST', '/versions/a1/v1/restore'],
-    ['GET', '/press/config'],
-    ['PUT', '/press/config'],
     ['GET', '/team/admin'],
     ['POST', '/team/admin'],
     ['PUT', '/team/admin/m1'],
@@ -146,13 +144,17 @@ describe('publications-site-routes — admin guard', () => {
   });
 
   it.each([
-    ['GET', '/press/stats'],
     ['GET', '/press/articles'],
     ['GET', '/team'],
     ['GET', '/careers'],
   ])('%s %s stays public', async (method, path) => {
     const res = await call(method, path, { auth: false });
     expect(res.status).toBe(200);
+  });
+
+  it('tells nobody how many clients the firm has', async () => {
+    kvStore.set('user_profile:1', { accountStatus: 'approved' });
+    expect((await call('GET', '/press/stats', { auth: false })).status).toBe(404);
   });
 });
 
@@ -652,83 +654,8 @@ describe('deleteAllVersions', () => {
 });
 
 // ==========================================================================
-// Press config + public press surface
+// Public press surface
 // ==========================================================================
-describe('press config', () => {
-  it('returns hard-coded defaults when nothing is configured', async () => {
-    const { data } = await json(await call('GET', '/press/config'));
-    expect(data).toEqual({ aum: 'R500 mil+', yearsInBusiness: '2+', combinedExperience: '55+' });
-  });
-
-  it('returns stored config over the defaults', async () => {
-    kvStore.set('config:press_stats', { aum: 'R1 bil+', yearsInBusiness: '3+' });
-    const { data } = await json(await call('GET', '/press/config'));
-    expect(data.aum).toBe('R1 bil+');
-    expect(data.yearsInBusiness).toBe('3+');
-    expect(data.combinedExperience).toBe('55+');
-  });
-
-  it('merges a partial update into existing config', async () => {
-    kvStore.set('config:press_stats', { aum: 'R1 bil+', combinedExperience: '60+' });
-    const { data } = await json(
-      await call('PUT', '/press/config', { body: { yearsInBusiness: '4+' } }),
-    );
-    expect(data).toMatchObject({
-      aum: 'R1 bil+',
-      combinedExperience: '60+',
-      yearsInBusiness: '4+',
-    });
-    expect(data.updatedAt).toEqual(expect.any(String));
-  });
-
-  it('trims and stringifies incoming values', async () => {
-    const { data } = await json(
-      await call('PUT', '/press/config', { body: { aum: '  R2 bil+  ', yearsInBusiness: 5 } }),
-    );
-    expect(data.aum).toBe('R2 bil+');
-    expect(data.yearsInBusiness).toBe('5');
-  });
-
-  it('leaves untouched fields alone when the body is empty', async () => {
-    kvStore.set('config:press_stats', { aum: 'R1 bil+' });
-    const { data } = await json(await call('PUT', '/press/config', { body: {} }));
-    expect(data.aum).toBe('R1 bil+');
-  });
-});
-
-describe('public press stats', () => {
-  it('counts non-closed profiles as active clients', async () => {
-    kvStore.set('user_profile:1', { accountStatus: 'active' });
-    kvStore.set('user_profile:2', { accountStatus: 'closed' });
-    kvStore.set('user_profile:3', {});
-
-    const { data } = await json(await call('GET', '/press/stats', { auth: false }));
-    expect(data.activeClients).toBe(2);
-    expect(data.activeClientsLabel).toBe('2+');
-  });
-
-  it('formats a four-figure client count with a thousands separator', async () => {
-    for (let i = 0; i < 1234; i++) kvStore.set(`user_profile:${i}`, { accountStatus: 'active' });
-    const { data } = await json(await call('GET', '/press/stats', { auth: false }));
-    expect(data.activeClientsLabel).toBe('1,234+');
-  });
-
-  it('pads the hundreds when the remainder is small', async () => {
-    for (let i = 0; i < 1005; i++) kvStore.set(`user_profile:${i}`, { accountStatus: 'active' });
-    const { data } = await json(await call('GET', '/press/stats', { auth: false }));
-    expect(data.activeClientsLabel).toBe('1,005+');
-  });
-
-  it('falls back to a safe payload when KV fails, rather than erroring publicly', async () => {
-    kvFailure = { on: 'getByPrefix', prefix: 'user_profile:' };
-    const res = await call('GET', '/press/stats', { auth: false });
-    expect(res.status).toBe(200);
-    const { data } = await json(res);
-    expect(data.activeClientsLabel).toBe('—');
-    expect(data.aum).toBe('R500 mil+');
-  });
-});
-
 describe('public press articles', () => {
   const pressArticle = (over: Record<string, unknown>) => ({
     status: 'published',

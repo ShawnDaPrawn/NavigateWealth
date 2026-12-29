@@ -2,8 +2,8 @@
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
+import { DataRouter } from '@/test/DataRouter';
 import type { CompliancePages } from '../../pages';
 import { fakePages } from './b2Fixtures';
 
@@ -13,7 +13,7 @@ export function renderScreen(ui: ReactElement) {
   });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>{ui}</MemoryRouter>
+      <DataRouter>{ui}</DataRouter>
     </QueryClientProvider>,
   );
 }

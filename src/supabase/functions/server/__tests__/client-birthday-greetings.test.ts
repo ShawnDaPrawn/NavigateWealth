@@ -148,6 +148,29 @@ describe('the consent gate', () => {
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
+  it("goes by the client's own answer on their profile before anything else", async () => {
+    const answered = (status: string, consent: boolean, email: string) =>
+      client({
+        email,
+        dateOfBirth: '1980-06-10',
+        profile: {
+          _applicationMeta: { communicationConsent: consent },
+          complianceDeclarations: { consents: { marketing: { status, recordedAt: '' } } },
+        },
+      });
+    getAllClients.mockResolvedValue([
+      answered('declined', true, 'said-no@example.com'),
+      answered('granted', false, 'said-yes@example.com'),
+      answered('', true, 'has-not-answered@example.com'),
+    ]);
+    const { body } = await run();
+    expect(body).toMatchObject({ sent: 2, skipped_no_consent: 1 });
+    expect(sendEmail.mock.calls.map(([mail]) => (mail as { to: string }).to)).toEqual([
+      'said-yes@example.com',
+      'has-not-answered@example.com',
+    ]);
+  });
+
   it('ignores the loader hard-coded hasEmailOptIn flag', async () => {
     getAllClients.mockResolvedValue([
       client({ dob: '1980-06-10', consent: false, hasEmailOptIn: true }),

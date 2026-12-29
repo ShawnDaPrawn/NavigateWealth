@@ -5,6 +5,8 @@ export interface ActivityLogEntry {
   ip?: string;
   userAgent?: string;
   success: boolean;
+  /** Who did it, as staff are told: a colleague's name, "Client" or "System". */
+  by?: string;
   errorMessage?: string;
   metadata?: Record<string, unknown>;
 }

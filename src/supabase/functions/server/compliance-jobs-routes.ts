@@ -37,7 +37,7 @@ app.post(
   cronOrApprover,
   asyncHandler(async (c) => {
     const scheduled = Boolean(c.get(CRON as never));
-    const who = scheduled ? null : actor(c);
+    const who = scheduled ? null : await actor(c);
     const heartbeat = await runNightly(who ? who.name : 'Scheduled', who?.id);
     return c.json({ success: true, heartbeat });
   }),

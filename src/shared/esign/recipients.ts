@@ -5,16 +5,15 @@
  * a name or an address can be half typed. Nothing checked that before a
  * document went out, so it could be "sent" to nobody.
  */
+import { isEmailAddress } from '../email/emailAddress.ts';
+
 interface Recipient {
   name?: unknown;
   email?: unknown;
   role?: unknown;
 }
 
-const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
-
-export const isEmailAddress = (value: unknown) => ADDRESS.test(text(value));
 
 /** What is still missing before a document can be sent, or null when nothing is. */
 export function recipientsToFinish(recipients: readonly Recipient[]): string | null {

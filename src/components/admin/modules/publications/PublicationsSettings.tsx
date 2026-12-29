@@ -1,11 +1,8 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef } from 'react';
 import { Button } from '../../../ui/button';
-import { ErrorState, useConfirm, useUrlState } from '../../layout/page';
-import { Skeleton } from '../../../ui/skeleton';
+import { useConfirm, useUrlState } from '../../layout/page';
 import { cn } from '../../../ui/utils';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui/card';
-import { Input } from '../../../ui/input';
-import { Label } from '../../../ui/label';
 import {
   Database,
   Trash2,
@@ -14,75 +11,21 @@ import {
   CheckCircle,
   AlertCircle,
   Loader2,
-  Newspaper,
-  Save,
 } from 'lucide-react';
 import { PublicationsAPI } from './api';
 import { SETTINGS_SECTIONS, type SettingsSection } from './constants';
-import { toast } from 'sonner';
-import { api } from '../../../../utils/api';
 
 const SECTIONS = Object.keys(SETTINGS_SECTIONS) as SettingsSection[];
 
 export function PublicationsSettings() {
   const { confirm, confirmDialog } = useConfirm();
   // One section at a time, chosen from the list on the left (?section=).
-  const [section, setSection] = useUrlState<SettingsSection>('section', 'press', SECTIONS);
+  const [section, setSection] = useUrlState<SettingsSection>('section', 'data', SECTIONS);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // ── Press Stats Config ──────────────────────────────────────────────────
-  const [pressAum, setPressAum] = useState('R500 mil+');
-  const [pressYears, setPressYears] = useState('2+');
-  const [pressExperience, setPressExperience] = useState('55+');
-  const [pressLoading, setPressLoading] = useState(true);
-  const [pressSaving, setPressSaving] = useState(false);
-  const [pressError, setPressError] = useState<string | null>(null);
-
-  const loadPressConfig = useCallback(async () => {
-    setPressLoading(true);
-    setPressError(null);
-    try {
-      const json = await api.get<{
-        success?: boolean;
-        data?: { aum?: string; yearsInBusiness?: string; combinedExperience?: string };
-      }>('/publications/press/config');
-      if (json.success && json.data) {
-        setPressAum(json.data.aum || 'R500 mil+');
-        setPressYears(json.data.yearsInBusiness || '2+');
-        setPressExperience(json.data.combinedExperience || '55+');
-      }
-    } catch (err) {
-      console.error('Failed to load press config:', err);
-      setPressError(err instanceof Error ? err.message : 'Failed to load the press page stats');
-    } finally {
-      setPressLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadPressConfig();
-  }, [loadPressConfig]);
-
-  const handleSavePressConfig = async () => {
-    setPressSaving(true);
-    try {
-      await api.put('/publications/press/config', {
-        aum: pressAum.trim(),
-        yearsInBusiness: pressYears.trim(),
-        combinedExperience: pressExperience.trim(),
-      });
-      toast.success('Press page stats updated');
-    } catch (err) {
-      console.error('Failed to save press config:', err);
-      toast.error(err instanceof Error ? err.message : 'Failed to save press stats');
-    } finally {
-      setPressSaving(false);
-    }
-  };
 
   const handleExportData = async () => {
     setExporting(true);
@@ -222,91 +165,6 @@ export function PublicationsSettings() {
               </span>
             </button>
           </div>
-        )}
-
-        {/* Press Page Stats Config */}
-        {section === 'press' && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Newspaper className="h-5 w-5 text-purple-500" />
-                Press Page Stats
-              </CardTitle>
-              <CardDescription>
-                Configure the headline stats displayed on the public Press page. Active client count
-                is derived automatically.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {pressLoading ? (
-                <div
-                  aria-busy="true"
-                  aria-label="Loading press page stats"
-                  className="grid grid-cols-1 gap-4 sm:grid-cols-3"
-                >
-                  {[0, 1, 2].map((i) => (
-                    <Skeleton key={i} className="h-16 rounded-lg" />
-                  ))}
-                </div>
-              ) : pressError ? (
-                <ErrorState
-                  title="Unable to load the press page stats"
-                  onRetry={() => void loadPressConfig()}
-                  details={pressError}
-                />
-              ) : (
-                <div className="contents">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="press-aum">Assets Under Management</Label>
-                      <Input
-                        id="press-aum"
-                        value={pressAum}
-                        onChange={(e) => setPressAum(e.target.value)}
-                        placeholder="e.g. R500 mil+"
-                      />
-                      <p className="text-[11px] text-muted-foreground">
-                        Displayed as-is on the Press page
-                      </p>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="press-years">Years in Business</Label>
-                      <Input
-                        id="press-years"
-                        value={pressYears}
-                        onChange={(e) => setPressYears(e.target.value)}
-                        placeholder="e.g. 15+"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="press-experience">Combined Experience (years)</Label>
-                      <Input
-                        id="press-experience"
-                        value={pressExperience}
-                        onChange={(e) => setPressExperience(e.target.value)}
-                        placeholder="e.g. 55+"
-                      />
-                    </div>
-                  </div>
-                  <div className="pt-2">
-                    <Button
-                      onClick={handleSavePressConfig}
-                      disabled={pressSaving}
-                      className="bg-purple-600 hover:bg-purple-700"
-                      size="sm"
-                    >
-                      {pressSaving ? (
-                        <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                      ) : (
-                        <Save className="h-4 w-4 mr-1.5" />
-                      )}
-                      {pressSaving ? 'Saving' : 'Save Press Stats'}
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
         )}
 
         {/* Data Management */}

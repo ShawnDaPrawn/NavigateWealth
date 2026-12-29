@@ -14,12 +14,6 @@ vi.mock('../api', () => ({
     },
   },
 }));
-vi.mock('../../../../../utils/api', () => ({
-  api: {
-    get: vi.fn().mockResolvedValue({ success: false }),
-    post: vi.fn().mockResolvedValue({ success: true }),
-  },
-}));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -54,11 +48,10 @@ describe('PublicationsSettings', () => {
     );
     const nav = screen.getByRole('navigation', { name: 'Settings sections' });
     expect(Array.from(nav.children, (page) => page.textContent)).toEqual([
-      'Press page stats',
       'Data management',
       'Maintenance',
     ]);
-    expect(screen.getByText('Press Page Stats')).toBeDefined();
+    expect(screen.getByText('Export All Articles')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Maintenance' }));
     expect(screen.queryByRole('button', { name: 'Rebuild' })).toBeNull();
   });

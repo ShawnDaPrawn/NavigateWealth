@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../ui
 import { Clock, Shield, Monitor, MapPin, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
 
 import { ActivityLogEntry } from '../../utils/auth/securityTypes';
+import { describeThisBrowser } from '../../utils/push/deviceLabel';
 import { formatDayTime } from '../../shared/formatting/format';
 
 interface ActivityLogTableProps {
@@ -19,6 +20,9 @@ export function ActivityLogTable({
   title = 'Activity Log',
   description = 'Recent security events and account activity',
 }: ActivityLogTableProps) {
+  // Only staff are told who did what; a person's own log is all theirs.
+  const namesDoers = logs.some((log) => log.by);
+
   const formatEventType = (type: string) => {
     return type
       .split('_')
@@ -42,16 +46,6 @@ export function ActivityLogTable({
     return <Clock className="h-4 w-4 text-gray-500" />;
   };
 
-  const getDeviceName = (userAgent?: string) => {
-    if (!userAgent) return 'Unknown Device';
-    if (userAgent.includes('Mac')) return 'Mac';
-    if (userAgent.includes('Windows')) return 'Windows PC';
-    if (userAgent.includes('iPhone')) return 'iPhone';
-    if (userAgent.includes('Android')) return 'Android';
-    if (userAgent.includes('iPad')) return 'iPad';
-    return 'Browser';
-  };
-
   return (
     <Card className="border-gray-200">
       <CardHeader className="border-b border-nw-line-soft">
@@ -70,6 +64,7 @@ export function ActivityLogTable({
                 <TableRow>
                   <TableHead>Event</TableHead>
                   <TableHead>Status</TableHead>
+                  {namesDoers && <TableHead>By</TableHead>}
                   <TableHead className="hidden md:table-cell">Device / IP</TableHead>
                   <TableHead className="text-right">Time</TableHead>
                 </TableRow>
@@ -98,12 +93,19 @@ export function ActivityLogTable({
                         {log.success ? 'Success' : 'Failed'}
                       </Badge>
                     </TableCell>
+                    {namesDoers && (
+                      <TableCell className="text-sm text-gray-600">{log.by ?? '—'}</TableCell>
+                    )}
                     <TableCell className="hidden md:table-cell">
                       <div className="text-sm text-gray-600">
-                        <div className="flex items-center gap-1">
-                          <Monitor className="h-3 w-3" />
-                          {getDeviceName(log.userAgent)}
-                        </div>
+                        {log.userAgent ? (
+                          <div className="flex items-center gap-1">
+                            <Monitor className="h-3 w-3" />
+                            {describeThisBrowser(log.userAgent)}
+                          </div>
+                        ) : (
+                          !log.ip && '—'
+                        )}
                         {log.ip && (
                           <div className="flex items-center gap-1 text-xs text-gray-400 mt-0.5">
                             <MapPin className="h-3 w-3" />

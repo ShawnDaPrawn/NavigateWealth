@@ -25,13 +25,16 @@ import {
 } from './repositories/reporting-audits-repository.ts';
 
 import { exportDay } from './reporting-days.ts';
+import { accountStatusLabel } from '../../../shared/client-application/words.ts';
 
 const log = createModuleLogger('reporting-service');
 
+const yesNo = (value: boolean) => (value ? 'Yes' : 'No');
+
 /**
- * Export POPIA/FAIS compliance audit data as flat rows for spreadsheet download.
- * Queries all personal_info profile entries, extracts _applicationMeta consent fields,
- * and cross-references security entries for account status.
+ * Export POPIA/FAIS compliance audit data as flat rows for spreadsheet download:
+ * what each client has agreed to (`clientConsents`), and whether their account
+ * is open.
  */
 export async function getComplianceAuditExport(): Promise<ComplianceAuditRow[]> {
   log.info('Generating POPIA/FAIS Compliance Audit spreadsheet export');
@@ -40,169 +43,119 @@ export async function getComplianceAuditExport(): Promise<ComplianceAuditRow[]> 
   // Finish the small flags map first and flatten each profile as it arrives.
   const flags = await readAuditSecurity();
   const rows: ComplianceAuditRow[] = [];
-  for await (const { userId, profile: p } of complianceProfiles()) {
+  for await (const { userId, client, consents } of complianceProfiles()) {
     const security = flags.get(userId);
 
     // Derive account status (two-layer guard per §12.3)
-    const profileStatus = (p.accountStatus || 'active') as string;
-    const isDeleted = security?.deleted === true;
-    const isSuspended = security?.suspended === true;
-
     const accountStatus =
-      isDeleted || profileStatus === 'closed'
+      security?.deleted || client.accountStatus === 'closed'
         ? 'Closed'
-        : isSuspended || profileStatus === 'suspended'
+        : security?.suspended || client.accountStatus === 'suspended'
           ? 'Suspended'
           : 'Active';
 
-    const firstName = (p.firstName || '') as string;
-    const lastName = (p.lastName || '') as string;
-    const clientName = [firstName, lastName].filter(Boolean).join(' ') || 'Unknown';
-
-    // Consent flags
-    const popiaConsent = p.popiaConsent === true;
-    const faisAcknowledged = p.faisAcknowledged === true;
-    const electronicCommsConsent = p.electronicCommunicationConsent === true;
-    const marketingConsent = p.communicationConsent === true;
-
-    // Calculate compliance score
     const consentChecks = [
-      { name: 'POPIA Consent', value: popiaConsent },
-      { name: 'FAIS Acknowledgement', value: faisAcknowledged },
-      { name: 'Electronic Communications', value: electronicCommsConsent },
-      { name: 'Marketing Consent', value: marketingConsent },
+      { name: 'POPIA Consent', value: consents.popia },
+      { name: 'FAIS Acknowledgement', value: consents.fais },
+      { name: 'Electronic Communications', value: consents.electronic },
+      { name: 'Marketing Consent', value: consents.marketing },
     ];
-
-    const compliantCount = consentChecks.filter((c) => c.value).length;
-    const totalChecks = consentChecks.length;
-    const complianceScore = `${compliantCount}/${totalChecks}`;
-
-    const nonCompliantItems = consentChecks
-      .filter((c) => !c.value)
-      .map((c) => c.name)
-      .join('; ');
-
-    const createdAt = (p.createdAt || p.created_at || '') as string;
+    const missing = consentChecks.filter((check) => !check.value).map((check) => check.name);
 
     rows.push({
       'User ID': userId,
-      'Client Name': clientName,
-      Email: (p.email || '') as string,
+      'Client Name': client.name,
+      Email: client.email,
       'Account Status': accountStatus,
-      'POPIA Consent': popiaConsent ? 'Yes' : 'No',
-      'FAIS Acknowledged': faisAcknowledged ? 'Yes' : 'No',
-      'Electronic Comms Consent': electronicCommsConsent ? 'Yes' : 'No',
-      'Marketing Consent': marketingConsent ? 'Yes' : 'No',
-      'Compliance Score': complianceScore,
-      'Non-Compliant Items': nonCompliantItems || 'None',
-      'Profile Created': exportDay(createdAt),
+      'POPIA Consent': yesNo(consents.popia),
+      'FAIS Acknowledged': yesNo(consents.fais),
+      'Electronic Comms Consent': yesNo(consents.electronic),
+      'Marketing Consent': yesNo(consents.marketing),
+      'Compliance Score': `${consentChecks.length - missing.length}/${consentChecks.length}`,
+      'Non-Compliant Items': missing.join('; ') || 'None',
+      'Profile Created': exportDay(client.createdAt),
     });
   }
   return rows;
 }
 
+interface Finding {
+  issue: string;
+  severity: 'Critical' | 'High' | 'Medium' | 'None';
+  details: string;
+  action: string;
+}
+
 /**
- * Export client lifecycle audit data as flat rows for spreadsheet download.
- * Cross-references user_profile:*:personal_info and security:* KV entries
- * to surface status inconsistencies per §12.3 downstream guards.
- *
- * Issue types:
- *   CONSISTENT       – profile and security agree
- *   STATUS_MISMATCH  – profile.accountStatus contradicts security flags
- *   MISSING_SECURITY – profile exists but no security entry found
- *   ORPHANED_SECURITY– security entry exists but no matching profile
+ * What is wrong between what the profile says and what the sign-in account is.
+ * The account is what counts at the door; lists and mailings read both
+ * (§12.3). A client who never had a sign-in record has nothing set on it, and
+ * that is the usual state: no record says neither closed nor suspended.
+ */
+function compareStatus(profile: string, account: 'Active' | 'Suspended' | 'Closed'): Finding {
+  const says = accountStatusLabel(profile) || 'Not recorded';
+  if (account !== 'Active' && says !== account) {
+    return {
+      issue: 'Status Mismatch',
+      severity: account === 'Closed' ? 'Critical' : 'High',
+      details: `The account is ${account.toLowerCase()}, but the profile says "${says}".`,
+      action: 'Nothing to do: the weekly clean-up on Sunday night corrects the profile.',
+    };
+  }
+  if (account === 'Active' && (says === 'Closed' || says === 'Suspended')) {
+    return {
+      issue: 'Status Mismatch',
+      severity: says === 'Closed' ? 'High' : 'Medium',
+      details: `The profile says "${says}", but the account is open: the client can sign in.`,
+      action:
+        'If this client should have no access, press "Suspend access" on the Security tab of their file.',
+    };
+  }
+  return {
+    issue: 'Consistent',
+    severity: 'None',
+    details: 'The profile and the sign-in account agree.',
+    action: 'Nothing to do.',
+  };
+}
+
+const ORPHANED: Finding = {
+  issue: 'Orphaned Security',
+  severity: 'Medium',
+  details: 'There is a sign-in record, but no client and no colleague with this ID.',
+  action:
+    'Usually what is left of a deleted account. Have the ID checked by whoever looks after the system.',
+};
+
+/**
+ * Export client lifecycle audit data as flat rows for spreadsheet download:
+ * every client whose profile and sign-in account disagree about being closed
+ * or suspended, above all those where they agree.
  */
 export async function getClientLifecycleAuditExport(): Promise<ClientLifecycleAuditRow[]> {
   log.info('Generating Client Lifecycle Audit spreadsheet export');
 
   const rows: ClientLifecycleAuditRow[] = [];
-  for await (const { userId, profile, security } of lifecycleRecords()) {
-    const firstName = profile ? ((profile.firstName || '') as string) : '';
-    const lastName = profile ? ((profile.lastName || '') as string) : '';
-    const clientName = [firstName, lastName].filter(Boolean).join(' ') || 'Unknown';
-    const email = profile ? ((profile.email || '') as string) : '';
-    const createdAt = profile ? ((profile.createdAt || profile.created_at || '') as string) : '';
-
-    const profileStatus = profile ? ((profile.accountStatus || 'active') as string) : 'N/A';
-    const secDeleted = security?.deleted ?? false;
-    const secSuspended = security?.suspended ?? false;
-
-    // Derive the "correct" status from security flags (authoritative source)
-    let derivedStatus: string;
-    if (secDeleted) {
-      derivedStatus = 'Closed';
-    } else if (secSuspended) {
-      derivedStatus = 'Suspended';
-    } else {
-      derivedStatus = 'Active';
-    }
-
-    // Determine issue type and details
-    let issueType = 'Consistent';
-    let severity = 'None';
-    let details = 'Profile and security entries are aligned';
-    let recommendedAction = 'No action required';
-
-    if (!profile && security) {
-      // Orphaned security entry — no matching profile
-      issueType = 'Orphaned Security';
-      severity = 'Medium';
-      details = 'Security entry exists but no corresponding profile was found';
-      recommendedAction =
-        'Investigate whether this user was partially deleted or never fully onboarded';
-    } else if (profile && !security) {
-      // Missing security entry — profile exists without security guard
-      issueType = 'Missing Security';
-      severity = 'High';
-      details =
-        'Profile exists but no security entry found — downstream guards cannot enforce lifecycle state';
-      recommendedAction = 'Create a security entry for this user with appropriate flags';
-    } else if (profile && security) {
-      // Both exist — check for mismatches
-      const normProfileStatus = profileStatus.toLowerCase();
-
-      // Mismatch: security says deleted but profile doesn't say closed
-      if (secDeleted && normProfileStatus !== 'closed') {
-        issueType = 'Status Mismatch';
-        severity = 'Critical';
-        details = `Security entry has deleted=true but profile.accountStatus='${profileStatus}' (expected 'closed')`;
-        recommendedAction = "Update profile.accountStatus to 'closed' to match security flags";
-      }
-      // Mismatch: security says suspended but profile doesn't reflect it
-      else if (secSuspended && !secDeleted && normProfileStatus !== 'suspended') {
-        issueType = 'Status Mismatch';
-        severity = 'High';
-        details = `Security entry has suspended=true but profile.accountStatus='${profileStatus}' (expected 'suspended')`;
-        recommendedAction = "Update profile.accountStatus to 'suspended' to match security flags";
-      }
-      // Mismatch: profile says closed/suspended but security flags don't agree
-      else if (normProfileStatus === 'closed' && !secDeleted) {
-        issueType = 'Status Mismatch';
-        severity = 'High';
-        details = `Profile.accountStatus='closed' but security.deleted=false — client may still receive communications`;
-        recommendedAction =
-          'Set security.deleted=true and security.suspended=true to match profile status';
-      } else if (normProfileStatus === 'suspended' && !secSuspended) {
-        issueType = 'Status Mismatch';
-        severity = 'Medium';
-        details = `Profile.accountStatus='suspended' but security.suspended=false — lifecycle state is ambiguous`;
-        recommendedAction = 'Set security.suspended=true to match profile status';
-      }
-    }
+  for await (const { userId, client, security } of lifecycleRecords()) {
+    // The account is what the flags say (the authoritative source).
+    const account = security?.deleted ? 'Closed' : security?.suspended ? 'Suspended' : 'Active';
+    const found = client ? compareStatus(client.accountStatus, account) : ORPHANED;
 
     rows.push({
       'User ID': userId,
-      'Client Name': clientName,
-      Email: email,
-      'Profile Account Status': profileStatus,
-      'Security Deleted': security ? (secDeleted ? 'Yes' : 'No') : 'N/A',
-      'Security Suspended': security ? (secSuspended ? 'Yes' : 'No') : 'N/A',
-      'Derived Status': derivedStatus,
-      'Issue Type': issueType,
-      Severity: severity,
-      Details: details,
-      'Recommended Action': recommendedAction,
-      'Profile Created': exportDay(createdAt),
+      'Client Name': client?.name ?? 'Unknown',
+      Email: client?.email ?? '',
+      'Profile Account Status': client
+        ? accountStatusLabel(client.accountStatus) || 'Not recorded'
+        : 'N/A',
+      'Security Deleted': yesNo(security?.deleted === true),
+      'Security Suspended': yesNo(security?.suspended === true),
+      'Derived Status': account,
+      'Issue Type': found.issue,
+      Severity: found.severity,
+      Details: found.details,
+      'Recommended Action': found.action,
+      'Profile Created': exportDay(client?.createdAt ?? ''),
     });
   }
 

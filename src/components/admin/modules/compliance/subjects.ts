@@ -18,6 +18,7 @@ import {
   saDate,
   type SubjectKind,
 } from '../../../../shared/compliance';
+import { staffRoleLabels } from '../../../../shared/personnel-permissions';
 
 export interface Person {
   id: string;
@@ -151,7 +152,7 @@ export function staffToPerson(member: Personnel): Person {
     city: '',
     country: '',
     occupation: member.jobTitle ?? '',
-    roleLabel: member.jobTitle || 'Staff',
+    roleLabel: member.jobTitle || staffRoleLabels[member.role] || 'Staff',
     adviserId: '',
     proofOfAddressOnFile: false,
     declared: [],

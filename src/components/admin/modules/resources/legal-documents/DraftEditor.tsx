@@ -410,8 +410,8 @@ export function DraftEditor({ detail }: { detail: LegalDocumentDetailResponse })
                 />
               </div>
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700 md:col-span-2">
-                Start with `Paste document` for the cleanest carry-over from Word or Google Docs. If
-                formatting is sensitive, switch to `HTML/source` and publish from there without
+                Start with “Paste document” for the cleanest carry-over from Word or Google Docs. If
+                formatting is sensitive, switch to “HTML/source” and publish from there without
                 over-editing in the visual editor.
               </div>
               <div className="space-y-2 md:col-span-2">

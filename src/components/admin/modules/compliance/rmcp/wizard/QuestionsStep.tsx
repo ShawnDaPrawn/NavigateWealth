@@ -145,7 +145,7 @@ function Question({
                 onChange={() => onAnswer(index)}
               />
               <span className="min-w-0 flex-1">
-                {answer.label}
+                {answer.label}{' '}
                 {answer.alwaysHigh && (
                   <DsPill tone="bad" className="ml-2">
                     Always High

@@ -130,6 +130,16 @@ export function sameAnswer(one: unknown, other: unknown): boolean {
   return meaning(one) !== '' && meaning(one) === meaning(other);
 }
 
+/** What a document on a client's file is. */
+export const DOCUMENT_TYPE_OPTIONS: Options = [
+  { value: 'national-id', label: 'Identity' },
+  { value: 'passport', label: 'Passport' },
+  { value: 'drivers-license', label: "Driver's licence" },
+  { value: 'proof-of-residence', label: 'Proof of residence' },
+  { value: 'proof-primary-bank-account', label: 'Proof of primary bank account' },
+  { value: 'utility-bill', label: 'Utility bill' },
+];
+
 /** The option an answer stands for, however it is spelled. */
 export function answerOption<O extends AnswerOption>(
   options: readonly O[],

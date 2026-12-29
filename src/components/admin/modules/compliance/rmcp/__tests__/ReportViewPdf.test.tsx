@@ -27,7 +27,8 @@ describe('buildReportModel', () => {
     expect(m.subtitle).toContain('adviser Tebogo Sithole');
     expect(m.subtitle).toContain('ID 800101');
     expect(m.subtitle).not.toContain('8001015009087');
-    expect(m.summary).toContain('raised to high by Shawn Francisco');
+    // Tebogo raised it by hand; Shawn only approved the report.
+    expect(m.summary).toContain('raised to high by Tebogo Sithole');
     expect(m.totals.final).toBe('High (raised)');
     expect(m.outcome[0].value).toBe('Approved with enhanced measures');
     expect(m.outcome[2].value).toBe('21 Nov 2027');
@@ -56,8 +57,8 @@ describe('buildReportModel', () => {
       by: 'Tebogo Sithole, 20 Nov 2026',
       similarity: '91%',
     });
-    expect(m.media?.status).toBe('1 result reviewed');
-    expect(m.media?.findings[0].decision).toBe('Not relevant · Tebogo Sithole');
+    expect(m.media.status).toBe('1 result reviewed');
+    expect(m.media.findings[0].decision).toBe('Not relevant · Tebogo Sithole');
     expect(m.identityNote).toContain('Home Affairs link is not connected');
     expect(m.relationship[0].value).toBe('Retirement planning');
     expect(m.requirements.find((r) => r.id === 'sof')?.evidenceText).toContain('Salary');
@@ -75,7 +76,7 @@ describe('buildReportModel', () => {
     const m = buildReportModel(staffReport(), staff, staffPerson());
     expect(m.staff).toBe(true);
     expect(m.eyebrow).toBe('Staff screening report');
-    expect(m.media).toBeNull();
+    expect(m.media.status).toBe('Not run');
     expect(m.relationship).toEqual([]);
     expect(m.competence.length).toBeGreaterThan(0);
     expect(m.outcome[0].value).toBe('Screening complete');
@@ -171,7 +172,7 @@ describe('buildReportModel', () => {
     expect(m.screeningNote).toBe('Screening was not run on this report.');
     expect(m.tiles.find((t) => t.label === 'Identity')?.value).toBe('Not verified');
     expect(m.tiles.find((t) => t.label === 'Sanctions')?.value).toBe('Not screened');
-    expect(m.media?.status).toBe('Not run');
+    expect(m.media.status).toBe('Not run');
     expect(m.identity.find((p) => p.label === 'Checked')?.value).toBe('Not yet');
     expect(m.outcome[0].value).toBe('Risk rating finalised');
     expect(m.factors[0].questions[0].answer).toBe('Not answered');

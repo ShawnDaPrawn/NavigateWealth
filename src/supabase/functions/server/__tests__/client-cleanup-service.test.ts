@@ -32,6 +32,8 @@ vi.mock('../supabase-sdk.ts', () => ({
 
 const { kvStore } = await import('./helpers/contract-harness.ts');
 const { runClientCleanup } = await import('../client-cleanup-service.ts');
+const { readAccountRecord, storeClosure, storeReinstatement } =
+  await import('../repositories/account-suspension-repository.ts');
 
 const statusOf = (id: string) =>
   (kvStore.get(`user_profile:${id}:personal_info`) as { accountStatus: string }).accountStatus;
@@ -71,4 +73,37 @@ it('still closes a client whose sign-in account is gone, and only that one', asy
   expect(statusOf('gone')).toBe('closed');
   expect(kvStore.get('security:gone')).toMatchObject({ deleted: true });
   expect(statusOf('here')).toBe('approved');
+});
+
+const everybodyCanSignIn = () =>
+  auth.getUserById.mockImplementation(async (id: string) => ({
+    data: { user: { id } },
+    error: null,
+  }));
+
+it('gives the profile the state of an account that is closed or suspended', async () => {
+  everybodyCanSignIn();
+  kvStore.set('user_profile:closed:personal_info', { accountStatus: 'approved' });
+  kvStore.set('security:closed', { deleted: true });
+  kvStore.set('user_profile:suspended:personal_info', { accountStatus: 'approved' });
+  kvStore.set('security:suspended', { suspended: true });
+
+  await runClientCleanup();
+
+  expect([statusOf('closed'), statusOf('suspended')]).toEqual(['closed', 'suspended']);
+  expect(kvStore.get('security:suspended')).toMatchObject({ previousAccountStatus: 'approved' });
+});
+
+it('leaves a closed client closed, although closing suspends the account as well', async () => {
+  everybodyCanSignIn();
+  kvStore.set('user_profile:closed:personal_info', { accountStatus: 'approved' });
+  await storeClosure('closed', {});
+
+  for (const _week of [1, 2]) {
+    expect(await runClientCleanup()).toMatchObject({ affectedRecords: [] });
+    expect(statusOf('closed')).toBe('closed');
+  }
+  // Opened again, they stand where they stood before the closing.
+  await storeReinstatement('closed', await readAccountRecord('closed'));
+  expect(statusOf('closed')).toBe('approved');
 });

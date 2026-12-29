@@ -18,6 +18,14 @@ import { Facts, Field } from '../../parts';
 import { count } from './listHelpers';
 import { RescreenPanel } from './RescreenPanel';
 
+/** What the reader calls each kind of file, in words. */
+const FORMATS: Record<string, string> = {
+  'un-xml': 'XML, in the UN’s format',
+  'ofac-csv': 'CSV, in OFAC’s format',
+  csv: 'CSV',
+  json: 'JSON',
+};
+
 export function UploadListDialog({ list, onClose }: { list: StoredList; onClose: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [versionDate, setVersionDate] = useState(today());
@@ -28,6 +36,10 @@ export function UploadListDialog({ list, onClose }: { list: StoredList; onClose:
     complianceApi.uploadList(list.id, input.file, input.versionDate, setProgress),
   );
 
+  const before = list.versionDate
+    ? `Current version: ${formatDate(list.versionDate)}, ${count(list.entries)} entries.`
+    : 'This list has never been loaded.';
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
@@ -36,10 +48,9 @@ export function UploadListDialog({ list, onClose }: { list: StoredList; onClose:
             {result ? `${list.name} replaced` : `Upload a new version of ${list.name}`}
           </DialogTitle>
           <DialogDescription>
-            {list.versionDate
-              ? `Current version: ${formatDate(list.versionDate)}, ${count(list.entries)} entries.`
-              : 'This list has never been loaded.'}{' '}
-            The new file replaces every entry on the list.
+            {result
+              ? 'The file replaced every entry on the list.'
+              : `${before} The new file replaces every entry on the list.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -47,7 +58,7 @@ export function UploadListDialog({ list, onClose }: { list: StoredList; onClose:
           <div className="grid gap-4">
             <Facts
               items={[
-                { label: 'Read as', value: result.format },
+                { label: 'Read as', value: FORMATS[result.format] ?? result.format },
                 { label: 'Entries on the list now', value: count(result.list.entries) },
                 { label: 'Added', value: count(result.added) },
                 { label: 'Removed', value: count(result.removed) },

@@ -3,6 +3,7 @@
  * every screen, so one adviser's view is a filter here rather than a request.
  */
 import type { BookOpportunity, BookOpportunityPerson } from './types';
+import { saToday } from '../../../../shared/compliance/calendar';
 import { toCsv } from '../../../../shared/formatting/csv';
 
 export const ALL_ADVISERS = 'all';
@@ -70,5 +71,5 @@ export function callListFileName(title: string, date = new Date()): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-  return `call-list-${slug}-${date.toISOString().slice(0, 10)}.csv`;
+  return `call-list-${slug}-${saToday(date)}.csv`;
 }

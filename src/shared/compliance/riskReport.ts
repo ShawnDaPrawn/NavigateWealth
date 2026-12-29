@@ -10,6 +10,7 @@
  * imports.
  */
 import { saDate } from './calendar.ts';
+import { mediaEvidence, type AdverseMedia } from './adverseMedia.ts';
 import {
   addMonths,
   isRaise,
@@ -155,29 +156,6 @@ export interface ScreeningRun {
   screened?: ScreenedParty[];
 }
 
-export interface MediaFinding {
-  id: string;
-  title: string;
-  source: string;
-  date: string;
-  url: string;
-  summary: string;
-  /** What the AI made of it. A person decides. */
-  aiView: 'relevant' | 'possibly' | 'not_adverse';
-  decision: '' | 'relevant' | 'dismissed';
-  decidedBy: string;
-}
-
-export interface AdverseMedia {
-  status: 'not_run' | 'skipped' | 'done' | 'unavailable';
-  skipReason: string;
-  ranAt: string;
-  ranBy: string;
-  findings: MediaFinding[];
-  /** Why the check could not run, in plain words. */
-  error: string;
-}
-
 export interface ReportEvent {
   at: string;
   by: string;
@@ -320,10 +298,6 @@ export function emptyIdentity(): IdentityCheck {
   };
 }
 
-export function emptyAdverseMedia(): AdverseMedia {
-  return { status: 'not_run', skipReason: '', ranAt: '', ranBy: '', findings: [], error: '' };
-}
-
 /**
  * Whether the screening run actually compared the person with a sanctions list
  * that has entries. A run against empty lists finds nothing and proves nothing.
@@ -378,26 +352,64 @@ export function identityVerified(identity: IdentityCheck): boolean {
   return identity.method === 'manual' && identity.photoCompared && identity.namesMatch;
 }
 
+/** A rule of the RMCP that a rating may not fall below, whatever the score. */
+export interface RatingFloor {
+  band: Exclude<RiskBand, 'low'>;
+  kind: 'answer' | 'media' | 'exposed';
+  /** What sets it: the answer as it reads, or the finding in words. */
+  because: string;
+}
+
+/**
+ * Every floor under a report's rating, the highest first. FICA s21F–H: foreign
+ * exposure is always High, domestic at least Medium, whatever the answers say.
+ * A confirmed list match counts like an answer, or the report is signed off as
+ * Low and nobody can approve it.
+ */
+export function ratingFloors(
+  report: Pick<RiskReport, 'answers' | 'adverseMedia'> & Partial<Pick<RiskReport, 'screening'>>,
+  framework: RmcpFramework,
+  /** Company and trust reports: a politically exposed person behind the entity sets a floor. */
+  entity?: ComplianceEntity | null,
+): RatingFloor[] {
+  const { alwaysHigh, atLeastMedium, declaredPep } = scoreAnswers(framework, report.answers);
+  const floor = (band: RatingFloor['band'], kind: RatingFloor['kind']) => (because: string) => ({
+    band,
+    kind,
+    because,
+  });
+  const relevant = report.adverseMedia.findings.some((f) => f.decision === 'relevant');
+  const foreign = entityHasForeignPep(entity);
+  const exposed = foreign
+    ? 'A foreign politically exposed person behind the entity'
+    : entityPepCategory(entity)
+      ? 'A politically exposed person behind the entity'
+      : pepMatchConfirmed(report)
+        ? 'Confirmed match on a list of politically exposed people'
+        : '';
+  // The person or the list is no second reason where the answer about exposure
+  // already asks for as much.
+  const answered = (foreign ? alwaysHigh : [...alwaysHigh, ...atLeastMedium]).includes(declaredPep);
+  const exposure = exposed && !answered ? [exposed] : [];
+  return [
+    ...alwaysHigh.map(floor('high', 'answer')),
+    ...(relevant ? ['Relevant adverse media result'] : []).map(floor('high', 'media')),
+    ...(foreign ? exposure : []).map(floor('high', 'exposed')),
+    ...atLeastMedium.map(floor('medium', 'answer')),
+    ...(foreign ? [] : exposure).map(floor('medium', 'exposed')),
+  ];
+}
+
 /** The rating a draft would get if finalised now. */
 export function currentRating(
   report: Pick<RiskReport, 'answers' | 'manualBand' | 'adverseMedia'> &
     Partial<Pick<RiskReport, 'screening'>>,
   framework: RmcpFramework,
-  /** Company and trust reports: a politically exposed person behind the entity sets a floor. */
   entity?: ComplianceEntity | null,
 ): { score: number; scoreBand: RiskBand; band: RiskBand } {
   const result = scoreAnswers(framework, report.answers);
-  const relevantMedia = report.adverseMedia.findings.some((f) => f.decision === 'relevant');
-  // FICA s21F–H: foreign exposure is always High, domestic at least Medium,
-  // whatever the answers say. A confirmed list match counts like an answer, or
-  // the report is signed off as Low and nobody can approve it.
-  const exposed = Boolean(entityPepCategory(entity)) || pepMatchConfirmed(report);
-  const calculated: RiskBand =
-    relevantMedia || entityHasForeignPep(entity)
-      ? 'high'
-      : exposed && result.band === 'low'
-        ? 'medium'
-        : result.band;
+  const [floor] = ratingFloors(report, framework, entity);
+  const calculated = floor && isRaise(result.scoreBand, floor.band) ? floor.band : result.scoreBand;
   // A rating chosen by hand can raise the calculated one, never lower it:
   // lowering is the approver's decision, taken when they approve.
   const manual = report.manualBand && isRaise(calculated, report.manualBand);
@@ -699,7 +711,9 @@ function evidenceFromReport(id: string, report: RiskReport): RequirementState | 
     recordedBy: report.finalisedBy || report.createdByName,
     recordedAt: at,
   });
-  const lists = report.screening?.lists ?? [];
+  const sanctionsLists = (report.screening?.lists ?? []).filter(
+    (l) => l.type === 'sanctions' && l.entries > 0,
+  ).length;
   const frozen = report.snapshot?.entity ?? null;
   const ownership = frozen ? beneficialOwners(frozen) : null;
   switch (id) {
@@ -729,9 +743,7 @@ function evidenceFromReport(id: string, report: RiskReport): RequirementState | 
         : null;
     case 'tfs':
       return sanctionsChecked(report)
-        ? done(
-            `No match on ${lists.filter((l) => l.type === 'sanctions' && l.entries > 0).length} sanctions lists`,
-          )
+        ? done(`No match on ${sanctionsLists} sanctions ${sanctionsLists === 1 ? 'list' : 'lists'}`)
         : null;
     case 'pep':
       if (pepConfirmed(report))
@@ -741,11 +753,7 @@ function evidenceFromReport(id: string, report: RiskReport): RequirementState | 
         : done('Asked in the risk questions; no list of politically exposed people was uploaded');
     case 'media':
       return report.adverseMedia.status === 'done'
-        ? done(
-            report.adverseMedia.findings.some((f) => f.decision === 'relevant')
-              ? 'Relevant results found'
-              : 'Nothing adverse found',
-          )
+        ? done(mediaEvidence(report.adverseMedia))
         : null;
     case 'purpose':
       return relationshipOf(report).purpose.trim() ? done(`Recorded in ${report.number}`) : null;

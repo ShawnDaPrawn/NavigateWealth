@@ -9,6 +9,7 @@
 import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
 import { DsButton, DsPill, DsSegmented, Notice, useConfirm } from '../../../layout/page';
 import {
   SUBJECT_KINDS,
@@ -33,7 +34,6 @@ import { TestSection } from './config/TestSection';
 import { ApproveDialog, VersionStrip } from './config/VersionStrip';
 import { DownloadProgrammeButton } from './config/DownloadProgrammeButton';
 import { VersionsSection } from './config/VersionsSection';
-import { useLeaveGuard } from './config/useLeaveGuard';
 import { useRmcpDraft } from './config/useRmcpDraft';
 
 const SECTIONS = [
@@ -49,6 +49,8 @@ const SECTIONS = [
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]['id'];
+/** Moving between the sections keeps the working copy. */
+const OWN_VIEWS = ['csec'];
 const PER_KIND: readonly SectionId[] = ['factors', 'ratings', 'overrides', 'test'];
 
 const KIND_SHORT: Record<SubjectKind, string> = {
@@ -114,12 +116,12 @@ export function ConfigPage({ pages }: { pages: CompliancePages }) {
     }
   }, [config, save, reset]);
 
-  const guard = useLeaveGuard({
-    id: 'compliance-rmcp-config',
-    dirty,
+  const { leave, leaveDialog } = useUnfinishedWork({
+    unfinished: dirty,
     onSave: saveNow,
     onDiscard: reset,
     message: 'You have unsaved changes to the RMCP configuration.',
+    ownParams: OWN_VIEWS,
   });
 
   if (draft.isLoading) return <LoadingRows rows={8} label="Loading the configuration" />;
@@ -167,7 +169,7 @@ export function ConfigPage({ pages }: { pages: CompliancePages }) {
 
   const jump = (target: ProgrammeTarget) => {
     if ('section' in target) setSection(target.section);
-    else guard.tryAction(() => pages.openRmcp(target.view));
+    else leave(() => pages.openRmcp(target.view));
   };
 
   const canApproveNow = saved !== null && !dirty && problems.length === 0;
@@ -359,7 +361,7 @@ export function ConfigPage({ pages }: { pages: CompliancePages }) {
                 <RolesSection
                   {...sectionProps}
                   staffNames={people.filter((p) => p.kind === 'staff').map((p) => p.name)}
-                  onOpenRegister={(id) => guard.tryAction(() => pages.openRegister(id))}
+                  onOpenRegister={(id) => leave(() => pages.openRegister(id))}
                 />
               )}
               {section === 'versions' && (
@@ -376,7 +378,7 @@ export function ConfigPage({ pages }: { pages: CompliancePages }) {
                     setApproving(true);
                   }}
                   onDiscard={() => void discardDraft()}
-                  onView={(version) => guard.tryAction(() => setOldVersion(version))}
+                  onView={(version) => leave(() => setOldVersion(version))}
                 />
               )}
             </>
@@ -417,7 +419,7 @@ export function ConfigPage({ pages }: { pages: CompliancePages }) {
         />
       )}
       {confirmDialog}
-      {guard.leaveDialog}
+      {leaveDialog}
     </div>
   );
 }

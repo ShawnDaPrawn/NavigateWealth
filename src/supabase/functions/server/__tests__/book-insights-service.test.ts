@@ -117,6 +117,44 @@ describe('loading the book', () => {
     expect(facts[2]).toMatchObject({ policyCount: 0, dimensions: { relationship: 'Applicant' } });
   });
 
+  it('knows of an applicant what they answered on the application that waits', async () => {
+    clients.list = [
+      {
+        id: 'c4',
+        firstName: 'Sam',
+        lastName: 'Example',
+        applicationStatus: 'submitted',
+        // An import and a sign-up store little more than this until the approval.
+        profile: {
+          applicationId: 'app-4',
+          applicationStatus: 'submitted',
+          personalInformation: { firstName: 'Sam', lastName: 'Example' },
+        },
+      },
+      { id: 'c5', firstName: 'No', lastName: 'Profile', applicationStatus: 'submitted' },
+    ];
+    kvStore.set('application:app-4', {
+      user_id: 'c4',
+      status: 'submitted',
+      application_data: {
+        gender: 'Male',
+        maritalStatus: 'Married',
+        residentialProvince: 'Gauteng',
+        employmentStatus: 'self-employed',
+      },
+    });
+
+    const [sam, unknown] = await loadBookFacts();
+    expect(sam.dimensions).toMatchObject({
+      gender: 'Male',
+      maritalStatus: 'Married',
+      province: 'Gauteng',
+      employmentStatus: 'Self-employed',
+      relationship: 'Applicant',
+    });
+    expect(unknown.dimensions).toMatchObject({ gender: 'Not recorded', province: 'Not recorded' });
+  });
+
   it('serves repeat questions from one load, and reloads when asked to be fresh', async () => {
     await loadBookFacts();
     await queryBook();

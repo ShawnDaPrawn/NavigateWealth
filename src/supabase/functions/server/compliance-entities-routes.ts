@@ -57,7 +57,8 @@ const detailFields = {
   regulator: text(120).default(''),
   beneficiariesDetermined: text(1000).default(''),
   contactName: text(160).default(''),
-  contactEmail: z.union([z.literal(''), z.string().trim().email().max(200)]).default(''),
+  // Its form is checked with the other details, which say in words what is wrong.
+  contactEmail: text(200).default(''),
   contactPhone: text(40).default(''),
   adviserId: text(80).default(''),
 };
@@ -104,7 +105,7 @@ app.post(
   can('create'),
   validateBody(createSchema),
   asyncHandler(async (c) => {
-    const entity = await createEntity(body(c, createSchema) as never, actor(c));
+    const entity = await createEntity(body(c, createSchema) as never, await actor(c));
     audit(c, 'entity_added', `A ${entity.kind} was added to Compliance`, entityRef(entity.id));
     return c.json({ entity }, 201);
   }),
@@ -124,7 +125,7 @@ app.put(
   can('edit'),
   validateBody(updateSchema),
   asyncHandler(async (c) => {
-    const entity = await updateEntity(c.req.param('id')!, body(c, updateSchema), actor(c));
+    const entity = await updateEntity(c.req.param('id')!, body(c, updateSchema), await actor(c));
     audit(
       c,
       'entity_updated',
@@ -156,7 +157,7 @@ app.post(
   can('edit'),
   validateBody(endSchema),
   asyncHandler(async (c) => {
-    const entity = await endEntity(c.req.param('id')!, body(c, endSchema).reason, actor(c));
+    const entity = await endEntity(c.req.param('id')!, body(c, endSchema).reason, await actor(c));
     audit(
       c,
       'relationship_ended',
@@ -178,7 +179,7 @@ app.post(
     const { entity, person } = await saveRelatedPerson(
       c.req.param('id')!,
       body(c, personSchema) as never,
-      actor(c),
+      await actor(c),
     );
     audit(
       c,
@@ -198,7 +199,7 @@ app.put(
     const { entity, person } = await saveRelatedPerson(
       c.req.param('id')!,
       { ...(body(c, personSchema) as object), id: c.req.param('personId')! } as never,
-      actor(c),
+      await actor(c),
     );
     audit(
       c,
@@ -217,7 +218,7 @@ app.delete(
     const entity = await removeRelatedPerson(
       c.req.param('id')!,
       c.req.param('personId')!,
-      actor(c),
+      await actor(c),
     );
     audit(
       c,

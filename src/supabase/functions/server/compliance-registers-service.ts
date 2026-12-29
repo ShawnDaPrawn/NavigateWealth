@@ -32,6 +32,7 @@ import {
 } from '../../../shared/compliance/riskReport.ts';
 import { RISK_BAND_LABELS, type SubjectKind } from '../../../shared/compliance/rmcp.ts';
 import { saDate, saToday } from '../../../shared/compliance/calendar.ts';
+import { formatDay } from '../../../shared/formatting/format.ts';
 import { APIError, NotFoundError } from './error.middleware.ts';
 import { getMeta, type Actor } from './compliance-config-service.ts';
 import { listReports } from './compliance-reports-service.ts';
@@ -107,7 +108,7 @@ export function beneficialOwnershipRows(
           basis: owner.basis,
           percentage: owner.percentage === null ? '' : `${owner.percentage}%`,
           identity: p.verified
-            ? `Verified: ${p.documentSeen}, ${p.verifiedOn}`
+            ? `Verified: ${p.documentSeen}, ${formatDay(p.verifiedOn)}`
             : identityAccounted(p)
               ? `Not verified: ${p.notVerifiedReason}`
               : 'Not verified',
@@ -169,9 +170,9 @@ function derived(
           rating: RISK_BAND_LABELS[r.band!],
           // A company or trust has its registration details confirmed instead.
           identity: r.identity.verifiedAt
-            ? `${r.identity.documentSeen}, ${saDate(r.identity.verifiedAt)}`
+            ? `${r.identity.documentSeen}, ${formatDay(saDate(r.identity.verifiedAt))}`
             : entityCheckOf(r).confirmed
-              ? `${entityCheckOf(r).documentType}, ${saDate(entityCheckOf(r).confirmedAt)}`
+              ? `${entityCheckOf(r).documentType}, ${formatDay(saDate(entityCheckOf(r).confirmedAt))}`
               : '',
           pep: pepConfirmed(r)
             ? `Politically exposed${r.pepCategory ? `: ${r.pepCategory}` : ''}`
@@ -397,6 +398,7 @@ export async function addFileReview(
     createdAt: now(),
   };
   const findings = review.files.reduce((n, f) => n + f.failed.length, 0);
+  const withFindings = review.files.filter((f) => f.failed.length).length;
   if (!findings) {
     await fileReviews.put(review.id, review);
     return review;
@@ -409,7 +411,7 @@ export async function addFileReview(
         found: saDate(review.createdAt),
         rule: 'File review',
         what: `${findings} ${findings === 1 ? 'finding' : 'findings'} in ${review.adviser}’s files for ${review.period}`,
-        impact: `${review.files.filter((f) => f.failed.length).length} client files`,
+        impact: `${withFindings} client ${withFindings === 1 ? 'file' : 'files'}`,
         fix: 'Adviser to fix and confirm',
         reported: 'Not required',
         status: 'Fix in progress',

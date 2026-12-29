@@ -128,8 +128,6 @@ describe('publications-routes.ts route contracts', () => {
     ['GET', '/notification-campaigns/c1'],
     ['POST', '/notification-jobs/process', { method: 'POST', body: '{}' }],
     ['GET', '/notification-jobs/processor-status'],
-    ['GET', '/press/config'],
-    ['PUT', '/press/config', { method: 'PUT', body: '{}' }],
     ['GET', '/team/admin'],
     ['POST', '/team/admin', { method: 'POST', body: '{}' }],
     ['PUT', '/team/admin/t1', { method: 'PUT', body: '{}' }],
@@ -151,7 +149,7 @@ describe('publications-routes.ts route contracts', () => {
     ['GET', '/tags'],
     ['GET', '/stats'],
     ['GET', '/templates'],
-    ['GET', '/press/stats'],
+    ['GET', '/press/articles'],
     ['GET', '/team'],
   ];
   for (const [label, path] of MOUNTED) {

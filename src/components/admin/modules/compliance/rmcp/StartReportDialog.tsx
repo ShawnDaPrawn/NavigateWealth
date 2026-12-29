@@ -436,7 +436,9 @@ function StartReport({ open, onOpenChange, pages, preset }: StartReportDialogPro
                 <p className="text-[13px] text-nw-text-3">
                   {isEntityKind(picked.kind)
                     ? 'Step 2 confirms the registration details against the document you saw, and checks the people behind it. Nothing is looked up at CIPC or the Master’s Office.'
-                    : 'The ID or passport number and the address are copied from the profile.'}
+                    : picked.kind === 'staff'
+                      ? 'The ID or passport number is copied from the staff record, which holds no address.'
+                      : 'The ID or passport number and the address are copied from the profile.'}
                   {fromProfile && fromProfile.prefilled.length > 0 && !(canCarry && carry)
                     ? ` ${fromProfile.prefilled.length === 1 ? 'One answer is' : fromProfile.prefilled.length + ' answers are'} filled in from the profile for you to confirm.`
                     : ''}

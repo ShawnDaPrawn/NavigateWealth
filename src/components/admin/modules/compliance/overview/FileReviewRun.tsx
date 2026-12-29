@@ -10,15 +10,8 @@ import { Checkbox } from '../../../../ui/checkbox';
 import { Input } from '../../../../ui/input';
 import { Textarea } from '../../../../ui/textarea';
 import { cn } from '../../../../ui/utils';
-import {
-  DsButton,
-  DsCard,
-  DsCardBody,
-  DsCardHead,
-  DsMeta,
-  DsPill,
-  useConfirm,
-} from '../../../layout/page';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
+import { DsButton, DsCard, DsCardBody, DsCardHead, DsMeta, DsPill } from '../../../layout/page';
 import { complianceApi, errorText } from '../api';
 import { useComplianceMutation } from '../hooks';
 import { plural, today } from '../format';
@@ -47,7 +40,6 @@ export function FileReviewRun({
   onOpenBreaches: () => void;
 }) {
   const { people, isLoading, clientsFailed } = usePeople();
-  const { confirm, confirmDialog } = useConfirm();
   const save = useComplianceMutation(complianceApi.addFileReview);
 
   const [adviserId, setAdviserId] = useState('');
@@ -94,17 +86,12 @@ export function FileReviewRun({
     files: files.length === 0 ? 'Pick at least one client file.' : '',
   };
 
-  const leave = async () => {
-    if (files.length === 0) return onClose();
-    const ok = await confirm({
-      title: 'Leave this review?',
-      description: 'What you have checked so far is not saved.',
-      confirmLabel: 'Leave',
-      cancelLabel: 'Keep reviewing',
-      destructive: true,
-    });
-    if (ok) onClose();
-  };
+  const review = useUnfinishedWork({
+    unfinished: files.length > 0,
+    message:
+      'This review is not finished yet. What you have checked so far is lost when you leave.',
+  });
+  const close = () => review.leave(onClose);
 
   const finish = () => {
     setTried(true);
@@ -130,6 +117,7 @@ export function FileReviewRun({
           } else {
             toast.success('Review saved. No findings');
           }
+          review.finish();
           onClose();
         },
         onError: (err) => toast.error(errorText(err)),
@@ -139,7 +127,7 @@ export function FileReviewRun({
 
   return (
     <div className="flex flex-col gap-5">
-      <BackLink onClick={() => void leave()}>Back to file reviews</BackLink>
+      <BackLink onClick={close}>Back to file reviews</BackLink>
       <div>
         <h2 className="text-xl font-semibold text-nw-ink">New file review</h2>
         <p className="mt-1 text-sm text-nw-text-2">
@@ -354,12 +342,12 @@ export function FileReviewRun({
             : 'Findings are added to the Breaches and non-compliance register for follow-up.'
         }
       >
-        <DsButton onClick={() => void leave()}>Cancel</DsButton>
+        <DsButton onClick={close}>Cancel</DsButton>
         <DsButton variant="primary" disabled={save.isPending} onClick={finish}>
           {save.isPending ? 'Saving' : 'Finish review'}
         </DsButton>
       </StickyFooter>
-      {confirmDialog}
+      {review.leaveDialog}
     </div>
   );
 }

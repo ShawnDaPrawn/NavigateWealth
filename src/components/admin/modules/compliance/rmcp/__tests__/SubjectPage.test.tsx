@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
 import type { ScreeningAlert } from '../../../../../../shared/compliance';
 import { complianceApi } from '../../api';
@@ -36,7 +36,13 @@ vi.mock('../../api', async (original) => {
   const actual = await original<typeof import('../../api')>();
   return {
     ...actual,
-    complianceApi: { rmcp: vi.fn(), subject: vi.fn(), lists: vi.fn(), updateSubject: vi.fn() },
+    complianceApi: {
+      rmcp: vi.fn(),
+      rmcpVersion: vi.fn(),
+      subject: vi.fn(),
+      lists: vi.fn(),
+      updateSubject: vi.fn(),
+    },
   };
 });
 
@@ -80,6 +86,7 @@ beforeEach(() => {
   allowed = ['view', 'create', 'edit'];
   people = [person(), staffPerson()];
   api.rmcp.mockResolvedValue({ live: liveConfig(), draft: null, versions: [] });
+  api.rmcpVersion.mockResolvedValue(liveConfig());
   api.subject.mockResolvedValue({ record: record(), reports: [report()] });
   api.lists.mockResolvedValue({
     lists: [],
@@ -102,6 +109,47 @@ afterEach(() => {
 });
 
 describe('SubjectPage', () => {
+  it('gives the approver’s reason for a rating the approver changed', async () => {
+    api.subject.mockResolvedValue({
+      record: record(),
+      reports: [
+        report({
+          manualBand: '',
+          note: 'The adviser’s own words.',
+          approvalNote: 'Cash business: watch closely.',
+        }),
+      ],
+    });
+    show();
+    expect(
+      await screen.findByText(
+        'Raised from medium by Shawn Francisco: Cash business: watch closely.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/The adviser’s own words/)).toBeNull();
+  });
+
+  it('names nobody when the rating is what the RMCP version of the report gives', async () => {
+    // The live version would rate the same answers Low.
+    const live = liveConfig();
+    const strict = liveConfig();
+    strict.frameworks.individual.mediumFrom = 1;
+    live.version = '9.0';
+    live.frameworks.individual.mediumFrom = 90;
+    live.frameworks.individual.highFrom = 95;
+    api.rmcp.mockResolvedValue({ live, draft: null, versions: [] });
+    api.rmcpVersion.mockResolvedValue(strict);
+    api.subject.mockResolvedValue({
+      record: record(),
+      reports: [report({ manualBand: '', band: 'medium', note: 'No change made.' })],
+    });
+    show();
+    expect(await screen.findByText('41')).toBeTruthy();
+    await waitFor(() => expect(api.rmcpVersion).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByText(/^(Raised|Lowered) from/)).toBeNull();
+  });
+
   it('shows the rating, what is missing and the way to the client record', async () => {
     const pages = show();
     expect(await screen.findByRole('heading', { level: 1, name: 'Thandi Nkosi' })).toBeTruthy();
@@ -110,7 +158,12 @@ describe('SubjectPage', () => {
     expect(screen.queryByText(/8001015009087/)).toBeNull();
     expect(screen.getByText('Next review 21 Nov 2027')).toBeTruthy();
     expect(screen.getByText('41')).toBeTruthy();
-    expect(screen.getByText(/Changed from medium by Shawn Francisco/)).toBeTruthy();
+    // Tebogo raised it by hand; Shawn only approved the report.
+    expect(
+      screen.getByText(
+        'Raised from medium by Tebogo Sithole: Raised because the business is cash intensive.',
+      ),
+    ).toBeTruthy();
     await waitFor(() => expect(screen.getByText('1 screening alert open')).toBeTruthy());
 
     expect(screen.getByText(/requirements? (is|are) outstanding\./)).toBeTruthy();

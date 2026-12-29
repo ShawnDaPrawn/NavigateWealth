@@ -283,7 +283,6 @@ export const EDITOR_CONFIG = {
 
 /** The pages of Publications → Settings, in the order of the list on the left. */
 export const SETTINGS_SECTIONS = {
-  press: 'Press page stats',
   data: 'Data management',
   maintenance: 'Maintenance',
 } as const;

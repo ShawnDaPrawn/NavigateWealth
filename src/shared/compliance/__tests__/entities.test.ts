@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { emptyAdverseMedia } from '../adverseMedia';
 import {
   BENEFICIAL_OWNER_THRESHOLD,
   beneficialOwners,
@@ -20,7 +21,6 @@ import {
   type RelatedPerson,
 } from '../entities';
 import {
-  emptyAdverseMedia,
   emptyIdentity,
   finaliseBlockers,
   pepCategoryOf,

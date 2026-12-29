@@ -9,17 +9,16 @@
  */
 
 import {
-  entityHasForeignPep,
-  entityPepCategory,
   entityScreeningSubjects,
   isEntityKind,
   isForeignPep,
   type ComplianceEntity,
 } from '../../../shared/compliance/entities.ts';
+import { emptyAdverseMedia, type AdverseMedia } from '../../../shared/compliance/adverseMedia.ts';
+import { SENT_BACK } from '../../../shared/compliance/reportDecisions.ts';
 import {
   asksRelationship,
   currentRating,
-  emptyAdverseMedia,
   emptyIdentity,
   emptySubjectRecord,
   entityCheckOf,
@@ -27,11 +26,11 @@ import {
   nextReviewDate,
   pepCategoryOf,
   pepConfirmed,
+  ratingFloors,
   relationshipOf,
   reportNumber,
   requirementRows,
   sanctionsConfirmed,
-  type AdverseMedia,
   type EntityCheck,
   type HitDecision,
   type IdentityCheck,
@@ -44,7 +43,6 @@ import {
 import {
   isRaise,
   type RiskBand,
-  scoreAnswers,
   type RmcpAnswers,
   type RmcpFramework,
   type SubjectKind,
@@ -602,22 +600,15 @@ export async function approve(
   // marked relevant, cannot be approved away to a lower rating.
   // The people behind an entity are read as they were frozen at sign-off.
   const frozenEntity = report.snapshot?.entity ?? null;
-  const locked =
-    scoreAnswers(framework, report.answers).alwaysHigh.length > 0 ||
-    entityHasForeignPep(frozenEntity) ||
-    report.adverseMedia.findings.some((f) => f.decision === 'relevant');
-  if (locked && band !== 'high') {
+  const [floor] = ratingFloors(report, framework, frozenEntity);
+  if (floor?.band === 'high' && band !== 'high') {
     throw new APIError(
       'The RMCP rates this person High whatever the score, so the rating cannot be lowered.',
       422,
       'RATING_LOCKED',
     );
   }
-  const floor =
-    scoreAnswers(framework, report.answers).atLeastMedium.length > 0 ||
-    pepConfirmed(report) ||
-    Boolean(entityPepCategory(frozenEntity));
-  if (floor && band === 'low') {
+  if ((floor || pepConfirmed(report)) && band === 'low') {
     throw new APIError(
       'The RMCP rates this person at least Medium, so the rating cannot be Low.',
       422,
@@ -660,7 +651,7 @@ export async function sendBack(id: string, note: string, actor: Actor): Promise<
   }
   if (!note.trim()) throw new APIError('Say what needs to change.', 400, 'SEND_BACK_NOTE');
   const next: RiskReport = {
-    ...touch(report, actor, `Sent back: ${note}`),
+    ...touch(report, actor, SENT_BACK + note),
     status: 'draft',
     score: null,
     scoreBand: null,

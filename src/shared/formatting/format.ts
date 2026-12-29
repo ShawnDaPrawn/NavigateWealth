@@ -99,6 +99,10 @@ export function formatDayTime(date: string | number | Date, timeZone?: string): 
     : `${formatDay(when, timeZone)}, ${formatTime(when, { timeZone })}`;
 }
 
+/** A label inside a sentence: "Date filed" gives "date filed", "PEP result" keeps its letters. */
+export const midSentence = (label: string) =>
+  label.replace(/^[A-Z](?![A-Z])/, (first) => first.toLowerCase());
+
 /** Human file size with the largest fitting unit: "1.5 KB", "2.34 MB", "0 Bytes". */
 export function formatFileSize(bytes: number): string {
   if (bytes === 0) return '0 Bytes';

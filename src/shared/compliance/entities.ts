@@ -10,9 +10,10 @@
  * Nothing here is checked against CIPC or the Master's Office: a person reads
  * the registration documents and records what they saw.
  *
- * Imported by the SPA and by the Deno edge function: no aliases, no runtime
- * imports beyond this folder.
+ * Imported by the SPA and by the Deno edge function: no aliases, and no
+ * runtime imports beyond shared files that keep to the same.
  */
+import { isEmailAddress } from '../email/emailAddress.ts';
 import type { SubjectKind } from './rmcp.ts';
 import type { ScreeningSubject } from './screening.ts';
 
@@ -598,6 +599,9 @@ export function validateEntityDetails(details: EntityDetails): string[] {
   if (details.listed && !details.exchange.trim())
     problems.push('Say which exchange it is listed on.');
   if (details.regulated && !details.regulator.trim()) problems.push('Say who regulates it.');
+  if (details.contactEmail.trim() && !isEmailAddress(details.contactEmail)) {
+    problems.push('Enter a full email address for the contact person, like name@example.com.');
+  }
   return problems;
 }
 

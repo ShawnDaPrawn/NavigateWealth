@@ -13,14 +13,25 @@ import {
   DsStats,
   DsState,
 } from '../../../layout/page';
-import { reportSteps, type ComplianceOverview } from '../../../../../shared/compliance';
+import {
+  sentBack,
+  type ComplianceOverview,
+  type RiskReport,
+} from '../../../../../shared/compliance';
 import { useComplianceAccess, useLists, useOverview, useReports } from '../hooks';
 import type { CompliancePages } from '../pages';
 import { dueText, dueTone, formatDate, plural, today } from '../format';
 import { LoadFailed, LoadingRows } from '../parts';
 import { ConcernDialog } from '../registers/ConcernDialog';
 import { NightlyStatusCard } from '../rmcp/lists/NightlyRun';
+import { draftStanding } from '../rmcp/reportHelpers';
 import { buildAttention, type AttentionItem, type AttentionTarget } from './attention';
+
+/** The same in the middle of a line. */
+const standing = (report: RiskReport) => {
+  const words = draftStanding(report);
+  return words[0].toLowerCase() + words.slice(1);
+};
 
 const DOT: Record<AttentionItem['tone'], string> = {
   bad: 'bg-red-600',
@@ -81,7 +92,10 @@ export function TodayView({ pages }: { pages: CompliancePages }) {
   });
   const rated = ov.ratings.low + ov.ratings.medium + ov.ratings.high;
   const registerCount = ov.registerAttention.reduce((sum, r) => sum + r.count, 0);
-  const drafts = (reports.data ?? []).filter((r) => r.status === 'draft');
+  // What came back from the approver stands first.
+  const drafts = (reports.data ?? [])
+    .filter((r) => r.status === 'draft')
+    .sort((a, b) => Number(Boolean(sentBack(b))) - Number(Boolean(sentBack(a))));
 
   return (
     <>
@@ -197,10 +211,7 @@ export function TodayView({ pages }: { pages: CompliancePages }) {
                       <span className="grow">
                         <b className="text-sm text-nw-ink">{r.subjectName}</b>
                         <DsMeta className="block">
-                          {r.number} · step{' '}
-                          {Math.min(r.step + 1, reportSteps(r.subjectKind).length)} of{' '}
-                          {reportSteps(r.subjectKind).length}:{' '}
-                          {reportSteps(r.subjectKind)[r.step] ?? reportSteps(r.subjectKind)[0]}
+                          {r.number} · {standing(r)}
                         </DsMeta>
                       </span>
                       <DsMeta className="max-sm:hidden">Started {formatDate(r.createdAt)}</DsMeta>

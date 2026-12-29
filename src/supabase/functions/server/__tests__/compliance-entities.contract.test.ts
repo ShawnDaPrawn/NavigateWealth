@@ -48,9 +48,7 @@ vi.mock('../personnel-permissions-service.ts', () => ({
         : null,
   },
 }));
-vi.mock('../ai-usage-limit.ts', () => ({
-  aiUsageLimit: () => async (_c: unknown, next: () => Promise<void>) => next(),
-}));
+vi.mock('../ai-usage-limit.ts', () => ({ chargeAiUsage: async () => null }));
 vi.mock('../compliance-adverse-media.ts', () => ({ runAdverseMedia: vi.fn() }));
 
 import { kvStore, multipart } from './helpers/contract-harness.ts';
@@ -202,12 +200,10 @@ describe('entity records', () => {
     expect((await call(entities, '/', { auth: asUser('a2', 'admin', []) })).status).toBe(403);
     const viewer = asUser('v', 'admin', ['view']);
     expect((await call(entities, '/', { auth: viewer })).status).toBe(200);
-    expect((await call(entities, '/', { body: COMPANY, auth: viewer })).status).toBe(403);
+    const saving = { body: COMPANY, auth: viewer };
+    expect((await call(entities, '/', saving)).status).toBe(403);
     const entity = await addCompany();
-    expect(
-      (await call(entities, `/${entity.id}`, { method: 'PUT', body: COMPANY, auth: viewer }))
-        .status,
-    ).toBe(403);
+    expect((await call(entities, `/${entity.id}`, { method: 'PUT', ...saving })).status).toBe(403);
     expect((await addPerson(entity.id, { roles: ['director'], fullName: 'A B' })).status).toBe(201);
     expect(
       (
@@ -262,6 +258,8 @@ describe('entity records', () => {
     const listed = await call(entities, '/', { body: { ...COMPANY, listed: true } });
     expect(listed.status).toBe(400);
     expect(listed.body.error).toBe('Say which exchange it is listed on.');
+    const email = await call(entities, '/', { body: { ...COMPANY, contactEmail: 'a@b' } });
+    expect(email.body.error).toMatch(/^Enter a full email address for the contact person/);
   });
 
   it('keeps the people behind it, and works out the beneficial owners', async () => {
@@ -753,7 +751,7 @@ describe('the beneficial ownership register', () => {
       owner: 'Ayanda Zulu',
       basis: 'Holds 100% directly',
       percentage: '100%',
-      identity: 'Verified: Smart ID card, 2026-11-20',
+      identity: 'Verified: Smart ID card, 20 Nov 2026',
       relationship: 'Active',
     });
     expect(entries[0].values.identified).toMatch(/^\d{4}-\d{2}-\d{2}$/);

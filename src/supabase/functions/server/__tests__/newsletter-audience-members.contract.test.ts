@@ -13,7 +13,7 @@ vi.mock('../client-management-service.ts', () => ({
 vi.mock('../communication-messaging.ts', () => ({
   getAllClients: async () => [
     { id: 'c1', email: 'left@example.com' },
-    { id: 'c2', email: 'joined@example.com' },
+    { id: 'c2', email: 'joined@example.com', name: 'Thandiwe Right' },
   ],
 }));
 vi.mock('../kv_store.tsx', async () =>
@@ -24,7 +24,7 @@ vi.mock('../stderr-logger.ts', async () =>
 );
 
 import { kvStore } from './helpers/contract-harness.ts';
-import { resolveAudience } from '../newsletter-studio-audience.ts';
+import { resolveAudience, SUBSCRIBER_LIST_ID } from '../newsletter-studio-audience.ts';
 
 const born = (id: string, dateOfBirth: string) => ({
   id,
@@ -64,4 +64,24 @@ it('and to a client whose own sign-up waits for a confirmation, unless they had 
 it('and waits while the clients cannot be read', async () => {
   lookUp.mockRejectedValue(new Error('down'));
   await expect(resolveAudience(['retired'])).rejects.toMatchObject({ statusCode: 503 });
+});
+
+// The subscriber's record keeps the name somebody signed up with.
+it('and greets a client by the name on their file, also one that was corrected since', async () => {
+  const signedUp = { confirmed: true, active: true, subscribedAt: '2026-05-01T08:00:00Z' };
+  for (const [email, name] of [
+    ['joined@example.com', 'Tandiwe Wrong'],
+    ['reader@example.com', 'Sam Reader'],
+  ]) {
+    kvStore.set(`newsletter:${email}`, { ...signedUp, email, name });
+  }
+  kvStore.set(`communication:groups:${SUBSCRIBER_LIST_ID}`, {
+    id: SUBSCRIBER_LIST_ID,
+    clientIds: ['c2'],
+  });
+  const { items } = await resolveAudience([SUBSCRIBER_LIST_ID]);
+  expect(items.map(({ email, name, firstName }) => [email, name, firstName]).sort()).toEqual([
+    ['joined@example.com', 'Thandiwe Right', 'Thandiwe'],
+    ['reader@example.com', 'Sam Reader', 'Sam'],
+  ]);
 });

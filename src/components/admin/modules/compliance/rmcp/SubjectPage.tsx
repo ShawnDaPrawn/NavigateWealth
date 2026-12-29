@@ -18,7 +18,6 @@ import {
   Notice,
 } from '../../../layout/page';
 import {
-  RISK_BAND_LABELS,
   emptySubjectRecord,
   type RiskReport,
   type RmcpFramework,
@@ -38,6 +37,7 @@ import { BackLink, BandPill, Facts, LoadFailed, LoadingRows, SectionRail } from 
 import { usePeople, type Person } from '../subjects';
 import { StartReportDialog } from './StartReportDialog';
 import { maskIdNumber } from './report/reportModel';
+import { RatingChange } from './subject/RatingChange';
 import { DeclarationsSection, ReportsSection, ScreeningSection } from './subject/RecordSections';
 import { EndRelationshipSection, RelationshipSection } from './subject/RelationshipSection';
 import { RequirementsSection } from './subject/RequirementsSection';
@@ -50,6 +50,7 @@ import {
   openReport,
   type ChecklistRow,
 } from './subject/requirements';
+import { useRecordSection } from './subject/useRecordSection';
 
 type SectionId =
   'summary' | 'requirements' | 'relationship' | 'reports' | 'screening' | 'declarations' | 'ending';
@@ -130,7 +131,7 @@ function Record({
   live: boolean;
 }) {
   const lists = useLists();
-  const [section, setSection] = useState<SectionId>('summary');
+  const [section, openSection] = useRecordSection<SectionId>('summary');
   const [starting, setStarting] = useState(false);
 
   const staff = subject.kind === 'staff';
@@ -309,7 +310,7 @@ function Record({
               <button
                 type="button"
                 className="text-sm font-semibold underline"
-                onClick={() => setSection('requirements')}
+                onClick={() => openSection('requirements')}
               >
                 See what is missing
               </button>
@@ -329,7 +330,7 @@ function Record({
           label="Compliance record sections"
           sections={sections}
           value={section}
-          onChange={setSection}
+          onChange={openSection}
         />
 
         <div className="grid min-w-0 gap-5">
@@ -343,12 +344,13 @@ function Record({
               open={open}
               reportCount={reports.length}
               framework={framework}
+              version={version}
               overdue={overdue}
               outstanding={outstanding}
               ended={ended}
               retentionYears={retentionYears}
               onOpenReport={pages.openReport}
-              onOpenRequirements={() => setSection('requirements')}
+              onOpenRequirements={() => openSection('requirements')}
             />
           )}
           {section === 'requirements' && (
@@ -363,7 +365,7 @@ function Record({
               access={access}
               onOpenReport={pages.openReport}
               onStartReport={canStart ? () => setStarting(true) : undefined}
-              onOpenRelationship={() => setSection('relationship')}
+              onOpenRelationship={() => openSection('relationship')}
             />
           )}
           {section === 'relationship' && !staff && (
@@ -433,6 +435,7 @@ function SummarySection({
   open,
   reportCount,
   framework,
+  version,
   overdue,
   outstanding,
   ended,
@@ -448,6 +451,7 @@ function SummarySection({
   open: RiskReport | null;
   reportCount: number;
   framework: RmcpFramework | null;
+  version: string;
   overdue: boolean;
   outstanding: ChecklistRow[];
   ended: boolean;
@@ -456,10 +460,6 @@ function SummarySection({
   onOpenRequirements: () => void;
 }) {
   const rule = latest?.band && framework ? framework.bandRules[latest.band] : null;
-  const raised =
-    latest?.band && latest.scoreBand && latest.band !== latest.scoreBand
-      ? `Changed from ${RISK_BAND_LABELS[latest.scoreBand].toLowerCase()} by ${latest.approvedBy || latest.finalisedBy || 'the adviser'}${latest.note ? `: ${latest.note}` : '.'}`
-      : '';
   return (
     <>
       <DsCard>
@@ -513,7 +513,7 @@ function SummarySection({
                   },
                 ]}
               />
-              {raised && <DsMeta>{raised}</DsMeta>}
+              <RatingChange report={latest} framework={framework} version={version} />
             </>
           ) : (
             <div>

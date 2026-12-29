@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { REPORT_SOURCES } from '../../../../components/admin/modules/reporting/reportSources.ts';
 import { kvStore } from './helpers/contract-harness.ts';
 import { get, read, result } from './helpers/reporting-contract.ts';
-import { exportSizes, fixtureId, serveExport } from './helpers/reporting-export-fixture.ts';
+import {
+  exportSizes,
+  fixtureId,
+  serveExport,
+  type PageRead,
+} from './helpers/reporting-export-fixture.ts';
 
 const path = '/clients/personal-list';
 const key = (i: number) => 'user_profile:' + fixtureId(i) + ':personal_info';
@@ -16,6 +21,9 @@ const profiles = (n: number) =>
       privateNotes: 'internal',
     },
   })).reverse();
+
+// The applications are read once the profiles are complete.
+const ofProfiles = (calls: PageRead[]) => calls.filter((page) => page.prefix === 'user_profile:');
 
 beforeEach(() => {
   read.mockReset();
@@ -39,7 +47,7 @@ describe('personal client spreadsheet', () => {
     expect(rows.map((row: Record<string, unknown>) => row['User ID'])).toEqual(
       Array.from({ length: size }, (_, i) => fixtureId(i)),
     );
-    expect(calls.map((p) => p.cursor)).toEqual([
+    expect(ofProfiles(calls).map((p) => p.cursor)).toEqual([
       undefined,
       ...(size > 1000 ? [key(999)] : []),
       ...(size > 2000 ? [key(1999)] : []),
@@ -71,7 +79,7 @@ describe('personal client spreadsheet', () => {
               { relationship: 'Child' },
               { relationship: 'Spouse', fullName: 'Second' },
             ],
-            identityDocuments: [{ type: 'id', countryOfIssue: 'ZA', isVerified: true }],
+            identityDocuments: [{ type: 'national-id', countryOfIssue: 'ZA', isVerified: true }],
             _applicationMeta: {
               isSATaxResident: false,
               servicesRequested: ['A', 'B'],
@@ -96,7 +104,7 @@ describe('personal client spreadsheet', () => {
     );
     const response = await get(path);
     const { rows } = await response.json();
-    expect(calls).toHaveLength(3);
+    expect(ofProfiles(calls)).toHaveLength(3);
     // The client's own entry of an income has another name.
     expect(rows[2]).toMatchObject({
       Employer: '',
@@ -115,7 +123,7 @@ describe('personal client spreadsheet', () => {
       Employer: 'First',
       'Job Title': 'Job',
       'Spouse Name': 'Second',
-      'ID Doc Type': 'id',
+      'ID Doc Type': 'Identity',
       'ID Verified': 'Yes',
       'ID Doc Country': 'ZA',
       'SA Tax Resident': 'No',
@@ -127,7 +135,7 @@ describe('personal client spreadsheet', () => {
       'User ID': fixtureId(2),
       'First Name': '',
       'SA Tax Resident': '',
-      'Gross Monthly Income': 0,
+      'Gross Monthly Income': '',
       'ID Verified': 'No',
     });
   });

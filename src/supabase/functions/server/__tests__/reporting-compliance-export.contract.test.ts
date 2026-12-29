@@ -41,10 +41,20 @@ describe('compliance audit spreadsheet', () => {
     for (const call of calls) {
       if (call.prefix === 'security:')
         expect(call.projection).toBe('key,deleted:value->deleted,suspended:value->suspended');
+      else if (call.prefix === 'application:')
+        // Of an application only who sent it in, when, and the four consents.
+        expect(call.projection).toBe(
+          'key,user_id:value->user_id,deprecated:value->deprecated,' +
+            'created_at:value->created_at,submitted_at:value->submitted_at,' +
+            'popiaConsent:value->application_data->popiaConsent,' +
+            'faisAcknowledged:value->application_data->faisAcknowledged,' +
+            'electronicCommunicationConsent:value->application_data->electronicCommunicationConsent,' +
+            'communicationConsent:value->application_data->communicationConsent',
+        );
       else {
         expect(call.projection).toContain('popiaConsent:value->_applicationMeta->popiaConsent');
         expect(call.projection).not.toMatch(
-          /bankAccount|userId|_applicationMeta:value|identityDocuments/,
+          /bankAccount|userId|_applicationMeta:value|complianceDeclarations(?!->consents)|identityDocuments/,
         );
       }
     }

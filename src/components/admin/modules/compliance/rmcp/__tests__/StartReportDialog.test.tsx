@@ -297,6 +297,12 @@ describe('StartReportDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Staff' }));
     const staff = screen.getByRole('list', { name: 'Staff members' });
     expect(within(staff).getByText('Paraplanner')).toBeDefined();
+    fireEvent.click(within(staff).getByRole('button', { name: /Sam Staff/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(
+      await screen.findByText(/copied from the staff record, which holds no address/),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /^(Back|Change|Pick someone else)/ }));
 
     expect(screen.getByText(/Add the person as a client or staff member first/)).toBeDefined();
     expect(screen.getByRole('link', { name: 'Open Client Management' }).getAttribute('href')).toBe(

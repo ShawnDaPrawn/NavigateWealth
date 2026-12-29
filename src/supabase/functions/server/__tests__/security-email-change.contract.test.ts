@@ -4,7 +4,9 @@ import { kvStore, request, DEFAULT_TEST_USER as owner } from './helpers/contract
 import app from '../security-email-change-routes.ts';
 import { emailChangeKey } from '../security-shared.ts';
 
-const { deliver, update, store, notice, verify, limit } = vi.hoisted(() => ({
+const { announce, deliver, update, store, notice, verify, limit, follow } = vi.hoisted(() => ({
+  announce: vi.fn(),
+  follow: vi.fn(),
   limit: vi.fn(),
   deliver: vi.fn(),
   update: vi.fn(),
@@ -26,6 +28,8 @@ vi.mock('../auth-mw.ts', async () => ({
 }));
 vi.mock('../email-service.ts', () => ({}));
 vi.mock('../rateLimiter.ts', () => ({ checkRateLimit: limit }));
+// What the newsletter does with it: client-address-change.contract.test.ts.
+vi.mock('../client-newsletter.ts', () => ({ followNewAddress: follow }));
 vi.mock('../security-shared.ts', async (original) => ({
   ...(await original<typeof import('../security-shared.ts')>()),
   getSupabase: () => ({
@@ -39,7 +43,7 @@ vi.mock('../security-shared.ts', async (original) => ({
   verifyCurrentPassword: verify,
   updateStoredPrimaryEmail: store,
   writeActivityLog: vi.fn(),
-  sendEmailChangeInitiatedNotice: vi.fn(),
+  sendEmailChangeInitiatedNotice: announce,
   sendEmailChangeCodeEmail: deliver,
   sendEmailChangeCompletedNotice: notice,
 }));
@@ -85,6 +89,19 @@ it('requires owner access and password confirmation before mailing distinct addr
   expect((await post('request', input)).status).toBe(400);
   expect(deliver).not.toHaveBeenCalled();
   expect(kvStore.has(key)).toBe(false);
+});
+
+it("writes to the relative's mailbox where a client uses one, not to their made-up sign-in address", async () => {
+  kvStore.set(`user_profile:${owner}:personal_info`, {
+    sharedEmail: { contactEmail: 'mother@example.org', signInEmail: 'first@example.org' },
+  });
+  const codes = await start();
+  expect(deliver.mock.calls.map(([to]) => to)).toEqual(['mother@example.org', newEmail]);
+  expect(announce).toHaveBeenCalledWith('mother@example.org', newEmail, 'Account owner');
+  await post('resend', { target: 'current', requestId: codes.requestId });
+  expect(deliver).toHaveBeenLastCalledWith('mother@example.org', expect.any(String), 'current');
+  await post('verify', { ...codes, currentEmailCode: deliver.mock.lastCall?.[1] });
+  expect(notice).toHaveBeenCalledExactlyOnceWith('mother@example.org', newEmail);
 });
 
 it('resends only to the requested mailbox and ignores stale sessions', async () => {
@@ -137,6 +154,7 @@ it('updates the profile only after both addresses and the identity provider conf
     requiresReauth: true,
   });
   expect(store).toHaveBeenCalledExactlyOnceWith(owner, newEmail);
+  expect(follow).toHaveBeenCalledExactlyOnceWith(owner, 'first@example.org', newEmail);
   expect(kvStore.has(key)).toBe(false);
   expect((await post('verify', codes)).status).toBe(404);
 });

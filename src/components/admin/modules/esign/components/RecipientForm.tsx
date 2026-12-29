@@ -29,7 +29,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../../../ui/select';
-import { isEmailAddress, recipientsToFinish } from '../../../../../shared/esign/recipients';
+import { isEmailAddress } from '../../../../../shared/email/emailAddress';
+import { recipientsToFinish } from '../../../../../shared/esign/recipients';
 import { SIGNER_ROLES } from '../constants';
 import type { ClientChoices, SystemClient } from '../hooks/useClientChoices';
 import { ROLE_OF_KIND, isRoleOfKind, samePerson } from '../recipientIdentity';

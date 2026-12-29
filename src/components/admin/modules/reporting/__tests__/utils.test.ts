@@ -76,7 +76,7 @@ describe('normaliseRowsForXLSX', () => {
 
     expect(worksheet?.getCell('A1').value).toBe('Navigate Wealth');
     expect(worksheet?.getCell('A2').value).toBe('Client Report');
-    expect(worksheet?.getCell('A3').value).toContain('1 rows');
+    expect(worksheet?.getCell('A3').value).toContain('| 1 row |');
     expect((worksheet?.getCell('A1').fill as any)?.fgColor?.argb).toBe('FF111827');
     expect((worksheet?.getCell('A4').fill as any)?.fgColor?.argb).toBe('FF7C3AED');
 

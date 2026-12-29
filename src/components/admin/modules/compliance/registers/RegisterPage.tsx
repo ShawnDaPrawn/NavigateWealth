@@ -22,6 +22,7 @@ import {
   type RegisterDefinition,
   type RegisterEntry,
 } from '../../../../../shared/compliance';
+import { midSentence } from '../../../../../shared/formatting/format';
 import { complianceApi, errorText, isForbidden } from '../api';
 import { useComplianceAccess, useComplianceMutation, useRegister } from '../hooks';
 import { usePageTitle } from '../pageTitle';
@@ -266,7 +267,7 @@ function RegisterBody({
               <LoadFailed what="This register" onRetry={() => void register.refetch()} />
             ) : entries.length === 0 ? (
               <DsState
-                title={`No ${definition.name.toLowerCase()} yet`}
+                title={`No ${midSentence(definition.name)} yet`}
                 action={
                   manual && access.canCreate ? (
                     <DsButton variant="primary" onClick={() => setEditing('new')}>

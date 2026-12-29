@@ -14,11 +14,11 @@ import {
   TONE_COLOUR,
   buildReportModel,
   reportFileName,
-  type CheckTone,
   type Pair,
   type ReportModel,
   type ReportModelOptions,
 } from './reportModel';
+import { mostLines, toneColumn } from './pdfCells';
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { drawsAnyText, pdfLetters } from '@/shared/formatting/pdfLetters';
 
@@ -240,17 +240,6 @@ export class Writer {
   }
 }
 
-/** Colour one column's text by the row's tone. */
-const toneColumn =
-  (column: number, tones: CheckTone[]) =>
-  (data: CellHookData): void => {
-    if (data.section !== 'body' || data.column.index !== column) return;
-    const tone = tones[data.row.index];
-    if (!tone) return;
-    data.cell.styles.textColor = TONE_COLOUR[tone];
-    data.cell.styles.fontStyle = 'bold';
-  };
-
 // ── Part 1: summary ─────────────────────────────────────────────────────────
 
 function summaryPage(w: Writer, m: ReportModel) {
@@ -294,7 +283,7 @@ function summaryPage(w: Writer, m: ReportModel) {
     w.font(8, 'normal', MUTED);
     const lines = w.lines(o.detail, colW - 8);
     w.font(10, 'bold', INK);
-    return { ...o, lines, valueLines: w.lines(o.value, colW - 8).slice(0, 2) };
+    return { ...o, lines, valueLines: w.lines(o.value, colW - 8) };
   });
   const valueH = Math.max(...cells.map((c) => c.valueLines.length)) * 4.4;
   const boxH = 10.5 + valueH + Math.max(...cells.map((c) => c.lines.length)) * 3.8;
@@ -315,23 +304,28 @@ function summaryPage(w: Writer, m: ReportModel) {
 
   // Checks at a glance.
   w.heading('Checks at a glance', 16);
-  const perRow = Math.min(m.tiles.length, m.tiles.length > 5 ? 4 : 5) || 1;
+  const perRow = m.tiles.length > 5 ? 4 : m.tiles.some((t) => t.value.length > 30) ? 3 : 5;
   const tileW = (WIDTH - (perRow - 1) * 3) / perRow;
-  m.tiles.forEach((tile, i) => {
-    const col = i % perRow;
-    if (col === 0 && i > 0) w.y += 14.5;
-    if (col === 0) w.ensure(14.5);
-    const x = LEFT + col * (tileW + 3);
-    doc.setDrawColor(LINE);
-    doc.roundedRect(x, w.y, tileW, 12.5, 1, 1, 'S');
-    doc.setFillColor(TONE_COLOUR[tile.tone]);
-    doc.circle(x + 4.5, w.y + 6.2, 1.6, 'F');
-    w.font(7.2, 'normal', MUTED);
-    doc.text(pdfLetters(tile.label), x + 8, w.y + 5);
-    w.font(8.5, 'bold', INK);
-    doc.text(w.lines(tile.value, tileW - 9)[0] ?? '', x + 8, w.y + 9.6);
-  });
-  w.y += 17;
+  w.font(8.5, 'bold', INK);
+  const tiles = m.tiles.map((tile) => ({ ...tile, lines: w.lines(tile.value, tileW - 9) }));
+  for (let first = 0; first < tiles.length; first += perRow) {
+    const row = tiles.slice(first, first + perRow);
+    const height = 12.5 + (mostLines(row) - 1) * 3.6;
+    w.ensure(height + 2);
+    row.forEach((tile, col) => {
+      const x = LEFT + col * (tileW + 3);
+      doc.setDrawColor(LINE);
+      doc.roundedRect(x, w.y, tileW, height, 1, 1, 'S');
+      doc.setFillColor(TONE_COLOUR[tile.tone]);
+      doc.circle(x + 4.5, w.y + 6.2, 1.6, 'F');
+      w.font(7.2, 'normal', MUTED);
+      doc.text(pdfLetters(tile.label), x + 8, w.y + 5);
+      w.font(8.5, 'bold', INK);
+      doc.text(tile.lines, x + 8, w.y + 9.6, { lineHeightFactor: 1.2 });
+    });
+    w.y += height + 2;
+  }
+  w.y += 2.5;
 
   w.heading('What drives the score', 12);
   if (m.drivers.length) {
@@ -344,15 +338,17 @@ function summaryPage(w: Writer, m: ReportModel) {
       },
     );
   } else {
-    w.paragraph('Every answer was in the lowest-risk range.');
+    w.paragraph(m.noDrivers);
   }
 
   w.heading('How the score is made up', m.factors.length * 6);
   for (const factor of m.factors) {
-    w.ensure(6);
     const share = factor.weight ? factor.score / factor.weight : 0;
     w.font(8.5, 'normal', TEXT);
-    doc.text(w.lines(factor.name, 58)[0] ?? '', LEFT, w.y + 3);
+    const name = w.lines(factor.name, 58);
+    const height = 6 + (name.length - 1) * 3.6;
+    w.ensure(height);
+    doc.text(name, LEFT, w.y + 3, { lineHeightFactor: 1.2 });
     doc.setFillColor('#EFEBE3');
     doc.rect(LEFT + 60, w.y + 0.6, WIDTH - 84, 2.8, 'F');
     doc.setFillColor(share > 0.6 ? BAND_COLOUR.high : share > 0.35 ? BAND_COLOUR.medium : INK);
@@ -361,7 +357,7 @@ function summaryPage(w: Writer, m: ReportModel) {
     doc.text(`${factor.score.toFixed(1)} / ${factor.weight}`, LEFT + WIDTH, w.y + 3, {
       align: 'right',
     });
-    w.y += 6;
+    w.y += height;
   }
   w.y += 2;
 
@@ -444,24 +440,26 @@ function assessmentPage(w: Writer, m: ReportModel) {
   w.y += 2;
 
   // Totals, kept in one piece.
-  w.ensure(18);
-  const cells: Array<[string, string]> = [
-    ['Score', m.totals.score],
-    ['Rating from the score', m.totals.fromScore],
-    ['Overrides', m.totals.overrides],
-    ['Final rating', m.totals.final],
-  ];
-  const colW = WIDTH / cells.length;
+  w.font(9.5, 'bold', '#FFFFFF');
+  const cells = [
+    { label: 'Score', value: m.totals.score, width: 32 },
+    { label: 'Rating from the score', value: m.totals.fromScore, width: 44 },
+    { label: 'Overrides', value: m.totals.overrides, width: 64 },
+    { label: 'Final rating', value: m.totals.final, width: 34 },
+  ].map((cell) => ({ ...cell, lines: w.lines(cell.value, cell.width - 6) }));
+  const height = 16 + (mostLines(cells) - 1) * 4;
+  w.ensure(height + 2);
   doc.setFillColor(INK);
-  doc.roundedRect(LEFT, w.y, WIDTH, 16, 1, 1, 'F');
-  cells.forEach(([label, value], i) => {
-    const x = LEFT + i * colW + 4;
+  doc.roundedRect(LEFT, w.y, WIDTH, height, 1, 1, 'F');
+  let x = LEFT + 4;
+  for (const { label, lines, width } of cells) {
     w.font(6.8, 'bold', '#C5CAD3');
     doc.text(pdfLetters(label.toUpperCase()), x, w.y + 6, { charSpace: 0.3 });
     w.font(9.5, 'bold', '#FFFFFF');
-    doc.text(w.lines(value, colW - 6)[0] ?? '', x, w.y + 11.5);
-  });
-  w.y += 22;
+    doc.text(lines, x, w.y + 11.5, { lineHeightFactor: 1.2 });
+    x += width;
+  }
+  w.y += height + 6;
 }
 
 // ── Part 3: verification and screening ──────────────────────────────────────
@@ -564,22 +562,15 @@ function screeningPage(w: Writer, m: ReportModel) {
     );
   }
 
-  if (m.media) {
-    w.heading('Adverse media');
-    if (m.media.findings.length) {
-      w.table(
-        ['SOURCE', 'WHAT IT SAYS', 'AI VIEW', 'DECISION'],
-        m.media.findings.map((f) => [f.source, f.what, f.aiView, f.decision]),
-        {
-          0: { cellWidth: 34 },
-          1: { cellWidth: WIDTH - 102 },
-          2: { cellWidth: 28 },
-          3: { cellWidth: 40 },
-        },
-      );
-    }
-    w.paragraph(`${m.media.status}. ${m.media.note}`, { size: 8.5, gap: 5 });
+  w.heading('Adverse media');
+  if (m.media.findings.length) {
+    w.table(
+      ['SOURCE', 'WHAT IT SAYS', 'AI VIEW', 'DECISION'],
+      m.media.findings.map((f) => [f.source, f.what, f.aiView, f.decision]),
+      { 0: { cellWidth: 34 }, 2: { cellWidth: 28 }, 3: { cellWidth: 40 } },
+    );
   }
+  w.paragraph(`${m.media.status}. ${m.media.note}`, { size: 8.5, gap: 5 });
 
   if (m.staff) {
     w.heading('Competence and integrity');
@@ -608,11 +599,7 @@ function screeningPage(w: Writer, m: ReportModel) {
 
 function signOffPage(w: Writer, m: ReportModel) {
   const { doc } = w;
-  w.title(
-    'Part 4',
-    'Requirements and sign-off',
-    `What a ${m.bandLabel.toLowerCase().replace(' risk', '')} rating requires, and whether it is on file. ${m.requirementsMet.done} of ${m.requirementsMet.required} required items are met.`,
-  );
+  w.title('Part 4', 'Requirements and sign-off', m.requirementsIntro);
   w.table(
     ['STATUS', 'REQUIREMENT', 'BASIS', 'EVIDENCE'],
     m.requirements.map((r) => [

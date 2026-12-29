@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { emptyAdverseMedia } from '../adverseMedia';
 import { defaultRmcpConfig } from '../rmcpDefaults';
 import { scoreAnswers, type RmcpAnswers, type RmcpFramework } from '../rmcp';
 import { nameSimilarity, parseListFile, screenSubject } from '../screening';
@@ -11,7 +12,6 @@ import {
 } from '../registers';
 import {
   currentRating,
-  emptyAdverseMedia,
   pepCategoryOf,
   pepConfirmed,
   pepListChecked,

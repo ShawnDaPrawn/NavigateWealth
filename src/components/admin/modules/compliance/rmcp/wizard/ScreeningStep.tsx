@@ -266,6 +266,8 @@ function HitCard({
   const [reason, setReason] = useState('');
   const [asked, setAsked] = useState(false);
   const reasonId = 'hit-reason-' + hit.id;
+  // Several matches can stand below each other, each with the same buttons.
+  const about = hit.concerns ? `${hit.concerns.name} and ${hit.entryName}` : hit.entryName;
   const submit = (decision: HitDecision) => {
     setAsked(true);
     if (reason.trim()) onDecide(decision, reason.trim());
@@ -316,7 +318,11 @@ function HitCard({
           ) : (
             <>
               <Field
-                label="Reason for your decision"
+                label={
+                  <span>
+                    Reason for your decision<span className="sr-only"> on {about}</span>
+                  </span>
+                }
                 hint="For example: the date of birth differs by 14 years."
                 htmlFor={reasonId}
                 error={asked && !reason.trim() ? 'Give the reason for your decision.' : undefined}
@@ -329,10 +335,19 @@ function HitCard({
                 />
               </Field>
               <div className="flex flex-wrap items-center gap-2">
-                <DsButton disabled={busy} onClick={() => submit('cleared')}>
+                <DsButton
+                  disabled={busy}
+                  aria-label={`Not the same person: ${about}`}
+                  onClick={() => submit('cleared')}
+                >
                   Not the same person
                 </DsButton>
-                <DsButton variant="danger" disabled={busy} onClick={() => submit('confirmed')}>
+                <DsButton
+                  variant="danger"
+                  disabled={busy}
+                  aria-label={`Confirmed match: ${about}`}
+                  onClick={() => submit('confirmed')}
+                >
                   Confirmed match
                 </DsButton>
                 <DsMeta>Your decision and reason are kept with the report.</DsMeta>
@@ -355,7 +370,11 @@ function HitCard({
             )}
             {!readOnly && (
               <div>
-                <LinkButton disabled={busy} onClick={() => onDecide('open', '')}>
+                <LinkButton
+                  disabled={busy}
+                  aria-label={`Change decision: ${about}`}
+                  onClick={() => onDecide('open', '')}
+                >
                   Change decision
                 </LinkButton>
               </div>

@@ -7,6 +7,7 @@
  */
 
 import React, { useState } from 'react';
+import { URGENCY_OPTIONS } from '../../../../../shared/client-application/words';
 import { BackLink } from '../../../layout/page/FilterControls';
 import { Button } from '../../../../ui/button';
 import { Badge } from '../../../../ui/badge';
@@ -78,13 +79,6 @@ const ACCOUNT_REASON_OPTIONS = [
   'Employee Benefits',
   'Other',
 ];
-const URGENCY_OPTIONS = [
-  { value: 'immediately', label: 'Immediately', description: 'I need to get started right away' },
-  { value: 'within_1_month', label: 'Within 1 month', description: "I'd like to begin soon" },
-  { value: 'within_3_months', label: 'Within 3 months', description: "I'm planning ahead" },
-  { value: 'exploring', label: 'Just exploring', description: 'I want to understand my options' },
-];
-
 const EXISTING_PRODUCTS = [
   'Retirement Annuity',
   'Pension / Provident Fund',

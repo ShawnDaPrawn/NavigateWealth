@@ -2,9 +2,10 @@
 /** Shared fixtures and a render helper for the Overview and Registers tests. */
 import type { ReactElement } from 'react';
 import { render } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
+import { DataRouter } from '@/test/DataRouter';
 import type {
   ComplianceOverview,
   Obligation,
@@ -24,10 +25,10 @@ export function renderScreen(ui: ReactElement, url = '/admin?module=compliance')
   });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[url]}>
+      <DataRouter initialEntries={[url]}>
         {ui}
         <Location />
-      </MemoryRouter>
+      </DataRouter>
     </QueryClientProvider>,
   );
 }
@@ -75,6 +76,7 @@ export const reportFixture = (over: Partial<RiskReport>): RiskReport =>
     createdAt: '2026-11-20T08:00:00.000Z',
     finalisedAt: '',
     nextReviewOn: '',
+    history: [],
     ...over,
   }) as RiskReport;
 

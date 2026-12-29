@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
 import { Textarea } from '../../../../../ui/textarea';
+import { cn } from '../../../../../ui/utils';
 import {
   DsButton,
   DsCard,
@@ -19,6 +20,8 @@ import {
 } from '../../../../layout/page';
 import {
   currentRating,
+  handSearch,
+  mediaOutcome,
   requirementsForBand,
   type MediaFinding,
 } from '../../../../../../shared/compliance';
@@ -33,9 +36,13 @@ const AI_VIEW: Record<MediaFinding['aiView'], { label: string; tone: DsTone }> =
   relevant: { label: 'AI: likely relevant', tone: 'bad' },
   possibly: { label: 'AI: possibly relevant', tone: 'warn' },
   not_adverse: { label: 'AI: not adverse', tone: 'neutral' },
+  by_hand: { label: 'Found by hand', tone: 'neutral' },
 };
 
-const HAND_PREFIX = 'Searched by hand: ';
+const FOUND = [
+  { outcome: 'clear', label: 'Nothing adverse' },
+  { outcome: 'relevant', label: 'Something relevant: this raises the rating to High' },
+] as const;
 
 type Form = 'skip' | 'manual' | null;
 
@@ -47,6 +54,7 @@ export function MediaStep({ report, framework, person, entity, readOnly, flush }
   );
   const [form, setForm] = useState<Form>(null);
   const [reason, setReason] = useState('');
+  const [outcome, setOutcome] = useState<(typeof FOUND)[number]['outcome'] | null>(null);
   const [asked, setAsked] = useState(false);
 
   const act = useReportMutation((input: MediaAction) =>
@@ -58,13 +66,18 @@ export function MediaStep({ report, framework, person, entity, readOnly, flush }
   );
   const running = act.isPending && act.variables?.action === 'run';
 
+  const close = () => {
+    setForm(null);
+    setOutcome(null);
+    setAsked(false);
+  };
+
   const send = async (input: MediaAction, done: string) => {
     if (!(await flush())) return;
     act.mutate(input, {
       onSuccess: (next) => {
-        setForm(null);
+        close();
         setReason('');
-        setAsked(false);
         if (next.adverseMedia.status === 'unavailable') {
           toast.error('The adverse media check could not run.');
         } else toast.success(done);
@@ -89,10 +102,11 @@ export function MediaStep({ report, framework, person, entity, readOnly, flush }
   const submitForm = () => {
     setAsked(true);
     if (!form || !reason.trim()) return;
-    void send(
-      { action: form, reason: reason.trim() },
-      form === 'skip' ? 'Adverse media check skipped' : 'Your search is recorded',
-    );
+    if (form === 'skip') {
+      void send({ action: 'skip', reason: reason.trim() }, 'Adverse media check skipped');
+    } else if (outcome) {
+      void send({ action: 'manual', reason: reason.trim(), outcome }, 'Your search is recorded');
+    }
   };
 
   const reset = () => void send({ action: 'reset' }, 'Adverse media check reset');
@@ -111,15 +125,53 @@ export function MediaStep({ report, framework, person, entity, readOnly, flush }
 
   const reasonForm = form && (
     <div className="grid gap-3 rounded-md border border-nw-line p-4">
+      {form === 'manual' && (
+        <fieldset className="grid gap-2">
+          <legend className="mb-1 text-sm font-medium text-nw-ink">
+            What did you find about {report.subjectName}?
+          </legend>
+          {FOUND.map((choice) => (
+            <label
+              key={choice.outcome}
+              className={cn(
+                'flex min-h-[44px] cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm',
+                outcome === choice.outcome
+                  ? 'border-nw-violet bg-nw-violet-50 text-nw-ink'
+                  : 'border-nw-line text-nw-text-2 hover:bg-nw-paper',
+              )}
+            >
+              <input
+                type="radio"
+                name="media-outcome"
+                className="size-4 shrink-0 accent-nw-violet"
+                checked={outcome === choice.outcome}
+                onChange={() => setOutcome(choice.outcome)}
+              />
+              {choice.label}
+            </label>
+          ))}
+          {asked && !outcome && (
+            <p role="alert" className="text-[13px] text-red-700">
+              Say whether you found anything.
+            </p>
+          )}
+        </fieldset>
+      )}
       <Field
-        label={form === 'skip' ? 'Reason for skipping' : 'What you searched and what you found'}
+        label={form === 'skip' ? 'Reason for skipping' : 'What you searched, and what it says'}
         hint={
           form === 'skip'
             ? 'For example: checked within the last 12 months.'
-            : 'Name the search engine or sources, the words you searched and the outcome.'
+            : 'Name the search engine or sources and the words you searched. The report prints this.'
         }
         htmlFor="media-reason"
-        error={asked && !reason.trim() ? 'Give a reason.' : undefined}
+        error={
+          asked && !reason.trim()
+            ? form === 'skip'
+              ? 'Give a reason.'
+              : 'Say where you searched, and what it says.'
+            : undefined
+        }
       >
         <Textarea
           id="media-reason"
@@ -132,13 +184,7 @@ export function MediaStep({ report, framework, person, entity, readOnly, flush }
         <DsButton variant="primary" disabled={act.isPending} onClick={submitForm}>
           {form === 'skip' ? 'Skip the check' : 'Record my search'}
         </DsButton>
-        <DsButton
-          disabled={act.isPending}
-          onClick={() => {
-            setForm(null);
-            setAsked(false);
-          }}
-        >
+        <DsButton disabled={act.isPending} onClick={close}>
           Cancel
         </DsButton>
       </div>
@@ -237,7 +283,8 @@ export function MediaStep({ report, framework, person, entity, readOnly, flush }
     );
   }
 
-  const byHand = media.skipReason.startsWith(HAND_PREFIX);
+  const byHand = handSearch(media);
+  const came = mediaOutcome(media);
   const waiting = media.findings.filter((f) => f.aiView !== 'not_adverse' && !f.decision).length;
   const relevant = media.findings.filter((f) => f.decision === 'relevant').length;
 
@@ -252,6 +299,8 @@ export function MediaStep({ report, framework, person, entity, readOnly, flush }
             <DsPill tone="warn">
               {waiting === 1 ? '1 needs your decision' : `${waiting} need your decision`}
             </DsPill>
+          ) : came === 'not_said' ? (
+            <DsPill>Searched by hand</DsPill>
           ) : (
             <DsPill tone="ok">Nothing adverse</DsPill>
           )
@@ -264,8 +313,8 @@ export function MediaStep({ report, framework, person, entity, readOnly, flush }
           {media.ranAt ? ` on ${formatDateTime(media.ranAt)}` : ''}
           {byHand ? '' : ` · ${plural(media.findings.length, 'result')}`}
         </DsMeta>
-        {byHand && (
-          <p className="text-sm text-nw-text-2">{media.skipReason.slice(HAND_PREFIX.length)}</p>
+        {byHand && media.findings.length === 0 && (
+          <p className="text-sm text-nw-text-2">{byHand}</p>
         )}
         {relevant > 0 && (
           <Notice kind="attention" title="A relevant result raises the rating to High.">
@@ -344,7 +393,11 @@ function Finding({
               {finding.decidedBy ? ` by ${finding.decidedBy}` : ''}.
             </span>
             {!readOnly && (
-              <LinkButton disabled={busy} onClick={() => onDecide('')}>
+              <LinkButton
+                disabled={busy}
+                aria-label={`Change decision: ${finding.title}`}
+                onClick={() => onDecide('')}
+              >
                 Change
               </LinkButton>
             )}
@@ -353,10 +406,20 @@ function Finding({
           <span className="text-[13px] text-nw-text-3">Waiting for a decision.</span>
         ) : (
           <>
-            <DsButton size="sm" disabled={busy} onClick={() => onDecide('dismissed')}>
+            <DsButton
+              size="sm"
+              disabled={busy}
+              aria-label={`Dismiss: ${finding.title}`}
+              onClick={() => onDecide('dismissed')}
+            >
               Dismiss
             </DsButton>
-            <DsButton size="sm" disabled={busy} onClick={() => onDecide('relevant')}>
+            <DsButton
+              size="sm"
+              disabled={busy}
+              aria-label={`Relevant: ${finding.title}`}
+              onClick={() => onDecide('relevant')}
+            >
               Relevant
             </DsButton>
           </>
@@ -365,6 +428,7 @@ function Finding({
         {link ? (
           <a
             href={link}
+            aria-label={`Read the article: ${finding.title}`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-nw-violet underline underline-offset-2 sm:min-h-0"
