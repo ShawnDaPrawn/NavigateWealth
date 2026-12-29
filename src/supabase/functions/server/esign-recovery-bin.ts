@@ -25,6 +25,7 @@ import { EsignKeys } from './esign-keys.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import type { EsignEnvelope } from './esign-types.ts';
 import { forgetUsedLinks } from './esign-used-links.ts';
+import { documents } from './repositories/esign-documents-repository.ts';
 
 const log = createModuleLogger('esign-recovery-bin');
 
@@ -122,11 +123,17 @@ export async function hardDeleteEnvelope(envelopeId: string): Promise<void> {
     }
   }
 
+  const ordered = await documents.orderedList(envelopeId);
+  const named = Array.isArray(ordered) ? ordered.map((entry) => entry?.document_id) : [];
+  for (const id of new Set([envelope.document_id, ...named])) {
+    if (id) await documents.removeDocumentManifest(envelopeId, id);
+  }
+
   for (const own of [
     EsignKeys.envelopeSigners,
     EsignKeys.envelopeFields,
     EsignKeys.envelopeAudit,
-    EsignKeys.envelopeManifest,
+    EsignKeys.envelopeDocuments,
     EsignKeys.envelopeAttachments,
     EsignKeys.envelope,
   ]) {

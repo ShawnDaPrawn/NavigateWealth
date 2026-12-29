@@ -955,8 +955,6 @@ export function PrepareFormStudio({
           open={showPageManager}
           onClose={() => setShowPageManager(false)}
           envelopeId={envelope.id}
-          documentUrl={documentUrl || envelope.document?.url || envelope.documentUrl || ''}
-          sourcePageCount={envelope.document?.page_count ?? pageCount}
           onApplied={(_newPageCount, pageMap) => {
             // Page edits are applied ON SEND: the server rebuilds the PDF and
             // renumbers the fields itself. The editor keeps showing the

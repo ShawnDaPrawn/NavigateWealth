@@ -19,6 +19,8 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, act } from '@/test/utils';
 import type { EsignEnvelope, SignerFormData } from '@/components/admin/modules/esign/types';
 
+// Loaded with the window "Manage pages"; it needs a real browser.
+vi.mock('pdfjs-dist', () => ({ GlobalWorkerOptions: {}, getDocument: vi.fn() }));
 vi.mock('@/components/admin/modules/esign/components/PDFViewer', () => ({
   PDFViewer: ({ onFieldPlace }: { onFieldPlace: (field: { type: 'signature' }) => void }) => (
     <button data-testid="pdf-viewer-stub" onClick={() => onFieldPlace({ type: 'signature' })}>

@@ -24,15 +24,17 @@
  * and store the materialised PDF as the *signing* document (the original
  * remains in storage for audit).
  *
- * Field placements are remapped from the *new* page-numbering. We refuse to
- * materialise a manifest that orphans a placed field unless the sender has
- * explicitly acknowledged the deletion (handled in the route layer).
+ * The studio keeps showing the pages as they were uploaded, so the fields are
+ * placed on those. `moveFields` puts them on the changed pages: a field follows
+ * its page, stays on its spot when the page is turned, and goes with a page that
+ * is removed (the studio warns about that).
  * ============================================================================
  */
 
 import { PDFDocument, degrees } from 'npm:pdf-lib@1.17.1';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
+import { pageFrame } from './esign-page-frame.ts';
 
 const log = createModuleLogger('esign-pdf-transform');
 
@@ -58,16 +60,21 @@ export interface PageManifest {
   note?: string;
 }
 
-/**
- * Result of applying a manifest. `pageMap[oldPage]` returns the new 1-based
- * page index (or `null` if the page was deleted) so callers can remap field
- * placements.
- */
+/** Where a page of the original went, how far it was turned, and its size as shown now. */
+interface PlacedPage {
+  page: number;
+  turned: RotationDegrees;
+  width: number;
+  height: number;
+}
+
 export interface ApplyManifestResult {
   pdfBuffer: Uint8Array;
   pageCount: number;
   /** old-page (1-based) → new-page (1-based) | null if deleted. */
   pageMap: Record<number, number | null>;
+  /** old-page (1-based) → what `moveFields` needs. A deleted page has no entry. */
+  placed: Record<number, PlacedPage>;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -131,17 +138,22 @@ export async function applyManifest(
     if (validationErr) throw new Error(validationErr);
 
     const out = await PDFDocument.create();
-    const pageMap: Record<number, number | null> = {};
+    const pageMap: ApplyManifestResult['pageMap'] = {};
+    const placed: ApplyManifestResult['placed'] = {};
 
     // Initialise every original page as deleted; flip to a real index
     // when we encounter it in the manifest.
     for (let p = 1; p <= totalSrcPages; p++) pageMap[p] = null;
 
-    // pdf-lib's copyPages accepts a 0-based array, but we feed pages
-    // one-by-one so duplicate indices stay stable.
+    // In one go: copied one by one, each page brings its own copy of the logo and
+    // the fonts that they share, and a long document grows past what storage takes.
+    const copies = await out.copyPages(
+      src,
+      manifest.pages.map(({ sourcePage }) => sourcePage - 1),
+    );
     for (let i = 0; i < manifest.pages.length; i++) {
       const { sourcePage, rotation } = manifest.pages[i];
-      const [copied] = await out.copyPages(src, [sourcePage - 1]);
+      const copied = copies[i];
       // Apply *additional* rotation on top of any existing page rotation
       // so a page already rotated 90° in the original ends up at the
       // expected absolute orientation.
@@ -151,40 +163,61 @@ export async function applyManifest(
       }
       out.addPage(copied);
       // Only map the *first* occurrence so field remap is stable.
-      if (pageMap[sourcePage] === null) pageMap[sourcePage] = i + 1;
+      if (pageMap[sourcePage] === null) {
+        pageMap[sourcePage] = i + 1;
+        const { width, height } = pageFrame(copied.getCropBox(), copied.getRotation().angle);
+        placed[sourcePage] = { page: i + 1, turned: rotation, width, height };
+      }
     }
 
     const pdfBuffer = await out.save();
     log.info(
       `Materialised manifest: ${totalSrcPages} → ${manifest.pages.length} pages (${pdfBuffer.byteLength} bytes)`,
     );
-    return { pdfBuffer, pageCount: manifest.pages.length, pageMap };
+    return { pdfBuffer, pageCount: manifest.pages.length, pageMap, placed };
   } catch (err) {
     log.error('Failed to apply page manifest:', err);
     throw new Error(`Failed to apply page manifest: ${getErrMsg(err)}`, { cause: err });
   }
 }
 
-/**
- * Build the identity manifest for a PDF — every page in original order at
- * 0° rotation. Useful as a starting point for the studio editor.
- */
-export function identityManifest(pageCount: number): PageManifest {
-  const pages: ManifestPage[] = [];
-  for (let p = 1; p <= pageCount; p++) {
-    pages.push({ sourcePage: p, rotation: 0 });
-  }
-  return { version: 1, pages };
+/** Left and top edge in percent of the page as shown, width and height in points. */
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 /**
- * Remap a placed field's `page` to its new index after a manifest is
- * applied. Returns `null` if the source page was deleted (caller decides
- * whether to drop the field or surface a warning).
+ * The left and top edge of a box after its page was turned: its middle stays on
+ * the same spot of the page, and it keeps its size, so that what is written in
+ * it reads upright.
  */
-export function remapFieldPage(
-  field: { page: number },
-  pageMap: ApplyManifestResult['pageMap'],
-): number | null {
-  return pageMap[field.page] ?? null;
+function spotAfterTurn(box: Box, { turned, width, height }: PlacedPage) {
+  const sideways = turned === 90 || turned === 270;
+  const x = (box.x / 100) * (sideways ? height : width) + box.width / 2;
+  const y = (box.y / 100) * (sideways ? width : height) + box.height / 2;
+  let middle = [x, y];
+  if (turned === 90) middle = [width - y, x];
+  if (turned === 180) middle = [width - x, height - y];
+  if (turned === 270) middle = [y, height - x];
+  const inside = (centre: number, size: number, room: number) =>
+    (Math.max(0, Math.min(centre - size / 2, room - size)) / room) * 100;
+  return { x: inside(middle[0], box.width, width), y: inside(middle[1], box.height, height) };
+}
+
+/** The fields on the changed pages, without those of a removed page. */
+export function moveFields<T extends object>(
+  fields: T[],
+  { placed }: Pick<ApplyManifestResult, 'placed'>,
+): T[] {
+  return fields.flatMap((field) => {
+    const { page } = field as { page?: unknown };
+    if (!page) return [field];
+    const target = placed[Number(page)];
+    if (!target) return [];
+    const spot = target.turned ? spotAfterTurn(field as unknown as Box, target) : {};
+    return [{ ...field, ...spot, page: target.page }];
+  });
 }

@@ -295,7 +295,8 @@ describe('recovery bin', () => {
     kvStore.set(keys.field('field'), { id: 'field' });
     kvStore.set(keys.envelopeAudit('old'), ['audit']);
     kvStore.set(keys.PREFIX_AUDIT + 'audit', { id: 'audit' });
-    kvStore.set(keys.envelopeManifest('old'), {});
+    kvStore.set(keys.envelopeDocuments('old'), [{ document_id: 'a' }, { document_id: 'b' }]);
+    for (const id of ['a', 'b']) kvStore.set(keys.envelopeDocumentManifest('old', id), {});
     kvStore.set(keys.envelopeAttachments('old'), []);
     expect((await purge('old')).status).toBe(200);
     expect(kvStore).toEqual(untouched.set(index, ['live']));

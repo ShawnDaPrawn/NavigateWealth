@@ -623,7 +623,7 @@ async function expectFailedSend() {
 }
 
 it('a failed page edit keeps the draft unsent and permits a corrected retry', async () => {
-  const key = EsignKeys.envelopeManifest(ENV_ID);
+  const key = EsignKeys.envelopeDocumentManifest(ENV_ID, DOC_ID);
   kvStore.set(key, { version: 1, pages: [{ sourcePage: 3, rotation: 0 }] });
   await expectFailedSend();
 

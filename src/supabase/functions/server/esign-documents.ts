@@ -21,16 +21,19 @@
 import { PDFDocument, type PDFPage } from 'npm:pdf-lib@1.17.1';
 import { documents as records } from './repositories/esign-documents-repository.ts';
 import { downloadDocument, uploadPreparedPdf, calculateHash } from './esign-storage.ts';
-import { applyManifest } from './esign-pdf-transform.ts';
+import { applyManifest, moveFields, type ApplyManifestResult } from './esign-pdf-transform.ts';
 import type { FieldRecord } from './esign-route-helpers.ts';
 import { getEnvelopeDetails, logAuditEvent } from './esign-services.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
+import { createModuleLogger } from './stderr-logger.ts';
 import type {
   EsignEnvelope,
   EsignEnvelopeDocumentRef,
   EsignEnvelopeDetails,
   EsignField,
 } from './esign-types.ts';
+
+const log = createModuleLogger('esign-documents');
 
 /**
  * Resolve the canonical, ordered document list for an envelope. Falls
@@ -180,13 +183,10 @@ export async function reorderEnvelopeDocuments(
 export interface ConcatenationResult {
   pdfBuffer: Uint8Array;
   totalPageCount: number;
-  /**
-   * `pageMap[document_id][sourcePage] = combinedPage` — used to
-   * remap field placements onto the concatenated PDF before sending.
-   * sourcePage is **post-manifest**, i.e. it is the page number the
-   * sender saw in the studio after applying any reorder/delete.
-   */
+  /** `pageMap[document_id][page of the document as it is sent] = combinedPage`. */
   pageMap: Record<string, Record<number, number>>;
+  /** The documents whose pages were changed. `moveFields` puts their fields on those. */
+  changes: Record<string, ApplyManifestResult>;
   perDocumentPageCounts: Record<string, number>;
 }
 
@@ -206,6 +206,7 @@ export async function concatenateEnvelopeDocuments(
   const merged = await PDFDocument.create();
   const pageMap: Record<string, Record<number, number>> = {};
   const perDocumentPageCounts: Record<string, number> = {};
+  const changes: ConcatenationResult['changes'] = {};
   let combinedPageCursor = 0;
 
   for (const doc of documents) {
@@ -219,7 +220,10 @@ export async function concatenateEnvelopeDocuments(
     let bufferToUse = sourceBuffer;
     // Apply per-document manifest (rotate/reorder/delete) if present.
     const manifest = await records.documentManifest(envelopeId, doc.document_id);
-    if (manifest) bufferToUse = (await applyManifest(sourceBuffer, manifest)).pdfBuffer;
+    if (manifest) {
+      changes[doc.document_id] = await applyManifest(sourceBuffer, manifest);
+      bufferToUse = changes[doc.document_id].pdfBuffer;
+    }
     let src: PDFDocument;
     try {
       src = await PDFDocument.load(bufferToUse, { ignoreEncryption: true });
@@ -249,6 +253,7 @@ export async function concatenateEnvelopeDocuments(
     pdfBuffer,
     totalPageCount: merged.getPageCount(),
     pageMap,
+    changes,
     perDocumentPageCounts,
   };
 }
@@ -271,8 +276,11 @@ export async function prepareSigningDocuments(
     const result = await concatenateEnvelopeDocuments(envelopeId, documents);
     const mapped = fields.flatMap((field) => {
       const id = typeof field.document_id === 'string' ? field.document_id : envelope.document_id;
-      const page = result.pageMap[id]?.[Number(field.page)];
-      return page == null ? [] : [{ ...field, page }];
+      const changed = result.changes[id];
+      return (changed ? moveFields([field], changed) : [field]).flatMap((moved) => {
+        const page = result.pageMap[id]?.[Number(moved.page)];
+        return page == null ? [] : [{ ...moved, page }];
+      });
     });
     await saveSigningCopy(envelope, result.pdfBuffer, result.totalPageCount);
     await logAuditEvent({
@@ -289,7 +297,7 @@ export async function prepareSigningDocuments(
     return mapped;
   }
 
-  const manifest = await records.manifest(envelopeId);
+  const manifest = await records.documentManifest(envelopeId, envelope.document_id);
   const doc = envelope.document;
   if (!manifest) {
     // A previous send may have prepared a copy before failing at the signer step.
@@ -310,11 +318,7 @@ export async function prepareSigningDocuments(
   const source = await downloadDocument(doc.original_storage_path ?? doc.storage_path);
   if (!source) throw new Error('Source document unavailable');
   const result = await applyManifest(source, manifest);
-  const mapped = fields.flatMap((field): FieldRecord[] => {
-    if (!field.page) return [field];
-    const page = result.pageMap[Number(field.page)];
-    return page == null ? [] : [{ ...field, page }];
-  });
+  const mapped = moveFields(fields, result);
   await saveSigningCopy(envelope, result.pdfBuffer, result.pageCount);
   await logAuditEvent({
     envelopeId,
@@ -327,4 +331,20 @@ export async function prepareSigningDocuments(
     },
   });
   return mapped;
+}
+
+/**
+ * Puts a draft back as it was read before its sending, which stopped half way: by
+ * then the record can name the prepared copy, and the fields stand on its pages.
+ * Sent again from there, the pages and the fields would be changed a second time.
+ */
+export async function restoreDraft(before: EsignEnvelopeDetails): Promise<void> {
+  try {
+    const now = await getEnvelopeDetails(before.id);
+    if (now?.status !== 'draft') return;
+    await records.clearDraftFields(before.id, now.fields ?? []);
+    await records.restoreDraft(before.id, before.document ?? null, before.fields ?? []);
+  } catch (error) {
+    log.error(`Draft ${before.id} could not be put back after a sending that failed:`, error);
+  }
 }

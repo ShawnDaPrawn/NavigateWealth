@@ -15,7 +15,13 @@ import {
   claimInvitation,
 } from './repositories/esign-documents-repository.ts';
 import { getAuthContext, AuthError, requireAdmin } from './auth-mw.ts';
-import type { EsignEnvelope, EsignField, EsignSigner } from './esign-types.ts';
+import type {
+  EsignEnvelope,
+  EsignEnvelopeDetails,
+  EsignEnvelopeDocumentRef,
+  EsignField,
+  EsignSigner,
+} from './esign-types.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
 import { rateLimit } from './esign-rate-limit.ts';
@@ -54,6 +60,7 @@ import {
   prepareSigningDocuments,
   removeEnvelopeDocument,
   reorderEnvelopeDocuments,
+  restoreDraft,
 } from './esign-documents.ts';
 import { resolvePrefilledFields, withPrefillSourceSigner } from './esign-prefill.ts';
 import { whoSigns } from './esign-signer-guards.ts';
@@ -69,6 +76,10 @@ const log = createModuleLogger('esign-documents-routes');
 
 const documentsRoutes = new Hono();
 
+/** Each document with a link to its file, so that the studio can show any of them. */
+const withLinks = (documents: EsignEnvelopeDocumentRef[]) =>
+  Promise.all(documents.map(async (d) => ({ ...d, url: await getDocumentUrl(d.storage_path) })));
+
 documentsRoutes.get('/envelopes/:envelopeId/manifest', requireAdmin, async (c) => {
   try {
     const ctx = await getAuthContext(c);
@@ -81,7 +92,7 @@ documentsRoutes.get('/envelopes/:envelopeId/manifest', requireAdmin, async (c) =
     if (!envelope) return c.json({ error: 'Envelope not found' }, 404);
     assertEnvelopeOwnership(ctx.user, envelopeId, envelope);
 
-    const manifest = await records.manifest(envelopeId);
+    const manifest = await records.documentManifest(envelopeId, envelope.document_id);
     return c.json({ manifest: manifest ?? null });
   } catch (err) {
     const scoped = firmScopeResponse(c, err);
@@ -110,18 +121,20 @@ documentsRoutes.put(
       const body = await c.req.json();
       const manifest = body?.manifest;
 
-      // Look up the source page count so we can validate without opening
-      // the PDF (cheap pre-flight; full validation runs on materialise).
+      // Counted in the file itself: the count stored with an older draft can be
+      // wrong, and a page that the list does not name is not sent.
       const document = await records.document(envelope.document_id);
-      const sourcePageCount: number = document?.original_page_count ?? document?.page_count ?? 0;
-      if (sourcePageCount <= 0) {
-        return c.json({ error: 'Source document missing or has no pages' }, 409);
-      }
+      if (!document) return c.json({ error: 'Source document missing' }, 409);
+      const source = await downloadDocument(
+        document.original_storage_path ?? document.storage_path,
+      );
+      if (!source) return c.json({ error: 'The document could not be read. Try again.' }, 500);
+      const sourcePageCount = await extractPageCount(source);
 
       const validationErr = validateManifest(manifest, sourcePageCount);
       if (validationErr) return c.json({ error: validationErr }, 400);
 
-      await records.saveManifest(envelopeId, manifest);
+      await records.saveDocumentManifest(envelopeId, envelope.document_id, manifest);
 
       const { ip, userAgent } = getRequestMetadata(c);
       await logAuditEvent({
@@ -157,7 +170,7 @@ documentsRoutes.delete('/envelopes/:envelopeId/manifest', requireAdmin, async (c
     if (!envelope) return c.json({ error: 'Envelope not found' }, 404);
     assertEnvelopeOwnership(ctx.user, envelopeId, envelope);
 
-    await records.removeManifest(envelopeId);
+    await records.removeDocumentManifest(envelopeId, envelope.document_id);
     const { ip, userAgent } = getRequestMetadata(c);
     await logAuditEvent({
       envelopeId,
@@ -208,20 +221,17 @@ documentsRoutes.post(
       // Allow callers to override the saved manifest with one in the body —
       // this lets the studio preview unsaved edits.
       const body = await c.req.json().catch(() => ({}));
-      const manifest = body?.manifest ?? (await records.manifest(envelopeId));
+      const manifest =
+        body?.manifest ?? (await records.documentManifest(envelopeId, envelope.document_id));
       if (!manifest) return c.json({ error: 'No manifest to materialise' }, 400);
-
-      const validationErr = validateManifest(
-        manifest,
-        document.original_page_count ?? document.page_count,
-      );
-      if (validationErr) return c.json({ error: validationErr }, 400);
 
       // Pull the source PDF from storage.
       const sourceBuffer = await downloadDocument(
         document.original_storage_path ?? document.storage_path,
       );
       if (!sourceBuffer) return c.json({ error: 'Failed to download source PDF' }, 500);
+      const validationErr = validateManifest(manifest, await extractPageCount(sourceBuffer));
+      if (validationErr) return c.json({ error: validationErr }, 400);
 
       const result = await applyManifest(sourceBuffer, manifest);
       const previewPath = await uploadPreparedPdf('preview', envelopeId, result.pdfBuffer);
@@ -265,15 +275,7 @@ documentsRoutes.get('/envelopes/:envelopeId/documents', requireAdmin, async (c) 
     if (!envelope) return c.json({ error: 'Envelope not found' }, 404);
     assertEnvelopeOwnership(ctx.user, envelopeId, envelope);
     const documents = await getEnvelopeDocuments(envelope);
-    // Hydrate each ref with a presigned URL so the studio can render
-    // any of the documents without an extra round-trip.
-    const hydrated = await Promise.all(
-      documents.map(async (d) => ({
-        ...d,
-        url: await getDocumentUrl(d.storage_path),
-      })),
-    );
-    return c.json({ documents: hydrated });
+    return c.json({ documents: await withLinks(documents) });
   } catch (err) {
     const scoped = firmScopeResponse(c, err);
     if (scoped) return scoped;
@@ -363,11 +365,8 @@ documentsRoutes.post(
         metadata: { documentId, filename: file.name, pageCount, hash },
       });
 
-      const hydrated = await Promise.all(
-        documents.map(async (d) => ({ ...d, url: await getDocumentUrl(d.storage_path) })),
-      );
       return c.json({
-        documents: hydrated,
+        documents: await withLinks(documents),
         added: { document_id: documentId, page_count: pageCount },
       });
     } catch (err) {
@@ -408,7 +407,7 @@ documentsRoutes.delete('/envelopes/:envelopeId/documents/:documentId', requireAd
       email: ctx.user.email,
       metadata: { documentId },
     });
-    return c.json({ documents });
+    return c.json({ documents: await withLinks(documents) });
   } catch (err) {
     const scoped = firmScopeResponse(c, err);
     if (scoped) return scoped;
@@ -458,7 +457,7 @@ documentsRoutes.put('/envelopes/:envelopeId/documents/order', requireAdmin, asyn
       email: ctx.user.email,
       metadata: { order: documents.map((d) => d.document_id) },
     });
-    return c.json({ documents });
+    return c.json({ documents: await withLinks(documents) });
   } catch (err) {
     const scoped = firmScopeResponse(c, err);
     if (scoped) return scoped;
@@ -478,6 +477,8 @@ documentsRoutes.post(
   rateLimit('SENDER_MUTATE'),
   async (c) => {
     let claim: Awaited<ReturnType<typeof claimInvitation>> = null;
+    /** The draft as it was, for as long as its sending has begun and can still fail. */
+    let begun: EsignEnvelopeDetails | null = null;
     try {
       // Authenticate
       const ctx = await getAuthContext(c);
@@ -513,6 +514,7 @@ documentsRoutes.post(
 
       // Finish all page edits before creating recipients or sending an invitation.
       const documents = await getEnvelopeDocuments(envelope);
+      begun = envelope;
       let materialisedFields: FieldRecord[];
       try {
         materialisedFields = await prepareSigningDocuments(
@@ -669,6 +671,7 @@ documentsRoutes.post(
 
       if (!sent)
         return c.json({ error: 'The draft changed before invitations could be sent' }, 409);
+      begun = null;
       await logAuditEvent({
         envelopeId,
         actorType: 'system',
@@ -741,6 +744,7 @@ documentsRoutes.post(
       log.error('❌ Send invites error:', error);
       return authErrorResponse(error, 'Failed to send invites');
     } finally {
+      if (begun) await restoreDraft(begun);
       // A cleanup error after delivery must not turn success into a retry.
       await claim
         ?.release()

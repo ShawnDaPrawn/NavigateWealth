@@ -12,7 +12,8 @@ import { SITE_ORIGIN, SITE_ORIGIN_APEX } from '../siteOrigin';
  *
  * Whether that address answers at all is a matter of the domain's DNS, not of
  * this repository (docs/runbooks/deployment.md). It is asked once, and nobody is
- * sent there before it has answered.
+ * sent there before it has answered. The app may read that answer because Vercel
+ * adds `access-control-allow-origin: *` to the pages it serves.
  */
 function outsideTheApp(path: string): URL {
   const address = new URL(path, SITE_ORIGIN_APEX);

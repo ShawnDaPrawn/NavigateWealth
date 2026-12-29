@@ -1,25 +1,13 @@
 /**
- * P3.3 — Page Manager Dialog
- * ============================================================================
- * Sender-side UI for reordering, deleting, and rotating pages of the
- * uploaded PDF *before* sending. Operates on a transformation manifest
- * (see `esign-pdf-transform.ts`) so the original PDF is preserved on disk
- * for audit purposes.
- *
- * Rendering: we use pdfjs-dist client-side to render thumbnails of each
- * page from the original document URL. Drag-and-drop reordering uses
- * @hello-pangea/dnd to match the rest of the admin module's DnD style.
- *
- * The dialog is a controlled component — state lives here, the parent
- * studio just opens/closes it and reacts to the `onApplied` callback when
- * the sender saves.
- * ============================================================================
+ * "Manage pages" in the studio: move, turn and remove pages of the uploaded PDF
+ * before it is sent. The file stays as it was uploaded. Only the list of pages
+ * is stored; the server applies it when the document is sent, and puts the
+ * fields on the changed pages (`esign-pdf-transform.ts`).
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd';
-import { motion, AnimatePresence } from 'motion/react';
-import { Trash2, RotateCw, Loader2, AlertTriangle, Eye } from 'lucide-react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { ArrowLeft, ArrowRight, Eye, Loader2, RotateCw, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import {
   Dialog,
   DialogContent,
@@ -30,178 +18,193 @@ import {
 } from '../../../../ui/dialog';
 import { Button } from '../../../../ui/button';
 import { ScrollArea } from '../../../../ui/scroll-area';
-import { toast } from 'sonner';
+import { cn } from '../../../../ui/utils';
+import { ErrorState, Notice } from '../../../layout/page';
 import { esignApi, type PageManifestPayload } from '../api';
+import { PageThumbnail } from './PageThumbnail';
+import { usePdfDocument } from './usePdfDocument';
 
-interface PageManagerDialogProps {
-  open: boolean;
+interface PageManagerProps {
   onClose: () => void;
   envelopeId: string;
-  /** Source PDF URL — used to render thumbnails. */
-  documentUrl: string;
-  /** Original page count of the source PDF. */
-  sourcePageCount: number;
-  /** Called after the sender successfully saves a manifest. */
+  /** Called after changed pages were saved, with the new place of each page. */
   onApplied?: (newPageCount: number, pageMap: Record<number, number | null>) => void;
 }
 
 interface PageEntry {
-  /** 1-based source page index. */
+  /** 1-based page of the uploaded PDF. */
   sourcePage: number;
-  /** Rotation applied on output. */
   rotation: 0 | 90 | 180 | 270;
-  /** Stable key for DnD — survives reorder. */
-  uid: string;
+  /** Follows the page when it moves. */
+  uid: number;
 }
 
-export function PageManagerDialog({
-  open,
+const asUploaded = (count: number): PageEntry[] =>
+  Array.from({ length: count }, (_, uid) => ({ sourcePage: uid + 1, rotation: 0, uid }));
+
+const same = (a: PageEntry[], b: PageEntry[]) =>
+  a.length === b.length &&
+  a.every((page, i) => page.sourcePage === b[i].sourcePage && page.rotation === b[i].rotation);
+
+const ACTION =
+  'rounded p-1 text-gray-600 hover:bg-gray-100 disabled:pointer-events-none disabled:opacity-30';
+
+export function PageManagerDialog({ open, ...props }: PageManagerProps & { open: boolean }) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && props.onClose()}>
+      <DialogContent className="max-w-5xl h-[85vh] flex flex-col p-0">
+        <DialogHeader className="px-5 py-3 border-b">
+          <DialogTitle>Manage pages</DialogTitle>
+          <DialogDescription>
+            Move, turn or remove pages. The PDF you uploaded is kept as it is.
+          </DialogDescription>
+        </DialogHeader>
+        <PageManager {...props} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface Source {
+  url: string;
+  manifest: PageManifestPayload | null;
+}
+
+/**
+ * The document is asked for here, not taken from the studio: it can have been
+ * replaced since the studio opened, and the link to a file ends after an hour.
+ */
+function PageManager(props: PageManagerProps) {
+  const { envelopeId } = props;
+  const [source, setSource] = useState<Source>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([esignApi.listEnvelopeDocuments(envelopeId), esignApi.getPageManifest(envelopeId)])
+      .then(([{ documents }, { manifest }]) => {
+        if (cancelled) return;
+        const url = documents[0]?.url;
+        if (url) setSource({ url, manifest });
+        else setFailed(true);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [envelopeId, attempt]);
+
+  const retry = () => {
+    setSource(undefined);
+    setFailed(false);
+    setAttempt((n) => n + 1);
+  };
+  if (failed) return <NotLoaded onRetry={retry} />;
+  if (!source) return <Loading />;
+  return <PagesOf {...props} key={attempt} source={source} onRetry={retry} />;
+}
+
+/** Nothing can be changed before the file is there: it alone knows how many pages it has. */
+function PagesOf({
+  source,
+  onRetry,
+  ...props
+}: PageManagerProps & { source: Source; onRetry: () => void }) {
+  const { loaded, error } = usePdfDocument(source.url);
+  if (error) return <NotLoaded onRetry={onRetry} />;
+  if (!loaded) return <Loading />;
+  return <PageCards {...props} {...loaded} manifest={source.manifest} />;
+}
+
+const NotLoaded = ({ onRetry }: { onRetry: () => void }) => (
+  <div className="flex-1 px-5 py-3">
+    <ErrorState
+      title="Could not load the pages"
+      description="Nothing was changed."
+      onRetry={onRetry}
+    />
+  </div>
+);
+
+const Loading = () => (
+  <p role="status" className="flex-1 px-5 py-3 text-sm text-gray-500">
+    Loading the pages…
+  </p>
+);
+
+type LoadedPdf = NonNullable<ReturnType<typeof usePdfDocument>['loaded']>;
+
+function PageCards({
   onClose,
   envelopeId,
-  documentUrl,
-  sourcePageCount,
   onApplied,
-}: PageManagerDialogProps) {
-  const [pages, setPages] = useState<PageEntry[]>([]);
-  const [thumbnails, setThumbnails] = useState<Record<number, string>>({});
-  const [loadingThumbs, setLoadingThumbs] = useState(false);
+  pdf,
+  pages: { length: pageCount },
+  manifest: saved,
+}: PageManagerProps & LoadedPdf & { manifest: PageManifestPayload | null }) {
+  const [stored] = useState(
+    () => saved?.pages.map((page, uid) => ({ ...page, uid })) ?? asUploaded(pageCount),
+  );
+  const [pages, setPages] = useState<PageEntry[]>(stored);
   const [saving, setSaving] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string>();
   const [previewing, setPreviewing] = useState(false);
-  // Cache the existing manifest so cancelling restores it on next open.
-  const initialManifestRef = useRef<PageManifestPayload | null>(null);
+  const [dragged, setDragged] = useState<number>();
+  const grid = useRef<HTMLUListElement>(null);
+  const moved = useRef<{ uid: number; by: number }>(undefined);
 
-  // ── Load existing manifest (if any) on open ──
+  // A card that changes its place loses the focus. Give it back, so that the
+  // next press of the key moves the same page further.
   useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const { manifest } = await esignApi.getPageManifest(envelopeId);
-        if (cancelled) return;
-        initialManifestRef.current = manifest;
-        if (manifest) {
-          setPages(
-            manifest.pages.map((p, i) => ({
-              sourcePage: p.sourcePage,
-              rotation: p.rotation,
-              uid: `p-${i}-${p.sourcePage}-${Date.now()}`,
-            })),
-          );
-        } else {
-          // Identity manifest — original order, no rotation.
-          setPages(
-            Array.from({ length: sourcePageCount }, (_, i) => ({
-              sourcePage: i + 1,
-              rotation: 0 as const,
-              uid: `p-${i + 1}-${Date.now()}`,
-            })),
-          );
-        }
-      } catch (err) {
-        toast.error('Failed to load page manifest');
-
-        console.error(err);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, envelopeId, sourcePageCount]);
-
-  // ── Render thumbnails on open ──
-  useEffect(() => {
-    if (!open || !documentUrl) return;
-    let cancelled = false;
-    setLoadingThumbs(true);
-    void (async () => {
-      try {
-        // Lazy-import pdfjs — heavy module, no need on first paint.
-        const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-        pdfjs.GlobalWorkerOptions.workerSrc = '';
-        const loadingTask = pdfjs.getDocument({ url: documentUrl });
-        const doc = await loadingTask.promise;
-        const out: Record<number, string> = {};
-        for (let p = 1; p <= doc.numPages; p++) {
-          if (cancelled) return;
-          const page = await doc.getPage(p);
-          const viewport = page.getViewport({ scale: 0.25 });
-          const canvas = document.createElement('canvas');
-          canvas.width = viewport.width;
-          canvas.height = viewport.height;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) continue;
-          await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-          out[p] = canvas.toDataURL('image/png');
-        }
-        if (!cancelled) setThumbnails(out);
-      } catch (err) {
-        console.error('Thumbnail render failed:', err);
-      } finally {
-        if (!cancelled) setLoadingThumbs(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, documentUrl]);
-
-  const isModified = useMemo(() => {
-    const initial = initialManifestRef.current;
-    if (!initial) {
-      return !pages.every((p, i) => p.sourcePage === i + 1 && p.rotation === 0);
-    }
-    if (initial.pages.length !== pages.length) return true;
-    for (let i = 0; i < pages.length; i++) {
-      if (pages[i].sourcePage !== initial.pages[i].sourcePage) return true;
-      if (pages[i].rotation !== initial.pages[i].rotation) return true;
-    }
-    return false;
+    if (!moved.current) return;
+    const { uid, by } = moved.current;
+    moved.current = undefined;
+    const button = (direction: number) =>
+      grid.current?.querySelector<HTMLButtonElement>(
+        `[data-page="${uid}"] [data-by="${direction}"]:not(:disabled)`,
+      );
+    (button(by) ?? button(-by))?.focus();
   }, [pages]);
 
-  // ── Mutations ──
-  const handleDragEnd = (result: DropResult) => {
-    if (!result.destination) return;
-    const next = [...pages];
-    const [moved] = next.splice(result.source.index, 1);
-    next.splice(result.destination.index, 0, moved);
+  const change = (next: PageEntry[]) => {
     setPages(next);
+    // The preview shows the pages as they were.
+    setPreviewUrl(undefined);
   };
 
-  const rotatePage = (uid: string) => {
-    setPages((prev) =>
-      prev.map((p) =>
-        p.uid === uid ? { ...p, rotation: ((p.rotation + 90) % 360) as 0 | 90 | 180 | 270 } : p,
-      ),
-    );
+  const movePage = (uid: number, to: number) => {
+    const page = pages.find((p) => p.uid === uid);
+    if (!page) return;
+    const next = pages.filter((p) => p !== page);
+    next.splice(to, 0, page);
+    change(next);
   };
 
-  const removePage = (uid: string) => setPages((prev) => prev.filter((p) => p.uid !== uid));
+  const manifest = (): PageManifestPayload => ({
+    version: 1,
+    pages: pages.map(({ sourcePage, rotation }) => ({ sourcePage, rotation })),
+  });
 
   const handleSave = async () => {
-    if (pages.length === 0) {
-      toast.error('Envelope must contain at least one page.');
-      return;
-    }
     setSaving(true);
     try {
-      const manifest: PageManifestPayload = {
-        version: 1,
-        pages: pages.map((p) => ({ sourcePage: p.sourcePage, rotation: p.rotation })),
-      };
-      await esignApi.savePageManifest(envelopeId, manifest);
-      // Build pageMap (old → new). First occurrence wins.
-      const pageMap: Record<number, number | null> = {};
-      for (let p = 1; p <= sourcePageCount; p++) pageMap[p] = null;
-      pages.forEach((p, i) => {
-        if (pageMap[p.sourcePage] == null) pageMap[p.sourcePage] = i + 1;
-      });
-      onApplied?.(pages.length, pageMap);
-      toast.success('Page changes saved');
+      if (same(pages, asUploaded(pageCount))) {
+        await esignApi.clearPageManifest(envelopeId);
+        toast.success('The pages are as you uploaded them.');
+      } else {
+        await esignApi.savePageManifest(envelopeId, manifest());
+        const pageMap: Record<number, number | null> = {};
+        for (let page = 1; page <= pageCount; page++) pageMap[page] = null;
+        pages.forEach((page, i) => (pageMap[page.sourcePage] ??= i + 1));
+        onApplied?.(pages.length, pageMap);
+        toast.success('Page changes saved');
+      }
       onClose();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to save page changes';
-      toast.error(msg);
+      toast.error(err instanceof Error ? err.message : 'Failed to save page changes');
     } finally {
       setSaving(false);
     }
@@ -210,194 +213,192 @@ export function PageManagerDialog({
   const handlePreview = async () => {
     setPreviewing(true);
     try {
-      const manifest: PageManifestPayload = {
-        version: 1,
-        pages: pages.map((p) => ({ sourcePage: p.sourcePage, rotation: p.rotation })),
-      };
-      const { url } = await esignApi.materializePagePreview(envelopeId, manifest);
-      setPreviewUrl(url);
+      setPreviewUrl((await esignApi.materializePagePreview(envelopeId, manifest())).url);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Preview failed';
-      toast.error(msg);
+      toast.error(err instanceof Error ? err.message : 'Preview failed');
     } finally {
       setPreviewing(false);
     }
   };
 
-  const handleReset = () => {
-    setPages(
-      Array.from({ length: sourcePageCount }, (_, i) => ({
-        sourcePage: i + 1,
-        rotation: 0 as const,
-        uid: `reset-${i + 1}-${Date.now()}`,
-      })),
-    );
-  };
+  const kept = new Set(pages.map((p) => p.sourcePage));
+  const removed = asUploaded(pageCount)
+    .map((p) => p.sourcePage)
+    .filter((page) => !kept.has(page));
+  const unchanged = same(pages, stored);
 
-  // Pages dropped from the original — surfaced as a small warning so the
-  // sender knows fields placed on those pages will be removed at send-time.
-  const droppedSourcePages = useMemo(() => {
-    const present = new Set(pages.map((p) => p.sourcePage));
-    const missing: number[] = [];
-    for (let p = 1; p <= sourcePageCount; p++) if (!present.has(p)) missing.push(p);
-    return missing;
-  }, [pages, sourcePageCount]);
+  const target = (index: number) => ({
+    onDragOver: (event: DragEvent) => {
+      if (dragged !== undefined) event.preventDefault();
+    },
+    onDrop: (event: DragEvent) => {
+      if (dragged === undefined) return;
+      event.preventDefault();
+      movePage(dragged, index);
+      setDragged(undefined);
+    },
+  });
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-5xl h-[85vh] flex flex-col p-0">
-        <DialogHeader className="px-5 py-3 border-b">
-          <DialogTitle>Manage pages</DialogTitle>
-          <DialogDescription>
-            Drag to reorder · click rotate · delete pages you don't need. The original PDF stays on
-            file for audit.
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      {removed.length > 0 && (
+        <Notice
+          kind="attention"
+          className="mx-5 mt-3"
+          title={removed.length === 1 ? 'Page removed:' : 'Pages removed:'}
+        >
+          {removed.slice(0, 8).join(', ')}
+          {removed.length > 8 && ` and ${removed.length - 8} more`}. Fields on a removed page are
+          not sent.
+        </Notice>
+      )}
 
-        {droppedSourcePages.length > 0 && (
-          <div className="mx-5 mt-3 px-3 py-2 bg-amber-50 border border-amber-200 rounded text-sm flex items-start gap-2">
-            <AlertTriangle className="h-4 w-4 text-amber-700 mt-0.5 shrink-0" />
-            <div>
-              <div className="font-medium text-amber-900">
-                {droppedSourcePages.length} source page{droppedSourcePages.length === 1 ? '' : 's'}{' '}
-                will be removed
-              </div>
-              <div className="text-xs text-amber-700/80">
-                Pages {droppedSourcePages.slice(0, 8).join(', ')}
-                {droppedSourcePages.length > 8 && '…'}. Any fields placed on these pages will be
-                dropped at send-time.
-              </div>
-            </div>
-          </div>
-        )}
-
-        <ScrollArea className="flex-1 px-5 py-3">
-          <DragDropContext onDragEnd={handleDragEnd}>
-            <Droppable droppableId="pages" direction="horizontal" type="page">
-              {(provided) => (
-                <div
-                  ref={provided.innerRef}
-                  {...provided.droppableProps}
-                  className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1"
-                >
-                  <AnimatePresence>
-                    {pages.map((p, index) => (
-                      <Draggable key={p.uid} draggableId={p.uid} index={index}>
-                        {(prov, snap) => (
-                          <motion.div
-                            layout
-                            initial={{ opacity: 0, scale: 0.95 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.9 }}
-                            ref={prov.innerRef}
-                            // react-beautiful-dnd provided props are type-incompatible
-                            // with framer-motion's HTMLMotionProps (onDrag* signatures);
-                            // cast preserves the runtime drag behavior.
-                            {...(prov.draggableProps as unknown as Record<string, never>)}
-                            {...(prov.dragHandleProps as unknown as Record<string, never>)}
-                            className={`group relative bg-white border rounded-lg overflow-hidden shadow-sm transition ${
-                              snap.isDragging
-                                ? 'ring-2 ring-purple-500 shadow-lg'
-                                : 'hover:shadow-md'
-                            }`}
-                          >
-                            <div className="aspect-[1/1.4] bg-gray-100 flex items-center justify-center overflow-hidden">
-                              {thumbnails[p.sourcePage] ? (
-                                <img
-                                  src={thumbnails[p.sourcePage]}
-                                  alt={`Page ${p.sourcePage}`}
-                                  style={{ transform: `rotate(${p.rotation}deg)` }}
-                                  className="max-w-full max-h-full object-contain transition-transform"
-                                />
-                              ) : (
-                                <Loader2 className="h-5 w-5 animate-spin text-gray-400" />
-                              )}
-                            </div>
-                            <div className="px-2 py-1.5 text-xs flex items-center justify-between border-t bg-white">
-                              <span className="text-gray-600">
-                                #{index + 1}{' '}
-                                <span className="text-gray-400">(src {p.sourcePage})</span>
-                              </span>
-                              <div className="ds-reveal flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => rotatePage(p.uid)}
-                                  className="p-1 rounded hover:bg-gray-100 text-gray-600"
-                                  title="Rotate 90°"
-                                >
-                                  <RotateCw className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => removePage(p.uid)}
-                                  className="p-1 rounded hover:bg-red-50 text-red-600"
-                                  title="Delete page"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          </motion.div>
-                        )}
-                      </Draggable>
-                    ))}
-                  </AnimatePresence>
-                  {provided.placeholder}
-                </div>
-              )}
-            </Droppable>
-          </DragDropContext>
-
-          {loadingThumbs && <div className="text-xs text-gray-500 mt-3">Rendering thumbnails…</div>}
-        </ScrollArea>
-
-        {/* Preview pane — shown only after the sender hits Preview. */}
-        {previewUrl && (
-          <div className="mx-5 mb-3 border rounded overflow-hidden bg-gray-50">
-            <div className="px-3 py-1.5 text-xs text-gray-600 border-b flex items-center justify-between">
-              <span>Materialised preview</span>
-              <button
-                type="button"
-                onClick={() => setPreviewUrl(null)}
-                className="text-gray-500 hover:text-gray-800"
+      <ScrollArea className="flex-1 px-5 py-3">
+        <ul
+          ref={grid}
+          aria-label="Pages"
+          className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+        >
+          {pages.map((page, index) => {
+            const place = index + 1;
+            const move = (by: number) => {
+              moved.current = { uid: page.uid, by };
+              movePage(page.uid, index + by);
+            };
+            return (
+              <li
+                key={page.uid}
+                data-page={page.uid}
+                draggable
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', `Page ${place}`);
+                  setDragged(page.uid);
+                }}
+                onDragEnd={() => setDragged(undefined)}
+                {...target(index)}
+                className={cn(
+                  'group cursor-grab overflow-hidden rounded-lg border bg-white shadow-sm hover:shadow-md',
+                  dragged === page.uid && 'opacity-40',
+                )}
               >
-                Close preview
-              </button>
-            </div>
-            <iframe
-              src={previewUrl}
-              title="Materialised preview"
-              className="w-full h-64 bg-white"
-            />
-          </div>
-        )}
+                <div className="flex aspect-[1/1.4] items-center justify-center overflow-hidden bg-gray-100 p-1.5">
+                  <PageThumbnail
+                    pdf={pdf}
+                    sourcePage={page.sourcePage}
+                    rotation={page.rotation}
+                    label={`Page ${place}`}
+                  />
+                </div>
+                <div className="border-t px-2 py-1.5 text-xs">
+                  <p className="text-gray-700">
+                    Page {place}
+                    {page.sourcePage !== place && (
+                      <span className="text-gray-500"> (was {page.sourcePage})</span>
+                    )}
+                  </p>
+                  <div className="ds-reveal -mx-1 mt-1 flex items-center justify-between">
+                    <button
+                      type="button"
+                      data-by={-1}
+                      disabled={index === 0}
+                      onClick={() => move(-1)}
+                      className={ACTION}
+                      aria-label={`Move page ${place} earlier`}
+                      title="Move earlier"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        change(
+                          pages.map((p) =>
+                            p === page
+                              ? {
+                                  ...p,
+                                  rotation: ((p.rotation + 90) % 360) as PageEntry['rotation'],
+                                }
+                              : p,
+                          ),
+                        )
+                      }
+                      className={ACTION}
+                      aria-label={`Turn page ${place}`}
+                      title="Turn"
+                    >
+                      <RotateCw className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pages.length === 1}
+                      onClick={() => change(pages.filter((p) => p !== page))}
+                      className={cn(ACTION, 'text-red-600 hover:bg-red-50')}
+                      aria-label={`Remove page ${place}`}
+                      title="Remove"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      data-by={1}
+                      disabled={place === pages.length}
+                      onClick={() => move(1)}
+                      className={ACTION}
+                      aria-label={`Move page ${place} later`}
+                      title="Move later"
+                    >
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </ScrollArea>
 
-        <DialogFooter className="px-5 py-3 border-t flex flex-row items-center gap-2">
-          <Button variant="ghost" onClick={handleReset} disabled={saving}>
-            Reset to original
-          </Button>
-          <div className="flex-1" />
-          <Button
-            variant="outline"
-            onClick={handlePreview}
-            disabled={saving || previewing || !isModified}
-          >
-            {previewing ? (
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-            ) : (
-              <Eye className="h-4 w-4 mr-2" />
-            )}
-            Preview
-          </Button>
-          <Button variant="outline" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button onClick={handleSave} disabled={saving || !isModified}>
-            {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
-            Save changes
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      {previewUrl && (
+        <div className="mx-5 mb-3 overflow-hidden rounded border bg-gray-50">
+          <div className="flex items-center justify-between border-b px-3 py-1.5 text-xs text-gray-600">
+            <span>Preview</span>
+            <button
+              type="button"
+              onClick={() => setPreviewUrl(undefined)}
+              className="text-gray-500 hover:text-gray-800"
+            >
+              Close preview
+            </button>
+          </div>
+          <iframe src={previewUrl} title="Preview" className="h-64 w-full bg-white" />
+        </div>
+      )}
+
+      <DialogFooter className="flex flex-row items-center gap-2 border-t px-5 py-3">
+        <Button variant="ghost" onClick={() => change(asUploaded(pageCount))} disabled={saving}>
+          Reset to original
+        </Button>
+        <div className="flex-1" />
+        <Button
+          variant="outline"
+          onClick={handlePreview}
+          disabled={saving || previewing || unchanged}
+        >
+          {previewing ? (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          ) : (
+            <Eye className="mr-2 h-4 w-4" />
+          )}
+          Preview
+        </Button>
+        <Button variant="outline" onClick={onClose} disabled={saving}>
+          Cancel
+        </Button>
+        <Button onClick={handleSave} disabled={saving || unchanged}>
+          {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          Save changes
+        </Button>
+      </DialogFooter>
+    </>
   );
 }

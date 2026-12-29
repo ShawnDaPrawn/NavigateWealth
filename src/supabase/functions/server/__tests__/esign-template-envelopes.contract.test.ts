@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PDFDocument } from 'pdf-lib';
 import { kvStore, request } from './helpers/contract-harness.ts';
 import { EsignKeys as keys } from '../esign-keys.ts';
 import app from '../esign-templates-routes.ts';
@@ -38,7 +39,10 @@ vi.mock('../esign-services.ts', () => ({
   createEnvelope: io.create,
   getEnvelopeDetails: io.details,
 }));
-vi.mock('../esign-pdf-transform.ts', () => ({ applyManifest: io.transform }));
+vi.mock('../esign-pdf-transform.ts', async (original) => ({
+  ...(await original<typeof import('../esign-pdf-transform.ts')>()),
+  applyManifest: io.transform,
+}));
 vi.mock('../esign-storage.ts', () => ({
   downloadDocument: io.download,
   uploadDocument: io.upload,
@@ -67,11 +71,11 @@ async function post(path: string, body?: unknown, status = 200) {
 beforeEach(() => {
   kvStore.clear();
   vi.clearAllMocks();
-  kvStore.set(envelope, { id: 'original', document_id: 'a' });
+  kvStore.set(envelope, { id: 'original', document_id: 'a', status: 'draft' });
   kvStore.set(docs, [first]);
   kvStore.set(keys.template('saved'), saved);
   io.download.mockResolvedValue('original bytes');
-  io.transform.mockResolvedValue({ pdfBuffer: 'transformed bytes' });
+  io.transform.mockResolvedValue({ pdfBuffer: 'transformed bytes', placed: {} });
   io.upload.mockImplementation(async (firm, id) => ({ path: firm + '/' + id }));
   io.create.mockResolvedValue({ envelopeId: 'new' });
   io.details.mockResolvedValue({ id: 'new', document: { page_count: 3 } });
@@ -83,6 +87,7 @@ describe('template snapshots', () => {
     const witness = { ...person, recipientKey: 'w', order: 2, role: ' Witness ' };
     kvStore.set(envelope, {
       id: 'original',
+      status: 'draft',
       firm_id: 'firm',
       signing_mode: 'parallel',
       message: 'Please sign',
@@ -137,7 +142,7 @@ describe('template snapshots', () => {
     kvStore.set(keys.PREFIX_SIGNER + 'w', witness);
     kvStore.set(keys.PREFIX_SIGNER + 'c', { id: 'c' });
     kvStore.set(keys.envelopeFields('original'), [{ id: 'a', signer_id: 'w' }, { id: 'b' }]);
-    kvStore.set(keys.envelopeManifest('original'), { pages: [1] });
+    kvStore.set(keys.envelopeDocumentManifest('original', 'a'), { pages: [1] });
     const envelopeId = 'original';
     const changes = { envelopeId, name: ' Updated ', description: ' New ', category: ' Forms ' };
     const { template } = await post(sync, changes);
@@ -210,6 +215,61 @@ describe('template snapshots', () => {
     expect(await post('', source, 404)).toEqual({
       error: 'This document no longer exists, so it cannot be saved as a template.',
     });
+  });
+});
+
+describe('a template saved from a document whose pages were changed', () => {
+  // Page 3 comes first, page 1 follows on its side, page 2 is removed.
+  const manifest = {
+    version: 1,
+    pages: [
+      { sourcePage: 3, rotation: 0 },
+      { sourcePage: 1, rotation: 90 },
+    ],
+  };
+  const box = { type: 'signature', signer_id: 'w', x: 10, y: 80, width: 200, height: 50 };
+  const placed = [1, 2, 3].map((page) => ({ ...box, id: 'on-' + page, page }));
+
+  beforeEach(async () => {
+    const pdf = await PDFDocument.create();
+    for (let page = 0; page < 3; page++) pdf.addPage([600, 800]);
+    io.download.mockResolvedValue(await pdf.save());
+    const real = await vi.importActual<typeof import('../esign-pdf-transform.ts')>(
+      '../esign-pdf-transform.ts',
+    );
+    io.transform.mockImplementation(real.applyManifest);
+    kvStore.set(keys.envelopeDocumentManifest('original', 'a'), manifest);
+    kvStore.set(keys.envelopeFields('original'), placed);
+  });
+
+  it('has its fields on the pages they were placed on', async () => {
+    const { template } = await post('', source);
+    expect(template.fields).toEqual([
+      // The middle of the box, 160 and 665 points into the page, is 135 and 160 into it now.
+      expect.objectContaining({ key: 'on-1', page: 2, x: (35 / 800) * 100, y: (135 / 600) * 100 }),
+      expect.objectContaining({ key: 'on-3', page: 1, x: 10, y: 80 }),
+    ]);
+  });
+
+  it('starts from the uploaded file when a sending that failed left a prepared copy', async () => {
+    kvStore.set(keys.PREFIX_DOCUMENT + 'a', {
+      storage_path: 'signing/a',
+      original_storage_path: 'source/a',
+    });
+    await post('', source);
+    expect(io.download.mock.calls).toEqual([['source/a']]);
+  });
+
+  it('takes a sent document as it was sent', async () => {
+    kvStore.set(envelope, { id: 'original', document_id: 'a', status: 'sent' });
+    kvStore.set(keys.PREFIX_DOCUMENT + 'a', {
+      storage_path: 'signing/a',
+      original_storage_path: 'source/a',
+    });
+    const { template } = await post('', source);
+    expect(io.download.mock.calls).toEqual([['signing/a']]);
+    expect(io.transform).not.toHaveBeenCalled();
+    expect(template.fields.map((field: { page: number }) => field.page)).toEqual([1, 2, 3]);
   });
 });
 

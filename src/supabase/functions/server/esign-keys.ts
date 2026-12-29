@@ -13,19 +13,13 @@ export const EsignKeys = {
   envelopeFields: (id: string) => `esign:envelope:${id}:fields`,
   envelopeSigners: (id: string) => `esign:envelope:${id}:signers`,
   envelopeAudit: (id: string) => `esign:envelope:${id}:audit`,
-  // P3.3 — page-transformation manifest persisted on the envelope so
-  // "save draft" / "continue editing" round-trips it without rewriting the
-  // EsignEnvelope shape across every consumer.
-  envelopeManifest: (id: string) => `esign:envelope:${id}:manifest`,
   // P3.4 — Multi-document envelopes persist their ordered list of
   // documents here. The legacy `envelope.document_id` is kept as a
   // mirror of `documents[0].document_id` so existing readers continue
   // to work; new consumers should prefer this index.
   envelopeDocuments: (id: string) => `esign:envelope:${id}:documents`,
-  // P3.4 — per-document page transformation manifest. Keyed on
-  // (envelopeId, documentId) so two documents in the same envelope can
-  // each have their own reorder/rotate/delete operations applied
-  // independently before being concatenated at send-time.
+  // The page changes that the sender saved ("Manage pages"). They belong to
+  // one document: they go with it, and never touch the one that replaces it.
   envelopeDocumentManifest: (envelopeId: string, documentId: string) =>
     `esign:envelope:${envelopeId}:doc:${documentId}:manifest`,
 
