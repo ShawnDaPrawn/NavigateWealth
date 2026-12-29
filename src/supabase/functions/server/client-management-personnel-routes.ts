@@ -449,14 +449,15 @@ app.get('/permissions/me', async (c) => {
   try {
     const ctx = await getAuthContext(c);
     const person = await personnelProfiles.get(ctx.userId);
-    const name = [person?.firstName, person?.lastName].filter(Boolean).join(' ');
+    const { firstName = '', lastName = '' } = person ?? {};
+    const names = { firstName, lastName, name: [firstName, lastName].filter(Boolean).join(' ') };
 
     // Super admin always gets full access (hardcoded bypass)
     if (ctx.user.email && PermissionsService.isSuperAdmin(ctx.user.email)) {
       return c.json({
         data: {
           personnelId: ctx.userId,
-          name,
+          ...names,
           isSuperAdmin: true,
           modules: {},
           updatedAt: null,
@@ -474,7 +475,7 @@ app.get('/permissions/me', async (c) => {
           updatedAt: null,
           updatedBy: null,
         }),
-        name,
+        ...names,
         isSuperAdmin: false,
       },
     });
