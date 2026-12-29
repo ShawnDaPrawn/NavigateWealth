@@ -21,8 +21,8 @@ export function renderSnapshotSections(ctx: PdfContext, data: ClientOverviewRepo
 
   const fin = data.financials;
   const ofIncome = (share: number) => recorded(fin.grossMonthly, pct(share));
-  const ofBalanceSheet = (amount: number) =>
-    recorded(fin.totalAssets + fin.totalLiabilities, fmt(amount));
+  const balanceSheet = fin.totalAssets + fin.totalLiabilities;
+  const ofBalanceSheet = (amount: number) => recorded(balanceSheet, fmt(amount));
   const kpiData = [
     ['Gross Annual Income', recorded(fin.grossAnnual)],
     ['Net Monthly Income', recorded(fin.netMonthly)],
@@ -37,7 +37,11 @@ export function renderSnapshotSections(ctx: PdfContext, data: ClientOverviewRepo
     ['Total Assets', ofBalanceSheet(fin.totalAssets)],
     ['Total Liabilities', ofBalanceSheet(fin.totalLiabilities)],
     ['Net Worth', ofBalanceSheet(fin.netWorth)],
-    ['Monthly Debt Repayments', ofBalanceSheet(fin.totalMonthlyDebt)],
+    // A repayment can be on file without the balance that is still owed.
+    [
+      'Monthly Debt Repayments',
+      recorded(balanceSheet + fin.totalMonthlyDebt, fmt(fin.totalMonthlyDebt)),
+    ],
   ];
 
   autoTable(doc, {

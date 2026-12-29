@@ -321,12 +321,48 @@ describe('generateClientOverviewPDF with minimal data', () => {
       Object.keys(FULL_DATA.financials).map((name) => [name, 0]),
     ) as unknown as ClientOverviewReportData['financials'];
     const profile = { ...FULL_DATA.profile! };
-    const { words } = await printed({ financials, profile, gapAnalysis: [], cashflow: undefined });
+    const { words } = await printed({
+      financials,
+      profile,
+      gapAnalysis: [],
+      cashflow: undefined,
+      assets: [],
+      liabilities: [],
+    });
     // Smoking, two incomes on the first page; two again, the two shares of
     // the income and four figures of the balance sheet in the snapshot.
     expect(words.match(/Not recorded/g)).toHaveLength(11);
     expect(words).toContain('No needs analysis has been published yet');
     expect(words).toContain('No assets or debts are on file.');
+  });
+
+  it('prints a repayment that is on file without the balance still owed', async () => {
+    const amounts = { totalAssets: 0, totalLiabilities: 0, netWorth: 0, totalMonthlyDebt: 4500 };
+    const { words } = await printed({
+      financials: { ...FULL_DATA.financials, ...amounts },
+      assets: [{ description: 'Caravan', value: 0 }],
+      liabilities: [{ description: 'Car finance', outstandingBalance: 0, monthlyPayment: 4500 }],
+    });
+    expect(words).toMatch(/Total Liabilities Not recorded/);
+    expect(words).toMatch(/Monthly Debt Repayments R.4.500/);
+    expect(words).toMatch(/Caravan Not recorded/);
+    expect(words).toMatch(/Car finance Not recorded R.4.500/);
+    expect(words).not.toContain('No assets or debts are on file.');
+    expect(words).toContain('No value or balance is on file for the assets and debts above.');
+  });
+
+  it('prints the amounts that a page opened before this report sends', async () => {
+    const policy = { coverAmount: 0, currentValue: 0 };
+    const { words } = await printed({
+      policySummary: [
+        { ...policy, category: 'Risk', provider: 'Discovery', premium: 2400, coverAmount: 2500000 },
+        { ...policy, category: 'Savings', provider: 'Sygnia', premium: 500, currentValue: 91000 },
+        { ...policy, category: 'Medical', provider: 'Bonitas', premium: 3000 },
+      ],
+    });
+    expect(words).toMatch(/Risk Discovery - R.2.500.000 R.2.400/);
+    expect(words).toMatch(/Savings Sygnia - R.91.000 R.500/);
+    expect(words).toMatch(/Medical Bonitas - - R.3.000/);
   });
 
   it.each([

@@ -82,6 +82,9 @@ export interface ReportPolicy {
   coverOrValue?: string;
   /** A month; 0 when nothing is paid. */
   premium: number;
+  /** In rand: what a page sends that was opened before there was `coverOrValue`. */
+  coverAmount?: number;
+  currentValue?: number;
 }
 
 export interface ReportGap {

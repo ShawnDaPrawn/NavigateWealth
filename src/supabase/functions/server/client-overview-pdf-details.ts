@@ -16,9 +16,16 @@ import {
   fmt,
   fmtDate,
   priorityLabel,
+  recorded,
   statusLabel,
 } from './client-overview-pdf-model.ts';
 import type { PdfContext } from './client-overview-pdf-context.ts';
+
+/** What a policy covers or is worth; a page of the version before sends the amount alone. */
+function coverOrValue(policy: ClientOverviewReportData['policySummary'][number]): string {
+  const amount = policy.coverAmount || policy.currentValue || 0;
+  return policy.coverOrValue || (amount > 0 ? fmt(amount) : '-');
+}
 
 export function renderDetailSections(ctx: PdfContext, data: ClientOverviewReportData): void {
   const { doc, margin, contentWidth } = ctx;
@@ -73,7 +80,7 @@ export function renderDetailSections(ctx: PdfContext, data: ClientOverviewReport
       p.category,
       p.provider,
       p.number || '-',
-      p.coverOrValue || '-',
+      coverOrValue(p),
       p.premium > 0 ? fmt(p.premium) : '-',
     ]);
 
@@ -174,7 +181,7 @@ export function renderDetailSections(ctx: PdfContext, data: ClientOverviewReport
   if (data.assets.length > 0) {
     ctx.sectionHeading('7. Assets');
 
-    const assetBody = data.assets.map((a) => [a.description, fmt(a.value)]);
+    const assetBody = data.assets.map((a) => [a.description, recorded(a.value)]);
     assetBody.push(['TOTAL', fmt(fin.totalAssets)]);
 
     autoTable(doc, {
@@ -202,8 +209,8 @@ export function renderDetailSections(ctx: PdfContext, data: ClientOverviewReport
 
     const liabBody = data.liabilities.map((l) => [
       l.description,
-      fmt(l.outstandingBalance),
-      fmt(l.monthlyPayment),
+      recorded(l.outstandingBalance),
+      recorded(l.monthlyPayment),
     ]);
     liabBody.push(['TOTAL', fmt(fin.totalLiabilities), fmt(fin.totalMonthlyDebt)]);
 
@@ -275,7 +282,11 @@ export function renderDetailSections(ctx: PdfContext, data: ClientOverviewReport
     });
     ctx.y = (doc as unknown as JsPDFWithAutoTable).lastAutoTable.finalY + 10;
   } else {
-    ctx.note('No assets or debts are on file.');
+    ctx.note(
+      data.assets.length + data.liabilities.length > 0
+        ? 'No value or balance is on file for the assets and debts above.'
+        : 'No assets or debts are on file.',
+    );
   }
 
   // ── Net Worth History (Phase 4) ───────────────────────────────────
