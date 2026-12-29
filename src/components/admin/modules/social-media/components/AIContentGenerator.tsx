@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from '../../../../ui/select';
 import { toast } from 'sonner';
+import { copyAndSay } from '@/components/shared/copyAndSay';
 import {
   Sparkles,
   Loader2,
@@ -185,9 +186,8 @@ export function AIContentGenerator({ onUseContent }: AIContentGeneratorProps) {
     const fullContent =
       hashtags.length > 0 ? `${content}\n\n${hashtags.map((h) => `#${h}`).join(' ')}` : content;
 
-    await navigator.clipboard.writeText(fullContent);
+    if (!(await copyAndSay(fullContent))) return;
     setCopiedPlatform(platform);
-    toast.success('Copied to clipboard');
     setTimeout(() => setCopiedPlatform(null), 2000);
   }, []);
 

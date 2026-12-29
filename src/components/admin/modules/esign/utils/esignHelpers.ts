@@ -290,19 +290,6 @@ export function generateSigningLink(envelopeId: string, accessToken: string): st
   return `${baseUrl}/sign/${envelopeId}/${accessToken}`;
 }
 
-/**
- * Copy text to clipboard
- */
-export async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch (error) {
-    console.error('Failed to copy to clipboard:', error);
-    return false;
-  }
-}
-
 // ==================== DATE HELPERS ====================
 
 /**

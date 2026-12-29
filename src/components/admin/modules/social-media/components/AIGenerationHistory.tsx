@@ -13,6 +13,7 @@ import { Button } from '../../../../ui/button';
 import { Badge } from '../../../../ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../../ui/tabs';
 import { toast } from 'sonner';
+import { copyAndSay } from '@/components/shared/copyAndSay';
 import {
   Clock,
   Copy,
@@ -120,9 +121,8 @@ export function AIGenerationHistory({ onUseText, onUseImage }: AIGenerationHisto
       post.hashtags.length > 0
         ? `${post.content}\n\n${post.hashtags.map((h) => `#${h}`).join(' ')}`
         : post.content;
-    await navigator.clipboard.writeText(fullContent);
+    if (!(await copyAndSay(fullContent))) return;
     setCopiedId(`${post.platform}-${post.content.slice(0, 20)}`);
-    toast.success('Copied to clipboard');
     setTimeout(() => setCopiedId(null), 2000);
   }, []);
 

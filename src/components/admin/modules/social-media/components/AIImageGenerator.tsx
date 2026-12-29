@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from '../../../../ui/select';
 import { toast } from 'sonner';
+import { copyAndSay } from '@/components/shared/copyAndSay';
 import {
   Image as ImageIcon,
   Loader2,
@@ -202,9 +203,8 @@ export function AIImageGenerator({ onUseImage }: AIImageGeneratorProps) {
 
   const handleCopyUrl = useCallback(async () => {
     if (!generatedImage?.signedUrl) return;
-    await navigator.clipboard.writeText(generatedImage.signedUrl);
+    if (!(await copyAndSay(generatedImage.signedUrl, 'Image URL copied to clipboard'))) return;
     setCopiedUrl(true);
-    toast.success('Image URL copied to clipboard');
     setTimeout(() => setCopiedUrl(false), 2000);
   }, [generatedImage]);
 

@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from '../../../../ui/select';
 import { toast } from 'sonner';
+import { copyAndSay } from '@/components/shared/copyAndSay';
 import {
   FileText,
   Loader2,
@@ -278,9 +279,8 @@ export function AIArticleRepurposer({ onUseContent }: AIArticleRepurposerProps) 
       post.hashtags.length > 0
         ? `${post.content}\n\n${post.hashtags.map((h) => `#${h}`).join(' ')}`
         : post.content;
-    await navigator.clipboard.writeText(fullContent);
+    if (!(await copyAndSay(fullContent))) return;
     setCopiedPlatform(post.platform);
-    toast.success('Copied to clipboard');
     setTimeout(() => setCopiedPlatform(null), 2000);
   }, []);
 

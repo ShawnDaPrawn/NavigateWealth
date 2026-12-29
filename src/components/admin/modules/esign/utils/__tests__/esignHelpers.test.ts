@@ -1,10 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   areAllRequiredFieldsFilled,
   calculateEnvelopeStats,
   calculateSigningProgress,
   canSendEnvelope,
-  copyToClipboard,
   filterEnvelopesByStatus,
   formatFileSize,
   formatSignerName,
@@ -259,7 +258,7 @@ describe('relative time', () => {
   });
 });
 
-describe('error helpers + url + clipboard', () => {
+describe('error helpers + url', () => {
   it('parses API errors from various shapes', () => {
     expect(parseApiError('boom')).toBe('boom');
     expect(parseApiError(new Error('thrown'))).toBe('thrown');
@@ -278,23 +277,5 @@ describe('error helpers + url + clipboard', () => {
     const link = generateSigningLink('E1', 'TOK');
     expect(link.endsWith('/sign/E1/TOK')).toBe(true);
     expect(link.startsWith('http')).toBe(true);
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('copies to clipboard, returning true/false on success/failure', async () => {
-    const writeText = vi
-      .fn()
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(new Error('denied'));
-    vi.stubGlobal('navigator', { clipboard: { writeText } });
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-
-    expect(await copyToClipboard('hello')).toBe(true);
-    expect(await copyToClipboard('again')).toBe(false);
-
-    errSpy.mockRestore();
   });
 });

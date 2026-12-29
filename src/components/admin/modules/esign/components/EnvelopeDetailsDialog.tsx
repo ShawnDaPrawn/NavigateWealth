@@ -36,6 +36,7 @@ import {
   Check,
   Award,
 } from 'lucide-react';
+import { copyAndSay } from '@/components/shared/copyAndSay';
 import { StatusBadge } from './StatusBadge';
 import { SigningProgressTimeline } from './SigningProgressTimeline';
 import { ReminderConfigPanel, SigningModeSelector } from './ReminderSettingsPanel';
@@ -153,11 +154,10 @@ export function EnvelopeDetailsDialog({
     }
   };
 
-  const handleCopyId = () => {
-    navigator.clipboard.writeText(envelope.id).then(() => {
-      setCopiedId(true);
-      setTimeout(() => setCopiedId(false), 2000);
-    });
+  const handleCopyId = async () => {
+    if (!(await copyAndSay(envelope.id))) return;
+    setCopiedId(true);
+    setTimeout(() => setCopiedId(false), 2000);
   };
 
   return (
@@ -178,7 +178,8 @@ export function EnvelopeDetailsDialog({
                     <button
                       onClick={handleCopyId}
                       className="inline-flex items-center gap-1 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
-                      title="Copy Envelope ID"
+                      title="Copy envelope ID"
+                      aria-label={`Copy envelope ID ${envelope.id.slice(0, 8)}`}
                     >
                       {envelope.id.slice(0, 8)}
                       {copiedId ? (
