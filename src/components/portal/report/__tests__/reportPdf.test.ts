@@ -104,8 +104,8 @@ describe('report PDF', () => {
     expect(text).toContain('(Your plan at a glance · Page 2 of 4) Tj');
     expect(text).toContain('(Your retirement · Page 4 of 4) Tj');
     expect(text).toContain('(SECTION 2) Tj');
-    // The built-in fonts cannot draw an en dash: it is swapped, not dropped.
-    expect(text).toContain('(The policy contract decides what is paid - always.) Tj');
+    // An en dash, as the built-in fonts store it.
+    expect(text).toContain('(The policy contract decides what is paid \u0096 always.) Tj');
   });
 
   it('numbers the contents and the plan areas by where each section really starts', async () => {

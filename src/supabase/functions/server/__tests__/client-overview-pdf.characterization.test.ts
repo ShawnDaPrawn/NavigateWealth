@@ -31,6 +31,7 @@ vi.mock('npm:jspdf', async () => {
   return { ...real, jsPDF: RecordingJsPDF };
 });
 
+import { readPdfPages } from '@/test/pdfText';
 import {
   generateClientOverviewPDF,
   type ClientOverviewReportData,
@@ -225,6 +226,16 @@ describe('generateClientOverviewPDF', () => {
   it('renders every section heading exactly once, in order', () => {
     const headings = texts.filter((t) => ALL_HEADINGS.includes(t));
     expect(headings).toEqual(ALL_HEADINGS);
+  });
+
+  it('prints a name and a copied number the built-in fonts have no letters for', async () => {
+    const { file } = await printed({
+      client: { ...FULL_DATA.client, firstName: 'Mulalo', lastName: 'Ṋetshiavha' },
+      profile: { ...FULL_DATA.profile!, phone: '\u202a+27 82 000 0000\u202c' },
+    });
+    const page = (await readPdfPages(file.slice().buffer)).join(' ');
+    expect(page).toContain('Mulalo Netshiavha');
+    expect(page).toContain('+27 82 000 0000');
   });
 
   it("carries the client's name and the advisor onto the page", () => {

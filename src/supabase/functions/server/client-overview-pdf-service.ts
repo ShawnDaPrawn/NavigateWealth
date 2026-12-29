@@ -17,6 +17,7 @@ import { jsPDF } from 'npm:jspdf';
 import { createModuleLogger } from './stderr-logger.ts';
 import type { ClientOverviewReportData } from './client-overview-pdf-model.ts';
 import { createPdfContext } from './client-overview-pdf-context.ts';
+import { drawsAnyText } from '../../../shared/formatting/pdfLetters.ts';
 import { renderCoverAndProfile } from './client-overview-pdf-cover.ts';
 import { renderSnapshotSections } from './client-overview-pdf-snapshot.ts';
 import { renderDetailSections } from './client-overview-pdf-details.ts';
@@ -32,7 +33,7 @@ export async function generateClientOverviewPDF(
 ): Promise<Uint8Array> {
   log.info('Generating client overview PDF');
 
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const doc = drawsAnyText(new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }));
   const ctx = createPdfContext(doc, data.generatedAt);
 
   renderCoverAndProfile(ctx, data);

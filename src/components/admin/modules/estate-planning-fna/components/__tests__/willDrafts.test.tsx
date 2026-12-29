@@ -36,6 +36,7 @@ const pdf = vi.hoisted(() => ({
   setTextColor: vi.fn(),
   line: vi.fn(),
   splitTextToSize: (text: string) => text.split('\n'),
+  internal: { events: { subscribe: vi.fn() } },
 }));
 vi.mock('jspdf', () => ({
   default: class {

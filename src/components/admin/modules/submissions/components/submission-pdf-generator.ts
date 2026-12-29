@@ -24,7 +24,8 @@ import {
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { loadBrandLogoPng } from '@/shared/brand/loadBrandLogo';
 import { quoteSections } from '@/shared/quotes/quoteDetails';
-import { printable, wrapText } from './submission-pdf-text';
+import { takesAnyText } from '@/shared/formatting/pdfLetters';
+import { wrapText } from './submission-pdf-text';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -48,9 +49,9 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
   const { PDFDocument, rgb, StandardFonts } = await import('pdf-lib');
 
   const pdfDoc = await PDFDocument.create();
-  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  const italicFont = await pdfDoc.embedFont(StandardFonts.HelveticaOblique);
+  const font = takesAnyText(await pdfDoc.embedFont(StandardFonts.Helvetica));
+  const boldFont = takesAnyText(await pdfDoc.embedFont(StandardFonts.HelveticaBold));
+  const italicFont = takesAnyText(await pdfDoc.embedFont(StandardFonts.HelveticaOblique));
 
   const typeCfg = SUBMISSION_TYPE_CONFIG[submission.type];
   const statusCfg = SUBMISSION_STATUS_CONFIG[submission.status];
@@ -304,7 +305,7 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
       borderColor: TABLE_BORDER,
       borderWidth: 0.5,
     });
-    currentPage.drawText(printable(title.toUpperCase(), boldFont), {
+    currentPage.drawText(title.toUpperCase(), {
       x: MARGIN + 10,
       y: y - subH + 12,
       size: 7.5,
@@ -319,8 +320,7 @@ export async function downloadSubmissionAsPdf(submission: Submission): Promise<v
 
   // ── TITLE ROW — submitter name + status ────────────────────────────
   y = ensureSpace(40);
-  const submitterName = printable(submission.submitterName || 'Unknown', boldFont);
-  currentPage.drawText(submitterName, {
+  currentPage.drawText(submission.submitterName || 'Unknown', {
     x: MARGIN,
     y,
     size: 14,

@@ -31,7 +31,7 @@ import {
   fmtDuration,
   fmtShort,
   fmtTime,
-  makeSanitiser,
+  oneLine,
   roundedRectPath,
   legalParagraphs,
   sast,
@@ -171,7 +171,6 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
     mono: await doc.embedFont(StandardFonts.Courier),
     serif: await doc.embedFont(StandardFonts.TimesRoman),
   };
-  const clean = makeSanitiser(fonts.regular);
 
   let logo: PDFImage | null = null;
   try {
@@ -196,7 +195,7 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
     font: PDFFont = fonts.regular,
     color: RGB = C.ink,
   ) => {
-    const str = clean(s);
+    const str = oneLine(s);
     if (!str) return;
     page.drawText(str, { x, y: PAGE_H - top - size * 0.8, size, font, color });
   };
@@ -209,7 +208,7 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
     font: PDFFont = fonts.regular,
     color: RGB = C.ink,
   ) => {
-    const str = clean(s);
+    const str = oneLine(s);
     text(str, right - font.widthOfTextAtSize(str, size), top, size, font, color);
   };
 
@@ -224,14 +223,14 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
     track = EYEBROW_TRACK,
   ) => {
     let cx = x;
-    for (const ch of clean(s.toUpperCase())) {
+    for (const ch of oneLine(s.toUpperCase())) {
       page.drawText(ch, { x: cx, y: PAGE_H - top - size * 0.8, size, font, color });
       cx += font.widthOfTextAtSize(ch, size) + size * track;
     }
   };
 
   const trackedRight = (s: string, right: number, top: number, size: number, color: RGB) => {
-    const str = clean(s.toUpperCase());
+    const str = oneLine(s.toUpperCase());
     const w = fonts.bold.widthOfTextAtSize(str, size) + (str.length - 1) * size * EYEBROW_TRACK;
     tracked(str, right - w, top, size, fonts.bold, color);
   };
@@ -299,13 +298,13 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
       let cx = x;
       for (const r of ln) {
         text(r.text, cx, top + i * lh + (lh - size) / 2, size, r.font, r.color ?? C.ink);
-        cx += r.font.widthOfTextAtSize(clean(r.text), size);
+        cx += r.font.widthOfTextAtSize(oneLine(r.text), size);
       }
     });
   };
 
   const wrap = (s: string, font: PDFFont, size: number, maxW: number, color?: RGB) =>
-    wrapRuns([{ text: clean(s), font, color }], size, maxW);
+    wrapRuns([{ text: oneLine(s), font, color }], size, maxW);
 
   // ── Page furniture ──────────────────────────────────────────────────────
 
@@ -568,7 +567,7 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
     ];
     const built = rowsSpec.map((r) => {
       const lines = wrapRuns(
-        r.runs.map((x) => ({ ...x, text: clean(x.text) })),
+        r.runs.map((x) => ({ ...x, text: oneLine(x.text) })),
         r.size,
         innerW,
       );
@@ -624,7 +623,7 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
       const inner = (j: number) => cols[j].w - PADX * 2;
       const cells: Run[][][] = [
         [
-          ...wrapRuns([{ text: clean(`${i + 1}. ${s.name}`), font: fonts.bold }], 9.75, inner(0)),
+          ...wrapRuns([{ text: oneLine(`${i + 1}. ${s.name}`), font: fonts.bold }], 9.75, inner(0)),
           ...wrap(s.email, fonts.regular, 9, inner(0), C.text2),
         ],
         wrap(s.role || 'Signer', fonts.regular, 9.75, inner(1)),
@@ -668,7 +667,7 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
               run.font,
               run.color ?? C.ink,
             );
-            lx += run.font.widthOfTextAtSize(clean(run.text), size);
+            lx += run.font.widthOfTextAtSize(oneLine(run.text), size);
           }
         });
         cx += cols[j].w;
@@ -802,7 +801,7 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
     {
       const label = `Signed ${fmtDate(s.signed_at)}, ${fmtTime(s.signed_at)}`;
       const size = 9.4;
-      const pw = fonts.bold.widthOfTextAtSize(clean(label), size) + 8.25 + 9 + 4.5;
+      const pw = fonts.bold.widthOfTextAtSize(oneLine(label), size) + 8.25 + 9 + 4.5;
       const px = MX + CW - PADX - pw;
       const py = top + (HEAD - 18) / 2;
       rounded(px, py, pw, 18, { fill: C.green50, border: C.green, r: RADIUS });
@@ -1015,7 +1014,7 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
         const { who, role } = actorFor(e);
         const evLines = [
           ...wrapRuns(
-            [{ text: clean(describeAction(e.action)), font: fonts.bold }],
+            [{ text: oneLine(describeAction(e.action)), font: fonts.bold }],
             9.75,
             cols[1].w - PADX * 2,
           ),
@@ -1067,7 +1066,7 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
                 run.font,
                 run.color ?? C.ink,
               );
-              lx += run.font.widthOfTextAtSize(clean(run.text), size);
+              lx += run.font.widthOfTextAtSize(oneLine(run.text), size);
             }
           });
         drawCell(evLines, MX + cols[0].w + PADX);
@@ -1123,8 +1122,8 @@ export async function renderCertificatePdf(data: CertificateData): Promise<Uint8
     const built = paras.map(([b, t]) =>
       wrapRuns(
         [
-          { text: clean(b), font: fonts.bold, color: C.ink },
-          { text: ` ${clean(t)}`, font: fonts.regular, color: C.ink2 },
+          { text: oneLine(b), font: fonts.bold, color: C.ink },
+          { text: ` ${oneLine(t)}`, font: fonts.regular, color: C.ink2 },
         ],
         9.4,
         CW,

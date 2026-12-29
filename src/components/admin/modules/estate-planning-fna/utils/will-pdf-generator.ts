@@ -11,6 +11,7 @@ import { navigateWealthPdfSaveFileName } from '../../../../../utils/pdfPrintTitl
 import { MARITAL_STATUS_LABELS } from '../components/WillDraftingConstants';
 import { generateTextPdf } from '../components/willChat/willTextPdf';
 import { writtenWill } from './writtenWill';
+import { drawsAnyText } from '@/shared/formatting/pdfLetters';
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -160,7 +161,6 @@ class WillPdfBuilder {
   private doc: jsPDF;
   private y: number = MARGIN_TOP;
   private pageNum: number = 1;
-  private: number = 1;
   private docTitle: string;
   private status: string;
   private version: string;
@@ -168,7 +168,7 @@ class WillPdfBuilder {
   private createdDate: string;
 
   constructor(will: WillRecord) {
-    this.doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    this.doc = drawsAnyText(new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }));
     this.docTitle = will.type === 'living_will' ? 'Living Will' : 'Last Will and Testament';
     this.status = will.status === 'draft' ? 'DRAFT' : will.status.toUpperCase();
     this.version = String(will.version || '1');

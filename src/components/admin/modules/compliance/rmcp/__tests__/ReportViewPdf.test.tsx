@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyAdverseMedia, emptyIdentity } from '../../../../../../shared/compliance';
 import { loadReportLogo } from '../report/logo';
 import { buildReportModel, maskIdNumber, reportFileName } from '../report/reportModel';
-import { buildReportPdf, pdfSafe } from '../report/reportPdf';
+import { buildReportPdf } from '../report/reportPdf';
 import { liveConfig, person, record, report, staffPerson, staffReport } from './b2Fixtures';
 
 const config = liveConfig();
@@ -265,11 +265,6 @@ describe('buildReportModel', () => {
 });
 
 describe('buildReportPdf', () => {
-  it('swaps what the built-in fonts cannot draw', () => {
-    expect(pdfSafe('‘a’ “b” – — • … c d e')).toBe('\'a\' "b" - - * ... c d e');
-    expect(pdfSafe('Zoë ✓ café\tx\ny \u0007')).toBe('Zoë  café\tx\ny ');
-  });
-
   it('builds an A4 client report with a running header and footer', async () => {
     const doc = await buildReportPdf(report(), individual, person(), {
       record: record(),

@@ -9,6 +9,8 @@
 import { rgb } from 'npm:pdf-lib@1.17.1';
 import type { PDFFont, RGB } from 'npm:pdf-lib@1.17.1';
 
+import { pdfLetters } from '../../../shared/formatting/pdfLetters.ts';
+
 const hex = (h: string): RGB =>
   rgb(
     parseInt(h.slice(1, 3), 16) / 255,
@@ -227,27 +229,8 @@ export function auditDetail(
 // TEXT: ENCODING AND WRAPPING
 // ============================================================================
 
-/**
- * The standard fonts encode WinAnsi only; pdf-lib throws on anything else
- * (a name in another script, an emoji in a reason). Accents are stripped
- * where that is enough, anything still unencodable becomes "?".
- */
-export function makeSanitiser(font: PDFFont): (s: string) => string {
-  const supported = new Set(font.getCharacterSet());
-  return (s: string) => {
-    let out = '';
-    for (const ch of s.replace(/[\r\n\t]+/g, ' ')) {
-      const cp = ch.codePointAt(0)!;
-      if (supported.has(cp)) {
-        out += ch;
-        continue;
-      }
-      const base = ch.normalize('NFD').replace(/[̀-ͯ]/g, '');
-      out += base && [...base].every((b) => supported.has(b.codePointAt(0)!)) ? base : '?';
-    }
-    return out;
-  };
-}
+/** One line of text, in letters the document's fonts have. */
+export const oneLine = (text: string): string => pdfLetters(text.replace(/[\r\n\t]+/g, ' '));
 
 export type Run = { text: string; font: PDFFont; color?: RGB };
 

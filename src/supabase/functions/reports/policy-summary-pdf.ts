@@ -18,6 +18,7 @@ import {
   type RiskTotals,
 } from './policy-summary-model.ts';
 import type { PolicySummaryDetail } from './policy-summary-detail.ts';
+import { drawsAnyText } from '../../../shared/formatting/pdfLetters.ts';
 import { detailPages } from './policy-summary-pdf-detail.ts';
 import {
   FIRM_LINE,
@@ -318,7 +319,7 @@ export function renderPolicySummaryPdf(
   summary: PolicySummary,
   detail: PolicySummaryDetail,
 ): Uint8Array<ArrayBuffer> {
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const doc = drawsAnyText(new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }));
   doc.setProperties({
     title: `Policy summary, ${summary.client.name}`,
     creator: 'Navigate Wealth',

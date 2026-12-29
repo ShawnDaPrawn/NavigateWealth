@@ -5,6 +5,7 @@
 import { navigateWealthPdfSaveFileName } from '../../../../../../utils/pdfPrintTitle';
 import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 import { loadBrandLogoDataUrl } from '@/shared/brand/loadBrandLogo';
+import { drawsAnyText } from '@/shared/formatting/pdfLetters';
 
 // ── PDF Generator (text-based) ─────────────────────────────────────
 
@@ -12,7 +13,7 @@ import { loadBrandLogoDataUrl } from '@/shared/brand/loadBrandLogo';
 export function generateTextPdf(willText: string, clientName: string): Promise<void> {
   return Promise.all([import('jspdf'), loadBrandLogoDataUrl('light')]).then(
     ([{ default: jsPDF }, logo]) => {
-      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const doc = drawsAnyText(new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }));
 
       const PAGE_WIDTH = 210;
       const PAGE_HEIGHT = 297;
