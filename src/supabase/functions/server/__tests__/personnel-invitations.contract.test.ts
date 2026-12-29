@@ -61,6 +61,10 @@ vi.mock('../supabase-sdk.ts', () => ({
         },
         deleteUser: auth.deleteUser,
         inviteUserByEmail: auth.inviteUserByEmail,
+        generateLink: async () => ({
+          data: { properties: { action_link: 'https://auth.test/verify?token=again' } },
+          error: null,
+        }),
       },
     },
   }),
@@ -70,6 +74,7 @@ vi.mock('../email-service.ts', () => ({ sendEmail: vi.fn(async () => true) }));
 import { kvStore, request } from './helpers/contract-harness.ts';
 import { getTaskDirectory } from '../task-directory.ts';
 import app from '../client-management-personnel-routes.ts';
+import { sendEmail } from '../email-service.ts';
 
 const INVITED = '2026-12-01T08:00:00.000Z';
 const NOMSA = 'personnel:profile:nomsa';
@@ -207,6 +212,15 @@ describe('sending an invitation again', () => {
     auth.accounts.set('nomsa', { id: 'nomsa', app_metadata: {} });
     expect((await resend()).status).toBe(200);
     expect(auth.accounts.get('nomsa')?.app_metadata).toEqual({ role: 'adviser' });
+  });
+
+  it('says in the email how to get a new link once this one has run out', async () => {
+    const error = { status: 422, message: 'This address has already been registered' };
+    auth.inviteUserByEmail.mockResolvedValueOnce({ data: {}, error });
+    expect((await resend()).status).toBe(200);
+    const { html } = vi.mocked(sendEmail).mock.lastCall![0];
+    expect(html).toContain('href="https://auth.test/verify?token=again"');
+    expect(html).toContain('href="https://www.navigatewealth.co/forgot-password"');
   });
 });
 

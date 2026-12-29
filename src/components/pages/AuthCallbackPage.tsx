@@ -9,39 +9,35 @@ import { BRAND_LOGO } from '@/shared/brand/brandLogo';
 
 export default function AuthCallbackPage() {
   const navigate = useNavigate();
-  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
+  const [status, setStatus] = useState<'loading' | 'success' | 'error' | 'password-link-over'>(
+    'loading',
+  );
   const [message, setMessage] = useState('Verifying your email...');
 
   useEffect(() => {
     const handleCallback = async () => {
+      const { hash, search } = window.location;
+
+      // Check for PKCE code in query params
+      const searchParams = new URLSearchParams(search);
+      const code = searchParams.get('code');
+      const type = searchParams.get('type');
+
+      // Check for implicit flow tokens in hash
+      const hashParams = new URLSearchParams(hash.substring(1));
+      const accessToken = hashParams.get('access_token');
+      const tokenHash = hashParams.get('token_hash');
+      const hashType = hashParams.get('type');
+
+      // Detect password setup: personnel invite, recovery link, or implicit recovery in hash
+      const isInvite =
+        type === 'invite' ||
+        type === 'recovery' ||
+        hashType === 'invite' ||
+        hashType === 'recovery';
+
       try {
         const supabase = getSupabaseClient();
-
-        const fullUrl = window.location.href;
-        const hash = window.location.hash;
-        const search = window.location.search;
-
-        logger.debug(`AUTH CALLBACK - Full URL: ${fullUrl}`);
-        logger.debug(`AUTH CALLBACK - Hash: ${hash}`);
-        logger.debug(`AUTH CALLBACK - Search params: ${search}`);
-
-        // Check for PKCE code in query params
-        const searchParams = new URLSearchParams(search);
-        const code = searchParams.get('code');
-        const type = searchParams.get('type');
-
-        // Check for implicit flow tokens in hash
-        const hashParams = new URLSearchParams(hash.substring(1));
-        const accessToken = hashParams.get('access_token');
-        const tokenHash = hashParams.get('token_hash');
-        const hashType = hashParams.get('type');
-
-        // Detect password setup: personnel invite, recovery link, or implicit recovery in hash
-        const isInvite =
-          type === 'invite' ||
-          type === 'recovery' ||
-          hashType === 'invite' ||
-          hashType === 'recovery';
 
         logger.debug('AUTH CALLBACK - Auth data:', {
           hasCode: !!code,
@@ -72,10 +68,7 @@ export default function AuthCallbackPage() {
           logger.info('AUTH CALLBACK - PKCE code found, exchanging for session...');
           const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
-          if (error) {
-            console.error('❌ AUTH CALLBACK - Error exchanging code:', error);
-            throw error;
-          }
+          if (error) throw error;
 
           if (data.session) {
             logger.info('AUTH CALLBACK - Session created from code!');
@@ -111,10 +104,7 @@ export default function AuthCallbackPage() {
               refresh_token: refreshToken,
             });
 
-            if (error) {
-              console.error('❌ AUTH CALLBACK - Error setting session:', error);
-              throw error;
-            }
+            if (error) throw error;
 
             if (data.session) {
               logger.info('AUTH CALLBACK - Session set from tokens!');
@@ -209,11 +199,6 @@ export default function AuthCallbackPage() {
             hashParams.get('error_description') || searchParams.get('error_description');
 
           if (errorInHash || errorInSearch) {
-            console.error(
-              '❌ AUTH CALLBACK - Error in URL:',
-              errorInHash || errorInSearch,
-              errorDescription,
-            );
             throw new Error(
               errorDescription || errorInHash || errorInSearch || 'Authentication failed',
             );
@@ -251,7 +236,20 @@ export default function AuthCallbackPage() {
           }
         }
       } catch (err) {
-        console.error('❌ AUTH CALLBACK - Verification error:', err);
+        // A link that ran out or was used before is an everyday matter, not a
+        // fault of the app: the console is read by the issue reporter.
+        if (err instanceof Error && /expired|invalid/i.test(err.message)) {
+          logger.info('AUTH CALLBACK - The link was refused', { reason: err.message });
+        } else {
+          console.error('❌ AUTH CALLBACK - Verification error:', err);
+        }
+
+        // Somebody who was invited has an account without a password. Confirming
+        // an address, a client's step, does not help them. A new link does.
+        if (isInvite) {
+          setStatus('password-link-over');
+          return;
+        }
         setStatus('error');
 
         if (err instanceof Error) {
@@ -314,6 +312,35 @@ export default function AuthCallbackPage() {
               <CheckCircle2 className="h-4 w-4 text-green-600" />
               <AlertDescription className="text-green-800">{message}</AlertDescription>
             </Alert>
+          )}
+
+          {status === 'password-link-over' && (
+            <div className="space-y-6">
+              <Alert className="border-red-200 bg-red-50">
+                <XCircle className="h-4 w-4 text-red-600" />
+                <AlertDescription className="text-red-800">
+                  This link could not be used. It works once, and only for a limited time.
+                </AlertDescription>
+              </Alert>
+              <p className="text-sm text-gray-600">
+                Enter the email address you were invited with, and choose your password with the
+                link you receive.
+              </p>
+              <div className="space-y-3 text-center">
+                <a
+                  href="/forgot-password"
+                  className="block rounded-md bg-purple-700 px-4 py-2 text-sm font-medium text-white hover:bg-purple-800"
+                >
+                  Send me a new link
+                </a>
+                <a
+                  href="/login"
+                  className="block text-sm text-purple-700 hover:text-purple-800 underline"
+                >
+                  I have a password already
+                </a>
+              </div>
+            </div>
           )}
 
           {status === 'error' && (

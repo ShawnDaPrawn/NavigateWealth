@@ -754,7 +754,7 @@ function buildInviteEmailHtml(fullName: string, inviteLink: string): string {
             <a href="${inviteLink}" class="cta">Set Up Your Account</a>
             <p>If the button above doesn't work, copy and paste this link into your browser:</p>
             <p style="font-size: 13px; color: #6b7280; word-break: break-all;">${inviteLink}</p>
-            <p>The link works once, and only for a limited time. If you need a new invitation, please contact your administrator.</p>
+            <p>The link works once, and only for a limited time. If it no longer works, enter this email address at <a href="https://www.navigatewealth.co/forgot-password" style="color: #6d28d9;">navigatewealth.co/forgot-password</a> to get a new one.</p>
           </div>
           <div class="footer">
             <p>Navigate Wealth &middot; Sent by the admin team</p>
