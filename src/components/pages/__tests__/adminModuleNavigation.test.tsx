@@ -160,7 +160,19 @@ it.each(ids)('refuses a denied %s deep link and drops its parameters on return',
   click('Back to Dashboard');
   await destination('dashboard');
   expect(router.state.location.search).toBe('');
-  expect(router.state.historyAction).toBe('REPLACE');
+});
+
+it('leaves the page a person was on behind them, so Back returns to it', async () => {
+  const file = '?module=clients&client=c1&ctab=policies';
+  const router = visit(file);
+  await destination('clients');
+  click('Open notes');
+  await destination('notes');
+  // Pressing the module that is open adds nothing to go back through.
+  click('Open notes');
+  await act(() => router.navigate(-1));
+  await destination('clients');
+  expect(router.state.location.search).toBe(file);
 });
 
 it('applies dashboard permissions to unknown module addresses', async () => {
