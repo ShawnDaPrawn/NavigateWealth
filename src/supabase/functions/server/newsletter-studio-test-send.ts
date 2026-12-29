@@ -50,7 +50,7 @@ export async function sendCampaignTestEmails(
 
   const outcomes: TestSendOutcome[] = [];
   for (const email of emails) {
-    const recipient = { email, firstName: email.split('@')[0] || '' };
+    const recipient = { email, firstName: '' };
     try {
       const { html, text } = renderNewsletterEmail({
         campaign,

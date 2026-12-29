@@ -425,7 +425,7 @@ describe('audience resolution (POPIA)', () => {
 describe('subscriber base as a first-class audience', () => {
   const subs = [
     { email: 'sub-a@x.co', name: 'Sasha Able', confirmed: true, active: true },
-    { email: 'sub-b@x.co', name: 'Bo Baker', confirmed: true, active: true },
+    { email: 'sub-b@x.co', name: '', confirmed: true, active: true },
     { email: 'pending@x.co', name: 'Pat Pending', confirmed: false, active: false },
     { email: 'gone@x.co', name: 'Gone Guest', confirmed: true, active: false },
   ];
@@ -450,7 +450,8 @@ describe('subscriber base as a first-class audience', () => {
 
     const audience = await resolveAudience(['sys_newsletter_contacts']);
     expect(audience.items.map((i) => i.email).sort()).toEqual(['sub-a@x.co', 'sub-b@x.co']);
-    expect(audience.items.find((i) => i.email === 'sub-a@x.co')?.firstName).toBe('Sasha');
+    // Nobody is greeted by their address: without a name the greeting has none.
+    expect(audience.items.map((i) => i.firstName)).toEqual(['Sasha', '']);
   });
 
   it('unions a lagging group record with the consent records without double counting', async () => {
