@@ -37,6 +37,11 @@ BEGIN;
 -- table uses the built-in gen_random_uuid(). Recorded, not harmonised.
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
+-- ── Schemas ─────────────────────────────────────────────────────────────────
+-- Functions that nobody may call through the API, and the jobs' own tables.
+-- Added 2026-12-28: later migrations create functions in it, and none made it.
+CREATE SCHEMA IF NOT EXISTS private;
+
 -- ── Enum types ──────────────────────────────────────────────────────────────
 -- Postgres has no CREATE TYPE IF NOT EXISTS, hence the exception guards.
 DO $$ BEGIN

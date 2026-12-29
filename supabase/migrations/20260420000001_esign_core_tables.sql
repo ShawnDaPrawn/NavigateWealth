@@ -45,6 +45,9 @@
 -- Run inside a single transaction — either everything lands or nothing does.
 BEGIN;
 
+-- For the signers' email column, which is compared whatever its case.
+CREATE EXTENSION IF NOT EXISTS citext;
+
 -- ── Schema namespace ────────────────────────────────────────────────────────
 -- We use the `public` schema so existing PostgREST tooling sees the tables,
 -- but every table is prefixed with `esign_` so it cannot collide with any
@@ -139,10 +142,6 @@ CREATE TABLE IF NOT EXISTS public.esign_signers (
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now()
 );
-
--- Enable citext extension for case-insensitive email column.
--- Idempotent: CREATE EXTENSION ... IF NOT EXISTS.
-CREATE EXTENSION IF NOT EXISTS citext;
 
 CREATE INDEX IF NOT EXISTS esign_signers_envelope_idx
   ON public.esign_signers (envelope_id, signing_order);
