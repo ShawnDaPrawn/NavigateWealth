@@ -32,7 +32,7 @@ interface UseAutosaveOptions<T> {
   isNew?: boolean;
 }
 
-interface UseAutosaveReturn {
+interface UseAutosaveReturn<T> {
   /** Current save status */
   status: AutosaveStatus;
   /** Whether there are unsaved changes */
@@ -41,8 +41,8 @@ interface UseAutosaveReturn {
   lastSavedAt: Date | null;
   /** Trigger an immediate manual save */
   saveNow: () => Promise<void>;
-  /** Mark the current state as the saved baseline (e.g. after initial load) */
-  markSaved: () => void;
+  /** After a save of one's own: `saved` is what was sent, the present state when left out. */
+  markSaved: (saved?: T) => void;
 }
 
 export function useAutosave<T>({
@@ -51,7 +51,7 @@ export function useAutosave<T>({
   debounceMs = 3000,
   enabled = true,
   isNew = false,
-}: UseAutosaveOptions<T>): UseAutosaveReturn {
+}: UseAutosaveOptions<T>): UseAutosaveReturn<T> {
   const [status, setStatus] = useState<AutosaveStatus>('saved');
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
 
@@ -100,9 +100,14 @@ export function useAutosave<T>({
         savedSnapshotRef.current = snapshotToSave;
         setStatus('saved');
       } else {
-        // Data changed during save — still dirty, re-queue
+        // Changed meanwhile. The timer that change started may have run out
+        // during a slow save, and nothing else would save it.
         savedSnapshotRef.current = snapshotToSave;
         setStatus('unsaved');
+        debounceTimerRef.current ??= setTimeout(() => {
+          debounceTimerRef.current = null;
+          performSave();
+        }, 0);
       }
       setLastSavedAt(new Date());
     } catch (error) {
@@ -157,10 +162,10 @@ export function useAutosave<T>({
     await performSave();
   }, [performSave]);
 
-  // -- Mark current state as saved baseline --
-  const markSaved = useCallback(() => {
-    savedSnapshotRef.current = serialize(currentDataRef.current);
-    setStatus('saved');
+  // -- Mark what was sent as saved: what was typed since then is not --
+  const markSaved = useCallback((saved: T = currentDataRef.current) => {
+    savedSnapshotRef.current = serialize(saved);
+    setStatus(savedSnapshotRef.current === serialize(currentDataRef.current) ? 'saved' : 'unsaved');
     setLastSavedAt(new Date());
   }, []);
 

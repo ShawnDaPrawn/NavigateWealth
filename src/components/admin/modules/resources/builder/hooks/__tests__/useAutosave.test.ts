@@ -304,3 +304,41 @@ describe('useAutosave – isNew=true', () => {
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 });
+
+// ============================================================================
+// A change made while a save is under way
+// ============================================================================
+
+describe('useAutosave – changed during a save', () => {
+  it('saves a change made during a save that took longer than the wait', async () => {
+    let answer: () => void = () => {};
+    const onSave = makeOnSave(() => new Promise<void>((resolve) => (answer = resolve)));
+    const { result, rerender } = renderHook(
+      ({ data }) => useAutosave({ data, onSave, debounceMs: 1000 }),
+      { initialProps: { data: { value: 'a' } } },
+    );
+    rerender({ data: { value: 'b' } });
+    await act(async () => void vi.advanceTimersByTime(1000));
+    rerender({ data: { value: 'c' } });
+    await act(async () => void vi.advanceTimersByTime(3000));
+    expect(onSave).toHaveBeenCalledTimes(1);
+
+    await act(async () => answer());
+    await act(async () => void vi.advanceTimersByTime(1000));
+    expect(onSave).toHaveBeenLastCalledWith({ value: 'c' });
+    await act(async () => answer());
+    expect(result.current.isDirty).toBe(false);
+    expect(onSave).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts only what was sent as saved', () => {
+    const { result, rerender } = renderHook(
+      ({ data }) => useAutosave({ data, onSave: makeOnSave(), enabled: false }),
+      { initialProps: { data: { value: 'sent' } } },
+    );
+    rerender({ data: { value: 'sent, and more' } });
+    act(() => result.current.markSaved({ value: 'sent' }));
+    expect(result.current.isDirty).toBe(true);
+    expect(result.current.status).toBe('unsaved');
+  });
+});

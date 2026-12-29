@@ -188,6 +188,61 @@ describe('FormBuilder', () => {
     );
   });
 
+  // The list behind the builder is read again whenever the window is looked at.
+  // Its copy of the form, saved a moment ago, then took the place of the page:
+  // the last changes and every "Undo" were gone.
+  it('keeps what was changed when the list behind it is read again', async () => {
+    const stored = { id: 'f-1', name: 'Test Form', updatedAt: '2026-12-01T08:00:00Z' };
+    const builder = renderInRouter(<FormBuilder onBack={noop} initialData={stored} />);
+    const name = () => screen.getByRole('textbox', { name: 'Form name' }) as HTMLInputElement;
+    const undo = () => screen.getByRole('button', { name: /^Undo/ }) as HTMLButtonElement;
+    expect(undo().disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /^Text ?Paragraphs/ }));
+    fireEvent.change(name(), { target: { value: 'Renamed' } });
+    expect(undo().disabled).toBe(false);
+
+    const saved = { ...stored, updatedAt: '2026-12-01T08:05:00Z' };
+    builder.rerender(<FormBuilder onBack={noop} initialData={saved} />);
+    expect(name().value).toBe('Renamed');
+    expect(screen.getByText(/^Settings for /)).toBeTruthy();
+    expect(undo().disabled).toBe(false);
+  });
+
+  it('shows the newer version of a form that was not touched yet', async () => {
+    const stored = { id: 'f-1', name: 'Test Form', updatedAt: '2026-12-01T08:00:00Z' };
+    const builder = renderInRouter(<FormBuilder onBack={noop} initialData={stored} />);
+    const newer = { ...stored, name: 'Changed elsewhere', updatedAt: '2026-12-02T08:00:00Z' };
+    builder.rerender(<FormBuilder onBack={noop} initialData={newer} />);
+    expect(screen.getByRole('textbox', { name: 'Form name' })).toHaveProperty(
+      'value',
+      'Changed elsewhere',
+    );
+    expect(screen.getByText(/^Saved/)).toBeTruthy();
+    expect(mockApiPut).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a stored form', { id: 'f-1', name: 'Test Form', category: 'Forms' }, mockApiPut],
+    ['a new form', undefined, mockApiPost],
+  ])('saves what was typed while %s was being saved', async (_which, initialData, send) => {
+    const back = vi.fn();
+    let answer: (value: unknown) => void = () => {};
+    send.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    mockApiPut.mockResolvedValue({ resource: { id: 'f-1' } });
+    renderInRouter(<FormBuilder onBack={back} initialData={initialData} />);
+    const name = screen.getByRole('textbox', { name: 'Form name' });
+    fireEvent.change(name, { target: { value: 'First' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.change(name, { target: { value: 'First and more' } });
+    await act(async () => answer({ resource: { id: 'f-1' } }));
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to the form' }));
+    });
+    expect(JSON.stringify(mockApiPut.mock.lastCall)).toContain('First and more');
+    expect(back).toHaveBeenCalledWith({ id: 'f-1', category: 'Forms' });
+  });
+
   it('leaves a new form unsaved when nothing was added, and saves one that was', async () => {
     const back = vi.fn();
     const empty = renderInRouter(<FormBuilder onBack={back} mode="form" />);
