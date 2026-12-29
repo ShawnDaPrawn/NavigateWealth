@@ -135,3 +135,11 @@ describe('when the sign-in service does not answer', () => {
     expect(kvStore.get(`ratelimit:login:${CLEAN_IP}`)).toEqual({ attempts: 3 });
   });
 });
+
+it('signs somebody in also when their counters could not be cleared', async () => {
+  const { del } = await import('../kv_store.tsx');
+  vi.mocked(del).mockRejectedValueOnce(new Error('down')).mockRejectedValueOnce(new Error('down'));
+  const answer = await login(STRANGER, PASSWORDS[STRANGER]);
+  expect(answer.status).toBe(200);
+  expect((await answer.json()).session).toEqual({ access_token: 'at' });
+});

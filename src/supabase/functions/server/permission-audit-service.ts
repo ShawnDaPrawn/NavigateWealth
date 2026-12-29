@@ -65,6 +65,21 @@ function makeKey(timestamp: string, targetId: string, entryId: string): string {
   return `${AUDIT_PREFIX}${timestamp}:${targetId}:${entryId}`;
 }
 
+/** Every entry, most recent first. A value that is no entry is left out. */
+async function readEntries(): Promise<PermissionAuditEntry[]> {
+  const entries: PermissionAuditEntry[] = [];
+  for (const raw of await kv.getByPrefix(AUDIT_PREFIX)) {
+    try {
+      const val = typeof raw === 'string' ? raw : (raw as Record<string, unknown>)?.value;
+      if (!val) continue;
+      entries.push(JSON.parse(typeof val === 'string' ? val : JSON.stringify(val)));
+    } catch {
+      // Skip unparseable entries
+    }
+  }
+  return entries.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+}
+
 // ============================================================================
 // SERVICE
 // ============================================================================
@@ -158,61 +173,14 @@ export const PermissionAuditService = {
     });
   },
 
-  /**
-   * Fetch audit entries for a specific personnel member (most recent first).
-   */
+  /** One person's audit entries (most recent first). A read that fails throws. */
   async getForPersonnel(personnelId: string, limit: number = 50): Promise<PermissionAuditEntry[]> {
-    try {
-      // Fetch all audit entries, then filter by personnelId
-      const allEntries = await kv.getByPrefix(AUDIT_PREFIX);
-      const entries: PermissionAuditEntry[] = [];
-
-      for (const raw of allEntries) {
-        try {
-          const val = typeof raw === 'string' ? raw : (raw as Record<string, unknown>)?.value;
-          if (!val) continue;
-          const entry = JSON.parse(typeof val === 'string' ? val : JSON.stringify(val));
-          if (entry.targetPersonnelId === personnelId) {
-            entries.push(entry);
-          }
-        } catch {
-          // Skip unparseable entries
-        }
-      }
-
-      // Sort descending by timestamp
-      entries.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-      return entries.slice(0, limit);
-    } catch (error) {
-      log.error('Failed to fetch audit entries', error);
-      return [];
-    }
+    const entries = await readEntries();
+    return entries.filter((entry) => entry.targetPersonnelId === personnelId).slice(0, limit);
   },
 
-  /**
-   * Fetch all audit entries (most recent first, capped).
-   */
+  /** All audit entries (most recent first, capped). A read that fails throws. */
   async getAll(limit: number = 100): Promise<PermissionAuditEntry[]> {
-    try {
-      const allEntries = await kv.getByPrefix(AUDIT_PREFIX);
-      const entries: PermissionAuditEntry[] = [];
-
-      for (const raw of allEntries) {
-        try {
-          const val = typeof raw === 'string' ? raw : (raw as Record<string, unknown>)?.value;
-          if (!val) continue;
-          const entry = JSON.parse(typeof val === 'string' ? val : JSON.stringify(val));
-          entries.push(entry);
-        } catch {
-          // Skip unparseable entries
-        }
-      }
-
-      entries.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-      return entries.slice(0, limit);
-    } catch (error) {
-      log.error('Failed to fetch all audit entries', error);
-      return [];
-    }
+    return (await readEntries()).slice(0, limit);
   },
 };

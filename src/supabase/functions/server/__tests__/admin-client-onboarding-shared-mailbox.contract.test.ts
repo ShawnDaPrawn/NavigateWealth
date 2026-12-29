@@ -92,7 +92,9 @@ const admin = {
 
   getUserById: vi.fn(async (id: string) => {
     const user = authUsers.get(id);
-    return user ? { data: { user }, error: null } : { data: null, error: new Error('not found') };
+    return user
+      ? { data: { user }, error: null }
+      : { data: { user: null }, error: { message: 'User not found', status: 404 } };
   }),
 
   updateUserById: vi.fn(
@@ -349,6 +351,17 @@ describe('linkExistingClientToSharedMailbox — the repair for existing records'
 
     expect(result.success).toBe(false);
     expect(result.errorCode).toBe('NOT_FOUND');
+  });
+
+  it('does not call a client missing when the lookup failed', async () => {
+    admin.getUserById.mockResolvedValueOnce({
+      data: { user: null },
+      error: { message: 'Database error finding user', status: 500 },
+    } as never);
+
+    await expect(
+      AdminClientOnboardingService.linkExistingClientToSharedMailbox('some-user', ADMIN_ID),
+    ).rejects.toMatchObject({ status: 500 });
   });
 });
 

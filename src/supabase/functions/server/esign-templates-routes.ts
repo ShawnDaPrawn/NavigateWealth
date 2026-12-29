@@ -10,9 +10,11 @@
  * service functions used only here move with it. Behaviour-preserving; the
  * contract suite is the guard.
  */
-import { Hono } from 'npm:hono';
+import { Hono, type Context } from 'npm:hono';
+import type { ContentfulStatusCode } from 'npm:hono/utils/http-status';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getAuthContext, AuthError, requireAdmin } from './auth-mw.ts';
+import { APIError } from './error.middleware.ts';
 import { rateLimit } from './esign-rate-limit.ts';
 import { requireIdempotency } from './idempotency.ts';
 import { resolveFirmId, ensureStorageBuckets } from './esign-route-helpers.ts';
@@ -37,6 +39,17 @@ import {
 const log = createModuleLogger('esign-templates-routes');
 
 const templatesRoutes = new Hono();
+
+/** A refusal goes out with its own status, anything else as a 500 that is logged. */
+function failed(c: Context, error: unknown, fallback: string) {
+  if (error instanceof AuthError) return c.json({ error: 'Unauthorized' }, 401);
+  log.error(`${fallback}:`, error);
+  const status = error instanceof APIError ? error.statusCode : 500;
+  return c.json(
+    { error: error instanceof Error ? error.message : fallback },
+    status as ContentfulStatusCode,
+  );
+}
 
 templatesRoutes.post(
   '/templates',
@@ -78,20 +91,9 @@ templatesRoutes.post(
         });
       }
 
-      if (!template) {
-        return c.json({ error: 'Failed to create template' }, 500);
-      }
-
       return c.json({ template });
     } catch (error: unknown) {
-      if (error instanceof AuthError) {
-        return c.json({ error: 'Unauthorized' }, 401);
-      }
-      log.error('Create template error:', error);
-      return c.json(
-        { error: error instanceof Error ? error.message : 'Failed to create template' },
-        500,
-      );
+      return failed(c, error, 'Failed to create template');
     }
   },
 );
@@ -106,14 +108,7 @@ templatesRoutes.get('/templates', requireAdmin, async (c) => {
     const templates = await listTemplates();
     return c.json({ templates });
   } catch (error: unknown) {
-    if (error instanceof AuthError) {
-      return c.json({ error: 'Unauthorized' }, 401);
-    }
-    log.error('List templates error:', error);
-    return c.json(
-      { error: error instanceof Error ? error.message : 'Failed to list templates' },
-      500,
-    );
+    return failed(c, error, 'Failed to list templates');
   }
 });
 
@@ -133,14 +128,7 @@ templatesRoutes.get('/templates/:templateId', requireAdmin, async (c) => {
 
     return c.json({ template });
   } catch (error: unknown) {
-    if (error instanceof AuthError) {
-      return c.json({ error: 'Unauthorized' }, 401);
-    }
-    log.error('Get template error:', error);
-    return c.json(
-      { error: error instanceof Error ? error.message : 'Failed to get template' },
-      500,
-    );
+    return failed(c, error, 'Failed to get template');
   }
 });
 
@@ -161,14 +149,7 @@ templatesRoutes.put('/templates/:templateId', requireAdmin, async (c) => {
 
     return c.json({ template: updated });
   } catch (error: unknown) {
-    if (error instanceof AuthError) {
-      return c.json({ error: 'Unauthorized' }, 401);
-    }
-    log.error('Update template error:', error);
-    return c.json(
-      { error: error instanceof Error ? error.message : 'Failed to update template' },
-      500,
-    );
+    return failed(c, error, 'Failed to update template');
   }
 });
 
@@ -205,14 +186,7 @@ templatesRoutes.post('/templates/:templateId/from-envelope', requireAdmin, async
 
     return c.json({ template: updated });
   } catch (error: unknown) {
-    if (error instanceof AuthError) {
-      return c.json({ error: 'Unauthorized' }, 401);
-    }
-    log.error('Sync template from envelope error:', error);
-    return c.json(
-      { error: error instanceof Error ? error.message : 'Failed to sync template' },
-      500,
-    );
+    return failed(c, error, 'Failed to sync template');
   }
 });
 
@@ -302,14 +276,7 @@ templatesRoutes.post('/templates/:templateId/materialise-draft', requireAdmin, a
       documents: cloned.documents,
     });
   } catch (error: unknown) {
-    if (error instanceof AuthError) {
-      return c.json({ error: 'Unauthorized' }, 401);
-    }
-    log.error('Materialise template draft error:', error);
-    return c.json(
-      { error: error instanceof Error ? error.message : 'Failed to start from template' },
-      500,
-    );
+    return failed(c, error, 'Failed to start from template');
   }
 });
 
@@ -329,14 +296,7 @@ templatesRoutes.delete('/templates/:templateId', requireAdmin, async (c) => {
 
     return c.json({ success: true });
   } catch (error: unknown) {
-    if (error instanceof AuthError) {
-      return c.json({ error: 'Unauthorized' }, 401);
-    }
-    log.error('Delete template error:', error);
-    return c.json(
-      { error: error instanceof Error ? error.message : 'Failed to delete template' },
-      500,
-    );
+    return failed(c, error, 'Failed to delete template');
   }
 });
 
@@ -366,14 +326,7 @@ templatesRoutes.post('/templates/:templateId/use', requireAdmin, async (c) => {
       template,
     });
   } catch (error: unknown) {
-    if (error instanceof AuthError) {
-      return c.json({ error: 'Unauthorized' }, 401);
-    }
-    log.error('Use template error:', error);
-    return c.json(
-      { error: error instanceof Error ? error.message : 'Failed to use template' },
-      500,
-    );
+    return failed(c, error, 'Failed to use template');
   }
 });
 
@@ -388,14 +341,7 @@ templatesRoutes.get('/templates/:templateId/versions', requireAdmin, async (c) =
     const versions = await listTemplateVersions(templateId);
     return c.json({ versions });
   } catch (error: unknown) {
-    if (error instanceof AuthError) {
-      return c.json({ error: 'Unauthorized' }, 401);
-    }
-    log.error('List template versions error:', error);
-    return c.json(
-      { error: error instanceof Error ? error.message : 'Failed to list versions' },
-      500,
-    );
+    return failed(c, error, 'Failed to list versions');
   }
 });
 
@@ -419,14 +365,7 @@ templatesRoutes.get('/templates/:templateId/versions/:version', requireAdmin, as
     }
     return c.json({ template });
   } catch (error: unknown) {
-    if (error instanceof AuthError) {
-      return c.json({ error: 'Unauthorized' }, 401);
-    }
-    log.error('Get template version error:', error);
-    return c.json(
-      { error: error instanceof Error ? error.message : 'Failed to load version' },
-      500,
-    );
+    return failed(c, error, 'Failed to load version');
   }
 });
 

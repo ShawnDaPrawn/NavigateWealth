@@ -178,18 +178,39 @@ describe('template snapshots', () => {
     expect(kvStore.get(keys.template('saved'))).toEqual(saved);
   });
 
-  it.each(['no documents', 'missing path', 'download failure', 'upload failure'])(
-    'leaves the template index untouched on %s',
-    async (failure) => {
-      if (failure === 'no documents') kvStore.set(docs, []);
-      if (failure === 'missing path') kvStore.set(docs, [{ document_id: 'a' }]);
-      if (failure === 'download failure') io.download.mockResolvedValueOnce(null);
-      if (failure === 'upload failure') io.upload.mockResolvedValueOnce({ error: 'full' });
-      expect(await post('', source, 500)).toEqual({ error: 'Failed to create template' });
-      expect(kvStore.has(keys.templatesList())).toBe(false);
-      expect(io.document).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    ['no documents', 409, 'This document has no file yet, so it cannot be saved as a template.'],
+    [
+      'missing path',
+      409,
+      'The file "template.pdf" is no longer in storage, so the template was not saved.',
+    ],
+    [
+      'download failure',
+      500,
+      'The file "a.pdf" could not be read, so the template was not saved. Please try again.',
+    ],
+    [
+      'upload failure',
+      500,
+      'The file "a.pdf" could not be copied, so the template was not saved. Please try again.',
+    ],
+  ])('says why on %s, and leaves the template index untouched', async (failure, status, error) => {
+    if (failure === 'no documents') kvStore.set(docs, []);
+    if (failure === 'missing path') kvStore.set(docs, [{ document_id: 'a' }]);
+    if (failure === 'download failure') io.download.mockResolvedValueOnce(null);
+    if (failure === 'upload failure') io.upload.mockResolvedValueOnce({ error: 'full' });
+    expect(await post('', source, status)).toEqual({ error });
+    expect(kvStore.has(keys.templatesList())).toBe(false);
+    expect(io.document).not.toHaveBeenCalled();
+  });
+
+  it('says so when the document the template should come from is gone', async () => {
+    kvStore.delete(envelope);
+    expect(await post('', source, 404)).toEqual({
+      error: 'This document no longer exists, so it cannot be saved as a template.',
+    });
+  });
 });
 
 async function materialise(id: string) {
@@ -234,9 +255,13 @@ describe('draft materialisation', () => {
     kvStore.set(keys.template('empty'), { id: 'empty' });
     await post('/empty/materialise-draft', {}, 400);
     io.download.mockResolvedValueOnce(null);
-    expect((await post(draft, {}, 500)).error).toContain('Failed to load');
+    expect(await post(draft, {}, 500)).toEqual({
+      error: 'The template\'s file "template.pdf" could not be read. Please try again.',
+    });
     io.upload.mockResolvedValueOnce({ error: 'storage unavailable' });
-    expect(await post(draft, {}, 500)).toEqual({ error: 'storage unavailable' });
+    expect(await post(draft, {}, 500)).toEqual({
+      error: 'The template\'s file "template.pdf" could not be copied. Please try again.',
+    });
     expect(io.create).not.toHaveBeenCalled();
   });
 

@@ -7,7 +7,9 @@
  *
  * Consumers should prefer `enqueue()` over writing keys directly so the
  * index + counter stay consistent. Reads use `list()` which tolerates a
- * corrupt or missing index gracefully.
+ * corrupt or missing index gracefully. A read that FAILS throws: the index is
+ * written back whole, so taking a failure for "no notifications" would empty
+ * the person's list.
  *
  * This module is intentionally decoupled from email/webhook delivery — a
  * single sender action (completion, decline, expiry, reminder) fans out
@@ -53,12 +55,8 @@ export interface InAppNotification {
 }
 
 async function readIndex(userId: string): Promise<string[]> {
-  try {
-    const raw = await kv.get(EsignKeys.notificationsByUser(userId));
-    return Array.isArray(raw) ? raw : [];
-  } catch {
-    return [];
-  }
+  const raw = await kv.get(EsignKeys.notificationsByUser(userId));
+  return Array.isArray(raw) ? raw : [];
 }
 
 async function writeIndex(userId: string, ids: string[]): Promise<void> {
@@ -66,12 +64,8 @@ async function writeIndex(userId: string, ids: string[]): Promise<void> {
 }
 
 async function readUnread(userId: string): Promise<number> {
-  try {
-    const raw = await kv.get(EsignKeys.notificationsUnread(userId));
-    return typeof raw === 'number' && raw >= 0 ? raw : 0;
-  } catch {
-    return 0;
-  }
+  const raw = await kv.get(EsignKeys.notificationsUnread(userId));
+  return typeof raw === 'number' && raw >= 0 ? raw : 0;
 }
 
 async function writeUnread(userId: string, count: number): Promise<void> {
@@ -155,42 +149,32 @@ export async function list(
 
 /** Mark a single notification as read. Idempotent. */
 export async function markRead(userId: string, notificationId: string): Promise<boolean> {
-  try {
-    const record = await kv.get(EsignKeys.notification(notificationId));
-    if (!record || record.user_id !== userId) return false;
-    if (record.read_at) return true;
+  const record = await kv.get(EsignKeys.notification(notificationId));
+  if (!record || record.user_id !== userId) return false;
+  if (record.read_at) return true;
 
-    const updated: InAppNotification = {
-      ...record,
-      read_at: new Date().toISOString(),
-    };
-    await kv.set(EsignKeys.notification(notificationId), updated);
+  const updated: InAppNotification = {
+    ...record,
+    read_at: new Date().toISOString(),
+  };
+  await kv.set(EsignKeys.notification(notificationId), updated);
 
-    const unread = await readUnread(userId);
-    await writeUnread(userId, unread - 1);
-    return true;
-  } catch (error: unknown) {
-    log.warn('Failed to mark notification read', { error: String(error) });
-    return false;
-  }
+  const unread = await readUnread(userId);
+  await writeUnread(userId, unread - 1);
+  return true;
 }
 
 /** Mark every notification in the user's queue as read. */
 export async function markAllRead(userId: string): Promise<number> {
-  try {
-    const index = await readIndex(userId);
-    const now = new Date().toISOString();
-    let changed = 0;
-    for (const id of index) {
-      const record = await kv.get(EsignKeys.notification(id));
-      if (!record || record.read_at) continue;
-      await kv.set(EsignKeys.notification(id), { ...record, read_at: now });
-      changed += 1;
-    }
-    await writeUnread(userId, 0);
-    return changed;
-  } catch (error: unknown) {
-    log.warn('Failed to mark all notifications read', { error: String(error) });
-    return 0;
+  const index = await readIndex(userId);
+  const now = new Date().toISOString();
+  let changed = 0;
+  for (const id of index) {
+    const record = await kv.get(EsignKeys.notification(id));
+    if (!record || record.read_at) continue;
+    await kv.set(EsignKeys.notification(id), { ...record, read_at: now });
+    changed += 1;
   }
+  await writeUnread(userId, 0);
+  return changed;
 }

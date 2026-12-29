@@ -7,7 +7,7 @@
 import { createClient } from './supabase-sdk.ts';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
-import { NotFoundError } from './error.middleware.ts';
+import { APIError, NotFoundError } from './error.middleware.ts';
 import type {
   Client,
   ClientFilters,
@@ -302,9 +302,13 @@ export class ClientsService {
       error,
     } = await supabase.auth.admin.getUserById(clientId);
 
-    if (error || !user) {
-      throw new NotFoundError('Client not found');
+    // "Not found" only when that is the answer: a service that did not answer
+    // says nothing about the client.
+    if (error && error.status !== 404) {
+      log.error('getClientById: the account could not be read', error);
+      throw new APIError('This client could not be read just now. Please try again.', 500);
     }
+    if (!user) throw new NotFoundError('Client not found');
 
     // Get profile
     const profile = await kv.get(`user_profile:${clientId}:personal_info`);

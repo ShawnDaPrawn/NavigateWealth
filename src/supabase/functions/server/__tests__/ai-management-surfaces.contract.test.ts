@@ -114,14 +114,17 @@ describe('GET /surfaces', () => {
     expect((await read()).libraries).toEqual({ general: 2, advanced: 1, team: 1 });
   });
 
-  it('still describes the surfaces when the model or the library cannot be read', async () => {
+  it('still describes the surfaces when the model cannot be read', async () => {
     models.resolvePreferredModel.mockRejectedValue(new Error('probe failed'));
-    kb.getAllEntries.mockRejectedValue(new Error('kv down'));
-
     const body = await read();
-
     expect(body.surfaces.map((surface) => surface.model)).toEqual([null, null, null]);
-    expect(body.libraries).toEqual({ general: 0, advanced: 0, team: 0 });
+  });
+
+  it('does not call a library empty that could not be read', async () => {
+    kb.getAllEntries.mockRejectedValue(new Error('kv down'));
+    const answer = await app.request('/surfaces');
+    expect(answer.status).toBe(500);
+    expect(await answer.text()).not.toMatch(/libraries|kv down/);
   });
 
   it('says when no OpenAI key is configured', async () => {

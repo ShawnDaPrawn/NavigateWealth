@@ -64,7 +64,10 @@ adminAuthRoutes.post(
       return c.json({ success: true, message: 'Rate limits cleared successfully' }, 200);
     } catch (error) {
       log.error('clear-rate-limit failed', error);
-      return c.json({ error: 'Internal server error' }, 500);
+      return c.json(
+        { error: 'The lockout could not be lifted. Please try again in a moment.' },
+        500,
+      );
     }
   },
 );

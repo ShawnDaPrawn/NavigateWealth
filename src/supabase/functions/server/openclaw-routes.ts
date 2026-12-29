@@ -1,5 +1,6 @@
 import { Hono } from 'npm:hono';
 import { requireAdmin } from './auth-mw.ts';
+import { asyncHandler } from './error.middleware.ts';
 import { constantTimeEqual } from './crypto-utils.ts';
 import * as kv from './kv_store.tsx';
 import { logger as log } from './stderr-logger.ts';
@@ -37,11 +38,19 @@ function hasValidOpenClawSecret(c: {
   return constantTimeEqual(explicit, expected) || constantTimeEqual(bearer, expected);
 }
 
+/**
+ * Put the event on the list of the latest hundred. The event itself is stored by
+ * then, so a list that cannot be read is left as it is: writing it anew would
+ * take the other events off it.
+ */
 async function appendEventSummary(summary: OpenClawEventSummary) {
-  const current = (await kv.get(OPENCLAW_EVENT_HISTORY_KEY).catch(() => [])) as
-    OpenClawEventSummary[] | null;
-  const history = Array.isArray(current) ? current : [];
-  await kv.set(OPENCLAW_EVENT_HISTORY_KEY, [summary, ...history].slice(0, 100));
+  try {
+    const current = await kv.get(OPENCLAW_EVENT_HISTORY_KEY);
+    const history = Array.isArray(current) ? (current as OpenClawEventSummary[]) : [];
+    await kv.set(OPENCLAW_EVENT_HISTORY_KEY, [summary, ...history].slice(0, 100));
+  } catch (error) {
+    log.warn('OpenClaw event stored, but not put on the list of the latest', { error });
+  }
 }
 
 app.get('/health', (c) => {
@@ -67,11 +76,14 @@ app.get('/capabilities', requireAdmin, (c) => {
   });
 });
 
-app.get('/events/latest', requireAdmin, async (c) => {
-  const events = (await kv.get(OPENCLAW_EVENT_HISTORY_KEY).catch(() => [])) as
-    OpenClawEventSummary[] | null;
-  return c.json({ success: true, events: Array.isArray(events) ? events : [] });
-});
+app.get(
+  '/events/latest',
+  requireAdmin,
+  asyncHandler(async (c) => {
+    const events = (await kv.get(OPENCLAW_EVENT_HISTORY_KEY)) as OpenClawEventSummary[] | null;
+    return c.json({ success: true, events: Array.isArray(events) ? events : [] });
+  }),
+);
 
 app.post('/events', async (c) => {
   if (!getOpenClawSecret()) {

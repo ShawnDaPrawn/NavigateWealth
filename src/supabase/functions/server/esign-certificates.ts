@@ -338,18 +338,8 @@ export async function generateCompletionCertificate(
  * Check if envelope is eligible for certificate generation
  */
 export async function isEligibleForCertificate(envelopeId: string): Promise<boolean> {
-  try {
-    const envelope = await kv.get(`esign:envelope:${envelopeId}`);
-
-    if (!envelope) {
-      return false;
-    }
-
-    return envelope.status === 'completed';
-  } catch (error) {
-    log.error('Check eligibility exception:', error);
-    return false;
-  }
+  const envelope = await kv.get(`esign:envelope:${envelopeId}`);
+  return envelope?.status === 'completed';
 }
 
 /**
@@ -362,24 +352,16 @@ export async function getCertificate(envelopeId: string): Promise<{
   hash?: string;
   generatedAt?: string;
 }> {
-  try {
-    const certificate = await kv.get(`esign:certificate:${envelopeId}`);
+  const certificate = await kv.get(`esign:certificate:${envelopeId}`);
+  if (!certificate) return { exists: false };
 
-    if (!certificate) {
-      return { exists: false };
-    }
-
-    return {
-      exists: true,
-      certificateId: certificate.id,
-      storagePath: certificate.storage_path,
-      hash: certificate.hash,
-      generatedAt: certificate.generated_at,
-    };
-  } catch (error) {
-    log.error('Get certificate exception:', error);
-    return { exists: false };
-  }
+  return {
+    exists: true,
+    certificateId: certificate.id,
+    storagePath: certificate.storage_path,
+    hash: certificate.hash,
+    generatedAt: certificate.generated_at,
+  };
 }
 
 /**

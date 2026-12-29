@@ -18,6 +18,7 @@ const PASSWORD = 'Invented-Pass-1';
 const gotrue = vi.hoisted(() => ({
   sessions: new Set<string>(),
   signInError: null as { message: string; status?: number } | null,
+  lookupError: null as { message: string; status?: number } | null,
   recoveryLink: vi.fn(),
 }));
 
@@ -44,8 +45,8 @@ vi.mock('../supabase-sdk.ts', () => ({
     auth: {
       admin: {
         getUserById: async (id: string) => ({
-          data: { user: { id, email: 'first@example.org' } },
-          error: null,
+          data: { user: gotrue.lookupError ? null : { id, email: 'first@example.org' } },
+          error: gotrue.lookupError,
         }),
         updateUserById: async () => ({ data: {}, error: null }),
         generateLink: gotrue.recoveryLink,
@@ -80,11 +81,21 @@ const changeEmail = (currentPassword: string) =>
   post('/email-change/request', { newEmail: 'second@example.org', currentPassword });
 const changePassword = (currentPassword: string, newPassword = 'Kh1mba!Zwelithu#7') =>
   post('/password', { currentPassword, newPassword });
+/** The code of the second step is made for one session, so the token names it. */
+const sendCode = () =>
+  app.request(`/${owner}/2fa/send-code`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer x.${btoa(JSON.stringify({ session_id: 'this-browser' }))}.x`,
+      'x-test-role': 'client',
+    },
+  });
 
 beforeEach(() => {
   kvStore.clear();
   vi.stubGlobal('Deno', { env: { get: () => 'test' } });
   gotrue.signInError = null;
+  gotrue.lookupError = null;
   gotrue.sessions = new Set(['this-browser', 'phone']);
   gotrue.recoveryLink.mockResolvedValue({
     data: { properties: { action_link: 'https://example.com/recover' } },
@@ -95,6 +106,22 @@ beforeEach(() => {
 it('keeps the person signed in everywhere when they start an email change', async () => {
   expect((await changeEmail(PASSWORD)).status).toBe(200);
   expect([...gotrue.sessions]).toEqual(['this-browser', 'phone']);
+});
+
+it.each([
+  [404, { message: 'User not found', status: 404 }, 'User not found'],
+  [
+    500,
+    { message: 'Database error finding user', status: 500 },
+    'Your account could not be read just now. Please try again.',
+  ],
+])('answers %i when the account lookup says %j', async (status, lookupError, words) => {
+  gotrue.lookupError = lookupError;
+  for (const ask of [() => changeEmail(PASSWORD), () => changePassword(PASSWORD), sendCode]) {
+    const response = await ask();
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ success: false, error: words });
+  }
 });
 
 it('ends every session but this one when they change their password', async () => {

@@ -159,28 +159,25 @@ Every response you give falls under general financial information, not personal 
 // SERVICE METHODS
 // ============================================================================
 
-/**
- * Get the current Vasco feature flag status
- */
+/** Off until an admin switches it on. */
+const switchedOff = (): VascoConfig => ({
+  enabled: false,
+  updatedAt: new Date().toISOString(),
+  updatedBy: 'system',
+});
+
+/** The switch as it is stored, for the admin who sets it. A read that fails throws. */
+export async function getVascoConfig(): Promise<VascoConfig> {
+  return ((await kv.get(FEATURE_FLAG_KEY)) as VascoConfig | null) ?? switchedOff();
+}
+
+/** Whether visitors may ask now: off, too, while the switch cannot be read. */
 export async function getVascoStatus(): Promise<VascoConfig> {
   try {
-    const config = await kv.get(FEATURE_FLAG_KEY);
-    if (!config) {
-      // Default: disabled until explicitly enabled
-      return {
-        enabled: false,
-        updatedAt: new Date().toISOString(),
-        updatedBy: 'system',
-      };
-    }
-    return config as VascoConfig;
+    return await getVascoConfig();
   } catch (error) {
     log.error('Failed to get Vasco status', error);
-    return {
-      enabled: false,
-      updatedAt: new Date().toISOString(),
-      updatedBy: 'system',
-    };
+    return switchedOff();
   }
 }
 

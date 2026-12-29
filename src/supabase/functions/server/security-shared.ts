@@ -70,6 +70,16 @@ export function logSafeError(context: string, error: unknown) {
   return message;
 }
 
+/** The sign-in account, or null when there is none. A lookup that fails throws. */
+export async function signInAccount(userId: string) {
+  const { data, error } = await getSupabase().auth.admin.getUserById(userId);
+  if (error && error.status !== 404) {
+    log.error('A sign-in account could not be read', error);
+    throw new Error('Your account could not be read just now. Please try again.');
+  }
+  return data?.user ?? null;
+}
+
 export interface ActivityLogEntry {
   id: string;
   userId: string;

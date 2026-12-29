@@ -26,6 +26,8 @@ import { requireAdmin, requireAuth } from './auth-mw.ts';
 const app = new Hono();
 const log = createModuleLogger('integrations-schema');
 
+const NOT_READ = 'The fields could not be read just now. Please try again in a moment.';
+
 // GET /schemas
 /**
  * SECURITY (2026-08-24, roadmap §5.5 route classification): these three READ
@@ -54,9 +56,10 @@ app.get('/schemas', requireAuth, async (c) => {
 
     return c.json(schema || { fields: [] });
   } catch (e) {
-    log.error('Error fetching schema, returning default:', e as Error, { categoryId });
-    const defaultSchema = DEFAULT_SCHEMAS[categoryId] || { fields: [] };
-    return c.json(defaultSchema);
+    // Not the built-in fields instead: whoever edits those and saves them
+    // replaces the practice's own.
+    log.error('Error fetching schema:', e as Error, { categoryId });
+    return c.json({ error: NOT_READ }, 500);
   }
 });
 
@@ -90,8 +93,8 @@ app.get('/schemas/batch', requireAuth, async (c) => {
 
     return c.json({ schemas: allSchemas });
   } catch (e) {
-    log.error('Error fetching batch schemas, returning defaults:', e as Error);
-    return c.json({ schemas: DEFAULT_SCHEMAS });
+    log.error('Error fetching batch schemas:', e as Error);
+    return c.json({ error: NOT_READ }, 500);
   }
 });
 
@@ -110,7 +113,7 @@ app.get('/custom-keys', requireAuth, async (c) => {
     return c.json({ customKeys });
   } catch (e) {
     log.error('Error fetching custom keys:', e);
-    return c.json({ customKeys: [] });
+    return c.json({ error: NOT_READ }, 500);
   }
 });
 

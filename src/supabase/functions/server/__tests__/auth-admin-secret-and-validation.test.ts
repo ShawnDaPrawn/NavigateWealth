@@ -122,6 +122,16 @@ describe('clear-rate-limit', () => {
     expect(clearRateLimit).not.toHaveBeenCalled();
   });
 
+  it('does not say that a lockout is lifted when it is not', async () => {
+    clearRateLimit.mockRejectedValueOnce(new Error('database down'));
+    const res = await post('/clear-rate-limit', { email: 'a@b.com' }, 'super_admin');
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe(
+      'The lockout could not be lifted. Please try again in a moment.',
+    );
+    expect(auditRecord).not.toHaveBeenCalled();
+  });
+
   it('clears the normalised account bucket and records who did it', async () => {
     const res = await post('/clear-rate-limit', { email: '  A@B.com ' }, 'super_admin');
     expect(res.status).toBe(200);

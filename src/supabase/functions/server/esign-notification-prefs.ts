@@ -85,14 +85,11 @@ const DEFAULT_MODE: SenderNotificationMode = 'every_event';
 // PREFERENCE CRUD
 // ============================================================================
 
+/** A read that fails throws: `setPreferences` writes back what it is given here. */
 export async function getPreferences(userId: string): Promise<NotificationPreferences> {
-  try {
-    const stored = await kv.get(KEYS.userPrefs(userId));
-    if (stored && typeof stored === 'object' && 'mode' in stored) {
-      return stored as NotificationPreferences;
-    }
-  } catch (err) {
-    log.warn(`Prefs read failed for ${userId}: ${getErrMsg(err)}`);
+  const stored = await kv.get(KEYS.userPrefs(userId));
+  if (stored && typeof stored === 'object' && 'mode' in stored) {
+    return stored as NotificationPreferences;
   }
   return {
     userId,
@@ -145,7 +142,10 @@ export async function shouldDeliverSenderEvent(
       mode: DEFAULT_MODE,
     };
   }
-  const prefs = await getPreferences(userId);
+  // Better one email too many than a signature nobody hears of.
+  const prefs: Pick<NotificationPreferences, 'mode' | 'perEvent'> = await getPreferences(
+    userId,
+  ).catch(() => ({ mode: DEFAULT_MODE }));
   const mode = prefs.mode;
 
   // Per-event override takes precedence.
