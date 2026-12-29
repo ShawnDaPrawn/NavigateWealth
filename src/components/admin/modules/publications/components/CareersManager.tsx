@@ -27,24 +27,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../../../ui/alert-dialog';
-import {
-  Briefcase,
-  Plus,
-  Trash2,
-  Loader2,
-  Save,
-  ChevronLeft,
-  Eye,
-  MapPin,
-  Clock,
-  Calendar,
-} from 'lucide-react';
+import { Briefcase, Plus, Trash2, Eye, MapPin, Clock, Calendar } from 'lucide-react';
 import { toast } from 'sonner';
 import { projectId, publicAnonKey } from '../../../../../utils/supabase/info';
 import { createClient } from '../../../../../utils/supabase/client';
-import { ErrorState, FormErrorBanner, PageHeader } from '../../../layout/page';
+import { ErrorState, FormErrorBanner } from '../../../layout/page';
 import { Switch } from '../../../../ui/switch';
 import { useSubPage } from '../hooks/useSubPage';
+import { SubPageForm } from './SubPageForm';
 import { WordListField } from './WordListField';
 
 // ============================================================================
@@ -324,191 +314,175 @@ export function CareersManager() {
 
   if (dialogOpen) {
     return (
-      <div className="space-y-6">
-        <button
-          type="button"
-          onClick={() => setPageId(null)}
-          className="inline-flex w-fit items-center gap-1 rounded text-sm text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
-        >
-          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          Careers
-        </button>
-        <PageHeader
-          title={editingId ? 'Edit job listing' : 'Add job listing'}
-          actions={
-            <>
-              <Button variant="outline" onClick={() => setPageId(null)} disabled={saving}>
-                Cancel
-              </Button>
-              <Button onClick={handleSave} disabled={saving}>
-                {saving ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Save className="h-4 w-4" aria-hidden="true" />
-                )}
-                {editingId ? 'Save changes' : 'Create listing'}
-              </Button>
-            </>
-          }
-        />
-        <FormErrorBanner
-          count={formErrorCount}
-          action={editingId ? 'save the changes' : 'create listing'}
-        />
-        <div className="max-w-3xl rounded-xl border border-nw-line bg-white p-6">
-          <div className="space-y-4 py-2">
-            {/* Title */}
+      <SubPageForm
+        key={pageId}
+        list="Careers"
+        title={editingId ? 'Edit job listing' : 'Add job listing'}
+        saveLabel={editingId ? 'Save changes' : 'Create listing'}
+        saving={saving}
+        onSave={() => void handleSave()}
+        onClose={() => setPageId(null)}
+        errors={
+          <>
+            <FormErrorBanner
+              count={formErrorCount}
+              action={editingId ? 'save the changes' : 'create listing'}
+            />
+            {formErrorCount > 0 && (
+              <p className="sr-only" role="alert">
+                {[nameError, secondError].filter(Boolean).join('. ')}
+              </p>
+            )}
+          </>
+        }
+      >
+        <div className="space-y-4 py-2">
+          {/* Title */}
+          <div className="space-y-1.5">
+            <Label htmlFor="jl-title">
+              Job title <span className="text-red-500">*</span>
+            </Label>
+            <Input
+              id="jl-title"
+              aria-invalid={Boolean(nameError)}
+              aria-describedby={nameError ? 'jl-title-error' : undefined}
+              className={nameError ? 'border-red-500' : undefined}
+              value={form.title}
+              onChange={(e) => updateForm('title', e.target.value)}
+              placeholder="e.g. Senior Wealth Advisor"
+            />
+            {nameError && (
+              <p id="jl-title-error" className="text-xs text-red-600">
+                {nameError}
+              </p>
+            )}
+          </div>
+
+          {/* Category & Type */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="jl-title">
-                Job title <span className="text-red-500">*</span>
+              <Label htmlFor="jl-category">
+                Category <span className="text-red-500">*</span>
               </Label>
-              <Input
-                id="jl-title"
-                aria-invalid={Boolean(nameError)}
-                aria-describedby={nameError ? 'jl-title-error' : undefined}
-                className={nameError ? 'border-red-500' : undefined}
-                value={form.title}
-                onChange={(e) => updateForm('title', e.target.value)}
-                placeholder="e.g. Senior Wealth Advisor"
-              />
-              {nameError && (
-                <p id="jl-title-error" className="text-xs text-red-600">
-                  {nameError}
+              <select
+                id="jl-category"
+                aria-invalid={Boolean(secondError)}
+                aria-describedby={secondError ? 'jl-category-error' : undefined}
+                value={form.category}
+                onChange={(e) => updateForm('category', e.target.value)}
+                className={`w-full h-9 px-3 rounded-md border bg-background text-sm ${secondError ? 'border-red-500' : 'border-input'}`}
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              {secondError && (
+                <p id="jl-category-error" className="text-xs text-red-600">
+                  {secondError}
                 </p>
               )}
             </div>
-
-            {/* Category & Type */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="jl-category">
-                  Category <span className="text-red-500">*</span>
-                </Label>
-                <select
-                  id="jl-category"
-                  aria-invalid={Boolean(secondError)}
-                  aria-describedby={secondError ? 'jl-category-error' : undefined}
-                  value={form.category}
-                  onChange={(e) => updateForm('category', e.target.value)}
-                  className={`w-full h-9 px-3 rounded-md border bg-background text-sm ${secondError ? 'border-red-500' : 'border-input'}`}
-                >
-                  {CATEGORIES.map((c) => (
-                    <option key={c.value} value={c.value}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-                {secondError && (
-                  <p id="jl-category-error" className="text-xs text-red-600">
-                    {secondError}
-                  </p>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="jl-type">Employment Type</Label>
-                <select
-                  id="jl-type"
-                  value={form.type}
-                  onChange={(e) => updateForm('type', e.target.value)}
-                  className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm"
-                >
-                  {JOB_TYPES.map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Location & Closing Date */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="jl-location">Location</Label>
-                <Input
-                  id="jl-location"
-                  value={form.location}
-                  onChange={(e) => updateForm('location', e.target.value)}
-                  placeholder="Pretoria, South Africa"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="jl-closing">Closing Date</Label>
-                <Input
-                  id="jl-closing"
-                  type="date"
-                  value={form.closingDate}
-                  onChange={(e) => updateForm('closingDate', e.target.value)}
-                />
-              </div>
-            </div>
-
-            {/* Description */}
             <div className="space-y-1.5">
-              <Label htmlFor="jl-desc">Description</Label>
-              <Textarea
-                id="jl-desc"
-                value={form.description}
-                onChange={(e) => updateForm('description', e.target.value)}
-                placeholder="Describe the role, responsibilities, and what the candidate can expect..."
-                rows={4}
+              <Label htmlFor="jl-type">Employment Type</Label>
+              <select
+                id="jl-type"
+                value={form.type}
+                onChange={(e) => updateForm('type', e.target.value)}
+                className="w-full h-9 px-3 rounded-md border border-input bg-background text-sm"
+              >
+                {JOB_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Location & Closing Date */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="jl-location">Location</Label>
+              <Input
+                id="jl-location"
+                value={form.location}
+                onChange={(e) => updateForm('location', e.target.value)}
+                placeholder="Pretoria, South Africa"
               />
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="jl-closing">Closing Date</Label>
+              <Input
+                id="jl-closing"
+                type="date"
+                value={form.closingDate}
+                onChange={(e) => updateForm('closingDate', e.target.value)}
+              />
+            </div>
+          </div>
 
-            {/* Requirements */}
-            <WordListField
-              key={`requirements-${pageId}`}
-              look="lines"
-              label="Requirements"
-              addLabel="Add requirement"
-              words={form.requirements}
-              onChange={(words) => updateForm('requirements', words)}
+          {/* Description */}
+          <div className="space-y-1.5">
+            <Label htmlFor="jl-desc">Description</Label>
+            <Textarea
+              id="jl-desc"
+              value={form.description}
+              onChange={(e) => updateForm('description', e.target.value)}
+              placeholder="Describe the role, responsibilities, and what the candidate can expect..."
+              rows={4}
             />
+          </div>
 
-            {/* Benefits */}
-            <WordListField
-              key={`benefits-${pageId}`}
-              look="lines"
-              label="Benefits"
-              addLabel="Add benefit"
-              words={form.benefits}
-              onChange={(words) => updateForm('benefits', words)}
-            />
+          {/* Requirements */}
+          <WordListField
+            key={`requirements-${pageId}`}
+            look="lines"
+            label="Requirements"
+            addLabel="Add requirement"
+            words={form.requirements}
+            onChange={(words) => updateForm('requirements', words)}
+          />
 
-            {/* Sort order & Active */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="jl-sort">Display Order</Label>
-                <NumberInputField
-                  id="jl-sort"
-                  value={form.sortOrder}
-                  onValueChange={(v) => updateForm('sortOrder', v || 1)}
+          {/* Benefits */}
+          <WordListField
+            key={`benefits-${pageId}`}
+            look="lines"
+            label="Benefits"
+            addLabel="Add benefit"
+            words={form.benefits}
+            onChange={(words) => updateForm('benefits', words)}
+          />
+
+          {/* Sort order & Active */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="jl-sort">Display Order</Label>
+              <NumberInputField
+                id="jl-sort"
+                value={form.sortOrder}
+                onValueChange={(v) => updateForm('sortOrder', v || 1)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Visibility</Label>
+              <div className="flex items-center gap-2 h-9">
+                <input
+                  type="checkbox"
+                  id="jl-active"
+                  checked={form.active}
+                  onChange={(e) => updateForm('active', e.target.checked)}
+                  className="w-4 h-4 text-purple-600 rounded focus:ring-purple-500"
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Visibility</Label>
-                <div className="flex items-center gap-2 h-9">
-                  <input
-                    type="checkbox"
-                    id="jl-active"
-                    checked={form.active}
-                    onChange={(e) => updateForm('active', e.target.checked)}
-                    className="w-4 h-4 text-purple-600 rounded focus:ring-purple-500"
-                  />
-                  <label htmlFor="jl-active" className="text-sm">
-                    Show on public Careers page
-                  </label>
-                </div>
+                <label htmlFor="jl-active" className="text-sm">
+                  Show on public Careers page
+                </label>
               </div>
             </div>
           </div>
         </div>
-        {nameError || secondError ? (
-          <p className="sr-only" role="alert">
-            {[nameError, secondError].filter(Boolean).join('. ')}
-          </p>
-        ) : null}
-      </div>
+      </SubPageForm>
     );
   }
 

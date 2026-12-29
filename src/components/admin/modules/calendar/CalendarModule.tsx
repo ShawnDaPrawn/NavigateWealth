@@ -19,6 +19,7 @@ import {
   useDeleteEvent,
   useClientBirthdays,
 } from './hooks';
+import { useEventActions } from './hooks/useEventActions';
 import { usePolicyRenewals } from './hooks/usePolicyRenewals';
 import { useBoardClients, useTasks } from '../tasks';
 import type { CalendarEvent, CalendarFilters, CreateEventInput } from './types';
@@ -41,7 +42,6 @@ import {
   ErrorState,
   PageHeader,
   useBreadcrumbTrail,
-  useConfirm,
   useRecordInUrl,
 } from '../../layout/page';
 
@@ -77,7 +77,6 @@ const FILTER_STATUSES: { value: EventStatus; label: string }[] = [
 ];
 
 export function CalendarModule() {
-  const { confirm: askConfirm, confirmDialog } = useConfirm();
   const [filters, setFilters] = useState<Partial<CalendarFilters>>({
     search: '',
     dateRange: { start: null, end: null },
@@ -296,6 +295,10 @@ export function CalendarModule() {
   const createEventMutation = useCreateEvent({ onView: (created) => openEventPage(created) });
   const updateEventMutation = useUpdateEvent();
   const deleteEventMutation = useDeleteEvent();
+  const { markEvent, deleteEvent, confirmDialog } = useEventActions(
+    updateEventMutation.mutateAsync,
+    deleteEventMutation.mutateAsync,
+  );
 
   const handleSearch = (value: string) => {
     setFilters((prev) => ({ ...prev, search: value }));
@@ -347,45 +350,6 @@ export function CalendarModule() {
       closeEventPage();
     } catch (error) {
       console.error('Failed to update event:', error);
-    }
-  };
-
-  const handleDeleteEvent = async (id: string) => {
-    if (id.startsWith('task-')) {
-      toast.info('Please delete tasks in To-Do');
-      return false;
-    }
-    if (id.startsWith('renewal-')) {
-      toast.info('Policy renewal reminders are auto-generated from policy inception dates');
-      return false;
-    }
-    if (id.startsWith('birthday-')) {
-      toast.info('Birthday reminders are auto-generated from client profiles');
-      return false;
-    }
-    const ok = await askConfirm({
-      title: 'Delete event',
-      description: 'Delete this event from the calendar? This action cannot be undone.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    });
-    if (!ok) return false;
-
-    try {
-      await deleteEventMutation.mutateAsync(id);
-      return true;
-    } catch (error) {
-      console.error('Failed to delete event:', error);
-      return false;
-    }
-  };
-
-  const handleUpdateEventStatus = async (id: string, status: 'completed' | 'cancelled') => {
-    if (id.startsWith('task-') || id.startsWith('renewal-') || id.startsWith('birthday-')) return;
-    try {
-      await updateEventMutation.mutateAsync({ id, status });
-    } catch (error) {
-      console.error('Failed to update event status:', error);
     }
   };
 
@@ -504,10 +468,9 @@ export function CalendarModule() {
           onClose={closeEventPage}
           onSubmit={current ? handleUpdateEvent : handleCreateEvent}
           onDelete={
-            canDeleteEvent
-              ? async (id) => {
-                  const success = await handleDeleteEvent(id);
-                  if (success) closeEventPage();
+            current && canDeleteEvent
+              ? async () => {
+                  if (await deleteEvent(current)) closeEventPage();
                 }
               : undefined
           }
@@ -517,7 +480,7 @@ export function CalendarModule() {
           canEdit={canEditEvent}
           onOpenTask={openTask}
           onOpenClient={openClient}
-          onUpdateStatus={handleUpdateEventStatus}
+          onMark={current ? (mark) => void markEvent(current, mark) : undefined}
         />
         {confirmDialog}
       </>

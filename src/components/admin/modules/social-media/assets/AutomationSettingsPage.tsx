@@ -20,6 +20,7 @@ import { Switch } from '../../../../ui/switch';
 import { Tabs, TabsContent } from '../../../../ui/tabs';
 import { Textarea } from '../../../../ui/textarea';
 import { Skeleton } from '../../../../ui/skeleton';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
 import {
   ErrorState,
   Notice,
@@ -53,6 +54,13 @@ const SECTION_LABEL: Record<Section, string> = {
   playbooks: 'Playbooks',
 };
 
+type PlaybookText = { title: string; instructions: string };
+const isChanged = (stored: PlaybookText, draft: PlaybookText | undefined) =>
+  !!draft && (draft.title !== stored.title || draft.instructions !== stored.instructions);
+
+/** The sections of the page: what is filled in lasts from one to the next. */
+const OWN_SECTIONS = ['section'];
+
 export function AutomationSettingsPage({ onBack }: { onBack: () => void }) {
   const settingsQuery = useSocialAutomationSettings();
   const playbooksQuery = useSocialPlaybooks(true);
@@ -65,21 +73,13 @@ export function AutomationSettingsPage({ onBack }: { onBack: () => void }) {
   const [section, setSection] = useUrlState<Section>('section', 'general', SECTIONS);
   const [form, setForm] = useState<SettingsFormState>(() => settingsToForm(settings));
   const [error, setError] = useState<string | null>(null);
-  const [playbookDrafts, setPlaybookDrafts] = useState<
-    Record<string, { title: string; instructions: string }>
-  >({});
+  /** Only what was typed: saving one playbook must not put another back. */
+  const [playbookDrafts, setPlaybookDrafts] = useState<Record<string, PlaybookText>>({});
 
   useEffect(() => {
     setForm(settingsToForm(settings));
     setError(null);
   }, [settings]);
-
-  useEffect(() => {
-    const drafts: Record<string, { title: string; instructions: string }> = {};
-    for (const pb of playbooksQuery.data ?? [])
-      drafts[pb.id] = { title: pb.title, instructions: pb.instructions };
-    setPlaybookDrafts(drafts);
-  }, [playbooksQuery.data]);
 
   const update = <K extends keyof SettingsFormState>(key: K, value: SettingsFormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -102,16 +102,34 @@ export function AutomationSettingsPage({ onBack }: { onBack: () => void }) {
     await updateSettings.mutateAsync(patch).catch(() => undefined);
   };
 
-  const onSavePlaybook = (id: string, patch: { title?: string; instructions?: string }) =>
-    updatePlaybook
-      .mutateAsync({ id: id as (typeof playbooks)[number]['id'], patch })
-      .catch(() => undefined);
+  const onSavePlaybook = async (id: (typeof playbooks)[number]['id'], patch: PlaybookText) => {
+    const saved = await updatePlaybook.mutateAsync({ id, patch }).then(
+      () => true,
+      () => false, // its own message says why
+    );
+    if (!saved) return;
+    // What was typed while it was being saved stays.
+    setPlaybookDrafts((prev) =>
+      prev[id] === patch
+        ? Object.fromEntries(Object.entries(prev).filter(([key]) => key !== id))
+        : prev,
+    );
+  };
+
+  const { leave, leaveDialog } = useUnfinishedWork({
+    unfinished:
+      !saving &&
+      (JSON.stringify(form) !== JSON.stringify(settingsToForm(settings)) ||
+        playbooks.some((pb) => isChanged(pb, playbookDrafts[pb.id]))),
+    message: 'Some changes on this page are not saved. To keep them, stay and save them.',
+    ownParams: OWN_SECTIONS,
+  });
 
   return (
     <div className="space-y-6">
       <button
         type="button"
-        onClick={onBack}
+        onClick={() => leave(onBack)}
         className="inline-flex w-fit items-center gap-1 rounded text-sm text-nw-text-2 hover:text-nw-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nw-violet/60"
       >
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -265,7 +283,7 @@ export function AutomationSettingsPage({ onBack }: { onBack: () => void }) {
                   title: pb.title,
                   instructions: pb.instructions,
                 };
-                const dirty = draft.title !== pb.title || draft.instructions !== pb.instructions;
+                const dirty = isChanged(pb, draft);
                 return (
                   <div key={pb.id} className="space-y-2 rounded-lg border p-3">
                     <div className="flex items-center justify-between gap-2">
@@ -315,6 +333,7 @@ export function AutomationSettingsPage({ onBack }: { onBack: () => void }) {
           </div>
         </Tabs>
       )}
+      {leaveDialog}
     </div>
   );
 }

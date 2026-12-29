@@ -236,15 +236,16 @@ export function SocialMediaTab() {
         if (result.failed.length > 0) {
           // The draft is still needed: stay on it, for the channels without the post.
           setSelectedProfiles(result.failed.map((channel) => channel.channelId));
-          return result;
         }
-        clearComposerInitials();
-        setActiveTab('calendar');
       }
       return result;
     },
-    [createPost, clearComposerInitials, markAssetsUsed, setActiveTab],
+    [createPost, markAssetsUsed],
   );
+  const handlePostSent = useCallback(() => {
+    clearComposerInitials();
+    setActiveTab('calendar');
+  }, [clearComposerInitials, setActiveTab]);
 
   const handleCreatePostFromAsset = useCallback(
     (asset: ChannelAsset) => {
@@ -445,6 +446,7 @@ export function SocialMediaTab() {
                 selectedProfiles={selectedProfiles}
                 onProfilesChange={setSelectedProfiles}
                 onSubmit={handleCompose}
+                onSent={handlePostSent}
                 isSubmitting={isCreating}
                 initialContent={composerInitialContent}
                 initialMedia={composerInitialMedia}

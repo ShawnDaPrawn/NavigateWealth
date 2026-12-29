@@ -86,7 +86,9 @@ export function useUpdateSocialPlaybook() {
       patch: { title?: string; instructions?: string };
     }) => socialAssetsApi.updatePlaybook(id, patch),
     onSuccess: (playbook) => {
-      queryClient.invalidateQueries({ queryKey: socialAssetsKeys.playbooks() });
+      queryClient.setQueryData<SocialAutomationPlaybook[]>(socialAssetsKeys.playbooks(), (all) =>
+        all?.map((pb) => (pb.id === playbook.id ? playbook : pb)),
+      );
       toast.success(`Playbook "${playbook.title}" saved (v${playbook.version})`);
     },
     onError: (err: unknown) => toast.error(messageOf(err, 'Failed to save playbook')),

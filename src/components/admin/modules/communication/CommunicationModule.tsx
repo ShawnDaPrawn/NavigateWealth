@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { Tabs, TabsContent } from '../../../ui/tabs';
 import { DsSteps, NavTabsList, NavTabsTrigger, PageHeader, useUrlState } from '../../layout/page';
 import { CommunicationDraft } from './types';
+import { UnsavedChangesDialog, useUnsavedChangesGuard } from '../../../shared/unsaved-changes';
 import { Crumbs } from './components/Crumbs';
 import { Step1Recipients } from './components/steps/Step1Recipients';
 import { Step2Compose } from './components/steps/Step2Compose';
@@ -54,6 +55,10 @@ const newDraft = (): CommunicationDraft => ({
   },
 });
 
+/** Whether a message holds anything: words, a picture or a file. An empty editor leaves tags behind. */
+const isWritten = ({ subject, bodyHtml, attachments }: CommunicationDraft) =>
+  Boolean(subject.trim() || attachments.length || bodyHtml.replace(/<(?!img)[^>]*>/g, '').trim());
+
 export function CommunicationModule() {
   const [tab, setTab] = useUrlState<CommunicationTab>('tab', 'compose', COMMUNICATION_TABS);
   // The wizard step stays in memory: the draft it belongs to is not in the
@@ -68,6 +73,13 @@ export function CommunicationModule() {
 
   // Central State for the Wizard
   const [draft, setDraft] = useState<CommunicationDraft>(newDraft);
+  const [sentId, setSentId] = useState<string>();
+  const { dialogProps } = useUnsavedChangesGuard({
+    isDirty: isWritten(draft) && draft.id !== sentId,
+    message:
+      'Your message has not been sent, and is lost when you leave. To keep it, stay and send or schedule it.',
+    lastsWithModule: true,
+  });
 
   const handleNext = () => {
     setCurrentStep((prev) => Math.min(prev + 1, 3));
@@ -152,6 +164,7 @@ export function CommunicationModule() {
                 updateDraft={updateDraft}
                 onBack={handleBack}
                 onReset={handleReset}
+                onSent={() => setSentId(draft.id)}
                 onViewHistory={handleViewHistory}
                 canSend={canSend}
               />
@@ -171,6 +184,7 @@ export function CommunicationModule() {
           </Suspense>
         </TabsContent>
       </Tabs>
+      <UnsavedChangesDialog {...dialogProps} />
     </div>
   );
 }

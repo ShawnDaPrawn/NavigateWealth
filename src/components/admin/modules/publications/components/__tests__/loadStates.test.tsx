@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import type { ReactElement } from 'react';
 
 const api = vi.hoisted(() => ({
@@ -29,7 +29,7 @@ import { ContentTemplates } from '../ContentTemplates';
 import { AutoContentPanel } from '../AutoContentPanel';
 import { ContentSourcesManager } from '../ContentSourcesManager';
 
-const renderR = (ui: ReactElement) => render(ui, { wrapper: MemoryRouter });
+const renderR = (ui: ReactElement) => render(ui, { wrapper: DataRouter });
 
 beforeEach(() => {
   vi.clearAllMocks();

@@ -2,7 +2,7 @@
  * The two screens behind the fund library's list: approving new figures, and
  * adding them by hand.
  */
-import { MemoryRouter } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, renderWithQueryClient, screen, waitFor, within } from '@/test/utils';
 import type { FundDraft } from '@/shared/funds/draft';
@@ -70,9 +70,9 @@ function draft(id: string, name: string, problems: string[] = []): FundDraft {
 
 const renderAt = (query: string) =>
   renderWithQueryClient(
-    <MemoryRouter initialEntries={[`/admin?tab=funds${query}`]}>
+    <DataRouter initialEntries={[`/admin?tab=funds${query}`]}>
       <FundsTab />
-    </MemoryRouter>,
+    </DataRouter>,
   );
 
 beforeEach(() => {
@@ -261,6 +261,21 @@ describe('WebsiteFunds', () => {
     );
     finish({ added: 1, removed: 0, refused: [] });
     await waitFor(() => expect(box('Coronation Top 20').disabled).toBe(false));
+  });
+
+  it('asks before choices that are not saved are left', async () => {
+    api.setWebsite.mockResolvedValue({ added: 1, removed: 0, refused: [] });
+    renderAt('&funds=website');
+    const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    fireEvent.click(await box(FUND.name));
+    press('Fund library');
+    expect(screen.getByRole('alertdialog').textContent).toContain('are not saved');
+    press('Stay on Page');
+    press('Save 1 change');
+    expect(await screen.findByText('1 fund added.')).toBeTruthy();
+    press('Fund library');
+    expect(await screen.findByRole('button', { name: /Monthly update/ })).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('saves the funds added and removed together', async () => {

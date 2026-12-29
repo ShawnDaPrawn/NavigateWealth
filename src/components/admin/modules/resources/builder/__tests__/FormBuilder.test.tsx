@@ -12,7 +12,8 @@
  * autosave.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@/test/utils';
+import { act, fireEvent, render, renderInRouter, screen, within } from '@/test/utils';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 
 const { mockApiPost, mockApiPut } = vi.hoisted(() => ({
   mockApiPost: vi.fn(),
@@ -64,12 +65,12 @@ beforeEach(() => {
 
 describe('FormBuilder', () => {
   it('renders without throwing in letter mode', () => {
-    const { container } = render(<FormBuilder onBack={noop} mode="letter" />);
+    const { container } = renderInRouter(<FormBuilder onBack={noop} mode="letter" />);
     expect(container).toBeTruthy();
   });
 
   it('shows Save in letter mode', () => {
-    render(<FormBuilder onBack={noop} mode="letter" />);
+    renderInRouter(<FormBuilder onBack={noop} mode="letter" />);
     expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
     // FormCanvas reads this exact name as "no subject yet" on a new letter.
     expect(screen.getByRole('textbox', { name: 'Letter name' })).toHaveProperty(
@@ -79,13 +80,13 @@ describe('FormBuilder', () => {
   });
 
   it('shows Save and the form name for a form being edited', () => {
-    render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />);
+    renderInRouter(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />);
     expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Form name' })).toHaveProperty('value', 'Test Form');
   });
 
   it('opens a new form on an empty page, with no templates to choose from', () => {
-    render(<FormBuilder onBack={noop} mode="form" />);
+    renderInRouter(<FormBuilder onBack={noop} mode="form" />);
     expect(screen.getByRole('textbox', { name: 'Form name' })).toHaveProperty(
       'value',
       'Untitled form',
@@ -96,21 +97,21 @@ describe('FormBuilder', () => {
 
   it('only builds: no Fill, Print or Send, for a form or a letter, whoever is signed in', () => {
     perm.isSuperAdmin = true;
-    const form = render(
+    const form = renderInRouter(
       <FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />,
     );
     for (const name of [/^Design$/, /^Fill/, /^Print/, /^Send/]) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
     form.unmount();
-    render(<FormBuilder onBack={noop} mode="letter" />);
+    renderInRouter(<FormBuilder onBack={noop} mode="letter" />);
     for (const name of [/^Fill/, /^Print/, /^Send/]) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
   });
 
   it('keeps undo and redo together, apart from the name and Save', () => {
-    render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />);
+    renderInRouter(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />);
     const history = screen.getByRole('group', { name: 'History' });
     expect(within(history).getByRole('button', { name: 'Undo' })).toHaveProperty('disabled', true);
     expect(within(history).getByRole('button', { name: 'Redo' })).toHaveProperty('disabled', true);
@@ -118,7 +119,7 @@ describe('FormBuilder', () => {
   });
 
   it('lists the keyboard shortcuts from the top bar and with "?"', () => {
-    render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />);
+    renderInRouter(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form' }} />);
     const topBar = screen.getByRole('banner');
     fireEvent.click(within(topBar).getByRole('button', { name: 'Keyboard shortcuts' }));
     expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
@@ -129,7 +130,7 @@ describe('FormBuilder', () => {
 
   it('goes back to the form without saving when nothing changed', async () => {
     const back = vi.fn();
-    render(
+    renderInRouter(
       <FormBuilder
         onBack={back}
         initialData={{ id: 'f-1', name: 'Test Form', category: 'Forms' }}
@@ -147,7 +148,7 @@ describe('FormBuilder', () => {
   it('saves a change before going back, so the form’s page shows it', async () => {
     const back = vi.fn();
     mockApiPut.mockResolvedValue({ resource: { id: 'f-1' } });
-    render(
+    renderInRouter(
       <FormBuilder
         onBack={back}
         initialData={{ id: 'f-1', name: 'Test Form', category: 'Forms' }}
@@ -170,7 +171,7 @@ describe('FormBuilder', () => {
   it('stays in the builder, changes kept, when the save before going back fails', async () => {
     const back = vi.fn();
     mockApiPut.mockRejectedValue(new Error('Network down'));
-    render(<FormBuilder onBack={back} initialData={{ id: 'f-1', name: 'Test Form' }} />);
+    renderInRouter(<FormBuilder onBack={back} initialData={{ id: 'f-1', name: 'Test Form' }} />);
     fireEvent.change(screen.getByRole('textbox', { name: 'Form name' }), {
       target: { value: 'Renamed Form' },
     });
@@ -189,7 +190,7 @@ describe('FormBuilder', () => {
 
   it('leaves a new form unsaved when nothing was added, and saves one that was', async () => {
     const back = vi.fn();
-    const empty = render(<FormBuilder onBack={back} mode="form" />);
+    const empty = renderInRouter(<FormBuilder onBack={back} mode="form" />);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Back to forms' }));
     });
@@ -199,7 +200,7 @@ describe('FormBuilder', () => {
 
     back.mockClear();
     mockApiPost.mockResolvedValue({ resource: { id: 'new-1' } });
-    render(<FormBuilder onBack={back} mode="form" />);
+    renderInRouter(<FormBuilder onBack={back} mode="form" />);
     fireEvent.change(screen.getByRole('textbox', { name: 'Form name' }), {
       target: { value: 'Annual review' },
     });
@@ -210,13 +211,46 @@ describe('FormBuilder', () => {
     expect(back).toHaveBeenCalledWith({ id: 'new-1', category: 'Forms' });
   });
 
+  it('asks before a new form is left for another page, and can save it on the way', async () => {
+    const router = createMemoryRouter(
+      [
+        { path: '/clients', element: <p>The clients</p> },
+        { path: '/builder', element: <FormBuilder onBack={noop} mode="form" /> },
+      ],
+      { initialEntries: ['/builder'] },
+    );
+    render(<RouterProvider router={router} />);
+    const name = () => screen.getByRole('textbox', { name: 'Form name' }) as HTMLInputElement;
+    const press = (label: string) =>
+      act(async () => void fireEvent.click(screen.getByRole('button', { name: label })));
+    fireEvent.change(name(), { target: { value: 'Annual review' } });
+    await act(() => router.navigate('/clients'));
+    expect(screen.getByRole('alertdialog').textContent).toContain(
+      'The last changes to this form are not saved yet.',
+    );
+
+    // A save that is refused keeps the form on the screen.
+    mockApiPost.mockRejectedValueOnce(new Error('Network down'));
+    await press('Save & Leave');
+    expect(router.state.location.pathname).toBe('/builder');
+    expect(name().value).toBe('Annual review');
+
+    mockApiPost.mockResolvedValue({ resource: { id: 'new-1' } });
+    await act(() => router.navigate('/clients'));
+    await press('Save & Leave');
+    expect(JSON.stringify(mockApiPost.mock.lastCall)).toContain('Annual review');
+    expect(screen.getByText('The clients')).toBeTruthy();
+  });
+
   it('counts the form checks, lists them in This form, and opens the block a check is about', () => {
     const blocks = [
       { id: 'h1', type: 'section_header', data: { number: '1.', title: 'Lifestyle' } },
       { id: 'h2', type: 'section_header', data: { number: '2.', title: 'Health' } },
       { id: 'g1', type: 'field_grid', data: { columns: 2, fields: [{ label: '' }] } },
     ];
-    render(<FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form', blocks }} />);
+    renderInRouter(
+      <FormBuilder onBack={noop} initialData={{ id: 'f-1', name: 'Test Form', blocks }} />,
+    );
     fireEvent.click(screen.getByRole('button', { name: '2 to check' }));
     const list = screen.getByRole('region', { name: /Checks/ });
     expect(list.textContent).toContain('Nothing in this sectionSection 1 · Lifestyle');

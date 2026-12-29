@@ -28,13 +28,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../../../../ui/dropdown-menu';
-import { MoreHorizontal } from 'lucide-react';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
 import { FormErrorBanner } from '../../../layout/page';
 import { BackLink } from '../../../layout/page/FilterControls';
 import { Button } from '../../../../ui/button';
@@ -64,7 +58,7 @@ import { cn } from '../../../../ui/utils';
 import { useClients } from '../../../../../hooks/useClients';
 import { useSearchInputAutofillGuard } from '@/shared/forms/useSearchInputAutofillGuard';
 
-import type { CalendarEvent, CreateEventInput, EventType } from '../types';
+import type { CalendarEvent, CreateEventInput, EventMark, EventType } from '../types';
 import { EVENT_TYPE_LABELS, EVENT_TYPE_COLORS } from '../constants';
 import {
   buildDurationOptions,
@@ -84,12 +78,14 @@ import {
   normaliseLocationType,
   parseRecurrenceRule,
   recurrenceError,
+  repeatInWords,
   savedClients,
   splitEventTimes,
   type FormLocationType,
   type RecurrenceFrequency,
   type RecurrenceState,
 } from './eventFormHelpers';
+import { EventMenu } from './EventMenu';
 
 // ============================================================================
 // OPTIONS
@@ -264,7 +260,7 @@ function EventDetails({ event }: { event: CalendarEvent }) {
   const system = isSystemEvent(event);
   const start = new Date(event.start_at);
   const end = new Date(event.end_at);
-  const recurrence = parseRecurrenceRule(event.recurrence_rule);
+  const repeats = repeatInWords(event.recurrence_rule);
   const attendees = Object.values(savedClients(event))
     .map((a) => a?.name)
     .filter(Boolean);
@@ -275,7 +271,7 @@ function EventDetails({ event }: { event: CalendarEvent }) {
           {EVENT_TYPE_LABELS[event.event_type] || 'Event'}
         </Badge>
       </DetailRow>
-      <DetailRow label="When">
+      <DetailRow label={repeats ? 'First meeting' : 'When'}>
         {format(start, 'EEEE, d MMMM yyyy')}
         {!system && (
           <span className="text-nw-text-2">
@@ -303,15 +299,7 @@ function EventDetails({ event }: { event: CalendarEvent }) {
           )}
         </DetailRow>
       )}
-      {!system && (
-        <DetailRow label="Repeats">
-          {recurrence.frequency === 'none'
-            ? 'Does not repeat'
-            : `${REPEAT_OPTIONS.find((o) => o.value === recurrence.frequency)?.label ?? recurrence.frequency}${
-                recurrence.interval > 1 ? `, every ${recurrence.interval}` : ''
-              }${recurrence.endDate ? ` until ${recurrence.endDate}` : ''}`}
-        </DetailRow>
-      )}
+      {!system && <DetailRow label="Repeats">{repeats || 'Does not repeat'}</DetailRow>}
       {(event.client || attendees.length > 0) && (
         <DetailRow label="Clients">
           {attendees.length > 0 ? attendees.join(', ') : event.client?.full_name}
@@ -341,7 +329,7 @@ interface EventPageProps {
   /** Leaves the page, back to the calendar. */
   onClose: () => void;
   onSubmit: (data: CreateEventInput) => void;
-  onDelete?: (id: string) => void;
+  onDelete?: () => void;
   /** null / undefined for a new event. */
   event?: CalendarEvent | null;
   events?: CalendarEvent[];
@@ -354,8 +342,8 @@ interface EventPageProps {
   onOpenTask?: (taskId: string) => void;
   /** A birthday or renewal: open the client. */
   onOpenClient?: (clientId: string) => void;
-  /** Mark a scheduled event completed or cancelled (under ⋯). */
-  onUpdateStatus?: (id: string, status: 'completed' | 'cancelled') => void;
+  /** Mark the event as completed or cancelled, or as scheduled again (under ⋯). */
+  onMark?: (mark: EventMark) => void;
 }
 
 interface FormErrors {
@@ -426,7 +414,7 @@ export function EventPage({
   canEdit = true,
   onOpenTask,
   onOpenClient,
-  onUpdateStatus,
+  onMark,
 }: EventPageProps) {
   const open = true;
   const system = isSystemEvent(event);
@@ -440,6 +428,7 @@ export function EventPage({
   const { data: clients = [], isLoading: isLoadingClients, isError: clientsFailed } = useClients();
 
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [opened, setOpened] = useState(form);
   const [dateOpen, setDateOpen] = useState(false);
   const [clientsOpen, setClientsOpen] = useState(false);
 
@@ -449,11 +438,9 @@ export function EventPage({
   // event is refetched: that would wipe edits.
   useEffect(() => {
     if (!open) return;
-    if (event && !isSystemEvent(event)) {
-      setForm(formFromEvent(event));
-    } else {
-      setForm(emptyForm());
-    }
+    const start = event && !isSystemEvent(event) ? formFromEvent(event) : emptyForm();
+    setForm(start);
+    setOpened(start);
     setErrors({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event?.id, open, mode]);
@@ -552,45 +539,20 @@ export function EventPage({
             ? ''
             : ` · ${format(new Date(event.start_at), 'HH:mm')}–${format(new Date(event.end_at), 'HH:mm')}`
         }`;
-  const cancelEdit = () => {
-    if (event) setMode('view');
-    else onClose();
-  };
-  const canMark = !!event && !system && !!onUpdateStatus && canEdit && event.status === 'scheduled';
-  const deleteMenu =
-    event && !system && (onDelete || canMark) ? (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="icon" aria-label="More event actions">
-            <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
-          {canMark && (
-            <>
-              <DropdownMenuItem onSelect={() => onUpdateStatus!(event.id, 'completed')}>
-                Mark as completed
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onUpdateStatus!(event.id, 'cancelled')}>
-                Mark as cancelled
-              </DropdownMenuItem>
-            </>
-          )}
-          {onDelete && (
-            <DropdownMenuItem
-              onSelect={() => onDelete(event.id)}
-              className="text-red-600 focus:bg-red-50 focus:text-red-700"
-            >
-              Delete
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+  const { leave, leaveDialog } = useUnfinishedWork({
+    unfinished: mode === 'edit' && !isSubmitting && JSON.stringify(form) !== JSON.stringify(opened),
+    message:
+      'What you filled in is not saved, and is lost when you leave. To keep it, stay and save the event.',
+  });
+  const cancelEdit = () => leave(event ? () => setMode('view') : onClose);
+  const menu =
+    event && !system ? (
+      <EventMenu status={event.status} onMark={canEdit ? onMark : undefined} onDelete={onDelete} />
     ) : null;
 
   return (
     <div className="ds-page">
-      <BackLink label="Back to calendar" onClick={onClose} />
+      <BackLink label="Back to calendar" onClick={() => leave(onClose)} />
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
@@ -612,7 +574,7 @@ export function EventPage({
                     Open client
                   </Button>
                 )}
-                {deleteMenu}
+                {menu}
                 {!system && canEdit && (
                   <Button type="button" onClick={() => setMode('edit')}>
                     Edit
@@ -629,7 +591,7 @@ export function EventPage({
                 >
                   Cancel
                 </Button>
-                {deleteMenu}
+                {menu}
                 <Button type="submit" disabled={isSubmitting}>
                   {isSubmitting ? 'Saving' : isEditing ? 'Save changes' : 'Create event'}
                 </Button>
@@ -986,6 +948,7 @@ export function EventPage({
           </div>
         )}
       </form>
+      {leaveDialog}
     </div>
   );
 }

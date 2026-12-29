@@ -28,7 +28,9 @@ import {
   useRunSocialJob,
   useSocialBatch,
   useSocialBatches,
+  useSocialPlaybooks,
   useUpdateSocialAsset,
+  useUpdateSocialPlaybook,
   useUpdateSocialSettings,
 } from '../useSocialAssets';
 
@@ -119,4 +121,20 @@ describe('useSocialAssets hooks', () => {
       }),
     ).toBe('Buffer sync: 1 published, 1 failed, 1 removed in Buffer, 1 unchanged (of 4 checked)');
   });
+});
+
+it('shows a saved playbook at once, and leaves the others as they are', async () => {
+  const book = (id: string, version: number) => ({ id, title: id, instructions: 'Text', version });
+  socialAssetsApi.listPlaybooks.mockResolvedValue([book('generate', 1), book('schedule', 4)]);
+  socialAssetsApi.updatePlaybook.mockResolvedValue(book('generate', 2));
+  const { result } = renderHook(
+    () => ({ list: useSocialPlaybooks(), save: useUpdateSocialPlaybook() }),
+    { wrapper },
+  );
+  await waitFor(() => expect(result.current.list.data).toHaveLength(2));
+  await act(async () => {
+    await result.current.save.mutateAsync({ id: 'generate', patch: { instructions: 'Text' } });
+  });
+  await waitFor(() => expect(result.current.list.data?.map((pb) => pb.version)).toEqual([2, 4]));
+  expect(socialAssetsApi.listPlaybooks).toHaveBeenCalledTimes(1);
 });

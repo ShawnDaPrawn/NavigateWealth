@@ -1,5 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { expect, it, vi } from 'vitest';
+import { DataRouter } from '@/test/DataRouter';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DraftEditor } from '../legal-documents/DraftEditor';
 import { AuditList } from '../legal-documents/AuditList';
@@ -86,6 +88,7 @@ it('blocks publication during edits, saves the draft and refreshes all three leg
     <QueryClientProvider client={client}>
       <DraftEditor detail={detail} />
     </QueryClientProvider>,
+    { wrapper: DataRouter },
   );
   const publish = screen.getByRole('button', { name: 'Publish live' });
   expect(publish.hasAttribute('disabled')).toBe(false);
@@ -105,6 +108,44 @@ it('blocks publication during edits, saves the draft and refreshes all three leg
   );
   expect(client.getQueryData(resourceKeys.legalDocuments())).toEqual([detail.definition]);
   expect(client.getQueryData(resourceKeys.legalDocumentVersions('terms'))).toEqual([changed, live]);
+});
+
+it('asks before a changed draft is left, and can save it on the way', async () => {
+  const router = createMemoryRouter(
+    [
+      { path: '/clients', element: <p>The clients</p> },
+      { path: '/draft', element: <DraftEditor detail={detail} /> },
+    ],
+    { initialEntries: ['/draft'] },
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  const openClients = () => act(() => router.navigate('/clients'));
+  const saveAndLeave = () =>
+    act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Save & Leave' })));
+  fireEvent.mouseDown(screen.getByText('HTML / source'), { button: 0 });
+  const field = screen.getByPlaceholderText<HTMLTextAreaElement>(/Terms of Use/);
+  fireEvent.change(field, { target: { value: '<h1>Changed</h1>' } });
+
+  // A save that is refused keeps the text on the screen.
+  vi.mocked(resourcesApi.updateLegalDocumentDraft).mockRejectedValueOnce(new Error('Offline'));
+  await openClients();
+  await saveAndLeave();
+  expect(router.state.location.pathname).toBe('/draft');
+  expect(field.value).toBe('<h1>Changed</h1>');
+
+  vi.mocked(resourcesApi.updateLegalDocumentDraft).mockResolvedValue(detail);
+  await openClients();
+  await saveAndLeave();
+  expect(await screen.findByText('The clients')).toBeTruthy();
+  expect(resourcesApi.updateLegalDocumentDraft).toHaveBeenLastCalledWith(
+    'terms',
+    'v2',
+    expect.objectContaining({ sourceHtml: '<h1>Changed</h1>' }),
+  );
 });
 
 it('allows copying the live version and publishing only the active draft, protecting both from archive', () => {

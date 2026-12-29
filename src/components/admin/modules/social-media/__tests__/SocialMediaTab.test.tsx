@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import type { ComposeRequest } from '../types';
 
 const posts = vi.hoisted(() => ({ createPost: vi.fn() }));
@@ -11,6 +12,7 @@ const assetsTab = vi.hoisted(() => ({
 const composer = vi.hoisted(() => ({
   onSubmit: null as
     ((request: ComposeRequest, assetIds: string[]) => Promise<unknown> | unknown) | null,
+  onSent: undefined as (() => void) | undefined,
   selectedProfiles: [] as string[],
   initialMedia: [] as Array<{ id: string; url: string; type: string }>,
   initialContent: undefined as string | undefined,
@@ -104,11 +106,13 @@ vi.mock('../ChannelsPanel', () => ({ ChannelsPanel: () => <div>Channels body</di
 vi.mock('../PostComposer', () => ({
   PostComposer: (props: {
     onSubmit: (request: ComposeRequest, assetIds: string[]) => Promise<unknown> | unknown;
+    onSent?: () => void;
     selectedProfiles?: string[];
     initialMedia?: Array<{ id: string; url: string; type: string }>;
     initialContent?: string;
   }) => {
     composer.onSubmit = props.onSubmit;
+    composer.onSent = props.onSent;
     composer.selectedProfiles = props.selectedProfiles ?? [];
     composer.initialMedia = props.initialMedia ?? [];
     composer.initialContent = props.initialContent;
@@ -125,10 +129,10 @@ function Location() {
 
 function renderTab(search = '') {
   return render(
-    <MemoryRouter initialEntries={[`/admin${search}`]}>
+    <DataRouter initialEntries={[`/admin${search}`]}>
       <SocialMediaTab />
       <Location />
-    </MemoryRouter>,
+    </DataRouter>,
   );
 }
 
@@ -210,6 +214,7 @@ describe('SocialMediaTab', () => {
 
     posts.createPost.mockResolvedValueOnce({ created: [{ channelId: 'ig-1' }], failed: [] });
     await act(async () => void (await composer.onSubmit?.(request, [])));
+    act(() => composer.onSent?.());
     await waitFor(() => expect(screen.queryByText('Composer body')).toBeNull());
     expect(screen.getByTestId('location').textContent).toContain('tab=calendar');
   });

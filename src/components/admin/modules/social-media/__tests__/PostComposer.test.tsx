@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, asksBeforeClosing, fireEvent, render, screen, waitFor, within } from '@/test/utils';
+import { DataRouter } from '@/test/DataRouter';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ComponentProps, ReactNode } from 'react';
 import { PostComposer } from '../PostComposer';
@@ -13,7 +14,11 @@ vi.mock('../api', () => ({
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={client}>
+      <DataRouter>{children}</DataRouter>
+    </QueryClientProvider>
+  );
 }
 
 const profiles: SocialProfile[] = [
@@ -207,4 +212,28 @@ it('counts the appended X link in the limit and previews it once', () => {
   change('Post text', 'Read more');
   fireEvent.click(screen.getByText('Preview'));
   expect(screen.getByRole('tabpanel').textContent).toBe('Read more\nhttps://example.test/read');
+});
+
+it('asks before a post is left that Buffer does not have on every channel', async () => {
+  const onSent = vi.fn();
+  const { onSubmit } = setup(['li'], { onSent });
+  const text = () => screen.getByLabelText('Post text') as HTMLTextAreaElement;
+  const publish = () =>
+    act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Publish now' })));
+  expect(asksBeforeClosing()).toBe(false);
+  fireEvent.change(text(), { target: { value: 'Three numbers worth knowing' } });
+  expect(asksBeforeClosing()).toBe(true);
+
+  onSubmit.mockResolvedValueOnce({
+    created: [{ channelId: 'li' }],
+    failed: [{ channelId: 'ig', error: 'Instagram said no' }],
+  });
+  await publish();
+  expect(asksBeforeClosing()).toBe(true);
+  expect(onSent).not.toHaveBeenCalled();
+
+  await publish();
+  expect(text().value).toBe('');
+  expect(asksBeforeClosing()).toBe(false);
+  expect(onSent).toHaveBeenCalledTimes(1);
 });

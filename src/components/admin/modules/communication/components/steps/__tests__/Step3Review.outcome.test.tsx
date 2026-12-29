@@ -11,6 +11,7 @@ import { APIError } from '../../../../../../../utils/api/client';
 import { Step3Review } from '../Step3Review';
 
 const updateDraft = vi.fn();
+const onSent = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
   createCampaign.mockResolvedValue({ id: 'message-1' });
@@ -34,6 +35,7 @@ function send() {
       updateDraft={updateDraft}
       onBack={vi.fn()}
       onReset={vi.fn()}
+      onSent={onSent}
     />,
   );
   expect(screen.getByText('Year end, John')).toBeDefined();
@@ -79,9 +81,11 @@ it('presses the same message again after a lost reply', async () => {
   send();
   // On the page, not in a toast: a toast covered the button it points to.
   expect((await screen.findByRole('alert')).textContent).toContain('nobody is emailed twice');
+  expect(onSent).not.toHaveBeenCalled();
   sendCampaign.mockResolvedValue({ status: 'completed', sent: 1, total: 1 });
   fireEvent.click(screen.getByRole('button', { name: 'Send now' }));
   await screen.findByText('Message sent');
+  expect(onSent).toHaveBeenCalledTimes(1);
   expect(createCampaign.mock.calls.map(([payload]) => payload.id)).toEqual([
     'message-1',
     'message-1',

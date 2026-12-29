@@ -31,6 +31,7 @@ import {
   DropdownMenuTrigger,
 } from '../../../../ui/dropdown-menu';
 import { BackLink } from '../../../layout/page/FilterControls';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
 import { StatusBadge } from './StatusBadge';
 import { ClientAvatar } from './review-dialog/shared';
 import { APPLICATION_PROFILE_FIELD_MAP } from '../constants';
@@ -273,6 +274,11 @@ export function ReviewPage({
 
   const sectionProps = { isEditing, fv, updateField, amendedFields, data };
   const hasUnsaved = isEditing && amendedCount > 0;
+  const { leave, leaveDialog } = useUnfinishedWork({
+    unfinished: hasUnsaved && !isSaving,
+    message:
+      'Your amendments are not saved, and are lost when you leave. To keep them, stay and press Save.',
+  });
   const currentAccountType = isEditing
     ? (editData.accountType as string) || 'Personal Client'
     : (data?.accountType as string) || 'Personal Client';
@@ -301,7 +307,7 @@ export function ReviewPage({
 
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-4 p-6 pb-28 lg:p-8 lg:pb-28">
-      <BackLink label={`Back to ${backLabel.toLowerCase()}`} onClick={onClose} />
+      <BackLink label={`Back to ${backLabel.toLowerCase()}`} onClick={() => leave(onClose)} />
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex min-w-0 items-start gap-3">
@@ -357,7 +363,9 @@ export function ReviewPage({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
                 {canComplete && onCompleteOnBehalf && (
-                  <DropdownMenuItem onSelect={() => onCompleteOnBehalf(selectedApplication)}>
+                  <DropdownMenuItem
+                    onSelect={() => leave(() => onCompleteOnBehalf(selectedApplication))}
+                  >
                     Complete on behalf
                   </DropdownMenuItem>
                 )}
@@ -575,7 +583,7 @@ export function ReviewPage({
             <span />
           )}
           <div className="ml-auto flex items-center gap-2">
-            <Button variant="outline" onClick={onClose}>
+            <Button variant="outline" onClick={() => leave(onClose)}>
               Close
             </Button>
             {isActionable && canApprove && (
@@ -596,6 +604,7 @@ export function ReviewPage({
           </div>
         </div>
       </div>
+      {leaveDialog}
     </div>
   );
 }

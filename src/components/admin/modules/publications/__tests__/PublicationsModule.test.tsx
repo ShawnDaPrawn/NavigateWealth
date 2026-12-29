@@ -5,7 +5,8 @@
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import { BreadcrumbContext, type Crumb } from '../../../layout/page';
 
 const ARTICLE = {
@@ -92,10 +93,10 @@ function renderAt(search: string) {
         },
       }}
     >
-      <MemoryRouter initialEntries={[`/admin${search}`]}>
+      <DataRouter initialEntries={[`/admin${search}`]}>
         <PublicationsModule />
         <Location />
-      </MemoryRouter>
+      </DataRouter>
     </BreadcrumbContext.Provider>,
   );
 }

@@ -12,7 +12,8 @@ import { useOptionalUnsavedChangesRegistry } from '../../../shared/unsaved-chang
  * tabs does not fill the Back button.
  *
  * When a form on the page has unsaved changes, a change asks first (the same
- * guard as switching module), since the content it leaves unmounts.
+ * guard as switching module), since the content it leaves unmounts. A form that
+ * lasts through the change says so (`ownParams`).
  *
  * `clears` names the parameters that belong to this one's value (the view open
  * inside a category, say). They are dropped in the same change, so the next
@@ -44,11 +45,11 @@ export function useUrlState<T extends string>(
           },
           { replace: true },
         );
-      if (unsavedChanges?.getDirtyEntries().length) {
-        unsavedChanges.tryLeaveAny(apply);
-        return;
-      }
-      apply();
+      const atRisk = unsavedChanges
+        ?.getDirtyEntries()
+        .find((entry) => !entry.ownParams?.includes(key));
+      if (atRisk) atRisk.tryAction(apply);
+      else apply();
     },
     [key, fallback, clears, setSearchParams, unsavedChanges],
   );

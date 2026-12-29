@@ -4,7 +4,8 @@
  * whichever way that happens: a link on the page (`leave`), another tab, client
  * or module, the browser's Back, or closing the window.
  *
- * There is nothing to save half way, so the question has no "Save & Leave".
+ * Most of them have nothing to save half way, so the question has no "Save & Leave". A page
+ * that can store what is there, as a draft say, passes `onSave`.
  */
 import { useCallback, useEffect, useId, useState } from 'react';
 import type { KeyboardEvent, SyntheticEvent } from 'react';
@@ -15,22 +16,29 @@ import { useUnsavedChangesGuard } from './useUnsavedChangesGuard';
 export function useUnfinishedWork({
   unfinished,
   message,
+  onSave,
+  ownParams,
 }: {
   unfinished: boolean;
   message: string;
+  onSave?: () => Promise<boolean>;
+  /** Address parameters that only switch the view inside the page. A constant, not a new array. */
+  ownParams?: readonly string[];
 }) {
   const id = useId();
   const registry = useOptionalUnsavedChangesRegistry();
   const { dialogProps, tryAction, markResolved } = useUnsavedChangesGuard({
     isDirty: unfinished,
     message,
+    onSave,
+    ownParams,
   });
 
   useEffect(() => {
     if (!registry) return;
-    registry.register({ id, isDirty: unfinished, tryAction });
+    registry.register({ id, isDirty: unfinished, tryAction, ownParams });
     return () => registry.unregister(id);
-  }, [registry, id, unfinished, tryAction]);
+  }, [registry, id, unfinished, tryAction, ownParams]);
 
   return {
     /** Run what leaves the page, after the question if there is something to lose. */

@@ -24,7 +24,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
 import { LEGAL_MIGRATION_PRIORITY_SLUGS } from '@/shared/legal-documents-registry';
-import { MemoryRouter } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type {
   LegalDocumentDefinitionResponse,
@@ -95,11 +95,11 @@ function renderWithClient(initial = '/') {
     defaultOptions: { queries: { retry: false } },
   });
   return render(
-    <MemoryRouter initialEntries={[initial]}>
+    <DataRouter initialEntries={[initial]}>
       <QueryClientProvider client={queryClient}>
         <LegalDocumentsManager />
       </QueryClientProvider>
-    </MemoryRouter>,
+    </DataRouter>,
   );
 }
 

@@ -54,6 +54,7 @@ import {
   normalizeClipboardLegalHtml,
   sanitizeLegalDocumentHtml,
 } from '../../../../../utils/legalHtml';
+import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
 import type { LegalDocumentDetailResponse } from '../types';
 import { resourceKeys } from '../hooks/queryKeys';
 import { syncLegalDocumentCache } from './legalDocumentCache';
@@ -110,6 +111,27 @@ export function DraftEditor({ detail }: { detail: LegalDocumentDetailResponse })
     pageSize !== initialDraft.pdfConfig.pageSize ||
     orientation !== initialDraft.pdfConfig.orientation;
 
+  /** The server's answer to a save is what this page shows from then on. */
+  const showStored = async (result: LegalDocumentDetailResponse) => {
+    const { slug } = detail.definition;
+    syncLegalDocumentCache(queryClient, result);
+    setDraftVersionId(result.currentDraftVersion?.id || null);
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: resourceKeys.legalDocuments(),
+        refetchType: 'none',
+      }),
+      queryClient.invalidateQueries({
+        queryKey: resourceKeys.legalDocument(slug),
+        refetchType: 'active',
+      }),
+      queryClient.invalidateQueries({
+        queryKey: resourceKeys.legalDocumentVersions(slug),
+        refetchType: 'none',
+      }),
+    ]);
+  };
+
   const saveMutation = useMutation({
     mutationFn: async () => {
       const payload = {
@@ -134,28 +156,23 @@ export function DraftEditor({ detail }: { detail: LegalDocumentDetailResponse })
       return resourcesApi.createLegalDocumentDraft(detail.definition.slug, payload);
     },
     onSuccess: async (result) => {
-      syncLegalDocumentCache(queryClient, result);
-      setDraftVersionId(result.currentDraftVersion?.id || null);
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: resourceKeys.legalDocuments(),
-          refetchType: 'none',
-        }),
-        queryClient.invalidateQueries({
-          queryKey: resourceKeys.legalDocument(detail.definition.slug),
-          refetchType: 'active',
-        }),
-        queryClient.invalidateQueries({
-          queryKey: resourceKeys.legalDocumentVersions(detail.definition.slug),
-          refetchType: 'none',
-        }),
-      ]);
+      await showStored(result);
       toast.success(hasDraft ? 'Legal draft updated' : 'Legal draft created');
     },
     onError: (error: unknown) => {
       const message = error instanceof Error ? error.message : 'Failed to save legal draft';
       toast.error('Could not save legal draft', { description: message });
     },
+  });
+
+  const { leaveDialog } = useUnfinishedWork({
+    unfinished: isDirty && !saveMutation.isPending,
+    message: 'The changes to this draft are not saved yet.',
+    onSave: () =>
+      saveMutation.mutateAsync().then(
+        () => true,
+        () => false, // its own message says why
+      ),
   });
 
   const publishMutation = useMutation({
@@ -168,22 +185,7 @@ export function DraftEditor({ detail }: { detail: LegalDocumentDetailResponse })
       return resourcesApi.publishLegalDocumentDraft(detail.definition.slug, targetDraftVersionId);
     },
     onSuccess: async (result) => {
-      syncLegalDocumentCache(queryClient, result);
-      setDraftVersionId(result.currentDraftVersion?.id || null);
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: resourceKeys.legalDocuments(),
-          refetchType: 'none',
-        }),
-        queryClient.invalidateQueries({
-          queryKey: resourceKeys.legalDocument(detail.definition.slug),
-          refetchType: 'active',
-        }),
-        queryClient.invalidateQueries({
-          queryKey: resourceKeys.legalDocumentVersions(detail.definition.slug),
-          refetchType: 'none',
-        }),
-      ]);
+      await showStored(result);
       toast.success('Legal document published', {
         description:
           'The live legal page now uses this versioned document instead of the legacy source.',
@@ -621,6 +623,7 @@ export function DraftEditor({ detail }: { detail: LegalDocumentDetailResponse })
         onOpenChange={setPdfPreviewOpen}
         document={pdfDocument}
       />
+      {leaveDialog}
     </div>
   );
 }

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 
 vi.mock('../../../../../../utils/supabase/client', () => ({
   createClient: () => ({
@@ -39,9 +39,9 @@ beforeEach(() => {
 
 function renderAt(search = '') {
   return render(
-    <MemoryRouter initialEntries={[`/admin${search}`]}>
+    <DataRouter initialEntries={[`/admin${search}`]}>
       <TeamManager />
-    </MemoryRouter>,
+    </DataRouter>,
   );
 }
 
@@ -52,6 +52,20 @@ describe('TeamManager', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add member' }));
     expect(await screen.findByText('Fix 2 fields to add member.')).toBeDefined();
     expect(screen.getByLabelText(/^Name/).getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('asks before a half-filled member is left, and not once the member is saved', async () => {
+    renderAt('?tab=team&page=team-new');
+    const type = (label: RegExp, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    await screen.findByRole('heading', { level: 1, name: 'Add team member' });
+    type(/^Name/, 'Lerato Dube');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Stay on Page' }));
+    type(/^Title/, 'Adviser');
+    fireEvent.click(screen.getByRole('button', { name: 'Add member' }));
+    expect(await screen.findByText('Naledi Khumalo')).toBeDefined();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('shows a switch per member for the team page', async () => {

@@ -2,14 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useUnsavedChangesGuard } from '../useUnsavedChangesGuard';
 
-const mockBlocker = {
-  state: 'unblocked' as 'unblocked' | 'blocked' | 'proceeding',
-  proceed: vi.fn(),
-  reset: vi.fn(),
-};
-
+// What leaves by the router is tested with the real one, in useUnsavedChangesGuard.router.test.tsx.
 vi.mock('react-router', () => ({
-  useBlocker: vi.fn(() => mockBlocker),
+  useBlocker: () => ({ state: 'unblocked' }),
   useBeforeUnload: vi.fn(),
 }));
 
@@ -19,7 +14,6 @@ describe('useUnsavedChangesGuard', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockBlocker.state = 'unblocked';
   });
 
   it('runs tryAction immediately when not dirty', () => {
@@ -203,39 +197,6 @@ describe('useUnsavedChangesGuard', () => {
       });
       expect(next).not.toHaveBeenCalled();
       expect(result.current.dialogProps.open).toBe(true);
-    });
-  });
-
-  describe('a navigation the router blocked', () => {
-    it('closes the dialog and proceeds after Discard Changes', () => {
-      const { result, rerender } = renderHook(() =>
-        useUnsavedChangesGuard({ isDirty: true, onSave, onDiscard }),
-      );
-      mockBlocker.state = 'blocked';
-      rerender();
-      expect(result.current.dialogProps.open).toBe(true);
-
-      act(() => {
-        result.current.dialogProps.onDiscard();
-      });
-
-      expect(mockBlocker.proceed).toHaveBeenCalledTimes(1);
-      expect(result.current.dialogProps.open).toBe(false);
-    });
-
-    it('closes the dialog and proceeds after Save & Leave', async () => {
-      const { result, rerender } = renderHook(() =>
-        useUnsavedChangesGuard({ isDirty: true, onSave, onDiscard }),
-      );
-      mockBlocker.state = 'blocked';
-      rerender();
-
-      await act(async () => {
-        await result.current.dialogProps.onSaveAndLeave!();
-      });
-
-      expect(mockBlocker.proceed).toHaveBeenCalledTimes(1);
-      expect(result.current.dialogProps.open).toBe(false);
     });
   });
 });

@@ -8,7 +8,15 @@
  * child — no need to stub it.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, cleanup, waitFor } from '@/test/utils';
+import {
+  asksBeforeClosing,
+  renderInRouter,
+  screen,
+  fireEvent,
+  within,
+  cleanup,
+  waitFor,
+} from '@/test/utils';
 import type { Application, ApplicationData } from '@/components/admin/modules/applications/types';
 
 vi.mock('@/components/admin/modules/applications/api', () => ({
@@ -75,7 +83,7 @@ beforeEach(() => {
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 function renderPage(app: Application, over: Partial<React.ComponentProps<typeof ReviewPage>> = {}) {
-  return render(
+  return renderInRouter(
     <ReviewPage
       application={app}
       onClose={noop}
@@ -145,6 +153,31 @@ describe('ReviewPage', () => {
     expect(screen.getByText(/1 unsaved amendment/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(screen.getByRole('button', { name: 'Approve' }).hasAttribute('disabled')).toBe(false);
+  });
+});
+
+describe('leaving an application with amendments', () => {
+  it('asks first, on every way out of the page, and not without any', () => {
+    const onClose = vi.fn();
+    const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    renderPage(makeApplication('submitted'), { onClose });
+    press('Amend application');
+    expect(asksBeforeClosing()).toBe(false);
+    fireEvent.change(screen.getAllByDisplayValue('Jane')[0], { target: { value: 'Janet' } });
+    expect(asksBeforeClosing()).toBe(true);
+    for (const way of ['Back to pending review', 'Close']) {
+      press(way);
+      expect(screen.getByRole('alertdialog').textContent).toContain(
+        'Your amendments are not saved',
+      );
+      press('Stay on Page');
+    }
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getAllByDisplayValue('Janet').length).toBeGreaterThan(0);
+
+    press('Close');
+    press('Discard Changes');
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

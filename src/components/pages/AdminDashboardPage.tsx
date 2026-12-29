@@ -133,7 +133,9 @@ export function AdminDashboardPage() {
         // were opened in (see moduleSearchParams). The module follows the
         // address and is not switched here: a screen with unsaved edits can
         // refuse the change, and switching anyway threw the edits away.
-        setSearchParams(moduleSearchParams(module), { replace: true });
+        // The page left stays in the history, so Back returns to it.
+        const next = moduleSearchParams(module);
+        setSearchParams(next, { replace: next.toString() === searchParams.toString() });
       };
 
       if (unsavedChangesRegistry?.getDirtyEntries().length) {
@@ -143,7 +145,7 @@ export function AdminDashboardPage() {
 
       applyModuleChange();
     },
-    [setSearchParams, unsavedChangesRegistry],
+    [searchParams, setSearchParams, unsavedChangesRegistry],
   );
 
   // ── Waiting AI sign-in ──────────────────────────────────────────────────

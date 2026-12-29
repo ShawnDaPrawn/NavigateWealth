@@ -5,7 +5,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { makeTestQueryClient } from '@/test/utils';
 import type { Application } from '../types';
@@ -96,10 +97,10 @@ function Location() {
 function renderAt(url = '/admin?module=applications') {
   render(
     <QueryClientProvider client={makeTestQueryClient()}>
-      <MemoryRouter initialEntries={[url]}>
+      <DataRouter initialEntries={[url]}>
         <ApplicationsModule />
         <Location />
-      </MemoryRouter>
+      </DataRouter>
     </QueryClientProvider>,
   );
 }

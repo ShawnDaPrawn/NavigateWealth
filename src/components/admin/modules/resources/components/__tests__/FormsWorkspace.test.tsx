@@ -6,7 +6,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, screen, waitFor, within, renderWithQueryClient } from '@/test/utils';
-import { MemoryRouter, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import { toast } from 'sonner';
 import { printPdfPreview } from '@/components/shared/pdf/pdfPrint';
 import { exportLetterAsDocx } from '@/components/admin/modules/resources/templates/letterDocxExport';
@@ -67,10 +68,10 @@ function LocationProbe() {
 
 function renderWorkspace(initial = '/') {
   return renderWithQueryClient(
-    <MemoryRouter initialEntries={[initial]}>
+    <DataRouter initialEntries={[initial]}>
       <FormsWorkspace />
       <LocationProbe />
-    </MemoryRouter>,
+    </DataRouter>,
   );
 }
 

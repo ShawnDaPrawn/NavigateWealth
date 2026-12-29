@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ClientGroup } from '../../../../communication/types';
 
@@ -45,9 +45,9 @@ function renderEditor(group: ClientGroup | null) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/admin?module=clients&tab=groups']}>
+      <DataRouter initialEntries={['/admin?module=clients&tab=groups']}>
         <GroupEditorPage group={group} onClose={vi.fn()} onChanged={vi.fn()} />
-      </MemoryRouter>
+      </DataRouter>
     </QueryClientProvider>,
   );
 }

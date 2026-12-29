@@ -31,6 +31,8 @@ interface Step3Props {
   updateDraft: (updates: Partial<CommunicationDraft>) => void;
   onBack: () => void;
   onReset: () => void;
+  /** The server has the message: it went out, waits for its time, or stands in History as failed. */
+  onSent?: () => void;
   /** Opens the History tab after a send (and starts a new message). */
   onViewHistory?: () => void;
   /** Whether the current user has 'send' capability. Defaults to true for backwards compat. */
@@ -55,6 +57,7 @@ export function Step3Review({
   updateDraft,
   onBack,
   onReset,
+  onSent,
   onViewHistory,
   canSend = true,
 }: Step3Props) {
@@ -118,6 +121,7 @@ export function Step3Review({
         // The server sends it when it is due (communication-scheduler.ts).
         setOutcome({ scheduledFor: formatSastMoment(schedule.startDate!) });
       }
+      onSent?.();
     } catch (error) {
       console.error(error);
       const lostReply =
