@@ -50,6 +50,27 @@ count with the previous count less the rows just read. A short page can
 have a successor. A repeated key, missing count, inconsistent count or failed
 page must fail the export before a file is produced. Retry from the beginning.
 
+A spreadsheet reads what it says of a person where the app writes it:
+
+- A name, an email address and the day of the sign-up stand in blocks of their
+  own (`personalInformation`, `metadata`) until somebody edits the profile.
+  [`resolveClientFullName`](../../../../supabase/functions/server/client-display-name.ts)
+  knows every place of a name.
+- What somebody asked for and agreed to stands on the application they sent in.
+  An approval copies it to the profile. Ticks on an application that nobody has
+  sent in yet count for nothing.
+- Whether somebody has agreed is answered by
+  [`clientConsents`](../../../../shared/compliance/clientConsents.ts) alone. It
+  knows the four places, and lets the client's own later answer stand before
+  the others, a refusal as much as an agreement.
+- A stored code is written in the
+  [words of the screens](../../../../shared/client-application/words.ts).
+
+The [tests with real records](../../../../supabase/functions/server/__tests__/reporting-real-records.contract.test.ts)
+store their people through the app's own code. When a report reads another
+field, add it there: a record made up in a test proves nothing about the shape
+of a stored one.
+
 The personal spreadsheet still returns all flattened rows in one HTTP
 response. Memory for that response and the workbook grows with the result.
 Separate queries cannot guarantee one snapshot during concurrent edits.
@@ -69,19 +90,21 @@ a query failure.
 The [compliance report](../../../../supabase/functions/server/__tests__/reporting-compliance-export.contract.test.ts)
 includes every personal-info profile once. Security-only records do not
 create rows. Closed takes precedence over suspended. A genuinely missing
-security record leaves the profile's status in control. Only the four
-individual consent values are selected from application metadata. A check
-passes only for a boolean true. Keep the four checks and their order
-aligned with the saved spreadsheet headings.
+security record leaves the profile's status in control. Of a profile's
+application metadata, and of an application, only the four individual
+consent values are selected. A check passes only for a boolean true or the
+client's own "I agree". Keep the four checks and their order aligned with
+the saved spreadsheet headings.
 
 The [lifecycle report](../../../../supabase/functions/server/__tests__/reporting-lifecycle-export.contract.test.ts)
 includes the union of profile and security IDs. It does not fetch consent
 fields. Each profile consumes its matching security flags. After the final
-profile page, any unmatched flags identify security-only accounts. In the
-other direction, report a missing security entry only after the security
-scan succeeds. Both reads must succeed before returning any rows. Keep the
-existing severity order and the distinction between a missing record and
-a present record with no flags set.
+profile page, unmatched flags identify security-only accounts, except those
+of a colleague, who has no client profile. The other direction is no fault:
+most clients never had a security record, and that says no more than that
+nothing was set on their account. Both reads must succeed before returning
+any rows. Keep the existing severity order. An action that a row recommends
+must be one that the app offers, or that the weekly clean-up really does.
 
 ## Application counts
 
@@ -96,16 +119,18 @@ compare the two totals without accounting for those differences.
   ago, inclusive. The preceding window starts 60 days ago and ends just before
   that cutoff. Future dates still qualify for the recent count.
 - The pipeline summary uses inclusive start and end instants. A date-only end
-  means midnight UTC.
+  means midnight UTC. Without a filter, keep undated records. Group blank
+  statuses under unknown.
 - The [spreadsheet](../../../../supabase/functions/server/__tests__/reporting-pipeline-export.contract.test.ts)
-  pages the same key interval as the summary. Its ID is everything after
-  `application:`, including step suffixes. Resolve the first nonempty
-  `created_at`, `createdAt` or `submittedAt` before filtering. Start is
-  inclusive. A date-only end includes 23:59:59 in the server time zone
-  (UTC on the Edge runtime). Missing submission dates stay in the file with
-  a blank date and zero days. A page with no matching dates does not end
-  the scan. Any read failure stops the whole export. Retry from the start.
-  Without a filter, keep undated records. Group blank statuses under unknown.
+  is about fewer records than the summary: the applications that the
+  Applications page lists. It leaves out the pages that an older form stored
+  under an application's key, applications set aside with a closed account,
+  and an entry without a client. An application belongs to the day on which
+  it was sent in (`submitted_at`), or on which it began while it has not been.
+  The chosen days are South African days, the last one included. One that was
+  not sent in has no submission date and no count of days, and one without
+  any date stays in the file. A page with no matching dates does not end the
+  scan. Any read failure stops the whole export. Retry from the start.
 - The [shared counts](../../../../supabase/functions/server/repositories/reporting-counts.ts)
   use exact totals, at most 1,000 nonstandard dates and 32 non-default labels
   up to 128 characters each. An incomplete result fails the report.

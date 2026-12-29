@@ -18,6 +18,7 @@ import { DEFAULT_SCHEMAS } from './default-schemas.ts';
 import type { KvPolicy, KvSchema, SchemaField } from './integrations-types.ts';
 import { clientPolicies } from './repositories/integration-book-repository.ts';
 import { personnelProfiles } from './repositories/client-adviser-repository.ts';
+import { completeClientFiles } from './repositories/client-file-repository.ts';
 import {
   bookDailySnapshots,
   productSchemas,
@@ -138,21 +139,29 @@ interface LoadedPerson extends BookPerson {
   email: string;
 }
 
+/** Everybody on the book, with what they told us. */
 async function loadPeople(): Promise<LoadedPerson[]> {
   // Imported on demand: the client-management service is one of the largest
   // modules on the server and most requests to this file are cache hits.
   const { ClientsService } = await import('./client-management-service.ts');
   const clients = await new ClientsService().getAllClients();
-  return clients.map((client) => ({
-    id: client.id,
-    applicationStatus: client.applicationStatus,
-    accountStatus: client.accountStatus,
-    suspended: client.suspended,
-    deleted: client.deleted,
-    profile: (client.profile ?? null) as Record<string, unknown> | null,
-    name: `${client.firstName ?? ''} ${client.lastName ?? ''}`.trim(),
-    email: client.email ?? '',
-  }));
+  const people = clients
+    .map((client) => ({
+      id: client.id,
+      applicationStatus: client.applicationStatus,
+      accountStatus: client.accountStatus,
+      suspended: client.suspended,
+      deleted: client.deleted,
+      profile: (client.profile ?? null) as Record<string, unknown> | null,
+      name: `${client.firstName ?? ''} ${client.lastName ?? ''}`.trim(),
+      email: client.email ?? '',
+    }))
+    .filter(isOnTheBook);
+  // An applicant's answers stand on the application until it is approved.
+  const files = await completeClientFiles(
+    new Map(people.map((person) => [person.id, person.profile ?? {}])),
+  );
+  return people.map((person) => ({ ...person, profile: files.get(person.id) ?? null }));
 }
 
 /**
@@ -171,7 +180,7 @@ export async function loadBookDirectory(): Promise<BookDirectoryEntry[]> {
 async function loadBook(options: { fresh?: boolean } = {}): Promise<NonNullable<typeof cache>> {
   if (!options.fresh && cache && Date.now() - cache.loadedAt < CACHE_TTL_MS) return cache;
 
-  const people = (await loadPeople()).filter(isOnTheBook);
+  const people = await loadPeople();
   const [policiesByClient, adviserNames] = await Promise.all([
     loadPolicies(people.map((person) => person.id)),
     loadAdviserNames(),

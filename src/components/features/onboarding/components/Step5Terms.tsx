@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Label } from '../../../ui/label';
 import { Input } from '../../../ui/input';
 import { Checkbox } from '../../../ui/checkbox';
+import { urgencyLabel } from '../../../../shared/client-application/words';
 import { StepProps } from '../types';
 import {
   INPUT_CLASS,
@@ -241,20 +242,7 @@ export function Step5Terms({ data, updateData }: StepProps) {
             {data.accountReasons.length > 0 && (
               <SummaryRow label="Interested In" value={data.accountReasons.join(', ')} />
             )}
-            {data.urgency && (
-              <SummaryRow
-                label="Timeline"
-                value={
-                  data.urgency === 'immediately'
-                    ? 'Immediately'
-                    : data.urgency === 'within_1_month'
-                      ? 'Within 1 month'
-                      : data.urgency === 'within_3_months'
-                        ? 'Within 3 months'
-                        : 'Just exploring'
-                }
-              />
-            )}
+            {data.urgency && <SummaryRow label="Timeline" value={urgencyLabel(data.urgency)} />}
             {data.existingProducts.length > 0 && (
               <SummaryRow label="Existing Products" value={data.existingProducts.join(', ')} />
             )}

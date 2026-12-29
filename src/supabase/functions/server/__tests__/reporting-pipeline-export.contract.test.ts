@@ -5,11 +5,17 @@ import { exportSizes, fixtureId, serveExport } from './helpers/reporting-export-
 
 const path = '/clients/applications-pipeline';
 const key = (i: number) => 'application:' + fixtureId(i);
+const application = (i: number, value: Record<string, unknown>) => ({
+  key: key(i),
+  value: { user_id: 'client-' + i, ...value },
+});
 const applications = (size: number) =>
-  Array.from({ length: size }, (_, i) => ({
-    key: key(i),
-    value: { firstName: 'Applicant ' + i, attachment: 'internal only' },
-  })).reverse();
+  Array.from({ length: size }, (_, i) =>
+    application(i, {
+      application_data: { firstName: 'Applicant ' + i, idNumber: 'internal only' },
+      attachment: 'internal only',
+    }),
+  ).reverse();
 
 beforeEach(() => {
   read.mockReset();
@@ -35,7 +41,7 @@ describe('application pipeline spreadsheet', () => {
       ...(size > 2000 ? [key(1999)] : []),
     ]);
     expect(calls[0].prefix).toBe('application:');
-    expect(calls[0].projection).not.toContain('attachment');
+    expect(calls[0].projection).not.toMatch(/attachment|idNumber|application_data(?!->)/);
     expect(rows.map((row: Record<string, unknown>) => row['Application ID'])).toEqual(
       Array.from({ length: size }, (_, i) => fixtureId(i)),
     );
@@ -52,96 +58,71 @@ describe('application pipeline spreadsheet', () => {
       start = '2026-03-02T22:00:00Z';
     const end = new Date('2026-03-04T21:59:59.999Z');
     const calls = serveExport([
-      ...applications(1000).map(({ key }) => ({
-        key,
-        value: { created_at: before, createdAt: start },
-      })),
-      { key: key(1000), value: { created_at: start } },
-      { key: key(1001), value: { created_at: '', createdAt: end.toISOString() } },
-      { key: key(1002), value: { submittedAt: new Date(end.getTime() + 1).toISOString() } },
-      { key: key(1003) + ':step:2', value: { submittedAt: '2026-03-03T02:00:00+02:00' } },
-      { key: key(1004), value: null },
+      // Begun inside the window, but sent in on the evening before it.
+      ...Array.from({ length: 1000 }, (_, i) =>
+        application(i, { submitted_at: before, created_at: start }),
+      ),
+      application(1000, { submitted_at: start, created_at: before }),
+      application(1001, { submitted_at: end.toISOString() }),
+      application(1002, { submitted_at: new Date(end.getTime() + 1).toISOString() }),
+      // Not sent in yet: it belongs to the day on which it began.
+      application(1003, { submitted_at: null, created_at: '2026-03-03T02:00:00+02:00' }),
+      application(1004, {}),
     ]);
     const res = await get(path + '?startDate=2026-03-03&endDate=2026-03-04');
     expect(res.status).toBe(200);
     const { rows, count } = await res.json();
     expect(count).toBe(4);
     expect(calls.map((p) => p.keys.length)).toEqual([1000, 5]);
-    expect(rows.map((row: Record<string, unknown>) => row['Application ID'])).toEqual([
-      fixtureId(1000),
-      fixtureId(1001),
-      fixtureId(1003) + ':step:2',
-      fixtureId(1004),
+    expect(rows.map((row: Record<string, unknown>) => row['Application ID'])).toEqual(
+      [1000, 1001, 1003, 1004].map(fixtureId),
+    );
+    expect(rows.map((row: Record<string, unknown>) => row['Submitted Date'])).toEqual([
+      '2026/03/03',
+      '2026/03/04',
+      '',
+      '',
     ]);
-    expect(rows[0]['Days Since Submission']).toBe(9);
-    expect(rows[0]['Submitted Date']).toBe('2026/03/03');
-    expect(rows[1]['Submitted Date']).toBe('2026/03/04');
-    expect(rows[2]['Days Since Submission']).toBe(9);
-    expect(rows[3]).toMatchObject({
-      'Applicant Name': 'Unknown',
-      Status: 'Unknown',
-      'Submitted Date': '',
-      'Days Since Submission': 0,
-    });
+    expect(rows.map((row: Record<string, unknown>) => row['Days Since Submission'])).toEqual([
+      9,
+      8,
+      '',
+      '',
+    ]);
+    // Nothing is known about the last one but that it exists.
+    expect(rows[3]).toMatchObject({ 'Applicant Name': 'Unknown', Email: '', Status: 'Unknown' });
   });
 
-  it('keeps the legacy name, contact, status and metadata precedence on short pages', async () => {
-    const updated = '2026-03-10T12:00:00Z';
+  it('counts the days on the calendar, so what came in on one day is equally old', async () => {
+    serveExport(
+      ['2026-03-10T00:30:00+02:00', '2026-03-10T23:30:00+02:00', '2026-03-12T01:00:00+02:00'].map(
+        (submitted_at, i) => application(i, { submitted_at }),
+      ),
+    );
+    const { rows } = await (await get(path)).json();
+    expect(rows.map((row: Record<string, unknown>) => row['Days Since Submission'])).toEqual([
+      2, 2, 0,
+    ]);
+  });
+
+  it('lists what the Applications page lists, also on short pages', async () => {
+    const data = { application_data: { firstName: 'Listed' } };
     serveExport(
       [
-        {
-          key: key(1),
-          value: {
-            firstName: 'Top',
-            lastName: 'Level',
-            personalInformation: { firstName: 'Primary', phoneNumber: '01' },
-            personal: { lastName: 'Ignored' },
-            email: 'fixture@example.invalid',
-            status: 'pending',
-            updatedAt: updated,
-            _applicationMeta: { servicesRequested: ['A', 'B'], urgency: 'later' },
-            urgency: 'now',
-          },
-        },
-        {
-          key: key(2),
-          value: {
-            personal: { email: 'alt@example.invalid', lastName: 'Other', phone: '02' },
-            meta: { servicesRequested: 'C' },
-            urgency: 'now',
-          },
-        },
-        {
-          key: key(3),
-          value: {
-            personalInformation: {},
-            personal: { firstName: 'Ignored' },
-            _applicationMeta: {},
-            meta: { servicesRequested: 'Ignored' },
-          },
-        },
+        application(1, data),
+        { key: key(1) + ':step_1', value: { user_id: 'client-1', stepNumber: 1, ...data } },
+        application(2, { ...data, deprecated: true }),
+        // One without a client, and an entry with nothing in it.
+        { key: key(3), value: { status: 'approved' } },
+        { key: key(4), value: null },
+        application(5, data),
       ],
       { cap: 1 },
     );
-    const res = await get(path);
-    const { rows } = await res.json();
-    expect(rows[0]).toMatchObject({
-      'Applicant Name': 'Primary Level',
-      Phone: '01',
-      Email: 'fixture@example.invalid',
-      Status: 'Pending',
-      Urgency: 'later',
-      'Services Requested': 'A; B',
-      'Last Updated': new Date(updated).toLocaleDateString('en-ZA'),
-    });
-    expect(rows[1]).toMatchObject({
-      'Applicant Name': 'Other',
-      Email: 'alt@example.invalid',
-      Phone: '02',
-      'Services Requested': 'C',
-      Urgency: 'now',
-    });
-    expect(rows[2]).toMatchObject({ 'Applicant Name': 'Unknown', 'Services Requested': '' });
+    const { rows } = await (await get(path)).json();
+    expect(rows.map((row: Record<string, unknown>) => row['Application ID'])).toEqual(
+      [1, 5].map(fixtureId),
+    );
   });
 
   it('denies a non-admin without a database request', async () => {

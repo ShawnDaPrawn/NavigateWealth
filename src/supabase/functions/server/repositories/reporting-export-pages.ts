@@ -13,14 +13,20 @@ type ExportPrefix = typeof CLIENT_PROFILE_NAMESPACE | 'application:' | 'security
 type ExportRow = Record<string, unknown> & { key: string };
 const personalInfo = ':personal_info';
 
+/**
+ * One column of a read: a path into the stored record. In the answer it has the
+ * name of its last part, e.g. popiaConsent, unless it is given another one
+ * before a colon: 'signupEmail:personalInformation->email'.
+ */
+function projected(column: string): string {
+  const [name, path = name] = column.split(':');
+  return `${name.split('->').at(-1)}:value->${path}`;
+}
+
 export async function* exportRows(prefix: ExportPrefix, columns: readonly string[]) {
   const client = getReportingSupabaseClient();
   // The repository supplies fixed JSON fields. Keep booleans and numbers as JSON.
-  // For a nested projection expose just its leaf, e.g. popiaConsent.
-  const projection = [
-    'key',
-    ...columns.map((path) => path.split('->').at(-1) + ':value->' + path),
-  ].join(',');
+  const projection = ['key', ...columns.map(projected)].join(',');
   let after: string | undefined;
   let remainingRows: number | undefined;
   const seen = new Set<string>();

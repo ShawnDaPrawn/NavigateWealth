@@ -168,6 +168,9 @@ export function personalClientExportRows() {
     'applicationId',
     '_answersChangedAt',
     '_applicationMeta',
+    // What they agreed to. Both blocks hold nothing but consents and their dates.
+    '_termsConsent',
+    'ownConsents:complianceDeclarations->consents',
     'personalInformation',
     'employers',
     'familyMembers',

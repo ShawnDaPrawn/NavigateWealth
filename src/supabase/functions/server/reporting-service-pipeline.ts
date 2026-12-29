@@ -29,6 +29,12 @@ import type {
 } from './reporting-types.ts';
 
 import { exportDay, inDateRange } from './reporting-days.ts';
+import {
+  applicationStatusLabel,
+  requestedServices,
+  urgencyLabel,
+} from '../../../shared/client-application/words.ts';
+import { daysUntil, saDate, saToday } from '../../../shared/compliance/calendar.ts';
 
 const log = createModuleLogger('reporting-service');
 
@@ -95,59 +101,35 @@ export async function getFNAReport(dateRange?: DateRange): Promise<FNAReport> {
 // ========================================================================
 
 /**
- * Export applications pipeline data as flat rows for spreadsheet download.
- * Keep all key suffixes and filter submitted dates only after resolving legacy spellings.
+ * Export applications pipeline data as flat rows for spreadsheet download. An
+ * application belongs to the day on which it was sent in, or began while it has
+ * not been: the days the Applications page filters by.
  */
 export async function getApplicationsPipelineExport(
   dateRange?: DateRange,
 ): Promise<ApplicationsPipelineRow[]> {
   log.info('Generating Applications Pipeline spreadsheet export', { dateRange });
 
-  const now = new Date();
   const rows: ApplicationsPipelineRow[] = [];
+  const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
-  for await (const a of applicationExportRows()) {
-    const applicationId = a.key.slice('application:'.length);
-
-    // Extract personal info if embedded
-    const personal = (a.personalInformation || a.personal || {}) as Record<string, unknown>;
-    const meta = (a._applicationMeta || a.meta || {}) as Record<string, unknown>;
-
-    const firstName = (personal.firstName || a.firstName || '') as string;
-    const lastName = (personal.lastName || a.lastName || '') as string;
-    const applicantName = [firstName, lastName].filter(Boolean).join(' ') || 'Unknown';
-
-    const submittedDate = (a.created_at || a.createdAt || a.submittedAt || '') as string;
-
-    // Undated applications still appear in a dated spreadsheet. Keep the
-    // inclusive end-of-day cutoff distinct from the pipeline summary.
-    const submitted = submittedDate ? new Date(submittedDate) : null;
-    if (submitted && !inDateRange(submitted, dateRange)) continue;
-
-    const updatedDate = (a.updated_at || a.updatedAt || '') as string;
-
-    const daysSinceSubmission = submitted
-      ? Math.floor((now.getTime() - submitted.getTime()) / (1000 * 60 * 60 * 24))
-      : 0;
-
-    const status = (a.status || 'unknown') as string;
-    const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
-
-    const servicesRequested = Array.isArray(meta.servicesRequested)
-      ? (meta.servicesRequested as string[]).join('; ')
-      : (meta.servicesRequested as string) || '';
+  for await (const application of applicationExportRows()) {
+    const sentIn = text(application.submitted_at);
+    const day = sentIn || text(application.created_at);
+    // One without any day still appears in a dated spreadsheet.
+    if (day && !inDateRange(new Date(day), dateRange)) continue;
 
     rows.push({
-      'Application ID': applicationId,
-      'Applicant Name': applicantName,
-      Email: (personal.email || a.email || '') as string,
-      Phone: (personal.phoneNumber || personal.phone || a.phone || '') as string,
-      Status: statusLabel,
-      'Services Requested': servicesRequested,
-      Urgency: (meta.urgency || a.urgency || '') as string,
-      'Submitted Date': exportDay(submittedDate),
-      'Last Updated': exportDay(updatedDate),
-      'Days Since Submission': daysSinceSubmission,
+      'Application ID': application.id,
+      'Applicant Name': resolveClientFullName(application, null, 'Unknown'),
+      Email: text(application.emailAddress),
+      Phone: text(application.cellphoneNumber),
+      Status: applicationStatusLabel(application.status) || 'Unknown',
+      'Services Requested': requestedServices(application).join('; '),
+      Urgency: urgencyLabel(application.urgency),
+      'Submitted Date': exportDay(sentIn),
+      'Last Updated': exportDay(text(application.updated_at)),
+      'Days Since Submission': sentIn ? daysUntil(saToday(), saDate(sentIn)) : '',
     });
   }
 
@@ -162,7 +144,6 @@ const AREA_LABELS: Record<NeedsAnalysisArea, string> = {
   tax: 'Tax Planning',
   investment: 'Investment Analysis',
 };
-const DAY_MS = 1000 * 60 * 60 * 24;
 
 /** Export every saved needs analysis, drafts included, as flat rows for a spreadsheet. */
 export async function getFNACompletionExport(dateRange?: DateRange): Promise<FNACompletionRow[]> {
@@ -185,14 +166,13 @@ export async function getFNACompletionExport(dateRange?: DateRange): Promise<FNA
     const status = text(row.status) || 'unknown';
     const createdDate = text(row.createdAt);
     const publishedDate = text(row.publishedAt);
-    const daysUntil = (end: number) => Math.floor((end - new Date(createdDate).getTime()) / DAY_MS);
 
     // Created to published, or to today while it is still a draft.
     let daysToComplete: number | string = '';
     if (createdDate && publishedDate) {
-      daysToComplete = daysUntil(new Date(publishedDate).getTime());
+      daysToComplete = daysUntil(saDate(publishedDate), saDate(createdDate));
     } else if (createdDate && status === 'draft') {
-      daysToComplete = `${daysUntil(Date.now())} (in progress)`;
+      daysToComplete = `${daysUntil(saToday(), saDate(createdDate))} (in progress)`;
     }
 
     return {

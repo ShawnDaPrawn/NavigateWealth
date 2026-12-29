@@ -16,10 +16,14 @@ import {
   readRetentionCounts,
 } from './repositories/reporting-profiles-repository.ts';
 import { completeClientFiles } from './repositories/client-file-repository.ts';
+import { answersSentIn } from './repositories/reporting-applications-repository.ts';
+import { applicationMeta } from './application-utils.ts';
 import { createModuleLogger } from './stderr-logger.ts';
+import type { ApplicationData } from './types.ts';
 import { answerList } from '../../../shared/client-profile/answerList.ts';
 import {
   CONTACT_METHOD_OPTIONS,
+  DOCUMENT_TYPE_OPTIONS,
   EMPLOYMENT_STATUS_OPTIONS,
   GENDER_OPTIONS,
   MARITAL_REGIME_OPTIONS,
@@ -29,6 +33,8 @@ import {
   sameAnswer,
 } from '../../../shared/client-profile/profileAnswers.ts';
 import { smokingAnswer } from '../../../shared/client-profile/unanswered.ts';
+import { urgencyLabel } from '../../../shared/client-application/words.ts';
+import { clientConsents } from '../../../shared/compliance/clientConsents.ts';
 import type {
   ReportPeriod,
   KvReportClient,
@@ -65,6 +71,26 @@ export async function getPersonalClientsReport(): Promise<Record<string, unknown
   });
 }
 
+// The answers of an application that no part of the profile asks for again.
+const APPLICATION_ANSWERS = [
+  'isSATaxResident',
+  'numberOfDependants',
+  'grossMonthlyIncome',
+  'monthlyExpensesEstimate',
+  'accountReasons',
+  'urgency',
+  'existingProducts',
+  'financialGoals',
+  'bestTimeToContact',
+  'whatsappNumber',
+  'popiaConsent',
+  'faisAcknowledged',
+  'electronicCommunicationConsent',
+  'communicationConsent',
+] as const;
+
+const yesNo = (value: unknown) => (value === true ? 'Yes' : value === false ? 'No' : '');
+
 // Spreadsheet identity comes from the key, including any colons in the user ID.
 // Leave the legacy personal-account report and its different population alone.
 export async function getPersonalClientsExport(): Promise<Record<string, unknown>[]> {
@@ -74,9 +100,19 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
   for await (const { key, ...profile } of personalClientExportRows()) {
     profiles.set(key.split(':').slice(1, -1).join(':'), profile);
   }
+  const applications = await answersSentIn(APPLICATION_ANSWERS);
   for (const [userId, p] of await completeClientFiles(profiles)) {
-    // Application meta sub-object
-    const meta = (p._applicationMeta || {}) as Record<string, unknown>;
+    // An approval notes these answers on the profile. Until then, and where an
+    // older approval did not, they stand on the application alone.
+    const sentIn = applications.get(userId);
+    const meta = {
+      ...(sentIn && applicationMeta(sentIn as Partial<ApplicationData>)),
+      ...(p._applicationMeta as Record<string, unknown> | undefined),
+    };
+    const consents = clientConsents(
+      { ...p, complianceDeclarations: { consents: p.ownConsents } },
+      sentIn,
+    );
 
     // What was given at sign-up stays in this block until the profile is edited.
     const signup = (p.personalInformation || {}) as Record<string, unknown>;
@@ -124,7 +160,7 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
       'ID Number': p.idNumber || '',
       'Passport Number': p.passportNumber || '',
       'Tax Number': p.taxNumber || signup.taxNumber || '',
-      'ID Doc Type': idDoc.type || '',
+      'ID Doc Type': answerLabel(DOCUMENT_TYPE_OPTIONS, idDoc.type),
       'ID Doc Number': idDoc.number || '',
       'ID Doc Country': idDoc.countryOfIssue || '',
       'ID Verified': idDoc.isVerified ? 'Yes' : 'No',
@@ -154,11 +190,11 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
       'Self-Employed Industry': p.selfEmployedIndustry || '',
       'Self-Employed Description': p.selfEmployedDescription || '',
 
-      // Financial
-      'Gross Monthly Income': p.grossMonthlyIncome || p.grossIncome || 0,
-      'Net Monthly Income': p.netMonthlyIncome || p.netIncome || 0,
-      'Gross Annual Income': p.grossAnnualIncome || 0,
-      'Net Annual Income': p.netAnnualIncome || 0,
+      // Financial. Sign-up and approval store 0 for an income nobody gave.
+      'Gross Monthly Income': p.grossMonthlyIncome || p.grossIncome || '',
+      'Net Monthly Income': p.netMonthlyIncome || p.netIncome || '',
+      'Gross Annual Income': p.grossAnnualIncome || '',
+      'Net Annual Income': p.netAnnualIncome || '',
 
       // Spouse / Family
       'Spouse Name': spouse.fullName || '',
@@ -172,26 +208,24 @@ export async function getPersonalClientsExport(): Promise<Record<string, unknown
 
       // Health
       Smoker: smoking ? (smoking === 'current' ? 'Yes' : 'No') : '',
-      'Has Chronic Conditions':
-        p.hasChronicConditions === true ? 'Yes' : p.hasChronicConditions === false ? 'No' : '',
+      'Has Chronic Conditions': yesNo(p.hasChronicConditions),
       'Blood Type': p.bloodType || '',
 
       // Application Meta
-      'SA Tax Resident':
-        meta.isSATaxResident === true ? 'Yes' : meta.isSATaxResident === false ? 'No' : '',
+      'SA Tax Resident': yesNo(meta.isSATaxResident),
       'Number of Dependants': meta.numberOfDependants || '',
       'Gross Income Range': meta.grossMonthlyIncomeRange || '',
       'Monthly Expenses Range': meta.monthlyExpensesRange || '',
       'Services Requested': answerList(meta.servicesRequested).join('; '),
-      Urgency: meta.urgency || '',
+      Urgency: urgencyLabel(meta.urgency),
       'Existing Products': answerList(meta.existingProducts).join('; '),
       'Financial Goals': meta.financialGoals || '',
       'Best Time to Contact': meta.bestTimeToContact || '',
       'WhatsApp Number': meta.whatsappNumber || '',
-      'POPIA Consent': meta.popiaConsent ? 'Yes' : 'No',
-      'FAIS Acknowledged': meta.faisAcknowledged ? 'Yes' : 'No',
-      'Electronic Comms Consent': meta.electronicCommunicationConsent ? 'Yes' : 'No',
-      'Marketing Consent': meta.communicationConsent ? 'Yes' : 'No',
+      'POPIA Consent': yesNo(consents.popia),
+      'FAIS Acknowledged': yesNo(consents.fais),
+      'Electronic Comms Consent': yesNo(consents.electronic),
+      'Marketing Consent': yesNo(consents.marketing),
     });
   }
   return rows;

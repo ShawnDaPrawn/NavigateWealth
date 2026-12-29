@@ -48,7 +48,8 @@ const DEFAULT_REPORTS: Report[] = [
   {
     id: 'applications-pipeline',
     name: 'Applications Pipeline',
-    description: 'All applications with status, applicant details, and processing time',
+    description:
+      'All applications with status, applicant details, and days since they were sent in',
     category: 'activity',
     parameters: { format: 'xlsx' },
     lastRunAt: undefined,
@@ -78,7 +79,8 @@ const DEFAULT_REPORTS: Report[] = [
   {
     id: 'lifecycle-audit',
     name: 'Client Lifecycle Audit',
-    description: 'Cross-references profile and security entries to surface status inconsistencies',
+    description:
+      'Every client, those first whose profile and account disagree about being closed or suspended',
     category: 'compliance',
     parameters: { format: 'xlsx' },
     lastRunAt: undefined,

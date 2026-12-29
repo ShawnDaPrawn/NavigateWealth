@@ -177,7 +177,8 @@ export interface ApplicationsPipelineRow {
   Urgency: string;
   'Submitted Date': string;
   'Last Updated': string;
-  'Days Since Submission': number;
+  /** Blank while the application was not sent in. */
+  'Days Since Submission': number | string;
   [key: string]: unknown;
 }
 

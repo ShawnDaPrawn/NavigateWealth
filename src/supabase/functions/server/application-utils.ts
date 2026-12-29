@@ -247,36 +247,43 @@ export function buildClientProfileFromApplication(
       canRetake: true,
     },
 
-    // Application metadata (useful for admin reference)
-    _applicationMeta: {
-      isSATaxResident: appData.isSATaxResident,
-      numberOfDependants: appData.numberOfDependants || '',
-      grossMonthlyIncomeRange: appData.grossMonthlyIncome || '',
-      monthlyExpensesRange: appData.monthlyExpensesEstimate || '',
-      servicesRequested: answerList(appData.accountReasons),
-      urgency: appData.urgency || '',
-      existingProducts: answerList(appData.existingProducts),
-      financialGoals: appData.financialGoals || '',
-      bestTimeToContact: appData.bestTimeToContact || '',
-      whatsappNumber: appData.whatsappNumber || '',
-      popiaConsent: appData.popiaConsent || false,
-      faisAcknowledged: appData.faisAcknowledged || false,
-      electronicCommunicationConsent: appData.electronicCommunicationConsent || false,
-      communicationConsent: appData.communicationConsent || false,
-      // Provenance for administratively backfilled consent. Carried through
-      // because approval REPLACES the profile's whole _applicationMeta with
-      // this object (mergeProfileOnApproval, profile-application-sync.ts) --
-      // without these two fields a backfilled `true` becomes indistinguishable
-      // from a client-supplied tick the moment the client is approved, and the
-      // documented rollback stops finding them. Spread conditionally so a
-      // genuine self-service application carries no provenance at all.
-      ...(appData.communicationConsentSource
-        ? { communicationConsentSource: appData.communicationConsentSource }
-        : {}),
-      ...(appData.communicationConsentBackfilledAt
-        ? { communicationConsentBackfilledAt: appData.communicationConsentBackfilledAt }
-        : {}),
-    },
+    _applicationMeta: applicationMeta(appData),
+  };
+}
+
+/**
+ * What somebody asked for and agreed to on their application, as an approval
+ * notes it on the profile (`_applicationMeta`).
+ */
+export function applicationMeta(appData: Partial<ApplicationData>): Record<string, unknown> {
+  return {
+    isSATaxResident: appData.isSATaxResident,
+    numberOfDependants: appData.numberOfDependants || '',
+    grossMonthlyIncomeRange: appData.grossMonthlyIncome || '',
+    monthlyExpensesRange: appData.monthlyExpensesEstimate || '',
+    servicesRequested: answerList(appData.accountReasons),
+    urgency: appData.urgency || '',
+    existingProducts: answerList(appData.existingProducts),
+    financialGoals: appData.financialGoals || '',
+    bestTimeToContact: appData.bestTimeToContact || '',
+    whatsappNumber: appData.whatsappNumber || '',
+    popiaConsent: appData.popiaConsent || false,
+    faisAcknowledged: appData.faisAcknowledged || false,
+    electronicCommunicationConsent: appData.electronicCommunicationConsent || false,
+    communicationConsent: appData.communicationConsent || false,
+    // Provenance for administratively backfilled consent. Carried through
+    // because approval REPLACES the profile's whole _applicationMeta with
+    // this object (mergeProfileOnApproval, profile-application-sync.ts) --
+    // without these two fields a backfilled `true` becomes indistinguishable
+    // from a client-supplied tick the moment the client is approved, and the
+    // documented rollback stops finding them. Spread conditionally so a
+    // genuine self-service application carries no provenance at all.
+    ...(appData.communicationConsentSource
+      ? { communicationConsentSource: appData.communicationConsentSource }
+      : {}),
+    ...(appData.communicationConsentBackfilledAt
+      ? { communicationConsentBackfilledAt: appData.communicationConsentBackfilledAt }
+      : {}),
   };
 }
 

@@ -35,10 +35,15 @@ describe('client lifecycle audit spreadsheet', () => {
             'key',
             'firstName:value->firstName',
             'lastName:value->lastName',
+            'surname:value->surname',
             'email:value->email',
+            'signupFirstName:value->personalInformation->firstName',
+            'signupLastName:value->personalInformation->lastName',
+            'signupEmail:value->personalInformation->email',
             'accountStatus:value->accountStatus',
             'createdAt:value->createdAt',
             'created_at:value->created_at',
+            'signedUpAt:value->metadata->createdAt',
           ]);
         else expect(page.projection).toBe('key,deleted:value->deleted,suspended:value->suspended');
       }
@@ -55,7 +60,7 @@ describe('client lifecycle audit spreadsheet', () => {
     }
   });
 
-  it('joins across page boundaries and lists both missing counterparts without false positives', async () => {
+  it('joins across page boundaries, and a client without a sign-in record has nothing wrong', async () => {
     const records = auditBook(1001).filter((r) => r.key !== 'security:' + fixtureId(1000));
     records.push(security('000-orphan', { suspended: true }));
     records.find((r) => r.key === 'security:' + fixtureId(999))!.value = {
@@ -68,9 +73,9 @@ describe('client lifecycle audit spreadsheet', () => {
     expect(count).toBe(1002);
     expect(ids(rows)).toEqual([
       fixtureId(999),
-      fixtureId(1000),
       '000-orphan',
       ...Array.from({ length: 999 }, (_, i) => fixtureId(i)),
+      fixtureId(1000),
     ]);
     expect(rows[0]).toMatchObject({
       'Issue Type': 'Status Mismatch',
@@ -79,16 +84,16 @@ describe('client lifecycle audit spreadsheet', () => {
       'Security Deleted': 'Yes',
     });
     expect(rows[1]).toMatchObject({
-      'Issue Type': 'Missing Security',
-      Severity: 'High',
-      'Security Deleted': 'N/A',
-      'Security Suspended': 'N/A',
-    });
-    expect(rows[2]).toMatchObject({
       'Issue Type': 'Orphaned Security',
       Severity: 'Medium',
       'Profile Account Status': 'N/A',
       'Derived Status': 'Suspended',
+    });
+    expect(rows.at(-1)).toMatchObject({
+      'Issue Type': 'Consistent',
+      'Security Deleted': 'No',
+      'Security Suspended': 'No',
+      'Derived Status': 'Active',
     });
   });
 
@@ -110,42 +115,59 @@ describe('client lifecycle audit spreadsheet', () => {
         security('c', {}),
         profile('d', null),
         security('d', null),
-        profile('e', { accountStatus: 'active' }),
+        profile('e', { accountStatus: 'approved' }),
         security('e', { suspended: true }),
+        // Closing an account suspends it as well.
+        profile('f', { accountStatus: 'closed' }),
+        security('f', { deleted: true, suspended: true }),
       ],
       { cap: 2 },
     );
     const { rows } = await (await get(path)).json();
-    expect(ids(rows)).toEqual(['b', 'e', 'c', 'a:sub', 'd']);
+    expect(ids(rows)).toEqual(['b', 'e', 'c', 'a:sub', 'd', 'f']);
     expect(rows.map((r: Record<string, unknown>) => r.Severity)).toEqual([
       'High',
       'High',
       'Medium',
       'None',
       'None',
+      'None',
     ]);
-    expect(rows[0].Details).toContain('security.deleted=false');
-    expect(rows[1]['Derived Status']).toBe('Suspended');
-    expect(rows[2].Details).toContain('security.suspended=false');
+    const suspend = expect.stringContaining('press "Suspend access" on the Security tab');
+    expect(rows[0]).toMatchObject({
+      Details: 'The profile says "Closed", but the account is open: the client can sign in.',
+      'Recommended Action': suspend,
+    });
+    expect(rows[1]).toMatchObject({
+      'Derived Status': 'Suspended',
+      Details: 'The account is suspended, but the profile says "Approved".',
+      'Recommended Action': expect.stringContaining('the weekly clean-up on Sunday night'),
+    });
+    expect(rows[2]).toMatchObject({
+      Details: 'The profile says "Suspended", but the account is open: the client can sign in.',
+      'Recommended Action': suspend,
+    });
     expect(rows[3]).toEqual({
       'User ID': 'a:sub',
       'Client Name': 'Pat Example',
       Email: 'test@example.invalid',
-      'Profile Account Status': 'CLOSED',
+      'Profile Account Status': 'Closed',
       'Security Deleted': 'Yes',
       'Security Suspended': 'No',
       'Derived Status': 'Closed',
       'Issue Type': 'Consistent',
       Severity: 'None',
-      Details: 'Profile and security entries are aligned',
-      'Recommended Action': 'No action required',
+      Details: 'The profile and the sign-in account agree.',
+      'Recommended Action': 'Nothing to do.',
       'Profile Created': new Date(createdAt).toLocaleDateString('en-ZA'),
     });
     expect(rows[4]).toMatchObject({
       'Issue Type': 'Consistent',
       'Security Deleted': 'No',
+      'Profile Account Status': 'Not recorded',
       'Profile Created': '',
     });
+    expect(rows[5]).toMatchObject({ 'Derived Status': 'Closed', 'Issue Type': 'Consistent' });
   });
 
   it('reports orphaned flags even if the entire profile side is empty', async () => {

@@ -73,23 +73,54 @@ export async function readApplicationStatuses(start?: Date, end?: Date) {
   return groupedCounts({ ...options, filter: dates.within(start, before) }, extra);
 }
 
-// Keep each legacy container intact. An empty primary object suppresses its fallback.
+type ApplicationRow = Record<string, unknown> & { id: string };
+
+/** The answers of an application, as columns named like the answers. */
+const answered = (names: readonly string[]) => names.map((name) => `application_data->${name}`);
+
+/**
+ * The applications that the Applications page lists: those of a client. An
+ * older form kept each of its pages under the application's own key, and
+ * closing an account sets its application aside.
+ */
+async function* listedApplications(columns: readonly string[]): AsyncGenerator<ApplicationRow> {
+  for await (const row of exportRows(prefix, ['user_id', 'deprecated', ...columns])) {
+    const id = row.key.slice(prefix.length);
+    if (row.user_id && row.deprecated !== true && !id.includes(':')) yield { ...row, id };
+  }
+}
+
+/** Every application that is in the lists, with what the pipeline says of it. */
 export function applicationExportRows() {
-  return exportRows(prefix, [
-    'personalInformation',
-    'personal',
-    '_applicationMeta',
-    'meta',
-    'firstName',
-    'lastName',
-    'email',
-    'phone',
+  return listedApplications([
     'status',
-    'urgency',
     'created_at',
-    'createdAt',
-    'submittedAt',
+    'submitted_at',
     'updated_at',
-    'updatedAt',
+    ...answered([
+      'firstName',
+      'lastName',
+      'emailAddress',
+      'cellphoneNumber',
+      'accountReasons',
+      'otherReason',
+      'urgency',
+    ]),
   ]);
+}
+
+/**
+ * Some answers of the latest application that each client sent in, by client.
+ * What stands on a form that nobody has sent in yet is no answer.
+ */
+export async function answersSentIn(names: readonly string[]) {
+  const latest = new Map<string, ApplicationRow>();
+  const columns = ['created_at', 'submitted_at', ...answered(names)];
+  for await (const row of listedApplications(columns)) {
+    if (!row.submitted_at) continue;
+    const client = String(row.user_id);
+    const before = latest.get(client);
+    if (!before || String(row.created_at) > String(before.created_at)) latest.set(client, row);
+  }
+  return latest;
 }

@@ -5,6 +5,7 @@ import {
   CAPACITY_FOR_LOSS_OPTIONS,
   CONTACT_METHOD_OPTIONS,
   BANK_ACCOUNT_TYPE_OPTIONS,
+  DOCUMENT_TYPE_OPTIONS,
   EMPLOYMENT_STATUS_OPTIONS,
   GENDER_OPTIONS,
   INVESTMENT_KNOWLEDGE_OPTIONS,
@@ -357,21 +358,12 @@ export function bankingTable(p: Profile): TableSpec {
   };
 }
 
-const KYC_LABELS: Record<string, string> = {
-  'national-id': 'Identity',
-  passport: 'Passport',
-  'drivers-license': "Driver's licence",
-  'proof-of-residence': 'Proof of residence',
-  'proof-primary-bank-account': 'Proof of primary bank account',
-  'utility-bill': 'Utility bill',
-};
-
 export function kycTable(p: Profile): TableSpec {
   return {
     description: "KYC documents support the client's compliance record.",
     columns: ['Document', 'Country of issue', 'Expiry', 'Uploaded', 'Status'],
     rows: (p.identityDocuments ?? []).map((d) => [
-      KYC_LABELS[d.type] ?? text(d.type),
+      answerLabel(DOCUMENT_TYPE_OPTIONS, d.type),
       text(d.countryOfIssue) || '—',
       date(d.expiryDate) || '—',
       date(d.uploadDate) || '—',

@@ -196,7 +196,8 @@ app.get(
 /**
  * GET /reporting/clients/lifecycle-audit
  * Export client lifecycle audit as flat JSON rows for spreadsheet download.
- * Cross-references profile and security KV entries to surface inconsistencies.
+ * Every client, those first whose profile and sign-in account disagree about
+ * being closed or suspended.
  */
 app.get(
   '/clients/lifecycle-audit',
