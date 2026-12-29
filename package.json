@@ -141,7 +141,7 @@
       "minimatch": "^11.0.22"
     },
     "@capacitor/cli": {
-      "tar": "^8.1.3"
+      "tar": "^8.1.12"
     },
     "exceljs": {
       "unzipper": "^0.12.5"
