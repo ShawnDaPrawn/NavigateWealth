@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from '../../../../ui/select';
 import { Play, Calendar, X } from 'lucide-react';
+import { saDayPlus, saToday } from '../../../../../shared/compliance/calendar';
 import { REPORT_SOURCES, type ReportDataSource } from '../reportSources';
 import { Report } from '../types';
 
@@ -59,12 +60,8 @@ export function ReportDialog({ open, onOpenChange, report, onRun, onDelete }: Re
    * Apply a quick-select preset: sets startDate to N days ago and endDate to today.
    */
   const applyPreset = (days: number) => {
-    const end = new Date();
-    const start = new Date();
-    start.setDate(end.getDate() - days);
-
-    setStartDate(start.toISOString().split('T')[0]);
-    setEndDate(end.toISOString().split('T')[0]);
+    setStartDate(saDayPlus(-days));
+    setEndDate(saToday());
   };
 
   /**

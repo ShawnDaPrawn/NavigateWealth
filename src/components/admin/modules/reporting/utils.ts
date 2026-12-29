@@ -246,7 +246,7 @@ function styleReportWorksheet(
   titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(BRAND.white) } };
 
   const metaCell = worksheet.getCell(3, 1);
-  metaCell.value = `Generated ${formatGeneratedAt(options.generatedAt)} | ${rows.length} rows | Reporting module`;
+  metaCell.value = `Generated ${formatGeneratedAt(options.generatedAt)} | ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} | Reporting module`;
   metaCell.font = { color: { argb: argb(BRAND.slateMuted) }, size: 10 };
   metaCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(BRAND.white) } };
 
@@ -387,26 +387,31 @@ interface ReportCallbacks {
   onError: (runId: string, error: string) => void;
 }
 
-/**
- * Generate a branded .xlsx workbook from an array of flat row objects
- * and trigger a browser download.
- *
- * Returns a Blob URL that can be reused for subsequent downloads.
- */
-async function generateAndDownloadXLSX(
-  rows: Record<string, unknown>[],
-  sheetName: string,
-  filename: string,
-  reportName = sheetName,
-): Promise<string> {
-  const workbook = await createBrandedReportWorkbook(rows, sheetName, { reportName });
-  const xlsxBuffer = await workbook.xlsx.writeBuffer();
+interface ReportFile {
+  url: string;
+  filename: string;
+}
 
-  const blob = new Blob([xlsxBuffer as BlobPart], {
+/** The branded .xlsx of a report. It stays in memory for as long as the page is open. */
+async function makeReportFile(
+  report: Report,
+  rows: Record<string, unknown>[],
+): Promise<ReportFile> {
+  const workbook = await createBrandedReportWorkbook(rows, report.name, {
+    reportName: report.name,
+  });
+  const blob = new Blob([(await workbook.xlsx.writeBuffer()) as BlobPart], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
-  const url = URL.createObjectURL(blob);
+  // A built-in report's file is called by its key. A saved one has a random id, so by its name.
+  const name = report.custom ? report.name.replace(/[\s\\/:*?"<>|]+/g, ' ').trim() : report.id;
+  return {
+    url: URL.createObjectURL(blob),
+    filename: `${name || 'Report'}_${saToday()}.xlsx`,
+  };
+}
 
+function download({ url, filename }: ReportFile): void {
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
@@ -414,36 +419,16 @@ async function generateAndDownloadXLSX(
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-
-  return url;
 }
 
-/**
- * In-memory cache for report data so the Download button can re-download
- * without hitting the server again.
- */
-const reportDataCache = new Map<
-  string,
-  { rows: Record<string, unknown>[]; sheetName: string; filename: string; blobUrl: string }
->();
+/** The files made since the page was opened, by run. */
+const reportFiles = new Map<string, ReportFile>();
 
-/**
- * Re-trigger download for a previously generated report.
- * Returns true if the download was triggered, false if no cached data exists.
- */
-export async function redownloadReport(runId: string): Promise<boolean> {
-  const cached = reportDataCache.get(runId);
-  if (!cached) return false;
-
-  try {
-    URL.revokeObjectURL(cached.blobUrl);
-
-    const newUrl = await generateAndDownloadXLSX(cached.rows, cached.sheetName, cached.filename);
-    cached.blobUrl = newUrl;
-    return true;
-  } catch {
-    return false;
-  }
+/** Gives the file of an earlier run again. False if this page did not make it. */
+export function redownloadReport(runId: string): boolean {
+  const file = reportFiles.get(runId);
+  if (file) download(file);
+  return Boolean(file);
 }
 
 /**
@@ -471,16 +456,12 @@ export async function executeReport(
     }
 
     callbacks.onProgress(runId, 80);
-    const timestamp = new Date().toISOString().split('T')[0];
-    const filename = `${report.id}_${timestamp}.xlsx`;
-    const sheetName = sanitiseSheetName(report.name);
-
-    const blobUrl = await generateAndDownloadXLSX(data, sheetName, filename, report.name);
-
-    reportDataCache.set(runId, { rows: data, sheetName, filename, blobUrl });
+    const file = await makeReportFile(report, data);
+    reportFiles.set(runId, file);
+    download(file);
 
     callbacks.onProgress(runId, 100);
-    callbacks.onComplete(runId, filename);
+    callbacks.onComplete(runId, file.filename);
   } catch (error) {
     const message =
       error instanceof Error ? error.message : 'Unknown error during report generation';
