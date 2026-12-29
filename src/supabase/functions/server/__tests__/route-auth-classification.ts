@@ -260,7 +260,6 @@ export const ROUTE_AUTH_GROUPS: RouteAuthGroup[] = [
       'publications-routes.ts GET /',
       'publications-site-routes.ts GET /careers',
       'publications-site-routes.ts GET /press/articles',
-      'publications-site-routes.ts GET /press/stats',
       'publications-site-routes.ts GET /team',
       'publications-tags-scheduling-routes.ts GET /articles/:articleId/tags',
       'publications-tags-scheduling-routes.ts GET /tags',
