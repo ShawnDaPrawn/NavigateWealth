@@ -1,6 +1,7 @@
 import * as React from 'react';
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog';
 
+import { useReturnFocus } from './useReturnFocus';
 import { cn } from './utils';
 import { buttonVariants } from './button';
 
@@ -62,6 +63,7 @@ const AlertDialogContent = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
 >(({ className, children, ...props }, ref) => {
+  const { placeBefore, onCloseAutoFocus } = useReturnFocus(props.onCloseAutoFocus);
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />
@@ -73,7 +75,9 @@ const AlertDialogContent = React.forwardRef<
           className,
         )}
         {...props}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
+        {placeBefore}
         {children}
       </AlertDialogPrimitive.Content>
     </AlertDialogPortal>

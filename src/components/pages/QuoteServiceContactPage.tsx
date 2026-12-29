@@ -372,9 +372,10 @@ function LegacyQuoteServiceContactPage() {
                     <Label className="text-sm font-medium text-gray-700">
                       What would you like to do?
                     </Label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div role="group" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <button
                         type="button"
+                        aria-pressed={estateChoice === 'consultation'}
                         onClick={() => setEstateChoice('consultation')}
                         className={`p-4 rounded-xl border-2 text-left transition-all ${
                           estateChoice === 'consultation'
@@ -391,6 +392,7 @@ function LegacyQuoteServiceContactPage() {
                       </button>
                       <button
                         type="button"
+                        aria-pressed={estateChoice === 'will'}
                         onClick={() => setEstateChoice('will')}
                         className={`p-4 rounded-xl border-2 text-left transition-all ${
                           estateChoice === 'will'

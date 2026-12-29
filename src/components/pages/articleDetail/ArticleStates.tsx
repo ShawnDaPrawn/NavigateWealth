@@ -75,12 +75,12 @@ export function ArticleErrorState({ message, onRetry }: { message: string; onRet
         <h2 className="text-2xl font-bold text-gray-900 mb-3">Article Not Found</h2>
         <p className="text-gray-600 mb-8">{message}</p>
         <div className="flex items-center justify-center gap-3">
-          <Link to="/resources">
-            <Button variant="outline">
+          <Button asChild variant="outline">
+            <Link to="/resources">
               <ArrowLeft className="h-4 w-4 mr-2" />
               Back to Resources
-            </Button>
-          </Link>
+            </Link>
+          </Button>
           {onRetry && (
             <Button onClick={onRetry} variant="outline">
               <RefreshCw className="h-4 w-4 mr-2" />

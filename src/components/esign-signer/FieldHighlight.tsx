@@ -194,7 +194,7 @@ export function FieldHighlight(props: FieldHighlightProps) {
       // bounding box.
       aria-label={
         isFilled
-          ? `${field.type} field, completed`
+          ? `${field.type} field, completed${isTextPreview ? `: ${displayValue}` : ''}`
           : `${field.type} field${field.required ? ', required' : ''}`
       }
       initial={false}

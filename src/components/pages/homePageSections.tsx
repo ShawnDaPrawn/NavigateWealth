@@ -167,6 +167,7 @@ export function ProvidersCarouselSection({
         <div className="relative max-w-6xl mx-auto">
           {/* Navigation Buttons */}
           <Button
+            aria-label="Previous"
             variant="ghost"
             size="sm"
             onClick={onPrev}
@@ -176,6 +177,7 @@ export function ProvidersCarouselSection({
           </Button>
 
           <Button
+            aria-label="Next"
             variant="ghost"
             size="sm"
             onClick={onNext}
@@ -229,6 +231,7 @@ export function ProvidersCarouselSection({
             {Array.from({ length: Math.ceil(providers.length / 4) }).map((_, index) => (
               <button
                 key={index}
+                aria-current={Math.floor(currentProviderIndex / 4) === index ? 'true' : undefined}
                 onClick={() => onGoTo(index * 4)}
                 className={`w-2 h-2 rounded-full transition-all duration-300 ${
                   Math.floor(currentProviderIndex / 4) === index

@@ -257,7 +257,7 @@ export function WillQuestionnaireScreen({
           </div>
         </aside>
 
-        <main className="min-w-0">
+        <div className="min-w-0">
           {visitorAnswers === 'set_aside' ? (
             <VisitorAnswersNotice
               onUse={questionnaire.takeVisitorAnswers}
@@ -376,7 +376,7 @@ export function WillQuestionnaireScreen({
               {saveWords[saveState]}
             </p>
           </div>
-        </main>
+        </div>
       </div>
 
       <PortalSheetDialog open={stepsOpen} onOpenChange={setStepsOpen} title="All steps">

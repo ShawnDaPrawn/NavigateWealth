@@ -30,6 +30,7 @@ export function Step2BenefitType({
             <button
               key={opt.id}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => onChange(opt.id)}
               className={`w-full flex items-start gap-3 p-3.5 rounded-xl border-2 text-left transition-all ${
                 isSelected

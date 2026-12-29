@@ -35,7 +35,14 @@ export function useOtpVerification({
   const [error, setError] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [resendSuccess, setResendSuccess] = useState(false);
+  const [refusals, setRefusals] = useState(0);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+
+  // Back to the first box after a refused code. Only once the boxes can be used
+  // again: while a code is being checked they are off, and take no focus.
+  useEffect(() => {
+    if (refusals) inputRefs.current[0]?.focus();
+  }, [refusals]);
 
   // Cooldown timer for resend
   useEffect(() => {
@@ -67,7 +74,7 @@ export function useOtpVerification({
     } else {
       setError(result.error || 'Invalid verification code. Please try again.');
       setOtp(['', '', '', '', '', '']);
-      inputRefs.current[0]?.focus();
+      setRefusals((count) => count + 1);
     }
 
     setIsVerifying(false);

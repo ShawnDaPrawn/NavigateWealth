@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -321,9 +321,7 @@ it('rejects oversized proof before upload and requires confirmation to remove an
     );
     click('Replace');
     expect(choose).toHaveBeenCalledTimes(2);
-    const deleteProof = within(
-      screen.getByRole('button', { name: 'Replace' }).parentElement!,
-    ).getByRole('button', { name: '' });
+    const deleteProof = screen.getByRole('button', { name: 'Remove proof of bank account' });
     fireEvent.click(deleteProof);
     expect(screen.getByText('Delete Proof of Bank Document')).toBeTruthy();
     click('Cancel');
@@ -370,8 +368,7 @@ it('clears the persisted proof path and filename when the user removes their pre
     proofOfResidencePath: 'client-1/bill.pdf',
   });
   await screen.findByText('bill.pdf');
-  const actions = within(screen.getByRole('button', { name: 'Edit' }).parentElement!);
-  fireEvent.click(actions.getByRole('button', { name: '' }));
+  click('Remove proof of residence');
   click('Delete');
   await expectSavedPatch({
     proofOfResidenceUploaded: false,
@@ -470,11 +467,6 @@ it('replaces a verified passport file and expiry and requires fresh verification
   });
 });
 
-function deleteBesideEdit() {
-  const actions = within(screen.getByRole('button', { name: 'Edit' }).parentElement!);
-  fireEvent.click(actions.getByRole('button', { name: '' }));
-}
-
 it('discards empty licence drafts but requires confirmation to delete a saved passport', async () => {
   openProfile('identity', { identityDocuments: [passport] });
   fireEvent.click(await screen.findByTitle("Add Driver's License"));
@@ -484,11 +476,11 @@ it('discards empty licence drafts but requires confirmation to delete a saved pa
   click('Edit');
   click('Cancel');
   expect(screen.getByText('passport.pdf')).toBeTruthy();
-  deleteBesideEdit();
+  click('Remove document');
   expect(screen.getByText('Delete Identity Document')).toBeTruthy();
   click('Cancel');
   expect(screen.getByText('ID: P000123')).toBeTruthy();
-  deleteBesideEdit();
+  click('Remove document');
   click('Delete');
   expect(screen.getByText('Verify Your Identity')).toBeTruthy();
   await expectSavedPatch({ identityDocuments: [] });
@@ -530,11 +522,11 @@ it('preserves a condition on cancellation and removes it only after confirmation
   await screen.findByText('Asthma');
   click('Add Condition');
   click('Cancel');
-  deleteBesideEdit();
+  click('Remove condition');
   expect(screen.getByText('Delete Health Condition')).toBeTruthy();
   click('Cancel');
   expect(screen.getByText('Asthma')).toBeTruthy();
-  deleteBesideEdit();
+  click('Remove condition');
   click('Delete');
   expect(screen.queryByText('Asthma')).toBeNull();
   await expectSavedPatch({ chronicConditions: [] });

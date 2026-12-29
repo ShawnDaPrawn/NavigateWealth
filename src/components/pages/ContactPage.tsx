@@ -243,7 +243,10 @@ function LegacyContactPage() {
             {/* Client Type Tabs - Mobile Dropdown */}
             <div className="md:hidden mb-8 max-w-sm mx-auto">
               <Select value={activeClientType} onValueChange={setActiveClientType}>
-                <SelectTrigger className="w-full bg-white border-2 border-gray-200 hover:border-primary transition-colors">
+                <SelectTrigger
+                  aria-label="What describes you best"
+                  className="w-full bg-white border-2 border-gray-200 hover:border-primary transition-colors"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -270,6 +273,7 @@ function LegacyContactPage() {
                   return (
                     <button
                       key={key}
+                      aria-pressed={activeClientType === key}
                       onClick={() => setActiveClientType(key)}
                       className={`flex items-center space-x-2 px-6 py-3 rounded-xl transition-all duration-300 ${
                         activeClientType === key

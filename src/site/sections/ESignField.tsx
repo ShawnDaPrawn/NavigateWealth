@@ -179,7 +179,7 @@ export function ESignField(props: FieldHighlightProps) {
       disabled={locked || inactive}
       aria-label={
         isFilled
-          ? `${field.type} field, completed`
+          ? `${field.type} field, completed${isTextPreview ? `: ${displayValue}` : ''}`
           : `${field.type} field${field.required ? ', required' : ''}`
       }
     >

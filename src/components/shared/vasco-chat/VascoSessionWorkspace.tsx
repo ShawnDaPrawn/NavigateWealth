@@ -140,6 +140,7 @@ export function VascoSessionWorkspace({
                     <button
                       key={session.id}
                       type="button"
+                      aria-current={isActive ? 'true' : undefined}
                       onClick={() => onSelectSession(session.id)}
                       className={`w-full rounded-2xl border px-4 py-3 text-left transition-colors ${
                         isActive

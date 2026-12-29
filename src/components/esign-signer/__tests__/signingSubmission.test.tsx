@@ -208,7 +208,7 @@ describe.each([
 
   it.each([
     [true, 'text field'],
-    [false, 'text field, completed'],
+    [false, 'text field, completed: Bob Example'],
   ])('with "Clear when hidden" %s, a field that comes back is a %s', async (clearOnHide, now) => {
     const { conditional } = onlyWhenTicked('married');
     open([

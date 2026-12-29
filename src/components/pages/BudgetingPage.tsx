@@ -187,15 +187,11 @@ export function BudgetingPage({
       ...expenses,
       ...knownExpenses,
     ];
-    const needsTotal = all
-      .filter((e) => e.category === 'needs')
-      .reduce((sum, e) => sum + e.amount, 0);
-    const wantsTotal = all
-      .filter((e) => e.category === 'wants')
-      .reduce((sum, e) => sum + e.amount, 0);
-    const savingsTotal = all
-      .filter((e) => e.category === 'savings')
-      .reduce((sum, e) => sum + e.amount, 0);
+    const totalOf = (category: Expense['category']) =>
+      all.filter((e) => e.category === category).reduce((sum, e) => sum + e.amount, 0);
+    const needsTotal = totalOf('needs');
+    const wantsTotal = totalOf('wants');
+    const savingsTotal = totalOf('savings');
     const total = needsTotal + wantsTotal + savingsTotal;
 
     return { needsTotal, wantsTotal, savingsTotal, total };
@@ -322,10 +318,7 @@ export function BudgetingPage({
       setExpenses([...expenses, newExpense]);
     }
 
-    // Reset form
-    setExpenseForm({ description: '', amount: '', category: 'needs' });
-    setEditingExpense(null);
-    setIsAddingExpense(false);
+    handleCancelForm();
   };
 
   const handleCancelForm = () => {
@@ -354,6 +347,14 @@ export function BudgetingPage({
       }
     }
   };
+
+  // What the typed amount leaves of its category. An expense that is being
+  // edited is in the total already, so its old amount comes back first.
+  const typedCategory = expenseForm.category;
+  const leftInCategory =
+    remaining[typedCategory] +
+    (editingExpense?.category === typedCategory ? editingExpense.amount : 0) -
+    (parseFloat(expenseForm.amount) || 0);
 
   const getProgressColor = (allocated: number, recommended: number) => {
     const percentage = (allocated / recommended) * 100;
@@ -669,19 +670,9 @@ export function BudgetingPage({
                 <Alert className="bg-blue-50 border-blue-200">
                   <Info className="h-4 w-4 text-blue-600" />
                   <AlertDescription className="text-sm text-blue-800">
-                    <strong>Budget Impact:</strong>{' '}
-                    {formatCurrency(
-                      Math.max(
-                        0,
-                        (expenseForm.category === 'needs'
-                          ? recommendations.needs - totals.needsTotal
-                          : expenseForm.category === 'wants'
-                            ? recommendations.wants - totals.wantsTotal
-                            : recommendations.savings - totals.savingsTotal) -
-                          (parseFloat(expenseForm.amount) || 0),
-                      ),
-                    )}{' '}
-                    remaining in {CATEGORY_INFO[expenseForm.category].name}
+                    <strong>Budget Impact:</strong> {formatCurrency(Math.abs(leftInCategory))}{' '}
+                    {leftInCategory < 0 ? 'over the recommended amount for' : 'remaining in'}{' '}
+                    {CATEGORY_INFO[typedCategory].name}
                   </AlertDescription>
                 </Alert>
               </div>
@@ -800,23 +791,30 @@ export function BudgetingPage({
                                 <p className="text-base text-gray-900 mr-2">
                                   {formatCurrency(expense.amount)}
                                 </p>
-                                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-8 w-8 p-0"
-                                    onClick={() => handleEditExpense(expense)}
-                                  >
-                                    <Edit2 className="h-4 w-4 text-gray-500" />
-                                  </Button>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-8 w-8 p-0"
-                                    onClick={() => handleDeleteExpense(expense.id)}
-                                  >
-                                    <Trash2 className="h-4 w-4 text-gray-500" />
-                                  </Button>
+                                <div className="ds-reveal flex gap-1">
+                                  {[
+                                    {
+                                      does: 'Edit',
+                                      Icon: Edit2,
+                                      press: () => handleEditExpense(expense),
+                                    },
+                                    {
+                                      does: 'Delete',
+                                      Icon: Trash2,
+                                      press: () => handleDeleteExpense(expense.id),
+                                    },
+                                  ].map(({ does, Icon: Sign, press }) => (
+                                    <Button
+                                      key={does}
+                                      aria-label={`${does} ${expense.description}`}
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-8 w-8 p-0"
+                                      onClick={press}
+                                    >
+                                      <Sign className="h-4 w-4 text-gray-500" />
+                                    </Button>
+                                  ))}
                                 </div>
                               </div>
                             </div>

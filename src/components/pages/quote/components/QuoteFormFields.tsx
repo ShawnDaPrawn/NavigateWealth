@@ -34,7 +34,7 @@ export function QuoteFormFields({ fields, values, onChange }: QuoteFormFieldsPro
               value={values[field.id] || ''}
               onValueChange={(value) => onChange(field.id, value)}
             >
-              <SelectTrigger className="bg-white border-gray-300 h-11">
+              <SelectTrigger id={field.id} className="bg-white border-gray-300 h-11">
                 <SelectValue placeholder={`Select ${field.label.toLowerCase()}`} />
               </SelectTrigger>
               <SelectContent>

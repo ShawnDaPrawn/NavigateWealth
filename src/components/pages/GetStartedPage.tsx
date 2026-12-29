@@ -331,6 +331,7 @@ export function GetStartedPage() {
             {/* Carousel Controls */}
             <div className="flex items-center justify-center space-x-4">
               <button
+                aria-label="Previous"
                 onClick={prevSlide}
                 className="p-2 rounded-full bg-white/20 hover:bg-white/30 transition-colors text-white"
               >
@@ -342,6 +343,8 @@ export function GetStartedPage() {
                 {carouselSlides.map((_, index) => (
                   <button
                     key={index}
+                    aria-label={`Go to slide ${index + 1}`}
+                    aria-current={index === currentSlide ? 'true' : undefined}
                     onClick={() => setCurrentSlide(index)}
                     className={`w-2 h-2 rounded-full transition-colors ${
                       index === currentSlide ? 'bg-white' : 'bg-white/40'
@@ -351,6 +354,7 @@ export function GetStartedPage() {
               </div>
 
               <button
+                aria-label="Next"
                 onClick={nextSlide}
                 className="p-2 rounded-full bg-white/20 hover:bg-white/30 transition-colors text-white"
               >

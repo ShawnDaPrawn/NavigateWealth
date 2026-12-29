@@ -69,6 +69,7 @@ export function StepSpecificBequests({
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-gray-500">Bequest {idx + 1}</span>
               <Button
+                aria-label={`Remove bequest ${idx + 1}`}
                 type="button"
                 variant="ghost"
                 size="sm"

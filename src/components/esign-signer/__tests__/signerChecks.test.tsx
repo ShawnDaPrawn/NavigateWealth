@@ -60,6 +60,7 @@ describe('Signing with a verification code', () => {
     paste('123456');
     expect(await screen.findByText(/Invalid verification code/)).toBeTruthy();
     for (const box of boxes) expect((box as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Digit 1 of 6' }));
     expect(onVerified).not.toHaveBeenCalled();
     paste('654321');
     await waitFor(() => expect(onVerified).toHaveBeenCalledOnce());

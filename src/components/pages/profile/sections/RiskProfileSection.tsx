@@ -36,12 +36,13 @@ function RiskQuestion({
   return (
     <div className="p-6 border-2 border-gray-200 rounded-lg bg-white space-y-4">
       <div>
-        <h4 className="text-base text-gray-900 mb-1">
+        <h4 id={`q${questionNumber}-question`} className="text-base text-gray-900 mb-1">
           {questionNumber}. {title}
         </h4>
         <p className="text-xs text-gray-500">{subtitle}</p>
       </div>
       <RadioGroup
+        aria-labelledby={`q${questionNumber}-question`}
         value={value === 0 ? '' : value.toString()}
         onValueChange={(v) => onSelect(questionNumber, parseInt(v))}
       >

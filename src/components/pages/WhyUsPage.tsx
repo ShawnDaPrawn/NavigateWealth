@@ -499,7 +499,7 @@ function LegacyWhyUsPage() {
                   <Button
                     size="lg"
                     variant="outline"
-                    className="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:border-white/50 backdrop-blur-sm"
+                    className="border-white/30 bg-white/10 text-white hover:text-white hover:bg-white/20 hover:border-white/50 backdrop-blur-sm"
                     asChild
                   >
                     <Link to="/services">Explore Our Services</Link>

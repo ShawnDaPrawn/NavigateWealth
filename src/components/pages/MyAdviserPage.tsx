@@ -43,15 +43,14 @@ export function MyAdviserPage() {
     bio: FOUNDER.note[1],
   };
 
-  // Generate time slots for next week
+  // Every hour of next week, Monday to Friday
   const generateTimeSlots = () => {
     const slots: string[] = [];
-    const nextWeek = new Date();
-    nextWeek.setDate(nextWeek.getDate() + 7);
+    const monday = new Date();
+    monday.setDate(monday.getDate() + ((8 - monday.getDay()) % 7 || 7));
 
     for (let i = 0; i < 5; i++) {
-      // Monday to Friday
-      const date = new Date(nextWeek);
+      const date = new Date(monday);
       date.setDate(date.getDate() + i);
 
       const times = ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00'];

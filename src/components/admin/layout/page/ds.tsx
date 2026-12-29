@@ -186,7 +186,7 @@ export function DsSegmented<T extends string>({
 }: {
   value: T;
   onChange: (value: T) => void;
-  options: ReadonlyArray<{ value: T; label: ReactNode }>;
+  options: ReadonlyArray<{ value: T; label: ReactNode; disabled?: boolean }>;
   label: string;
   className?: string;
 }) {
@@ -197,6 +197,7 @@ export function DsSegmented<T extends string>({
           key={o.value}
           type="button"
           aria-pressed={o.value === value}
+          disabled={o.disabled}
           onClick={() => onChange(o.value)}
         >
           {o.label}

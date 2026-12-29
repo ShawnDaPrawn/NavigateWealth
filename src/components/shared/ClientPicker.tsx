@@ -124,6 +124,7 @@ export function ClientPicker({ selectedClient, onSelect }: ClientPickerProps) {
           <p className="text-xs text-green-700 truncate">{selectedClient.email}</p>
         </div>
         <Button
+          aria-label="Choose another client"
           variant="ghost"
           size="sm"
           className="h-7 w-7 p-0 text-green-600 hover:text-green-800 hover:bg-green-100 shrink-0"

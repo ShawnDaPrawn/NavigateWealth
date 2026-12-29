@@ -9,6 +9,7 @@ import {
   RISK_COMFORT_OPTIONS,
   type ObjectiveState,
 } from './model';
+import { Choices } from '../Choices';
 
 export function Step3Objective({
   objective,
@@ -35,11 +36,12 @@ export function Step3Objective({
         <Label className="text-sm font-medium text-gray-700">
           Primary objective <span className="text-red-500">*</span>
         </Label>
-        <div className="grid gap-2">
+        <div role="group" className="grid gap-2">
           {OBJECTIVE_OPTIONS.map((opt) => (
             <button
               key={opt.value}
               type="button"
+              aria-pressed={objective.primary_objective === opt.value}
               onClick={() => update('primary_objective', opt.value)}
               className={`flex items-center gap-3 p-3 rounded-xl border-2 text-left transition-all ${
                 objective.primary_objective === opt.value
@@ -67,22 +69,11 @@ export function Step3Objective({
         <Label className="text-sm font-medium text-gray-700">
           Time horizon <span className="text-red-500">*</span>
         </Label>
-        <div className="flex flex-wrap gap-2">
-          {TIME_HORIZON_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => update('time_horizon', opt.value)}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                objective.time_horizon === opt.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={TIME_HORIZON_OPTIONS}
+          value={objective.time_horizon}
+          onChange={(value) => update('time_horizon', value)}
+        />
       </div>
 
       {/* Risk comfort */}
@@ -90,22 +81,11 @@ export function Step3Objective({
         <Label className="text-sm font-medium text-gray-700">
           Risk comfort level <span className="text-red-500">*</span>
         </Label>
-        <div className="flex flex-wrap gap-2">
-          {RISK_COMFORT_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => update('risk_comfort', opt.value)}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                objective.risk_comfort === opt.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={RISK_COMFORT_OPTIONS}
+          value={objective.risk_comfort}
+          onChange={(value) => update('risk_comfort', value)}
+        />
       </div>
     </div>
   );

@@ -74,11 +74,12 @@ export function Step1Members({
         <Label className="text-sm font-medium text-gray-700">
           Membership type <span className="text-red-500">*</span>
         </Label>
-        <div className="grid gap-2">
+        <div role="group" className="grid gap-2">
           {MEMBERSHIP_TYPES.map((opt) => (
             <button
               key={opt.value}
               type="button"
+              aria-pressed={members.membership_type === opt.value}
               onClick={() => setMembershipType(opt.value)}
               className={`flex items-center gap-3 p-3 rounded-xl border-2 text-left transition-all ${
                 members.membership_type === opt.value
@@ -186,6 +187,7 @@ export function Step1Members({
                 <span className="text-xs font-semibold text-gray-700">Child {i + 1}</span>
                 {members.children.length > 1 && (
                   <button
+                    aria-label={`Remove child ${i + 1}`}
                     type="button"
                     onClick={() => removeChild(i)}
                     className="text-red-400 hover:text-red-600 transition-colors"

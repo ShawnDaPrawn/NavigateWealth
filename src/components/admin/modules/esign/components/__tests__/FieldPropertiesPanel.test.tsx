@@ -137,7 +137,7 @@ describe('signer and field selection', () => {
     'trims %s options on blur and warns until two are usable',
     (type) => {
       const { metadata } = edit({ type });
-      const options = screen.getByRole('textbox', { name: '' });
+      const options = screen.getByRole('textbox', { name: 'One option per line' });
       change(options, ' Annual \n \n');
       screen.getByText(/Add at least two options/);
       change(options, ' Annual \n \n Monthly ');

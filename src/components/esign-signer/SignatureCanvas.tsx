@@ -158,6 +158,7 @@ export function SignatureCanvas({
                 <button
                   key={color.value}
                   type="button"
+                  aria-pressed={inkColor === color.value}
                   onClick={() => setInkColor(color.value)}
                   aria-label={`Use ${color.label} ink`}
                   className={`w-7 h-7 rounded-full border-2 transition-all ${
@@ -221,11 +222,12 @@ export function SignatureCanvas({
 
           <div className="space-y-2">
             <Label className="text-xs text-gray-500">Choose a style</Label>
-            <div className="grid grid-cols-5 gap-1.5">
+            <div role="group" className="grid grid-cols-5 gap-1.5">
               {SIGNATURE_FONTS.map((font) => (
                 <button
                   key={font.name}
                   type="button"
+                  aria-pressed={selectedFont.name === font.name}
                   onClick={() => setSelectedFont(font)}
                   className={`flex flex-col items-center p-2 rounded-lg border transition-all text-center min-h-[56px] ${
                     selectedFont.name === font.name
@@ -253,6 +255,7 @@ export function SignatureCanvas({
                 <button
                   key={color.value}
                   type="button"
+                  aria-pressed={inkColor === color.value}
                   onClick={() => setInkColor(color.value)}
                   aria-label={`Use ${color.label} ink`}
                   className={`w-6 h-6 rounded-full border-2 transition-all ${

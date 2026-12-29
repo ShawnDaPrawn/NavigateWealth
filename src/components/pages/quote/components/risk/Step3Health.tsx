@@ -50,6 +50,7 @@ export function Step3Health({
       <div className="flex gap-3">
         <button
           type="button"
+          aria-pressed={disclosures.has_conditions === false}
           onClick={setNone}
           className={`flex-1 rounded-xl border-2 p-3 text-sm font-semibold transition-all ${
             disclosures.has_conditions === false
@@ -64,6 +65,7 @@ export function Step3Health({
         </button>
         <button
           type="button"
+          aria-pressed={disclosures.has_conditions === true}
           onClick={setHas}
           className={`flex-1 rounded-xl border-2 p-3 text-sm font-semibold transition-all ${
             disclosures.has_conditions === true
@@ -85,13 +87,14 @@ export function Step3Health({
             <Label className="text-xs font-medium text-gray-600 mb-2 block">
               Quick select (optional)
             </Label>
-            <div className="flex flex-wrap gap-2">
+            <div role="group" className="flex flex-wrap gap-2">
               {CHRONIC_PRESETS.map((condition) => {
                 const isSelected = disclosures.selected_conditions.includes(condition);
                 return (
                   <button
                     key={condition}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => toggleCondition(condition)}
                     className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
                       isSelected

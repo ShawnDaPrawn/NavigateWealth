@@ -26,7 +26,11 @@ export function KbaVerificationStep({
   });
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-4" aria-label="Identity check">
+    <main
+      id="main-content"
+      className="min-h-screen flex items-center justify-center p-4"
+      aria-label="Identity check"
+    >
       <Card className="w-full max-w-md overflow-hidden border-0 shadow-lg">
         <div className="h-1.5 bg-gradient-to-r from-indigo-500 to-purple-500" />
         <div className="p-6 md:p-8">

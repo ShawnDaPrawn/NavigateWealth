@@ -571,7 +571,10 @@ function LegacyHomePage() {
                         value={formData.services}
                         onValueChange={(value) => handleInputChange('services', value)}
                       >
-                        <SelectTrigger className="h-10 bg-gray-50 border-gray-200 focus:border-primary focus:ring-primary/20 text-sm">
+                        <SelectTrigger
+                          id="services"
+                          className="h-10 bg-gray-50 border-gray-200 focus:border-primary focus:ring-primary/20 text-sm"
+                        >
                           <SelectValue placeholder="Select a service..." />
                         </SelectTrigger>
                         <SelectContent>

@@ -187,6 +187,17 @@
     transform: translateX(3px);
   }
 
+  /* A row's own action (the row is a `.group`): it shows under the pointer and
+     once the keyboard is in the row, and always on a screen without a pointer. */
+  .ds-reveal {
+    transition: opacity 0.15s;
+  }
+  @media (hover: hover) {
+    .group:not(:hover, :focus-within) .ds-reveal {
+      opacity: 0;
+    }
+  }
+
   /* ---------- navigation levels ---------- */
   .ds-count {
     font-size: 11.5px;

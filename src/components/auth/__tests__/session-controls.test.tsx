@@ -91,7 +91,10 @@ it('submits only a full code, clears rejected digits and allows a successful ret
       resendCode={vi.fn()}
     />,
   );
-  const inputs = screen.getAllByRole('textbox') as HTMLInputElement[];
+  expect(screen.getByRole('dialog', { name: 'Two-Factor Authentication' })).toBeTruthy();
+  expect(screen.getByRole('group', { name: 'Enter 6-digit code' })).toBeTruthy();
+  const inputs = screen.getAllByRole('textbox', { name: /^Digit \d of 6$/ }) as HTMLInputElement[];
+  expect(document.activeElement).toBe(inputs[0]);
   const paste = (code: string) =>
     fireEvent.paste(inputs[0], { clipboardData: { getData: () => code } });
   paste('123');
@@ -100,9 +103,66 @@ it('submits only a full code, clears rejected digits and allows a successful ret
   expect(await screen.findByText('Code expired')).toBeTruthy();
   expect(verified).not.toHaveBeenCalled();
   expect(inputs.map((field) => field.value).join('')).toBe('');
+  expect(document.activeElement).toBe(inputs[0]);
   inputs.forEach((field, index) => fireEvent.change(field, { target: { value: String(index) } }));
   await waitFor(() => expect(verified).toHaveBeenCalledOnce());
   expect(verify.mock.calls).toEqual([['123456'], ['012345']]);
+});
+
+it('takes a code that the phone fills into the first box, and stays while it is checked', async () => {
+  let answer = (_result: { success: boolean }) => {};
+  const verify = vi.fn(
+    () => new Promise<{ success: boolean }>((resolve) => void (answer = resolve)),
+  );
+  const [verified, cancel] = [vi.fn(), vi.fn()];
+  render(
+    <TwoFactorModal
+      email={user.email}
+      verifyCode={verify}
+      onVerified={verified}
+      onCancel={cancel}
+      resendCode={vi.fn()}
+    />,
+  );
+  const [first] = screen.getAllByRole('textbox');
+  fireEvent.change(first, { target: { value: '654321' } });
+  expect(verify).toHaveBeenCalledWith('654321');
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(cancel).not.toHaveBeenCalled();
+  await act(async () => answer({ success: true }));
+  expect(verified).toHaveBeenCalledOnce();
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(cancel).toHaveBeenCalledOnce();
+});
+
+it('changes only the box a digit is typed into, also when it holds one already', () => {
+  render(
+    <TwoFactorModal
+      email={user.email}
+      verifyCode={vi.fn()}
+      onVerified={vi.fn()}
+      onCancel={vi.fn()}
+      resendCode={vi.fn()}
+    />,
+  );
+  const inputs = screen.getAllByRole('textbox') as HTMLInputElement[];
+  const holds = (index: number, value: string) =>
+    fireEvent.change(inputs[index], { target: { value } });
+  const shown = () => inputs.map((field) => field.value || '-').join('');
+  [1, 2, 5].forEach((index) => holds(index, String(index)));
+  expect(shown()).toBe('-12--5');
+
+  // The browser puts the new digit after the old one or before it.
+  holds(1, '14');
+  expect(shown()).toBe('-42--5');
+  expect(document.activeElement).toBe(inputs[2]);
+  holds(2, '32');
+  expect(shown()).toBe('-43--5');
+  holds(5, '56');
+  expect(shown()).toBe('-43--6');
+  holds(2, '33');
+  expect(shown()).toBe('-43--6');
+  expect(document.activeElement).toBe(inputs[3]);
 });
 
 it.each(['enabled', 'unavailable', 'disabled'])(

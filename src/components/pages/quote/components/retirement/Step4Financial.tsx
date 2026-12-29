@@ -8,6 +8,7 @@
 import { CurrencyInputField } from '../../../../ui/currency-input';
 import { Label } from '../../../../ui/label';
 import { type FinancialState, TAX_BRACKET_OPTIONS, formatCurrency } from './model';
+import { Choices } from '../Choices';
 
 export function Step4Financial({
   financial,
@@ -69,22 +70,11 @@ export function Step4Financial({
 
       <div className="space-y-2">
         <Label className="text-sm font-medium text-gray-700">Tax bracket (optional)</Label>
-        <div className="flex flex-wrap gap-2">
-          {TAX_BRACKET_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...financial, tax_bracket: opt.value })}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                financial.tax_bracket === opt.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={TAX_BRACKET_OPTIONS}
+          value={financial.tax_bracket}
+          onChange={(value) => onChange({ ...financial, tax_bracket: value })}
+        />
       </div>
     </div>
   );

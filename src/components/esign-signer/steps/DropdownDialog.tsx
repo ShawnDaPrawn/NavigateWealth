@@ -51,7 +51,11 @@ export function DropdownDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2 mt-2 max-h-60 overflow-y-auto">
+        <div
+          className="space-y-2 mt-2 max-h-60 overflow-y-auto"
+          role={isRadio ? 'radiogroup' : 'group'}
+          aria-label="Options"
+        >
           {((currentField?.metadata?.options as string[]) || []).map(
             (option: string, idx: number) => (
               <button
@@ -59,6 +63,7 @@ export function DropdownDialog({
                 type="button"
                 role={isRadio ? 'radio' : undefined}
                 aria-checked={isRadio ? dropdownValue === option : undefined}
+                aria-pressed={isRadio ? undefined : dropdownValue === option}
                 onClick={() => onDropdownValueChange(option)}
                 className={`w-full text-left p-3 rounded-lg border text-sm transition-all min-h-[44px] flex items-center gap-2.5 ${
                   dropdownValue === option

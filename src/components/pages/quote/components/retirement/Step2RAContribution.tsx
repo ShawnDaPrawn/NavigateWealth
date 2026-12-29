@@ -15,6 +15,7 @@ import {
   needsLumpSum,
   needsMonthly,
 } from './model';
+import { Choices } from '../Choices';
 
 export function Step2RAContribution({
   state,
@@ -46,22 +47,11 @@ export function Step2RAContribution({
         <Label className="text-sm font-medium text-gray-700">
           Contribution type <span className="text-red-500">*</span>
         </Label>
-        <div className="flex flex-wrap gap-2">
-          {RA_CONTRIBUTION_TYPES.map((ct) => (
-            <button
-              key={ct.value}
-              type="button"
-              onClick={() => setCT(ct.value)}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                state.contribution_type === ct.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {ct.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={RA_CONTRIBUTION_TYPES}
+          value={state.contribution_type}
+          onChange={(value) => setCT(value)}
+        />
       </div>
 
       {showMonthly && !isAdviser && (
@@ -83,6 +73,7 @@ export function Step2RAContribution({
             </div>
             <button
               type="button"
+              aria-pressed={!!state.monthly_adviser_assist}
               onClick={() =>
                 onChange({
                   ...state,
@@ -122,6 +113,7 @@ export function Step2RAContribution({
             </div>
             <button
               type="button"
+              aria-pressed={!!state.lump_sum_adviser_assist}
               onClick={() =>
                 onChange({
                   ...state,

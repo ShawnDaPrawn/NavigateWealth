@@ -70,6 +70,7 @@ export function PatternsTab() {
           return (
             <button
               key={cat}
+              aria-pressed={selectedCategory === cat}
               onClick={() => setSelectedCategory(cat)}
               className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
                 selectedCategory === cat
@@ -157,10 +158,11 @@ export function PatternsTab() {
                       <code>{pattern.code}</code>
                     </pre>
                     <Button
+                      aria-label={`Copy the code of ${pattern.name}`}
                       size="sm"
                       variant="secondary"
                       onClick={() => copyCode(pattern.code, `${pattern.id}-code`)}
-                      className="absolute top-2 right-2 opacity-0 group-hover/code:opacity-100 transition-opacity bg-gray-800 hover:bg-gray-700 text-white border-gray-600"
+                      className="absolute top-2 right-2 opacity-0 focus-visible:opacity-100 group-hover/code:opacity-100 transition-opacity [@media(hover:none)]:opacity-100 bg-gray-800 hover:bg-gray-700 text-white hover:text-white border-gray-600"
                     >
                       {copiedCode === `${pattern.id}-code` ? (
                         <CheckCircle className="h-3 w-3" />

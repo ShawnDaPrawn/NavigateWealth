@@ -99,6 +99,7 @@ function StateCard({
   const { page, strip, badge, Icon, role } = STATE_TONES[tone];
   return (
     <main
+      id="main-content"
       role="main"
       aria-label={title}
       className={`min-h-screen bg-gradient-to-br from-gray-50 via-white ${page} flex items-center justify-center p-4`}
@@ -160,6 +161,7 @@ function LegacySignerLandingPage() {
   if (currentStep === 'loading') {
     return (
       <main
+        id="main-content"
         role="main"
         aria-label={t('loading.title', lang)}
         className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-indigo-50/30 flex items-center justify-center p-4"
@@ -308,6 +310,7 @@ function LegacySignerLandingPage() {
 
     return (
       <main
+        id="main-content"
         role="main"
         aria-label={t('waiting.title', lang)}
         className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-amber-50/20 flex items-center justify-center p-4"

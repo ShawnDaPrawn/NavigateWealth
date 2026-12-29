@@ -8,6 +8,8 @@
 import { CurrencyInputField } from '../../../../ui/currency-input';
 import { Label } from '../../../../ui/label';
 import { type PreservationState, formatCurrency } from './model';
+import { Choices } from '../Choices';
+import { YES_OR_NO } from '../yesOrNo';
 
 export function Step2Preservation({
   fundType,
@@ -28,25 +30,12 @@ export function Step2Preservation({
           Are you transferring from a previous employer's {fundLabel} fund?{' '}
           <span className="text-red-500">*</span>
         </Label>
-        <div className="grid grid-cols-2 gap-2">
-          {[
-            { value: true, label: 'Yes' },
-            { value: false, label: 'No' },
-          ].map((opt) => (
-            <button
-              key={String(opt.value)}
-              type="button"
-              onClick={() => onChange({ ...state, is_transferring: opt.value })}
-              className={`flex items-center justify-center gap-2 p-3 rounded-xl border-2 text-sm font-medium transition-all ${
-                state.is_transferring === opt.value
-                  ? 'border-primary/50 bg-primary/[0.03] text-gray-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={YES_OR_NO}
+          value={state.is_transferring}
+          onChange={(value) => onChange({ ...state, is_transferring: value })}
+          look="boxes"
+        />
       </div>
 
       {/* Transfer amount */}
@@ -66,6 +55,7 @@ export function Step2Preservation({
           </div>
           <button
             type="button"
+            aria-pressed={!!state.transfer_not_sure}
             onClick={() =>
               onChange({
                 ...state,

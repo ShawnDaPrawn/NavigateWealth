@@ -228,6 +228,7 @@ export function IdentitySection({
                               Edit
                             </Button>
                             <Button
+                              aria-label="Remove document"
                               variant="outline"
                               size="sm"
                               onClick={() => confirmDeleteIdentityDocument(doc.id)}
@@ -248,11 +249,9 @@ export function IdentitySection({
                               Cancel
                             </Button>
                             <Button
-                              variant="outline"
                               size="sm"
                               onClick={() => saveIdentityDocument(doc.id)}
                               disabled={!isValid}
-                              className={`${!isValid ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-[#6d28d9] text-white hover:bg-[#5b21b6]'} border-[#6d28d9]`}
                             >
                               <Check className="h-4 w-4 mr-1" />
                               Save

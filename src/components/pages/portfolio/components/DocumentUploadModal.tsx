@@ -21,6 +21,7 @@ import { Upload, Loader2, CheckCircle, FileText, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../../auth/AuthContext';
 import { useUploadDocument } from '../hooks';
+import { pressable } from '@/utils/pressable';
 
 interface DocumentUploadModalProps {
   open: boolean;
@@ -208,6 +209,7 @@ export function DocumentUploadModal({ open, onOpenChange }: DocumentUploadModalP
                   <p className="text-xs text-gray-500">{formatFileSize(file.size)}</p>
                 </div>
                 <Button
+                  aria-label="Remove this file"
                   variant="ghost"
                   size="icon"
                   className="shrink-0"
@@ -226,7 +228,7 @@ export function DocumentUploadModal({ open, onOpenChange }: DocumentUploadModalP
                 onDrop={handleDrop}
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
-                onClick={() => fileInputRef.current?.click()}
+                {...pressable(() => fileInputRef.current?.click())}
               >
                 <Upload className="h-8 w-8 text-gray-400 mx-auto mb-2" />
                 <h4 className="text-black mb-1">Choose file to upload</h4>

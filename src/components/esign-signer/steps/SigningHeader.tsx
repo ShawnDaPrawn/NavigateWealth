@@ -56,7 +56,7 @@ export function SigningHeader({
               <p className="text-xs font-medium text-gray-900">
                 {completedCount}/{requiredCount} done
               </p>
-              <Progress value={progress} className="h-1.5 w-24 mt-1" />
+              <Progress aria-label="Fields done" value={progress} className="h-1.5 w-24 mt-1" />
             </div>
           </div>
         )}

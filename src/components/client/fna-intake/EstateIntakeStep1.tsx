@@ -150,6 +150,7 @@ export function EstateIntakeStep1({
               />
               {!readOnly && assets.length > 1 && (
                 <Button
+                  aria-label={`Remove ${asset.description || 'this asset'}`}
                   type="button"
                   variant="ghost"
                   size="icon"
@@ -203,6 +204,7 @@ export function EstateIntakeStep1({
               />
               {!readOnly && liabilities.length > 1 && (
                 <Button
+                  aria-label={`Remove ${liability.description || 'this debt'}`}
                   type="button"
                   variant="ghost"
                   size="icon"

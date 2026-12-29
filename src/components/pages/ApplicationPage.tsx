@@ -376,7 +376,11 @@ export function ApplicationPage() {
                       {Math.round(progress)}%
                     </span>
                   </div>
-                  <Progress value={progress} className="h-2" />
+                  <Progress
+                    aria-label="Progress of the application"
+                    value={progress}
+                    className="h-2"
+                  />
                 </div>
               </Card>
 
@@ -405,7 +409,11 @@ export function ApplicationPage() {
                   {Math.round(progress)}%
                 </Badge>
               </div>
-              <Progress value={progress} className="h-1.5" />
+              <Progress
+                aria-label="Progress of the application"
+                value={progress}
+                className="h-1.5"
+              />
               <div className="flex justify-between mt-3">
                 {STEPS.map((step) => {
                   const isCompleted = currentStep > step.number;

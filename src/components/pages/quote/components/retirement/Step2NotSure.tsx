@@ -7,6 +7,8 @@
  */
 import { Label } from '../../../../ui/label';
 import { type NotSureState } from './model';
+import { Choices } from '../Choices';
+import { YES_OR_NO } from '../yesOrNo';
 
 export function Step2NotSure({
   state,
@@ -22,22 +24,12 @@ export function Step2NotSure({
         <Label className="text-sm font-medium text-gray-700">
           Are you currently employed? <span className="text-red-500">*</span>
         </Label>
-        <div className="grid grid-cols-2 gap-2">
-          {[true, false].map((val) => (
-            <button
-              key={String(val)}
-              type="button"
-              onClick={() => onChange({ ...state, currently_employed: val })}
-              className={`flex items-center justify-center p-3 rounded-xl border-2 text-sm font-medium transition-all ${
-                state.currently_employed === val
-                  ? 'border-primary/50 bg-primary/[0.03] text-gray-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {val ? 'Yes' : 'No'}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={YES_OR_NO}
+          value={state.currently_employed}
+          onChange={(value) => onChange({ ...state, currently_employed: value })}
+          look="boxes"
+        />
       </div>
 
       {/* Leaving employer fund */}
@@ -45,22 +37,12 @@ export function Step2NotSure({
         <Label className="text-sm font-medium text-gray-700">
           Are you leaving an employer fund? <span className="text-red-500">*</span>
         </Label>
-        <div className="grid grid-cols-2 gap-2">
-          {[true, false].map((val) => (
-            <button
-              key={String(val)}
-              type="button"
-              onClick={() => onChange({ ...state, leaving_employer_fund: val })}
-              className={`flex items-center justify-center p-3 rounded-xl border-2 text-sm font-medium transition-all ${
-                state.leaving_employer_fund === val
-                  ? 'border-primary/50 bg-primary/[0.03] text-gray-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {val ? 'Yes' : 'No'}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={YES_OR_NO}
+          value={state.leaving_employer_fund}
+          onChange={(value) => onChange({ ...state, leaving_employer_fund: value })}
+          look="boxes"
+        />
       </div>
 
       {/* Monthly contributions */}
@@ -68,26 +50,15 @@ export function Step2NotSure({
         <Label className="text-sm font-medium text-gray-700">
           Would you like to make new contributions monthly? <span className="text-red-500">*</span>
         </Label>
-        <div className="flex flex-wrap gap-2">
-          {[
+        <Choices
+          options={[
             { value: 'yes', label: 'Yes' },
             { value: 'no', label: 'No' },
             { value: 'not_sure', label: 'Not sure' },
-          ].map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...state, want_monthly_contributions: opt.value })}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                state.want_monthly_contributions === opt.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+          ]}
+          value={state.want_monthly_contributions}
+          onChange={(value) => onChange({ ...state, want_monthly_contributions: value })}
+        />
       </div>
     </div>
   );

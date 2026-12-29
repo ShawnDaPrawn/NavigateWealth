@@ -291,7 +291,7 @@ export function OverviewTab({ onNavigateToTab }: OverviewTabProps) {
             <Button
               onClick={() => onNavigateToTab('download')}
               variant="outline"
-              className="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:border-white/50"
+              className="border-white/30 bg-white/10 text-white hover:text-white hover:bg-white/20 hover:border-white/50"
             >
               <Download className="h-4 w-4 mr-2" />
               Download Code

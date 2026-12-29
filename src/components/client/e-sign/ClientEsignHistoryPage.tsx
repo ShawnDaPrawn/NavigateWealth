@@ -267,7 +267,7 @@ export function ClientEsignHistoryPage() {
               )}
             </div>
             <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
-              <SelectTrigger className="w-[180px] h-9">
+              <SelectTrigger aria-label="Status" className="w-[180px] h-9">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>

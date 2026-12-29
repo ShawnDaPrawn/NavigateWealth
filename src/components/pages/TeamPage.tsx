@@ -248,6 +248,7 @@ function LegacyTeamPage() {
                         </Button>
                       ) : (
                         <Button
+                          aria-label={`${member.name} on LinkedIn`}
                           variant="ghost"
                           size="sm"
                           className="text-gray-600 hover:text-purple-600"
@@ -268,6 +269,7 @@ function LegacyTeamPage() {
                         </Button>
                       ) : (
                         <Button
+                          aria-label={`Email ${member.name}`}
                           variant="ghost"
                           size="sm"
                           className="text-gray-600 hover:text-purple-600"

@@ -14,6 +14,7 @@ import {
   getInitialContribution,
   type ContributionEntry,
 } from './model';
+import { Choices } from '../Choices';
 
 export function Step2Contributions({
   selectedTypes,
@@ -95,22 +96,11 @@ export function Step2Contributions({
               <Label className="text-xs font-medium text-gray-600">
                 Contribution type <span className="text-red-500">*</span>
               </Label>
-              <div className="flex flex-wrap gap-2">
-                {CONTRIBUTION_TYPES.map((ct) => (
-                  <button
-                    key={ct.value}
-                    type="button"
-                    onClick={() => updateEntry(typeId, { contribution_type: ct.value })}
-                    className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                      entry.contribution_type === ct.value
-                        ? 'border-primary bg-primary/10 text-primary'
-                        : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-                    }`}
-                  >
-                    {ct.label}
-                  </button>
-                ))}
-              </div>
+              <Choices
+                options={CONTRIBUTION_TYPES}
+                value={entry.contribution_type}
+                onChange={(value) => updateEntry(typeId, { contribution_type: value })}
+              />
             </div>
 
             {/* Lump sum amount */}
@@ -131,6 +121,7 @@ export function Step2Contributions({
                   </div>
                   <button
                     type="button"
+                    aria-pressed={!!entry.lump_sum_adviser_assist}
                     onClick={() =>
                       updateEntry(typeId, {
                         lump_sum_adviser_assist: !entry.lump_sum_adviser_assist,
@@ -172,6 +163,7 @@ export function Step2Contributions({
                   </div>
                   <button
                     type="button"
+                    aria-pressed={!!entry.monthly_adviser_assist}
                     onClick={() =>
                       updateEntry(typeId, {
                         monthly_adviser_assist: !entry.monthly_adviser_assist,

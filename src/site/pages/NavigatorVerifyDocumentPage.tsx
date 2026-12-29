@@ -146,7 +146,7 @@ export function NavigatorVerifyDocumentPage() {
   return (
     <div className="nw-site nwvd">
       <VerifyDocumentHeader />
-      <main className="nwvd-main">
+      <main id="main-content" className="nwvd-main">
         <div className="nwvd-intro">
           <span className="nwvd-badge">
             <VerifyDocumentIcon name="shieldCheck" size={28} />

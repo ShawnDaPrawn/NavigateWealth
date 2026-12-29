@@ -86,6 +86,7 @@ export function StepBeneficiaries({
                 <span className="text-xs font-medium text-gray-500">Beneficiary {idx + 1}</span>
                 {beneficiaries.filter((b) => !b.isAlternate).length > 1 && (
                   <Button
+                    aria-label={`Remove beneficiary ${idx + 1}`}
                     type="button"
                     variant="ghost"
                     size="sm"
@@ -184,6 +185,7 @@ export function StepBeneficiaries({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-medium text-gray-500">Alternate {idx + 1}</span>
                   <Button
+                    aria-label={`Remove alternate beneficiary ${idx + 1}`}
                     type="button"
                     variant="ghost"
                     size="sm"

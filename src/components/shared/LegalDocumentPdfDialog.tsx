@@ -30,6 +30,7 @@ import {
   DialogPortal,
   DialogTitle,
 } from '../ui/dialog';
+import { useReturnFocus } from '../ui/useReturnFocus';
 import { cn } from '../ui/utils';
 import { LegalDocumentPdfLayout, type LegalPdfDocumentData } from './LegalDocumentPdf';
 import { DEFAULT_LEGAL_PDF_CONFIG, LEGAL_PDF_EXPORT_IMAGE } from './legalPdfPrintDocument';
@@ -87,6 +88,7 @@ export function LegalDocumentPdfDialog({
   document: LegalPdfDocumentData | null;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const { placeBefore, onCloseAutoFocus } = useReturnFocus();
 
   // The Radix primitive rather than ui/DialogContent: that wrapper centres a
   // small card and adds its own close button and fallback title, where this
@@ -103,6 +105,7 @@ export function LegalDocumentPdfDialog({
               event.preventDefault();
               scrollRef.current?.focus({ preventScroll: true });
             }}
+            onCloseAutoFocus={onCloseAutoFocus}
             className={cn(
               'nw-legal-pdf-viewer fixed z-50 flex flex-col overflow-hidden bg-white shadow-2xl outline-none',
               'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-200',
@@ -112,6 +115,7 @@ export function LegalDocumentPdfDialog({
               'sm:top-1/2 sm:left-1/2 sm:h-[calc(100dvh-3rem)] sm:w-[calc(100%-3rem)] sm:max-w-6xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:border-neutral-200 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:zoom-in-95',
             )}
           >
+            {placeBefore}
             <style dangerouslySetInnerHTML={{ __html: VIEWER_CSS }} />
             <LegalPdfViewerBody document={document} scrollRef={scrollRef} />
           </DialogPrimitive.Content>

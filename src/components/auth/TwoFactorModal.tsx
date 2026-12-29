@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { X, Mail, AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
+import { Mail, AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '../ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { Alert, AlertDescription } from '../ui/alert';
 
 interface TwoFactorModalProps {
@@ -26,6 +27,7 @@ export function TwoFactorModal({
   const [isResending, setIsResending] = useState(false);
   const [error, setError] = useState('');
   const [resendCountdown, setResendCountdown] = useState(0);
+  const [refusals, setRefusals] = useState(0);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   // Start countdown timer for resend
@@ -36,29 +38,28 @@ export function TwoFactorModal({
     }
   }, [resendCountdown]);
 
-  // Auto-focus first input on mount
+  // Back to the first box after a refused code. Only once the boxes can be used
+  // again: while a code is being checked they are off, and take no focus.
   useEffect(() => {
-    inputRefs.current[0]?.focus();
-  }, []);
+    if (refusals) inputRefs.current[0]?.focus();
+  }, [refusals]);
 
-  const handleCodeChange = (index: number, value: string) => {
-    // Only allow digits
-    if (value && !/^\d$/.test(value)) return;
+  /** One digit typed, or a whole code pasted or filled in by the phone. */
+  const enter = (index: number, value: string) => {
+    let digits = value.replace(/\D/g, '');
+    if (value && !digits) return;
+    // Typed beside the digit that the box holds already: it takes its place.
+    if (code[index] && digits.length === 2) digits = digits.replace(code[index], '');
+    digits = digits.slice(0, code.length - index);
 
     const newCode = [...code];
-    newCode[index] = value;
+    if (digits) newCode.splice(index, digits.length, ...digits);
+    else newCode[index] = '';
     setCode(newCode);
     setError('');
+    inputRefs.current[Math.min(index + digits.length, code.length - 1)]?.focus();
 
-    // Auto-focus next input
-    if (value && index < 5) {
-      inputRefs.current[index + 1]?.focus();
-    }
-
-    // Auto-submit when all digits are entered
-    if (index === 5 && value && newCode.every((digit) => digit !== '')) {
-      handleVerify(newCode.join(''));
-    }
+    if (digits && newCode.every(Boolean)) handleVerify(newCode.join(''));
   };
 
   const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -73,16 +74,7 @@ export function TwoFactorModal({
 
   const handlePaste = (e: React.ClipboardEvent) => {
     e.preventDefault();
-    const pastedData = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-
-    if (pastedData.length === 6) {
-      const newCode = pastedData.split('');
-      setCode(newCode);
-      inputRefs.current[5]?.focus();
-
-      // Auto-submit pasted code
-      handleVerify(pastedData);
-    }
+    enter(0, e.clipboardData.getData('text'));
   };
 
   const handleVerify = async (codeToVerify?: string) => {
@@ -108,7 +100,7 @@ export function TwoFactorModal({
       console.error('❌ 2FA verification error:', err);
       setError(err instanceof Error ? err.message : 'Verification failed');
       setCode(['', '', '', '', '', '']);
-      inputRefs.current[0]?.focus();
+      setRefusals((count) => count + 1);
     } finally {
       setIsVerifying(false);
     }
@@ -142,26 +134,20 @@ export function TwoFactorModal({
   const maskedEmail = email.replace(/(.{2})(.*)(@.*)/, '$1***$3');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 relative animate-in fade-in zoom-in duration-200">
-        {/* Close button */}
-        <button
-          onClick={onCancel}
-          className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors"
-          disabled={isVerifying}
-        >
-          <X className="h-5 w-5" />
-        </button>
-
+    <Dialog open onOpenChange={() => !isVerifying && onCancel()}>
+      <DialogContent
+        className="block max-w-md rounded-xl bg-white"
+        onInteractOutside={(event) => event.preventDefault()}
+      >
         {/* Header */}
         <div className="text-center mb-6">
           <div className="mx-auto w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center mb-4">
             <Mail className="h-6 w-6 text-purple-700" />
           </div>
-          <h2 className="text-gray-900 mb-2">
+          <DialogTitle className="text-gray-900 mb-2">
             {context === 'login' ? 'Two-Factor Authentication' : 'Verify Your Email'}
-          </h2>
-          <p className="text-sm text-gray-600">
+          </DialogTitle>
+          <DialogDescription className="text-sm text-gray-600">
             {context === 'login' ? (
               <>
                 We've sent a 6-digit verification code to your email to confirm your identity:
@@ -176,7 +162,7 @@ export function TwoFactorModal({
                 <span className="font-medium text-gray-900">{maskedEmail}</span>
               </>
             )}
-          </p>
+          </DialogDescription>
           <p className="text-xs text-gray-500 mt-2">We currently only support 2FA via email.</p>
         </div>
 
@@ -190,17 +176,25 @@ export function TwoFactorModal({
 
         {/* Code input */}
         <div className="mb-6">
-          <label className="block text-sm text-gray-700 mb-3 text-center">Enter 6-digit code</label>
-          <div className="flex gap-2 justify-center" onPaste={handlePaste}>
+          <p id="two-factor-code" className="text-sm text-gray-700 mb-3 text-center">
+            Enter 6-digit code
+          </p>
+          <div
+            role="group"
+            aria-labelledby="two-factor-code"
+            className="flex gap-2 justify-center"
+            onPaste={handlePaste}
+          >
             {code.map((digit, index) => (
               <input
                 key={index}
                 ref={(el) => (inputRefs.current[index] = el)}
                 type="text"
                 inputMode="numeric"
-                maxLength={1}
+                autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                aria-label={`Digit ${index + 1} of 6`}
                 value={digit}
-                onChange={(e) => handleCodeChange(index, e.target.value)}
+                onChange={(e) => enter(index, e.target.value)}
                 onKeyDown={(e) => handleKeyDown(index, e)}
                 disabled={isVerifying}
                 className={`
@@ -262,7 +256,7 @@ export function TwoFactorModal({
         <p className="text-xs text-gray-500 text-center mt-4">
           The code expires in 5 minutes. Check your inbox and spam folder.
         </p>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

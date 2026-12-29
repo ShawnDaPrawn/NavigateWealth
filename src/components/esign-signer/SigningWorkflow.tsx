@@ -395,6 +395,8 @@ function ActiveSigningWorkflow(props: ActiveSigningProps) {
         type="file"
         accept="application/pdf,image/png,image/jpeg,image/heic,image/heif,image/webp"
         className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
         onChange={handleAttachmentChange}
       />
 

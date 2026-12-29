@@ -180,7 +180,7 @@ describe('Budget changes', () => {
     expect(screen.getByText(/Excellent Budget!/)).toBeTruthy();
     expect(screen.queryByText(/Unallocated Income/)).toBeNull();
     expect(screen.getAllByText('Near Limit')).toHaveLength(3);
-    fireEvent.click(screen.getAllByRole('button', { name: '' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Rent' }));
     expect(screen.getByDisplayValue('Rent')).toBeTruthy();
     change(/Monthly Amount/, '5100');
     click('Save');
@@ -189,6 +189,24 @@ describe('Budget changes', () => {
       balanced[1],
       balanced[2],
     ]);
+  });
+
+  it('counts an edited expense once in what is left of its category, and says when it is over', () => {
+    vi.stubGlobal('scrollTo', vi.fn());
+    const profileData = { budgetExpenses: [{ ...balanced[0], amount: 4000 }, balanced[1]] };
+    render(
+      <BudgetingPage netIncome={10000} profileData={profileData} handleInputChange={vi.fn()} />,
+      { wrapper: MemoryRouter },
+    );
+    const impact = () => screen.getByText('Budget Impact:').parentElement?.textContent;
+
+    // R5 000 for needs, of which the rent takes R4 000.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Rent' }));
+    expect(impact()).toMatch(/R\s?1[,\s]?000(\.00)? remaining in Needs/);
+    change(/Monthly Amount/, '4500');
+    expect(impact()).toMatch(/R\s?500(\.00)? remaining in Needs/);
+    change(/Monthly Amount/, '5750');
+    expect(impact()).toMatch(/R\s?750(\.00)? over the recommended amount for Needs/);
   });
 
   it('reports the shortfall and category warnings when spending exceeds net income', () => {
@@ -221,7 +239,7 @@ describe('Budget changes', () => {
     change(/Description/, 'Transport');
     click('Save');
     expect(screen.getByText('Transport')).toBeTruthy();
-    const remove = screen.getAllByRole('button', { name: '' })[1];
+    const remove = screen.getByRole('button', { name: 'Delete Transport' });
     fireEvent.click(remove);
     expect(screen.getByText('Transport')).toBeTruthy();
     fireEvent.click(remove);

@@ -9,6 +9,7 @@ import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
 import { CheckCircle } from 'lucide-react';
 import { CHRONIC_PRESETS, type HealthState } from './model';
+import { Choices } from '../Choices';
 
 export function Step4Health({
   health,
@@ -47,34 +48,24 @@ export function Step4Health({
         <Label className="text-sm font-medium text-gray-700">
           Any diagnosed chronic conditions? <span className="text-red-500">*</span>
         </Label>
-        <div className="grid grid-cols-2 gap-2">
-          {[
+        <Choices
+          options={[
             { value: false, label: 'No' },
             { value: true, label: 'Yes' },
-          ].map((opt) => (
-            <button
-              key={String(opt.value)}
-              type="button"
-              onClick={() =>
-                onChange({
-                  ...health,
-                  has_chronic_conditions: opt.value,
-                  // Reset if switching to No
-                  ...(opt.value === false
-                    ? { selected_conditions: [], applies_to_members: [], notes: '' }
-                    : {}),
-                })
-              }
-              className={`flex items-center justify-center gap-2 p-3 rounded-xl border-2 text-sm font-medium transition-all ${
-                health.has_chronic_conditions === opt.value
-                  ? 'border-primary/50 bg-primary/[0.03] text-gray-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+          ]}
+          value={health.has_chronic_conditions}
+          onChange={(value) =>
+            onChange({
+              ...health,
+              has_chronic_conditions: value,
+              // Reset if switching to No
+              ...(value === false
+                ? { selected_conditions: [], applies_to_members: [], notes: '' }
+                : {}),
+            })
+          }
+          look="boxes"
+        />
       </div>
 
       {/* Condition chips + member selection (only if Yes) */}
@@ -83,13 +74,14 @@ export function Step4Health({
           {/* Condition chips */}
           <div className="space-y-2">
             <Label className="text-sm font-medium text-gray-700">Select conditions</Label>
-            <div className="flex flex-wrap gap-2">
+            <div role="group" className="flex flex-wrap gap-2">
               {CHRONIC_PRESETS.map((condition) => {
                 const isSelected = health.selected_conditions.includes(condition);
                 return (
                   <button
                     key={condition}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => toggleCondition(condition)}
                     className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
                       isSelected
@@ -122,13 +114,14 @@ export function Step4Health({
             <Label className="text-sm font-medium text-gray-700">
               Which member(s) does this apply to? <span className="text-red-500">*</span>
             </Label>
-            <div className="flex flex-wrap gap-2">
+            <div role="group" className="flex flex-wrap gap-2">
               {memberLabels.map((label) => {
                 const isSelected = health.applies_to_members.includes(label);
                 return (
                   <button
                     key={label}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => toggleMember(label)}
                     className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
                       isSelected

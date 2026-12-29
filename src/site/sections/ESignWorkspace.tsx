@@ -26,7 +26,11 @@ export function ESignWorkspace({ lang, ...props }: SigningWorkflowProps & { lang
   if (!props.sessionData) {
     return (
       <div className="nw-site nwes">
-        <main className="nwes-cardpage nwes-cardpage--center" aria-label="Session Error">
+        <main
+          id="main-content"
+          className="nwes-cardpage nwes-cardpage--center"
+          aria-label="Session Error"
+        >
           <div className="nwes-card nwes-card--sm">
             <div className="nwes-band nwes-band--danger" aria-hidden="true" />
             <div className="nwes-card-body nwes-end">
@@ -159,7 +163,7 @@ function ActiveESignWorkspace({ lang, ...props }: ActiveSigningProps & { lang: S
         )}
       </header>
 
-      <main ref={docRef} className="nwes-docmain" aria-label="Document">
+      <main id="main-content" ref={docRef} className="nwes-docmain" aria-label="Document">
         {error && (
           <div className="nwes-alert nwes-docnote" role="alert">
             <ESignIcon name="alert" size={17} className="nwes-alert-icon" />

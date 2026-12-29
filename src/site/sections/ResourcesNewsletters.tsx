@@ -177,7 +177,7 @@ export function ResourcesNewsletters({
                         type="button"
                         id={olderId}
                         className={olderSelected ? 'nwrs-year nwrs-year--on' : 'nwrs-year'}
-                        aria-label="Older years"
+                        aria-label={olderSelected ? `Older years: ${selected}` : 'Older years'}
                         aria-haspopup="menu"
                         aria-expanded={olderOpen}
                         onClick={() => setOlderOpen((open) => !open)}

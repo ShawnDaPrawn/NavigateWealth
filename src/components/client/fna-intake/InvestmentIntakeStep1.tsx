@@ -126,6 +126,7 @@ export function InvestmentIntakeStep1({
                 <span className="text-sm font-medium">Goal {index + 1}</span>
                 {!readOnly && goals.length > 1 && (
                   <Button
+                    aria-label={`Remove goal ${index + 1}`}
                     type="button"
                     variant="ghost"
                     size="sm"

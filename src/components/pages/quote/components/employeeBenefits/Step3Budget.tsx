@@ -11,6 +11,7 @@ import {
   formatCurrency,
   type BudgetState,
 } from './model';
+import { Choices } from '../Choices';
 
 export function Step3Budget({
   budget,
@@ -50,6 +51,7 @@ export function Step3Budget({
           </div>
           <button
             type="button"
+            aria-pressed={!!budget.budget_adviser_assist}
             onClick={() =>
               onChange({
                 ...budget,
@@ -74,31 +76,12 @@ export function Step3Budget({
         <Label className="text-sm font-medium text-gray-700">
           Contribution structure preference <span className="text-red-500">*</span>
         </Label>
-        <div className="space-y-2">
-          {CONTRIBUTION_STRUCTURE_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...budget, contribution_structure: opt.value })}
-              className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 text-left text-sm font-medium transition-all ${
-                budget.contribution_structure === opt.value
-                  ? 'border-primary/50 bg-primary/[0.03] text-gray-900'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              <div
-                className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
-                  budget.contribution_structure === opt.value ? 'border-primary' : 'border-gray-300'
-                }`}
-              >
-                {budget.contribution_structure === opt.value && (
-                  <div className="w-2 h-2 rounded-full bg-primary" />
-                )}
-              </div>
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          look="list"
+          options={CONTRIBUTION_STRUCTURE_OPTIONS}
+          value={budget.contribution_structure}
+          onChange={(value) => onChange({ ...budget, contribution_structure: value })}
+        />
       </div>
 
       {/* Compulsory */}
@@ -106,22 +89,11 @@ export function Step3Budget({
         <Label className="text-sm font-medium text-gray-700">
           Are benefits compulsory for all staff? <span className="text-red-500">*</span>
         </Label>
-        <div className="flex flex-wrap gap-2">
-          {COMPULSORY_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => onChange({ ...budget, compulsory_for_all: opt.value })}
-              className={`px-3.5 py-2 rounded-lg border text-sm font-medium transition-all ${
-                budget.compulsory_for_all === opt.value
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <Choices
+          options={COMPULSORY_OPTIONS}
+          value={budget.compulsory_for_all}
+          onChange={(value) => onChange({ ...budget, compulsory_for_all: value })}
+        />
       </div>
     </div>
   );

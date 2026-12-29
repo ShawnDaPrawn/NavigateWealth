@@ -31,6 +31,17 @@ async function enterCode(page: Page, code: string) {
   await page.keyboard.type(code);
 }
 
+/** Types the code with a slip in the first digit, clicks back into its box and types over it. */
+async function enterCodeWithASlip(page: Page, code: string) {
+  const boxes = page.getByRole('textbox', { name: /^Digit \d of 6$/ });
+  await boxes.first().focus();
+  await page.keyboard.type((code[0] === '0' ? '1' : '0') + code.slice(1, 5));
+  await boxes.first().click();
+  await page.keyboard.type(code[0]);
+  await boxes.last().focus();
+  await page.keyboard.type(code[5]);
+}
+
 for (const person of ['cedar', 'admin'] as const) {
   test(person + ' verifies before the session is installed', async ({ page, service }) => {
     await login(page, service, person);
@@ -43,7 +54,7 @@ for (const person of ['cedar', 'admin'] as const) {
       'challenge issued',
       'challenge refused',
     ]);
-    await enterCode(page, service.auth.codeFor(person));
+    await enterCodeWithASlip(page, service.auth.codeFor(person));
     await expect(page).toHaveURL(person === 'admin' ? /\/admin/ : /\/dashboard/);
     await expect(
       person === 'cedar'

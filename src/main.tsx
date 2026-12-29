@@ -6,6 +6,7 @@ import './index.css';
 import { installFunctionRegionInterceptor } from './utils/api/functionRegion';
 import { installRuntimeIssueCapture } from './utils/quality/runtimeIssueReporter';
 import { installConnectivityMonitor } from './utils/network/connectivity';
+import { ignoreStrayFileDrops } from './utils/strayFileDrops';
 
 // Before the first render, so no request can escape unpinned. See
 // functionRegion.ts for the measurement and the failover trade-off.
@@ -19,5 +20,7 @@ installRuntimeIssueCapture();
 // Offline / unreachable detection for the offline screen, and what tells React
 // Query to pause and later refetch. Last, so it sees requests as sent.
 installConnectivityMonitor();
+
+ignoreStrayFileDrops();
 
 createRoot(document.getElementById('root')!).render(<App />);

@@ -209,7 +209,9 @@ export function NavigatorRequestCompletionPage() {
 
   return (
     <div className="nw-site nwrc">
-      <main className="nwrc-main">{body}</main>
+      <main id="main-content" className="nwrc-main">
+        {body}
+      </main>
       {failed ? <RequestCompletionToast message={SUBMIT_FAILED} /> : null}
     </div>
   );

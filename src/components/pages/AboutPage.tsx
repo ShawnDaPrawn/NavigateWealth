@@ -277,7 +277,10 @@ function LegacyAboutPage() {
             {/* Section Tabs - Mobile Dropdown */}
             <div className="md:hidden mb-8 max-w-sm mx-auto">
               <Select value={activeSection} onValueChange={setActiveSection}>
-                <SelectTrigger className="w-full bg-white border-2 border-gray-200 hover:border-primary transition-colors">
+                <SelectTrigger
+                  aria-label="Topic"
+                  className="w-full bg-white border-2 border-gray-200 hover:border-primary transition-colors"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -304,6 +307,7 @@ function LegacyAboutPage() {
                   return (
                     <button
                       key={key}
+                      aria-pressed={activeSection === key}
                       onClick={() => setActiveSection(key)}
                       className={`flex items-center space-x-2 px-6 py-3 rounded-xl transition-all duration-300 whitespace-nowrap ${
                         activeSection === key

@@ -487,7 +487,7 @@ const cfg = STATUS_CONFIG[status];
             <Tooltip>
               <TooltipTrigger asChild>
                 <button className="p-2 rounded-lg hover:bg-gray-100 transition-colors">
-                  <Info className="h-5 w-5 text-gray-400" />
+                  <Info className="h-5 w-5 text-gray-400" aria-label="More information" />
                 </button>
               </TooltipTrigger>
               <TooltipContent>

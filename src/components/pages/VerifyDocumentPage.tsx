@@ -186,7 +186,7 @@ function LegacyVerifyDocumentPage() {
         </div>
       </header>
 
-      <main className="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <main id="main-content" className="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
         {/* Intro */}
         <div className="text-center mb-8">
           <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">

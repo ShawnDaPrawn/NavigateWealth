@@ -22,6 +22,7 @@ function FieldHint({ text }: { text: string }) {
       <Tooltip>
         <TooltipTrigger asChild>
           <button
+            aria-label="More about this question"
             type="button"
             className="inline-flex ml-1 text-gray-400 hover:text-gray-600 transition-colors"
           >
