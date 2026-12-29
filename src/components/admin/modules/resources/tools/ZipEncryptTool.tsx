@@ -15,7 +15,13 @@ import {
 } from '../../../../ui/select';
 import { RadioGroup, RadioGroupItem } from '../../../../ui/radio-group';
 import { Progress } from '../../../../ui/progress';
-import { useZipEncryption, FileItem, EncryptionMethod } from '../hooks/useZipEncryption';
+import {
+  plainName,
+  useZipEncryption,
+  type EncryptionMethod,
+  type FileItem,
+} from '../hooks/useZipEncryption';
+import { formatFileSize } from '../../../../../shared/formatting/format';
 
 // Constants
 const DEFAULT_SUBCATEGORIES = [
@@ -44,15 +50,15 @@ function ZipUploadSection({ onFilesAdded, processing }: ZipUploadSectionProps) {
       let finalSubcategory = uploadSubcategory;
 
       if (uploadSubcategory === 'Other') {
-        if (!customSubcategory.trim()) {
+        finalSubcategory = plainName(customSubcategory);
+        if (!finalSubcategory) {
           toast.error('Please enter a name for the custom folder');
           return;
         }
-        finalSubcategory = customSubcategory.trim();
       }
 
       const newFiles: FileItem[] = Array.from(e.target.files).map((f) => ({
-        id: `upload-${Date.now()}-${f.name}`,
+        id: crypto.randomUUID(),
         name: f.name,
         file: f,
         subcategory: finalSubcategory,
@@ -60,7 +66,9 @@ function ZipUploadSection({ onFilesAdded, processing }: ZipUploadSectionProps) {
       }));
 
       onFilesAdded(newFiles);
-      toast.success(`${newFiles.length} file(s) added to "${finalSubcategory}"`);
+      toast.success(
+        `${newFiles.length} ${newFiles.length === 1 ? 'file' : 'files'} added to "${finalSubcategory}"`,
+      );
 
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
@@ -111,7 +119,7 @@ function ZipUploadSection({ onFilesAdded, processing }: ZipUploadSectionProps) {
             <Button
               className="w-full"
               onClick={() => {
-                if (uploadSubcategory === 'Other' && !customSubcategory.trim()) {
+                if (uploadSubcategory === 'Other' && !plainName(customSubcategory)) {
                   toast.error('Please enter a custom folder name first');
                   return;
                 }
@@ -133,7 +141,9 @@ function ZipUploadSection({ onFilesAdded, processing }: ZipUploadSectionProps) {
           <p className="text-xs text-muted-foreground text-center">
             Files will be added to the{' '}
             <strong>
-              {uploadSubcategory === 'Other' ? customSubcategory || 'Custom' : uploadSubcategory}
+              {uploadSubcategory === 'Other'
+                ? plainName(customSubcategory) || 'Custom'
+                : uploadSubcategory}
             </strong>{' '}
             folder.
           </p>
@@ -214,7 +224,7 @@ function ZipFileList({ files, processing, onRemove, onClear }: ZipFileListProps)
                   <div className="flex items-center gap-2 overflow-hidden">
                     <span className="truncate">{file.name}</span>
                     <span className="text-[10px] text-muted-foreground ml-2">
-                      {(file.size / 1024 / 1024).toFixed(2)} MB
+                      {formatFileSize(file.size)}
                     </span>
                   </div>
                   {!processing && (
@@ -276,7 +286,7 @@ function ZipSettingsSection({
           <RefreshCw className="h-4 w-4" /> Ready for download
         </div>
         <Button asChild className="w-full bg-green-600 hover:bg-green-700">
-          <a href={zipUrl} download={`${zipFilename || 'secure-archive'}.zip`}>
+          <a href={zipUrl} download={`${plainName(zipFilename)}.zip`}>
             <Download className="h-4 w-4 mr-2" /> Download Zip
           </a>
         </Button>
@@ -369,7 +379,7 @@ function ZipSettingsSection({
 
       <Button
         className="w-full"
-        disabled={fileCount === 0 || password.length < 4 || !zipFilename.trim() || processing}
+        disabled={fileCount === 0 || password.length < 4 || !plainName(zipFilename) || processing}
         onClick={onGenerate}
       >
         {processing ? (
@@ -399,12 +409,16 @@ export function ZipEncryptTool() {
   // Custom Hook
   const { processing, progress, currentAction, zipUrl, generateZip, reset } = useZipEncryption();
 
+  // An archive made before belongs to the files as they were: it would be
+  // downloaded without the one just added, or with the one just taken out.
   const handleFilesAdded = (files: FileItem[]) => {
     setUploadedFiles((prev) => [...prev, ...files]);
+    reset();
   };
 
   const removeFile = (id: string) => {
     setUploadedFiles((prev) => prev.filter((f) => f.id !== id));
+    reset();
   };
 
   const clearAll = () => {
