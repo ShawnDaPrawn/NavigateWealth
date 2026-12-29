@@ -7,26 +7,46 @@ import type { Context, Next } from 'npm:hono';
 import { AdminAuditService } from './admin-audit-service.ts';
 import type { Actor } from './compliance-config-service.ts';
 import { PermissionsService } from './personnel-permissions-service.ts';
+import { personnelProfiles } from './repositories/client-adviser-repository.ts';
+import { getErrMsg } from './shared-logger-utils.ts';
+import { createModuleLogger } from './stderr-logger.ts';
+
+const log = createModuleLogger('compliance');
 
 type Capability = 'view' | 'create' | 'edit' | 'approve' | 'export';
 
-/** The caller, as `requireAdmin` left them on the context. */
-export function actor(c: Context): Actor {
+/**
+ * The caller, as `requireAdmin` left them on the context, under the name on the
+ * staff list: that is where a colleague's name is kept and corrected, and what
+ * is signed here is printed on reports for years. The name on the sign-in
+ * account stands in for somebody the list does not name. It stays what it was
+ * when the account was made, and many accounts hold none.
+ */
+export async function actor(c: Context): Promise<Actor> {
+  const id = (c.get('userId') as string) || 'unknown';
   const user = c.get('user') as
     { email?: string; user_metadata?: Record<string, unknown> } | undefined;
   const meta = user?.user_metadata ?? {};
   const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
-  const full =
-    text(meta.full_name) ||
-    text(meta.name) ||
-    [text(meta.firstName) || text(meta.first_name), text(meta.lastName) || text(meta.last_name)]
-      .filter(Boolean)
-      .join(' ');
+  const full = (...parts: unknown[]) => parts.map(text).filter(Boolean).join(' ');
+  const listed = await personnelProfiles.get(id).catch((error: unknown) => {
+    log.warn(`The staff record of a caller could not be read: ${getErrMsg(error)}`);
+    return null;
+  });
   return {
-    id: (c.get('userId') as string) || 'unknown',
-    name: full || user?.email || 'Staff member',
+    id,
+    name:
+      full(listed?.firstName, listed?.lastName) ||
+      text(meta.full_name) ||
+      text(meta.name) ||
+      full(text(meta.firstName) || meta.first_name, text(meta.lastName) || meta.last_name) ||
+      user?.email ||
+      'Staff member',
   };
 }
+
+/** The id in the address of the route: every route that asks for it has one. */
+export const idOf = (c: Context): string => c.req.param('id')!;
 
 export async function hasCapability(c: Context, capability: Capability): Promise<boolean> {
   const user = c.get('user') as { email?: string } | undefined;

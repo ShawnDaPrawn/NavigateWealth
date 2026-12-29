@@ -24,7 +24,7 @@ import {
 } from '../../../shared/compliance/screening.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { getConfigState, getMeta, saveMeta } from './compliance-config-service.ts';
-import { actor, audit, can, hasCapability } from './compliance-http.ts';
+import { actor, audit, can, hasCapability, idOf } from './compliance-http.ts';
 import { getNightlyHeartbeat } from './compliance-jobs-service.ts';
 import { notifyConcernRaised, notifySanctionsMatchConfirmed } from './compliance-notify.ts';
 import {
@@ -134,7 +134,7 @@ app.post(
   can('edit'),
   validateBody(listSchema),
   asyncHandler(async (c) => {
-    const list = await createList(body(c, listSchema), actor(c));
+    const list = await createList(body(c, listSchema), await actor(c));
     audit(c, 'screening_list_added', `Screening list “${list.name}” added`, {
       type: 'screening_list',
       id: list.id,
@@ -165,10 +165,10 @@ app.post(
     if (file.size > ONE_SHOT_MAX_BYTES) return c.json(TOO_LARGE_FOR_ONE_REQUEST, 413);
     const versionDate = String(form?.get('versionDate') ?? '').slice(0, 10);
     const result = await replaceListFromFile(
-      c.req.param('id')!,
+      idOf(c),
       { text: await file.text(), name: file.name || 'list' },
       /^\d{4}-\d{2}-\d{2}$/.test(versionDate) ? versionDate : '',
-      actor(c),
+      await actor(c),
     );
     audit(
       c,
@@ -201,7 +201,7 @@ app.post(
   can('edit'),
   validateBody(uploadBeginSchema),
   asyncHandler(async (c) => {
-    const started = await beginListUpload(c.req.param('id')!, body(c, uploadBeginSchema), actor(c));
+    const started = await beginListUpload(idOf(c), body(c, uploadBeginSchema), await actor(c));
     return c.json(started, 201);
   }),
 );
@@ -213,7 +213,7 @@ app.post(
   asyncHandler(async (c) => {
     const part = body(c, uploadPartSchema);
     const saved = await putListUploadPart(
-      c.req.param('id')!,
+      idOf(c),
       c.req.param('uploadId')!,
       part.index,
       part.entries,
@@ -228,12 +228,12 @@ app.post(
   validateBody(uploadCommitSchema),
   asyncHandler(async (c) => {
     const outcome = await commitListUpload(
-      c.req.param('id')!,
+      idOf(c),
       c.req.param('uploadId')!,
       body(c, uploadCommitSchema),
     );
     if (outcome.justPublished) {
-      const list = 'list' in outcome ? outcome.list : await getList(c.req.param('id')!);
+      const list = 'list' in outcome ? outcome.list : await getList(idOf(c));
       audit(
         c,
         'screening_list_replaced',
@@ -260,7 +260,7 @@ app.delete(
   '/lists/:id/uploads/:uploadId',
   can('edit'),
   asyncHandler(async (c) => {
-    await abortListUpload(c.req.param('id')!, c.req.param('uploadId')!);
+    await abortListUpload(idOf(c), c.req.param('uploadId')!);
     return c.json({ ok: true });
   }),
 );
@@ -269,7 +269,7 @@ app.delete(
   '/lists/:id',
   can('edit'),
   asyncHandler(async (c) => {
-    const list = await removeList(c.req.param('id')!);
+    const list = await removeList(idOf(c));
     audit(
       c,
       'screening_list_removed',
@@ -286,7 +286,7 @@ app.get(
   can('view'),
   asyncHandler(async (c) => {
     const limit = Math.min(200, Math.max(1, Number(c.req.query('limit')) || 50));
-    const list = await getList(c.req.param('id')!);
+    const list = await getList(idOf(c));
     return c.json({ list, ...(await searchEntries(list.id, c.req.query('q') ?? '', limit)) });
   }),
 );
@@ -296,7 +296,7 @@ app.post(
   can('edit'),
   validateBody(entrySchema),
   asyncHandler(async (c) => {
-    const list = await addListEntry(c.req.param('id')!, body(c, entrySchema), actor(c));
+    const list = await addListEntry(idOf(c), body(c, entrySchema), await actor(c));
     audit(c, 'watchlist_entry_added', `A person was added to “${list.name}”`, {
       type: 'screening_list',
       id: list.id,
@@ -309,7 +309,7 @@ app.delete(
   '/lists/:id/entries/:reference',
   can('edit'),
   asyncHandler(async (c) => {
-    const list = await removeListEntry(c.req.param('id')!, c.req.param('reference')!, actor(c));
+    const list = await removeListEntry(idOf(c), c.req.param('reference')!, await actor(c));
     audit(
       c,
       'watchlist_entry_removed',
@@ -352,7 +352,7 @@ app.post(
   validateBody(runStartSchema),
   asyncHandler(async (c) => {
     const input = body(c, runStartSchema);
-    const run = await startManualRun(input.listId, input.total, actor(c));
+    const run = await startManualRun(input.listId, input.total, await actor(c));
     audit(c, 'rescreen_started', `Screening everyone against “${run.listName}” started`, {
       type: 'screening_list',
       id: run.listId,
@@ -367,7 +367,7 @@ app.post(
   validateBody(runFinishSchema),
   asyncHandler(async (c) =>
     c.json({
-      run: await finishManualRun(c.req.param('id')!, body(c, runFinishSchema).cancelled),
+      run: await finishManualRun(idOf(c), body(c, runFinishSchema).cancelled),
     }),
   ),
 );
@@ -378,7 +378,7 @@ app.post(
   validateBody(alertSchema),
   asyncHandler(async (c) => {
     const input = body(c, alertSchema);
-    const alert = await decideAlert(c.req.param('id')!, input.decision, input.reason, actor(c));
+    const alert = await decideAlert(idOf(c), input.decision, input.reason, await actor(c));
     // A confirmed sanctions match shows on the client's record at once, exactly
     // as one confirmed inside a risk report does.
     if (input.decision === 'confirmed' && alert.listType === 'sanctions') {
@@ -429,18 +429,18 @@ app.get(
   '/registers/:id',
   can('view'),
   asyncHandler(async (c) => {
-    const refused = await assertCanRead(c, c.req.param('id')!);
+    const refused = await assertCanRead(c, idOf(c));
     if (refused) return refused;
-    if (requireRegister(c.req.param('id')!).restricted) {
+    if (requireRegister(idOf(c)).restricted) {
       audit(
         c,
         'restricted_register_opened',
         'The Reports to the FIC register was opened',
-        { type: 'register', id: c.req.param('id')! },
+        { type: 'register', id: idOf(c) },
         'warning',
       );
     }
-    return c.json({ entries: await listEntries(c.req.param('id')!) });
+    return c.json({ entries: await listEntries(idOf(c)) });
   }),
 );
 
@@ -449,9 +449,9 @@ app.post(
   can('create'),
   validateBody(valuesSchema),
   asyncHandler(async (c) => {
-    const refused = await assertCanRead(c, c.req.param('id')!);
+    const refused = await assertCanRead(c, idOf(c));
     if (refused) return refused;
-    const entry = await addEntry(c.req.param('id')!, body(c, valuesSchema).values, actor(c));
+    const entry = await addEntry(idOf(c), body(c, valuesSchema).values, await actor(c));
     audit(
       c,
       'register_entry_added',
@@ -467,13 +467,9 @@ app.put(
   can('edit'),
   validateBody(valuesSchema),
   asyncHandler(async (c) => {
-    const refused = await assertCanRead(c, c.req.param('id')!);
+    const refused = await assertCanRead(c, idOf(c));
     if (refused) return refused;
-    const entry = await updateEntry(
-      c.req.param('id')!,
-      c.req.param('entryId')!,
-      body(c, valuesSchema).values,
-    );
+    const entry = await updateEntry(idOf(c), c.req.param('entryId')!, body(c, valuesSchema).values);
     audit(
       c,
       'register_entry_changed',
@@ -488,9 +484,9 @@ app.delete(
   '/registers/:id/:entryId',
   can('edit'),
   asyncHandler(async (c) => {
-    const refused = await assertCanRead(c, c.req.param('id')!);
+    const refused = await assertCanRead(c, idOf(c));
     if (refused) return refused;
-    const entry = await removeEntry(c.req.param('id')!, c.req.param('entryId')!);
+    const entry = await removeEntry(idOf(c), c.req.param('entryId')!);
     audit(
       c,
       'register_entry_deleted',
@@ -519,7 +515,7 @@ app.post(
         deadline,
         status: 'Being assessed',
       },
-      actor(c),
+      await actor(c),
     );
     // Says a concern is waiting, its type and its dates: never who or what.
     await notifyConcernRaised({
@@ -595,10 +591,10 @@ app.delete(
   '/obligations/:id',
   can('edit'),
   asyncHandler(async (c) => {
-    await removeObligation(c.req.param('id')!);
+    await removeObligation(idOf(c));
     audit(c, 'obligation_removed', 'An obligation was removed', {
       type: 'obligation',
-      id: c.req.param('id')!,
+      id: idOf(c),
     });
     return c.json({ ok: true });
   }),
@@ -617,7 +613,7 @@ app.post(
   can('create'),
   validateBody(reviewSchema),
   asyncHandler(async (c) => {
-    const review = await addFileReview(body(c, reviewSchema), actor(c));
+    const review = await addFileReview(body(c, reviewSchema), await actor(c));
     audit(c, 'file_review_finished', `File review finished for ${review.period}`, {
       type: 'file_review',
       id: review.id,

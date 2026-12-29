@@ -25,7 +25,7 @@ import {
 import { isEntityKind } from '../../../shared/compliance/entities.ts';
 import { markEntityEnded } from './compliance-entities-service.ts';
 import { evidenceUrl, removeEvidence, uploadEvidence } from './compliance-evidence-service.ts';
-import { actor, audit, can, hasCapability } from './compliance-http.ts';
+import { actor, audit, can, hasCapability, idOf } from './compliance-http.ts';
 import {
   notifyReportApproved,
   notifyReportAwaitingApproval,
@@ -218,7 +218,7 @@ app.post(
   can('approve'),
   validateBody(approveConfigSchema),
   asyncHandler(async (c) => {
-    const live = await approveDraft(body(c, approveConfigSchema).summary, actor(c));
+    const live = await approveDraft(body(c, approveConfigSchema).summary, await actor(c));
     audit(
       c,
       'rmcp_approved',
@@ -327,7 +327,7 @@ app.post(
   can('create'),
   validateBody(createSchema),
   asyncHandler(async (c) => {
-    const report = await createReport(body(c, createSchema) as never, actor(c));
+    const report = await createReport(body(c, createSchema) as never, await actor(c));
     audit(c, 'risk_report_started', `Risk report ${report.number} started`, {
       type: 'risk_report',
       id: report.id,
@@ -341,7 +341,7 @@ app.post(
   '/reports/due-reviews',
   can('create'),
   asyncHandler(async (c) => {
-    const created = await createDueReviews(actor(c));
+    const created = await createDueReviews(await actor(c));
     if (created.length) {
       audit(
         c,
@@ -357,7 +357,7 @@ app.post(
 app.get(
   '/reports/:id',
   can('view'),
-  asyncHandler(async (c) => c.json({ report: await getReport(c.req.param('id')!) })),
+  asyncHandler(async (c) => c.json({ report: await getReport(idOf(c)) })),
 );
 
 app.patch(
@@ -366,7 +366,7 @@ app.patch(
   validateBody(patchSchema),
   asyncHandler(async (c) =>
     c.json({
-      report: await updateDraft(c.req.param('id')!, body(c, patchSchema) as never, actor(c)),
+      report: await updateDraft(idOf(c), body(c, patchSchema) as never, await actor(c)),
     }),
   ),
 );
@@ -375,7 +375,7 @@ app.delete(
   '/reports/:id',
   can('edit'),
   asyncHandler(async (c) => {
-    const report = await deleteDraft(c.req.param('id')!);
+    const report = await deleteDraft(idOf(c));
     audit(c, 'risk_report_discarded', `Draft risk report ${report.number} discarded`, {
       type: 'risk_report',
       id: report.id,
@@ -389,7 +389,7 @@ app.post(
   can('edit'),
   validateBody(subjectSchema),
   asyncHandler(async (c) => {
-    const result = await runScreening(c.req.param('id')!, body(c, subjectSchema), actor(c));
+    const result = await runScreening(idOf(c), body(c, subjectSchema), await actor(c));
     audit(c, 'risk_report_screened', `Risk report ${result.report.number} screened`, {
       type: 'risk_report',
       id: result.report.id,
@@ -405,11 +405,11 @@ app.post(
   asyncHandler(async (c) => {
     const input = body(c, hitSchema);
     const report = await decideHit(
-      c.req.param('id')!,
+      idOf(c),
       c.req.param('hitId')!,
       input.decision,
       input.reason,
-      actor(c),
+      await actor(c),
     );
     if (report.status === 'stopped') {
       audit(
@@ -433,7 +433,7 @@ app.post(
   '/reports/:id/hits/:hitId/reopen',
   can('approve'),
   asyncHandler(async (c) => {
-    const report = await reopenStopped(c.req.param('id')!, c.req.param('hitId')!, actor(c));
+    const report = await reopenStopped(idOf(c), c.req.param('hitId')!, await actor(c));
     audit(
       c,
       'sanctions_decision_reopened',
@@ -452,14 +452,14 @@ app.post(
   validateBody(mediaSchema),
   asyncHandler(async (c) => {
     const input = body(c, mediaSchema);
-    const who = actor(c);
+    const who = await actor(c);
     const at = new Date().toISOString();
     const blank = { skipReason: '', ranAt: at, ranBy: who.name, findings: [], error: '' };
     if (input.action === 'run') {
       if (!input.subject) return c.json({ error: 'Say who to search for.' }, 400);
       const media = await runAdverseMedia(input.subject, who.name);
       const report = await saveAdverseMedia(
-        c.req.param('id')!,
+        idOf(c),
         media,
         who,
         media.status === 'done'
@@ -483,7 +483,7 @@ app.post(
         : input.action === 'manual'
           ? `Adverse media searched by hand: ${input.reason}`
           : 'Adverse media check reset';
-    return c.json({ report: await saveAdverseMedia(c.req.param('id')!, media, who, what) });
+    return c.json({ report: await saveAdverseMedia(idOf(c), media, who, what) });
   }),
 );
 
@@ -494,10 +494,10 @@ app.post(
   asyncHandler(async (c) =>
     c.json({
       report: await decideFinding(
-        c.req.param('id')!,
+        idOf(c),
         c.req.param('findingId')!,
         body(c, findingSchema).decision,
-        actor(c),
+        await actor(c),
       ),
     }),
   ),
@@ -507,7 +507,8 @@ app.post(
   '/reports/:id/finalise',
   can('create'),
   asyncHandler(async (c) => {
-    const report = await finalise(c.req.param('id')!, actor(c));
+    const who = await actor(c);
+    const report = await finalise(idOf(c), who);
     audit(
       c,
       report.status === 'finalised' ? 'risk_report_finalised' : 'risk_report_sent_for_approval',
@@ -515,7 +516,7 @@ app.post(
       { type: 'risk_report', id: report.id },
     );
     if (report.status === 'awaiting_approval') {
-      await notifyReportAwaitingApproval(report, actor(c));
+      await notifyReportAwaitingApproval(report, who);
     }
     return c.json({ report });
   }),
@@ -526,7 +527,8 @@ app.post(
   can('approve'),
   validateBody(approveSchema),
   asyncHandler(async (c) => {
-    const report = await approve(c.req.param('id')!, body(c, approveSchema) as never, actor(c));
+    const who = await actor(c);
+    const report = await approve(idOf(c), body(c, approveSchema) as never, who);
     audit(
       c,
       'risk_report_approved',
@@ -534,7 +536,7 @@ app.post(
       { type: 'risk_report', id: report.id },
       'warning',
     );
-    await notifyReportApproved(report, actor(c));
+    await notifyReportApproved(report, who);
     return c.json({ report });
   }),
 );
@@ -545,12 +547,13 @@ app.post(
   validateBody(noteSchema),
   asyncHandler(async (c) => {
     const note = body(c, noteSchema).note;
-    const report = await sendBack(c.req.param('id')!, note, actor(c));
+    const who = await actor(c);
+    const report = await sendBack(idOf(c), note, who);
     audit(c, 'risk_report_sent_back', `Risk report ${report.number} sent back`, {
       type: 'risk_report',
       id: report.id,
     });
-    await notifyReportSentBack(report, note, actor(c));
+    await notifyReportSentBack(report, note, who);
     return c.json({ report });
   }),
 );
@@ -589,10 +592,10 @@ app.get(
   asyncHandler(async (c) => {
     const subjectKind = kind.safeParse(c.req.query('kind'));
     const record = await getSubject(
-      c.req.param('id')!,
+      idOf(c),
       (subjectKind.success ? subjectKind.data : 'individual') as never,
     );
-    const reports = (await listReports()).filter((r) => r.subjectId === c.req.param('id')!);
+    const reports = (await listReports()).filter((r) => r.subjectId === idOf(c));
     return c.json({ record, reports });
   }),
 );
@@ -613,16 +616,16 @@ app.patch(
       );
     }
     const record = await updateSubject(
-      c.req.param('id')!,
+      idOf(c),
       subjectKind as never,
       patch as never,
-      actor(c),
+      await actor(c),
     );
     if (patch.ended) {
       // A company or trust carries its own status: keep it in step. An id with
       // no entity behind it (the record was removed) is left alone.
       if (isEntityKind(subjectKind))
-        await markEntityEnded(record.subjectId, actor(c)).catch(() => {});
+        await markEntityEnded(record.subjectId, await actor(c)).catch(() => {});
       audit(
         c,
         'relationship_ended',
@@ -678,13 +681,13 @@ app.post(
     if (!fields.success) return c.json({ error: 'Say whose record this is.' }, 400);
     const { record, document } = await uploadEvidence(
       {
-        subjectId: c.req.param('id')!,
+        subjectId: idOf(c),
         subjectKind: fields.data.kind as never,
         requirementId,
         file,
         markDone: fields.data.markDone === 'true',
       },
-      actor(c),
+      await actor(c),
     );
     audit(
       c,
@@ -700,16 +703,12 @@ app.get(
   '/subjects/:id/requirements/:requirementId/documents/:docId/url',
   can('view'),
   asyncHandler(async (c) => {
-    const url = await evidenceUrl(
-      c.req.param('id')!,
-      c.req.param('requirementId')!,
-      c.req.param('docId')!,
-    );
+    const url = await evidenceUrl(idOf(c), c.req.param('requirementId')!, c.req.param('docId')!);
     audit(
       c,
       'evidence_document_opened',
       `Evidence document for due diligence requirement “${c.req.param('requirementId')!}” opened`,
-      { type: 'compliance_subject', id: c.req.param('id')! },
+      { type: 'compliance_subject', id: idOf(c) },
     );
     return c.json({ url });
   }),
@@ -721,11 +720,7 @@ app.delete(
   asyncHandler(async (c) => {
     const requirementId = c.req.param('requirementId')!;
     if (requirementId === 'approve' && !(await hasCapability(c, 'approve'))) return approverOnly(c);
-    const { record } = await removeEvidence(
-      c.req.param('id')!,
-      requirementId,
-      c.req.param('docId')!,
-    );
+    const { record } = await removeEvidence(idOf(c), requirementId, c.req.param('docId')!);
     audit(
       c,
       'evidence_document_removed',
