@@ -18,6 +18,7 @@ import { type Article } from './publications-route-helpers.ts';
 import { replaceArticle } from './repositories/articles-repository.ts';
 import { triggerSiteRebuild } from './site-rebuild-trigger.ts';
 import { syncArticleIndexInBackground } from './vasco-index-sync.ts';
+import { toWebUrl } from '../../../shared/formatting/webUrl.ts';
 
 const log = createModuleLogger('publications-site-routes');
 
@@ -466,16 +467,16 @@ siteRoutes.post(
       bio: bio?.trim() || '',
       specialties: Array.isArray(specialties) ? specialties : [],
       image: image?.trim() || '',
-      linkedinUrl: linkedinUrl?.trim() || '',
+      linkedinUrl: toWebUrl(String(linkedinUrl ?? '')),
       email: memberEmail?.trim() || '',
       sortOrder: typeof sortOrder === 'number' ? sortOrder : 99,
-      active: true,
+      active: body.active !== false,
       createdAt: timestamp,
       updatedAt: timestamp,
     };
 
     await kv.set(`team_member:${id}`, member);
-    log.info('Team member created', { id, name: member.name });
+    log.info('Team member created', { id });
 
     return c.json({ success: true, data: member });
   }),
@@ -514,7 +515,8 @@ siteRoutes.put(
       bio: body.bio?.trim() ?? existing.bio,
       specialties: Array.isArray(body.specialties) ? body.specialties : existing.specialties,
       image: body.image?.trim() ?? existing.image,
-      linkedinUrl: body.linkedinUrl?.trim() ?? existing.linkedinUrl,
+      linkedinUrl:
+        body.linkedinUrl == null ? existing.linkedinUrl : toWebUrl(String(body.linkedinUrl)),
       email: body.email?.trim() ?? existing.email,
       sortOrder: typeof body.sortOrder === 'number' ? body.sortOrder : existing.sortOrder,
       active: typeof body.active === 'boolean' ? body.active : existing.active,
@@ -522,7 +524,7 @@ siteRoutes.put(
     };
 
     await kv.set(`team_member:${id}`, updated);
-    log.info('Team member updated', { id, name: updated.name });
+    log.info('Team member updated', { id });
 
     return c.json({ success: true, data: updated });
   }),
@@ -550,7 +552,7 @@ siteRoutes.delete(
     };
 
     await kv.set(`team_member:${id}`, updated);
-    log.info('Team member soft-deleted', { id, name: existing.name });
+    log.info('Team member soft-deleted', { id });
 
     return c.json({ success: true, message: `${existing.name} removed from team page` });
   }),
@@ -647,7 +649,7 @@ siteRoutes.post(
       requirements: Array.isArray(requirements) ? requirements : [],
       benefits: Array.isArray(benefits) ? benefits : [],
       closingDate: closingDate || '',
-      active: true,
+      active: body.active !== false,
       sortOrder: typeof sortOrder === 'number' ? sortOrder : 99,
       createdAt: timestamp,
       updatedAt: timestamp,

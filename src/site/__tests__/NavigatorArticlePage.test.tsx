@@ -520,23 +520,38 @@ describe('Navigator article page', () => {
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
   });
 
-  it('shows "Article Not Found", marked noindex, for an unknown slug, and retries', async () => {
+  it('shows "Article Not Found", marked noindex, for an unknown slug', async () => {
     stub({ status: 404 });
     renderPage('no-such-article');
     const h1 = await screen.findByRole('heading', { level: 1 });
     expect(h1.textContent).toBe('Article Not Found');
-    expect(screen.getByText('Failed to fetch article (404)')).toBeDefined();
+    expect(screen.getByText(/no longer on our website, or its address has changed/)).toBeDefined();
     expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe(
       'noindex, nofollow',
     );
     expect(screen.getByRole('link', { name: 'Back to Resources' }).getAttribute('href')).toBe(
       '/resources',
     );
-    const before = fetchCalls().length;
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(fetchCalls().length).toBeGreaterThan(before));
+    // It will not be there a moment later either.
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     // No made-up article stands in for a missing one.
     expect(screen.queryByText('The will you signed may not be valid')).toBeNull();
+  });
+
+  it('says that an article could not be loaded, keeps it in search results, and retries', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    document.querySelector('meta[name="robots"]')?.remove();
+    stub({ status: 500 });
+    renderPage();
+    const h1 = await screen.findByRole('heading', { level: 1 });
+    expect(h1.textContent).toBe('Article Not Loaded');
+    expect(screen.getByText('The article could not be loaded. Please try again.')).toBeDefined();
+    expect(document.querySelector('meta[name="robots"][content^="noindex"]')).toBeNull();
+    stub();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/^The will you signed/),
+    );
   });
 
   it('tracks a newsletter reader’s open, once, through the live engagement route', async () => {

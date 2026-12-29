@@ -36,6 +36,7 @@ import {
   useArchiveArticles,
   useDeleteArticles,
 } from './hooks';
+import { plural } from './hooks/articleListCache';
 import { LoadingState } from './components/LoadingState';
 import { ErrorState } from './components/ErrorState';
 import { StatusBadge } from './components/StatusBadge';
@@ -607,9 +608,8 @@ export function ArticlesListView({ onCreateNew, onEditArticle }: ArticlesListVie
           </div>
           <div className="flex items-center justify-between border-t border-nw-line px-4 py-2.5">
             <span className="ds-meta">
-              {filteredArticles.length === articles.length
-                ? `${articles.length} articles`
-                : `${filteredArticles.length} of ${articles.length} articles`}
+              {filteredArticles.length < articles.length && `${filteredArticles.length} of `}
+              {plural(articles.length, 'article')}
             </span>
           </div>
         </section>

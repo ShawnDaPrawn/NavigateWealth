@@ -215,7 +215,9 @@ function LegacyTeamPage() {
                       </div>
                     </div>
 
-                    <p className="text-gray-600 text-sm leading-relaxed">{member.bio}</p>
+                    <p className="text-gray-600 text-sm leading-relaxed whitespace-pre-line">
+                      {member.bio}
+                    </p>
 
                     {Array.isArray(member.specialties) && member.specialties.length > 0 && (
                       <div className="space-y-2">

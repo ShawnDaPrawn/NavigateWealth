@@ -103,7 +103,7 @@ describe('extractFirstName', () => {
 });
 
 describe('collectArticleNotificationRecipients — the Newsletter Contacts group', () => {
-  it('reads external contacts, and uses the contact name as the first name', async () => {
+  it('reads external contacts, and greets them by their first name', async () => {
     seedGroup({
       externalContacts: [
         { email: 'Nomvula@Example.com', name: 'Nomvula Dlamini' },
@@ -118,7 +118,7 @@ describe('collectArticleNotificationRecipients — the Newsletter Contacts group
         // Lower-cased on the way in: the map is keyed by address, so a group
         // that stores mixed case must not produce a second recipient.
         email: 'nomvula@example.com',
-        firstName: 'Nomvula Dlamini',
+        firstName: 'Nomvula',
         name: 'Nomvula Dlamini',
       },
       { email: 'noname@example.com', firstName: 'Noname', name: 'Noname' },
@@ -204,13 +204,16 @@ describe('collectArticleNotificationRecipients — the Newsletter Contacts group
 describe('collectArticleNotificationRecipients — legacy subscriptions', () => {
   it('includes confirmed, active subscriptions and excludes the rest', async () => {
     seedLegacy('confirmed@example.com', { name: 'Confirmed Person' });
+    // A first name that was asked for on its own is taken as it was typed.
+    seedLegacy('named@example.com', { name: 'Anna Maria Botha', firstName: 'Anna Maria' });
     seedLegacy('unconfirmed@example.com', { confirmed: false });
     seedLegacy('unsubscribed@example.com', { active: false });
 
     const recipients = await collectArticleNotificationRecipients();
 
     expect(recipients).toEqual([
-      { email: 'confirmed@example.com', firstName: 'Confirmed Person', name: 'Confirmed Person' },
+      { email: 'confirmed@example.com', firstName: 'Confirmed', name: 'Confirmed Person' },
+      { email: 'named@example.com', firstName: 'Anna Maria', name: 'Anna Maria Botha' },
     ]);
   });
 
@@ -286,7 +289,7 @@ describe('collectArticleNotificationRecipients — precedence and ordering', () 
     const recipients = await collectArticleNotificationRecipients();
 
     expect(recipients).toEqual([
-      { email: 'both@example.com', firstName: 'Group Name', name: 'Group Name' },
+      { email: 'both@example.com', firstName: 'Group', name: 'Group Name' },
     ]);
   });
 

@@ -440,7 +440,7 @@ function LegacyCareersPage() {
                       {isExpanded && (
                         <div className="px-6 pb-6 pt-0 space-y-5 border-t border-gray-100">
                           {listing.description && (
-                            <p className="text-gray-600 leading-relaxed pt-5">
+                            <p className="text-gray-600 leading-relaxed whitespace-pre-line pt-5">
                               {listing.description}
                             </p>
                           )}

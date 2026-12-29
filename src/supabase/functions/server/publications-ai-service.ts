@@ -28,6 +28,7 @@ import {
 import { callOpenAI } from './publications-ai-openai.ts';
 import { deriveImageSearchQuery, searchUnsplashImage } from './publications-ai-images.ts';
 import { cleanHTML, postProcess } from './publications-ai-postprocess.ts';
+import { countWords, readingMinutes } from '../../../shared/publications/articleText.ts';
 
 const log = createModuleLogger('publications-ai');
 
@@ -64,11 +65,6 @@ export async function generateFullArticle(
   }
 
   const body = typeof parsed.body === 'string' ? cleanHTML(parsed.body) : '';
-  const wordCount = body
-    .replace(/<[^>]+>/g, '')
-    .split(/\s+/)
-    .filter(Boolean).length;
-  const readingTime = Math.max(1, Math.ceil(wordCount / 200));
 
   const result: GenerateArticleResult = {
     title: (parsed.title as string) || brief.topic,
@@ -80,7 +76,7 @@ export async function generateFullArticle(
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, ''),
-    readingTimeMinutes: readingTime,
+    readingTimeMinutes: readingMinutes(body),
     suggestedMetaDescription: (parsed.suggestedMetaDescription as string) || '',
     tokensUsed,
     suggestedCategoryName: (parsed.suggestedCategory as string) || undefined,
@@ -114,8 +110,8 @@ export async function generateFullArticle(
   log.info('Article generated successfully', {
     titleLength: result.title.length,
     bodyLength: result.body.length,
-    wordCount,
-    readingTime,
+    wordCount: countWords(body),
+    readingTime: result.readingTimeMinutes,
     tokensUsed,
   });
 

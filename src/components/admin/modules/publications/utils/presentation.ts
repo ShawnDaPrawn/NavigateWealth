@@ -213,21 +213,8 @@ export function groupByCategory(articles: Article[]): Record<string, Article[]> 
 export { debounce } from '../../../../../shared/utils/debounce';
 
 // ============================================================================
-// READING TIME & FORM VALIDATION
+// FORM VALIDATION
 // ============================================================================
-
-/**
- * Calculate reading time based on word count
- *
- * @param text - Text content to calculate reading time for
- * @returns Estimated reading time in minutes (minimum 1)
- */
-export function calculateReadingTime(text: string): number {
-  const wordsPerMinute = 200;
-  const wordCount = text.trim().split(/\s+/).length;
-  const minutes = Math.ceil(wordCount / wordsPerMinute);
-  return Math.max(1, minutes);
-}
 
 /**
  * Validate article form data

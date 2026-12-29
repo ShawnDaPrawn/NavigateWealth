@@ -12,8 +12,6 @@ import type { Article, ArticleFormData } from '../../types';
 // ---------------------------------------------------------------------------
 const mockCreateArticle = vi.fn();
 const mockUpdateArticle = vi.fn();
-const mockGenerateSlug = vi.fn();
-const mockCalculateReadingTime = vi.fn();
 const mockValidateArticleForm = vi.fn();
 
 vi.mock('../../api', () => ({
@@ -26,8 +24,6 @@ vi.mock('../../api', () => ({
 }));
 
 vi.mock('../../utils', () => ({
-  generateSlug: (...args: unknown[]) => mockGenerateSlug(...args),
-  calculateReadingTime: (...args: unknown[]) => mockCalculateReadingTime(...args),
   validateArticleForm: (...args: unknown[]) => mockValidateArticleForm(...args),
 }));
 
@@ -201,70 +197,9 @@ describe('useArticleForm', () => {
     expect(result.current.isDirty).toBe(true);
   });
 
-  // ── generateSlugFromTitle ─────────────────────────────────────────────────
-
-  it('generateSlugFromTitle calls generateSlug with the current title and updates the slug field', async () => {
-    mockGenerateSlug.mockReturnValueOnce('generated-slug');
-
-    const { result } = renderHook(() => useArticleForm());
-
-    await act(async () => {
-      result.current.updateField('title', 'My Article Title');
-    });
-
-    await act(async () => {
-      result.current.generateSlugFromTitle();
-    });
-
-    expect(mockGenerateSlug).toHaveBeenCalledWith('My Article Title');
-    expect(result.current.formData.slug).toBe('generated-slug');
-  });
-
-  it('generateSlugFromTitle is a no-op when title is empty', async () => {
-    const { result } = renderHook(() => useArticleForm());
-
-    await act(async () => {
-      result.current.generateSlugFromTitle();
-    });
-
-    expect(mockGenerateSlug).not.toHaveBeenCalled();
-    expect(result.current.formData.slug).toBe('');
-  });
-
-  // ── calculateReadingTimeFromBody ──────────────────────────────────────────
-
-  it('calculateReadingTimeFromBody calls calculateReadingTime with body and updates reading_time_minutes', async () => {
-    mockCalculateReadingTime.mockReturnValueOnce(3);
-
-    const { result } = renderHook(() => useArticleForm());
-
-    await act(async () => {
-      result.current.updateField('body', 'Some article body content here');
-    });
-
-    await act(async () => {
-      result.current.calculateReadingTimeFromBody();
-    });
-
-    expect(mockCalculateReadingTime).toHaveBeenCalledWith('Some article body content here');
-    expect(result.current.formData.reading_time_minutes).toBe(3);
-  });
-
-  it('calculateReadingTimeFromBody is a no-op when body is empty', async () => {
-    const { result } = renderHook(() => useArticleForm());
-
-    await act(async () => {
-      result.current.calculateReadingTimeFromBody();
-    });
-
-    expect(mockCalculateReadingTime).not.toHaveBeenCalled();
-  });
-
   // ── validate ──────────────────────────────────────────────────────────────
 
   it('validate returns true and clears errors when form is valid', async () => {
-    mockValidateArticleForm.mockReturnValueOnce([]);
-
     const { result } = renderHook(() => useArticleForm());
 
     let valid: boolean | undefined;
@@ -276,25 +211,30 @@ describe('useArticleForm', () => {
     expect(result.current.errors).toEqual([]);
   });
 
-  it('validate returns false and sets errors when form is invalid', async () => {
-    mockValidateArticleForm.mockReturnValueOnce(['Title is required', 'Slug is required']);
-
+  it('says what is missing once a save was tried, and no longer than it is missing', async () => {
+    mockValidateArticleForm.mockImplementation((form: ArticleFormData) =>
+      ['title', 'slug'].filter((field) => !form[field as 'title' | 'slug']),
+    );
     const { result } = renderHook(() => useArticleForm());
+    expect(result.current.errors).toEqual([]);
 
     let valid: boolean | undefined;
-    await act(async () => {
+    act(() => {
       valid = result.current.validate();
     });
-
     expect(valid).toBe(false);
-    expect(result.current.errors).toEqual(['Title is required', 'Slug is required']);
+    expect(result.current.errors).toEqual(['title', 'slug']);
+
+    act(() => result.current.updateField('title', 'Written'));
+    expect(result.current.errors).toEqual(['slug']);
+    act(() => result.current.updateField('slug', 'written'));
+    expect(result.current.errors).toEqual([]);
   });
 
   // ── save (create) ─────────────────────────────────────────────────────────
 
   it('save creates a new article when no existing article is provided', async () => {
     const savedArticle = makeArticle({ id: 'new-1' });
-    mockValidateArticleForm.mockReturnValueOnce([]);
     mockCreateArticle.mockResolvedValueOnce(savedArticle);
     const onSuccess = vi.fn();
 
@@ -315,7 +255,6 @@ describe('useArticleForm', () => {
   it('save updates an existing article when article with id is provided', async () => {
     const existingArticle = makeArticle({ id: 'art-1' });
     const updatedArticle = makeArticle({ id: 'art-1', title: 'Updated' });
-    mockValidateArticleForm.mockReturnValueOnce([]);
     mockUpdateArticle.mockResolvedValueOnce(updatedArticle);
     const onSuccess = vi.fn();
 
@@ -332,11 +271,9 @@ describe('useArticleForm', () => {
     expect(onSuccess).toHaveBeenCalledWith(updatedArticle);
   });
 
-  it('save returns null and calls onError when validation fails', async () => {
-    mockValidateArticleForm.mockReturnValueOnce(['Title is required']);
-    const onError = vi.fn();
-
-    const { result } = renderHook(() => useArticleForm({ onError }));
+  it('save sends nothing while something is missing', async () => {
+    mockValidateArticleForm.mockReturnValue(['Title is required']);
+    const { result } = renderHook(() => useArticleForm());
 
     let returned: Article | null | undefined;
     await act(async () => {
@@ -345,11 +282,10 @@ describe('useArticleForm', () => {
 
     expect(returned).toBeNull();
     expect(mockCreateArticle).not.toHaveBeenCalled();
-    expect(onError).toHaveBeenCalledWith('Please fix validation errors before saving');
+    expect(result.current.errors).toEqual(['Title is required']);
   });
 
   it('save returns null and calls onError when API call fails', async () => {
-    mockValidateArticleForm.mockReturnValueOnce([]);
     mockCreateArticle.mockRejectedValueOnce(new Error('Server error'));
     const onError = vi.fn();
 
@@ -362,7 +298,6 @@ describe('useArticleForm', () => {
 
     expect(returned).toBeNull();
     expect(onError).toHaveBeenCalledWith('Server error');
-    expect(result.current.errors).toEqual(['Server error']);
     expect(result.current.isSaving).toBe(false);
   });
 
@@ -391,7 +326,6 @@ describe('useArticleForm', () => {
     const pendingPromise = new Promise<Article>((res) => {
       resolveSave = res;
     });
-    mockValidateArticleForm.mockReturnValueOnce([]);
     mockCreateArticle.mockReturnValueOnce(pendingPromise);
 
     const { result } = renderHook(() => useArticleForm());
@@ -459,62 +393,5 @@ describe('useArticleForm', () => {
 
     expect(result.current.formData.title).toBe('First words and more');
     expect(result.current.isDirty).toBe(true);
-  });
-
-  // ── reset ─────────────────────────────────────────────────────────────────
-
-  it('reset restores formData to DEFAULT_ARTICLE when no article prop is given', async () => {
-    const { result } = renderHook(() => useArticleForm());
-
-    // Dirty the form
-    await act(async () => {
-      result.current.updateField('title', 'Changed Title');
-      result.current.updateField('slug', 'changed-slug');
-    });
-
-    expect(result.current.isDirty).toBe(true);
-
-    await act(async () => {
-      result.current.reset();
-    });
-
-    expect(result.current.formData.title).toBe('');
-    expect(result.current.formData.slug).toBe('');
-    expect(result.current.errors).toEqual([]);
-  });
-
-  it('reset restores formData to original article values when article prop is given', async () => {
-    const article = makeArticle({ title: 'Original', slug: 'original' });
-    const { result } = renderHook(() => useArticleForm({ article }));
-
-    await act(async () => {
-      result.current.updateField('title', 'Changed Title');
-    });
-
-    await act(async () => {
-      result.current.reset();
-    });
-
-    expect(result.current.formData.title).toBe('Original');
-    expect(result.current.formData.slug).toBe('original');
-    expect(result.current.errors).toEqual([]);
-  });
-
-  it('reset clears validation errors', async () => {
-    mockValidateArticleForm.mockReturnValueOnce(['Error 1', 'Error 2']);
-
-    const { result } = renderHook(() => useArticleForm());
-
-    await act(async () => {
-      result.current.validate();
-    });
-
-    expect(result.current.errors).toHaveLength(2);
-
-    await act(async () => {
-      result.current.reset();
-    });
-
-    expect(result.current.errors).toEqual([]);
   });
 });

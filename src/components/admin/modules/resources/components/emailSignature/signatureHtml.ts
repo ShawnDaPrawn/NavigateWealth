@@ -30,8 +30,8 @@ import {
   contactLines,
   socialLinks,
   titleLine,
-  toWebUrl,
 } from './signatureModel';
+import { toWebUrl } from '@/shared/formatting/webUrl';
 
 export function escapeHtml(value: string): string {
   return value

@@ -403,6 +403,8 @@
   line-height: 1.65;
   color: var(--nw-text);
   text-align: left;
+  /* A bio is typed in a box of several lines. */
+  white-space: pre-line;
 }
 .nw-site .nwtm-chips {
   list-style: none;

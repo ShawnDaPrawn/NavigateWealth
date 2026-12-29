@@ -33,8 +33,8 @@ interface VersionHistoryProps {
   onClose: () => void;
   /** Called after a version is restored — the parent should refetch */
   onRestore: () => void;
-  /** Current article body for comparison */
-  currentBody?: string;
+  /** The editor holds edits that were not saved, and a restore replaces them. */
+  unsaved?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -80,6 +80,7 @@ export function VersionHistory({
   isOpen,
   onClose,
   onRestore,
+  unsaved = false,
 }: VersionHistoryProps) {
   const { confirm, confirmDialog } = useConfirm();
   const [versions, setVersions] = useState<ArticleVersion[]>([]);
@@ -309,8 +310,7 @@ export function VersionHistory({
                               onClick={async () => {
                                 const ok = await confirm({
                                   title: `Restore version ${version.version_number}?`,
-                                  description:
-                                    'This replaces the current content of the article. The current content is kept as a version first.',
+                                  description: `This replaces the current content of the article. The current content is kept as a version first.${unsaved ? ' Edits you have not saved are lost.' : ''}`,
                                   confirmLabel: 'Restore',
                                 });
                                 if (ok) void handleRestore(version.id);

@@ -30,6 +30,11 @@ export function extractFirstName(email: string): string {
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1).split(' ')[0];
 }
 
+/** What a subscriber is greeted by: the first name, not the whole name they are listed under. */
+function firstNameOf(name: string | undefined, email: string): string {
+  return name?.trim().split(/\s+/)[0] || extractFirstName(email);
+}
+
 function getProfileEmail(profile: Record<string, unknown> | null | undefined): string | null {
   if (!profile) return null;
 
@@ -93,7 +98,7 @@ async function collectRecipientsFromNewsletterGroup(
       if (requestedEmails && !requestedEmails.has(email)) continue;
       if (recipientMap.has(email)) continue;
 
-      const firstName = contact.name || extractFirstName(email);
+      const firstName = firstNameOf(contact.name, email);
       recipientMap.set(email, {
         email,
         firstName,
@@ -145,7 +150,7 @@ async function collectRecipientsFromRequestedLegacySubscriptions(
       if (!subscription?.confirmed || subscription.active === false) continue;
       if (recipientMap.has(email)) continue;
 
-      const firstName = subscription.name || extractFirstName(email);
+      const firstName = subscription.firstName?.trim() || firstNameOf(subscription.name, email);
       recipientMap.set(email, {
         email,
         firstName,
@@ -197,7 +202,7 @@ async function collectRecipientsFromAllLegacySubscriptions(
       if (!subscription?.confirmed || subscription.active === false) continue;
       if (recipientMap.has(email)) continue;
 
-      const firstName = subscription.name || extractFirstName(email);
+      const firstName = subscription.firstName?.trim() || firstNameOf(subscription.name, email);
       recipientMap.set(email, {
         email,
         firstName,

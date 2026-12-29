@@ -25,10 +25,10 @@ import {
 } from './publications-notification-service.ts';
 import {
   generateSlug,
-  calculateReadingTime,
   kickArticleNotificationJob,
   type Article,
 } from './publications-route-helpers.ts';
+import { readingMinutes } from '../../../shared/publications/articleText.ts';
 import articlesReadRoutes from './publications-articles-read-routes.ts';
 import { findArticleBySlug, replaceArticle } from './repositories/articles-repository.ts';
 import { triggerSiteRebuild } from './site-rebuild-trigger.ts';
@@ -81,7 +81,7 @@ articlesRoutes.post('/articles', requireAdmin, async (c) => {
     const id = crypto.randomUUID();
     const slug = customSlug || generateSlug(title);
     const now = new Date().toISOString();
-    const reading_time_minutes = calculateReadingTime(articleBody);
+    const reading_time_minutes = readingMinutes(articleBody);
 
     // Check if slug already exists
     const slugExists = await findArticleBySlug(slug);
@@ -202,7 +202,7 @@ articlesRoutes.put('/articles/:id', requireAdmin, async (c) => {
       reading_time_minutes = body.reading_time_minutes;
     } else if (body.body && body.body !== existing.body) {
       // Body changed but no explicit reading time — auto-calculate
-      reading_time_minutes = calculateReadingTime(body.body);
+      reading_time_minutes = readingMinutes(body.body);
     }
 
     const updated: Article = {

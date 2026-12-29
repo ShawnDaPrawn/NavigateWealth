@@ -12,6 +12,7 @@
 
 import { Hono } from 'npm:hono';
 import { normalizeNavigateWealthUrl } from '../../../utils/siteOrigin.ts';
+import { toLink } from '../../../shared/formatting/webUrl.ts';
 import { requireAdmin } from './auth-mw.ts';
 import * as kv from './kv_store.tsx';
 import { createKvRepository } from './repositories/kv-repository.ts';
@@ -82,9 +83,8 @@ function normalizeSettings(settings: LinktreeSettings): LinktreeSettings {
   const socialProfiles: Record<string, string> = {};
 
   for (const [key, value] of Object.entries(settings.socialProfiles || {})) {
-    if (typeof value === 'string' && value.trim()) {
-      socialProfiles[key] = normalizeNavigateWealthUrl(value);
-    }
+    const address = typeof value === 'string' ? toLink(value) : '';
+    if (address) socialProfiles[key] = normalizeNavigateWealthUrl(address);
   }
 
   return {
@@ -141,7 +141,7 @@ async function saveSettings(settings: LinktreeSettings): Promise<void> {
 function changedFields(body: Record<string, unknown>): Partial<LinktreeLink> {
   const changes: Partial<LinktreeLink> = {};
   if (typeof body.title === 'string') changes.title = body.title.trim();
-  if (typeof body.url === 'string') changes.url = body.url.trim();
+  if (typeof body.url === 'string') changes.url = toLink(body.url);
   if (typeof body.icon === 'string') changes.icon = body.icon.trim() || undefined;
   if (typeof body.description === 'string') {
     changes.description = body.description.trim() || undefined;
@@ -178,9 +178,10 @@ app.get('/links', async (c) => {
 app.post('/links', async (c) => {
   try {
     const body = await c.req.json();
-    const { title, url, icon, description, enabled = true } = body;
+    const { title, icon, description, enabled = true } = body;
+    const url = toLink(String(body.url ?? ''));
 
-    if (!title?.trim() || !url?.trim()) {
+    if (!title?.trim() || !url) {
       return c.json({ success: false, error: 'Title and URL are required' }, 400);
     }
 
@@ -190,7 +191,7 @@ app.post('/links', async (c) => {
     const newLink: LinktreeLink = normalizeLink({
       id: generateId(),
       title: title.trim(),
-      url: url.trim(),
+      url,
       icon: icon?.trim() || undefined,
       description: description?.trim() || undefined,
       enabled,
