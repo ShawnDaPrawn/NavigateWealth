@@ -114,6 +114,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const currentAuthUserRef = React.useRef<string | null>(null);
 
   const profileLoadedForUserRef = React.useRef<string | null>(null);
+  // The functions this context hands out work with the newest user from here and
+  // stay the same for good. They used to be new after every answer, and a page
+  // that asks once "per function" then asked without end.
+  const latestUserRef = React.useRef<AppUser | null>(null);
+  latestUserRef.current = user;
   /** One shared in-flight hydrate per user id — dedupes INITIAL_SESSION vs SIGNED_IN. */
   const profileHydrateInFlightRef = React.useRef<Map<string, Promise<void>>>(new Map());
 
@@ -355,7 +360,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user, endRefusedSession]);
 
   // Update user data (local state + database)
-  const updateUser = async (userData: Partial<AppUser>): Promise<void> => {
+  const updateUser = useCallback(async (userData: Partial<AppUser>): Promise<void> => {
+    const user = latestUserRef.current;
     if (!user) return;
 
     try {
@@ -396,24 +402,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logger.info('User updated successfully');
     } catch (error) {
       console.error('❌ Failed to update user:', error);
-      // Revert local state on error
-      setUser(user);
+      // Revert local state on error, unless the person has signed out meanwhile
+      setUser((now) => (now?.id === user.id ? user : now));
       throw error;
     }
-  };
+  }, []);
 
   // Complete application (approve user or update status)
-  const completeApplication = async (data?: { accountStatus?: string }): Promise<void> => {
-    if (!user) return;
-
-    await updateUser({
-      accountStatus: (data?.accountStatus || 'approved') as AppUser['accountStatus'],
-      adviserAssigned: !data?.accountStatus || data.accountStatus === 'approved',
-    });
-  };
+  const completeApplication = useCallback(
+    async (data?: { accountStatus?: string }): Promise<void> => {
+      await updateUser({
+        accountStatus: (data?.accountStatus || 'approved') as AppUser['accountStatus'],
+        adviserAssigned: !data?.accountStatus || data.accountStatus === 'approved',
+      });
+    },
+    [updateUser],
+  );
 
   // Logout user
-  const logout = async ({ onlyHere = false }: { onlyHere?: boolean } = {}): Promise<void> => {
+  const logout = useCallback(async ({
+    onlyHere = false,
+  }: { onlyHere?: boolean } = {}): Promise<void> => {
     try {
       // Set guard BEFORE signOut to prevent any in-flight refreshUser calls
       // from re-setting the user after we clear it
@@ -438,25 +447,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logger.info('Local logout successful');
       broadcastLogout();
     }
-  };
+  }, []);
 
   // Refresh user data from database
-  const refreshUser = async (): Promise<void> => {
+  const refreshUser = useCallback(async (): Promise<void> => {
+    const user = latestUserRef.current;
     if (!user) return;
     // If logout is in progress, bail out to avoid re-setting the user
     if (logoutGuardRef.current) return;
 
     try {
       const userData = await loadUserProfile(user.id, user.email);
-      // Double-check guard after the async gap — logout may have started while we waited
-      if (logoutGuardRef.current) return;
+      // Double-check guard after the async gap — logout may have started while we
+      // waited, or somebody else may have signed in.
+      if (logoutGuardRef.current || latestUserRef.current?.id !== user.id) return;
       setUser(userData);
       logger.info('User data refreshed');
     } catch (error) {
       console.error('❌ Failed to refresh user:', error);
       throw error;
     }
-  };
+  }, []);
 
   const contextValue: AuthContextType = {
     user,
