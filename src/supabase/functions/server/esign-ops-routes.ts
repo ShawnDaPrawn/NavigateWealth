@@ -24,6 +24,7 @@ import { sendSigningReminder } from './email-service.ts';
 import { runExpirySweep } from './esign-expiry-service.ts';
 import { requireCronAuth } from './cron-auth.ts';
 import { runReminderSweep } from './esign-reminder-service.ts';
+import { reminderDelivered } from './esign-invitations.ts';
 import { isCarbonCopy, isSignerTurn } from './esign-signer-guards.ts';
 import {
   getEnvelopeDetails,
@@ -299,9 +300,11 @@ opsRoutes.post('/maintenance/bulk-remind', requireAdmin, rateLimit('SENDER_BULK'
                 envelopeTitle: envelope.title,
                 signingUrl: `https://www.navigatewealth.co/sign?token=${signer.access_token}`,
               });
-              if (ok) delivered += 1;
+              if (!ok) continue;
+              delivered += 1;
+              await reminderDelivered(envelopeId, signer);
             } catch (err) {
-              log.error(`Failed to send reminder to ${signer.email}:`, err);
+              log.error('The reminder could not be sent', err, { signerId: signer.id });
             }
           }
         }

@@ -20,6 +20,7 @@ import {
 import { rateLimit } from './esign-rate-limit.ts';
 import { RemindSignersSchema } from './esign-validation.ts';
 import { validateOptionalBody } from './validate.ts';
+import { reminderDelivered } from './esign-invitations.ts';
 import { isCarbonCopy, isSignerTurn, whoSigns } from './esign-signer-guards.ts';
 import { sendSigningReminder, sendRecallNotification } from './email-service.ts';
 import { emitWebhookEvent } from './webhook-service.ts';
@@ -459,6 +460,7 @@ app.post(
               sentAt: new Date().toISOString(),
             },
           });
+          await reminderDelivered(envelopeId, signer);
         } catch (emailError) {
           log.error(`❌ Failed to send a reminder to signer ${signer.id}:`, emailError);
           // Continue with other signers even if one fails

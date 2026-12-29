@@ -193,6 +193,37 @@ it('reminds only the one signer it was asked to, and only when they can sign', a
   expect(io.sendSigningReminder).toHaveBeenCalledTimes(3);
 });
 
+it('counts somebody as invited once a reminder reaches them, and tells them of a recall', async () => {
+  // The invitation of all three had failed: nobody has written to them yet.
+  seed('sent', mode);
+  recipients('pending', 'viewed');
+  kvStore.set(keys.PREFIX_SIGNER + 'viewed', {
+    ...(kvStore.get(keys.PREFIX_SIGNER + 'viewed') as object),
+    invite_sent_at: '2026-12-01T08:00:00.000Z',
+  });
+  const record = (id: string) => kvStore.get(keys.PREFIX_SIGNER + id) as Record<string, unknown>;
+  io.sendSigningReminder.mockResolvedValueOnce(false);
+  await remind(200, { signerId: 'pending' });
+  expect(record('pending')).toMatchObject({ status: 'pending' });
+  expect(record('pending')).not.toHaveProperty('invite_sent_at');
+
+  io.sendSigningReminder.mockResolvedValue(true);
+  await remind();
+  expect(record('pending')).toMatchObject({ status: 'sent', invite_sent_at: expect.any(String) });
+  // Who had been invited before keeps the day on which they were.
+  expect(record('viewed')).toMatchObject({
+    status: 'viewed',
+    invite_sent_at: '2026-12-01T08:00:00.000Z',
+  });
+  const changes = (await getAuditTrail('e')).filter((e) => e.action === 'signer_status_changed');
+  expect(changes).toMatchObject([
+    { email: 'pending@example.test', metadata: { from: 'pending', to: 'sent' } },
+  ]);
+
+  await call('/recall', 200, 'POST', {});
+  expect(told()).toEqual(['pending', 'viewed']);
+});
+
 it('counts and audits only accepted reminders when delivery partially fails', async () => {
   seed('sent', mode);
   recipients('pending', 'viewed', 'sent');

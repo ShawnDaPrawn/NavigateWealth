@@ -41,4 +41,10 @@ export const signerRecords = {
       invite_sent_at: at,
     }));
   },
+  /** A reminder reached them. Null for somebody who had been invited before: that day stays. */
+  reminded(id: string, at: string): Promise<EsignSigner | null> {
+    return changeOpen(id, (signer) =>
+      signer.status === 'pending' ? { status: 'sent', invite_sent_at: at } : null,
+    );
+  },
 };

@@ -152,6 +152,27 @@ describe('bulk envelope maintenance', () => {
     });
   });
 
+  it('counts somebody as invited once a reminder to several documents reaches them', async () => {
+    const waiting = (id: string) => ({
+      ...signer,
+      id,
+      status: 'pending',
+      email: id + '@example.com',
+    });
+    seed('parallel', { signing_mode: 'parallel' });
+    const people = ['refused', 'reached'].map(waiting);
+    people.forEach((person) => kvStore.set(keys.PREFIX_SIGNER + person.id, person));
+    io.signers.mockResolvedValue(people);
+    io.send.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await bulk('remind', { envelopeIds: ['parallel'], dryRun: false });
+    expect(kvStore.get(keys.PREFIX_SIGNER + 'refused')).toEqual(people[0]);
+    expect(kvStore.get(keys.PREFIX_SIGNER + 'reached')).toEqual({
+      ...people[1],
+      status: 'sent',
+      invite_sent_at: ago(0),
+    });
+  });
+
   it('previews voids and audits only successful changes with the supplied reason', async () => {
     const envelopeIds = ['ready', 'closed'];
     const preview = await bulk('void', { envelopeIds });
