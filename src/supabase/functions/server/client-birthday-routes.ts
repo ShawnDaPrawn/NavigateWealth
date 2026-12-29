@@ -51,6 +51,7 @@ import {
 import { hasLeftNewsletter } from './newsletter-consent.ts';
 import { listSubscribers } from './newsletter-service.ts';
 import { escapeHtml } from './shared-validation-utils.ts';
+import { emailText } from '../../../shared/email/emailText.ts';
 
 const app = new Hono();
 const log = createModuleLogger('client-birthdays');
@@ -121,28 +122,6 @@ export function isBirthdayOn(
   }
 
   return false;
-}
-
-/**
- * Flatten the template's body HTML into readable plain text.
- *
- * The plain-text part is derived rather than written twice: the copy is
- * editable in the admin template UI, and a hand-maintained second copy would
- * silently drift from whatever the advisor actually saved.
- */
-export function htmlToPlainText(html: string): string {
-  return html
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p>/gi, '\n\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
 }
 
 // ---------------------------------------------------------------------------
@@ -242,7 +221,7 @@ app.post(
       // an admin editing the copy in the UI must not leave the plain-text part
       // saying something different from the HTML.
       const text = createPlainTextEmail(
-        `${plain(template.greeting)}\n\n${htmlToPlainText(plain(template.bodyHtml))}`,
+        `${plain(template.greeting)}\n\n${emailText(plain(template.bodyHtml))}`,
         unsubscribeLink,
       );
 

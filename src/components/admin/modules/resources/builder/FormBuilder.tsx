@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { FileText, ListTree, Plus, SlidersHorizontal } from 'lucide-react';
 import { FormCanvas } from './FormCanvas';
 import { PropertiesPanel } from './PropertiesPanel';
@@ -10,6 +10,7 @@ import { useBuilderShortcuts } from './hooks/useBuilderShortcuts';
 import { usePageFit } from './hooks/usePageFit';
 import { TooltipProvider } from '../../../../ui/tooltip';
 import { useUnfinishedWork } from '../../../../shared/unsaved-changes';
+import { useChangesInTurn } from '../../../../shared/useChangesInTurn';
 import { cn } from '../../../../ui/utils';
 import { toast } from 'sonner';
 import type { LetterMeta } from '../templates/LetterheadPdfLayout';
@@ -55,17 +56,25 @@ interface FormBuilderProps {
  * no templates, and a form is filled in, printed and sent from its own page.
  */
 export const FormBuilder = ({ onBack, onSave, initialData, mode = 'form' }: FormBuilderProps) => {
-  const resource = initialData as FormResourceData | undefined;
+  // The list behind the builder is read again while a form is open, each time
+  // the window is looked at. Its copy is shown only while nothing was changed
+  // here: from then on the page is ahead of it.
+  const [resource, setResource] = useState(initialData as FormResourceData | undefined);
+  const [changed, setChanged] = useState(false);
+  if (!changed && resource !== initialData) setResource(initialData);
+  const noteChange = useCallback(() => setChanged(true), []);
   const isLetterMode = mode === 'letter' || resource?.category === 'Letters';
 
   return (
     <FormBuilderWorkspace
+      key={resource?.updatedAt ?? 'new'}
       onBack={onBack}
       onSave={onSave}
-      initialData={initialData}
+      onChange={noteChange}
+      resource={resource}
       mode={mode}
       resolvedInitialBlocks={
-        resource?.blocks ?? (isLetterMode && !initialData ? getLetterStarterBlocks() : [])
+        resource?.blocks ?? (isLetterMode && !resource ? getLetterStarterBlocks() : [])
       }
       resolvedCategory={resource?.category ?? (isLetterMode ? 'Letters' : 'Forms')}
       resolvedTitle={resource?.name ?? (isLetterMode ? 'Company Letter' : 'Untitled form')}
@@ -78,7 +87,10 @@ export const FormBuilder = ({ onBack, onSave, initialData, mode = 'form' }: Form
 // FormBuilderWorkspace — the builder's screen
 // ============================================================================
 
-interface FormBuilderWorkspaceProps extends FormBuilderProps {
+interface FormBuilderWorkspaceProps extends Omit<FormBuilderProps, 'initialData'> {
+  resource?: FormResourceData;
+  /** Something was changed here. */
+  onChange: () => void;
   resolvedInitialBlocks: FormBlock[];
   resolvedCategory: string;
   resolvedTitle: string;
@@ -87,14 +99,13 @@ interface FormBuilderWorkspaceProps extends FormBuilderProps {
 
 const FormBuilderWorkspace = ({
   onBack,
-  initialData,
+  onChange,
+  resource,
   resolvedInitialBlocks,
   resolvedCategory,
   resolvedTitle,
   isLetterMode,
 }: FormBuilderWorkspaceProps) => {
-  const resource = initialData as FormResourceData | undefined;
-
   // -- UNDO/REDO HISTORY --
   const {
     state: blocks,
@@ -102,7 +113,6 @@ const FormBuilderWorkspace = ({
     setWithMerge: setBlocksMerged,
     undo,
     redo,
-    reset: resetBlocks,
     canUndo,
     canRedo,
     historySize,
@@ -122,7 +132,7 @@ const FormBuilderWorkspace = ({
   // -- Letter metadata state (only relevant for letter-category resources) --
   const [letterMeta, setLetterMeta] = useState<LetterMeta>(
     resource?.letterMeta ||
-      (isLetterMode && !initialData
+      (isLetterMode && !resource
         ? {
             closing: 'Yours faithfully',
             recipients: [{ name: '', title: '', company: '', address: '' }],
@@ -135,17 +145,6 @@ const FormBuilderWorkspace = ({
   // This prevents duplicate creation on subsequent saves and enables autosave.
   const [resourceId, setResourceId] = useState<string | undefined>(resource?.id);
   const isNewResource = !resourceId;
-
-  // If initialData changes (e.g. fresh edit), reset history
-  React.useEffect(() => {
-    if (resource) {
-      resetBlocks(resource.blocks || []);
-      setFormTitle(resource.name || 'Untitled form');
-      setFormCategory(resource.category || 'Forms');
-      setLetterMeta(resource.letterMeta || {});
-      setResourceId(resource.id);
-    }
-  }, [initialData, resource, resetBlocks]);
 
   // -- Memoised payload to track in autosave --
   const currentPayload: SavePayload = useMemo(
@@ -170,11 +169,14 @@ const FormBuilderWorkspace = ({
   );
 
   // -- AUTOSAVE (only for existing resources) --
+  // Each save sends the whole form, so two never run side by side: the older
+  // one could be stored last.
+  const { inTurn } = useChangesInTurn();
   const autosaveOnSave = useCallback(
     async (payload: SavePayload) => {
-      await saveToApi(payload, resourceId);
+      await inTurn(() => saveToApi(payload, resourceId));
     },
-    [resourceId],
+    [resourceId, inTurn],
   );
 
   const {
@@ -191,12 +193,9 @@ const FormBuilderWorkspace = ({
     isNew: isNewResource,
   });
 
-  // Mark initial state as saved baseline when editing existing resource
-  React.useEffect(() => {
-    if (!isNewResource) {
-      markSaved();
-    }
-  }, [isNewResource, markSaved]);
+  useEffect(() => {
+    if (isDirty) onChange();
+  }, [isDirty, onChange]);
 
   // -- BLOCK OPERATIONS --
   const {
@@ -218,7 +217,9 @@ const FormBuilderWorkspace = ({
   const handleManualSave = useCallback(async (): Promise<string | undefined> => {
     setManualSaving(true);
     try {
-      const data = (await saveToApi(currentPayload, resourceId)) as { resource?: { id?: string } };
+      const data = (await inTurn(() => saveToApi(currentPayload, resourceId))) as {
+        resource?: { id?: string };
+      };
       const isCreate = !resourceId;
       toast.success(`${isLetterMode ? 'Letter' : 'Form'} saved`);
 
@@ -227,7 +228,7 @@ const FormBuilderWorkspace = ({
         setResourceId(data.resource.id);
       }
 
-      markSaved();
+      markSaved(currentPayload);
       return data?.resource?.id ?? resourceId;
     } catch (error: unknown) {
       console.error('[FormBuilder] Manual save error:', error);
@@ -238,7 +239,7 @@ const FormBuilderWorkspace = ({
     } finally {
       setManualSaving(false);
     }
-  }, [currentPayload, resourceId, markSaved, isLetterMode]);
+  }, [currentPayload, resourceId, inTurn, markSaved, isLetterMode]);
 
   // -- KEYBOARD SHORTCUTS --
   const clearSelection = useCallback(() => setSelectedBlockId(null), []);

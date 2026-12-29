@@ -172,19 +172,17 @@ export function GuidelinesSection({ onUpdate }: { onUpdate: () => void }) {
               </a>
             )}
             <label
-              htmlFor="pdf-upload"
-              className={`ds-btn ds-btn-sm cursor-pointer ${guidelines?.pdfFileName ? 'ds-btn-ghost' : 'ds-btn-primary'}`}
+              className={`ds-btn ds-btn-sm relative cursor-pointer ${guidelines?.pdfFileName ? 'ds-btn-ghost' : 'ds-btn-primary'}`}
             >
               {pdfUploading && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
               {guidelines?.pdfFileName ? 'Replace' : 'Upload PDF'}
+              <input
+                type="file"
+                accept="application/pdf"
+                className="sr-only"
+                onChange={handlePdfUpload}
+              />
             </label>
-            <input
-              id="pdf-upload"
-              type="file"
-              accept="application/pdf"
-              className="hidden"
-              onChange={handlePdfUpload}
-            />
           </div>
         </div>
       </section>

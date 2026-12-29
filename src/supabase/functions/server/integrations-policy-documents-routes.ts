@@ -39,6 +39,7 @@ import {
   ensurePolicyDocBucket,
   replacePolicyDocumentForPolicy,
 } from './integrations-document-storage.ts';
+import { changeClientPolicies, clientPolicies } from './repositories/client-policies-repository.ts';
 
 const app = new Hono();
 const log = createModuleLogger('integrations-policy-documents');
@@ -182,17 +183,14 @@ app.delete('/policy-documents', requireAuth, async (c) => {
     const denied = await requireStaffClientAccess(c, clientId);
     if (denied) return denied;
 
-    const policiesKey = `policies:client:${clientId}`;
-    const policies = (await kv.get(policiesKey)) || [];
-    const policyIndex = (policies as KvPolicy[]).findIndex((p: KvPolicy) => p.id === policyId);
+    const policy = (await clientPolicies(clientId)).find((p) => p.id === policyId);
 
-    if (policyIndex === -1) {
+    if (!policy) {
       return c.json({ error: 'Policy not found' }, 404);
     }
 
-    const policy = (policies as KvPolicy[])[policyIndex];
-
-    if (!policy.document?.storageKey) {
+    const storageKey = policy.document?.storageKey;
+    if (!storageKey) {
       return c.json({ error: 'No document attached to this policy' }, 404);
     }
 
@@ -204,7 +202,7 @@ app.delete('/policy-documents', requireAuth, async (c) => {
 
     const { error: deleteError } = await supabase.storage
       .from(POLICY_DOC_BUCKET)
-      .remove([policy.document.storageKey]);
+      .remove([storageKey]);
 
     // Clear the record only once the file is gone. Clearing it anyway left the
     // client's PDF stored while the policy said it had none, and it undid
@@ -223,14 +221,14 @@ app.delete('/policy-documents', requireAuth, async (c) => {
       );
     }
 
-    // Clear document metadata from the policy
-    const { document: _removed, ...policyWithoutDoc } = policy;
-    (policies as KvPolicy[])[policyIndex] = {
-      ...policyWithoutDoc,
-      updatedAt: new Date().toISOString(),
-    } as KvPolicy;
-
-    await kv.set(policiesKey, policies);
+    // Clear document metadata from the policy, unless it carries another file by now.
+    await changeClientPolicies(clientId, (policies) =>
+      policies.map((p) => {
+        if (p.id !== policyId || p.document?.storageKey !== storageKey) return p;
+        const { document: _removed, ...policyWithoutDoc } = p;
+        return { ...policyWithoutDoc, updatedAt: new Date().toISOString() };
+      }),
+    );
 
     log.info('Policy document removed', { policyId, clientId });
 

@@ -90,6 +90,20 @@ export function ProviderManagementTab() {
       ),
   );
 
+  // The dialog starts over with each new object, so it gets one per provider.
+  const editedDetails = useMemo(
+    () =>
+      editingProvider
+        ? {
+            name: editingProvider.name,
+            description: editingProvider.description || '',
+            categoryIds: editingProvider.categoryIds as unknown as ProductCategoryId[],
+            logo: editingProvider.logo || '',
+          }
+        : undefined,
+    [editingProvider],
+  );
+
   const handleOpenModal = (provider?: Provider) => {
     if (provider) {
       setEditingProvider(provider);
@@ -203,16 +217,7 @@ export function ProviderManagementTab() {
       <ProviderFormDialog
         isOpen={isModalOpen}
         onClose={handleCloseModal}
-        initialData={
-          editingProvider
-            ? {
-                name: editingProvider.name,
-                description: editingProvider.description || '',
-                categoryIds: editingProvider.categoryIds as unknown as ProductCategoryId[],
-                logo: editingProvider.logo || '',
-              }
-            : undefined
-        }
+        initialData={editedDetails}
         onSave={handleSave}
         isSaving={isSaving}
         onDelete={

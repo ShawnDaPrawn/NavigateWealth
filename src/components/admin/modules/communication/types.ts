@@ -61,10 +61,6 @@ export type EndConditionType = 'never' | 'after_occurrences' | 'on_date';
 // Extends BaseClient (§9.2). `surname` kept for backward compat with existing templates.
 export interface Client extends BaseClient {
   surname: string;
-  status?: string;
-  category?: string;
-  advisorId?: string;
-  lastContacted?: Date;
   hasEmailOptIn: boolean;
   hasWhatsAppOptIn: boolean;
 }

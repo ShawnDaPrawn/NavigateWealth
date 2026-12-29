@@ -102,6 +102,15 @@ describe('Step1Recipients — switching tabs', () => {
     expect(rows.map((row) => row.getAttribute('aria-checked'))).toEqual(['true', 'true', 'false']);
   });
 
+  // The server gives neither: every row said "Active" beside an empty category.
+  it('lists a name and an address, and no standing that nobody looked up', async () => {
+    render(<Harness />);
+    switchTo('Multiple clients');
+    const [row] = await screen.findAllByRole('checkbox', { name: /a@x\.com/ });
+    expect(row.textContent).toMatch(/^Ann.*a@x\.com$/);
+    expect(screen.queryByText(/^(active|status|category)$/i)).toBeNull();
+  });
+
   it("does not carry a group's members over as picked clients", async () => {
     render(<Harness />);
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Shawn Test Group' }));

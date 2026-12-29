@@ -112,6 +112,10 @@ describe('buildEmailPreview', () => {
     expect(preview).toBe('Hello there & welcome');
   });
 
+  it('reads the HTML when the text is blank', () => {
+    expect(buildEmailPreview('  ', '<p>Hello</p>')).toBe('Hello');
+  });
+
   it('is capped', () => {
     expect(buildEmailPreview('a'.repeat(5000), '')).toHaveLength(400);
   });

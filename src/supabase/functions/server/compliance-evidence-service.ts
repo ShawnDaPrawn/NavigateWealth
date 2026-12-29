@@ -222,7 +222,7 @@ export async function removeEvidence(
   documentId: string,
   now: Date = new Date(),
 ): Promise<{ record: SubjectRecord; document: EvidenceDocument }> {
-  const { record, state, document } = await findDocument(subjectId, requirementId, documentId);
+  const { document } = await findDocument(subjectId, requirementId, documentId);
   const { error } = await createServiceClient()
     .storage.from(COMPLIANCE_EVIDENCE_BUCKET)
     .remove([document.path]);
@@ -234,6 +234,8 @@ export async function removeEvidence(
       'EVIDENCE_REMOVE_FAILED',
     );
   }
+  // Read again: that took a moment, and the record may have moved.
+  const { record, state } = await findDocument(subjectId, requirementId, documentId);
   const documents = (state.documents ?? []).filter((d) => d.id !== documentId);
   // A requirement that was done only because this file was attached is open again.
   const reopened =

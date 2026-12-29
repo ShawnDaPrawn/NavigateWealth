@@ -306,7 +306,7 @@ export function LegalDocumentDialog({ open, onOpenChange, document }: LegalDocum
 
                         <div className="px-6 py-8 sm:px-8">
                           <article
-                            className={`${LEGAL_DOCUMENT_CONTENT_CLASS} prose-headings:scroll-mt-24`}
+                            className={LEGAL_DOCUMENT_CONTENT_CLASS}
                             dangerouslySetInnerHTML={{ __html: normalizedDocumentContent.html }}
                           />
                         </div>

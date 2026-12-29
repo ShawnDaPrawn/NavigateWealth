@@ -401,7 +401,7 @@ it('rejects invalid uploads, then saves the ID and its authenticated upload with
     target: { value: '0012345678901' },
   });
   const choose = (file: File) =>
-    fireEvent.change(screen.getByLabelText(/Click to upload national id card/), {
+    fireEvent.change(screen.getByLabelText(/Click to upload National ID Card/), {
       target: { files: [file] },
     });
   choose(new File(['text'], 'invalid.pdf', { type: 'text/plain' }));
@@ -452,7 +452,7 @@ it('replaces a verified passport file and expiry and requires fresh verification
     target: { value: expiryDate },
   });
   const file = new File(['new'], 'renewal.png', { type: 'image/png' });
-  fireEvent.change(screen.getByLabelText(/Click to upload passport/), {
+  fireEvent.change(screen.getByLabelText(/Click to upload Passport/), {
     target: { files: [file] },
   });
   await screen.findByText('renewal.png');

@@ -106,6 +106,14 @@ describe('sendMessage — merge fields', () => {
   });
 });
 
+describe('sendMessage — the plain-text part', () => {
+  // The tags alone were cut out here: "Please bring:Your IDYour payslip &amp; tax number".
+  it('is left to sendEmail, which writes it from the whole email', async () => {
+    await sendMessage('admin-1', baseMessage);
+    expect(lastEmail()).not.toHaveProperty('text');
+  });
+});
+
 describe('sendMessage — the headline over the email', () => {
   it('shows the subject as text, whatever staff or the client typed', async () => {
     await sendMessage('admin-1', {

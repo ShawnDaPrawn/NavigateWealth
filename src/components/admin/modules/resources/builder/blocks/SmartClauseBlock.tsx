@@ -53,7 +53,7 @@ export const SmartClauseBlock: BlockDefinition = {
 
           {/* Render HTML content — variable-tag spans are styled via BASE_PDF_CSS */}
           <div
-            className="text-[9.5px] text-gray-800 leading-relaxed text-justify"
+            className="text-[9.5px] text-gray-800 leading-relaxed text-justify [&_ul]:list-disc [&_ul]:pl-[4mm] [&_ol]:list-decimal [&_ol]:pl-[4mm]"
             dangerouslySetInnerHTML={{
               __html: cleanHtml(data.content || '<p>Empty clause</p>'),
             }}

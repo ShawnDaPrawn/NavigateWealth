@@ -515,13 +515,11 @@ export function RichTextEditor({
           aria-label={label}
           className={cn(
             'px-3 py-2 text-xs leading-relaxed outline-none',
-            'prose prose-sm max-w-none',
-            // Override prose defaults for our compact editor
             '[&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1',
             '[&_h4]:text-xs [&_h4]:font-semibold [&_h4]:mt-2 [&_h4]:mb-1',
             '[&_p]:my-1 [&_p]:text-xs [&_p]:leading-relaxed',
-            '[&_ul]:my-1 [&_ul]:pl-5 [&_ul]:text-xs',
-            '[&_ol]:my-1 [&_ol]:pl-5 [&_ol]:text-xs',
+            '[&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:text-xs',
+            '[&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:text-xs',
             '[&_li]:my-0.5',
             '[&_a]:text-purple-600 [&_a]:underline',
             '[&_.variable-tag]:bg-purple-100 [&_.variable-tag]:text-purple-700 [&_.variable-tag]:px-1 [&_.variable-tag]:py-0.5 [&_.variable-tag]:rounded [&_.variable-tag]:text-[10px] [&_.variable-tag]:font-mono [&_.variable-tag]:whitespace-nowrap',

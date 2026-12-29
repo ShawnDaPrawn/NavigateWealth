@@ -303,6 +303,13 @@ const DARK_QUERY = '@media (prefers-color-scheme: dark)';
  */
 const PREHEADER_FILLER = '&#8199;&#65279;&#847; '.repeat(40);
 
+/**
+ * What stands between these is for the eye only (the masthead, the second copy
+ * of a button's address): `emailText.ts` leaves it out.
+ */
+export const NOT_IN_TEXT = '<!--not in text-->';
+export const IN_TEXT_AGAIN = '<!--in text again-->';
+
 /* Shorthands for the markup below. */
 const PRESENTATION = 'role="presentation" cellpadding="0" cellspacing="0" border="0"';
 const PX = 'padding-left:48px;padding-right:48px;';
@@ -337,7 +344,7 @@ export const EMAIL_LAYOUT_HTML = `<!DOCTYPE html>
 <td align="center" class="nw-bg-canvas nw-shell" style="background-color:${LIGHT.paper};padding:40px 16px 56px;">
 <!--[if mso]><table ${PRESENTATION} width="600" align="center"><tr><td><![endif]-->
 <table ${PRESENTATION} width="100%" style="width:100%;max-width:600px;margin:0 auto;">
-<tr>
+${NOT_IN_TEXT}<tr>
 <td style="padding:0 2px 20px;">
 <table ${PRESENTATION} width="100%" style="width:100%;">
 <tr>
@@ -360,7 +367,7 @@ export const EMAIL_LAYOUT_HTML = `<!DOCTYPE html>
 </tr>
 <tr>
 <td class="nw-px nw-pt" style="${PX}padding-top:44px;">
-<p class="nw-muted" style="margin:0 0 16px;font-family:${SANS};font-size:11.5px;line-height:16px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:${LIGHT.muted};"><span class="nw-rule-mark" style="display:inline-block;width:24px;height:1px;background-color:${LIGHT.muted};vertical-align:middle;margin:0 12px 2px 0;mso-hide:all;"></span>{{ .Eyebrow }}</p>
+<p class="nw-muted" style="margin:0 0 16px;font-family:${SANS};font-size:11.5px;line-height:16px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:${LIGHT.muted};"><span class="nw-rule-mark" style="display:inline-block;width:24px;height:1px;background-color:${LIGHT.muted};vertical-align:middle;margin:0 12px 2px 0;mso-hide:all;"></span>{{ .Eyebrow }}</p>${IN_TEXT_AGAIN}
 <h1 class="nw-serif nw-ink nw-h1" style="margin:0;font-family:${SERIF};font-size:30px;line-height:38px;font-weight:500;letter-spacing:-0.012em;color:${LIGHT.ink};mso-line-height-rule:exactly;">{{ .Title }}</h1>
 {{ if .Subtitle }}<p class="nw-muted nw-lead" style="margin:12px 0 0;font-family:${SANS};font-size:17px;line-height:26px;color:${LIGHT.muted};">{{ .Subtitle }}</p>{{ end }}
 </td>
@@ -395,12 +402,12 @@ export const EMAIL_LAYOUT_HTML = `<!DOCTYPE html>
 <!--<![endif]-->
 </td>
 </tr>{{ end }}
-{{ if .ButtonFallbackURL }}<!--[if !mso]><!--><tr>
+{{ if .ButtonFallbackURL }}${NOT_IN_TEXT}<!--[if !mso]><!--><tr>
 <td class="nw-px nw-muted" style="${PX}padding-top:16px;font-family:${SANS};font-size:13px;line-height:20px;color:${LIGHT.muted};">
 Button not working? Copy this link into your browser:<br>
 <a href="{{ .ButtonFallbackURL }}" class="nw-link" target="_blank" rel="noopener" style="color:${LIGHT.violet};text-decoration:underline;word-break:break-all;">{{ .ButtonFallbackURL }}</a>
 </td>
-</tr><!--<![endif]-->{{ end }}
+</tr><!--<![endif]-->${IN_TEXT_AGAIN}{{ end }}
 {{ if .FooterNote }}<tr>
 <td class="nw-px" style="${PX}padding-top:28px;">
 <table ${PRESENTATION} width="100%" style="width:100%;border-collapse:separate;">

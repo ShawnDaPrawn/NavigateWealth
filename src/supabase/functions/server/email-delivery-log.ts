@@ -24,6 +24,7 @@ import {
   KINDS_IN_CAMPAIGN_HISTORY,
   type EmailKind,
 } from '../../../shared/email/emailKinds.ts';
+import { emailText } from '../../../shared/email/emailText.ts';
 
 const log = createModuleLogger('email-delivery-log');
 
@@ -54,16 +55,7 @@ export function __resetEmailDeliveryLogForTests(): void {
  * act as the recipient.
  */
 export function buildEmailPreview(text: string | undefined, html: string): string {
-  const source =
-    text && text.trim()
-      ? text
-      : html
-          .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, ' ')
-          .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, ' ')
-          .replace(/<[^>]+>/g, ' ')
-          .replace(/&nbsp;/g, ' ')
-          .replace(/&amp;/g, '&');
-  return source
+  return (text?.trim() || emailText(html))
     .replace(/https?:\/\/\S+/gi, '[link]')
     .replace(/\s+/g, ' ')
     .trim()

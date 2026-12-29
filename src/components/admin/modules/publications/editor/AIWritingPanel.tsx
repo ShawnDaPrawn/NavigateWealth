@@ -688,7 +688,7 @@ export function AIWritingPanel({
               {/* Main result content */}
               <div className="px-3 py-3">
                 <div
-                  className="text-xs text-gray-700 leading-relaxed prose prose-xs max-w-none max-h-64 overflow-y-auto"
+                  className="formatted-text max-h-64 overflow-y-auto text-xs leading-relaxed text-gray-700"
                   dangerouslySetInnerHTML={{ __html: cleanHtml(result.result) }}
                 />
               </div>

@@ -56,6 +56,7 @@ export interface FormResourceData {
   letterMeta?: LetterMeta;
   clientTypes?: string[];
   version?: string;
+  updatedAt?: string;
 }
 
 // ============================================================================

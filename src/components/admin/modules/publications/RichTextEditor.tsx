@@ -165,29 +165,7 @@ export function RichTextEditor({
       attributes: {
         'aria-label': label,
         'aria-multiline': 'true',
-        class: cn(
-          'prose prose-lg max-w-none focus:outline-none px-6 py-5',
-          minHeight,
-          // Heading styles
-          'prose-headings:font-bold prose-headings:text-gray-900 prose-headings:tracking-tight',
-          'prose-h1:text-3xl prose-h1:mt-8 prose-h1:mb-4',
-          'prose-h2:text-2xl prose-h2:mt-8 prose-h2:mb-4 prose-h2:pb-2 prose-h2:border-b prose-h2:border-gray-100',
-          'prose-h3:text-xl prose-h3:mt-6 prose-h3:mb-3',
-          // Paragraphs
-          'prose-p:text-gray-700 prose-p:leading-[1.85] prose-p:mb-4 prose-p:text-[16px]',
-          // Links
-          'prose-a:text-purple-600 prose-a:underline hover:prose-a:text-purple-700',
-          // Marks
-          'prose-strong:text-gray-900 prose-strong:font-semibold',
-          'prose-em:italic',
-          // Lists
-          'prose-ul:my-4 prose-ol:my-4',
-          'prose-li:text-gray-700 prose-li:my-1 prose-li:leading-relaxed',
-          // Images
-          'prose-img:rounded-xl prose-img:shadow-lg prose-img:my-6',
-          // Code
-          'prose-code:text-purple-600 prose-code:bg-purple-50 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:text-sm prose-code:font-medium',
-        ),
+        class: cn('px-6 py-5 focus:outline-none', minHeight),
       },
     },
     onUpdate: ({ editor: ed }) => {

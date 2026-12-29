@@ -401,7 +401,7 @@ function LegacyLegalDocumentPage() {
 
                 <div className="px-5 py-6 sm:px-8 sm:py-8 lg:px-10">
                   <article
-                    className={`${LEGAL_DOCUMENT_CONTENT_CLASS} prose-headings:scroll-mt-28`}
+                    className={LEGAL_DOCUMENT_CONTENT_CLASS}
                     dangerouslySetInnerHTML={{ __html: normalizedDocumentContent.html }}
                   />
                 </div>

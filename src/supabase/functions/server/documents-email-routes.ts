@@ -22,6 +22,7 @@ import type { DocumentMetadata } from './documents.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { readClientFile } from './repositories/client-file-repository.ts';
 import { escapeHtml } from './shared-validation-utils.ts';
+import { emailText } from '../../../shared/email/emailText.ts';
 
 const log = createModuleLogger('documents-email-routes');
 
@@ -295,10 +296,7 @@ documentsEmailRoutes.post('/:userId/email', requireAdmin, async (c) => {
     // Construct plain text version to avoid spam filters
     const customMessageText = customMessage
       ? isHtml
-        ? customMessage
-            .replace(/<[^>]+>/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim()
+        ? emailText(customMessage)
         : customMessage
       : emailType === 'resend'
         ? 'Please find attached the documents you requested.'

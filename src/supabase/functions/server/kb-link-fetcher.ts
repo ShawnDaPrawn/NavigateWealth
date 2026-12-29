@@ -20,6 +20,7 @@
 import { pdfText } from './pdf-text.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import { getErrMsg } from './shared-logger-utils.ts';
+import { decodeEntities } from '../../../shared/formatting/htmlEntities.ts';
 
 const log = createModuleLogger('kb-link-fetcher');
 
@@ -108,47 +109,6 @@ export function validateLinkUrl(raw: string): string {
 // ============================================================================
 // HTML → TEXT
 // ============================================================================
-
-const NAMED_ENTITIES: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  nbsp: ' ',
-  ndash: '–',
-  mdash: '—',
-  rsquo: '’',
-  lsquo: '‘',
-  rdquo: '”',
-  ldquo: '“',
-  hellip: '…',
-  bull: '•',
-  middot: '·',
-  copy: '©',
-  reg: '®',
-  trade: '™',
-  euro: '€',
-  pound: '£',
-  times: '×',
-  divide: '÷',
-  frac12: '½',
-  frac14: '¼',
-  frac34: '¾',
-  deg: '°',
-  percnt: '%',
-};
-
-function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (whole, code: string) => {
-    if (code[0] === '#') {
-      const n =
-        code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
-      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ' ';
-    }
-    return NAMED_ENTITIES[code.toLowerCase()] ?? whole;
-  });
-}
 
 /**
  * Turn a web page into retrievable text. Drops scripts, styles and site

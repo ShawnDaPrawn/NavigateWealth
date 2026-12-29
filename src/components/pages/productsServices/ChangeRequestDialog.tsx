@@ -43,19 +43,21 @@ export function ChangeRequestDialog({
 }: ChangeRequestDialogProps) {
   const queryClient = useQueryClient();
   const changeable = useMemo(() => holdings.filter((h) => moduleForHolding(h)), [holdings]);
-  const [selectedId, setSelectedId] = useState('');
+  /** The policy the client chose here; until then the one the dialog opened on. */
+  const [chosenId, setChosenId] = useState('');
   const [changeType, setChangeType] = useState('');
   const [notes, setNotes] = useState('');
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setSelectedId(holdingId ?? changeable[0]?.id ?? '');
+    setChosenId('');
     setChangeType('');
     setNotes('');
     setSending(false);
-  }, [open, holdingId, changeable]);
+  }, [open, holdingId]);
 
+  const selectedId = chosenId || holdingId || changeable[0]?.id || '';
   const holding = changeable.find((h) => h.id === selectedId) ?? null;
   const module = holding ? moduleForHolding(holding) : null;
   const options = useMemo(
@@ -113,7 +115,7 @@ export function ChangeRequestDialog({
         <div className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor="change-plan">Policy</Label>
-            <Select value={selectedId} onValueChange={setSelectedId}>
+            <Select value={selectedId} onValueChange={setChosenId}>
               <SelectTrigger id="change-plan" className="min-h-[44px]">
                 <SelectValue placeholder="Choose a policy" />
               </SelectTrigger>

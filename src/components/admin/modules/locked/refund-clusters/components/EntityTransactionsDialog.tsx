@@ -571,11 +571,11 @@ function InvoiceCell({
     );
   }
   return (
-    <label className="inline-flex">
+    <label className="relative inline-flex">
       <input
         type="file"
         accept={ALLOWED_FILE_ACCEPT}
-        className="hidden"
+        className="sr-only"
         onChange={(e) => {
           onUpload(e.target.files?.[0]);
           e.target.value = '';

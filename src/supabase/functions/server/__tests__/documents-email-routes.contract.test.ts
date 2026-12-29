@@ -199,7 +199,7 @@ it('blocks a disabled automatic template but honors a manually composed message'
     expect.objectContaining({
       subject: 'Your plan',
       html: expect.stringContaining('<div style='),
-      text: expect.stringContaining('First Second'),
+      text: expect.stringContaining('First\n\nSecond'),
       cc: undefined,
     }),
   );

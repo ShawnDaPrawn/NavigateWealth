@@ -474,7 +474,7 @@ export function ContentTemplates() {
               {previewTemplate?.id === template.id && (
                 <div className="mt-3 bg-gray-50 rounded-lg border border-gray-200 p-4 max-h-64 overflow-y-auto">
                   <div
-                    className="prose prose-xs max-w-none text-xs text-gray-600 leading-relaxed"
+                    className="formatted-text text-xs leading-relaxed text-gray-600"
                     dangerouslySetInnerHTML={{
                       __html: cleanHtml(
                         template.body || '<p class="text-gray-400 italic">Empty template</p>',

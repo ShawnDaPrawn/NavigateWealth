@@ -248,7 +248,7 @@ export function TemplatePickerDialog({
                   <h5 className="text-sm font-semibold text-gray-900">{previewTemplate.name}</h5>
                 </div>
                 <div
-                  className="prose prose-xs max-w-none text-gray-600 text-xs leading-relaxed max-h-[300px] overflow-y-auto"
+                  className="formatted-text max-h-[300px] overflow-y-auto text-xs leading-relaxed text-gray-600"
                   dangerouslySetInnerHTML={{
                     __html: cleanHtml(
                       previewTemplate.body || '<p class="text-gray-400 italic">Empty template</p>',

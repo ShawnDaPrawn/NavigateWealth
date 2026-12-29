@@ -342,6 +342,12 @@ body.schedule-consultation-modal-open footer.bg-black {
     border-radius: 2px;
   }
 
+  /* A file field that is drawn as a box or a button: the ring goes around what is seen. */
+  :is(label, div):has(> input[type='file']:is(.sr-only, .opacity-0):focus-visible) {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+
   /* Remove default outline when focus-visible handles it */
   a:focus:not(:focus-visible),
   button:focus:not(:focus-visible),
@@ -790,6 +796,90 @@ body.schedule-consultation-modal-open footer.bg-black {
 
 html {
   font-size: var(--font-size);
+}
+
+/* ============================================================================
+ * Formatted text: a message, a template or an AI answer that comes as HTML and
+ * is shown in a box. Everything in it takes the size of that box (`text-sm` on
+ * the box is the size of the text), and lists keep their marks, which the
+ * reset above takes from every list.
+ * ========================================================================= */
+@layer components {
+  .formatted-text {
+    overflow-wrap: anywhere;
+  }
+  .formatted-text :is(p, li, td, th) {
+    font-size: inherit;
+    line-height: inherit;
+  }
+  .formatted-text :is(p, ul, ol, blockquote, table, pre) {
+    margin-bottom: 0.75em;
+  }
+  .formatted-text :is(h1, h2, h3, h4) {
+    margin: 1.25em 0 0.5em;
+    font-size: 1.2em;
+    font-weight: 600;
+    line-height: 1.35;
+    color: inherit;
+  }
+  .formatted-text :is(h3, h4) {
+    font-size: 1.05em;
+  }
+  .formatted-text ul,
+  .formatted-text ol {
+    padding-left: 1.5em;
+    list-style: disc;
+  }
+  .formatted-text ol {
+    list-style: decimal;
+  }
+  .formatted-text li {
+    margin-bottom: 0.25em;
+  }
+  .formatted-text li > p {
+    margin-bottom: 0;
+  }
+  .formatted-text a {
+    color: #6d28d9;
+    text-decoration: underline;
+  }
+  .formatted-text blockquote {
+    padding-left: 1em;
+    border-left: 3px solid #d1d5db;
+  }
+  .formatted-text img {
+    max-width: 100%;
+    height: auto;
+  }
+  .formatted-text table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .formatted-text :is(td, th) {
+    padding: 0.5em;
+    border: 1px solid #e5e7eb;
+    text-align: left;
+  }
+  .formatted-text hr {
+    margin: 1em 0;
+    border-top: 1px solid #e5e7eb;
+  }
+  /* The message editor (Quill) keeps an alignment as a class. */
+  .formatted-text .ql-align-center {
+    text-align: center;
+  }
+  .formatted-text .ql-align-right {
+    text-align: right;
+  }
+  .formatted-text .ql-align-justify {
+    text-align: justify;
+  }
+  .formatted-text > :first-child {
+    margin-top: 0;
+  }
+  .formatted-text > :last-child {
+    margin-bottom: 0;
+  }
 }
 
 /* ============================================================================

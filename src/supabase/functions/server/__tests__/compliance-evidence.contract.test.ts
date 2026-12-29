@@ -19,6 +19,8 @@ const { authUsers, capabilities, storage } = vi.hoisted(() => {
       failCreateBucket: false,
       failUpload: false,
       failRemove: false,
+      /** What somebody else does while the file is on its way. */
+      meanwhile: () => {},
     },
   };
 });
@@ -83,6 +85,7 @@ vi.mock('../client-management-utils.ts', async (importOriginal) => ({
         remove: async (paths: string[]) => {
           if (storage.failRemove) return { data: null, error: { message: 'boom' } };
           for (const path of paths) storage.objects.delete(path);
+          storage.meanwhile();
           return { data: [], error: null };
         },
       }),
@@ -241,6 +244,7 @@ beforeEach(() => {
   storage.failCreateBucket = false;
   storage.failUpload = false;
   storage.failRemove = false;
+  storage.meanwhile = () => {};
 });
 
 describe('attaching an evidence document', () => {
@@ -464,6 +468,21 @@ describe('removing an evidence document', () => {
     const approval = (await attach('approve')).body.document;
     expect((await remove('client-1', 'approve', approval.id, adviser())).status).toBe(403);
     expect(storage.objects.size).toBe(3);
+  });
+
+  it('keeps what was recorded on the person while the file was being deleted', async () => {
+    await approveRmcp();
+    const doc = (await attach('addr')).body.document;
+    const key = 'compliance:subject:client-1';
+    storage.meanwhile = () => {
+      const record = structuredClone(kvStore.get(key)) as any;
+      record.requirements.sofdoc = { status: 'done', evidence: 'Payslip seen' };
+      kvStore.set(key, record);
+    };
+    const res = await remove('client-1', 'addr', doc.id);
+    expect(res.status).toBe(200);
+    expect(res.body.record.requirements.sofdoc).toMatchObject({ evidence: 'Payslip seen' });
+    expect(kvStore.get(key)).toEqual(res.body.record);
   });
 
   it('keeps the entry when the stored file could not be deleted', async () => {

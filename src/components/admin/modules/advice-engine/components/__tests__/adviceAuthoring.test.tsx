@@ -8,6 +8,7 @@ import {
   waitFor,
 } from '@/test/utils';
 import { MemoryRouter } from 'react-router';
+import { DataRouter } from '@/test/DataRouter';
 import { AdviceEngineModule } from '../../AdviceEngineModule';
 import { RoAStepModuleConversation } from '../roa-steps/RoAStepModuleConversation';
 import { ModuleNarrativesEditor } from '../roa-steps/ModuleNarrativesEditor';
@@ -54,9 +55,9 @@ async function tab(name: string) {
 function openContracts(mode: 'form' | 'conversation') {
   service.roaApi.getModuleContracts.mockResolvedValue([{ ...contract, authoringMode: mode }]);
   renderWithQueryClient(
-    <MemoryRouter initialEntries={['/?tab=roa-contracts&contract=income-needs']}>
+    <DataRouter initialEntries={['/?tab=roa-contracts&contract=income-needs']}>
       <AdviceEngineModule />
-    </MemoryRouter>,
+    </DataRouter>,
   );
 }
 

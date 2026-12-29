@@ -36,11 +36,12 @@ export function TaskAttachmentsSection({
           </div>
           <h3 className="font-medium text-gray-900">Attachments</h3>
         </div>
-        <div>
+        <div className="relative">
           <input
             type="file"
             id="file-upload"
-            className="hidden"
+            className="sr-only"
+            aria-label="Add attachment"
             onChange={handleFileUpload}
             disabled={isUploading || readOnly}
           />

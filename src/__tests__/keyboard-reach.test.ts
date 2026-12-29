@@ -20,12 +20,20 @@
  *    inside a `group`;
  *  - a control inside another one: `<Button asChild><Link to=…>` for a link that
  *    looks like a button, and a row as above. In a menu, an entry of its own;
+ *  - a file field that is `hidden` and opens by its label: `className="sr-only"`
+ *    on the field, and `relative` on the label. The ring of the keyboard is then
+ *    drawn around the label (`globals.css`);
  *  - a `<main>` without `id="main-content"`: "Skip to main content", the first
  *    stop of the Tab key on every page, leads there. A page inside one of the
  *    frames (`MainLayout`, `PortalShell`, `AdminLayout`) has its `<main>` already.
  */
 import { describe, expect, it } from 'vitest';
-import { controlsInControls, mouseOnlyParts, pointerOnlyControls } from '../test/mouse-only-parts';
+import {
+  controlsInControls,
+  mouseOnlyFileFields,
+  mouseOnlyParts,
+  pointerOnlyControls,
+} from '../test/mouse-only-parts';
 import {
   attributesOf,
   everywhere,
@@ -52,6 +60,10 @@ describe('what reacts to the mouse', () => {
     expect(found.filter((part) => !ELSEWHERE.has(place(part)))).toEqual([]);
     // Take a place out of the list when it has a control of its own.
     expect([...new Set(found.map(place))].sort()).toEqual([...ELSEWHERE.keys()].sort());
+  }, 60_000);
+
+  it('takes a file without a mouse', () => {
+    expect(everywhere(mouseOnlyFileFields)).toEqual([]);
   }, 60_000);
 
   it('can be seen without a mouse', () => {
@@ -140,5 +152,24 @@ describe('reading it from the source', () => {
     ['a group of choices', '<div role="radiogroup"><button role="radio">A</button></div>', 0],
   ])('counts the controls inside %s', (_, jsx, count) => {
     expect(controlsInControls(`const Screen = () => (${jsx});`)).toHaveLength(count);
+  });
+
+  it.each([
+    ['not drawn, in its label', '<label>Add <input type="file" className="hidden" /></label>', 1],
+    [
+      'not drawn, beside its label',
+      '<><Label htmlFor="copy">Add</Label><input id="copy" type="file" className="hidden" /></>',
+      1,
+    ],
+    ['drawn too small to see', '<label><input type="file" className="sr-only" /></label>', 0],
+    ['opened by a button', '<><Button /><input ref={file} type="file" className="hidden" /></>', 0],
+    [
+      'opened by a button through its id',
+      `<><Label htmlFor={id}>Proof</Label><Button onClick={() => document.getElementById(id)?.click()} />
+        <input id={id} type="file" className="hidden" /></>`,
+      0,
+    ],
+  ])('looks at a file field that is %s', (_, jsx, count) => {
+    expect(mouseOnlyFileFields(`const Screen = () => (${jsx});`)).toHaveLength(count);
   });
 });
