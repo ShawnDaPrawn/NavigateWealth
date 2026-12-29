@@ -5,7 +5,7 @@
     "jsr:@supabase/supabase-js@2.50.0": "2.50.0",
     "npm:@e965/xlsx@0.20.3": "0.20.3",
     "npm:@signpdf/placeholder-pdf-lib@*": "3.3.0_pdf-lib@1.17.1",
-    "npm:@signpdf/signer-p12@*": "3.3.0_node-forge@1.4.5",
+    "npm:@signpdf/signer-p12@*": "3.3.0_node-forge@1.5.0",
     "npm:@signpdf/signpdf@*": "3.3.0",
     "npm:@supabase/auth-js@2.70.0": "2.70.0",
     "npm:@supabase/functions-js@2.4.4": "2.4.4",
@@ -20,7 +20,7 @@
     "npm:hono@4.13.28": "4.13.28",
     "npm:jspdf-autotable@*": "5.0.8_jspdf@4.2.1",
     "npm:jspdf@*": "4.2.1",
-    "npm:node-forge@1.4.5": "1.4.5",
+    "npm:node-forge@1.5.0": "1.5.0",
     "npm:pdf-lib@*": "1.17.1",
     "npm:pdf-lib@1.17.1": "1.17.1",
     "npm:pdfjs-dist@4.8.69": "4.8.69",
@@ -69,7 +69,7 @@
         "pdf-lib"
       ]
     },
-    "@signpdf/signer-p12@3.3.0_node-forge@1.4.5": {
+    "@signpdf/signer-p12@3.3.0_node-forge@1.5.0": {
       "integrity": "sha512-MLynYKgUBu29ojIueIDV34sIOFDFpP0s1gQORxCc0zhs1jfy0juqU2xQpjUayMbhzB4L0zS9dPwgHtok1f89Cg==",
       "dependencies": [
         "@signpdf/utils",
@@ -362,8 +362,8 @@
     "node-addon-api@7.1.1": {
       "integrity": "sha512-5m3bsyrjFWE1xf7nz7YXdN4udnVtXK6/Yfgn5qnahL6bCkf2yKt4k3nuTKAtT4r3IG8JNR2ncsIMdZuAzJjHQQ=="
     },
-    "node-forge@1.4.5": {
-      "integrity": "sha512-z5BfO63F15VDXH2JaidFCClCyILPNIKoy1IewBTLXecAmQGNsSGbepQR+jOpam3QXvs94vj1VP6j6i4QtOojmA=="
+    "node-forge@1.5.0": {
+      "integrity": "sha512-tgu4P1sZf7VLoFb6MYApMTG1R2wEItBN7GFtY180fgwO7ePGH7yIzRK97YsRiRJJZZTwEFOHnz+naCvz8DJgMQ=="
     },
     "once@1.4.0": {
       "integrity": "sha512-lNaJgI+2Q5URQBkccEKHTQOPaXdUxnZZElQTZY0MFUAuaEqe1E+Nyvgdz/aIyNi6Z9MzO5dv1H8n58/GELp3+w==",

@@ -48,8 +48,8 @@ export default defineConfig({
       { find: 'npm:@e965/xlsx@0.20.3', replacement: 'xlsx' },
       { find: 'npm:@zip.js/zip.js', replacement: '@zip.js/zip.js' },
       { find: 'jsr:@std/encoding/base64', replacement: '@jsr/std__encoding/base64' },
-      { find: 'node-forge@1.4.5', replacement: 'node-forge' },
-      { find: 'npm:node-forge@1.4.5', replacement: 'node-forge' },
+      { find: 'node-forge@1.5.0', replacement: 'node-forge' },
+      { find: 'npm:node-forge@1.5.0', replacement: 'node-forge' },
       // The e-signature signing stack. Without these the four modules that use
       // them fail to transform, and Vitest's coverage provider then drops them
       // from the report entirely rather than counting them as uncovered — which
