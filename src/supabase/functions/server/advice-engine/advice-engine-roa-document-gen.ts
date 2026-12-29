@@ -1,4 +1,4 @@
-import { PDFDocument, rgb, StandardFonts, type PDFImage } from 'npm:pdf-lib@1.17.1';
+import { degrees, PDFDocument, rgb, StandardFonts, type PDFImage } from 'npm:pdf-lib@1.17.1';
 import {
   AlignmentType,
   BorderStyle,
@@ -14,6 +14,7 @@ import {
   Table,
   TableCell,
   TableRow,
+  TabStopType,
   TextRun,
   WidthType,
 } from 'npm:docx';
@@ -30,8 +31,9 @@ import {
   shareOut,
   type Look,
 } from '../../../../shared/formatting/textLayout.ts';
-import type { RoACompiledOutput } from './advice-engine-roa-draft-types.ts';
 import { getRoABrandKit, type RoABrandKit } from './advice-engine-roa-branding.ts';
+import type { RoACompiledOutput } from './advice-engine-roa-draft-types.ts';
+import { momentInWords } from './advice-engine-roa-utils.ts';
 
 // ---------------------------------------------------------------------------
 // What both files say
@@ -74,11 +76,15 @@ function documentBlocks({
   ];
 }
 
+/** What the first page and every page's head say of the record's standing. */
+const standing = ({ status, version }: RoACompiledOutput) =>
+  `Version ${version} | ${status === 'final' ? 'Final' : 'DRAFT'}`;
+
 /** The lines under the document's title. */
-const openingLines = ({ client, adviser, generatedAt, version, status }: RoACompiledOutput) => [
-  `Prepared for ${client?.displayName || 'Unknown Client'}`,
-  `Adviser: ${adviser?.displayName || 'Unknown Adviser'}`,
-  `Generated: ${generatedAt} | Version ${version} | ${status}`,
+const openingLines = (output: RoACompiledOutput) => [
+  `Prepared for ${output.client?.displayName || 'Unknown Client'}`,
+  `Adviser: ${output.adviser?.displayName || 'Unknown Adviser'}`,
+  `Generated: ${momentInWords(output.generatedAt)} | ${standing(output)}`,
 ];
 
 // ---------------------------------------------------------------------------
@@ -132,8 +138,19 @@ export async function createCanonicalRoAPdf(
         color: mutedColor,
       });
 
+    if (compilation.status !== 'final') {
+      // Across the page, and under everything that is written on it.
+      page.drawText('DRAFT', {
+        x: 130,
+        y: 250,
+        size: 150,
+        font: boldFont,
+        color: rgb(0.94, 0.94, 0.96),
+        rotate: degrees(45),
+      });
+    }
     left(`${kit.entityName.toUpperCase()} | RECORD OF ADVICE`, 806, headingColor);
-    right(`Version ${compilation.version} | ${compilation.status}`, 806);
+    right(standing(compilation), 806);
     across(794, 1.2, primaryColor);
     across(42, 0.6, borderColor);
     left(`Page ${pageNumber}`, 28, mutedColor);
@@ -186,9 +203,9 @@ export async function createCanonicalRoAPdf(
   };
 
   // ── Branded cover ─────────────────────────────────────────────────
+  drawShell();
   if (logo) page.drawImage(logo.image, { x: LEFT, y: 760 - logo.size.height, ...logo.size });
   y = logo ? 760 - logo.size.height - 30 : 740;
-  drawShell();
   draw([heading(0, 'Record of Advice')]);
   y -= 4;
   for (const text of openingLines(compilation)) {
@@ -414,7 +431,13 @@ export async function createCanonicalRoADocx(
                     size: 16,
                     color: kit.heading.hex,
                   }),
+                  new TextRun({
+                    children: [new Tab(), standing(compilation)],
+                    ...small,
+                    bold: true,
+                  }),
                 ],
+                tabStops: [{ type: TabStopType.RIGHT, position: PAGE_WIDTH }],
               }),
             ],
           }),

@@ -202,16 +202,12 @@ async function loadPolicies(clientId: string): Promise<KvPolicy[]> {
     : [];
 }
 
-/** Policies with each figure under its field name rather than its field id. */
-async function policiesSection(clientId: string, view: RecordView): Promise<unknown> {
-  const all = await loadPolicies(clientId);
-  const live = all.filter((policy) => !policy.archived);
-  if (live.length === 0) {
-    return {
-      policies: [],
-      note: 'No policies have been captured on the platform for this client.',
-    };
-  }
+/** Policies with their totals, and each figure under its field's name rather than its field's id. */
+export async function policiesInWords(
+  live: KvPolicy[],
+  view: RecordView = 'staff',
+  maxChars = SECTION_MAX_CHARS,
+) {
   const fieldsByCategory = await loadSchemaFields(live.map((policy) => policy.categoryId));
 
   const policies = live.map((policy) => {
@@ -233,13 +229,27 @@ async function policiesSection(clientId: string, view: RecordView): Promise<unkn
     };
   });
 
-  const fitted = fitList(policies);
+  const fitted = fitList(policies, maxChars);
   return {
     totals: measuresFromPolicies(live, fieldsByCategory),
     policies: fitted.items,
     ...(fitted.omitted > 0 ? { omitted: fitted.omitted } : {}),
-    ...(all.length > live.length ? { archivedPolicies: all.length - live.length } : {}),
     note: 'Amounts are in rand. Totals: assetsUnderManagement = retirementAssets + investmentAssets; incomeProtection is a monthly benefit.',
+  };
+}
+
+async function policiesSection(clientId: string, view: RecordView): Promise<unknown> {
+  const all = await loadPolicies(clientId);
+  const live = all.filter((policy) => !policy.archived);
+  if (live.length === 0) {
+    return {
+      policies: [],
+      note: 'No policies have been captured on the platform for this client.',
+    };
+  }
+  return {
+    ...(await policiesInWords(live, view)),
+    ...(all.length > live.length ? { archivedPolicies: all.length - live.length } : {}),
   };
 }
 

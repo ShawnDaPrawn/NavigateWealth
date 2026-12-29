@@ -16,11 +16,11 @@ import * as kv from '../kv_store.tsx';
 import { createModuleLogger } from '../stderr-logger.ts';
 import { NotFoundError, ValidationError } from '../error.middleware.ts';
 import { getErrMsg } from '../shared-logger-utils.ts';
+import { clientForAssistant } from './advice-engine-roa-client.ts';
 import { completionGuardsPass, mapNarrative } from './advice-engine-roa-outcome.ts';
 import type { RoAModuleContract } from './advice-engine-roa-contract-types.ts';
 import type {
   AuthUserLike,
-  RoAClientSnapshot,
   RoAConvMessage,
   RoAConvUploadRef,
   RoADraftRecord,
@@ -408,32 +408,11 @@ export class AdviceEngineRoAConversationService {
     return undefined;
   }
 
-  private buildClientContextSummary(snapshot: RoAClientSnapshot | undefined): string {
-    if (!snapshot) return 'No client snapshot is attached to this draft.';
-    const context = {
-      displayName: snapshot.displayName,
-      personalInformation: snapshot.personalInformation,
-      contactInformation: snapshot.contactInformation,
-      employmentInformation: snapshot.employmentInformation,
-      financialInformation: snapshot.financialInformation,
-      familyMembers: snapshot.familyMembers,
-      assets: snapshot.assets,
-      liabilities: snapshot.liabilities,
-      riskProfile: snapshot.riskProfile,
-      policies: snapshot.policies,
-    };
-    try {
-      return JSON.stringify(context, null, 2);
-    } catch {
-      return 'Client snapshot could not be serialised.';
-    }
-  }
-
-  private buildSystemPrompt(
+  private async buildSystemPrompt(
     contract: RoAModuleContract,
     draft: RoADraftRecord,
     voice: ConversationVoice | undefined,
-  ): string {
+  ): Promise<string> {
     const conversation = contract.conversation!;
     const sectionList = conversation.narrativeSections
       .slice()
@@ -463,7 +442,9 @@ export class AdviceEngineRoAConversationService {
       }`,
       '',
       '## Client personal and policy information (authoritative — do not contradict)',
-      this.buildClientContextSummary(draft.clientSnapshot),
+      draft.clientSnapshot
+        ? await clientForAssistant(draft.clientSnapshot)
+        : 'No client snapshot is attached to this draft.',
       voiceBlock,
       '## Narrative sections you must ultimately author',
       sectionList,
@@ -562,7 +543,7 @@ export class AdviceEngineRoAConversationService {
     finalise: boolean,
   ): Promise<ModuleTurnResult> {
     const voice = await this.loadVoice();
-    const systemPrompt = this.buildSystemPrompt(contract, draft, voice);
+    const systemPrompt = await this.buildSystemPrompt(contract, draft, voice);
 
     const messages: AiMessage[] = [{ role: 'system', content: systemPrompt }];
     const lastUserIndex = record.messages.map((m) => m.role).lastIndexOf('user');

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  SA_TIME,
   formatNumber,
   formatCurrency,
   formatCurrencyCompact,
@@ -116,6 +117,9 @@ describe('formatDay and formatDayTime', () => {
   it('write the day first, and a dash for what is no date', () => {
     expect(formatDay(new Date(2026, 10, 2))).toBe('02 Nov 2026');
     expect(formatDayTime(new Date(2026, 10, 2, 14, 5))).toBe('02 Nov 2026, 14:05');
+    // By the clock in South Africa, wherever the machine stands.
+    expect(formatDayTime('2026-11-02T22:05:00.000Z', SA_TIME)).toBe('03 Nov 2026, 00:05');
+    expect(formatDay('2026-11-02T22:05:00.000Z', SA_TIME)).toBe('03 Nov 2026');
     expect(formatDay('not a date')).toBe('—');
     expect(formatDayTime('')).toBe('—');
   });

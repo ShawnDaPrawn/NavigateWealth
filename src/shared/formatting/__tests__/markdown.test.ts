@@ -1,6 +1,6 @@
 /** What a model writes, read: the blocks of it, and the looks within a line. */
 import { describe, expect, it } from 'vitest';
-import { readMarkdown, type MarkdownBlock, type Span } from '../markdown';
+import { readMarkdown, runningText, type MarkdownBlock, type Span } from '../markdown';
 
 /** A line's spans in short: "plain|b:bold|i:italic|c:code". */
 const inShort = (spans: readonly Span[]) =>
@@ -231,5 +231,34 @@ describe('line by line', () => {
     // An empty point, as a model leaves one, or the start of the next while it writes.
     expect(readMarkdown('-\n * \n•')).toEqual([]);
     expect(blocksOf('- One\n-\n- Two')).toEqual(['• One', '• Two']);
+  });
+});
+
+describe('a text in one running line', () => {
+  it.each([
+    ['parts its points', 'We advise:\n- **life** cover\n- a will', 'We advise: life cover; a will'],
+    ['leads into a list', 'The client gets\n1. cover\n2. a will', 'The client gets: cover; a will'],
+    ['closes a list', '- One\n- Two\n\nAfter that', 'One; Two. After that'],
+    [
+      'closes a paragraph',
+      'He asked\n\nWe advised.\n\nHe agreed',
+      'He asked. We advised. He agreed',
+    ],
+    [
+      'joins a line that was only broken',
+      'One sentence over\ntwo lines',
+      'One sentence over two lines',
+    ],
+    ['leaves out titles and rules', '# Why\nBecause\n---\nSo', 'Because. So'],
+    [
+      'reads a table by its rows',
+      'We advise\n\n| Fund | Share |\n|---|---|\n| Balanced | **60%** |\n| Income | |\n\nReview it yearly.',
+      'We advise: Balanced, 60%; Income. Review it yearly.',
+    ],
+    ['reads what is quoted', '> Keep this\n\nDone', 'Keep this. Done'],
+    ['keeps the signs in words', 'A long-term, 5_year *plan*', 'A long-term, 5_year plan'],
+    ['has nothing to say of nothing', '\n# Only a title\n', ''],
+  ])('%s', (_, content, line) => {
+    expect(runningText(content)).toBe(line);
   });
 });

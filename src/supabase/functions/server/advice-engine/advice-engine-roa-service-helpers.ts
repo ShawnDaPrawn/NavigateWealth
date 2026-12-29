@@ -28,6 +28,7 @@ import {
   sha256Base64,
   validateEvidenceMetadata,
 } from './advice-engine-roa-utils.ts';
+import { clientDetails } from './advice-engine-roa-client.ts';
 import { buildDataQuality, buildSourceMap } from './advice-engine-roa-compilation.ts';
 import { getErrMsg } from '../shared-logger-utils.ts';
 import { readClientFile } from '../repositories/client-file-repository.ts';
@@ -239,69 +240,6 @@ export async function buildClientContext(
     throw new NotFoundError('Client profile not found');
   }
 
-  const personalInformation = {
-    ...asRecord(profile.personalInformation),
-    ...Object.fromEntries(
-      [
-        'title',
-        'firstName',
-        'middleName',
-        'lastName',
-        'dateOfBirth',
-        'gender',
-        'nationality',
-        'idNumber',
-        'passportNumber',
-        'taxNumber',
-        'maritalStatus',
-        'maritalRegime',
-      ]
-        .filter((key) => profile[key] !== undefined)
-        .map((key) => [key, profile[key]]),
-    ),
-  };
-
-  const contactInformation = {
-    ...asRecord(profile.contactInformation),
-    email: readString(asRecord(profile.personalInformation).email, profile.email) || undefined,
-    cellphone:
-      readString(
-        asRecord(profile.personalInformation).cellphone,
-        profile.phoneNumber,
-        profile.phone,
-      ) || undefined,
-    secondaryEmail: readString(profile.secondaryEmail) || undefined,
-    residentialAddress: asRecord(profile.contactInformation).residentialAddress || {
-      line1: profile.residentialAddressLine1,
-      line2: profile.residentialAddressLine2,
-      suburb: profile.residentialSuburb,
-      city: profile.residentialCity,
-      province: profile.residentialProvince,
-      postalCode: profile.residentialPostalCode,
-      country: profile.residentialCountry,
-    },
-  };
-
-  const employmentInformation = {
-    ...asRecord(profile.employmentInformation),
-    employmentStatus: profile.employmentStatus,
-    grossMonthlyIncome: profile.grossMonthlyIncome,
-    grossAnnualIncome: profile.grossAnnualIncome,
-    netMonthlyIncome: profile.netMonthlyIncome,
-    employers: profile.employers,
-    selfEmployedCompanyName: profile.selfEmployedCompanyName,
-    selfEmployedIndustry: profile.selfEmployedIndustry,
-  };
-
-  const financialInformation = {
-    ...asRecord(profile.financialInformation),
-    grossIncome: profile.grossIncome,
-    netIncome: profile.netIncome,
-    monthlyExpenses: profile.monthlyExpenses,
-    goals: profile.goals,
-    riskAssessment: profile.riskAssessment,
-  };
-
   // What the practice has published per area. A record of advice rests on a
   // published analysis, so a draft is counted but its date is not offered.
   const fnaSummaries = Object.fromEntries(
@@ -315,16 +253,19 @@ export async function buildClientContext(
   const clientSnapshot: RoAClientSnapshot = {
     clientId,
     displayName: getClientDisplayName(profile),
-    personalInformation,
-    contactInformation,
-    employmentInformation,
-    financialInformation,
+    ...clientDetails(profile),
     familyMembers: asArray(profile.familyMembers),
     assets: asArray(profile.assets),
     liabilities: asArray(profile.liabilities),
     riskProfile: riskProfileRaw || profile.riskAssessment || null,
     clientKeys: clientKeysRaw ? asRecord(clientKeysRaw) : null,
     policies: asArray(policiesRaw).filter((policy) => !asRecord(policy).archived),
+    publishedAnalyses: Object.fromEntries(
+      NEEDS_ANALYSIS_AREAS.flatMap((area) => {
+        const { published } = analyses[area];
+        return published ? [[area, readString(published.publishedAt, published.updatedAt)]] : [];
+      }),
+    ),
     profile,
     capturedAt: new Date().toISOString(),
   };

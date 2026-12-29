@@ -174,21 +174,23 @@ export function RoAStepStart({
                     </div>
 
                     {/* Modules */}
-                    <div className="space-y-2">
-                      <p className="text-sm font-medium">Selected Modules:</p>
-                      <div className="flex flex-wrap gap-1">
-                        {draft.selectedModules.slice(0, 3).map((moduleId) => (
-                          <Badge key={moduleId} variant="outline" className="text-xs">
-                            {moduleId.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())}
-                          </Badge>
-                        ))}
-                        {draft.selectedModules.length > 3 && (
-                          <Badge variant="outline" className="text-xs">
-                            +{draft.selectedModules.length - 3} more
-                          </Badge>
-                        )}
+                    {draft.selectedModules.length > 0 && (
+                      <div className="space-y-2">
+                        <p className="text-sm font-medium">Selected Modules:</p>
+                        <div className="flex flex-wrap gap-1">
+                          {draft.selectedModules.slice(0, 3).map((moduleId) => (
+                            <Badge key={moduleId} variant="outline" className="text-xs">
+                              {moduleId.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())}
+                            </Badge>
+                          ))}
+                          {draft.selectedModules.length > 3 && (
+                            <Badge variant="outline" className="text-xs">
+                              +{draft.selectedModules.length - 3} more
+                            </Badge>
+                          )}
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     {/* Resume Button */}
                     <Button variant="outline" className="w-full" onClick={() => onResume(draft)}>

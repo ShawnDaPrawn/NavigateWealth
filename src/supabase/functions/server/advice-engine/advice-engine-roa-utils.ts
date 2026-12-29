@@ -1,3 +1,9 @@
+import {
+  SA_TIME,
+  formatDay,
+  formatDayTime,
+  formatRand,
+} from '../../../../shared/formatting/format.ts';
 import type { RoAModuleContract } from './advice-engine-roa-contract-types.ts';
 import type {
   AuthUserLike,
@@ -119,6 +125,25 @@ export function valueToHumanText(value: unknown): string {
   return String(value);
 }
 
+/** "Label: value" on a line of its own for every pair that holds something. */
+export function linesFromPairs(pairs: Array<[string, unknown]>): string {
+  const lines = pairs
+    .filter(([, value]) => hasValue(value))
+    .map(([label, value]) => `${label}: ${valueToHumanText(value)}`);
+  return lines.length > 0 ? lines.join('\n') : 'No information recorded in this section.';
+}
+
+/** A stored day the way the app writes one, "15 Jun 1985"; anything else stays as it is. */
+export function dayInWords(value: unknown): string {
+  const text = readString(value);
+  return /^\d{4}-\d{2}-\d{2}/.test(text) && !Number.isNaN(Date.parse(text))
+    ? formatDay(text, SA_TIME)
+    : text;
+}
+
+/** A moment by the clock in South Africa: "29 Dec 2026, 05:31". */
+export const momentInWords = (iso: string) => formatDayTime(iso, SA_TIME);
+
 export function formatLabel(value: string): string {
   return value
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
@@ -154,20 +179,25 @@ export function compactList(items: Array<string | undefined | null>): string[] {
 }
 
 export function formatCurrency(value: unknown): string {
-  const numeric =
-    typeof value === 'number' ? value : Number(String(value ?? '').replace(/[^0-9.-]+/g, ''));
-  if (!Number.isFinite(numeric)) return valueToText(value);
-  return new Intl.NumberFormat('en-ZA', { style: 'currency', currency: 'ZAR' }).format(numeric);
+  if (!hasValue(value)) return 'Not recorded';
+  const numeric = typeof value === 'number' ? value : Number(String(value).replace(/[R\s,]/g, ''));
+  return Number.isFinite(numeric) ? formatRand(numeric) : valueToText(value);
+}
+
+/** An answer the way the kind of its field says it: an amount, a share, a day, a yes or a no. */
+export function answerInWords(value: unknown, type?: string): string {
+  if (!hasValue(value)) return 'Not recorded';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (type === 'currency') return formatCurrency(value);
+  if (type === 'percentage') return `${valueToText(value).replace(/\s*%$/, '')}%`;
+  if (type === 'date') return dayInWords(value) || valueToText(value);
+  return valueToHumanText(value);
 }
 
 export function formatTokenValue(value: unknown, filter?: string): string {
   if (filter === 'currency') return formatCurrency(value);
-  if (filter === 'percent' || filter === 'percentage')
-    return hasValue(value) ? `${valueToText(value)}%` : 'Not recorded';
-  if (filter === 'date') {
-    const date = new Date(String(value ?? ''));
-    return Number.isNaN(date.getTime()) ? valueToText(value) : date.toLocaleDateString('en-ZA');
-  }
+  if (filter === 'percent' || filter === 'percentage') return answerInWords(value, 'percentage');
+  if (filter === 'date') return answerInWords(value, 'date');
   if (filter === 'yesno') return value ? 'Yes' : 'No';
   if (filter === 'json') return JSON.stringify(value ?? null, null, 2);
   return valueToText(value);

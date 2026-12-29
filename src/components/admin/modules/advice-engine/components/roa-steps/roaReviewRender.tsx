@@ -12,6 +12,7 @@ import { MessageRenderer } from '../../../../../shared/MessageRenderer';
 import { Clock, Download, FileCheck, Shield } from 'lucide-react';
 import type { RoAModule } from '../DraftRoAInterface';
 import type {
+  RoAAdviserSnapshot,
   RoAAuditEvent,
   RoACompiledModule,
   RoACompiledSection,
@@ -230,8 +231,10 @@ export const renderGeneratedDocuments = (
   );
 };
 
-export const renderAuditTrail = (events: RoAAuditEvent[] = []) => {
+export const renderAuditTrail = (events: RoAAuditEvent[] = [], adviser?: RoAAdviserSnapshot) => {
   if (events.length === 0) return null;
+  const nameOf = (userId: string) =>
+    userId === adviser?.adviserId ? adviser.displayName : `User ${userId}`;
 
   return (
     <Card>
@@ -252,7 +255,7 @@ export const renderAuditTrail = (events: RoAAuditEvent[] = []) => {
                 <Badge variant="outline">{event.action.replace(/_/g, ' ')}</Badge>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                {formatDayTime(event.createdAt)} | User {event.createdBy}
+                {formatDayTime(event.createdAt)} | {nameOf(event.createdBy)}
               </p>
               {event.details && Object.keys(event.details).length > 0 && (
                 <details className="mt-2 text-xs">

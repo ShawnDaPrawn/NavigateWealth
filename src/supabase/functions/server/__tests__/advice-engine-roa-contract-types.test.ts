@@ -467,7 +467,9 @@ describe('RoA module contract definitions', () => {
     expect(compilation.documentSections.map((section) => section.id)).toContain(
       'scope_and_purpose',
     );
-    expect(compilation.recommendationSummary[0].summary).toContain('Life Insurance Comparison');
+    expect(
+      compilation.documentSections.find(({ id }) => id === 'recommendation_summary')?.content,
+    ).toMatch(/^Life Insurance Comparison: Current providers: Provider A;/);
     expect(compilation.replacementAnalysis).toHaveLength(1);
     const dc = compilation.documentControl as Record<string, unknown>;
     expect(dc.moduleContractSchemaVersions).toEqual({

@@ -461,7 +461,7 @@ export function RoAStepReview({
 
       {renderGeneratedDocuments(draft.generatedDocuments, downloadDocument)}
 
-      {renderAuditTrail(draft.auditEvents)}
+      {renderAuditTrail(draft.auditEvents, draft.adviserSnapshot)}
 
       {draft.validationResults &&
         (!draft.validationResults.valid || draft.validationResults.warnings.length > 0) && (
@@ -546,7 +546,7 @@ export function RoAStepReview({
                 </Label>
                 <p className="text-xs text-muted-foreground">
                   This RoA will be saved to the client file and must comply with FAIS requirements.
-                  Documents will be watermarked as &quot;DRAFT&quot; until marked as final.
+                  Every page is marked &quot;DRAFT&quot; until the RoA is finalised.
                 </p>
               </div>
             </div>

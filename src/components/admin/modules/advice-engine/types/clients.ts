@@ -75,6 +75,8 @@ export interface RoAClientSnapshot {
   riskProfile: unknown | null;
   clientKeys: Record<string, unknown> | null;
   policies: unknown[];
+  /** The areas with a published needs analysis, each with the day it was published. */
+  publishedAnalyses?: Record<string, string>;
   profile: Record<string, unknown> | null;
   capturedAt: string;
 }
