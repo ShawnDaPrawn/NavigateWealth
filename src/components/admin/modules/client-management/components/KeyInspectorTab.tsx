@@ -273,7 +273,11 @@ export function KeyInspectorTab({ selectedClient }: KeyInspectorTabProps) {
                               </div>
                               {hasContributingPolicies && (
                                 <CollapsibleTrigger asChild>
-                                  <Button variant="ghost" size="sm">
+                                  <Button
+                                    aria-label={`Policies behind ${key.name}`}
+                                    variant="ghost"
+                                    size="sm"
+                                  >
                                     {isExpanded ? (
                                       <ChevronUp className="w-4 h-4" />
                                     ) : (

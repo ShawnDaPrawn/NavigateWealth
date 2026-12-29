@@ -137,6 +137,7 @@ export const SelectWithCopy = ({
         />
         {value && (
           <Button
+            aria-label={`Copy ${label}`}
             type="button"
             variant="ghost"
             size="sm"

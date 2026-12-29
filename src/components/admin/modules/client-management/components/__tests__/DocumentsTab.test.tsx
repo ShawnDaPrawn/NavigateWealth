@@ -24,7 +24,7 @@
  *     events), so filtering is exercised via the plain search input instead.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { render as rtlRender, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import type { ComponentProps, ReactElement } from 'react';
 import { toast } from 'sonner';
@@ -242,7 +242,7 @@ describe('DocumentsTab', () => {
     expect(await screen.findByText('Documents to attach')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Send email' }));
     expect(await screen.findByText('Choose at least one document to attach')).toBeTruthy();
-    fireEvent.click(screen.getByLabelText(/ID Copy/));
+    fireEvent.click(screen.getByRole('checkbox', { name: /ID Copy/ }));
     expect(screen.queryByText('Choose at least one document to attach')).toBeNull();
   });
 
@@ -321,8 +321,11 @@ describe('client document actions', () => {
     click('Add document or link');
     click('Finish upload');
     click('Yes, Notify Client');
-    expect(screen.queryByLabelText(/Client portal/)).toBeNull();
-    expect(screen.getByLabelText(/New file/).getAttribute('aria-checked')).toBe('true');
+    const documents = within(screen.getByRole('dialog'));
+    expect(documents.queryByRole('checkbox', { name: /Client portal/ })).toBeNull();
+    expect(documents.getByRole('checkbox', { name: /New file/ }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Please review' } });
     cc();
     vi.mocked(api.post).mockRejectedValueOnce(new Error('Retry delivery'));

@@ -275,6 +275,7 @@ export function ExtractionHistoryPanel({
                   >
                     {/* Compare checkbox */}
                     <button
+                      aria-pressed={isSelectedForCompare}
                       onClick={() => toggleCompareSelection(entry.id)}
                       className={`h-4 w-4 rounded border flex items-center justify-center flex-shrink-0 transition-colors ${
                         isSelectedForCompare

@@ -187,7 +187,7 @@ export function PortalConfigCard({
                 value={runMode}
                 onValueChange={(value) => setRunMode(value as PortalJobRunMode)}
               >
-                <SelectTrigger className="w-[180px]">
+                <SelectTrigger aria-label="Kind of run" className="w-[180px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

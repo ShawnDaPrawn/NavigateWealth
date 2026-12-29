@@ -318,7 +318,7 @@ export function PageManagerDialog({
                                 #{index + 1}{' '}
                                 <span className="text-gray-400">(src {p.sourcePage})</span>
                               </span>
-                              <div className="flex items-center gap-1 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 transition">
+                              <div className="ds-reveal flex items-center gap-1">
                                 <button
                                   type="button"
                                   onClick={() => rotatePage(p.uid)}

@@ -179,6 +179,7 @@ export function TemplatePickerDialog({
                 <button
                   key={template.id}
                   type="button"
+                  aria-pressed={selectedId === template.id}
                   onClick={() => setSelectedId(template.id === selectedId ? null : template.id)}
                   className={cn(
                     'w-full flex items-start gap-3 p-3 rounded-lg border text-left transition-all',

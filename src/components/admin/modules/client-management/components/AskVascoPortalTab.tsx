@@ -7,7 +7,7 @@ import { ErrorState } from '../../../layout/page';
 import { Button } from '../../../../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../ui/card';
 import { Dialog, DialogContent } from '../../../../ui/dialog';
-import { ConfirmDialog } from '../../publications';
+import { useConfirm } from '../../../../shared/useConfirm';
 import {
   VascoAvatar,
   VascoChatInput,
@@ -251,8 +251,7 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
   const [input, setInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
-  const [showClearConfirm, setShowClearConfirm] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const { confirm, confirmDialog } = useConfirm();
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   // The chat a question is on its way to ('' while that chat is being made).
   // Until it is answered the screen is ahead of the saved copy.
@@ -270,8 +269,6 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
     setError(null);
     setMessages([WELCOME_MESSAGE]);
     setActiveSessionId(null);
-    setShowClearConfirm(false);
-    setShowDeleteConfirm(false);
   }, [selectedClient.id]);
 
   const { streamingContent, streamingStatus, isStreaming, sendStream } = useVascoStream({
@@ -412,6 +409,29 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
       toast.error('Failed to delete chat');
     },
   });
+
+  const handleClearChat = async () => {
+    if (!activeSessionId) return;
+    const ok = await confirm({
+      title: "Clear this client's current chat?",
+      description:
+        'This keeps the chat in the history list but removes every message inside it for both you and the client.',
+      confirmLabel: 'Clear chat',
+      destructive: true,
+    });
+    if (ok) clearChatMutation.mutate(activeSessionId);
+  };
+
+  const handleDeleteChat = async () => {
+    if (!activeSessionId) return;
+    const ok = await confirm({
+      title: "Delete this client's chat?",
+      description: "This removes the full Ask Vasco thread from the client's chat list.",
+      confirmLabel: 'Delete chat',
+      destructive: true,
+    });
+    if (ok) deleteSessionMutation.mutate(activeSessionId);
+  };
 
   const ensureActiveSession = useCallback(async () => {
     if (activeSessionId) return activeSessionId;
@@ -624,8 +644,8 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
             onSendMessage={() => void handleSendMessage()}
             onExpand={() => setIsExpanded(true)}
             onMinimize={() => setIsExpanded(false)}
-            onClearCurrent={() => setShowClearConfirm(true)}
-            onDeleteCurrent={() => setShowDeleteConfirm(true)}
+            onClearCurrent={() => void handleClearChat()}
+            onDeleteCurrent={() => void handleDeleteChat()}
             onNewChat={() => createSessionMutation.mutate()}
           />
         </CardContent>
@@ -667,45 +687,15 @@ export function AskVascoPortalTab({ selectedClient }: AskVascoPortalTabProps) {
             onSendMessage={() => void handleSendMessage()}
             onSelectSession={setActiveSessionId}
             onCreateSession={() => createSessionMutation.mutate()}
-            onClearSession={() => setShowClearConfirm(true)}
-            onDeleteSession={() => setShowDeleteConfirm(true)}
+            onClearSession={() => void handleClearChat()}
+            onDeleteSession={() => void handleDeleteChat()}
             onClose={() => setIsExpanded(false)}
             disableSessionActions={isStreaming}
           />
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog
-        isOpen={showClearConfirm}
-        onClose={() => setShowClearConfirm(false)}
-        onConfirm={() => {
-          if (!activeSessionId) return;
-          setShowClearConfirm(false);
-          clearChatMutation.mutate(activeSessionId);
-        }}
-        title="Clear this client's current chat?"
-        description="This keeps the chat in the history list but removes every message inside it for both you and the client."
-        confirmLabel="Clear chat"
-        cancelLabel="Cancel"
-        variant="danger"
-        isLoading={clearChatMutation.isPending}
-      />
-
-      <ConfirmDialog
-        isOpen={showDeleteConfirm}
-        onClose={() => setShowDeleteConfirm(false)}
-        onConfirm={() => {
-          if (!activeSessionId) return;
-          setShowDeleteConfirm(false);
-          deleteSessionMutation.mutate(activeSessionId);
-        }}
-        title="Delete this client's chat?"
-        description="This removes the full Ask Vasco thread from the client's chat list."
-        confirmLabel="Delete chat"
-        cancelLabel="Cancel"
-        variant="danger"
-        isLoading={deleteSessionMutation.isPending}
-      />
+      {confirmDialog}
     </div>
   );
 }

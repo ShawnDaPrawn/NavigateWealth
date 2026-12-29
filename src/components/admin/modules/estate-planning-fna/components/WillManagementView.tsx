@@ -60,7 +60,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../../ui/dialog';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../../ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../../../ui/tooltip';
 import { toast } from 'sonner';
 import { api } from '../../../../../utils/api';
 import { openDocument } from '../../../../../utils/platform/openDocument';
@@ -314,7 +314,13 @@ export function WillManagementView({
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-center gap-3 mb-2">
-            <Button variant="ghost" size="sm" onClick={onClose} className="h-8 w-8 p-0">
+            <Button
+              aria-label="Back"
+              variant="ghost"
+              size="sm"
+              onClick={onClose}
+              className="h-8 w-8 p-0"
+            >
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <h2 className="text-2xl font-semibold">Will Management</h2>
@@ -346,7 +352,7 @@ export function WillManagementView({
             value={typeFilter}
             onValueChange={(v) => setTypeFilter(v as 'all' | 'last_will' | 'living_will')}
           >
-            <SelectTrigger className="w-[220px] h-9">
+            <SelectTrigger aria-label="Filter by type" className="w-[220px] h-9">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -437,29 +443,27 @@ export function WillManagementView({
                     <TableCell>{getStatusBadge(will.status)}</TableCell>
                     <TableCell>
                       {will.signedDocumentPath ? (
-                        <TooltipProvider>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <div className="flex items-center gap-1.5">
-                                <CheckCircle2 className="h-4 w-4 text-green-600" />
-                                <span className="text-sm text-green-700 font-medium">Attached</span>
-                              </div>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              <p className="text-xs">{will.signedDocumentFileName}</p>
-                              {will.signedAt && (
-                                <p className="text-xs text-muted-foreground">
-                                  Attached {willTime(will.signedAt)}
-                                </p>
-                              )}
-                              {will.signedDocumentFileSize && (
-                                <p className="text-xs text-muted-foreground">
-                                  {formatFileSize(will.signedDocumentFileSize)}
-                                </p>
-                              )}
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <div className="flex items-center gap-1.5">
+                              <CheckCircle2 className="h-4 w-4 text-green-600" />
+                              <span className="text-sm text-green-700 font-medium">Attached</span>
+                            </div>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p className="text-xs">{will.signedDocumentFileName}</p>
+                            {will.signedAt && (
+                              <p className="text-xs text-muted-foreground">
+                                Attached {willTime(will.signedAt)}
+                              </p>
+                            )}
+                            {will.signedDocumentFileSize && (
+                              <p className="text-xs text-muted-foreground">
+                                {formatFileSize(will.signedDocumentFileSize)}
+                              </p>
+                            )}
+                          </TooltipContent>
+                        </Tooltip>
                       ) : canAttachSigned(will) ? (
                         <span className="text-sm text-muted-foreground">—</span>
                       ) : (
@@ -514,74 +518,69 @@ export function WillManagementView({
 
                         {/* Attach or replace signed document */}
                         {canAttachSigned(will) && (
-                          <TooltipProvider>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => setAttachTarget(will)}
-                                  className={
-                                    will.signedDocumentPath
-                                      ? 'text-green-600 hover:text-green-700 hover:bg-green-50'
-                                      : 'text-amber-600 hover:text-amber-700 hover:bg-amber-50'
-                                  }
-                                >
-                                  <Paperclip className="h-4 w-4 mr-1" />
-                                  {will.signedDocumentPath ? 'Replace' : 'Attach'}
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                {will.signedDocumentPath
-                                  ? 'Replace the signed copy with a new scan'
-                                  : 'Attach scanned signed copy'}
-                              </TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setAttachTarget(will)}
+                                className={
+                                  will.signedDocumentPath
+                                    ? 'text-green-600 hover:text-green-700 hover:bg-green-50'
+                                    : 'text-amber-600 hover:text-amber-700 hover:bg-amber-50'
+                                }
+                              >
+                                <Paperclip className="h-4 w-4 mr-1" />
+                                {will.signedDocumentPath ? 'Replace' : 'Attach'}
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              {will.signedDocumentPath
+                                ? 'Replace the signed copy with a new scan'
+                                : 'Attach scanned signed copy'}
+                            </TooltipContent>
+                          </Tooltip>
                         )}
 
                         {/* Download signed document */}
                         {will.signedDocumentPath && (
-                          <TooltipProvider>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleDownloadSignedDocument(will)}
-                                  disabled={downloadingSignedId === will.id}
-                                  className="text-green-600 hover:text-green-700 hover:bg-green-50"
-                                >
-                                  {downloadingSignedId === will.id ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                  ) : (
-                                    <FileDown className="h-4 w-4 mr-1" />
-                                  )}
-                                  Signed
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>Download signed copy</TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleDownloadSignedDocument(will)}
+                                disabled={downloadingSignedId === will.id}
+                                className="text-green-600 hover:text-green-700 hover:bg-green-50"
+                              >
+                                {downloadingSignedId === will.id ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <FileDown className="h-4 w-4 mr-1" />
+                                )}
+                                Signed
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Download signed copy</TooltipContent>
+                          </Tooltip>
                         )}
 
                         {/* Remove signed document */}
                         {will.signedDocumentPath && (
-                          <TooltipProvider>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => setRemoveSignedTarget(will)}
-                                  className="text-red-500 hover:text-red-600 hover:bg-red-50"
-                                >
-                                  <X className="h-4 w-4" />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>Remove signed copy</TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                aria-label="Remove signed copy"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setRemoveSignedTarget(will)}
+                                className="text-red-500 hover:text-red-600 hover:bg-red-50"
+                              >
+                                <X className="h-4 w-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Remove signed copy</TooltipContent>
+                          </Tooltip>
                         )}
 
                         {/* Discard draft */}

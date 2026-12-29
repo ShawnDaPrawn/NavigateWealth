@@ -140,6 +140,7 @@ export function StudioToolbar({
       <div className="flex items-center gap-1.5 flex-wrap">
         {/* Snap toggle — Magnet icon makes the metaphor self-explanatory. */}
         <Button
+          aria-pressed={snapEnabled}
           variant={snapEnabled ? 'secondary' : 'ghost'}
           size="sm"
           onClick={() => setSnapEnabled((v) => !v)}

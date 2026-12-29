@@ -113,10 +113,12 @@ export function FieldsEditor({
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <Input
+                aria-label="Section ID"
                 value={section.id}
                 onChange={(event) => updateSection(sectionIndex, { id: toId(event.target.value) })}
               />
               <Input
+                aria-label="Section title"
                 value={section.title}
                 onChange={(event) => updateSection(sectionIndex, { title: event.target.value })}
               />
@@ -210,6 +212,7 @@ export function FieldsEditor({
                   />
                   <Button
                     type="button"
+                    aria-pressed={!!field.required}
                     variant={field.required ? 'default' : 'outline'}
                     onClick={() =>
                       updateField(sectionIndex, fieldIndex, { required: !field.required })
@@ -218,6 +221,7 @@ export function FieldsEditor({
                     Required
                   </Button>
                   <Button
+                    aria-label={`Remove ${field.label || 'this field'}`}
                     type="button"
                     variant="ghost"
                     size="icon"

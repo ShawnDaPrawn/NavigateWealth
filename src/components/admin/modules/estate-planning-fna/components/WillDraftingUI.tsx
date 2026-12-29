@@ -60,6 +60,7 @@ export const ItemCard = ({
         {badge}
       </div>
       <Button
+        aria-label={`Remove ${title}`}
         variant="ghost"
         size="sm"
         onClick={onRemove}

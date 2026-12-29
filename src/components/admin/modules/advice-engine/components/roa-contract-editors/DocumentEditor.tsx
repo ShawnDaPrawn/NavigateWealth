@@ -124,24 +124,29 @@ export function DocumentEditor({
               className="grid grid-cols-1 gap-3 rounded-md border p-3 md:grid-cols-[120px_1fr_1fr_auto_auto]"
             >
               <NumberInputField
+                aria-label="Order"
                 value={section.order}
                 onValueChange={(v) => updateSection(index, { order: v ?? 0 })}
               />
               <Input
+                aria-label="Section ID"
                 value={section.id}
                 onChange={(event) => updateSection(index, { id: toId(event.target.value) })}
               />
               <Input
+                aria-label="Section title"
                 value={section.title}
                 onChange={(event) => updateSection(index, { title: event.target.value })}
               />
               <Button
+                aria-pressed={section.required}
                 variant={section.required ? 'default' : 'outline'}
                 onClick={() => updateSection(index, { required: !section.required })}
               >
                 Required
               </Button>
               <Button
+                aria-label={`Remove ${section.title || 'this section'}`}
                 variant="ghost"
                 size="icon"
                 onClick={() =>
@@ -156,6 +161,7 @@ export function DocumentEditor({
                 <Trash2 className="h-4 w-4" />
               </Button>
               <Textarea
+                aria-label="Purpose"
                 value={section.purpose}
                 onChange={(event) => updateSection(index, { purpose: event.target.value })}
                 className="md:col-span-5 min-h-[70px]"

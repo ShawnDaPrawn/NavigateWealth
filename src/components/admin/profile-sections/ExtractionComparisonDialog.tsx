@@ -352,6 +352,7 @@ export function ExtractionComparisonDialog({
                   key={mode}
                   variant="ghost"
                   size="sm"
+                  aria-pressed={filterMode === mode}
                   onClick={() => setFilterMode(mode)}
                   className={`text-[10px] h-5 px-2 ${
                     filterMode === mode

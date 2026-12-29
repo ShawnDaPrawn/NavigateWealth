@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { toast } from 'sonner';
-import { ConfirmDialog } from '../../publications';
+import { useConfirm } from '../../../../shared/useConfirm';
 
 // Custom Hooks
 import { useAIChat, useClientSearch } from '../hooks';
@@ -27,7 +27,7 @@ import { DsButton, ErrorState } from '../../../layout/page';
 export function AskAIInterface() {
   // Local state
   const [input, setInput] = useState('');
-  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const { confirm, confirmDialog } = useConfirm();
 
   // ============================================================================
   // Custom Hooks
@@ -88,9 +88,15 @@ export function AskAIInterface() {
   /**
    * Handle clear chat
    */
-  const handleConfirmClearChat = async () => {
+  const handleClearChat = async () => {
+    const ok = await confirm({
+      title: 'Clear chat history?',
+      description: 'This removes the conversation from this screen. It cannot be undone.',
+      confirmLabel: 'Clear history',
+      destructive: true,
+    });
+    if (!ok) return;
     try {
-      setShowClearConfirm(false);
       await clearChat();
       toast.success('Chat history cleared');
     } catch (error) {
@@ -158,7 +164,7 @@ export function AskAIInterface() {
           <DsButton
             size="sm"
             variant="ghost"
-            onClick={() => setShowClearConfirm(true)}
+            onClick={() => void handleClearChat()}
             disabled={isLoading}
           >
             Clear chat
@@ -222,16 +228,7 @@ export function AskAIInterface() {
         </div>
       </section>
 
-      <ConfirmDialog
-        isOpen={showClearConfirm}
-        onClose={() => setShowClearConfirm(false)}
-        onConfirm={handleConfirmClearChat}
-        title="Clear chat history?"
-        description="This removes the conversation from this screen. It cannot be undone."
-        confirmLabel="Clear history"
-        cancelLabel="Cancel"
-        variant="danger"
-      />
+      {confirmDialog}
     </div>
   );
 }

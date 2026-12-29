@@ -51,6 +51,8 @@ interface FieldPaletteProps {
   onAddField: (field: Partial<EsignField>) => void;
   onUpdateField: (fieldId: string, updates: Partial<EsignField>) => void;
   onDeleteField: (fieldId: string) => void;
+  /** A field pressed in the list of placed fields: select it and show it. */
+  onSelectField?: (field: EsignField) => void;
   selectedSignerId?: string;
   disabled?: boolean;
 }
@@ -308,6 +310,7 @@ export function FieldPalette({
   onAddField,
   onUpdateField,
   onDeleteField,
+  onSelectField,
   selectedSignerId,
   disabled = false,
 }: FieldPaletteProps) {
@@ -381,9 +384,15 @@ export function FieldPalette({
           onClick={() => toggleSection('palette')}
         >
           <div className="flex items-center justify-between">
-            <CardTitle className="text-base flex items-center gap-2">
-              <GripVertical className="h-4 w-4 text-gray-400" />
-              Field Palette
+            <CardTitle className="text-base">
+              <button
+                type="button"
+                aria-expanded={expandedSection === 'palette'}
+                className="flex items-center gap-2"
+              >
+                <GripVertical className="h-4 w-4 text-gray-400" />
+                Field Palette
+              </button>
             </CardTitle>
             {expandedSection === 'palette' ? (
               <ChevronUp className="h-4 w-4 text-gray-500" />
@@ -495,11 +504,17 @@ export function FieldPalette({
           onClick={() => toggleSection('list')}
         >
           <div className="flex items-center justify-between">
-            <CardTitle className="text-base flex items-center gap-2">
-              Placed Fields
-              <Badge variant="secondary" className="ml-1">
-                {fields.length}
-              </Badge>
+            <CardTitle className="text-base">
+              <button
+                type="button"
+                aria-expanded={expandedSection === 'list'}
+                className="flex items-center gap-2"
+              >
+                Placed Fields
+                <Badge variant="secondary" className="ml-1">
+                  {fields.length}
+                </Badge>
+              </button>
             </CardTitle>
             {expandedSection === 'list' ? (
               <ChevronUp className="h-4 w-4 text-gray-500" />
@@ -516,7 +531,7 @@ export function FieldPalette({
                 <FileSignature className="h-12 w-12 text-gray-300 mx-auto mb-2" />
                 <p className="text-sm text-muted-foreground">No fields placed yet</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Drag fields from the palette onto the document
+                  Press a field in the palette, or drag it onto the document
                 </p>
               </div>
             ) : (
@@ -548,6 +563,11 @@ export function FieldPalette({
                           FIELD_TEMPLATES.find((t) => t.key === field.type) ??
                           FIELD_TEMPLATES.find((t) => t.type === field.type);
                         const Icon = template?.icon || FileSignature;
+                        const name =
+                          (field as { label?: string }).label ||
+                          (field.metadata as { label?: string } | undefined)?.label ||
+                          template?.label ||
+                          field.type;
 
                         return (
                           <div
@@ -558,19 +578,20 @@ export function FieldPalette({
                               className="h-4 w-4 flex-shrink-0"
                               style={{ color: template?.color }}
                             />
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm font-medium truncate">
-                                {(field as { label?: string }).label ||
-                                  (field.metadata as { label?: string } | undefined)?.label ||
-                                  template?.label ||
-                                  field.type}
-                              </p>
-                              <p className="text-xs text-muted-foreground">
+                            <button
+                              type="button"
+                              className="flex-1 min-w-0 text-left"
+                              onClick={() => onSelectField?.(field)}
+                            >
+                              <span className="block text-sm font-medium truncate">{name}</span>
+                              <span className="block text-xs text-muted-foreground">
                                 Page {field.page} • {field.required ? 'Required' : 'Optional'}
-                              </p>
-                            </div>
+                              </span>
+                            </button>
                             <div className="flex items-center gap-1 flex-wrap">
                               <Button
+                                aria-label={`${name} must be filled in`}
+                                aria-pressed={field.required}
                                 variant="ghost"
                                 size="sm"
                                 className="h-7 w-7 p-0"
@@ -588,6 +609,7 @@ export function FieldPalette({
                                 )}
                               </Button>
                               <Button
+                                aria-label={`Delete ${name}`}
                                 variant="ghost"
                                 size="sm"
                                 className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"

@@ -92,7 +92,11 @@ export function ReportRunsList({ runs, reports }: ReportRunsListProps) {
                 <div className="w-32 flex-shrink-0">
                   {run.status === 'Running' && (
                     <div className="space-y-1">
-                      <Progress value={run.progress} className="h-2" />
+                      <Progress
+                        aria-label={`Progress of ${report?.name || 'the report'}`}
+                        value={run.progress}
+                        className="h-2"
+                      />
                       <div className="text-xs text-center text-muted-foreground">
                         {Math.round(run.progress)}%
                       </div>

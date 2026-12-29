@@ -230,6 +230,7 @@ export function EnvelopesList({
             <div className="relative w-full sm:w-auto sm:max-w-sm sm:flex-1">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label="Search envelopes"
                 placeholder="Search envelopes..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}

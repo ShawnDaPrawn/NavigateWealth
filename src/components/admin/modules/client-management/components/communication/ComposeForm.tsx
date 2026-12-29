@@ -8,8 +8,8 @@
  */
 
 import React, { useState, useRef, useMemo } from 'react';
-import ReactQuill from 'react-quill-new';
-import 'react-quill-new/dist/quill.snow.css';
+import type ReactQuill from 'react-quill-new';
+import { FormattedTextBox } from '../../../../components/FormattedTextBox';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../../ui/card';
 import { Button } from '../../../../../ui/button';
 import { Input } from '../../../../../ui/input';
@@ -195,10 +195,10 @@ export function ComposeForm({
 
         {/* Message (WYSIWYG) */}
         <div className="space-y-2">
-          <Label htmlFor="message">Message *</Label>
+          <Label>Message *</Label>
           <div className="rounded-md border bg-white">
-            <ReactQuill
-              theme="snow"
+            <FormattedTextBox
+              label="Message"
               value={message}
               onChange={setMessage}
               modules={modules}

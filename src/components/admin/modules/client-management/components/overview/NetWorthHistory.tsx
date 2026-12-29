@@ -365,6 +365,7 @@ export function NetWorthHistory({
                     {DATE_RANGE_PRESETS.map((preset) => (
                       <button
                         key={preset.value}
+                        aria-pressed={dateRange === preset.value}
                         onClick={() => setDateRange(preset.value)}
                         className={`px-2 py-0.5 text-[10px] rounded-md border transition-colors ${
                           dateRange === preset.value

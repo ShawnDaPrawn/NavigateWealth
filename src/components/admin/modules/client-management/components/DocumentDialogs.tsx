@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import ReactQuill from 'react-quill-new';
-import 'react-quill-new/dist/quill.snow.css';
+import { FormattedTextBox } from '../../../components/FormattedTextBox';
 import {
   Dialog,
   DialogContent,
@@ -115,10 +114,10 @@ export function ResendPackDialog({
           <div className="space-y-2">
             <Label>Message to Client</Label>
             <div className="h-64 mb-12">
-              <ReactQuill
+              <FormattedTextBox
+                label="Message to Client"
                 value={message}
                 onChange={onMessageChange}
-                theme="snow"
                 placeholder="Enter a message to the client..."
                 style={{ height: '200px' }}
               />
@@ -307,10 +306,10 @@ export function EmailComposeDialog({
           <div className="space-y-2">
             <Label>Custom message</Label>
             <div className="h-64 mb-12">
-              <ReactQuill
+              <FormattedTextBox
+                label="Custom message"
                 value={message}
                 onChange={onMessageChange}
-                theme="snow"
                 placeholder="Enter a personal message to the client..."
                 style={{ height: '200px' }}
               />

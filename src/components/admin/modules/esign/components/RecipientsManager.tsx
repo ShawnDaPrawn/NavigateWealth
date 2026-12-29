@@ -99,6 +99,7 @@ export function RecipientsManager({
 }: RecipientsManagerProps) {
   // UI state
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const stopEditing = () => setEditingIndex(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [addMode, setAddMode] = useState<AddMode>('system');
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -410,10 +411,9 @@ export function RecipientsManager({
       <div className="space-y-3">
         {/* Recipient List */}
         {signers.map((signer, index) => {
-          const isEditing = editingIndex === index;
           const colorSet = SIGNER_COLORS[index % SIGNER_COLORS.length];
 
-          if (isEditing) {
+          if (editingIndex === index) {
             return (
               <Card key={`signer-${index}`} className="border-2 border-purple-500 shadow-md">
                 <CardContent className="p-4 space-y-4">
@@ -421,7 +421,7 @@ export function RecipientsManager({
                     <span className="text-sm font-semibold text-purple-700">
                       Editing Recipient {index + 1}
                     </span>
-                    <Button variant="ghost" size="sm" onClick={() => setEditingIndex(null)}>
+                    <Button aria-label="Close" variant="ghost" size="sm" onClick={stopEditing}>
                       <X className="h-4 w-4" />
                     </Button>
                   </div>
@@ -500,7 +500,7 @@ export function RecipientsManager({
 
                   <div className="flex justify-end gap-2 mt-4">
                     <Button
-                      onClick={() => setEditingIndex(null)}
+                      onClick={stopEditing}
                       className="bg-purple-600 hover:bg-purple-700 text-white"
                     >
                       Save Changes

@@ -366,7 +366,7 @@ export function FormTemplatesModule({
           ) : (
             <>
               <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Template">
                   <SelectValue placeholder="Select template" />
                 </SelectTrigger>
                 <SelectContent>
@@ -434,7 +434,10 @@ export function FormTemplatesModule({
                                 )
                               }
                             >
-                              <SelectTrigger className="h-8">
+                              <SelectTrigger
+                                aria-label={`Client data for ${field.label}`}
+                                className="h-8"
+                              >
                                 <SelectValue placeholder="Map to client data" />
                               </SelectTrigger>
                               <SelectContent>

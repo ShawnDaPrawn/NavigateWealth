@@ -296,65 +296,54 @@ export function FilterPresetBar({
                   </Button>
                 </div>
               ) : (
-                <DropdownMenuItem
-                  onSelect={() => handleApplyPreset(preset)}
-                  className="flex items-start gap-2 py-2 text-xs"
-                >
-                  <Bookmark
-                    className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                      activePresetId === preset.id
-                        ? 'fill-nw-violet text-nw-violet'
-                        : 'text-gray-400'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{preset.name}</div>
-                    <div className="mt-0.5 truncate text-[10px] text-gray-400">
-                      {describeFilters(preset.filters)}
+                // Four entries of the menu beside each other: the arrow keys go through them.
+                <div className="flex items-start gap-0.5">
+                  <DropdownMenuItem
+                    onSelect={() => handleApplyPreset(preset)}
+                    className="min-w-0 flex-1 items-start gap-2 py-2 text-xs"
+                  >
+                    <Bookmark
+                      className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                        activePresetId === preset.id
+                          ? 'fill-nw-violet text-nw-violet'
+                          : 'text-gray-400'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{preset.name}</div>
+                      <div className="mt-0.5 truncate text-[10px] text-gray-400">
+                        {describeFilters(preset.filters)}
+                      </div>
                     </div>
-                  </div>
-                  <div className="ml-2 flex shrink-0 items-center gap-0.5">
-                    <button
-                      type="button"
-                      aria-label={`Rename ${preset.name}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setEditingPresetId(preset.id);
-                        setEditingName(preset.name);
-                      }}
-                      className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
-                    >
-                      <Pencil className="h-3 w-3" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Update ${preset.name} with the current filters`}
-                      title="Update with current filters"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        handleUpdatePreset(preset.id);
-                      }}
-                      className="rounded p-1 text-gray-400 hover:bg-blue-50 hover:text-blue-600"
-                    >
-                      <FolderHeart className="h-3 w-3" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Delete ${preset.name}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        void handleDeletePreset(preset.id);
-                      }}
-                      className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-500"
-                    >
-                      <Trash2 className="h-3 w-3" aria-hidden="true" />
-                    </button>
-                  </div>
-                </DropdownMenuItem>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    aria-label={`Rename ${preset.name}`}
+                    onSelect={(e) => {
+                      e.preventDefault(); // the menu stays: the name is typed in it
+                      setEditingPresetId(preset.id);
+                      setEditingName(preset.name);
+                    }}
+                    className="mt-1.5 p-1 text-gray-400"
+                  >
+                    <Pencil className="h-3 w-3 text-current" aria-hidden="true" />
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    aria-label={`Update ${preset.name} with the current filters`}
+                    title="Update with current filters"
+                    onSelect={() => handleUpdatePreset(preset.id)}
+                    className="mt-1.5 p-1 text-gray-400 focus:bg-blue-50 focus:text-blue-600"
+                  >
+                    <FolderHeart className="h-3 w-3 text-current" aria-hidden="true" />
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    aria-label={`Delete ${preset.name}`}
+                    onSelect={() => void handleDeletePreset(preset.id)}
+                    className="mt-1.5 p-1 text-gray-400 focus:bg-red-50 focus:text-red-500"
+                  >
+                    <Trash2 className="h-3 w-3 text-current" aria-hidden="true" />
+                  </DropdownMenuItem>
+                </div>
               )}
             </div>
           ))}

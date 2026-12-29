@@ -72,10 +72,12 @@ export function EvidenceEditor({
             className="grid grid-cols-1 gap-3 rounded-md border p-3 md:grid-cols-[1fr_1fr_160px_auto_auto]"
           >
             <Input
+              aria-label="Evidence ID"
               value={item.id}
               onChange={(event) => updateEvidence(index, { id: toId(event.target.value) })}
             />
             <Input
+              aria-label="Evidence"
               value={item.label}
               onChange={(event) => updateEvidence(index, { label: event.target.value })}
             />
@@ -85,7 +87,7 @@ export function EvidenceEditor({
                 updateEvidence(index, { type: value as EvidenceRequirement['type'] })
               }
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label="Kind of evidence">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -97,12 +99,14 @@ export function EvidenceEditor({
               </SelectContent>
             </Select>
             <Button
+              aria-pressed={item.required}
               variant={item.required ? 'default' : 'outline'}
               onClick={() => updateEvidence(index, { required: !item.required })}
             >
               Required
             </Button>
             <Button
+              aria-label={`Remove ${item.label || 'this item'}`}
               variant="ghost"
               size="icon"
               onClick={() =>

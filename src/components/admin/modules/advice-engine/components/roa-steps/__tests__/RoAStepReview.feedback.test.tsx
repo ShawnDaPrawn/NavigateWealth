@@ -251,6 +251,14 @@ describe('RoA review readiness', () => {
     expect(JSON.parse(displayText({ fee: 0 }))).toEqual({ fee: 0 });
   });
 
+  it('takes a click on the words of a confirmation', () => {
+    review(compiled);
+    fireEvent.click(screen.getByText(/I confirm that all information/));
+    fireEvent.click(screen.getByText(/I have reviewed the compiled Record/));
+    expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2);
+    expect(button('Finalise').disabled).toBe(false);
+  });
+
   it('requires both confirmations for each draft even after reviewing another compilation', () => {
     const { show } = review(compiled);
     const [accuracy, reviewed] = screen.getAllByRole('checkbox');

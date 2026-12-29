@@ -37,8 +37,7 @@ describe('record of advice conversation configuration', () => {
       order: 10,
       required: true,
     });
-    // The icon-only delete buttons have no accessible names.
-    fireEvent.click(screen.getAllByRole('button', { name: '' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Remove / })[0]);
     expect(config()).toMatchObject({
       instructions: 'Check all cover amounts.',
       openingMessage: 'What is the monthly shortfall?',
@@ -52,7 +51,7 @@ describe('record of advice conversation configuration', () => {
         },
       ],
     });
-    fireEvent.click(screen.getByRole('button', { name: '' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Life cover costs' }));
     expect(config().narrativeSections).toEqual([]);
     expect(screen.getByText(/Add at least one narrative section/)).toBeTruthy();
   });
@@ -70,7 +69,7 @@ describe('record of advice conversation configuration', () => {
     expect(config().uploads[0].visionEligible).toBe(false);
     fireEvent.click(screen.getByLabelText(/Vision eligible/));
     fireEvent.click(addUpload);
-    fireEvent.click(screen.getAllByRole('button', { name: '' })[2]);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Remove / })[2]);
     expect(config().uploads).toEqual([
       {
         id: 'provider_quote',

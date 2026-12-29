@@ -474,6 +474,7 @@ export function VoiceRecorderButton({ onInsertText, disabled = false }: VoiceRec
               Insert
             </Button>
             <Button
+              aria-label="Discard recording"
               type="button"
               size="sm"
               variant="outline"

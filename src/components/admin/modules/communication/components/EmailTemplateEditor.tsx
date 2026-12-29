@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import ReactQuill from 'react-quill-new';
-import 'react-quill-new/dist/quill.snow.css';
+import { FormattedTextBox } from '../../../components/FormattedTextBox';
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
@@ -198,8 +197,8 @@ export function EmailTemplateEditor({ templateId, onBack }: EmailTemplateEditorP
                   <div className="space-y-2 flex-1 flex flex-col">
                     <Label>Email Body (Rich Text)</Label>
                     <div className="editor-container h-[400px]">
-                      <ReactQuill
-                        theme="snow"
+                      <FormattedTextBox
+                        label="Email Body"
                         value={template.bodyHtml}
                         onChange={(value) => setTemplate({ ...template, bodyHtml: value })}
                         className="h-[350px]"

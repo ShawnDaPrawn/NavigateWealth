@@ -162,7 +162,7 @@ export function CompleteOnBehalfPage({
           );
         })}
       </ol>
-      <Progress value={progress} className="h-1" />
+      <Progress aria-label="Progress of the application" value={progress} className="h-1" />
 
       <div className="rounded-xl border border-nw-line bg-white p-6">
         {validationErrors.length > 0 && (

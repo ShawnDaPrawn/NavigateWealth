@@ -53,6 +53,11 @@ export function formatTimestamp(date: Date): string {
   });
 }
 
+export function sessionState(session: SessionSummary): string {
+  if (session.willReady) return 'Complete';
+  return session.status === 'active' ? 'In Progress' : session.status;
+}
+
 export function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('en-ZA', {
     day: '2-digit',

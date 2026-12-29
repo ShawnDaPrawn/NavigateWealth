@@ -144,6 +144,7 @@ export function FamilySection({
                                 Edit
                               </Button>
                               <Button
+                                aria-label="Remove family member"
                                 variant="outline"
                                 size="sm"
                                 onClick={() => confirmDeleteFamilyMember(member.id)}
@@ -164,11 +165,9 @@ export function FamilySection({
                                 Cancel
                               </Button>
                               <Button
-                                variant="outline"
                                 size="sm"
                                 onClick={() => saveFamilyMember(member.id)}
                                 disabled={!isValid}
-                                className={`${!isValid ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-[#6d28d9] text-white hover:bg-[#5b21b6]'} border-[#6d28d9]`}
                               >
                                 <Check className="h-4 w-4 mr-1" />
                                 Save

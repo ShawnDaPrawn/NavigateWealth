@@ -55,7 +55,7 @@ import { api } from '../../../../../utils/api/client';
 import { logger } from '../../../../../utils/logger';
 
 import { ChatCard } from './willChat/WillChatCard';
-import { ENDPOINTS, formatDate } from './willChat/willChatModel';
+import { ENDPOINTS, formatDate, sessionState } from './willChat/willChatModel';
 import type { ChatMessage, OutputPack, SessionSummary } from './willChat/willChatModel';
 import { generateTextPdf } from './willChat/willTextPdf';
 
@@ -511,16 +511,13 @@ export function WillChatInterface({
                         variant={s.willReady ? 'default' : 'secondary'}
                         className={s.willReady ? 'bg-green-600 hover:bg-green-700 text-white' : ''}
                       >
-                        {s.willReady
-                          ? 'Complete'
-                          : s.status === 'active'
-                            ? 'In Progress'
-                            : s.status}
+                        {sessionState(s)}
                       </Badge>
                       <Button variant="outline" size="sm" onClick={() => resumeSession(s.id)}>
                         {s.willReady ? 'View' : 'Resume'}
                       </Button>
                       <Button
+                        aria-label="Delete this interview"
                         variant="outline"
                         size="sm"
                         onClick={() => setDeleteTarget(s)}

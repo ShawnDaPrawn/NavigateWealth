@@ -88,6 +88,19 @@ describe('Step1Recipients — switching tabs', () => {
     expect(next.disabled).toBe(true);
   });
 
+  it('says who is chosen: one of them, or any number', async () => {
+    render(<Harness />);
+    switchTo('Single client');
+    const ann = await screen.findByRole('radio', { name: /Ann/ });
+    fireEvent.keyDown(ann, { key: 'Enter' });
+    expect(ann.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radiogroup', { name: 'Clients' }).contains(ann)).toBe(true);
+    switchTo('Multiple clients');
+    const rows = screen.getAllByRole('checkbox', { name: /@x\.com/ });
+    fireEvent.click(rows[1]);
+    expect(rows.map((row) => row.getAttribute('aria-checked'))).toEqual(['true', 'true', 'false']);
+  });
+
   it("does not carry a group's members over as picked clients", async () => {
     render(<Harness />);
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Shawn Test Group' }));

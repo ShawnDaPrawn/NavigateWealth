@@ -199,7 +199,11 @@ export function Step2SystemCalculation({ inputs, calculations, onNext, onBack }:
                   <span className="font-medium">Retirement Deduction Used</span>
                   <span>{Math.round(raUtilisation)}%</span>
                 </div>
-                <Progress value={raUtilisation} className="h-2" />
+                <Progress
+                  aria-label="Retirement deduction used"
+                  value={raUtilisation}
+                  className="h-2"
+                />
                 <p className="text-xs text-muted-foreground">
                   {formatMoney(totalRetirementContributions)} contributed (RA + pension / provident)
                   of a {formatMoney(calculations.maxAllowedRADeduction)} limit
@@ -242,7 +246,11 @@ export function Step2SystemCalculation({ inputs, calculations, onNext, onBack }:
                   <span className="font-medium">TFSA Lifetime</span>
                   <span>{Math.round(tfsaUtilisation)}% Used</span>
                 </div>
-                <Progress value={tfsaUtilisation} className="h-2" />
+                <Progress
+                  aria-label="TFSA lifetime limit used"
+                  value={tfsaUtilisation}
+                  className="h-2"
+                />
                 {calculations.tfsaRemainingThisYear !== undefined && (
                   <p className="text-xs text-muted-foreground">
                     Room left this year: {formatMoney(calculations.tfsaRemainingThisYear)}

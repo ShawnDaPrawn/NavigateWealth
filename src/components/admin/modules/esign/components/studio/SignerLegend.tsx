@@ -58,6 +58,7 @@ export function SignerLegend({
             <button
               type="button"
               disabled={isCC}
+              aria-pressed={isFiltering && isVisible}
               onClick={() => {
                 if (isCC) return;
                 toggleSignerFilter(id);
@@ -85,6 +86,8 @@ export function SignerLegend({
             {!isCC && count > 0 && (
               <button
                 type="button"
+                aria-pressed={isActive}
+                aria-label={`${count} field${count === 1 ? '' : 's'}: place more for ${name}`}
                 onClick={() => {
                   setSelectedSignerId(id);
                 }}
@@ -102,6 +105,8 @@ export function SignerLegend({
             {!isCC && count === 0 && (
               <button
                 type="button"
+                aria-pressed={isActive}
+                aria-label={`Place → for ${name}`}
                 onClick={() => {
                   setSelectedSignerId(id);
                   const canvas = document.querySelector('[data-esign-canvas]');

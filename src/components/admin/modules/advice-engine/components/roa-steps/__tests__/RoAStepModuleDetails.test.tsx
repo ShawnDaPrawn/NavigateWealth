@@ -150,7 +150,7 @@ it('navigates between custom and built-in modules and flags missing configuratio
   expect(screen.getByText('Module Data Contract')).toBeTruthy();
   fireEvent.click(screen.getByText('Previous Module'));
   expect(screen.getByText('- Compare costs')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '3' }));
+  fireEvent.click(screen.getByRole('button', { name: /^3\. / }));
   expect(screen.getByText('Module configuration not found')).toBeTruthy();
 });
 

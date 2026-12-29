@@ -148,9 +148,10 @@ export function EditTemplateDialog({
           {/* Signing Mode */}
           <div className="space-y-1.5">
             <Label>Default Signing Order</Label>
-            <div className="grid grid-cols-2 gap-2">
+            <div role="group" className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                aria-pressed={signingMode === 'sequential'}
                 onClick={() => setSigningMode('sequential')}
                 className={`relative p-3 rounded-lg border-2 text-left transition-all cursor-pointer ${
                   signingMode === 'sequential'
@@ -181,6 +182,7 @@ export function EditTemplateDialog({
               </button>
               <button
                 type="button"
+                aria-pressed={signingMode === 'parallel'}
                 onClick={() => setSigningMode('parallel')}
                 className={`relative p-3 rounded-lg border-2 text-left transition-all cursor-pointer ${
                   signingMode === 'parallel'

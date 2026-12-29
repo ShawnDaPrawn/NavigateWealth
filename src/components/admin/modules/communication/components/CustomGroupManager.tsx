@@ -290,6 +290,7 @@ export function CustomGroupManager({ onClose, onSelectGroup }: CustomGroupManage
         <div className="relative col-span-2 sm:flex-1">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
+            aria-label="Search groups"
             placeholder="Search groups by name or description..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -301,7 +302,7 @@ export function CustomGroupManager({ onClose, onSelectGroup }: CustomGroupManage
           value={filterType}
           onValueChange={(v: string) => setFilterType(v as typeof filterType)}
         >
-          <SelectTrigger className="w-full sm:w-[200px]">
+          <SelectTrigger aria-label="Kind of group" className="w-full sm:w-[200px]">
             <Filter className="h-4 w-4 mr-2" />
             <SelectValue />
           </SelectTrigger>
@@ -313,7 +314,7 @@ export function CustomGroupManager({ onClose, onSelectGroup }: CustomGroupManage
         </Select>
 
         <Select value={sortBy} onValueChange={(v: string) => setSortBy(v as typeof sortBy)}>
-          <SelectTrigger className="w-full sm:w-[180px]">
+          <SelectTrigger aria-label="Sort by" className="w-full sm:w-[180px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

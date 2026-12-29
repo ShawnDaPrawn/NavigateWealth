@@ -302,6 +302,7 @@ export function ProviderAdvancedSections({
               <Input
                 value={field.selector}
                 onChange={(event) => updateFieldSelector(index, event.target.value)}
+                aria-label={`CSS selector for ${getPortalFieldTitle(field)}`}
                 placeholder="Optional CSS selector fallback"
               />
             </div>

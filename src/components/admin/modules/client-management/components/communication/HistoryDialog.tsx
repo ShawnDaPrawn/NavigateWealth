@@ -153,7 +153,7 @@ export function HistoryDialog({
         </div>
         <div className="w-full md:w-[200px]">
           <Select value={filterCategory} onValueChange={setFilterCategory}>
-            <SelectTrigger>
+            <SelectTrigger aria-label="Category">
               <SelectValue placeholder="All Categories" />
             </SelectTrigger>
             <SelectContent>
@@ -179,6 +179,7 @@ export function HistoryDialog({
         <div className="flex items-center gap-2">
           <Input
             type="date"
+            aria-label="From date"
             className="w-[140px]"
             value={filterStartDate}
             onChange={(e) => setFilterStartDate(e.target.value)}
@@ -186,6 +187,7 @@ export function HistoryDialog({
           <span className="text-muted-foreground">-</span>
           <Input
             type="date"
+            aria-label="To date"
             className="w-[140px]"
             value={filterEndDate}
             onChange={(e) => setFilterEndDate(e.target.value)}
@@ -235,16 +237,8 @@ export function HistoryDialog({
               return (
                 <div
                   key={log.id}
-                  role="row"
-                  tabIndex={0}
                   className="flex items-center p-4 border-b border-gray-100 hover:bg-slate-50 transition-colors cursor-pointer group"
                   onClick={() => onViewDetail(log)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onViewDetail(log);
-                    }
-                  }}
                   style={
                     commIsVirtualized
                       ? {
@@ -268,11 +262,14 @@ export function HistoryDialog({
                   {/* Content */}
                   <div className="flex-1 min-w-0 mr-4">
                     <div className="flex items-center gap-2 mb-1">
-                      <h4
+                      {/* Its press goes on to the row. */}
+                      <button
+                        type="button"
+                        aria-label={`${isRead ? '' : 'Unread: '}${log.subject}`}
                         className={`font-medium truncate ${!isRead ? 'text-black' : 'text-gray-700'}`}
                       >
                         {log.subject}
-                      </h4>
+                      </button>
                       {!isRead && (
                         <span
                           className="h-2 w-2 rounded-full bg-blue-600 flex-shrink-0"
@@ -331,8 +328,8 @@ export function HistoryDialog({
                       <Button
                         variant="ghost"
                         size="icon"
-                        aria-label="Delete communication"
-                        className="h-8 w-8 text-gray-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
+                        aria-label={`Delete ${log.subject}`}
+                        className="ds-reveal h-8 w-8 text-gray-400 hover:text-red-600"
                         onClick={(e) => {
                           e.stopPropagation();
                           onDelete(log.id, e);

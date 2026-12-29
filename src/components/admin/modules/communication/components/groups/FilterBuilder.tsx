@@ -12,6 +12,7 @@ import {
 } from '../../../../../ui/select';
 import { Badge } from '../../../../../ui/badge';
 import { Separator } from '../../../../../ui/separator';
+import { Label } from '../../../../../ui/label';
 import { sameAnswer } from '@/shared/client-profile';
 import { GroupFilterConfig } from '../../types';
 import { Provider, PRODUCT_CATEGORIES } from '../../../product-management';
@@ -116,7 +117,7 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
           {(filterConfig.productFilters || []).map((filter, index) => (
             <div key={index} className="flex gap-3 items-end p-3 border rounded-md bg-muted/20">
               <div className="flex-1 space-y-1">
-                <label className="text-xs font-medium">Provider</label>
+                <Label className="text-xs font-medium">Provider</Label>
                 <Select
                   value={filter.provider || 'all'}
                   onValueChange={(val) =>
@@ -137,7 +138,7 @@ export function FilterBuilder({ filterConfig, onChange, providers }: FilterBuild
                 </Select>
               </div>
               <div className="flex-1 space-y-1">
-                <label className="text-xs font-medium">Product type</label>
+                <Label className="text-xs font-medium">Product type</Label>
                 <Select
                   value={filter.type || 'all'}
                   onValueChange={(val) => changeRow('productFilters', index, { type: chosen(val) })}
@@ -323,7 +324,7 @@ function RangeRules({
     };
     return (
       <div className="flex-1">
-        <label className="text-xs font-medium">{props.label(end)}</label>
+        <Label className="text-xs font-medium">{props.label(end)}</Label>
         {input === 'money' ? (
           <CurrencyInputField allowNegative={allowNegative} {...common} />
         ) : (
@@ -349,7 +350,12 @@ function RangeRules({
       )}
 
       {rows.map((row, index) => (
-        <div key={index} className="flex items-center gap-4 p-3 border rounded-md bg-muted/20">
+        <div
+          key={index}
+          role="group"
+          aria-label={title}
+          className="flex items-center gap-4 p-3 border rounded-md bg-muted/20"
+        >
           {field('Min', row.min, (min) => props.onChange(index, { min }))}
           {field('Max', row.max, (max) => props.onChange(index, { max }))}
           <Button

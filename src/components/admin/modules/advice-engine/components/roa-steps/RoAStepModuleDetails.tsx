@@ -188,62 +188,30 @@ export function RoAStepModuleDetails({ draft, onUpdate, modules }: RoAStepModule
       )[field.key] ?? field.default,
     );
     const stringValue = Array.isArray(value) ? value.join(', ') : String(value ?? '');
-    const isRequired = field.required;
+    const missing = field.required && !stringValue ? 'border-orange-300' : '';
+    const box = {
+      value: stringValue,
+      onChange: (e: { target: { value: string } }) => handleFieldChange(field.key, e.target.value),
+      placeholder: field.placeholder,
+      className: missing,
+    };
 
     switch (field.type) {
-      case 'text':
-        return (
-          <Input
-            value={stringValue}
-            onChange={(e) => handleFieldChange(field.key, e.target.value)}
-            placeholder={field.placeholder}
-            className={isRequired && !stringValue ? 'border-orange-300' : ''}
-          />
-        );
       case 'textarea':
-        return (
-          <Textarea
-            value={stringValue}
-            onChange={(e) => handleFieldChange(field.key, e.target.value)}
-            placeholder={field.placeholder}
-            className={`min-h-[100px] ${isRequired && !stringValue ? 'border-orange-300' : ''}`}
-          />
-        );
+        return <Textarea {...box} className={`min-h-[100px] ${missing}`} />;
       case 'currency':
-        return (
-          <CurrencyInputField
-            value={stringValue}
-            onChange={(e) => handleFieldChange(field.key, e.target.value)}
-            placeholder={field.placeholder}
-            className={isRequired && !stringValue ? 'border-orange-300' : ''}
-          />
-        );
+        return <CurrencyInputField {...box} />;
       case 'number':
       case 'percentage':
-        return (
-          <NumberInputField
-            decimals={2}
-            value={stringValue}
-            onChange={(e) => handleFieldChange(field.key, e.target.value)}
-            placeholder={field.placeholder}
-            className={isRequired && !stringValue ? 'border-orange-300' : ''}
-          />
-        );
+        return <NumberInputField decimals={2} {...box} />;
       case 'date':
-        return (
-          <Input
-            type="date"
-            value={stringValue}
-            onChange={(e) => handleFieldChange(field.key, e.target.value)}
-            className={isRequired && !stringValue ? 'border-orange-300' : ''}
-          />
-        );
+        return <Input type="date" {...box} />;
       case 'file':
         return (
           <Input
             type="file"
             onChange={(e) => handleFieldChange(field.key, e.target.files?.[0]?.name || '')}
-            className={isRequired && !stringValue ? 'border-orange-300' : ''}
+            className={missing}
           />
         );
       case 'select':
@@ -252,7 +220,7 @@ export function RoAStepModuleDetails({ draft, onUpdate, modules }: RoAStepModule
             value={stringValue}
             onValueChange={(newValue) => handleFieldChange(field.key, newValue)}
           >
-            <SelectTrigger className={isRequired && !stringValue ? 'border-orange-300' : ''}>
+            <SelectTrigger className={missing}>
               <SelectValue placeholder="Select an option" />
             </SelectTrigger>
             <SelectContent>
@@ -287,23 +255,29 @@ export function RoAStepModuleDetails({ draft, onUpdate, modules }: RoAStepModule
                   input.value = '';
                 }
               }}
-              className={isRequired && chipsValue.length === 0 ? 'border-orange-300' : ''}
+              className={field.required && chipsValue.length === 0 ? 'border-orange-300' : ''}
             />
             {chipsValue.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {chipsValue.map((item, index) => (
                   <Badge
                     key={`${item}-${index}`}
+                    asChild
                     variant="secondary"
                     className="cursor-pointer hover:bg-red-100"
-                    onClick={() =>
-                      handleFieldChange(
-                        field.key,
-                        chipsValue.filter((_, itemIndex) => itemIndex !== index),
-                      )
-                    }
                   >
-                    {item} x
+                    <button
+                      type="button"
+                      aria-label={`Remove ${item}`}
+                      onClick={() =>
+                        handleFieldChange(
+                          field.key,
+                          chipsValue.filter((_, itemIndex) => itemIndex !== index),
+                        )
+                      }
+                    >
+                      {item} x
+                    </button>
                   </Badge>
                 ))}
               </div>
@@ -322,12 +296,7 @@ export function RoAStepModuleDetails({ draft, onUpdate, modules }: RoAStepModule
           </div>
         );
       default:
-        return (
-          <Input
-            value={stringValue}
-            onChange={(e) => handleFieldChange(field.key, e.target.value)}
-          />
-        );
+        return <Input {...box} />;
     }
   };
 
@@ -373,7 +342,11 @@ export function RoAStepModuleDetails({ draft, onUpdate, modules }: RoAStepModule
                   evidence)
                 </span>
               </div>
-              <Progress value={runtimeStatus.percentage} className="w-full" />
+              <Progress
+                aria-label="Progress of this module"
+                value={runtimeStatus.percentage}
+                className="w-full"
+              />
             </div>
 
             <div className="flex items-center justify-between">
@@ -407,6 +380,8 @@ export function RoAStepModuleDetails({ draft, onUpdate, modules }: RoAStepModule
                       variant={index === currentModuleIndex ? 'default' : 'outline'}
                       size="sm"
                       className="relative"
+                      aria-current={index === currentModuleIndex ? 'step' : undefined}
+                      aria-label={`${index + 1}. ${module?.title ?? moduleId}${isComplete ? ', complete' : ''}`}
                       onClick={() => setCurrentModuleIndex(index)}
                     >
                       {index + 1}
@@ -486,7 +461,7 @@ export function RoAStepModuleDetails({ draft, onUpdate, modules }: RoAStepModule
                 </div>
                 {section.fields.map((field) => (
                   <div key={field.key} className="space-y-2">
-                    <Label htmlFor={field.key} className="flex items-center gap-2">
+                    <Label className="flex items-center gap-2">
                       {field.label}
                       {field.required && <span className="text-red-500">*</span>}
                       {field.source && <Badge variant="outline">{field.source}</Badge>}

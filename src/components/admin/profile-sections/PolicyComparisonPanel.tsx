@@ -192,7 +192,13 @@ export function PolicyComparisonPanel({ clientId }: PolicyComparisonPanelProps) 
               >
                 {groupByCategory ? 'Flat View' : 'Group by Category'}
               </Button>
-              <Button variant="ghost" size="sm" onClick={fetchComparison} className="text-xs h-6">
+              <Button
+                aria-label="Refresh comparison"
+                variant="ghost"
+                size="sm"
+                onClick={fetchComparison}
+                className="text-xs h-6"
+              >
                 <RefreshCw className="h-3 w-3" />
               </Button>
             </div>

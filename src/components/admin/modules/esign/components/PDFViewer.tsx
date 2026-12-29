@@ -473,7 +473,7 @@ function DocumentViewer({
       // Ignore clicks that originated on a field overlay (those have their
       // own handlers and call stopPropagation).
       const target = e.target as HTMLElement;
-      if (target.closest('[data-field-overlay="true"]')) return;
+      if (target.closest('[data-field-overlay]')) return;
       // Ignore right-click and modifier-clicks that aren't meant for marquee.
       if (e.button !== 0) return;
 
@@ -632,7 +632,7 @@ function DocumentViewer({
       return (
         <div
           key={field.id}
-          data-field-overlay="true"
+          data-field-overlay={field.id}
           className={`absolute cursor-move group ${isDragging ? 'opacity-60' : ''} ${
             isSelected ? '' : 'hover:brightness-95'
           }`}
@@ -682,7 +682,7 @@ function DocumentViewer({
                 e.stopPropagation();
                 onFieldDelete(field.id);
               }}
-              className="absolute bg-red-500 text-white rounded-full p-0.5 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity hover:bg-red-600 z-50"
+              className="ds-reveal absolute bg-red-500 text-white rounded-full p-0.5 hover:bg-red-600 z-50"
               style={{
                 left: '100%',
                 bottom: '100%',

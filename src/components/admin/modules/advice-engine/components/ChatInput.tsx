@@ -78,6 +78,7 @@ export function ChatInput({
 
         {/* Send Button */}
         <Button
+          aria-label="Send message"
           onClick={onSubmit}
           disabled={disabled || isLoading || !value.trim() || isOverLimit}
           size="sm"

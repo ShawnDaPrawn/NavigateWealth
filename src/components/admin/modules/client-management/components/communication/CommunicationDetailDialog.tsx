@@ -143,6 +143,7 @@ export function CommunicationDetailDialog({
                       </div>
                       {hasDownload(att) && (
                         <Button
+                          aria-label={`Download ${att.name}`}
                           variant="ghost"
                           size="sm"
                           className="h-8 w-8 text-slate-500"

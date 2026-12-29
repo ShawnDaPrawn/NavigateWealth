@@ -173,7 +173,7 @@ export function WhatsAppComposer({
           <div>
             <Label htmlFor="from-number">From Number</Label>
             <Select value={selectedFrom} onValueChange={onFromChange}>
-              <SelectTrigger>
+              <SelectTrigger id="from-number">
                 <SelectValue placeholder="Select WhatsApp number..." />
               </SelectTrigger>
               <SelectContent>
@@ -302,6 +302,7 @@ export function WhatsAppComposer({
                     </div>
                   </div>
                   <Button
+                    aria-label={`Remove ${attachment.name}`}
                     variant="ghost"
                     size="sm"
                     onClick={() => removeAttachment(index)}

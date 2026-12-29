@@ -150,12 +150,14 @@ export function ConversationEditor({
                 placeholder="Title"
               />
               <Button
+                aria-pressed={section.required}
                 variant={section.required ? 'default' : 'outline'}
                 onClick={() => updateNarrativeSection(index, { required: !section.required })}
               >
                 Required
               </Button>
               <Button
+                aria-label={`Remove ${section.title || 'this section'}`}
                 variant="ghost"
                 size="icon"
                 onClick={() =>
@@ -243,12 +245,14 @@ export function ConversationEditor({
                   placeholder="Label"
                 />
                 <Button
+                  aria-pressed={upload.required}
                   variant={upload.required ? 'default' : 'outline'}
                   onClick={() => updateUpload(index, { required: !upload.required })}
                 >
                   Required
                 </Button>
                 <Button
+                  aria-label={`Remove ${upload.label || 'this upload'}`}
                   variant="ghost"
                   size="icon"
                   onClick={() =>

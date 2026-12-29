@@ -112,7 +112,7 @@ export function CreateCardDialog({
                 value={limitInterval}
                 onValueChange={(v) => setLimitInterval(v as SpendingLimitInterval)}
               >
-                <SelectTrigger className="w-44">
+                <SelectTrigger aria-label="Limit period" className="w-44">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

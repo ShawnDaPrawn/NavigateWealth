@@ -107,7 +107,12 @@ export function NotificationPrefsDialog({
         {loading ? (
           <p className="text-sm text-gray-500">Loading…</p>
         ) : (
-          <RadioGroup value={mode} onValueChange={(v) => setMode(v as Mode)} className="space-y-3">
+          <RadioGroup
+            aria-label="Notification preferences"
+            value={mode}
+            onValueChange={(v) => setMode(v as Mode)}
+            className="space-y-3"
+          >
             {OPTIONS.map((opt) => (
               <label
                 key={opt.value}

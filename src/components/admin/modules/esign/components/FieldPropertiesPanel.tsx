@@ -617,7 +617,7 @@ export function FieldPropertiesPanel({
                             value={rule.sourceFieldId}
                             onValueChange={(v) => updateRule(idx, { sourceFieldId: v })}
                           >
-                            <SelectTrigger className="h-8 flex-1 text-xs">
+                            <SelectTrigger aria-label="Field" className="h-8 flex-1 text-xs">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -645,7 +645,7 @@ export function FieldPropertiesPanel({
                               updateRule(idx, { operator: v as ConditionalOperator })
                             }
                           >
-                            <SelectTrigger className="h-8 flex-1 text-xs">
+                            <SelectTrigger aria-label="Condition" className="h-8 flex-1 text-xs">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>

@@ -207,6 +207,7 @@ export function BulkSendDialog({
     const lines = trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0);
     return Math.max(0, lines.length - 1);
   }, [csvText]);
+  const rowCount = sourceMode === 'group' ? groupRowCount : csvRowCount;
 
   const csvHeadersHint = useMemo(() => {
     if (!selectedTemplate) return '';
@@ -605,6 +606,7 @@ export function BulkSendDialog({
                     <div className="flex items-center gap-2 text-xs">
                       <Input
                         type="file"
+                        aria-label="CSV file"
                         accept=".csv,text/csv"
                         onChange={handleCsvFile}
                         className="flex-1"
@@ -619,6 +621,7 @@ export function BulkSendDialog({
                       </p>
                     )}
                     <Textarea
+                      aria-label="CSV rows"
                       value={csvText}
                       onChange={(e) => setCsvText(e.target.value)}
                       className="min-h-[120px] font-mono text-xs"
@@ -752,15 +755,10 @@ export function BulkSendDialog({
               <Button
                 onClick={handleStart}
                 className="bg-purple-600 hover:bg-purple-700"
-                disabled={
-                  !selectedTemplate ||
-                  files.length === 0 ||
-                  (sourceMode === 'group' ? groupRowCount === 0 : csvRowCount === 0)
-                }
+                disabled={!selectedTemplate || files.length === 0 || rowCount === 0}
               >
                 <Upload className="h-4 w-4 mr-2" />
-                Send {sourceMode === 'group' ? groupRowCount : csvRowCount} envelope
-                {(sourceMode === 'group' ? groupRowCount : csvRowCount) === 1 ? '' : 's'}
+                Send {rowCount} envelope{rowCount === 1 ? '' : 's'}
               </Button>
             </>
           )}

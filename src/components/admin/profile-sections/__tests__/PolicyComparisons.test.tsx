@@ -102,7 +102,7 @@ describe('Cross-policy comparison', () => {
     expect(await screen.findByText('Coverage Gaps')).toBeTruthy();
     visible('Pre-Retirement', 'Voluntary Investments');
     expect(screen.queryByText('Portfolio Totals')).toBeNull();
-    click(''); // Refresh is the only icon-only button.
+    click('Refresh comparison');
     expect(await screen.findByText('4 policies')).toBeTruthy();
     expect(screen.queryByText('Coverage Gaps')).toBeNull();
   });

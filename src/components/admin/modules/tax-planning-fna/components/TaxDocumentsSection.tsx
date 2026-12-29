@@ -302,7 +302,11 @@ export function TaxDocumentsSection({ clientId, clientName }: TaxDocumentsSectio
                 <Paperclip className="h-5 w-5 text-blue-600" />
               </div>
               <div>
-                <CardTitle className="text-base font-medium">Tax Documents</CardTitle>
+                <CardTitle className="text-base font-medium">
+                  <button type="button" aria-expanded={isExpanded}>
+                    Tax Documents
+                  </button>
+                </CardTitle>
                 <p className="text-sm text-muted-foreground">
                   Tax returns, IRP5s, SARS assessments, and other tax documents
                 </p>
