@@ -15,6 +15,7 @@ import { Hono, type Context } from 'npm:hono';
 import * as kv from './kv_store.tsx';
 import { createModuleLogger } from './stderr-logger.ts';
 import { requireAuth } from './auth-mw.ts';
+import { followNewAddress } from './client-newsletter.ts';
 import { checkRateLimit } from './rateLimiter.ts';
 import {
   RequestEmailChangeSchema,
@@ -36,6 +37,7 @@ import {
   createCodePair,
   getEmailChangeSummary,
   getPendingEmailChange,
+  resolveDeliveryEmail,
   writeActivityLog,
   updateStoredPrimaryEmail,
   sendEmailChangeInitiatedNotice,
@@ -124,6 +126,8 @@ app.post('/:userId/email-change/request', requireAuth, async (c) => {
       }
     }
 
+    // On a relative's mailbox the sign-in address is made up, and mail to it may not arrive.
+    const oldEmail = await resolveDeliveryEmail(userId, currentEmail);
     const requestId = crypto.randomUUID();
     const initiatedAt = new Date().toISOString();
     const expiresAt = new Date(Date.now() + EMAIL_CHANGE_EXPIRY_MS).toISOString();
@@ -138,7 +142,7 @@ app.post('/:userId/email-change/request', requireAuth, async (c) => {
       requestedByUserId: authUserId,
       requestedByRole: userRole,
       requiresCurrentEmailCode: !isAdminInitiated,
-      oldEmail: currentEmail,
+      oldEmail,
       newEmail: normalizedNewEmail,
       currentEmailCodeHash: currentEmailCodePair?.hash,
       newEmailCodeHash: newEmailCodePair.hash,
@@ -152,13 +156,13 @@ app.post('/:userId/email-change/request', requireAuth, async (c) => {
 
     try {
       await sendEmailChangeInitiatedNotice(
-        currentEmail,
+        oldEmail,
         normalizedNewEmail,
         isAdminInitiated ? 'Navigate Wealth admin support' : 'Account owner',
       );
 
       if (currentEmailCodePair) {
-        await sendEmailChangeCodeEmail(currentEmail, currentEmailCodePair.code, 'current');
+        await sendEmailChangeCodeEmail(oldEmail, currentEmailCodePair.code, 'current');
       }
 
       await sendEmailChangeCodeEmail(
@@ -437,6 +441,11 @@ app.post('/:userId/email-change/verify', requireAuth, async (c) => {
     }
 
     await updateStoredPrimaryEmail(userId, request.newEmail);
+    try {
+      await followNewAddress(userId, request.oldEmail, request.newEmail);
+    } catch (error) {
+      log.error('The newsletter did not follow a client to a new address', error);
+    }
     await kv.del(emailChangeKey(userId));
     await writeActivityLog(userId, 'email_changed', true, {
       newEmail: request.newEmail,
