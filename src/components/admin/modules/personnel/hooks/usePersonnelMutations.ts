@@ -5,10 +5,12 @@
  * React Query mutation hooks for personnel create, update, and delete operations.
  */
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { ComplianceDocumentType } from '../api';
 import { personnelApi } from '../api';
+import { QUERY_GC_TIME, QUERY_STALE_TIME } from '../constants';
+import { permissionKeys } from './usePermissions';
 import { personnelKeys } from './usePersonnel';
 import type {
   InvitePersonnelInput,
@@ -54,6 +56,7 @@ export function useInvitePersonnel() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: personnelKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: [...permissionKeys.all, 'all'] }); // their first modules
       toast.success('Personnel invited successfully');
     },
     onError: (error: Error) => {
@@ -89,6 +92,7 @@ export function useCreatePersonnelAccount() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: personnelKeys.lists() });
+      queryClient.invalidateQueries({ queryKey: [...permissionKeys.all, 'all'] }); // their first modules
       toast.success('Personnel account created successfully');
     },
     onError: (error: Error) => {
@@ -130,6 +134,7 @@ export function useUpdatePersonnel() {
 
       // Invalidate specific detail
       queryClient.invalidateQueries({ queryKey: personnelKeys.detail(variables.id) });
+      queryClient.invalidateQueries({ queryKey: permissionKeys.me() }); // one's own name in the frame
 
       toast.success('Personnel updated successfully');
     },
@@ -233,6 +238,8 @@ export function useResendPersonnelInvite() {
     onError: (error: Error) => {
       console.error('Failed to resend invitation:', error);
       toast.error(`Failed to resend invitation: ${error.message}`);
+      // Refused when it was opened in the meantime: show them as they are now.
+      queryClient.invalidateQueries({ queryKey: personnelKeys.lists() });
     },
   });
 }
@@ -259,6 +266,7 @@ export function useCancelPersonnelInvite() {
     onError: (error: Error) => {
       console.error('Failed to cancel invitation:', error);
       toast.error(`Failed to cancel invitation: ${error.message}`);
+      queryClient.invalidateQueries({ queryKey: personnelKeys.lists() });
     },
   });
 }
@@ -397,7 +405,14 @@ export function useUpdateSuperAdmin() {
       return personnelApi.updateSuperAdmin(updates);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: personnelKeys.superAdmin() });
+      // The same record stands in the staff list, and its name in the frame.
+      for (const queryKey of [
+        personnelKeys.superAdmin(),
+        personnelKeys.lists(),
+        permissionKeys.me(),
+      ]) {
+        queryClient.invalidateQueries({ queryKey });
+      }
       toast.success('Super admin profile updated successfully');
     },
     onError: (error: Error) => {
@@ -407,39 +422,44 @@ export function useUpdateSuperAdmin() {
   });
 }
 
+const accountRolesKey = [...personnelKeys.all, 'account-roles'] as const;
+
 /**
- * Hook to run the backfill-roles maintenance operation.
- *
- * Ensures every personnel KV profile has a matching user_metadata.role
- * on the Supabase Auth record.  Defaults to dry-run mode.
- *
- * Requires super_admin role.
- *
- * @returns React Query mutation result with `BackfillRolesResult`
+ * What the server takes each colleague for when they sign in, beside the role
+ * on their page. A super admin's question; nothing is changed by it.
  */
-export function useBackfillAuthRoles() {
-  return useMutation<
-    Awaited<ReturnType<typeof personnelApi.backfillAuthRoles>>,
-    Error,
-    boolean | void
-  >({
-    mutationFn: async (dryRun = true) => {
-      return personnelApi.backfillAuthRoles(dryRun as boolean);
-    },
-    onSuccess: (data) => {
-      if (data.dryRun) {
-        toast.info(
-          `Dry run complete: ${data.updated} would be updated, ${data.skipped} already correct, ${data.errors} errors`,
+export function useAccountRoles(enabled: boolean) {
+  return useQuery({
+    queryKey: accountRolesKey,
+    queryFn: () => personnelApi.backfillAuthRoles(true),
+    staleTime: QUERY_STALE_TIME,
+    gcTime: QUERY_GC_TIME,
+    retry: false,
+    enabled,
+  });
+}
+
+/** Puts the role on a colleague's page on the account they sign in with. */
+export function useSetAccountRoles() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => personnelApi.backfillAuthRoles(false),
+    onSuccess: ({ updated, errors }) => {
+      queryClient.invalidateQueries({ queryKey: accountRolesKey });
+      if (errors > 0) {
+        toast.error(
+          `The role could not be set on ${errors === 1 ? '1 account' : `${errors} accounts`}. Try again.`,
         );
       } else {
         toast.success(
-          `Backfill complete: ${data.updated} updated, ${data.skipped} skipped, ${data.errors} errors`,
+          updated === 1 ? 'The role is on the account' : 'The roles are on the accounts',
         );
       }
     },
     onError: (error: Error) => {
-      console.error('Failed to run backfill-roles:', error);
-      toast.error(`Backfill failed: ${error.message}`);
+      console.error('Failed to set the roles on the accounts:', error);
+      toast.error(`The roles could not be set: ${error.message}`);
     },
   });
 }

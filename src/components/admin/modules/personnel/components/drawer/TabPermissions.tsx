@@ -24,6 +24,7 @@ import { PERMISSIONED_MODULES, SUPER_ADMIN_EMAIL, MODULE_CAPABILITIES } from '..
 import { moduleConfig, moduleGroups } from '../../../../layout/config';
 import type { AdminModule } from '../../../../layout/types';
 import type { Personnel, Capability, UpdatePermissionsInput } from '../../types';
+import { NoAdminNotice } from '../NoAdminNotice';
 import { PermissionAuditTrail } from '../PermissionAuditTrail';
 
 interface TabPermissionsProps {
@@ -197,6 +198,7 @@ function PermissionEditor({ selectedPersonnel, saveRef, onFormStateChange }: Tab
 
   return (
     <div className="space-y-4 mt-4">
+      <NoAdminNotice role={selectedPersonnel.role} />
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">

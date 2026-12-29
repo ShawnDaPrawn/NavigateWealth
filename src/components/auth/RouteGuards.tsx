@@ -8,8 +8,10 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { useAuth } from './AuthContext';
 import { ProfileUnavailable } from './ProfileUnavailable';
+import { StaffWithoutAdmin } from './StaffWithoutAdmin';
 import { PageLoader } from '../ui/page-loader';
 import { logger } from '../../utils/logger';
+import { canOpenAdmin, isStaffRole } from '../../shared/personnel-permissions';
 
 // ============================================================================
 // TYPES
@@ -32,7 +34,7 @@ interface RouteGuardUser {
 
 // Helper function to check if user has admin privileges
 function isAdminUser(user: RouteGuardUser | null): boolean {
-  return user?.role === 'admin' || user?.role === 'super_admin';
+  return canOpenAdmin(user?.role);
 }
 
 // ============================================================================
@@ -225,6 +227,12 @@ export function DashboardRoute({ children }: { children: React.ReactNode }) {
   if (isAdminUser(user)) {
     logger.info('DashboardRoute: Admin access granted');
     return <div className="contents">{children}</div>;
+  }
+
+  // A colleague with another role has no client file: the client pages would
+  // tell them that their application is under review.
+  if (isStaffRole(user?.role)) {
+    return <StaffWithoutAdmin role={user.role} />;
   }
 
   // Client users: check accountStatus

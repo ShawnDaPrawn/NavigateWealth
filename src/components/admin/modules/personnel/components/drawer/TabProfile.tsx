@@ -37,6 +37,8 @@ import {
 } from '../../hooks';
 import { useCurrentUserPermissions } from '../../hooks/usePermissions';
 import { z } from 'zod';
+import { ROLE_LABELS } from '../../constants';
+import { NoAdminNotice } from '../NoAdminNotice';
 import { sentAgo } from './sentAgo';
 
 type PersonnelRole = 'admin' | 'adviser' | 'paraplanner' | 'compliance';
@@ -181,6 +183,9 @@ export function TabProfile({
   useEffect(() => {
     onFormStateChange?.({ dirty: isDirty, saving: isSubmitting });
   }, [isDirty, isSubmitting, onFormStateChange]);
+
+  // Leaving the tab takes its unsaved state with it.
+  useEffect(() => () => onFormStateChange?.({ dirty: false, saving: false }), [onFormStateChange]);
 
   const onSubmit = async (data: ProfileFormValues) => {
     // Identity details go only when this person may change them and did, so
@@ -334,18 +339,16 @@ export function TabProfile({
                 }
               >
                 <SelectTrigger id="personnel-role">
-                  <SelectValue />
+                  <SelectValue placeholder={ROLE_LABELS[selectedPersonnel.role]} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="admin">Admin</SelectItem>
-                  <SelectItem value="adviser">Adviser</SelectItem>
-                  <SelectItem value="paraplanner">Paraplanner</SelectItem>
-                  <SelectItem value="compliance">Compliance</SelectItem>
+                  {VALID_ROLES.map((value) => (
+                    <SelectItem key={value} value={value}>
+                      {ROLE_LABELS[value]}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">
-                Admin, Adviser, Paraplanner or Compliance. Determines system permissions.
-              </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="personnel-manager">Reporting manager</Label>
@@ -367,6 +370,7 @@ export function TabProfile({
               </Select>
             </div>
           </div>
+          {roleValue && <NoAdminNotice role={roleValue} />}
         </CardContent>
       </Card>
 

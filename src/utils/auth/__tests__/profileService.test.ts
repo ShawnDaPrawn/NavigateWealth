@@ -69,6 +69,13 @@ describe('buildAppUserFromAuthSessionFallback', () => {
     expect(result.adviserAssigned).toBe(true);
   });
 
+  it('takes the role that was given last, not the one of the invitation', () => {
+    // A change of role in Personnel reaches the part of the account that only
+    // the server can write. The invitation's copy still names the old role.
+    const sessionUser = { app_metadata: { role: 'admin' }, user_metadata: { role: 'adviser' } };
+    expect(buildAppUserFromAuthSessionFallback('u-2', 'a@firm.co', sessionUser).role).toBe('admin');
+  });
+
   it('returns client AppUser with default role when no personnel role', () => {
     const result = buildAppUserFromAuthSessionFallback('u-004', 'client@example.com', {
       user_metadata: {},

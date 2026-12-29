@@ -10,7 +10,7 @@
 import { Badge } from '../../../../ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../../ui/tooltip';
 
-import { enabledActions } from '../../../../../shared/personnel-permissions';
+import { canOpenAdmin, enabledActions } from '../../../../../shared/personnel-permissions';
 import type { PermissionSet } from '../types';
 import { moduleConfig } from '../../../layout/config';
 import { SUPER_ADMIN_EMAIL, PERMISSIONED_MODULES } from '../constants';
@@ -54,6 +54,27 @@ export function PermissionSummaryBadge({
             <p className="text-xs text-muted-foreground mt-0.5">
               All {PERMISSIONED_MODULES.length} modules and all capabilities are accessible. This
               cannot be modified.
+            </p>
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
+
+  // ── A role that cannot open the admin, whatever it is granted ──
+  if (!canOpenAdmin(role)) {
+    return (
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="inline-flex">
+              <span className="ds-pill cursor-default">Not in the admin yet</span>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-xs">
+            <p className="text-xs">
+              Only administrators can open the admin for now. The modules chosen for this role are
+              kept for when that changes.
             </p>
           </TooltipContent>
         </Tooltip>

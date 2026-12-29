@@ -32,12 +32,21 @@ interface TabClientBookProps {
   loading: boolean;
 }
 
+const CLIENT_BOOK_ROLES = new Set<string>(['adviser', 'admin', 'super_admin']);
+
+/** Where a client stands, in the words of the client list. */
+const STANDING = new Map([
+  ['active', 'Active'],
+  ['approved', 'Active'],
+  ['suspended', 'Suspended'],
+  ['closed', 'Closed'],
+]);
+const standing = (client: ClientSummary) => STANDING.get(client.status) ?? 'In application';
+
 /**
  * Assigned client book. The super admin can move some or all of the clients
  * to another active staff member (Bulk reassign).
  */
-const CLIENT_BOOK_ROLES = new Set<string>(['adviser', 'admin', 'super_admin']);
-
 export function TabClientBook({ personnelId, clients, loading }: TabClientBookProps) {
   const { isSuperAdmin } = useCurrentUserPermissions();
   const { data: personnel = [] } = usePersonnel();
@@ -86,8 +95,8 @@ export function TabClientBook({ personnelId, clients, loading }: TabClientBookPr
                       <div className="text-xs text-muted-foreground">{client.email}</div>
                     </div>
                   </div>
-                  <Badge variant={client.status === 'approved' ? 'default' : 'outline'}>
-                    {client.status}
+                  <Badge variant={standing(client) === 'Active' ? 'default' : 'outline'}>
+                    {standing(client)}
                   </Badge>
                 </div>
               ))}
@@ -140,7 +149,12 @@ export function ReassignClientsDialog({
 }: ReassignClientsDialogProps) {
   const [target, setTarget] = useState('');
   const [selected, setSelected] = useState<Set<string>>(() => new Set(clients.map((c) => c.id)));
-  const [error, setError] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
+  const problem = !target
+    ? 'Choose who the clients move to'
+    : selected.size === 0
+      ? 'Select at least one client'
+      : null;
 
   const toggle = (id: string, checked: boolean) => {
     setSelected((prev) => {
@@ -152,16 +166,8 @@ export function ReassignClientsDialog({
   };
 
   const submit = () => {
-    if (!target) {
-      setError('Choose who the clients move to');
-      return;
-    }
-    if (selected.size === 0) {
-      setError('Select at least one client');
-      return;
-    }
-    setError(null);
-    onReassign(target, [...selected]);
+    setTried(true);
+    if (!problem) onReassign(target, [...selected]);
   };
 
   const count = selected.size;
@@ -208,13 +214,13 @@ export function ReassignClientsDialog({
                   />
                   <span className="text-sm">{client.name}</span>
                 </span>
-                <Badge variant="outline">{client.status}</Badge>
+                <Badge variant="outline">{standing(client)}</Badge>
               </label>
             ))}
           </div>
-          {error && (
+          {tried && problem && (
             <p role="alert" className="text-sm text-red-600">
-              {error}
+              {problem}
             </p>
           )}
         </div>

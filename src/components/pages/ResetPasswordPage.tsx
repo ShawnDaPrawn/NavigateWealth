@@ -1,6 +1,8 @@
 import { Link, useNavigate, useLocation } from 'react-router';
 import { Suspense, lazy, useState, useEffect } from 'react';
+import { useAuth } from '../auth/AuthContext';
 import { updatePassword } from '../../utils/auth/authService';
+import { setsFirstPassword } from '../../utils/auth/firstPassword';
 import { getSupabaseClient } from '../../utils/supabase/client';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -46,6 +48,7 @@ function LegacyResetPasswordPage() {
   const location = useLocation();
   const isStandalone = useIsStandalone();
   const locationState = location.state as { fromInvite?: boolean } | null;
+  const { passwordOnly } = useAuth();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -57,6 +60,8 @@ function LegacyResetPasswordPage() {
   const [hasValidToken, setHasValidToken] = useState(false);
   const [isExpired, setIsExpired] = useState(false);
   const [isInviteFlow, setIsInviteFlow] = useState(locationState?.fromInvite === true);
+  // With an emailed code due, the link only sets the password: they sign in with it.
+  const toAdmin = isInviteFlow && !passwordOnly;
 
   const passwordStrength = validatePassword(newPassword);
   const passwordsMatch = newPassword === confirmPassword && confirmPassword.length > 0;
@@ -96,7 +101,7 @@ function LegacyResetPasswordPage() {
         if (code) {
           const { data, error } = await supabase.auth.exchangeCodeForSession(code);
           if (data.session && !error) {
-            if (pick('type') === 'invite' || data.session.user.user_metadata?.invited) {
+            if (pick('type') === 'invite' || setsFirstPassword(data.session.user)) {
               setIsInviteFlow(true);
             }
             setHasValidToken(true);
@@ -127,7 +132,7 @@ function LegacyResetPasswordPage() {
             setHasValidToken(true);
             setIsExpired(false);
 
-            if (data.session.user.user_metadata?.invited) {
+            if (setsFirstPassword(data.session.user)) {
               setIsInviteFlow(true);
             }
 
@@ -157,7 +162,7 @@ function LegacyResetPasswordPage() {
         if (session) {
           setHasValidToken(true);
           setIsExpired(false);
-          if (session.user.user_metadata?.invited) {
+          if (setsFirstPassword(session.user)) {
             setIsInviteFlow(true);
           }
         } else {
@@ -205,7 +210,7 @@ function LegacyResetPasswordPage() {
       setSuccess(true);
 
       // Invited personnel → admin panel; regular users → login
-      const redirectTarget = isInviteFlow ? '/admin' : '/login';
+      const redirectTarget = toAdmin ? '/admin' : '/login';
       setTimeout(() => {
         navigate(redirectTarget);
       }, 2000);
@@ -391,9 +396,8 @@ function LegacyResetPasswordPage() {
             <Alert className="mb-6 border-green-200 bg-green-50">
               <CheckCircle2 className="h-4 w-4 text-green-600" />
               <AlertDescription className="text-green-800">
-                {isInviteFlow
-                  ? 'Account set up successfully! Redirecting to the admin panel...'
-                  : 'Password reset successfully! Redirecting to sign in...'}
+                {isInviteFlow ? 'Account set up' : 'Password reset'} successfully! Redirecting to{' '}
+                {toAdmin ? 'the admin panel' : 'sign in'}...
               </AlertDescription>
             </Alert>
           )}

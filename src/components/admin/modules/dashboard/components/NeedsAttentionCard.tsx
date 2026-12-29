@@ -1,4 +1,5 @@
 import { usePendingCounts } from '../../../hooks/usePendingCounts';
+import { useCurrentUserPermissions } from '../../personnel/shell';
 import type { AdminModule } from '../../../layout/types';
 import { DsSection } from '../../../layout/page';
 import { formatNumber } from '../../../../../shared/formatting/format';
@@ -29,8 +30,8 @@ interface AttentionTile {
 
 /**
  * Needs your attention (DB-Main board): the sidebar's waiting counts as four
- * tiles, each one click from its list. Shares the sidebar's query, so it costs
- * no extra request.
+ * tiles, each one click from its list; a list that the person cannot open has
+ * no tile. Shares the sidebar's query, so it costs no extra request.
  */
 export function NeedsAttentionCard({
   onModuleChange,
@@ -39,8 +40,9 @@ export function NeedsAttentionCard({
   tasksDueTodayLoading = false,
 }: NeedsAttentionCardProps) {
   const counts = usePendingCounts();
+  const { can } = useCurrentUserPermissions();
 
-  const tiles: AttentionTile[] = [
+  const all: AttentionTile[] = [
     {
       module: 'applications',
       count: counts.applications?.count ?? 0,
@@ -79,6 +81,8 @@ export function NeedsAttentionCard({
       urgent: true,
     },
   ];
+  const tiles = all.filter((tile) => can(tile.module));
+  if (tiles.length === 0) return null;
 
   return (
     <DsSection title="Needs your attention" titleId="needs-your-attention">

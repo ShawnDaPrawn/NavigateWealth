@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { ApplicationStatusGuard } from '../ApplicationStatusGuard';
 import { SUPER_ADMIN_EMAIL } from '../../../utils/auth/constants';
 import { useAuth } from '../../auth/AuthContext';
@@ -116,6 +117,41 @@ describe('ApplicationStatusGuard', () => {
       expect(screen.getByText('Personal Client Profile Not Enabled')).toBeTruthy();
     });
     expect(screen.queryByText('Dashboard content')).toBeNull();
+  });
+
+  it('sends an administrator who is no client to the admin, not to an application', async () => {
+    const administrator = { ...mockUser, email: 'sanele@example.test', role: 'admin' };
+    vi.mocked(useAuth).mockReturnValue({ user: administrator } as never);
+    const open = () =>
+      render(
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <Routes>
+            <Route path="/admin" element={<p>The admin</p>} />
+            <Route
+              path="/dashboard"
+              element={
+                <ApplicationStatusGuard>
+                  <p>Their own portal</p>
+                </ApplicationStatusGuard>
+              }
+            />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+    // One who is an approved client as well keeps the portal.
+    open();
+    expect(await screen.findByText('Their own portal')).toBeDefined();
+    cleanup();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 404 })),
+    );
+    open();
+    expect(await screen.findByText('The admin')).toBeDefined();
+    expect(screen.queryByText(/Under Review/)).toBeNull();
+    vi.mocked(useAuth).mockReturnValue({ user: mockUser } as never);
   });
 
   it('does not tell a client they are under review when the application could not be read', async () => {

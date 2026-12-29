@@ -37,6 +37,9 @@ vi.mock('../../utils/supabase/client', async (importOriginal) => ({
   getSupabaseClient: () => client,
   createClient: () => client,
 }));
+/** Whether the link's sign-in may only set the password (an emailed code is due). */
+const signedIn = vi.hoisted(() => ({ passwordOnly: false }));
+vi.mock('../../components/auth/AuthContext', () => ({ useAuth: () => signedIn }));
 vi.mock('../../utils/auth/authService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../utils/auth/authService')>()),
   updatePassword: vi.fn(),
@@ -58,7 +61,10 @@ type Design = 'navigator' | 'legacy';
 type Result = { data: { session: unknown }; error: { message: string } | null };
 
 const SESSION = { user: { id: 'u1', user_metadata: {} } };
-const INVITED_SESSION = { user: { id: 'u2', user_metadata: { invited: true } } };
+const colleagueSince = (created_at: string) => ({
+  user: { id: 'u2', user_metadata: { invited: true }, created_at },
+});
+const INVITED_SESSION = colleagueSince(new Date().toISOString());
 const ok = (session: unknown = SESSION): Result => ({ data: { session }, error: null });
 const refused = (message = 'invalid'): Result => ({ data: { session: null }, error: { message } });
 
@@ -174,6 +180,7 @@ async function submit(which: Design, opts: { invite?: boolean; fail?: unknown } 
 
 beforeEach(() => {
   design.current = 'navigator';
+  signedIn.passwordOnly = false;
   updatePassword.mockReset();
 });
 
@@ -212,7 +219,7 @@ describe('Navigator reset-password page', () => {
       'supabase.auth.getSession()',
       'await updatePassword(newPassword)',
       "window.history.replaceState(null, '', window.location.pathname)",
-      "const redirectTarget = isInviteFlow ? '/admin' : '/login'",
+      "const redirectTarget = toAdmin ? '/admin' : '/login'",
     ]) {
       expect(copy).toContain(call);
     }
@@ -405,6 +412,22 @@ describe('Navigator reset-password page: same link handling as the live page', (
     expect(invited.legacy).toEqual(invited.navigator);
   });
 
+  // The mark that an account was made for a colleague stays on it for good: one
+  // who had forgotten the password was told "Welcome aboard … Create Account".
+  it.each([
+    ['a code', '/reset-password?code=c', { exchange: () => ok(colleagueSince('2026-02-16')) }],
+    [
+      'tokens in the address',
+      '/reset-password#access_token=a&refresh_token=r&type=recovery',
+      { setSession: () => ok(colleagueSince('2026-02-16')) },
+    ],
+    ['a session at hand', '/reset-password', { getSession: [ok(colleagueSince('2026-02-16'))] }],
+  ])('has a reset for a colleague of long standing (%s)', async (_, url, script) => {
+    const r = await arriveBoth(url, script as Script);
+    expect(r.navigator.view).toBe('reset');
+    expect(r.legacy).toEqual(r.navigator);
+  });
+
   it("takes the router's fromInvite state as an invite", async () => {
     const r = await arriveBoth(
       '/reset-password?code=c',
@@ -503,6 +526,20 @@ describe('Navigator reset-password page: same rules and update as the live page'
         screen.getByText('Account set up successfully! Redirecting to the admin panel...'),
       ).toBeDefined();
       await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/admin'), {
+        timeout: 3000,
+      });
+      cleanup();
+    }
+  });
+
+  it('sends them to sign in with it when an emailed code is due first', async () => {
+    signedIn.passwordOnly = true;
+    for (const which of ['legacy', 'navigator'] as const) {
+      await submit(which, { invite: true });
+      expect(
+        screen.getByText('Account set up successfully! Redirecting to sign in...'),
+      ).toBeDefined();
+      await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/login'), {
         timeout: 3000,
       });
       cleanup();

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,7 @@ import {
   type AccountStatus,
 } from '../RouteGuards';
 import { ProfileUnavailable } from '../ProfileUnavailable';
+import { StaffWithoutAdmin } from '../StaffWithoutAdmin';
 
 const useAuth = vi.hoisted(() => vi.fn());
 vi.mock('../AuthContext', () => ({ useAuth }));
@@ -88,6 +89,33 @@ describe('routing while authentication resolves', () => {
       }
     },
   );
+});
+
+describe('a colleague whose role cannot open the admin', () => {
+  const adviser = { role: 'adviser', accountStatus: 'approved' } as const;
+
+  it('is told so on the dashboard, in place of a client page, and can sign out', () => {
+    const logout = vi.fn();
+    visit(guarded.dashboard, adviser);
+    expect(screen.queryByText(content)).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Your account is ready' })).toBeTruthy();
+    expect(screen.getByText(/a staff member with the role Financial Adviser/)).toBeTruthy();
+    cleanup();
+
+    useAuth.mockReturnValue({ user: adviser, isAuthenticated: true, isLoading: false, logout });
+    render(<StaffWithoutAdmin role="adviser" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(logout).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['the admin', guarded.admin],
+    ['the page of a client under review', guarded.pending],
+    ['the choice of an account', guarded.onboarding],
+    ['the login page', publicPage],
+  ])('is sent there from %s', async (_, element) => {
+    await expectRedirect(element, adviser, '/dashboard');
+  });
 });
 
 describe('client and staff destinations', () => {

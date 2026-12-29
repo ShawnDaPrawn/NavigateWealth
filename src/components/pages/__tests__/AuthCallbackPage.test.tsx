@@ -130,6 +130,26 @@ describe('email verification and password setup', () => {
 
 describe('verification failures', () => {
   it.each([
+    '?type=invite#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
+    '#access_token=x&refresh_token=y&type=invite',
+    '?code=expired&type=recovery',
+  ])('helps somebody who was invited to a new link, and leaves them there (%s)', async (params) => {
+    auth.exchangeCodeForSession.mockResolvedValueOnce({ error: new Error('expired code') });
+    auth.setSession.mockResolvedValueOnce({ error: new Error('invalid token') });
+    await openCallback(params);
+    expect(screen.getByRole('alert').textContent).toBe(
+      'This link could not be used. It works once, and only for a limited time.',
+    );
+    const leads = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+    expect(leads).toEqual(['/forgot-password', '/login']);
+    // Confirming an email address is a client's step, and helps nobody here.
+    vi.advanceTimersByTime(60_000);
+    expect(navigate).not.toHaveBeenCalled();
+    // A link that ran out is no fault of the app, so it is not reported as one.
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ['?code=expired', 'This verification link has expired'],
     ['#access_token=x&refresh_token=y', 'This verification link is invalid'],
     ['#error=denied&error_description=No+access', 'No access'],

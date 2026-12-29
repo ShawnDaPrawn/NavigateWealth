@@ -35,6 +35,16 @@ vi.mock('../../../../utils/queryKeys', () => ({
   dashboardKeys: { stats: () => ['dashboard-stats'] },
 }));
 
+const closed = new Set<string>();
+let accessUnknown = false;
+
+vi.mock('../../modules/personnel/shell', () => ({
+  useCurrentUserPermissions: () => ({
+    can: (module: string) => !closed.has(module),
+    isLoading: accessUnknown,
+  }),
+}));
+
 const mockGetIncompleteCount = vi.fn();
 
 vi.mock('../../modules/applications/utils', () => ({
@@ -73,6 +83,7 @@ function buildEmptyCounts() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  closed.clear();
   mockUseQuery.mockReturnValue({ data: buildEmptyCounts() });
   mockGetIncompleteCount.mockReturnValue(0);
 });
@@ -251,6 +262,27 @@ describe('fetchPendingCounts request shape', () => {
       '/submissions/count/new',
       '/quality-issues',
     ]);
+  });
+
+  it('asks for no count of a module that the person cannot open', async () => {
+    closed.add('tasks').add('issues');
+    mockGetSession.mockResolvedValue({ access_token: 'tok-abc' });
+    mockGetStats.mockResolvedValue({});
+    mockApiGet.mockResolvedValue({ count: 4 });
+
+    const counts = (await runQueryFn()) as Record<string, { count: number; failed?: boolean }>;
+
+    expect(mockApiGet.mock.calls).toEqual([['/submissions/count/new']]);
+    expect(counts.submissions).toEqual({ count: 4 });
+    expect([counts.tasks, counts.issues]).toEqual([{ count: 0 }, { count: 0 }]);
+  });
+
+  it('waits until it is known which modules the person can open', () => {
+    accessUnknown = true;
+    renderHook(() => usePendingCounts());
+    accessUnknown = false;
+    renderHook(() => usePendingCounts());
+    expect(mockUseQuery.mock.calls.map(([config]) => config.enabled)).toEqual([false, true]);
   });
 
   it("reads /admin/stats through the dashboard's own query key", async () => {

@@ -336,6 +336,8 @@ describe('useCurrentUserPermissions', () => {
     expect(result.current.canDo('publications', 'publish')).toBe(false);
     expect(result.current.canDo('personnel', 'manage_permissions')).toBe(false);
     expect(result.current.canDo('clients', 'view')).toBe(true);
+    // Nothing is known yet, so nothing is read and no page says "no access".
+    expect(result.current.isLoading).toBe(true);
   });
 
   // A request that ended in an error with the backend reachable is an outcome,
@@ -348,6 +350,7 @@ describe('useCurrentUserPermissions', () => {
     expect(result.current.can('clients')).toBe(false);
     expect(result.current.can('dashboard')).toBe(true);
     expect(result.current.canDo('publications', 'publish')).toBe(false);
+    expect(result.current.isLoading).toBe(false);
   });
 
   it('can() returns false when module not in stored permissions and not loading', () => {
@@ -438,7 +441,7 @@ describe('useCurrentUserPermissions', () => {
     expect(result.current.accessibleModules).toContain('ai-management');
   });
 
-  it('isLoading reflects the query loading state', () => {
+  it('isLoading says that the answer is on its way', () => {
     mockUseQuery.mockReturnValue({ data: undefined, isLoading: true });
 
     const { result } = renderHook(() => useCurrentUserPermissions());

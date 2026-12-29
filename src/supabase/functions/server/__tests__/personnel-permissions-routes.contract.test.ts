@@ -329,6 +329,17 @@ describe('GET /permissions/me', () => {
     expect(body.data).toMatchObject({ isSuperAdmin: true, modules: {} });
   });
 
+  it('gives the name on the staff list, which the account does not follow', async () => {
+    const answered = async (auth: string) =>
+      (await json(await call('/permissions/me', { auth }))).data.name;
+    kvStore.set('personnel:profile:p1', { firstName: 'Nomsa', lastName: 'New-Name' });
+    kvStore.set('personnel:profile:boss', { firstName: 'Thandi', lastName: 'Made-Up' });
+
+    expect(await answered(asUser('p1', 'adviser'))).toBe('Nomsa New-Name');
+    expect(await answered(asUser('boss', 'super_admin', SUPER_ADMIN_EMAIL))).toBe('Thandi Made-Up');
+    expect(await answered(asUser('p2', 'adviser'))).toBe('');
+  });
+
   it('needs no capability of its own — anyone may read their own permissions', async () => {
     // Requiring `manage_permissions` here would lock every non-admin out of
     // their own sidebar.

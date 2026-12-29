@@ -25,7 +25,12 @@ import { ChevronRight, Shield, Upload, FileText, ExternalLink } from 'lucide-rea
 import { toast } from 'sonner';
 import { FormErrorBanner } from '../../../../layout/page';
 import { FSCA_STATUS_COLORS, FSCA_STATUS_LABELS } from '../../constants';
-import { Personnel, type PersonnelDocument, type PersonnelQualifications } from '../../types';
+import {
+  Personnel,
+  type FSCAStatus,
+  type PersonnelDocument,
+  type PersonnelQualifications,
+} from '../../types';
 import { useUpdatePersonnel, useUploadPersonnelDocument } from '../../hooks';
 import { useCurrentUserPermissions } from '../../hooks/usePermissions';
 import { personnelApi, type ComplianceDocumentType } from '../../api';
@@ -71,6 +76,8 @@ function RiskReportsCard({ personnelId }: { personnelId: string }) {
   );
 }
 
+const FSCA_STATUSES = Object.keys(FSCA_STATUS_LABELS) as FSCAStatus[];
+
 type QualificationKey = 're5' | 'cfp' | 'cob';
 
 const QUALIFICATIONS: { key: QualificationKey; label: string }[] = [
@@ -92,15 +99,22 @@ export function TabCompliance({ selectedPersonnel }: TabComplianceProps) {
   const [added, setAdded] = useState<PersonnelDocument[]>([]);
   const stored = selectedPersonnel.documents ?? [];
   const documents = [...stored, ...added.filter((doc) => !stored.some((d) => d.id === doc.id))];
-  const { fscaStatus } = selectedPersonnel;
   const { mutate: save, isPending: saving } = useUpdatePersonnel();
+  const [fscaStatus, setFscaStatus] = useState(selectedPersonnel.fscaStatus);
   const [qualifications, setQualifications] = useState<PersonnelQualifications>({
     re5: false,
     cfp: false,
     cob: false,
     ...selectedPersonnel.qualifications,
   });
-  // A tick is stored at once, and goes back when it could not be.
+  // The status and a tick are stored at once, and go back when they could not be.
+  const recordFscaStatus = (next: FSCAStatus) => {
+    setFscaStatus(next);
+    save(
+      { id: selectedPersonnel.id, fscaStatus: next },
+      { onError: () => setFscaStatus(fscaStatus) },
+    );
+  };
   const setQualification = (key: QualificationKey, held: boolean) => {
     const next = { ...qualifications, [key]: held };
     setQualifications(next);
@@ -139,15 +153,36 @@ export function TabCompliance({ selectedPersonnel }: TabComplianceProps) {
         <CardContent className="space-y-6">
           <div className="flex items-center justify-between rounded-lg border bg-muted/50 p-4">
             <div>
-              <div className="font-medium">FSP representative</div>
+              <div id="fsca-status-label" className="font-medium">
+                FSP representative
+              </div>
               <div className="text-sm text-muted-foreground">Authorised to give advice</div>
             </div>
-            <Badge
-              variant="outline"
-              className={fscaStatus ? FSCA_STATUS_COLORS[fscaStatus] : undefined}
-            >
-              {fscaStatus ? FSCA_STATUS_LABELS[fscaStatus] : 'Not recorded'}
-            </Badge>
+            {canEdit ? (
+              <Select
+                value={fscaStatus ?? ''}
+                onValueChange={(next) => recordFscaStatus(next as FSCAStatus)}
+                disabled={saving}
+              >
+                <SelectTrigger aria-labelledby="fsca-status-label" className="w-44 bg-white">
+                  <SelectValue placeholder="Not recorded" />
+                </SelectTrigger>
+                <SelectContent>
+                  {FSCA_STATUSES.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {FSCA_STATUS_LABELS[status]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Badge
+                variant="outline"
+                className={fscaStatus ? FSCA_STATUS_COLORS[fscaStatus] : undefined}
+              >
+                {fscaStatus ? FSCA_STATUS_LABELS[fscaStatus] : 'Not recorded'}
+              </Badge>
+            )}
           </div>
 
           <div className="space-y-4">
@@ -257,16 +292,21 @@ export function UploadComplianceDocumentDialog({
   const [type, setType] = useState<ComplianceDocumentType>('qualification');
   const [name, setName] = useState('');
   const [file, setFile] = useState<File | null>(null);
-  const [errors, setErrors] = useState<{ name?: string; file?: string }>({});
+  const [tried, setTried] = useState(false);
+
+  const missing: { name?: string; file?: string } = {};
+  if (!name.trim()) missing.name = 'Enter a name for the document';
+  if (!file) missing.file = 'Choose a file';
+  else if (!ACCEPTED_TYPES.includes(file.type)) missing.file = 'Choose a PDF, JPG or PNG file';
+  // Said from the first try on, and only for as long as it is true.
+  const errors = tried ? missing : {};
 
   const submit = () => {
-    const found: { name?: string; file?: string } = {};
-    if (!name.trim()) found.name = 'Enter a name for the document';
-    if (!file) found.file = 'Choose a file';
-    else if (!ACCEPTED_TYPES.includes(file.type)) found.file = 'Choose a PDF, JPG or PNG file';
-    setErrors(found);
-    if (found.name || found.file || !file) {
-      document.getElementById(found.name ? 'compliance-doc-name' : 'compliance-doc-file')?.focus();
+    setTried(true);
+    if (missing.name || missing.file || !file) {
+      document
+        .getElementById(missing.name ? 'compliance-doc-name' : 'compliance-doc-file')
+        ?.focus();
       return;
     }
     onUpload({ type, name: name.trim(), file });

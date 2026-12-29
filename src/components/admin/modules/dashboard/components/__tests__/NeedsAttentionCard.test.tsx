@@ -13,6 +13,10 @@ vi.mock('../../../../hooks/usePendingCounts', () => ({
   usePendingCounts: () => counts.value,
 }));
 
+vi.mock('../../../personnel/shell', () => ({
+  useCurrentUserPermissions: () => ({ can: () => true }),
+}));
+
 import { NeedsAttentionCard } from '../NeedsAttentionCard';
 
 describe('NeedsAttentionCard', () => {

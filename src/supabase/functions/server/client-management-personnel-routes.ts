@@ -18,6 +18,7 @@ import { formatZodError } from './shared-validation-utils.ts';
 import { AdminAuditService } from './admin-audit-service.ts';
 import { MAX_REASSIGN_BATCH, reassignClients } from './personnel-client-reassign-service.ts';
 import { personnelDocumentUrl, uploadPersonnelDocument } from './personnel-documents-service.ts';
+import { personnelProfiles } from './repositories/client-adviser-repository.ts';
 import { z } from 'npm:zod@4.6.7';
 
 const app = new Hono();
@@ -214,11 +215,12 @@ app.post('/create-account', async (c) => {
 /**
  * POST /maintenance/backfill-roles
  *
- * Backfill user_metadata.role on Supabase Auth records for all personnel.
- * Ensures the belt-and-suspenders guard in the client management module
- * can correctly exclude staff by checking user_metadata.role.
+ * Writes the role on each staff record to the person's account. Every guard on
+ * the server trusts app_metadata.role alone, so an account without it is taken
+ * for a client's; user_metadata.role keeps staff out of the client list.
  *
- * Follows dry-run-first pattern: dryRun defaults to true for safety.
+ * Follows dry-run-first pattern: dryRun defaults to true for safety. The
+ * Personnel page asks with it whose account does not carry their role.
  * Requires super_admin role.
  */
 app.post('/maintenance/backfill-roles', async (c) => {
@@ -437,19 +439,24 @@ app.get('/:id/documents/:docId/url', async (c) => {
 
 /**
  * GET /permissions/me — Fetch permissions for the current authenticated user
- * Used by the sidebar to determine which modules to show.
+ * Used by the sidebar to determine which modules to show, and by which name
+ * the person goes: the one on the staff list, since the name on their account
+ * stays what it was when the account was made.
  * MUST be defined before /permissions/:personnelId to avoid param capture.
  * No capability check — every user can read their own permissions.
  */
 app.get('/permissions/me', async (c) => {
   try {
     const ctx = await getAuthContext(c);
+    const person = await personnelProfiles.get(ctx.userId);
+    const name = [person?.firstName, person?.lastName].filter(Boolean).join(' ');
 
     // Super admin always gets full access (hardcoded bypass)
     if (ctx.user.email && PermissionsService.isSuperAdmin(ctx.user.email)) {
       return c.json({
         data: {
           personnelId: ctx.userId,
+          name,
           isSuperAdmin: true,
           modules: {},
           updatedAt: null,
@@ -467,6 +474,7 @@ app.get('/permissions/me', async (c) => {
           updatedAt: null,
           updatedBy: null,
         }),
+        name,
         isSuperAdmin: false,
       },
     });

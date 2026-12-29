@@ -1,9 +1,6 @@
-import type { PersonnelProfile } from './client-management-personnel-types.ts';
 import { isSuperAdminEmail } from './constants.ts';
-import { createKvRepository } from './repositories/kv-repository.ts';
+import { listStaff } from './personnel-invitations.ts';
 import { permissionRecords } from './repositories/personnel-permissions-repository.ts';
-
-const profiles = createKvRepository<PersonnelProfile>('personnel:profile:');
 
 export interface TaskPerson {
   id: string;
@@ -15,7 +12,7 @@ export interface TaskPerson {
 /** A projection for task assignment only. Never expose the Personnel record. */
 export async function getTaskDirectory(selfId: string) {
   const [staff, permissions] = await Promise.all([
-    profiles.listAll('Find active staff for task assignment'),
+    listStaff('Find active staff for task assignment'),
     permissionRecords.listAll(),
   ]);
   const grants = new Map(permissions.map((p) => [p.personnelId, p.modules?.tasks]));

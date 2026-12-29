@@ -11,6 +11,7 @@ import {
   SUPER_ADMIN_EMAIL,
 } from './constants';
 import { User as SupabaseAuthUser } from '@supabase/supabase-js';
+import { accountRole } from './accountRole';
 import { getCurrentUserWithMetadata, mapSupabaseUserToMetadataSnapshot } from './authService';
 import { createClient } from '../supabase/client';
 
@@ -93,9 +94,9 @@ export function buildAppUserFromAuthSessionFallback(
   email: string,
   sessionUser?: SessionUserLike,
 ): AppUser {
-  const metadata = sessionUser?.user_metadata || {};
-  const metaRole = typeof metadata.role === 'string' ? metadata.role : undefined;
-  const invited = metadata.invited === true || sessionUser?.app_metadata?.invited === true;
+  const metaRole = accountRole(sessionUser);
+  const invited =
+    sessionUser?.user_metadata?.invited === true || sessionUser?.app_metadata?.invited === true;
 
   const isPersonnel =
     (!!metaRole && (PERSONNEL_ROLES as readonly string[]).includes(metaRole)) || invited;
@@ -349,7 +350,10 @@ export async function loadUserProfile(
       logger.info('Profile not found (or error), creating default profile', {
         status: response.status,
       });
-      await createDefaultProfile(userId, email, supabaseUserData?.firstName || '', accessToken);
+      const name = [supabaseUserData?.firstName, supabaseUserData?.lastName]
+        .filter(Boolean)
+        .join(' ');
+      await createDefaultProfile(userId, email, name, accessToken);
 
       const retryResponse = await fetchProfileResponse(encodedKey, accessToken);
 

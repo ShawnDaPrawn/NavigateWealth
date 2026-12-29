@@ -29,8 +29,6 @@ import {
 import { Button } from '../../../../ui/button';
 import { Input } from '../../../../ui/input';
 import { Label } from '../../../../ui/label';
-import { Badge } from '../../../../ui/badge';
-import { Switch } from '../../../../ui/switch';
 import { inviteUserSchema, InviteUserFormValues } from '../schema';
 import { cn } from '../../../../ui/utils';
 import {
@@ -44,18 +42,17 @@ import {
   Loader2,
   AlertCircle,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Shield,
   Info,
   Copy,
   Check,
   KeyRound,
 } from 'lucide-react';
 
-import { PERMISSIONED_MODULES, ROLE_MODULE_PRESETS } from '../constants';
-import { moduleConfig, moduleGroups } from '../../../layout/config';
+import { canOpenAdmin } from '../../../../../shared/personnel-permissions';
+import { ROLE_MODULE_PRESETS } from '../constants';
 import type { AdminModule } from '../../../layout/types';
+import { InviteModuleAccess } from './InviteModuleAccess';
+import { NoAdminNotice } from './NoAdminNotice';
 
 // ── Types ──────────────────────────────────────────────────────────
 type DialogMode = 'invite' | 'create';
@@ -78,8 +75,7 @@ const ROLE_OPTIONS: RoleOption[] = [
   {
     value: 'adviser',
     label: 'Financial Adviser',
-    description:
-      'Client-facing role with access to client management, applications, and advice tools.',
+    description: "Advises clients, and can be the adviser on a client's file.",
     icon: <Briefcase className="h-5 w-5" />,
     badgeColor: 'bg-green-50 text-green-700 border-green-200',
   },
@@ -100,7 +96,7 @@ const ROLE_OPTIONS: RoleOption[] = [
   {
     value: 'admin',
     label: 'Administrator',
-    description: 'Full platform access including personnel management and system configuration.',
+    description: 'Works in the admin, with the modules and actions that are switched on for them.',
     icon: <ShieldCheck className="h-5 w-5" />,
     badgeColor: 'bg-blue-50 text-blue-700 border-blue-200',
   },
@@ -155,7 +151,6 @@ export function InviteUserDialog({
   const [mode, setMode] = useState<DialogMode>('invite');
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
-  const [showModuleAccess, setShowModuleAccess] = useState(false);
   const [recoveryLink, setRecoveryLink] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
   const linkInputRef = useRef<HTMLInputElement>(null);
@@ -198,7 +193,6 @@ export function InviteUserDialog({
         reset();
         setSubmitError(null);
         setSubmitSuccess(false);
-        setShowModuleAccess(false);
         setRecoveryLink(null);
         setLinkCopied(false);
         setMode('invite');
@@ -229,7 +223,6 @@ export function InviteUserDialog({
             reset();
             setSubmitError(null);
             setSubmitSuccess(false);
-            setShowModuleAccess(false);
             onOpenChange(false);
           }, 1200);
         }
@@ -255,24 +248,11 @@ export function InviteUserDialog({
     reset();
     setSubmitError(null);
     setSubmitSuccess(false);
-    setShowModuleAccess(false);
     setRecoveryLink(null);
     setLinkCopied(false);
     setMode('invite');
     onOpenChange(false);
   };
-
-  const toggleModule = (module: AdminModule) => {
-    const current = selectedModules as string[];
-    const updated = current.includes(module)
-      ? current.filter((m) => m !== module)
-      : [...current, module];
-    setValue('moduleAccess', updated, { shouldDirty: true });
-  };
-
-  const enabledCount = (selectedModules as string[]).filter((m) =>
-    PERMISSIONED_MODULES.includes(m as AdminModule),
-  ).length;
 
   // ── Create-account success view ─────────────────────────────────
   if (submitSuccess && mode === 'create') {
@@ -291,7 +271,7 @@ export function InviteUserDialog({
                     Account Created
                   </DialogTitle>
                   <DialogDescription className="text-sm text-green-100">
-                    The personnel account is active and ready to use.
+                    They can sign in once they have set a password.
                   </DialogDescription>
                 </DialogHeader>
               </div>
@@ -346,14 +326,16 @@ export function InviteUserDialog({
               </div>
             )}
 
-            {/* Info */}
-            <div className="flex items-start gap-2 px-3 py-2.5 bg-blue-50 border border-blue-200 rounded-lg">
-              <Info className="h-3.5 w-3.5 text-blue-600 mt-0.5 shrink-0" />
-              <p className="text-[11px] text-blue-800">
-                The account is active. Check the Permissions tab to confirm view access and grant
-                any actions the staff member needs.
-              </p>
-            </div>
+            <NoAdminNotice role={selectedRole} />
+            {canOpenAdmin(selectedRole) && (
+              <div className="flex items-start gap-2 px-3 py-2.5 bg-blue-50 border border-blue-200 rounded-lg">
+                <Info className="h-3.5 w-3.5 text-blue-600 mt-0.5 shrink-0" />
+                <p className="text-[11px] text-blue-800">
+                  The account is active. Check the Permissions tab to confirm view access and grant
+                  any actions the staff member needs.
+                </p>
+              </div>
+            )}
           </div>
 
           <DialogFooter className="px-6 pb-5 pt-0">
@@ -643,6 +625,7 @@ export function InviteUserDialog({
               </div>
             )}
           />
+          <NoAdminNotice role={selectedRole} />
           {errors.role && (
             <p className="flex items-center gap-1 text-xs text-red-500">
               <AlertCircle className="h-3 w-3 shrink-0" />
@@ -650,182 +633,12 @@ export function InviteUserDialog({
             </p>
           )}
 
-          {/* ── Divider: Module Access ────────────────────────────── */}
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t border-gray-100" />
-            </div>
-            <div className="relative flex justify-center">
-              <span className="bg-white px-3 text-[11px] font-medium text-gray-400 uppercase tracking-wider">
-                Module Access
-              </span>
-            </div>
-          </div>
-
-          {/* ── Module Access Section ────────────────────────────── */}
-          <div className="space-y-3">
-            {/* Summary bar + expand toggle */}
-            <button
-              type="button"
-              aria-expanded={showModuleAccess}
-              onClick={() => setShowModuleAccess(!showModuleAccess)}
-              className={cn(
-                'w-full flex items-center justify-between px-3.5 py-3 rounded-lg border-2 transition-all text-left',
-                'hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-1',
-                showModuleAccess
-                  ? 'border-purple-300 bg-purple-50/50'
-                  : 'border-gray-200 bg-gray-50/50 hover:border-gray-300',
-              )}
-              disabled={isSubmitting || submitSuccess}
-            >
-              <div className="flex items-center gap-2.5">
-                <Shield
-                  className={cn('h-4 w-4', showModuleAccess ? 'text-purple-600' : 'text-gray-400')}
-                />
-                <div>
-                  <span className="text-sm font-medium text-gray-800">
-                    {enabledCount} of {PERMISSIONED_MODULES.length} modules enabled
-                  </span>
-                  <p className="text-[11px] text-gray-500 mt-0.5">
-                    Pre-configured for the{' '}
-                    <span className="font-medium text-gray-700">
-                      {ROLE_OPTIONS.find((r) => r.value === selectedRole)?.label || selectedRole}
-                    </span>{' '}
-                    role. Selected modules start with view-only access. Add actions on the
-                    Permissions tab.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge
-                  variant="outline"
-                  className="text-[10px] px-1.5 py-0 h-5 bg-purple-50 text-purple-700 border-purple-200"
-                >
-                  {enabledCount} / {PERMISSIONED_MODULES.length}
-                </Badge>
-                {showModuleAccess ? (
-                  <ChevronUp className="h-4 w-4 text-gray-400" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-gray-400" />
-                )}
-              </div>
-            </button>
-
-            {/* Expandable module grid */}
-            {showModuleAccess && (
-              <div className="space-y-4 pt-1">
-                {/* Quick actions */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="text-xs h-7"
-                    onClick={() =>
-                      setValue('moduleAccess', [...PERMISSIONED_MODULES], { shouldDirty: true })
-                    }
-                    disabled={isSubmitting || submitSuccess}
-                  >
-                    Grant All
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="text-xs h-7"
-                    onClick={() => setValue('moduleAccess', [], { shouldDirty: true })}
-                    disabled={isSubmitting || submitSuccess}
-                  >
-                    Revoke All
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="text-xs h-7 text-purple-700 border-purple-200 hover:bg-purple-50"
-                    onClick={() => {
-                      const preset = ROLE_MODULE_PRESETS[selectedRole] || [];
-                      setValue('moduleAccess', preset, { shouldDirty: true });
-                    }}
-                    disabled={isSubmitting || submitSuccess}
-                  >
-                    Reset to Role Default
-                  </Button>
-                </div>
-
-                {/* Grouped module toggles */}
-                {moduleGroups
-                  .filter((group) => group.modules.some((m) => PERMISSIONED_MODULES.includes(m)))
-                  .map((group) => {
-                    const groupModules = group.modules.filter((m) =>
-                      PERMISSIONED_MODULES.includes(m),
-                    );
-                    if (groupModules.length === 0) return null;
-
-                    return (
-                      <div key={group.label} className="space-y-1.5">
-                        <h4 className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-                          {group.label}
-                        </h4>
-                        <div className="space-y-1">
-                          {groupModules.map((module) => {
-                            const config = moduleConfig[module];
-                            const Icon = config.icon;
-                            const isEnabled = (selectedModules as string[]).includes(module);
-
-                            return (
-                              <div
-                                key={module}
-                                className={cn(
-                                  'flex items-center justify-between px-3 py-2 rounded-lg border transition-colors',
-                                  isEnabled
-                                    ? 'bg-purple-50/50 border-purple-200'
-                                    : 'bg-gray-50/30 border-gray-100',
-                                )}
-                              >
-                                <div className="flex items-center gap-2.5">
-                                  <Icon
-                                    className={cn(
-                                      'h-4 w-4 shrink-0',
-                                      isEnabled ? 'text-purple-600' : 'text-gray-400',
-                                    )}
-                                  />
-                                  <Label
-                                    htmlFor={`invite-perm-${module}`}
-                                    className={cn(
-                                      'text-sm cursor-pointer',
-                                      isEnabled ? 'text-gray-900 font-medium' : 'text-gray-500',
-                                    )}
-                                  >
-                                    {config.label}
-                                  </Label>
-                                </div>
-                                <Switch
-                                  id={`invite-perm-${module}`}
-                                  checked={isEnabled}
-                                  onCheckedChange={() => toggleModule(module)}
-                                  disabled={isSubmitting || submitSuccess}
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                {/* Info note */}
-                <div className="flex items-start gap-2 px-3 py-2.5 bg-blue-50 border border-blue-200 rounded-lg">
-                  <Info className="h-3.5 w-3.5 text-blue-600 mt-0.5 shrink-0" />
-                  <p className="text-[11px] text-blue-800">
-                    This sets initial module visibility. Granular capabilities (create, edit,
-                    delete, etc.) can be configured after the user is created via the Permissions
-                    tab.
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
+          <InviteModuleAccess
+            role={selectedRole}
+            selected={selectedModules as AdminModule[]}
+            onChange={(modules) => setValue('moduleAccess', modules, { shouldDirty: true })}
+            disabled={isSubmitting || submitSuccess}
+          />
 
           {/* ── Submit error ─────────────────────────────────────── */}
           {submitError && (

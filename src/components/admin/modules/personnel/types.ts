@@ -86,6 +86,14 @@ export interface PermissionSet {
   updatedBy: string | null;
 }
 
+/** What the server says about the person who is signed in. */
+export interface OwnPermissions extends PermissionSet {
+  isSuperAdmin: boolean;
+
+  /** Their name on the staff list; empty when it holds none. */
+  name?: string;
+}
+
 /**
  * Input type for updating permissions
  */

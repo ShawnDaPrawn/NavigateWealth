@@ -481,6 +481,34 @@ describe('pure mappers + subscription', () => {
     });
   });
 
+  it('takes the role that the server acts on, and an older one only without it', () => {
+    const roleOf = (app_metadata: object, user_metadata: object) =>
+      authService.mapSupabaseUserToMetadataSnapshot({
+        ...supaUser,
+        app_metadata,
+        user_metadata,
+      } as User).role;
+    expect(roleOf({ role: 'admin' }, { role: 'adviser' })).toBe('admin');
+    expect(roleOf({ role: 'adviser' }, { role: 'admin' })).toBe('adviser');
+    expect(roleOf({ provider: 'email' }, { role: 'adviser' })).toBe('adviser');
+    expect(roleOf({ role: '' }, { role: 7 })).toBeUndefined();
+  });
+
+  it('reads a name as the server writes it, for a client and for a colleague', () => {
+    const nameOf = (user_metadata: object) => {
+      const { firstName, lastName } = authService.mapSupabaseUserToMetadataSnapshot({
+        ...supaUser,
+        user_metadata,
+      } as User);
+      return [firstName, lastName];
+    };
+    expect(nameOf({ firstName: 'Anna', surname: 'Client' })).toEqual(['Anna', 'Client']);
+    expect(nameOf({ firstName: 'Ben', lastName: 'Colleague' })).toEqual(['Ben', 'Colleague']);
+    expect(nameOf({ first_name: 'Cara', surname: 'Old' })).toEqual(['Cara', 'Old']);
+    // The first name used to be shown as the last one here.
+    expect(nameOf({ firstName: 'Dan' })).toEqual(['Dan', '']);
+  });
+
   it('authUserFromSupabaseUser maps to an AuthUser', () => {
     expect(authService.authUserFromSupabaseUser(supaUser)).toEqual({
       id: 'u1',

@@ -137,7 +137,7 @@ export function CalendarModule() {
   const [searchText, setSearchText] = useState('');
 
   // Lifted state for date navigation
-  const { canDo } = useCurrentUserPermissions();
+  const { can, canDo, isLoading: accessUnknown } = useCurrentUserPermissions();
 
   const canCreateEvent = canDo('calendar', 'create');
   const canExport = canDo('calendar', 'export');
@@ -172,7 +172,13 @@ export function CalendarModule() {
     isError: renewalsFailed,
     isLoading: renewalsLoading,
   } = usePolicyRenewals(currentDate);
-  const { data: tasks = [], isError: tasksFailed, isLoading: tasksLoading } = useTasks();
+  // The server gives tasks only to those who have To-Do.
+  const {
+    data: tasks = [],
+    isError: tasksFailed,
+    isLoading: tasksOnTheirWay,
+  } = useTasks(!accessUnknown && can('tasks'));
+  const tasksLoading = accessUnknown || tasksOnTheirWay;
   const taskClients = useBoardClients(tasks, !!filters.clientId);
   // Birthdays, renewals and task due dates are secondary: the calendar still
   // works without them, so a failure is a toast, not the error state.
@@ -549,7 +555,7 @@ export function CalendarModule() {
       <ul className="ds-key" aria-label="Colour key">
         {[
           ['#f4f1fb', 'Event'],
-          ['#eff6ff', 'Task due'],
+          ...(can('tasks') ? [['#eff6ff', 'Task due']] : []),
           ['#fffbeb', 'Birthday'],
           ['#f0fdf4', 'Policy renewal'],
         ].map(([bg, label]) => (

@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { Navigate } from 'react-router';
+import { canOpenAdmin } from '../../shared/personnel-permissions';
 import { useAuth } from '../auth/AuthContext';
 import { projectId } from '../../utils/supabase/info';
 import { api } from '../../utils/api/client';
@@ -22,6 +24,7 @@ interface ApplicationStatusGuardProps {
  * - Approved: Shows full dashboard (children) - full access granted
  * - Declined: Shows declined message with contact support
  * - Default: Shows full dashboard
+ * A member of staff sees the dashboard only as an approved client of the practice.
  */
 export function ApplicationStatusGuard({
   children,
@@ -183,6 +186,11 @@ export function ApplicationStatusGuard({
         </div>
       </div>
     );
+  }
+
+  // An administrator who is no client has sent in nothing that could be reviewed.
+  if (canOpenAdmin(user?.role) && applicationStatus !== 'approved') {
+    return <Navigate to="/admin" replace />;
   }
 
   // Pending application - block access

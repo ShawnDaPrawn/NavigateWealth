@@ -39,3 +39,28 @@ export function enabledActions(
     caps?.length ? caps.includes(action) : !(name === 'compliance' && action === 'approve'),
   );
 }
+
+/** What each staff role is called on screen. */
+export const staffRoleLabels = {
+  super_admin: 'Super Admin',
+  admin: 'Administrator',
+  adviser: 'Financial Adviser',
+  paraplanner: 'Paraplanner',
+  compliance: 'Compliance Officer',
+  viewer: 'Viewer',
+} as const;
+
+export type StaffRole = keyof typeof staffRoleLabels;
+
+export function isStaffRole(role: string | undefined): role is StaffRole {
+  return role !== undefined && Object.hasOwn(staffRoleLabels, role);
+}
+
+/**
+ * Whether a role can work in the admin. The server answers administrators only
+ * on nearly every admin route, so a colleague with another role would open a
+ * page of refusals. What they are granted is kept for when that changes.
+ */
+export function canOpenAdmin(role: string | undefined): boolean {
+  return role === 'admin' || role === 'super_admin';
+}

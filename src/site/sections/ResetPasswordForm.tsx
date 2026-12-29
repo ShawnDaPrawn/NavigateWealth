@@ -91,6 +91,8 @@ function PasswordField({
 interface ResetPasswordFormProps {
   /** An invited colleague setting a first password, not a reset. */
   invite: boolean;
+  /** Whether the admin opens next. Otherwise they sign in with the password first. */
+  toAdmin: boolean;
   success: boolean;
   error: string;
   newPassword: string;
@@ -110,6 +112,7 @@ interface ResetPasswordFormProps {
 
 export function ResetPasswordForm({
   invite,
+  toAdmin,
   success,
   error,
   newPassword,
@@ -168,9 +171,8 @@ export function ResetPasswordForm({
         <div className="nwrp-success nw-in" role="status">
           <ResetPasswordIcon name="checkCircle" size={18} />
           <span>
-            {invite
-              ? 'Account set up successfully! Redirecting to the admin panel...'
-              : 'Password reset successfully! Redirecting to sign in...'}
+            {invite ? 'Account set up' : 'Password reset'} successfully! Redirecting to{' '}
+            {toAdmin ? 'the admin panel' : 'sign in'}...
           </span>
         </div>
       ) : null}
