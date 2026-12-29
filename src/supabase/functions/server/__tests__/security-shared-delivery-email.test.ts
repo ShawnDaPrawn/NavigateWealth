@@ -49,7 +49,9 @@ vi.mock('../supabase-sdk.ts', () => ({
   createClient: () => ({ auth: { admin: {} } }),
 }));
 
-const { resolveDeliveryEmail, updateStoredPrimaryEmail } = await import('../security-shared.ts');
+const { resolveDeliveryEmail, sendEmailChangeCodeEmail, updateStoredPrimaryEmail } =
+  await import('../security-shared.ts');
+const { createEmailTemplate, sendEmail } = await import('../email-service.ts');
 
 const MICHAEL_EMAIL = 'michael.wood@gmail.com';
 const CHARLOTTE_ALIAS = 'michael.wood+charlotte-page-wood@gmail.com';
@@ -112,5 +114,32 @@ describe('updateStoredPrimaryEmail', () => {
 
     const profile = kvStore.get('user_profile:charlotte:personal_info') as Record<string, unknown>;
     expect(profile.sharedEmail).toBeDefined();
+  });
+});
+
+// Staff's window says "Ask the client for the 6-digit code", and the email that
+// carried it said "Navigate Wealth will never ask you for it by phone or chat".
+describe('the code for a changed address', () => {
+  async function written(givenToStaff?: boolean) {
+    await sendEmailChangeCodeEmail('new@example.org', '123456', 'new', givenToStaff);
+    return [
+      vi.mocked(createEmailTemplate).mock.lastCall![0],
+      vi.mocked(sendEmail).mock.lastCall![0].text!,
+    ];
+  }
+
+  it('is for the colleague who is making the change, when staff started it', async () => {
+    for (const part of await written(true)) {
+      expect(part).toContain('123456');
+      expect(part).toContain('to the person who is helping you');
+      expect(part).toContain('If you have not asked for this, keep the code to yourself');
+      expect(part).not.toMatch(/never share|never ask/i);
+    }
+  });
+
+  it('is for nobody else, when the client changes the address themselves', async () => {
+    const [html, text] = await written();
+    expect(html).toContain('Never share this code with anyone');
+    expect(html + text).not.toContain('helping you');
   });
 });

@@ -108,7 +108,7 @@ function reportProfile(p: ProfileData, client: Client, age: number | null): Repo
       ? answerLabel(MARITAL_REGIME_OPTIONS, p.maritalRegime)
       : undefined,
     smokerStatus: smoking ? smoking === 'current' : undefined,
-    email: p.email || client.email,
+    email: client.email || p.email,
     phone: p.phoneNumber,
     address: addressLine(p),
     employmentStatus: answerLabel(EMPLOYMENT_STATUS_OPTIONS, p.employmentStatus),

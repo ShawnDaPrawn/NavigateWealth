@@ -74,8 +74,7 @@ import {
   kycTable,
   personalGroups,
 } from './profileSectionRows';
-import { useUrlState } from '../../../../layout/page';
-import { useClientSubCrumbs } from '../../../../layout/page';
+import { useClientSubCrumbs, useUrlState } from '../../../../layout/page';
 
 const PROFILE_SECTIONS = [
   'personal',
@@ -109,8 +108,8 @@ import { ClientProfileContactCard } from './ClientProfileContactCard';
 interface ClientProfileViewerFullProps {
   clientData: Client;
   onSave?: (data: ProfileData) => void;
-  /** Opens the client's Policy details tab (from a policy row in Assets & liabilities). */
-  onOpenPolicies?: () => void;
+  /** Opens another tab of the client's page: a policy among the assets, or the sign-in address. */
+  onOpenTab?: (tab: string) => void;
 }
 
 const ADMIN_CLIENT_PROFILE_REGISTRY_ID = 'admin-client-profile';
@@ -118,7 +117,7 @@ const ADMIN_CLIENT_PROFILE_REGISTRY_ID = 'admin-client-profile';
 export function ClientProfileViewerFull({
   clientData,
   onSave,
-  onOpenPolicies,
+  onOpenTab,
 }: ClientProfileViewerFullProps) {
   // The open section is in the address (?psec=).
   const [activeSection, setActiveSection] = useUrlState<ProfileSection>(
@@ -237,11 +236,13 @@ export function ClientProfileViewerFull({
   ];
   // What the application recorded, for the Planning section (stored on the
   // record; ProfileData does not type it).
-  const storedRecord = state.profileData as unknown as Record<string, unknown>;
-  const fromApplication = applicationHints(storedRecord);
+  const fromApplication = applicationHints(profileDataLoose);
   // The hook normalises these on load; read them through the normaliser again
   // so a record that reached state another way cannot crash the section.
-  const extension = normalizeProfileExtensionFields(storedRecord);
+  const extension = normalizeProfileExtensionFields(profileDataLoose);
+  // The address their mail goes to: the file only holds a copy of it, and no
+  // save of the file changes where anything is sent.
+  const contact = { ...state.profileData, email: clientData.email };
   const activeLabel = sections.find((x) => x.id === activeSection)?.label ?? '';
   useClientSubCrumbs(activeLabel ? [{ label: activeLabel }] : []);
   const viewOnly = VIEW_EDIT_SECTIONS.has(activeSection) && !editing && !state.hasChanges;
@@ -322,7 +323,7 @@ export function ClientProfileViewerFull({
           {viewOnly && activeSection === 'contact' && (
             <ProfileSectionView
               title="Contact details"
-              groups={contactGroups(state.profileData)}
+              groups={contactGroups(contact)}
               onEdit={() => setEditing(true)}
             />
           )}
@@ -420,7 +421,7 @@ export function ClientProfileViewerFull({
 
           {/* Contact Details Section */}
           {activeSection === 'contact' && !viewOnly && (
-            <ClientProfileContactCard state={state} actions={actions} />
+            <ClientProfileContactCard profile={contact} actions={actions} onOpenTab={onOpenTab} />
           )}
 
           {/* KYC Section */}
@@ -602,7 +603,7 @@ export function ClientProfileViewerFull({
               liabilityToDelete={state.liabilityToDelete}
               setLiabilityToDelete={actions.setLiabilityToDelete}
               formatCurrency={formatCurrency}
-              onOpenPolicies={onOpenPolicies}
+              onOpenPolicies={onOpenTab && (() => onOpenTab('policies'))}
             />
           )}
 

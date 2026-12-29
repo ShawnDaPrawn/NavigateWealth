@@ -174,3 +174,40 @@ export function resolveContactEmail(
   if (link?.contactEmail) return link.contactEmail;
   return normalizeEmail(authEmail);
 }
+
+/** The address on a client's file. A record made at sign-up or by an import keeps it one level down. */
+export function addressOnFile(profile: Record<string, unknown> | null | undefined): string {
+  const details = profile?.personalInformation as { email?: unknown } | null | undefined;
+  const email = profile?.email || details?.email;
+  return typeof email === 'string' ? email : '';
+}
+
+/** The file with this address wherever it is read. */
+export function withAddress(
+  profile: Record<string, unknown>,
+  email: string,
+): Record<string, unknown> {
+  const details = profile.personalInformation as Record<string, unknown> | null | undefined;
+  if (!details?.email) return { ...profile, email };
+  return { ...profile, email, personalInformation: { ...details, email } };
+}
+
+/**
+ * A file about to be saved, with the address and the link it is stored with.
+ *
+ * Mail goes to the address of the client's account, or to the relative's
+ * mailbox of the link: the address on the file is a copy of that. All of it
+ * changes with a code sent to the new address (`security-email-change-routes.ts`)
+ * and never by a save, whoever makes it. One typed here would be shown while
+ * every email still went to the other, and a page opened before a change would
+ * bring the old link back. A file without an address takes the one it is given.
+ */
+export function keepAddress(
+  saved: Record<string, unknown>,
+  stored: Record<string, unknown>,
+): Record<string, unknown> {
+  const { sharedEmail: _sent, ...rest } = saved;
+  const next = stored.sharedEmail ? { ...rest, sharedEmail: stored.sharedEmail } : rest;
+  const address = addressOnFile(stored);
+  return address ? withAddress(next, address) : next;
+}

@@ -61,10 +61,10 @@ describe('APPLICATION_PROFILE_FIELD_MAP', () => {
     expect(sections.has('employment')).toBe(true);
   });
 
-  it('includes firstName and emailAddress mappings', () => {
+  it('includes the name, and not the address, which the account gives the profile', () => {
     const appFields = APPLICATION_PROFILE_FIELD_MAP.map((m) => m.applicationField);
     expect(appFields).toContain('firstName');
-    expect(appFields).toContain('emailAddress');
+    expect(appFields).not.toContain('emailAddress');
   });
 });
 
@@ -72,7 +72,7 @@ describe('SYNCED_FIELDS', () => {
   it('is a Set containing all applicationField values from the map', () => {
     expect(SYNCED_FIELDS instanceof Set).toBe(true);
     expect(SYNCED_FIELDS.has('firstName')).toBe(true);
-    expect(SYNCED_FIELDS.has('emailAddress')).toBe(true);
+    expect(SYNCED_FIELDS.has('cellphoneNumber')).toBe(true);
   });
 
   it('does not contain fields not in the map', () => {

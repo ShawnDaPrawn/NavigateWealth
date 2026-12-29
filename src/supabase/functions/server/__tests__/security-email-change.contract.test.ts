@@ -19,7 +19,10 @@ vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
 vi.mock('../auth-mw.ts', async () => ({
-  requireAuth: (await import('./helpers/contract-harness.ts')).makeRoleGate(['client', 'admin']),
+  requireAuth: (await import('./helpers/contract-harness.ts')).makeRoleGate([
+    'client',
+    'super_admin',
+  ]),
 }));
 vi.mock('../email-service.ts', () => ({}));
 vi.mock('../rateLimiter.ts', () => ({ checkRateLimit: limit }));
@@ -96,9 +99,26 @@ it('resends only to the requested mailbox and ignores stale sessions', async () 
   ]) {
     deliver.mockClear();
     expect((await post('resend', { target, requestId: codes.requestId })).status).toBe(200);
-    expect(deliver).toHaveBeenCalledExactlyOnceWith(email, expect.any(String), target);
+    expect(deliver.mock.calls.map(([to, , label]) => [to, label])).toEqual([[email, target]]);
   }
   expect(update).not.toHaveBeenCalled();
+});
+
+it('says in the email whether the code goes to the colleague who is making the change', async () => {
+  const start = (as: 'super_admin' | 'client', user: string) =>
+    request(app, `/${owner}/email-change/request`, { method: 'POST', body: input, as, user });
+  const again = () => post('resend', { target: 'new' });
+
+  expect((await start('super_admin', 'a-colleague')).status).toBe(200);
+  expect((await again()).status).toBe(200);
+  const toStaff = [newEmail, expect.any(String), 'new', true];
+  expect(deliver.mock.calls).toEqual([toStaff, toStaff]);
+
+  deliver.mockClear();
+  expect((await start('client', owner)).status).toBe(200);
+  expect((await again()).status).toBe(200);
+  const newOnes = deliver.mock.calls.filter(([, , label]) => label === 'new');
+  expect(newOnes.map(([, , , givenToStaff]) => givenToStaff)).toEqual([false, false]);
 });
 
 it('updates the profile only after both addresses and the identity provider confirm the change', async () => {

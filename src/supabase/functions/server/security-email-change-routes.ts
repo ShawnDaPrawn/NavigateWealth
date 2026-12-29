@@ -161,7 +161,12 @@ app.post('/:userId/email-change/request', requireAuth, async (c) => {
         await sendEmailChangeCodeEmail(currentEmail, currentEmailCodePair.code, 'current');
       }
 
-      await sendEmailChangeCodeEmail(normalizedNewEmail, newEmailCodePair.code, 'new');
+      await sendEmailChangeCodeEmail(
+        normalizedNewEmail,
+        newEmailCodePair.code,
+        'new',
+        isAdminInitiated,
+      );
     } catch (emailError) {
       await kv.del(emailChangeKey(userId));
       throw emailError;
@@ -246,7 +251,12 @@ app.post('/:userId/email-change/resend', requireAuth, async (c) => {
         const pair = await createCodePair();
         nextRequest.newEmailCodeHash = pair.hash;
         nextRequest.newEmailCodeExpiresAt = pair.expiresAt;
-        await sendEmailChangeCodeEmail(request.newEmail, pair.code, 'new');
+        await sendEmailChangeCodeEmail(
+          request.newEmail,
+          pair.code,
+          'new',
+          !request.requiresCurrentEmailCode,
+        );
       }
     }
 

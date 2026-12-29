@@ -383,7 +383,7 @@ export function ApplicationsModule() {
       const result = await applicationsApi.resendInvite(application.id);
       if (result.success) {
         toast.success('Invitation re-sent', {
-          description: `A new invitation email has been sent to ${application.application_data?.emailAddress || 'the applicant'}.`,
+          description: `A new invitation email has been sent to ${application.user_email || application.application_data?.emailAddress || 'the applicant'}.`,
         });
       } else {
         toast.error(result.error || 'Failed to resend invitation');

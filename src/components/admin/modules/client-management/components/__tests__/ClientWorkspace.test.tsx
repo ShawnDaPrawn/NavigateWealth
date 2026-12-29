@@ -176,7 +176,7 @@ it('uses the provider outcome even if the legacy delivery flag is set and search
 it('keeps emergency contact fields separate from the client’s own contact details', async () => {
   function ContactCard() {
     const { state, actions } = useClientProfile(client);
-    return <ClientProfileContactCard state={state} actions={actions} />;
+    return <ClientProfileContactCard profile={state.profileData} actions={actions} />;
   }
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -197,10 +197,6 @@ it('keeps emergency contact fields separate from the client’s own contact deta
     fireEvent.change(document.getElementById(id)!, { target: { value } });
   }
   expect(screen.getByDisplayValue('contact@example.test').id).toBe('email');
-  fireEvent.change(screen.getByDisplayValue('contact@example.test'), {
-    target: { value: 'new@example.test' },
-  });
-  expect(screen.getByDisplayValue('new@example.test').id).toBe('email');
   for (const [id, value] of Object.entries(contacts)) {
     expect(screen.getByDisplayValue(value).id).toBe(id);
   }

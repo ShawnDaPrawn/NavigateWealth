@@ -1,9 +1,9 @@
 /**
- * The Contact Details card of the admin client profile viewer. JSX moved
- * verbatim from ClientProfileViewerFull.tsx; every captured name became a
- * prop (state/actions come from useClientProfile at the root).
+ * The Contact Details card of the admin client profile viewer. The address is
+ * shown, not typed: it is the one of the account, and changes with a code.
  */
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../../ui/card';
+import { Button } from '../../../../../ui/button';
 import { Separator } from '../../../../../ui/separator';
 import { Phone } from 'lucide-react';
 import { InputWithCopy, SelectWithCopy } from './ProfileFieldsWithCopy';
@@ -11,11 +11,17 @@ import { CONTACT_METHOD_OPTIONS } from '../../../../../../shared/client-profile'
 import type { ClientProfileHook } from './clientProfileHook';
 
 interface ClientProfileContactCardProps {
-  state: ClientProfileHook['state'];
+  profile: ClientProfileHook['state']['profileData'];
   actions: ClientProfileHook['actions'];
+  /** Opens another tab of the client's page: the address is changed on "Security". */
+  onOpenTab?: (tab: string) => void;
 }
 
-export function ClientProfileContactCard({ state, actions }: ClientProfileContactCardProps) {
+export function ClientProfileContactCard({
+  profile,
+  actions,
+  onOpenTab,
+}: ClientProfileContactCardProps) {
   return (
     <Card>
       <CardHeader>
@@ -34,19 +40,27 @@ export function ClientProfileContactCard({ state, actions }: ClientProfileContac
           <div className="space-y-2">
             <InputWithCopy
               label="Email"
-              value={state.profileData.email}
+              value={profile.email}
               id="email"
               fieldName="email"
               type="email"
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                actions.handleInputChange('email', e.target.value)
-              }
+              readOnly
             />
+            {onOpenTab && (
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto p-0 text-xs"
+                onClick={() => onOpenTab('security')}
+              >
+                Change it on the Security tab
+              </Button>
+            )}
           </div>
           <div className="space-y-2">
             <InputWithCopy
               label="Secondary Email"
-              value={state.profileData.secondaryEmail}
+              value={profile.secondaryEmail}
               id="secondaryEmail"
               fieldName="secondaryEmail"
               type="email"
@@ -58,7 +72,7 @@ export function ClientProfileContactCard({ state, actions }: ClientProfileContac
           <div className="space-y-2">
             <InputWithCopy
               label="Phone Number"
-              value={state.profileData.phoneNumber}
+              value={profile.phoneNumber}
               id="phoneNumber"
               fieldName="phoneNumber"
               type="tel"
@@ -70,7 +84,7 @@ export function ClientProfileContactCard({ state, actions }: ClientProfileContac
           <div className="space-y-2">
             <InputWithCopy
               label="Alternative Phone"
-              value={state.profileData.alternativePhone}
+              value={profile.alternativePhone}
               id="alternativePhone"
               fieldName="alternativePhone"
               type="tel"
@@ -82,7 +96,7 @@ export function ClientProfileContactCard({ state, actions }: ClientProfileContac
           <div className="space-y-2">
             <SelectWithCopy
               label="Preferred Contact Method"
-              value={state.profileData.preferredContactMethod}
+              value={profile.preferredContactMethod}
               onValueChange={(value) => actions.handleInputChange('preferredContactMethod', value)}
               placeholder="Select method"
               id="preferredContactMethod"
@@ -97,7 +111,7 @@ export function ClientProfileContactCard({ state, actions }: ClientProfileContac
           <div className="space-y-2">
             <InputWithCopy
               label="Contact Name"
-              value={state.profileData.emergencyContactName}
+              value={profile.emergencyContactName}
               id="emergencyContactName"
               fieldName="emergencyContactName"
               onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
@@ -108,7 +122,7 @@ export function ClientProfileContactCard({ state, actions }: ClientProfileContac
           <div className="space-y-2">
             <InputWithCopy
               label="Relationship"
-              value={state.profileData.emergencyContactRelationship}
+              value={profile.emergencyContactRelationship}
               id="emergencyContactRelationship"
               fieldName="emergencyContactRelationship"
               onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
@@ -119,7 +133,7 @@ export function ClientProfileContactCard({ state, actions }: ClientProfileContac
           <div className="space-y-2">
             <InputWithCopy
               label="Phone Number"
-              value={state.profileData.emergencyContactPhone}
+              value={profile.emergencyContactPhone}
               id="emergencyContactPhone"
               fieldName="emergencyContactPhone"
               type="tel"
@@ -131,7 +145,7 @@ export function ClientProfileContactCard({ state, actions }: ClientProfileContac
           <div className="space-y-2">
             <InputWithCopy
               label="Email"
-              value={state.profileData.emergencyContactEmail}
+              value={profile.emergencyContactEmail}
               id="emergencyContactEmail"
               fieldName="emergencyContactEmail"
               type="email"

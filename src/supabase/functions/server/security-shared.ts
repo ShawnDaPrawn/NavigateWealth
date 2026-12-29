@@ -16,7 +16,9 @@ import {
   readSharedEmailLink,
   resolveContactEmail,
   normalizeEmail as normalizeContactEmail,
+  withAddress,
 } from './client-email-identity.ts';
+import { moveApplicationAddress } from './repositories/client-applications.ts';
 import { resolveClientFirstName } from './client-display-name.ts';
 import { requiresStaffFactor } from './staff-two-factor-policy.ts';
 import { resolveTrustedRole } from './constants.ts';
@@ -402,8 +404,7 @@ export async function updateStoredPrimaryEmail(userId: string, newEmail: string)
   if (!existingProfile) return;
 
   const nextProfile: Record<string, unknown> = {
-    ...existingProfile,
-    email: newEmail,
+    ...withAddress(existingProfile, newEmail),
     updatedAt: new Date().toISOString(),
   };
 
@@ -427,6 +428,12 @@ export async function updateStoredPrimaryEmail(userId: string, newEmail: string)
   }
 
   await kv.set(profileKey, nextProfile);
+  try {
+    await moveApplicationAddress(userId, newEmail);
+  } catch (error) {
+    // The client signs in with the new address by now: that stands.
+    logSafeError('moveApplicationAddress', error);
+  }
 }
 
 export async function sendEmailChangeInitiatedNotice(
@@ -472,22 +479,34 @@ export async function sendEmailChangeInitiatedNotice(
   }
 }
 
+/**
+ * A change that the client makes takes a code from each address, typed in by
+ * the client alone. A change that staff make for them takes the one from the new
+ * address, and the client gives it to the colleague who is helping them.
+ */
 export async function sendEmailChangeCodeEmail(
   targetEmail: string,
   code: string,
   destinationLabel: string,
+  givenToStaff = false,
 ) {
+  const intro = givenToStaff
+    ? 'Navigate Wealth is changing the sign-in email address on your account to this one. To confirm it, give the code below to the person who is helping you.'
+    : `Use the verification code below to confirm the ${destinationLabel} email address for your Navigate Wealth account.`;
+  const tip = givenToStaff
+    ? 'Only give this code to somebody you have asked to change your address. If you have not asked for this, keep the code to yourself and contact support.'
+    : 'Never share this code with anyone. Navigate Wealth will never ask you for it by phone or chat.';
   const footerSettings = await getFooterSettings();
   const html = createEmailTemplate(
     `
-      <p>Use the verification code below to confirm the ${destinationLabel} email address for your Navigate Wealth account.</p>
+      <p>${intro}</p>
       <div style="background-color: #f3f4f6; padding: 24px; border-radius: 8px; margin: 24px 0; text-align: center;">
         <p style="margin: 0 0 8px 0; font-size: 14px; color: #6b7280;">Your verification code is:</p>
         <p style="margin: 0; font-size: 36px; font-weight: 700; letter-spacing: 8px; color: #111827;">${code}</p>
       </div>
       <p>This code expires in <strong>10 minutes</strong>.</p>
       <p style="color: #d97706; background-color: #fffbeb; padding: 12px; border-radius: 6px; border: 1px solid #fcd34d;">
-        <strong>Security Tip:</strong> Never share this code with anyone. Navigate Wealth will never ask you for it by phone or chat.
+        <strong>Security Tip:</strong> ${tip}
       </p>
     `,
     {
@@ -499,9 +518,12 @@ export async function sendEmailChangeCodeEmail(
   );
 
   const text = [
+    ...(givenToStaff ? [intro] : []),
     `Your Navigate Wealth verification code for the ${destinationLabel} email address is ${code}.`,
     'This code expires in 10 minutes.',
-    'If you did not request this change, ignore this email and contact support.',
+    givenToStaff
+      ? tip
+      : 'If you did not request this change, ignore this email and contact support.',
   ].join('\n\n');
 
   const sent = await sendEmail({

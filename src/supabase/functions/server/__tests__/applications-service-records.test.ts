@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { kvStore } from './helpers/contract-harness.ts';
+import { ERROR_MESSAGES } from '../constants.ts';
 import { getApplicationById, getApplications } from '../applications-service-queries.ts';
 import {
   deprecateApplications,
@@ -224,10 +225,32 @@ describe('applicant invitations', () => {
 
   it('resends legacy invitations without names or reference numbers', async () => {
     const application_data = { emailAddress: email };
-    store('old', { status: 'invited', application_data });
+    store('old', { user_id: userId, status: 'invited', application_data });
     expect(await resendInvite('old', 'staff')).toEqual({ success: true });
     const fallback = { to: email, clientName: 'Client', applicationNumber: '' };
     expect(send).toHaveBeenCalledWith(expect.objectContaining(fallback));
+  });
+
+  it('goes to the address of the account, also when the application still shows an older one', async () => {
+    const { applicationId } = await invite();
+    const corrected = 'sam.lee@example.org';
+    admin.getUserById.mockResolvedValue({ data: { user: { ...profile, email: corrected } } });
+    expect(await resendInvite(applicationId!, 'staff', origin)).toEqual({ success: true });
+    expect(admin.getUserById).toHaveBeenCalledWith(userId);
+    expect(reset).toHaveBeenLastCalledWith(corrected, origin);
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ to: corrected }));
+  });
+
+  it('says so when the account it was for is gone', async () => {
+    const { applicationId } = await invite();
+    vi.clearAllMocks();
+    admin.getUserById.mockResolvedValue({ data: { user: null }, error: { message: 'not found' } });
+    expect(await resendInvite(applicationId!, 'staff')).toEqual({
+      success: false,
+      error: ERROR_MESSAGES.APPLICATION.USER_NOT_FOUND,
+    });
+    expect(reset).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('retains unsent invitations and only audits successful retries', async () => {
@@ -246,6 +269,7 @@ describe('applicant invitations', () => {
   it('rejects missing, completed or incomplete invitation records before requesting a setup link', async () => {
     store('complete', { ...root, status: 'approved' });
     store('empty', { status: 'invited' });
+    admin.getUserById.mockResolvedValue({ data: { user: null } });
     for (const id of ['missing', 'complete', 'empty'])
       expect((await resendInvite(id, 'staff')).success).toBe(false);
     expect(reset).not.toHaveBeenCalled();

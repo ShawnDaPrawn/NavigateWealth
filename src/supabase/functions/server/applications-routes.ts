@@ -294,7 +294,10 @@ adminApp.patch('/applications/:applicationId', async (c) => {
     if (errMsg === ERROR_MESSAGES.APPLICATION.NOT_FOUND) {
       return c.json({ error: errMsg } as ErrorResponse, HTTP_STATUS.NOT_FOUND);
     }
-    if (errMsg === ERROR_MESSAGES.APPLICATION.INVALID_STATUS) {
+    if (
+      errMsg === ERROR_MESSAGES.APPLICATION.INVALID_STATUS ||
+      errMsg === ERROR_MESSAGES.APPLICATION.ADDRESS_FIXED
+    ) {
       return c.json({ error: errMsg } as ErrorResponse, HTTP_STATUS.BAD_REQUEST);
     }
     log.error('PATCH /applications/:applicationId error', error);

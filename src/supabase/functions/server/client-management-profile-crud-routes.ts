@@ -18,6 +18,7 @@ import {
   extractUserIdFromProfileKey,
 } from './profile-application-sync.ts';
 import { deepSanitize } from './client-management-utils.ts';
+import { keepAddress } from './client-email-identity.ts';
 import { isPlatformAdminRole, requireClientAccess } from './client-access.ts';
 import {
   FROM_APPLICATION,
@@ -248,10 +249,15 @@ app.post(
 
       // Upsert once. A failed save must leave the previous record intact,
       // including on explicit and legacy whole-record replacements.
-      const finalProfile: Record<string, unknown> = {
-        ...(isFullProfileReplacement ? incomingData : mergeProfileChanges(existing, incomingData)),
-        updatedAt: new Date().toISOString(),
-      };
+      const finalProfile = keepAddress(
+        {
+          ...(isFullProfileReplacement
+            ? incomingData
+            : mergeProfileChanges(existing, incomingData)),
+          updatedAt: new Date().toISOString(),
+        },
+        existing,
+      );
       if (!callerIsAdmin) {
         for (const field of SERVER_CONTROLLED_PROFILE_FIELDS) {
           if (field in existing) finalProfile[field] = existing[field];
@@ -342,6 +348,7 @@ app.put(
       log.error('Sanitization failed for legacy update', e);
     }
 
+    updatedProfile = keepAddress(updatedProfile, existingProfile);
     await kv.set(key, updatedProfile);
 
     log.success('Profile updated (PUT)', { key });

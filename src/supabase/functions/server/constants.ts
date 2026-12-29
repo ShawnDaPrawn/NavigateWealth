@@ -332,6 +332,8 @@ export const ERROR_MESSAGES = {
     UPDATE_FAILED: 'Failed to update application',
     USER_NOT_FOUND:
       'The user associated with this application no longer exists in the authentication system. The application cannot be processed.',
+    ADDRESS_FIXED:
+      "The email address is the one the client signs in with. Change it on the Security tab of the client's file.",
   },
   GENERIC: {
     INTERNAL_ERROR: 'Internal server error',

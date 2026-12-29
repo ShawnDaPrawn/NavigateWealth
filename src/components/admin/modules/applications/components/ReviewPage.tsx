@@ -492,7 +492,7 @@ export function ReviewPage({
             <MaritalStatusSection {...sectionProps} />
           </div>
           <div id="app-section-contact" className="scroll-mt-4">
-            <ContactInfoSection {...sectionProps} />
+            <ContactInfoSection {...sectionProps} applicant={selectedApplication} />
           </div>
           <div id="app-section-address" className="scroll-mt-4">
             <AddressSection {...sectionProps} />

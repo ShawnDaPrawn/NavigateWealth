@@ -1,5 +1,7 @@
+import { Link } from 'react-router';
 import { Mail, Phone, MessageSquare, Clock } from 'lucide-react';
 import { CONTACT_METHOD_OPTIONS, answerLabel } from '../../../../../../shared/client-profile';
+import type { Application } from '../../types';
 import { ReviewSection, ViewField, EditField, EditSelect, SectionProps } from './shared';
 import { CONTACT_METHODS } from './reviewDialogOptions';
 
@@ -9,20 +11,33 @@ export function ContactInfoSection({
   updateField,
   amendedFields,
   data,
-}: SectionProps) {
+  applicant,
+}: SectionProps & { applicant: Pick<Application, 'user_id' | 'user_email'> }) {
+  // Every email goes by the address of the account. The application holds a
+  // copy, which was typed over now and then.
+  const signsInWith = applicant.user_email;
+  const address = (
+    <>
+      <ViewField label="Email Address" value={data?.emailAddress} icon={Mail} />
+      {signsInWith && signsInWith !== data?.emailAddress && (
+        <p className="text-xs text-gray-500">Signs in with {signsInWith}</p>
+      )}
+    </>
+  );
   return (
     <ReviewSection icon={Mail} title="Contact information">
       {isEditing ? (
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <EditField
-              label="Email Address"
-              value={fv('emailAddress')}
-              onChange={(v) => updateField('emailAddress', v)}
-              icon={Mail}
-              type="email"
-              placeholder="client@example.com"
-            />
+            <div>
+              {address}
+              <Link
+                to={`/admin?module=clients&client=${encodeURIComponent(applicant.user_id)}&ctab=security`}
+                className="text-xs text-primary underline-offset-4 hover:underline"
+              >
+                Change it on the Security tab of the client
+              </Link>
+            </div>
             <EditField
               label="Cellphone"
               value={fv('cellphoneNumber')}
@@ -61,13 +76,7 @@ export function ContactInfoSection({
         </div>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-4 [&>*:last-child:nth-child(odd)]:col-span-2 md:[&>*:last-child:nth-child(odd)]:col-span-1">
-          <ViewField
-            label="Email Address"
-            value={data?.emailAddress}
-            icon={Mail}
-            amended={amendedFields.has('emailAddress')}
-            syncField="emailAddress"
-          />
+          <div>{address}</div>
           {data?.alternativeEmail && (
             <ViewField
               label="Alternative Email"

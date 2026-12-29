@@ -23,6 +23,37 @@ export async function latestClientApplication(userId: string): Promise<Applicati
   return records.sort((a, b) => created(b) - created(a))[0] ?? null;
 }
 
+/**
+ * The client's address was changed with a code: an application that is not
+ * decided yet shows the new one. It is left alone when somebody decides it at
+ * this moment.
+ */
+export async function moveApplicationAddress(userId: string, email: string): Promise<void> {
+  const application = await latestClientApplication(userId);
+  const status = String(application?.status);
+  if (!application || status === 'approved' || status === 'declined') return;
+  const answers = (application.application_data ?? {}) as Record<string, unknown>;
+  const now = new Date().toISOString();
+  const amendment = {
+    amended_by: 'email-change',
+    amended_at: now,
+    fields_changed: ['emailAddress'],
+    notes: 'The address was changed with a code sent to the new one',
+    source: 'email_change',
+  };
+  await applications.putIf(
+    String(application.id),
+    {
+      ...application,
+      application_data: { ...answers, emailAddress: email },
+      updated_at: now,
+      amendments: [...((application.amendments as unknown[]) || []), amendment],
+    },
+    'status',
+    status,
+  );
+}
+
 /** How many clients are looked up at the same time: each of them is a query. */
 const LOOKUPS_AT_ONCE = 10;
 

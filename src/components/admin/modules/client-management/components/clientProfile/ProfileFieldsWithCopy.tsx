@@ -31,7 +31,12 @@ export const InputWithCopy = ({
   return (
     <div>
       <Label htmlFor={id}>{label}</Label>
-      <FieldWithCopy id={id ?? fieldName} {...inputProps} value={value} className="mt-1.5" />
+      <FieldWithCopy
+        id={id ?? fieldName}
+        {...inputProps}
+        value={value}
+        className={inputProps.readOnly ? 'mt-1.5 bg-muted' : 'mt-1.5'}
+      />
     </div>
   );
 };

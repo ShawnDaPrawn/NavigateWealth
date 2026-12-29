@@ -96,6 +96,15 @@ function assertDraftEditable(status: string) {
   }
 }
 
+/**
+ * What is stored, with a save laid over it. The address on an application is
+ * the one of the account and changes with it: once there, no save replaces it.
+ */
+function answersWith(stored: Record<string, unknown>, saved: Record<string, unknown>) {
+  const { emailAddress } = stored;
+  return { ...stored, ...saved, ...(emailAddress ? { emailAddress } : {}) };
+}
+
 // ── Key helpers ────────────────────────────────────────────────────────────────
 
 function metadataKey(applicationId: string): string {
@@ -236,7 +245,7 @@ export const clientApplicationsService = {
     // Also merge step data into application_data for backward compatibility
     // with the existing admin Applications module that reads application_data
     const existingAppData = (application.application_data || {}) as Record<string, unknown>;
-    const mergedAppData = { ...existingAppData, ...data, currentStep: step };
+    const mergedAppData = { ...answersWith(existingAppData, data), currentStep: step };
 
     const now = new Date().toISOString();
 
@@ -432,7 +441,7 @@ export const clientApplicationsService = {
     await saveIfStatusMatches(applicationId, previousStatus, {
       ...application,
       status: 'in_progress',
-      application_data: { ...existingAppData, ...applicationData },
+      application_data: answersWith(existingAppData, applicationData),
       updated_at: now,
       updatedAt: now,
     });

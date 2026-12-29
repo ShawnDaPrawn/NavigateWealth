@@ -6,7 +6,9 @@ import { ActivityLogTable } from '../../../ActivityLogTable';
 import { Ban, Key, Lock, RefreshCw, Shield, Smartphone } from 'lucide-react';
 import { api } from '../../../../../utils/api/client';
 import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../../auth/AuthContext';
+import { clientKeys } from '../hooks/queryKeys';
 import { securityService } from '../../../../../utils/auth/securityService';
 
 import {
@@ -24,6 +26,7 @@ import { ClientPushCard } from './ClientPushCard';
 
 export function SecurityTab({ selectedClient }: SecurityTabProps) {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [statusLoading, setStatusLoading] = useState(false);
   const [activityLoading, setActivityLoading] = useState(false);
   const [activeAction, setActiveAction] = useState<SecurityAction>(null);
@@ -305,6 +308,11 @@ export function SecurityTab({ selectedClient }: SecurityTabProps) {
       setNewEmail('');
       setNewEmailCode('');
       toast.success('Client sign-in email updated successfully');
+      // The header, the contact details and the client list show it as well.
+      const { detail, profile, lists } = clientKeys;
+      for (const queryKey of [detail(selectedClient.id), profile(selectedClient.id), lists()]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
       void fetchActivityLogs();
       void fetchSecurityStatus();
     } catch (error) {

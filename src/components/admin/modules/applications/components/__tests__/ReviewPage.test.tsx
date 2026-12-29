@@ -156,6 +156,28 @@ describe('ReviewPage', () => {
   });
 });
 
+// Approving sends the welcome email, with the link for a password, to the
+// address of the account. Correcting it here changed the page and nothing else.
+it('shows the address while amending, and where it is changed', () => {
+  renderPage(makeApplication('submitted'));
+  fireEvent.click(screen.getByRole('button', { name: 'Amend application' }));
+  expect(screen.queryByDisplayValue('jane@example.co.za')).toBeNull();
+  expect(screen.getByText('jane@example.co.za')).toBeTruthy();
+  const link = screen.getByRole('link', { name: 'Change it on the Security tab of the client' });
+  expect(link.getAttribute('href')).toBe('/admin?module=clients&client=user-1&ctab=security');
+});
+
+it('names the address of the account where the application shows another one', () => {
+  const application = makeApplication('submitted');
+  renderPage(application);
+  expect(screen.queryByText(/Signs in with/)).toBeNull();
+  cleanup();
+  renderPage({ ...application, user_email: 'own@example.co.za' });
+  expect(screen.getByText('Signs in with own@example.co.za')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Amend application' }));
+  expect(screen.getByText('Signs in with own@example.co.za')).toBeTruthy();
+});
+
 describe('leaving an application with amendments', () => {
   it('asks first, on every way out of the page, and not without any', () => {
     const onClose = vi.fn();

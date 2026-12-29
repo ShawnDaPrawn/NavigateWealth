@@ -15,6 +15,7 @@
 import * as kv from './kv_store.tsx';
 import type { AmendmentRecord } from './applications-types.ts';
 import { buildClientProfileFromApplication } from './application-utils.ts';
+import { addressOnFile } from './client-email-identity.ts';
 import { latestClientApplication } from './repositories/client-applications.ts';
 import { createModuleLogger } from './stderr-logger.ts';
 import type { ApplicationData } from './types.ts';
@@ -109,6 +110,10 @@ function syncedFields(appData: Record<string, unknown>): FieldMapping[] {
   const profileKey = appData.idType === 'passport' ? 'passportNumber' : 'idNumber';
   return [...FIELD_MAP, { profileKey, appKey: 'idNumber' }];
 }
+
+/** The address on a file is the one mail goes to: what an application says never replaces it. */
+const keepsAddress = (profileKey: string, profile: Record<string, unknown>) =>
+  profileKey === 'email' && addressOnFile(profile) !== '';
 
 /** The lists an application adds an entry to. Its entry has an id of its own (`application-utils.ts`). */
 const ENTRY_LISTS = ['identityDocuments', 'familyMembers', 'employers'] as const;
@@ -433,7 +438,7 @@ export async function syncApplicationToProfile(
 
     for (const { profileKey: pKey, appKey } of syncedFields(updatedAppData)) {
       const appVal = updatedAppData[appKey];
-      if (appVal === undefined) continue;
+      if (appVal === undefined || keepsAddress(pKey, profile)) continue;
 
       const profileVal = profile[pKey];
       if (JSON.stringify(appVal) !== JSON.stringify(profileVal)) {
@@ -618,6 +623,7 @@ export function mergeProfileOnApproval(
     // What sign-up stored (`personalInformation`) the client gave earlier than
     // the application, so only an answer recorded on the profile itself counts.
     if (fillGapsOnly && isAnswer(profileKey, existingProfile[profileKey])) continue;
+    if (keepsAddress(profileKey, existingProfile)) continue;
     updates[profileKey] = answer;
   }
 
