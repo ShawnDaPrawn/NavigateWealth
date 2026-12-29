@@ -341,14 +341,14 @@ export function IdentitySection({
                               </div>
                             ) : (
                               <label
-                                className={`flex flex-col items-center gap-2 p-6 rounded-lg border-2 border-dashed border-gray-300 hover:${colorClasses.border} bg-gray-50 ${colorClasses.hover} cursor-pointer transition-all`}
+                                className={`relative flex flex-col items-center gap-2 p-6 rounded-lg border-2 border-dashed border-gray-300 hover:${colorClasses.border} bg-gray-50 ${colorClasses.hover} cursor-pointer transition-all`}
                               >
                                 <Upload className="h-8 w-8 text-gray-400" />
                                 <div className="text-center">
                                   <p className="text-sm text-gray-700">
                                     {uploading
                                       ? 'Uploading'
-                                      : `Click to upload ${getDocumentTypeLabel(doc.type).toLowerCase()}`}
+                                      : `Click to upload ${getDocumentTypeLabel(doc.type)}`}
                                   </p>
                                   <p className="text-xs text-gray-500 mt-1">
                                     PDF, JPG, PNG (max 5MB)
@@ -356,7 +356,7 @@ export function IdentitySection({
                                 </div>
                                 <input
                                   type="file"
-                                  className="hidden"
+                                  className="sr-only"
                                   accept=".pdf,.jpg,.jpeg,.png"
                                   disabled={uploading}
                                   onChange={(e) => handleDocumentUpload(doc.id, e)}

@@ -390,12 +390,13 @@ function ModuleConversationPanel({
                     Accepted: {upload.acceptedMimeTypes.join(', ')}
                   </p>
                 )}
-                <label className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted">
+                <label className="relative mt-2 inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted">
                   <Upload className="h-4 w-4" />
                   {uploadingId === upload.id ? 'Uploading' : 'Attach file'}
                   <input
                     type="file"
-                    className="hidden"
+                    className="sr-only"
+                    aria-label={`Attach file: ${upload.label}`}
                     accept={upload.acceptedMimeTypes?.join(',')}
                     disabled={uploadingId === upload.id || isLoading}
                     onChange={(event) => handleUpload(upload.id, event.target.files?.[0] || null)}

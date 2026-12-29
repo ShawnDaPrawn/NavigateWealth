@@ -120,6 +120,43 @@ export function pointerOnlyControls(source: string): string[] {
   return found;
 }
 
+const NOT_DRAWN = /(^|[\s'"`])hidden(?=[\s'"`])/;
+
+/**
+ * Every file field that is not drawn (`hidden`) and that only a press on its
+ * label opens, as `line <input>`: a label takes no key. A button may open the
+ * field too, by its ref or its id.
+ */
+export function mouseOnlyFileFields(source: string): string[] {
+  const file = parse(source);
+  const idIn = (written = '') => written.replace(/^\{|\}$/g, '');
+  const labelled = new Set<string>();
+  const opened = new Set<string>();
+  visit(file, (node) => {
+    const tag = tagOf(node);
+    if (tag && attributesOf(tag).has('htmlFor'))
+      labelled.add(idIn(attributesOf(tag).get('htmlFor')));
+    if (ts.isCallExpression(node) && /\.getElementById$/.test(node.expression.getText()))
+      opened.add(node.arguments[0]?.getText() ?? '');
+  });
+
+  const found = new Set<string>();
+  const look = (within: ts.Node, isOpenedByLabel: (id: string) => boolean) =>
+    visit(within, (node) => {
+      const tag = tagOf(node);
+      if (!tag) return;
+      const attributes = attributesOf(tag);
+      if (attributes.get('type') !== '"file"' || !says(attributes, 'className', NOT_DRAWN)) return;
+      const id = idIn(attributes.get('id'));
+      if (isOpenedByLabel(id) && !opened.has(id)) found.add(`${lineOf(node)} <${tagName(node)}>`);
+    });
+  visit(file, (node) => {
+    if (/^label$/i.test(tagName(node))) look(node, () => true);
+  });
+  look(file, (id) => labelled.has(id));
+  return [...found];
+}
+
 const CONTROL_ROLE = /^['"](button|link|checkbox|radio|option|tab|menuitem|switch)['"]$/;
 const OUTER =
   /^(a|button|summary|Button|DsButton|Link|NavLink|\w+Trigger|DropdownMenuItem|CommandItem|SelectItem)$/;
@@ -150,7 +187,7 @@ export function controlsInControls(source: string): string[] {
         const isOutOfReach =
           says(attributes, 'tabIndex', /-1/) ||
           attributes.has('aria-hidden') ||
-          says(attributes, 'className', /(^|[\s'"`])hidden(?=[\s'"`])/);
+          says(attributes, 'className', NOT_DRAWN);
         if (!isIcon && !isOutOfReach)
           found.push(
             `${lineOf(node)} <${drawnTag(node)}> holds <${name}> of line ${lineOf(inner)}`,

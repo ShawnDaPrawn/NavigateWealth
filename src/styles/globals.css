@@ -342,6 +342,12 @@ body.schedule-consultation-modal-open footer.bg-black {
     border-radius: 2px;
   }
 
+  /* A file field that is drawn as a box or a button: the ring goes around what is seen. */
+  :is(label, div):has(> input[type='file']:is(.sr-only, .opacity-0):focus-visible) {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+
   /* Remove default outline when focus-visible handles it */
   a:focus:not(:focus-visible),
   button:focus:not(:focus-visible),

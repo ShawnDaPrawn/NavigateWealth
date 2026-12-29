@@ -205,7 +205,7 @@ export function AddressSection({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <label className="flex flex-col items-center gap-2 p-6 rounded-lg border-2 border-dashed border-gray-300 hover:border-[#6d28d9] bg-gray-50 hover:bg-[#6d28d9]/5 cursor-pointer transition-all">
+                  <label className="relative flex flex-col items-center gap-2 p-6 rounded-lg border-2 border-dashed border-gray-300 hover:border-[#6d28d9] bg-gray-50 hover:bg-[#6d28d9]/5 cursor-pointer transition-all">
                     <Upload className="h-8 w-8 text-gray-400" />
                     <div className="text-center">
                       <p className="text-sm text-gray-700">Click to upload proof of residence</p>
@@ -213,7 +213,7 @@ export function AddressSection({
                     </div>
                     <input
                       type="file"
-                      className="hidden"
+                      className="sr-only"
                       accept=".pdf,.jpg,.jpeg,.png"
                       onChange={handleProofOfResidenceUpload}
                     />
