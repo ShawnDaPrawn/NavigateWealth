@@ -12,6 +12,8 @@ import {
 } from '../../../../layout/page';
 import {
   LIST_TYPE_LABELS,
+  comparedWith,
+  listInWords,
   type RiskReport,
   type ScreeningAlert,
 } from '../../../../../../shared/compliance';
@@ -174,35 +176,26 @@ export function ScreeningSection({
           <>
             <DsCardBody>
               <DsMeta>
-                Screened on {formatDateTime(run.ranAt)} by {run.ranBy || 'unknown'} against{' '}
-                {plural(run.lists.length, 'list')}, on report {screened.number}.
+                Report {screened.number}: screened on {formatDateTime(run.ranAt)} by{' '}
+                {run.ranBy || 'unknown'} {comparedWith(run.lists)}.
                 {run.screened?.length
                   ? ` Screened: ${run.screened.map((p) => p.name).join(', ')}.`
                   : ''}
               </DsMeta>
             </DsCardBody>
             {run.lists.map((list) => {
-              const hits = run.hits.filter((h) => h.listId === list.listId);
-              const confirmed = hits.some((h) => h.decision === 'confirmed');
-              const waiting = hits.some((h) => h.decision === 'open');
+              const result = listInWords(list, run.hits);
               return (
                 <div key={list.listId} className="ds-todo-row flex-wrap">
                   <div className="grow">
                     <b>{list.name}</b>
                     <DsMeta className="block">
-                      {LIST_TYPE_LABELS[list.type]} · version of {formatDate(list.versionDate)} ·{' '}
-                      {plural(list.entries, 'entry', 'entries')}
+                      {LIST_TYPE_LABELS[list.type]}
+                      {list.entries > 0 &&
+                        ` · version of ${formatDate(list.versionDate)} · ${plural(list.entries, 'entry', 'entries')}`}
                     </DsMeta>
                   </div>
-                  <DsPill tone={confirmed ? 'bad' : waiting ? 'warn' : 'ok'}>
-                    {confirmed
-                      ? 'Match confirmed'
-                      : waiting
-                        ? 'Waiting for a decision'
-                        : hits.length
-                          ? 'Possible match ruled out'
-                          : 'No match'}
-                  </DsPill>
+                  <DsPill tone={result.tone}>{result.text}</DsPill>
                 </div>
               );
             })}

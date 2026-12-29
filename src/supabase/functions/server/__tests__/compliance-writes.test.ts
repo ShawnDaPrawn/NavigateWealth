@@ -12,7 +12,7 @@ vi.mock('../stderr-logger.ts', async () =>
   (await import('./helpers/contract-harness.ts')).makeLoggerMock(),
 );
 
-import { emptyAdverseMedia } from '../../../../shared/compliance/riskReport.ts';
+import { emptyAdverseMedia } from '../../../../shared/compliance/adverseMedia.ts';
 import { approveDraft, getConfigState, saveMeta } from '../compliance-config-service.ts';
 import { addFileReview, listEntries, listFileReviews } from '../compliance-registers-service.ts';
 import {

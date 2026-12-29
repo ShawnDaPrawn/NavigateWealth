@@ -5,6 +5,7 @@
 import { vi } from 'vitest';
 import {
   emptyAdverseMedia,
+  mediaByPerson,
   emptySubjectRecord,
   entityCheckOf,
   relationshipOf,
@@ -117,22 +118,19 @@ export function installServer(report: RiskReport, rmcp?: RmcpState) {
   });
   api.adverseMedia.mockImplementation((_id, input) => {
     const r = server.report;
-    const blank = {
-      ...emptyAdverseMedia(),
-      ranAt: '2026-11-29T10:21:00.000Z',
-      ranBy: 'Shawn Francisco',
-    };
-    if (input.action === 'skip') {
-      return set({ ...r, adverseMedia: { ...blank, status: 'skipped', skipReason: input.reason } });
+    if (input.action !== 'run') {
+      const { media } = mediaByPerson(input, 'Shawn Francisco');
+      return set({ ...r, adverseMedia: media });
     }
-    if (input.action === 'manual') {
-      return set({
-        ...r,
-        adverseMedia: { ...blank, status: 'done', skipReason: 'Searched by hand: ' + input.reason },
-      });
-    }
-    if (input.action === 'reset') return set({ ...r, adverseMedia: emptyAdverseMedia() });
-    return set({ ...r, adverseMedia: { ...blank, status: 'done' } });
+    return set({
+      ...r,
+      adverseMedia: {
+        ...emptyAdverseMedia(),
+        status: 'done',
+        ranAt: '2026-11-29T10:21:00.000Z',
+        ranBy: 'Shawn Francisco',
+      },
+    });
   });
   api.decideFinding.mockImplementation((_id, findingId, decision) => {
     const r = server.report;

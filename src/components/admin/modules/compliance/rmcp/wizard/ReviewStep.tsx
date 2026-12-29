@@ -24,6 +24,7 @@ import {
   isEntityKind,
   identityVerified,
   isRaise,
+  mediaOutcome,
   needsSourceOfWealth,
   nextReviewDate,
   pepCategoryOf,
@@ -97,9 +98,9 @@ export function ReviewStep({
   const raisedBy = relevantMedia
     ? 'a relevant adverse media result'
     : score.alwaysHigh.length
-      ? 'an always High answer'
+      ? 'an answer that the RMCP always rates High'
       : score.atLeastMedium.length
-        ? 'an at least Medium answer'
+        ? 'an answer that the RMCP rates at least Medium'
         : 'a politically exposed person';
   const mediaWaiting = media.findings.filter(
     (f) => f.aiView !== 'not_adverse' && !f.decision,
@@ -262,6 +263,8 @@ export function ReviewStep({
                   <DsPill tone="bad">Relevant result</DsPill>
                 ) : mediaWaiting ? (
                   <DsPill tone="warn">Needs a decision</DsPill>
+                ) : mediaOutcome(media) === 'not_said' ? (
+                  <DsPill>Searched by hand</DsPill>
                 ) : (
                   <DsPill tone="ok">Clear</DsPill>
                 )
@@ -380,8 +383,8 @@ export function ReviewStep({
               ))}
             </ul>
             <DsMeta className="mt-2 block">
-              Each item is tracked on the person’s compliance record. The finished report keeps a
-              copy of the list as it stands when you finalise.
+              Each item is tracked on the {forEntity ? report.subjectKind : 'person'}’s compliance
+              record. The finished report keeps a copy of the list as it stands when you finalise.
             </DsMeta>
           </div>
         </DsCardBody>

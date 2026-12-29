@@ -12,5 +12,7 @@ export * from './rmcpDefaults';
 export * from './entities';
 export * from './screening';
 export * from './riskReport';
+export * from './adverseMedia';
+export * from './listsInWords';
 export * from './registers';
 export * from './stored';

@@ -63,9 +63,7 @@ vi.mock('../personnel-permissions-service.ts', () => {
     },
   };
 });
-vi.mock('../ai-usage-limit.ts', () => ({
-  aiUsageLimit: () => async (_c: unknown, next: () => Promise<void>) => next(),
-}));
+vi.mock('../ai-usage-limit.ts', () => ({ chargeAiUsage: async () => null }));
 vi.mock('../compliance-adverse-media.ts', () => ({ runAdverseMedia: vi.fn() }));
 vi.mock('../email-service.ts', () => ({
   sendEmail,

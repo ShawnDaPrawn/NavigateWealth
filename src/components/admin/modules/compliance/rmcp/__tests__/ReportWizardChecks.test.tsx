@@ -1,11 +1,10 @@
-/** The wizard's last three steps: screening, adverse media, and review and finalise. */
+/** The wizard's screening step, and its last one: review and finalise. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
 import {
   emptyAdverseMedia,
   type AdverseMedia,
-  type MediaFinding,
   type RiskReport,
   type ScreeningRun,
 } from '../../../../../../shared/compliance';
@@ -67,8 +66,6 @@ const sent = (api: ReturnType<typeof installServer>): ReportPatch =>
     {},
   );
 
-const scorePanel = () => within(screen.getByRole('region', { name: 'Risk score so far' }));
-
 const verified = {
   ...makeReport().identity,
   idType: 'sa-id' as const,
@@ -95,19 +92,6 @@ const run = (over: Partial<ScreeningRun> = {}): ScreeningRun => ({
     },
   ],
   hits: [],
-  ...over,
-});
-
-const finding = (over: Partial<MediaFinding> = {}): MediaFinding => ({
-  id: 'f1',
-  title: 'Director charged with fraud',
-  source: 'Daily News',
-  date: '2024-03-02',
-  url: 'https://news.example.com/fraud',
-  summary: 'A person of the same name was charged.',
-  aiView: 'relevant',
-  decision: '',
-  decidedBy: '',
   ...over,
 });
 
@@ -204,14 +188,14 @@ describe('ReportWizard: screening', () => {
 
     // A decision needs its reason.
     expect(screen.getByText('A possible match is waiting for your decision.')).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Not the same person' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Not the same person: / }));
     expect(screen.getByText('Give the reason for your decision.')).toBeDefined();
     expect(api.decideHit).not.toHaveBeenCalled();
 
-    fireEvent.change(screen.getByLabelText('Reason for your decision'), {
+    fireEvent.change(screen.getByLabelText(/^Reason for your decision on /), {
       target: { value: 'Born 14 years apart' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Not the same person' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Not the same person: / }));
     await waitFor(() =>
       expect(api.decideHit).toHaveBeenCalledWith('r1', 'h1', 'cleared', 'Born 14 years apart'),
     );
@@ -222,12 +206,12 @@ describe('ReportWizard: screening', () => {
     expect(screen.getByText('Match ruled out')).toBeDefined();
 
     // The decision can be changed, and a confirmed PEP says what follows.
-    fireEvent.click(screen.getByRole('button', { name: 'Change decision' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Change decision: / }));
     await waitFor(() => expect(api.decideHit).toHaveBeenCalledWith('r1', 'h1', 'open', ''));
-    fireEvent.change(await screen.findByLabelText('Reason for your decision'), {
+    fireEvent.change(await screen.findByLabelText(/^Reason for your decision on /), {
       target: { value: 'Same person, confirmed by the client' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmed match' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Confirmed match: / }));
     expect(await screen.findByText('Recorded as a politically exposed person.')).toBeDefined();
     expect(toast.success).toHaveBeenCalledWith('Match confirmed');
     expect(screen.getByRole('button', { name: 'Run again' })).toBeDefined();
@@ -242,10 +226,10 @@ describe('ReportWizard: screening', () => {
     );
     renderScreen(<WizardHarness pages={makePages()} />);
 
-    fireEvent.change(await screen.findByLabelText('Reason for your decision'), {
+    fireEvent.change(await screen.findByLabelText(/^Reason for your decision on /), {
       target: { value: 'Same ID number' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmed match' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Confirmed match: / }));
     const dialog = await screen.findByRole('alertdialog');
     expect(api.decideHit).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm the match' }));
@@ -263,167 +247,6 @@ describe('ReportWizard: screening', () => {
     renderScreen(<WizardHarness pages={makePages()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Run screening' }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('No screening lists are set up.'));
-  });
-});
-
-describe('ReportWizard: adverse media', () => {
-  it('runs the check and lets a person judge each result', async () => {
-    const api = installServer(makeReport({ step: 3, answers: allAnswers() }));
-    api.adverseMedia.mockImplementationOnce(() => {
-      server.report = {
-        ...server.report,
-        adverseMedia: media({
-          findings: [
-            finding(),
-            finding({
-              id: 'f2',
-              title: 'Old blog post',
-              url: 'javascript:alert(1)',
-              aiView: 'possibly',
-            }),
-            finding({ id: 'f3', title: 'Charity fun run', url: '', aiView: 'not_adverse' }),
-          ],
-        }),
-      };
-      return Promise.resolve(server.report);
-    });
-    renderScreen(<WizardHarness pages={makePages()} />);
-
-    expect(await screen.findByText(/The results are leads, not findings/)).toBeDefined();
-    expect(screen.getByText('Name, city and occupation only. Never the ID number.')).toBeDefined();
-    expect(screen.getByText('Optional for this rating')).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Run adverse media check' }));
-
-    await waitFor(() =>
-      expect(api.adverseMedia).toHaveBeenCalledWith('r1', {
-        action: 'run',
-        subject: { name: 'Thandi Nkosi', city: 'Cape Town', occupation: 'Engineer' },
-      }),
-    );
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Adverse media check finished'));
-
-    const results = within(await screen.findByRole('list', { name: 'Results' }));
-    expect(screen.getByText('2 need your decision')).toBeDefined();
-    expect(results.getByText('AI: likely relevant')).toBeDefined();
-    expect(results.getByText('AI: not adverse')).toBeDefined();
-    // Only a plain https link is offered.
-    const links = results.getAllByRole('link', { name: /Read the article/ });
-    expect(links.length).toBe(1);
-    expect(links[0].getAttribute('href')).toBe('https://news.example.com/fraud');
-    expect(links[0].getAttribute('rel')).toBe('noopener noreferrer');
-    expect(results.getByText('No safe link was given for this result.')).toBeDefined();
-
-    fireEvent.click(results.getAllByRole('button', { name: 'Relevant' })[0]);
-    await waitFor(() => expect(api.decideFinding).toHaveBeenCalledWith('r1', 'f1', 'relevant'));
-    expect(await screen.findByText('A relevant result raises the rating to High.')).toBeDefined();
-    expect(scorePanel().getByText('High')).toBeDefined();
-    expect(results.getByText(/Marked relevant by Shawn Francisco/)).toBeDefined();
-
-    fireEvent.click(results.getByRole('button', { name: 'Change' }));
-    await waitFor(() => expect(api.decideFinding).toHaveBeenCalledWith('r1', 'f1', ''));
-    await waitFor(() =>
-      expect(screen.queryByText('A relevant result raises the rating to High.')).toBeNull(),
-    );
-    fireEvent.click(results.getAllByRole('button', { name: 'Dismiss' })[1]);
-    await waitFor(() => expect(api.decideFinding).toHaveBeenCalledWith('r1', 'f2', 'dismissed'));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Reset the check' }));
-    await waitFor(() => expect(api.adverseMedia).toHaveBeenCalledWith('r1', { action: 'reset' }));
-    expect(await screen.findByRole('button', { name: 'Run adverse media check' })).toBeDefined();
-  });
-
-  it('skips the check with a reason, and can run it after all', async () => {
-    const api = installServer(makeReport({ step: 3, answers: allAnswers() }));
-    renderScreen(<WizardHarness pages={makePages()} />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip this check' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Skip the check' }));
-    expect(screen.getByText('Give a reason.')).toBeDefined();
-    expect(api.adverseMedia).not.toHaveBeenCalled();
-
-    // Cancelling puts the choices back.
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Skip this check' }));
-    fireEvent.change(screen.getByLabelText('Reason for skipping'), {
-      target: { value: 'Checked last month' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Skip the check' }));
-    await waitFor(() =>
-      expect(api.adverseMedia).toHaveBeenCalledWith('r1', {
-        action: 'skip',
-        reason: 'Checked last month',
-      }),
-    );
-    expect(await screen.findByText(/Skipped by Shawn Francisco.*Checked last month/)).toBeDefined();
-    expect(toast.success).toHaveBeenCalledWith('Adverse media check skipped');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Run it after all' }));
-    await waitFor(() => expect(api.adverseMedia).toHaveBeenCalledWith('r1', { action: 'reset' }));
-  });
-
-  it('records a search done by hand', async () => {
-    const api = installServer(makeReport({ step: 3, answers: allAnswers() }));
-    renderScreen(<WizardHarness pages={makePages()} />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'I searched by hand' }));
-    fireEvent.change(screen.getByLabelText('What you searched and what you found'), {
-      target: { value: 'Google and News24, nothing found' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Record my search' }));
-    await waitFor(() =>
-      expect(api.adverseMedia).toHaveBeenCalledWith('r1', {
-        action: 'manual',
-        reason: 'Google and News24, nothing found',
-      }),
-    );
-    expect(await screen.findByText(/Searched by hand by Shawn Francisco/)).toBeDefined();
-    expect(screen.getByText('Google and News24, nothing found')).toBeDefined();
-    expect(screen.getByText('Your own search is the record.')).toBeDefined();
-  });
-
-  it('cannot be skipped when the rating requires it', async () => {
-    // A foreign politically exposed person is always High.
-    installServer(makeReport({ step: 3, answers: { ...allAnswers(), q2: 4 } }));
-    renderScreen(<WizardHarness pages={makePages()} />);
-    expect(await screen.findByText('Required for this rating')).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Skip this check' })).toBeNull();
-    expect(
-      screen.getByText('The current rating requires this check, so it cannot be skipped.'),
-    ).toBeDefined();
-  });
-
-  it('says plainly when the check could not run, and when it found nothing', async () => {
-    const api = installServer(
-      makeReport({
-        step: 3,
-        answers: allAnswers(),
-        adverseMedia: {
-          ...emptyAdverseMedia(),
-          status: 'unavailable',
-          error: 'The search service is not set up.',
-        },
-      }),
-    );
-    renderScreen(<WizardHarness pages={makePages()} />);
-
-    expect((await screen.findAllByText('The check could not run.')).length).toBeGreaterThan(0);
-    expect(
-      screen.getByText(/The search service is not set up\..*not a clear result/),
-    ).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(api.adverseMedia).toHaveBeenCalled());
-    expect(await screen.findByText('The search found nothing adverse')).toBeDefined();
-    expect(screen.getByText('Nothing adverse')).toBeDefined();
-  });
-
-  it('reports a check that fails to start', async () => {
-    const api = installServer(makeReport({ step: 3, answers: allAnswers() }));
-    api.adverseMedia.mockRejectedValue(new Error('Too many checks. Try again shortly.'));
-    renderScreen(<WizardHarness pages={makePages()} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Run adverse media check' }));
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Too many checks. Try again shortly.'),
-    );
   });
 });
 

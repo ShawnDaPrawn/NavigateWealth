@@ -10,8 +10,9 @@
 
 import { Hono } from 'npm:hono';
 import { z } from 'npm:zod@4.6.7';
+import { mediaByPerson } from '../../../shared/compliance/adverseMedia.ts';
 import { RISK_BANDS, SUBJECT_KINDS, type RmcpConfig } from '../../../shared/compliance/rmcp.ts';
-import { aiUsageLimit } from './ai-usage-limit.ts';
+import { chargeAiUsage } from './ai-usage-limit.ts';
 import { requireAdmin } from './auth-mw.ts';
 import { runAdverseMedia } from './compliance-adverse-media.ts';
 import {
@@ -301,6 +302,7 @@ const hitSchema = z.object({ decision: hitDecision, reason: text(1000) });
 const mediaSchema = z.object({
   action: z.enum(['run', 'skip', 'manual', 'reset']),
   reason: text(600).optional(),
+  outcome: z.enum(['clear', 'relevant']).optional(),
   subject: z
     .object({
       name: text(200).min(1),
@@ -448,15 +450,18 @@ app.post(
 app.post(
   '/reports/:id/adverse-media',
   can('edit'),
-  aiUsageLimit({ surface: 'compliance-adverse-media' }),
   validateBody(mediaSchema),
   asyncHandler(async (c) => {
     const input = body(c, mediaSchema);
     const who = await actor(c);
-    const at = new Date().toISOString();
-    const blank = { skipReason: '', ranAt: at, ranBy: who.name, findings: [], error: '' };
     if (input.action === 'run') {
       if (!input.subject) return c.json({ error: 'Say who to search for.' }, 400);
+      // Only this reaches the AI. Searching by hand is what is left when it cannot run.
+      const overLimit = await chargeAiUsage(c, {
+        surface: 'compliance-adverse-media',
+        userId: who.id,
+      });
+      if (overLimit) return overLimit;
       const media = await runAdverseMedia(input.subject, who.name);
       const report = await saveAdverseMedia(
         idOf(c),
@@ -471,18 +476,7 @@ app.post(
     if (input.action !== 'reset' && !input.reason?.trim()) {
       return c.json({ error: 'Give a reason.' }, 400);
     }
-    const media =
-      input.action === 'skip'
-        ? { ...blank, status: 'skipped' as const, skipReason: input.reason ?? '' }
-        : input.action === 'manual'
-          ? { ...blank, status: 'done' as const, skipReason: `Searched by hand: ${input.reason}` }
-          : { ...blank, status: 'not_run' as const, ranAt: '', ranBy: '' };
-    const what =
-      input.action === 'skip'
-        ? `Adverse media check skipped: ${input.reason}`
-        : input.action === 'manual'
-          ? `Adverse media searched by hand: ${input.reason}`
-          : 'Adverse media check reset';
+    const { media, what } = mediaByPerson({ ...input, action: input.action }, who.name);
     return c.json({ report: await saveAdverseMedia(idOf(c), media, who, what) });
   }),
 );

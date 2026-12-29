@@ -10,6 +10,7 @@
  * imports.
  */
 import { saDate } from './calendar.ts';
+import { mediaEvidence, type AdverseMedia } from './adverseMedia.ts';
 import {
   addMonths,
   isRaise,
@@ -155,29 +156,6 @@ export interface ScreeningRun {
   screened?: ScreenedParty[];
 }
 
-export interface MediaFinding {
-  id: string;
-  title: string;
-  source: string;
-  date: string;
-  url: string;
-  summary: string;
-  /** What the AI made of it. A person decides. */
-  aiView: 'relevant' | 'possibly' | 'not_adverse';
-  decision: '' | 'relevant' | 'dismissed';
-  decidedBy: string;
-}
-
-export interface AdverseMedia {
-  status: 'not_run' | 'skipped' | 'done' | 'unavailable';
-  skipReason: string;
-  ranAt: string;
-  ranBy: string;
-  findings: MediaFinding[];
-  /** Why the check could not run, in plain words. */
-  error: string;
-}
-
 export interface ReportEvent {
   at: string;
   by: string;
@@ -318,10 +296,6 @@ export function emptyIdentity(): IdentityCheck {
     verifiedBy: '',
     verifiedAt: '',
   };
-}
-
-export function emptyAdverseMedia(): AdverseMedia {
-  return { status: 'not_run', skipReason: '', ranAt: '', ranBy: '', findings: [], error: '' };
 }
 
 /**
@@ -699,7 +673,9 @@ function evidenceFromReport(id: string, report: RiskReport): RequirementState | 
     recordedBy: report.finalisedBy || report.createdByName,
     recordedAt: at,
   });
-  const lists = report.screening?.lists ?? [];
+  const sanctionsLists = (report.screening?.lists ?? []).filter(
+    (l) => l.type === 'sanctions' && l.entries > 0,
+  ).length;
   const frozen = report.snapshot?.entity ?? null;
   const ownership = frozen ? beneficialOwners(frozen) : null;
   switch (id) {
@@ -729,9 +705,7 @@ function evidenceFromReport(id: string, report: RiskReport): RequirementState | 
         : null;
     case 'tfs':
       return sanctionsChecked(report)
-        ? done(
-            `No match on ${lists.filter((l) => l.type === 'sanctions' && l.entries > 0).length} sanctions lists`,
-          )
+        ? done(`No match on ${sanctionsLists} sanctions ${sanctionsLists === 1 ? 'list' : 'lists'}`)
         : null;
     case 'pep':
       if (pepConfirmed(report))
@@ -741,11 +715,7 @@ function evidenceFromReport(id: string, report: RiskReport): RequirementState | 
         : done('Asked in the risk questions; no list of politically exposed people was uploaded');
     case 'media':
       return report.adverseMedia.status === 'done'
-        ? done(
-            report.adverseMedia.findings.some((f) => f.decision === 'relevant')
-              ? 'Relevant results found'
-              : 'Nothing adverse found',
-          )
+        ? done(mediaEvidence(report.adverseMedia))
         : null;
     case 'purpose':
       return relationshipOf(report).purpose.trim() ? done(`Recorded in ${report.number}`) : null;

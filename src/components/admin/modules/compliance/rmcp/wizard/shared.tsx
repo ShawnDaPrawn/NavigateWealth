@@ -118,15 +118,19 @@ export function LinkButton({
   onClick,
   children,
   disabled,
+  'aria-label': name,
 }: {
   onClick: () => void;
   children: ReactNode;
   disabled?: boolean;
+  /** What it acts on, where several stand on one page. */
+  'aria-label'?: string;
 }) {
   return (
     <button
       type="button"
       disabled={disabled}
+      aria-label={name}
       onClick={onClick}
       className="inline-flex min-h-[44px] items-center text-sm font-semibold text-nw-violet underline underline-offset-2 disabled:opacity-50 sm:min-h-0"
     >

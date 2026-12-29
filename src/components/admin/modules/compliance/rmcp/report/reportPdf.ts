@@ -344,7 +344,7 @@ function summaryPage(w: Writer, m: ReportModel) {
       },
     );
   } else {
-    w.paragraph('Every answer was in the lowest-risk range.');
+    w.paragraph(m.noDrivers);
   }
 
   w.heading('How the score is made up', m.factors.length * 6);
@@ -608,11 +608,7 @@ function screeningPage(w: Writer, m: ReportModel) {
 
 function signOffPage(w: Writer, m: ReportModel) {
   const { doc } = w;
-  w.title(
-    'Part 4',
-    'Requirements and sign-off',
-    `What a ${m.bandLabel.toLowerCase().replace(' risk', '')} rating requires, and whether it is on file. ${m.requirementsMet.done} of ${m.requirementsMet.required} required items are met.`,
-  );
+  w.title('Part 4', 'Requirements and sign-off', m.requirementsIntro);
   w.table(
     ['STATUS', 'REQUIREMENT', 'BASIS', 'EVIDENCE'],
     m.requirements.map((r) => [

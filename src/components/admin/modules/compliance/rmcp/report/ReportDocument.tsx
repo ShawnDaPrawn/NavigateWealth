@@ -297,7 +297,7 @@ function SummarySheet({ model }: { model: ReportModel }) {
               </div>
             ))
           ) : (
-            <P>Every answer was in the lowest-risk range.</P>
+            <P>{m.noDrivers}</P>
           )}
         </div>
         <div>
@@ -560,11 +560,7 @@ function SignOffSheet({ model }: { model: ReportModel }) {
   const m = model;
   return (
     <Sheet model={m} page={4}>
-      <PartTitle
-        part="Part 4"
-        title="Requirements and sign-off"
-        sub={`What a ${m.bandLabel.toLowerCase().replace(' risk', '')} rating requires, and whether it is on file. ${m.requirementsMet.done} of ${m.requirementsMet.required} required items are met.`}
-      />
+      <PartTitle part="Part 4" title="Requirements and sign-off" sub={m.requirementsIntro} />
       <DocTable
         label="Due diligence requirements"
         columns="20px minmax(0,1.3fr) 110px minmax(0,1.3fr)"

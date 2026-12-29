@@ -260,7 +260,7 @@ function ReportScreen({
             onClick={() => pages.openSubject({ kind: report.subjectKind, id: report.subjectId })}
           >
             <UserRound className="size-4" aria-hidden="true" />
-            {model.staff ? 'Open staff record' : 'Open client record'}
+            Open {model.staff ? 'staff' : model.entityKind || 'client'} record
           </DsButton>
           {!waiting && startButton}
           {waiting && access.canApprove && (

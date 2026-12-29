@@ -16,10 +16,10 @@ import {
   isForeignPep,
   type ComplianceEntity,
 } from '../../../shared/compliance/entities.ts';
+import { emptyAdverseMedia, type AdverseMedia } from '../../../shared/compliance/adverseMedia.ts';
 import {
   asksRelationship,
   currentRating,
-  emptyAdverseMedia,
   emptyIdentity,
   emptySubjectRecord,
   entityCheckOf,
@@ -31,7 +31,6 @@ import {
   reportNumber,
   requirementRows,
   sanctionsConfirmed,
-  type AdverseMedia,
   type EntityCheck,
   type HitDecision,
   type IdentityCheck,

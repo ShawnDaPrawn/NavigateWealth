@@ -85,7 +85,8 @@ export interface ScreenWho {
 
 export type MediaAction =
   | { action: 'run'; subject: { name: string; city?: string; occupation?: string } }
-  | { action: 'skip' | 'manual'; reason: string }
+  | { action: 'skip'; reason: string }
+  | { action: 'manual'; reason: string; outcome: 'clear' | 'relevant' }
   | { action: 'reset' };
 
 export interface SubjectPatch {
