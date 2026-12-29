@@ -244,7 +244,7 @@ it('reports only failed test addresses and confirms the retry', async () => {
   await act(async () => {
     await result.current.mutateAsync({ id, emails: emails.slice(1) });
   });
-  expect(toast.success).toHaveBeenCalledWith('Test sent to 1 address(es)');
+  expect(toast.success).toHaveBeenCalledWith('Test sent to 1 address');
 });
 
 it('passes the scheduled instant unchanged and cancels without deleting the issue', async () => {
@@ -267,7 +267,7 @@ it('passes the scheduled instant unchanged and cancels without deleting the issu
 
 it.each([
   [0, 'Nothing to send — no eligible recipients'],
-  [9, 'Delivery started to 9 recipient(s)'],
+  [9, 'Delivery started to 9 recipients'],
 ] as const)(
   'reports the actual audience when sending to %i recipients',
   async (recipientCount, message) => {
